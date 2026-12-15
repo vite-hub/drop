@@ -6,6 +6,7 @@ import * as vue from "vue"
 import { compileScript, parse } from "vue/compiler-sfc"
 import { renderToString } from "vue/server-renderer"
 import { buildActivity } from "../../app/utils/activity.ts"
+import { actionLabels } from "../../shared/types.ts"
 import { agentLabel } from "../../shared/agent.ts"
 import { declaredAgent, writtenBy } from "../../shared/agents.ts"
 
@@ -33,6 +34,7 @@ test("the version button describes the publisher and agent metadata without chan
     vue,
     "vite-hub/ui": { RelativeTime: () => null },
     "#shared/agent": { agentLabel },
+    "#shared/types": { actionLabels },
     "#shared/agents": { declaredAgent, writtenBy },
     "#shared/links": { dropPath: () => "/doc" },
   }

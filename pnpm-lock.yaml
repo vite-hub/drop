@@ -378,6 +378,9 @@ importers:
       vue-router:
         specifier: 5.5.1
         version: 5.5.1(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@26.6.10)(@volar/typescript@2.4.30(typescript@6.0.3))(@vue/language-core@3.3.14)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.3.14(typescript@6.0.3))(yaml@2.9.1))(@vue/compiler-sfc@3.5.46)(esbuild@0.28.2)(rolldown@1.2.19)(vue@3.5.46(typescript@6.0.3))
+      whoacted:
+        specifier: https://github.com/words-with-agents/whoacted/releases/download/preview-7c86d52/whoacted-0.1.0.tgz
+        version: https://github.com/words-with-agents/whoacted/releases/download/preview-7c86d52/whoacted-0.1.0.tgz
       yjs:
         specifier: 13.6.33
         version: 13.6.33
@@ -10844,6 +10847,10 @@ packages:
     resolution: {integrity: sha512-GlaYyEb07DPxYCKhKzplCWBJtvxZcZMrL+4UkrTSJHHPyZU4mYYTv3qaOe77H7EODLSSopAUFAc6W8U4yqvscg==}
     engines: {node: ^16.13.0 || >=18.0.0}
     hasBin: true
+
+  whoacted@https://github.com/words-with-agents/whoacted/releases/download/preview-7c86d52/whoacted-0.1.0.tgz:
+    resolution: {integrity: sha512-nqeIbIf0Lv5+GG5SHs5fWGZ7cm+DX1GQ8blujFTjIJ7x2WZxZw7woBrt/YdGeBe2a33RdbSe14dKO2uOLBL+UA==, tarball: https://github.com/words-with-agents/whoacted/releases/download/preview-7c86d52/whoacted-0.1.0.tgz}
+    version: 0.1.0
 
   why-is-node-running@3.2.1:
     resolution: {integrity: sha512-Tb2FUhB4vUsGQlfSquQLYkApkuPAFQXGFzxWKHHumVz2dK+X1RUm/HnID4+TfIGYJ1kTcwOaCk/buYCEJr6YjQ==}
@@ -21968,6 +21975,8 @@ snapshots:
   which@4.0.0:
     dependencies:
       isexe: 3.1.5
+
+  whoacted@https://github.com/words-with-agents/whoacted/releases/download/preview-7c86d52/whoacted-0.1.0.tgz: {}
 
   why-is-node-running@3.2.1: {}
 
