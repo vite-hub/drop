@@ -46,7 +46,7 @@ async function editorBundle() {
         editor, firstKeys, synced: synced.value, refused: refused.value, publishing: false, dropId: "example", width: "readable",
         onFocused: inserted => { window.handoff = inserted },
         source: "The **coast**.\\n\\nThe **coast**.\\n",
-        point: {blocks: [["p", "The coast."], ["p", "The coast."]], index: 1, offset: 4},
+        point: async () => ({blocks: [["p", "The coast."], ["p", "The coast."]], index: 1, offset: 4}),
       })})
       app.component("ViewerEditorContent", Content)
       for (const name of ["ViewerMentionMenu", "ViewerCodeLanguages", "UiSkeleton", "Icon"]) app.component(name, {render: () => null})
