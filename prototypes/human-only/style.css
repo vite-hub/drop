@@ -71,7 +71,10 @@ dialog form,
   gap: 6px;
 }
 .actions svg {
-  stroke-width: 1.5;
+  width: 15px;
+  height: 15px;
+  stroke-width: 1.15;
+  opacity: 0.78;
   flex-shrink: 0;
 }
 .options {
@@ -207,10 +210,6 @@ small {
     margin-inline: 12px 0;
     width: 164px;
   }
-  #v-human-only .human > .actions button {
-    justify-content: flex-start;
-    padding-inline: 14px;
-  }
 }
 .proposal small {
   display: block;
@@ -226,8 +225,26 @@ small {
 #v-human-only .actions button.bg-default {
   border-color: color-mix(in srgb, currentColor 23%, transparent);
 }
-#v-human-only .actions .copy {
-  min-width: 132px;
+.actions.joined {
+  justify-self: end;
+  flex-flow: row nowrap;
+  width: max-content;
+  gap: 0;
+  border-radius: 6px;
+  box-shadow: 0 1px 2px var(--prototype-line);
+}
+#v-human-only .joined button {
+  box-shadow: none;
+  min-height: 32px;
+  padding-inline: 6px;
+}
+#v-human-only .joined .copy {
+  width: 36px;
+  border-radius: 6px 0 0 6px;
+}
+#v-human-only .joined button:last-child {
+  border-radius: 0 6px 6px 0;
+  border-left-width: 0;
 }
 #v-human-only .actions button.bg-default:hover {
   background: var(--prototype-surface);
@@ -255,16 +272,17 @@ small {
   display: none;
 }
 .actions [role="tooltip"] {
-  right: 0;
+  left: 0;
   position: absolute;
   z-index: 5;
   bottom: calc(100% + 6px);
-  width: min(292px, 100vw - 56px);
-  padding: 9px 12px;
-  border-radius: var(--prototype-radius);
+  white-space: nowrap;
+  padding: 4px 8px;
+  border-radius: 6px;
   background: var(--prototype-fg);
   color: var(--prototype-bg);
-  font: 13px/1.5 var(--prototype-font);
+  font: 500 12px/1.5 var(--prototype-font);
+  pointer-events: none;
   box-shadow: 0 4px 14px var(--prototype-line);
 }
 .help [role="tooltip"] {
@@ -276,7 +294,8 @@ small {
   color: var(--prototype-fg);
 }
 .help:focus [role="tooltip"]:not(.dismissed),
-.copy:focus-visible + [role="tooltip"]:not(.dismissed) {
+.copy:focus-visible + [role="tooltip"]:not(.dismissed),
+.actions .feedback:not(.dismissed) {
   display: var(--detail-display, inline);
 }
 @media (hover: hover) {
@@ -512,12 +531,14 @@ figure img {
     min-height: 44px;
     padding-inline: 3px;
   }
-  #v-human-only .actions .copy {
-    min-width: 120px;
+  .actions.joined {
+    justify-self: start;
   }
-  .actions [role="tooltip"] {
-    left: 0;
-    right: auto;
+  #v-human-only .joined .copy {
+    width: 44px;
+  }
+  #v-human-only .joined button:last-child {
+    padding-inline: 12px;
   }
   .help {
     position: relative;

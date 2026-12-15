@@ -38,6 +38,7 @@ function showHelp(event) {
 
 async function copyPrompt() {
   if (!author.value || !text.value) return
+  copyDismissed.value = false
   const prompt = promptFor(id, text.value, props.editor.state.doc.firstChild.textContent)
   try {
     if (parent === window) await navigator.clipboard.writeText(prompt)
@@ -50,6 +51,7 @@ async function copyPrompt() {
     record(id, "Prompt preparado", text.value)
   } catch {
     feedback.value = "Error al copiar"
+    session.message = feedback.value
   }
   clearFeedback()
 }
@@ -122,13 +124,14 @@ function promote(useReply) {
         >
       </span>
     </div>
-    <div v-if="author && text" class="actions" contenteditable="false">
+    <div v-if="author && text" class="actions" :class="{ joined: !reply }" contenteditable="false">
       <Button
         v-if="!reply"
         class="copy"
         variant="outline"
         size="xs"
-        :aria-describedby="id + '-copy'"
+        aria-label="Copiar prompt"
+        aria-description="Copia tu texto, el enlace al bloque y las instrucciones para el agente."
         @click="copyPrompt"
         @keydown.esc.prevent.stop="copyDismissed = true"
         @pointerenter="copyDismissed = false"
@@ -141,12 +144,10 @@ function promote(useReply) {
             <path d="M3 10H2.8A1.3 1.3 0 0 1 1.5 8.7V3a1.5 1.5 0 0 1 1.5-1.5h5.7A1.3 1.3 0 0 1 10 2.8V3" />
           </g>
         </svg>
-        <span aria-live="polite">{{ feedback || "Copiar prompt" }}</span>
       </Button>
-      <span v-if="!reply" role="tooltip" :id="id + '-copy'" :class="{ dismissed: copyDismissed || feedback }"
-        >Copia tu texto, el enlace al bloque y las instrucciones. Pega el prompt en el chat del agente para pedirle una
-        propuesta.</span
-      >
+      <span v-if="!reply" role="tooltip" :class="{ dismissed: copyDismissed, feedback }">{{
+        feedback || "Copiar prompt"
+      }}</span>
       <Button variant="outline" size="xs" @click="promote(false)"><PromoteIcon /> Promover mi texto</Button>
     </div>
     <section v-if="session.role === 'Agente' && text && (!reply || editing)" class="proposal" contenteditable="false">
