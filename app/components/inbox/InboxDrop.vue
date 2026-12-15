@@ -41,9 +41,7 @@ const standalone = computed(() => {
     :inbox-nav="nav"
     :inbox-action="resolveAction"
     :inbox-undo="undo"
-  >
-    <template #inbox-tools><slot /></template>
-  </DropViewer>
+  />
   <WorkspacePanel v-else id="inbox-missing">
     <template #body>
       <InboxDone v-if="missingAction" v-bind="missingAction" />

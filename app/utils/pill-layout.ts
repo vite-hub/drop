@@ -29,6 +29,12 @@ export const PILL_DEFAULT: PillLayout = {
   named: ["comments", "share", "done"],
 }
 
+export const INBOX_PILL_DEFAULT: PillLayout = {
+  ...PILL_DEFAULT,
+  order: ["done", ...PILL_ACTIONS.filter((id) => id !== "done")],
+  bar: ["comments"],
+}
+
 export function arrangePill<T extends { id: string }>(actions: T[], order: readonly string[]) {
   const rank = (id: string) => (order.includes(id) ? order.indexOf(id) : PILL_ACTIONS.indexOf(id))
   return [...actions].sort((a, b) => rank(a.id) - rank(b.id))

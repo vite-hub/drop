@@ -120,11 +120,13 @@ export function useCopy() {
   }
 }
 
-export function usePillLayout() {
-  const saved = useCookie<PillLayout>("drop-pill-layout", {
-    default: () => PILL_DEFAULT,
+export function usePillLayout(inbox: boolean) {
+  const defaults = inbox ? INBOX_PILL_DEFAULT : PILL_DEFAULT
+  const saved = useCookie<PillLayout>(inbox ? "drop-inbox-pill-layout" : "drop-pill-layout", {
+    default: () => defaults,
     maxAge: year,
     sameSite: "lax",
   })
-  return computed({ get: () => currentPill(saved.value), set: (layout) => (saved.value = layout) })
+  const layout = computed({ get: () => currentPill(saved.value), set: (value) => (saved.value = value) })
+  return { layout, defaults }
 }

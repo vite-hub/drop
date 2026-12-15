@@ -23,6 +23,19 @@ const WAIT = 30_000
 const HOLD_MS = Number(process.env.HOLD_MS ?? 5000)
 const BAR = '[role="group"][aria-label="Document tools"]'
 
+async function openMore(page) {
+  await page.locator(BAR).getByRole("button", { name: "More", exact: true }).click()
+  await page.getByRole("menu").waitFor()
+}
+
+async function pickMore(page, name) {
+  await openMore(page)
+  await page
+    .getByRole("menuitem")
+    .filter({ has: page.getByText(name, { exact: true }) })
+    .click()
+}
+
 const browser = await chromium.launch()
 const results = []
 const only = process.env.STEPS?.split(",").map((value) => value.trim())
@@ -1798,7 +1811,7 @@ await step("20. Markdown: Answer leaves comment mode on a phone", async (check) 
   await page.close()
 })
 
-await step("21. Markdown: number shortcuts still work on an answered single question", async (check) => {
+await step("21. Answered questions keep number shortcuts and open from More in Inbox", async (check) => {
   const doc = await publish(owner, "Answered question", V1 + layoutPoll)
   await api(owner, `/api/drops/${doc.id}/decision`, { question: "layout", options: [1] }, "PUT")
   const page = await tab(owner)
@@ -1808,6 +1821,17 @@ await step("21. Markdown: number shortcuts still work on an answered single ques
   await page.locator("body").press("1")
   const tabs = page.getByRole("button", { name: /Tabs/, pressed: true })
   check(await until(() => tabs.isVisible()), "1 selects the first option even when the question already has an answer")
+
+  await page.setViewportSize({ width: 360, height: 780 })
+  await open(page, `/inbox?drop=${doc.id}`)
+  const bar = page.locator(BAR)
+  await commentMode(page).waitFor()
+  assert.equal(await bar.getByRole("button").count(), 2, "Only Comments and More appear in the Inbox toolbar")
+  await pickMore(page, "View answer")
+  const question = page.getByRole("dialog", { name: "Question", exact: true })
+  await question.getByRole("button", { name: "Close", exact: true }).click()
+  await question.waitFor({ state: "hidden" })
+  await bar.locator('[data-usage="more"]:focus').waitFor()
   await page.close()
 })
 
@@ -1864,8 +1888,7 @@ await step("22. Open one Inbox thread without reading its neighbour, then switch
   const selectedComment = new URL(inboxSelection).searchParams.get("comment")
   assert.ok(selectedComment)
   assert.equal(await bar.getByLabel("Open drop").count(), 0)
-  await bar.getByRole("button", { name: "More", exact: true }).click()
-  await page.getByRole("menuitem", { name: "Open drop", exact: true }).click()
+  await pickMore(page, "Open drop")
   await page.waitForURL((url) => url.pathname.startsWith("/d/"))
   assert.equal(new URL(page.url()).searchParams.get("comment"), selectedComment)
   await thread.filter({ hasText: "Have you bought the tickets?" }).waitFor()
@@ -1873,15 +1896,14 @@ await step("22. Open one Inbox thread without reading its neighbour, then switch
   await page.waitForURL(inboxSelection)
   await ticketsThread.waitFor()
   await page.setViewportSize({ width: 390, height: 844 })
-  await button("Back to Inbox").click()
+  assert.equal(await page.locator("[data-folder-nav]").count(), 0)
+  await pickMore(page, "Back to Inbox")
   const collapsed = button(/Show 2 updates/)
   await collapsed.or(button(/Hide 2 updates/)).waitFor()
   if (await collapsed.isVisible()) await collapsed.click()
   await button(/Hide 2 updates/).waitFor()
   await button(/both tickets/).click()
-  const finish = bar.getByRole("button", { name: "Done", exact: true })
-  await finish.click()
-  await finish.waitFor({ state: "hidden" })
+  await pickMore(page, "Done")
   await button("Undo").waitFor()
   await button(/Table for two/).waitFor()
   check(!(await button(/both tickets/).count()), "Done only removes the selected thread")
@@ -1997,7 +2019,7 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
   await page.keyboard.press("j")
   await selected("Pick a hotel")
   await page.locator(BAR).waitFor()
-  await page.locator(BAR).getByRole("button", { name: "Share drop" }).click()
+  await pickMore(page, "Share")
   const panel = page.getByRole("dialog", { name: "Share drop" })
   const copy = panel.getByRole("button", { name: "Copy link" })
   const access = panel.getByRole("combobox", { name: "Who can open it" })
@@ -2018,14 +2040,18 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
     assert.ok(await until(() => loadingTickets), "the incoming card's comments are still loading")
     await preview("Pick a hotel").waitFor()
     await page.locator(".loading-drop").waitFor()
-    await bar.getByRole("button", { name: "Done", exact: true }).waitFor({ state: "hidden" })
+    await openMore(page)
+    assert.equal(await page.getByRole("menuitem", { name: "Done", exact: true }).count(), 0)
+    await page.keyboard.press("Escape")
   } finally {
     releaseTickets.resolve()
     await page.unrouteAll({ behavior: "wait" })
   }
   await preview("Book tickets").waitFor()
   await page.locator(".loading-drop").waitFor({ state: "hidden" })
-  await bar.getByRole("button", { name: "Done", exact: true }).waitFor()
+  await openMore(page)
+  await page.getByRole("menuitem", { name: "Done", exact: true }).waitFor()
+  await page.keyboard.press("Escape")
   await page.keyboard.press("k")
   await selected("Pick a hotel")
   await preview("Pick a hotel").waitFor()
@@ -2044,12 +2070,12 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
   await preview("Book tickets").click()
   await page.keyboard.press("ControlOrMeta+z")
   await selected("Pick a hotel")
-  await bar.getByRole("button", { name: "Done", exact: true }).click()
+  await pickMore(page, "Done")
   await selected("Book tickets")
   check((await queue()).length === 1, "reading the next card keeps it pending")
   await page.getByRole("group", { name: "Inbox view" }).getByRole("button", { name: "Done" }).click()
   await page.getByRole("button", { name: /Pick a hotel/ }).click()
-  await page.locator(BAR).getByRole("button", { name: "Restore", exact: true }).click()
+  await pickMore(page, "Restore")
   check(await until(async () => (await queue()).length === 2), "Restore returns the card to the queue")
   await page.getByRole("button", { name: "New drop" }).click()
   await page.getByRole("menuitem", { name: "New message" }).click()

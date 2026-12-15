@@ -20,6 +20,13 @@ async function get(path) {
   return discovery(event)
 }
 
+test("OAuth discovery handles preflight requests alongside the skills index", async () => {
+  const url = "https://drop.example/.well-known/oauth-protected-resource"
+  const response = await discovery(new H3Event(new Request(url, { method: "OPTIONS" })))
+  assert.equal(response.status, 204)
+  assert.equal(response.headers.get("access-control-allow-origin"), "*")
+})
+
 // On the 2026-07-28 revision, where the Skills extension lives: every request carries its version and capabilities.
 const server = createMcpHandler(
   { name: "drop-test", version: "1", origin: false, resources: skillResources },

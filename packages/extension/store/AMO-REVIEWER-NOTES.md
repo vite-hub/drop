@@ -13,20 +13,19 @@ The build bundles everything it runs: no remote code, no CDN fonts (Geist ships 
 
 ## `web-ext lint` warnings
 
-`web-ext lint --source-dir .output/firefox-mv3` reports 0 errors and 10 warnings.
+`web-ext lint --source-dir .output/firefox-mv3` reports 0 errors and 8 warnings.
 
-**`UNSAFE_VAR_ASSIGNMENT` in `content-scripts/review.js` (3).** The review pill's shadow root, its resolve button and
-its link icons are filled from string constants built into the script: the pill's own CSS, markup and SVG icons. Text
-from the page or from Drop (comments, names, titles, links) is set with `textContent` or `setAttribute` only.
+**`UNSAFE_VAR_ASSIGNMENT` in `content-scripts/review.js` (4).** The review pill fills its shadow root with bundled
+CSS and markup. Its resolve button, folder check mark and sign-out menu item use SVG icons bundled in the script.
+The menu sets its label with `textContent`. Only the sign-out icon goes through `insertAdjacentHTML`.
 
-**`UNSAFE_VAR_ASSIGNMENT` in `chunks/ConnectProblem-*.js` (5).** That chunk is the shared vendor chunk of the
-extension's own pages (popup, options, welcome). The five assignments are library code:
+**`UNSAFE_VAR_ASSIGNMENT` in `chunks/text-control-*.js` (2).** The extension's popup, options and welcome pages
+share this chunk. Both assignments come from libraries bundled with the extension.
 
 | Library | Assignment | What it is given |
 | --- | --- | --- |
 | Vue `runtime-dom` | `insertStaticContent`: `template.innerHTML = …` | Static markup compiled from the extension's own `.vue` templates at build time |
 | `@iconify/vue` (offline) | `svg.innerHTML = body` | The SVG body of an icon bundled in the extension |
-| `@unhead/vue` (3) | `innerHTML` on `<script>`/`<style>`/`<noscript>` head tags | Head tags the pages declare; the extension declares none |
 
 None of them receives data from a website, a message or the network. Text from the user's Drop (names, site
 origins) is rendered through Vue text interpolation only; the source has no `v-html`.
