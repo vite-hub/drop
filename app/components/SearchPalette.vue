@@ -227,7 +227,14 @@ const create = computed<CommandPaletteItem[]>(() => {
   ]
 })
 
-const showAll = computed<CommandPaletteGroup<CommandPaletteItem>[]>(() => {
+const topPage = computed(() => {
+  const prefix = term.value.trim().toLowerCase()
+  if (filtered.value || prefix.length < 3) return
+  const candidates = pages.value.filter((page) => page.label?.toLowerCase().startsWith(prefix))
+  return candidates.length === 1 ? candidates[0] : undefined
+})
+
+const topResults = computed<CommandPaletteGroup<CommandPaletteItem>[]>(() => {
   const { words, kinds: picked } = parsed.value
   if (named.value || !(words || picked.length)) return []
   const query = { q: words || undefined, kind: picked.length ? picked.join(",") : undefined }
@@ -236,9 +243,10 @@ const showAll = computed<CommandPaletteGroup<CommandPaletteItem>[]>(() => {
     : `Show every ${picked.map((kind) => KIND_LABELS[kind]).join(", ")}`
   return [
     {
-      id: "show-all",
+      id: "top-results",
       ignoreFilter: true,
       items: [
+        ...(topPage.value ? [topPage.value] : []),
         {
           id: "show-all",
           label,
@@ -254,7 +262,7 @@ const showAll = computed<CommandPaletteGroup<CommandPaletteItem>[]>(() => {
 const settled = computed(() => JSON.stringify(asked.value) === JSON.stringify(request.value))
 const unknownFolder = computed(() => Boolean(named.value) && !searched.value)
 const groups = computed<CommandPaletteGroup<CommandPaletteItem>[]>(() => [
-  ...showAll.value,
+  ...topResults.value,
   ...(filtered.value
     ? [
         {
@@ -274,7 +282,7 @@ const groups = computed<CommandPaletteGroup<CommandPaletteItem>[]>(() => [
     ? []
     : term.value.trim()
       ? [
-          { id: "pages", label: "Go to", items: pages.value },
+          { id: "pages", label: "Go to", items: pages.value.filter((page) => page !== topPage.value) },
           { id: "create", label: "Create", items: create.value },
           { id: "docs", label: "Docs", items: docs },
           { id: "account", label: "Account", items: account },

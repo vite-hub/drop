@@ -2108,6 +2108,27 @@ await step("28. Open the account and creation menus and validate a folder name",
   await page.close()
 })
 
+await step("29. A page prefix in the search palette opens that page on Enter", async (check) => {
+  const page = await tab(owner)
+  await open(page, "/drops", "#drops")
+  await page.keyboard.press("Control+k")
+  const input = page.getByPlaceholder(/Search drops/)
+  const options = page.getByRole("dialog", { name: "Search" }).getByRole("option")
+  for (const term of ["in", "box", "inb kind:doc"]) {
+    await input.fill(term)
+    check((await options.first().innerText()).startsWith("Show every drop"), `${term} keeps search first`)
+  }
+  await input.fill("Inbox")
+  check((await options.first().innerText()) === "Inbox", "the exact page name comes first")
+  await input.clear()
+  await input.pressSequentially("inb")
+  assert.equal(await options.first().innerText(), "Inbox")
+  check((await options.nth(1).innerText()).includes("Show every drop matching “inb”"), "full search is one arrow away")
+  await input.press("Enter")
+  await page.waitForURL((url) => url.pathname === "/inbox")
+  await page.close()
+})
+
 await browser.close()
 const failed = results.filter((result) => result.failures.length)
 console.log(`\n${results.length - failed.length} passed, ${failed.length} failed. Screenshots in ${shots}`)
