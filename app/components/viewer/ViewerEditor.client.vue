@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { EmojiItem } from "@tiptap/extension-emoji"
+import { Plugin, PluginKey } from "@tiptap/pm/state"
 import type { Editor } from "@tiptap/vue-3"
 import { createEditorCodec, uploadKey, uploadPlugin, type UploadOptions } from "comark-ui/editor"
 import { splitFrontmatter } from "#shared/frontmatter"
@@ -17,7 +18,6 @@ const props = defineProps<{
   firstKeys?: HTMLTextAreaElement | null
   synced: boolean
   refused: boolean
-  publishing: boolean
   dropId: string
   width: DocWidth
 }>()
@@ -30,7 +30,7 @@ const published =
         .catch(() => undefined)
     : undefined
 
-const emit = defineEmits<{ focused: [inserted: boolean] }>()
+const emit = defineEmits<{ focused: [inserted: boolean]; escape: [] }>()
 let focused = false
 let restoreFocus = false
 watch(
@@ -93,7 +93,7 @@ const emojiItems = computed(() =>
   emojis.value.map((item) => ({ label: item.name, emoji: item.emoji, keywords: [...item.tags, ...item.shortcodes] })),
 )
 const canUpload = (editor: Editor) =>
-  props.editor === editor && !editor.isDestroyed && editor.isEditable && props.synced && !props.publishing
+  props.editor === editor && !editor.isDestroyed && editor.isEditable && props.synced
 
 const imageUpload = (editor: Editor): UploadOptions => ({
   pick: EDITOR_IMAGE_PICK,
@@ -124,8 +124,23 @@ watch(
     plugin.props.handleDrop = (view, event, slice, moved) =>
       handleDrop?.call(plugin, view, event, slice, moved) || (!moved && Boolean(event.dataTransfer?.files.length))
     editor.registerPlugin(plugin)
+    const escape = new PluginKey("review")
+    editor.registerPlugin(
+      new Plugin({
+        key: escape,
+        props: {
+          handleKeyDown(_view, event) {
+            if (event.key !== "Escape" || event.isComposing) return false
+            emit("escape")
+            return true
+          },
+        },
+      }),
+    )
     onCleanup(() => {
-      if (!editor.isDestroyed) editor.unregisterPlugin(uploadKey)
+      if (editor.isDestroyed) return
+      editor.unregisterPlugin(uploadKey)
+      editor.unregisterPlugin(escape)
     })
   },
   { immediate: true },

@@ -32,7 +32,7 @@ More in [Sharing](/docs/review#sharing).
 
 ## Edit together {#edit}
 
-Everyone who may edit a Markdown doc opens it with **Edit** and works on the same text, live, with each other's cursors. **Publish** makes the edits the next version, which the agent picks up like any other.
+Click the text of a Markdown doc you can edit and start typing. You see each other's cursors as you work. Drop publishes automatically and groups your changes into one version for five minutes.
 
 :::docs-figure
 ::landing-doc-story

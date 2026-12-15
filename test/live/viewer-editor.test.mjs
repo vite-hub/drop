@@ -1,229 +1,40 @@
 import assert from "node:assert/strict"
 import { useTimeoutFn } from "@vueuse/core"
-import { test, vi } from "vite-plus/test"
-import { computed, effectScope, onScopeDispose, readonly, ref, shallowRef, watch } from "vue"
+import { afterEach, test, vi } from "vite-plus/test"
+import { computed, effectScope, nextTick, onScopeDispose, readonly, ref, shallowRef, watch } from "vue"
 import { useLiveEditor } from "../../app/composables/useLiveEditor.ts"
 import { keys } from "../../app/utils/keys.ts"
 
 const { useLiveRoom } = vi.hoisted(() => ({ useLiveRoom: vi.fn() }))
 vi.mock("~/composables/live-room", () => ({ useLiveRoom }))
 
-test("Save waits for the first image upload and keeps the editor open until Realtime saves", async () => {
-  const id = "abcdefghijkl"
+const id = "abcdefghijkl"
+const documentId = `drafts/${id}/v3.md`
+const scopes = []
+afterEach(() => {
+  for (const scope of scopes.splice(0)) scope.stop()
+  useLiveRoom.mockReset()
+  vi.unstubAllGlobals()
+})
+
+function setup() {
   const drop = ref({ id, version: 3, canEdit: true })
-  const failure = new Error("Realtime save failed")
-  const save = vi.fn().mockResolvedValueOnce([failure, undefined]).mockResolvedValue([undefined, {}])
-  const destroy = vi.fn()
-  const edited = ref(false)
-  const uploading = ref(false)
-  const say = vi.fn()
-  const fail = vi.fn()
-  const refresh = vi.fn(async () => {})
-  useLiveRoom.mockReturnValue({
-    edited,
-    unsaved: ref(false),
-    editor: shallowRef({ destroy, state: { doc: {} } }),
-    uploading,
-    realtime: { status: ref("connected"), provider: shallowRef(), readOnlyReason: ref(), save },
-  })
-  for (const [name, value] of Object.entries({
-    computed,
-    effectScope,
-    keys,
-    onScopeDispose,
-    readonly,
-    ref,
-    shallowRef,
-    watch,
-    useTimeoutFn,
-    useConfirm: () => vi.fn(),
-    useNotify: () => ({ fail, say }),
-    useNuxtData: () => ({ data: shallowRef() }),
-    useRouter: () => ({ currentRoute: shallowRef({}) }),
-    refreshNuxtData: vi.fn(),
-    $fetch: vi.fn(async () => ({ documentId: `drafts/${id}/v3.md` })),
-  })) {
-    vi.stubGlobal(name, value)
-  }
-  const scope = effectScope()
-  try {
-    const live = scope.run(() => useLiveEditor(drop, { publicView: false, refreshDetail: refresh }))
-    await live.open()
-    uploading.value = true
-    await live.leave()
-    assert.equal(live.editing.value, true)
-    assert.equal(destroy.mock.calls.length, 0)
-    assert.equal(save.mock.calls.length, 0)
-    assert.deepEqual(say.mock.lastCall, ["Wait for images to finish uploading before saving"])
-    say.mockClear()
-
-    uploading.value = false
-    edited.value = true
-    await live.leave()
-    assert.equal(live.editing.value, true)
-    assert.equal(destroy.mock.calls.length, 0)
-    assert.equal(say.mock.calls.length, 0)
-    assert.equal(refresh.mock.calls.length, 0)
-    assert.deepEqual(fail.mock.lastCall, ["Couldn't save your edits", failure])
-
-    await live.leave()
-    assert.equal(live.editing.value, false)
-    assert.equal(destroy.mock.calls.length, 1)
-    assert.equal(refresh.mock.calls.length, 1)
-    assert.match(say.mock.lastCall?.[0] ?? "", /^Saved\./)
-  } finally {
-    scope.stop()
-    useLiveRoom.mockClear()
-    vi.unstubAllGlobals()
-  }
-})
-
-test("the editor requires a reload before editing a newer draft than the viewer shows", async () => {
-  const id = "abcdefghijkl"
-  const drop = ref({ id, version: 1, canEdit: true, unpublishedEdits: true })
-  const alert = vi.fn()
-  const say = vi.fn()
-  const done = vi.fn()
-  const fail = vi.fn()
   const save = vi.fn().mockResolvedValue([undefined, {}])
-  useLiveRoom.mockReturnValue({
-    edited: ref(false),
-    unsaved: ref(false),
-    editor: shallowRef(),
-    uploading: ref(false),
-    realtime: { status: ref("connected"), provider: shallowRef(), readOnlyReason: ref(), save },
-  })
-  const fetch = vi.fn(async (path) =>
-    path.endsWith("/edit") ? { documentId: `drafts/${id}/v2.md` } : { unchanged: true },
-  )
-  for (const [name, value] of Object.entries({
-    computed,
-    effectScope,
-    keys,
-    onScopeDispose,
-    readonly,
-    ref,
-    shallowRef,
-    watch,
-    useTimeoutFn,
-    useConfirm: () => vi.fn(),
-    useNotify: () => ({ alert, done, fail, say }),
-    useNuxtData: () => ({ data: shallowRef() }),
-    useRouter: () => ({ currentRoute: shallowRef({}) }),
-    $fetch: fetch,
-  })) {
-    vi.stubGlobal(name, value)
-  }
-  const scope = effectScope()
-  try {
-    const live = scope.run(() => useLiveEditor(drop, { publicView: false, refreshDetail: vi.fn() }))
-    const opening = live.open()
-    await live.publishKept()
-    await opening
-    assert.equal(fetch.mock.calls.length, 1)
-    assert.equal(live.editing.value, false)
-    assert.equal(useLiveRoom.mock.calls.length, 0)
-    assert.match(alert.mock.lastCall?.join(" ") ?? "", /v2.*Reload/)
-
-    drop.value = { ...drop.value, version: 2 }
-    await live.open()
-    assert.equal(live.editing.value, true)
-    const failure = new Error("Realtime save failed")
-    save.mockResolvedValueOnce([failure, undefined])
-    vi.stubGlobal("errorData", () => undefined)
-    await live.publish()
-    assert.deepEqual(fail.mock.lastCall, ["Couldn't publish", failure])
-    assert.equal(fetch.mock.calls.length, 2)
-    fail.mockClear()
-    await live.publish()
-    assert.equal(save.mock.calls.length, 2)
-    assert.deepEqual(fetch.mock.lastCall, [
-      `/api/drops/${id}/versions`,
-      { method: "POST", body: { version: 2, force: false } },
-    ])
-    assert.equal(fail.mock.calls.length, 0)
-  } finally {
-    scope.stop()
-    vi.unstubAllGlobals()
-  }
-})
-
-test("a draft kept when the editor closed publishes from the doc without opening the editor", async () => {
-  const id = "abcdefghijkl"
-  const drop = ref({ id, version: 3, canEdit: true, unpublishedEdits: true })
-  const done = vi.fn()
-  const fail = vi.fn()
-  const refresh = vi.fn(async () => {})
-  const navigate = vi.fn(async () => {})
-  const fetch = vi.fn(async () => ({ id, version: 4 }))
-  const currentRoute = shallowRef({})
-  for (const [name, value] of Object.entries({
-    computed,
-    effectScope,
-    keys,
-    onScopeDispose,
-    readonly,
-    ref,
-    shallowRef,
-    watch,
-    useTimeoutFn,
-    useConfirm: () => vi.fn(),
-    useNotify: () => ({ alert: vi.fn(), done, fail, say: vi.fn(), privateEmbeds: vi.fn() }),
-    useNuxtData: () => ({ data: shallowRef() }),
-    useRouter: () => ({ currentRoute }),
-    refreshNuxtData: refresh,
-    navigateTo: navigate,
-    $fetch: fetch,
-  })) {
-    vi.stubGlobal(name, value)
-  }
-  const scope = effectScope()
-  try {
-    const live = scope.run(() => useLiveEditor(drop, { publicView: false, refreshDetail: vi.fn() }))
-    const publishing = live.publishKept()
-    await live.open()
-    await publishing
-    assert.deepEqual(fetch.mock.calls, [[`/api/drops/${id}/versions`, { method: "POST", body: { version: 3 } }]])
-    assert.equal(live.editing.value, false)
-    assert.equal(useLiveRoom.mock.calls.length, 0)
-    assert.deepEqual(done.mock.lastCall, ["Published v4"])
-    assert.deepEqual(navigate.mock.lastCall, [{ path: `/drops/${id}`, query: {} }])
-    assert.equal(fail.mock.calls.length, 0)
-
-    navigate.mockClear()
-    refresh.mockClear()
-    const pending = live.publishKept()
-    currentRoute.value = { path: "/drops/another-drop" }
-    await pending
-    assert.deepEqual(refresh.mock.calls, [[[keys.drops, keys.tree, keys.pinned, keys.usage]]])
-    assert.equal(navigate.mock.calls.length, 0)
-  } finally {
-    scope.stop()
-    vi.unstubAllGlobals()
-  }
-})
-
-test("reading, commenting and losing write access never start a writable session or publish", async () => {
-  const id = "abcdefghijkl"
-  const drop = ref({ id, version: 3, canEdit: false, canComment: false, unpublishedEdits: true })
-  const request = vi.fn(async () => ({ documentId: `drafts/${id}/v3.md` }))
   const disconnect = vi.fn()
-  const setEditable = vi.fn()
+  const saveStatus = shallowRef({ digest: "initial", error: null })
   const readOnlyReason = ref()
-  const editor = shallowRef({ destroy: vi.fn(), setEditable })
-  const save = vi.fn()
-  useLiveRoom.mockReturnValue({
+  const editor = shallowRef({ destroy: vi.fn(), setEditable: vi.fn(), state: { doc: {} } })
+  const room = {
+    editor,
     edited: ref(false),
     unsaved: ref(false),
     uploading: ref(false),
-    editor,
-    realtime: {
-      status: ref("connected"),
-      provider: shallowRef({ disconnect, awareness: { on: vi.fn(), off: vi.fn() } }),
-      readOnlyReason,
-      save,
-    },
-  })
+    realtime: { status: ref("connected"), provider: shallowRef({ disconnect }), readOnlyReason, save, saveStatus },
+  }
+  useLiveRoom.mockReturnValue(room)
+  const refresh = vi.fn(async () => {})
+  const notify = { alert: vi.fn(), fail: vi.fn(), say: vi.fn() }
+  const fetch = vi.fn(async () => ({ id, documentId, version: 3, canEdit: true }))
   for (const [name, value] of Object.entries({
     computed,
     effectScope,
@@ -235,47 +46,144 @@ test("reading, commenting and losing write access never start a writable session
     watch,
     useTimeoutFn,
     useConfirm: () => vi.fn(),
-    useNotify: () => ({ fail: vi.fn(), say: vi.fn() }),
+    useNotify: () => notify,
     useNuxtData: () => ({ data: shallowRef() }),
-    useRouter: () => ({ currentRoute: shallowRef({}) }),
-    $fetch: request,
+    $fetch: fetch,
   }))
     vi.stubGlobal(name, value)
   const scope = effectScope()
-  try {
-    const live = scope.run(() => useLiveEditor(drop, { publicView: true, refreshDetail: vi.fn() }))
-    for (const canComment of [false, true]) {
-      drop.value.canComment = canComment
-      await live.open()
-      await live.publishKept()
-    }
-    drop.value.canEdit = true
-    assert.equal(request.mock.calls.length, 0)
-    const opening = live.open()
-    drop.value.canEdit = false
-    await opening
-    assert.equal(live.editing.value, false)
-    drop.value.canEdit = true
-    await live.open()
+  scopes.push(scope)
+  const live = scope.run(() => useLiveEditor(drop, { publicView: false, refreshDetail: refresh }))
+  return { live, drop, room, saveStatus, save, refresh, notify, fetch, disconnect }
+}
+
+test("automatic saves refresh the published detail without closing, re-focusing or manually publishing", async () => {
+  const { live, room, drop, saveStatus, refresh, fetch, save } = setup()
+  await live.open()
+  const editor = room.editor.value
+  await nextTick()
+  assert.equal(refresh.mock.calls.length, 0)
+  for (const digest of ["first", "second"]) {
+    saveStatus.value = { digest }
+    await nextTick()
+    drop.value = { ...drop.value, version: 4, liveDocumentId: documentId }
     assert.equal(live.editing.value, true)
-    for (const reason of ["access", "document", "version"]) {
-      readOnlyReason.value = reason
-      assert.equal(live.writable.value, false)
-      setEditable.mockClear()
-      editor.value = { destroy: vi.fn(), setEditable }
-      assert.deepEqual(setEditable.mock.lastCall, [false, false])
-      await live.publish()
-    }
-    readOnlyReason.value = null
-    setEditable.mockClear()
-    drop.value.canEdit = false
-    assert.deepEqual(setEditable.mock.lastCall, [false, false])
-    assert.equal(disconnect.mock.calls.length, 1)
-    await live.publish()
-    assert.equal(save.mock.calls.length, 0)
-    assert.equal(request.mock.calls.length, 2)
-  } finally {
-    scope.stop()
-    vi.unstubAllGlobals()
+    assert.equal(live.writable.value, true)
+    assert.equal(live.editor.value, editor)
   }
+  assert.equal(refresh.mock.calls.length, 2)
+  assert.equal(editor.destroy.mock.calls.length, 0)
+  assert.deepEqual(fetch.mock.calls, [[`/api/drops/${id}/edit`, { method: "POST" }]])
+  assert.equal(save.mock.calls.length, 0)
+})
+
+test("moving to comments flushes typing, and waits for uploads and successful persistence", async () => {
+  const { live, room, refresh, save, notify } = setup()
+  await live.open()
+  room.uploading.value = true
+  assert.equal(await live.leave(), false)
+  assert.equal(save.mock.calls.length, 0)
+  assert.equal(live.atRisk.value, true)
+
+  room.uploading.value = false
+  room.edited.value = true
+  const failure = new Error("Realtime save failed")
+  save.mockResolvedValueOnce([failure, undefined])
+  assert.equal(await live.leave(), false)
+  assert.deepEqual(notify.fail.mock.lastCall, ["Couldn't save your edits", failure])
+  assert.equal(live.editing.value, true)
+  assert.equal(refresh.mock.calls.length, 0)
+
+  const pending = live.leave()
+  room.editor.value.state.doc = {}
+  assert.equal(await pending, false)
+  assert.equal(live.editing.value, true)
+  assert.equal(await live.leave(), true)
+  assert.equal(live.editing.value, false)
+  assert.equal(refresh.mock.calls.length, 1)
+})
+
+test("typing during a refresh keeps the editor open and a manual save refreshes only once", async () => {
+  const { live, room, saveStatus, save, refresh } = setup()
+  await live.open()
+  room.edited.value = true
+  save.mockImplementationOnce(async () => {
+    saveStatus.value = { digest: "new" }
+    return [undefined, {}]
+  })
+  refresh.mockImplementationOnce(async () => {
+    room.editor.value.state.doc = {}
+  })
+  assert.equal(await live.leave(), false)
+  assert.equal(live.editing.value, true)
+  assert.equal(refresh.mock.calls.length, 1)
+})
+
+test("a stale reader cannot open a newer head, but a returning editor can rejoin its original room", async () => {
+  const { live, drop, fetch, notify } = setup()
+  fetch.mockResolvedValue({ documentId, version: 4 })
+  await live.open()
+  assert.equal(live.editing.value, false)
+  assert.equal(useLiveRoom.mock.calls.length, 0)
+  assert.match(notify.alert.mock.lastCall.join(" "), /v4.*Reload/)
+  drop.value = { ...drop.value, version: 4, liveDocumentId: documentId }
+  await live.open()
+  assert.equal(live.editing.value, true)
+})
+
+test("reading, commenting and losing write access never start a writable session or publish", async () => {
+  const { live, drop, fetch, room, save, disconnect } = setup()
+  drop.value.canEdit = false
+  for (const canComment of [false, true]) {
+    drop.value.canComment = canComment
+    await live.open()
+  }
+  drop.value.canEdit = true
+  assert.equal(fetch.mock.calls.length, 0)
+  const opening = live.open()
+  drop.value.canEdit = false
+  await opening
+  assert.equal(live.editing.value, false)
+  drop.value.canEdit = true
+  await live.open()
+  for (const reason of ["access", "document", "version"]) {
+    room.realtime.readOnlyReason.value = reason
+    assert.equal(live.writable.value, false)
+    room.editor.value = { destroy: vi.fn(), setEditable: vi.fn() }
+    assert.deepEqual(room.editor.value.setEditable.mock.lastCall, [false, false])
+    await live.save()
+  }
+  room.realtime.readOnlyReason.value = null
+  drop.value.canEdit = false
+  assert.deepEqual(room.editor.value.setEditable.mock.lastCall, [false, false])
+  assert.equal(disconnect.mock.calls.length, 1)
+  await live.save()
+  assert.equal(save.mock.calls.length, 0)
+  assert.equal(fetch.mock.calls.length, 2)
+})
+
+test("a save rejection keeps the text available when another publisher replaced the room", async () => {
+  const { live, drop, room, saveStatus, disconnect } = setup()
+  await live.open()
+  saveStatus.value = { digest: "initial", error: "A newer version was published." }
+  drop.value = { ...drop.value, version: 4 }
+  assert.equal(live.refused.value, 4)
+  assert.equal(live.writable.value, false)
+  assert.equal(disconnect.mock.calls.length, 1)
+  assert.equal(await live.leave(), false)
+  assert.equal(room.editor.value.destroy.mock.calls.length, 0)
+})
+
+test("an agent publishing before a flush leaves the local text available to copy", async () => {
+  const { live, room, fetch, save } = setup()
+  await live.open()
+  room.edited.value = true
+  fetch.mockResolvedValueOnce({ id, version: 4, canEdit: true })
+  save.mockResolvedValueOnce([new Error("No access to the previous room")])
+  assert.equal(await live.leave(), false)
+  await nextTick()
+  assert.equal(live.refused.value, 4)
+  assert.equal(live.atRisk.value, true)
+  assert.equal(await live.leave(), false)
+  assert.equal(room.editor.value.destroy.mock.calls.length, 0)
 })

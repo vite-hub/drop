@@ -41,14 +41,7 @@ import type {
   RelatedDrop,
   SiteReviewItem,
 } from "#shared/types"
-import {
-  AvatarStack,
-  CommentSelectionBar,
-  ConnectionStatus,
-  ConnectionStatusLabel,
-  type ConnectionStatusState,
-  createCommentVisibility,
-} from "vite-hub/ui"
+import { CommentSelectionBar, ConnectionStatus, ConnectionStatusLabel, createCommentVisibility } from "vite-hub/ui"
 import "vite-hub/ui/styles/review.css"
 
 const {
@@ -131,7 +124,6 @@ const phone = breakpoints.smaller("sm")
 const moreOpen = ref(false)
 const detailsPop = ref(false)
 function showDetails() {
-  if (editing.value) return
   detailsPop.value = true
 }
 watch(
@@ -182,7 +174,7 @@ function restoreToolFocus(invoker?: HTMLElement) {
   dock?.focusTool(invoker?.isConnected ? invoker : dock.toolbar?.querySelector<HTMLElement>('[data-usage="more"]'))
 }
 function showComments() {
-  if (!hasComments.value || editing.value) return
+  if (!hasComments.value) return
   pageTab.value?.close("never")
   shareOpen.value = false
   tool.value = "browse"
@@ -215,8 +207,9 @@ const usage = useUiUsage({
   view: () => drop.value.id,
   hidden: () => Boolean(siteRef.value?.capturing),
 })
-function toggleCommentMode() {
-  if (!hasComments.value || editing.value || trashed.value) return
+async function toggleCommentMode() {
+  if (!hasComments.value || trashed.value) return
+  if (editing.value && !(await live.leave())) return
   if (!canUseCommentMode.value) return toggleComments()
   commentMode.value = !commentMode.value
 }
@@ -234,6 +227,7 @@ function trackPageDraft(id: string, pending: boolean) {
   else pageDrafts.delete(id)
 }
 async function commentOnPage() {
+  if (editing.value && !(await live.leave())) return
   popover.value = null
   if (canUseCommentMode.value) {
     if (commentsOpen.value) hideComments()
@@ -257,9 +251,10 @@ const { pages, page, location: appAt } = app
 
 const live = useLiveEditor(drop, { publicView, refreshDetail: () => state.drop.refresh() })
 const editing = live.editing
-const liveLabels = { connecting: "Connecting", connected: "Live", reconnecting: "Reconnecting" } as const
-const liveLabel = (status: ConnectionStatusState) =>
-  live.publishing.value && status === "connected" ? "Publishing" : liveLabels[status]
+onBeforeRouteLeave(live.mayClose)
+useEventListener("beforeunload", (event) => {
+  if (live.atRisk.value) event.preventDefault()
+})
 
 const readerBusy = () =>
   Boolean(
@@ -446,9 +441,6 @@ function preloadEditor() {
     (error: unknown) => reportClientError("editor-preload", error),
   )
 }
-watch(moreOpen, (open) => {
-  if (open && showEditTool.value) preloadEditor()
-})
 const shownVersion = computed(() => {
   const n = Number(route.query.changes)
   return (n && drop.value.versions.find((item) => item.version === n)) || null
@@ -482,9 +474,6 @@ const editPoint = shallowRef<ReadEditPoint>()
 const clickedSource = shallowRef<string>()
 const firstKeys = useTemplateRef("firstKeys")
 const editorReady = ref(false)
-const canPublishEdits = computed(
-  () => editorReady.value && live.writable.value && live.synced.value && !live.uploading.value && !live.saving.value,
-)
 let editPreview: EditPreviewTarget | undefined
 function openClickedWord() {
   if (clickToEdit.value && !hasSelection.value && editPoint.value) startEdit(editPoint.value)
@@ -549,6 +538,7 @@ watch([() => drop.value.id, () => drop.value.version], () => {
 })
 function startEdit(point?: ReadEditPoint) {
   if (!canEditDocument.value || live.opening.value || writing.value) return
+  commentMode.value = false
   if (point) hideComments()
   else closeComments()
   popover.value = null
@@ -958,8 +948,8 @@ const cardSwipe = useCardSwipe({
 })
 let pushedChanges = false
 watch(shownVersion, (value) => !value && (pushedChanges = false))
-function showVersion(version: DropVersion) {
-  if (editing.value) return
+async function showVersion(version: DropVersion) {
+  if (editing.value && !(await live.leave())) return
   if (shownVersion.value?.version === version.version) return closeChanges()
   const opening = !shownVersion.value
   void setQuery({ changes: version.version }, { push: opening })
@@ -1016,18 +1006,18 @@ function zenShortcut() {
 const viewerShortcuts: Record<string, () => unknown> = {
   c: () => {
     if (selection.value) return commentOnSelection()
-    usage.key("c", () => hasComments.value && !editing.value && !trashed.value && runShortcut(toggleCommentMode))
+    usage.key("c", () => hasComments.value && !trashed.value && runShortcut(toggleCommentMode))
   },
   e: () => {
     if (selection.value) return commentOnSelection(true)
-    usage.key("e", () => !editing.value && showEditTool.value && runShortcut(edit))
+    usage.key("e", () => canEditDocument.value && runShortcut(() => startEdit()))
   },
   d: () => usage.key("d", () => canEditDocument.value && runShortcut(toggleDraftMode)),
   h: () => {
     if (canvasShown.value) return canvasTool("hand")
-    usage.key("h", () => !editing.value && runShortcut(showDetails))
+    usage.key("h", () => runShortcut(showDetails))
   },
-  i: () => usage.key("i", () => !editing.value && runShortcut(() => (moreOpen.value = !moreOpen.value))),
+  i: () => usage.key("i", () => runShortcut(() => (moreOpen.value = !moreOpen.value))),
   r: () => usage.key("r", toggleCommentArea),
   v: () => {
     tool.value = "browse"
@@ -1042,9 +1032,8 @@ const viewerShortcuts: Record<string, () => unknown> = {
   t: () => usage.key("t", () => canMark.value && annotations.mark("text")),
   u: () => usage.key("u", () => framed.value && toggleOverlay("rulers")),
   x: () => usage.key("x", () => framed.value && toggleOverlay("xray")),
-  l: () => !editing.value && copyLink("Link copied"),
-  m: () =>
-    usage.key("m", () => !editing.value && copiesMarkdown.value && runShortcut(() => copyMarkdown("Markdown copied"))),
+  l: () => copyLink("Link copied"),
+  m: () => usage.key("m", () => copiesMarkdown.value && runShortcut(() => copyMarkdown("Markdown copied"))),
   w: () => usage.key("w", () => widens.value && runShortcut(nextWidth)),
   z: zenShortcut,
   ...Object.fromEntries(Array.from({ length: 9 }, (_, i) => [String(i + 1), () => decisionKey(String(i + 1))])),
@@ -1068,7 +1057,7 @@ onKeyStroke(true, (event) => {
     if (usesCommandKey() ? !event.metaKey || event.ctrlKey : !event.ctrlKey || event.metaKey) return
     if (key === "s") {
       event.preventDefault()
-      if (canPublishEdits.value) void live.publish()
+      if (editing.value) void live.save()
     } else if (key === "z" && !typing(event)) {
       event.preventDefault()
       undoMark()
@@ -1084,7 +1073,7 @@ onKeyStroke(true, (event) => {
   }
   if (event.shiftKey && key === "d") {
     event.preventDefault()
-    return usage.key("D", () => !editing.value && Boolean(drop.value.url) && runShortcut(download))
+    return usage.key("D", () => Boolean(drop.value.url) && runShortcut(download))
   }
   if (event.shiftKey || !Object.hasOwn(viewerShortcuts, key)) return
   event.preventDefault()
@@ -1128,8 +1117,7 @@ onKeyStroke("Escape", (event) => {
     fromWidget(event) ||
     recovery.open.value ||
     shareOpen.value ||
-    lightbox.value ||
-    editing.value
+    lightbox.value
   )
     return
   if (event.target instanceof Element && event.target.closest('[role="menu"]')) return
@@ -1144,6 +1132,7 @@ onKeyStroke("Escape", (event) => {
   else if (commentMode.value) commentMode.value = false
   else if (draftNotes.value) discardDraftNotes()
   else if (draftMode.value) draftMode.value = false
+  else if (editing.value && !inLayer(event)) void live.leave()
   annotations.dismiss()
 })
 
@@ -1366,11 +1355,7 @@ const pillLayout = usePillLayout()
 const customizeOpen = ref(false)
 const customizeRequested = ref(false)
 const pillKeysAllowed = () =>
-  import.meta.client &&
-  !customizeOpen.value &&
-  !editing.value &&
-  !marking.value &&
-  !document.querySelector('[aria-modal="true"], :modal')
+  import.meta.client && !customizeOpen.value && !marking.value && !document.querySelector('[aria-modal="true"], :modal')
 function overridesPillDefault(key: string) {
   const bindings = pillLayout.value.shortcuts
   return Boolean(
@@ -1542,14 +1527,12 @@ const pillActions = computed(() => {
           },
         ]
       : []),
-    ...(hasComments.value && !trashed.value && !marking.value && showEditTool.value
+    ...(d.editNote && !d.canEdit && !trashed.value && !marking.value && !lightbox.value && !shownVersion.value
       ? [
           {
-            label: d.canEdit ? "Edit together" : "Edit",
+            label: "Why can't I edit?",
             icon: "i-mingcute-pencil-line",
-            kbds: ["E"],
-            loading: live.opening.value,
-            ...pick("edit", edit),
+            ...pick("edit", () => (editNoteOpen.value = true)),
           },
         ]
       : []),
@@ -1683,7 +1666,6 @@ function pillButton({ id, item }: PillAction) {
     "aria-label": id === "share" ? "Share drop" : item.label,
     "aria-pressed": item.type === "checkbox" ? Boolean(item.checked) : undefined,
     ...(id === "share" && { "aria-haspopup": "dialog" as const, "aria-expanded": shareOpen.value }),
-    ...(id === "edit" && { onPointerenter: preloadEditor, onFocus: preloadEditor }),
     "data-usage": id,
     "data-pill-icon": named ? undefined : "",
     icon: item.icon,
@@ -1758,14 +1740,13 @@ const canMarkArea = computed(
     !lightbox.value &&
     (canDrawArea.value || (drop.value.canComment && siteRef.value?.canDraw && !siteRef.value.pending)),
 )
-const canUseCommentMode = computed(() => framed.value && canDrawArea.value && !shownVersion.value)
+const canUseCommentMode = computed(() => editing.value || (framed.value && canDrawArea.value && !shownVersion.value))
 const canCommentOnPage = computed(
   () =>
     hasComments.value &&
     drop.value.canComment &&
     (!site || Boolean(site.address.value)) &&
     annotationsEnabled.value &&
-    !editing.value &&
     !lightbox.value,
 )
 watch(canUseCommentMode, (available) => !available && (commentMode.value = false))
@@ -1800,11 +1781,6 @@ function sizeMark(index: number) {
   send({ type: "pen", tool: pen.tip, width: MARK_TIPS[pen.tip].sizes[index]! })
 }
 const editNoteOpen = ref(false)
-function edit() {
-  if (editing.value || !showEditTool.value) return
-  if (drop.value.canEdit) startEdit()
-  else editNoteOpen.value = true
-}
 function toggleDraftMode() {
   if (!canEditDocument.value) return false
   draftMode.value = !draftMode.value
@@ -1897,12 +1873,6 @@ watch(
   () => drop.value.version,
   () => draftNotes.value && !draftNotes.value.saving && closeDraftNotes(),
 )
-const showEditTool = computed(
-  () =>
-    !lightbox.value &&
-    !shownVersion.value &&
-    Boolean(drop.value.canEdit || (drop.value.kind === "markdown" && drop.value.editNote)),
-)
 watch(shownVersion, (version) => {
   if (version) {
     tool.value = "browse"
@@ -1993,7 +1963,7 @@ function openActivity(version?: number) {
   activityAt.value = version
   showDetails()
   const published = drop.value.versions.find((item) => item.version === version)
-  if (published && shownVersion.value?.version !== published.version) showVersion(published)
+  if (published && shownVersion.value?.version !== published.version) void showVersion(published)
 }
 async function showThreads(ids: string[]) {
   const found = comments.value.filter((item) => ids.includes(item.id))
@@ -2118,25 +2088,8 @@ const shownAt = computed(() => {
 })
 usePaletteOffer("drop", dropPalette)
 function dropPalette() {
-  if (visitor.value || (editing.value && !canPublishEdits.value)) return null
+  if (visitor.value) return null
   const title = drop.value.title
-  if (editing.value)
-    return {
-      groups: [
-        {
-          id: "actions",
-          label: title,
-          items: [
-            {
-              label: "Publish your edits",
-              icon: "i-mingcute-upload-line",
-              kbds: ["meta", "s"],
-              onSelect: () => void live.publish(),
-            },
-          ],
-        },
-      ],
-    }
   if (trashed.value)
     return {
       groups: [
@@ -2150,16 +2103,6 @@ function dropPalette() {
       ],
     }
   const actions: CommandPaletteItem[] = [
-    ...(showEditTool.value
-      ? [
-          {
-            label: "Edit together",
-            icon: "i-mingcute-pencil-line",
-            kbds: ["E"],
-            onSelect: usage.palette("edit", edit),
-          },
-        ]
-      : []),
     {
       label: "Share…",
       icon: SHARE_ICONS[drop.value.share],
@@ -2668,23 +2611,20 @@ const reviewing = computed(
     Boolean(shownVersion.value) ||
     Boolean(lightbox.value),
 )
-const dockOpen = computed(
-  () => commentsOpen.value && !editing.value && !trashed.value && !floating.value && !awaitingSpot.value,
-)
+const dockOpen = computed(() => commentsOpen.value && !trashed.value && !floating.value && !awaitingSpot.value)
 const wholePage = computed(() => pageComments.value.filter((comment) => comment.kind === "page" && needsLook(comment)))
 const pageTabShown = computed(
   () =>
     hasComments.value &&
     drop.value.kind !== "board" &&
     annotationsEnabled.value &&
-    !editing.value &&
     !lightbox.value &&
     !shownVersion.value,
 )
 const hasPageComments = computed(() => pageTabShown.value && wholePage.value.length > 0)
 const pillNeeded = computed(() => reviewing.value || Boolean(variants.value && !lightbox.value && !shownVersion.value))
 const pillFolded = computed(() => zenOn.value && !pillNeeded.value)
-const commentTrack = computed(() => hasComments.value && !trashed.value && !editing.value && !marking.value)
+const commentTrack = computed(() => hasComments.value && !trashed.value && !marking.value)
 watchEffect(() => {
   recovery.docked.value = Boolean(
     commentTrack.value && deliveryCount.value && (!pillFolded.value || peek.value) && !siteRef.value?.capturing,
@@ -3037,7 +2977,7 @@ function frameShortcut(key: string, under?: ViewerTool) {
     return true
   }
   if (key === "D") {
-    usage.key("D", () => !editing.value && Boolean(drop.value.url) && runShortcut(download))
+    usage.key("D", () => Boolean(drop.value.url) && runShortcut(download))
     return true
   }
   if (inboxStep && (key === "j" || key === "k")) {
@@ -3045,7 +2985,7 @@ function frameShortcut(key: string, under?: ViewerTool) {
     return true
   }
   if (key !== "l") return folderKey(key)
-  if (!editing.value) copyLink("Link copied")
+  copyLink("Link copied")
   return true
 }
 function leaveZen() {
@@ -3231,53 +3171,6 @@ watch(
         :class="dockClearance && drop.kind !== 'folder' ? 'pb-28 sm:pb-20' : ''"
       >
         <div ref="card" class="relative flex min-h-0 flex-1 flex-col">
-          <div
-            v-if="editing"
-            class="absolute right-4 z-10 flex items-center gap-1"
-            :class="editorReady ? 'top-3' : 'bottom-4 rounded-lg bg-default p-1 shadow-sm ring ring-default'"
-            data-edit-actions
-          >
-            <AvatarStack
-              v-if="live.people.value.length"
-              class="[&_[data-slot=avatar-stack-item]]:shadow-[0_0_0_2px_var(--vh-avatar-color,var(--ui-border))]"
-              :max="3"
-              :people="live.people.value"
-              :style="{ '--vh-avatar-size': '1.25rem' }"
-              variant="outline"
-            />
-            <span v-if="live.refused.value !== undefined" class="px-2 text-xs text-muted">{{
-              live.refused.value ? "Out of date" : "Can't edit"
-            }}</span>
-            <ConnectionStatus
-              v-else
-              class="px-2 text-xs text-muted data-[status=reconnecting]:text-error"
-              :status="live.status.value"
-            >
-              <ConnectionStatusLabel v-slot="{ state: connection }">{{ liveLabel(connection) }}</ConnectionStatusLabel>
-            </ConnectionStatus>
-            <UiButton
-              size="sm"
-              :disabled="live.publishing.value"
-              :label="editorReady && live.writable.value ? 'Save' : 'Close'"
-              :loading="live.saving.value"
-              variant="ghost"
-              @click="live.leave"
-            />
-            <UiButton
-              v-if="live.refused.value"
-              size="sm"
-              :label="`Open v${live.refused.value}`"
-              @click="live.openRefused()"
-            />
-            <UiButton
-              v-else
-              size="sm"
-              :disabled="!canPublishEdits"
-              label="Publish"
-              :loading="live.publishing.value"
-              @click="live.publish()"
-            />
-          </div>
           <textarea
             v-if="editPoint"
             ref="firstKeys"
@@ -3298,7 +3191,7 @@ watch(
             :source="clickedSource"
             :first-keys="firstKeys"
             @focused="onEditorFocused"
-            :publishing="live.publishing.value"
+            @escape="live.leave"
             :refused="live.refused.value !== undefined"
             :synced="live.synced.value"
             :width="docWidth"
@@ -3385,7 +3278,8 @@ watch(
             </div>
           </div>
           <ViewerDevice
-            v-else-if="!editorReady && (contentOrigin || docFrames.shown.value !== undefined)"
+            v-else-if="contentOrigin || docFrames.shown.value !== undefined"
+            v-show="!editorReady"
             :on="sizable"
             :bottom="dockClearance ? 16 : undefined"
           >
@@ -3453,7 +3347,7 @@ watch(
         <ViewerReviewDock
           ref="reviewDock"
           :class="{ invisible: siteRef?.capturing }"
-          :hidden="editing"
+          :editing="editing"
           :open="dockOpen"
           :keep-focus="keepThreadFocus"
           :overlay="Boolean(lightbox)"
@@ -3533,10 +3427,7 @@ watch(
             <LazyViewerUnpublishedTab
               v-else-if="drop.unpublishedEdits && drop.canEdit && !editing && !shownVersion"
               :opening="live.opening.value"
-              :publishing="live.publishing.value"
-              :version="drop.version"
               @edit="startEdit()"
-              @publish="live.publishKept()"
             />
             <LazyViewerItemsTab
               v-if="variants && !variants.canvas && !editing && !lightbox && !shownVersion"
@@ -3671,7 +3562,31 @@ watch(
               class="w-1 shrink-0"
               :class="prototypeCanvas && 'max-sm:hidden'"
             />
-            <template v-if="!editing && presence.people.value.length">
+            <template v-if="editing">
+              <UiButton
+                v-if="live.refused.value"
+                size="xs"
+                :label="`Open v${live.refused.value}`"
+                @click="live.openRefused()"
+              />
+              <UiButton v-else-if="!live.writable.value" label="Close" size="xs" variant="ghost" @click="live.leave" />
+              <UiButton
+                v-else-if="live.saveError.value"
+                label="Not saved · Retry"
+                size="xs"
+                :loading="live.saving.value"
+                variant="ghost"
+                @click="live.save"
+              />
+              <ConnectionStatus
+                v-else-if="live.status.value !== 'connected'"
+                class="px-2 text-xs text-muted data-[status=reconnecting]:text-error"
+                :status="live.status.value"
+              >
+                <ConnectionStatusLabel />
+              </ConnectionStatus>
+            </template>
+            <template v-if="presence.people.value.length">
               <ViewerPresence
                 v-model:show-cursors="presence.showCursors.value"
                 :people="presence.people.value"
@@ -3686,7 +3601,7 @@ watch(
               :resources="drop.resources ?? []"
             />
             <LazyViewerGitHubReview
-              v-if="drop.githubReview && !editing && !trashed"
+              v-if="drop.githubReview && !trashed"
               :key="drop.id"
               :drop-id="drop.id"
               :review="drop.githubReview"
@@ -3755,7 +3670,7 @@ watch(
             </template>
             <slot v-if="inInbox" name="inbox-tools" :thread-id="commentsOpen ? threadComment?.id : undefined" />
             <LazyInboxPopover
-              v-else-if="me && !editing && !marking"
+              v-else-if="me && !marking"
               :drop-id="drop.id"
               :thread-id="popover?.type === 'thread' ? popover.id : undefined"
               :reference="reviewDock?.toolbar ?? undefined"
@@ -3779,50 +3694,48 @@ watch(
               :reference="reviewDock?.toolbar ?? undefined"
               @restore-focus="restoreToolFocus"
             />
-            <template v-if="!editing">
-              <ViewerToolbar
-                v-if="pinnedViews.length"
-                :overlays="overlays"
-                :sizable="false"
-                :tool="tool"
-                :tools="[]"
-                :views="pinnedViews"
-                @toggle="toggleOverlay"
-                @tool="setTool"
-              />
-              <ViewerMoreMenu
-                ref="moreMenu"
-                v-model:open="moreOpen"
-                v-model:pop="detailsPop"
-                :active="toolOn"
-                :details="drop.kind !== 'markdown'"
-                :handoff="shareOpen || detailsPop || editNoteOpen || customizeOpen"
-                :items="moreItems"
-                :reference="reviewDock?.toolbar ?? undefined"
-                @restore-focus="restoreToolFocus()"
-              >
-                <template #details><ReuseDetails /></template>
-                <template #activity><ReuseActivity /></template>
-              </ViewerMoreMenu>
-              <LazyViewerPillCustomize
-                v-if="customizeRequested"
-                v-model:layout="pillLayout"
-                v-model:open="customizeOpen"
-                :actions="customizeRows"
-                :reserved="Object.keys(viewerShortcuts)"
-                :reference="reviewDock?.toolbar ?? undefined"
-                @restore-focus="restoreToolFocus()"
-              />
-              <LazyViewerEditNote
-                v-if="drop.editNote && !drop.canEdit"
-                v-model:open="editNoteOpen"
-                :can-comment="drop.canComment"
-                :note="drop.editNote"
-                :reference="reviewDock?.toolbar ?? undefined"
-                @restore-focus="restoreToolFocus()"
-                @copy="copyMarkdown('Markdown copied')"
-              />
-            </template>
+            <ViewerToolbar
+              v-if="pinnedViews.length"
+              :overlays="overlays"
+              :sizable="false"
+              :tool="tool"
+              :tools="[]"
+              :views="pinnedViews"
+              @toggle="toggleOverlay"
+              @tool="setTool"
+            />
+            <ViewerMoreMenu
+              ref="moreMenu"
+              v-model:open="moreOpen"
+              v-model:pop="detailsPop"
+              :active="toolOn"
+              :details="drop.kind !== 'markdown'"
+              :handoff="shareOpen || detailsPop || editNoteOpen || customizeOpen"
+              :items="moreItems"
+              :reference="reviewDock?.toolbar ?? undefined"
+              @restore-focus="restoreToolFocus()"
+            >
+              <template #details><ReuseDetails /></template>
+              <template #activity><ReuseActivity /></template>
+            </ViewerMoreMenu>
+            <LazyViewerPillCustomize
+              v-if="customizeRequested"
+              v-model:layout="pillLayout"
+              v-model:open="customizeOpen"
+              :actions="customizeRows"
+              :reserved="Object.keys(viewerShortcuts)"
+              :reference="reviewDock?.toolbar ?? undefined"
+              @restore-focus="restoreToolFocus()"
+            />
+            <LazyViewerEditNote
+              v-if="drop.editNote && !drop.canEdit"
+              v-model:open="editNoteOpen"
+              :can-comment="drop.canComment"
+              :note="drop.editNote"
+              :reference="reviewDock?.toolbar ?? undefined"
+              @restore-focus="restoreToolFocus()"
+              @copy="copyMarkdown('Markdown copied')"
+            />
           </template>
         </ViewerReviewDock>
       </div>

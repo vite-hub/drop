@@ -42,7 +42,8 @@ export default defineValidatedHandler({
     if (await unpublishedEdits(drop, body))
       throw new HTTPError({
         status: 409,
-        statusText: "This doc has unpublished edits. Publish or discard them in edit mode, then save the draft.",
+        statusText:
+          "This doc has unpublished edits. Choose Keep editing and make a change to publish them, then save the draft.",
       })
     const written = (() => {
       switch (input.op) {

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 defineOptions({ inheritAttrs: false })
 const props = defineProps<{
-  hidden?: boolean
+  editing?: boolean
   open: boolean
   heading: "row" | "none"
   title?: string
@@ -15,6 +15,7 @@ const emit = defineEmits<{ close: [] }>()
 const peek = defineModel<boolean>("peek", { default: false })
 useHead({ htmlAttrs: { "data-vitehub-pill": "mark" } })
 const keyboard = useKeyboardOpen()
+const hideTools = computed(() => keyboard.value && (!props.editing || props.open))
 const root = useTemplateRef<HTMLElement>("root")
 const panel = useTemplateRef<HTMLElement>("panel")
 const place = useTemplateRef<HTMLElement>("place")
@@ -30,7 +31,7 @@ function fitCard(card: HTMLElement | undefined) {
   const gap = Number.parseFloat(getComputedStyle(dock).rowGap)
   const tabsHeight = container.offsetHeight - card.offsetHeight - Number.parseFloat(getComputedStyle(card).marginTop)
   const room =
-    dock.offsetTop + dock.offsetHeight - tabsHeight - (keyboard.value ? hiddenAbove : tools.offsetHeight + gap)
+    dock.offsetTop + dock.offsetHeight - tabsHeight - (hideTools.value ? hiddenAbove : tools.offsetHeight + gap)
   container.style.setProperty("--review-card-room", `${room}px`)
 }
 let hiddenAbove = 0
@@ -123,8 +124,7 @@ watch([viewportHeight, keyboard], updateTabJoins, { flush: "post" })
 watchEffect(() => {
   if (import.meta.server) return
   const style = document.documentElement.style
-  if (toolbar.value && !props.hidden)
-    style.setProperty("--vitehub-page-bar", `${Math.max(0, viewportHeight.value - top.value)}px`)
+  if (toolbar.value) style.setProperty("--vitehub-page-bar", `${Math.max(0, viewportHeight.value - top.value)}px`)
   else style.removeProperty("--vitehub-page-bar")
 })
 onBeforeUnmount(() => document.documentElement.style.removeProperty("--vitehub-page-bar"))
@@ -213,7 +213,6 @@ watch(
       ref="root"
       :data-comments-open="open || undefined"
       :data-keyboard="keyboard || undefined"
-      :hidden="hidden"
       class="review-dock @container/review-dock pointer-events-none inset-x-2 bottom-(--review-dock-gap) flex max-h-[calc(100%-2rem)] flex-col items-center gap-2 sm:inset-x-4"
       :class="overlay ? 'fixed z-[60]' : 'absolute z-30'"
     >
@@ -257,9 +256,9 @@ watch(
       <div
         ref="place"
         class="review-place relative z-[2] grid max-w-full shrink-0 justify-items-center"
-        :class="{ 'review-away': keyboard }"
+        :class="{ 'review-away': hideTools }"
         :style="foldTo"
-        :inert="keyboard"
+        :inert="hideTools"
         @focusout="focusLeft"
         @mousedown="keepFrameFocus"
         @pointerleave="pointerLeft"

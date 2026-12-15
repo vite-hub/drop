@@ -1,11 +1,12 @@
 import type { AgentMetadata } from "#shared/agent"
-import { and, eq, exists, inArray, isNotNull, isNull, lte, ne, sql } from "drizzle-orm"
+import { and, eq, exists, inArray, isNotNull, isNull, lte, ne, notExists, sql } from "drizzle-orm"
 import { type H3Event, HTTPError } from "vite-hub/server"
 import * as v from "valibot"
 import { blob, detectContentType } from "vite-hub/blob"
 import { chunkParameters, db } from "vite-hub/database"
 import {
   blobCleanup,
+  dropApprovals,
   dropDecisionKeys,
   dropFiles,
   drops,
@@ -38,14 +39,15 @@ import type { DropRow, LifetimeInput } from "./types"
 import { MAX_FILE_BYTES } from "#shared/schemas"
 import { editorImageExtension } from "#shared/editor-images"
 import { permissions } from "./access"
-import { findDrop, findDropByBlob, storageFailure } from "./query"
+import { approvalOf, findDrop, findDropByBlob, storageFailure } from "./query"
 
 const Unavailable = v.object({ status: v.literal(503) })
 
+const LIVE_VERSION_MS = 5 * 60_000
 const TEXT_KINDS = new Set(["markdown", "html"])
 const FILE_LINK = /\/f\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[a-z0-9]{1,16})/gi
 
-async function referencedFileKeys(html: string, origin: string) {
+async function referencedFileKeys(html: string, origin?: string) {
   const keys = new Set<string>()
   const { htmlToMarkdown } = await import("mdream")
   htmlToMarkdown(html, {
@@ -54,10 +56,10 @@ async function referencedFileKeys(html: string, origin: string) {
       "img[src], a[href]": ({ tagName, attributes }) => {
         const reference = tagName === "img" ? attributes.src : attributes.href
         if (!reference || !(reference.startsWith("/") || /^https?:\/\//i.test(reference))) return
-        const url = URL.parse(reference, origin)
-        if (!url || url.origin !== origin) return
-        const [match] = url.pathname.matchAll(FILE_LINK)
-        if (match?.[1] && match[0] === url.pathname) keys.add(match[1])
+        const url = origin ? URL.parse(reference, origin) : null
+        const path = origin ? (url?.origin === origin ? url.pathname : "") : reference
+        const [match] = path.matchAll(FILE_LINK)
+        if (match?.[1] && match[0] === path) keys.add(match[1])
       },
     },
   })
@@ -211,6 +213,7 @@ export async function createDocDrop(
     slug?: string
     nameFromSlug?: boolean
     supersedes?: string
+    live?: { documentId: string; digest: string; editorCount: number }
     acceptedSuggestion?: { id: string; updatedAt: number }
     undoneSuggestionId?: string
     share?: Share
@@ -269,7 +272,7 @@ export async function createDocDrop(
   if (input.supersedes) {
     const target = (await findDrop(input.supersedes, event)) ?? (await findDropByBlob(input.supersedes, event))
     const found = target?.head ? await findDrop(target.id, event) : target
-    const can = found && permissions(found, who)
+    const can = found && permissions(found, who, input.live ? "live-draft" : undefined)
     if (found?.expired && can && can.manage)
       throw new HTTPError({
         status: 409,
@@ -285,6 +288,8 @@ export async function createDocDrop(
         })
       if (!can.manage && kind !== found.kind)
         throw new HTTPError({ status: 403, statusText: "Only the drop's owner can change what kind of file it is." })
+      if (input.live && found.blobKey !== input.live.digest)
+        throw new HTTPError({ status: 409, message: "The document changed while saving." })
       requirePublishBase(found, who, input)
       previous = found
     } else if (input.base !== undefined || can?.view)
@@ -319,9 +324,22 @@ export async function createDocDrop(
       message: "This doc asks its questions with ::poll blocks in its body. Leave out decisions.",
     })
   const decisions = asked ?? input.decisions
+  const squash =
+    input.live?.editorCount === 1 &&
+    own?.publishToken === input.live.documentId &&
+    own.publisherId === who.userId &&
+    Date.now() - own.createdAt < LIVE_VERSION_MS &&
+    (await approvalOf(own.id, who))?.version !== own.version
+      ? own
+      : null
   return withDropQuota(
     ownerId,
-    { drops: previous || attachment ? 0 : 1, bytes: input.bytes.byteLength, writes: 1, targetId: previous?.id },
+    {
+      drops: previous || attachment ? 0 : 1,
+      bytes: Math.max(0, input.bytes.byteLength - (squash?.size ?? 0)),
+      writes: squash ? 0 : 1,
+      targetId: previous?.id,
+    },
     event,
     async (quota) => {
       const key = `${crypto.randomUUID()}${extension}`
@@ -338,7 +356,7 @@ export async function createDocDrop(
           const { renderMarkdownCached } = await import("../markdown-document")
           const rendered = await renderMarkdownCached(key, async () => text, event)
           parsedTitle = rendered.title
-          if (own && event) draftKeys = await referencedFileKeys(rendered.html, event.url.origin)
+          if (own && (event || input.live)) draftKeys = await referencedFileKeys(rendered.html, event?.url.origin)
         }
       } catch (error) {
         await deleteBlobKeys([key])
@@ -364,7 +382,7 @@ export async function createDocDrop(
         blobKey: key,
         contentType,
         size: input.bytes.byteLength,
-        version: (previous?.version ?? 0) + 1,
+        version: squash?.version ?? (previous?.version ?? 0) + 1,
         slug,
         ...share,
         teamFolder: false,
@@ -373,7 +391,7 @@ export async function createDocDrop(
         agent: agent ?? null,
         sessionPublisherId: agent?.session ? who.userId : null,
         publisherId: who.userId,
-        createdAt: now,
+        createdAt: squash?.createdAt ?? now,
         updatedAt: now,
         placedAt: own?.placedAt ?? (await nextPlacedAt(folder?.id, now)),
         lastAccessedAt: now,
@@ -387,7 +405,7 @@ export async function createDocDrop(
         draftImage: Boolean(attachment),
         shareReview: isPublic(share.share) ? await shareReviewFor(ownerId, event) : null,
         quarantinedAt: own?.quarantinedAt ?? null,
-        publishToken: null,
+        publishToken: input.live?.documentId ?? null,
         teamId: null,
         siteUrl: null,
         resources: own?.resources ?? null,
@@ -399,9 +417,9 @@ export async function createDocDrop(
       }
       const { taskFolderId } = input
       try {
-        const write = own
-          ? [
-              db.insert(dropVersions).select((qb) =>
+        const archive =
+          own && !squash
+            ? db.insert(dropVersions).select((qb) =>
                 qb
                   .select({
                     dropId: drops.id,
@@ -422,7 +440,10 @@ export async function createDocDrop(
                   })
                   .from(drops)
                   .where(and(eq(drops.id, own.id), eq(drops.version, own.version))),
-              ),
+              )
+            : null
+        const write = own
+          ? [
               db
                 .update(drops)
                 .set({ ...row, ownerFirstOpenedAt: undefined, ownerLastOpenedAt: undefined })
@@ -430,6 +451,15 @@ export async function createDocDrop(
                   and(
                     eq(drops.id, own.id),
                     eq(drops.version, own.version),
+                    own.blobKey ? eq(drops.blobKey, own.blobKey) : undefined,
+                    squash
+                      ? notExists(
+                          db
+                            .select({ id: dropApprovals.dropId })
+                            .from(dropApprovals)
+                            .where(and(eq(dropApprovals.dropId, own.id), eq(dropApprovals.version, own.version))),
+                        )
+                      : undefined,
                     taskFolderId
                       ? and(
                           eq(drops.parentId, taskFolderId),
@@ -444,6 +474,7 @@ export async function createDocDrop(
           : [db.insert(drops).values(row)]
         await quota.commit(
           [
+            ...(archive ? [archive] : []),
             ...write,
             ...(input.decisionKey
               ? [db.insert(dropDecisionKeys).values({ ownerId, key: input.decisionKey, dropId: row.id })]
@@ -553,6 +584,7 @@ export async function createDocDrop(
           })
         throw error
       }
+      if (squash?.blobKey) await queueBlobCleanup([squash.blobKey], now + 60_000)
       if (text && TEXT_KINDS.has(kind) && (!previous || permissions(previous, who).manage))
         await adoptAttachments(row, text)
       if (previous) {

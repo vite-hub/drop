@@ -12,6 +12,63 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+function setup(say, refresh, fetchLink) {
+  const mounted = ref(false)
+  room.latest = ref({ version: 0, draft: false, rev: 0 })
+  for (const [key, value] of Object.entries({
+    computed,
+    effectScope,
+    onScopeDispose,
+    shallowRef,
+    toValue,
+    watch,
+    useTimeoutFn,
+    keys: { drop: (id) => id, dropLink: (id) => id },
+    useMe: () => ({ data: ref({ name: "Ana" }) }),
+    useMounted: () => mounted,
+    useNotify: () => ({ say }),
+    useRuntimeConfig: () => ({ public: { realtime: true } }),
+    refreshNuxtData: refresh,
+    $fetch: fetchLink,
+  }))
+    vi.stubGlobal(key, value)
+
+  return mounted
+}
+
+test("more typing in a version refreshes silently after the reader finishes commenting", async () => {
+  const say = vi.fn()
+  const refresh = vi.fn()
+  const fetchLink = vi.fn()
+  const mounted = setup(say, refresh, fetchLink)
+  const scope = effectScope()
+  const busy = ref(true)
+  const drop = ref({ id: "doc", link: "doc", version: 2, updatedAt: 100 })
+  try {
+    scope.run(() => useLatestVersion(drop, { enabled: true, busy: () => busy.value }))
+    mounted.value = true
+    await nextTick()
+    await vi.dynamicImportSettled()
+    room.latest.value = { version: 2, draft: false, rev: 0, updatedAt: 200 }
+    await nextTick()
+    assert.equal(refresh.mock.calls.length, 0)
+    busy.value = false
+    await nextTick()
+    assert.equal(refresh.mock.calls.length, 1)
+    drop.value.updatedAt = 200
+    room.latest.value = { ...room.latest.value, updatedAt: 199 }
+    await nextTick()
+    assert.equal(refresh.mock.calls.length, 1)
+    room.latest.value = { ...room.latest.value, updatedAt: 300 }
+    await nextTick()
+    assert.equal(refresh.mock.calls.length, 2)
+    assert.equal(say.mock.calls.length, 0)
+    assert.equal(fetchLink.mock.calls.length, 0)
+  } finally {
+    scope.stop()
+  }
+})
+
 test.each([
   { waiting: false, mine: false, actorName: "Ana" },
   { waiting: true, mine: false, actorName: "Ana" },
@@ -23,8 +80,6 @@ test.each([
 ])(
   "publish notice ($waiting busy, $mine own, $lagging lagging, $disposed disposed)",
   async ({ waiting, mine, actorName, lagging, disposed }) => {
-    const mounted = ref(false)
-    room.latest = ref({ version: 0, draft: false, rev: 0 })
     const say = vi.fn()
     const onSeeChanges = vi.fn()
     const drop = ref({ id: "doc", link: "doc", version: 1, versions: [] })
@@ -33,24 +88,7 @@ test.each([
     })
     const fetchLink = vi.fn(async () => ({ latest: 2, latestMine: mine }))
     if (lagging) fetchLink.mockResolvedValueOnce({ latest: 1, latestMine: !mine })
-    for (const [key, value] of Object.entries({
-      computed,
-      effectScope,
-      onScopeDispose,
-      shallowRef,
-      toValue,
-      watch,
-      useTimeoutFn,
-      keys: { drop: (id) => id, dropLink: (id) => id },
-      useMe: () => ({ data: ref({ name: "Ana" }) }),
-      useMounted: () => mounted,
-      useNotify: () => ({ say }),
-      useRuntimeConfig: () => ({ public: { realtime: true } }),
-      refreshNuxtData: refresh,
-      $fetch: fetchLink,
-    }))
-      vi.stubGlobal(key, value)
-
+    const mounted = setup(say, refresh, fetchLink)
     const scope = effectScope()
     try {
       scope.run(() => useLatestVersion(drop, { enabled: true, busy: () => waiting, onSeeChanges }))

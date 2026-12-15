@@ -43,8 +43,9 @@ async function editorBundle() {
       const firstKeys = document.querySelector("textarea")
       firstKeys.focus()
       const app = createApp({render: () => h(Viewer, {
-        editor, firstKeys, synced: synced.value, refused: refused.value, publishing: false, dropId: "example", width: "readable",
+        editor, firstKeys, synced: synced.value, refused: refused.value, dropId: "example", width: "readable",
         onFocused: inserted => { window.handoff = inserted },
+        onEscape: () => { window.leftEditor = true },
         source: "The **coast**.\\n\\nThe **coast**.\\n",
         point: async () => ({blocks: [["p", "The coast."], ["p", "The coast."]], index: 1, offset: 4}),
       })})
@@ -97,6 +98,9 @@ test("the editor handles handoff, reconnect and refusal", { timeout: 60000 }, as
     await page.waitForSelector(".ProseMirror:focus")
     await page.keyboard.type("New ")
     assert.equal(await page.evaluate(() => window.save()), "The **coast**.\n\nNew The old west **coast**.\n")
+
+    await page.keyboard.press("Escape")
+    assert.equal(await page.evaluate(() => window.leftEditor), true)
 
     const refused = await browser.newPage()
     await refused.setContent('<textarea></textarea><div id="app"></div>')

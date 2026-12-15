@@ -265,6 +265,7 @@ export interface DropDetail extends DropSummary {
   canInvite?: boolean
   commentRequest?: "available" | "pending"
   canEdit: boolean
+  liveDocumentId?: string
   unpublishedEdits?: true
   editNote?: string
   content?: string

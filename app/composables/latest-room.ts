@@ -16,13 +16,20 @@ export function useLatestRoom(link: () => string, enabled: () => boolean): Reado
           synced = false
           return
         }
-        const { version, draft } = parseLatestDigest(status.digest)
+        const latest = parseLatestDigest(status.digest)
+        const { version, draft } = latest
         const before = state.value
         const rev = version === before.version && draft ? before.rev : 0
         const resynced = !synced && version === before.version && draft && before.draft
         synced = true
-        if (version !== before.version || draft !== before.draft || rev !== before.rev || resynced)
-          state.value = { version, draft, rev, ...(resynced ? { resync: (before.resync ?? 0) + 1 } : {}) }
+        if (
+          version !== before.version ||
+          latest.updatedAt !== before.updatedAt ||
+          draft !== before.draft ||
+          rev !== before.rev ||
+          resynced
+        )
+          state.value = { ...latest, rev, ...(resynced ? { resync: (before.resync ?? 0) + 1 } : {}) }
       })
       room.onNotice((body) => {
         if (!body || typeof body !== "object" || !("type" in body) || body.type !== "draft") return

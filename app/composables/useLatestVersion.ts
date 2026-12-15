@@ -59,6 +59,9 @@ export function useLatestVersion(
     })
   }
   const waits = () => mounted.value && busy.value
+  watch([() => state.value.updatedAt, waits, () => drop.value.version], ([updatedAt, waiting]) => {
+    if (!waiting && updatedAt && latest.value === drop.value.version && updatedAt > drop.value.updatedAt) void follow()
+  })
   watch([latest, waits, () => drop.value.id], ([announced, waiting, id], _before, onCleanup) => {
     if (announced <= drop.value.version) return
     let stale = false

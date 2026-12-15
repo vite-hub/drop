@@ -1,0 +1,131 @@
+import assert from "node:assert/strict"
+import { beforeEach, test, vi } from "vite-plus/test"
+import { event, insertDrop, migrate, reset, sql, state, who } from "../cost/harness.mjs"
+
+state.liveEditing = true
+const { default: drafts } = await import("../../server/realtime/drafts.ts")
+const { default: openEditor } = await import("../../server/api/drops/[id]/edit.post.ts")
+const { createDocDrop, dropDetail, findDrop, findDropAt, readText, setApproval } =
+  await import("../../server/utils/drops.ts")
+const id = "3f1c7a520000"
+const room = { documentId: `drafts/${id}/v1.md` }
+const teammate = { ...who, userId: "teammate", actorName: "Teammate" }
+const save = (ifDigest, body, actor = who) =>
+  drafts.document.save(room, { body }, { ifDigest, user: { id: actor.userId }, editors: [{ id: actor.userId }] })
+const source = async (version) => readText((await findDropAt(id, version)).blobKey)
+const open = () => {
+  const request = event(`/api/drops/${id}/edit`, "POST")
+  request.context.params = { id }
+  return openEditor(request)
+}
+
+migrate()
+beforeEach(() => {
+  reset()
+  state.who = who
+  state.identities = { owner: who, teammate }
+  insertDrop(id, { share: "public_edit" })
+})
+
+test("typing publishes without leaving the room, retaining only the last text of a five-minute version", async () => {
+  await state.blob.put(`${id}.md`, "---\nstatus: active\n---\n\n# Source")
+  assert.deepEqual(await open(), { ...room, version: 1 })
+  const seed = await drafts.document.load(room)
+  assert.equal(seed.body, "# Source")
+  const first = await save(seed.digest, "# One")
+  const start = (await findDrop(id)).createdAt
+  assert.deepEqual(await open(), { ...room, version: 2 })
+  assert.equal(await drafts.authorize({ ...room, event: event("/"), user: who }), true)
+  const second = await save(first.digest, "# Two")
+  assert.notEqual(first.digest, second.digest)
+  const head = await findDrop(id)
+  assert.equal(head.createdAt, start)
+  assert.equal((await dropDetail(head, who, "https://drop.example")).liveDocumentId, room.documentId)
+  assert.equal((await dropDetail(head, null, "https://drop.example")).liveDocumentId, undefined)
+  assert.deepEqual(await drafts.document.load(room), { ...second, body: "# Two" })
+  assert.equal(await source(1), "---\nstatus: active\n---\n\n# Source")
+  assert.equal(await source(2), "---\nstatus: active\n---\n\n# Two")
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_versions").get().n, 1)
+  assert.equal(sql.prepare("SELECT sum(writes) AS n FROM quota_reservations").get().n, 1)
+  assert.equal(sql.prepare("SELECT blob_key FROM blob_cleanup").get().blob_key, first.digest)
+  assert.deepEqual(await save(second.digest, "# Two"), second)
+  await assert.rejects(save(first.digest, "# Stale"), /newer version/)
+  sql.prepare("UPDATE drops SET created_at = ? WHERE id = ?").run(start - 300_000, id)
+  const third = await save(second.digest, "# Three")
+  assert.equal((await findDrop(id)).version, 3)
+  assert.equal(await source(2), "---\nstatus: active\n---\n\n# Two")
+  assert.deepEqual(await drafts.document.load(room), { ...third, body: "# Three" })
+})
+
+test("a change of author or an approval starts a version and an agent retires the old room", async () => {
+  const first = await save((await drafts.document.load(room)).digest, "# Owner")
+  const second = await save(first.digest, "# Teammate", teammate)
+  assert.equal((await findDrop(id)).version, 3)
+  assert.equal((await findDrop(id)).publisherId, teammate.userId)
+  await setApproval(await findDrop(id), who, true)
+  const third = await save(second.digest, "# After approval", teammate)
+  assert.equal(await source(3), "# Teammate")
+  await createDocDrop(
+    { ...who, actorKind: "agent" },
+    { filename: "plan.md", supersedes: id, base: 4, bytes: new TextEncoder().encode("# Agent") },
+  )
+  assert.equal(await drafts.authorize({ ...room, event: event("/"), user: who }), false)
+  await assert.rejects(save(third.digest, "# Late typing"), /newer version/)
+  assert.equal(await source(5), "# Agent")
+  assert.deepEqual(await open(), { documentId: `drafts/${id}/v5.md`, version: 5 })
+})
+
+test("a shared save starts a version even when the previous author types last", async () => {
+  const first = await save((await drafts.document.load(room)).digest, "# Owner")
+  const user = { id: who.userId }
+  const both = await drafts.document.save(
+    room,
+    { body: "# Together" },
+    { ifDigest: first.digest, user, editors: [{ id: teammate.userId }, user] },
+  )
+  assert.equal((await findDrop(id)).version, 3)
+  assert.equal(await source(2), "# Owner")
+  await save(both.digest, "# Together again")
+  assert.equal(await source(3), "# Together again")
+})
+
+test("opening a saved draft leaves it private until an authorized editor changes it", async () => {
+  state.draft = "# Recovered"
+  const seed = await drafts.document.load(room)
+  assert.equal(seed.body, "# Recovered")
+  assert.equal(await source(1), "# Source")
+  sql.exec("UPDATE drops SET share = 'private'")
+  await assert.rejects(save(seed.digest, "# Denied", teammate), /can't edit/)
+  await assert.rejects(save(seed.digest, "::compare\n"), { status: 400 })
+  assert.equal((await findDrop(id)).version, 1)
+  await save(seed.digest, "# Fixed")
+  assert.equal(await source(2), "# Fixed")
+})
+
+test("an approval made during a save protects the reviewed text, even before the next retry", async () => {
+  const first = await save((await drafts.document.load(room)).digest, "# Reviewed")
+  const put = state.blob.put
+  const upload = vi.spyOn(state.blob, "put").mockImplementationOnce(async (...args) => {
+    await setApproval(await findDrop(id), who, true)
+    return put(...args)
+  })
+  try {
+    await assert.rejects(save(first.digest, "# Changed"), { status: 409 })
+    assert.equal(await source(2), "# Reviewed")
+    await save(first.digest, "# Changed")
+    assert.equal(await source(2), "# Reviewed")
+    assert.equal(await source(3), "# Changed")
+  } finally {
+    upload.mockRestore()
+  }
+})
+
+test("inline publishing makes only the editor images in the new text visible to readers", async () => {
+  const used = `${crypto.randomUUID()}.png`
+  const unused = `${crypto.randomUUID()}.png`
+  for (const key of [used, unused]) insertDrop(key, { kind: "image", parent_id: id, blob_key: key, draft_image: 1 })
+  const seed = await drafts.document.load(room)
+  await save(seed.digest, `![Photo](/f/${used})`)
+  assert.equal((await findDrop(used)).draftImage, false)
+  assert.equal((await findDrop(unused)).draftImage, true)
+})

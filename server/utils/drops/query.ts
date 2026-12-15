@@ -1006,7 +1006,8 @@ export async function dropDetail(
     detail.canEdit = false
     detail.editNote = "Saving it from the live editor would change how parts of it read."
   }
-  if (detail.canEdit) {
+  if (detail.canEdit && row.publishToken) detail.liveDocumentId = row.publishToken
+  else if (detail.canEdit) {
     try {
       if (await unpublishedEdits(row, splitFrontmatter(detail.content ?? "").body)) {
         detail.unpublishedEdits = true

@@ -398,18 +398,19 @@ await step("4. Markdown: a draft answer holds a publish until the question folds
 
 await step("5. Markdown: a dismissed editor stays closed after a publish", async (check) => {
   const { reader, writer, next } = await openReaders(V1, { ownerQuery: "?edit=1" })
-  const close = writer.getByRole("button", { name: "Save", exact: true })
-  await close.waitFor({ timeout: WAIT })
-  await close.click()
-  await close.waitFor({ state: "hidden", timeout: WAIT })
+  const editor = writer.locator(".drop-doc .ProseMirror")
+  await editor.waitFor({ timeout: WAIT })
+  await editor.focus()
+  await writer.keyboard.press("Escape")
+  await editor.waitFor({ state: "hidden", timeout: WAIT })
 
   await next(V2)
   check(await shows(reader, V2), "the idle public reader shows v2")
   check(await shows(writer, V2), "the owner follows v2 without reopening the editor")
-  check(!(await close.isVisible()), "the editor stays closed")
+  check(!(await editor.isVisible()), "the editor stays closed")
 })
 
-await step("5b. Markdown: click, type, save and reopen the same unpublished draft", async (check) => {
+await step("5b. Markdown: click, type, publish in place and comment from the same toolbar", async (check) => {
   const doc = await publish(owner, "Trip", "First stop.\n\nFirst stop.\n\nSecond stop.")
   const page = await tab(owner)
   let opens = 0
@@ -434,7 +435,9 @@ await step("5b. Markdown: click, type, save and reopen the same unpublished draf
   })
   await open(page, `/drops/${doc.id}`)
   const editor = page.locator(".drop-doc .ProseMirror")
-  const save = page.getByRole("button", { name: "Save", exact: true })
+  await mark(page)
+  const reader = await tab(guest)
+  await open(reader, `/d/${doc.id}`)
   const click = async () => {
     const frame = await until(() => docFrame(page))
     await frame.locator("html[data-drop-editable]").waitFor({ state: "attached" })
@@ -490,29 +493,69 @@ await step("5b. Markdown: click, type, save and reopen the same unpublished draf
   await editor.getByText("Our First stop.", { exact: true }).waitFor()
   check((await editor.locator("p").nth(1).textContent()) === "Our First stop.", "typing reached the clicked paragraph")
   check(!(await page.getByRole("button", { name: "Copy text", exact: true }).isVisible()), "the buffer was inserted")
+  checkKept(check, await kept(page), "editing")
+  const bar = page.locator(BAR)
+  check(await visibleAction(bar), "the document tools stay visible")
+  check(await commentMode(page).isVisible(), "Comments stays on the toolbar")
+  check(await bar.getByRole("button", { name: "More", exact: true }).isVisible(), "More stays on the toolbar")
+  check(!(await page.locator("[data-edit-actions]").count()), "there is no separate editor toolbar")
+  check(!(await page.getByRole("button", { name: /^(Save|Publish)$/ }).count()), "no manual publish step")
+  check(await shows(reader, "Our First stop."), "a reader sees the first change while the author keeps editing")
   const second = editor.getByText("Second stop.", { exact: true })
   await second.click()
   await page.keyboard.press("Home")
   await page.keyboard.press("Shift+End")
-  await page.keyboard.type("First stop.")
-  await save.click()
-  await save.waitFor({ state: "hidden" })
-  await typeOnOpen("Next ")
-  await editor.getByText("Our First stop.", { exact: true }).waitFor()
-  await page.getByRole("button", { name: "Copy text", exact: true }).waitFor()
+  await page.keyboard.type("Last stop.")
+  check(await shows(reader, "Last stop."), "a reader also sees the next save in the same version")
+  check((await api(owner, `/api/drops/${doc.id}`)).version === 2, "two saves made one new version")
   check(
-    (await editor.getByText("First stop.", { exact: true }).count()) === 2,
-    "ambiguous typing did not edit a duplicate",
+    opens === 1 && (await editor.evaluate((el) => el.contains(document.activeElement))),
+    "the caret stayed in place",
   )
-  await editor.getByText("Our First stop.", { exact: true }).click()
-  await page.keyboard.press("Home")
-  await page.keyboard.type("Next ")
-  await editor.getByText("Next Our First stop.", { exact: true }).waitFor()
-  check(opens === 2, "each click reopened the same draft")
-  check((await api(owner, `/api/drops/${doc.id}`)).version === 1, "Save leaves the published version alone")
-  await save.click()
-  await save.waitFor({ state: "hidden" })
+  await page.keyboard.type(" Done.")
+  await commentMode(page).click()
+  const field = page.getByRole("textbox", { name: "Comment on this item" })
+  await field.waitFor({ timeout: WAIT })
+  check(await shows(page, "Last stop. Done."), "Comments flushes the last keystrokes before showing the document")
+  checkKept(check, await kept(page), "commenting")
+  await field.fill("Ready to go")
+  await field.press("Enter")
+  check(
+    await until(async () =>
+      (await api(owner, `/api/drops/${doc.id}/comments`)).some(
+        (comment) => comment.body === "Ready to go" && comment.version === 2,
+      ),
+    ),
+    "the comment belongs to the edited version",
+  )
+  await reader.close()
   await page.close()
+})
+
+await step("5c. Markdown: the review bar stays above the phone keyboard while typing", async (check) => {
+  const doc = await publish(owner, "Trip", "First stop.")
+  const phone = await browser.newContext({
+    storageState: await owner.storageState(),
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  })
+  try {
+    const page = await tab(phone)
+    await open(page, `/drops/${doc.id}?edit=1`)
+    const editor = page.locator(".drop-doc .ProseMirror")
+    await editor.waitFor({ timeout: WAIT })
+    await editor.tap()
+    await page.setViewportSize({ width: 390, height: 455 })
+    await page.locator(".review-dock[data-keyboard]").waitFor({ timeout: WAIT })
+    const trigger = commentMode(page)
+    const box = await trigger.boundingBox()
+    check(box && box.y + box.height <= 455, "the Comments button fits above the keyboard")
+    await trigger.tap({ timeout: WAIT })
+    await page.getByRole("textbox", { name: "Comment on this item" }).waitFor({ timeout: WAIT })
+  } finally {
+    await phone.close()
+  }
 })
 
 /** The frame the doc renders in, or null. */

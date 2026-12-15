@@ -1,4 +1,3 @@
-import { HTTPError } from "vite-hub/server"
 import { blob } from "vite-hub/blob"
 import { isRealtimeAvailable, useRealtime } from "vite-hub/realtime/server"
 import { draftPath } from "#shared/draft-paths"
@@ -14,20 +13,6 @@ async function read(key: string) {
 }
 
 type Version = { id: string; version: number }
-
-export async function ensureDraft(drop: Version, initialBody: () => Promise<string>) {
-  if (!LIVE_EDITING) throw new HTTPError({ status: 404, statusText: "Live editing isn't available on this host." })
-  const path = draftPath(drop.id, drop.version)
-  const [headError, existing] = await blob.head(path)
-  if (headError && headError.code !== "BLOB_NOT_FOUND") throw headError
-  if (existing) return path
-  const [error] = await blob.put(path, await initialBody(), {
-    contentType: "text/markdown; charset=utf-8",
-    overwrite: !blob.capabilities.createOnly,
-  })
-  if (error && error.code !== "BLOB_CONFLICT") throw error
-  return path
-}
 
 export const readDraft = async (drop: Version) => (LIVE_EDITING ? read(draftPath(drop.id, drop.version)) : null)
 
