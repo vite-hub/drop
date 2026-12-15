@@ -1422,7 +1422,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   const editCaret = shadow.appendChild(Object.assign(document.createElement("div"), { className: "ec" }));
   editCaret.hidden = true;
   function placeEditCaret() {
-    if (!editPreview) return;
+    if (!editPreview?.focused) return;
     const { range, block } = editPreview;
     if (!article.contains(block)) return clearEditPreview();
     const rect = range.getBoundingClientRect();
@@ -1444,6 +1444,8 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   function updateEditPreview({ id, text, caret }) {
     if (!editPreview || editPreview.id !== id) return;
     if (text === undefined) return clearEditPreview();
+    editPreview.focused = caret !== undefined;
+    if (!editPreview.focused) editCaret.hidden = true;
     // Inserting even an empty element would split the word before a double click selects it.
     if (!text && !editPreview.el) return placeEditCaret();
     const { range } = editPreview;
@@ -1453,10 +1455,10 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     }
     const node = editPreview.el.firstChild || editPreview.el.appendChild(document.createTextNode(""));
     if (node.data !== text) node.data = text;
-    range.setStart(node, caret);
+    range.setStart(node, caret ?? text.length);
     range.collapse(true);
     placeEditCaret();
-    editCaret.scrollIntoView({ block: "nearest", inline: "nearest" });
+    if (editPreview?.focused) editCaret.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
   addEventListener("resize", placeEditCaret);
   // A second click selects a word. Leave selections and interactive blocks in the reader.

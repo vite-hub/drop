@@ -16,6 +16,7 @@ const props = defineProps<{
   source?: string
   firstKeys?: HTMLTextAreaElement | null
   synced: boolean
+  refused: boolean
   publishing: boolean
   dropId: string
   width: DocWidth
@@ -32,8 +33,8 @@ const emit = defineEmits<{ focused: [inserted: boolean] }>()
 let focused = false
 let restoreFocus = false
 watch(
-  () => props.synced && props.editor,
-  async (editor) => {
+  [() => (props.synced || props.refused) && props.editor, () => props.refused],
+  async ([editor]) => {
     if (!editor) {
       restoreFocus = Boolean(props.editor?.isFocused)
       return
@@ -42,8 +43,8 @@ watch(
     const source = await published
     await nextTick()
     if (editor !== props.editor || (focused && !restoreFocus)) return
-    if (editor.isDestroyed || !props.synced) return
-    if (!editor.isEditable) {
+    if (editor.isDestroyed || (!props.synced && !props.refused)) return
+    if (props.refused || !editor.isEditable) {
       if (!focused) {
         focused = true
         emit("focused", false)

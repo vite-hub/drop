@@ -488,7 +488,7 @@ function openClickedWord() {
 const pendingEdit = useTimeoutFn(openClickedWord, 240, { immediate: false })
 function syncEditPreview() {
   const input = firstKeys.value
-  if (input) editPreview?.(input.value, input.selectionStart)
+  if (input) editPreview?.(input.value, input.matches(":focus") ? input.selectionStart : undefined)
 }
 function onFirstKeysInput() {
   syncEditPreview()
@@ -502,7 +502,6 @@ async function editAt(point: EditPoint, preview: EditPreviewTarget) {
   clickedSource.value = drop.value.content
   editPoint.value = point
   editPreview = preview
-  preview("", 0)
   preloadEditor()
   await nextTick()
   if (editPoint.value !== point) return
@@ -535,6 +534,7 @@ function onEditorFocused(inserted: boolean) {
 }
 function cancelEditAt() {
   if (!live.opening.value && !editing.value) finishEditAt()
+  else if (firstKeys.value) editPreview?.(firstKeys.value.value)
 }
 watch([editing, live.opening, live.writable], ([active, opening, writable]) => {
   if (!active) editorReady.value = false
@@ -3279,6 +3279,7 @@ watch(
             class="sr-only"
             tabindex="-1"
             aria-label="Opening the editor"
+            @focus="syncEditPreview"
             @blur="cancelEditAt"
             @input="onFirstKeysInput"
             @selectionchange="syncEditPreview"
@@ -3293,6 +3294,7 @@ watch(
             :first-keys="firstKeys"
             @focused="onEditorFocused"
             :publishing="live.publishing.value"
+            :refused="live.refused.value !== undefined"
             :synced="live.synced.value"
             :width="docWidth"
           />
