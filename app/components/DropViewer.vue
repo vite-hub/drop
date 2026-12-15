@@ -2611,6 +2611,16 @@ const threadComment = computed(() => {
   const open = popover.value
   return open?.type === "thread" ? comments.value.find((comment) => comment.id === open.id) : undefined
 })
+// A comment opened while it's on its way is listed under its outbox id, and under Drop's id once it lands: the open
+// thread follows it, pin and all, instead of showing an empty card.
+watch(comments, (listed, before) => {
+  const open = popover.value
+  if (open?.type !== "thread") return
+  const id = landedId(open.id, before, listed)
+  if (!id) return
+  if (threadPlace.value?.id === open.id) threadPlace.value = { ...threadPlace.value, id }
+  popover.value = { ...open, id }
+})
 const awaitingSpot = ref(false)
 const spotWait = useTimeoutFn(
   () => {

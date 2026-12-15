@@ -1,7 +1,8 @@
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
 import { setImmediate } from "node:timers/promises"
 import { afterEach, beforeEach, test, vi } from "vite-plus/test"
-import { computed, effectScope, onScopeDispose, readonly, ref, shallowRef, toRaw, toValue, watch } from "vue"
+import { computed, effectScope, nextTick, onScopeDispose, readonly, ref, shallowRef, toRaw, toValue, watch } from "vue"
 import { createMemoryOutboxStore, replyMessageId } from "vite-hub/comments/client"
 import { createEventHook, createInjectionState, useEventListener, useTimeoutFn } from "@vueuse/core"
 import { keys } from "../../app/utils/keys.ts"
@@ -853,4 +854,46 @@ test("a waiting image keeps its address when the outbox reads its entry again", 
   urls.keep([])
   assert.deepEqual(revoked, ["blob:local/1"])
   vi.restoreAllMocks()
+})
+
+// DropViewer opens a thread by its comment's id. A comment opened before it reaches Drop is listed under its outbox id
+// and comes back under Drop's: the open thread follows it there instead of finding nothing and drawing an empty card.
+const viewer = readFileSync(new URL("../../app/components/DropViewer.vue", import.meta.url), "utf8")
+const openThread = new Function(
+  "computed",
+  "watch",
+  "landedId",
+  "comments",
+  "popover",
+  "threadPlace",
+  `${viewer.match(/const threadComment = computed\([\s\S]*?\n(?=const awaitingSpot)/)[0]}; return threadComment`,
+)
+test("a comment opened while it's on its way stays open once Drop takes it", async () => {
+  const { state } = open()
+  state.drop.data.value = { kind: "markdown", version: 1 }
+  let land
+  answer = (_url, body) => new Promise((resolve) => (land = () => resolve(comment("saved", body.body, body.requestId))))
+  const sent = await state.addComment(place, "Hello")
+  const opened = sent.value.id
+  const popover = ref({ type: "thread", id: opened, x: 0, y: 0 })
+  const threadPlace = ref({ id: opened, rail: false, rect: { left: 0, top: 0, right: 28, bottom: 28 } })
+  const { value: threadComment } = scoped(() =>
+    openThread(
+      computed,
+      watch,
+      outboxUtils.landedId,
+      computed(() => state.list.value),
+      popover,
+      threadPlace,
+    ),
+  )
+  assert.equal(threadComment.value?.body, "Hello")
+  await vi.waitFor(() => assert.ok(land))
+  land()
+  await vi.waitFor(() => assert.equal(app.entries.value.length, 0))
+  await nextTick()
+  assert.notEqual(opened, "saved")
+  assert.equal(threadComment.value?.id, "saved")
+  assert.equal(popover.value.id, "saved")
+  assert.equal(threadPlace.value.id, "saved")
 })

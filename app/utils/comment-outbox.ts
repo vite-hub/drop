@@ -310,6 +310,13 @@ export function waitingReplies(
   )
 }
 
+/** The id Drop gave a comment that was listed under its outbox id `id` in `before`, once it's in `now`. */
+export function landedId(id: string, before: readonly DropComment[], now: readonly DropComment[]) {
+  if (now.some((comment) => comment.id === id)) return undefined
+  const requestId = before.find((comment) => comment.id === id)?.requestId
+  return requestId ? now.find((comment) => comment.requestId === requestId)?.id : undefined
+}
+
 export function withOutbox(server: DropComment[], entries: readonly CommentsOutboxEntry[], view: OutboxView) {
   const { mine, landed, creates, parentOf } = outboxOf(server, entries, view)
   if (!mine.length) return server
