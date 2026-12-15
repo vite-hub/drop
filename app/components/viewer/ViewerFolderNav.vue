@@ -4,7 +4,6 @@ import type { FolderReviewItem } from "#shared/types"
 const props = withDefaults(
   defineProps<{
     folder: string
-    hasMore?: boolean
     list?: { to: string; items: FolderReviewItem[]; link: (item: FolderReviewItem) => string }
     items: T[]
     at: number
@@ -99,7 +98,7 @@ const popover = {
         :aria-label="by > 0 ? 'Next' : 'Previous'"
         class="folder-arrow"
         :data-usage="by > 0 ? 'folder-next' : 'folder-previous'"
-        :disabled="by > 0 ? !hasMore && at >= items.length - 1 : at <= 0"
+        :disabled="by > 0 ? at >= items.length - 1 : at <= 0"
         type="button"
         @click="emit('step', by)"
       >

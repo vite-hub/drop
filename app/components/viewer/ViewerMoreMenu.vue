@@ -35,7 +35,7 @@ defineExpose({ portal })
     :ui="{
       itemLeadingIcon: 'size-3.75 self-center',
       content:
-        'w-60 max-h-[min(36rem,calc(100dvh-5rem))] origin-bottom-right motion-safe:data-[state=open]:animate-[more-in_160ms_var(--ease-out)]',
+        'w-60 pointer-coarse:[&_[role^=menuitem]]:min-h-11 max-h-[min(36rem,var(--reka-dropdown-menu-content-available-height))] origin-bottom-right motion-safe:data-[state=open]:animate-[more-in_160ms_var(--ease-out)]',
     }"
   >
     <UiTooltip :disabled="open" text="More" :kbds="['I']" :content="{ side: 'top', sideOffset: 8 }">

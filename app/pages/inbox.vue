@@ -85,19 +85,10 @@ const rows = computed(() =>
   }),
 )
 const rowIndex = computed(() => rows.value.findIndex((row) => row.id === itemId.value))
-const router = useRouter()
 const nav = computed<InboxNav | undefined>(() =>
   showList.value
     ? undefined
-    : {
-        at: rowIndex.value,
-        hasMore: Boolean(next.value),
-        items: rows.value.map((row) => ({
-          id: row.id,
-          title: row.drop?.title ?? (row.subject || row.body),
-          to: router.resolve({ path: "/inbox", query: { ...viewQuery.value, ...inboxQuery(row) } }).fullPath,
-        })),
-      },
+    : { at: rowIndex.value, count: rows.value.length, hasMore: Boolean(next.value), back: close },
 )
 const scroll = useTemplateRef("scroll")
 const loadingDrop = ref(false)
