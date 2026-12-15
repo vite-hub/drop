@@ -1,4 +1,4 @@
-import { createCommentTargets } from "vite-hub/comments/anchor"
+import { createCommentInk, createCommentTargets, createCommentText } from "vite-hub/comments/anchor"
 import ACTIVITY_CSS from "./comment-activity.css?raw"
 import THEME from "./theme.css?raw"
 import { prependToHead } from "./html-head"
@@ -7,7 +7,7 @@ import { MEASURE, MEASURE_CSS, measureColors } from "./measure"
 import { COMMENT_ICON_SVG } from "./comment-icon"
 import { REPLY_FACES, replyFacesCss } from "./reply-faces"
 import { PRESENCE_CURSOR_STYLE, PRESENCE_CURSORS } from "./presence-cursors"
-import { MAX_COMMENT_LABEL, MAX_INK_POINTS, MAX_INK_STROKES } from "./schemas"
+import { MAX_COMMENT_LABEL } from "./schemas"
 import COMMENTS_CSS from "comark-comments/style.css?raw"
 import MARKS_CSS from "@vite-hub/ui/comment-marks.css?raw"
 import { commentLeaveMs } from "vite-hub/ui/headless"
@@ -60,96 +60,9 @@ export const PALETTE_KEY = String.raw`function paletteKey(e) {
 }`
 
 export const INK = String.raw`const SVG = "http://www.w3.org/2000/svg";
-  // The pointer is the tip: its size and colour, see-through for the marker. The arrow keeps the crosshair.
-  function penCursor(pen) {
-    if (pen.tool === "arrow") return "";
-    if (pen.tool === "text") return "text";
-    const d = Math.max(8, Math.ceil(pen.width) + 4), r = d / 2;
-    const svg = '<svg xmlns="' + SVG + '" width="' + d + '" height="' + d + '"><circle cx="' + r + '" cy="' + r + '" r="' + Math.max(2, pen.width / 2) + '" fill="' + pen.color + '" fill-opacity="' + (pen.tool === "marker" ? 0.4 : 0.9) + '" stroke="#0a0a0a" stroke-opacity=".55"/></svg>';
-    return 'url("data:image/svg+xml,' + encodeURIComponent(svg) + '") ' + r + " " + r + ", crosshair";
-  }
-  const pt = (p) => p[0].toFixed(1) + " " + p[1].toFixed(1);
-  function smoothPath(points) {
-    if (points.length === 1) return "M" + pt(points[0]) + "l0.1 0";
-    let d = "M" + pt(points[0]);
-    for (let i = 1; i < points.length - 1; i++) d += "Q" + pt(points[i]) + " " + pt([(points[i][0] + points[i + 1][0]) / 2, (points[i][1] + points[i + 1][1]) / 2]);
-    return d + "L" + pt(points[points.length - 1]);
-  }
-  // A hand-drawn arrow: the shaft bows a little unless Shift keeps it straight, and the head is two strokes along its end.
-  function arrowPath(a, b, straight, width) {
-    const dx = b[0] - a[0], dy = b[1] - a[1], length = Math.hypot(dx, dy) || 1, bow = straight ? 0 : Math.min(18, length * 0.08);
-    const c = [(a[0] + b[0]) / 2 - (dy / length) * bow, (a[1] + b[1]) / 2 + (dx / length) * bow];
-    const angle = Math.atan2(b[1] - c[1], b[0] - c[0]), head = Math.min(14, length * 0.4) + width;
-    const side = (turn) => [b[0] - head * Math.cos(angle + turn), b[1] - head * Math.sin(angle + turn)];
-    return "M" + pt(a) + "Q" + pt(c) + " " + pt(b) + "M" + pt(side(-0.5)) + "L" + pt(b) + "L" + pt(side(0.5));
-  }
-  const strokePath = (s) => (s.tool === "arrow" ? arrowPath(s.points[0], s.points[s.points.length - 1], s.straight, s.width) : smoothPath(s.points));
-  // A label is a pill in the ink's colour, its words in system sans, white or near-black, whichever reads on that
-  // colour. Its point is the middle of its left edge; its width is the stroke's size as a font size. Labels are measured
-  // on a canvas, so the SVG on the page and the flattened screenshot agree, and a copy drawn off the page needs no layout.
-  const labelFont = (size) => "600 " + size + "px ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif";
-  let measurer = null;
-  function labelBox(s) {
-    measurer = measurer || document.createElement("canvas").getContext("2d");
-    measurer.font = labelFont(s.width);
-    const size = s.width, pad = Math.round(size * 0.45), h = Math.round(size * 1.5);
-    const w = Math.ceil(measurer.measureText(s.text || "").width) + pad * 2;
-    return { x: s.points[0][0], y: s.points[0][1] - h / 2, w, h, pad, r: Math.round(size * 0.35) };
-  }
-  function labelInk(hex) {
-    const c = [1, 3, 5].map((i) => { const v = parseInt(hex.slice(i, i + 2), 16) / 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
-    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2] > 0.4 ? "#0a0a0a" : "#fff";
-  }
-  function paintLabel(group, s) {
-    const b = labelBox(s), rect = document.createElementNS(SVG, "rect"), text = document.createElementNS(SVG, "text");
-    rect.setAttribute("x", String(b.x)); rect.setAttribute("y", String(b.y));
-    rect.setAttribute("width", String(b.w)); rect.setAttribute("height", String(b.h));
-    rect.setAttribute("rx", String(b.r)); rect.setAttribute("fill", s.color);
-    text.setAttribute("x", String(b.x + b.pad)); text.setAttribute("y", String(s.points[0][1]));
-    text.setAttribute("dominant-baseline", "central"); text.setAttribute("fill", labelInk(s.color));
-    text.setAttribute("style", "font: " + labelFont(s.width) + "; white-space: pre;");
-    text.textContent = s.text;
-    group.replaceChildren(rect, text);
-  }
-  function drawStroke(s, into) {
-    if (s.tool === "text") {
-      const group = document.createElementNS(SVG, "g");
-      group.setAttribute("filter", "drop-shadow(0 1px 1.5px rgb(0 0 0 / .3))");
-      paintLabel(group, s);
-      into.appendChild(group);
-      return group;
-    }
-    const path = document.createElementNS(SVG, "path");
-    path.setAttribute("d", strokePath(s));
-    path.setAttribute("stroke", s.color);
-    path.setAttribute("stroke-width", String(s.width));
-    if (s.tool === "marker") path.setAttribute("class", "mk");
-    into.appendChild(path);
-    return path;
-  }
-  // The marker multiplies, so the words under it stay dark.
-  function inkOn(g, list) {
-    for (const s of list) {
-      g.save();
-      if (s.tool === "text") {
-        const b = labelBox(s);
-        const k = g.getTransform().a;
-        g.shadowColor = "rgb(0 0 0 / .3)"; g.shadowBlur = 1.5 * k; g.shadowOffsetY = k;
-        g.fillStyle = s.color;
-        g.beginPath(); g.roundRect(b.x, b.y, b.w, b.h, b.r); g.fill();
-        g.shadowColor = "transparent";
-        g.font = labelFont(s.width); g.textBaseline = "middle"; g.fillStyle = labelInk(s.color);
-        g.fillText(s.text, b.x + b.pad, s.points[0][1]);
-        g.restore();
-        continue;
-      }
-      g.globalAlpha = s.tool === "marker" ? 0.4 : 1;
-      g.globalCompositeOperation = s.tool === "marker" ? "multiply" : "source-over";
-      g.strokeStyle = s.color; g.lineWidth = s.width; g.lineCap = s.tool === "marker" ? "butt" : "round"; g.lineJoin = "round";
-      g.stroke(new Path2D(strokePath(s)));
-      g.restore();
-    }
-  }
+  const commentInk = (${createCommentInk.toString()})();
+  const { strokePath, labelFont, labelBox, labelInk, paintLabel, drawStroke, drawInk: inkOn, extendStroke, shortArrow } = commentInk;
+  const penCursor = (pen) => commentInk.tipCursor(pen.tool, pen.color, pen.width);
   // The label being typed, if any: an input over the layer, styled like the pill it becomes. While it's open, the
   // hosts' Marker keys stand aside (typingLabel), and Done takes it as it is (commitLabel).
   let labelEditor = null;
@@ -177,8 +90,8 @@ export const INK = String.raw`const SVG = "http://www.w3.org/2000/svg";
     const fit = () => {
       const b = labelBox(Object.assign({}, s, { text: input.value || " " }));
       input.style.cssText = "position: fixed; z-index: 1; box-sizing: border-box; margin: 0; border: 0; outline: 0;" +
-        "left: " + b.x + "px; top: " + b.y + "px; width: " + (b.w + 2) + "px; height: " + b.h + "px; padding: 0 " + b.pad + "px;" +
-        "border-radius: " + b.r + "px; background: " + s.color + "; color: " + labelInk(s.color) + "; caret-color: currentColor;" +
+        "left: " + b.left + "px; top: " + b.top + "px; width: " + (b.width + 2) + "px; height: " + b.height + "px; padding: 0 " + b.padding + "px;" +
+        "border-radius: " + b.radius + "px; background: " + s.color + "; color: " + labelInk(s.color) + "; caret-color: currentColor;" +
         "font: " + labelFont(s.width) + "; box-shadow: 0 1px 1.5px rgb(0 0 0 / .3), 0 0 0 2px rgb(255 255 255 / .9);";
     };
     fit();
@@ -221,17 +134,10 @@ export const INK = String.raw`const SVG = "http://www.w3.org/2000/svg";
     input.focus({ preventScroll: true });
     if (!fresh) input.select();
   }
-  // Slides can advance even while pointer events are held. Keep the first stroke's
-  // image or scoped view while it contains the drawing, including across DOM replacement.
-  function strokeTarget(el, anchor, article, label) {
-    if (!anchor || (anchor.localName !== "img" && !anchor.closest("[data-comment-id]"))) return;
-    return { rect: el.getBoundingClientRect(), selector: pathOf(anchor, article), imageKey: commentTargets.imageKey(anchor), label: label(anchor) };
-  }
+  const { strokeTarget } = commentTargets;
   function heldTarget(list, left, top, right, bottom) {
     const target = list[0].target;
-    if (!target) return;
-    const r = target.rect;
-    if (left >= r.left - 1 && top >= r.top - 1 && right <= r.right + 1 && bottom <= r.bottom + 1) return target;
+    if (target && commentTargets.containsArea(target.rect, left, top, right, bottom)) return target;
   }
   // Draws the strokes made on a layer into an SVG, each with pen()'s tip, and hands each finished one to done. The text
   // tip types a label where it's clicked instead; with it, a click on a label edits it and a drag moves it, and a label
@@ -245,7 +151,7 @@ export const INK = String.raw`const SVG = "http://www.w3.org/2000/svg";
         const s = labels[i];
         if (!s.el || !s.el.isConnected) { labels.splice(i, 1); continue; }
         const b = labelBox(s);
-        if (x >= b.x - 4 && x <= b.x + b.w + 4 && y >= b.y - 4 && y <= b.y + b.h + 4) return s;
+        if (x >= b.left - 4 && x <= b.left + b.width + 4 && y >= b.top - 4 && y <= b.top + b.height + 4) return s;
       }
       return null;
     };
@@ -279,15 +185,7 @@ export const INK = String.raw`const SVG = "http://www.w3.org/2000/svg";
         return;
       }
       if (!stroke) return;
-      const p = [e.clientX, e.clientY], first = stroke.points[0];
-      // Shift draws straight: a marker stays on its line, a pen and an arrow go point to point.
-      if (stroke.tool === "arrow" || e.shiftKey) {
-        stroke.straight = e.shiftKey;
-        stroke.points = [first, stroke.tool === "marker" && e.shiftKey ? [p[0], first[1]] : p];
-      } else {
-        const last = stroke.points[stroke.points.length - 1];
-        if (Math.hypot(p[0] - last[0], p[1] - last[1]) > 2) stroke.points.push(p);
-      }
+      extendStroke(stroke, [e.clientX, e.clientY], e.shiftKey);
       stroke.el.setAttribute("d", strokePath(stroke));
     };
     const end = (e) => {
@@ -301,10 +199,9 @@ export const INK = String.raw`const SVG = "http://www.w3.org/2000/svg";
         return editLabel(layer, s, true, into, keep, gone);
       }
       if (!stroke) return;
-      const s = stroke, a = s.points[0], b = s.points[s.points.length - 1];
+      const s = stroke;
       stroke = null;
-      // An arrow this short is a slip.
-      if (s.tool === "arrow" && Math.hypot(b[0] - a[0], b[1] - a[1]) < 10) return s.el.remove();
+      if (shortArrow(s)) return s.el.remove();
       done(s);
     };
     layer.onpointerup = layer.onpointercancel = end;
@@ -373,7 +270,6 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     '.draw{position:fixed;inset:0;cursor:crosshair;touch-action:none}.draw [data-slot="comment-mark-area"]{position:fixed}.draw.measure{cursor:default}' +
     // The Marker's strokes: on the snapshot in viewport pixels, then on the page while their comment is written.
     '.draw.mark{cursor:crosshair}.ink{position:fixed;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}.inkp{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none}' +
-    '.ink path,.inkp path{fill:none;stroke-linecap:round;stroke-linejoin:round}.ink .mk,.inkp .mk{stroke-opacity:.4;stroke-linecap:butt}' +
     // A Marker comment draws its strokes over its area, and its box only while its thread is open.
     '[data-slot="comment-mark-area"][data-ink]:not([data-active]){border-color:transparent;background:none;box-shadow:none;outline-color:transparent}.inkp.done{opacity:.4}' +
     // The spot a point comment is being written on.
@@ -501,50 +397,24 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   const BLOCK = /^(p|li|td|th|h[1-6]|blockquote|pre|figcaption|dd|dt|label|section|article|main|div)$/i;
   function blockOf(node) {
     let el = node.nodeType === 1 ? node : node.parentElement;
-    while (el && el !== document.body && !BLOCK.test(el.tagName)) el = el.parentElement;
+    while (el && el !== document.body && !el.hasAttribute("data-comment-id") && !BLOCK.test(el.tagName)) el = el.parentElement;
     return el || document.body;
   }
 
-  function findRange(selector, quote) {
-    for (const root of [query(selector), !commentTargets.scoped(selector) && document.body]) {
-      if (!root) continue;
-      // Text that isn't drawn is never in a selection's quote: a <style> a block writes before itself, inside a
-      // paragraph when it's an inline formula, a formula's TeX in its MathML's <annotation>, and its <mphantom> space.
-      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (node) => (node.parentElement && node.parentElement.closest("style, script, annotation, mphantom") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
-      const nodes = []; let text = "";
-      while (walker.nextNode()) { nodes.push([walker.currentNode, text.length]); text += walker.currentNode.data; }
-      let at = text.indexOf(quote), stop = at + quote.length;
-      if (at < 0) {
-        // A selection quotes a formula as it's drawn: a line between its symbols, and a letter such as k as the italic
-        // 𝑘. The quote is matched again without whitespace and with each character in its plain form (NFKC), which
-        // keeps where each one came from in the page's text. A character only a formula draws that way, such as 𝑘,
-        // must land in a formula or match the original prose character exactly, so the k of "stock" doesn't take the
-        // comment of the 𝑘 after it.
-        const plain = (chars) => chars.normalize("NFKC").replace(/\s+/g, "");
-        let bare = ""; const mathOnly = [];
-        for (const char of quote) { const folded = plain(char); bare += folded; for (let k = 0; k < folded.length; k++) mathOnly.push(folded !== char ? char : null); }
-        const starts = [], ends = [], inMath = [], originals = []; let squeezed = "";
-        for (let n = 0; n < nodes.length; n++) {
-          const [node, offset] = nodes[n], math = !!node.parentElement.closest("math");
-          for (let i = 0; i < node.data.length; ) {
-            const char = String.fromCodePoint(node.data.codePointAt(i)), folded = plain(char);
-            for (let k = 0; k < folded.length; k++) { starts.push(offset + i); ends.push(offset + i + char.length); inMath.push(math); originals.push(char); }
-            squeezed += folded; i += char.length;
-          }
-        }
-        let from = bare ? squeezed.indexOf(bare) : -1;
-        while (from >= 0 && mathOnly.some((only, k) => only && !inMath[from + k] && originals[from + k] !== only)) from = squeezed.indexOf(bare, from + 1);
-        if (from < 0) continue;
-        at = starts[from]; stop = ends[from + bare.length - 1];
-      }
-      const range = document.createRange();
-      // Start snaps forward into the node that begins at the offset; end snaps back into the node that ends there.
-      const locate = (offset, end) => { for (let i = nodes.length - 1; i >= 0; i--) if (end ? nodes[i][1] < offset : nodes[i][1] <= offset) return [nodes[i][0], offset - nodes[i][1]]; return [nodes[0][0], 0]; };
-      const [sn, so] = locate(at, false), [en, eo] = locate(stop, true);
-      range.setStart(sn, so); range.setEnd(en, Math.min(eo, en.data.length));
-      return range;
+  const commentText = (${createCommentText.toString()})();
+  const quoteOptions = { trim: true, rendered: true, skip: "style, script, annotation, mphantom, drop-comments, drop-bubble, drop-ins, drop-edit" };
+  function findRange({ selector, quote, quoteContext }) {
+    const anchor = { exact: quote, prefix: quoteContext?.prefix || "", suffix: quoteContext?.suffix || "" };
+    const block = query(selector);
+    const match = block && commentText.locate(block, anchor, quoteOptions);
+    // A paragraph split can leave the selector on a different occurrence of the same words.
+    // Skip the page scan when all rendered context already matches locally.
+    const contextLength = (anchor.prefix + anchor.suffix).normalize("NFKC").replace(/\s+/g, "").length;
+    if (block !== document.body && !commentTargets.scoped(selector) && (!match || match.score < contextLength)) {
+      const moved = commentText.locate(document.body, anchor, quoteOptions);
+      if (moved && (!match || moved.score > match.score)) return moved.ambiguous ? null : moved.range;
     }
-    return null;
+    return match && !match.ambiguous ? match.range : null;
   }
 
   /**
@@ -570,11 +440,10 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
    * they stretch with it when the anchor reflows, and their tips scale with its narrower side.
    */
   function drawInk(parentEl, box, m, left, top, width, height) {
-    const sx = width / m.ink.w, sy = height / m.ink.h, k = Math.min(sx, sy);
     const svg = document.createElementNS(SVG, "svg");
     svg.setAttribute("class", m.resolved ? "inkp done" : "inkp");
     svg.style.left = left + "px"; svg.style.top = top + "px";
-    for (const s of m.ink.strokes) drawStroke(Object.assign({}, s, { width: s.width * k, points: s.points.map(([x, y]) => [x * sx, y * sy]) }), svg);
+    commentInk.replay(m.ink, svg, width, height);
     box.dataset.ink = "";
     parentEl.appendChild(svg);
   }
@@ -938,7 +807,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     };
     clearBubbles();
     // The quote is searched in its block first, then the whole page, so text that moved keeps its comment.
-    const ranges = new Map(markers.filter((m) => m.kind === "text" && m.quote).map((m) => [m.id, findRange(m.selector, m.quote)]));
+    const ranges = new Map(markers.filter((m) => m.kind === "text" && m.quote).map((m) => [m.id, findRange(m)]));
     // Under a zoom the page's comments don't draw, so the column stays as it was.
     const pins = pinMode() && !zoom;
     const wide = zoom ? document.documentElement.getAttribute("data-drop-rail") === "open" : !pins && setRail(drafting() || markers.some((m) => inRail(m) && ranges.get(m.id)));
@@ -1311,7 +1180,10 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     const block = blockOf(range.commonAncestorContainer);
     lastQuote = text.slice(0, 500);
     lastRange = range.cloneRange();
-    post({ type: "selection", quote: lastQuote, selector: pathOf(block), label: labelOf(block), rect: { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom } });
+    const context = commentText.capture(block, range, quoteOptions);
+    const prefix = context.prefix;
+    const suffix = (text.slice(lastQuote.length) + context.suffix).slice(0, 32);
+    post({ type: "selection", quote: lastQuote, quoteContext: { prefix, suffix }, selector: pathOf(block), label: labelOf(block), rect: { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom } });
   }
   let selectionTimer = 0;
   // A click on the page away from its pins puts away the open thread, and in the Pin style the composer beside a pin
@@ -2089,19 +1961,6 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (!out || out.size > MAX_BYTES) out = await blob("image/jpeg", 0.8);
     return out && out.size <= MAX_BYTES ? out : null;
   }
-  // The strokes as the comment keeps them, for the page to draw: pixels from the corner of the area as the page will
-  // place it (its thousandths of the anchor, rounded), to a tenth of a pixel. Past the limits, the comment keeps its
-  // box and its picture only.
-  function inkOf(list, left, top, width, height) {
-    const at = (p) => [Math.round((p[0] - left) * 10) / 10, Math.round((p[1] - top) * 10) / 10];
-    const strokes = list.map((s) => {
-      const points = s.tool === "arrow" ? [s.points[0], s.points[s.points.length - 1]] : s.points;
-      return Object.assign({ tool: s.tool, color: s.color, width: s.width, points: points.map(at) }, s.straight ? { straight: true } : {}, s.tool === "text" ? { text: s.text } : {});
-    });
-    const count = strokes.reduce((sum, s) => sum + s.points.length, 0);
-    if (strokes.length > ${MAX_INK_STROKES} || count > ${MAX_INK_POINTS}) return undefined;
-    return { w: Math.max(1, width), h: Math.max(1, height), strokes };
-  }
   async function finishMark() {
     if (tool === "mark") commitLabel();
     if (tool !== "mark" || !strokes.length || finishing) return;
@@ -2143,7 +2002,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (session !== markSession || tool !== "mark") return;
     finishing = false;
     const n = ++shots;
-    post({ type: "area", areaLayout: article ? "plain" : undefined, selector, imageKey, label, ox, oy, ow, oh, rect: { left, top, right, bottom }, quote: quote || undefined, ink: inkOf(list, r.left + (ox / 1000) * r.width, r.top + (oy / 1000) * r.height, (ow / 1000) * r.width, (oh / 1000) * r.height), shot: n });
+    post({ type: "area", areaLayout: article ? "plain" : undefined, selector, imageKey, label, ox, oy, ow, oh, rect: { left, top, right, bottom }, quote: quote || undefined, ink: commentInk.capture(list, { left: r.left + (ox / 1000) * r.width, top: r.top + (oy / 1000) * r.height, width: (ow / 1000) * r.width, height: (oh / 1000) * r.height }), shot: n });
     post({ type: "area-shot", shot: n, image: marked });
   }
 
@@ -2361,7 +2220,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   let focusTimer;
   const focusMarker = (m) => {
     const marker = markers.find((entry) => entry.id === m.id);
-    const range = marker?.kind === "text" && marker.quote ? findRange(marker.selector, marker.quote) : null;
+    const range = marker?.kind === "text" && marker.quote ? findRange(marker) : null;
     const node = marker?.kind === "text" ? range?.startContainer : elementForMarker(marker);
     const anchor = node?.nodeType === 1 ? node : node?.parentElement;
     if (anchor) anchor.dispatchEvent(new Event("drop:reveal-anchor", { bubbles: true }));

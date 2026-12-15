@@ -1,7 +1,8 @@
+import { InkSchema } from "vite-hub/comments/anchor"
 import * as v from "valibot"
 import { DRAFT_ID, DraftAnchor } from "./draft-blocks"
 import { MAX_QUIZ_BLOCKS, QuizAnswerInput, QuizId } from "./quiz"
-import { ImageKeySchema, InkSchema } from "./schemas"
+import { ImageKeySchema, QuoteContextSchema } from "./schemas"
 
 export const PresenceSelection = v.pipe(
   v.object({
@@ -120,6 +121,7 @@ export const FrameMessage = v.variant("type", [
       type: v.literal("selection"),
       clear: v.optional(v.literal(false)),
       quote: v.string(),
+      quoteContext: QuoteContextSchema,
       selector: v.string(),
       label: v.string(),
       rect: Rect,

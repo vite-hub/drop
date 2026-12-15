@@ -106,12 +106,13 @@ test("the Marker keeps a hovered tooltip open, reads the words under a stroke, a
     assert.ok(shot.size > 0)
     assert.ok(area.ow > 0 && area.oh > 0 && area.ox + area.ow <= 1000 && area.oy + area.oh <= 1000)
     // The stroke stays on the page while the comment is written.
-    assert.equal(
-      await frame.evaluate(
-        () => document.querySelectorAll("drop-comments")[0].shadowRoot.querySelectorAll(".draft .inkp path").length,
-      ),
-      1,
+    const strokes = await frame.locator("drop-comments .draft .inkp path").evaluateAll((paths) =>
+      paths.map((path) => {
+        const { fill, strokeOpacity, mixBlendMode } = getComputedStyle(path)
+        return { fill, strokeOpacity, mixBlendMode }
+      }),
     )
+    assert.deepEqual(strokes, [{ fill: "none", strokeOpacity: "0.4", mixBlendMode: "multiply" }])
 
     // Back to Browse, the page unfreezes: the tooltip goes with the pointer again.
     await page.evaluate(() => tell({ type: "tool", tool: "browse" }))

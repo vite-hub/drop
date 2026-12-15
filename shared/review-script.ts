@@ -196,8 +196,6 @@ drop-review-pill:is([edge=left], [edge=right]) .seg .sep { width: 16px; height: 
 .links svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 18; stroke-linecap: round; stroke-linejoin: round; color: #a3a3a3; }
 .paint { position: fixed; inset: 0; cursor: crosshair; touch-action: none; }
 .inked, .ink { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; overflow: visible; pointer-events: none; }
-.ink path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
-.ink .mk { stroke-opacity: .4; stroke-linecap: butt; }
 /* Who else is on the review now (the people button): their faces, ringed in their cursor's color. */
 .seg .people { display: flex; align-items: center; gap: 2px; }
 .seg .people [data-act=people] { gap: 0; padding: 0 6px; }

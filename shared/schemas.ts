@@ -1,3 +1,4 @@
+import { InkSchema } from "vite-hub/comments/anchor"
 import * as v from "valibot"
 import { WriterAgentInput } from "./agent"
 import { CARD_REASONS } from "./content-unavailable"
@@ -109,36 +110,7 @@ const MentionsSchema = v.optional(v.pipe(v.array(v.pipe(v.string(), v.maxLength(
 
 const thousandths = v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(1000))
 
-export const MAX_INK_STROKES = 60
 export const MAX_COMMENT_LABEL = 200
-export const MAX_INK_POINTS = 6000
-const inkCoordinate = v.pipe(v.number(), v.minValue(-100_000), v.maxValue(100_000))
-
-export const InkSchema = v.pipe(
-  v.object({
-    w: v.pipe(v.number(), v.minValue(1), v.maxValue(100_000)),
-    h: v.pipe(v.number(), v.minValue(1), v.maxValue(100_000)),
-    strokes: v.pipe(
-      v.array(
-        v.object({
-          tool: v.picklist(["marker", "pen", "arrow", "text"]),
-          color: v.pipe(v.string(), v.regex(/^#[0-9a-f]{6}$/i)),
-          width: v.pipe(v.number(), v.minValue(1), v.maxValue(64)),
-          points: v.pipe(v.array(v.tuple([inkCoordinate, inkCoordinate])), v.minLength(1), v.maxLength(MAX_INK_POINTS)),
-          straight: v.optional(v.boolean()),
-          text: v.optional(v.pipe(v.string(), v.maxLength(200))),
-        }),
-      ),
-      v.minLength(1),
-      v.maxLength(MAX_INK_STROKES),
-    ),
-  }),
-  v.check(
-    (ink) => ink.strokes.reduce((sum, stroke) => sum + stroke.points.length, 0) <= MAX_INK_POINTS,
-    `The Marker's strokes hold at most ${MAX_INK_POINTS} points.`,
-  ),
-)
-export type Ink = v.InferOutput<typeof InkSchema>
 
 const RequestIdSchema = v.optional(v.pipe(v.string(), v.uuid()))
 const SenderSchema = v.optional(v.pipe(v.string(), v.minLength(1), v.maxLength(100)))
@@ -149,6 +121,9 @@ export const ReviewBuildSchema = v.object({
 })
 
 export const ImageKeySchema = v.optional(v.pipe(v.string(), v.minLength(1), v.maxLength(64)))
+
+const contextText = v.pipe(v.string(), v.maxLength(32))
+export const QuoteContextSchema = v.optional(v.object({ prefix: contextText, suffix: contextText }))
 
 export const SitePageCommentSchema = v.pipe(
   v.object({
@@ -162,6 +137,7 @@ export const SitePageCommentSchema = v.pipe(
     ow: v.optional(thousandths, 0),
     oh: v.optional(thousandths, 0),
     quote: v.optional(v.pipe(v.string(), v.maxLength(2000))),
+    quoteContext: QuoteContextSchema,
     label: v.optional(v.pipe(v.string(), v.maxLength(MAX_COMMENT_LABEL))),
     page: v.optional(v.pipe(v.string(), v.maxLength(MAX_REVIEW_PAGE + 300))),
     build: v.optional(ReviewBuildSchema),

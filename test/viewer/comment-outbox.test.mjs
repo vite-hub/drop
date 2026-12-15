@@ -923,3 +923,17 @@ test("an open thread follows delivery in another tab across an empty refresh", a
   assert.equal(threadComment.value?.id, "saved")
   assert.equal(threadPlace.value.id, "saved")
 })
+
+test("a queued selection and its server copy expose the same text anchor and keep the latest activity", async () => {
+  const { state } = open()
+  answer = offline
+  const quoteContext = { prefix: "One apple. ", suffix: " pear." }
+  const input = { ...place, kind: "text", selector: "#stock", quote: "One", quoteContext, ox: 0, oy: 0, ow: 0, oh: 0 }
+  const sent = await state.addComment(input, "Which one?")
+  const expected = { kind: "text", selector: "#stock", exact: "One", ...quoteContext }
+  assert.deepEqual(app.entries.value[0].input.anchor, expected)
+  assert.deepEqual(sent.value.quoteContext, quoteContext)
+  const thread = toThread({ ...comment("saved", "Which one?"), ...input, updatedAt: 12 }, { kind: "drop", id: "doc" })
+  assert.deepEqual(thread.anchor, expected)
+  assert.equal(thread.updatedAt, 12)
+})

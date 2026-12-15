@@ -1,17 +1,12 @@
+import { commentAnchor } from "#shared/comment-anchor"
 import { and, count, desc, eq, gte, inArray, isNull, like, or, type SQL, sql } from "drizzle-orm"
 import { HTTPError } from "vite-hub/server"
 import * as v from "valibot"
-import type {
-  CommentActor,
-  CommentAnchor,
-  CommentMessage,
-  CommentSubject,
-  CommentThread,
-  CommentUser,
-} from "vite-hub/comments"
+import type { CommentActor, CommentMessage, CommentSubject, CommentThread, CommentUser } from "vite-hub/comments"
 import { declaredAgent, knownAgent, threadLink } from "#shared/agents"
 import type { AgentMetadata } from "#shared/agent"
-import { decodeInk } from "#shared/ink"
+import { decodeInk } from "vite-hub/comments/anchor"
+import { countCommentThreads } from "vite-hub/comments/server"
 import { ImageKeySchema, ReviewBuildSchema } from "#shared/schemas"
 import { commentsSchema } from "vite-hub/comments/database"
 import { chunkParameters, db } from "vite-hub/database"
@@ -96,18 +91,6 @@ export function dropThread(thread: CommentThread): DropThread | null {
   if (thread.subject.kind !== "drop" && thread.subject.kind !== "site") return null
   const parsed = v.safeParse(CommentMeta, thread.metadata)
   return parsed.success ? { ...thread, meta: parsed.output, version: thread.revision ?? 1 } : null
-}
-
-function anchorOf(meta: Omit<CommentMeta, "dropId">, imageKey?: string): CommentAnchor {
-  const selector = meta.selector || "body"
-  if (meta.kind === "page") return { kind: "page" }
-  if (meta.kind === "text" && meta.quote)
-    return { kind: "text", selector, exact: meta.quote.slice(0, 2000), prefix: "", suffix: "" }
-  const box = meta.ow > 0 && meta.oh > 0 ? { width: meta.ow, height: meta.oh } : null
-  if (meta.kind === "image" || imageKey) return { kind: "image", selector, imageKey, x: meta.ox, y: meta.oy, ...box }
-  return box
-    ? { kind: "area", selector, x: meta.ox, y: meta.oy, ...box }
-    : { kind: "element", selector, x: meta.ox, y: meta.oy }
 }
 
 function commentsFailure(error: Error & { code: string }) {
@@ -258,7 +241,9 @@ export function toComment(
   sessions?: Awaited<ReturnType<typeof commentSessionsFor>>,
 ): DropComment {
   const [first, ...replies] = thread.messages
-  const { meta } = thread
+  const { meta, anchor } = thread
+  const box = "x" in anchor ? anchor : undefined
+  const area = anchor.kind === "area" || anchor.kind === "image" ? anchor : undefined
   const mine = isMine(thread.author, reader)
   const requestId = mine ? (thread.requestId ?? meta.requestId) : undefined
   return {
@@ -268,13 +253,16 @@ export function toComment(
     n: thread.n,
     kind: meta.kind,
     areaLayout: meta.areaLayout,
-    imageKey: thread.anchor.kind === "image" ? thread.anchor.imageKey : undefined,
-    selector: meta.selector,
-    ox: meta.ox,
-    oy: meta.oy,
-    ow: meta.ow,
-    oh: meta.oh,
-    quote: meta.quote,
+    imageKey: anchor.kind === "image" ? anchor.imageKey : undefined,
+    selector: anchor.kind === "page" ? meta.selector : anchor.selector,
+    ox: box?.x ?? meta.ox,
+    oy: box?.y ?? meta.oy,
+    ow: area?.width ?? meta.ow,
+    oh: area?.height ?? meta.oh,
+    quote: anchor.kind === "text" ? anchor.exact : meta.quote,
+    ...(anchor.kind === "text" && (anchor.prefix || anchor.suffix)
+      ? { quoteContext: { prefix: anchor.prefix, suffix: anchor.suffix } }
+      : {}),
     suggestion: meta.suggestion,
     at: meta.at,
     pdfPage: meta.pdfPage,
@@ -450,7 +438,10 @@ export async function toolbarThreadsOn(dropId: string): Promise<{ page: string; 
 export async function addThread(
   row: Commented,
   input: {
-    fields: Omit<v.InferInput<typeof CommentMeta>, "dropId"> & { imageKey?: string }
+    fields: Omit<v.InferInput<typeof CommentMeta>, "dropId"> & {
+      imageKey?: string
+      quoteContext?: DropComment["quoteContext"]
+    }
     body: string
     author: CommentUser
     actor?: CommentActor
@@ -460,11 +451,11 @@ export async function addThread(
   },
   list?: CommentList,
 ): Promise<DropThread> {
-  const { imageKey, ...fields } = input.fields
+  const { imageKey, quoteContext, ...fields } = input.fields
   const meta: CommentMeta = { suggestion: null, at: null, pdfPage: null, ink: null, dropId: row.id, ...fields }
   const [error, thread] = await comments.create({
     subject: (list ?? (await commentList(row))).subject,
-    anchor: anchorOf(meta, imageKey),
+    anchor: commentAnchor({ ...meta, imageKey, quoteContext }),
     metadata: meta,
     revision: row.version,
     body: input.body,
@@ -717,24 +708,8 @@ export async function drainCommentCleanup() {
   }
 }
 
-export async function openCounts(ids: string[]): Promise<Map<string, number>> {
-  const threads = commentsSchema.vitehubCommentThreads
-  const open = count()
-  const counts = new Map<string, number>()
-  for (const chunk of chunkParameters(ids, { reserved: 10 }))
-    for (const row of await db
-      .select({ id: threads.subjectId, open })
-      .from(threads)
-      .where(
-        and(
-          inArray(threads.subjectKind, ["drop", "site"]),
-          inArray(threads.subjectId, chunk),
-          eq(threads.status, "open"),
-        ),
-      )
-      .groupBy(threads.subjectId))
-      counts.set(row.id, row.open)
-  return counts
+export function openCounts(ids: string[]) {
+  return countCommentThreads(db, { ids, kinds: ["drop", "site"], status: "open" })
 }
 
 export async function openThreadsFor(row: Pick<DropRow, "id" | "kind">, version?: number) {
