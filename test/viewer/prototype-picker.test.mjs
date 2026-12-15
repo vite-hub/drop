@@ -1643,7 +1643,8 @@ test("Comments mode protects only the draft's live preview and leaves Retry clic
     await tab.mouse.move(bounds.x + 75, bounds.y + 75, { steps: 3 })
     await tab.mouse.up()
     await tab.waitForFunction(() => posts.some((post) => post.type === "area"), null, { polling: 100 })
-    assert.match(await tab.evaluate(() => posts.find((post) => post.type === "area").selector), /^#v-0/)
+    const selector = await tab.evaluate(() => posts.find((post) => post.type === "area").selector)
+    assert.ok(await first.evaluate((frame, path) => document.querySelector(path) === frame, selector), selector)
     const draft = picker.locator("drop-comments .draft [data-slot=comment-mark-area]")
 
     await tab.clock.fastForward(16000)
