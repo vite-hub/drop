@@ -11,7 +11,7 @@ const card = v.required(v.pick(PublishInput, ["markdown", "changelog", "agent", 
   "changelog",
 ])
 const create = v.required(v.pick(PublishInput, ["folder", "decisionKey", "slug"]), ["folder", "decisionKey"])
-const edit = v.required(v.pick(PublishInput, ["previous", "base", "resolves"]), ["previous", "base"])
+const edit = v.required(v.pick(PublishInput, ["previous", "base", "revision", "resolves"]), ["previous", "base"])
 const task = v.union([
   v.strictObject({ ...card.entries, ...create.entries }),
   v.strictObject({ ...card.entries, ...edit.entries }),

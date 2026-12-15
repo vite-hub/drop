@@ -96,7 +96,7 @@ What the server offers, read from the server itself:
 
 Every call runs as the person who allowed the client, with their role.
 
-Publish with `agent.session` and with `base`, the version you read. In T3 Code, look up `T3CODE_THREAD_ID` with `t3_thread_read` and use its `t3-thread://v2/<environment>/<thread>` link as `agent.session.thread`; a bare ID cannot route across environments. A stale `base` fails instead of overwriting a newer version. New drops start with Team access on a team Drop and Restricted access on a personal one. Agents make a drop public only when you ask, or when it's meant for people outside, like pull request assets.
+Publish with `agent.session` and with `base`, the version you read. When `read_drop` returns a `revision`, pass it alongside `base`. Inline Markdown edits can change the text within a version. If you get a conflict, read the drop again and incorporate the latest edits. In T3 Code, look up `T3CODE_THREAD_ID` with `t3_thread_read` and use its `t3-thread://v2/<environment>/<thread>` link as `agent.session.thread`; a bare ID cannot route across environments. A stale `base` fails instead of overwriting a newer version. New drops start with Team access on a team Drop and Restricted access on a personal one. Agents make a drop public only when you ask, or when it's meant for people outside, like pull request assets.
 
 ## The Inbox {#inbox}
 
@@ -195,7 +195,7 @@ For a private queue you own in personal mode, give each independent decision a s
 
 Keys belong to your account across all your queues. Repeating a key returns the current card with `reused: true`, even when another agent published it at the same time. It keeps its content, location and Inbox state. A card in Trash holds its key until permanently deleted. Read the current card before editing it. Pass its id as `previous` and the version you read as `base`, leaving out the key.
 
-A signed-in client can also send JSON to `POST /api/inbox/tasks`. Supply `markdown` and `changelog` with either `folder` and `decisionKey` to create a card, or `previous` and `base` to revise a pending card. The response includes the card id and version. If a revision conflicts or the card was snoozed or finished, the server returns HTTP 409. Check the Inbox again before retrying.
+A signed-in client can also send JSON to `POST /api/inbox/tasks`. Supply `markdown` and `changelog` with either `folder` and `decisionKey` to create a card, or `previous` and `base` to revise a pending card. Include `revision` when the read returned one. The response includes the card id and version. If a revision conflicts or the card was snoozed or finished, the server returns HTTP 409. Check the Inbox again before retrying.
 
 ### Notifications
 

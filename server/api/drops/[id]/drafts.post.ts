@@ -11,7 +11,7 @@ import { routeId } from "../../../utils/params"
 
 export default defineValidatedHandler({
   validate: {
-    body: v.intersect([DraftWrite, v.object({ base: PublishBaseSchema })]),
+    body: v.intersect([DraftWrite, v.object({ base: PublishBaseSchema, revision: v.optional(v.string()) })]),
   },
   async handler(event) {
     const drop = await findDrop(await routeId(event), event)
@@ -81,6 +81,7 @@ export default defineValidatedHandler({
         bytes: new TextEncoder().encode(joinFrontmatter(frontmatter, written.body)),
         supersedes: drop.id,
         base: drop.version,
+        revision: input.revision,
         note,
       },
       event,

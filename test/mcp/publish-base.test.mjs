@@ -293,3 +293,29 @@ test("decision keys only work on new private Markdown cards in an owned personal
   assert.equal((await call(publish, task)).isError, true)
   assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM drops WHERE parent_id = 'mine'").get().n, 0)
 })
+
+test("read_drop returns the revision publish needs after grouped inline edits", async () => {
+  const id = "3f1c7a520000"
+  insertDrop(id)
+  const save = (base, digest, text) =>
+    createDocDrop(who, {
+      filename: "plan.md",
+      supersedes: id,
+      bytes: new TextEncoder().encode(text),
+      base,
+      live: { documentId: `drafts/${id}/v1.md`, digest, editorCount: 1 },
+    })
+  const first = await save(1, `${id}.md`, "# First")
+  const read = await call(readDrop, { id })
+  const { version, revision } = read.structuredContent
+  assert.equal(revision, first.blobKey)
+  assert.ok(read.content[0].text.includes(revision))
+  await save(version, revision, "# Second")
+  const update = { previous: id, base: version, markdown: "# Agent", note: "Edit" }
+  assert.equal((await call(publish, { ...update, revision })).isError, true)
+  assert.equal((await call(publish, update)).isError, true)
+  const latest = (await call(readDrop, { id })).structuredContent
+  assert.notEqual(latest.revision, revision)
+  const result = await call(publish, { ...update, revision: latest.revision })
+  assert.equal(result.structuredContent.version, 3)
+})

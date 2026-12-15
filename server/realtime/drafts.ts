@@ -4,6 +4,7 @@ import { draftOf, draftPath } from "#shared/draft-paths"
 import { joinFrontmatter, splitFrontmatter } from "#shared/frontmatter"
 import { identify, identityOf } from "../utils/identity"
 import { deleteDrafts, readDraft } from "../utils/live-drafts"
+import { liveRoom } from "../utils/drops/revision"
 import { requestLog } from "../utils/logs"
 
 async function currentDrop(documentId: string, event?: H3Event) {
@@ -12,7 +13,7 @@ async function currentDrop(documentId: string, event?: H3Event) {
   const { findDrop } = await import("../utils/drops")
   const drop = await findDrop(draft.id, event)
   if (!drop || drop.kind !== "markdown" || !drop.blobKey) return null
-  if ((drop.publishToken ?? draftPath(drop.id, drop.version)) !== documentId) return null
+  if ((drop.publishToken ? liveRoom(drop.publishToken) : draftPath(drop.id, drop.version)) !== documentId) return null
   return drop
 }
 

@@ -38,6 +38,7 @@ import { labeler, type Labeler } from "../labels"
 import type { DropRow, LifetimeInput } from "./types"
 import { MAX_FILE_BYTES } from "#shared/schemas"
 import { editorImageExtension } from "#shared/editor-images"
+import { liveRoom, liveToken, matchesRevision } from "./revision"
 import { permissions } from "./access"
 import { approvalOf, findDrop, findDropByBlob, storageFailure } from "./query"
 
@@ -180,7 +181,7 @@ export function requireBase(latest: Pick<DropRow, "id" | "version">, base: numbe
 export function requirePublishBase(
   latest: DropRow,
   who: Identity,
-  input: { base?: number } & Partial<
+  input: { base?: number; revision?: string; live?: { digest: string } } & Partial<
     Record<"share" | "lifetime" | "keepReason" | "folder" | "slug" | "position" | "label", unknown>
   >,
 ) {
@@ -200,6 +201,17 @@ export function requirePublishBase(
       })
   }
   requireBase(latest, input.base)
+  if (input.live) {
+    if (latest.blobKey !== input.live.digest)
+      throw new HTTPError({ status: 409, message: "The document changed while saving." })
+    return
+  }
+  if ((input.base !== undefined || input.revision !== undefined) && !matchesRevision(latest, input.revision))
+    throw new HTTPError({
+      status: 409,
+      data: { head: { id: latest.id, version: latest.version } },
+      message: `The text of ${latest.id} changed. Call read_drop again and publish with its version as base and its revision.`,
+    })
 }
 
 export async function createDocDrop(
@@ -207,6 +219,7 @@ export async function createDocDrop(
   input: LifetimeInput & {
     agent?: AgentMetadata
     base?: number
+    revision?: string
     filename: string
     bytes: Uint8Array
     title?: string
@@ -288,8 +301,6 @@ export async function createDocDrop(
         })
       if (!can.manage && kind !== found.kind)
         throw new HTTPError({ status: 403, statusText: "Only the drop's owner can change what kind of file it is." })
-      if (input.live && found.blobKey !== input.live.digest)
-        throw new HTTPError({ status: 409, message: "The document changed while saving." })
       requirePublishBase(found, who, input)
       previous = found
     } else if (input.base !== undefined || can?.view)
@@ -326,7 +337,8 @@ export async function createDocDrop(
   const decisions = asked ?? input.decisions
   const squash =
     input.live?.editorCount === 1 &&
-    own?.publishToken === input.live.documentId &&
+    own?.publishToken &&
+    liveRoom(own.publishToken) === input.live.documentId &&
     own.publisherId === who.userId &&
     Date.now() - own.createdAt < LIVE_VERSION_MS &&
     (await approvalOf(own.id, who))?.version !== own.version
@@ -405,7 +417,7 @@ export async function createDocDrop(
         draftImage: Boolean(attachment),
         shareReview: isPublic(share.share) ? await shareReviewFor(ownerId, event) : null,
         quarantinedAt: own?.quarantinedAt ?? null,
-        publishToken: input.live?.documentId ?? null,
+        publishToken: input.live ? liveToken(input.live.documentId, Boolean(squash)) : null,
         teamId: null,
         siteUrl: null,
         resources: own?.resources ?? null,

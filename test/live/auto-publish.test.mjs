@@ -5,6 +5,7 @@ import { event, insertDrop, migrate, reset, sql, state, who } from "../cost/harn
 state.liveEditing = true
 const { default: drafts } = await import("../../server/realtime/drafts.ts")
 const { default: openEditor } = await import("../../server/api/drops/[id]/edit.post.ts")
+const { default: approve } = await import("../../server/api/drops/[id]/approval.put.ts")
 const { createDocDrop, dropDetail, findDrop, findDropAt, readText, setApproval } =
   await import("../../server/utils/drops.ts")
 const id = "3f1c7a520000"
@@ -17,6 +18,12 @@ const open = () => {
   const request = event(`/api/drops/${id}/edit`, "POST")
   request.context.params = { id }
   return openEditor(request)
+}
+
+const approveVersion = (version, revision) => {
+  const request = event(`/api/drops/${id}/approval?v=${version}${revision ? `&revision=${revision}` : ""}`, "PUT")
+  request.context.params = { id }
+  return approve(request)
 }
 
 migrate()
@@ -128,4 +135,27 @@ test("inline publishing makes only the editor images in the new text visible to 
   await save(seed.digest, `![Photo](/f/${used})`)
   assert.equal((await findDrop(used)).draftImage, false)
   assert.equal((await findDrop(unused)).draftImage, true)
+})
+
+test("a grouped save invalidates stale agent publications and approvals even with a matching version", async () => {
+  const first = await save((await drafts.document.load(room)).digest, "# First")
+  const shown = await findDrop(id)
+  const read = await dropDetail(shown, who, "https://drop.example")
+  await save(first.digest, "# Second")
+  const publish = (revision) =>
+    createDocDrop(
+      { ...who, actorKind: "agent" },
+      { filename: "plan.md", supersedes: id, base: read.version, revision, bytes: new TextEncoder().encode("# Agent") },
+    )
+  await assert.rejects(publish(), { status: 409 })
+  await assert.rejects(approveVersion(read.version), { status: 409 })
+  await assert.rejects(setApproval(shown, who, true), { status: 409 })
+  await assert.rejects(publish(read.revision), { status: 409 })
+  await assert.rejects(approveVersion(read.version, read.revision), { status: 409 })
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_approvals").get().n, 0)
+  assert.equal(await source(2), "# Second")
+  const current = await dropDetail(await findDrop(id), who, "https://drop.example")
+  assert.notEqual(current.revision, read.revision)
+  assert.equal((await approveVersion(2, current.revision)).approval.version, 2)
+  assert.equal((await publish(current.revision)).version, 3)
 })

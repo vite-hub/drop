@@ -257,6 +257,7 @@ export interface GitHubReviewLink {
 }
 
 export interface DropDetail extends DropSummary {
+  revision?: string
   siteScreenshot?: boolean
   lifetimeFixed?: boolean
   isOwner: boolean
