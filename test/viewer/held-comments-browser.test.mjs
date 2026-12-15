@@ -460,16 +460,25 @@ for (const legacy of [false, true]) {
       await page.evaluate(() => send({ type: "tool", tool: "mark", pen: { tool: "pen", color: "#ec4899", width: 8 } }))
       await frame.waitForFunction(() => document.querySelector("drop-comments").shadowRoot.querySelector(".draw.mark"))
       await drag(page, { left: 80, top: 60 })
+      const swap = (color) => frame.locator("img").evaluate((img, src) => (img.src = src), slide(color))
+      if (!legacy) await swap("blue")
       await page.evaluate(() => send({ type: "mark", do: "done" }))
       const area = await (await page.waitForFunction(() => posts.find((m) => m.type === "area"))).jsonValue()
       assert.equal(area.label, 'img "After"')
       const mark = marker("m1", area.selector, { ...area, imageKey: legacy ? undefined : area.imageKey })
       await page.evaluate((mark) => {
-        send({ type: "tool", tool: "browse" })
         send({ type: "clear-area" })
         send({ type: "markers", markers: [mark] })
+        send({ type: "tool", tool: "browse" })
       }, mark)
       const ink = frame.locator("drop-comments .marks .inkp path")
+      if (!legacy) {
+        await page.waitForFunction(() => posts.some((m) => m.type === "tool" && m.tool === "browse"))
+        assert.ok(area.imageKey)
+        assert.equal(await ink.count(), 0)
+        assert.deepEqual(await pins(frame), [])
+        await swap("red")
+      }
       await ink.waitFor({ timeout: 2500 })
       await frame.locator("#stage").evaluate(
         (stage, { legacy, src }) => {

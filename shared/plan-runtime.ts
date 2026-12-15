@@ -221,6 +221,18 @@ export const INK = String.raw`const SVG = "http://www.w3.org/2000/svg";
     input.focus({ preventScroll: true });
     if (!fresh) input.select();
   }
+  // Slides can advance even while pointer events are held. Keep the first stroke's
+  // image or scoped view while it contains the drawing, including across DOM replacement.
+  function strokeTarget(el, anchor, article, label) {
+    if (!anchor || (anchor.localName !== "img" && !anchor.closest("[data-comment-id]"))) return;
+    return { rect: el.getBoundingClientRect(), selector: pathOf(anchor, article), imageKey: commentTargets.imageKey(anchor), label: label(anchor) };
+  }
+  function heldTarget(list, left, top, right, bottom) {
+    const target = list[0].target;
+    if (!target) return;
+    const r = target.rect;
+    if (left >= r.left - 1 && top >= r.top - 1 && right <= r.right + 1 && bottom <= r.bottom + 1) return target;
+  }
   // Draws the strokes made on a layer into an SVG, each with pen()'s tip, and hands each finished one to done. The text
   // tip types a label where it's clicked instead; with it, a click on a label edits it and a drag moves it, and a label
   // emptied is handed to gone. The page stays still under the layer. Handlers are on* properties: the frame hands held
@@ -245,7 +257,7 @@ export const INK = String.raw`const SVG = "http://www.w3.org/2000/svg";
       e.preventDefault();
       // A click away from the label being typed puts it down, and that's all it does.
       if (labelEditor) return commitLabel();
-      const p = pen();
+      const p = pen(e);
       if (p.tool === "text") {
         const hit = labelAt(e.clientX, e.clientY);
         layer.setPointerCapture(e.pointerId);
@@ -1869,7 +1881,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
    * The Marker: the reader marks up a still of the page and sends it as one comment. Like every tool, picking it freezes
    * the page as it is (freeze). The viewport's screenshot starts then,
    * and a layer over the page takes the strokes (marker, pen, or arrow, in viewport pixels) and holds the scroll still.
-   * Done anchors the comment to the smallest element under the strokes, reads the words under them, draws the strokes
+   * Done uses the held target or the smallest element under the strokes, reads the words under them, draws the strokes
    * on the screenshot, and posts the area, then the picture as its "area-shot", which Drop adds to the comment. The
    * strokes stay on the page while the comment is written; Drop clears them with the area. A page whose CSP blocks the
    * screenshot sends the area with no picture.
@@ -1928,7 +1940,10 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     ink.setAttribute("class", "ink");
     el.appendChild(ink);
     // The layer goes with the mark, and the stroke in progress with it.
-    forgetInk = takeStrokes(el, ink, () => ({ ...pen }), (s) => {
+    forgetInk = takeStrokes(el, ink, ({ clientX: x, clientY: y }) => {
+      const under = shotAt(x, y) || anchorFor(x, y, x, y, host);
+      return { ...pen, target: strokeTarget(under, zoom ? originalOf(under) : under, article, labelOf) };
+    }, (s) => {
       strokes.push(s);
       post({ type: "marks", count: strokes.length });
     }, (s) => {
@@ -2076,9 +2091,11 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     layer.style.pointerEvents = "none";
     const under = shotAt((left + right) / 2, (top + bottom) / 2) || anchorFor(left, top, right, bottom, host), quote = markedText(list);
     layer.style.pointerEvents = "";
+    const held = heldTarget(list, left, top, right, bottom);
     const anchor = zoom ? originalOf(under) : under;
-    if (!anchor) { finishing = false; post({ type: "mark-retry" }); return; }
-    const r = under.getBoundingClientRect();
+    if (!held && !anchor) { finishing = false; post({ type: "mark-retry" }); return; }
+    const { selector, imageKey, label } = held || { selector: pathOf(anchor, article), imageKey: commentTargets.imageKey(anchor), label: labelOf(anchor) };
+    const r = held ? held.rect : under.getBoundingClientRect();
     const ox = thousandths(left, r.left, r.width), oy = thousandths(top, r.top, r.height);
     const ow = Math.max(1, Math.min(1000 - ox, thousandths(right, r.left, r.width) - ox));
     const oh = Math.max(1, Math.min(1000 - oy, thousandths(bottom, r.top, r.height) - oy));
@@ -2098,7 +2115,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (session !== markSession || tool !== "mark") return;
     finishing = false;
     const n = ++shots;
-    post({ type: "area", areaLayout: article ? "plain" : undefined, selector: pathOf(anchor, article), imageKey: commentTargets.imageKey(anchor), label: labelOf(anchor), ox, oy, ow, oh, rect: { left, top, right, bottom }, quote: quote || undefined, ink: inkOf(list, r.left + (ox / 1000) * r.width, r.top + (oy / 1000) * r.height, (ow / 1000) * r.width, (oh / 1000) * r.height), shot: n });
+    post({ type: "area", areaLayout: article ? "plain" : undefined, selector, imageKey, label, ox, oy, ow, oh, rect: { left, top, right, bottom }, quote: quote || undefined, ink: inkOf(list, r.left + (ox / 1000) * r.width, r.top + (oy / 1000) * r.height, (ow / 1000) * r.width, (oh / 1000) * r.height), shot: n });
     post({ type: "area-shot", shot: n, image: marked });
   }
 

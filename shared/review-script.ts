@@ -1878,12 +1878,13 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   draw.addEventListener("pointercancel", () => { start = null; box.hidden = true; });
 
   // The note for an area: point is a click's spot, or null for a box or strokes, whose pin goes on its corner.
-  function compose(r, target, point, shot, retake, matches) {
-    const er = target.getBoundingClientRect();
+  function compose(r, target, point, shot, retake, matches, held) {
+    const er = held ? held.rect : target.getBoundingClientRect();
+    const { selector, imageKey, label } = held || { selector: pathOf(target), imageKey: commentTargets.imageKey(target), label: describe(target) };
     const pinAt = point || { x: r.left, y: r.top };
     const spot = { x: er.width ? clamp(((pinAt.x - er.left) / er.width) * 1000) : 0, y: er.height ? clamp(((pinAt.y - er.top) / er.height) * 1000) : 0 };
     const anchor = point ? { left: point.x, right: point.x, top: point.y, bottom: point.y } : r;
-    area = { rect: r, anchor, viewport: { width: innerWidth, height: innerHeight }, selector: pathOf(target), imageKey: commentTargets.imageKey(target), label: describe(target), spot, shot };
+    area = { rect: r, anchor, viewport: { width: innerWidth, height: innerHeight }, selector, imageKey, label, spot, shot };
     ${
       page
         ? ""
@@ -1967,7 +1968,10 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     layout();
   }
 
-  forgetStroke = takeStrokes(paint, ink, penNow, (s) => {
+  forgetStroke = takeStrokes(paint, ink, ({ clientX: x, clientY: y }) => {
+    const el = anchorFor(x, y, x, y, host);
+    return { ...penNow(), target: strokeTarget(el, el, null, describe) };
+  }, (s) => {
     strokes.push(s);
     paintTools();
   }, (s) => {
@@ -2021,14 +2025,17 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const r = rectOf({ x: Math.max(0, left), y: Math.max(0, top) }, { x: Math.min(innerWidth, right), y: Math.min(innerHeight, bottom) });
     paint.hidden = tools.hidden = pill.hidden = true;
     const target = anchorFor(r.left, r.top, r.right, r.bottom, host);
+    const held = heldTarget(list, r.left, r.top, r.right, r.bottom);
     const inkShot = (pending) => pending.then((taken) => taken && withInk(taken, list).catch(() => taken));
     ${
       page
-        ? "compose(r, target, null, inkShot(picture));"
+        ? "compose(r, target, null, inkShot(picture), undefined, undefined, held);"
         : String.raw`
     const originalView = inkView, targetView = sameView(target);
     const matches = () => originalView() && targetView();
-    compose(r, target, null, inkShot(matches() ? picture : Promise.resolve(null)), () => inkShot(capture()), matches);`
+    // A retry takes a fresh screenshot, which may now show a different slide at the same coordinates.
+    const canRetake = () => matches() && (!held || (pathOf(target) === held.selector && commentTargets.imageKey(target) === held.imageKey));
+    compose(r, target, null, inkShot(matches() ? picture : Promise.resolve(null)), () => inkShot(capture()), canRetake, held);`
     }
   }
 

@@ -1620,22 +1620,30 @@ test("Comments mode protects only the draft's live preview and leaves Retry clic
       return route.fulfill({ contentType: "text/html", body })
     })
     await tab.clock.install()
+    const stalled = tab.waitForRequest("https://picker.test/live/1")
     await tab.goto("https://picker.test/", { waitUntil: "domcontentloaded" })
     const picker = tab.frameLocator("iframe")
     await picker.frameLocator("#v-0 iframe").getByText("Still loading").waitFor()
+    await stalled
     const send = (message) =>
       tab.evaluate((message) => {
         document.querySelector("iframe").contentWindow.postMessage({ __drop: true, ...message }, location.origin)
       }, message)
+    // Fit before measuring the drag so the initial camera update can't move the preview under the pointer.
+    await send({ type: "picker", do: "fit" })
     await send({ type: "tool", tool: "comment", clickComments: true })
-    await tab.waitForFunction(() => posts.some((post) => post.type === "tool" && post.tool === "comment"))
+    await tab.waitForFunction(() => posts.some((post) => post.type === "tool" && post.tool === "comment"), null, {
+      polling: 100,
+    })
     const first = picker.locator("#v-0 iframe[src]")
+    await first.evaluate(() => new Promise(requestAnimationFrame))
     const bounds = await first.boundingBox()
     await tab.mouse.move(bounds.x + 25, bounds.y + 25)
     await tab.mouse.down()
     await tab.mouse.move(bounds.x + 75, bounds.y + 75, { steps: 3 })
     await tab.mouse.up()
-    await tab.waitForFunction(() => posts.some((post) => post.type === "area" && post.selector?.startsWith("#v-0")))
+    await tab.waitForFunction(() => posts.some((post) => post.type === "area"), null, { polling: 100 })
+    assert.match(await tab.evaluate(() => posts.find((post) => post.type === "area").selector), /^#v-0/)
     const draft = picker.locator("drop-comments .draft [data-slot=comment-mark-area]")
 
     await tab.clock.fastForward(16000)
