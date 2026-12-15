@@ -15,6 +15,7 @@ const { default: updateTool } = await import("../../server/mcp/tools/update_drop
 const { default: createFolder } = await import("../../server/mcp/tools/create_folder.ts")
 const { default: listHandler } = await import("../../server/api/drops/index.get.ts")
 const { default: detailHandler } = await import("../../server/api/drops/[id].get.ts")
+const { default: createHandler } = await import("../../server/api/drops/index.post.ts")
 const { default: folderHandler } = await import("../../server/api/folders.post.ts")
 const { default: cleanup } = await import("../../server/schedules/cleanup.ts")
 const { DAY_MS } = await import("../../shared/expiry.ts")
@@ -90,8 +91,27 @@ const doc = async (markdown, extra = {}) => {
 const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]).toString("base64")
 const exists = (id) => Boolean(sql.prepare("SELECT id FROM drops WHERE id = ?").get(id))
 
+test("browser docs and boards start inside their folder without a separate public link", async () => {
+  state.who = who
+  const parent = await folder("Review")
+  assert.equal(parent.share, "public")
+  for (const filename of ["doc.md", "board.excalidraw"]) {
+    const child = await createHandler(
+      request("/api/drops", {
+        method: "POST",
+        body: { filename, content: "", folder: parent.id },
+      }),
+    )
+    assert.equal(child.parentId, parent.id)
+    assert.equal(permissions(await findDrop(child.id), null).view, true)
+  }
+  await updateDrop(await findDrop(parent.id), who, { share: "private" })
+  for (const { id } of sql.prepare("SELECT id FROM drops WHERE parent_id = ?").all(parent.id))
+    assert.equal(permissions(await findDrop(id), null).view, false)
+})
+
 test("a drop in a folder takes the widest share on its path, and can be shared wider on its own", async () => {
-  const review = await folder("Review")
+  const review = await folder("Review", { share: "private" })
   const plan = await doc("# Plan", { folder: review.id })
   assert.equal(plan.share, "private")
   assert.equal(permissions(await findDrop(plan.id), null).view, false)

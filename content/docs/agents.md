@@ -96,7 +96,7 @@ What the server offers, read from the server itself:
 
 Every call runs as the person who allowed the client, with their role.
 
-Publish with `agent.session` and with `base`, the version you read. In T3 Code, look up `T3CODE_THREAD_ID` with `t3_thread_read` and use its `t3-thread://v2/<environment>/<thread>` link as `agent.session.thread`; a bare ID cannot route across environments. A stale `base` fails instead of overwriting a newer version. New drops start with Team access on a team Drop and Restricted access on a personal one. Agents make a drop public only when you ask, or when it's meant for people outside, like pull request assets.
+Publish with `agent.session` and with `base`, the version you read. In T3 Code, look up `T3CODE_THREAD_ID` with `t3_thread_read` and use its `t3-thread://v2/<environment>/<thread>` link as `agent.session.thread`; a bare ID cannot route across environments. A stale `base` fails instead of overwriting a newer version. Omit `share` to keep access unchanged on a new version. New top-level drops default to `public` on personal hosts, including drop.vitehub.dev, and `team` on team hosts. Public links are unlisted and anyone with the link can read the drop. Use `share: "private"` outside shared folders for sensitive work. Check the returned `share`, `waitingForReview` and `publicUntil` before sending the link.
 
 ## The Inbox {#inbox}
 

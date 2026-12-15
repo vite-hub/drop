@@ -61,16 +61,18 @@ function patch(id, body) {
   return patchHandler(event)
 }
 
+const privateFolder = () => call(createFolderTool, { title: "Plans", lifetime: "review", share: "private" })
 const target = (title, extra = {}) =>
   call(publish, {
     html: `<p>${title}</p>`,
+    share: "private",
     title,
     note: "Demo",
     ...(extra.folder ? {} : { lifetime: "review" }),
     ...extra,
   })
 const doc = (markdown, extra = {}) =>
-  call(publish, { markdown, note: "Plan", ...(extra.folder ? {} : { lifetime: "review" }), ...extra })
+  call(publish, { markdown, share: "private", note: "Plan", ...(extra.folder ? {} : { lifetime: "review" }), ...extra })
 const embedding = (id) =>
   `# Plan\n\n::embed{url="https://drop.example/d/${id}" height=420 title="Demo"}\n::\n\n::drop{link=${id}}\n::\n`
 const embedWarnings = (result) => (result.warnings ?? []).filter((line) => line.startsWith("drop/embed-private"))
@@ -143,7 +145,7 @@ test("making a doc or its folder public warns about embeds its readers can't ope
   assert.equal((await patch(plan.id, { title: "Plan, renamed" })).privateEmbeds, undefined)
 
   state.who = agent
-  const folder = await call(createFolderTool, { title: "Plans", lifetime: "review" })
+  const folder = await privateFolder()
   const inside = await doc(embedding(demo.id), { folder: folder.id })
   const opened = await call(updateTool, { id: folder.id, share: "public" })
   assert.equal(embedWarnings(opened).length, 1)
@@ -159,7 +161,7 @@ test("a public doc that isn't waiting for review warns about a held drop of the 
   const held = await target("Held demo", { share: "public" })
   const plan = await doc(embedding(held.id), { share: "public" })
   sql.prepare("UPDATE drops SET share_review = NULL WHERE id = ?").run(plan.id)
-  const folder = await call(createFolderTool, { title: "Plans", lifetime: "review" })
+  const folder = await privateFolder()
   const moved = await call(updateTool, { id: plan.id, folder: folder.id })
   assert.equal(embedWarnings(moved).length, 1, "the doc's readers get 403 until the owner's shares are approved")
 })
@@ -194,7 +196,7 @@ test("a check that fails after the change is saved reports the change and says t
     assert.equal(shared.share, "public")
     assert.equal(shared.embedCheckFailed, true)
     state.who = agent
-    const folder = await call(createFolderTool, { title: "Plans", lifetime: "review" })
+    const folder = await privateFolder()
     await call(updateTool, { id: plan.id, folder: folder.id })
     const opened = await call(updateTool, { id: folder.id, share: "public" })
     assert.equal(opened.share, "public")
@@ -210,7 +212,7 @@ test("a check that fails after the change is saved reports the change and says t
 })
 
 test("sharing a folder at the scan limits stays within D1's queries for one request", async () => {
-  const folder = await call(createFolderTool, { title: "Plans", lifetime: "review" })
+  const folder = await privateFolder()
   const demos = []
   for (let index = 0; index < 20; index++) demos.push(await target(`Demo ${index}`))
   const markdown = `# Plan\n\n${demos.map(({ id }) => `::drop{link=${id}}\n::\n`).join("\n")}`
@@ -276,7 +278,7 @@ test("a doc with more embeds than the check reads says how many it skipped", asy
 })
 
 test("a folder with more docs than the check reads checks the newest and says how many it skipped", async () => {
-  const folder = await call(createFolderTool, { title: "Plans", lifetime: "review" })
+  const folder = await privateFolder()
   const oldest = await target("Oldest demo")
   const newest = await target("Newest demo")
   const first = await doc(`# First plan\n\n::drop{link=${oldest.id}}\n::\n`, { folder: folder.id })

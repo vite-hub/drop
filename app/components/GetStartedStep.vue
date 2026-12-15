@@ -50,7 +50,8 @@ const tabsUi = {
         public link.
       </p>
       <p v-else>
-        Drops start private. Use Share on one to turn on a public link and choose whether visitors can comment.
+        Anyone with a public link can read the drop. Choose Restricted in Share to limit access to you, admins and
+        people you invite.
       </p>
       <UiButton
         v-if="firstDoc"

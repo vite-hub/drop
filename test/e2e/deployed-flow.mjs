@@ -73,7 +73,7 @@ const auth = { authorization: `Bearer ${token}` }
 const form = new FormData()
 form.set("file", new File([await readFile(new URL("../../public/og.png", import.meta.url))], "og.png"))
 const upload = await (
-  await fetch(filesEndpoint, { body: form, headers: auth, method: "POST", signal: timeout() })
+  await fetch(new URL("/api/files/private", origin), { body: form, headers: auth, method: "POST", signal: timeout() })
 ).json()
 assert.match(new URL(upload.url).pathname, /^\/f\/[0-9a-f-]+\.png$/)
 assert.equal(upload.share, "private")
@@ -193,7 +193,11 @@ const mcpDrop = (
     arguments: { markdown: "# From MCP", note: "e2e", lifetime: "temporary" },
   })
 ).result.structuredContent
-assert.equal(mcpDrop.share, "private")
+assert.equal(mcpDrop.share, "public")
+const publicPage = await fetch(mcpDrop.url, { signal: timeout() })
+assert.equal(publicPage.status, 200)
+assert.match(publicPage.headers.get("x-robots-tag") ?? "", /noindex/)
+await publicPage.body?.cancel()
 assert.equal(
   (
     await mcp("tools/call", { name: "update_drop", arguments: { id: mcpDrop.id, trash: true } })

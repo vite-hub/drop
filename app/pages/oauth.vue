@@ -132,7 +132,7 @@ async function answer(accept: boolean) {
               v-for="item in notesOnly
                 ? ['Save your comments and their screenshots', 'Read comments on the sites you open']
                 : [
-                    'Drop docs and apps, private until you share them',
+                    'Publish docs and apps and choose who can open them',
                     'Read your drops and their comments',
                     'Publish new versions',
                   ]"

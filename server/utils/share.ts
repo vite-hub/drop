@@ -3,6 +3,7 @@ import { type H3Event, HTTPError } from "vite-hub/server"
 import { db } from "vite-hub/database"
 import { useServerEnv } from "vite-hub/env"
 import {
+  defaultShare,
   type DropMode,
   isPublic,
   liveShare,
@@ -43,14 +44,15 @@ export const shareNow = (
 ) => liveShare(row.share, row.publicUntil, mode, now)
 
 export function shareFields(
-  share: Share,
-  drop: { kind: DropKind; teamFolder?: boolean; team?: boolean; lifetime: Lifetime },
+  requested: Share | undefined,
+  drop: { kind: DropKind; teamFolder?: boolean; team?: boolean; nested?: boolean; lifetime: Lifetime },
   event?: H3Event,
   now = Date.now(),
 ) {
   const policy = sharePolicy(event)
   const { publicLinkDays } = policy
   const mode: DropMode = policy.mode === "team" || drop.team ? "team" : "personal"
+  const share = requested ?? defaultShare(mode, publicLinkDays, drop.nested)
   const blocked = shareBlock(share, mode, publicLinkDays, drop, teamsEnabled(event))
   if (blocked) throw new HTTPError({ status: 400, statusText: `${blocked}${nextStep(share, mode)}` })
   return { share, publicUntil: isPublic(share) ? publicUntilFrom(publicLinkDays, drop.lifetime, now) : null }

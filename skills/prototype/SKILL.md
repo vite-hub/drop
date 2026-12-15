@@ -5,7 +5,7 @@ description: Builds several genuinely different versions of a UI as items on one
 
 # Prototype
 
-A prototype is throwaway code that answers one design question. You build several answers in one HTML page; Drop opens it as a canvas with every answer side by side at its real size, people comment on the items and pick one, and each round becomes the page's next version. Publishing, sharing, and reading comments work as in the `vitehub-drop` skill.
+A prototype is throwaway code that answers one design question. You build several answers in one HTML page; Drop opens it as a canvas with every answer side by side at its real size, people comment on the items and pick one, and each round becomes the page's next version.
 
 ## 1. Name the question
 
@@ -90,7 +90,9 @@ If you can open a browser, open the page and check every item renders and the co
 
 ## 4. Publish the first round
 
-Call `list_folders` and use the folder that fits, as Drop's MCP instructions say. Publish ONE page with `publish`: `html`, a `title`, a `slug`, `lifetime: "temporary"` unless it goes in a folder, and a `changelog` that names the question the items answer. Fix every warning in the answer and publish again with `previous` until there are none. One page holds every item; a doc of links or one drop per item splits the comments and the comparison.
+Check the audience before publishing. New personal drops are unlisted and anyone with the link can view them. Team drops default to the team. For sensitive prototypes use `share: "private"` outside shared folders. Otherwise omit `share`, including on revisions, and report the access Drop returns.
+
+Call `list_folders` and use a folder that fits the audience and purpose. Publish ONE page with `publish`: `html`, a `title`, a `slug`, `lifetime: "temporary"` unless it goes in a folder, and a `changelog` that names the question the items answer. Fix every warning in the answer and publish again with `previous` until there are none. One page holds every item; a doc of links or one drop per item splits the comments and the comparison.
 
 Give the user that link first, then tell reviewers how to answer: the page opens on the canvas; click a name to copy it, double-click it (or press 1–9) to open the item full size and ← → to step, Esc to go back; comment on the parts they like or dislike, and say in a comment which item to keep or what to combine.
 

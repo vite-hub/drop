@@ -13,7 +13,7 @@ import { createFolder } from "./folders"
 import { authFor, type Identity, identityOf } from "./identity"
 import { ancestorsOf, resolveNode } from "./nodes"
 import { liveNotesGrant, notesResource } from "./oauth-resources"
-import { createSiteDrop, sitesFor } from "./review"
+import { createSiteDrop, discoverableReviews, sitesFor } from "./review"
 
 export const NOTES_TARGET = "notes"
 const NOTES_NAME = "Browser notes"
@@ -140,10 +140,12 @@ async function commentableReviews(who: Identity) {
       .orderBy(drops.id)
       .limit(INDEX_PAGE)
     const ancestors = await ancestorsOf(rows.map(({ drop }) => drop))
-    for (const { drop, invitations: personal } of rows) {
-      const site = { ...resolveNode(drop, ancestors.get(drop.id) ?? [], days), invitations: personal }
+    const sites = rows.map(({ drop, invitations: personal }) => ({
+      ...resolveNode(drop, ancestors.get(drop.id) ?? [], days),
+      invitations: personal,
+    }))
+    for (const site of await discoverableReviews(sites, who))
       if (site.siteUrl && permissions(site, who).comment) origins.push(site.siteUrl)
-    }
     if (rows.length < INDEX_PAGE) return origins
     after = rows.at(-1)!.drop.id
   }

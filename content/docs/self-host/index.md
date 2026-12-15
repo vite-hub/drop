@@ -42,7 +42,7 @@ Drop reads its settings when it runs, so a change needs a restart, not a rebuild
 
 ## Team mode {#team-mode}
 
-A Drop is **personal** by default, like drop.vitehub.dev. New drops start **Restricted**. Owners can [invite individual people](/docs/review#invitations) or enable a public link. `DROP_MODE=team` makes it a Drop one team runs for itself, usually behind `VITEHUB_MEMBERS` or [oauth2-proxy](/docs/self-host/vps#auth-proxy). Everyone signed in is then a teammate:
+A Drop is **personal** by default, like drop.vitehub.dev. New top-level drops start with an unlisted **Public link**. Anyone with the link can read them. Setting `DROP_PUBLIC_LINK_DAYS=0` disables public links and makes new personal drops **Restricted**. Owners can also choose **Restricted** and [invite individual people](/docs/review#invitations). `DROP_MODE=team` makes it a Drop one team runs for itself, usually behind `VITEHUB_MEMBERS` or [oauth2-proxy](/docs/self-host/vps#auth-proxy). Everyone signed in is then a teammate:
 
 - New drops start shared with the Team.
 - The sidebar leads with the **Team** tab: the team's folders, then teammates' drops shared with the team.

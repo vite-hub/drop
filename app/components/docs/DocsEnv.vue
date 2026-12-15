@@ -12,7 +12,7 @@ const COMMON: Array<[string, string]> = [
   ],
   [
     "DROP_MODE",
-    "Optional. team for a Drop one team runs: everyone signed in is a teammate, and new drops start shared with the Team. Defaults to personal.",
+    "Defaults to personal, where new top-level drops get an unlisted public link. Set team to share new drops with everyone signed in instead.",
   ],
   [
     "DROP_PUBLIC_LINK_DAYS",

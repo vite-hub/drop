@@ -28,7 +28,7 @@
 ## How it works
 
 1. **Your agent drops its work** over MCP: a Markdown plan, an HTML page, or a small static app. It signs in through your browser once; there are no API keys.
-2. **New drops start with you, or with your team.** On drop.vitehub.dev only you open a new drop until you share a public link. On a Drop a team runs for itself, new drops start shared with the team.
+2. **Share the link.** On drop.vitehub.dev, anyone with the link can read a new top-level drop. On a team Drop, new drops start shared with the team. Choose **Restricted** in **Share** to limit access.
 3. **People review it** full screen and comment on the exact spot, or edit a Markdown doc together, live.
 4. **The agent reads the open comments** and drops the next version.
 

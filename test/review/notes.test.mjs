@@ -30,7 +30,7 @@ const { default: promptGet } = await import("../../server/api/review/prompt.get.
 const { default: membersOnly } = await import("../../server/middleware/0.2.members-only.ts")
 const { default: agentsList } = await import("../../server/api/agents/index.get.ts")
 const { default: agentDelete } = await import("../../server/api/agents/[id].delete.ts")
-const { findDrop } = await import("../../server/utils/drops/query.ts")
+const { findDrop, recordSharedVisit } = await import("../../server/utils/drops/query.ts")
 const { permissions } = await import("../../server/utils/drops/access.ts")
 const { updateDrop } = await import("../../server/utils/drop-update.ts")
 const { restoreDrop } = await import("../../server/utils/drops/lifecycle.ts")
@@ -380,6 +380,16 @@ test("index lists notes origins and commentable reviews, answers 304 to its ETag
   assert.equal(writes(), before)
   review("later", { site_url: "https://later.example.com" })
   assert.equal((await index({ "if-none-match": etag })).status, 200)
+})
+
+test("a personal public link only appears in another user's extension after a visit", async () => {
+  review("unlisted", { owner_id: "owner", share: "public" })
+  const ids = async () => (await listTargets(SITE)).body.targets.map(({ id }) => id)
+  assert.deepEqual((await index()).body.origins, [])
+  assert.deepEqual(await ids(), ["notes"])
+  await recordSharedVisit(await findDrop("unlisted"), ada)
+  assert.deepEqual((await index()).body.origins, [SITE])
+  assert.deepEqual(await ids(), ["unlisted", "notes"])
 })
 
 test("a private review enters the extension index only while a comment invitation is accepted", async () => {

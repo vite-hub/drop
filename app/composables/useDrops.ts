@@ -4,8 +4,8 @@ import type { Lifetime } from "#shared/expiry"
 import type { Position } from "#shared/folder-order"
 import { isSitePattern, reviewQuery } from "#shared/review"
 import { dropPath } from "#shared/links"
-import type { Share } from "#shared/share"
-import type { DropDetail, DropSummary, DropTree, Viewer } from "#shared/types"
+import { type Share, SHARES, SHARE_LABELS } from "#shared/share"
+import type { DropDetail, DropSummary, DropTree } from "#shared/types"
 import type { EmbedCheck } from "~/utils/private-embeds"
 
 export const useDrops = () => useApi("/api/drops", { key: keys.drops, default: () => [] })
@@ -96,7 +96,6 @@ const refreshAfterCreate = (parent?: Pick<DropSummary, "id">) =>
 export function useDropActions() {
   const { data: cached } = useNuxtData<DropSummary[]>(keys.drops)
   const { data: tree } = useNuxtData<DropTree>(keys.tree)
-  const { data: me } = useNuxtData<Viewer | null>(keys.me)
   const pinWrites = useState<string[]>("pin-writes", () => [])
   const confirmedPins = usePinConfirmations()
   const edit = (change: (list: DropSummary[]) => DropSummary[]) => {
@@ -136,17 +135,11 @@ export function useDropActions() {
       const { privateEmbeds, uncheckedEmbeds, embedCheckFailed, ...result } = await sendFile(
         "/api/files",
         form,
-        v.object({ id: v.string(), ...EmbedCheckSchema }),
+        v.object({ id: v.string(), share: v.picklist(SHARES), ...EmbedCheckSchema }),
         { onProgress: options.onProgress },
       )
       await (folder ? refreshNuxtData([...LISTS, keys.usage, keys.folder(folder.id), keys.drop(folder.id)]) : refresh())
-      notify.done(
-        folder
-          ? `Dropped into ${folder.title}`
-          : me.value?.mode === "team"
-            ? "Dropped for the team"
-            : "Dropped privately",
-      )
+      notify.done(folder ? `Dropped into ${folder.title}` : `Uploaded · ${SHARE_LABELS[result.share]}`)
       notify.privateEmbeds({ privateEmbeds, uncheckedEmbeds, embedCheckFailed })
       return result
     } catch (error) {
@@ -377,9 +370,8 @@ export function useDropActions() {
     try {
       const doc = await $fetch<DropSummary>("/api/drops", {
         method: "POST",
-        body: { filename: "untitled.md", title: "Untitled doc", content: "" },
+        body: { filename: "untitled.md", title: "Untitled doc", content: "", folder: parent?.id },
       })
-      if (parent) await $fetch(`/api/drops/${doc.id}`, { method: "PATCH", body: { folder: parent.id } })
       refreshAfterCreate(parent)
       return doc
     } catch (error) {
@@ -391,9 +383,8 @@ export function useDropActions() {
     try {
       const board = await $fetch<DropSummary>("/api/drops", {
         method: "POST",
-        body: { filename: "board.excalidraw", title: "Untitled board", content: "" },
+        body: { filename: "board.excalidraw", title: "Untitled board", content: "", folder: parent?.id },
       })
-      if (parent) await $fetch(`/api/drops/${board.id}`, { method: "PATCH", body: { folder: parent.id } })
       refreshAfterCreate(parent)
       return board
     } catch (error) {

@@ -8,7 +8,7 @@ import { dropPageUrl, type DropRow } from "../utils/drops"
 import { writtenBy } from "#shared/agents"
 
 export const SHARE_INPUT =
-  "private for the owner and people invited with drop_access; team for comments by signed-in users on team Drops or members in team folders; team_edit also allows collaborative Markdown in the browser. public lets anyone read and signed-in people comment. public_comment adds guests. public_edit lets signed-in readers and their agents publish doc, HTML, app, file or image revisions, including in shared folders and their subfolders. Team public links revert to team after a few days unless kept. Omit to preserve sharing. New drops default to team on team hosts and in team folders, otherwise private. A folder sets the minimum. Make it public only when asked or clearly meant for outsiders."
+  "private for the owner and people invited with drop_access; team for comments by signed-in users on team Drops or members in team folders; team_edit also allows collaborative Markdown in the browser. public lets anyone read and signed-in people comment. public_comment adds guests. public_edit lets signed-in readers and their agents publish doc, HTML, app, file or image revisions, including in shared folders and their subfolders. Team public links revert to team after a few days unless kept. Omit to keep existing access on revisions. New top-level drops default to public (unlisted) on personal hosts, private if public links are disabled, and team on team hosts. Personal folders supply access to new items. Team folders default to team. Use private outside shared folders for sensitive content."
 
 const mcpLabel = ({ id, definitionId, key, number, name, color, description }: DropLabel) => ({
   id,

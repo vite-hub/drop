@@ -20,7 +20,7 @@ import { consumeUpload, type StagedApp } from "../app-upload"
 import { clearAgentDraft } from "../agent-drafts"
 import { deleteMarkdownCache } from "../markdown-cache"
 import { appLinkIssues, contentTypeOf } from "#shared/project-bundle"
-import { defaultShare, isPublic, type Share } from "#shared/share"
+import { isPublic, type Share } from "#shared/share"
 import { MAX_KEEP_REASON } from "#shared/expiry"
 import { shareReviewFor } from "../trust"
 import type { Identity } from "../identity"
@@ -304,11 +304,9 @@ export async function createDocDrop(
   const shareLifetime = previous?.parentId ? previous.lifetime : life.lifetime
   const share = attachment
     ? { share: "private" as const, publicUntil: null }
-    : input.share !== undefined
-      ? shareFields(input.share, { kind, team: mode === "team", lifetime: shareLifetime }, event)
-      : own
-        ? { share: own.share, publicUntil: publicUntilAfterLifetime(own, life.lifetime, event) }
-        : { share: defaultShare(mode), publicUntil: null }
+    : own && input.share === undefined
+      ? { share: own.share, publicUntil: publicUntilAfterLifetime(own, life.lifetime, event) }
+      : shareFields(input.share, { kind, team: mode === "team", nested: !!folder, lifetime: shareLifetime }, event)
 
   const markdown = kind === "markdown" && text !== undefined ? await import("../markdown-document") : undefined
   const warnings = markdown && text !== undefined ? await markdown.requirePublishableMarkdown(text, event) : []
@@ -667,11 +665,13 @@ export async function publishApp(
   const mode = modeFor(row ?? folder, event)
   const shareLifetime = row?.parentId ? row.lifetime : life.lifetime
   const share =
-    input.share !== undefined
-      ? shareFields(input.share, { kind: "app", team: mode === "team", lifetime: shareLifetime }, event)
-      : own
-        ? { share: own.share, publicUntil: publicUntilAfterLifetime(own, life.lifetime, event) }
-        : { share: defaultShare(mode), publicUntil: null }
+    own && input.share === undefined
+      ? { share: own.share, publicUntil: publicUntilAfterLifetime(own, life.lifetime, event) }
+      : shareFields(
+          input.share,
+          { kind: "app", team: mode === "team", nested: !!folder, lifetime: shareLifetime },
+          event,
+        )
   const shareReview = !isPublic(share.share)
     ? null
     : own && isPublic(own.share) && input.share === undefined
