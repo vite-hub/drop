@@ -1433,7 +1433,7 @@ function nextOpen(from: number) {
     grid-template-columns: repeat(min(var(--columns), 2), minmax(0, 1fr));
   }
 }
-svg {
+:is(.state, .mark) > svg {
   width: 10px;
   height: 10px;
   fill: none;
@@ -1441,15 +1441,9 @@ svg {
   stroke-width: 2.5;
   stroke-linecap: round;
   stroke-linejoin: round;
-}
-.state svg {
-  width: 10px;
-  height: 10px;
-}
-svg {
   animation: pop 200ms var(--ease);
 }
-svg path {
+:is(.state, .mark) > svg path {
   stroke-dasharray: 24;
   stroke-dashoffset: 0;
   animation: draw 220ms ease-out 40ms backwards;
@@ -1511,11 +1505,11 @@ svg path {
   transition: border-color 120ms ease-out;
 }
 .composer:hover,
-.composer:focus-within {
+.composer.on {
   border-color: var(--ui-border-accented);
 }
-.composer.on {
-  border-color: var(--ui-border-inverted);
+.composer:focus-within {
+  border-color: var(--ui-text-muted);
 }
 .line {
   display: flex;
@@ -1601,7 +1595,7 @@ textarea {
   resize: none;
   font-size: 13px;
   line-height: 20px;
-  color: var(--ui-text-highlighted);
+  color: var(--ui-text-toned);
   field-sizing: content;
 }
 @media (pointer: coarse) {
