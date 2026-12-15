@@ -82,9 +82,9 @@ const pageSetup = transpileModule(
   { target: ScriptTarget.ESNext },
 ).outputText
 
-function inboxPage({ done = false, more } = {}) {
+function inboxPage({ done = false, more, preceding = [] } = {}) {
   const visits = []
-  const rows = { value: [{ id: "last" }] }
+  const rows = { value: [...preceding, { id: "last" }] }
   const next = { value: !!more }
   const atEnd = { value: false }
   const go = (query) => {
@@ -105,7 +105,7 @@ function inboxPage({ done = false, more } = {}) {
     viewQuery: { value: {} },
     rowIndex: {
       get value() {
-        return atEnd.value ? -1 : 0
+        return atEnd.value ? -1 : rows.value.findIndex((row) => row.id === "last")
       },
     },
     done: { value: done },
@@ -153,4 +153,23 @@ test("an older page folded into existing groups doesn't hide the next row", asyn
   })
   await step(1)
   assert.deepEqual(visits, [{ item: "older" }])
+})
+
+test("older messages in an earlier expanded group keep forward navigation anchored to the current row", async () => {
+  for (const hasNextRow of [false, true]) {
+    const { step, visits } = inboxPage({
+      preceding: [{ id: "a1" }, { id: "a2" }],
+      more(rows, next) {
+        rows.splice(2, 0, { id: "a3" })
+        if (hasNextRow) {
+          rows.splice(3, 0, { id: "a4" })
+          rows.push({ id: "older" })
+        }
+        next.value = false
+        return true
+      },
+    })
+    await step(1)
+    assert.deepEqual(visits, [hasNextRow ? { item: "older" } : { end: "1" }])
+  }
 })

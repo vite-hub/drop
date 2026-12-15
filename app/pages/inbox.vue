@@ -141,11 +141,12 @@ if (import.meta.client) {
 async function step(by: number) {
   if (composing.value || document.querySelector('[aria-modal="true"], :modal')) return false
   if (atEnd.value && by > 0) return false
-  const index = rowIndex.value < 0 ? (by > 0 ? 0 : rows.value.length - 1) : rowIndex.value + by
+  let index = rowIndex.value < 0 ? (by > 0 ? 0 : rows.value.length - 1) : rowIndex.value + by
   if (by > 0 && index === rows.value.length && itemId.value) {
     const current = itemId.value
     while (index === rows.value.length && next.value) {
       if (!(await list.value.more()) || current !== itemId.value) return false
+      if (rowIndex.value >= 0) index = rowIndex.value + by
     }
     if (!done.value && index === rows.value.length && status.value === "success") {
       if (rowIndex.value >= 0) return !(await go({ ...viewQuery.value, end: "1" }))
