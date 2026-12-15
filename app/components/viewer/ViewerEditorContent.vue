@@ -9,6 +9,7 @@ const props = defineProps<{
   upload?: MarkdownEditorUpload
   accept: (file: File) => boolean
   toolbarHost?: HTMLElement
+  typeset?: boolean
 }>()
 const prompt = usePrompt()
 const notify = useNotify()
@@ -38,7 +39,7 @@ async function editLink() {
   <div class="vh-markdown-editor" data-slot="markdown-editor">
     <EditorView
       :editor="editor"
-      typeset
+      :typeset
       :toolbar="{ items: tools, appendTo: toolbarHost, class: 'pointer-events-auto' }"
       :menu="{ items: menuItems }"
     >

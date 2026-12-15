@@ -209,15 +209,17 @@ export function useLiveEditor(
     }
   }
 
+  async function flush() {
+    if (!editing.value) return true
+    if (saving.value) return false
+    if (!writable.value || room.value?.unsaved.value) return mayClose()
+    if (room.value?.edited.value || atRisk.value) return save()
+    return true
+  }
+
   async function leave() {
     const id = documentId.value
-    if (!id || saving.value) return false
-    if (!writable.value || room.value?.unsaved.value) {
-      if (!(await mayClose())) return false
-    } else if (room.value?.edited.value || atRisk.value) {
-      if (!(await save())) return false
-    }
-    if (!scope.active || documentId.value !== id) return false
+    if (!id || !(await flush()) || !scope.active || documentId.value !== id) return false
     close()
     return true
   }
@@ -252,7 +254,7 @@ export function useLiveEditor(
     refused: readonly(refused),
     writable,
     open,
-    mayClose,
+    flush,
     leave,
     openRefused,
     save,
