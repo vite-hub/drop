@@ -223,12 +223,7 @@ async function messageSessionsFor(messages: CommentMessage[], reader: Reader) {
   return sessions
 }
 
-export const toReply = (
-  message: CommentMessage,
-  reader: Reader,
-  attachments: Attachments,
-  thread?: string,
-): CommentReply => ({
+const toReply = (message: CommentMessage, reader: Reader, attachments: Attachments, thread?: string): CommentReply => ({
   id: message.id,
   body: message.body,
   authorId: message.author.id,

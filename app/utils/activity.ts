@@ -30,10 +30,10 @@ interface Action {
   at: number
 }
 
-const personOf = (id: string, name: string, agent: CommentAgent | null): ActivityPerson =>
+const personOf = (id: string, name: string, agent: CommentAgent | null, actionId: string): ActivityPerson =>
   agent
     ? {
-        id: JSON.stringify([id, agent.name, agent.via, agent.model, agent.thread]),
+        id: JSON.stringify([id, agent.name, agent.via, agent.model, agent.thread ?? { actionId }]),
         name: agent.name,
         account: name,
         agent,
@@ -43,9 +43,9 @@ const personOf = (id: string, name: string, agent: CommentAgent | null): Activit
 function actionsOf(comments: DropComment[]): Action[] {
   return comments.flatMap((comment) => {
     const written: Action[] = [
-      { person: personOf(comment.authorId, comment.authorName, comment.agent), at: comment.createdAt },
+      { person: personOf(comment.authorId, comment.authorName, comment.agent, comment.id), at: comment.createdAt },
       ...comment.replies.map((reply) => ({
-        person: personOf(reply.authorId, reply.authorName, reply.agent),
+        person: personOf(reply.authorId, reply.authorName, reply.agent, `reply:${reply.id}`),
         at: reply.createdAt,
       })),
     ].map(({ person, at }) => ({ type: "comments", person, version: comment.version, thread: comment.id, at }))
@@ -55,7 +55,7 @@ function actionsOf(comments: DropComment[]): Action[] {
       ...written,
       {
         type: "resolved",
-        person: personOf(by.id, by.name, by.agent),
+        person: personOf(by.id, by.name, by.agent, comment.id),
         version: comment.version,
         thread: comment.id,
         at: comment.resolvedAt,

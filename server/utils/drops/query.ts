@@ -932,13 +932,14 @@ export async function versionsOf(row: DropRow, who: Identity | null = null): Pro
   return items.map((item) => {
     const publisherId = publisherOf(item)
     const publisher = publisherId ? names.get(publisherId) : undefined
+    const sessionPublisher = item === head ? (head.publisherId ?? head.sessionPublisherId) : item.publisherId
     return {
       title: item.title,
       version: item.version,
       createdAt: item.createdAt,
       note: item.note,
       actorName: item.actorName,
-      agent: versionAgent(item.agent, who !== null && who.userId === item.publisherId),
+      agent: versionAgent(item.agent, who !== null && who.userId === sessionPublisher),
       ...(publisher && publisher !== item.actorName ? { publisher } : {}),
       current: item.version === row.version,
     }

@@ -307,6 +307,12 @@ test("the session follows the publisher of each version across ownership changes
     (await versions()).map((v) => v.agent.session?.thread),
     [thread, thread],
   )
+  sql.prepare("UPDATE drops SET publisher_id = NULL WHERE id = ?").run(doc.id)
+  sql.prepare("UPDATE drop_versions SET publisher_id = NULL WHERE drop_id = ?").run(doc.id)
+  assert.deepEqual(
+    (await versions()).map((v) => v.agent.session?.thread),
+    [thread, undefined],
+  )
   state.who = { ...who, userId: "new", name: "New" }
   assert.doesNotMatch(JSON.stringify(await versions()), /t3-thread/)
 })
