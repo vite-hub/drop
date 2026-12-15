@@ -10,7 +10,7 @@ const folder = computed(() => textValue(route.query.folder))
 const pending = useInbox("pending", () => folder.value)
 const history = useInbox("done", () => folder.value)
 const { unread } = pending
-const { unread: releaseUnread, markRead: markRelease } = useReleaseNotice()
+const { version: releaseVersion, unread: releaseUnread, markRead: markRelease } = useReleaseNotice()
 
 const view = computed<InboxView>(() => (route.query.view === "done" ? "done" : "messages"))
 const done = computed(() => view.value === "done")
@@ -42,7 +42,8 @@ const version = computed(() => Number(route.query.v) || undefined)
 const conversationId = computed(() => textValue(route.query.conversation))
 const composing = computed(() => route.query.compose === "1")
 const itemId = computed(() => textValue(route.query.item))
-const detail = computed(() => Boolean(dropId.value || conversationId.value || composing.value))
+const release = computed(() => route.query.release === releaseVersion)
+const detail = computed(() => Boolean(dropId.value || conversationId.value || composing.value || release.value))
 
 const wide = useBreakpoints(breakpointsTailwind, { ssrWidth: 1280 }).greaterOrEqual("lg")
 const showList = computed(() => wide.value || !detail.value)
@@ -363,7 +364,11 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? close() : und
           </div>
 
           <div ref="scroll" class="min-h-0 flex-1 overflow-y-auto px-2 pb-24">
-            <InboxRelease v-if="view === 'messages' && !folder" />
+            <InboxRelease
+              v-if="view === 'messages' && !folder"
+              :selected="release"
+              @open="go({ release: releaseVersion })"
+            />
             <div
               v-if="error && !items.length"
               class="mx-2 rounded-lg border border-dashed border-default px-6 py-12 text-center"
@@ -381,7 +386,7 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? close() : und
               <li v-for="index in 5" :key="index"><UiSkeleton class="h-16 w-full rounded-lg" /></li>
             </ul>
             <p
-              v-else-if="!items.length && (view !== 'messages' || folder || !releaseUnread) && !next"
+              v-else-if="!items.length && (view !== 'messages' || folder || (!releaseUnread && !release)) && !next"
               class="px-3 py-12 text-center text-sm text-muted"
             >
               {{
@@ -487,6 +492,7 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? close() : und
           >
             <InboxDone :item="conversationTarget" :restore="done" :finish="finish" />
           </InboxConversation>
+          <LazyReleaseNotes v-else-if="release" class="mx-auto w-full max-w-3xl p-4 sm:p-8" />
           <div v-else-if="items.length" class="m-auto max-w-xs px-6 text-center">
             <Icon name="i-mingcute-inbox-line" class="size-6 text-dimmed" />
             <p class="mt-3 text-sm text-muted">Pick a message to read it here.</p>

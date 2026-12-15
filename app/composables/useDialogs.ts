@@ -4,6 +4,7 @@ const ConfirmModal = defineAsyncComponent(() => import("~/components/ConfirmModa
 const PromptModal = defineAsyncComponent(() => import("~/components/PromptModal.vue"))
 const SiteModal = defineAsyncComponent(() => import("~/components/SiteModal.vue"))
 const FolderModal = defineAsyncComponent(() => import("~/components/FolderModal.vue"))
+const ReleaseModal = defineAsyncComponent(() => import("~/components/ReleaseModal.vue"))
 const MoveModal = defineAsyncComponent(() => import("~/components/MoveModal.vue"))
 
 interface Dialog {
@@ -70,4 +71,9 @@ export function useFolderDialog() {
 export function useMoveDialog() {
   const open = useDialog(MoveModal)
   return async (props: Parameters<typeof open>[0]) => Boolean(await open(props))
+}
+
+export function useReleaseDialog() {
+  const open = useDialog(ReleaseModal)
+  return () => open({})
 }

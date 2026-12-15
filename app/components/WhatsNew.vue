@@ -1,12 +1,14 @@
 <script setup lang="ts">
-const { version, releaseTitle, to, unread } = useReleaseNotice()
+const { version, releaseTitle, unread } = useReleaseNotice()
+const openRelease = useReleaseDialog()
 </script>
 
 <template>
   <UiTooltip v-if="unread" :text="releaseTitle">
-    <NuxtLink
-      class="flex h-8 w-full items-center gap-2 rounded-md px-2 text-sm font-medium text-highlighted transition-colors outline-none hover:bg-accented/60 focus-visible:ring-2 focus-visible:ring-(--ring)"
-      :to="to"
+    <button
+      type="button"
+      class="flex h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-sm font-medium text-highlighted transition-colors outline-none hover:bg-accented/60 focus-visible:ring-2 focus-visible:ring-(--ring)"
+      @click="openRelease"
     >
       <span class="relative shrink-0">
         <Icon name="i-mingcute-gift-line" class="block size-4" />
@@ -14,6 +16,6 @@ const { version, releaseTitle, to, unread } = useReleaseNotice()
       </span>
       <span class="truncate">What's new</span>
       <span class="ml-auto shrink-0 text-xs font-normal text-dimmed">v{{ version }}</span>
-    </NuxtLink>
+    </button>
   </UiTooltip>
 </template>

@@ -26,7 +26,8 @@ const {
 const emit = defineEmits<{ open: []; hold: [on: boolean] }>()
 
 const target = computed(() => finishItem ?? item)
-const actionable = computed(() => finish && !restore && !target.value.recipientName)
+const rowAction = computed(() => (target.value.recipientName ? undefined : finish))
+const compactFolder = computed(() => compact && item.folder)
 const menuOpen = ref(false)
 const offset = ref(0)
 let track: SwipeTrack | null = null
@@ -34,7 +35,7 @@ function begin(event: TouchEvent) {
   cancel()
   const touch = event.touches[0]
   track =
-    actionable.value && touch && event.touches.length === 1 && (window.visualViewport?.scale ?? 1) === 1
+    rowAction.value && !restore && touch && event.touches.length === 1 && (window.visualViewport?.scale ?? 1) === 1
       ? startSwipe(touch.clientX, touch.clientY, event.timeStamp, innerWidth)
       : null
 }
@@ -102,7 +103,8 @@ const label = computed(() =>
       <Icon name="i-mingcute-check-line" class="size-4" /> Done
     </div>
     <div
-      class="relative flex min-w-0 flex-1 items-center gap-0.5 bg-default"
+      class="group inbox-row relative grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center bg-default"
+      :data-menu-open="menuOpen || undefined"
       :style="offset ? { transform: `translateX(${offset}px)` } : undefined"
     >
       <button
@@ -112,14 +114,14 @@ const label = computed(() =>
         @touchcancel="cancel"
         :aria-current="selected ? 'true' : undefined"
         :aria-label="label"
-        class="relative w-full min-w-0 touch-pan-y touch-pinch-zoom cursor-pointer gap-y-1 rounded-lg py-2.5 pr-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--ui-border-inverted)"
+        class="relative col-span-full row-start-1 w-full min-w-0 touch-pan-y touch-pinch-zoom cursor-pointer gap-y-1 rounded-lg py-2.5 pr-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--ui-border-inverted)"
         :class="[
           compact ? 'pl-2.5' : 'pl-4',
-          selected ? 'bg-accented/70' : 'hover:bg-elevated',
+          selected ? 'bg-accented/70' : 'group-hover:bg-elevated group-data-menu-open:bg-elevated',
           leaving && 'opacity-60',
-          compact && item.folder
+          compactFolder
             ? 'grid grid-cols-[minmax(0,1fr)_fit-content(33%)] items-start gap-x-3'
-            : 'flex flex-col',
+            : 'grid grid-cols-subgrid pointer-coarse:col-span-1',
         ]"
         type="button"
         @click="emit('open')"
@@ -130,7 +132,7 @@ const label = computed(() =>
           class="absolute top-[1.15rem] left-1.5 size-1.5 rounded-full bg-info"
           data-unread
         />
-        <span class="col-span-full flex min-w-0 items-baseline gap-2 text-xs text-muted">
+        <span class="flex min-w-0 items-baseline gap-2 text-xs text-muted" :class="compact && 'col-span-full'">
           <AuthorAvatar v-if="!item.recipientName" :author="item.author" />
           <span v-if="!item.recipientName && item.author.agent" class="min-w-0 truncate">
             <strong class="text-sm font-semibold text-highlighted">{{ item.author.agent }}</strong>
@@ -141,14 +143,18 @@ const label = computed(() =>
             inboxVerb(item)
           }}</span>
           <span v-if="item.doneBy" class="truncate">Done by {{ item.doneBy }}</span>
-          <RelativeTime class="ml-auto shrink-0 tabular-nums" format="short" :at="item.createdAt" />
+          <RelativeTime class="inbox-time ml-auto shrink-0 tabular-nums" format="short" :at="item.createdAt" />
         </span>
         <span v-if="subject" class="col-span-full block truncate text-sm font-medium text-highlighted">
           {{ subject }}
         </span>
         <span
           class="line-clamp-2 text-sm break-words"
-          :class="[isUnread ? 'text-default' : 'text-toned', compact && isUnread && 'font-medium']"
+          :class="[
+            isUnread ? 'text-default' : 'text-toned',
+            compact && isUnread && 'font-medium',
+            !compactFolder && 'col-span-full',
+          ]"
         >
           <template v-if="mention">
             <span
@@ -163,7 +169,7 @@ const label = computed(() =>
         <span
           v-if="!child && where"
           class="flex min-w-0 items-center gap-1.5 text-xs text-muted"
-          :class="compact && item.folder && 'min-h-5'"
+          :class="compactFolder ? 'min-h-5' : 'col-span-full'"
         >
           <span
             v-if="!item.folder && item.drop?.label"
@@ -184,8 +190,18 @@ const label = computed(() =>
           }"
         />
       </button>
-      <InboxSnooze v-if="actionable" @snooze="(until) => finish?.(target, until)" @hold="holdMenu" />
-      <InboxDone v-else-if="finish && restore" :item="target" :restore="restore" :finish="finish" />
+      <div
+        v-if="rowAction"
+        class="inbox-actions relative col-start-2 row-start-1 mt-1.5 mr-1 flex items-center self-start pointer-coarse:mt-0 pointer-coarse:self-center"
+      >
+        <InboxSnooze v-if="!restore" @snooze="(until) => finish?.(target, until)" @hold="holdMenu" />
+        <InboxDone
+          :class="{ 'pointer-coarse:hidden': !restore }"
+          :item="target"
+          :restore="restore"
+          :finish="rowAction"
+        />
+      </div>
     </div>
   </div>
 </template>
