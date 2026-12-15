@@ -124,18 +124,18 @@ provide(
       </label>
       <template v-if="author">
         <p>
-          Escribe <kbd>/human only</kbd> en una línea vacía. Copia el prompt para pedir una propuesta en tu chat. En el
-          menú «…» puedes quitar Human only y conservar lo escrito.
+          Escribe <kbd>/human only</kbd> en una línea vacía. Para probar cómo llega una propuesta, cambia a Agente y
+          escribe debajo. Vuelve a Autor para decidir qué texto pasa al documento.
         </p>
         <Button variant="outline" @click="insertExample">Insertar ejemplo con propuesta</Button>
       </template>
       <p v-else-if="session.role === 'Agente'">
-        Puedes proponer texto debajo del bloque. El autor decide si lo incorpora.
+        Puedes escribir y revisar tu propuesta debajo del texto del autor. Solo el autor puede promoverla.
       </p>
       <p v-else>Solo lectura. Usa los comentarios de Drop para dejar tu opinión.</p>
       <p class="notice">
-        Los permisos y las respuestas de ejemplo son simulados. Al recargar se borran el texto y el historial de esta
-        prueba.
+        Esta prueba simula los permisos y el agente. Copiar el prompt no envía nada. Al recargar se borran el texto y el
+        historial.
       </p>
     </div>
     <article class="vh-markdown-editor typeset comark-typeset" data-slot="markdown-editor">

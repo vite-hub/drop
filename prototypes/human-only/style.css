@@ -144,7 +144,7 @@ small {
   background: var(--prototype-line);
   color: var(--prototype-fg);
 }
-#v-human-only :is(button, select, textarea, summary):focus-visible {
+#v-human-only :is(button, select, textarea):focus-visible {
   outline: 2px solid var(--prototype-accent);
   outline-offset: 3px;
 }
@@ -296,20 +296,12 @@ small {
   padding-top: 12px;
   margin-top: 14px;
 }
-.proposal strong {
+.proposal strong,
+.proposal label {
   font-size: 13px;
 }
 .proposal p {
   margin: 4px 0 6px;
-}
-.actions details {
-  margin: 4px 0 0;
-  font: 14px/1.5 var(--prototype-font);
-}
-summary {
-  cursor: pointer;
-  color: var(--prototype-muted);
-  font-size: 13px;
 }
 #v-human-only textarea {
   display: block;
@@ -324,9 +316,6 @@ summary {
   border-radius: var(--prototype-radius);
   color: var(--prototype-fg);
   font: 14px/1.4 var(--prototype-font);
-}
-#v-human-only textarea[rows="1"]:placeholder-shown:not(:focus) {
-  min-height: 42px;
 }
 kbd {
   font: 13px var(--prototype-font-mono);
