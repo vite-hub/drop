@@ -65,7 +65,7 @@ test.skipIf(!origin || !state)(
     })
     assert.equal(pending.json.shareReview, "pending", pending.text)
     const waiting = await request(`/d/${id}`)
-    assert.match(waiting.text, /Waiting for review/)
+    assert.match(waiting.text, /public link is waiting for review/)
     assert.doesNotMatch(waiting.text, new RegExp(marker))
     assert.equal(waiting.headers.get("x-robots-tag"), "noindex, nofollow")
     const privateDetail = await request(`/api/drops/${id}`, { cookie: owner.cookie })

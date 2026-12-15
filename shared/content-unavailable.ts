@@ -46,10 +46,10 @@ export function contentUnavailable(
   if (waitingForReview)
     return {
       reason: "review-pending",
-      title: "Waiting for review",
+      title: email ? "Waiting for review" : "You’re signed out",
       description: email
-        ? "This share is waiting for the instance operator to review it."
-        : "You’re signed out. If you already have access, sign in to open this drop while the public link is under review.",
+        ? "You can open this public link once it’s approved."
+        : "This public link is waiting for review. Sign in if you already have access.",
       email: null,
       action: email ? { label: "Home", to: "/" } : signIn,
     }
@@ -80,10 +80,3 @@ export const missingInDrop = (drop: string, email?: string | null): CardMessage 
   email: email ?? null,
   action: { label: "Open the drop", to: drop },
 })
-
-export function contentUnavailableIcon(status: number, waitingForReview = false) {
-  if (status >= 500 || status === 429)
-    return "m10.3 3.9-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3.1l-8-14a2 2 0 0 0-3.4 0M12 9v4m0 4h.01"
-  if (status === 410 || waitingForReview) return "M12 8v4l3 2M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0"
-  return "M7 10V7a5 5 0 0 1 10 0v3M6 10h12a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2m6 5v2"
-}

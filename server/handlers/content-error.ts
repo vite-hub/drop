@@ -1,7 +1,7 @@
 import { useLogger } from "evlog/nitro/v3"
 import { getCookie, type H3Event, type HTTPError } from "vite-hub/server"
 import { escapeUTF8 as escapeHtml } from "entities"
-import { contentUnavailable, contentUnavailableIcon, missingInDrop } from "../../shared/content-unavailable.ts"
+import { contentUnavailable, missingInDrop } from "../../shared/content-unavailable.ts"
 import { RETURNING_COOKIE, TRIED_COOKIE, signInPath, signInRightAway } from "../../shared/sign-in.ts"
 import RECOVERY_CSS from "../../shared/content-unavailable.css?raw"
 import THEME_CSS from "../../shared/theme.css?raw"
@@ -124,26 +124,19 @@ export default async function contentError(error: HTTPError<{ shareReview?: stri
 </head>
 <body>
   <main class="content-unavailable">
-    <div class="content-unavailable-panel">
-      <a class="content-unavailable-brand" href="/">${mark}Drop</a>
-      <section class="content-unavailable-card" aria-labelledby="content-unavailable-title">
-        <span class="content-unavailable-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-            <path d="${contentUnavailableIcon(status, error.data?.shareReview === "pending")}"/>
-          </svg>
-        </span>
-        <h1 id="content-unavailable-title" class="content-unavailable-title">${escapeHtml(message.title)}</h1>
-        <p class="content-unavailable-description">${escapeHtml(message.description)}</p>
-        ${account}
-        <nav class="content-unavailable-actions" aria-label="Content recovery">
-          <a class="content-unavailable-action" href="${escapeHtml(message.action.to)}">${github}${escapeHtml(message.action.label)}</a>
-          ${message.email && message.action.to !== "/drops" ? '<a class="content-unavailable-action content-unavailable-action-secondary" href="/drops">My drops</a>' : ""}
-        </nav>
-      </section>
-      <p class="content-unavailable-footer">
+    <section class="content-unavailable-panel" aria-labelledby="content-unavailable-title">
+      <header class="content-unavailable-header">
+        <a class="content-unavailable-brand" href="/">${mark}Drop</a>
         <a class="content-unavailable-report" aria-label="Report this link" href="/report?target=${encodeURIComponent(path)}">Report</a>
-      </p>
-    </div>
+      </header>
+      <h1 id="content-unavailable-title" class="content-unavailable-title">${escapeHtml(message.title)}</h1>
+      <p class="content-unavailable-description">${escapeHtml(message.description)}</p>
+      ${account}
+      <nav class="content-unavailable-actions" aria-label="Content recovery">
+        <a class="content-unavailable-action" href="${escapeHtml(message.action.to)}">${github}${escapeHtml(message.action.label)}</a>
+        ${message.email && message.action.to !== "/drops" ? '<a class="content-unavailable-action content-unavailable-action-secondary" href="/drops">My drops</a>' : ""}
+      </nav>
+    </section>
   </main>
 </body>
 </html>`,
