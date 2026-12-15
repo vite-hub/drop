@@ -433,7 +433,7 @@ async function publishDrop(
     }
     const script = reviewSnippet(event.url.origin)
     return {
-      text: `Created a site review:\n${dropLine(drop)}${folderLife(drop, input.lifetime)}\n\nOpen the link to review ${siteUrl} in Drop. If the site blocks embedding, open the page directly and use the extension or bookmarklet. To show the Comment button on preview builds only, add this tag there. Keep it out of production.\n${script}\n\nRead comments with read_drop.`,
+      text: `Created a site review:\n${dropLine(drop)}${folderLife(drop, input.lifetime)}\n\nShare the link with reviewers. If ${siteUrl} blocks embedding, reviewers can use the extension or bookmarklet on the site. To show the Comment button on preview builds only, add this tag there. Keep it out of production.\n${script}\n\nRead comments with read_drop.`,
       result: { ...drop, siteUrl, script, bookmarklet: reviewBookmarklet(event.url.origin) },
     }
   }

@@ -60,6 +60,8 @@ overrides:
   vite@*: "catalog:"
 
 patchedDependencies:
+  # Backport only the skill files from onmax/comark-ui#565 (6599fb62) until the next preset upgrade.
+  comark-ui@0.15.4: patches/comark-ui@0.15.4.patch
   # Logs the error behind a JSON-RPC "Internal error"; upstream returns it without a trace.
   # Preserves the full server identity in both protocol eras.
   # Names a refused token `invalid_token` on the 401 challenge (RFC 6750 §3.1), as h3js/mcp@998d52a does; unreleased.
