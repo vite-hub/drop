@@ -42,7 +42,7 @@
     }
   },
   "buildWarnings": {
-    "ineffectiveDynamicImports": 2
+    "ineffectiveDynamicImports": 1
   },
   "forbiddenStartupSources": [
     "comark-ui/dist/html",
