@@ -6,6 +6,7 @@ import { planDocument } from "../../shared/documents.ts"
 import { MAX_COMMENT_LABEL } from "../../shared/schemas.ts"
 import { migrate } from "../cost/harness.mjs"
 import { renderMarkdownCached } from "../../server/utils/markdown-document.ts"
+import { screenshot } from "../screenshot.mjs"
 
 migrate()
 
@@ -18,13 +19,13 @@ const markdown = `# Zoom
 
 A paragraph to comment on once the zoom is closed.
 
-:::screenshot{src="data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="160"><rect width="320" height="160" fill="#2020ed"/></svg>')}" alt="${SETTINGS}" title="Settings"}
+:::screenshot{src="${await screenshot("#2020ed")}" alt="${SETTINGS}" title="Settings"}
 ::::annotation{x=5 y=5 w=20 h=20}
 A note.
 ::::
 :::
 
-:::screenshot{src="data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="160"><rect width="320" height="160" fill="#16a34a"/></svg>')}" alt="Billing page" title="Billing"}
+:::screenshot{src="${await screenshot("#16a34a")}" alt="Billing page" title="Billing"}
 ::::annotation{x=5 y=5 w=20 h=20}
 Another note.
 ::::

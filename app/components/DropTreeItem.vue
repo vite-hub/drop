@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { InlineEdit } from "@vite-hub/ui-inline-edit"
-import "@vite-hub/ui-inline-edit/styles/core.css"
+import { InlineEdit } from "vite-hub/ui"
+import "vite-hub/ui/styles/core.css"
 import { appLocation, appPageFor, pageUrl } from "#shared/project-bundle"
 import type { DropSummary } from "#shared/types"
 
