@@ -158,6 +158,20 @@ test("a warm render from before the foldable outline gets the new button and scr
   assert.equal(calls.writes.length, 1)
 })
 
+test("a warm render with the previous outline script gets the current script", async () => {
+  const sections = Array.from({ length: 10 }, (_, index) => `## Section ${index + 1}\n\nText.`).join("\n\n")
+  const source = `# Plan\n\n${sections}`
+  state.entries.set(KEY, {
+    integrity: "0.15.4+drop.58",
+    mtime: Date.now(),
+    value: { title: "Plan", html: '<nav class="cto cto-rail"></nav><script>/* previous outline */</script>', source },
+  })
+  const refreshed = await renderMarkdownCached("doc.md", async () => source)
+  assert.doesNotMatch(refreshed.html, /previous outline/)
+  for (const script of outlineScripts) assert.ok(refreshed.html.includes(`<script>${script}</script>`))
+  assert.equal(calls.writes.length, 1)
+})
+
 test.each(["0.12.2+drop.22", "0.12.2+drop.23"])(
   "tables cached under %s gain width metadata on their first read",
   async (integrity) => {
