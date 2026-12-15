@@ -721,17 +721,24 @@ await step("5h. Markdown: a stalled connection can be cancelled from All comment
   const doc = await publish(owner, "Trip", "abc")
   const page = await tab(owner)
   const { connect } = await delayTyping(page, doc)
+  const copyText = page.getByRole("button", { name: "Copy text", exact: true })
   try {
     await page.keyboard.type(" recover me")
     await page.locator(BAR).getByRole("button", { name: "More", exact: true }).click()
     await page.getByRole("menuitemcheckbox", { name: /^All comments/ }).click()
     await page.getByRole("button", { name: "Cancel edit", exact: true }).click({ timeout: 10000 })
-    await page.getByRole("button", { name: "Copy text", exact: true }).waitFor({ timeout: WAIT })
+    await copyText.waitFor({ timeout: WAIT })
   } finally {
     connect()
   }
-  await commentMode(page).click()
+  await commentMode(page).click({ timeout: 3000 })
   await page.getByRole("textbox", { name: "Comment on this item" }).waitFor({ timeout: WAIT })
+  await owner.grantPermissions(["clipboard-read", "clipboard-write"], { origin: origin.origin })
+  await copyText.click()
+  check(
+    await until(async () => (await page.evaluate(() => navigator.clipboard.readText())) === " recover me", 3000),
+    "the unsaved text can be recovered while commenting",
+  )
   check((await api(owner, `/api/drops/${doc.id}`)).version === 1, "late sync did not apply cancelled typing")
   await page.close()
 })

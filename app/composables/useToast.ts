@@ -4,6 +4,7 @@ type Notice = {
   description?: string
   color?: string
   icon?: string
+  position?: "top" | "bottom"
   duration?: number
   actions?: { label: string; onClick: () => void }[]
 }

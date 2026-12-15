@@ -81,6 +81,9 @@ const screenshots = computed(() => new Map((siteReview?.data.value ?? []).map((i
 const route = useRoute()
 const inInbox = computed(() => route.path === "/inbox")
 const notify = useNotify()
+const toast = useToast()
+const syncNotice = useId()
+onScopeDispose(() => toast.remove(syncNotice))
 const { copy, copied } = useCopy()
 const { remove, restore, setPinned } = useDropActions()
 const [DefineDetails, ReuseDetails] = createReusableTemplate()
@@ -519,12 +522,17 @@ watch(hasSelection, (selected) => {
   }
 })
 function finishEditAt(inserted = false) {
+  toast.remove(syncNotice)
   editPreview?.()
   editPreview = undefined
   const text = handoff.finish(inserted)
   if (text && !inserted) {
-    notify.say("Couldn't place your typing. Copy it and choose where to type in the draft.", {
-      action: { label: "Copy text", onClick: () => void copy(text) },
+    toast.add({
+      title: "Your text wasn’t saved",
+      icon: "i-mingcute-warning-line",
+      position: "top",
+      duration: 0,
+      actions: [{ label: "Copy text", onClick: () => void copy(text) }],
     })
   }
   editPoint.value = undefined
@@ -561,16 +569,23 @@ watch([() => drop.value.id, () => drop.value.version], () => {
 })
 function offerCancelTyping() {
   const point = editPoint.value
-  notify.say("Your typing hasn’t synced yet.", {
+  if (!point) return
+  toast.add({
+    id: syncNotice,
+    title: "Your typing hasn’t synced yet",
     icon: "i-mingcute-warning-line",
-    action: {
-      label: "Cancel edit",
-      onClick() {
-        if (!point || editPoint.value !== point) return
-        finishEditAt()
-        live.cancelOpen()
+    position: "top",
+    duration: 0,
+    actions: [
+      {
+        label: "Cancel edit",
+        onClick() {
+          if (editPoint.value !== point) return
+          finishEditAt()
+          live.cancelOpen()
+        },
       },
-    },
+    ],
   })
 }
 async function finishTyping() {
