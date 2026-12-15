@@ -52,15 +52,15 @@ test("signed-in content errors show only the current account and offer account s
 test("a pending public link offers sign-in back to the drop only when signed out", async () => {
   const pending = { shareReview: "pending" }
   const signedOut = await (await render(403, null, pending)).text()
-  assert.match(signedOut, /Waiting for review/)
-  assert.match(signedOut, /signed out/)
+  assert.match(signedOut, /<h1[^>]*>You’re signed out<\/h1>/)
+  assert.match(signedOut, /public link is waiting for review/)
   assert.match(signedOut, /Sign in with GitHub/)
   assert.ok(signedOut.includes(`href="/signin/start?redirect=${encodeURIComponent(path)}&amp;choose=1&amp;via=card"`))
 
   const signedIn = await (await render(403, { email: "viewer@example.test" }, pending)).text()
   assert.match(signedIn, /Waiting for review/)
   assert.doesNotMatch(signedIn, /signed out|Sign in with GitHub/)
-  assert.doesNotMatch(await (await render(403)).text(), /Waiting for review/)
+  assert.doesNotMatch(await (await render(403)).text(), /waiting for review/i)
 })
 
 test("service failures offer a retry without blaming account permissions", async () => {

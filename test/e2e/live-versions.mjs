@@ -416,6 +416,22 @@ await step("5b. Markdown: click, type, save and reopen the same unpublished draf
   page.on("request", (request) => {
     if (request.method() === "POST" && request.url().endsWith("/edit")) opens++
   })
+  const releaseRequest = Promise.withResolvers()
+  await page.route(
+    `**/drops/${doc.id}/edit`,
+    async (route) => {
+      await releaseRequest.promise
+      await route.continue()
+    },
+    { times: 1 },
+  )
+  const release = Promise.withResolvers()
+  let connecting = false
+  await page.routeWebSocket(/\/_vitehub\/realtime\/drafts\/.*\.md/, async (socket) => {
+    connecting = true
+    await release.promise
+    socket.connectToServer()
+  })
   await open(page, `/drops/${doc.id}`)
   const editor = page.locator(".drop-doc .ProseMirror")
   const save = page.getByRole("button", { name: "Save", exact: true })
@@ -443,10 +459,37 @@ await step("5b. Markdown: click, type, save and reopen the same unpublished draf
   }
   await shows(page, "First stop.")
   check(opens === 0, "reading does not open a draft")
-  await typeOnOpen("Our ")
+  const previewVisible = async () => {
+    const frame = await docFrame(page)
+    if (!frame) return false
+    const paragraphs = frame.locator("article.typeset > p")
+    return (
+      (await paragraphs.nth(1).isVisible()) &&
+      (await paragraphs.nth(1).innerText()) === "Our First stop." &&
+      (await paragraphs.first().innerText()) === "First stop."
+    )
+  }
+  try {
+    await typeOnOpen("Our ")
+    check(await until(previewVisible, 3000), "typing shows in the second paragraph before the draft request finishes")
+    const frame = await docFrame(page)
+    const caret = frame.locator("drop-comments .ec")
+    await caret.waitFor({ state: "visible" })
+    await frame.getByText("Second stop.", { exact: true }).click()
+    await caret.waitFor({ state: "hidden" })
+    await page.keyboard.type("123")
+    check(await previewVisible(), "another reader click does not erase the pending preview")
+    releaseRequest.resolve()
+    check(await until(() => connecting, 3000), "the edit starts a draft connection")
+    check(await previewVisible(), "typing shows in the second paragraph while the draft is still connecting")
+    check(!(await page.getByText("Loading the doc").isVisible()), "the reader stays on screen")
+  } finally {
+    releaseRequest.resolve()
+    release.resolve()
+  }
   await editor.getByText("Our First stop.", { exact: true }).waitFor()
   check((await editor.locator("p").nth(1).textContent()) === "Our First stop.", "typing reached the clicked paragraph")
-  check(!(await page.getByRole("button", { name: "Copy text", exact: true }).isVisible()), "the buffer kept focus")
+  check(!(await page.getByRole("button", { name: "Copy text", exact: true }).isVisible()), "the buffer was inserted")
   const second = editor.getByText("Second stop.", { exact: true })
   await second.click()
   await page.keyboard.press("Home")

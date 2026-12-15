@@ -16,6 +16,7 @@ const props = defineProps<{
   source?: string
   firstKeys?: HTMLTextAreaElement | null
   synced: boolean
+  refused: boolean
   publishing: boolean
   dropId: string
   width: DocWidth
@@ -32,8 +33,8 @@ const emit = defineEmits<{ focused: [inserted: boolean] }>()
 let focused = false
 let restoreFocus = false
 watch(
-  () => props.synced && props.editor,
-  async (editor) => {
+  [() => (props.synced || props.refused) && props.editor, () => props.refused],
+  async ([editor]) => {
     if (!editor) {
       restoreFocus = Boolean(props.editor?.isFocused)
       return
@@ -42,7 +43,14 @@ watch(
     const source = await published
     await nextTick()
     if (editor !== props.editor || (focused && !restoreFocus)) return
-    if (editor.isDestroyed || !editor.isEditable || !props.synced) return
+    if (editor.isDestroyed || (!props.synced && !props.refused)) return
+    if (props.refused || !editor.isEditable) {
+      if (!focused) {
+        focused = true
+        emit("focused", false)
+      }
+      return
+    }
     if (focused) {
       restoreFocus = false
       if (document.activeElement === document.body) editor.commands.focus()
@@ -54,8 +62,9 @@ watch(
       : "end"
     const text = props.firstKeys?.value
     if (text && typeof position === "number") {
+      const caret = props.firstKeys?.selectionStart ?? text.length
       editor.view.dispatch(editor.state.tr.insertText(text, position))
-      editor.commands.focus(position + text.length)
+      editor.commands.focus(position + caret)
     } else if (position !== undefined) {
       editor.commands.focus(position)
     } else if (!text) {
@@ -127,18 +136,10 @@ const options = computed(() => props.editor && imageUpload(props.editor))
 <template>
   <div class="drop-doc min-h-0 flex-1 overflow-y-auto">
     <main class="relative mx-auto px-6 pt-14 pb-24" :style="{ maxWidth: DOC_WIDTHS[width] }">
-      <div v-if="!editor || !synced" aria-live="polite" class="space-y-4">
-        <p class="sr-only">Loading the doc</p>
-        <UiSkeleton class="h-8 w-2/3" />
-        <UiSkeleton class="h-4 w-full" />
-        <UiSkeleton class="h-4 w-11/12" />
-        <UiSkeleton class="h-4 w-4/5" />
-      </div>
       <ViewerEditorContent
         v-if="editor && options"
         :upload="canUpload(editor) ? options.upload : undefined"
         :accept="options.accept!"
-        v-show="synced"
         :key="editor.instanceId"
         class="typeset comark-typeset"
         :editor="editor"
