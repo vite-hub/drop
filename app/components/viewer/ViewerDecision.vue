@@ -31,6 +31,7 @@ const collapsed = defineModel<boolean>("collapsed", { default: false })
 const shown = defineModel<number>("shown", { default: 0 })
 
 const several = computed(() => props.decisions.length > 1)
+const singlePoll = computed(() => !several.value && !props.decisions[0]!.decide)
 const answeredCount = computed(() => props.picks.filter(Boolean).length)
 const chosen = (index: number, option: number) =>
   props.picks[index]?.choices.some((choice) => choice.option === option) ?? false
@@ -618,6 +619,12 @@ function nextOpen(from: number) {
               {{ decisions[0]!.question
               }}<span v-if="decisions[0]!.multiple" class="font-normal text-muted"> · Multiple</span>
             </h2>
+            <p v-if="singlePoll" class="tally" role="status">
+              <template v-if="results[0]">
+                <span>{{ answeredBy(results[0].total) }}</span>
+                <span v-if="results[0].ownWords">({{ results[0].ownWords }} written)</span>
+              </template>
+            </p>
             <UiButton
               v-if="(overflows || tall) && !full"
               :aria-label="SIZES[tall]"
@@ -748,8 +755,8 @@ function nextOpen(from: number) {
                           >
                         </button>
                       </li>
-                      <li class="own" :class="{ poll: !several && !decision.decide && !full && !tall }">
-                        <p v-if="results[index]" class="tally">
+                      <li class="own" :class="{ poll: singlePoll && !full && !tall }">
+                        <p v-if="several && results[index]" class="tally">
                           {{ answeredBy(results[index]!.total)
                           }}<template v-if="results[index]!.ownWords">
                             · {{ results[index]!.ownWords }} in their own words</template
@@ -1313,14 +1320,27 @@ function nextOpen(from: number) {
   color: var(--ui-text-muted);
   font-variant-numeric: tabular-nums;
 }
-/* The tally reads in the options' text column, under their titles. */
 .tally {
-  flex-basis: 100%;
-  padding: 2px 8px 0 31px;
   font-size: 12px;
-  line-height: 18px;
   color: var(--ui-text-muted);
   font-variant-numeric: tabular-nums;
+}
+/* Keep the question's line breaks when the count and the expand button appear. */
+.head h2:has(+ .tally) {
+  flex: 0 0 calc(100% - clamp(10rem, 40%, 14rem));
+}
+.head .tally {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  column-gap: 0.3em;
+  line-height: 15px;
+}
+.own .tally {
+  flex-basis: 100%;
+  padding: 2px 8px 0 31px;
+  line-height: 18px;
 }
 .ra-count {
   color: var(--ui-text-dimmed);
@@ -1472,15 +1492,10 @@ function nextOpen(from: number) {
   min-height: calc(var(--reply-room) + 38px);
   display: grid;
   grid-template:
-    "tally thread" auto
     "action thread" auto
     "composer composer" max-content / fit-content(40%) minmax(0, 1fr);
   align-items: center;
   row-gap: 0;
-}
-.poll .tally {
-  grid-area: tally;
-  padding-block: 0;
 }
 .messages {
   display: contents;

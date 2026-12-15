@@ -426,17 +426,23 @@ test(
   },
 )
 
-for (const method of ["vote", "text", "long text"]) {
-  test(`a first poll answer by ${method} keeps the question and options in place`, async () => {
+for (const [method, width] of [
+  ["vote", 1088],
+  ["text", 1088],
+  ["long text", 1088],
+  ["long text", 320],
+]) {
+  test(`a first poll answer by ${method} keeps the question and options in place at ${width}px`, async () => {
     const browser = await chromium.launch()
     try {
       const page = await open(browser, "decision", "poll&holdSave")
-      await page.setViewportSize({ width: 1088, height: 680 })
+      await page.setViewportSize({ width, height: 680 })
       const positions = () =>
         page
           .locator("[data-decision] :is(h2, .opt, textarea)")
           .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().top))
       const before = await positions()
+      const question = await page.getByRole("heading").boundingBox()
       const field = page.getByRole("textbox")
       if (method === "vote") {
         const option = page.getByRole("button", { name: /Static/ })
@@ -454,9 +460,13 @@ for (const method of ["vote", "text", "long text"]) {
         await page.getByRole("button", { name: "Resolve thread" }).waitFor()
         assert.equal(await field.inputValue(), "")
       }
-      await page
-        .getByText(method === "vote" ? "1 answer" : "1 answer · 1 in their own words", { exact: true })
-        .waitFor()
+      const tally = page.getByRole("status")
+      await tally.getByText("1 answer", { exact: true }).waitFor()
+      if (method !== "vote") await tally.getByText("(1 written)").waitFor()
+      const count = await tally.boundingBox()
+      assert.deepEqual(await page.getByRole("heading").boundingBox(), question)
+      assert.ok(count.x >= question.x + question.width)
+      assert.ok(count.y >= question.y && count.y + count.height <= question.y + question.height)
       assert.deepEqual(await positions(), before)
       if (method === "long text") {
         const messages = page.getByRole("list", { name: /Messages on/ })
