@@ -260,6 +260,7 @@ test("publishing a concrete site keeps the page in its review link", async () =>
   assert.equal(siteUrl, SITE)
   assert.equal(new URL(url).searchParams.get("path"), path)
   assert.ok(created.content[0].text.includes(url))
+  assert.doesNotMatch(created.content[0].text, /open the link/i)
 })
 
 test("an agent creates one site drop for every preview, and the tag it gets carries no key", async () => {
