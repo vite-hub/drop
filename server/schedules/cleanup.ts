@@ -1,4 +1,5 @@
 import { lt } from "drizzle-orm"
+import { deleteUnusedMcpClients } from "vite-hub/auth/mcp"
 import { db } from "vite-hub/database"
 import { watchEvents } from "../databases/default/index"
 import { defineSchedule } from "vite-hub/schedule"
@@ -17,7 +18,7 @@ const STEPS = {
     (await import("../utils/drops")).deleteExpiredDrops(at, undefined, (deleted) => note({ deleted: [deleted] })),
   publicLinks: async (at) => (await import("../utils/share")).closePublicLinks(at),
   mcpClients: async () => {
-    const [error, result] = await (await import("vite-hub/auth/mcp")).deleteUnusedMcpClients()
+    const [error, result] = await deleteUnusedMcpClients()
     if (error) throw error
     return result
   },
