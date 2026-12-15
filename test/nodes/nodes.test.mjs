@@ -91,6 +91,17 @@ const doc = async (markdown, extra = {}) => {
 const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]).toString("base64")
 const exists = (id) => Boolean(sql.prepare("SELECT id FROM drops WHERE id = ?").get(id))
 
+test("a private browser doc stays restricted when revised without a sharing choice", async () => {
+  state.who = who
+  const post = (body) => createHandler(request("/api/drops", { method: "POST", body }))
+  const doc = await post({ filename: "plan.md", content: "Internal plan", share: "private" })
+  assert.equal(doc.share, "private")
+  assert.equal(permissions(await findDrop(doc.id), null).view, false)
+  const revision = await post({ filename: "plan.md", content: "Updated plan", supersedes: doc.id })
+  assert.equal(revision.share, "private")
+  assert.equal(permissions(await findDrop(revision.id), null).view, false)
+})
+
 test("browser docs and boards start inside their folder without a separate public link", async () => {
   state.who = who
   const parent = await folder("Review")

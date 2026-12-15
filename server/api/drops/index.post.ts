@@ -16,6 +16,7 @@ export default defineValidatedHandler({
         filename: body.filename,
         bytes: new TextEncoder().encode(body.content),
         title: body.title,
+        share: body.share,
         supersedes: body.supersedes,
         base: body.base,
       },
