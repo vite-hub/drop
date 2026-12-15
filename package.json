@@ -93,6 +93,7 @@
     "comark-linter": "0.15.4",
     "comark-outline": "catalog:",
     "comark-properties": "0.15.4",
+    "comark-quiz": "catalog:",
     "comark-time": "0.15.4",
     "comark-ui": "0.15.4",
     "confbox": "^0.3.2",

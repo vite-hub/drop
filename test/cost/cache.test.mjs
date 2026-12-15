@@ -78,6 +78,20 @@ test("renders from an older release of Drop's renderer are refreshed on the next
   }
 })
 
+test("cached polls with a clipped option render the full reply once on the next read", async () => {
+  const start = "One queue handles our local builds and tests. The shortest jobs run first"
+  const reply = start + ", so a quick check can finish while the next build waits."
+  const source = `::poll{#reply}\nWhich reply?\n\n- [ ] ${start}…\n  > ${reply}\n- [ ] Skip\n::`
+  state.entries.set(KEY, {
+    integrity: "0.15.4+drop.59",
+    mtime: Date.now(),
+    value: { title: "Poll", html: `<label>${start}…</label>`, source },
+  })
+  const { html } = await renderMarkdownCached("doc.md", async () => source)
+  assert.ok(html.includes(reply))
+  assert.ok(!html.includes(start + "…"))
+})
+
 test("warm drafts without editable source refresh on the first read", async () => {
   const notes = "Somewhere **quiet** near [the map](https://example.com/map)."
   const source = `::draft{#d1}\n${notes}\n::`
