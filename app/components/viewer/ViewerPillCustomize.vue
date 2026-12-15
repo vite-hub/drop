@@ -5,7 +5,7 @@ type Row = { id: string; label: string; icon?: string; kbd?: string; defaultKey?
 
 const open = defineModel<boolean>("open", { required: true })
 const layout = defineModel<PillLayout>("layout", { required: true })
-const props = defineProps<{ actions: Row[]; reserved: string[]; reference?: HTMLElement }>()
+const props = defineProps<{ defaults: PillLayout; actions: Row[]; reserved: string[]; reference?: HTMLElement }>()
 const emit = defineEmits<{ restoreFocus: [] }>()
 const focusReturn = useViewerPopoverReturn(() => emit("restoreFocus"))
 
@@ -39,7 +39,7 @@ const hintId = useId()
 const ids = computed(() => props.actions.map((action) => action.id))
 const barable = computed(() => props.actions.filter((action) => !MENU_ONLY.includes(action.id)))
 const inBar = computed(() => barable.value.filter((action) => layout.value.bar.includes(action.id)).length)
-const isDefault = computed(() => JSON.stringify(layout.value) === JSON.stringify(PILL_DEFAULT))
+const isDefault = computed(() => JSON.stringify(layout.value) === JSON.stringify(props.defaults))
 const undo = ref<PillLayout>()
 const said = ref("")
 const list = useTemplateRef<HTMLUListElement>("list")
@@ -95,7 +95,7 @@ function release(event: PointerEvent) {
 
 function reset() {
   undo.value = layout.value
-  layout.value = PILL_DEFAULT
+  layout.value = props.defaults
 }
 function undoReset() {
   if (undo.value) layout.value = undo.value
