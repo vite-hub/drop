@@ -14,7 +14,7 @@ import taskList from "@comark/html/plugins/task-list"
 import { scripts as annotateScripts } from "comark-annotate/html"
 import { scripts as diffScripts } from "comark-diff/html"
 import { lint } from "comark-linter"
-import comarkUi, { mermaidScript } from "comark-ui/html"
+import comarkUi, { calendarScript, mermaidScript } from "comark-ui/html"
 import { escapeUTF8 as escapeHtml } from "entities"
 import * as v from "valibot"
 import { TYPESET_CSS } from "#shared/typeset"
@@ -105,6 +105,7 @@ const FILE_BROWSER = "::files\n```text [example.txt]\nExample\n```\n::\n"
 
 export const RENDERER_SCRIPTS = [
   ...new Set([
+    calendarScript,
     mermaidScript,
     ...scriptsOf(await renderHtmlFromDocument({ nodes: [["zoom-runtime", {}]] }, { components: preset.components })),
     ...scriptsOf(await renderHtmlFromDocument(await parse(QUIZ_POLL), { components: preset.components })),

@@ -238,6 +238,10 @@ p.render-error {
   --comark-grain: none;
 }
 
+.typeset > .ccal[data-wide] {
+  --comark-wide-max: 100vw;
+}
+
 /* A carousel's slides run past the text column into the room on its right, so the next photos peek in there, while its
    counter and arrows stay under the column. With no outline column beside them they run to the frame's edge, where a
    photo cut off reads as more to come; with one they stop 1.5rem short of it, as wide blocks do. They also scroll out
