@@ -117,7 +117,7 @@
     .tags:not(.hand) .tag > :is(button, .tnote) { pointer-events: auto; }
     @media (pointer: coarse) {
       .map { display: none; }
-      .tags:not(.commenting) .shield { display: block; pointer-events: auto; z-index: 1; }
+      .tags:not(.commenting) .shield { display: block; pointer-events: auto; }
     }
     .tags.grabbing .shield { cursor: grabbing; }
     .tag { position: absolute; left: 0; top: 0; display: grid; grid-template-columns: 20px minmax(0, 1fr) 20px; align-items: center; min-height: 22px; pointer-events: none;

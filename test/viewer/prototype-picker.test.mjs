@@ -1249,6 +1249,9 @@ test("initial fit and Zoom to fit keep tall phone variants above the raised dock
     await phone.waitForFunction(() => document.querySelector("#v-one").getBoundingClientRect().height === 1800)
     await send({ type: "picker", do: "fit" })
     await assertFits()
+    await phone.getByRole("button", { name: "Open First phone screen" }).tap({ timeout: 2500 })
+    assert.ok(await phone.locator("#v-two").isHidden())
+    assert.ok(await phone.locator("#v-one").isVisible())
   } finally {
     await browser.close()
   }
