@@ -52,7 +52,7 @@ overrides:
   "@vite-hub/content>comark-ui": 0.15.4
   # Share the fixed outline with the preset until onmax/comark-ui#560 ships.
   "comark-ui>comark-outline": "catalog:"
-  # Keep the viewer and the preset on the same poll labels until onmax/comark-ui#562 ships.
+  # Keep the viewer and the preset on the same poll options until onmax/comark-ui#563 ships.
   "comark-ui>comark-quiz": "catalog:"
   # Keep ViteHub auth and the app on one Better Auth type surface.
   better-auth: 1.7.30
@@ -186,6 +186,6 @@ minimumReleaseAgeExclude:
   - comark-files@0.15.4
 catalog:
   comark-outline: https://pkg.pr.new/onmax/comark-ui/comark-outline@bc1e19a556d87fde188bb72838588b197a73b4f4
-  comark-quiz: https://pkg.pr.new/onmax/comark-ui/comark-quiz@50c00599cffd762318384ba3c2a587b54669b21c
+  comark-quiz: https://pkg.pr.new/onmax/comark-ui/comark-quiz@44755d972e1dabadffa3a59c10406d4740e9c509
   vite: npm:@voidzero-dev/vite-plus-core@8.3.8001
   vite-plus: 1.8.0
