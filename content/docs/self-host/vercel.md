@@ -12,8 +12,9 @@ The button clones the repository, creates a Vercel project, prompts for its sett
 
 1. [Create a D1 database and account API token](/docs/self-host#database). You need the account id, token, database id, and database name.
 2. At the Storage step, choose or create a **private** Blob store. Vercel connects it and supplies `BLOB_READ_WRITE_TOKEN`. The `stores` parameter requests Blob, but does not select its access mode.
-3. Choose your project name, then [create the GitHub OAuth app](/docs/self-host#github) with `https://<project>.vercel.app/api/auth/callback/github`. Supply its credentials, a generated auth secret, and a verified email or `github:<account id>` for the first admin.
+3. Choose your project name, then [create the GitHub OAuth app](/docs/self-host#github) with `https://<project>.vercel.app/api/auth/callback/github`. Supply its credentials and a generated auth secret.
 4. If the flow offers only a public store, create a private one in the dashboard under Storage, connect it to the project, and redeploy. Drop requires private Blob access. If you change the domain, update the OAuth callback.
+5. After deploying, [set up the first admin](/docs/self-host#github).
 
 ::docs-host-facts{host="vercel"}
 ::
