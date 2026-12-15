@@ -314,6 +314,27 @@ watch(
   --review-comments-space: calc(5rem + 0.5rem);
 }
 
+.review-dock[data-inbox] .review-toolbar {
+  background-color: var(--ui-bg);
+  backdrop-filter: none;
+}
+
+.review-dock[data-inbox]:where(:not([data-keyboard]):has(.review-toolbar:not(.folded)))::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset-inline: -0.5rem;
+  bottom: calc(-1 * var(--review-dock-gap));
+  height: calc(5rem + var(--review-dock-gap));
+  background: linear-gradient(transparent, var(--ui-bg) 65%);
+}
+
+@media (width >= 40rem) {
+  .review-dock[data-inbox]::before {
+    inset-inline: -1rem;
+  }
+}
+
 .review-tabs {
   --toolbar-tuck: 8px;
   --review-card-height: max(0px, calc(var(--review-card-room, 100dvh) - 1rem - var(--review-comments-space)));

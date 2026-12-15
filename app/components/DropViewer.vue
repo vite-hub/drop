@@ -1006,8 +1006,8 @@ const previousVersion = computed(() =>
 const galleryShown = computed(() => galleryItems.value.length > 0 && !lightbox.value && !shownVersion.value)
 const folderSwipe = computed(() => folderShown.value && folderItems.value.length > 1)
 const inboxSwipe = computed(() =>
-  inboxStep && inboxNav && inboxNav.at >= 0 && (inboxNav.items.length > 1 || inboxNav.hasMore)
-    ? { ...inboxNav, step: inboxStep }
+  inboxStep && inboxNav && inboxNav.at >= 0 && (inboxNav.count > 1 || inboxNav.hasMore)
+    ? { previous: inboxNav.at > 0, next: inboxNav.at + 1 < inboxNav.count || inboxNav.hasMore, step: inboxStep }
     : undefined,
 )
 const swipeable = computed(
@@ -1023,12 +1023,12 @@ const swipeable = computed(
 const cardSwipe = useCardSwipe({
   card,
   enabled: () => swipeable.value,
-  can: (by) =>
-    inboxSwipe.value
-      ? Boolean(inboxSwipe.value.items[inboxSwipe.value.at + by] || (by > 0 && inboxSwipe.value.hasMore))
-      : folderSwipe.value
-        ? Boolean(folderItems.value[folderAt.value + by])
-        : Boolean(galleryItems.value[galleryAt.value + by]),
+  can: (by) => {
+    if (inboxSwipe.value) return by < 0 ? inboxSwipe.value.previous : inboxSwipe.value.next
+    return folderSwipe.value
+      ? Boolean(folderItems.value[folderAt.value + by])
+      : Boolean(galleryItems.value[galleryAt.value + by])
+  },
   step: (by) => {
     if (inboxSwipe.value) return inboxSwipe.value.step(by)
     return folderSwipe.value ? inFolder.step(by) : galleryShown.value && gallery.step(by)
@@ -1446,7 +1446,7 @@ const lifetimeItem = computed<DropdownMenuItem[]>(() => {
     },
   ]
 })
-const pillLayout = usePillLayout()
+const { layout: pillLayout, defaults: pillDefaults } = usePillLayout(inInbox.value)
 const customizeOpen = ref(false)
 const customizeRequested = ref(false)
 const pillKeysAllowed = () =>
@@ -1724,9 +1724,57 @@ const inBar = (action: PillAction) => !MENU_ONLY.includes(action.id) && pillLayo
 const barActions = computed(() =>
   pillActions.value.actions.filter((action) => action.id === "comments" || inBar(action)),
 )
+const showPinToggle = computed(
+  () =>
+    hasPageComments.value ||
+    (!lightbox.value &&
+      !shownVersion.value &&
+      (framed.value || pdf.value) &&
+      pinned.value.length > 0 &&
+      (commentMode.value || commentsOpen.value || !overlays.pins)),
+)
+const showCopyPrompt = computed(() => (pageErrors.value.length || waiting.value.length) && !lightbox.value)
+const showPresent = computed(
+  () => commentTrack.value && slidev.value && contentOrigin.value && !lightbox.value && !shownVersion.value,
+)
 const moreItems = computed<DropdownMenuItem[][]>(() => {
   const { actions, danger } = pillActions.value
   const groups: DropdownMenuItem[][] = []
+  if (inInbox.value) {
+    const review: DropdownMenuItem[] = []
+    if (phone.value && decisions.value)
+      review.push({
+        label: answered.value ? "View answer" : "Answer the question",
+        icon: answered.value ? "i-mingcute-check-line" : "i-mingcute-question-line",
+        ...usage.menu("answer", () => answerQuestion()),
+      })
+    if (showPinToggle.value)
+      review.push({
+        label: overlays.pins ? "Hide comments" : "Show comments",
+        icon: overlays.pins ? "i-mingcute-eye-line" : "i-mingcute-eye-close-line",
+        ...usage.menu("pins", () => toggleOverlay("pins")),
+      })
+    if (commentTrack.value && showCopyPrompt.value)
+      review.push({
+        label: "Copy prompt for your agent",
+        icon: "i-mingcute-copy-2-line",
+        ...usage.menu("copy-prompt", () => copy(prompt(), { announce: "Prompt copied" })),
+      })
+    if (showPresent.value)
+      review.push({ label: "Present", icon: "i-mingcute-presentation-2-line", ...usage.menu("present", present) })
+    groups.push(review)
+  }
+  if (inboxNav) {
+    const nav: DropdownMenuItem[] = [
+      { label: "Back to Inbox", icon: "i-mingcute-arrow-left-line", onSelect: inboxNav.back },
+    ]
+    const swipe = inboxSwipe.value
+    if (swipe?.previous)
+      nav.push({ label: "Previous item", icon: "i-mingcute-up-line", kbds: ["K"], onSelect: () => swipe.step(-1) })
+    if (swipe?.next)
+      nav.push({ label: "Next item", icon: "i-mingcute-down-line", kbds: ["J"], onSelect: () => swipe.step(1) })
+    groups.push(nav)
+  }
   if (inboxDropPath) groups.push([{ label: "Open drop", icon: "i-mingcute-arrow-right-up-line", to: inboxDropPath }])
   let group = ""
   for (const action of actions) {
@@ -3037,9 +3085,10 @@ watch(decisionRef, (panel) => {
   pendingQuestion = undefined
   if (questions === decisions.value) panel.open(index, option)
 })
-function answerQuestion(event: MouseEvent) {
+function answerQuestion(event?: MouseEvent) {
   commentMode.value = false
-  if (decisionRef.value) decisionRef.value.answerFrom(event)
+  if (!event) restoreToolFocus()
+  if (event && decisionRef.value) decisionRef.value.answerFrom(event)
   else decisionCollapsed.value = false
 }
 function openQuestion(id: string) {
@@ -3447,6 +3496,7 @@ watch(
         </div>
         <ViewerReviewDock
           ref="reviewDock"
+          :data-inbox="inInbox || undefined"
           :class="{ invisible: siteRef?.capturing || (variants?.immersive && !variants.canvas && !reviewing) }"
           :editing="editing || !!editPoint"
           :open="dockOpen"
@@ -3503,7 +3553,7 @@ watch(
               :mode="commentMode"
               :comments="overlays.pins ? wholePage : []"
               :draft-key="isApp ? page : undefined"
-              :visible="pageTabShown && (!commentMode || (!commentsOpen && !popover))"
+              :visible="pageTabShown && (commentMode ? !commentsOpen && !popover : !inInbox)"
               @draft-change="trackPageDraft"
               @expand="expandPageTab"
               @open="focusComment"
@@ -3549,18 +3599,6 @@ watch(
               @step="inFolder.step"
             />
           </template>
-          <template v-else-if="inboxSwipe" #below>
-            <LazyViewerFolderNav
-              :at="inboxSwipe.at"
-              folder="Inbox"
-              :items="inboxSwipe.items"
-              :has-more="inboxSwipe.hasMore"
-              :to="(item: InboxNav['items'][number]) => item.to"
-              :variant="phone ? 'dots' : 'counter'"
-              @show="(index: number) => inboxSwipe?.step(index - inboxSwipe.at)"
-              @step="inboxSwipe.step"
-            />
-          </template>
           <template #panel>
             <ReuseCommentTarget v-if="!popover || popover.type === 'thread'" />
             <ReuseComposer v-if="!floating" />
@@ -3598,7 +3636,7 @@ watch(
             </ViewerComments>
           </template>
           <template #toolbar>
-            <template v-if="phone && decisions">
+            <template v-if="!inInbox && phone && decisions">
               <UiButton
                 :aria-label="answered ? 'Answered, show the question' : 'Answer the question'"
                 class="shrink-0"
@@ -3650,7 +3688,7 @@ watch(
             </template>
             <UiButton
               size="xs"
-              v-else-if="commentTrack && slidev && contentOrigin && !lightbox && !shownVersion"
+              v-else-if="!inInbox && showPresent"
               data-usage="present"
               icon="i-mingcute-presentation-2-line"
               label="Present"
@@ -3721,14 +3759,7 @@ watch(
                 :waiting="recovery.docked.value ? deliveryCount : 0"
                 :reference="reviewDock?.toolbar ?? undefined"
                 :list-open="commentsOpen && !popover"
-                :pins="
-                  hasPageComments ||
-                  (!lightbox &&
-                    !shownVersion &&
-                    (framed || pdf) &&
-                    pinned.length > 0 &&
-                    (commentMode || commentsOpen || !overlays.pins))
-                "
+                :pins="!inInbox && showPinToggle"
                 :pins-shown="overlays.pins"
                 @toggle="toggleCommentMode"
                 @pins="toggleOverlay('pins')"
@@ -3740,7 +3771,7 @@ watch(
                     @before-leave="(element) => element.setAttribute('inert', '')"
                   >
                     <ViewerCopyPrompt
-                      v-if="(pageErrors.length || waiting.length) && !lightbox"
+                      v-if="!inInbox && showCopyPrompt"
                       :count="waiting.length"
                       :errors="pageErrors.length"
                       :value="prompt"
@@ -3769,9 +3800,8 @@ watch(
                 />
               </UiTooltip>
             </template>
-            <slot v-if="inInbox" name="inbox-tools" :thread-id="commentsOpen ? threadComment?.id : undefined" />
             <LazyInboxPopover
-              v-else-if="me && !marking"
+              v-if="!inInbox && me && !marking"
               :drop-id="drop.id"
               :thread-id="popover?.type === 'thread' ? popover.id : undefined"
               :reference="reviewDock?.toolbar ?? undefined"
@@ -3796,7 +3826,7 @@ watch(
               @restore-focus="restoreToolFocus"
             />
             <ViewerToolbar
-              v-if="pinnedViews.length"
+              v-if="!inInbox && pinnedViews.length"
               :overlays="overlays"
               :sizable="false"
               :tool="tool"
@@ -3824,6 +3854,7 @@ watch(
               v-model:layout="pillLayout"
               v-model:open="customizeOpen"
               :actions="customizeRows"
+              :defaults="pillDefaults"
               :reserved="Object.keys(viewerShortcuts)"
               :reference="reviewDock?.toolbar ?? undefined"
               @restore-focus="restoreToolFocus()"

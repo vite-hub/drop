@@ -29,17 +29,15 @@ function viewer({ inbox, folder = [] }) {
       ${setup}
       return { swipeable, inboxSwipe, options: cardSwipe }
     `,
-    )(inbox, ref(folder), stepped),
+    )(inbox && { hasMore: false, ...inbox }, ref(folder), stepped),
   }
   function ref(value) {
     return { value }
   }
 }
 
-const rows = ["a", "b", "c"].map((id) => ({ id, title: id.toUpperCase(), to: `/inbox?item=${id}` }))
-
 test("a sideways swipe on a drop opened from the Inbox steps through the Inbox's rows", async () => {
-  const { swipe, stepped } = viewer({ inbox: { at: 1, items: rows } })
+  const { swipe, stepped } = viewer({ inbox: { at: 1, count: 3 } })
   assert.equal(swipe.swipeable.value, true)
   assert.equal(swipe.options.enabled(), true)
   const forward = swipe.options.step(1)
@@ -53,21 +51,21 @@ test("a sideways swipe on a drop opened from the Inbox steps through the Inbox's
 })
 
 test("a swipe can load the next Inbox page from the last visible row", () => {
-  const { swipe } = viewer({ inbox: { at: 0, items: rows.slice(0, 1), hasMore: true } })
+  const { swipe } = viewer({ inbox: { at: 0, count: 1, hasMore: true } })
   assert.equal(swipe.options.enabled(), true)
   assert.equal(swipe.options.can(1), true)
   assert.equal(swipe.options.can(-1), false)
 })
 
 test("the Inbox's first and last rows hold against a swipe past them", () => {
-  assert.equal(viewer({ inbox: { at: 0, items: rows } }).swipe.options.can(-1), false)
-  assert.equal(viewer({ inbox: { at: 0, items: rows } }).swipe.options.can(1), true)
-  assert.equal(viewer({ inbox: { at: 2, items: rows } }).swipe.options.can(1), false)
+  assert.equal(viewer({ inbox: { at: 0, count: 3 } }).swipe.options.can(-1), false)
+  assert.equal(viewer({ inbox: { at: 0, count: 3 } }).swipe.options.can(1), true)
+  assert.equal(viewer({ inbox: { at: 2, count: 3 } }).swipe.options.can(1), false)
 })
 
 test("a lone Inbox row, or a row the list no longer has, leaves the swipe to the page", () => {
-  assert.equal(viewer({ inbox: { at: 0, items: rows.slice(0, 1) } }).swipe.swipeable.value, false)
-  assert.equal(viewer({ inbox: { at: -1, items: rows } }).swipe.swipeable.value, false)
+  assert.equal(viewer({ inbox: { at: 0, count: 1 } }).swipe.swipeable.value, false)
+  assert.equal(viewer({ inbox: { at: -1, count: 3 } }).swipe.swipeable.value, false)
 })
 
 test("outside the Inbox a swipe still steps through the folder", () => {
@@ -76,8 +74,4 @@ test("outside the Inbox a swipe still steps through the folder", () => {
   assert.equal(swipe.swipeable.value, true)
   swipe.options.step(1)
   assert.deepEqual(stepped, [["folder", 1]])
-})
-
-test("the Inbox shows its place under the pill with the folder's dots", () => {
-  assert.match(source, /<template v-else-if="inboxSwipe" #below>\s*<LazyViewerFolderNav/)
 })
