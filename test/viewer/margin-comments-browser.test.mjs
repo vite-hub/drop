@@ -626,18 +626,52 @@ test("a comment stays on the selected occurrence of repeated words after the par
       document.querySelector("#stock").innerHTML = "<b>Today</b> Available in Madrid. Available  in Bilbao."
     })
     const marker = text("c9", selected.quote, { selector: selected.selector, quoteContext: selected.quoteContext })
-    await page.evaluate(
-      (marker) =>
-        document
-          .querySelector("iframe")
-          .contentWindow.postMessage({ __drop: true, type: "markers", markers: [marker] }, "*"),
-      marker,
-    )
+    const show = () =>
+      page.evaluate(
+        (marker) =>
+          document
+            .querySelector("iframe")
+            .contentWindow.postMessage({ __drop: true, type: "markers", markers: [marker] }, "*"),
+        marker,
+      )
+    await show()
     await frame.waitForSelector('#stock drop-bubble[data-id="c9"]')
     assert.equal(
       await frame.evaluate(() => document.querySelector("#stock drop-bubble").nextSibling.textContent),
       " Bilbao.",
     )
+    await frame.evaluate(() => {
+      const stock = document.querySelector("#stock")
+      stock.textContent = "Available in Madrid."
+      stock.insertAdjacentHTML("afterend", '<p id="moved">Available in Bilbao.</p>')
+    })
+    await show()
+    await frame.waitForSelector('#moved drop-bubble[data-id="c9"]')
+    assert.equal(
+      await frame.evaluate(() => document.querySelector("#moved drop-bubble").nextSibling.textContent),
+      " Bilbao.",
+    )
+  } finally {
+    await browser.close()
+  }
+})
+
+test("a truncated quote keeps the next selected character as context", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, frame } = await open(browser, 1440)
+    await frame.evaluate(() => {
+      const p = document.createElement("p")
+      const words = "x".repeat(500)
+      p.textContent = words + "A " + words + "B"
+      document.querySelector("main > article").append(p)
+      getSelection().setBaseAndExtent(p.firstChild, 0, p.firstChild, 501)
+      document.dispatchEvent(new MouseEvent("mouseup"))
+    })
+    await page.waitForFunction(() => window.posts.some((m) => m.type === "selection" && m.quote))
+    const selected = await page.evaluate(() => window.posts.findLast((m) => m.type === "selection"))
+    assert.equal(selected.quote, "x".repeat(500))
+    assert.equal(selected.quoteContext.suffix, "A " + "x".repeat(30))
   } finally {
     await browser.close()
   }

@@ -60,7 +60,10 @@ export function toThread(comment: DropComment, subject: CommentSubject): Comment
     resolvedActor: comment.resolvedBy?.agent ? actor(comment.resolvedBy.agent) : undefined,
     revision: comment.version,
     createdAt: comment.createdAt,
-    updatedAt: Math.max(comment.updatedAt, ...messages.map((item) => item.editedAt ?? item.createdAt)),
+    updatedAt: Math.max(
+      comment.updatedAt ?? comment.createdAt,
+      ...messages.map((item) => item.editedAt ?? item.createdAt),
+    ),
     ...(comment.requestId ? { requestId: comment.requestId } : {}),
     ...(comment.delivery ? { delivery: comment.delivery } : {}),
   }
