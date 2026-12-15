@@ -195,6 +195,15 @@ const entry = `
           { title: "Title", detail: "Detail after a short title, long enough that it wraps under the circle onto another line." },
           { title: "Plain" },
         ]
+        if (params.has("replies")) {
+          const start = "One queue handles our local builds and tests. The shortest jobs run first"
+          decision.question = "Which reply should we send?"
+          decision.options = [
+            { title: start + "…", detail: start + ", so a quick check can finish while the next build waits." },
+            { title: "Use a second machine", detail: "Send longer builds to another machine when the queue fills up." },
+            { title: "Wait…", detail: "Waiting gives us time." },
+          ]
+        }
         // With ?cards, the question is a poll with columns: each option a picture card.
         if (params.has("cards")) {
           decision.columns = 3
@@ -858,6 +867,37 @@ test("each question row starts with its number and keeps its circle on the first
     })
     assert.ok(box.lines > 1, "the long question wraps")
     assert.ok(Math.abs(box.offset) <= 1, `the circle is centered on the first line, off by ${box.offset}px`)
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("long replies appear once and distinct details wrap as a unit", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 460, height: 720 }, reducedMotion: "reduce" })
+    await openDock(page, "?decision&replies&saves&multipleQuestions")
+    const panel = page.locator("[data-decision]")
+    const options = panel.locator(".panel[data-open] .option")
+    await options.first().waitFor()
+    await page.evaluate(() => document.fonts.ready)
+    const reply =
+      "One queue handles our local builds and tests. The shortest jobs run first, so a quick check can finish while the next build waits."
+    assert.equal(await options.first().locator(".body").textContent(), reply)
+    const details = await options.locator(".d").evaluateAll((items) =>
+      items.map((item) => {
+        const title = item.closest("button").querySelector(".t").getBoundingClientRect()
+        const detail = item.getBoundingClientRect()
+        return { below: detail.top >= title.bottom, aligned: detail.left === title.left }
+      }),
+    )
+    assert.deepEqual(details, [
+      { below: true, aligned: true },
+      { below: false, aligned: false },
+    ])
+    await options.first().click()
+    assert.deepEqual(await page.evaluate(() => window.answer.options), [0])
+    assert.equal(await panel.locator(".ra-choice").textContent(), reply)
   } finally {
     await browser.close()
   }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isPollPreview } from "comark-quiz/option"
 import { tally } from "#shared/poll-results"
 import { MAX_ANSWER_TEXT } from "#shared/schemas"
 import type { DropDecision, DropPick, DropPickMessage, DropThreadResolution } from "#shared/types"
@@ -33,7 +34,19 @@ const several = computed(() => props.decisions.length > 1)
 const answeredCount = computed(() => props.picks.filter(Boolean).length)
 const chosen = (index: number, option: number) =>
   props.picks[index]?.choices.some((choice) => choice.option === option) ?? false
-const choiceLabel = (index: number) => props.picks[index]?.choices.map((choice) => choice.title).join(", ") ?? ""
+const optionRows = computed(() =>
+  props.decisions.map(({ options }) =>
+    options.map((option) =>
+      option.detail && isPollPreview(option.title, option.detail)
+        ? { ...option, title: option.detail, detail: undefined }
+        : option,
+    ),
+  ),
+)
+const choiceLabel = (index: number) =>
+  props.picks[index]?.choices
+    .map((choice) => optionRows.value[index]![choice.option]?.title ?? choice.title)
+    .join(", ") ?? ""
 const tabLabel = computed(() =>
   several.value
     ? `Questions: ${answeredCount.value} of ${props.decisions.length} answered`
@@ -672,7 +685,7 @@ function nextOpen(from: number) {
                       :class="decision.columns ? 'cards' : undefined"
                       :style="decision.columns ? { '--columns': decision.columns } : undefined"
                     >
-                      <li v-for="(option, at) in decision.options" :key="at">
+                      <li v-for="(option, at) in optionRows[index]" :key="at">
                         <button
                           :aria-keyshortcuts="readonly || (several && shown !== index) ? undefined : String(at + 1)"
                           :aria-pressed="chosen(index, at)"
@@ -699,8 +712,10 @@ function nextOpen(from: number) {
                             <template v-else>{{ at + 1 }}</template>
                           </span>
                           <span class="body">
-                            <span class="t">{{ option.title }}</span>
-                            <span v-if="option.recommended" class="rec">{{ option.recommended }}</span>
+                            <span class="t">
+                              {{ option.title
+                              }}<span v-if="option.recommended" class="rec">{{ option.recommended }}</span>
+                            </span>
                             <span v-if="option.detail" class="d">{{ option.detail }}</span>
                           </span>
                           <span
@@ -1305,16 +1320,21 @@ function nextOpen(from: number) {
 .body {
   flex: 1;
   min-width: 0;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
   font-size: 13px;
   line-height: 20px;
+}
+.opts:not(.cards) .body {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 6px;
 }
 .t {
   color: var(--ui-text-highlighted);
 }
-/* A long detail wraps under the title instead of being cut off. */
 .d {
-  margin-left: 6px;
-  color: var(--ui-text-muted);
+  color: var(--ui-text-toned);
 }
 .rec {
   display: inline-block;
@@ -1386,10 +1406,6 @@ function nextOpen(from: number) {
 .cards .d {
   display: block;
   margin: 2px 0 0;
-}
-/* A narrow card wraps its faces and a long word instead of cutting them at its edge. */
-.cards .t {
-  overflow-wrap: anywhere;
 }
 .cards .faces {
   flex-wrap: wrap;
