@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { BufferedCommand } from "~/utils/editor-handoff"
 import type { EmojiItem } from "@tiptap/extension-emoji"
 import { Plugin, PluginKey } from "@tiptap/pm/state"
 import type { Editor } from "@tiptap/vue-3"
@@ -16,6 +17,7 @@ const props = defineProps<{
   point?: ReadEditPoint
   source?: string
   firstKeys?: HTMLTextAreaElement | null
+  commands?: BufferedCommand[]
   synced: boolean
   refused: boolean
   dropId: string
@@ -30,7 +32,32 @@ const published =
         .catch(() => undefined)
     : undefined
 
-const emit = defineEmits<{ focused: [inserted: boolean]; escape: [] }>()
+const emit = defineEmits<{ reveal: []; focused: [inserted: boolean]; escape: [] }>()
+function insertText(editor: Editor, text: string, caret: number) {
+  if (!text) return
+  const at = editor.state.selection.from
+  editor.view.dispatch(editor.state.tr.insertText(text, at))
+  editor.commands.setTextSelection(at + caret)
+}
+function applyCommand(editor: Editor, key: string) {
+  const { view, state, commands } = editor
+  const { $head } = state.selection
+  const erase = key === "Backspace" || key === "Delete"
+  const back = key === "Backspace" || key === "ArrowLeft" || key === "ArrowUp" || key === "Home"
+  if (key === "Enter" || (erase && (back ? !$head.parentOffset : $head.parentOffset === $head.parent.content.size))) {
+    commands.keyboardShortcut(key)
+    return
+  }
+  view.focus()
+  const selection = document.getSelection()
+  const unit =
+    key === "Home" || key === "End" ? "lineboundary" : key === "ArrowUp" || key === "ArrowDown" ? "line" : "character"
+  selection?.modify("move", back ? "backward" : "forward", unit)
+  if (!selection?.focusNode || !view.dom.contains(selection.focusNode)) return
+  const to = view.posAtDOM(selection.focusNode, selection.focusOffset)
+  if (erase) commands.deleteRange({ from: Math.min(to, $head.pos), to: Math.max(to, $head.pos) })
+  else commands.setTextSelection(to)
+}
 let focused = false
 let restoreFocus = false
 watch(
@@ -61,14 +88,26 @@ watch(
     const position = clicked
       ? point && editorPosition(editor.state.doc, point, source && editor.schema.nodeFromJSON(source))
       : "end"
-    const text = props.firstKeys?.value
-    if (text && typeof position === "number") {
-      const caret = props.firstKeys?.selectionStart ?? text.length
-      editor.view.dispatch(editor.state.tr.insertText(text, position))
-      editor.commands.focus(position + caret)
-    } else if (position !== undefined) {
+    if (typeof position === "number") {
+      editor.commands.setTextSelection(position)
+      if (props.commands?.length) {
+        emit("reveal")
+        await nextTick()
+        if (editor.isDestroyed || !editor.isEditable || editor !== props.editor) {
+          emit("focused", false)
+          return
+        }
+        for (const { text, caret, key } of props.commands) {
+          insertText(editor, text, caret)
+          applyCommand(editor, key)
+        }
+      }
+      const input = props.firstKeys
+      if (input) insertText(editor, input.value, input.selectionStart)
+      editor.commands.focus()
+    } else if (position === "end") {
       editor.commands.focus(position)
-    } else if (!text) {
+    } else if (!props.firstKeys?.value && !props.commands?.some(({ text }) => text)) {
       notify.say("The draft differs from this version. Click where you want to type.")
     }
     emit("focused", typeof position === "number")
@@ -150,8 +189,11 @@ const options = computed(() => props.editor && imageUpload(props.editor))
 </script>
 
 <template>
-  <div class="drop-doc min-h-0 flex-1 overflow-y-auto">
-    <main class="relative mx-auto px-6 pt-14 pb-24" :style="{ maxWidth: DOC_WIDTHS[width] }">
+  <div class="drop-doc grow shrink-0">
+    <main
+      class="relative mx-auto w-[calc(100%-2em)] px-[1.5em] pb-24 max-[540px]:w-[calc(100%-1.25em)]"
+      :style="{ maxWidth: DOC_WIDTHS[width].replace('rem', 'em') }"
+    >
       <ViewerEditorContent
         v-if="editor && options"
         :upload="canUpload(editor) ? options.upload : undefined"

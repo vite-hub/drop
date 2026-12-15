@@ -72,6 +72,7 @@ export function useViewerFrame(options: {
   heading?: (id: string, copy: boolean) => void
   question?: (id: string) => void
   editable?: Ref<boolean>
+  editLayout?: (top: number, blockTop?: number) => void
   editAt?: (point: ReadEditPoint, preview: EditPreviewTarget) => void
   draftPrompt?: (id: string) => void
   draftMode?: Ref<boolean>
@@ -460,6 +461,9 @@ export function useViewerFrame(options: {
         return
       case "question":
         if (drop.value.kind === "markdown") options.question?.(message.id)
+        return
+      case "edit-layout":
+        if (drop.value.kind === "markdown") options.editLayout?.(message.top, message.blockTop)
         return
       case "edit-at": {
         if (drop.value.kind !== "markdown" || !options.editable?.value) return

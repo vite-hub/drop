@@ -1362,6 +1362,28 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (hardBreaks) for (const br of copy.querySelectorAll("br")) br.replaceWith("\n");
     return copy.textContent;
   };
+  let headerObserver;
+  function editLayout(block) {
+    const first = article.querySelector(":scope > :not(dl.cfm, style, script, [hidden])");
+    const top = first ? first.getBoundingClientRect().top + scrollY : article.getBoundingClientRect().top + scrollY;
+    post({ type: "edit-layout", top, blockTop: block?.getBoundingClientRect().top });
+  }
+  function showEditor(on, scroll) {
+    const root = document.documentElement;
+    if (on === root.hasAttribute("data-drop-inline")) return;
+    headerObserver?.disconnect();
+    if (on) {
+      editLayout();
+      scrollTo(0, 0);
+      const header = article.querySelector(":scope > dl.cfm");
+      if (header) {
+        headerObserver = new ResizeObserver(() => editLayout());
+        headerObserver.observe(header);
+      }
+    }
+    root.toggleAttribute("data-drop-inline", on);
+    if (!on) scrollTo(0, scroll);
+  }
   const EDIT_BLOCK = "p,h1,h2,h3,h4,h5,h6,:is(li,td,th):not(:has(p,h1,h2,h3,h4,h5,h6,pre)),pre";
   const EDIT_SKIP = "a, button, input, select, textarea, label, summary, [role=button], [contenteditable], [data-zoom], .drop-draft, drop-bubble, drop-ins";
   let editSeq = 0, editPreview = null;
@@ -1383,6 +1405,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (editPreview?.el) {
       const parent = editPreview.el.parentNode;
       editPreview.el.remove();
+      if (editPreview.placeholder) parent?.append(editPreview.placeholder);
       parent?.normalize();
     }
     editPreview = null;
@@ -1397,6 +1420,10 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     const { range } = editPreview;
     if (!editPreview.el) {
       editPreview.el = document.createElement("drop-edit");
+      if (editPreview.block.matches(".empty-document")) {
+        range.selectNodeContents(editPreview.block);
+        editPreview.placeholder = range.extractContents();
+      }
       range.insertNode(editPreview.el);
     }
     const node = editPreview.el.firstChild || editPreview.el.appendChild(document.createTextNode(""));
@@ -1421,7 +1448,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (!caret || !block.contains(caret.offsetNode)) return;
     const before = document.createRange();
     before.setStart(block, 0);
-    before.setEnd(caret.offsetNode, caret.offset);
+    if (!block.matches(".empty-document")) before.setEnd(caret.offsetNode, caret.offset);
     const offset = draftText(before.cloneContents(), true).length;
     const id = ++editSeq;
     before.collapse(false);
@@ -1432,6 +1459,8 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   function readEditPoint(id) {
     if (editPreview?.id !== id) return;
     const { block, offset } = editPreview;
+    editLayout(block);
+    if (block.matches(".empty-document")) return { blocks: [["p", ""]], index: 0, offset: 0 };
     const blocks = [];
     let index = -1;
     for (const candidate of article.querySelectorAll(EDIT_BLOCK)) {
@@ -1534,6 +1563,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     const m = e.data;
     if (!m || !m.__drop || e.source !== parent) return;
     if (m.type === "editable") document.documentElement.toggleAttribute("data-drop-editable", m.on === true);
+    if (article && m.type === "inline") showEditor(m.on, m.scroll);
     if (m.type === "edit-preview") updateEditPreview(m);
     if (m.type === "edit-point") post({ type: "edit-point", id: m.id, point: readEditPoint(m.id) });
     if (m.type === "draft-mode") setDraftMode(m.on === true);
