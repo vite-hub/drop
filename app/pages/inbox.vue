@@ -43,7 +43,24 @@ const conversationId = computed(() => textValue(route.query.conversation))
 const composing = computed(() => route.query.compose === "1")
 const itemId = computed(() => textValue(route.query.item))
 const release = computed(() => route.query.release === releaseVersion)
-const detail = computed(() => Boolean(dropId.value || conversationId.value || composing.value || release.value))
+const atEnd = computed(() => route.query.end === "1" && !done.value && items.value.length > 0 && !next.value)
+watch([status, atEnd], () => {
+  if (route.query.end === "1" && status.value === "success" && !atEnd.value)
+    void navigateTo({ path: "/inbox", query: viewQuery.value }, { replace: true })
+})
+const detail = computed(() =>
+  Boolean(dropId.value || conversationId.value || composing.value || release.value || atEnd.value),
+)
+const empty = computed(
+  () =>
+    !detail.value &&
+    !done.value &&
+    !folder.value &&
+    status.value === "success" &&
+    !items.value.length &&
+    !next.value &&
+    !releaseUnread.value,
+)
 
 const wide = useBreakpoints(breakpointsTailwind, { ssrWidth: 1280 }).greaterOrEqual("lg")
 const showList = computed(() => wide.value || !detail.value)
@@ -88,8 +105,16 @@ const rowIndex = computed(() => rows.value.findIndex((row) => row.id === itemId.
 const nav = computed<InboxNav | undefined>(() =>
   showList.value
     ? undefined
-    : { at: rowIndex.value, count: rows.value.length, hasMore: Boolean(next.value), back: close },
+    : { at: rowIndex.value, count: rows.value.length, hasMore: Boolean(next.value) || !done.value, back: close },
 )
+const messageCard = useTemplateRef("messageCard")
+useCardSwipe({
+  card: messageCard,
+  enabled: () => !wide.value && (atEnd.value || (rowIndex.value >= 0 && !done.value)),
+  can: (by) => (by < 0 ? atEnd.value || rowIndex.value > 0 : !atEnd.value),
+  step,
+  moving: () => false,
+})
 const scroll = useTemplateRef("scroll")
 const loadingDrop = ref(false)
 function warmNear() {
@@ -115,8 +140,19 @@ if (import.meta.client) {
 }
 async function step(by: number) {
   if (composing.value || document.querySelector('[aria-modal="true"], :modal')) return false
-  const index = rowIndex.value < 0 ? (by > 0 ? 0 : rows.value.length - 1) : rowIndex.value + by
-  if (index === rows.value.length && next.value) await list.value.more()
+  if (atEnd.value && by > 0) return false
+  let index = rowIndex.value < 0 ? (by > 0 ? 0 : rows.value.length - 1) : rowIndex.value + by
+  if (by > 0 && index === rows.value.length && itemId.value) {
+    const current = itemId.value
+    while (index === rows.value.length && next.value) {
+      if (!(await list.value.more()) || current !== itemId.value) return false
+      if (rowIndex.value >= 0) index = rowIndex.value + by
+    }
+    if (!done.value && index === rows.value.length && status.value === "success") {
+      if (rowIndex.value >= 0) return !(await go({ ...viewQuery.value, end: "1" }))
+      if (detail.value && !rows.value.length) return !(await close())
+    }
+  }
   const item = rows.value[index]
   if (!item || (await go({ ...viewQuery.value, ...inboxQuery(item) }))) return false
   scroll.value?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: "nearest" })
@@ -376,13 +412,9 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? close() : und
             >
               <li v-for="index in 5" :key="index"><UiSkeleton class="h-16 w-full rounded-lg" /></li>
             </ul>
-            <p
-              v-else-if="!items.length && (view !== 'messages' || folder || (!releaseUnread && !release)) && !next"
-              class="px-3 py-12 text-center text-sm text-muted"
-            >
-              {{
-                folder ? "Nothing from this folder." : done ? "Nothing marked as done yet." : "You're all caught up."
-              }}
+            <InboxEnd v-else-if="empty && !wide" />
+            <p v-else-if="!items.length && (done || folder) && !next" class="px-3 py-12 text-center text-sm text-muted">
+              {{ folder ? "Nothing from this folder." : "Nothing marked as done yet." }}
             </p>
             <InboxMessages
               v-else
@@ -461,26 +493,44 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? close() : und
       </Suspense>
       <WorkspacePanel v-else id="inbox-detail" :ui="{ body: 'p-0 sm:p-0 gap-0 overflow-y-auto' }">
         <template #body>
-          <UiButton
-            v-if="detail && !showList"
-            class="mt-2 ml-2 self-start"
-            icon="i-mingcute-arrow-left-line"
-            :label="backLabel"
-            size="sm"
-            variant="ghost"
-            @click="close"
-          />
+          <div v-if="detail && !showList" class="flex shrink-0 items-center justify-between p-2">
+            <UiButton icon="i-mingcute-arrow-left-line" :label="backLabel" size="sm" variant="ghost" @click="close" />
+            <UiButton
+              v-if="conversationId && rowIndex >= 0 && !done"
+              class="pointer-coarse:min-h-11"
+              label="Next item"
+              trailing-icon="i-mingcute-arrow-right-line"
+              size="sm"
+              variant="ghost"
+              @click="step(1)"
+            />
+          </div>
           <InboxCompose v-if="composing" @sent="sent" />
-          <InboxConversation
-            v-else-if="conversationId"
-            :id="conversationId"
-            :key="conversationId"
-            @drop="openDrop"
-            @replied="act"
+          <div
+            v-else-if="conversationId || atEnd"
+            ref="messageCard"
+            class="flex flex-1 touch-pan-y touch-pinch-zoom flex-col"
           >
-            <InboxDone :item="conversationTarget" :restore="done" :finish="finish" />
-          </InboxConversation>
+            <InboxConversation
+              v-if="conversationId"
+              :id="conversationId"
+              :key="conversationId"
+              @drop="openDrop"
+              @replied="act"
+            >
+              <InboxDone :item="conversationTarget" :restore="done" :finish="finish" />
+            </InboxConversation>
+            <InboxEnd v-else :count="rows.length" :folder="!!folder">
+              <UiButton
+                class="mt-2 pointer-coarse:min-h-11"
+                label="Previous item"
+                variant="outline"
+                @click="step(-1)"
+              />
+            </InboxEnd>
+          </div>
           <LazyReleaseNotes v-else-if="release" class="mx-auto w-full max-w-3xl p-4 sm:p-8" />
+          <InboxEnd v-else-if="empty" />
           <div v-else-if="items.length" class="m-auto max-w-xs px-6 text-center">
             <Icon name="i-mingcute-inbox-line" class="size-6 text-dimmed" />
             <p class="mt-3 text-sm text-muted">Pick a message to read it here.</p>
