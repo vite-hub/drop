@@ -7,6 +7,8 @@ const { data: me } = useMe()
 const { unread: releaseUnread } = useReleaseNotice()
 const { items, unread, refresh, setDone } = useInbox()
 
+const showRelease = useReleaseDialog()
+const toggle = useTemplateRef<{ $el: HTMLElement }>("toggle")
 const opened = ref(false)
 const frameFocused = () => import.meta.client && document.activeElement instanceof HTMLIFrameElement
 useEventListener("blur", () => {
@@ -30,6 +32,11 @@ const current = computed(() =>
 const recent = computed(() => inboxGroups(items.value).slice(0, 4))
 const shown = computed(() => Boolean(me.value) && route.path !== "/inbox")
 const anyUnread = computed(() => releaseUnread.value || unread.value > 0)
+
+function openRelease() {
+  opened.value = false
+  void showRelease(() => toggle.value?.$el.focus({ preventScroll: true }))
+}
 
 function open(item: InboxItem, close: () => void) {
   close()
@@ -62,6 +69,7 @@ function open(item: InboxItem, close: () => void) {
     <template #default>
       <UiTooltip text="Inbox" :disabled="opened" :content="{ side: 'top', sideOffset: 8 }">
         <UiButton
+          ref="toggle"
           :aria-label="anyUnread ? 'Inbox, unread notification' : 'Inbox'"
           class="relative size-7 shrink-0 justify-center"
           icon="i-mingcute-inbox-line"
@@ -80,7 +88,7 @@ function open(item: InboxItem, close: () => void) {
       <div class="flex h-8 items-center justify-between pl-2.5">
         <h2 class="text-sm font-medium text-highlighted">Inbox</h2>
       </div>
-      <InboxRelease compact @open="close" />
+      <InboxRelease compact @open="openRelease" />
       <ul v-if="recent.length" class="flex flex-col">
         <li v-for="group in recent" :key="group.key">
           <InboxRow compact :item="group.head" :unread="group.unread > 0" @open="open(group.head, close)" />

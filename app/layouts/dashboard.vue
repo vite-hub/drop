@@ -9,6 +9,7 @@ const search = usePaletteOpener()
 const at = (path: string) => route.path === path || route.path.startsWith(`${path}/`)
 const close = () => (open.value = false)
 const { version } = useRuntimeConfig().public
+const accountMenu = useTemplateRef("accountMenu")
 const { toggle } = useSidebarHidden()
 const onLink = useOpenedOnLink()
 watch(
@@ -246,8 +247,8 @@ function leaveDocs() {
       <template #footer>
         <ClientOnly><SidebarUsage /></ClientOnly>
         <UpdateReady />
-        <WhatsNew />
-        <UserMenu />
+        <WhatsNew :restore-focus="() => accountMenu?.focus()" />
+        <UserMenu ref="accountMenu" />
       </template>
     </WorkspaceSidebar>
 

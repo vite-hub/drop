@@ -2,6 +2,8 @@
 import type { DropdownMenuItem } from "~/utils/controls"
 
 const { compact = false } = defineProps<{ compact?: boolean }>()
+const trigger = useTemplateRef<HTMLButtonElement>("trigger")
+defineExpose({ focus: () => trigger.value?.focus({ preventScroll: true }) })
 
 const leave = useSignOut()
 const { data: me } = useMe()
@@ -33,6 +35,7 @@ const roleLabel = computed(() => ({ admin: "Admin", editor: "Editor", member: "M
     :ui="{ content: compact ? 'w-60' : 'w-(--reka-dropdown-menu-trigger-width) min-w-52' }"
   >
     <button
+      ref="trigger"
       class="flex cursor-pointer items-center rounded-md transition-colors"
       :class="
         compact

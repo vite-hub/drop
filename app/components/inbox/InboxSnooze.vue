@@ -28,7 +28,7 @@ function toggle(open: boolean) {
       title="Snooze"
       class="text-muted pointer-coarse:size-11"
       icon="i-mingcute-time-line"
-      size="sm"
+      size="xs"
       variant="ghost"
     />
     <template #item-trailing="{ item }">

@@ -92,6 +92,20 @@ body {
   box-decoration-break: clone;
 }
 
+@utility inbox-row {
+  @media (pointer: fine) {
+    /* Keep the actions in the tab order while the timestamp is showing. */
+    &:not(:hover, :has(:focus-visible), [data-menu-open]) > .inbox-actions {
+      position: absolute;
+      pointer-events: none;
+      opacity: 0;
+    }
+    &:is(:hover, :has(:focus-visible), [data-menu-open]):has(> .inbox-actions) .inbox-time {
+      display: none;
+    }
+  }
+}
+
 /* A folder's table: the name takes what the other columns, sized to their content, leave. Each row is a folder-row. */
 @utility folder-table {
   display: grid;
