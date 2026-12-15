@@ -31,6 +31,7 @@ import type { DraftPlace, DraftTarget } from "~/composables/useViewerFrame"
 import type { CommandPaletteItem, DropdownMenuItem } from "~/utils/controls"
 import type {
   DropComment,
+  DropDetail,
   DropKind,
   DropPick,
   DropPickMessage,
@@ -52,12 +53,14 @@ import {
 import "vite-hub/ui/styles/review.css"
 
 const {
+  drop: currentDrop,
   publicView = false,
   inboxStep,
   inboxNav,
   inboxAction,
   inboxUndo,
 } = defineProps<{
+  drop: DropDetail
   publicView?: boolean
   inboxAction?: InboxAction
   inboxStep?: InboxStep
@@ -66,7 +69,7 @@ const {
 }>()
 
 const state = injectDrop()!
-const drop = computed(() => state.drop.data.value!)
+const drop = computed(() => currentDrop)
 const site = drop.value.kind === "site" ? useSitePreview(drop, state.list) : undefined
 const publishedComments = computed(() => site?.scoped(state.comments.data.value) ?? state.comments.data.value)
 const comments = computed(() => site?.scoped(state.list.value) ?? state.list.value)
@@ -2738,9 +2741,9 @@ function setAnswer(
   answer: SeenAnswer,
   settled?: { optimistic: typeof drop.value | undefined },
 ) {
-  const shown = drop.value
+  const shown = state.drop.data.value
   if (
-    shown.id !== current.id ||
+    shown?.id !== current.id ||
     shown.version !== current.version ||
     decisionsRevision.value !== revision ||
     !shown.decisions

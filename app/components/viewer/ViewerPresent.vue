@@ -1,6 +1,8 @@
 <script setup lang="ts">
-const state = injectDrop()!
-const drop = computed(() => state.drop.data.value!)
+import type { DropDetail } from "#shared/types"
+
+const props = defineProps<{ drop: DropDetail }>()
+const drop = computed(() => props.drop)
 const frame = useTemplateRef<HTMLIFrameElement>("frame")
 const app = useAppFiles(drop)
 const annotations = useViewerAnnotations({ drop, editing: ref(true) })

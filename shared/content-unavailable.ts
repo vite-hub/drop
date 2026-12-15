@@ -25,7 +25,7 @@ export function contentUnavailable(
   waitingForReview = false,
   authProxy = false,
 ): CardMessage {
-  const signIn = signInPath(path, { proxy: authProxy, choose: true, via: "card" })
+  const signIn = { label: "Sign in with GitHub", to: signInPath(path, { proxy: authProxy, choose: true, via: "card" }) }
   if (status >= 500 || status === 429)
     return {
       reason: status === 429 ? "rate-limited" : "unavailable",
@@ -41,15 +41,17 @@ export function contentUnavailable(
       description:
         "Nobody opened it for a while, so it stopped being served. Its owner can still renew it for a few days.",
       email: null,
-      action: email ? { label: "My drops", to: "/drops" } : { label: "Sign in with GitHub", to: signIn },
+      action: email ? { label: "My drops", to: "/drops" } : signIn,
     }
   if (waitingForReview)
     return {
       reason: "review-pending",
       title: "Waiting for review",
-      description: "This share is waiting for the instance operator to review it.",
+      description: email
+        ? "This share is waiting for the instance operator to review it."
+        : "You’re signed out. If you already have access, sign in to open this drop while the public link is under review.",
       email: null,
-      action: { label: "Home", to: "/" },
+      action: email ? { label: "Home", to: "/" } : signIn,
     }
   const thing = path.startsWith("/f/") ? "file" : "drop"
   if (email)
@@ -67,7 +69,7 @@ export function contentUnavailable(
     title: `Sign in to open this ${thing}`,
     description: `${thing === "file" ? "Files" : "Drops"} shared with you or your team open right after you sign in.`,
     email: null,
-    action: { label: "Sign in with GitHub", to: signIn },
+    action: signIn,
   }
 }
 
