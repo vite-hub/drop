@@ -31,6 +31,8 @@ export const InboxFollowSchema = v.object({
 })
 
 export const NewDocSchema = v.object({
+  share: v.optional(v.picklist(SHARES)),
+  folder: v.optional(v.pipe(v.string(), v.maxLength(600))),
   filename: v.pipe(v.string(), v.minLength(1), v.maxLength(200)),
   content: v.pipe(v.string(), v.maxLength(MAX_FILE_BYTES, "The file exceeds the 4 MiB limit.")),
   title: v.optional(v.string()),

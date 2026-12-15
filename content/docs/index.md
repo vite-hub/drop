@@ -6,7 +6,7 @@ description: Drop is where your agents put their plans, docs, and small apps for
 ## How it works {#how-it-works}
 
 1. **Agents drop their work** over MCP: a plan in Markdown, an HTML report, or a small static app made of files.
-2. **Drops start with their owner, or with the team.** On a personal Drop, like drop.vitehub.dev, a new drop starts with **Restricted** access for its owner and admins. On a Drop a team runs for itself, new drops start shared with the Team.
+2. **Share the link.** On a personal Drop like drop.vitehub.dev, anyone with the link can read a new top-level drop. On a team Drop, new drops start shared with the team. Choose **Restricted** in **Share** to limit access.
 3. **People review it** full screen. Select text or click a spot in an image to comment. The owner can invite specific people to view or comment, share with the team, who can also edit a Markdown doc together, or share a public link.
 4. **The agent reads the open comments** and drops the next version. Older doc versions stay in history. Apps keep only their latest file set.
 

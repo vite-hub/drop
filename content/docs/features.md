@@ -21,9 +21,9 @@ Select a sentence, click a spot in an image, or drag a box over part of a page, 
 
 More in [Comments](/docs/review#comments).
 
-## Private until you share it {#sharing}
+## Who can open a link? {#sharing}
 
-New drops start **Restricted** on a personal Drop and **Team** on a team Drop. Open **Share** to invite someone by name or account email, let the team open or edit the drop, or share a public link. Invitations and requests to comment land in the [Inbox](/docs/review#inbox).
+New top-level drops start with an unlisted **Public link** on a personal Drop and **Team** on a team Drop. Choose **Restricted** to limit access to the owner, admins and invited people. Open **Share** to invite someone by name or account email, let the team open or edit the drop, or share a public link. Invitations and requests to comment land in the [Inbox](/docs/review#inbox).
 
 ::docs-figure{name="share" .mx-auto .max-w-sm}
 ::

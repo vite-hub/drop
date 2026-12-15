@@ -1638,11 +1638,16 @@ await step("22. Open one Inbox thread without reading its neighbour, then switch
 await step("23. Read, finish and restore private cards in a filtered Inbox", async (check) => {
   await owner.grantPermissions(["clipboard-read", "clipboard-write"], { origin: origin.origin })
   const folder = await api(owner, "/api/folders", { title: "Decisions" })
+  await api(owner, `/api/drops/${folder.id}`, { share: "private" }, "PATCH")
   const cards = new Map()
   for (const title of ["Book tickets", "Pick a hotel"]) {
-    const card = await api(owner, "/api/drops", { filename: "plan.md", title, content: "# " + title })
+    const card = await api(owner, "/api/drops", {
+      filename: "plan.md",
+      title,
+      content: "# " + title,
+      folder: folder.id,
+    })
     cards.set(title, card.id)
-    await api(owner, `/api/drops/${card.id}`, { folder: folder.id }, "PATCH")
   }
   await api(owner, "/api/inbox/follow", { folderId: folder.id, follow: true, queue: true }, "PUT")
   const page = await tab(owner)
@@ -2010,6 +2015,7 @@ await step("27. Invite a reader privately and approve comments in the Inbox deta
     title: "Private brief",
     content: "# Private brief\n\nFor review.",
   })
+  await api(owner, `/api/drops/${doc.id}`, { share: "private" }, "PATCH")
   await api(owner, "/api/inbox", { to: email, body: "Ready to review?" })
   const writer = await tab(owner)
   const reader = await tab(member)

@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { defaultShare, SHARE_LABELS } from "#shared/share"
+import type { DropdownMenuItem } from "~/utils/controls"
+
 const emit = defineEmits<{ navigate: [] }>()
 const { upload, createFolder, newSite, createDoc, createBoard } = useDropActions()
 const folderDialog = useFolderDialog()
@@ -29,8 +32,11 @@ async function newFolder() {
     input && (await createFolder(input.title, undefined, { description: input.description, team: input.team }))
   if (folder) await navigateTo(`/drops/${folder.id}`)
 }
-const items = [
+
+const access = computed(() => me.value && SHARE_LABELS[defaultShare(me.value.mode, me.value.publicLinkDays)])
+const items = computed<DropdownMenuItem[][]>(() => [
   [
+    ...(access.value ? [{ type: "label" as const, label: `New drops · ${access.value}` }] : []),
     { label: "Folder", icon: "i-mingcute-folder-line", onSelect: () => (dialogAfterMenu = newFolder) },
     {
       label: "Doc",
@@ -52,7 +58,7 @@ const items = [
   ],
   [{ label: "New message", icon: "i-mingcute-edit-2-line", to: "/inbox?compose=1", onSelect: () => emit("navigate") }],
   [{ label: "Upload a file", icon: "i-mingcute-upload-2-line", onSelect: () => picker.open() }],
-]
+])
 </script>
 
 <template>

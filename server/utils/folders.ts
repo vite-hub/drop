@@ -4,7 +4,7 @@ import { db } from "vite-hub/database"
 import { arrangeFolder, placeInFolder, type Position } from "#shared/folder-order"
 import { newLink, slugify } from "#shared/links"
 import { MAX_DEPTH } from "#shared/nodes"
-import { defaultShare, isPublic, type Share } from "#shared/share"
+import { isPublic, type Share } from "#shared/share"
 import { drops } from "../databases/default/index"
 import {
   type DropRow,
@@ -106,18 +106,17 @@ export async function createFolder(
   await requireKeepSlot(ownerId, life, false, !parent && !team && !input.role)
   const { share, publicUntil } = input.role
     ? { share: "private" as const, publicUntil: null }
-    : input.share
-      ? shareFields(
-          input.share,
-          {
-            kind: "folder",
-            teamFolder: team,
-            lifetime: life.lifetime,
-            team: Boolean(teamId) || modeFor(parent, event) === "team",
-          },
-          event,
-        )
-      : { share: team ? ("team" as const) : defaultShare(modeFor(parent, event)), publicUntil: null }
+    : shareFields(
+        input.share,
+        {
+          kind: "folder",
+          teamFolder: team,
+          lifetime: life.lifetime,
+          nested: !!parent,
+          team: team || modeFor(parent, event) === "team",
+        },
+        event,
+      )
   const note = input.note?.trim().slice(0, MAX_FOLDER_DESCRIPTION) || null
   return withDropQuota(ownerId, { drops: 0, bytes: 0, writes: 0 }, event, async (quota) => {
     const now = Date.now()

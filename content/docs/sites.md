@@ -36,6 +36,8 @@ Reviewers comment in one of four ways:
 | [Inside Drop](#here)                 | The site can be shown in a frame.                        | None.                           |
 | [Bookmarklet](#bookmarklet)          | You can't install anything and the site can't be framed. | Each reviewer adds a bookmark.  |
 
+On a personal Drop, send reviewers the **Public link** first. When they open it while signed in, the review becomes available in their extension and the site's review picker. Drop keeps the automatic **Site reviews** folder restricted so one link only shares that review.
+
 The **Drop extension** for Chrome and Firefox puts the review pill on any page you press it on. Your comments go to the site review that covers the page, or to your private **Browser notes** folder when none does, grouped by site. Once it's connected to your Drop, that Drop's pages stop suggesting it. [Browser extension](/docs/extension) shows how to install it and link it to your Drop.
 
 ## Review it in Drop {#here}

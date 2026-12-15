@@ -5,7 +5,7 @@ import { db } from "vite-hub/database"
 import { newLink, slugify } from "#shared/links"
 import { linkSource, MAX_RESOURCE_URL, pullRequestOf, resourceUrl } from "#shared/resources"
 import type { DropDecision } from "#shared/types"
-import { defaultShare, isPublic, type Share } from "#shared/share"
+import { isPublic, type Share } from "#shared/share"
 import { drops } from "../databases/default/index"
 import { type DropRow, lifetimeFields, publicationFields, type LifetimeInput } from "./drops"
 import type { Identity } from "./identity"
@@ -61,9 +61,11 @@ export async function createLinkDrop(
   const life = folder ? lifetimeFields(who, {}, folder, event) : lifetimeFields(who, input, null, event)
   await requireKeepSlot(ownerId, life, false, !folder)
   const mode = modeFor(folder, event)
-  const { share, publicUntil } = input.share
-    ? shareFields(input.share, { kind: "link", team: mode === "team", lifetime: life.lifetime }, event)
-    : { share: defaultShare(mode), publicUntil: null }
+  const { share, publicUntil } = shareFields(
+    input.share,
+    { kind: "link", team: mode === "team", nested: !!folder, lifetime: life.lifetime },
+    event,
+  )
   const title = await linkTitle(href, input.title)
   return withDropQuota(ownerId, { drops: 1, bytes: 0, writes: 0 }, event, async (quota) => {
     const now = Date.now()

@@ -105,6 +105,7 @@ test.skipIf(!origin)("MCP-created private drops belong to the authorizing browse
         name: "publish",
         arguments: {
           title: "Private regression",
+          share: "private",
           files: { "index.html": `<h1>${marker}</h1>` },
           note: "Regression check",
           lifetime: "temporary",
@@ -115,10 +116,8 @@ test.skipIf(!origin)("MCP-created private drops belong to the authorizing browse
   assert.equal(published.status, 200, "MCP publish failed")
   const result = published.json ?? JSON.parse(published.text.match(/^data: (.+)$/m)[1])
   assert.notEqual(result.result?.isError, true, "MCP publish returned an error")
-  const id = result.result.content
-    .map((block) => block.text ?? "")
-    .join(" ")
-    .match(/id=([0-9a-f-]+)/)[1]
+  const { id, share } = result.result.structuredContent
+  assert.equal(share, "private")
   const path = `/d/${id}`
   try {
     const own = await request(path, { cookie: owner.cookie })

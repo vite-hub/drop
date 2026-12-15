@@ -35,6 +35,7 @@ const { deleteDrop, findDrop } = await import("../../server/utils/drops.ts")
 const { default: uploadPut } = await import("../../server/api/uploads/[ticket].put.ts")
 const { publishUploadOnce } = await import("../../server/utils/uploads.ts")
 const { default: uploadFile } = await import("../../server/api/files.post.ts")
+const { default: uploadPrivate } = await import("../../server/api/files/private.post.ts")
 const { default: publishDraft } = await import("../../server/api/drops/[id]/versions.post.ts")
 const { default: acceptSuggestion } = await import("../../server/api/comments/[id]/accept.post.ts")
 const { default: undoSuggestion } = await import("../../server/api/comments/[id]/accept.delete.ts")
@@ -151,9 +152,9 @@ test("read_drop delivers a person's private upload as image bytes to their agent
   state.who = who
   const form = new FormData()
   form.set("file", new File([png], "screenshot.png", { type: "image/png" }))
-  const event = new H3Event(new Request("https://drop.example/api/files", { method: "POST", body: form }))
+  const event = new H3Event(new Request("https://drop.example/api/files/private", { method: "POST", body: form }))
   event.context.log = { set() {}, error() {}, warn() {} }
-  const uploaded = await uploadFile(event)
+  const uploaded = await uploadPrivate(event)
   assert.equal(uploaded.share, "private")
   state.who = { ...who, actorKind: "agent", actorName: "Executor" }
   const read = await call(readDrop, { id: uploaded.page })
@@ -463,8 +464,15 @@ test("cleanup_report protects unopened targets of live Markdown embeds", async (
   const day = 86_400_000
   vi.useFakeTimers({ toFake: ["Date"], now: now - 7 * day })
   const draft = async () =>
-    (await call(publish, { html: "<p>Demo</p>", note: "Demo", lifetime: "review", publicationIntent: "implicit" }))
-      .structuredContent
+    (
+      await call(publish, {
+        html: "<p>Demo</p>",
+        note: "Demo",
+        share: "private",
+        lifetime: "review",
+        publicationIntent: "implicit",
+      })
+    ).structuredContent
   const active = await draft()
   const quoted = await draft()
   const legacy = await draft()
@@ -666,11 +674,7 @@ test("an agent publishes a screenshot and a shared doc that embeds it, then the 
     await call(publish, { file: { name: "before.png", base64: png }, note: "Before", lifetime: "temporary" })
   ).structuredContent
   assert.equal(shot.kind, "image")
-  assert.equal(
-    (await call(readDrop, { id: shot.id })).content[1].data,
-    png,
-    "agent-created private images use the same path",
-  )
+  assert.equal((await call(readDrop, { id: shot.id })).content[1].data, png, "agent-created images use the same path")
   assert.match(shot.fileUrl, /^https:\/\/drop\.example\/f\/[0-9a-f-]{36}\.png$/)
 
   const doc = (
@@ -1463,7 +1467,12 @@ test("an agent publishes an app, sends only what changed, and hears about missin
 test("read_drop shows the errors people's browsers reported for the current app version only", async () => {
   const { recordRuntimeErrors } = await import("../../server/utils/runtime-errors.ts")
   const app = (
-    await call(publish, { files: { "index.html": "<script>boom()</script>" }, note: "v1", lifetime: "temporary" })
+    await call(publish, {
+      files: { "index.html": "<script>boom()</script>" },
+      note: "v1",
+      share: "private",
+      lifetime: "temporary",
+    })
   ).structuredContent
   const report = { kind: "error", message: "ReferenceError: boom is not defined", source: "/:1", page: "index.html" }
   await Promise.all([recordRuntimeErrors(app.id, 1, [report]), recordRuntimeErrors(app.id, 1, [report])])
@@ -2664,7 +2673,8 @@ test("a Console call, admitted to Comments without a Drop session, reads Drop's 
     assert.equal(parsed.issues, undefined)
     return op.run(parsed.value, { access: { mode: "auth", sections: "all" }, surface: "console", user: null })
   }
-  const doc = (await call(publish, { markdown: "# Plan", note: "v1", lifetime: "review" })).structuredContent
+  const doc = (await call(publish, { markdown: "# Plan", note: "v1", lifetime: "review", share: "private" }))
+    .structuredContent
   const author = { id: "owner", name: "Owner" }
   const [, pageThread] = await comments.create({
     page: `/d/${doc.id}/plan`,
