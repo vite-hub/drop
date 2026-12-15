@@ -5,6 +5,7 @@ import { insertDrop, migrate, planOf, queries, reset, sql, state, who } from "..
 
 const { default: comments } = await import("../../server/comments.ts")
 const { default: listGet } = await import("../../server/api/inbox/index.get.ts")
+const { default: taskPost } = await import("../../server/api/inbox/tasks.post.ts")
 const { default: sendPost } = await import("../../server/api/inbox/index.post.ts")
 const { default: readPut } = await import("../../server/api/inbox/read.put.ts")
 const { default: followPut } = await import("../../server/api/inbox/follow.put.ts")
@@ -1038,6 +1039,99 @@ test("only the recipient can finish a message and a refreshed review is pending 
 })
 
 const queue = (as, folderId) => subscription(as, { folderId, follow: true, queue: true })
+
+const postTask = (as, body) => asking(taskPost, request("/api/inbox/tasks", { method: "POST", body }), as)
+const decision = {
+  markdown: "# Choose a date",
+  agent: { harness: "Codex", session: { thread: "work-thread" } },
+  changelog: "Schedule",
+  folder: "dir",
+  decisionKey: "a".repeat(64),
+  publicationIntent: "implicit",
+  slug: "date",
+}
+
+test("a signed-in writer reuses one task without waking snoozed, finished, moved or trashed cards", async () => {
+  folder("dir", { share: "private" })
+  folder("later", { share: "private", parent_id: "dir" })
+  await queue(owner, "dir")
+  const [one, two] = await Promise.all([postTask(owner, decision), postTask(owner, decision)])
+  assert.equal(one.status, 200, JSON.stringify(one.body))
+  assert.equal(two.status, 200, JSON.stringify(two.body))
+  assert.equal(one.body.id, two.body.id)
+  assert.equal([one, two].filter((r) => r.body.reused).length, 1)
+  const { id } = one.body
+  const created = await findDrop(id)
+  assert.equal(created.actorKind, "browser")
+  assert.equal(created.publicationIntent, "implicit")
+  assert.equal(created.publisherId, owner.userId)
+  assert.equal(created.agent.session.thread, "work-thread")
+  const [item] = await feed(owner, "queue")
+  const edit = { previous: id, base: 1, markdown: "# A revision", changelog: "Revised" }
+  await snooze(owner, [item.id], Date.now() + 60_000)
+  const retry = async () => {
+    const response = await postTask(owner, { ...decision, markdown: "# Changed" })
+    assert.equal(response.body.id, id)
+    assert.equal(response.body.reused, true)
+    assert.equal(response.body.version, 1)
+    assert.equal(response.body.title, "Choose a date")
+    assert.deepEqual(await feed(owner, "queue"), [])
+  }
+  assert.equal((await postTask(owner, edit)).status, 409)
+  await retry()
+  assert.equal((await feed(owner, "snoozed"))[0].id, item.id)
+  await finish(owner, [item.id])
+  assert.equal((await postTask(owner, edit)).status, 409)
+  await retry()
+  assert.equal((await feed(owner, "done"))[0].id, item.id)
+  await updateDrop(created, owner, { folder: "later" })
+  assert.equal((await postTask(owner, edit)).status, 403)
+  await retry()
+  assert.equal((await findDrop(id)).parentId, "later")
+  sql.prepare("UPDATE drops SET trashed_at = ? WHERE id = ?").run(Date.now(), id)
+  assert.equal((await postTask(owner, decision)).status, 409)
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM drops WHERE kind = 'markdown'").get().n, 1)
+})
+
+test("finishing a card during an edit wins even though its version has not changed", async () => {
+  folder("dir", { share: "private" })
+  await queue(owner, "dir")
+  const { id } = (await postTask(owner, decision)).body
+  const [item] = await feed(owner, "queue")
+  state.holdWrites = async () => {
+    state.holdWrites = undefined
+    await finish(owner, [item.id])
+  }
+  const edit = { previous: id, base: 1, markdown: "# A revision", changelog: "Revised" }
+  assert.equal((await postTask(owner, edit)).status, 409)
+  assert.equal((await findDrop(id)).version, 1)
+  assert.equal((await feed(owner, "done"))[0].id, item.id)
+  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM drop_versions WHERE drop_id = ?").get(id).n, 0)
+})
+
+test("signed-in queue edits require a private owned task and the latest version", async () => {
+  folder("dir", { share: "private" })
+  assert.equal((await postTask(owner, decision)).status, 403)
+  await queue(owner, "dir")
+  assert.equal((await postTask(ada, decision)).status, 404)
+  const { id } = (await postTask(owner, decision)).body
+  const edit = { previous: id, base: 1, markdown: "# A revision", changelog: "Revised" }
+  assert.equal((await postTask(ada, edit)).status, 403)
+  assert.equal((await postTask(owner, { ...edit, share: "public" })).status, 400)
+  assert.equal((await postTask(owner, { ...edit, base: undefined })).status, 400)
+  assert.equal((await postTask(owner, edit)).body.version, 2)
+  assert.equal((await postTask(owner, edit)).status, 409)
+  const replay = await postTask(owner, decision)
+  assert.equal(replay.body.version, 2)
+  assert.equal(replay.body.id, id)
+  assert.equal(replay.body.reused, true)
+  folder("other", { owner_id: "ada", share: "private" })
+  await queue(ada, "other")
+  const separate = await postTask(ada, { ...decision, folder: "other" })
+  assert.equal(separate.status, 200)
+  assert.notEqual(separate.body.id, id)
+  assert.equal((await feed(ada, "queue")).length, 1)
+})
 
 test("publishing, snoozing and moving a card tell only the affected queue owner", async () => {
   folder("dir")

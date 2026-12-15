@@ -189,6 +189,16 @@ To turn a folder you own into a queue, ask your agent to call `inbox_follow` onc
 
 Reading a card leaves it pending. Your agent can call `inbox_list` with `view: "queue"` and finish the exact item it handled. Done shows who finished it. A new version reopens the card with a new id. If an update conflicts, read the new version before deciding what to close.
 
+### One card per decision
+
+For a private queue you own in personal mode, give each independent decision a stable `decisionKey`, such as `website:launch:date`. Pass it to `publish` with `folder`, inline `markdown` and a `changelog`. Use up to 160 lowercase letters, digits, dots, underscores or hyphens, with optional colons between parts. Leave out `notify` and staged image uploads. The card itself appears in Inbox.
+
+Keys belong to your account across all your queues. Repeating a key returns the current card with `reused: true`, even when another agent published it at the same time. It keeps its content, location and Inbox state. A card in Trash holds its key until permanently deleted. Read the current card before editing it. Pass its id as `previous` and the version you read as `base`, leaving out the key.
+
+A signed-in client can also send JSON to `POST /api/inbox/tasks`. Supply `markdown` and `changelog` with either `folder` and `decisionKey` to create a card, or `previous` and `base` to revise a pending card. The response includes the card id and version. If a revision conflicts or the card was snoozed or finished, the server returns HTTP 409. Check the Inbox again before retrying.
+
+### Notifications
+
 Outside a queue, publishing is silent by default. If you ask for a notice when a review is ready, your agent can pass `notify: true` to `publish` on the final version. Your Inbox then links to the Drop and shows its changelog.
 
 If the publish result includes image upload URLs, no notice is sent. The result reports `notificationSkipped` when a notice was requested. This also applies to the JSON returned after uploading a Markdown file through a signed URL. Once all images are uploaded, use `notify_user` with `kind: "review"`, the `dropId`, and a message, without `to`.

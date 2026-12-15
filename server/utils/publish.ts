@@ -28,6 +28,7 @@ import { embedSection, embedWarnings, privateEmbeds } from "./embed-access"
 import { planPlacement, requireFolder } from "./folders"
 import type { Identity } from "./identity"
 import { sendInbox } from "./inbox"
+import { existingDecision, requirePrivateQueue } from "./queue-decision"
 import { notifyQueues } from "./inbox-notices"
 import { logError } from "./logs"
 import { createSiteDrop } from "./review"
@@ -241,14 +242,25 @@ export const PublishInput = v.object({
       ),
     ),
   ),
+  decisionKey: v.optional(
+    v.pipe(
+      v.string(),
+      v.maxLength(160),
+      v.regex(/^[a-z0-9._-]+(?::[a-z0-9._-]+)*$/),
+      v.description(
+        "For a new Markdown card in a private Inbox queue you own. Use a stable key per decision across your queues. Repeating it returns the existing card with reused: true, without editing or reopening it. For edits omit the key and pass previous and base.",
+      ),
+    ),
+  ),
   position: v.optional(PositionSchema),
 })
 
 export type PublishInput = v.InferOutput<typeof PublishInput>
+type PublishRequest = PublishInput & { taskFolderId?: string }
 
 export async function publishInput(
   who: Identity,
-  input: PublishInput,
+  input: PublishRequest,
   event: H3Event,
   upload?: Uint8Array | StagedApp,
 ) {
@@ -302,7 +314,7 @@ export async function publishInput(
 
 async function publishDrop(
   who: Identity,
-  input: PublishInput,
+  input: PublishRequest,
   changelog: string,
   event: H3Event,
   upload?: Uint8Array | StagedApp,
@@ -318,6 +330,22 @@ async function publishDrop(
       message: "Say how long this drop should live: lifetime temporary, review, or keep.",
     })
   const folder = input.folder && !input.previous ? await requireFolder(input.folder, who, event) : undefined
+  if (input.decisionKey !== undefined) {
+    if (
+      input.markdown === undefined ||
+      input.previous ||
+      input.notify ||
+      input.images?.length ||
+      (input.share && input.share !== "private")
+    )
+      throw new HTTPError({
+        status: 400,
+        message: "Use decisionKey only for new private Markdown cards without notify or image uploads.",
+      })
+    await requirePrivateQueue(who, folder)
+    const existing = await existingDecision(who, input.decisionKey, event)
+    if (existing) return existing
+  }
   const decisions = await toDecisions(input.decisions)
   const newLabel = input.previous ? undefined : labeler(agent?.session, input.label)
   if (input.slug !== undefined && !slugify(input.slug))
@@ -573,7 +601,7 @@ async function publishDrop(
     }
     const listed = MARKDOWN_FILE.test(filename) ? frontmatterResources(new TextDecoder().decode(bytes)) : []
     if (listed.length) resources = addedResources(previous, [...(links ?? []), ...listed])
-    row = await createDocDrop(
+    const created = await createDocDrop(
       who,
       {
         filename,
@@ -582,6 +610,8 @@ async function publishDrop(
         slug: input.slug,
         nameFromSlug: !input.file,
         supersedes: previous?.id,
+        decisionKey: input.decisionKey,
+        taskFolderId: input.decisionKey ? folder?.id : input.taskFolderId,
         folder,
         decisions,
         labeler: newLabel,
@@ -589,7 +619,15 @@ async function publishDrop(
         ...life,
       },
       event,
-    )
+    ).catch(async (error: unknown) => {
+      if (input.decisionKey && /unique/i.test(String(error))) {
+        const winner = await existingDecision(who, input.decisionKey, event)
+        if (winner) return winner
+      }
+      throw error
+    })
+    if ("result" in created) return created
+    row = created
     if (row.kind === "html")
       warnings = appLinkIssues({ "doc.html": new TextDecoder().decode(bytes) }, ["doc.html"]).filter(
         (issue) => !issue.startsWith("doc.html links to"),

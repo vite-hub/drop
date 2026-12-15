@@ -4,7 +4,14 @@ import { type H3Event, HTTPError } from "vite-hub/server"
 import * as v from "valibot"
 import { blob, detectContentType } from "vite-hub/blob"
 import { chunkParameters, db } from "vite-hub/database"
-import { blobCleanup, dropFiles, drops, dropVersions, suggestionAcceptances } from "../../databases/default/index"
+import {
+  blobCleanup,
+  dropDecisionKeys,
+  dropFiles,
+  drops,
+  dropVersions,
+  suggestionAcceptances,
+} from "../../databases/default/index"
 import { newLink, slugify } from "#shared/links"
 import { BOARD_CONTENT_TYPE, BOARD_EXTENSION, emptyBoard, parseBoard, serializeBoard } from "#shared/board"
 import { kindFromFilename, titleFromSource, videoType } from "#shared/plans"
@@ -21,7 +28,7 @@ import { notifyQueues } from "../inbox-notices"
 import { background, logDrop } from "../logs"
 import { checkAppSize, requireKeepSlot, withDropQuota } from "../quotas"
 import { expiryPolicy } from "../expiry"
-import { nextPlacedAt, touchFolder, uniqueSlug } from "../nodes"
+import { nextPlacedAt, touchFolder, uniqueSlug, withAncestors } from "../nodes"
 import { modeFor, publicUntilAfterLifetime, shareFields } from "../share"
 import { textStatements } from "../search"
 import { docPolls } from "../decision-polls"
@@ -77,13 +84,13 @@ async function adoptAttachments(doc: DropRow, source: string) {
 
 export function publicationFields(
   who: Identity,
-  input: LifetimeInput,
+  input: LifetimeInput & { taskFolderId?: string },
   previous?: DropRow | null,
 ): Pick<DropRow, "publicationIntent" | "ownerFirstOpenedAt" | "ownerLastOpenedAt"> {
   return {
     publicationIntent: previous
       ? previous.publicationIntent
-      : who.actorKind === "browser"
+      : who.actorKind === "browser" && !input.taskFolderId
         ? "explicit"
         : (input.publicationIntent ?? "unknown"),
     ownerFirstOpenedAt: previous?.ownerFirstOpenedAt ?? null,
@@ -209,6 +216,8 @@ export async function createDocDrop(
     share?: Share
     folder?: DropRow
     attachment?: DropRow
+    decisionKey?: string
+    taskFolderId?: string
     decisions?: DropDecision[]
     labeler?: Labeler
   },
@@ -345,6 +354,7 @@ export async function createDocDrop(
       const named = (input.slug && slugify(input.slug)) || previous?.slug || slugify(title)
       const slug = named === previous?.slug ? named : await uniqueSlug(parentId, named, previous?.id)
       if (input.nameFromSlug) filename = `${slug || "doc"}${extension}`
+      const agent = who.actorKind === "agent" || input.taskFolderId ? input.agent : null
       const row: DropRow = {
         id: previous?.id ?? newLink(),
         ownerId,
@@ -360,8 +370,8 @@ export async function createDocDrop(
         teamFolder: false,
         actorKind: who.actorKind,
         actorName: who.actorName,
-        agent: who.actorKind === "agent" ? (input.agent ?? null) : null,
-        sessionPublisherId: who.actorKind === "agent" && input.agent?.session ? who.userId : null,
+        agent: agent ?? null,
+        sessionPublisherId: agent?.session ? who.userId : null,
         publisherId: who.userId,
         createdAt: now,
         updatedAt: now,
@@ -387,6 +397,7 @@ export async function createDocDrop(
         decisions: decisions ?? null,
         decisionsRevisedAt: null,
       }
+      const { taskFolderId } = input
       try {
         const write = own
           ? [
@@ -415,12 +426,28 @@ export async function createDocDrop(
               db
                 .update(drops)
                 .set({ ...row, ownerFirstOpenedAt: undefined, ownerLastOpenedAt: undefined })
-                .where(and(eq(drops.id, own.id), eq(drops.version, own.version))),
+                .where(
+                  and(
+                    eq(drops.id, own.id),
+                    eq(drops.version, own.version),
+                    taskFolderId
+                      ? and(
+                          eq(drops.parentId, taskFolderId),
+                          eq(drops.ownerId, who.userId),
+                          eq(drops.share, "private"),
+                          isNull(drops.trashedAt),
+                        )
+                      : undefined,
+                  ),
+                ),
             ]
           : [db.insert(drops).values(row)]
         await quota.commit(
           [
             ...write,
+            ...(input.decisionKey
+              ? [db.insert(dropDecisionKeys).values({ ownerId, key: input.decisionKey, dropId: row.id })]
+              : []),
             ...chunkParameters(draftKeys, { reserved: 10 }).map((chunk) =>
               db
                 .update(drops)
@@ -484,6 +511,23 @@ export async function createDocDrop(
                       .where(and(eq(drops.id, attachment.id), eq(drops.kind, "markdown"))),
                   )
                 : sql`1`,
+            taskFolderId
+              ? sql`EXISTS (
+              SELECT 1 FROM inbox_follows f JOIN drops folder ON folder.id = f.folder_id
+              WHERE f.user_id = ${who.userId} AND f.queue = 1 AND folder.id = ${taskFolderId}
+              AND folder.owner_id = f.user_id AND NOT EXISTS (
+                SELECT 1 FROM drops WHERE id IN ${withAncestors(sql`${taskFolderId}`)}
+                AND (share <> 'private' OR team_folder = 1 OR trashed_at IS NOT NULL)
+              )
+            )`
+              : undefined,
+            taskFolderId && own
+              ? sql`NOT EXISTS (
+              SELECT 1 FROM inbox_task_receipts r WHERE r.user_id = ${who.userId}
+              AND r.drop_id = ${row.id} AND r.version = ${own.version}
+              AND (r.done_by IS NOT NULL OR r.snoozed_until > ${now})
+            )`
+              : undefined,
             input.undoneSuggestionId
               ? exists(
                   db
