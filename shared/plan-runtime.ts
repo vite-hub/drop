@@ -1469,6 +1469,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (!(target instanceof Element) || target.closest(EDIT_SKIP)) return;
     const block = target.closest(EDIT_BLOCK);
     if (!block || !article.contains(block)) return;
+    if (block.closest(".drop-head, .drop-draft, drop-bubble, [hidden]")) return;
     clearEditPreview();
     const caret = document.caretPositionFromPoint(e.clientX, e.clientY);
     if (!caret || !block.contains(caret.offsetNode)) return;
@@ -1476,6 +1477,15 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     before.setStart(block, 0);
     before.setEnd(caret.offsetNode, caret.offset);
     const offset = draftText(before.cloneContents(), true).length;
+    const id = ++editSeq;
+    before.collapse(false);
+    editPreview = { id, block, offset, range: before };
+    post({ type: "edit-at", id });
+  });
+  // Only the synced editor needs the full sequence to distinguish repeated paragraphs.
+  function readEditPoint(id) {
+    if (editPreview?.id !== id) return;
+    const { block, offset } = editPreview;
     const blocks = [];
     let index = -1;
     for (const candidate of article.querySelectorAll(EDIT_BLOCK)) {
@@ -1486,13 +1496,8 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
       const kind = container ? container.localName + "/" + (candidate === container ? "p" : tag) : tag;
       blocks.push([kind, draftText(candidate, true)]);
     }
-    if (index >= 0) {
-      const id = ++editSeq;
-      before.collapse(false);
-      editPreview = { id, block, range: before };
-      post({ type: "edit-at", id, point: { blocks, index, offset } });
-    }
-  });
+    if (index >= 0) return { blocks, index, offset };
+  }
   const draftTops = () => {
     const article = draftArticle();
     return article ? [...article.children].filter((el) => !el.matches("style, script, template, [hidden], [data-draft-composer]")) : [];
@@ -1584,6 +1589,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (!m || !m.__drop || e.source !== parent) return;
     if (m.type === "editable") document.documentElement.toggleAttribute("data-drop-editable", m.on === true);
     if (m.type === "edit-preview") updateEditPreview(m);
+    if (m.type === "edit-point") post({ type: "edit-point", id: m.id, point: readEditPoint(m.id) });
     if (m.type === "draft-mode") setDraftMode(m.on === true);
     if (m.type === "draft-tools") {
       if (m.on === true) document.documentElement.dataset.dropDraftTools = "";

@@ -49,6 +49,7 @@ function viewer(kind, fetch = async () => ({ kind: "html", content: PRIVATE_HTML
   const ready = ref(false)
   const editable = ref(false)
   const clicks = []
+  const ask = vi.fn()
   const states = []
   const sent = []
   const request = vi.fn(fetch)
@@ -69,7 +70,7 @@ function viewer(kind, fetch = async () => ({ kind: "html", content: PRIVATE_HTML
     useMounted: () => ref(true),
     useBase64: () => ({ base64: ref("") }),
     useRequestURL: () => new URL("http://localhost"),
-    useDocFrames: () => ({ element: ref(null), spareElements: () => [] }),
+    useDocFrames: () => ({ element: ref(null), shown: ref(1), spareElements: () => [], ask }),
     useAttachmentData: () => ({
       ready: ref(true),
       deferred: ref(false),
@@ -154,7 +155,7 @@ function viewer(kind, fetch = async () => ({ kind: "html", content: PRIVATE_HTML
       errors,
     }),
   )
-  return { drop, sent, request, receive, pdfs, drawn, ready, editable, states, clicks }
+  return { drop, sent, request, receive, pdfs, drawn, ready, editable, states, clicks, ask }
 }
 
 test("markers resend when a cold agent logo loads without a comment update", async () => {
@@ -497,8 +498,8 @@ test("a pending embed cannot deliver its source after the viewer changes to an H
 })
 
 test("returning from Save sends editability to the replacement reader of the same version", async () => {
-  const { ready, receive, editable, states, clicks } = viewer("markdown")
-  const click = { type: "edit-at", point: { blocks: [["p", "Hello"]], index: 0, offset: 1 } }
+  const { ready, receive, editable, states, clicks, ask } = viewer("markdown")
+  const click = { type: "edit-at", id: 1 }
   editable.value = true
   await nextTick()
   ready.value = true
@@ -513,5 +514,11 @@ test("returning from Save sends editability to the replacement reader of the sam
   receive({ type: "ready" })
   assert.deepEqual(states, [true])
   receive(click)
-  assert.deepEqual(clicks, [click.point, click.point])
+  assert.equal(clicks.length, 2)
+  assert.equal(ask.mock.calls.length, 0)
+  const point = { blocks: [["p", "Hello"]], index: 0, offset: 1 }
+  ask.mockResolvedValueOnce({ type: "edit-point", id: 1, point })
+  assert.deepEqual(await clicks[1](), point)
+  ask.mockResolvedValueOnce({ type: "edit-point", id: 2, point })
+  assert.equal(await clicks[1](), undefined, "a different click cannot supply the insertion position")
 })

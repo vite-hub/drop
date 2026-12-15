@@ -62,7 +62,19 @@ async function open(markdown = source, name = "draft-mode.md") {
         [type, after],
       )
       .then((handle) => handle.jsonValue())
-  return { page, frame, posted, nextPost }
+  async function readPoint(after) {
+    const click = await nextPost("edit-at", after)
+    assert.equal(click.point, undefined, "clicking does not send the whole document")
+    const count = (await posted("edit-point")).length
+    await page.evaluate((id) => {
+      window.toFrame({ type: "edit-preview", id, text: "Hello ", caret: 6 })
+      window.toFrame({ type: "edit-point", id })
+    }, click.id)
+    const result = await nextPost("edit-point", count)
+    assert.equal(result.id, click.id)
+    return result.point
+  }
+  return { page, frame, posted, nextPost, readPoint }
 }
 
 test("in draft mode a click holds a place under the paragraph and tells Drop where its editor goes", async () => {
@@ -246,7 +258,7 @@ test("an answered draft offers Use, Edit, Use notes and the trash to people Drop
 })
 
 test("only an editable document sends a caret, leaving links, drafts and word selections alone", async () => {
-  const { page, frame, posted, nextPost } = await open()
+  const { page, frame, posted, readPoint } = await open()
   try {
     const paragraph = frame.getByText("Packing list comes later.")
     await paragraph.click()
@@ -264,7 +276,7 @@ test("only an editable document sends a caret, leaving links, drafts and word se
     await page.waitForTimeout(300)
     assert.equal((await posted("edit-at")).length, clicks)
     await paragraph.click({ position: { x: 16, y: 10 } })
-    const { point } = await nextPost("edit-at", clicks)
+    const point = await readPoint(clicks)
     await page.keyboard.type("d")
     assert.equal(await page.locator("textarea").inputValue(), "d")
     assert.deepEqual(point.blocks[point.index], ["p", "Packing list comes later."])
@@ -280,12 +292,12 @@ test("a reader click after an image inserts in the synced paragraph", async () =
   const { liveEditor } = await import("../../server/utils/live-editor.ts")
   const { editorPosition } = await import("../../app/utils/editor-position.ts")
   const markdown = "![Map](map.png)\n\nSecond stop."
-  const { page, frame, nextPost } = await open(markdown, "trip-map.md")
+  const { page, frame, readPoint } = await open(markdown, "trip-map.md")
   try {
     await page.evaluate(() => window.toFrame({ type: "editable", on: true }))
     await frame.waitForFunction(() => document.documentElement.hasAttribute("data-drop-editable"))
     await frame.getByText("Second stop.", { exact: true }).click({ position: { x: 1, y: 8 } })
-    const { point } = await nextPost("edit-at", 0)
+    const point = await readPoint(0)
     const schema = getSchema(liveEditor.extensions())
     const doc = schema.nodeFromJSON(await liveEditor.fromMarkdown(markdown))
     const pos = editorPosition(doc, point, schema.nodeFromJSON(await liveEditor.fromMarkdown(markdown)))
@@ -297,7 +309,7 @@ test("a reader click after an image inserts in the synced paragraph", async () =
 })
 
 test("reader counts bare cells and the newline before a second line", async () => {
-  const { page, frame, nextPost } = await open(
+  const { page, frame, readPoint } = await open(
     "| Status |\n| --- |\n| Pending |\n\nPending\n\nHere  \nNow\n",
     "hard-break.md",
   )
@@ -314,11 +326,11 @@ test("reader counts bare cells and the newline before a second line", async () =
       ["p", "Pending"],
       ["p", "Here\nNow"],
     ]
-    assert.deepEqual((await nextPost("edit-at", 0)).point, { blocks, index: 2, offset: 0 })
+    assert.deepEqual(await readPoint(0), { blocks, index: 2, offset: 0 })
     const last = frame.locator("article > p").last()
     const box = await last.boundingBox()
     await last.click({ position: { x: 1, y: box.height - 8 } })
-    assert.deepEqual((await nextPost("edit-at", 1)).point, { blocks, index: 3, offset: 5 })
+    assert.deepEqual(await readPoint(1), { blocks, index: 3, offset: 5 })
   } finally {
     await page.close()
   }
