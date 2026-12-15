@@ -1,14 +1,25 @@
 import assert from "node:assert/strict"
-import { until } from "@vueuse/core"
-import { afterAll, test, vi } from "vite-plus/test"
-import { nextTick, ref } from "vue"
+import { test } from "vite-plus/test"
 import { createEditorHandoff } from "../../app/utils/editor-handoff.ts"
 
-for (const [name, value] of Object.entries({ nextTick, ref, until })) vi.stubGlobal(name, value)
-afterAll(() => vi.unstubAllGlobals())
+test("the preview gets every queued movement and deletion in replay order", () => {
+  const field = { value: "", selectionStart: 0, selectionEnd: 0 }
+  const preview = []
+  const buffer = createEditorHandoff(
+    () => field,
+    (key) => preview.push(key),
+  )
+  const keys = ["ArrowLeft", "Backspace", "Delete"]
+  for (const key of keys) buffer.keydown({ key, preventDefault() {} })
+  assert.deepEqual(preview, keys)
+  assert.deepEqual(
+    buffer.commands.map(({ key }) => key),
+    keys,
+  )
+})
 
 test("pending commands retain the text and caret before each key until insertion", async () => {
-  const field = { value: "", selectionStart: 0 }
+  const field = { value: "", selectionStart: 0, selectionEnd: 0 }
   const buffer = createEditorHandoff(
     () => field,
     () => {},
@@ -19,12 +30,13 @@ test("pending commands retain the text and caret before each key until insertion
   press("Backspace")
   field.value = "abc"
   field.selectionStart = 3
-  press("ArrowLeft")
+  field.selectionEnd = 3
+  press("End")
   field.value = "X"
   assert.deepEqual(buffer.commands, [
     { text: "", caret: 0, key: "Backspace" },
     { text: "", caret: 0, key: "Backspace" },
-    { text: "abc", caret: 3, key: "ArrowLeft" },
+    { text: "abc", caret: 3, key: "End" },
   ])
   assert.equal(buffer.finish(true), "abcX")
   assert.equal(await navigation, true)

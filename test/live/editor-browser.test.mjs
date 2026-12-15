@@ -25,15 +25,14 @@ async function editorBundle() {
   writeFileSync(
     fixture + "main.ts",
     `
-    import {createApp,ref,h,nextTick} from "vue"
-    import {until} from "@vueuse/core"
+    import {createApp,ref,h} from "vue"
     import {Editor} from "@tiptap/vue-3"
     import {createEditorCodec} from "comark-ui/editor"
     import Viewer from "./Editor.ts"
     import Content from "./Content.ts"
     import { createEditorHandoff } from "~/utils/editor-handoff"
     import { editorPosition } from "~/utils/editor-position"
-    Object.assign(window, {editorPosition, ref, nextTick, until})
+    window.editorPosition = editorPosition
     window.usePeople = () => ({people: ref([])})
     window.useNotify = () => ({})
     window.usePrompt = () => () => null
@@ -50,8 +49,8 @@ async function editorBundle() {
         if (await buffer.wait()) window.location.hash = "next"
       }
       const app = createApp({render: () => h(Viewer, {
-        editor, firstKeys, commands: buffer.commands, synced: synced.value, refused: refused.value, dropId: "example", width: "readable",
-        onFocused: inserted => { window.handoff = inserted; window.buffered = buffer.finish(inserted) },
+        editor, firstKeys, commands: buffer.commands, synced: synced.value, refused: refused.value, dropId: "example",
+        onFocused: inserted => { window.handoff = inserted; window.focusedAtHandoff = editor.view.hasFocus(); window.buffered = buffer.finish(inserted) },
         onEscape: () => { window.leftEditor = true },
         source: "The **coast**.\\n\\nThe **coast**.\\n",
         point: async () => ({blocks: [["p", "The coast."], ["p", "The coast."]], index: 1, offset: 4}),
@@ -87,14 +86,19 @@ async function editorBundle() {
 test("the editor handles handoff, reconnect and refusal", { timeout: 60000 }, async () => {
   const script = await editorBundle()
   const browser = await chromium.launch()
-  try {
+  async function openEditor() {
     const page = await browser.newPage()
     await page.setContent('<textarea></textarea><div id="app"></div>')
     await page.addScriptTag({ content: script })
     await page.waitForFunction(() => window.sync !== undefined)
+    return page
+  }
+  try {
+    const page = await openEditor()
     await page.keyboard.type("old ")
     await page.evaluate(() => window.sync(true))
     await page.waitForSelector(".ProseMirror:focus")
+    assert.equal(await page.evaluate(() => window.focusedAtHandoff), true)
     await page.keyboard.type("west ")
     assert.equal(await page.evaluate(() => window.save()), "The **coast**.\n\nThe old west **coast**.\n")
     await page.keyboard.press("Home")
@@ -110,21 +114,22 @@ test("the editor handles handoff, reconnect and refusal", { timeout: 60000 }, as
     await page.keyboard.press("Escape")
     assert.equal(await page.evaluate(() => window.leftEditor), true)
 
-    for (const [keys, expected] of [
+    for (const [keys, expected, afterSync = []] of [
+      [["a", "b", "c", "Shift+ArrowLeft"], "The acoast.", ["Shift+ArrowLeft", "Backspace"]],
       [["Backspace"], "Thecoast."],
       [["Backspace", "Backspace", "X"], "ThXcoast."],
       [["A", "B", "ArrowLeft", "X", "Backspace", "Y"], "The AYBcoast."],
+      [["X", "Y", "Shift+ArrowLeft", "Backspace"], "The Xcoast."],
+      [["X", "Y", "Control+a", "Backspace"], "The coast."],
       [["Delete"], "The oast."],
       [["ArrowLeft", "!"], "The! coast."],
       [["Enter"], "The\ncoast."],
     ]) {
-      const key = await browser.newPage()
-      await key.setContent('<textarea></textarea><div id="app"></div>')
-      await key.addScriptTag({ content: script })
-      await key.waitForFunction(() => window.sync !== undefined)
+      const key = await openEditor()
       for (const name of keys) await key.keyboard.press(name)
       await key.evaluate(() => window.sync(true))
       await key.waitForSelector(".ProseMirror:focus")
+      for (const name of afterSync) await key.keyboard.press(name)
       const paragraphs = await key.locator(".ProseMirror p").allTextContents()
       assert.equal(
         paragraphs
@@ -137,10 +142,7 @@ test("the editor handles handoff, reconnect and refusal", { timeout: 60000 }, as
       await key.close()
     }
 
-    const changed = await browser.newPage()
-    await changed.setContent('<textarea></textarea><div id="app"></div>')
-    await changed.addScriptTag({ content: script })
-    await changed.waitForFunction(() => window.sync !== undefined)
+    const changed = await openEditor()
     await changed.keyboard.type("pending")
     await changed.evaluate(async () => {
       const navigation = window.navigate()
@@ -153,10 +155,7 @@ test("the editor handles handoff, reconnect and refusal", { timeout: 60000 }, as
     assert.equal(await changed.evaluate(() => window.location.hash), "")
     await changed.close()
 
-    const refused = await browser.newPage()
-    await refused.setContent('<textarea></textarea><div id="app"></div>')
-    await refused.addScriptTag({ content: script })
-    await refused.waitForFunction(() => window.refuse !== undefined)
+    const refused = await openEditor()
     await refused.keyboard.type("never inserted ")
     await refused.evaluate(() => window.refuse())
     await refused.waitForFunction(() => window.handoff === false)
