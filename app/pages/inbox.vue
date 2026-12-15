@@ -456,19 +456,16 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? close() : und
           :action="inboxAction"
           :undo="{ available: undoAvailable, run: runUndo }"
         >
-          <template #default="{ path }">
-            <UiTooltip v-if="path || !showList" :text="showList ? 'Open drop' : backLabel">
-              <UiButton
-                :aria-label="showList ? 'Open drop' : backLabel"
-                class="shrink-0"
-                data-review-primary
-                :icon="showList ? 'i-mingcute-arrow-right-up-line' : 'i-mingcute-arrow-left-line'"
-                size="xs"
-                :to="showList ? path : undefined"
-                @click="showList || close()"
-              />
-            </UiTooltip>
-          </template>
+          <UiTooltip v-if="!showList" :text="backLabel">
+            <UiButton
+              :aria-label="backLabel"
+              class="shrink-0"
+              data-review-primary
+              icon="i-mingcute-arrow-left-line"
+              size="xs"
+              @click="close"
+            />
+          </UiTooltip>
         </InboxDrop>
       </Suspense>
       <WorkspacePanel v-else id="inbox-detail" :ui="{ body: 'p-0 sm:p-0 gap-0 overflow-y-auto' }">
