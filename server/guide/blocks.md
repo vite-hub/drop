@@ -544,7 +544,9 @@ Promise callbacks are microtasks, and a timer's callback is a task.
 ::
 ```
 
-Give each block an `#id` and keep it across versions. Mark the right options with `[x]` and put a `>` reason under every option. `#hint` adds a hint to a question. `note` on a poll lets each voter add a note to their vote; `read_drop` gives the doc's owner every note with the voter's name, and each other reader only their own. Options are shuffled, so don't write "All of the above". [comark-quiz](https://comark-ui.onmax.me/quiz/)
+Give each block an `#id` and keep it across versions. In a `::question`, mark the right options with `[x]` and put a `>` reason under every option. `#hint` adds a hint. Question options are shuffled, so don't write "All of the above". Polls keep the order you write. `note` on a poll lets each voter add a note to their vote. `read_drop` gives the doc's owner every note with the voter's name, and each other reader only their own. [comark-quiz](https://comark-ui.onmax.me/quiz/)
+
+For long poll options, make each title short enough to scan and name what sets that choice apart. Put the description on a `>` line indented by two spaces. If the reader is choosing a reply, write the title in their language and put the exact draft below it once, in its original language. A short option can stand alone.
 
 On Drop, a `::poll` at the top level of a doc is one of the questions people answer in the drop's questions pill, not a vote in the page. Each person answers it for themselves and sees how the others answered once they have, and a poll in the middle of the doc leaves a "Question N" button that opens it. `decide` (`::poll{#layout decide}`) makes it one answer for everyone instead. Personal and shared answers and threads are kept separately: switching modes hides the other mode's history, and switching back restores it. Use a new id to start fresh. A poll inside another block stays a vote in the page.
 

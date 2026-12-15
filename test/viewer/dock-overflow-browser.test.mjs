@@ -872,7 +872,7 @@ test("each question row starts with its number and keeps its circle on the first
   }
 }, 30_000)
 
-test("long replies appear once and distinct details wrap as a unit", async () => {
+test("long replies appear once and distinct descriptions sit below their titles", async () => {
   const browser = await chromium.launch()
   try {
     const page = await browser.newPage({ viewport: { width: 460, height: 720 }, reducedMotion: "reduce" })
@@ -886,18 +886,26 @@ test("long replies appear once and distinct details wrap as a unit", async () =>
     assert.equal(await options.first().locator(".body").textContent(), reply)
     const details = await options.locator(".d").evaluateAll((items) =>
       items.map((item) => {
-        const title = item.closest("button").querySelector(".t").getBoundingClientRect()
+        const title = item.closest("button").querySelector(".t")
+        const box = title.getBoundingClientRect()
         const detail = item.getBoundingClientRect()
-        return { below: detail.top >= title.bottom, aligned: detail.left === title.left }
+        const style = getComputedStyle(title)
+        return {
+          below: detail.top >= box.bottom,
+          aligned: detail.left === box.left,
+          title: [style.fontSize, style.fontWeight],
+          description: getComputedStyle(item).fontSize,
+        }
       }),
     )
-    assert.deepEqual(details, [
-      { below: true, aligned: true },
-      { below: false, aligned: false },
-    ])
+    assert.equal(details.length, 2)
+    for (const detail of details)
+      assert.deepEqual(detail, { below: true, aligned: true, title: ["15px", "600"], description: "13px" })
     await options.first().click()
     assert.deepEqual(await page.evaluate(() => window.answer.options), [0])
     assert.equal(await panel.locator(".ra-choice").textContent(), reply)
+    await options.nth(1).locator(".d").click()
+    assert.deepEqual(await page.evaluate(() => window.answer.options), [1])
   } finally {
     await browser.close()
   }

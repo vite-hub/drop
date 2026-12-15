@@ -1055,6 +1055,9 @@ function nextOpen(from: number) {
     transparent 100%
   );
 }
+.scroller:where(:has(.panel[data-open] .opts:not(.cards) .d)) {
+  max-height: clamp(224px, 38dvh, 360px);
+}
 .scroller[data-size="1"] {
   max-height: max(224px, 45dvh);
 }
@@ -1325,15 +1328,19 @@ function nextOpen(from: number) {
   font-size: 13px;
   line-height: 20px;
 }
-.opts:not(.cards) .body {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 6px;
+.opts:not(.cards) .opt:has(.d) {
+  padding-block: 10px;
+}
+.body:has(.d) .t {
+  font-size: 15px;
+  font-weight: 600;
 }
 .t {
   color: var(--ui-text-highlighted);
 }
 .d {
+  display: block;
+  margin-top: 4px;
   color: var(--ui-text-toned);
 }
 .rec {
@@ -1402,10 +1409,6 @@ function nextOpen(from: number) {
 .cards .body {
   width: 100%;
   padding: 0 4px;
-}
-.cards .d {
-  display: block;
-  margin: 2px 0 0;
 }
 .cards .faces {
   flex-wrap: wrap;
