@@ -134,6 +134,20 @@ test("typing during a refresh keeps the editor open and a manual save refreshes 
   assert.equal(refresh.mock.calls.length, 1)
 })
 
+test("cancelling while connecting ignores a late response and allows another edit", async () => {
+  const { live, fetch } = setup()
+  const pending = Promise.withResolvers()
+  fetch.mockReturnValueOnce(pending.promise)
+  const opening = live.open()
+  live.cancelOpen()
+  assert.equal(live.opening.value, false)
+  pending.resolve({ id, documentId, version: 3 })
+  await opening
+  assert.equal(live.editing.value, false)
+  await live.open()
+  assert.equal(live.editing.value, true)
+})
+
 test("a stale reader cannot open a newer head, but a returning editor can rejoin its original room", async () => {
   const { live, drop, fetch, notify } = setup()
   fetch.mockResolvedValue({ documentId, version: 4 })

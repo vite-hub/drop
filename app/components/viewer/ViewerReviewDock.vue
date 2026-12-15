@@ -187,7 +187,8 @@ function focusLeft(event: FocusEvent) {
 onClickOutside(place, () => (peek.value = false), { ignore: [POPPER], detectIframe: true })
 function keepFrameFocus(event: MouseEvent) {
   if (
-    document.activeElement instanceof HTMLIFrameElement &&
+    (document.activeElement instanceof HTMLIFrameElement ||
+      (keyboard.value && props.editing && document.activeElement instanceof HTMLTextAreaElement)) &&
     event.target instanceof Element &&
     event.target.closest("button")
   )
