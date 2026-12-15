@@ -219,12 +219,25 @@ test("changelog is the version's line in the history, at most 200 characters, an
   assert.match(read, /v1: First plan/)
 })
 
-test("publish advertises the required field for each kind and rejects blank history before writing", async () => {
+test("the advertised publish schema accepts either description field", async () => {
   const { result } = await requestMcp("tools/list", {})
   const schema = result.tools.find((tool) => tool.name === "publish").inputSchema
-  assert.deepEqual(schema.if, { anyOf: [{ required: ["link"] }, { required: ["site"] }] })
-  assert.deepEqual(schema.then.required, ["note"])
-  assert.deepEqual(schema.else.required, ["changelog"])
+  assert.deepEqual(schema.anyOf, [{ required: ["note"] }, { required: ["changelog"] }])
+  assert.ok(!schema.required?.some((key) => key === "note" || key === "changelog"))
+  assert.equal(schema.if, undefined)
+
+  const markdown = await call(publish, { markdown: "# Plan", note: "Outline", lifetime: "review" })
+  assert.ok(markdown.structuredContent?.id, markdown.message)
+  const link = await call(publish, {
+    link: { url: "https://example.com/plan" },
+    title: "Plan",
+    changelog: "Outline",
+    lifetime: "review",
+  })
+  assert.equal(link.structuredContent?.note, "Outline", link.message)
+})
+
+test("publish rejects blank history before writing", async () => {
   for (const input of [{ site: { url: "https://example.com" } }, { link: { url: "https://example.com" } }]) {
     const missing = await call(publish, { ...input, lifetime: "review" })
     assert.match(missing.message, /Pass note/)

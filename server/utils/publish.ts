@@ -192,7 +192,7 @@ export const PublishInput = v.object({
       v.minLength(1),
       v.metadata({ maxLength: MAX_CHANGELOG }),
       v.description(
-        'Required, except for a link or site. This version\'s line in the history, like a commit message: for a new drop what it is, for a next version what changed and which comments it answers. People read it in Activity, beside a diff against the version before. It is the only place that says what changed: the content never does. Leave out of the content an opening or section on what changed, quotes of the parts you rewrote, words that only make sense next to the last version ("now", "no longer", "updated"), and a version number in the title, unless the person asks for it there or the drop is itself a changelog.',
+        'Preferred over note for versioned drops. This version\'s line in the history, like a commit message: for a new drop what it is, for a next version what changed and which comments it answers. People read it in Activity, beside a diff against the version before. It is the only place that says what changed: the content never does. Leave out of the content an opening or section on what changed, quotes of the parts you rewrote, words that only make sense next to the last version ("now", "no longer", "updated"), and a version number in the title, unless the person asks for it there or the drop is itself a changelog.',
       ),
     ),
   ),
@@ -201,7 +201,7 @@ export const PublishInput = v.object({
       v.string(),
       v.minLength(1),
       v.metadata({ maxLength: MAX_NOTE }),
-      v.description("For a link or site: what the page is. Every other drop takes changelog."),
+      v.description("Preferred over changelog for a link or site: what the page is."),
     ),
   ),
   lifetime: v.optional(
