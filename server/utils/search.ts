@@ -88,7 +88,8 @@ function namePattern(word: string) {
 
 const links = sql`(SELECT group_concat(coalesce(json_extract(value, '$.url'), '') || ' ' || coalesce(json_extract(value, '$.title'), ''), ' ') FROM json_each(CASE WHEN json_valid(${drops.resources}) THEN ${drops.resources} ELSE '[]' END))`
 
-const named = sql`lower(${drops.title} || ' ' || ${drops.filename} || ' ' || coalesce(${drops.slug}, '') || ' ' || coalesce(${drops.note}, '') || ' ' || coalesce(${links}, ''))`
+const destination = sql`CASE WHEN ${drops.kind} = 'link' THEN ${drops.siteUrl} END`
+const named = sql`lower(${drops.title} || ' ' || ${drops.filename} || ' ' || coalesce(${drops.slug}, '') || ' ' || coalesce(${drops.note}, '') || ' ' || coalesce(${destination}, '') || ' ' || coalesce(${links}, ''))`
 
 const inName = (word: string) => sql`${named} LIKE ${namePattern(word)} ESCAPE '\\'`
 
