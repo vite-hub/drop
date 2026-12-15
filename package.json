@@ -91,7 +91,7 @@
     "comark-comments": "0.15.4",
     "comark-diff": "0.15.4",
     "comark-linter": "0.15.4",
-    "comark-outline": "0.15.4",
+    "comark-outline": "catalog:",
     "comark-properties": "0.15.4",
     "comark-time": "0.15.4",
     "comark-ui": "0.15.4",

@@ -6,6 +6,9 @@ settings:
 
 catalogs:
   default:
+    comark-outline:
+      specifier: https://pkg.pr.new/onmax/comark-ui/comark-outline@bc1e19a556d87fde188bb72838588b197a73b4f4
+      version: 0.16.0
     vite-plus:
       specifier: 1.8.0
       version: 1.8.0
@@ -55,6 +58,7 @@ overrides:
   '@vite-hub/workflow': https://pkg.pr.new/vite-hub/vitehub/@vite-hub/workflow@d1c6b85aa84c9bba6946c2c02ded36dcb3d97242
   '@vite-hub/workspace': https://pkg.pr.new/vite-hub/vitehub/@vite-hub/workspace@d1c6b85aa84c9bba6946c2c02ded36dcb3d97242
   '@vite-hub/content>comark-ui': 0.15.4
+  comark-ui>comark-outline: https://pkg.pr.new/onmax/comark-ui/comark-outline@bc1e19a556d87fde188bb72838588b197a73b4f4
   better-auth: 1.7.30
   '@better-auth/oauth-provider': 1.7.30
   vite@*: npm:@voidzero-dev/vite-plus-core@8.3.8001
@@ -250,8 +254,8 @@ importers:
         specifier: 0.15.4
         version: 0.15.4(ba6db1d888e469f91c86c3735a744037)
       comark-outline:
-        specifier: 0.15.4
-        version: 0.15.4(@comark/html@0.10.0)(comark@0.10.0)(react@19.3.1)(vue@3.5.46(typescript@6.0.3))
+        specifier: 'catalog:'
+        version: https://pkg.pr.new/onmax/comark-ui/comark-outline@bc1e19a556d87fde188bb72838588b197a73b4f4(@comark/html@0.10.0)(comark@0.10.0)(react@19.3.1)(vue@3.5.46(typescript@6.0.3))
       comark-properties:
         specifier: 0.15.4
         version: 0.15.4(@comark/html@0.10.0)(comark@0.10.0)(react@19.3.1)(vue@3.5.46(typescript@6.0.3))
@@ -6270,8 +6274,9 @@ packages:
       vue:
         optional: true
 
-  comark-outline@0.15.4:
-    resolution: {integrity: sha512-D8oSyclBobxyeoGdh1MRwZoH6muurInZuGRrECNoH2kub8h7cyzJka9VgznZe7eHAi7P3seMSHIXMw10Zfa8TQ==}
+  comark-outline@https://pkg.pr.new/onmax/comark-ui/comark-outline@bc1e19a556d87fde188bb72838588b197a73b4f4:
+    resolution: {integrity: sha512-ptAjfJbnyRtUOTIidn1aYRlrwvPn3p5Py/tLFBQ1VwVlRB3EfQwLKMfy8QpU0Ps1YeXdzhz81jQyjZd2GOxYwg==, tarball: https://pkg.pr.new/onmax/comark-ui/comark-outline@bc1e19a556d87fde188bb72838588b197a73b4f4}
+    version: 0.16.0
     engines: {node: '>=22.12.0'}
     peerDependencies:
       '@comark/html': ^0.10.0
@@ -17055,7 +17060,7 @@ snapshots:
       react: 19.3.1
       vue: 3.5.46(typescript@6.0.3)
 
-  comark-outline@0.15.4(@comark/html@0.10.0)(comark@0.10.0)(react@19.3.1)(vue@3.5.46(typescript@6.0.3)):
+  comark-outline@https://pkg.pr.new/onmax/comark-ui/comark-outline@bc1e19a556d87fde188bb72838588b197a73b4f4(@comark/html@0.10.0)(comark@0.10.0)(react@19.3.1)(vue@3.5.46(typescript@6.0.3)):
     dependencies:
       comark: 0.10.0
     optionalDependencies:
@@ -17187,7 +17192,7 @@ snapshots:
       comark-media: 0.15.4(@comark/html@0.10.0)(comark@0.10.0)(react@19.3.1)(vue@3.5.46(typescript@6.0.3))
       comark-metrics: 0.15.4(@comark/html@0.10.0)(comark@0.10.0)(react@19.3.1)(vue@3.5.46(typescript@6.0.3))
       comark-motion: 0.15.4(@comark/html@0.10.0)(comark@0.10.0)(react@19.3.1)(vue@3.5.46(typescript@6.0.3))
-      comark-outline: 0.15.4(@comark/html@0.10.0)(comark@0.10.0)(react@19.3.1)(vue@3.5.46(typescript@6.0.3))
+      comark-outline: https://pkg.pr.new/onmax/comark-ui/comark-outline@bc1e19a556d87fde188bb72838588b197a73b4f4(@comark/html@0.10.0)(comark@0.10.0)(react@19.3.1)(vue@3.5.46(typescript@6.0.3))
       comark-properties: 0.15.4(@comark/html@0.10.0)(comark@0.10.0)(react@19.3.1)(vue@3.5.46(typescript@6.0.3))
       comark-qr: 0.15.4(@comark/html@0.10.0)(comark@0.10.0)(react@19.3.1)(vue@3.5.46(typescript@6.0.3))
       comark-quiz: 0.15.4(@comark/html@0.10.0)(comark@0.10.0)
