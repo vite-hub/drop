@@ -404,7 +404,8 @@ export default defineNuxtConfig({
         },
       ],
     }),
-    devStorage: { cache: { driver: "memory" } },
+    $development: { kv: { cache: { driver: "memory" } } },
+    $prerender: { kv: { cache: { driver: "memory" } } },
     modules: [
       evlog(evlogOptions(release)),
       function registerUploadError({ options }) {

@@ -17,12 +17,14 @@ beforeEach(() => {
   state.failCacheDelete = false
 })
 const render = async (text) => ({ title: text, html: `<p>${text}</p>` })
-// Nitro's own unstorage, as the server stores renders with it.
-const unstorage = createRequire(import.meta.resolve("nitro/package.json"))
-const { createStorage } = await import(pathToFileURL(unstorage.resolve("unstorage")))
+const nuxt = createRequire(import.meta.resolve("nuxt/package.json"))
+const nitroServer = createRequire(nuxt.resolve("@nuxt/nitro-server"))
+const { createStorage } = await import(pathToFileURL(nitroServer.resolve("unstorage")))
 
 test("KV writes physically expire in 30 days through the actual unstorage driver", async () => {
-  const { default: driver } = await import(pathToFileURL(unstorage.resolve("unstorage/drivers/cloudflare-kv-binding")))
+  const { default: driver } = await import(
+    pathToFileURL(nitroServer.resolve("unstorage/drivers/cloudflare-kv-binding"))
+  )
   const writes = []
   const binding = { get: async () => null, delete: async () => {}, put: async (...args) => writes.push(args) }
   const previous = state.storage
