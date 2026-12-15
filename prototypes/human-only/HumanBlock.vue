@@ -17,7 +17,8 @@ const stale = computed(() => reply.value && reply.value.original !== text.value)
 const proposalTitle = ref()
 const editing = ref(false)
 const draft = ref("")
-const dismissed = ref(false)
+const helpDismissed = ref(false)
+const copyDismissed = ref(false)
 const feedback = ref("")
 const { start: clearFeedback } = useTimeoutFn(
   () => {
@@ -26,6 +27,11 @@ const { start: clearFeedback } = useTimeoutFn(
   2600,
   { immediate: false },
 )
+
+function showHelp(event) {
+  helpDismissed.value = false
+  event.currentTarget.focus()
+}
 
 async function copyPrompt() {
   if (!author.value || !text.value) return
@@ -94,18 +100,17 @@ function promote(useReply) {
 </script>
 <template>
   <NodeViewWrapper :id="id" class="human" role="group" aria-label="Human only">
-    <div v-if="author" class="top" contenteditable="false">
+    <div v-if="author && text" class="top" contenteditable="false">
       <Button
         v-if="!reply"
         class="copy"
         variant="outline"
         size="xs"
-        :disabled="!text"
         :aria-describedby="id + '-copy'"
         @click="copyPrompt"
-        @keydown.esc.prevent.stop="dismissed = true"
-        @pointerenter="dismissed = false"
-        @focus="dismissed = false"
+        @keydown.esc.prevent.stop="copyDismissed = true"
+        @pointerenter="copyDismissed = false"
+        @focus="copyDismissed = false"
       >
         <svg
           width="16"
@@ -126,10 +131,10 @@ function promote(useReply) {
         </svg>
         <span aria-live="polite">{{ feedback || "Copiar para el agente" }}</span>
       </Button>
-      <span v-if="!reply" role="tooltip" :id="id + '-copy'" :class="{ dismissed: dismissed || feedback }"
+      <span v-if="!reply" role="tooltip" :id="id + '-copy'" :class="{ dismissed: copyDismissed || feedback }"
         >Copia tu texto, el enlace al bloque y las instrucciones para que el agente proponga cambios debajo.</span
       >
-      <Button variant="ghost" size="xs" :disabled="!text" @click="promote(false)">Promover mi texto</Button>
+      <Button variant="ghost" size="xs" @click="promote(false)">Promover mi texto</Button>
     </div>
     <NodeViewContent class="notes" :class="{ 'is-empty': author && !text }" data-placeholder="Escribe tu idea…" />
     <div contenteditable="false" class="actions">
@@ -137,7 +142,7 @@ function promote(useReply) {
         <label :for="id + '-reply'">Tu propuesta</label>
         <textarea :id="id + '-reply'" v-model="draft" placeholder="Escribe una propuesta…" />
         <div class="row">
-          <Button variant="outline" :disabled="!draft.trim()" @click="saveProposal">
+          <Button v-if="draft.trim()" variant="outline" @click="saveProposal">
             {{ reply ? "Guardar cambios" : "Añadir propuesta" }}
           </Button>
           <Button v-if="reply" variant="ghost" @click="editing = false">Cancelar</Button>
@@ -153,7 +158,7 @@ function promote(useReply) {
           >Si promueves la propuesta, pasará al documento y tu texto quedará en el historial.</small
         >
         <div v-if="author" class="row">
-          <Button class="primary" :disabled="stale" @click="promote(true)">Promover propuesta</Button>
+          <Button v-if="!stale" class="primary" @click="promote(true)">Promover propuesta</Button>
           <Button variant="ghost" @click="discardProposal">Descartar propuesta</Button>
         </div>
         <Button v-else-if="session.role === 'Agente'" variant="outline" @click="editProposal">Editar propuesta</Button>
@@ -165,13 +170,13 @@ function promote(useReply) {
       contenteditable="false"
       tabindex="0"
       :aria-describedby="id + '-tip'"
-      @pointerenter="dismissed = false"
-      @focus="dismissed = false"
-      @click="dismissed = false"
-      @keydown.esc.prevent.stop="dismissed = true"
+      @pointerenter="helpDismissed = false"
+      @focus="helpDismissed = false"
+      @click="showHelp"
+      @keydown.esc.prevent.stop="helpDismissed = true"
     >
       <span lang="en">Human only block</span>
-      <span role="tooltip" :id="id + '-tip'" :class="{ dismissed }"
+      <span role="tooltip" :id="id + '-tip'" :class="{ dismissed: helpDismissed }"
         >El agente puede leer y proponer cambios debajo. Solo el autor edita el original.</span
       >
     </span>

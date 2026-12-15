@@ -129,11 +129,7 @@ small {
   background: var(--prototype-fg);
   color: var(--prototype-bg);
 }
-#v-human-only button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-#v-human-only button:enabled:hover {
+#v-human-only button:hover {
   background: var(--prototype-line);
   color: var(--prototype-fg);
 }
@@ -273,7 +269,7 @@ small {
 }
 @media (hover: hover) {
   .help:hover [role="tooltip"]:not(.dismissed),
-  .copy:enabled:hover + [role="tooltip"]:not(.dismissed) {
+  .copy:hover + [role="tooltip"]:not(.dismissed) {
     display: var(--detail-display, inline);
   }
 }
