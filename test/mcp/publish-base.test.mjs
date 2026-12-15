@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { beforeEach, test } from "vite-plus/test"
 import { H3Event, toResponse } from "vite-hub/server"
 import { createMcpHandler } from "nitro-mcp-toolkit"
-import { event, sql, state, migrate, reset, who } from "../cost/harness.mjs"
+import { event, insertDrop, sql, state, migrate, reset, who } from "../cost/harness.mjs"
 const { default: publish } = await import("../../server/mcp/tools/publish.ts")
 const { default: readDrop } = await import("../../server/mcp/tools/read_drop.ts")
 const { default: addressFeedback } = await import("../../server/mcp/prompts/address_feedback.ts")
@@ -258,4 +258,38 @@ test("a link note can use all 500 Unicode characters advertised by publish", asy
   const link = await call(publish, { ...input, note })
   assert.equal(link.structuredContent?.note, note, link.message)
   assert.match((await call(publish, { ...input, note: note + "x" })).message, /Keep note to 500/)
+})
+
+const task = { markdown: "# Pick one", folder: "mine", decisionKey: "app:release:2026-12", changelog: "A decision" }
+
+function queue(id = "mine") {
+  insertDrop(id, { kind: "folder", owner_id: state.who.userId, share: "private", blob_key: null })
+  sql.prepare("INSERT INTO inbox_follows (user_id, folder_id, at, queue) VALUES (?, ?, 1, 1)").run(state.who.userId, id)
+}
+
+test("two simultaneous decisions with the same owner and key produce one queue card", async () => {
+  queue()
+  const responses = await Promise.all([call(publish, task), call(publish, { ...task, markdown: "# Another proposal" })])
+  for (const response of responses) assert.ok(response.structuredContent, response.message)
+  const [first, second] = responses.map((response) => response.structuredContent)
+  assert.equal(first.id, second.id)
+  assert.equal(responses.filter((response) => response.structuredContent.reused).length, 1)
+  assert.deepEqual(versions(first.id), [1, 0])
+  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM drops WHERE parent_id = 'mine'").get().n, 1)
+})
+
+test("decision keys only work on new private Markdown cards in an owned personal queue", async () => {
+  queue()
+  for (const invalid of [
+    { ...task, decisionKey: "has spaces" },
+    { ...task, decisionKey: "a".repeat(161) },
+    { ...task, notify: true },
+    { ...task, images: [{ name: "chart.png" }] },
+    { ...task, share: "public_comment" },
+    { ...task, markdown: undefined, html: "<h1>A plan</h1>" },
+  ])
+    assert.equal((await call(publish, invalid)).isError, true)
+  sql.prepare("UPDATE drops SET share = 'public_comment' WHERE id = 'mine'").run()
+  assert.equal((await call(publish, task)).isError, true)
+  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM drops WHERE parent_id = 'mine'").get().n, 0)
 })

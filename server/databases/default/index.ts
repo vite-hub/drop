@@ -318,6 +318,23 @@ export const dropPickResolutions = sqliteTable(
   (table) => [primaryKey({ columns: [table.dropId, table.questionId, table.shared] })],
 )
 
+export const dropDecisionKeys = sqliteTable(
+  "drop_decision_keys",
+  {
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    key: text("key").notNull(),
+    dropId: text("drop_id")
+      .notNull()
+      .references(() => drops.id, { onDelete: "cascade" }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.ownerId, table.key] }),
+    uniqueIndex("drop_decision_keys_drop_idx").on(table.dropId),
+  ],
+)
+
 export const dropQueueTasks = sqliteTable(
   "drop_queue_tasks",
   {
@@ -502,6 +519,7 @@ export default defineDatabase({
     inboxMessages,
     inboxTaskReceipts,
     dropApprovals,
+    dropDecisionKeys,
     dropFiles,
     dropLabels,
     dropPickMessages,
