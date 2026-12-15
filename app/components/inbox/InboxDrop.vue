@@ -37,6 +37,7 @@ const standalone = computed(() => {
   <DropViewer
     v-if="drop.data.value"
     :key="viewerKey"
+    :drop="drop.data.value"
     :inbox-step="step"
     :inbox-nav="nav"
     :inbox-action="resolveAction"
