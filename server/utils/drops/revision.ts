@@ -1,7 +1,5 @@
 import type { DropRow } from "./types"
 
-// The first save of a version is unambiguous for version-only clients. Once
-// replaced, keep that fact with the room until the next version starts.
 const GROUPED = "grouped:"
 
 export function liveToken(documentId: string, grouped: boolean) {
