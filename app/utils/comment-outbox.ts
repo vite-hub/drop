@@ -310,6 +310,11 @@ export function waitingReplies(
   )
 }
 
+export function landedId(id: string, requestId: string | undefined, listed: readonly DropComment[]) {
+  if (!requestId || listed.some((comment) => comment.id === id)) return undefined
+  return listed.find((comment) => comment.requestId === requestId)?.id
+}
+
 export function withOutbox(server: DropComment[], entries: readonly CommentsOutboxEntry[], view: OutboxView) {
   const { mine, landed, creates, parentOf } = outboxOf(server, entries, view)
   if (!mine.length) return server
