@@ -926,7 +926,7 @@ function nextOpen(from: number) {
                               type="button"
                               @click="added[index]!.open()"
                             >
-                              <Icon class="size-3.5" name="i-mingcute-pic-line" />
+                              <Icon class="size-4" name="i-mingcute-add-line" />
                             </button>
                             <textarea
                               :aria-label="hasOption(index) ? 'Comment on your answer' : 'Your own answer'"
@@ -945,7 +945,7 @@ function nextOpen(from: number) {
                               :disabled="busy || readonly || !changed(index)"
                               type="submit"
                             >
-                              <Icon class="size-3.5" name="i-mingcute-arrow-up-line" />
+                              <Icon class="size-4" name="i-mingcute-arrow-up-line" />
                             </button>
                           </div>
                         </form>
@@ -1548,8 +1548,8 @@ function nextOpen(from: number) {
   width: 24px;
   height: 24px;
   margin: 4px 0 0 2px;
-  border-radius: 6px;
-  color: var(--ui-text-dimmed);
+  border-radius: 9999px;
+  color: var(--ui-text-muted);
   outline: none;
   transition: color 120ms ease-out;
 }
@@ -1640,7 +1640,7 @@ textarea::placeholder {
   width: 24px;
   height: 24px;
   margin: 4px 4px 0 0;
-  border-radius: 6px;
+  border-radius: 9999px;
   background: var(--ui-bg-inverted);
   color: var(--ui-text-inverted);
 }
@@ -1667,18 +1667,12 @@ textarea::placeholder {
   }
   .send {
     margin-right: 3px;
-    border-radius: 7px;
   }
   .attach::after,
   .send::after {
     content: "";
     position: absolute;
     inset: -6px;
-  }
-  .attach :deep(.iconify),
-  .send :deep(.iconify) {
-    width: 18px;
-    height: 18px;
   }
   textarea {
     padding-block: 8px;
