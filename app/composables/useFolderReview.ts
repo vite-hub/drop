@@ -47,6 +47,33 @@ function warmFile(path: string, load: Load, priority: "low" | "auto") {
 
 type DropRef = Pick<FolderReviewItem, "id"> & { link?: string }
 
+export function readDropDetail(
+  id: string,
+  version: number | undefined,
+  folder: string | undefined,
+  priority: "low" | "auto",
+  signal?: AbortSignal,
+) {
+  return $fetch<DropDetail>(`/api/drops/${id}`, {
+    query: { prefetch: 1, in: folder, ...(version && { v: version }) },
+    priority,
+    ...(signal && { signal }),
+  })
+}
+
+export function readDropComments(
+  id: string,
+  version: number | undefined,
+  priority: "low" | "auto",
+  signal?: AbortSignal,
+) {
+  return $fetch(`/api/drops/${id}/comments`, {
+    ...(version && { query: { v: version } }),
+    priority,
+    ...(signal && { signal }),
+  })
+}
+
 function readDrop(
   item: DropRef,
   {
@@ -64,14 +91,9 @@ function readDrop(
         : null,
     // SAFETY: this key holds what this request returned.
     detail: load(prefetchedDropKey(keys.drop(item.id, version), folder), () =>
-      $fetch<DropDetail>(`/api/drops/${item.id}`, {
-        query: { prefetch: 1, in: folder, ...(version && { v: version }) },
-        priority,
-      }),
+      readDropDetail(item.id, version, folder, priority),
     ) as Promise<DropDetail | undefined>,
-    comments: load(keys.comments(item.id, version), () =>
-      $fetch(`/api/drops/${item.id}/comments`, { ...(version && { query: { v: version } }), priority }),
-    ),
+    comments: load(keys.comments(item.id, version), () => readDropComments(item.id, version, priority)),
   }
 }
 

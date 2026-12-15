@@ -1,3 +1,4 @@
+import { forgetInboxCopy } from "../lib/inbox-storage.client"
 import { RETURNING_COOKIE } from "#shared/sign-in"
 
 export function useSignOut() {
@@ -17,7 +18,10 @@ export function useSignOut() {
       if (!discard) return
       await outbox.clear(account)
     }
-    await duringSessionChange(() => signOut())
+    await duringSessionChange(async () => {
+      if (account) await forgetInboxCopy(undefined, account)
+      await signOut()
+    })
     returning.value = null
     await navigateTo("/home")
     clearNuxtData()

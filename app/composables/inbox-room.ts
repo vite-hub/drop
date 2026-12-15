@@ -2,6 +2,7 @@ import type { InboxPage } from "#shared/inbox"
 import { connectRealtimeNotices } from "@vite-hub/realtime/client/notices"
 
 const useInboxRoom = createSharedComposable((user: () => string | undefined) => {
+  const delivery = useInboxDelivery()
   const pages = new Map<() => string, () => void>()
   const visibility = useDocumentVisibility()
   const refresh = useDebounceFn(
@@ -48,7 +49,10 @@ const useInboxRoom = createSharedComposable((user: () => string | undefined) => 
       const room = connectRealtimeNotices("inbox", "items")
       room.onNotice(() => void refresh())
       room.onStatus((status) => {
-        if (status === "connected") void refresh()
+        if (status === "connected") {
+          delivery.wake()
+          void refresh()
+        }
       })
       onCleanup(() => {
         room.destroy()

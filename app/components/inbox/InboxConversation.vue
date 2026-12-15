@@ -1,19 +1,37 @@
 <script setup lang="ts">
+import { useDraft } from "vite-hub/sync/vue"
 import { RelativeTime } from "vite-hub/ui"
 import { INBOX_MAX_BODY, type InboxItem } from "#shared/inbox"
 
 const { id } = defineProps<{ id: string }>()
-const emit = defineEmits<{ drop: [id: string]; replied: [id: string, conversation: InboxItem[]] }>()
+const emit = defineEmits<{
+  painted: [id: string]
+  drop: [id: string]
+  replied: [id: string, conversation: InboxItem[]]
+}>()
 
 const { data: me } = useMe()
-const { send, items: inbox, markRead, refresh } = useInbox()
+const { items: inbox, markRead, refresh } = useInbox()
+const conversationKey = () => keys.conversation(id)
+const copy = useInboxCopy(conversationKey)
+const prepared = prefetchedOptions(conversationKey, undefined, undefined, true)
+const cache = import.meta.client
+  ? { ...prepared, ...copy.options, middleware: [...copy.options.middleware, ...prepared.middleware] }
+  : {}
 const thread = useApi<{ items: InboxItem[] }>("/api/inbox/conversation", {
-  key: () => keys.conversation(id),
+  key: conversationKey,
   query: computed(() => ({ id })),
   server: false,
   lazy: true,
+  ...cache,
   default: () => ({ items: [] }),
 })
+watchEffect(
+  () => {
+    if (thread.status.value === "success" || thread.error.value) emit("painted", id)
+  },
+  { flush: "post" },
+)
 const items = computed(() => thread.data.value.items)
 const feed = computed(() => inbox.value.filter((item) => item.conversationId === id))
 watch(
@@ -53,7 +71,20 @@ async function decide(item: InboxItem, action: "accept" | "ignore") {
   }
 }
 
-const reply = ref("")
+const delivery = useInboxDelivery()
+const draft = useDraft(delivery.account, () => `reply:${id}`)
+const { text: reply, ready, error: draftError } = draft
+const queued = computed(() =>
+  delivery.entries.value.flatMap(({ id: key, input, error, paused }) =>
+    input.kind === "message" && input.body.conversationId === id ? [{ key, text: input.body.body, error, paused }] : [],
+  ),
+)
+const submitted = new Map<string, InboxItem[]>()
+delivery.onSent((key) => {
+  const original = submitted.get(key)
+  if (original) emit("replied", id, original)
+  submitted.delete(key)
+})
 const failure = ref("")
 const sending = ref(false)
 async function submit() {
@@ -63,10 +94,15 @@ async function submit() {
   failure.value = ""
   const conversationId = id
   try {
-    await send({ conversationId, body })
-    reply.value = ""
-    if (id === conversationId) emit("replied", conversationId, items.value)
-    await thread.refresh()
+    const original = items.value
+    const saved = await draft.snapshot()
+    const key = await delivery.enqueue(
+      `message:${conversationId}`,
+      { kind: "message", body: { conversationId, body } },
+      saved,
+    )
+    submitted.set(key, original)
+    draft.clear(saved)
   } catch (error) {
     failure.value = errorText(error, "Couldn't send the reply. Try again.")
   } finally {
@@ -77,6 +113,9 @@ async function submit() {
 
 <template>
   <div class="mx-auto flex w-full max-w-2xl flex-col gap-5 px-4 py-6 sm:px-6 lg:py-10">
+    <p v-if="copy.at.value" class="text-xs text-muted">
+      Offline copy from {{ new Date(copy.at.value).toLocaleString() }}
+    </p>
     <div class="flex items-center justify-between gap-2">
       <h1 class="text-lg font-semibold text-balance text-highlighted">{{ subject }}</h1>
       <slot />
@@ -86,7 +125,7 @@ async function submit() {
       <UiButton label="Try again" size="xs" variant="link" @click="thread.refresh()" />
     </p>
     <p v-else-if="!items.length" class="text-sm text-muted">
-      {{ thread.status.value === "pending" ? "Loading…" : "This conversation is no longer available." }}
+      {{ thread.status.value === "success" ? "This conversation is no longer available." : "Loading…" }}
     </p>
     <ol v-else class="flex flex-col gap-5" aria-label="Messages">
       <li v-for="item in items" :key="item.id" class="flex flex-col gap-1.5">
@@ -140,9 +179,15 @@ async function submit() {
         </a>
       </li>
     </ol>
+    <div v-for="row in queued" :key="row.key" class="rounded-lg bg-elevated p-3 text-sm">
+      <p class="whitespace-pre-wrap">{{ row.text }}</p>
+      <p class="text-xs text-muted" role="status">{{ row.error || (row.paused ? "Sign in to send" : "Pending") }}</p>
+    </div>
+    <p v-if="draftError" class="text-sm text-error" role="alert">Couldn't save your draft. Copy it before leaving.</p>
     <form v-if="items.length" class="flex flex-col gap-2" @submit.prevent="submit">
       <UiTextarea
         v-model="reply"
+        :disabled="!ready || sending"
         :aria-label="other ? `Reply to ${other}` : 'Reply'"
         class="w-full"
         :maxlength="INBOX_MAX_BODY"

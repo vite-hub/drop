@@ -2,10 +2,12 @@ import { assertBodySize, defineHandler, readValidatedBody } from "vite-hub/serve
 import { INBOX_MAX_SNOOZE } from "#shared/inbox"
 import * as v from "valibot"
 import { requireIdentity } from "../../utils/identity"
+import { deliveryKey } from "../../utils/delivery"
 import { readInbox } from "../../utils/inbox"
 
 export default defineHandler(async (event) => {
   const who = await requireIdentity(event)
+  deliveryKey(event, who)
   assertBodySize(event, 64 * 1024)
   const { ids, done, snoozeUntil } = await readValidatedBody(
     event,

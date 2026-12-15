@@ -13,22 +13,25 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
   const notify = useNotify()
   const query = computed(() => (toValue(version) ? { v: toValue(version) } : {}))
   const route = useRoute()
+  const inbox = route.path === "/inbox"
   const folder = () => (typeof route.query.in === "string" ? route.query.in : undefined)
   const prefetchedDrops = new WeakSet<object>()
   const dropKey = () => keys.drop(toValue(id), toValue(version))
   const commentsKey = () => keys.comments(toValue(id), toValue(version))
+  const detailCache = import.meta.client
+    ? prefetchedOptions(
+        dropKey,
+        (data) => {
+          if (typeof data === "object" && data !== null) prefetchedDrops.add(toRaw(data))
+        },
+        (key) => prefetchedDropKey(key, folder()),
+        inbox,
+      )
+    : {}
   const drop = useApi<DropDetail>(() => `/api/drops/${toValue(id)}`, {
     key: dropKey,
     query: computed(() => ({ ...query.value, in: folder() })),
-    ...(import.meta.client
-      ? prefetchedOptions(
-          dropKey,
-          (data) => {
-            if (typeof data === "object" && data !== null) prefetchedDrops.add(toRaw(data))
-          },
-          (key) => prefetchedDropKey(key, folder()),
-        )
-      : {}),
+    ...detailCache,
   })
   let prefetchedComments = false
   let mounted = false
@@ -41,12 +44,15 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
   const preferPrimaryComments = () => {
     primaryComments = true
   }
+  const commentCache = import.meta.client
+    ? prefetchedOptions(commentsKey, () => (prefetchedComments = true), undefined, inbox)
+    : {}
   const comments = useApi<DropComment[]>(() => `/api/drops/${toValue(id)}/comments`, {
     key: commentsKey,
     query,
     default: () => [],
     onRequest: commentRead,
-    ...(import.meta.client ? prefetchedOptions(commentsKey, () => (prefetchedComments = true)) : {}),
+    ...commentCache,
   })
   watch(comments.data, () => {
     if (!mounted || !prefetchedComments) return

@@ -68,12 +68,12 @@ const stored = {
 }
 const doc = (extra = {}) => ({ markdown: "# Plan\n\nOne", note: "First", lifetime: "review", ...extra })
 
-function put(id, person, body, query = "") {
+function put(id, person, body, query = "", headers = {}) {
   state.who = person
   const request = new H3Event(
     new Request(`https://drop.example/api/drops/${id}/decision${query}`, {
       method: "PUT",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...headers },
       body: JSON.stringify(body),
     }),
   )
@@ -1542,4 +1542,18 @@ test("an answer as long as ten minutes of dictation saves whole, and so does its
   assert.equal(detail.decisions[0].pick.text, said)
   const edited = await patch(made.id, sent.message.id, who, `${said} Y una cosa más.`)
   assert.equal(edited.text, `${said} Y una cosa más.`)
+})
+
+test("an acknowledged decision can be retried after a version change without adding another message", async () => {
+  const { id } = (await call(publish, doc({ decisions: decision }))).structuredContent
+  const headers = { "idempotency-key": crypto.randomUUID(), "x-drop-account": who.userId }
+  const answer = { question: "layout", options: [0], text: "One message", message: true }
+  assert.deepEqual(await put(id, who, answer, "?v=1", headers), { ok: true })
+  sql.prepare("UPDATE drops SET version = 2 WHERE id = ?").run(id)
+  assert.deepEqual(await put(id, who, answer, "?v=1", headers), { ok: true })
+  await assert.rejects(put(id, who, { ...answer, text: "Changed" }, "?v=1", headers), { status: 409 })
+  await assert.rejects(put(id, who, answer, "?v=1", { ...headers, "idempotency-key": crypto.randomUUID() }), {
+    status: 409,
+  })
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_pick_messages WHERE drop_id = ?").get(id).n, 1)
 })

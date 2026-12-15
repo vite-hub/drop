@@ -1578,3 +1578,25 @@ test("a republished Queue app shows its new publish time without using it for pl
     now.mockRestore()
   }
 })
+
+test("delivery retries return the same message without reopening it or crossing accounts", async () => {
+  const key = crypto.randomUUID()
+  const deliver = (body, account = owner.userId, id = key) => {
+    const event = request("/api/inbox", { method: "POST", body: { to: ada.email, body } })
+    event.req.headers.set("idempotency-key", id)
+    event.req.headers.set("x-drop-account", account)
+    return asking(sendPost, event, owner)
+  }
+  const [first, concurrent] = await Promise.all([deliver("Same"), deliver("Same")])
+  assert.deepEqual(concurrent, first)
+  assert.equal(first.status, 200)
+  const [message] = (await inbox(ada)).items
+  await markRead(ada, [message.id])
+  assert.deepEqual(await deliver("Same"), first)
+  const { items } = await inbox(ada)
+  assert.equal(items.length, 1)
+  assert.equal(items[0].read, true)
+  assert.equal((await deliver("Changed")).status, 409)
+  assert.equal((await deliver("Same", bob.userId)).status, 401)
+  assert.notEqual((await deliver("Same", owner.userId, crypto.randomUUID())).body.id, first.body.id)
+})

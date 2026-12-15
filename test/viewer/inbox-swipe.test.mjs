@@ -78,7 +78,11 @@ test("outside the Inbox a swipe still steps through the folder", () => {
 
 const page = readFileSync(new URL("../../app/pages/inbox.vue", import.meta.url), "utf8")
 const pageSetup = transpileModule(
-  [page.match(/const nav = computed[\s\S]*?\n\)/)[0], page.match(/async function step\([\s\S]*?\n\}/)[0]].join("\n"),
+  [
+    "let navigation = 0",
+    page.match(/const nav = computed[\s\S]*?\n\)/)[0],
+    page.match(/async function step\([\s\S]*?\n\}/)[0],
+  ].join("\n"),
   { target: ScriptTarget.ESNext },
 ).outputText
 
@@ -92,6 +96,9 @@ function inboxPage({ done = false, more, preceding = [] } = {}) {
     atEnd.value = !!query.end
   }
   const bindings = {
+    swipe: {},
+    detail: { value: true },
+    review: { step: () => undefined, settle() {} },
     computed: (get) => ({
       get value() {
         return get()

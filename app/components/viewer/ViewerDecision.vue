@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useDraft, type DraftRecord } from "vite-hub/sync/vue"
 import { isPollPreview } from "comark-quiz/option"
 import { tally } from "#shared/poll-results"
 import { MAX_ANSWER_TEXT } from "#shared/schemas"
@@ -10,6 +11,7 @@ const QuestionMarkdown = defineAsyncComponent(() =>
 )
 
 const props = defineProps<{
+  draftScope?: string
   decisions: DropDecision[]
   picks: (DropPick | null)[]
   threads?: DropPickMessage[][]
@@ -23,7 +25,7 @@ const props = defineProps<{
   hidden?: boolean
 }>()
 const emit = defineEmits<{
-  answer: [index: number, value: DecisionAnswer | null, onSaved?: (saved: boolean) => void]
+  answer: [index: number, value: DecisionAnswer | null, onSaved?: (saved: boolean) => void, draft?: DraftRecord]
   edit: [index: number, id: string, body: string]
   resolve: [index: number, resolved: boolean]
 }>()
@@ -73,11 +75,16 @@ const namesOf = (index: number, option: number) =>
     .join(", ")
 const answeredBy = (total: number) => (total === 1 ? "1 answer" : `${total} answers`)
 
-const drafts = reactive(new Map<number, string>())
-const draftOf = (index: number) => drafts.get(index) ?? ""
+const delivery = useInboxDelivery()
+const drafts = props.decisions.map((question) =>
+  useDraft(
+    () => (props.draftScope ? delivery.account() : undefined),
+    () => `${props.draftScope}:${question.id}`,
+  ),
+)
+const draftOf = (index: number) => drafts[index]!.text.value
 function setDraft(index: number, text: string) {
-  if (text) drafts.set(index, text)
-  else drafts.delete(index)
+  drafts[index]!.text.value = text
 }
 
 const RECENT = 3
@@ -150,7 +157,7 @@ function choose(index: number, option: number) {
   if (props.busy || props.readonly) return
   emit("answer", index, toggleOption(props.decisions[index]!, props.picks[index] ?? null, option))
 }
-function write(index: number) {
+async function write(index: number) {
   if (props.busy || props.readonly || !changed(index)) return
   const images = added[index]!
   const submitted = images.picks.value
@@ -163,7 +170,17 @@ function write(index: number) {
     savedImages(index).map((image) => image.id),
     submitted.map((pick) => pick.file),
   )
-  if (said) drafts.delete(index)
+  const editor = drafts[index]!
+  let draft: DraftRecord | undefined
+  if (said && props.draftScope) {
+    try {
+      draft = await editor.snapshot()
+    } catch (error) {
+      editor.error.value = error
+      return
+    }
+    if (draft.text !== typed || props.busy) return
+  }
   sending.set(index, submitted)
   const form = scroller.value?.querySelector<HTMLElement>(`[data-item="${index}"] form.composer`)
   const top = form?.getBoundingClientRect().top
@@ -175,16 +192,21 @@ function write(index: number) {
       box.scrollTop += by
       fades()
     })
-  emit("answer", index, value && message ? { ...value, message: true } : value, (saved) => {
-    sending.delete(index)
-    if (!saved) {
-      if (said && !draftOf(index)) setDraft(index, typed)
-      return
-    }
-    for (const pick of submitted) images.remove(pick)
-    if (!images.picks.value.length) images.clear()
-    dropped.delete(index)
-  })
+  emit(
+    "answer",
+    index,
+    value && message ? { ...value, message: true } : value,
+    (saved) => {
+      sending.delete(index)
+      if (!saved) return
+      if (draft) editor.clear(draft)
+      else if (draftOf(index) === typed) setDraft(index, "")
+      for (const pick of submitted) images.remove(pick)
+      if (!images.picks.value.length) images.clear()
+      dropped.delete(index)
+    },
+    draft,
+  )
 }
 function pasted(event: ClipboardEvent, index: number) {
   if (props.busy || props.readonly) return
@@ -928,9 +950,12 @@ function nextOpen(from: number) {
                             >
                               <Icon class="size-4" name="i-mingcute-add-line" />
                             </button>
+                            <span v-if="drafts[index]?.error.value" role="alert" class="text-xs text-error"
+                              >Couldn't save this draft. Copy it before leaving.</span
+                            >
                             <textarea
                               :aria-label="hasOption(index) ? 'Comment on your answer' : 'Your own answer'"
-                              :disabled="busy || readonly"
+                              :disabled="busy || readonly || (!!draftScope && !drafts[index]?.ready.value)"
                               :maxlength="MAX_ANSWER_TEXT"
                               :placeholder="placeholder(decision, index)"
                               rows="1"

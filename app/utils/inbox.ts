@@ -1,4 +1,5 @@
-import type { InboxItem } from "#shared/inbox"
+import type { InboxSwipe } from "~/composables/useInboxSwipe"
+import { inboxVersion, type InboxItem } from "../../shared/inbox"
 
 export type InboxGroup = {
   key: string
@@ -102,7 +103,7 @@ export type InboxAction = (threadId?: string) =>
 
 export type InboxUndo = { available: boolean; run: () => boolean }
 
-export type InboxNav = { at: number; count: number; hasMore: boolean; back: () => void }
+export type InboxNav = { swipe: InboxSwipe; at: number; count: number; hasMore: boolean; back: () => void }
 export type InboxStep = (by: number) => Promise<boolean>
 
 export type InboxView = "messages" | "done"
@@ -118,11 +119,11 @@ export function inboxQuery(item: InboxItem): Record<string, string> {
   if (!item.drop) return { item: item.id }
   const url = new URL(item.drop.url, "https://drop.invalid")
   const comment = item.comment ?? Number(url.searchParams.get("comment"))
-  const version = Number(url.searchParams.get("v"))
+  const version = inboxVersion(url)
   return {
     drop: item.drop.id,
     ...(comment > 0 ? { comment: String(comment) } : {}),
-    ...(version > 0 ? { v: String(version) } : {}),
+    ...(version ? { v: String(version) } : {}),
     item: item.id,
   }
 }

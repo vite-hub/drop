@@ -66,13 +66,13 @@ const wide = useBreakpoints(breakpointsTailwind, { ssrWidth: 1280 }).greaterOrEq
 const showList = computed(() => wide.value || !detail.value)
 const showDetail = computed(() => wide.value || detail.value)
 
-const go = (query: Record<string, string>) => navigateTo({ path: "/inbox", query })
+const go = (query: Record<string, string>, replace = false) => navigateTo({ path: "/inbox", query }, { replace })
 const open = (item: InboxItem) => go({ ...viewQuery.value, ...inboxQuery(item) })
 const openDrop = (id: string) => go({ drop: id, ...viewQuery.value })
 const showView = (value: InboxView) => go(listQuery(value === "done", folder.value))
 const filterFolder = (id: string | undefined) => go(listQuery(done.value, id))
 const close = () => go(viewQuery.value)
-const sent = (id: string) => go({ conversation: id })
+const sent = () => close()
 const backLabel = "Back to Inbox"
 
 const markLabel = computed(() => (next.value ? "Mark loaded items as read" : "Mark all as read"))
@@ -102,59 +102,82 @@ const rows = computed(() =>
   }),
 )
 const rowIndex = computed(() => rows.value.findIndex((row) => row.id === itemId.value))
+const loadingDrop = ref(false)
+const review = useInboxWindow(rows, itemId, () => composing.value || loadingDrop.value)
+const swipe = useInboxSwipe(
+  () => ({
+    before: atEnd.value ? rows.value.at(-1) : rows.value[rowIndex.value - 1],
+    after: atEnd.value ? undefined : rows.value[rowIndex.value + 1],
+  }),
+  () => itemId.value,
+  () => !done.value && !next.value && !atEnd.value,
+  step,
+)
+const { previews } = swipe
 const nav = computed<InboxNav | undefined>(() =>
   showList.value
     ? undefined
-    : { at: rowIndex.value, count: rows.value.length, hasMore: Boolean(next.value) || !done.value, back: close },
+    : { swipe, at: rowIndex.value, count: rows.value.length, hasMore: Boolean(next.value) || !done.value, back: close },
 )
 const messageCard = useTemplateRef("messageCard")
 useCardSwipe({
+  inbox: () => swipe,
   card: messageCard,
-  enabled: () => !wide.value && (atEnd.value || (rowIndex.value >= 0 && !done.value)),
-  can: (by) => (by < 0 ? atEnd.value || rowIndex.value > 0 : !atEnd.value),
+  enabled: () => !wide.value && (atEnd.value || rowIndex.value >= 0),
+  can: (by) =>
+    by < 0
+      ? atEnd.value || rowIndex.value > 0
+      : !atEnd.value && (!done.value || rowIndex.value + 1 < rows.value.length || !!next.value),
   step,
   moving: () => false,
 })
 const scroll = useTemplateRef("scroll")
-const loadingDrop = ref(false)
-function warmNear() {
-  if (composing.value || (itemId.value && rowIndex.value === -1)) return
-  const at = Math.max(rowIndex.value, 0)
-  for (const row of rows.value.slice(Math.max(0, at - 2), at + 3)) {
-    const query = inboxQuery(row)
-    const rowVersion = Number(query.v) || undefined
-    if (row.drop && query.drop && (query.drop !== dropId.value || rowVersion !== version.value))
-      warmDrop(row.drop, { version: rowVersion, renew: true })
-  }
-}
+let listTop = 0
+watch(
+  showList,
+  (show) => {
+    if (show && scroll.value) scroll.value.scrollTop = listTop
+  },
+  { flush: "post" },
+)
 if (import.meta.client) {
-  const nuxtApp = useNuxtApp()
-  const shown = (key: string) => nuxtApp._asyncData[key]?.data.value
-  watch([dropId, version], (_, [left, leftVersion]) => {
-    if (!left) return
-    const leftDrop = keys.drop(left, leftVersion)
-    holdPrefetched(prefetchedDropKey(leftDrop), shown(leftDrop))
-    holdPrefetched(keys.comments(left, leftVersion), shown(keys.comments(left, leftVersion)))
-  })
-  watchEffect(warmNear)
+  watch(
+    () =>
+      review.concurrency() &&
+      status.value === "success" &&
+      (items.value.length < 50 || rowIndex.value >= rows.value.length - 3) &&
+      next.value,
+    (cursor) => {
+      if (cursor) void list.value.more()
+    },
+    { immediate: true },
+  )
 }
+let navigation = 0
 async function step(by: number) {
   if (composing.value || document.querySelector('[aria-modal="true"], :modal')) return false
   if (atEnd.value && by > 0) return false
+  const wanted = rowIndex.value >= 0 ? review.step(by > 0 ? 1 : -1) : undefined
   let index = rowIndex.value < 0 ? (by > 0 ? 0 : rows.value.length - 1) : rowIndex.value + by
-  if (by > 0 && index === rows.value.length && itemId.value) {
+  if (!wanted && by > 0 && index === rows.value.length && itemId.value) {
     const current = itemId.value
     while (index === rows.value.length && next.value) {
       if (!(await list.value.more()) || current !== itemId.value) return false
       if (rowIndex.value >= 0) index = rowIndex.value + by
     }
     if (!done.value && index === rows.value.length && status.value === "success") {
-      if (rowIndex.value >= 0) return !(await go({ ...viewQuery.value, end: "1" }))
+      if (rowIndex.value >= 0) return !(await go({ ...viewQuery.value, end: "1" }, true))
       if (detail.value && !rows.value.length) return !(await close())
     }
   }
-  const item = rows.value[index]
-  if (!item || (await go({ ...viewQuery.value, ...inboxQuery(item) }))) return false
+  const item = wanted ?? rows.value[index]
+  if (!item) return false
+  const visit = ++navigation
+  try {
+    if (await go({ ...viewQuery.value, ...inboxQuery(item) }, detail.value)) return false
+  } finally {
+    if (visit === navigation) review.settle()
+  }
   scroll.value?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: "nearest" })
   return true
 }
@@ -246,9 +269,12 @@ async function finish(item: InboxItem, snoozeUntil?: number, group?: InboxItem[]
       thread = inboxDoneTargets(conversation.items, complete)
       later.forget(thread.map((entry) => entry.id))
     } catch (cause) {
-      saving.value = undefined
-      notify.fail("Couldn't load conversation", cause)
-      return false
+      if (cause instanceof Error && "status" in cause && cause.status) {
+        saving.value = undefined
+        notify.fail("Couldn't load conversation", cause)
+        return false
+      }
+      thread = inboxDoneTargets(thread, complete)
     }
   }
   const completed = await source.changeDone(thread, snoozeUntil ? { snoozeUntil } : { done: complete })
@@ -278,7 +304,7 @@ const later = inboxAutoDone({
     const thread = inboxDoneTargets(entries.length ? entries : [item], true)
     if (!thread.length) return
     later.forget(thread.map((entry) => entry.id))
-    if (!(await pending.changeDone(thread, { done: true }, { keepalive: closing })) || closing) return
+    if (!(await pending.changeDone(thread, { done: true })) || closing) return
     if (view.value !== "messages") return
     recent.value = { item, thread, quiet: true, reopen: true }
     undoTimer.start()
@@ -390,7 +416,15 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? close() : und
             </UiTooltip>
           </div>
 
-          <div ref="scroll" class="min-h-0 flex-1 overflow-y-auto px-2 pb-24">
+          <InboxDelivery />
+          <p v-if="list.offlineAt.value" class="px-4 py-2 text-xs text-muted" role="status">
+            Offline copy from {{ new Date(list.offlineAt.value).toLocaleString() }}
+          </p>
+          <div
+            ref="scroll"
+            @scroll.passive="listTop = scroll?.scrollTop ?? 0"
+            class="min-h-0 flex-1 overflow-y-auto px-2 pb-24"
+          >
             <InboxRelease
               v-if="view === 'messages' && !folder"
               :selected="release"
@@ -463,80 +497,96 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? close() : und
       </template>
     </WorkspacePanel>
 
-    <div v-if="showDetail" class="relative flex min-h-0 min-w-0 flex-1">
-      <span
-        v-if="dropId && loadingDrop"
-        aria-hidden="true"
-        class="loading-drop pointer-events-none absolute inset-x-0 top-0 z-20 h-0.5 origin-left bg-inverted"
-      />
-      <Suspense v-if="dropId" @pending="loadingDrop = true" @resolve="loadingDrop = false">
-        <InboxDrop
-          :id="dropId"
-          :key="`${dropId}@${version ?? ''}`"
-          :version="version"
-          :step="step"
-          :nav="nav"
-          :action="inboxAction"
-          :undo="{ available: undoAvailable, run: runUndo }"
-        >
-          <UiTooltip v-if="!showList" :text="backLabel">
-            <UiButton
-              :aria-label="backLabel"
-              class="shrink-0"
-              data-review-primary
-              icon="i-mingcute-arrow-left-line"
-              size="xs"
-              @click="close"
-            />
-          </UiTooltip>
-        </InboxDrop>
-      </Suspense>
-      <WorkspacePanel v-else id="inbox-detail" :ui="{ body: 'p-0 sm:p-0 gap-0 overflow-y-auto' }">
-        <template #body>
-          <div v-if="detail && !showList" class="flex shrink-0 items-center justify-between p-2">
-            <UiButton icon="i-mingcute-arrow-left-line" :label="backLabel" size="sm" variant="ghost" @click="close" />
-            <UiButton
-              v-if="conversationId && rowIndex >= 0 && !done"
-              class="pointer-coarse:min-h-11"
-              label="Next item"
-              trailing-icon="i-mingcute-arrow-right-line"
-              size="sm"
-              variant="ghost"
-              @click="step(1)"
-            />
-          </div>
-          <InboxCompose v-if="composing" @sent="sent" />
-          <div
-            v-else-if="conversationId || atEnd"
-            ref="messageCard"
-            class="flex flex-1 touch-pan-y touch-pinch-zoom flex-col"
+    <div v-if="showDetail" class="relative flex min-h-0 min-w-0 flex-1 overflow-clip bg-default">
+      <div ref="inboxTrack" data-inbox-track class="relative flex min-h-0 min-w-0 flex-1 bg-default">
+        <InboxPreview
+          v-if="!wide"
+          class="right-full"
+          :item="previews.before"
+          :excerpt="review.excerpt(previews.before)"
+        />
+        <InboxPreview
+          v-if="!wide"
+          class="left-full"
+          :item="previews.after"
+          :excerpt="review.excerpt(previews.after)"
+          :terminal="!done && !next"
+        />
+        <span
+          v-if="dropId && loadingDrop"
+          aria-hidden="true"
+          class="loading-drop pointer-events-none absolute inset-x-0 top-0 z-20 h-0.5 origin-left bg-inverted"
+        />
+        <Suspense v-if="dropId" @pending="loadingDrop = true" @resolve="loadingDrop = false">
+          <InboxDrop
+            :id="dropId"
+            :key="version ? `${dropId}@${version}` : 'latest'"
+            :version="version"
+            :step="step"
+            :nav="nav"
+            :action="inboxAction"
+            :undo="{ available: undoAvailable, run: runUndo }"
           >
-            <InboxConversation
-              v-if="conversationId"
-              :id="conversationId"
-              :key="conversationId"
-              @drop="openDrop"
-              @replied="act"
-            >
-              <InboxDone :item="conversationTarget" :restore="done" :finish="finish" />
-            </InboxConversation>
-            <InboxEnd v-else :count="rows.length" :folder="!!folder">
+            <UiTooltip v-if="!showList" :text="backLabel">
               <UiButton
-                class="mt-2 pointer-coarse:min-h-11"
-                label="Previous item"
-                variant="outline"
-                @click="step(-1)"
+                :aria-label="backLabel"
+                class="shrink-0"
+                data-review-primary
+                icon="i-mingcute-arrow-left-line"
+                size="xs"
+                @click="close"
               />
-            </InboxEnd>
-          </div>
-          <LazyReleaseNotes v-else-if="release" class="mx-auto w-full max-w-3xl p-4 sm:p-8" />
-          <InboxEnd v-else-if="empty" />
-          <div v-else-if="items.length" class="m-auto max-w-xs px-6 text-center">
-            <Icon name="i-mingcute-inbox-line" class="size-6 text-dimmed" />
-            <p class="mt-3 text-sm text-muted">Pick a message to read it here.</p>
-          </div>
-        </template>
-      </WorkspacePanel>
+            </UiTooltip>
+          </InboxDrop>
+        </Suspense>
+        <WorkspacePanel v-else id="inbox-detail" :ui="{ body: 'p-0 sm:p-0 gap-0 overflow-y-auto' }">
+          <template #body>
+            <div v-if="detail && !showList" class="flex shrink-0 items-center justify-between p-2">
+              <UiButton icon="i-mingcute-arrow-left-line" :label="backLabel" size="sm" variant="ghost" @click="close" />
+              <UiButton
+                v-if="conversationId && rowIndex >= 0 && !done"
+                class="pointer-coarse:min-h-11"
+                label="Next item"
+                trailing-icon="i-mingcute-arrow-right-line"
+                size="sm"
+                variant="ghost"
+                @click="step(1)"
+              />
+            </div>
+            <InboxCompose v-if="composing" @sent="sent" />
+            <div
+              v-else-if="conversationId || atEnd"
+              ref="messageCard"
+              class="flex flex-1 touch-pan-y touch-pinch-zoom flex-col"
+            >
+              <InboxConversation
+                v-if="conversationId"
+                :id="conversationId"
+                :key="conversationId"
+                @drop="openDrop"
+                @painted="swipe.painted"
+                @replied="act"
+              >
+                <InboxDone :item="conversationTarget" :restore="done" :finish="finish" />
+              </InboxConversation>
+              <InboxEnd v-else :count="rows.length" :folder="!!folder">
+                <UiButton
+                  class="mt-2 pointer-coarse:min-h-11"
+                  label="Previous item"
+                  variant="outline"
+                  @click="step(-1)"
+                />
+              </InboxEnd>
+            </div>
+            <LazyReleaseNotes v-else-if="release" class="mx-auto w-full max-w-3xl p-4 sm:p-8" />
+            <InboxEnd v-else-if="empty" />
+            <div v-else-if="items.length" class="m-auto max-w-xs px-6 text-center">
+              <Icon name="i-mingcute-inbox-line" class="size-6 text-dimmed" />
+              <p class="mt-3 text-sm text-muted">Pick a message to read it here.</p>
+            </div>
+          </template>
+        </WorkspacePanel>
+      </div>
     </div>
   </div>
 </template>

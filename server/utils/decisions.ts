@@ -1,3 +1,4 @@
+import { deliveryHash } from "./delivery"
 import { and, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm"
 import { type H3Event, HTTPError } from "vite-hub/server"
 import * as v from "valibot"
@@ -221,12 +222,17 @@ async function addMessage(
   who: Identity,
   decision: DropDecision,
   body: string,
-  { at = Date.now(), declared, images = [] }: { at?: number; declared?: AgentMetadata; images?: string[] } = {},
+  {
+    at = Date.now(),
+    declared,
+    images = [],
+    requestId,
+  }: { requestId?: string; at?: number; declared?: AgentMetadata; images?: string[] } = {},
 ) {
   const actor = actorOf(who, declared)
   const thread = actor && sessionThreadOf(declared)
   const row = {
-    id: crypto.randomUUID(),
+    id: requestId ? await deliveryHash([who.userId, requestId]) : crypto.randomUUID(),
     dropId: drop.id,
     questionId: decision.id,
     shared: Boolean(decision.decide),
@@ -238,7 +244,18 @@ async function addMessage(
     at,
     editedAt: null,
   }
-  await db.insert(dropPickMessages).values(row)
+  const written = await db
+    .insert(dropPickMessages)
+    .values(row)
+    .onConflictDoNothing()
+    .returning({ id: dropPickMessages.id })
+  if (!written.length) {
+    await deleteImages(images)
+    const [existing] = await db.select().from(dropPickMessages).where(eq(dropPickMessages.id, row.id))
+    if (!existing || existing.dropId !== drop.id || existing.questionId !== decision.id || existing.body !== body)
+      throw stale()
+    return toMessage({ ...existing, by: who.name }, who, await answerImagesById(existing.images ?? []))
+  }
   if (!actor) await reopenQuestion(drop.id, decision)
   return toMessage({ ...row, by: who.name }, who, await answerImagesById(images))
 }
@@ -478,6 +495,7 @@ export async function changePick(
   id: string,
   answer: Answer | null,
   files: CommentImage[] = [],
+  requestId?: string,
 ) {
   pickable(drop, who)
   const version = drop.version
@@ -542,7 +560,7 @@ export async function changePick(
       await deleteImages(added)
       throw stale()
     }
-    const message = await addMessage(drop, who, decision, "", { at, images: added })
+    const message = await addMessage(drop, who, decision, "", { at, images: added, requestId })
     await noticeApproval(event, drop)
     return { message, ...(await answerState(drop, who, decision)) }
   }
@@ -585,7 +603,7 @@ export async function changePick(
   await deleteImages(previousImages.filter((image) => !kept.includes(image)))
   const message =
     answer.message && (said || added.length)
-      ? await addMessage(drop, who, decision, said ?? "", { at, images: added })
+      ? await addMessage(drop, who, decision, said ?? "", { at, images: added, requestId })
       : undefined
   await noticeApproval(event, drop)
   const attached = await answerImagesById(images)

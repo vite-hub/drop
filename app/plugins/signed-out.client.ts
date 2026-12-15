@@ -1,3 +1,4 @@
+import { forgetInboxCopy } from "../lib/inbox-storage.client"
 export default defineNuxtPlugin(() => {
   const { data: me } = useNuxtData(keys.me)
   const toast = useToast()
@@ -11,6 +12,7 @@ export default defineNuxtPlugin(() => {
       () => undefined,
     )
     if (who !== null) return
+    await forgetInboxCopy()
     clearPrefetched()
     clearNuxtData(keys.me)
     toast.add({
