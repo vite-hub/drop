@@ -11,7 +11,7 @@ Before publishing:
 - Find skills via skills/list or skill:// resources: pr-evidence for PRs (::compare before ::diff), prototype for UI alternatives, data-explorer for dashboards, comark-ui for document blocks.
 - Call list_folders. Follow the matching folder's description. Otherwise set lifetime to temporary (one-off), review (feedback) or keep (requires keepReason).
 - New drops require publicationIntent: explicit for requested publication or scheduled delivery, implicit for agent-chosen publication, unknown if unsure.
-- Group related tasks or PRs by folder, one drop each. New top-level personal drops default to unlisted links anyone can read. Team drops default to team. For sensitive work use share: "private" outside shared folders.
+- Group related tasks or PRs by folder, one drop each. Anyone with the link can read new top-level drops by default. Use share: "team" for internal work or "private" outside shared folders.
 - Ask reviewers with 1–10 Markdown ::poll blocks or decisions. Keep each #id stable. Add decide for one team decision.
 
 On publish or reply, include known agent model, harness, reasoningLevel and session (including session.thread). Put changes in changelog (max 200 characters), not the content unless asked. Fix publish warnings, finish uploads and report the link, access and expiry. Open the drop in a browser only on request.

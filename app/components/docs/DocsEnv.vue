@@ -8,11 +8,11 @@ const COMMON: Array<[string, string]> = [
   ["VITEHUB_ADMINS", "Optional. Grant Admin on sign-in by verified email or github:<account id>. Remove after setup."],
   [
     "VITEHUB_MEMBERS",
-    "Optional. Only these people (and the admins) sign in, open shared links, and use MCP: github:<id>, verified emails, @domains, or github-org:<org>, comma-separated.",
+    "Limits sign-in and MCP to admins and listed members. Public links still open for guests. List github:<id>, verified emails, @domains or github-org:<org>, separated by commas.",
   ],
   [
     "DROP_MODE",
-    "Defaults to personal, where new top-level drops get an unlisted public link. Set team to share new drops with everyone signed in instead.",
+    "Defaults to personal. Set team to let teammates find shared drops in the Team tab. Both modes give new top-level drops a public link by default.",
   ],
   [
     "DROP_PUBLIC_LINK_DAYS",

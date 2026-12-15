@@ -24,10 +24,14 @@ const { agents, status, disconnect } = useAgents()
 const { data: me } = useMe()
 const description = computed(() => {
   if (!me.value) return undefined
-  if (me.value.mode === "team") return "Your agents share new drops with the team by default."
-  return me.value.publicLinkDays === 0
-    ? "New drops start restricted. Public links are off."
-    : "Anyone with the link can read a new drop by default. Ask your agent to keep sensitive work restricted."
+  const team = me.value.mode === "team"
+  if (me.value.publicLinkDays === 0)
+    return team
+      ? "New drops start shared with the team. Public links are off."
+      : "New drops start restricted. Public links are off."
+  return team
+    ? "Anyone with the link can read a new top-level drop. Ask your agent to use Team for internal work."
+    : "Anyone with the link can read a new top-level drop. Ask your agent to keep sensitive work restricted."
 })
 </script>
 

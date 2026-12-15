@@ -1697,7 +1697,12 @@ test("an agent adds a pull request to a kept folder as a link; it lists, changes
   state.mode = "team"
   const pr = "https://github.com/quiverdk/website/pull/33"
   const folder = (
-    await call(createFolder, { title: "SEO", lifetime: "keep", keepReason: "Reference for the SEO work" })
+    await call(createFolder, {
+      title: "SEO",
+      share: "team",
+      lifetime: "keep",
+      keepReason: "Reference for the SEO work",
+    })
   ).structuredContent
   await call(publish, { markdown: "# 1. Marketplace", note: "Report", folder: folder.id })
   const asked = []
@@ -1854,7 +1859,7 @@ test("publish into a folder says the folder's lifetime wins; update_drop on a fo
 
   const updated = await call(updateDrop, { id: folder.id, lifetime: "keep", keepReason: "Reference" })
   assert.equal(updated.structuredContent.items, 4)
-  assert.match(updated.content[0].text, /^Updated:\n- SEO \(folder, 4 items, team, keep, never deleted\)/)
+  assert.match(updated.content[0].text, /^Updated:\n- SEO \(folder, 4 items, public, keep, never deleted\)/)
   assert.ok(
     (await call(listDrops, { folder: folder.id })).structuredContent.drops.every((drop) => drop.lifetime === "keep"),
   )
