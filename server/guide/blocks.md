@@ -36,6 +36,7 @@ Drop reads no files, so a block that points at one (`src` on `::table`, `::tests
 | A link for a phone | [a QR code](#qr-codes) |
 | A recording | [a video or audio file](#video-and-audio) |
 | A YouTube, Vimeo, Loom, Spotify, CodePen, or Figma link | [an embed](#embeds) |
+| A week of event cards with a reading pane | [a weekly calendar](#weekly-calendar) |
 | A post from X, Bluesky, Mastodon, Threads, or LinkedIn | [a social post](#social-posts) |
 | Several screenshots or photos in one place | [a carousel](#carousels) |
 | Photos to see all at once, in a grid | [a gallery](#galleries) |
@@ -458,6 +459,37 @@ An image link to an `.mp4`, `.webm`, `.mov`, `.mp3`, `.ogg`, or `.wav` file play
 ```
 
 [comark-embed](https://comark-ui.onmax.me/embed/)
+
+## Weekly calendar
+
+```md
+::calendar{tz="Europe/Madrid" from="2026-12-14" to="2026-12-27"}
+:::event{#prints at="2026-12-17T17:23" title="Winter prints" status="Pending"}
+#summary
+Proofs
+
+#default
+::::post{author="North Studio" platform="x"}
+The first proofs are ready.
+::::
+
+#footer
+::::poll{#approve-proofs}
+Ready to print?
+
+- [ ] Yes
+- [ ] Revise
+::::
+:::
+:::event{at="2026-12-24" title="Studio notes" status="Idea"}
+Choose a sketch from the trip.
+:::
+::
+```
+
+Write one `:::event` per card, with a local date and an optional time. Leave free days empty. Use `lang="es"` for Spanish. The week opens beside the detail on a wide screen and above it on a phone. Keep links and images in the body. The optional `#summary` is plain text.
+
+Give each poll a stable id of its own. Inside an event it stays an inline vote. Leave document questions at the top level. This calendar shows only what you write in this document. It never schedules a post. [comark-calendar](https://comark-ui.onmax.me/calendar/)
 
 ## Social posts
 
