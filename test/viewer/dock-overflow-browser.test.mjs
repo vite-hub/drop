@@ -473,7 +473,7 @@ const entry = `
           props.src ? Vue.h("img", { src: props.src, alt: props.alt, style: "width:100%;height:100%" }) : props.alt?.[0])
       : Vue.h("span", { class: "avatar" }),
   })
-  app.component("Icon", { render: () => Vue.h("span", { class: "iconify" }) })
+  app.component("Icon", { render: () => Vue.h("svg", { class: "iconify", width: "1em", height: "1em", "aria-hidden": "true" }) })
   app.component("NuxtLink", { setup: (_, { attrs, slots }) => () => Vue.h("a", { ...attrs, href: "#download" }, slots.default?.()) })
   app.component("ViewerDeviceButton", { render: () => Vue.h("button", { "aria-label": "Device mode" }, "Device") })
   app.mount("#app")
@@ -832,6 +832,22 @@ test("a lone question heads the pill itself, with no count and no row, and its o
     await browser.close()
   }
 })
+
+test("the poll checkmark stroke stays off the attach and send icons", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ reducedMotion: "reduce" })
+    await openDock(page, "?decision&answered")
+    const panel = page.locator(".panel[data-open]")
+    const strokes = await panel
+      .locator(".line svg")
+      .evaluateAll((icons) => icons.map((icon) => getComputedStyle(icon).stroke))
+    assert.deepEqual(strokes, ["none", "none"])
+    assert.notEqual(await panel.locator(".mark svg").evaluate((icon) => getComputedStyle(icon).stroke), "none")
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
 
 test("a question thread says who wrote each message and when: minutes ago within 50 minutes, then the clock time", async () => {
   const browser = await chromium.launch()
