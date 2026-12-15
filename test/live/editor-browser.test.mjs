@@ -36,13 +36,15 @@ async function editorBundle() {
     window.useNotify = () => ({})
     window.usePrompt = () => () => null
     const synced = ref(false)
+    const refused = ref(false)
     const codec = createEditorCodec()
     async function main() {
       const editor = new Editor({extensions: codec.extensions(), content: await codec.fromMarkdown("The **coast**.\\n\\nThe **coast**.\\n")})
       const firstKeys = document.querySelector("textarea")
       firstKeys.focus()
       const app = createApp({render: () => h(Viewer, {
-        editor, firstKeys, synced: synced.value, publishing: false, dropId: "example", width: "readable",
+        editor, firstKeys, synced: synced.value, refused: refused.value, publishing: false, dropId: "example", width: "readable",
+        onFocused: inserted => { window.handoff = inserted },
         source: "The **coast**.\\n\\nThe **coast**.\\n",
         point: {blocks: [["p", "The coast."], ["p", "The coast."]], index: 1, offset: 4},
       })})
@@ -50,6 +52,7 @@ async function editorBundle() {
       for (const name of ["ViewerMentionMenu", "ViewerCodeLanguages", "UiSkeleton", "Icon"]) app.component(name, {render: () => null})
       app.mount("#app")
       window.sync = value => { synced.value = value }
+      window.refuse = () => { editor.setEditable(false); refused.value = true }
       window.save = () => codec.toMarkdown(editor.getJSON())
     }
     main()
@@ -72,7 +75,7 @@ async function editorBundle() {
   return output.output.find((item) => item.type === "chunk").code
 }
 
-test("early typing lands at the clicked word and a reconnect keeps the new caret", { timeout: 60000 }, async () => {
+test("the editor handles handoff, reconnect and refusal", { timeout: 60000 }, async () => {
   const script = await editorBundle()
   const browser = await chromium.launch()
   try {
@@ -94,6 +97,15 @@ test("early typing lands at the clicked word and a reconnect keeps the new caret
     await page.waitForSelector(".ProseMirror:focus")
     await page.keyboard.type("New ")
     assert.equal(await page.evaluate(() => window.save()), "The **coast**.\n\nNew The old west **coast**.\n")
+
+    const refused = await browser.newPage()
+    await refused.setContent('<textarea></textarea><div id="app"></div>')
+    await refused.addScriptTag({ content: script })
+    await refused.waitForFunction(() => window.refuse !== undefined)
+    await refused.keyboard.type("never inserted ")
+    await refused.evaluate(() => window.refuse())
+    await refused.waitForFunction(() => window.handoff === false)
+    assert.equal(await refused.evaluate(() => window.save()), "The **coast**.\n\nThe **coast**.\n")
   } finally {
     await browser.close()
   }

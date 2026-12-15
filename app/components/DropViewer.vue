@@ -8,7 +8,7 @@ import type { PdfPage } from "~/components/viewer/ViewerPdf.client.vue"
 import type ViewerReviewDock from "~/components/viewer/ViewerReviewDock.vue"
 import type { VideoFrame } from "~/components/viewer/ViewerVideo.vue"
 import { breakpointsTailwind } from "@vueuse/core"
-import type { ViewerVariants } from "~/composables/useViewerFrame"
+import type { EditPreviewTarget, ViewerVariants } from "~/composables/useViewerFrame"
 import type { PresencePerson } from "~/composables/usePresence"
 import type { ViewerTool } from "~/composables/useViewerAnnotations"
 import { absoluteFileLinks } from "#shared/embedded-images"
@@ -462,9 +462,13 @@ const canEditDocument = computed(
     !editing.value &&
     !lightbox.value,
 )
+onNuxtReady(() => {
+  if (canEditDocument.value) preloadEditor()
+})
 const clickToEdit = computed(
   () =>
     canEditDocument.value &&
+    !live.opening.value &&
     !route.query.v &&
     !writing.value &&
     !draftMode.value &&
@@ -476,28 +480,49 @@ const clickToEdit = computed(
 const editPoint = shallowRef<EditPoint>()
 const clickedSource = shallowRef<string>()
 const firstKeys = useTemplateRef("firstKeys")
-const pendingEdit = useTimeoutFn(
-  () => {
-    if (clickToEdit.value && !hasSelection.value && editPoint.value) startEdit(editPoint.value)
-  },
-  240,
-  { immediate: false },
+const editorReady = ref(false)
+const canPublishEdits = computed(
+  () => editorReady.value && live.writable.value && live.synced.value && !live.uploading.value && !live.saving.value,
 )
-async function editAt(point: EditPoint) {
-  if (live.opening.value) return
+let editPreview: EditPreviewTarget | undefined
+function openClickedWord() {
+  if (clickToEdit.value && !hasSelection.value && editPoint.value) startEdit(editPoint.value)
+}
+const pendingEdit = useTimeoutFn(openClickedWord, 240, { immediate: false })
+function syncEditPreview() {
+  const input = firstKeys.value
+  if (input) editPreview?.(input.value, input.matches(":focus") ? input.selectionStart : undefined)
+}
+function onFirstKeysInput() {
+  syncEditPreview()
+  if (!pendingEdit.isPending.value) return
+  pendingEdit.stop()
+  openClickedWord()
+}
+async function editAt(point: EditPoint, preview: EditPreviewTarget) {
+  if (live.opening.value || editing.value) return
+  if (editPoint.value) finishEditAt()
   clickedSource.value = drop.value.content
   editPoint.value = point
+  editPreview = preview
   preloadEditor()
   await nextTick()
-  firstKeys.value?.focus({ preventScroll: true })
+  if (editPoint.value !== point) return
   pendingEdit.start()
+  firstKeys.value?.focus({ preventScroll: true })
 }
 watch(hasSelection, (selected) => {
-  if (selected && pendingEdit.isPending.value) docFrames.element.value?.focus()
+  if (selected && pendingEdit.isPending.value) {
+    finishEditAt()
+    docFrames.element.value?.focus()
+  }
 })
 function finishEditAt(inserted = false) {
   pendingEdit.stop()
+  editPreview?.()
+  editPreview = undefined
   const text = firstKeys.value?.value
+  if (firstKeys.value) firstKeys.value.value = ""
   if (text && !inserted) {
     notify.say("Couldn't place your typing. Copy it and choose where to type in the draft.", {
       action: { label: "Copy text", onClick: () => void copy(text) },
@@ -506,11 +531,20 @@ function finishEditAt(inserted = false) {
   editPoint.value = undefined
   clickedSource.value = undefined
 }
+function onEditorFocused(inserted: boolean) {
+  editorReady.value = true
+  finishEditAt(inserted)
+}
 function cancelEditAt() {
   if (!live.opening.value && !editing.value) finishEditAt()
+  else if (firstKeys.value) editPreview?.(firstKeys.value.value)
 }
 watch([editing, live.opening, live.writable], ([active, opening, writable]) => {
+  if (!active) editorReady.value = false
   if (editPoint.value && (!writable || (!active && !opening))) finishEditAt()
+})
+watch([() => drop.value.id, () => drop.value.version], () => {
+  if (editPoint.value) finishEditAt()
 })
 function startEdit(point?: EditPoint) {
   if (!canEditDocument.value || live.opening.value || writing.value) return
@@ -1033,7 +1067,7 @@ onKeyStroke(true, (event) => {
     if (usesCommandKey() ? !event.metaKey || event.ctrlKey : !event.ctrlKey || event.metaKey) return
     if (key === "s") {
       event.preventDefault()
-      if (editing.value) void live.publish()
+      if (canPublishEdits.value) void live.publish()
     } else if (key === "z" && !typing(event)) {
       event.preventDefault()
       undoMark()
@@ -2082,7 +2116,7 @@ const shownAt = computed(() => {
 })
 usePaletteOffer("drop", dropPalette)
 function dropPalette() {
-  if (visitor.value) return null
+  if (visitor.value || (editing.value && !canPublishEdits.value)) return null
   const title = drop.value.title
   if (editing.value)
     return {
@@ -3195,7 +3229,12 @@ watch(
         :class="dockClearance && drop.kind !== 'folder' ? 'pb-28 sm:pb-20' : ''"
       >
         <div ref="card" class="relative flex min-h-0 flex-1 flex-col">
-          <div v-if="editing" class="absolute top-3 right-4 z-10 flex items-center gap-1" data-edit-actions>
+          <div
+            v-if="editing"
+            class="absolute right-4 z-10 flex items-center gap-1"
+            :class="editorReady ? 'top-3' : 'bottom-4 rounded-lg bg-default p-1 shadow-sm ring ring-default'"
+            data-edit-actions
+          >
             <AvatarStack
               v-if="live.people.value.length"
               class="[&_[data-slot=avatar-stack-item]]:shadow-[0_0_0_2px_var(--vh-avatar-color,var(--ui-border))]"
@@ -3217,7 +3256,7 @@ watch(
             <UiButton
               size="sm"
               :disabled="live.publishing.value"
-              :label="live.writable.value ? 'Save' : 'Close'"
+              :label="editorReady && live.writable.value ? 'Save' : 'Close'"
               :loading="live.saving.value"
               variant="ghost"
               @click="live.leave"
@@ -3231,7 +3270,7 @@ watch(
             <UiButton
               v-else
               size="sm"
-              :disabled="!live.writable.value || !live.synced.value || live.uploading.value || live.saving.value"
+              :disabled="!canPublishEdits"
               label="Publish"
               :loading="live.publishing.value"
               @click="live.publish()"
@@ -3243,22 +3282,27 @@ watch(
             class="sr-only"
             tabindex="-1"
             aria-label="Opening the editor"
+            @focus="syncEditPreview"
             @blur="cancelEditAt"
+            @input="onFirstKeysInput"
+            @selectionchange="syncEditPreview"
           />
           <LazyViewerEditor
             v-if="editing"
+            v-show="editorReady"
             :drop-id="drop.id"
             :editor="live.editor.value"
             :point="editPoint"
             :source="clickedSource"
             :first-keys="firstKeys"
-            @focused="finishEditAt"
+            @focused="onEditorFocused"
             :publishing="live.publishing.value"
-            :synced="live.synced.value || live.refused.value !== undefined"
+            :refused="live.refused.value !== undefined"
+            :synced="live.synced.value"
             :width="docWidth"
           />
           <LazyViewerFolder
-            v-else-if="drop.kind === 'folder'"
+            v-if="drop.kind === 'folder'"
             :key="drop.id"
             :dock-clearance="dockClearance"
             :drop="drop"
@@ -3339,7 +3383,7 @@ watch(
             </div>
           </div>
           <ViewerDevice
-            v-else-if="contentOrigin || docFrames.shown.value !== undefined"
+            v-else-if="!editorReady && (contentOrigin || docFrames.shown.value !== undefined)"
             :on="sizable"
             :bottom="dockClearance ? 16 : undefined"
           >
