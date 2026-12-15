@@ -1,6 +1,7 @@
 import { defineValidatedHandler, HTTPError } from "vite-hub/server"
 import { requireRateLimit } from "vite-hub/rate-limit"
 import * as v from "valibot"
+import { agentMetadata, WriterAgentInput } from "#shared/agent"
 import { clientAddress } from "../../../../utils/client-address"
 import { findDrop, permissions } from "../../../../utils/drops"
 import { writeBoard } from "../../../../utils/boards"
@@ -16,6 +17,7 @@ const IndexRepair = v.object({
   index: v.pipe(v.string(), v.minLength(1)),
 })
 const BoardSave = v.object({
+  agent: v.optional(WriterAgentInput),
   elements: v.pipe(v.array(v.record(v.string(), v.unknown())), v.maxLength(5000)),
   indexRepairs: v.optional(v.pipe(v.array(IndexRepair), v.maxLength(50_000))),
 })
@@ -28,8 +30,8 @@ export default defineValidatedHandler({
     if (!drop || drop.expired || !permissions(drop, who).edit)
       throw new HTTPError({ status: 404, statusText: "You can't draw on this board." })
     await requireRateLimit(event, "board", { key: who?.userId ?? clientAddress(event), limit: 120, window: "1m" })
-    const { elements, indexRepairs } = await event.req.json()
-    const { updatedAt } = await writeBoard(drop, { elements, indexRepairs, who })
+    const { elements, indexRepairs, agent } = await event.req.json()
+    const { updatedAt } = await writeBoard(drop, { elements, indexRepairs, who }, agentMetadata(agent))
     logDrop(event, drop, { change: "board" })
     return { updatedAt }
   },

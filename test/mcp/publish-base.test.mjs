@@ -293,3 +293,26 @@ test("decision keys only work on new private Markdown cards in an owned personal
   assert.equal((await call(publish, task)).isError, true)
   assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM drops WHERE parent_id = 'mine'").get().n, 0)
 })
+
+test("the session follows the publisher of each version across ownership changes", async () => {
+  const thread = "t3-thread://v2/env/source"
+  const agent = { harness: "Codex", model: "example", session: { thread } }
+  const doc = (await call(publish, { markdown: "# One", note: "One", lifetime: "review", share: "public", agent }))
+    .structuredContent
+  await call(publish, { previous: doc.id, base: 1, markdown: "# Two", note: "Two", agent })
+  sql.prepare("INSERT INTO user (id, name, email) VALUES (?, ?, ?)").run("new", "New", "new@example.com")
+  sql.prepare("UPDATE drops SET owner_id = ? WHERE id = ?").run("new", doc.id)
+  const versions = async () => (await call(readDrop, { id: doc.id })).structuredContent.versions
+  assert.deepEqual(
+    (await versions()).map((v) => v.agent.session?.thread),
+    [thread, thread],
+  )
+  sql.prepare("UPDATE drops SET publisher_id = NULL WHERE id = ?").run(doc.id)
+  sql.prepare("UPDATE drop_versions SET publisher_id = NULL WHERE drop_id = ?").run(doc.id)
+  assert.deepEqual(
+    (await versions()).map((v) => v.agent.session?.thread),
+    [thread, undefined],
+  )
+  state.who = { ...who, userId: "new", name: "New" }
+  assert.doesNotMatch(JSON.stringify(await versions()), /t3-thread/)
+})

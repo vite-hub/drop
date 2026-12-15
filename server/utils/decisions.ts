@@ -149,6 +149,7 @@ const toMessage = (row: MessageRow, who: Identity | null, files: Files): DropPic
     body: row.body,
     ...(images.length ? { images } : {}),
     by: who ? (agent?.name ?? row.by) : null,
+    ...(agent && who && row.by ? { onBehalfOf: row.by } : {}),
     agent,
     version: row.version,
     at: row.at,
@@ -193,7 +194,12 @@ type ResolutionRow = Pick<typeof dropPickResolutions.$inferSelect, "userId" | "a
 
 function toResolution(row: ResolutionRow, who: Identity | null): DropThreadResolution {
   const agent = agentOf(row.agent ?? undefined, who && row.userId === who.userId ? row.agent?.thread : undefined)
-  return { at: row.at, by: who ? (agent?.name ?? row.by) : null, agent }
+  return {
+    at: row.at,
+    by: who ? (agent?.name ?? row.by) : null,
+    ...(agent && who && row.by ? { onBehalfOf: row.by } : {}),
+    agent,
+  }
 }
 
 const messageColumns = {

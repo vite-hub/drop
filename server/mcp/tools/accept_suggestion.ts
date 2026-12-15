@@ -2,6 +2,7 @@ import { toStandardJsonSchema } from "@valibot/to-json-schema"
 import { HTTPError } from "vite-hub/server"
 import { defineMcpTool } from "nitro-mcp-toolkit"
 import * as v from "valibot"
+import { agentMetadata, WriterAgentInput } from "#shared/agent"
 import { findCommentByNumber } from "../../utils/comments"
 import { findDropByRef, toSummary } from "../../utils/drops"
 import { requireIdentity } from "../../utils/identity"
@@ -17,6 +18,7 @@ export default defineMcpTool({
   annotations: { readOnlyHint: false, destructiveHint: true },
   inputSchema: toStandardJsonSchema(
     v.object({
+      agent: v.optional(WriterAgentInput),
       id: v.pipe(v.string(), v.description("Drop id, or its link.")),
       comment: v.pipe(
         v.number(),
@@ -26,13 +28,13 @@ export default defineMcpTool({
       ),
     }),
   ),
-  handler: async ({ id, comment: n }, event) => {
+  handler: async ({ id, comment: n, agent }, event) => {
     const who = await requireIdentity(event)
     const drop = await findDropByRef(id, event)
     if (!drop) throw new HTTPError({ status: 404, message: `No drop with id ${id} you can edit.` })
     const comment = await findCommentByNumber(drop, n)
     if (!comment) throw new HTTPError({ status: 404, message: `No comment #${n} on this drop.` })
-    const { version, resolved } = await acceptSuggestion(drop, comment, who, event)
+    const { version, resolved } = await acceptSuggestion(drop, comment, who, event, agentMetadata(agent))
     const next = mcpDrop(toSummary(version), event.url.origin)
     await noticeComments(event, drop, [comment])
     const status = resolved ? "" : "\nThe thread changed and stayed open. Read the replies before resolving it."

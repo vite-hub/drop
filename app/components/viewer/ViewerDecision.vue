@@ -785,7 +785,9 @@ function nextOpen(from: number) {
                                       :title="messageTimeTitle(message.at)"
                                       >{{ messageTime(message.at, now) }}</time
                                     ></template
-                                  ><template v-if="message.editedAt"> · edited</template
+                                  ><template v-if="message.onBehalfOf"> · for {{ message.onBehalfOf }}</template>
+                                  <template v-if="message.agent?.model"> · {{ message.agent.model }}</template>
+                                  <template v-if="message.editedAt"> · edited</template
                                   ><template v-if="message.agent?.via"> · via {{ message.agent.via }}</template></span
                                 >
                                 <AgentThreadLink :thread="message.agent?.thread" />
@@ -841,7 +843,15 @@ function nextOpen(from: number) {
                             <span
                               >Resolved<template v-if="resolutionOf(index)!.by">
                                 by {{ resolutionOf(index)!.by }}</template
-                              ><template v-if="mounted">
+                              >
+                              <template v-if="resolutionOf(index)!.onBehalfOf">
+                                ({{ resolutionOf(index)!.onBehalfOf }})</template
+                              >
+                              <template v-if="resolutionOf(index)!.agent?.model">
+                                · {{ resolutionOf(index)!.agent?.model }}</template
+                              >
+                              <AgentThreadLink :thread="resolutionOf(index)!.agent?.thread" />
+                              <template v-if="mounted">
                                 ·
                                 <time
                                   :datetime="new Date(resolutionOf(index)!.at).toISOString()"
