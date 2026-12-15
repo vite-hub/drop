@@ -65,7 +65,7 @@ test("expired memory/filesystem entries refetch and rerender rather than serving
 })
 
 test("renders from an older release of Drop's renderer are refreshed on the next read", async () => {
-  for (const integrity of ["13", "0.7.6+drop.18", "0.15.3+drop.55"]) {
+  for (const integrity of ["13", "0.7.6+drop.18", "0.15.3+drop.55", "0.16.0+drop.61"]) {
     state.entries.set(KEY, {
       integrity,
       mtime: Date.now(),

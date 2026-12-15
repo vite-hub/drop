@@ -43,7 +43,7 @@ After note.
     await page.goto("https://zoom.test/")
     assert.equal(await page.locator(".ca-frame > .ca-copy").count(), 2)
     await page.locator(".ca-screenshot [data-zoom]").last().click()
-    const headerCopy = page.locator(".cz-header").getByRole("button", { name: "Copy the screenshot with its marks" })
+    const headerCopy = page.locator(".cz-header").getByRole("button", { name: "Copy the screenshot" })
     await headerCopy.waitFor({ state: "visible" })
     assert.equal(await page.locator(".cz-item .ca-copy, .cz-thumb .ca-copy").count(), 0)
     const position = await page.locator(".cz-dialog").evaluate((dialog) => ({
@@ -68,13 +68,14 @@ After note.
         if (pixels[i] > 200 && pixels[i + 2] < 80) red++
         if (pixels[i + 2] > 200 && pixels[i] < 80) blue++
       }
-      return { red, blue }
+      return { red, blue, pixels: bitmap.width * bitmap.height }
     }
+    await page.locator(".cz-header").getByRole("checkbox", { name: "Hide marks" }).check()
     await headerCopy.focus()
     await page.keyboard.press("Enter")
     await page.locator(".cz-header .ca-copy[data-state=done]").waitFor()
     const after = await page.evaluate(copiedColor)
-    assert.ok(after.blue > 100 && after.red === 0, "copy uses the active After screenshot")
+    assert.deepEqual(after, { red: 0, blue: 320 * 160, pixels: 320 * 160 }, "only the After image is copied")
 
     await page.getByRole("button", { name: "Previous", exact: true }).click()
     assert.equal(await page.locator(".cz-title").textContent(), "Before")
@@ -85,6 +86,7 @@ After note.
     await page.locator(".cz-header .ca-copy[data-state=done]").waitFor()
     const before = await page.evaluate(copiedColor)
     assert.ok(before.red > 100 && before.blue === 0, "the shortcut follows the active Before screenshot")
+    assert.ok(before.red < before.pixels, "the Before screenshot still has its annotations")
 
     await page.keyboard.press("Escape")
     await page.locator(".cz-dialog").waitFor({ state: "detached" })
