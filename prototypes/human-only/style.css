@@ -71,8 +71,8 @@ dialog form,
   gap: 6px;
 }
 .actions svg {
-  width: 15px;
-  height: 15px;
+  width: 1.1em;
+  height: 1.1em;
   stroke-width: 1.15;
   opacity: 0.78;
   flex-shrink: 0;
@@ -222,9 +222,6 @@ small {
   border-radius: 6px;
   font-size: 12px;
 }
-#v-human-only .actions button.bg-default {
-  border-color: color-mix(in srgb, currentColor 23%, transparent);
-}
 .actions.joined {
   justify-self: end;
   flex-flow: row nowrap;
@@ -248,7 +245,7 @@ small {
 }
 #v-human-only .actions button.bg-default:hover {
   background: var(--prototype-surface);
-  border-color: color-mix(in srgb, currentColor 30%, transparent);
+  border-color: color-mix(in srgb, currentColor 16%, transparent);
 }
 .help {
   display: block;
