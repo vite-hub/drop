@@ -225,6 +225,36 @@ test("a kind filter keeps those kinds at any depth, with words or without", asyn
   assert.deepEqual(await searchHandler(request("/api/search?kind=nope")), [], "no words and no kinds find nothing")
 })
 
+test("list_drops filters a folder by kind below its direct children", async () => {
+  const box = await folder("Launch")
+  const sub = await folder("Design", { folder: box.id })
+  await doc("# Brief", { folder: sub.id })
+  await doc("# Elsewhere")
+
+  assert.deepEqual(titles((await call(listTool, { folder: box.id })).drops), ["Design"])
+  const found = await call(listTool, { folder: box.url, kind: "markdown" })
+  assert.deepEqual(titles(found.drops), ["Brief"])
+  assert.equal(found.drops[0].folder, "Design")
+})
+
+test("list_drops finds a saved link by its current URL and PR number", async () => {
+  const url = "https://github.com/acme/store/pull/456"
+  const link = await call(publish, { link: { url }, title: "Checkout", note: "Review", lifetime: "review" })
+  for (const query of ["#456", "store#456", url]) {
+    const found = await call(listTool, { query, kind: "link" })
+    assert.deepEqual(
+      found.drops.map((drop) => drop.id),
+      [link.id],
+      query,
+    )
+  }
+  await call(updateTool, { id: link.id, url: "https://github.com/acme/store/pull/789" })
+  assert.equal((await call(listTool, { query: "#456" })).total, 0)
+  assert.equal((await call(listTool, { query: "#789" })).total, 1)
+  await call(updateTool, { id: link.id, trash: true })
+  assert.equal((await call(listTool, { trash: true, query: "#789" })).total, 1)
+})
+
 test("agents find docs by their text too", async () => {
   await doc("# Weekly sync\n\nWe postponed the giraffe migration.")
   const listed = await call(listTool, { query: "giraffe" })

@@ -2957,6 +2957,34 @@ test("reply with resolve: true after the agent already resolved the comment leav
   )
 })
 
+test("list_drops rejects misspelled filters instead of listing unrelated drops", async () => {
+  insertDrop("unrelated")
+  const result = await call(listDrops, { search: "absent" })
+  assert.equal(result.isError, true)
+  assert.match(result.message, /search/)
+})
+
+test("list_drops rejects conflicting scopes instead of silently choosing one", async () => {
+  insertDrop("box", { kind: "folder", blob_key: null })
+  for (const input of [
+    { folder: "box", trash: true },
+    { folder: "box", sharedWithMe: true },
+    { trash: true, sharedWithMe: true },
+  ]) {
+    assert.match((await call(listDrops, input)).message, /folder.*trash.*sharedWithMe/)
+  }
+  const scoped = await call(listDrops, { folder: "box", trash: false, sharedWithMe: false })
+  assert.equal(scoped.structuredContent.total, 0)
+})
+
+test("list_drops distinguishes no matches from an empty Trash", async () => {
+  insertDrop("binned", { trashed_at: Date.now(), trash_reason: "deleted" })
+  const miss = await call(listDrops, { trash: true, query: "absent" })
+  assert.equal(miss.structuredContent.total, 0)
+  assert.match(miss.content[0].text, /No drops match/)
+  assert.equal((await call(listDrops, { trash: true })).structuredContent.total, 1)
+})
+
 test("list_drops filters kind and Trash in the query, so old drops past the 500 latest still show", async () => {
   for (let i = 0; i < 510; i++) insertDrop(`doc-${i}`, { updated_at: Date.now() - i, lifetime: "keep" })
   insertDrop("shot", { kind: "image", content_type: "image/png", updated_at: 1, lifetime: "keep" })
