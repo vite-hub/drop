@@ -904,13 +904,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     return node;
   }
 
-  // The element a thread was left on, found again by its CSS path, as long as it still has the tag and the words the
-  // comment was left on; otherwise the one element with those words. A path counts children by position, so once the
-  // page changes it can name another element, and the pin went there: into the middle of a table, onto a button. Null
-  // when the page has no such element. A found element stays the thread's while it's on the page with the same words.
-  // Changes to its text or alt label invalidate it without discarding anchors elsewhere on a busy page. One that isn't there
-  // is looked for again once the page has changed, at most every MISS_MS: on a large page each lookup costs up to half
-  // a millisecond, and a page that re-renders every frame paid it for every thread on every frame (drop#163).
+  // Throttle missing targets on pages that re-render every frame (drop#163).
   const MISS_MS = 500;
   let changedAt = 0;
   function elementOf(item, now = performance.now()) {
@@ -918,33 +912,9 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const known = elementFor.get(item.n);
     if (known && known.el && known.el.isConnected) return known.el;
     if (known && !known.el && (known.at > changedAt || now - known.at < MISS_MS)) return null;
-    const label = item.element.label || "";
-    let found = null;
-    try { found = document.querySelector(item.element.selector); } catch (e) {}
-    if (found && !isSame(found, label)) found = null;
-    if (!found) found = byWords(label);
-    elementFor.set(item.n, { el: found, at: now });
-    return found;
-  }
-  // A label is the tag, then the first words in quotes (labelOf). Without words, the tag has to match.
-  const tagOf = (label) => label.split(" ", 1)[0];
-  const wordsOf = (label) => { const m = /^\S+ "([\s\S]*)"$/.exec(label); return m ? m[1].replace(/…$/, "") : ""; };
-  function isSame(el, label) {
-    if (!label) return true;
-    return wordsOf(label) ? labelOf(el) === label : el.tagName.toLowerCase() === tagOf(label);
-  }
-  // The one element of the label's tag with its words, or null when none or several have them.
-  function byWords(label) {
-    const words = wordsOf(label);
-    if (!words) return null;
-    const all = document.getElementsByTagName(tagOf(label)), first = words.split(" ", 1)[0];
-    if (all.length > 5000) return null;
-    let found = null;
-    for (const el of all) {
-      if (!(el.textContent || el.getAttribute("alt") || "").includes(first) || labelOf(el) !== label) continue;
-      if (found) return null;
-      found = el;
-    }
+    const found = commentTargets.findTarget(item.element);
+    const dynamic = item.element.imageKey || commentTargets.scoped(item.element.selector);
+    elementFor.set(item.n, { el: found, at: now, dynamic });
     return found;
   }
   // A pin on a control would cover it, so it sits outside the control's top right corner, pointing at it.
@@ -1908,12 +1878,13 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   draw.addEventListener("pointercancel", () => { start = null; box.hidden = true; });
 
   // The note for an area: point is a click's spot, or null for a box or strokes, whose pin goes on its corner.
-  function compose(r, target, point, shot, retake, matches) {
-    const er = target.getBoundingClientRect();
+  function compose(r, target, point, shot, retake, matches, held) {
+    const er = held ? held.rect : target.getBoundingClientRect();
+    const { selector, imageKey, label } = held || { selector: pathOf(target), imageKey: commentTargets.imageKey(target), label: describe(target) };
     const pinAt = point || { x: r.left, y: r.top };
     const spot = { x: er.width ? clamp(((pinAt.x - er.left) / er.width) * 1000) : 0, y: er.height ? clamp(((pinAt.y - er.top) / er.height) * 1000) : 0 };
     const anchor = point ? { left: point.x, right: point.x, top: point.y, bottom: point.y } : r;
-    area = { rect: r, anchor, viewport: { width: innerWidth, height: innerHeight }, selector: pathOf(target), label: describe(target), spot, shot };
+    area = { rect: r, anchor, viewport: { width: innerWidth, height: innerHeight }, selector, imageKey, label, spot, shot };
     ${
       page
         ? ""
@@ -1997,7 +1968,10 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     layout();
   }
 
-  forgetStroke = takeStrokes(paint, ink, penNow, (s) => {
+  forgetStroke = takeStrokes(paint, ink, ({ clientX: x, clientY: y }) => {
+    const el = anchorFor(x, y, x, y, host);
+    return { ...penNow(), target: strokeTarget(el, el, null, describe) };
+  }, (s) => {
     strokes.push(s);
     paintTools();
   }, (s) => {
@@ -2051,14 +2025,17 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const r = rectOf({ x: Math.max(0, left), y: Math.max(0, top) }, { x: Math.min(innerWidth, right), y: Math.min(innerHeight, bottom) });
     paint.hidden = tools.hidden = pill.hidden = true;
     const target = anchorFor(r.left, r.top, r.right, r.bottom, host);
+    const held = heldTarget(list, r.left, r.top, r.right, r.bottom);
     const inkShot = (pending) => pending.then((taken) => taken && withInk(taken, list).catch(() => taken));
     ${
       page
-        ? "compose(r, target, null, inkShot(picture));"
+        ? "compose(r, target, null, inkShot(picture), undefined, undefined, held);"
         : String.raw`
     const originalView = inkView, targetView = sameView(target);
     const matches = () => originalView() && targetView();
-    compose(r, target, null, inkShot(matches() ? picture : Promise.resolve(null)), () => inkShot(capture()), matches);`
+    // A retry takes a fresh screenshot, which may now show a different slide at the same coordinates.
+    const canRetake = () => matches() && (!held || (pathOf(target) === held.selector && commentTargets.imageKey(target) === held.imageKey));
+    compose(r, target, null, inkShot(matches() ? picture : Promise.resolve(null)), () => inkShot(capture()), canRetake, held);`
     }
   }
 
@@ -2369,7 +2346,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     sending = {
       n: 0, requestId: data.requestId, body: data.body, author: { name: authorName() || "You", image: null },
       createdAt: Date.now(), resolved: false, mine: true, canResolve: false, page: pageKey(),
-      element: data.selector ? { selector: data.selector, label: data.label || null } : null, spot: data.spot,
+      element: data.selector ? { selector: data.selector, imageKey: data.imageKey, label: data.label || null } : null, spot: data.spot,
       box: { ox: data.ox, oy: data.oy, ow: data.ow, oh: data.oh }, screenshot: null, images: [], replies: [],
     };
     elementFor.delete(0);
@@ -2400,7 +2377,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const at = (value, size) => clamp((value / size) * 1000);
     const ox = at(r.left, w), oy = at(r.top, h);
     return {
-      selector: area.selector.slice(0, 2000), label: area.label.slice(0, 200), spot: area.spot,
+      selector: area.selector.slice(0, 2000), imageKey: area.imageKey, label: area.label.slice(0, 200), spot: area.spot,
       ox, oy, ow: Math.max(1, Math.min(1000 - ox, at(r.right, w) - ox)), oh: Math.max(1, Math.min(1000 - oy, at(r.bottom, h) - oy)),
       viewport: { width: w, height: h },
     };
@@ -2713,8 +2690,9 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const changes = records.filter((record) => host !== record.target && !host.contains(record.target));
     if (!changes.length) return;
     const labels = changes.filter((record) => record.type !== "attributes" || record.attributeName === "alt");
+    const views = changes.some((record) => record.type === "childList" || commentTargets.attributes.includes(record.attributeName));
     for (const [n, known] of elementFor)
-      if (known.el && labels.some((record) => known.el.contains(record.target))) elementFor.delete(n);
+      if ((views && known.dynamic) || (known.el && labels.some((record) => known.el.contains(record.target)))) elementFor.delete(n);
     changedAt = performance.now();
     schedule();
   });

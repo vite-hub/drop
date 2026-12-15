@@ -2578,6 +2578,7 @@ const imageComments = computed(() =>
         (comment) =>
           comment.kind !== "text" &&
           comment.selector === lightbox.value!.selector &&
+          (!comment.imageKey || comment.imageKey === lightbox.value!.imageKey) &&
           sameFrame(comment, lightbox.value!.at, lightbox.value!.pdfPage) &&
           !outdated.value.has(comment.id),
       )
