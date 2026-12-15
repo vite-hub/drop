@@ -7,7 +7,7 @@ import type ViewerPageTab from "~/components/viewer/ViewerPageTab.vue"
 import type { PdfPage } from "~/components/viewer/ViewerPdf.client.vue"
 import type ViewerReviewDock from "~/components/viewer/ViewerReviewDock.vue"
 import type { VideoFrame } from "~/components/viewer/ViewerVideo.vue"
-import { breakpointsTailwind } from "@vueuse/core"
+import { breakpointsTailwind, promiseTimeout } from "@vueuse/core"
 import type { EditPreviewTarget, ReadEditPoint, ViewerVariants } from "~/composables/useViewerFrame"
 import type { PresencePerson } from "~/composables/usePresence"
 import type { ViewerTool } from "~/composables/useViewerAnnotations"
@@ -468,16 +468,25 @@ const clickToEdit = computed(
 const editPoint = shallowRef<ReadEditPoint>()
 const clickedSource = shallowRef<string>()
 const firstKeys = useTemplateRef("firstKeys")
+const composingKeys = ref(false)
 const handoff = createEditorHandoff(
   () => firstKeys.value,
-  () => {
-    if (clickToEdit.value && !hasSelection.value && editPoint.value) startEdit(editPoint.value)
+  (key) => {
+    if (key === "Backspace" || key === "Delete") {
+      const prefix = handoff.prefix()
+      editPreview?.(prefix, prefix.length, key)
+    }
+    if (clickToEdit.value && editPoint.value) startEdit(editPoint.value)
   },
 )
+function onFirstKey(event: KeyboardEvent) {
+  if (editPoint.value && !hasSelection.value && !composingKeys.value) handoff.keydown(event)
+}
 const editorReady = ref(false)
 const card = useTemplateRef<HTMLElement>("card")
 const { y: editorScroll } = useScroll(card)
 const headerHeight = ref(0)
+const editorColumn = ref<{ marginLeft: string; width: string }>()
 let clickedTop: number | undefined
 let editPreview: EditPreviewTarget | undefined
 function syncEditPreview() {
@@ -488,7 +497,8 @@ function syncEditPreview() {
 }
 function onFirstKeysInput(event: Event) {
   syncEditPreview()
-  if (event instanceof InputEvent && event.isComposing) return
+  if (event.type === "compositionend") composingKeys.value = false
+  if (composingKeys.value || (event instanceof InputEvent && event.isComposing)) return
   if (clickToEdit.value && !hasSelection.value && editPoint.value && firstKeys.value?.value) startEdit(editPoint.value)
 }
 async function editAt(point: ReadEditPoint, preview: EditPreviewTarget) {
@@ -518,14 +528,14 @@ function finishEditAt(inserted = false) {
     })
   }
   editPoint.value = undefined
+  composingKeys.value = false
   clickedTop = undefined
   clickedSource.value = undefined
 }
-async function onEditorFocused(inserted: boolean) {
+async function showEditor() {
   const top = clickedTop
   editorReady.value = true
-  finishEditAt(inserted)
-  if (!inserted || top === undefined) return
+  if (top === undefined) return
   await nextTick()
   const editor = live.editor.value
   if (!editor || !card.value) return
@@ -534,9 +544,13 @@ async function onEditorFocused(inserted: boolean) {
     editorScroll.value += block.getBoundingClientRect().top - card.value.getBoundingClientRect().top - top
   }
 }
+function onEditorFocused(inserted: boolean) {
+  editorReady.value = true
+  finishEditAt(inserted)
+}
 function cancelEditAt() {
   if (!live.opening.value && !editing.value) finishEditAt()
-  else if (firstKeys.value) editPreview?.(handoff.prefix() + firstKeys.value.value)
+  else syncEditPreview()
 }
 watch([editing, live.opening, live.writable], ([active, opening, writable]) => {
   if (!active) editorReady.value = false
@@ -545,11 +559,34 @@ watch([editing, live.opening, live.writable], ([active, opening, writable]) => {
 watch([() => drop.value.id, () => drop.value.version], () => {
   if (editPoint.value) finishEditAt()
 })
+function offerCancelTyping() {
+  const point = editPoint.value
+  notify.say("Your typing hasn’t synced yet.", {
+    icon: "i-mingcute-warning-line",
+    action: {
+      label: "Cancel edit",
+      onClick() {
+        if (!point || editPoint.value !== point) return
+        finishEditAt()
+        live.cancelOpen()
+      },
+    },
+  })
+}
+async function finishTyping() {
+  if (!handoff.pending()) {
+    if (live.opening.value || (editing.value && !editorReady.value)) live.cancelOpen()
+    return true
+  }
+  const placed = await Promise.race([handoff.wait(), promiseTimeout(5000)])
+  if (placed === undefined) offerCancelTyping()
+  return placed === true
+}
 async function leaveText() {
-  return (await handoff.wait()) && (!editing.value || live.leave())
+  return (await finishTyping()) && (!editing.value || live.leave())
 }
 async function beforeChangingDocument() {
-  return (await handoff.wait()) && live.flush()
+  return (await finishTyping()) && live.flush()
 }
 onBeforeRouteLeave(beforeChangingDocument)
 onBeforeRouteUpdate((to, from) => {
@@ -612,7 +649,8 @@ const pinned = computed(() =>
 )
 
 let listBefore = false
-function toggleAllComments() {
+async function toggleAllComments() {
+  if (!(await leaveText())) return
   if (!popover.value) return toggleComments()
   listBefore = true
   popover.value = null
@@ -818,9 +856,10 @@ watch(
   (errors) => (pageErrors.value = errors ?? []),
   { immediate: true },
 )
-const shownDrop = computed(() =>
-  writing.value ? { ...drop.value, content: writing.value.content, html: writing.value.html } : drop.value,
-)
+const shownDrop = computed<DropDetail>((shown) => {
+  if (editorReady.value && shown?.id === drop.value.id) return shown
+  return writing.value ? { ...drop.value, content: writing.value.content, html: writing.value.html } : drop.value
+})
 const { docFrames, contentOrigin, frameScheme, pageScheme, ready, send, unplaced, openPath, picker, whenHeld } =
   useViewerFrame({
     drop: shownDrop,
@@ -862,8 +901,9 @@ const { docFrames, contentOrigin, frameScheme, pageScheme, ready, send, unplaced
     neighbours: () => inFolder.neighbours.value,
     question: (id) => openQuestion(id),
     editable: clickToEdit,
-    editLayout(top, blockTop) {
+    editLayout({ top, left, width, blockTop }) {
       headerHeight.value = top
+      editorColumn.value = { marginLeft: left + "px", width: width + "px" }
       clickedTop = blockTop
     },
     editAt,
@@ -920,7 +960,10 @@ watch(
 )
 watch([ready, editorReady], ([loaded, inline]) => {
   if (loaded && drop.value.kind === "markdown") send({ type: "inline", on: inline, scroll: editorScroll.value })
-  if (!inline) headerHeight.value = 0
+  if (!inline) {
+    headerHeight.value = 0
+    editorColumn.value = undefined
+  }
 })
 watch(ready, (loaded) => {
   if (!loaded || drop.value.kind !== "markdown") return
@@ -1169,6 +1212,7 @@ onKeyStroke("Escape", (event) => {
   else if (draftNotes.value) discardDraftNotes()
   else if (draftMode.value) draftMode.value = false
   else if (editPoint.value && !editing.value && !live.opening.value) finishEditAt()
+  else if (editPoint.value && !inLayer(event)) offerCancelTyping()
   else if (editing.value && !inLayer(event)) void live.leave()
   annotations.dismiss()
 })
@@ -2228,7 +2272,7 @@ function dropPalette() {
           icon: "i-mingcute-list-check-line",
           kbds: canUseCommentMode.value ? undefined : ["C"],
           active: listOpen,
-          onSelect: usage.palette("list", toggleComments),
+          onSelect: usage.palette("list", toggleAllComments),
         },
         ...(canCommentOnPage.value
           ? [
@@ -3216,8 +3260,9 @@ watch(
             aria-label="Document text"
             @focus="syncEditPreview"
             @blur="cancelEditAt"
-            @keydown="handoff.keydown"
+            @keydown="onFirstKey"
             @input="onFirstKeysInput"
+            @compositionstart="composingKeys = true"
             @compositionend="onFirstKeysInput"
             @selectionchange="syncEditPreview"
           />
@@ -3231,12 +3276,12 @@ watch(
             :source="clickedSource"
             :first-keys="firstKeys"
             :commands="handoff.commands"
-            @reveal="editorReady = true"
+            @reveal="showEditor"
             @focused="onEditorFocused"
             @escape="live.leave"
             :refused="live.refused.value !== undefined"
-            :synced="live.synced.value"
-            :width="docWidth"
+            :synced="live.synced.value && !composingKeys"
+            :column="editorColumn"
           />
           <LazyViewerFolder
             v-if="drop.kind === 'folder'"

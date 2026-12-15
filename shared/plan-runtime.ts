@@ -1419,8 +1419,11 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   let headerObserver;
   function editLayout(block) {
     const first = article.querySelector(":scope > :not(dl.cfm, style, script, [hidden])");
-    const top = first ? first.getBoundingClientRect().top + scrollY : article.getBoundingClientRect().top + scrollY;
-    post({ type: "edit-layout", top, blockTop: block?.getBoundingClientRect().top });
+    const box = article.getBoundingClientRect();
+    const style = getComputedStyle(article);
+    const top = (first?.getBoundingClientRect().top ?? box.top) + scrollY;
+    const width = box.width - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight);
+    post({ type: "edit-layout", top, left: box.left, width, blockTop: block?.getBoundingClientRect().top });
   }
   function showEditor(on, scroll) {
     const root = document.documentElement;
@@ -1430,10 +1433,10 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
       editLayout();
       scrollTo(0, 0);
       const header = article.querySelector(":scope > dl.cfm");
-      if (header) {
-        headerObserver = new ResizeObserver(() => editLayout());
-        headerObserver.observe(header);
-      }
+      headerObserver = new ResizeObserver(() => editLayout());
+      headerObserver.observe(article);
+      headerObserver.observe(document.documentElement);
+      if (header) headerObserver.observe(header);
     }
     root.toggleAttribute("data-drop-inline", on);
     if (!on) scrollTo(0, scroll);
@@ -1458,19 +1461,35 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     editCaret.hidden = true;
     if (editPreview?.el) {
       const parent = editPreview.el.parentNode;
+      for (const cut of editPreview.cuts) cut.replaceWith(...cut.childNodes);
       editPreview.el.remove();
       if (editPreview.placeholder) parent?.append(editPreview.placeholder);
       parent?.normalize();
     }
     editPreview = null;
   }
-  function updateEditPreview({ id, text, caret }) {
+  function previewDelete(preview, back) {
+    const next = back ? "previousSibling" : "nextSibling";
+    let node = preview.el[next];
+    while (node && (node.localName === "drop-cut" || !node.textContent)) node = node[next];
+    if (node?.nodeType !== Node.TEXT_NODE) return;
+    const segments = new Intl.Segmenter().segment(node.data);
+    const part = segments.containing(back ? node.length - 1 : 0);
+    const removed = node.splitText(part.index);
+    removed.splitText(part.segment.length);
+    const cut = document.createElement("drop-cut");
+    cut.hidden = true;
+    removed.replaceWith(cut);
+    cut.append(removed);
+    preview.cuts.push(cut);
+  }
+  function updateEditPreview({ id, text, caret, erase }) {
     if (!editPreview || editPreview.id !== id) return;
     if (text === undefined) return clearEditPreview();
     editPreview.focused = caret !== undefined;
     if (!editPreview.focused) editCaret.hidden = true;
     // Inserting even an empty element would split the word before a double click selects it.
-    if (!text && !editPreview.el) return placeEditCaret();
+    if (!text && !erase && !editPreview.el) return placeEditCaret();
     const { range } = editPreview;
     if (!editPreview.el) {
       editPreview.el = document.createElement("drop-edit");
@@ -1480,6 +1499,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
       }
       range.insertNode(editPreview.el);
     }
+    if (erase) previewDelete(editPreview, erase === "Backspace");
     const node = editPreview.el.firstChild || editPreview.el.appendChild(document.createTextNode(""));
     if (node.data !== text) node.data = text;
     range.setStart(node, caret ?? text.length);
@@ -1506,7 +1526,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     const offset = draftText(before.cloneContents(), true).length;
     const id = ++editSeq;
     before.collapse(false);
-    editPreview = { id, block, offset, range: before };
+    editPreview = { id, block, offset, range: before, cuts: [] };
     post({ type: "edit-at", id });
   });
   // Only the synced editor needs the full sequence to distinguish repeated paragraphs.

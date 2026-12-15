@@ -25,15 +25,14 @@ async function editorBundle() {
   writeFileSync(
     fixture + "main.ts",
     `
-    import {createApp,ref,h,nextTick} from "vue"
-    import {until} from "@vueuse/core"
+    import {createApp,ref,h} from "vue"
     import {Editor} from "@tiptap/vue-3"
     import {createEditorCodec} from "comark-ui/editor"
     import Viewer from "./Editor.ts"
     import Content from "./Content.ts"
     import { createEditorHandoff } from "~/utils/editor-handoff"
     import { editorPosition } from "~/utils/editor-position"
-    Object.assign(window, {editorPosition, ref, nextTick, until})
+    window.editorPosition = editorPosition
     window.usePeople = () => ({people: ref([])})
     window.useNotify = () => ({})
     window.usePrompt = () => () => null
@@ -50,8 +49,8 @@ async function editorBundle() {
         if (await buffer.wait()) window.location.hash = "next"
       }
       const app = createApp({render: () => h(Viewer, {
-        editor, firstKeys, commands: buffer.commands, synced: synced.value, refused: refused.value, dropId: "example", width: "readable",
-        onFocused: inserted => { window.handoff = inserted; window.buffered = buffer.finish(inserted) },
+        editor, firstKeys, commands: buffer.commands, synced: synced.value, refused: refused.value, dropId: "example",
+        onFocused: inserted => { window.handoff = inserted; window.focusedAtHandoff = editor.view.hasFocus(); window.buffered = buffer.finish(inserted) },
         onEscape: () => { window.leftEditor = true },
         source: "The **coast**.\\n\\nThe **coast**.\\n",
         point: async () => ({blocks: [["p", "The coast."], ["p", "The coast."]], index: 1, offset: 4}),
@@ -95,6 +94,7 @@ test("the editor handles handoff, reconnect and refusal", { timeout: 60000 }, as
     await page.keyboard.type("old ")
     await page.evaluate(() => window.sync(true))
     await page.waitForSelector(".ProseMirror:focus")
+    assert.equal(await page.evaluate(() => window.focusedAtHandoff), true)
     await page.keyboard.type("west ")
     assert.equal(await page.evaluate(() => window.save()), "The **coast**.\n\nThe old west **coast**.\n")
     await page.keyboard.press("Home")
@@ -114,6 +114,8 @@ test("the editor handles handoff, reconnect and refusal", { timeout: 60000 }, as
       [["Backspace"], "Thecoast."],
       [["Backspace", "Backspace", "X"], "ThXcoast."],
       [["A", "B", "ArrowLeft", "X", "Backspace", "Y"], "The AYBcoast."],
+      [["X", "Y", "Shift+ArrowLeft", "Backspace"], "The Xcoast."],
+      [["X", "Y", "Control+a", "Backspace"], "The coast."],
       [["Delete"], "The oast."],
       [["ArrowLeft", "!"], "The! coast."],
       [["Enter"], "The\ncoast."],
