@@ -1,7 +1,7 @@
 import { promiseTimeout } from "@vueuse/core"
 import type { FrameMessage } from "#shared/frame-messages"
 import { MAX_COMMENT_LABEL, type CommentInput } from "#shared/schemas"
-import type { DropDetail } from "#shared/types"
+import type { DropComment, DropDetail } from "#shared/types"
 import type { FrameBox } from "~/composables/useDropFrame"
 
 type PendingComment = Omit<CommentInput, "body" | "mentions">
@@ -53,6 +53,7 @@ type PointerMessage = Extract<
 
 export function useViewerAnnotations(options: {
   drop: Ref<DropDetail>
+  comments?: Ref<readonly DropComment[]>
   editing: Ref<boolean>
   enabled?: Ref<boolean>
   canvas?: Readonly<Ref<boolean>>
@@ -313,6 +314,7 @@ export function useViewerAnnotations(options: {
       popover.value = {
         type: "thread",
         id: message.id,
+        requestId: options.comments?.value.find((comment) => comment.id === message.id)?.requestId,
         x: x(message.clientX),
         y: y(message.clientY),
       }

@@ -280,6 +280,7 @@ const prototypeCanvas = computed(() => Boolean(variants.value?.canvas))
 let autoShot: File | null = null
 const annotations = useViewerAnnotations({
   drop,
+  comments,
   editing,
   enabled: annotationsEnabled,
   canvas: prototypeCanvas,

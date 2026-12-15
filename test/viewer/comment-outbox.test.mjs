@@ -2,7 +2,20 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { setImmediate } from "node:timers/promises"
 import { afterEach, beforeEach, test, vi } from "vite-plus/test"
-import { computed, effectScope, nextTick, onScopeDispose, readonly, ref, shallowRef, toRaw, toValue, watch } from "vue"
+import {
+  computed,
+  effectScope,
+  nextTick,
+  onScopeDispose,
+  reactive,
+  readonly,
+  ref,
+  shallowRef,
+  toRaw,
+  toValue,
+  watch,
+} from "vue"
+import { useViewerAnnotations } from "../../app/composables/useViewerAnnotations.ts"
 import { createMemoryOutboxStore, replyMessageId } from "vite-hub/comments/client"
 import { createEventHook, createInjectionState, useEventListener, useTimeoutFn } from "@vueuse/core"
 import { keys } from "../../app/utils/keys.ts"
@@ -35,6 +48,7 @@ const confirm = vi.fn()
 const signOut = vi.fn(async () => {})
 for (const [name, value] of Object.entries({
   computed,
+  reactive,
   readonly,
   ref,
   shallowRef,
@@ -868,24 +882,21 @@ const openThread = new Function(
   "threadPlace",
   `${viewer.match(/const threadComment = computed\([\s\S]*?\n(?=const awaitingSpot)/)[0]}; return threadComment`,
 )
-test("a comment opened while it's on its way stays open once Drop takes it", async () => {
+test("clicking a pending marker keeps its thread open once Drop takes the comment", async () => {
   const { state } = open()
   state.drop.data.value = { kind: "markdown", version: 1 }
   let land
   answer = (_url, body) => new Promise((resolve) => (land = () => resolve(comment("saved", body.body, body.requestId))))
   const sent = await state.addComment(place, "Hello")
   const opened = sent.value.id
-  const popover = ref({ type: "thread", id: opened, requestId: sent.value.requestId, x: 0, y: 0 })
-  const threadPlace = ref({ id: opened, rail: false, rect: { left: 0, top: 0, right: 28, bottom: 28 } })
+  const comments = computed(() => state.list.value)
+  const { popover, threadPlace, receive } = scoped(() =>
+    useViewerAnnotations({ drop: state.drop.data, editing: ref(false), comments }),
+  ).value
+  receive({ type: "marker", id: opened, clientX: 0, clientY: 0 }, { left: 0, top: 0, scale: 1 })
+  threadPlace.value = { id: opened, rail: false, rect: { left: 0, top: 0, right: 28, bottom: 28 } }
   const { value: threadComment } = scoped(() =>
-    openThread(
-      computed,
-      watch,
-      outboxUtils.landedId,
-      computed(() => state.list.value),
-      popover,
-      threadPlace,
-    ),
+    openThread(computed, watch, outboxUtils.landedId, comments, popover, threadPlace),
   )
   assert.equal(threadComment.value?.body, "Hello")
   await vi.waitFor(() => assert.ok(land))
