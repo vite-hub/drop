@@ -133,7 +133,7 @@ To comment on a running website, such as a preview deploy, see [Review a live si
 
 ### Review toolbar {#toolbar}
 
-Docs and apps show a review pill under the page. By default, **Comments** (with the eye to hide comments and **Copy prompt** when open threads wait), **Share**, Inbox, and **More** (⋯, or :kbd[I]) sit on the bar. **More** opens the rest of the actions: Activity, Download original, Copy as Markdown, Pin, Move to folder, Lifetime, Width, Marker, Rulers and guides, Measure, X-ray, Device mode, **Edit** (or **Edit together**), Zen mode, All comments, and **Customize pill…**. Each tool has a shortcut key that also works while the page has focus. In an app, the page keeps its own keys until a tool is on.
+Docs and apps show a review pill under the page. By default, **Comments** (with the eye to hide comments and **Copy prompt** when open threads wait), **Share**, Inbox, and **More** (⋯, or :kbd[I]) sit on the bar. **More** opens the rest of the actions: Activity, Download original, Copy as Markdown, Pin, Move to folder, Lifetime, Width, Marker, Rulers and guides, Measure, X-ray, Device mode, Zen mode, All comments, and **Customize pill…**. Each tool has a shortcut key that also works while the page has focus. In an app, the page keeps its own keys until a tool is on.
 
 Choose **Customize pill…** under **More** (⋯) to pick which actions sit on the bar, toggle text labels with **Aa**, reorder items by dragging or with arrow keys, or reset to the default layout.
 
@@ -224,9 +224,9 @@ The owner, admins, teammates with access and people who accepted an invitation c
 
 ## Edit together {#edit}
 
-Anyone who may edit a Markdown doc opens it with **Edit** (or **Edit together**) under **More** (⋯), or :kbd[E], a Notion-like editor where everyone sees each other's avatars, cursors, and keystrokes as they happen. Type `/` for blocks, `@` to mention someone on this Drop, and `:` for an emoji.
+If you can edit a Markdown doc, click the text and type, or press :kbd[E] to focus the editor. You can see other editors' cursors and keystrokes as they happen. Type `/` for blocks, `@` to mention someone on this Drop, and `:` for an emoji. The review bar stays in place. Choose **Comments** to comment on the latest text.
 
-Edits save as you type, as unpublished edits, until someone presses **Publish**, which makes them the next version. **Save** closes the editor and keeps them: the doc then tells whoever can edit it that there are unpublished edits, with **Keep editing** and **Publish**. If an agent publishes meanwhile, Drop asks before putting your edits on top. Only the latest version can be edited. Components, footnotes and suggested edits stay as they are; a doc the editor couldn't save without changing how it reads stays read-only.
+Drop publishes automatically when you pause. The first change starts a version. Further changes by the same person update it for five minutes. Drop starts a new version when someone else edits, when several people save together, when an agent publishes or when you edit an approved version. Only the latest version can be edited. Components, footnotes and suggested edits stay as they are; a doc the editor couldn't save without changing how it reads stays read-only.
 
 ## Versions {#versions}
 

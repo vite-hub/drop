@@ -19,6 +19,7 @@ export default defineValidatedHandler({
         share: body.share,
         supersedes: body.supersedes,
         base: body.base,
+        revision: body.revision,
       },
       event,
     )

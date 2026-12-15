@@ -77,6 +77,7 @@ import type { Identity } from "../identity"
 import { logDrop, logError } from "../logs"
 import type { DropRow } from "./types"
 import { canInvite, invitationFor, invitations, invited } from "./invitations"
+import { liveRevision, liveRoom } from "./revision"
 import { permissions, toCrumb, toSummary } from "./access"
 const TEXT_KINDS = new Set(["markdown", "html"])
 
@@ -629,13 +630,32 @@ export async function setApproval(drop: DropRow, who: Identity, approved: boolea
     return null
   }
   const values = { dropId: drop.id, userId: who.userId, version: drop.version, at: Date.now() }
-  await db
+  const [saved] = await db
     .insert(dropApprovals)
-    .values(values)
+    .select((qb) =>
+      qb
+        .select({
+          dropId: drops.id,
+          userId: sql<string>`${values.userId}`.as("user_id"),
+          version: drops.version,
+          at: sql<number>`${values.at}`.as("at"),
+        })
+        .from(drops)
+        .where(
+          and(
+            eq(drops.id, drop.id),
+            eq(drops.version, drop.version),
+            drop.blobKey === null ? isNull(drops.blobKey) : eq(drops.blobKey, drop.blobKey),
+          ),
+        ),
+    )
     .onConflictDoUpdate({
       target: dropApprovals.dropId,
       set: { userId: values.userId, version: values.version, at: values.at },
     })
+    .returning({ id: dropApprovals.dropId })
+  if (!saved)
+    throw new HTTPError({ status: 409, statusText: "A newer revision is available. Open it before approving." })
   return { at: values.at, version: values.version, by: who.name }
 }
 
@@ -1013,7 +1033,10 @@ export async function dropDetail(
     detail.canEdit = false
     detail.editNote = "Saving it from the live editor would change how parts of it read."
   }
-  if (detail.canEdit) {
+  const revision = liveRevision(row)
+  if (revision) detail.revision = revision
+  if (detail.canEdit && row.publishToken) detail.liveDocumentId = liveRoom(row.publishToken)
+  else if (detail.canEdit) {
     try {
       if (await unpublishedEdits(row, splitFrontmatter(detail.content ?? "").body)) {
         detail.unpublishedEdits = true

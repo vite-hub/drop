@@ -187,6 +187,9 @@ export const PublishInput = v.object({
       ),
     ),
   ),
+  revision: v.optional(
+    v.pipe(v.string(), v.description("With base, pass the revision returned by read_drop for inline Markdown edits.")),
+  ),
   changelog: v.optional(
     v.pipe(
       v.string(),
@@ -322,6 +325,8 @@ async function publishDrop(
   const agent = agentMetadata(input.agent)
   if (input.base === undefined && typeof input.resolves?.[0] === "object")
     throw new HTTPError({ status: 400, message: "Pass previous and base with the threads you reviewed." })
+  if (input.revision !== undefined && input.base === undefined)
+    throw new HTTPError({ status: 400, message: "Pass base with revision." })
   if (input.base !== undefined && !input.previous)
     throw new HTTPError({ status: 400, message: "base is the version you read of previous: pass previous with it." })
   if (!input.previous && !input.folder && !input.lifetime)
@@ -480,6 +485,7 @@ async function publishDrop(
     note: changelog,
     agent,
     base: input.base,
+    revision: input.revision,
   }
 
   if (!upload && (input.archive || (input.file && input.file.base64 === undefined)) && !folder && !previous?.parentId)

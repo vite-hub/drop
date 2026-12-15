@@ -187,6 +187,7 @@ export default defineMcpTool({
     const meta = {
       ...mcpDrop(detail, event.url.origin, drop),
       ...(activity ? { activity: await recentActions(drop.id, who.userId) } : {}),
+      ...(detail.revision ? { revision: detail.revision } : {}),
       ...(drop.ownerId === who.userId && {
         publicationIntent: drop.publicationIntent ?? "unknown",
         ownerFirstOpenedAt: drop.ownerFirstOpenedAt === null ? null : new Date(drop.ownerFirstOpenedAt).toISOString(),
@@ -311,6 +312,9 @@ export default defineMcpTool({
     const next = unavailable ? null : reviewSteps(drop, who, shown, errors.length, applied)
     const sections = [
       `${withLabelId(meta)} (${meta.kind} v${meta.version}, ${meta.share}${meta.sharedThrough ? ` through ${meta.sharedThrough}` : ""}, ${meta.lifetime}, ${meta.status.toLowerCase()}) ${meta.url}${folder ? `\nIn ${folder}` : ""}${views ? `\n${viewsLine(views)}` : ""}${links}${approved}`,
+      ...(detail.revision
+        ? [`For edits, pass base ${detail.version} and revision "${detail.revision}" to publish.`]
+        : []),
       ...(children
         ? [
             `## In this folder\n${children.map((child) => `${dropLine(child)}${reviewMark(child, event.url.origin)}${child.unseen ? `; ${unseenLine(child.unseen)}` : ""}`).join("\n") || "Nothing yet."}${children.length ? "\nA task with no approval mark isn't approved." : ""}`,

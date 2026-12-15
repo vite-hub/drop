@@ -57,6 +57,10 @@ test("a reader follows the digest of the link's latest room through the editor-f
     assert.equal(latest.value.version, 3)
     rooms[0].seed("4")
     assert.equal(latest.value.version, 4)
+    rooms[0].seed("4@500")
+    assert.equal(latest.value.updatedAt, 500)
+    rooms[0].seed("4@600")
+    assert.equal(latest.value.updatedAt, 600, "squashed edits refresh the same version")
     // An agent's draft of v5 marks the digest, and each write's notice raises the rev; the version stays v4.
     rooms[0].notify({ type: "draft", rev: 1 })
     rooms[0].seed("4+draft")

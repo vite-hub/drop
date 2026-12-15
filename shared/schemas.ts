@@ -39,6 +39,7 @@ export const NewDocSchema = v.object({
   title: v.optional(v.string()),
   supersedes: v.optional(v.string()),
   base: v.optional(PublishBaseSchema),
+  revision: v.optional(v.string()),
 })
 
 export const PositionSchema = v.pipe(

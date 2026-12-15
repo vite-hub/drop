@@ -11,7 +11,7 @@ import { routeId } from "../../../utils/params"
 
 export default defineValidatedHandler({
   validate: {
-    body: v.intersect([DraftWrite, v.object({ base: PublishBaseSchema })]),
+    body: v.intersect([DraftWrite, v.object({ base: PublishBaseSchema, revision: v.optional(v.string()) })]),
   },
   async handler(event) {
     const drop = await findDrop(await routeId(event), event)
@@ -42,7 +42,8 @@ export default defineValidatedHandler({
     if (await unpublishedEdits(drop, body))
       throw new HTTPError({
         status: 409,
-        statusText: "This doc has unpublished edits. Publish or discard them in edit mode, then save the draft.",
+        statusText:
+          "This doc has unpublished edits. Choose Keep editing and make a change to publish them, then save the draft.",
       })
     const written = (() => {
       switch (input.op) {
@@ -80,6 +81,7 @@ export default defineValidatedHandler({
         bytes: new TextEncoder().encode(joinFrontmatter(frontmatter, written.body)),
         supersedes: drop.id,
         base: drop.version,
+        revision: input.revision,
         note,
       },
       event,

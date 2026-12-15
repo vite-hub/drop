@@ -1,10 +1,21 @@
 import type { H3Event } from "vite-hub/server"
-import { blob } from "vite-hub/blob"
 import { defineRealtime } from "vite-hub/realtime"
-import { blobDocument } from "vite-hub/realtime/server"
-import { draftOf } from "#shared/draft-paths"
-import { identify } from "../utils/identity"
+import { draftOf, draftPath } from "#shared/draft-paths"
+import { joinFrontmatter, splitFrontmatter } from "#shared/frontmatter"
+import { identify, identityOf } from "../utils/identity"
+import { deleteDrafts, readDraft } from "../utils/live-drafts"
+import { liveRoom } from "../utils/drops/revision"
 import { requestLog } from "../utils/logs"
+
+async function currentDrop(documentId: string, event?: H3Event) {
+  const draft = draftOf(documentId)
+  if (!draft) return null
+  const { findDrop } = await import("../utils/drops")
+  const drop = await findDrop(draft.id, event)
+  if (!drop || drop.kind !== "markdown" || !drop.blobKey) return null
+  if ((drop.publishToken ? liveRoom(drop.publishToken) : draftPath(drop.id, drop.version)) !== documentId) return null
+  return drop
+}
 
 export default defineRealtime({
   async authorize({ event: hostEvent, documentId, user }) {
@@ -12,19 +23,39 @@ export default defineRealtime({
     if (documentId === null) return true
     // SAFETY: on Nitro, ViteHub's host event is the request's H3Event, which findDrop and identify read.
     const event = hostEvent as H3Event
-    const { findDrop, liveEditable } = await import("../utils/drops")
-    const draft = draftOf(documentId)
-    const drop = draft ? await findDrop(draft.id, event) : null
-    const refused = !drop
-      ? "not-found"
-      : drop.version !== draft!.version
-        ? "old-version"
-        : !liveEditable(drop, await identify(event))
-          ? "not-editable"
-          : null
+    const { liveEditable } = await import("../utils/drops")
+    const drop = await currentDrop(documentId, event)
+    const refused = !drop ? "old-version" : !liveEditable(drop, await identify(event)) ? "not-editable" : null
     if (refused) requestLog(event)?.set({ roomAccess: { refused } })
     return !refused
   },
-  document: blobDocument(blob),
+  document: {
+    kind: "drop-markdown",
+    async load({ documentId }) {
+      const drop = await currentDrop(documentId)
+      if (!drop?.blobKey) throw new Error("This version is no longer editable.")
+      const { readText } = await import("../utils/drops")
+      const draft = drop.publishToken ? null : await readDraft(drop)
+      return { body: draft ?? splitFrontmatter(await readText(drop.blobKey)).body, digest: drop.blobKey }
+    },
+    async save({ documentId }, { body }, { editors, ifDigest, user }) {
+      const { createDocDrop, liveEditable, readText } = await import("../utils/drops")
+      const [drop, who] = await Promise.all([currentDrop(documentId), user && identityOf(user.id)])
+      if (!drop?.blobKey || drop.blobKey !== ifDigest) throw new Error("A newer version was published.")
+      if (!who || !liveEditable(drop, who)) throw new Error("You can't edit this drop anymore.")
+      const source = await readText(drop.blobKey)
+      const content = joinFrontmatter(splitFrontmatter(source).frontmatter, body)
+      if (content === source) return { digest: ifDigest }
+      const next = await createDocDrop(who, {
+        supersedes: drop.id,
+        base: drop.version,
+        live: { documentId, digest: ifDigest, editorCount: editors.length },
+        filename: drop.filename,
+        bytes: new TextEncoder().encode(content),
+      })
+      if (!drop.publishToken) await deleteDrafts([drop])
+      return { digest: next.blobKey! }
+    },
+  },
   editor: async () => (await import("../utils/live-editor")).liveEditor,
 })

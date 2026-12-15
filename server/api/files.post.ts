@@ -69,6 +69,7 @@ export async function uploadFile(event: H3Event, who: Identity, privateUpload = 
           slug: textValue(form.get("slug"))?.slice(0, 200),
           supersedes: textValue(form.get("supersedes")),
           base,
+          revision: textValue(form.get("revision")),
           folder,
         },
     event,

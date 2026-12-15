@@ -30,7 +30,16 @@ export default defineRealtime({
         import("#shared/latest-digest"),
       ])
       const head = await findDrop(documentId)
-      return { body: "", digest: head ? latestDigest(head.version, Boolean(await readAgentDraft(head))) : null }
+      return {
+        body: "",
+        digest: head
+          ? latestDigest(
+              head.version,
+              Boolean(await readAgentDraft(head)),
+              head.kind === "markdown" && head.publishToken ? head.updatedAt : undefined,
+            )
+          : null,
+      }
     },
     save() {
       throw new Error("The latest version of a doc changes by publishing, not through its room.")

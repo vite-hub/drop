@@ -157,7 +157,8 @@ export function addDraft(
   author: string,
 ): { body: string; id: string } | { error: string } {
   const block = blockAt(blocksOf(body), anchor)
-  if (!block) return { error: "Drop couldn't find that paragraph in the Markdown. Add the draft in edit mode instead." }
+  if (!block)
+    return { error: "Drop couldn't find that paragraph in the Markdown. Click the text to add the draft directly." }
   const id = nextDraftId(body)
   const name = authorAttr(author)
   const opener = `::draft{#${id}${name ? ` author="${name}"` : ""}}`
@@ -244,7 +245,9 @@ const replaceRange = (body: string, range: Range, text: string) => {
   return body.slice(0, range.start) + notesMarkdown(text) + separator + suffix
 }
 
-const locateError = (id: string) => ({ error: `Draft #${id} couldn't be safely located. Use edit mode instead.` })
+const locateError = (id: string) => ({
+  error: `Draft #${id} couldn't be safely located. Click the text to edit it directly.`,
+})
 
 export function editDraftNotes(body: string, id: string, notes: string): { body: string } | { error: string } {
   const range = draftRanges(body).get(id)

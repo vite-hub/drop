@@ -366,7 +366,7 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
     try {
       const next = await $fetch<DropSummary & { draft: string; note?: string; unchanged?: boolean }>(
         `/api/drops/${toValue(id)}/drafts`,
-        { method: "POST", body: { ...input, base: drop.data.value?.version } },
+        { method: "POST", body: { ...input, base: drop.data.value?.version, revision: drop.data.value?.revision } },
       )
       if (next.unchanged) return "unchanged" as const
       await reloadVersion()

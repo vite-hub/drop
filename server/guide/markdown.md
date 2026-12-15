@@ -19,7 +19,7 @@ Headings, lists, tables, links, `~~strikethrough~~`, and `![alt](https://…)` i
 
 ## Live editing
 
-People can edit a doc together in the browser (`share: team_edit`), components, footnotes and [suggested edits](blocks.md#suggested-edits) included. The first save from the editor may reformat the source, such as padding table cells, without changing what readers see. A doc the editor can't save unchanged stays read-only there, and the edit button says so; publish a new version instead.
+People can edit a doc together in the browser (`share: team_edit`), components, footnotes and [suggested edits](blocks.md#suggested-edits) included. Click the text to edit it. Drop publishes automatically when you pause. The first save may reformat the source, such as padding table cells, without changing what readers see. If the editor can't preserve the document, it stays read-only. Choose **More** → **Why can't I edit?** for details.
 
 ## Alerts
 

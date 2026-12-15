@@ -15,6 +15,7 @@ export default defineValidatedHandler({
       version: v.optional(PublishBaseSchema),
       force: v.optional(v.boolean()),
       base: v.optional(PublishBaseSchema),
+      revision: v.optional(v.string()),
     }),
   },
   async handler(event) {
@@ -30,7 +31,7 @@ export default defineValidatedHandler({
     )
       throw new HTTPError({ status: 404, statusText: "You can't edit this drop." })
     await requireRateLimit(event, "drop-version", { key: `${drop.id}:${who.userId}`, limit: 20, window: "1m" })
-    const { version, force, base } = await event.req.json()
+    const { version, force, base, revision } = await event.req.json()
     if (version === undefined && !permissions(drop, who).manage)
       throw new HTTPError({ status: 400, statusText: "Pass the version of the draft you edited." })
     const draftVersion = version ?? drop.version
@@ -48,7 +49,13 @@ export default defineValidatedHandler({
     if (content === source && draftVersion === drop.version) return { ...toSummary(drop), unchanged: true }
     const next = await createDocDrop(
       who,
-      { filename: drop.filename, bytes: new TextEncoder().encode(content), supersedes: drop.id, base: drop.version },
+      {
+        filename: drop.filename,
+        bytes: new TextEncoder().encode(content),
+        supersedes: drop.id,
+        base: drop.version,
+        revision,
+      },
       event,
     )
     await deleteDrafts([edited])

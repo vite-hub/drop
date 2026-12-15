@@ -279,6 +279,7 @@ export interface GitHubReviewLink {
 }
 
 export interface DropDetail extends DropSummary {
+  revision?: string
   siteScreenshot?: boolean
   lifetimeFixed?: boolean
   isOwner: boolean
@@ -287,6 +288,7 @@ export interface DropDetail extends DropSummary {
   canInvite?: boolean
   commentRequest?: "available" | "pending"
   canEdit: boolean
+  liveDocumentId?: string
   unpublishedEdits?: true
   editNote?: string
   content?: string
