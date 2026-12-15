@@ -100,7 +100,26 @@ function promote(useReply) {
 </script>
 <template>
   <NodeViewWrapper :id="id" class="human" role="group" aria-label="Human only">
-    <div v-if="author && text" class="top" contenteditable="false">
+    <div>
+      <NodeViewContent class="notes" :class="{ 'is-empty': author && !text }" data-placeholder="Escribe tu idea…" />
+      <span
+        class="help"
+        role="note"
+        contenteditable="false"
+        tabindex="0"
+        :aria-describedby="id + '-tip'"
+        @pointerenter="helpDismissed = false"
+        @focus="helpDismissed = false"
+        @click="showHelp"
+        @keydown.esc.prevent.stop="helpDismissed = true"
+      >
+        <span lang="en">Human only block</span>
+        <span role="tooltip" :id="id + '-tip'" :class="{ dismissed: helpDismissed }"
+          >El agente puede leer y sugerir debajo. Solo el autor edita el original.</span
+        >
+      </span>
+    </div>
+    <div v-if="author && text" class="actions" contenteditable="false">
       <Button
         v-if="!reply"
         class="copy"
@@ -136,19 +155,20 @@ function promote(useReply) {
       >
       <Button variant="ghost" size="xs" @click="promote(false)">Promover mi texto</Button>
     </div>
-    <NodeViewContent class="notes" :class="{ 'is-empty': author && !text }" data-placeholder="Escribe tu idea…" />
-    <div contenteditable="false" class="actions">
-      <section v-if="session.role === 'Agente' && text && (!reply || editing)" class="proposal">
+    <section v-if="session.role === 'Agente' && text && (!reply || editing)" class="proposal" contenteditable="false">
+      <div class="response">
         <label :for="id + '-reply'">Tu propuesta</label>
         <textarea :id="id + '-reply'" v-model="draft" placeholder="Escribe una propuesta…" />
-        <div class="row">
-          <Button v-if="draft.trim()" variant="outline" @click="saveProposal">
-            {{ reply ? "Guardar cambios" : "Añadir propuesta" }}
-          </Button>
-          <Button v-if="reply" variant="ghost" @click="editing = false">Cancelar</Button>
-        </div>
-      </section>
-      <section v-else-if="reply" class="proposal">
+      </div>
+      <div class="actions">
+        <Button v-if="draft.trim()" variant="outline" @click="saveProposal">
+          {{ reply ? "Guardar cambios" : "Añadir propuesta" }}
+        </Button>
+        <Button v-if="reply" variant="ghost" @click="editing = false">Cancelar</Button>
+      </div>
+    </section>
+    <section v-else-if="reply" class="proposal" contenteditable="false">
+      <div class="response">
         <strong ref="proposalTitle" tabindex="-1">{{
           reply.example ? "Propuesta de ejemplo" : "Propuesta del agente"
         }}</strong>
@@ -157,28 +177,14 @@ function promote(useReply) {
         <small v-else-if="author"
           >Si promueves la propuesta, pasará al documento y tu texto quedará en el historial.</small
         >
-        <div v-if="author" class="row">
-          <Button v-if="!stale" class="primary" @click="promote(true)">Promover propuesta</Button>
-          <Button variant="ghost" @click="discardProposal">Descartar propuesta</Button>
-        </div>
-        <Button v-else-if="session.role === 'Agente'" variant="outline" @click="editProposal">Editar propuesta</Button>
-      </section>
-    </div>
-    <span
-      class="help"
-      role="note"
-      contenteditable="false"
-      tabindex="0"
-      :aria-describedby="id + '-tip'"
-      @pointerenter="helpDismissed = false"
-      @focus="helpDismissed = false"
-      @click="showHelp"
-      @keydown.esc.prevent.stop="helpDismissed = true"
-    >
-      <span lang="en">Human only block</span>
-      <span role="tooltip" :id="id + '-tip'" :class="{ dismissed: helpDismissed }"
-        >El agente puede leer y proponer cambios debajo. Solo el autor edita el original.</span
-      >
-    </span>
+      </div>
+      <div v-if="author" class="actions">
+        <Button v-if="!stale" class="primary" @click="promote(true)">Promover propuesta</Button>
+        <Button variant="ghost" @click="discardProposal">Descartar propuesta</Button>
+      </div>
+      <div v-else-if="session.role === 'Agente'" class="actions">
+        <Button variant="outline" @click="editProposal">Editar propuesta</Button>
+      </div>
+    </section>
   </NodeViewWrapper>
 </template>
