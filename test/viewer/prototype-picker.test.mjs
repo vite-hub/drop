@@ -1091,6 +1091,106 @@ test("the Hand tool pans from over an item, which gets no clicks, and Space does
   }
 })
 
+test("touch pans and pinches the canvas, then explores photos without losing the canvas zoom", async () => {
+  const browser = await chromium.launch()
+  try {
+    const tab = await browser.newPage({
+      viewport: { width: 390, height: 780 },
+      isMobile: true,
+      hasTouch: true,
+      reducedMotion: "reduce",
+    })
+    const sections = Array.from(
+      { length: 6 },
+      (_, i) =>
+        `<section id="v-${i}" data-variant="Photo ${i}" data-width="400" data-height="300">
+        <img style="width:100%" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='300'/%3E">
+      </section>`,
+    ).join("")
+    const frame = withVariantBar(injectRuntime(`<!doctype html><body>${sections}</body>`, false, 0, true))
+    await tab.setContent(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
+      <body style="margin:0"><iframe style="display:block;width:100vw;height:100vh;border:0"></iframe>
+      <script>
+        window.reports = []
+        const frame = document.querySelector("iframe")
+        window.send = m => frame.contentWindow.postMessage({__drop:true, ...m}, "*")
+        addEventListener("message", ({data}) => {
+          if (data.type === "ready") send({type:"picker",do:"sync"})
+          if (data.type === "variants") reports.push(data)
+        })
+        frame.srcdoc = ${JSON.stringify(frame).replaceAll("</script", "<\\/script")}
+      </script>`)
+    const phone = tab.frames()[1]
+    await tab.waitForFunction(() => reports.at(-1)?.canvas && reports.at(-1).zoom < 20)
+    const cdp = await tab.context().newCDPSession(tab)
+    const drag = async (from, to) => {
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: from })
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: to })
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+      await phone.evaluate(() => new Promise(requestAnimationFrame))
+    }
+    const swipe = (x, y) => drag([{ x: 195, y: 390 }], [{ x, y }])
+    const pinch = (a, b) =>
+      drag(
+        [
+          { x: 170 - a, y: 380 },
+          { x: 170 + a, y: 380 },
+        ],
+        [
+          { x: 170 - b, y: 380 },
+          { x: 170 + b, y: 380 },
+        ],
+      )
+    const rect = (i) => phone.locator(`#v-${i}`).boundingBox()
+    const near = (a, b) => assert.ok(Math.abs(a - b) < 1, `${a} should be within 1px of ${b}`)
+    const fit = await rect(2)
+    await pinch(40, 120)
+    const zoomed = await rect(2)
+    near(zoomed.width, fit.width * 3)
+    assert.equal(await phone.locator("prototype-picker .map").isVisible(), false)
+    near(zoomed.x, 170 + (fit.x - 170) * 3)
+    await swipe(255, 390)
+    const moved = await rect(2)
+    near(moved.x, zoomed.x + 60)
+    await tab.touchscreen.tap(moved.x + moved.width / 2, moved.y + moved.height / 2)
+    await tab.waitForFunction(() => reports.at(-1).current === 2 && !reports.at(-1).canvas)
+    near((await rect(2)).width, 390)
+    await swipe(65, 390)
+    near((await rect(3)).width, 390)
+    await pinch(40, 80)
+    const detail = await rect(3)
+    near(detail.width, 780)
+    await swipe(65, 390)
+    near((await rect(3)).x, detail.x - 130)
+    const tap = () => tab.touchscreen.tap(195, 390)
+    await tap()
+    await tap()
+    await phone.waitForFunction(() => document.querySelector("#v-3").getBoundingClientRect().width === 390)
+    await tap()
+    await tab.waitForFunction(() => reports.at(-1).immersive)
+    assert.equal(parseFrameMessage(await tab.evaluate(() => reports.at(-1))).immersive, true)
+    await tap()
+    await tab.waitForFunction(() => !reports.at(-1).immersive)
+    await swipe(195, 510)
+    await tab.waitForFunction(() => reports.at(-1).canvas)
+    const back = await rect(3)
+    near(back.width, moved.width)
+    near(back.x + back.width / 2, 195)
+    await tap()
+    await tab.waitForFunction(() => !reports.at(-1).canvas)
+    await pinch(100, 55)
+    await tab.waitForFunction(() => reports.at(-1).canvas)
+    near((await rect(3)).width, moved.width)
+    await tab.evaluate(() => send({ type: "picker", do: "fit" }))
+    await phone.waitForFunction(
+      (width) => document.querySelector("#v-2").getBoundingClientRect().width === width,
+      fit.width,
+    )
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
 test("initial fit and Zoom to fit keep tall phone variants above the raised dock", async () => {
   const browser = await chromium.launch()
   try {
@@ -1131,11 +1231,17 @@ test("initial fit and Zoom to fit keep tall phone variants above the raised dock
         { timeout: 2500 },
       )
       const target = phone.locator("#target")
+      const rect = await target.boundingBox()
+      await tab.touchscreen.tap(rect.x + rect.width / 2, rect.y + rect.height / 2)
+      assert.equal(await target.textContent(), "Tap", "opening the prototype leaves its controls alone")
+      assert.ok(await phone.locator("#v-two").isHidden())
       await target.tap()
-      await phone.getByRole("button", { name: "Tapped" }).waitFor()
+      assert.equal(await target.textContent(), "Tapped")
       await target.evaluate((button) => {
         button.textContent = "Tap"
       })
+      await send({ type: "picker", do: "canvas" })
+      await phone.locator("#v-two").waitFor({ state: "visible" })
     }
     await send({ type: "inset", right: 0, bottom: 852 - dock.y })
     await assertFits()
@@ -1143,6 +1249,9 @@ test("initial fit and Zoom to fit keep tall phone variants above the raised dock
     await phone.waitForFunction(() => document.querySelector("#v-one").getBoundingClientRect().height === 1800)
     await send({ type: "picker", do: "fit" })
     await assertFits()
+    await phone.getByRole("button", { name: "Open First phone screen" }).tap({ timeout: 2500 })
+    assert.ok(await phone.locator("#v-two").isHidden())
+    assert.ok(await phone.locator("#v-one").isVisible())
   } finally {
     await browser.close()
   }

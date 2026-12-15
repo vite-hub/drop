@@ -1579,8 +1579,10 @@ test("collapsed prototype tools stay on one row with full phone touch targets", 
         assert.ok(await comments.getByText("2 new", { exact: true }).isVisible())
         assert.equal(await comments.getByText("1", { exact: true }).isVisible(), false)
         assert.equal(await comments.getByText("Comments", { exact: true }).isVisible(), false)
+        const fit = dock.getByRole("button", { name: "Zoom to fit", exact: true })
+        assert.ok(await fit.isVisible())
         const bounds = []
-        for (const label of ["Zoom, 100%", commentsName, "More", ...(hand ? ["Hand"] : [])]) {
+        for (const label of ["Zoom to fit", "Zoom, 100%", commentsName, "More", ...(hand ? ["Hand"] : [])]) {
           const control = dock.getByRole("button", { name: label, exact: true })
           const rect = await control.boundingBox()
           assert.ok(rect && rect.width >= 44 && rect.height >= 44, `${width}px: ${label} has a full touch target`)
@@ -1591,6 +1593,8 @@ test("collapsed prototype tools stay on one row with full phone touch targets", 
           bounds.every((rect) => rect.y === bounds[0].y),
           `${width}px: all primary controls on the same row`,
         )
+        await fit.tap()
+        assert.deepEqual(await page.evaluate(() => window.commands), ["fit"])
         if (hand) {
           await dock.getByRole("button", { name: "Hand", exact: true }).tap()
           assert.equal(await dock.getByRole("button", { name: "Hand", exact: true }).count(), 0)

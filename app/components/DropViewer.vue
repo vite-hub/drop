@@ -3088,7 +3088,7 @@ watch(
 
 <template>
   <DefineDetails>
-    <ViewerOverview :drop="drop" :facts-in-doc="drop.kind === 'markdown'" :show-description="showDescription" />
+    <LazyViewerOverview :drop="drop" :facts-in-doc="drop.kind === 'markdown'" :show-description="showDescription" />
   </DefineDetails>
   <DefineActivity>
     <LazyViewerActivity
@@ -3200,7 +3200,7 @@ watch(
           <Icon :name="SHARE_ICONS[drop.share]" class="size-3 shrink-0" />
           <span class="truncate">{{ drop.slug || drop.link }}{{ appAt }}</span>
         </span>
-        <UiSelect v-if="pages.length > 1" v-model="page" class="w-40 font-mono" :items="pages" size="xs" />
+        <LazyUiSelect v-if="pages.length > 1" v-model="page" class="w-40 font-mono" :items="pages" size="xs" />
       </div>
 
       <div
@@ -3388,7 +3388,7 @@ watch(
         </div>
         <ViewerReviewDock
           ref="reviewDock"
-          :class="{ invisible: siteRef?.capturing }"
+          :class="{ invisible: siteRef?.capturing || (variants?.immersive && !variants.canvas && !reviewing) }"
           :editing="editing"
           :open="dockOpen"
           :keep-focus="keepThreadFocus"
@@ -3629,7 +3629,7 @@ watch(
               </ConnectionStatus>
             </template>
             <template v-if="presence.people.value.length">
-              <ViewerPresence
+              <LazyViewerPresence
                 v-model:show-cursors="presence.showCursors.value"
                 :people="presence.people.value"
                 @focus="focusPerson"
