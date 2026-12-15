@@ -86,13 +86,11 @@ Drop draws the arrows: mark each screen `data-screen` and give the button `data-
 
 Canvas details (flows, URL items for live previews, every page of a preview, variants as routes in the real app, tooltips and menus Drop can hold open, animation, opting out) are in [references/canvas.md](references/canvas.md). Read it when an item is a flow, shows a deployed page or an app route, has a popover, or animates.
 
-If you can open a browser, open the page and check every item renders and the console is clean.
-
 ## 4. Publish the first round
 
 Check the audience before publishing. New personal drops are unlisted and anyone with the link can view them. Team drops default to the team. For sensitive prototypes use `share: "private"` outside shared folders. Otherwise omit `share`, including on revisions, and report the access Drop returns.
 
-Call `list_folders` and use a folder that fits the audience and purpose. Publish ONE page with `publish`: `html`, a `title`, a `slug`, `lifetime: "temporary"` unless it goes in a folder, and a `changelog` that names the question the items answer. Fix every warning in the answer and publish again with `previous` until there are none. One page holds every item; a doc of links or one drop per item splits the comments and the comparison.
+Call `list_folders` and use a folder that fits the audience and purpose. Publish ONE page with `publish`: `html`, a `title`, a `slug`, `lifetime: "temporary"` unless it goes in a folder, and a `changelog` that names the question the items answer. Fix any warnings from `publish` and submit corrections with `previous` and `base`. Only open the prototype if the user asks for a visual check. One page holds every item; a doc of links or one drop per item splits the comments and the comparison.
 
 Give the user that link first, then tell reviewers how to answer: the page opens on the canvas; click a name to copy it, double-click it (or press 1–9) to open the item full size and ← → to step, Esc to go back; comment on the parts they like or dislike, and say in a comment which item to keep or what to combine.
 

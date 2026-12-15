@@ -38,28 +38,27 @@ The block reference is [references/blocks.md](references/blocks.md); read it bef
 6. **Words, last.** Write a short product-like `title` and a `subtitle` (the source and the date range), a `title` per block that names what is measured, and a `note` only where a block would mislead without it or says how to use it ("Click a row to filter"). A partial period is labeled as one ("2026 to Nov 11"), and a fact that compares periods names two of the same length. Definitions, caveats and how you counted go in `method`.
    Done when no block has a sentence the numbers already show.
 
-7. **Build and look.** Build the page as [Build it](#build-it) says, and fix every error and warning the build prints; each says how. Then look at it like a reader, in **every** screenshot (light, dark and phone), or without Node in your host's preview if it has one: labels collide or are cut, a block is empty or flat, colors disagree between blocks, a tab without a table or matrix, a fact the blocks don't support. Change the blocks or the prep, not the template.
-   Done when the build exits 0 and you have opened every screenshot of the last build, or, without Node, when `report.json` keeps every limit and you have looked at the page.
+7. **Validate the report.** [Build the page](#build-it) and fix the errors and warnings until the build exits 0 with no warnings. Without Node, check `report.json` against the limits in [references/blocks.md](references/blocks.md). Inspect screenshots only if the user asks for a visual check.
 
-8. **Hand back** the paths to `report.html` and `report.json`, the screenshot folder if you built with `--shots`, and three lines: what the report answers, the most surprising finding, and anything the data couldn't answer. The page is one file that opens from disk or any static host. When the reader wants to share it, publish to Drop as `html`. Check the embedded data, including evidence rows. Anyone with the link can read a new personal drop by default. A team drop defaults to the team. For sensitive reports use `share: "private"` outside shared folders. Publish rebuilds with `previous` and `base`, omitting `share` to keep access unchanged. Report the returned access with the link.
+8. **Hand back** the paths to `report.html` and `report.json`, the screenshot folder if you built with `--shots`, and three lines: what the report answers, the most surprising finding, and anything the data couldn't answer. The page is one file that opens from disk or any static host. Before sharing, check the embedded data, including evidence rows. Anyone with the link can read a new personal drop by default. A team drop defaults to the team. For sensitive reports use `share: "private"` outside shared folders. Publish to Drop as `html` and fix any warnings. Publish rebuilds to the same URL with `previous` and `base`, omitting `share` to keep access unchanged. Report the returned access with the link.
 
 ## Build it
 
 The page is [assets/page.html](assets/page.html) with `report.json`, [assets/style.css](assets/style.css) and [assets/app.js](assets/app.js) in its slots. Fill it the first way your environment allows:
 
-1. **With Node**, run the build. It checks `report.json` against every limit and names the fix, fills the page, and with `--shots` screenshots every view. It needs this skill's `scripts/` and `assets/` folders side by side; when the skill isn't on disk, unpack it with `mkdir -p /tmp/de-skill && curl -sL https://drop.vitehub.dev/.well-known/agent-skills/data-explorer.tar.gz | tar xz -C /tmp/de-skill`. It loads packages from the folder you run it in. Set that folder up once:
+1. **With Node**, run the build. It checks `report.json` against the limits and fills the page. It needs this skill's `scripts/` and `assets/` folders side by side; when the skill isn't on disk, unpack it with `mkdir -p /tmp/de-skill && curl -sL https://drop.vitehub.dev/.well-known/agent-skills/data-explorer.tar.gz | tar xz -C /tmp/de-skill`. It loads packages from the folder you run it in. Set that folder up once:
 
    ```sh
-   mkdir -p /tmp/de-build && cd /tmp/de-build && npm init -y && npm i vega vega-lite playwright && npx playwright install chromium
+   mkdir -p /tmp/de-build && cd /tmp/de-build && npm init -y && npm i vega vega-lite
    ```
 
    Then build from `/tmp/de-build`, where `<skill>` is this skill's folder and `<dir>` the report's, both absolute:
 
    ```sh
-   node <skill>/scripts/build.mjs <dir>/report.json <dir>/report.html --shots <dir>/shots
+   node <skill>/scripts/build.mjs <dir>/report.json <dir>/report.html
    ```
 
-   Without `playwright`, drop `--shots`. Without `vega` and `vega-lite`, the page loads Vega from jsDelivr when it opens, so it needs a network connection.
+   For a requested visual check, install `playwright` and Chromium and add `--shots <dir>/shots` to capture every view.
 
 2. **Without Node**, such as in a chat app's sandbox, fill [assets/page.html](assets/page.html) yourself, with any language: `report.json` goes inside `<script id="report-data">` with every `<` written as `\u003c`, `style.css` inside `<style id="rp-style">`, and `app.js` inside `<script id="rp-app">`. Set the `<title>`. When a file of this skill isn't on disk, read it as `skill://data-explorer/assets/app.js` (or `style.css`) from Drop's MCP server, or at `https://drop.vitehub.dev/.well-known/skills/data-explorer/assets/`, and paste it in: the page runs only what it holds, and says which file is missing. It loads Vega from jsDelivr, so it needs a network connection. Nothing checks the limits on this path, so compare `report.json` with the limits in [references/blocks.md](references/blocks.md) before you hand it back.
 

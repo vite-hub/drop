@@ -67,8 +67,7 @@ const query = (sql) =>
 
 try {
   if (previous) {
-    // Older images require this setting at startup.
-    await start(previous, "-e", "DROP_ADMINS=admin@example.com")
+    await start(previous)
     stop()
     query("CREATE TABLE smoke_marker (value TEXT)")
     query("INSERT INTO smoke_marker VALUES ('from the previous image') RETURNING value")

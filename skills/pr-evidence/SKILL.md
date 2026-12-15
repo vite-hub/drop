@@ -88,8 +88,8 @@ A `::diff` shows one file's lines before and after, the way a review shows a sug
 
 ## Publish
 
-1. Write the doc from these rules and fresh captures each time. For a next version, read the earlier one only for its open comments; don't start from its text or its conclusions. Each version replaces the whole doc, and its `changelog` says what changed. Publish the Markdown with `publish`: the access and folder or lifetime from [Where it lives](#where-it-lives), a `changelog`, and `resources`: the pull request's URL with the title `PR #<number>`, and the after preview's URL with the title `Preview`. The pull request reads as a link in the doc's properties at the top, the preview stays in the page header, so the text links neither. Pass them again with each version; one already there isn't added twice. Open the returned page.
-2. Take a screenshot of it and check that every arrow lands on its point, every mark sits on its target, and no note runs off the page or over another. Fix and publish again with `previous` until it does. If a mark can't be verified, say so in the report.
+1. Write the doc from these rules and fresh captures each time. For a next version, read the earlier one only for its open comments; don't start from its text or its conclusions. Each version replaces the whole doc, and its `changelog` says what changed. Publish the Markdown with `publish`: the access and folder or lifetime from [Where it lives](#where-it-lives), a `changelog`, and `resources`: the pull request's URL with the title `PR #<number>`, and the after preview's URL with the title `Preview`. The pull request reads as a link in the doc's properties at the top, the preview stays in the page header, so the text links neither. Pass them again with each version; one already there isn't added twice.
+2. Fix any Comark warnings from `publish` and submit corrections with `previous` and `base`. Finish any pending image uploads and check each returned `fileUrl`. Share the link without opening the doc unless the user asks for a visual check.
 3. Comment the link on the pull request, so the pull request leads to the doc as the doc leads to it:
 
    ```md
