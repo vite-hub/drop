@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
-import { transpileModule } from "typescript"
+import { ScriptTarget, transpileModule } from "typescript"
 import { test } from "vite-plus/test"
 
 // The viewer's swipe setup, run with plain state in place of the page's: which list a sideways swipe steps through.
@@ -57,13 +57,13 @@ test("a swipe can load the next Inbox page from the last visible row", () => {
   assert.equal(swipe.options.can(-1), false)
 })
 
-test("the Inbox's first and last rows hold against a swipe past them", () => {
+test("the Done list stops at both ends", () => {
   assert.equal(viewer({ inbox: { at: 0, count: 3 } }).swipe.options.can(-1), false)
   assert.equal(viewer({ inbox: { at: 0, count: 3 } }).swipe.options.can(1), true)
   assert.equal(viewer({ inbox: { at: 2, count: 3 } }).swipe.options.can(1), false)
 })
 
-test("a lone Inbox row, or a row the list no longer has, leaves the swipe to the page", () => {
+test("a lone Done row or a missing row leaves the swipe to the page", () => {
   assert.equal(viewer({ inbox: { at: 0, count: 1 } }).swipe.swipeable.value, false)
   assert.equal(viewer({ inbox: { at: -1, count: 3 } }).swipe.swipeable.value, false)
 })
@@ -74,4 +74,83 @@ test("outside the Inbox a swipe still steps through the folder", () => {
   assert.equal(swipe.swipeable.value, true)
   swipe.options.step(1)
   assert.deepEqual(stepped, [["folder", 1]])
+})
+
+const page = readFileSync(new URL("../../app/pages/inbox.vue", import.meta.url), "utf8")
+const pageSetup = transpileModule(
+  [page.match(/const nav = computed[\s\S]*?\n\)/)[0], page.match(/async function step\([\s\S]*?\n\}/)[0]].join("\n"),
+  { target: ScriptTarget.ESNext },
+).outputText
+
+function inboxPage({ done = false, more } = {}) {
+  const visits = []
+  const rows = { value: [{ id: "last" }] }
+  const next = { value: !!more }
+  const atEnd = { value: false }
+  const go = (query) => {
+    visits.push(query)
+    atEnd.value = !!query.end
+  }
+  const bindings = {
+    computed: (get) => ({
+      get value() {
+        return get()
+      },
+    }),
+    document: { querySelector: () => null },
+    showList: { value: false },
+    composing: { value: false },
+    scroll: { value: null },
+    status: { value: "success" },
+    viewQuery: { value: {} },
+    rowIndex: {
+      get value() {
+        return atEnd.value ? -1 : 0
+      },
+    },
+    done: { value: done },
+    list: { value: { more: () => more(rows.value, next) } },
+    itemId: { value: "last" },
+    inboxQuery: (item) => ({ item: item.id }),
+    close: () => go({}),
+    rows,
+    next,
+    atEnd,
+    go,
+  }
+  return {
+    visits,
+    ...new Function(...Object.keys(bindings), pageSetup + "\nreturn { step, nav }")(...Object.values(bindings)),
+  }
+}
+
+test("a single Inbox row can swipe to the end, stay there on J and go back on K", async () => {
+  const { visits, step, nav } = inboxPage()
+  assert.equal(viewer({ inbox: nav.value }).swipe.options.can(1), true)
+  assert.equal(await step(1), true)
+  assert.equal(await step(1), false)
+  assert.equal(await step(-1), true)
+  assert.deepEqual(visits, [{ end: "1" }, { item: "last" }])
+})
+
+test("Done and failed pagination never lead to the end message", async () => {
+  for (const { step, visits } of [inboxPage({ done: true }), inboxPage({ more: () => false })]) {
+    assert.equal(await step(1), false)
+    assert.deepEqual(visits, [])
+  }
+})
+
+test("an older page folded into existing groups doesn't hide the next row", async () => {
+  let pages = 0
+  const { step, visits } = inboxPage({
+    more(rows, next) {
+      if (++pages === 2) {
+        rows.push({ id: "older" })
+        next.value = false
+      }
+      return true
+    },
+  })
+  await step(1)
+  assert.deepEqual(visits, [{ item: "older" }])
 })
