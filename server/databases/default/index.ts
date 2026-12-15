@@ -1,6 +1,6 @@
 import { defineDatabase } from "vite-hub/database"
 import { commentsSchema } from "vite-hub/comments/database"
-import type { DropChoice } from "../../../shared/types.ts"
+import type { DropAction, DropChoice } from "../../../shared/types.ts"
 import { sql } from "drizzle-orm"
 import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core"
 import { quotaReservations } from "./quotas"
@@ -88,6 +88,24 @@ export const dropSeen = sqliteTable(
     primaryKey({ columns: [table.userId, table.messageId] }),
     index("drop_seen_message_idx").on(table.messageId),
   ],
+)
+
+export const dropActions = sqliteTable(
+  "drop_actions",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    dropId: text("drop_id")
+      .notNull()
+      .references(() => drops.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    version: integer("version").notNull(),
+    kind: text("kind").$type<DropAction["kind"]>().notNull(),
+    agent: text("agent", { mode: "json" }).$type<DropAction["agent"]>(),
+    at: integer("at").notNull(),
+  },
+  (table) => [index("drop_actions_drop_idx").on(table.dropId, table.id)],
 )
 
 export const commentReplySessions = sqliteTable("comment_reply_sessions", {
@@ -505,6 +523,7 @@ export default defineDatabase({
     codeImages,
     commentAttachments,
     commentCleanup,
+    dropActions,
     commentReplySessions,
     commentResolutionSessions,
     watchEvents,

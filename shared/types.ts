@@ -89,6 +89,26 @@ export interface DropCrumb {
   siteUrl?: string
 }
 
+export interface DropAction {
+  id: number
+  version: number
+  kind:
+    | "update"
+    | "board"
+    | "start-draft"
+    | "draft"
+    | "delete-thread"
+    | "delete-reply"
+    | "edit"
+    | "reopen"
+    | "trash"
+    | "restore"
+    | "resources"
+  authorName: string
+  agent: CommentAgent | null
+  at: number
+}
+
 export interface DropVersion {
   title: string
   version: number
@@ -193,6 +213,7 @@ export interface DropPickMessage {
   body: string
   images?: CommentAttachment[]
   by: string | null
+  onBehalfOf?: string
   agent: CommentAgent | null
   version: number
   at: number
@@ -201,6 +222,7 @@ export interface DropPickMessage {
 }
 
 export interface DropThreadResolution {
+  onBehalfOf?: string
   at: number
   by: string | null
   agent: CommentAgent | null

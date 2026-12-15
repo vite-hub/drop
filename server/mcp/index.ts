@@ -12,6 +12,7 @@ import addressFeedback from "./prompts/address_feedback"
 import cleanUpDrops from "./prompts/clean_up_drops"
 import watchPrompt from "./prompts/watch"
 import acceptSuggestion from "./tools/accept_suggestion"
+import comment from "./tools/comment"
 import cleanupReport from "./tools/cleanup_report"
 import createCodeImage from "./tools/create_code_image"
 import createFolder from "./tools/create_folder"
@@ -131,6 +132,7 @@ export function mcpFor(origin: string) {
         readDrop,
         getWatchPrompt,
         readFile,
+        comment,
         reply,
         acceptSuggestion,
         listDrops,

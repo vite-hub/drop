@@ -1,3 +1,5 @@
+import * as v from "valibot"
+import { agentMetadata, WriterAgentInput } from "#shared/agent"
 import { useLogger } from "evlog/nitro/v3"
 import { defineHandler, type H3Event, HTTPError, requireContentType } from "vite-hub/server"
 import { textValue } from "#shared/utils/text"
@@ -46,7 +48,16 @@ export async function uploadFile(event: H3Event, who: Identity, privateUpload = 
   const base = rawBase === undefined ? undefined : Number(rawBase)
   if (!attachment && form.has("base") && (base === undefined || !Number.isSafeInteger(base) || base < 1))
     throw new HTTPError({ status: 400, statusText: "base must be a positive version number." })
-  const input = { filename: file.name, bytes: new Uint8Array(await file.arrayBuffer()) }
+  const agent = v.safeParse(
+    v.nullable(v.pipe(v.string(), v.parseJson(), WriterAgentInput)),
+    who.actorKind === "agent" ? form.get("agent") : null,
+  )
+  if (!agent.success) throw new HTTPError({ status: 400, statusText: "Invalid agent metadata." })
+  const input = {
+    filename: file.name,
+    bytes: new Uint8Array(await file.arrayBuffer()),
+    agent: agentMetadata(agent.output ?? undefined),
+  }
   const drop = await createDocDrop(
     who,
     attachment

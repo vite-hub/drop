@@ -55,6 +55,8 @@ export function toThread(comment: DropComment, subject: CommentSubject): Comment
     author: person(comment.authorId, comment.authorName, comment.authorImage),
     ...(comment.agent ? { actor: actor(comment.agent) } : {}),
     messages,
+    resolvedBy: comment.resolvedBy ? { id: comment.resolvedBy.id, name: comment.resolvedBy.name } : undefined,
+    resolvedActor: comment.resolvedBy?.agent ? actor(comment.resolvedBy.agent) : undefined,
     revision: comment.version,
     createdAt: comment.createdAt,
     updatedAt: Math.max(...messages.map((item) => item.editedAt ?? item.createdAt)),

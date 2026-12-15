@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { writtenBy } from "#shared/agents"
 import { CommentTrigger } from "vite-hub/ui"
 import type { DropComment } from "#shared/types"
 
@@ -141,12 +142,12 @@ defineExpose({ focus, close, composing })
               @click="open(comment)"
             >
               <UiAvatar
-                :alt="comment.authorName"
+                :alt="writtenBy(comment)"
                 class="mt-0.5 size-5 shrink-0 text-[9px]"
-                :src="comment.authorImage ?? undefined"
+                :src="(comment.agent ? comment.agent.image : comment.authorImage) ?? undefined"
               />
               <span class="min-w-0 flex-1">
-                <span class="block truncate text-xs font-medium text-highlighted">{{ comment.authorName }}</span>
+                <span class="block truncate text-xs font-medium text-highlighted">{{ writtenBy(comment) }}</span>
                 <span class="line-clamp-2 text-sm text-toned">{{ comment.body }}</span>
               </span>
               <span v-if="comment.replies.length" class="shrink-0 pt-0.5 text-xs text-dimmed tabular-nums">

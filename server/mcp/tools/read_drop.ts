@@ -1,3 +1,4 @@
+import { recentActions } from "../../utils/drop-actions"
 import { feedbackThreadNumber, feedbackThreads, lastMessage } from "#shared/feedback"
 import { agentLabel, sessionLabel } from "#shared/agent"
 import { tally } from "#shared/poll-results"
@@ -143,6 +144,9 @@ export default defineMcpTool({
           "Drop id, its link, or the address of a page under site review, such as a pull request's preview: that reads the site drop covering it, with that page's comments first.",
         ),
       ),
+      activity: v.optional(
+        v.pipe(v.boolean(), v.description("Include the last 100 draft, edit and settings actions.")),
+      ),
       harness: v.optional(
         v.pipe(v.string(), v.maxLength(80), v.description("Your agent name, e.g. Claude Code or Codex.")),
       ),
@@ -159,7 +163,7 @@ export default defineMcpTool({
       resolved: v.optional(v.pipe(v.boolean(), v.description("Include resolved comments too.")), false),
     }),
   ),
-  handler: async ({ id, resolved, harness, workingOn }, event) => {
+  handler: async ({ id, resolved, harness, workingOn, activity }, event) => {
     event.res.headers.set("Cache-Control", "private, no-store")
     const who = await requireIdentity(event)
     const { drop, page } = await findDropOrSite(id, who, event)
@@ -176,12 +180,13 @@ export default defineMcpTool({
     const versions = detail.versions.map(({ version, note, actorName, agent, publisher, createdAt }) => ({
       version,
       note,
-      by: publisher ? `${publisher} with ${actorName}` : actorName,
+      by: publisher ? `${agent?.harness ?? actorName} (${publisher})` : actorName,
       agent,
       at: new Date(createdAt).toISOString(),
     }))
     const meta = {
       ...mcpDrop(detail, event.url.origin, drop),
+      ...(activity ? { activity: await recentActions(drop.id, who.userId) } : {}),
       ...(drop.ownerId === who.userId && {
         publicationIntent: drop.publicationIntent ?? "unknown",
         ownerFirstOpenedAt: drop.ownerFirstOpenedAt === null ? null : new Date(drop.ownerFirstOpenedAt).toISOString(),
@@ -438,12 +443,19 @@ function reviewSteps(drop: DropRow, who: Identity, comments: DropComment[], erro
 const commentItem = (item: DropComment, origin: string, ownerId: string) => ({
   n: item.n,
   messageId: item.messageId,
+  createdAt: new Date(item.createdAt).toISOString(),
   editedAt: item.editedAt,
   updatedAt: item.updatedAt,
   body: item.body,
   ...messageAuthor(item, ownerId),
   page: item.page,
   resolved: item.resolved,
+  ...(item.resolvedBy && item.resolvedAt
+    ? {
+        resolvedBy: { name: item.resolvedBy.name, agent: item.resolvedBy.agent },
+        resolvedAt: new Date(item.resolvedAt).toISOString(),
+      }
+    : {}),
   replies: replyItems(item, origin, ownerId),
   images: imageUrls(item, origin),
 })

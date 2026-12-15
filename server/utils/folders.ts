@@ -14,6 +14,7 @@ import {
   type LifetimeInput,
   permissions,
 } from "./drops"
+import type { AgentMetadata } from "#shared/agent"
 import type { Identity } from "./identity"
 import { logDrop } from "./logs"
 import { depthOf, heightOf, nextPlacedAt, touchFolder, uniqueSlug } from "./nodes"
@@ -72,6 +73,7 @@ export async function createFolder(
     share?: Share
     team?: boolean
     teamId?: string
+    agent?: AgentMetadata
     role?: "notes-folder"
   },
   event?: H3Event,
@@ -117,6 +119,7 @@ export async function createFolder(
         },
         event,
       )
+  const agent = who.actorKind === "agent" ? input.agent : null
   const note = input.note?.trim().slice(0, MAX_FOLDER_DESCRIPTION) || null
   return withDropQuota(ownerId, { drops: 0, bytes: 0, writes: 0 }, event, async (quota) => {
     const now = Date.now()
@@ -140,9 +143,9 @@ export async function createFolder(
       quarantinedAt: null,
       actorKind: who.actorKind,
       actorName: who.actorName,
-      agent: null,
-      sessionPublisherId: null,
-      publisherId: null,
+      agent: agent ?? null,
+      sessionPublisherId: agent?.session ? who.userId : null,
+      publisherId: who.userId,
       createdAt: now,
       updatedAt: now,
       placedAt: await nextPlacedAt(parent?.id, now),

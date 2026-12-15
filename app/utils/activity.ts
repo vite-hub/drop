@@ -1,13 +1,16 @@
-import type { CommentAgent, DropComment, DropVersion } from "#shared/types"
+import type { CommentAgent, DropAction, DropComment, DropVersion } from "#shared/types"
 
 export const BURST_GAP = 30 * 60 * 1000
 
 interface ActivityPerson {
   id: string
   name: string
+  account?: string
+  agent?: CommentAgent
 }
 
 export type ActivityEntry =
+  | { type: "action"; key: string; at: number; action: DropAction }
   | { type: "version"; key: string; at: number; version: DropVersion }
   | {
       type: "comments" | "resolved"
@@ -28,7 +31,14 @@ interface Action {
 }
 
 const personOf = (id: string, name: string, agent: CommentAgent | null): ActivityPerson =>
-  agent ? { id: `${id}:${agent.name}:${agent.via ?? ""}`, name: agent.name } : { id, name }
+  agent
+    ? {
+        id: JSON.stringify([id, agent.name, agent.via, agent.model, agent.thread]),
+        name: agent.name,
+        account: name,
+        agent,
+      }
+    : { id, name }
 
 function actionsOf(comments: DropComment[]): Action[] {
   return comments.flatMap((comment) => {
@@ -83,14 +93,24 @@ function bursts(actions: Action[]): ActivityEntry[] {
   })
 }
 
-export function buildActivity(versions: DropVersion[], comments: DropComment[]): ActivityEntry[] {
+export function buildActivity(
+  versions: DropVersion[],
+  comments: DropComment[],
+  actions: DropAction[] = [],
+): ActivityEntry[] {
+  const changes = actions.map((action): ActivityEntry => ({
+    type: "action",
+    key: `action:${action.id}`,
+    at: action.at,
+    action,
+  }))
   const published = versions.map((version): ActivityEntry => ({
     type: "version",
     key: `version:${version.version}`,
     at: version.createdAt,
     version,
   }))
-  return [...published, ...bursts(actionsOf(comments))].toSorted(
+  return [...published, ...changes, ...bursts(actionsOf(comments))].toSorted(
     (a, b) => b.at - a.at || rank(b) - rank(a) || b.key.localeCompare(a.key),
   )
 }

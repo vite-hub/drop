@@ -15,6 +15,8 @@ import {
   parseBoard,
   serializeBoard,
 } from "#shared/board"
+import { recordAction } from "./drop-actions"
+import type { AgentMetadata } from "#shared/agent"
 import { base64 } from "#shared/utils/bytes"
 import { drops } from "../databases/default/index"
 import { reviseDecisions } from "./decisions"
@@ -38,6 +40,7 @@ export async function writeBoard(
   change:
     | { elements: unknown[]; indexRepairs?: BoardIndexRepair[]; who: Identity | null }
     | { edit: BoardEdit; who: Identity },
+  agent?: AgentMetadata,
 ) {
   const board = await readBoard(drop)
   let put: BoardElement[]
@@ -67,6 +70,7 @@ export async function writeBoard(
       .set({ size: bytes.byteLength, updatedAt: now, ...(changed ? { decisionsRevisedAt: reviseDecisions(now) } : {}) })
       .where(eq(drops.id, drop.id)),
     ...textStatements(drop, text),
+    ...(changed && change.who ? [recordAction(drop, change.who, "board", agent, now)] : []),
   ])
   return { board, changed, updatedAt: now }
 }

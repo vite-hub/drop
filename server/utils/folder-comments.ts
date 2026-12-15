@@ -1,7 +1,8 @@
+import { writtenBy } from "#shared/agents"
 import { linkedDropTarget } from "#shared/links"
 import type { DropSummary } from "#shared/types"
 import type { H3Event } from "vite-hub/server"
-import { openCounts, openThreadsFor } from "./comments"
+import { agentOf, openCounts, openThreadsFor } from "./comments"
 import { type DropRow, findDropAt, findDrops, listFolder, permissions, toSummary } from "./drops"
 import type { Identity } from "./identity"
 
@@ -64,15 +65,28 @@ export async function folderComments(folder: DropRow, who: Identity | null, even
       .filter(({ row }) => counts.has(row.id))
       .map(async ({ row, version, linked }) => {
         const { id, title, link, slug } = toSummary(row)
-        return (await openThreadsFor(row, version)).map((thread) => ({
-          id: thread.id,
-          n: thread.n,
-          drop: { id, title, link, slug, ...(version !== undefined ? { version } : {}), ...(linked ? { linked } : {}) },
-          author: { name: thread.author.name ?? "Guest", image: thread.author.image ?? null },
-          body: thread.messages[0]?.body ?? "",
-          createdAt: thread.createdAt,
-          resolved: false as const,
-        }))
+        return (await openThreadsFor(row, version)).map((thread) => {
+          const agent = agentOf(thread.messages[0]?.actor ?? thread.actor)
+          return {
+            id: thread.id,
+            n: thread.n,
+            drop: {
+              id,
+              title,
+              link,
+              slug,
+              ...(version !== undefined ? { version } : {}),
+              ...(linked ? { linked } : {}),
+            },
+            author: {
+              name: writtenBy({ authorName: thread.author.name ?? "Guest", agent }),
+              image: agent ? agent.image : (thread.author.image ?? null),
+            },
+            body: thread.messages[0]?.body ?? "",
+            createdAt: thread.createdAt,
+            resolved: false as const,
+          }
+        })
       }),
   )
   return {

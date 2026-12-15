@@ -7,7 +7,7 @@ import { compileScript, parse } from "vue/compiler-sfc"
 import { renderToString } from "vue/server-renderer"
 import { buildActivity } from "../../app/utils/activity.ts"
 import { agentLabel } from "../../shared/agent.ts"
-import { declaredAgent } from "../../shared/agents.ts"
+import { declaredAgent, writtenBy } from "../../shared/agents.ts"
 
 test("the version button describes the publisher and agent metadata without changing its action label", async () => {
   const source = readFileSync(new URL("../../app/components/viewer/ViewerActivity.vue", import.meta.url), "utf8")
@@ -24,13 +24,16 @@ test("the version button describes the publisher and agent metadata without chan
     useTemplateRef,
     watch,
     buildActivity,
+    useApi: () => ({
+      data: vue.ref([{ id: 1, version: 2, kind: "draft", authorName: "Ada", agent: { name: "Codex" }, at: 3 }]),
+    }),
     useRequestURL: () => new URL("https://example.com"),
   }
   const modules = {
     vue,
     "vite-hub/ui": { RelativeTime: () => null },
     "#shared/agent": { agentLabel },
-    "#shared/agents": { declaredAgent },
+    "#shared/agents": { declaredAgent, writtenBy },
     "#shared/links": { dropPath: () => "/doc" },
   }
   const component = {}
@@ -44,16 +47,17 @@ test("the version button describes the publisher and agent metadata without chan
     { version: 1, createdAt: 1, actorName: "Owner", agent: { model: "Opus" } },
   ]
   const app = vue.createSSRApp(component.default, { drop: { versions }, comments: [] })
-  for (const name of ["AgentIcon", "AgentThreadLink", "DropCopyButton", "UiBadge", "Icon", "UiTooltip"])
+  for (const name of ["AgentDetails", "AgentIcon", "AgentThreadLink", "DropCopyButton", "UiBadge", "Icon", "UiTooltip"])
     app.component(name, () => null)
   const html = await renderToString(app)
+  assert.match(html, /Codex \(Ada\) updated the draft on v2/)
   const descriptionsOf = (version) =>
     html
       .match(new RegExp(`<button aria-label="What changed in v${version}" aria-describedby="([^"]+)"`))?.[1]
       .split(" ")
   const descriptions = descriptionsOf(2)
   assert.equal(descriptions?.length, 2)
-  assert.match(html, new RegExp(`id="${descriptions[0]}"[^>]*>Ada with Claude Code<`))
+  assert.match(html, new RegExp(`id="${descriptions[0]}"[^>]*>Claude Code \\(Ada\\)<`))
   assert.match(html, new RegExp(`id="${descriptions[1]}"[^>]*>Sonnet<`))
   const ownerDescriptions = descriptionsOf(1)
   assert.equal(ownerDescriptions?.length, 1)

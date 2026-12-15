@@ -3,6 +3,7 @@ import { blob } from "vite-hub/blob"
 import { isRealtimeAvailable } from "vite-hub/realtime/server"
 import { type H3Event, HTTPError } from "vite-hub/server"
 import { actorOf, agentOf, sessionThreadOf } from "./comments"
+import { recordAction } from "./drop-actions"
 import { findDrop, findDropByRef, permissions, requireBase } from "./drops"
 import type { DropRow } from "./drops/types"
 import type { Identity } from "./identity"
@@ -47,6 +48,7 @@ const AgentDraftSchema = v.object({
       name: v.string(),
       image: v.nullable(v.string()),
       via: v.optional(v.string()),
+      model: v.optional(v.string()),
       thread: v.optional(v.string()),
     }),
   ),
@@ -106,6 +108,7 @@ export async function writeAgentDraft(
     contentType: "application/json; charset=utf-8",
   })
   if (error) throw error
+  await recordAction(drop, who, before ? "draft" : "start-draft", declared, draft.updatedAt)
   if (!before) await refreshLatest(drop.id)
   await notifyLatestDraft(drop.id, draft.rev)
   return { id: drop.id, rev: draft.rev, base: draft.base, started: !before }
