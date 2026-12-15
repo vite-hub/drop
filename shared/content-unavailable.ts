@@ -46,10 +46,10 @@ export function contentUnavailable(
   if (waitingForReview)
     return {
       reason: "review-pending",
-      title: "Waiting for review",
+      title: email ? "Waiting for review" : "You’re signed out",
       description: email
-        ? "This share is waiting for the instance operator to review it."
-        : "You’re signed out. If you already have access, sign in to open this drop while the public link is under review.",
+        ? "You can open this public link once it’s approved."
+        : "This public link is waiting for review. Sign in if you already have access.",
       email: null,
       action: email ? { label: "Home", to: "/" } : signIn,
     }
