@@ -77,6 +77,21 @@ test("automatic saves refresh the published detail without closing, re-focusing 
   assert.equal(save.mock.calls.length, 0)
 })
 
+test("page navigation saves pending edits before unmounting and keeps the text after a failed save", async () => {
+  const { live, room, save } = setup()
+  assert.equal(await live.flush(), true)
+  await live.open()
+  assert.equal(await live.flush(), true)
+  assert.equal(save.mock.calls.length, 0)
+  room.edited.value = true
+  save.mockResolvedValueOnce([new Error("Offline")])
+  assert.equal(await live.flush(), false)
+  assert.equal(live.editing.value, true)
+  assert.equal(await live.flush(), true)
+  assert.equal(save.mock.calls.length, 2)
+  assert.equal(room.editor.value.destroy.mock.calls.length, 0)
+})
+
 test("moving to comments flushes typing, and waits for uploads and successful persistence", async () => {
   const { live, room, refresh, save, notify } = setup()
   await live.open()

@@ -43,7 +43,7 @@ async function editorBundle() {
       const firstKeys = document.querySelector("textarea")
       firstKeys.focus()
       const app = createApp({render: () => h(Viewer, {
-        editor, firstKeys, synced: synced.value, refused: refused.value, dropId: "example", width: "readable",
+        editor, firstKeys, firstCommand: window.firstCommand, synced: synced.value, refused: refused.value, dropId: "example", width: "readable",
         onFocused: inserted => { window.handoff = inserted },
         onEscape: () => { window.leftEditor = true },
         source: "The **coast**.\\n\\nThe **coast**.\\n",
@@ -101,6 +101,34 @@ test("the editor handles handoff, reconnect and refusal", { timeout: 60000 }, as
 
     await page.keyboard.press("Escape")
     assert.equal(await page.evaluate(() => window.leftEditor), true)
+
+    for (const [command, expected] of [
+      ["Backspace", "Thecoast."],
+      ["Delete", "The oast."],
+      ["ArrowLeft", "The! coast."],
+      ["Enter", "The\ncoast."],
+    ]) {
+      const key = await browser.newPage()
+      await key.setContent('<textarea></textarea><div id="app"></div>')
+      await key.evaluate((name) => {
+        window.firstCommand = name
+      }, command)
+      await key.addScriptTag({ content: script })
+      await key.waitForFunction(() => window.sync !== undefined)
+      if (command === "ArrowLeft") await key.keyboard.type("!")
+      await key.evaluate(() => window.sync(true))
+      await key.waitForSelector(".ProseMirror:focus")
+      const paragraphs = await key.locator(".ProseMirror p").allTextContents()
+      assert.equal(
+        paragraphs
+          .slice(1)
+          .map((text) => text.trim())
+          .join("\n"),
+        expected,
+        command,
+      )
+      await key.close()
+    }
 
     const refused = await browser.newPage()
     await refused.setContent('<textarea></textarea><div id="app"></div>')

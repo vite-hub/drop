@@ -16,6 +16,7 @@ const props = defineProps<{
   point?: ReadEditPoint
   source?: string
   firstKeys?: HTMLTextAreaElement | null
+  firstCommand?: string
   synced: boolean
   refused: boolean
   dropId: string
@@ -31,6 +32,25 @@ const published =
     : undefined
 
 const emit = defineEmits<{ focused: [inserted: boolean]; escape: [] }>()
+function applyCommand(editor: Editor, key: string) {
+  const { view, state, commands } = editor
+  const { $head } = state.selection
+  const erase = key === "Backspace" || key === "Delete"
+  const back = key === "Backspace" || key === "ArrowLeft" || key === "ArrowUp" || key === "Home"
+  if (key === "Enter" || (erase && (back ? !$head.parentOffset : $head.parentOffset === $head.parent.content.size))) {
+    commands.keyboardShortcut(key)
+    return
+  }
+  view.focus()
+  const selection = document.getSelection()
+  const unit =
+    key === "Home" || key === "End" ? "lineboundary" : key === "ArrowUp" || key === "ArrowDown" ? "line" : "character"
+  selection?.modify("move", back ? "backward" : "forward", unit)
+  if (!selection?.focusNode || !view.dom.contains(selection.focusNode)) return
+  const to = view.posAtDOM(selection.focusNode, selection.focusOffset)
+  if (erase) commands.deleteRange({ from: Math.min(to, $head.pos), to: Math.max(to, $head.pos) })
+  else commands.setTextSelection(to)
+}
 let focused = false
 let restoreFocus = false
 watch(
@@ -62,16 +82,25 @@ watch(
       ? point && editorPosition(editor.state.doc, point, source && editor.schema.nodeFromJSON(source))
       : "end"
     const text = props.firstKeys?.value
-    if (text && typeof position === "number") {
-      const caret = props.firstKeys?.selectionStart ?? text.length
-      editor.view.dispatch(editor.state.tr.insertText(text, position))
-      editor.commands.focus(position + caret)
-    } else if (position !== undefined) {
+    const caret = props.firstKeys?.selectionStart ?? text?.length ?? 0
+    const command = props.firstCommand
+    if (typeof position === "number") {
+      editor.commands.setTextSelection(position)
+      if (command) {
+        emit("focused", true)
+        await nextTick()
+        if (editor.isDestroyed || !editor.isEditable) return
+        applyCommand(editor, command)
+      }
+      const at = editor.state.selection.from
+      if (text) editor.view.dispatch(editor.state.tr.insertText(text, at))
+      editor.commands.focus(at + caret)
+    } else if (position === "end") {
       editor.commands.focus(position)
     } else if (!text) {
       notify.say("The draft differs from this version. Click where you want to type.")
     }
-    emit("focused", typeof position === "number")
+    if (!command || position === undefined) emit("focused", typeof position === "number")
   },
   { immediate: true },
 )
@@ -150,8 +179,11 @@ const options = computed(() => props.editor && imageUpload(props.editor))
 </script>
 
 <template>
-  <div class="drop-doc min-h-0 flex-1 overflow-y-auto">
-    <main class="relative mx-auto px-6 pt-14 pb-24" :style="{ maxWidth: DOC_WIDTHS[width] }">
+  <div class="drop-doc grow shrink-0">
+    <main
+      class="relative mx-auto w-[calc(100%-2em)] px-[1.5em] pb-24 max-[540px]:w-[calc(100%-1.25em)]"
+      :style="{ maxWidth: DOC_WIDTHS[width].replace('rem', 'em') }"
+    >
       <ViewerEditorContent
         v-if="editor && options"
         :upload="canUpload(editor) ? options.upload : undefined"

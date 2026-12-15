@@ -209,7 +209,7 @@ const usage = useUiUsage({
 })
 async function toggleCommentMode() {
   if (!hasComments.value || trashed.value) return
-  if (editing.value && !(await live.leave())) return
+  if (!(await leaveText())) return
   if (!canUseCommentMode.value) return toggleComments()
   commentMode.value = !commentMode.value
 }
@@ -227,7 +227,7 @@ function trackPageDraft(id: string, pending: boolean) {
   else pageDrafts.delete(id)
 }
 async function commentOnPage() {
-  if (editing.value && !(await live.leave())) return
+  if (!(await leaveText())) return
   popover.value = null
   if (canUseCommentMode.value) {
     if (commentsOpen.value) hideComments()
@@ -251,11 +251,6 @@ const { pages, page, location: appAt } = app
 
 const live = useLiveEditor(drop, { publicView, refreshDetail: () => state.drop.refresh() })
 const editing = live.editing
-onBeforeRouteLeave(live.mayClose)
-useEventListener("beforeunload", (event) => {
-  if (live.atRisk.value) event.preventDefault()
-})
-
 const readerBusy = () =>
   Boolean(
     live.opening.value ||
@@ -473,21 +468,34 @@ const clickToEdit = computed(
 const editPoint = shallowRef<ReadEditPoint>()
 const clickedSource = shallowRef<string>()
 const firstKeys = useTemplateRef("firstKeys")
-const editorReady = ref(false)
-let editPreview: EditPreviewTarget | undefined
-function openClickedWord() {
-  if (clickToEdit.value && !hasSelection.value && editPoint.value) startEdit(editPoint.value)
+const firstCommand = ref<string>()
+function onFirstKey(event: KeyboardEvent) {
+  if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+  if (!editPoint.value || !clickToEdit.value || hasSelection.value) return
+  if (
+    !["Backspace", "Delete", "Enter", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(
+      event.key,
+    )
+  )
+    return
+  event.preventDefault()
+  firstCommand.value = event.key
+  startEdit(editPoint.value)
 }
-const pendingEdit = useTimeoutFn(openClickedWord, 240, { immediate: false })
+const editorReady = ref(false)
+const card = useTemplateRef<HTMLElement>("card")
+const { y: editorScroll } = useScroll(card)
+const headerHeight = ref(0)
+let clickedTop: number | undefined
+let editPreview: EditPreviewTarget | undefined
 function syncEditPreview() {
   const input = firstKeys.value
   if (input) editPreview?.(input.value, input.matches(":focus") ? input.selectionStart : undefined)
 }
-function onFirstKeysInput() {
+function onFirstKeysInput(event: Event) {
   syncEditPreview()
-  if (!pendingEdit.isPending.value) return
-  pendingEdit.stop()
-  openClickedWord()
+  if (event instanceof InputEvent && event.isComposing) return
+  if (clickToEdit.value && !hasSelection.value && editPoint.value && firstKeys.value?.value) startEdit(editPoint.value)
 }
 async function editAt(point: ReadEditPoint, preview: EditPreviewTarget) {
   if (live.opening.value || editing.value) return
@@ -498,17 +506,15 @@ async function editAt(point: ReadEditPoint, preview: EditPreviewTarget) {
   preloadEditor()
   await nextTick()
   if (editPoint.value !== point) return
-  pendingEdit.start()
   firstKeys.value?.focus({ preventScroll: true })
 }
 watch(hasSelection, (selected) => {
-  if (selected && pendingEdit.isPending.value) {
+  if (selected && editPoint.value && !live.opening.value && !editing.value) {
     finishEditAt()
     docFrames.element.value?.focus()
   }
 })
 function finishEditAt(inserted = false) {
-  pendingEdit.stop()
   editPreview?.()
   editPreview = undefined
   const text = firstKeys.value?.value
@@ -519,11 +525,22 @@ function finishEditAt(inserted = false) {
     })
   }
   editPoint.value = undefined
+  firstCommand.value = undefined
+  clickedTop = undefined
   clickedSource.value = undefined
 }
-function onEditorFocused(inserted: boolean) {
+async function onEditorFocused(inserted: boolean) {
+  const top = clickedTop
   editorReady.value = true
   finishEditAt(inserted)
+  if (!inserted || top === undefined) return
+  await nextTick()
+  const editor = live.editor.value
+  if (!editor || !card.value) return
+  const block = editor.view.nodeDOM(editor.state.selection.$head.before())
+  if (block instanceof Element) {
+    editorScroll.value += block.getBoundingClientRect().top - card.value.getBoundingClientRect().top - top
+  }
 }
 function cancelEditAt() {
   if (!live.opening.value && !editing.value) finishEditAt()
@@ -535,6 +552,31 @@ watch([editing, live.opening, live.writable], ([active, opening, writable]) => {
 })
 watch([() => drop.value.id, () => drop.value.version], () => {
   if (editPoint.value) finishEditAt()
+})
+async function finishTyping() {
+  if (!firstKeys.value?.value && !firstCommand.value) return true
+  await until(editPoint).toBeUndefined({ timeout: 5000 })
+  await nextTick()
+  return editorReady.value
+}
+async function leaveText() {
+  return (await finishTyping()) && (!editing.value || live.leave())
+}
+async function beforeChangingDocument() {
+  return (await finishTyping()) && live.flush()
+}
+onBeforeRouteLeave(beforeChangingDocument)
+onBeforeRouteUpdate((to, from) => {
+  if (
+    to.path !== from.path ||
+    to.query.v !== from.query.v ||
+    to.query.drop !== from.query.drop ||
+    to.query.item !== from.query.item
+  )
+    return beforeChangingDocument()
+})
+useEventListener("beforeunload", (event) => {
+  if (live.atRisk.value || firstKeys.value?.value) event.preventDefault()
 })
 function startEdit(point?: ReadEditPoint) {
   if (!canEditDocument.value || live.opening.value || writing.value) return
@@ -834,6 +876,10 @@ const { docFrames, contentOrigin, frameScheme, pageScheme, ready, send, unplaced
     neighbours: () => inFolder.neighbours.value,
     question: (id) => openQuestion(id),
     editable: clickToEdit,
+    editLayout(top, blockTop) {
+      headerHeight.value = top
+      clickedTop = blockTop
+    },
     editAt,
     draftPrompt: (id) => void copy(`Address draft #${id} in ${link.value}`, { announce: "Prompt copied" }),
     draftMode,
@@ -886,6 +932,10 @@ watch(
   () => commentMode.value || tool.value !== "browse",
   (busy) => busy && variants.value?.tool === "hand" && picker("move"),
 )
+watch([ready, editorReady], ([loaded, inline]) => {
+  if (loaded && drop.value.kind === "markdown") send({ type: "inline", on: inline, scroll: editorScroll.value })
+  if (!inline) headerHeight.value = 0
+})
 watch(ready, (loaded) => {
   if (!loaded || drop.value.kind !== "markdown") return
   send({ type: "page-link", href: link.value })
@@ -928,7 +978,7 @@ const swipeable = computed(
     drop.value.kind !== "site",
 )
 const cardSwipe = useCardSwipe({
-  card: useTemplateRef<HTMLElement>("card"),
+  card,
   enabled: () => swipeable.value,
   can: (by) =>
     inboxSwipe.value
@@ -949,7 +999,7 @@ const cardSwipe = useCardSwipe({
 let pushedChanges = false
 watch(shownVersion, (value) => !value && (pushedChanges = false))
 async function showVersion(version: DropVersion) {
-  if (editing.value && !(await live.leave())) return
+  if (!(await leaveText())) return
   if (shownVersion.value?.version === version.version) return closeChanges()
   const opening = !shownVersion.value
   void setQuery({ changes: version.version }, { push: opening })
@@ -1132,6 +1182,7 @@ onKeyStroke("Escape", (event) => {
   else if (commentMode.value) commentMode.value = false
   else if (draftNotes.value) discardDraftNotes()
   else if (draftMode.value) draftMode.value = false
+  else if (editPoint.value && !editing.value && !live.opening.value) finishEditAt()
   else if (editing.value && !inLayer(event)) void live.leave()
   annotations.dismiss()
 })
@@ -1253,7 +1304,7 @@ const linkedIn = computed(() => {
 })
 const docHeader = computed<DocHeader | null>(() => {
   const d = drop.value
-  if (d.kind !== "markdown" || editing.value) return null
+  if (d.kind !== "markdown") return null
   const views = d.views
   const folder = d.ancestors.map((crumb) => crumb.title).join(" / ")
   const facts: DocHeaderFact[] = [
@@ -3170,26 +3221,30 @@ watch(
         class="relative flex min-h-0 flex-1 flex-col"
         :class="dockClearance && drop.kind !== 'folder' ? 'pb-28 sm:pb-20' : ''"
       >
-        <div ref="card" class="relative flex min-h-0 flex-1 flex-col">
+        <div ref="card" class="relative flex min-h-0 flex-1 flex-col" :class="{ 'overflow-y-auto': editorReady }">
           <textarea
             v-if="editPoint"
             ref="firstKeys"
             class="sr-only"
             tabindex="-1"
-            aria-label="Opening the editor"
+            aria-label="Document text"
             @focus="syncEditPreview"
             @blur="cancelEditAt"
+            @keydown="onFirstKey"
             @input="onFirstKeysInput"
+            @compositionend="onFirstKeysInput"
             @selectionchange="syncEditPreview"
           />
           <LazyViewerEditor
             v-if="editing"
             v-show="editorReady"
+            class="order-last"
             :drop-id="drop.id"
             :editor="live.editor.value"
             :point="editPoint"
             :source="clickedSource"
             :first-keys="firstKeys"
+            :first-command="firstCommand"
             @focused="onEditorFocused"
             @escape="live.leave"
             :refused="live.refused.value !== undefined"
@@ -3279,7 +3334,7 @@ watch(
           </div>
           <ViewerDevice
             v-else-if="contentOrigin || docFrames.shown.value !== undefined"
-            v-show="!editorReady"
+            :style="editorReady ? { flex: '0 0 ' + headerHeight + 'px' } : undefined"
             :on="sizable"
             :bottom="dockClearance ? 16 : undefined"
           >

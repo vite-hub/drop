@@ -286,6 +286,22 @@ test("only an editable document sends a caret, leaving links, drafts and word se
   }
 })
 
+test("typing in an empty document replaces the hint at the start of the first paragraph", async () => {
+  const { page, frame, readPoint } = await open("", "empty.md")
+  try {
+    await page.evaluate(() => window.toFrame({ type: "editable", on: true }))
+    await frame.locator("html[data-drop-editable]").waitFor({ state: "attached" })
+    const hint = frame.locator(".empty-document")
+    await hint.click()
+    assert.deepEqual(await readPoint(0), { blocks: [["p", ""]], index: 0, offset: 0 })
+    assert.equal(await hint.textContent(), "Hello ")
+    await page.evaluate(() => window.toFrame({ type: "edit-preview", id: 1 }))
+    await frame.getByText("This document is empty.").waitFor()
+  } finally {
+    await page.close()
+  }
+})
+
 test("a reader click after an image inserts in the synced paragraph", async () => {
   const { getSchema } = await import("@tiptap/core")
   const { EditorState } = await import("@tiptap/pm/state")

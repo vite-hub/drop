@@ -159,7 +159,13 @@ defineExpose({ commit })
         :data-saving="saving ? '' : undefined"
         :aria-busy="saving"
       >
-        <ViewerEditorContent v-if="editor && root" :editor="editor" :accept="refuseFiles" :toolbar-host="root" />
+        <ViewerEditorContent
+          v-if="editor && root"
+          typeset
+          :editor="editor"
+          :accept="refuseFiles"
+          :toolbar-host="root"
+        />
       </div>
     </section>
   </div>
