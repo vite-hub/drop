@@ -8,7 +8,7 @@ import type { PdfPage } from "~/components/viewer/ViewerPdf.client.vue"
 import type ViewerReviewDock from "~/components/viewer/ViewerReviewDock.vue"
 import type { VideoFrame } from "~/components/viewer/ViewerVideo.vue"
 import { breakpointsTailwind } from "@vueuse/core"
-import type { EditPreviewTarget, ViewerVariants } from "~/composables/useViewerFrame"
+import type { EditPreviewTarget, ReadEditPoint, ViewerVariants } from "~/composables/useViewerFrame"
 import type { PresencePerson } from "~/composables/usePresence"
 import type { ViewerTool } from "~/composables/useViewerAnnotations"
 import { absoluteFileLinks } from "#shared/embedded-images"
@@ -25,7 +25,6 @@ import { sitePageUrl } from "#shared/review"
 import { resourceLabel } from "#shared/resources"
 import { SHARE_ICONS } from "#shared/share"
 import type { UiControl } from "#shared/ui-usage"
-import type { EditPoint } from "#shared/frame-messages"
 import { MAX_DRAFT_NOTES, MAX_DRAFT_REPLY, type DraftWrite } from "#shared/draft-blocks"
 import type { DraftPlace, DraftTarget } from "~/composables/useViewerFrame"
 import type { CommandPaletteItem, DropdownMenuItem } from "~/utils/controls"
@@ -477,7 +476,7 @@ const clickToEdit = computed(
     !commentsOpen.value &&
     tool.value === "browse",
 )
-const editPoint = shallowRef<EditPoint>()
+const editPoint = shallowRef<ReadEditPoint>()
 const clickedSource = shallowRef<string>()
 const firstKeys = useTemplateRef("firstKeys")
 const editorReady = ref(false)
@@ -499,7 +498,7 @@ function onFirstKeysInput() {
   pendingEdit.stop()
   openClickedWord()
 }
-async function editAt(point: EditPoint, preview: EditPreviewTarget) {
+async function editAt(point: ReadEditPoint, preview: EditPreviewTarget) {
   if (live.opening.value || editing.value) return
   if (editPoint.value) finishEditAt()
   clickedSource.value = drop.value.content
@@ -546,7 +545,7 @@ watch([editing, live.opening, live.writable], ([active, opening, writable]) => {
 watch([() => drop.value.id, () => drop.value.version], () => {
   if (editPoint.value) finishEditAt()
 })
-function startEdit(point?: EditPoint) {
+function startEdit(point?: ReadEditPoint) {
   if (!canEditDocument.value || live.opening.value || writing.value) return
   if (point) hideComments()
   else closeComments()

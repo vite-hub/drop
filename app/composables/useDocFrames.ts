@@ -130,8 +130,9 @@ export function useDocFrames(
   }
   useEventListener("message", (event: MessageEvent) => {
     const key = [...elements].find(([, element]) => element.contentWindow === event.source)?.[0]
-    const message = key === undefined ? null : parseFrameMessage(event.data)
-    if (key === undefined || !message) return
+    if (key === undefined || (!answers.has(key) && event.data?.type !== "document-loaded")) return
+    const message = parseFrameMessage(event.data)
+    if (!message) return
     if (message.type === "document-loaded" && !loaded.has(key) && !pending.has(key)) {
       if (key === state.value.shown && state.value.leaving !== undefined) {
         pending.add(key)
@@ -145,6 +146,7 @@ export function useDocFrames(
   })
 
   return {
+    ask,
     frames: computed(() => state.value.list),
     shown: computed(() => state.value.shown),
     top: computed(() => state.value.leaving ?? state.value.shown),
