@@ -875,7 +875,7 @@ test("a comment opened while it's on its way stays open once Drop takes it", asy
   answer = (_url, body) => new Promise((resolve) => (land = () => resolve(comment("saved", body.body, body.requestId))))
   const sent = await state.addComment(place, "Hello")
   const opened = sent.value.id
-  const popover = ref({ type: "thread", id: opened, x: 0, y: 0 })
+  const popover = ref({ type: "thread", id: opened, requestId: sent.value.requestId, x: 0, y: 0 })
   const threadPlace = ref({ id: opened, rail: false, rect: { left: 0, top: 0, right: 28, bottom: 28 } })
   const { value: threadComment } = scoped(() =>
     openThread(
@@ -895,5 +895,20 @@ test("a comment opened while it's on its way stays open once Drop takes it", asy
   assert.notEqual(opened, "saved")
   assert.equal(threadComment.value?.id, "saved")
   assert.equal(popover.value.id, "saved")
+  assert.equal(threadPlace.value.id, "saved")
+})
+
+test("an open thread follows delivery in another tab across an empty refresh", async () => {
+  const comments = ref([comment("pending", "Hello", "request")])
+  const popover = ref({ type: "thread", id: "pending", requestId: "request" })
+  const threadPlace = ref({ id: "pending" })
+  const { value: threadComment } = scoped(() =>
+    openThread(computed, watch, outboxUtils.landedId, comments, popover, threadPlace),
+  )
+  comments.value = []
+  await nextTick()
+  comments.value = [comment("saved", "Hello", "request")]
+  await nextTick()
+  assert.equal(threadComment.value?.id, "saved")
   assert.equal(threadPlace.value.id, "saved")
 })

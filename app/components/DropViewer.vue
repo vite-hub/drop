@@ -2098,7 +2098,7 @@ async function focusComment(comment: DropComment, { keepFocus: preserveFocus = f
       site.select(target, comment)
     }
   }
-  popover.value = { type: "thread", id: comment.id, x: 0, y: 0, keepFocus: preserveFocus }
+  popover.value = { type: "thread", id: comment.id, requestId: comment.requestId, x: 0, y: 0, keepFocus: preserveFocus }
   const opened = popover.value
   showComments()
   if (isApp.value && comment.page && comment.page !== page.value) {
@@ -2670,12 +2670,10 @@ const threadComment = computed(() => {
   const open = popover.value
   return open?.type === "thread" ? comments.value.find((comment) => comment.id === open.id) : undefined
 })
-// A comment opened while it's on its way is listed under its outbox id, and under Drop's id once it lands: the open
-// thread follows it, pin and all, instead of showing an empty card.
-watch(comments, (listed, before) => {
+watch(comments, (listed) => {
   const open = popover.value
   if (open?.type !== "thread") return
-  const id = landedId(open.id, before, listed)
+  const id = landedId(open.id, open.requestId, listed)
   if (!id) return
   if (threadPlace.value?.id === open.id) threadPlace.value = { ...threadPlace.value, id }
   popover.value = { ...open, id }
