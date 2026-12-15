@@ -415,6 +415,15 @@ await step("5b. Markdown: click, type, save and reopen the same unpublished draf
   page.on("request", (request) => {
     if (request.method() === "POST" && request.url().endsWith("/edit")) opens++
   })
+  const releaseRequest = Promise.withResolvers()
+  await page.route(
+    `**/drops/${doc.id}/edit`,
+    async (route) => {
+      await releaseRequest.promise
+      await route.continue()
+    },
+    { times: 1 },
+  )
   const release = Promise.withResolvers()
   let connecting = false
   await page.routeWebSocket(/\/_vitehub\/realtime\/drafts\/.*\.md/, async (socket) => {
@@ -449,22 +458,28 @@ await step("5b. Markdown: click, type, save and reopen the same unpublished draf
   }
   await shows(page, "First stop.")
   check(opens === 0, "reading does not open a draft")
+  const previewVisible = async () => {
+    const frame = await docFrame(page)
+    if (!frame) return false
+    const paragraphs = frame.locator("article.typeset > p")
+    return (
+      (await paragraphs.nth(1).isVisible()) &&
+      (await paragraphs.nth(1).innerText()) === "Our First stop." &&
+      (await paragraphs.first().innerText()) === "First stop."
+    )
+  }
   try {
     await typeOnOpen("Our ")
+    check(await until(previewVisible, 3000), "typing shows in the second paragraph before the draft request finishes")
+    const frame = await docFrame(page)
+    await frame.getByText("Second stop.", { exact: true }).click()
+    check(await previewVisible(), "another reader click does not erase the pending preview")
+    releaseRequest.resolve()
     check(await until(() => connecting, 3000), "the edit starts a draft connection")
-    const visible = await until(async () => {
-      const frame = await docFrame(page)
-      if (!frame) return false
-      const paragraphs = frame.locator("article.typeset > p")
-      return (
-        (await paragraphs.nth(1).isVisible()) &&
-        (await paragraphs.nth(1).innerText()) === "Our First stop." &&
-        (await paragraphs.first().innerText()) === "First stop."
-      )
-    }, 3000)
-    check(visible, "typing shows in the second paragraph while the draft is still connecting")
+    check(await previewVisible(), "typing shows in the second paragraph while the draft is still connecting")
     check(!(await page.getByText("Loading the doc").isVisible()), "the reader stays on screen")
   } finally {
+    releaseRequest.resolve()
     release.resolve()
   }
   await editor.getByText("Our First stop.", { exact: true }).waitFor()

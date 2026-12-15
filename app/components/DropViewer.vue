@@ -465,6 +465,7 @@ onNuxtReady(() => {
 const clickToEdit = computed(
   () =>
     canEditDocument.value &&
+    !live.opening.value &&
     !route.query.v &&
     !writing.value &&
     !draftMode.value &&
