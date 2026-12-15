@@ -4,22 +4,18 @@ import { chromium } from "playwright"
 import { test } from "vite-plus/test"
 import { migrate } from "../cost/harness.mjs"
 import { renderMarkdownCached } from "../../server/utils/markdown-document.ts"
+import { screenshot } from "../screenshot.mjs"
 
 migrate()
 
 test("zoomed screenshots copy from the header and follow gallery navigation", async () => {
-  const image = (color) =>
-    "data:image/svg+xml," +
-    encodeURIComponent(
-      `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="160"><rect width="320" height="160" fill="${color}"/></svg>`,
-    )
   const markdown = `::compare
-:::screenshot{src="${image("#ed2020")}" alt="Before screenshot" title="Before"}
+:::screenshot{src="${await screenshot("#ed2020")}" alt="Before screenshot" title="Before"}
 ::::annotation{x=5 y=5 w=20 h=20}
 Before note.
 ::::
 :::
-:::screenshot{src="${image("#2020ed")}" alt="After screenshot" title="After"}
+:::screenshot{src="${await screenshot("#2020ed")}" alt="After screenshot" title="After"}
 ::::annotation{x=65 y=5 w=20 h=20}
 After note.
 ::::

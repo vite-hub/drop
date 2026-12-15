@@ -6,29 +6,27 @@ import { toResponse } from "vite-hub/server"
 import { chromium } from "playwright"
 import { beforeEach, test } from "vite-plus/test"
 import { event, insertDrop, migrate, objects, reset } from "../cost/harness.mjs"
+import { screenshot } from "../screenshot.mjs"
 
 const { default: markdownDocument } = await import("../../server/middleware/1.markdown-documents.ts")
 
 migrate()
 beforeEach(reset)
 
-const shot = (fill) =>
-  `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="860"><rect width="1440" height="860" fill="${fill}"/></svg>`)}`
-
 // A note above the screenshot whose point lies far to one side reads away from it, toward the screenshot's edge.
 const markdown = `# Notes
 
 ::compare
-:::screenshot{src="${shot("#ed2020")}" alt="Before" viewport="1440x860"}
+:::screenshot{src="${await screenshot("#ed2020", 1440, 860)}" alt="Before" viewport="1440x860"}
 :::
-:::screenshot{src="${shot("#2020ed")}" alt="After" viewport="1440x860"}
+:::screenshot{src="${await screenshot("#2020ed", 1440, 860)}" alt="After" viewport="1440x860"}
 ::::annotation{x=10 y=15 w=6 h=6 mark="none" side="top" at=60 to="12,18"}
 Filters first.
 ::::
 :::
 ::
 
-::screenshot{src="${shot("#16a34a")}" alt="Settings" viewport="1440x860"}
+::screenshot{src="${await screenshot("#16a34a", 1440, 860)}" alt="Settings" viewport="1440x860"}
 :::annotation{x=10 y=15 w=6 h=6 mark="none" side="top" at=92 to="12,18"}
 The menu keeps the most recent values at the top, so the last filter is one click away.
 :::
