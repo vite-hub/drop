@@ -13,7 +13,7 @@ The button clones Drop into your GitHub account, creates D1, R2, and KV, and ask
 1. Choose a Worker name and note its `https://<worker>.<subdomain>.workers.dev` address.
 2. [Create a GitHub OAuth app](/docs/self-host#github) with that address and callback `<origin>/api/auth/callback/github`. Supply its client id and secret and set `BETTER_AUTH_SECRET` with `openssl rand -base64 32`.
 3. Accept `pnpm build` as the build command and `pnpm run deploy` as the deploy command. This setup needs a build API token with D1 Write as well as deploy permissions; see [Workers Builds](#workers-builds). If you add a custom domain later, update the OAuth app's homepage and callback.
-4. To [set up the first admin](/docs/self-host#github), add `VITEHUB_ADMINS` as a Worker secret with your verified email or `github:<account id>`. Sign in to Drop, then remove the secret.
+4. After deploying, [set up the first admin](/docs/self-host#github).
 
 The root `wrangler.jsonc` describes resources for the button. Cloudflare writes their new ids there. ViteHub generates `.output/server/wrangler.json` during the build; Drop carries the template's resource names and ids into that file. `CLOUDFLARE_D1_DATABASE_ID` still takes priority, so existing Workers Builds keep their current database.
 

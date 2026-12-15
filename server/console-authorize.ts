@@ -1,3 +1,4 @@
+import { canAppointFirstAdmin } from "vite-hub/auth/server"
 import { defineConsoleAuthorize } from "vite-hub/console/auth"
 import { H3Event } from "vite-hub/server"
 import { contentHost } from "./utils/content-origin"
@@ -46,7 +47,9 @@ export default defineConsoleAuthorize(async (context) => {
         if (!context.surface && (await isSiteAccessHandoff(context.request))) {
           return { sections: ["site", "comments"], grants: ["comments-read", "comments-write"] }
         }
-        return { sections: ["site", "comments:read"] }
+        const sections = ["site", "comments:read"]
+        if (await canAppointFirstAdmin(context)) sections.push("auth")
+        return { sections }
       }
       return true
     }
