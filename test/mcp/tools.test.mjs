@@ -302,8 +302,8 @@ test("an app file is resolved within its authorized drop, never by an arbitrary 
   const read = await call(readFile, { id: "app", path: "assets/a.png" })
   assert.equal(read.content[0].type, "image")
   assert.equal(read.content[0].data, "AQID")
+  assert.match((await call(readFile, { id: "app" })).message, /exact path.*read_drop/)
   for (const path of [
-    undefined,
     "secret.pdf",
     "apps/other/secret.pdf",
     "../other/secret.pdf",
@@ -705,6 +705,7 @@ test("an agent publishes a screenshot and a shared doc that embeds it, then the 
   })
   const read = await call(readDrop, { id: doc.id })
   assert.equal(read.structuredContent.attachments.length, 1, "the screenshot belongs to the doc")
+  assert.ok(read.content[0].text.includes(`read_file id: ${shot.id}`))
   assert.equal(
     read.structuredContent.comments[0].target,
     '[img "before" selector: `img`]\nArea: 10%–40% across, 20%–35% down',
@@ -1756,6 +1757,11 @@ test("an agent adds a pull request to a kept folder as a link; it lists, changes
   const changed = await call(updateDrop, { id: unnamed.id, url: `${pr}/commits`, description: "Its commits" })
   assert.equal(changed.structuredContent.href, `${pr}/commits`)
   assert.equal(changed.structuredContent.note, "Its commits")
+  const renamed = await call(updateDrop, { id: unnamed.id, title: "Changes", note: "Review these commits" })
+  assert.equal(renamed.structuredContent.note, "Review these commits")
+  assert.equal((await call(readDrop, { id: unnamed.id })).structuredContent.note, "Review these commits")
+  const conflict = await call(updateDrop, { id: unnamed.id, note: "One", description: "Two" })
+  assert.match(conflict.message, /note or description/)
   assert.match((await call(updateDrop, { id: unnamed.id, url: "http://example.com" })).message, /isn't a link/)
   assert.match((await call(updateDrop, { id: listed.at(-1).id, url: pr })).message, /Only links have an address/)
   assert.match(
@@ -2083,6 +2089,7 @@ test("a file without base64 gets an upload URL; curl -T creates the drop once, a
     ).structuredContent
     assert.match(ticket.uploadUrl, /^https:\/\/drop\.example\/api\/uploads\/[\w-]+$/)
     assert.equal(ticket.method, "PUT")
+    assert.equal(ticket.publicationStatus, "upload_required")
     assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM drops").get().n, 0, "nothing exists until the upload")
 
     const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0])
@@ -2109,6 +2116,7 @@ test("a file without base64 gets an upload URL; curl -T creates the drop once, a
     )
     assert.ok(chunks < 10, `read ${chunks} MiB`)
     const shot = await put(ticket.uploadUrl)
+    assert.equal(shot.publicationStatus, "published")
     assert.equal(shot.kind, "image")
     assert.deepEqual(JSON.parse(sql.prepare("SELECT agent FROM drops WHERE id = ?").get(shot.id).agent), {
       model: "upload-model",
@@ -2329,7 +2337,9 @@ test("a built app goes up as one archive, binary files and all, and its next arc
       { name: "dist/_nuxt/inter.woff2", data: font },
       { name: "dist/._index.html", data: "junk" },
     ])
+    assert.equal(ticket.publicationStatus, "upload_required")
     const app = await put(ticket.uploadUrl, archive)
+    assert.equal(app.publicationStatus, "published")
     assert.equal(app.kind, "app")
     assert.equal(app.warnings, undefined, "every reference resolves")
     const rows = sql.prepare("SELECT path, blob_key, size FROM drop_files WHERE drop_id = ? ORDER BY path").all(app.id)
@@ -2958,5 +2968,48 @@ test("list_drops filters kind and Trash in the query, so old drops past the 500 
   assert.deepEqual(
     (await call(listDrops, { trash: true })).structuredContent.drops.map((drop) => drop.id),
     ["binned"],
+  )
+})
+
+test("reply follows the single comment link read_drop accepts and never guesses between targets", async () => {
+  const { id, url } = (await call(publish, { markdown: "# Plan", changelog: "Plan", lifetime: "review" }))
+    .structuredContent
+  await addPageNote(id, "First?")
+  await addPageNote(id, "Second?")
+  const link = `${url}?comment=2`
+  const read = await call(readDrop, { id: link })
+  assert.deepEqual(
+    read.structuredContent.comments.map(({ n }) => n),
+    [2],
+  )
+  for (const target of [
+    { id: link, comment: 1 },
+    { id: `${url}?threads=1,2` },
+    { id: `${link}&comment=1` },
+    { id: link.replace("drop.example", "other.example") },
+    { id: link.replace("drop.example", "other.example"), comment: 1 },
+    { id: `/d/${id}?comment=2`, comment: 1 },
+  ]) {
+    assert.equal((await call(reply, { ...target, body: "Wrong target" })).isError, true)
+  }
+  const sent = await call(reply, { id: link, body: "Second answer" })
+  assert.equal(sent.structuredContent?.comment, 2, sent.message)
+  const after = await call(readDrop, { id })
+  assert.deepEqual(
+    after.structuredContent.comments.map((item) => item.replies.map((r) => r.body)),
+    [[], ["Second answer"]],
+  )
+  const { n, updatedAt } = after.structuredContent.comments[0]
+  const edit = await call(publish, {
+    previous: id,
+    base: after.structuredContent.version,
+    markdown: "# Plan\n\nFirst answer",
+    changelog: "Answer the first question",
+    resolves: [{ n, updatedAt }],
+  })
+  assert.deepEqual(edit.structuredContent?.resolved, [1], edit.message)
+  assert.deepEqual(
+    (await call(readDrop, { id })).structuredContent.comments.map((item) => item.n),
+    [2],
   )
 })

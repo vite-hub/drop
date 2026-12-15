@@ -16,6 +16,7 @@ import {
   createDocDrop,
   findDrop,
   findDropByRef,
+  lifetimeFields,
   MAX_FILE_BYTES,
   permissions,
   publishApp,
@@ -39,12 +40,13 @@ import { perDropOrigins } from "./content-origin"
 import { addedResources, frontmatterResources, resourceList, ResourcesInput, saveResources } from "./resources"
 import { MAX_RESOURCE_URL } from "#shared/resources"
 import { signUpload } from "./uploads"
-import { attachedImages, type DocImage, DocImagesInput, linkImages, planImages, signImageUpload } from "./doc-images"
+import { attachedImages, DocImagesInput, linkImages, planImages, signImageUpload } from "./doc-images"
 
 const MARKDOWN_FILE = /\.(?:md|markdown)$/i
 const MAX_CHANGELOG = 200
 const MAX_NOTE = 500
 const LONG_CHANGELOG = `Keep changelog to ${MAX_CHANGELOG} characters, like a commit message. The content shows the drop as it is now, not what changed.`
+const NoteLength = v.pipe(v.string(), v.maxCodePoints(MAX_NOTE))
 const ChangelogLength = v.pipe(v.string(), v.maxCodePoints(MAX_CHANGELOG))
 
 export const PublishInput = v.object({
@@ -91,7 +93,7 @@ export const PublishInput = v.object({
     v.pipe(
       v.object({ multipart: v.optional(v.boolean()) }),
       v.description(
-        "A built static app, such as a dist/ folder with its index.html at the top, binary files (fonts, images, wasm) included. Pass {} and you get an uploadUrl: upload the folder with `tar -czf - -C <folder> . | curl -T - '<uploadUrl>'`, which publishes it and prints the drop. It replaces every file of the app, so with previous upload the whole folder again. On self-hosted instances with Multipart enabled, pass { multipart: true } for a resumable build upload that skips unchanged files.",
+        "A built static app, such as a dist/ folder with its index.html at the top, binary files (fonts, images, wasm) included. Pass {} and you get an uploadUrl: upload the folder with `tar -czf - -C <folder> . | curl --fail-with-body -T - '<uploadUrl>'`, which publishes it and prints the drop. It replaces every file of the app, so with previous upload the whole folder again. On self-hosted instances with Multipart enabled, pass { multipart: true } for a resumable build upload that skips unchanged files.",
       ),
     ),
   ),
@@ -119,7 +121,7 @@ export const PublishInput = v.object({
         ),
       }),
       v.description(
-        "Any other file up to 4 MiB: a screenshot, a PDF, or a doc saved as .md or .html, which publishes like markdown or html. For a generated screenshot, try local lossless compression before naming the file. Images get pin and area comments. Embed its fileUrl in a doc to make it part of that doc. Without base64 you get an uploadUrl: upload the file with `curl -T <path> '<uploadUrl>'`, which creates the drop and prints it with its fileUrl. For a .md with images, it also prints each image's uploadUrl.",
+        "Any other file up to 4 MiB: a screenshot, a PDF, or a doc saved as .md or .html, which publishes like markdown or html. For a generated screenshot, try local lossless compression before naming the file. Images get pin and area comments. Embed its fileUrl in a doc to make it part of that doc. Without base64 you get an uploadUrl: upload the file with `curl --fail-with-body -T <path> '<uploadUrl>'`, then check the returned id and version. Images and binary files also return a fileUrl. For a .md with images, it also prints each image's uploadUrl.",
       ),
     ),
   ),
@@ -250,31 +252,6 @@ export async function publishInput(
   event: H3Event,
   upload?: Uint8Array | StagedApp,
 ) {
-  const published = await publishDrop(who, input, event, upload)
-  const drop = published.result
-  if (!input.notify || !("id" in drop)) return published
-  if ("images" in drop && Array.isArray(drop.images) && drop.images.length) {
-    const warning =
-      'No Inbox notice was sent because image uploads are pending. Call notify_user with kind: "review", this dropId, and a message body (no to) after uploading every image.'
-    return { text: `${published.text}\n\n${warning}`, result: { ...drop, notificationSkipped: warning } }
-  }
-  try {
-    await sendInbox(
-      event,
-      who,
-      { kind: "review", dropId: drop.id, body: input.changelog ?? input.note! },
-      agentMetadata(input.agent),
-    )
-  } catch (error) {
-    logError(event, error, { action: "notify-publish", drop: { id: drop.id } })
-    const warning = "The Drop was published, but its Inbox notice failed. Do not publish it again."
-    return { text: `${published.text}\n${warning}`, result: { ...drop, notificationError: warning } }
-  }
-  return published
-}
-
-async function publishDrop(who: Identity, input: PublishInput, event: H3Event, upload?: Uint8Array | StagedApp) {
-  const agent = agentMetadata(input.agent)
   const given = (["markdown", "html", "files", "archive", "file", "site", "board", "link"] as const).filter(
     (key) => input[key] !== undefined,
   )
@@ -289,16 +266,48 @@ async function publishDrop(who: Identity, input: PublishInput, event: H3Event, u
       message:
         "images go with a Markdown doc: pass markdown, or file with a .md name, and write each image as ./<name>.",
     })
-  const changelog = input.changelog ?? input.note
-  if (!changelog)
+  const unversioned = input.link || input.site
+  const changelog = unversioned ? (input.note ?? input.changelog) : (input.changelog ?? input.note)
+  if (!changelog?.trim())
     throw new HTTPError({
       status: 400,
-      message: "Pass changelog: what this drop is, or what this version changed. A link or site takes note.",
+      message: unversioned
+        ? "Pass note describing the link or site."
+        : "Pass changelog describing this drop or what changed in this version.",
     })
-  if ((input.changelog !== undefined || (!input.link && !input.site)) && !v.is(ChangelogLength, changelog))
+  if ((!unversioned || input.changelog !== undefined) && !v.is(ChangelogLength, input.changelog ?? changelog))
     throw new HTTPError({ status: 400, message: LONG_CHANGELOG })
-  if (input.note && input.note.length > MAX_NOTE)
+  if (input.note && !v.is(NoteLength, input.note))
     throw new HTTPError({ status: 400, message: `Keep note to ${MAX_NOTE} characters.` })
+  const { text, result } = await publishDrop(who, input, changelog, event, upload)
+  if (!("id" in result))
+    return { text: `Nothing published yet. ${text}`, result: { ...result, publicationStatus: "upload_required" } }
+  const pending = "images" in result
+  const drop = { ...result, publicationStatus: pending ? "images_pending" : "published" }
+  if (!input.notify) return { text, result: drop }
+  if (pending) {
+    const warning =
+      'No Inbox notice was sent because image uploads are pending. Call notify_user with kind: "review", this dropId, and a message body (no to) after uploading every image.'
+    return { text: `${text}\n\n${warning}`, result: { ...drop, notificationSkipped: warning } }
+  }
+  try {
+    await sendInbox(event, who, { kind: "review", dropId: drop.id, body: changelog }, agentMetadata(input.agent))
+  } catch (error) {
+    logError(event, error, { action: "notify-publish", drop: { id: drop.id } })
+    const warning = "The Drop was published, but its Inbox notice failed. Do not publish it again."
+    return { text: `${text}\n${warning}`, result: { ...drop, notificationError: warning } }
+  }
+  return { text, result: drop }
+}
+
+async function publishDrop(
+  who: Identity,
+  input: PublishInput,
+  changelog: string,
+  event: H3Event,
+  upload?: Uint8Array | StagedApp,
+) {
+  const agent = agentMetadata(input.agent)
   if (input.base === undefined && typeof input.resolves?.[0] === "object")
     throw new HTTPError({ status: 400, message: "Pass previous and base with the threads you reviewed." })
   if (input.base !== undefined && !input.previous)
@@ -342,7 +351,7 @@ async function publishDrop(who: Identity, input: PublishInput, event: H3Event, u
         publicationIntent: input.publicationIntent,
         lifetime: input.lifetime,
         keepReason: input.keepReason,
-        note: input.note ?? changelog,
+        note: changelog,
         agent,
         decisions,
       },
@@ -375,7 +384,7 @@ async function publishDrop(who: Identity, input: PublishInput, event: H3Event, u
         publicationIntent: input.publicationIntent,
         lifetime: input.lifetime,
         keepReason: input.keepReason,
-        note: input.note ?? changelog,
+        note: changelog,
         agent,
         decisions,
         labeler: newLabel,
@@ -445,8 +454,10 @@ async function publishDrop(who: Identity, input: PublishInput, event: H3Event, u
     base: input.base,
   }
 
+  if (!upload && (input.archive || (input.file && input.file.base64 === undefined)) && !folder && !previous?.parentId)
+    lifetimeFields(who, input, previous, event)
   let row
-  let planned: DocImage[] = []
+  const planned = planImages(input.images ?? [], event.url.origin)
   let warnings: string[] = []
   let appPaths: string[] | undefined
   if (input.files || input.archive) {
@@ -476,7 +487,7 @@ async function publishDrop(who: Identity, input: PublishInput, event: H3Event, u
     if (input.archive && !upload) {
       const { url, expiresAt } = await signUpload(event, who, input)
       return {
-        text: `Upload the built folder within 15 minutes, once:\ntar -czf - -C <folder> . | curl -T - '${url}'\nIt publishes the app and prints it as JSON, with any warnings. On a problem it prints {"error": "…"} and publishes nothing. Follow the reason: if the folder needs fixing and the upload URL is still valid, fix it and rerun the same command.`,
+        text: `Upload the built folder within 15 minutes, once:\ntar -czf - -C <folder> . | curl --fail-with-body -T - '${url}'\nIt publishes the app and prints it as JSON, with any warnings. On a problem it prints {"error": "…"}. If the error names a file to fix, correct it and reuse the URL while valid.`,
         result: { uploadUrl: url, method: "PUT" as const, expiresAt: new Date(expiresAt).toISOString() },
       }
     }
@@ -511,11 +522,11 @@ async function publishDrop(who: Identity, input: PublishInput, event: H3Event, u
       else if (input.file.base64 === undefined) {
         const { url, expiresAt } = await signUpload(event, who, input)
         return {
-          text: `Upload ${filename} within 15 minutes, once:\ncurl -T <path to ${filename}> '${url}'\n${
+          text: `Upload ${filename} within 15 minutes, once:\ncurl --fail-with-body -T <path to ${filename}> '${url}'\n${
             input.images?.length
-              ? "It publishes the doc and prints it as JSON. Its images field has an uploadUrl for each image: send each with curl -T too; until then the doc shows it as missing."
-              : "It creates the drop and prints it as JSON, with fileUrl to embed in a doc."
-          } On a problem it prints {"error": "…"} and publishes nothing. Follow the reason: if the file needs fixing and the upload URL is still valid, fix it and rerun the same command.`,
+              ? "It publishes the doc and prints it as JSON. Its images field has an uploadUrl for each image. Upload each with curl --fail-with-body -T and verify its returned fileUrl."
+              : "Check the JSON response for the drop id and version. Images and binary files also return a fileUrl."
+          } On a problem it prints {"error": "…"}. If the error names a file to fix, correct it and reuse the URL while valid.`,
           result: { uploadUrl: url, method: "PUT" as const, expiresAt: new Date(expiresAt).toISOString() },
         }
       } else {
@@ -543,14 +554,13 @@ async function publishDrop(who: Identity, input: PublishInput, event: H3Event, u
       filename = input.html ? "doc.html" : "doc.md"
       bytes = new TextEncoder().encode(source)
     }
-    if (MARKDOWN_FILE.test(filename) && bytes.byteLength <= MAX_FILE_BYTES && (input.images || previous)) {
+    if (MARKDOWN_FILE.test(filename) && bytes.byteLength <= MAX_FILE_BYTES) {
       let markdown: string
       try {
         markdown = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes)
       } catch {
         throw new HTTPError({ status: 400, statusText: "Text files must contain valid UTF-8." })
       }
-      planned = planImages(input.images ?? [], event.url.origin)
       const files = previous ? await attachedImages(previous, event.url.origin) : new Map<string, string>()
       for (const image of planned) files.set(image.name, image.fileUrl)
       const linked = await linkImages(markdown, files)
@@ -559,7 +569,7 @@ async function publishDrop(who: Identity, input: PublishInput, event: H3Event, u
           status: 400,
           message: `The doc links to ${linked.missing.map((name) => `./${name}`).join(", ")}, which ${linked.missing.length === 1 ? "isn't" : "aren't"} in images${previous ? " or on the doc already" : ""}. Add ${linked.missing.length === 1 ? "it" : "them"} to images, or fix the link.`,
         })
-      bytes = new TextEncoder().encode(linked.markdown)
+      if (linked.markdown !== markdown) bytes = new TextEncoder().encode(linked.markdown)
     }
     const listed = MARKDOWN_FILE.test(filename) ? frontmatterResources(new TextDecoder().decode(bytes)) : []
     if (listed.length) resources = addedResources(previous, [...(links ?? []), ...listed])
@@ -637,5 +647,5 @@ async function publishDrop(who: Identity, input: PublishInput, event: H3Event, u
 }
 
 function imagesSection(images: { name: string; uploadUrl: string }[]) {
-  return `Upload each image within 15 minutes, once. Until then the doc shows it as missing:\n${images.map((image) => `curl -T <path to ${image.name}> '${image.uploadUrl}'`).join("\n")}`
+  return `Image uploads pending. Upload each image once within 15 minutes and check its returned fileUrl before sharing the doc.\n${images.map((image) => `curl --fail-with-body -T <path to ${image.name}> '${image.uploadUrl}'`).join("\n")}`
 }

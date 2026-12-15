@@ -107,8 +107,10 @@ const messageRevision = (id: string, editedAt: number | null) =>
 export const imageUrls = (item: Pick<DropComment, "attachments">, origin: string) =>
   item.attachments.map((file) => new URL(file.url, origin).href)
 
-const imageLine = (item: Pick<DropComment, "attachments">, origin: string, indent = "   ") =>
-  item.attachments.length ? `\n${indent}Images: ${imageUrls(item, origin).join(" ")}` : ""
+export const imageLine = (item: Pick<DropComment, "attachments">, origin: string, indent = "   ") =>
+  item.attachments.length
+    ? `\n${indent}Images: ${item.attachments.map((file) => `${new URL(file.url, origin).href} (read_file id: ${file.id})`).join(" ")}`
+    : ""
 
 export const replyLines = (comment: Pick<DropComment, "replies">, origin: string, ownerId: string) =>
   comment.replies
