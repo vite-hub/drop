@@ -89,21 +89,24 @@ export interface DropCrumb {
   siteUrl?: string
 }
 
+export const actionLabels = {
+  "start-draft": "started a draft",
+  draft: "updated the draft",
+  "delete-thread": "deleted a thread",
+  "delete-reply": "deleted a reply",
+  update: "updated the drop",
+  board: "edited the board",
+  edit: "edited a comment",
+  reopen: "reopened a thread",
+  trash: "moved the drop to Trash",
+  restore: "restored the drop",
+  resources: "updated the links",
+}
+
 export interface DropAction {
   id: number
   version: number
-  kind:
-    | "update"
-    | "board"
-    | "start-draft"
-    | "draft"
-    | "delete-thread"
-    | "delete-reply"
-    | "edit"
-    | "reopen"
-    | "trash"
-    | "restore"
-    | "resources"
+  kind: keyof typeof actionLabels
   authorName: string
   agent: CommentAgent | null
   at: number

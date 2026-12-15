@@ -1,3 +1,6 @@
+import { agentIdentity, formatAuthor } from "whoacted"
+export { sessionLink as threadLink } from "whoacted"
+
 export interface KnownAgent {
   key: string
   label: string
@@ -77,31 +80,11 @@ export function knownAgent(name: string): KnownAgent | null {
 }
 
 export const writtenBy = (item: { authorName: string; agent?: { name: string } | null }) =>
-  item.agent ? `${item.agent.name} (${item.authorName})` : item.authorName
+  formatAuthor(item.authorName, item.agent?.name)
 
 export function declaredAgent(client: string, harness: string | null | undefined) {
   const named = harness?.trim().slice(0, 80)
-  const signedIn = knownAgent(client)
-  if (!named) return { label: client, logo: signedIn?.logo ?? null, via: null }
-  const shown = knownAgent(named)
-  const same = named.toLowerCase() === client.trim().toLowerCase() || (shown !== null && shown === signedIn)
-  return { label: named, logo: shown?.logo ?? null, via: same ? null : client }
-}
-
-const T3_THREADS = "https://app.t3.codes/threads"
-const T3_APP = "t3-thread://v2/"
-const dotSegment = (part: string) => part === "." || part === ".."
-
-export function threadLink(thread: string | null | undefined): string | null {
-  const url = thread ? URL.parse(thread) : null
-  if (url?.protocol === "http:" || url?.protocol === "https:") return url.href
-  if (!thread?.startsWith(T3_APP) || !thread.isWellFormed()) return null
-  const identifiers = thread.slice(T3_APP.length)
-  const separator = identifiers.indexOf("/")
-  if (separator <= 0 || separator === identifiers.length - 1) return null
-  const environment = identifiers.slice(0, separator)
-  const id = identifiers.slice(separator + 1)
-  return dotSegment(environment) || dotSegment(id)
-    ? thread
-    : `${T3_THREADS}/${encodeURIComponent(environment)}/${encodeURIComponent(id)}`
+  const shown = knownAgent(named || client)
+  const { name, via } = agentIdentity(client, named, shown !== null && shown === knownAgent(client))
+  return { label: name, logo: shown?.logo ?? null, via }
 }

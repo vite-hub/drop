@@ -1,11 +1,14 @@
 import { desc, eq } from "drizzle-orm"
 import { db } from "vite-hub/database"
+import { defineActions } from "whoacted"
 import type { AgentMetadata } from "#shared/agent"
-import type { DropAction } from "#shared/types"
+import { actionLabels, type DropAction } from "#shared/types"
 import { dropActions, user } from "../databases/default/index"
-import { actorOf, agentOf, sessionThreadOf } from "./comments"
+import { actorOf, agentOf } from "./comments"
 import type { DropRow } from "./drops/types"
 import type { Identity } from "./identity"
+
+const actions = defineActions(actionLabels)
 
 export function recordAction(
   drop: Pick<DropRow, "id" | "version">,
@@ -14,13 +17,19 @@ export function recordAction(
   declared?: AgentMetadata,
   at = Date.now(),
 ) {
-  return db.insert(dropActions).values({
-    dropId: drop.id,
-    version: drop.version,
-    kind,
-    userId: who.userId,
-    agent: agentOf(actorOf(who, declared), sessionThreadOf(declared)),
+  const event = actions[kind]({
+    principal: { id: who.userId },
+    subject: drop.id,
     at,
+    ...(who.actorKind === "agent" && { client: who.actorName, agent: declared ?? {} }),
+  })
+  return db.insert(dropActions).values({
+    dropId: event.subject,
+    version: drop.version,
+    kind: event.action,
+    userId: event.principal.id,
+    agent: agentOf(actorOf(who, event.agent), event.agent?.session?.thread),
+    at: event.at,
   })
 }
 

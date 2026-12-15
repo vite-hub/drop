@@ -1377,6 +1377,7 @@ test("session links preserve web URLs and fall back to the app for T3 dot segmen
   assert.equal(threadLink("https://example.com/session"), "https://example.com/session")
   assert.equal(threadLink("t3-thread://v2/../id"), "t3-thread://v2/../id")
   assert.equal(threadLink("t3-thread://v2/env/."), "t3-thread://v2/env/.")
+  assert.equal(threadLink("https://user:password@example.com/session"), null)
   for (const bad of ["t3-thread://v2/env", "t3-thread://v2//id", "t3-thread://v2/env/", "file:///etc/passwd"])
     assert.equal(threadLink(bad), null, bad)
 })

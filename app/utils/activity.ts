@@ -1,3 +1,4 @@
+import { formatAuthor } from "whoacted"
 import type { CommentAgent, DropAction, DropComment, DropVersion } from "#shared/types"
 
 export const BURST_GAP = 30 * 60 * 1000
@@ -118,7 +119,8 @@ export function buildActivity(
 const rank = (entry: ActivityEntry) => (entry.type === "version" ? 0 : 1)
 
 export function describeBurst(entry: Extract<ActivityEntry, { type: "comments" | "resolved" }>) {
-  const who = entry.person.name
+  const { name, account } = entry.person
+  const who = account ? formatAuthor(account, name) : name
   const on = `on v${entry.version}`
   if (entry.type === "comments")
     return entry.count === 1 ? `${who} commented ${on}` : `${who} commented ${entry.count} times ${on}`

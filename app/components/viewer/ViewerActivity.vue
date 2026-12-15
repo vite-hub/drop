@@ -3,7 +3,13 @@ import { RelativeTime } from "vite-hub/ui"
 import { agentLabel } from "#shared/agent"
 import { declaredAgent, writtenBy } from "#shared/agents"
 import { dropPath } from "#shared/links"
-import type { DropAction, DropComment, DropDetail, DropVersion } from "#shared/types"
+import {
+  actionLabels as labels,
+  type DropAction,
+  type DropComment,
+  type DropDetail,
+  type DropVersion,
+} from "#shared/types"
 
 const props = defineProps<{ drop: DropDetail; comments: DropComment[]; selected?: number; focus?: number }>()
 const emit = defineEmits<{ open: [version: DropVersion]; threads: [ids: string[]] }>()
@@ -18,19 +24,6 @@ const {
   key: () => `activity:${props.drop.id}`,
   server: false,
 })
-const labels: Record<DropAction["kind"], string> = {
-  "start-draft": "started a draft",
-  draft: "updated the draft",
-  "delete-thread": "deleted a thread",
-  "delete-reply": "deleted a reply",
-  update: "updated the drop",
-  board: "edited the board",
-  edit: "edited a comment",
-  reopen: "reopened a thread",
-  trash: "moved the drop to Trash",
-  restore: "restored the drop",
-  resources: "updated the links",
-}
 const entries = computed(() => buildActivity(props.drop.versions, props.comments, actions.value ?? []))
 const oldest = computed(() => props.drop.versions.at(-1)?.version)
 
@@ -155,7 +148,6 @@ const descriptionIds = (version: DropVersion) =>
           <Icon class="mt-0.5 size-4 shrink-0 text-dimmed group-hover:text-highlighted" name="i-mingcute-right-line" />
         </button>
         <div v-if="entry.person.agent" class="-mt-1 pb-2 pl-[34px] text-xs text-muted">
-          <span>For {{ entry.person.account }}</span>
           <AgentDetails :agent="entry.person.agent" />
         </div>
       </template>
