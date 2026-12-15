@@ -75,6 +75,13 @@ export default defineMcpTool({
       ),
       position: v.optional(PositionSchema),
       order: v.optional(OrderSchema),
+      note: v.optional(
+        v.pipe(
+          v.string(),
+          v.maxLength(2000),
+          v.description("Links only. Replace the note or pass an empty string to clear it."),
+        ),
+      ),
       description: v.optional(
         v.pipe(
           v.string(),
@@ -103,12 +110,19 @@ export default defineMcpTool({
       agent: v.optional(WriterAgentInput),
     }),
   ),
-  handler: async ({ id, renew, trash, resolves, resources, agent, ...rest }, event) => {
+  handler: async ({ id, renew, trash, resolves, resources, agent, note, ...rest }, event) => {
     const who = await requireIdentity(event)
     if (rest.slug !== undefined && !slugify(rest.slug))
       throw new HTTPError({ status: 400, message: "Use letters or numbers in the slug." })
     const { drop } = await findDropOrSite(id, who, event)
-    if (!drop) throw new HTTPError({ status: 404, message: `No drop with id ${id}.` })
+    if (!drop || (note !== undefined && !permissions(drop, who).manage))
+      throw new HTTPError({ status: 404, message: `No drop with id ${id}.` })
+    if (note !== undefined) {
+      if (drop.kind !== "link") throw new HTTPError({ status: 400, message: "Only links take note in update_drop." })
+      if (rest.description !== undefined)
+        throw new HTTPError({ status: 400, message: "Pass note or description for the link, only once." })
+      rest.description = note
+    }
     const change: DropChange = {
       ...rest,
       ...(renew ? { renew: true } : {}),

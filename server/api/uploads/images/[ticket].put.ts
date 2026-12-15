@@ -33,5 +33,9 @@ export default defineHandler(async (event) => {
   logActor(event, who)
   useLogger(event).set({ drop: { id: stored.value.id, size: bytes.byteLength } })
   event.res.headers.set("Cache-Control", "no-store")
-  return mcpDrop(toSummary(stored.value), event.url.origin, stored.value)
+  return {
+    ...mcpDrop(toSummary(stored.value), event.url.origin, stored.value),
+    parentId: ticket.d,
+    parentVersion: ticket.r,
+  }
 })

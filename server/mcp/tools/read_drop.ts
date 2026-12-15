@@ -28,6 +28,7 @@ import {
   answersLines,
   commentLine,
   dropLine,
+  imageLine,
   imageUrls,
   inlineFiguresNote,
   mcpAnswers,
@@ -321,7 +322,7 @@ export default defineMcpTool({
       ...(pages.length > 1 ? [pagesSection(pages)] : []),
       ...(detail.attachments?.length
         ? [
-            `## Embedded files\n${detail.attachments.map((file) => `- ${file.filename} (${file.kind}) ${file.url}`).join("\n")}`,
+            `## Embedded files\n${detail.attachments.map((file) => `- ${file.filename} (${file.kind}) ${file.url} (read_file id: ${file.id})`).join("\n")}`,
           ]
         : []),
       ...(watch ? [watchLine(watch)] : []),
@@ -387,7 +388,9 @@ function reviewSteps(drop: DropRow, who: Identity, comments: DropComment[], erro
   if (versioned && can.edit && head)
     return `## Next step\nYou read v${version}. Call read_drop with id "${id}" for v${head.version} before editing.`
   if (!open.length && !errors)
-    return versioned && can.edit ? `## Next step\nFor edits, publish with previous "${id}" and base ${version}.` : null
+    return versioned && can.edit
+      ? `## Next step\nFor edits, publish with previous "${id}" and base ${version}. Include a changelog.`
+      : null
 
   const resolve = kind === "site" ? mayResolveSite(drop, who, false) : can.manage
   const steps = []
@@ -505,9 +508,8 @@ function coverageLine(groups: ReturnType<typeof byPage>) {
 const siteLine = (item: SiteReviewItem, origin: string, ownerId: string) =>
   [
     `${item.n}. ${formatSiteElementReference(item).replace(/\n/g, "\n   ")}`,
-    `   ${item.body.replaceAll("\n", "\n     ")}${messageAuthorSuffix(item, ownerId)}${item.resolved ? " [resolved]" : ""}${replyLines(item, origin, ownerId)}`,
+    `   ${item.body.replaceAll("\n", "\n     ")}${messageAuthorSuffix(item, ownerId)}${item.resolved ? " [resolved]" : ""}${imageLine(item, origin)}${replyLines(item, origin, ownerId)}`,
     ...(item.screenshot ? [`   Screenshot: ${item.screenshot.url} (read_file id: ${item.screenshot.id})`] : []),
-    ...(item.attachments.length ? [`   Images: ${imageUrls(item, origin).join(" ")}`] : []),
   ].join("\n")
 
 function appFiles(files: Record<string, string>, sizes: Record<string, number>) {

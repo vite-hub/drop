@@ -1883,7 +1883,7 @@ test("the page shows its threads where they were left: element, spot, replies, i
 })
 
 test("comments and replies in Drop take images, which belong to the drop and go with the comment", async () => {
-  insertDrop("doc")
+  insertDrop("doc", { visibility: "private" })
   state.who = who
   const form = new FormData()
   form.append("data", JSON.stringify({ kind: "page", selector: "", ox: 0, oy: 0, body: "Like this" }))
@@ -1909,6 +1909,24 @@ test("comments and replies in Drop take images, which belong to the drop and go 
   const [listed] = await dropComments(request("/api/drops/doc/comments", { id: "doc" }))
   assert.equal(listed.attachments.length, 1)
   assert.equal(listed.replies[0].attachments[0].filename, "other.png")
+
+  const read = await call(readDrop, { id: "doc" })
+  const [firstMessage] = read.structuredContent.comments
+  for (const [message, file] of [
+    [firstMessage, posted.attachments[0]],
+    [firstMessage.replies[0], answered.attachments[0]],
+  ]) {
+    const [url] = message.images
+    const image = await call(readFile, { id: url })
+    assert.equal(image.structuredContent?.id, file.id, image.message)
+    assert.equal(image.content[0].data, Buffer.from(PNG).toString("base64"))
+    assert.ok(read.content[0].text.includes(`read_file id: ${file.id}`))
+    assert.equal((await call(readFile, { id: url.replace("drop.example", "other.example") })).isError, true)
+  }
+
+  state.who = ada
+  assert.equal((await call(readFile, { id: firstMessage.images[0] })).isError, true)
+  state.who = who
 
   // JSON still works, and the bytes decide what an image is.
   const plain = await dropCommentsPost(

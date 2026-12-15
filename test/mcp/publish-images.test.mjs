@@ -99,7 +99,10 @@ test("three images give three upload URLs, and ./name in the doc becomes each im
     assert.match(image.fileUrl, /^https:\/\/drop\.example\/f\/[0-9a-f-]{36}\.png$/)
     assert.equal(image.method, "PUT")
   }
-  assert.match(published.content[0].text, /curl -T <path to A\.png> 'https:\/\/drop\.example\/api\/uploads\/images\//)
+  assert.match(
+    published.content[0].text,
+    /curl --fail-with-body -T <path to A\.png> 'https:\/\/drop\.example\/api\/uploads\/images\//,
+  )
   const [a, b, c] = doc.images.map((image) => image.fileUrl)
   assert.equal(
     await source(doc.id),
@@ -282,13 +285,21 @@ test("a Markdown file uploaded with curl gets its images' upload URLs in the rep
   const reply = await call({ file: { name: "plan.md" }, images: [{ name: "A.png" }], lifetime: "review", note: "Plan" })
   const ticket = reply.structuredContent
   const text = reply.content.map((block) => block.text).join("\n")
+  assert.equal(ticket.publicationStatus, "upload_required")
+  assert.equal(ticket.id, undefined)
+  assert.match(text, /--fail-with-body/)
   assert.match(text, /Its images field has an uploadUrl for each image/)
   assert.match(text, /prints \{"error": "…"\}/)
   state.who = null
   const doc = await put(uploadPut, ticket.uploadUrl, Buffer.from("![](./A.png)"))
   assert.equal(doc.images.length, 1)
   assert.equal(await source(doc.id), `![](${doc.images[0].fileUrl})`)
-  await upload(doc.images[0].uploadUrl)
+  assert.equal(doc.publicationStatus, "images_pending")
+  assert.equal(children(doc.id).length, 0)
+  const stored = await upload(doc.images[0].uploadUrl)
+  assert.equal(stored.parentId, doc.id)
+  assert.equal(stored.parentVersion, doc.version)
+  assert.equal(stored.fileUrl, doc.images[0].fileUrl)
   assert.equal(children(doc.id).length, 1)
 })
 
@@ -306,6 +317,7 @@ for (const signed of [false, true]) {
       ? await put(uploadPut, published.structuredContent.uploadUrl, Buffer.from(markdown))
       : published.structuredContent
 
+    assert.equal(doc.publicationStatus, "images_pending")
     assert.equal(doc.images.length, 1)
     assert.equal(sql.prepare("SELECT count(*) AS total FROM inbox_messages").get().total, 0)
     assert.match(doc.notificationSkipped, /No Inbox notice was sent.*notify_user.*after uploading/i)
@@ -522,4 +534,19 @@ test("over 30 images, a link to an image not passed, a repeated name, or images 
   const folder = await call({ markdown: "![](./a/A.png)", images: [{ name: "a/A.png" }], lifetime: "review" })
   assert.match(folder.message, /no folders or spaces/)
   assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM drops").get().n, 1, "only the 30-image doc was published")
+})
+
+test("first publish checks relative image destinations even without an images list", async () => {
+  const missing = await call({ markdown: "![Diagram](./diagram.png)", lifetime: "review" })
+  assert.match(missing.message, /diagram.png.*images/)
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM drops").get().n, 0)
+  const code = await call({ markdown: "Example: `![Diagram](./diagram.png)`", lifetime: "review" })
+  assert.equal(code.structuredContent?.publicationStatus, "published", code.message)
+})
+
+test("a signed file rejects missing keep reasons and duplicate image names before issuing a URL", async () => {
+  const file = { name: "notes.md" }
+  assert.match((await call({ file, lifetime: "keep" })).message, /keepReason/)
+  const images = [{ name: "A.png" }, { name: "A.png" }]
+  assert.match((await call({ file, images, lifetime: "review" })).message, /twice/)
 })

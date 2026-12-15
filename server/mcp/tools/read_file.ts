@@ -1,4 +1,5 @@
 import { toStandardJsonSchema } from "@valibot/to-json-schema"
+import { commentAttachmentUrl } from "vite-hub/comments/client"
 import { HTTPError } from "vite-hub/server"
 import { defineMcpTool } from "nitro-mcp-toolkit"
 import * as v from "valibot"
@@ -15,7 +16,12 @@ export default defineMcpTool({
   annotations: { readOnlyHint: true },
   inputSchema: toStandardJsonSchema(
     v.object({
-      id: v.pipe(v.string(), v.description("Drop id or its /d/ link. Not a storage key or /f/ URL.")),
+      id: v.pipe(
+        v.string(),
+        v.description(
+          "Drop id, /d/ link, or a comment image URL from read_drop. For /f/ links use the attachment id instead.",
+        ),
+      ),
       path: v.optional(v.pipe(v.string(), v.description("For an app only, an exact file path listed by read_drop."))),
       format: v.optional(v.picklist(["auto", "resource"]), "auto"),
     }),
@@ -23,8 +29,12 @@ export default defineMcpTool({
   handler: async ({ id, path, format }, event) => {
     event.res.headers.set("Cache-Control", "private, no-store")
     const who = await requireIdentity(event)
-    const drop = await findDropByRef(id, event)
+    const key = URL.parse(id)?.pathname.split("/").at(-1)
+    const ref = key && id === commentAttachmentUrl(key, event.url.origin) ? key : id
+    const drop = await findDropByRef(ref, event)
     if (!drop || !permissions(drop, who).view) throw new HTTPError({ status: 404, message: "File not found." })
+    if (drop.kind === "app" && !path)
+      throw new HTTPError({ status: 400, message: "Pass the exact path listed by read_drop for this app." })
     const result = await agentFile(drop, who, path, format)
     await countView(event, drop, who, "beacon")
     return {

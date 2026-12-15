@@ -218,3 +218,44 @@ test("changelog is the version's line in the history, at most 200 characters, an
   assert.match(read, /v2: From a cached tool list/)
   assert.match(read, /v1: First plan/)
 })
+
+test("the advertised publish schema accepts either description field", async () => {
+  const { result } = await requestMcp("tools/list", {})
+  const schema = result.tools.find((tool) => tool.name === "publish").inputSchema
+  assert.deepEqual(schema.anyOf, [{ required: ["note"] }, { required: ["changelog"] }])
+  assert.ok(!schema.required?.some((key) => key === "note" || key === "changelog"))
+  assert.equal(schema.if, undefined)
+
+  const markdown = await call(publish, { markdown: "# Plan", note: "Outline", lifetime: "review" })
+  assert.ok(markdown.structuredContent?.id, markdown.message)
+  const link = await call(publish, {
+    link: { url: "https://example.com/plan" },
+    title: "Plan",
+    changelog: "Outline",
+    lifetime: "review",
+  })
+  assert.equal(link.structuredContent?.note, "Outline", link.message)
+})
+
+test("publish rejects blank history before writing", async () => {
+  for (const input of [{ site: { url: "https://example.com" } }, { link: { url: "https://example.com" } }]) {
+    const missing = await call(publish, { ...input, lifetime: "review" })
+    assert.match(missing.message, /Pass note/)
+  }
+  for (const input of [
+    { markdown: "# Plan", changelog: " " },
+    { file: { name: "plan.md" }, note: "\t" },
+  ]) {
+    const blank = await call(publish, { ...input, lifetime: "review" })
+    assert.match(blank.message, /Pass changelog/)
+  }
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM drops").get().n, 0)
+})
+
+test("a link note can use all 500 Unicode characters advertised by publish", async () => {
+  const note = "x".repeat(499) + "🚀"
+  const input = { link: { url: "https://example.com" }, title: "Example", lifetime: "review" }
+  const link = await call(publish, { ...input, note })
+  assert.equal(link.structuredContent?.note, note, link.message)
+  assert.match((await call(publish, { ...input, note: note + "x" })).message, /Keep note to 500/)
+})
