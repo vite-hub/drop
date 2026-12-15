@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { createEditorHandoff } from "~/utils/editor-handoff"
 import type { InboxAction, InboxNav, InboxStep, InboxUndo } from "~/utils/inbox"
 import type { DocWidth } from "#shared/documents"
 import type ViewerDecision from "~/components/viewer/ViewerDecision.vue"

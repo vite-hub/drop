@@ -1,6 +1,3 @@
-import { until } from "@vueuse/core"
-import { nextTick, ref } from "vue"
-
 export type BufferedCommand = { text: string; caret: number; key: string }
 
 export function createEditorHandoff(input: () => HTMLTextAreaElement | null, start: () => void) {
@@ -20,7 +17,6 @@ export function createEditorHandoff(input: () => HTMLTextAreaElement | null, sta
     )
       return
     event.preventDefault()
-    // Keep native text entry (including composition) between document commands.
     commands.push({ text: field.value, caret: field.selectionStart, key: event.key })
     field.value = ""
     start()

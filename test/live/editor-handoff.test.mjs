@@ -1,6 +1,11 @@
 import assert from "node:assert/strict"
-import { test } from "vite-plus/test"
+import { until } from "@vueuse/core"
+import { afterAll, test, vi } from "vite-plus/test"
+import { nextTick, ref } from "vue"
 import { createEditorHandoff } from "../../app/utils/editor-handoff.ts"
+
+for (const [name, value] of Object.entries({ nextTick, ref, until })) vi.stubGlobal(name, value)
+afterAll(() => vi.unstubAllGlobals())
 
 test("pending commands retain the text and caret before each key until insertion", async () => {
   const field = { value: "", selectionStart: 0 }

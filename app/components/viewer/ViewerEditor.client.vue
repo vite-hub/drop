@@ -91,7 +91,6 @@ watch(
     if (typeof position === "number") {
       editor.commands.setTextSelection(position)
       if (props.commands?.length) {
-        // Selection.modify needs a visible editor. Keep navigation waiting through replay.
         emit("reveal")
         await nextTick()
         if (editor.isDestroyed || !editor.isEditable || editor !== props.editor) {

@@ -25,14 +25,15 @@ async function editorBundle() {
   writeFileSync(
     fixture + "main.ts",
     `
-    import {createApp,ref,h} from "vue"
+    import {createApp,ref,h,nextTick} from "vue"
+    import {until} from "@vueuse/core"
     import {Editor} from "@tiptap/vue-3"
     import {createEditorCodec} from "comark-ui/editor"
     import Viewer from "./Editor.ts"
     import Content from "./Content.ts"
     import { createEditorHandoff } from "~/utils/editor-handoff"
     import { editorPosition } from "~/utils/editor-position"
-    window.editorPosition = editorPosition
+    Object.assign(window, {editorPosition, ref, nextTick, until})
     window.usePeople = () => ({people: ref([])})
     window.useNotify = () => ({})
     window.usePrompt = () => () => null
