@@ -5,14 +5,14 @@ import { createEditorCodec, uploadKey, uploadPlugin, type UploadOptions } from "
 import { splitFrontmatter } from "#shared/frontmatter"
 import { LIVE_EDITOR_KIT } from "#shared/live-editor"
 import * as v from "valibot"
-import type { EditPoint } from "#shared/frame-messages"
+import type { ReadEditPoint } from "~/composables/useViewerFrame"
 import { DOC_WIDTHS, type DocWidth } from "#shared/documents"
 import { EDITOR_IMAGE_PICK, editorImageExtension } from "#shared/editor-images"
 import "#shared/typeset.css"
 
 const props = defineProps<{
   editor?: Editor
-  point?: EditPoint
+  point?: ReadEditPoint
   source?: string
   firstKeys?: HTMLTextAreaElement | null
   synced: boolean
@@ -22,6 +22,7 @@ const props = defineProps<{
   width: DocWidth
 }>()
 const notify = useNotify()
+const clicked = props.point?.()
 const published =
   props.point && props.source !== undefined
     ? createEditorCodec({ kit: LIVE_EDITOR_KIT })
@@ -40,7 +41,7 @@ watch(
       return
     }
     if (focused && !restoreFocus) return
-    const source = await published
+    const [source, point] = await Promise.all([published, clicked])
     await nextTick()
     if (editor !== props.editor || (focused && !restoreFocus)) return
     if (editor.isDestroyed || (!props.synced && !props.refused)) return
@@ -57,8 +58,8 @@ watch(
       return
     }
     focused = true
-    const position = props.point
-      ? editorPosition(editor.state.doc, props.point, source && editor.schema.nodeFromJSON(source))
+    const position = clicked
+      ? point && editorPosition(editor.state.doc, point, source && editor.schema.nodeFromJSON(source))
       : "end"
     const text = props.firstKeys?.value
     if (text && typeof position === "number") {

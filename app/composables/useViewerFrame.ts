@@ -17,6 +17,7 @@ type RuntimeReport = {
 }
 
 export type ViewerVariants = Omit<Extract<FrameMessage, { type: "variants" }>, "type">
+export type ReadEditPoint = () => Promise<EditPoint | undefined>
 export type EditPreviewTarget = (text?: string, caret?: number) => void
 export type DraftTarget = Extract<FrameMessage, { type: "draft-open" }>["write"]
 export type DraftPlace = {
@@ -70,7 +71,7 @@ export function useViewerFrame(options: {
   heading?: (id: string, copy: boolean) => void
   question?: (id: string) => void
   editable?: Ref<boolean>
-  editAt?: (point: EditPoint, preview: EditPreviewTarget) => void
+  editAt?: (point: ReadEditPoint, preview: EditPreviewTarget) => void
   draftPrompt?: (id: string) => void
   draftMode?: Ref<boolean>
   draftOpen?: (open: { write: DraftTarget; source: string; place: DraftPlace }) => void
@@ -463,8 +464,15 @@ export function useViewerFrame(options: {
         if (drop.value.kind !== "markdown" || !options.editable?.value) return
         const source = frame.value
         const { id, version } = drop.value
-        options.editAt?.(message.point, (text, caret) => {
-          if (frame.value !== source || drop.value.id !== id || drop.value.version !== version) return
+        const current = () => frame.value === source && drop.value.id === id && drop.value.version === version
+        const readPoint = async () => {
+          const key = docFrames.shown.value
+          if (!current() || key === undefined) return
+          const reply = await docFrames.ask(key, { type: "edit-point", id: message.id }, "edit-point", 3000)
+          if (current() && reply?.type === "edit-point" && reply.id === message.id) return reply.point
+        }
+        options.editAt?.(readPoint, (text, caret) => {
+          if (!current()) return
           send({ type: "edit-preview", id: message.id, text, caret })
         })
         return
