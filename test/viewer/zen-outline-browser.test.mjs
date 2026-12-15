@@ -5,6 +5,7 @@ import { expect, test } from "vite-plus/test"
 import { previewSandbox } from "../../app/utils/feedback.ts"
 import { planDocument } from "../../shared/documents.ts"
 import { TYPESET_CSS } from "../../shared/typeset.ts"
+import { screenshot } from "../screenshot.mjs"
 
 const { renderMarkdownCached, withDocProperties } = await import("../../server/utils/markdown-document.ts")
 const styles = (
@@ -20,12 +21,7 @@ const filler = Array.from({ length: 30 }, (_, i) => `Line ${i} of the plan.`).jo
 const sections = `## Setup\n\n${filler}\n\n### Keys\n\n${filler}\n\n## Walkthrough\n\n${filler}\n`
 const plain = (await renderMarkdownCached("zen-plain", async () => `# Plan\n\n${sections}`)).html
 // A compare spreads past the text into the room beside it, so the outline keeps a column of its own there.
-const shot = (color) =>
-  "data:image/svg+xml;utf8," +
-  encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="160"><rect width="320" height="160" fill="${color}"/></svg>`,
-  )
-const compare = `::compare\n:::screenshot{src="${shot("#ed2020")}" alt="Before" title="Before"}\n:::\n:::screenshot{src="${shot("#2020ed")}" alt="After" title="After"}\n:::\n::`
+const compare = `::compare\n:::screenshot{src="${await screenshot("#ed2020")}" alt="Before" title="Before"}\n:::\n:::screenshot{src="${await screenshot("#2020ed")}" alt="After" title="After"}\n:::\n::`
 const wide = (await renderMarkdownCached("zen-compare", async () => `# Plan\n\n${compare}\n\n${sections}`)).html
 
 async function open(browser, body, zen = false, width = 1400) {

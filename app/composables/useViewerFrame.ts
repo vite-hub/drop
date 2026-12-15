@@ -19,7 +19,7 @@ type RuntimeReport = {
 
 export type ViewerVariants = Omit<Extract<FrameMessage, { type: "variants" }>, "type">
 export type ReadEditPoint = () => Promise<EditPoint | undefined>
-export type EditPreviewTarget = (text?: string, caret?: number) => void
+export type EditPreviewTarget = (text?: string, caret?: number, key?: string) => void
 export type DraftTarget = Extract<FrameMessage, { type: "draft-open" }>["write"]
 export type DraftPlace = {
   left: number
@@ -72,7 +72,7 @@ export function useViewerFrame(options: {
   heading?: (id: string, copy: boolean) => void
   question?: (id: string) => void
   editable?: Ref<boolean>
-  editLayout?: (top: number, blockTop?: number) => void
+  editLayout?: (layout: Extract<FrameMessage, { type: "edit-layout" }>) => void
   editAt?: (point: ReadEditPoint, preview: EditPreviewTarget) => void
   draftPrompt?: (id: string) => void
   draftMode?: Ref<boolean>
@@ -463,7 +463,7 @@ export function useViewerFrame(options: {
         if (drop.value.kind === "markdown") options.question?.(message.id)
         return
       case "edit-layout":
-        if (drop.value.kind === "markdown") options.editLayout?.(message.top, message.blockTop)
+        if (drop.value.kind === "markdown") options.editLayout?.(message)
         return
       case "edit-at": {
         if (drop.value.kind !== "markdown" || !options.editable?.value) return
@@ -476,9 +476,9 @@ export function useViewerFrame(options: {
           const reply = await docFrames.ask(key, { type: "edit-point", id: message.id }, "edit-point", 3000)
           if (current() && reply?.type === "edit-point" && reply.id === message.id) return reply.point
         }
-        options.editAt?.(readPoint, (text, caret) => {
+        options.editAt?.(readPoint, (text, caret, key) => {
           if (!current()) return
-          send({ type: "edit-preview", id: message.id, text, caret })
+          send({ type: "edit-preview", id: message.id, text, caret, key })
         })
         return
       }
@@ -641,6 +641,7 @@ export function useViewerFrame(options: {
             n,
             kind,
             areaLayout,
+            imageKey,
             selector,
             ox,
             oy,
@@ -664,6 +665,7 @@ export function useViewerFrame(options: {
             n,
             kind,
             areaLayout,
+            imageKey,
             selector,
             ox,
             oy,

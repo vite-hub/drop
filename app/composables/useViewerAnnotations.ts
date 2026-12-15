@@ -11,6 +11,7 @@ type Selection = { quote: string; selector: string; label: string; rect: Rect }
 type Lightbox = {
   src: string
   alt: string
+  imageKey?: string
   selector: string
   label: string
   from?: { left: number; top: number; width: number; height: number }
@@ -237,7 +238,14 @@ export function useViewerAnnotations(options: {
         width: (message.rect.right - message.rect.left) * frame.scale,
         height: (message.rect.bottom - message.rect.top) * frame.scale,
       }
-      lightbox.value = { src: message.src, alt: message.alt, selector: message.selector, label: message.label, from }
+      lightbox.value = {
+        src: message.src,
+        alt: message.alt,
+        imageKey: message.imageKey,
+        selector: message.selector,
+        label: message.label,
+        from,
+      }
     }
     if (message.type === "marks") marks.value = message.count
     if (message.type === "mark-retry") finishing.value = false
@@ -266,13 +274,14 @@ export function useViewerAnnotations(options: {
       const marked = tool.value === "mark"
       if (marked) tool.value = "browse"
       if (commenting.value) {
-        const { kind = "area", areaLayout, selector, label, ox, oy, ow, oh, quote, ink } = message
+        const { kind = "area", areaLayout, imageKey, selector, label, ox, oy, ow, oh, quote, ink } = message
         draftPlace.value = null
         popover.value = {
           type: "new",
           pending: {
             kind,
             areaLayout,
+            imageKey,
             selector,
             label,
             ox,
@@ -362,7 +371,7 @@ export function useViewerAnnotations(options: {
 
   function pickImage(area: Area, x: number, y: number) {
     if (!lightbox.value || !commenting.value) return
-    const { selector, alt, label, at, pdfPage, file } = lightbox.value
+    const { selector, imageKey, alt, label, at, pdfPage, file } = lightbox.value
     const shot = file ? capture(file) : undefined
     popover.value = {
       type: "new",
@@ -371,7 +380,7 @@ export function useViewerAnnotations(options: {
           ? { kind: "image", selector, ...area, label, at }
           : pdfPage !== undefined
             ? { kind: "image", selector, ...area, label, pdfPage }
-            : { kind: "image", selector, ...area, label: (alt || "image").slice(0, MAX_COMMENT_LABEL) },
+            : { kind: "image", selector, imageKey, ...area, label: (alt || "image").slice(0, MAX_COMMENT_LABEL) },
       x,
       y,
       ...(shot === undefined ? {} : { shot }),

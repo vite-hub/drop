@@ -2287,3 +2287,50 @@ test("on a personal Drop the toolbar's folder lists every item its reviewer can 
   assert.equal(body.at, 1)
   assert.equal((await openPost(post("/api/review/open", { doc: body.items[0].open }))).to, "/drops/doc")
 })
+
+test("an image area keeps its source on the Comments anchor after reloading the Drop", async () => {
+  insertDrop("doc", { visibility: "private" })
+  state.who = who
+  const area = {
+    kind: "area",
+    selector: "#stage > img",
+    imageKey: "s45n",
+    ox: 50,
+    oy: 20,
+    ow: 110,
+    oh: 40,
+    body: "Here",
+  }
+  await dropCommentsPost(
+    request("/api/drops/doc/comments", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(area),
+      id: "doc",
+    }),
+  )
+  const [listed] = await dropComments(request("/api/drops/doc/comments", { id: "doc" }))
+  assert.equal(listed.imageKey, area.imageKey)
+  assert.equal(listed.kind, "area")
+  const stored = sql.prepare("SELECT anchor FROM vitehub_comment_threads WHERE id = ?").get(listed.id)
+  assert.deepEqual(JSON.parse(stored.anchor), {
+    kind: "image",
+    selector: area.selector,
+    imageKey: area.imageKey,
+    x: 50,
+    y: 20,
+    width: 110,
+    height: 40,
+  })
+})
+
+test("a review keeps the source image key separate from its screenshot", async () => {
+  site()
+  const { body } = await token(SITE, { name: "Ole" })
+  const element = { selector: "main > img", label: 'img "Slide"', imageKey: "s45n" }
+  await comment(body.token, element, { screenshot: PNG })
+  const [shown] = (await json(await count(body.token, "/pricing?plan=pro"))).threads
+  assert.deepEqual(shown.element, element)
+  const stored = sql.prepare("SELECT anchor FROM vitehub_comment_threads").get()
+  assert.equal(JSON.parse(stored.anchor).imageKey, undefined)
+})

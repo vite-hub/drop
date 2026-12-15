@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import type { BufferedCommand } from "~/utils/editor-handoff"
 import type { EmojiItem } from "@tiptap/extension-emoji"
 import { Plugin, PluginKey } from "@tiptap/pm/state"
 import type { Editor } from "@tiptap/vue-3"
@@ -7,8 +6,8 @@ import { createEditorCodec, uploadKey, uploadPlugin, type UploadOptions } from "
 import { splitFrontmatter } from "#shared/frontmatter"
 import { LIVE_EDITOR_KIT } from "#shared/live-editor"
 import * as v from "valibot"
+import type { BufferedCommand } from "~/utils/editor-handoff"
 import type { ReadEditPoint } from "~/composables/useViewerFrame"
-import { DOC_WIDTHS, type DocWidth } from "#shared/documents"
 import { EDITOR_IMAGE_PICK, editorImageExtension } from "#shared/editor-images"
 import "#shared/typeset.css"
 
@@ -17,11 +16,11 @@ const props = defineProps<{
   point?: ReadEditPoint
   source?: string
   firstKeys?: HTMLTextAreaElement | null
-  commands?: BufferedCommand[]
+  commands: BufferedCommand[]
   synced: boolean
   refused: boolean
   dropId: string
-  width: DocWidth
+  column?: { marginLeft: string; width: string }
 }>()
 const notify = useNotify()
 const clicked = props.point?.()
@@ -33,11 +32,11 @@ const published =
     : undefined
 
 const emit = defineEmits<{ reveal: []; focused: [inserted: boolean]; escape: [] }>()
-function insertText(editor: Editor, text: string, caret: number) {
+function insertText(editor: Editor, text: string, from: number, to = from) {
   if (!text) return
   const at = editor.state.selection.from
   editor.view.dispatch(editor.state.tr.insertText(text, at))
-  editor.commands.setTextSelection(at + caret)
+  editor.commands.setTextSelection({ from: at + from, to: at + to })
 }
 function applyCommand(editor: Editor, key: string) {
   const { view, state, commands } = editor
@@ -90,24 +89,26 @@ watch(
       : "end"
     if (typeof position === "number") {
       editor.commands.setTextSelection(position)
-      if (props.commands?.length) {
-        emit("reveal")
-        await nextTick()
-        if (editor.isDestroyed || !editor.isEditable || editor !== props.editor) {
-          emit("focused", false)
-          return
-        }
-        for (const { text, caret, key } of props.commands) {
-          insertText(editor, text, caret)
-          applyCommand(editor, key)
-        }
+      emit("reveal")
+      await nextTick()
+      if (editor.isDestroyed || !editor.isEditable || editor !== props.editor) {
+        emit("focused", false)
+        return
+      }
+      for (const { text, caret, key } of props.commands) {
+        insertText(editor, text, caret)
+        applyCommand(editor, key)
       }
       const input = props.firstKeys
-      if (input) insertText(editor, input.value, input.selectionStart)
-      editor.commands.focus()
+      if (input) {
+        const { value, selectionStart, selectionEnd, selectionDirection } = input
+        if (selectionDirection === "backward") insertText(editor, value, selectionEnd, selectionStart)
+        else insertText(editor, value, selectionStart, selectionEnd)
+      }
+      editor.view.focus()
     } else if (position === "end") {
       editor.commands.focus(position)
-    } else if (!props.firstKeys?.value && !props.commands?.some(({ text }) => text)) {
+    } else if (!props.firstKeys?.value && !props.commands.some(({ text }) => text)) {
       notify.say("The draft differs from this version. Click where you want to type.")
     }
     emit("focused", typeof position === "number")
@@ -190,10 +191,7 @@ const options = computed(() => props.editor && imageUpload(props.editor))
 
 <template>
   <div class="drop-doc grow shrink-0">
-    <main
-      class="relative mx-auto w-[calc(100%-2em)] px-[1.5em] pb-24 max-[540px]:w-[calc(100%-1.25em)]"
-      :style="{ maxWidth: DOC_WIDTHS[width].replace('rem', 'em') }"
-    >
+    <main class="relative pb-24" :style="column">
       <ViewerEditorContent
         v-if="editor && options"
         :upload="canUpload(editor) ? options.upload : undefined"

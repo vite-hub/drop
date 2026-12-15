@@ -125,9 +125,11 @@ export function useLiveEditor(
     { flush: "sync" },
   )
 
+  let openGeneration = 0
   async function open() {
     if (editing.value || opening.value || !drop.value.canEdit) return
     const { id: dropId, version } = drop.value
+    const generation = ++openGeneration
     opening.value = true
     try {
       const [{ useLiveRoom }, { documentId: id, version: head }] = await Promise.all([
@@ -136,6 +138,7 @@ export function useLiveEditor(
           : import("~/composables/live-room"),
         $fetch<{ documentId: string; version: number }>(`/api/drops/${dropId}/edit`, { method: "POST" }),
       ])
+      if (generation !== openGeneration) return
       if (!scope.active || !drop.value.canEdit || drop.value.id !== dropId || drop.value.version !== version) return
       const draft = draftOf(id)
       if (!draft || draft.id !== dropId) throw new Error("The server returned a draft for a different drop.")
@@ -154,13 +157,15 @@ export function useLiveEditor(
       refused.value = undefined
       documentId.value = id
     } catch (error) {
-      notify.fail("Couldn't open the editor", error)
+      if (generation === openGeneration) notify.fail("Couldn't open the editor", error)
     } finally {
-      opening.value = false
+      if (generation === openGeneration) opening.value = false
     }
   }
 
   function close() {
+    openGeneration++
+    opening.value = false
     room.value?.editor.value?.destroy()
     if (room.value) room.value.editor.value = undefined
     documentId.value = undefined
@@ -254,6 +259,7 @@ export function useLiveEditor(
     refused: readonly(refused),
     writable,
     open,
+    cancelOpen: close,
     flush,
     leave,
     openRefused,

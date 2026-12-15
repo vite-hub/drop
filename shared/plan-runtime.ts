@@ -1,3 +1,4 @@
+import { createCommentTargets } from "vite-hub/comments/anchor"
 import ACTIVITY_CSS from "./comment-activity.css?raw"
 import THEME from "./theme.css?raw"
 import { prependToHead } from "./html-head"
@@ -24,72 +25,16 @@ export const PLAN_AUTHORING_GUIDE = `Write one self-contained HTML document with
 Drop shows the page full screen, so center a readable column (max-width ~760px) with its own padding.
 When the page reads them, Drop injects its theme as CSS custom properties on :root and follows the reader's light/dark mode: --background, --foreground, --muted, --muted-foreground, --card, --border, --primary, --primary-foreground, --destructive, --code-background, --chart-1 … --chart-8 (use in order), --positive, --caution, --negative, --radius, --font-sans, --font-mono. Use them instead of fixed colors. Grayscale first: color only for chart series and status.
 Readers comment by selecting text, or with the Comment tool by clicking an element or drawing a rectangle over any part of the page; clicks stay your page's own. Prefer real text, lists, and tables over text baked into images.
-These are the same tokens T3 Code injects into HTML renders, so a page built for T3 looks the same here.`
+These are the same tokens T3 Code injects into HTML renders, so a page built for T3 looks the same here.
+When reusing a container for several views, give each view a stable data-comment-id. For example, switch between data-comment-id="pricing-before" and data-comment-id="pricing-after" with the content so comments stay on the right view.`
 
-export const ELEMENT_NAMING = String.raw`function pathOf(el, article) {
-    const parts = [];
-    while (el && el.nodeType === 1 && el !== document.documentElement && parts.length < 10) {
-      let part = el.tagName.toLowerCase();
-      if (el.id && /^[a-z][\w-]*$/i.test(el.id)) { parts.unshift("#" + el.id); break; }
-      const same = el.parentElement ? Array.from(el.parentElement.children).filter((c) => c.tagName === el.tagName) : [];
-      if (part === "table" && article && el.parentElement === article) part += ":nth-child(" + (same.indexOf(el) + 1) + " of table)";
-      else if (same.length > 1) part += ":nth-of-type(" + (same.indexOf(el) + 1) + ")";
-      parts.unshift(part);
-      el = el.parentElement;
-    }
-    return parts.join(" > ");
-  }
-  function labelOf(el) {
-    const text = (el.innerText || el.getAttribute("alt") || "").trim().replace(/\s+/g, " ");
-    const name = el.tagName.toLowerCase();
-    return text ? name + ' "' + (text.length > 40 ? text.slice(0, 40) + "…" : text) + '"' : name;
-  }
-
+export const ELEMENT_NAMING = String.raw`const commentTargets = (${createCommentTargets.toString()})();
+  const { pathOf, labelOf, pinnedOf, query } = commentTargets;
   function isDocumentHit(el, skip) {
     return el !== skip && el !== document.documentElement && !el.closest("drop-comments, drop-bubble, drop-ins, drop-edit");
   }
-
-  // A rectangle anchors to the smallest element that holds it, never the script's own root (skip). What shows on top
-  // counts first: the element on top and those it sits in. So a box drawn on an open tooltip or menu anchors to it, not
-  // to a smaller row it covers. When only the page holds the box among those, any element under it counts.
   function anchorFor(left, top, right, bottom, skip) {
-    const under = document.elementsFromPoint((left + right) / 2, (top + bottom) / 2).filter((el) => isDocumentHit(el, skip));
-    const smallest = (els) => {
-      let best = null, bestArea = Infinity;
-      for (const el of els) {
-        const r = el.getBoundingClientRect(), area = r.width * r.height;
-        if (r.width < 1 || r.height < 1 || r.left > left + 1 || r.top > top + 1 || r.right < right - 1 || r.bottom < bottom - 1) continue;
-        if (area < bestArea) { best = el; bestArea = area; }
-      }
-      return best;
-    };
-    const front = under[0];
-    const held = smallest(under.filter((el) => el !== document.body && front && el.contains(front))) || smallest(under) || front || document.body;
-    // A box whose middle is on a sticky or fixed bar is about the bar, even where it spills past it: what holds the
-    // box then is the page under the bar. When the pinned element is 0 tall, like Tailwind's sticky top-12 h-0 around
-    // a bar, the bar is its outermost child under the box with a size.
-    const layer = front && pinnedOf(front);
-    if (!layer || layer === held || !held.contains(layer)) return held;
-    let shown = front;
-    for (let node = front; node && node !== layer; node = node.parentElement) {
-      const r = node.getBoundingClientRect();
-      if (r.width >= 1 && r.height >= 1) shown = node;
-    }
-    const r = layer.getBoundingClientRect();
-    return r.width >= 1 && r.height >= 1 ? layer : shown;
-  }
-
-  // The sticky or fixed element that el is, or is in, which stays put while the page scrolls; null when there's none.
-  // A fixed element that covers the whole viewport is the app's frame (the workspace), so it doesn't count.
-  function pinnedOf(el) {
-    for (let node = el; node && node !== document.documentElement; node = node.parentElement) {
-      const position = getComputedStyle(node).position;
-      if (position !== "fixed" && position !== "sticky") continue;
-      const r = node.getBoundingClientRect();
-      if (position === "fixed" && r.left <= 0 && r.top <= 0 && r.right >= innerWidth - 1 && r.bottom >= innerHeight - 1) continue;
-      return node;
-    }
-    return null;
+    return commentTargets.areaTarget(left, top, right, bottom, (el) => isDocumentHit(el, skip));
   }`
 
 export const KEY_SCROLL = String.raw`function keyScroller(still) {
@@ -276,6 +221,18 @@ export const INK = String.raw`const SVG = "http://www.w3.org/2000/svg";
     input.focus({ preventScroll: true });
     if (!fresh) input.select();
   }
+  // Slides can advance even while pointer events are held. Keep the first stroke's
+  // image or scoped view while it contains the drawing, including across DOM replacement.
+  function strokeTarget(el, anchor, article, label) {
+    if (!anchor || (anchor.localName !== "img" && !anchor.closest("[data-comment-id]"))) return;
+    return { rect: el.getBoundingClientRect(), selector: pathOf(anchor, article), imageKey: commentTargets.imageKey(anchor), label: label(anchor) };
+  }
+  function heldTarget(list, left, top, right, bottom) {
+    const target = list[0].target;
+    if (!target) return;
+    const r = target.rect;
+    if (left >= r.left - 1 && top >= r.top - 1 && right <= r.right + 1 && bottom <= r.bottom + 1) return target;
+  }
   // Draws the strokes made on a layer into an SVG, each with pen()'s tip, and hands each finished one to done. The text
   // tip types a label where it's clicked instead; with it, a click on a label edits it and a drag moves it, and a label
   // emptied is handed to gone. The page stays still under the layer. Handlers are on* properties: the frame hands held
@@ -300,7 +257,7 @@ export const INK = String.raw`const SVG = "http://www.w3.org/2000/svg";
       e.preventDefault();
       // A click away from the label being typed puts it down, and that's all it does.
       if (labelEditor) return commitLabel();
-      const p = pen();
+      const p = pen(e);
       if (p.tool === "text") {
         const hit = labelAt(e.clientX, e.clientY);
         layer.setPointerCapture(e.pointerId);
@@ -541,7 +498,6 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
 
   ${ELEMENT_NAMING}
   ${PRESENCE_CURSORS}
-  const query = (selector) => { try { return (selector && document.querySelector(selector)) || null; } catch (e) { return null; } };
   const BLOCK = /^(p|li|td|th|h[1-6]|blockquote|pre|figcaption|dd|dt|label|section|article|main|div)$/i;
   function blockOf(node) {
     let el = node.nodeType === 1 ? node : node.parentElement;
@@ -550,7 +506,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   }
 
   function findRange(selector, quote) {
-    for (const root of [query(selector), document.body]) {
+    for (const root of [query(selector), !commentTargets.scoped(selector) && document.body]) {
       if (!root) continue;
       // Text that isn't drawn is never in a selection's quote: a <style> a block writes before itself, inside a
       // paragraph when it's an inline formula, a formula's TeX in its MathML's <annotation>, and its <mphantom> space.
@@ -688,7 +644,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     [top, bottom] = [top, bottom].map((y) => Math.min(r.bottom, Math.max(r.top, y)));
     const ox = thousandths(left, r.left, r.width), oy = thousandths(top, r.top, r.height);
     if (right > left || bottom > top) zoomDraft(left, top, right, bottom); else zoomDraft();
-    post({ type: "area", kind: "image", selector: pathOf(img, article), label: imageLabel(img), ox, oy, ow: thousandths(right, r.left, r.width) - ox, oh: thousandths(bottom, r.top, r.height) - oy, rect: { left, top, right, bottom } });
+    post({ type: "area", kind: "image", selector: pathOf(img, article), imageKey: commentTargets.imageKey(img), label: imageLabel(img), ox, oy, ow: thousandths(right, r.left, r.width) - ox, oh: thousandths(bottom, r.top, r.height) - oy, rect: { left, top, right, bottom } });
   }
   /**
    * Whether an element still is what a comment from an earlier version pointed at. The selector is a position in the
@@ -732,7 +688,9 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     const wrapper = "div:is([data-wide], [data-fit]):has(> table)";
     const legacy = article && /^(.*\barticle) > table(?::nth-of-type\((\d+)\))?( > .+)?$/.exec(marker.selector || "");
     if (!legacy || query(legacy[1]) !== article || !article.querySelector(":scope > " + wrapper)) {
-      return exact && (!marker.earlier || sameAnchor(exact, marker)) ? exact : null;
+      const legacyLabel = AUTHORED && !commentTargets.scoped(marker.selector) ? marker.label : undefined;
+      if (!exact || !commentTargets.matchesImage(exact, marker.imageKey, legacyLabel)) return null;
+      return marker.earlier && !sameAnchor(exact, marker) ? null : exact;
     }
     const [, parent, index, tail = ""] = legacy;
     if (!marker.label) return null;
@@ -749,7 +707,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
       if (ordinal < firstPossible || ordinal > position + 1 || (!index && bareCount > Number(bare))) return;
       const prefix = parent + " > " + table.localName + ":nth-child(" + (siblings.indexOf(table) + 1) + ")";
       const candidate = query(prefix + (bare ? "" : " > table") + tail);
-      if (candidate && sameAnchor(candidate, marker)) matches.push(candidate);
+      if (candidate && commentTargets.matchesImage(candidate, marker.imageKey) && sameAnchor(candidate, marker)) matches.push(candidate);
     });
     return matches.length === 1 ? matches[0] : null;
   }
@@ -1419,8 +1377,11 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   let headerObserver;
   function editLayout(block) {
     const first = article.querySelector(":scope > :not(dl.cfm, style, script, [hidden])");
-    const top = first ? first.getBoundingClientRect().top + scrollY : article.getBoundingClientRect().top + scrollY;
-    post({ type: "edit-layout", top, blockTop: block?.getBoundingClientRect().top });
+    const box = article.getBoundingClientRect();
+    const style = getComputedStyle(article);
+    const top = (first?.getBoundingClientRect().top ?? box.top) + scrollY;
+    const width = box.width - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight);
+    post({ type: "edit-layout", top, left: box.left, width, blockTop: block?.getBoundingClientRect().top });
   }
   function showEditor(on, scroll) {
     const root = document.documentElement;
@@ -1430,10 +1391,10 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
       editLayout();
       scrollTo(0, 0);
       const header = article.querySelector(":scope > dl.cfm");
-      if (header) {
-        headerObserver = new ResizeObserver(() => editLayout());
-        headerObserver.observe(header);
-      }
+      headerObserver = new ResizeObserver(() => editLayout());
+      headerObserver.observe(article);
+      headerObserver.observe(document.documentElement);
+      if (header) headerObserver.observe(header);
     }
     root.toggleAttribute("data-drop-inline", on);
     if (!on) scrollTo(0, scroll);
@@ -1458,19 +1419,42 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     editCaret.hidden = true;
     if (editPreview?.el) {
       const parent = editPreview.el.parentNode;
+      for (const cut of editPreview.cuts) cut.replaceWith(...cut.childNodes);
       editPreview.el.remove();
       if (editPreview.placeholder) parent?.append(editPreview.placeholder);
       parent?.normalize();
     }
     editPreview = null;
   }
-  function updateEditPreview({ id, text, caret }) {
+  function previewStep(preview, key) {
+    const back = key === "Backspace" || key === "ArrowLeft";
+    if (!back && key !== "Delete" && key !== "ArrowRight") return false;
+    const next = back ? "previousSibling" : "nextSibling";
+    let node = preview.el[next];
+    while (node && (node.localName === "drop-cut" || (node.nodeType === Node.TEXT_NODE && !node.length))) node = node[next];
+    if (node?.nodeType !== Node.TEXT_NODE) return false;
+    const segments = new Intl.Segmenter().segment(node.data);
+    const part = segments.containing(back ? node.length - 1 : 0);
+    const letter = node.splitText(part.index);
+    letter.splitText(part.segment.length);
+    if (key === "ArrowLeft") letter.before(preview.el);
+    else if (key === "ArrowRight") letter.after(preview.el);
+    else {
+      const cut = document.createElement("drop-cut");
+      cut.hidden = true;
+      letter.replaceWith(cut);
+      cut.append(letter);
+      preview.cuts.push(cut);
+    }
+    return true;
+  }
+  function updateEditPreview({ id, text, caret, key }) {
     if (!editPreview || editPreview.id !== id) return;
     if (text === undefined) return clearEditPreview();
     editPreview.focused = caret !== undefined;
     if (!editPreview.focused) editCaret.hidden = true;
     // Inserting even an empty element would split the word before a double click selects it.
-    if (!text && !editPreview.el) return placeEditCaret();
+    if (!text && !key && !editPreview.el) return placeEditCaret();
     const { range } = editPreview;
     if (!editPreview.el) {
       editPreview.el = document.createElement("drop-edit");
@@ -1480,6 +1464,8 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
       }
       range.insertNode(editPreview.el);
     }
+    // Only the editor can replay moves across blocks or through previously queued text.
+    if (key && editPreview.canStep) editPreview.canStep = !text && previewStep(editPreview, key);
     const node = editPreview.el.firstChild || editPreview.el.appendChild(document.createTextNode(""));
     if (node.data !== text) node.data = text;
     range.setStart(node, caret ?? text.length);
@@ -1506,7 +1492,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     const offset = draftText(before.cloneContents(), true).length;
     const id = ++editSeq;
     before.collapse(false);
-    editPreview = { id, block, offset, range: before };
+    editPreview = { id, block, offset, range: before, cuts: [], canStep: true };
     post({ type: "edit-at", id });
   });
   // Only the synced editor needs the full sequence to distinguish repeated paragraphs.
@@ -1675,7 +1661,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     e.preventDefault(); e.stopPropagation();
     // The viewport rect lets Drop zoom the image out of the page instead of popping it open.
     const r = img.getBoundingClientRect();
-    post({ type: "image", src: img.currentSrc || img.src, alt: img.alt || "", selector: pathOf(img, article), label: labelOf(img), rect: { left: r.left, top: r.top, right: r.right, bottom: r.bottom } });
+    post({ type: "image", src: img.currentSrc || img.src, alt: img.alt || "", selector: pathOf(img, article), imageKey: commentTargets.imageKey(img), label: labelOf(img), rect: { left: r.left, top: r.top, right: r.right, bottom: r.bottom } });
   }, true);
 
   /**
@@ -1734,7 +1720,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     const ow = right > left ? thousandths(right, r.left, r.width) - ox : 0, oh = right > left ? thousandths(bottom, r.top, r.height) - oy : 0;
     // Every comment on the page keeps a picture of its box, so whoever reads it later (an agent too) sees what it's about.
     const n = zoom ? undefined : ++shots;
-    post({ type: "area", areaLayout: article ? "plain" : undefined, selector: pathOf(el, article), label: labelOf(under), ox, oy, ow, oh, rect: { left, top, right, bottom }, shot: n });
+    post({ type: "area", areaLayout: article ? "plain" : undefined, selector: pathOf(el, article), imageKey: commentTargets.imageKey(el), label: labelOf(under), ox, oy, ow, oh, rect: { left, top, right, bottom }, shot: n });
     placeDraft();
     if (n !== undefined) {
       const around = under.closest(TRANSIENT);
@@ -1923,7 +1909,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
    * The Marker: the reader marks up a still of the page and sends it as one comment. Like every tool, picking it freezes
    * the page as it is (freeze). The viewport's screenshot starts then,
    * and a layer over the page takes the strokes (marker, pen, or arrow, in viewport pixels) and holds the scroll still.
-   * Done anchors the comment to the smallest element under the strokes, reads the words under them, draws the strokes
+   * Done uses the held target or the smallest element under the strokes, reads the words under them, draws the strokes
    * on the screenshot, and posts the area, then the picture as its "area-shot", which Drop adds to the comment. The
    * strokes stay on the page while the comment is written; Drop clears them with the area. A page whose CSP blocks the
    * screenshot sends the area with no picture.
@@ -1982,7 +1968,10 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     ink.setAttribute("class", "ink");
     el.appendChild(ink);
     // The layer goes with the mark, and the stroke in progress with it.
-    forgetInk = takeStrokes(el, ink, () => ({ ...pen }), (s) => {
+    forgetInk = takeStrokes(el, ink, ({ clientX: x, clientY: y }) => {
+      const under = shotAt(x, y) || anchorFor(x, y, x, y, host);
+      return { ...pen, target: strokeTarget(under, zoom ? originalOf(under) : under, article, labelOf) };
+    }, (s) => {
       strokes.push(s);
       post({ type: "marks", count: strokes.length });
     }, (s) => {
@@ -2130,9 +2119,11 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     layer.style.pointerEvents = "none";
     const under = shotAt((left + right) / 2, (top + bottom) / 2) || anchorFor(left, top, right, bottom, host), quote = markedText(list);
     layer.style.pointerEvents = "";
+    const held = heldTarget(list, left, top, right, bottom);
     const anchor = zoom ? originalOf(under) : under;
-    if (!anchor) { finishing = false; post({ type: "mark-retry" }); return; }
-    const r = under.getBoundingClientRect();
+    if (!held && !anchor) { finishing = false; post({ type: "mark-retry" }); return; }
+    const { selector, imageKey, label } = held || { selector: pathOf(anchor, article), imageKey: commentTargets.imageKey(anchor), label: labelOf(anchor) };
+    const r = held ? held.rect : under.getBoundingClientRect();
     const ox = thousandths(left, r.left, r.width), oy = thousandths(top, r.top, r.height);
     const ow = Math.max(1, Math.min(1000 - ox, thousandths(right, r.left, r.width) - ox));
     const oh = Math.max(1, Math.min(1000 - oy, thousandths(bottom, r.top, r.height) - oy));
@@ -2152,7 +2143,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (session !== markSession || tool !== "mark") return;
     finishing = false;
     const n = ++shots;
-    post({ type: "area", areaLayout: article ? "plain" : undefined, selector: pathOf(anchor, article), label: labelOf(anchor), ox, oy, ow, oh, rect: { left, top, right, bottom }, quote: quote || undefined, ink: inkOf(list, r.left + (ox / 1000) * r.width, r.top + (oy / 1000) * r.height, (ow / 1000) * r.width, (oh / 1000) * r.height), shot: n });
+    post({ type: "area", areaLayout: article ? "plain" : undefined, selector, imageKey, label, ox, oy, ow, oh, rect: { left, top, right, bottom }, quote: quote || undefined, ink: inkOf(list, r.left + (ox / 1000) * r.width, r.top + (oy / 1000) * r.height, (ow / 1000) * r.width, (oh / 1000) * r.height), shot: n });
     post({ type: "area-shot", shot: n, image: marked });
   }
 
@@ -2566,19 +2557,19 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   const resized = new ResizeObserver(render);
   resized.observe(document.documentElement);
   if (article) article.addEventListener("drop-links-layout", () => { if (markers.length) render(); });
-  // An element that shows or hides without changing size, such as a tooltip that fades, changes a class, a style, or
-  // its hidden or open attribute, or ends a transition: pins on elements are placed again then. Drop's own changes
+  // A slide can change without resizing, either by swapping an image or by replacing the slide. Drop's own changes
   // (the root's custom properties, its hosts and bubbles in the page) don't count: a bubble's hover ends a transition,
   // and drawing it again under the pointer would start the next one, many times a second.
   let reshowTimer = 0;
   const reshow = () => {
-    if (reshowTimer || !markers.some((m) => m.kind !== "text")) return;
+    if (reshowTimer || !markers.some((m) => m.kind !== "text" || commentTargets.scoped(m.selector))) return;
     reshowTimer = setTimeout(() => { reshowTimer = 0; render(); }, 100);
   };
   const ours = (el) => el === document.documentElement || Boolean(el.closest && el.closest("drop-comments, drop-bubble, drop-ins"));
   new MutationObserver((records) => {
-    if (records.some((r) => !ours(r.target))) reshow();
-  }).observe(document.documentElement, { attributes: true, subtree: true, attributeFilter: ["class", "style", "hidden", "open"] });
+    if (records.some((r) => !ours(r.target) && (r.type !== "childList" ||
+      [...r.addedNodes, ...r.removedNodes].some((node) => node.nodeType === 1 && !ours(node))))) reshow();
+  }).observe(document.documentElement, { attributes: true, childList: AUTHORED, subtree: true, attributeFilter: ["class", "style", "hidden", "open", ...commentTargets.attributes] });
   document.addEventListener("transitionend", (e) => { if (!ours(e.target)) reshow(); }, true);
   document.documentElement.appendChild(host);
   document.head.appendChild(pageStyle);
@@ -2836,6 +2827,6 @@ export function injectRuntime(html: string, dark: boolean, inset = 0, authored =
     .replace("__THEMED__", String(Boolean(theme)))
     .replace("__DARK__", String(dark))}</script>`
   let out = prependToHead(authored ? withPicker(html) : html, head)
-  out = /<\/body>/i.test(out) ? out.replace(/<\/body>(?![\s\S]*<\/body>)/i, tail + "</body>") : out + tail
+  out = /<\/body>/i.test(out) ? out.replace(/<\/body>(?![\s\S]*<\/body>)/i, () => tail + "</body>") : out + tail
   return out
 }

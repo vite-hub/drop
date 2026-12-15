@@ -1,8 +1,8 @@
 export type BufferedCommand = { text: string; caret: number; key: string }
 
-export function createEditorHandoff(input: () => HTMLTextAreaElement | null, start: () => void) {
+export function createEditorHandoff(input: () => HTMLTextAreaElement | null, start: (key: string) => void) {
   const commands: BufferedCommand[] = []
-  let result = ref<boolean>()
+  let result = Promise.withResolvers<boolean>()
   const pending = () => Boolean(commands.length || input()?.value)
   const prefix = () => commands.map(({ text }) => text).join("")
 
@@ -16,10 +16,15 @@ export function createEditorHandoff(input: () => HTMLTextAreaElement | null, sta
       )
     )
       return
+    const { key } = event
+    const { value, selectionStart: from, selectionEnd: to } = field
+    if (key !== "Enter" && from !== to) return
+    if (from && (key === "Backspace" || key === "ArrowLeft")) return
+    if (to < value.length && (key === "Delete" || key === "ArrowRight")) return
     event.preventDefault()
-    commands.push({ text: field.value, caret: field.selectionStart, key: event.key })
+    commands.push({ text: value.slice(0, from) + value.slice(to), caret: from, key })
     field.value = ""
-    start()
+    start(key)
   }
 
   function finish(inserted: boolean) {
@@ -27,17 +32,13 @@ export function createEditorHandoff(input: () => HTMLTextAreaElement | null, sta
     const text = prefix() + (field?.value ?? "")
     if (field) field.value = ""
     commands.length = 0
-    result.value = inserted
-    result = ref<boolean>()
+    result.resolve(inserted)
+    result = Promise.withResolvers<boolean>()
     return text
   }
 
-  async function wait() {
-    if (!pending()) return true
-    const current = result
-    await until(current).not.toBeUndefined({ timeout: 5000 })
-    await nextTick()
-    return current.value === true
+  function wait() {
+    return pending() ? result.promise : Promise.resolve(true)
   }
 
   return { commands, keydown, prefix, pending, finish, wait }

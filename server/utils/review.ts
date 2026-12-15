@@ -701,6 +701,7 @@ async function insertReviewComment(
     oh: input.oh,
     label: input.selector || null,
     quote: input.label || null,
+    ...(input.imageKey ? { elementImageKey: input.imageKey } : {}),
     elementX: input.selector && input.spot ? input.spot.x : null,
     elementY: input.selector && input.spot ? input.spot.y : null,
   }
@@ -780,6 +781,7 @@ export async function siteItems(
     return {
       ...toComment(thread, reader, attachments, undefined, sessions),
       requestId: meta.requestId,
+      elementImageKey: meta.elementImageKey,
       spot: spotOf(meta),
       screenshot: shot?.blobKey
         ? {
@@ -818,6 +820,7 @@ export function reviewThreadOf(
     {
       ...toComment(thread, readerOf(who, guest), files),
       requestId: meta.requestId,
+      elementImageKey: meta.elementImageKey,
       spot: spotOf(meta),
       screenshot: meta.dropId === site.id ? null : { id: meta.dropId },
     },
@@ -881,7 +884,7 @@ function reviewThread(item: ReviewItem, others: boolean, signedIn: boolean): Rev
     mine: item.mine,
     canResolve: others || (signedIn && item.mine),
     page: item.page,
-    element: item.label ? { selector: item.label, label: item.quote } : null,
+    element: item.label ? { selector: item.label, imageKey: item.elementImageKey, label: item.quote } : null,
     spot: item.spot,
     box: { ox: item.ox, oy: item.oy, ow: item.ow, oh: item.oh },
     screenshot: item.screenshot?.id ?? null,

@@ -57,7 +57,7 @@ const { docked } = useCommentsRecovery()
         /></ToastClose>
       </ToastRoot>
       <ToastViewport
-        :class="docked ? 'top-4' : 'bottom-4'"
+        :class="docked || notices.some((note) => note.position === 'top') ? 'top-4' : 'bottom-4'"
         class="pointer-events-none fixed left-1/2 z-[100] flex w-[min(24rem,calc(100vw-2rem))] -translate-x-1/2 flex-col gap-2 outline-none"
       />
     </ToastProvider>
