@@ -49,19 +49,13 @@ overrides:
   "@vite-hub/workflow": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/workflow@d1c6b85aa84c9bba6946c2c02ded36dcb3d97242
   "@vite-hub/workspace": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/workspace@d1c6b85aa84c9bba6946c2c02ded36dcb3d97242
   # ViteHub Content renders the docs with Drop's comark-ui, so the app holds one copy.
-  "@vite-hub/content>comark-ui": 0.15.4
-  # Share the fixed outline with the preset until onmax/comark-ui#560 ships.
-  "comark-ui>comark-outline": "catalog:"
-  # Keep the viewer and the preset on the same poll options until onmax/comark-ui#563 ships.
-  "comark-ui>comark-quiz": "catalog:"
+  "@vite-hub/content>comark-ui": https://pkg.pr.new/onmax/comark-ui/comark-ui@6599fb6
   # Keep ViteHub auth and the app on one Better Auth type surface.
   better-auth: 1.7.30
   "@better-auth/oauth-provider": 1.7.30
   vite@*: "catalog:"
 
 patchedDependencies:
-  # Backport only the skill files from onmax/comark-ui#565 (6599fb62) until the next preset upgrade.
-  comark-ui@0.15.4: patches/comark-ui@0.15.4.patch
   # Logs the error behind a JSON-RPC "Internal error"; upstream returns it without a trace.
   # Preserves the full server identity in both protocol eras.
   # Names a refused token `invalid_token` on the 401 challenge (RFC 6750 §3.1), as h3js/mcp@998d52a does; unreleased.
@@ -132,62 +126,8 @@ minimumReleaseAgeExclude:
   - "@types/react@19.3.1"
   - isbot@5.2.4
   - mdream@2.2.1
-  - comark-annotate@0.15.4
-  - comark-badge@0.15.4
-  - comark-bundle@0.15.4
-  - comark-cards@0.15.4
-  - comark-carousel@0.15.4
-  - comark-cast@0.15.4
-  - comark-charts@0.15.4
-  - comark-chips@0.15.4
-  - comark-cjk@0.15.4
-  - comark-code-notes@0.15.4
-  - comark-code@0.15.4
-  - comark-colors@0.15.4
-  - comark-comments@0.15.4
-  - comark-critic@0.15.4
-  - comark-deflist@0.15.4
-  - comark-details@0.15.4
-  - comark-diagrams@0.15.4
-  - comark-diff@0.15.4
-  - comark-embed@0.15.4
-  - comark-fields@0.15.4
-  - comark-figure@0.15.4
-  - comark-file-tree@0.15.4
-  - comark-footnotes@0.15.4
-  - comark-git-graph@0.15.4
-  - comark-github@0.15.4
-  - comark-icon@0.15.4
-  - comark-include@0.15.4
-  - comark-keys@0.15.4
-  - comark-links@0.15.4
-  - comark-linter@0.15.4
-  - comark-magic-move@0.15.4
-  - comark-mark@0.15.4
-  - comark-mathml@0.15.4
-  - comark-media@0.15.4
-  - comark-metrics@0.15.4
-  - comark-motion@0.15.4
-  - comark-outline@0.15.4
-  - comark-properties@0.15.4
-  - comark-qr@0.15.4
-  - comark-quiz@0.15.4
-  - comark-reading-time@0.15.4
-  - comark-social@0.15.4
-  - comark-sources@0.15.4
-  - comark-steps@0.15.4
-  - comark-table@0.15.4
-  - comark-tabs@0.15.4
-  - comark-tests@0.15.4
-  - comark-time@0.15.4
-  - comark-ui@0.15.4
-  - comark-xref@0.15.4
-  - comark-zoom@0.15.4
   - "@ui-sdk/core@0.1.0-beta.19"
   - "@ui-sdk/vue@0.1.0-beta.19"
-  - comark-files@0.15.4
 catalog:
-  comark-outline: https://pkg.pr.new/onmax/comark-ui/comark-outline@bc1e19a556d87fde188bb72838588b197a73b4f4
-  comark-quiz: https://pkg.pr.new/onmax/comark-ui/comark-quiz@44755d972e1dabadffa3a59c10406d4740e9c509
   vite: npm:@voidzero-dev/vite-plus-core@8.3.8001
   vite-plus: 1.8.0
