@@ -474,10 +474,10 @@ const firstKeys = useTemplateRef("firstKeys")
 const composingKeys = ref(false)
 const handoff = createEditorHandoff(
   () => firstKeys.value,
-  (key) => {
-    if (key === "Backspace" || key === "Delete") {
+  (erase) => {
+    if (erase) {
       const prefix = handoff.prefix()
-      editPreview?.(prefix, prefix.length, key)
+      editPreview?.(prefix, prefix.length, erase)
     }
     if (clickToEdit.value && editPoint.value) startEdit(editPoint.value)
   },

@@ -110,7 +110,8 @@ test("the editor handles handoff, reconnect and refusal", { timeout: 60000 }, as
     await page.keyboard.press("Escape")
     assert.equal(await page.evaluate(() => window.leftEditor), true)
 
-    for (const [keys, expected] of [
+    for (const [keys, expected, afterSync = []] of [
+      [["a", "b", "c", "Shift+ArrowLeft"], "The acoast.", ["Shift+ArrowLeft", "Backspace"]],
       [["Backspace"], "Thecoast."],
       [["Backspace", "Backspace", "X"], "ThXcoast."],
       [["A", "B", "ArrowLeft", "X", "Backspace", "Y"], "The AYBcoast."],
@@ -127,6 +128,7 @@ test("the editor handles handoff, reconnect and refusal", { timeout: 60000 }, as
       for (const name of keys) await key.keyboard.press(name)
       await key.evaluate(() => window.sync(true))
       await key.waitForSelector(".ProseMirror:focus")
+      for (const name of afterSync) await key.keyboard.press(name)
       const paragraphs = await key.locator(".ProseMirror p").allTextContents()
       assert.equal(
         paragraphs

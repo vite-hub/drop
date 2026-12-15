@@ -676,6 +676,24 @@ await step("5e. Markdown: repeated deletes and typing keep their order while con
   await page.close()
 })
 
+await step("5e2. Markdown: a queued cursor move defers deletion until sync", async (check) => {
+  const doc = await publish(owner, "Trip", "abc")
+  const page = await tab(owner)
+  const { line, connect } = await delayTyping(page, doc)
+  try {
+    await page.keyboard.press("ArrowLeft")
+    await page.keyboard.press("Backspace")
+    await commentMode(page).click()
+    check((await line.innerText()) === "abc", "the preview does not cut at the original caret")
+  } finally {
+    connect()
+  }
+  await page.getByRole("textbox", { name: "Comment on this item" }).waitFor({ timeout: WAIT })
+  const saved = await api(owner, `/api/drops/${doc.id}`)
+  check(saved.content.trim() === "# Trip\n\nac", "the editor deletes at the moved caret")
+  await page.close()
+})
+
 await step("5f. Markdown: navigation stops if the clicked paragraph changed before sync", async (check) => {
   const doc = await publish(owner, "Trip", "Original paragraph.")
   const other = await publish(owner, "Next", "Next page.")

@@ -100,7 +100,11 @@ watch(
         applyCommand(editor, key)
       }
       const input = props.firstKeys
-      if (input) insertText(editor, input.value, input.selectionStart, input.selectionEnd)
+      if (input) {
+        const { value, selectionStart, selectionEnd, selectionDirection } = input
+        if (selectionDirection === "backward") insertText(editor, value, selectionEnd, selectionStart)
+        else insertText(editor, value, selectionStart, selectionEnd)
+      }
       editor.view.focus()
     } else if (position === "end") {
       editor.commands.focus(position)

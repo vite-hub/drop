@@ -2,6 +2,29 @@ import assert from "node:assert/strict"
 import { test } from "vite-plus/test"
 import { createEditorHandoff } from "../../app/utils/editor-handoff.ts"
 
+test("queued movement suppresses speculative cuts until the next handoff", () => {
+  const field = { value: "", selectionStart: 0, selectionEnd: 0 }
+  const cuts = []
+  const buffer = createEditorHandoff(
+    () => field,
+    (erase) => {
+      if (erase) cuts.push(erase)
+    },
+  )
+  const press = (key) => buffer.keydown({ key, preventDefault() {} })
+  press("ArrowLeft")
+  press("Backspace")
+  press("Delete")
+  assert.deepEqual(cuts, [])
+  assert.deepEqual(
+    buffer.commands.map(({ key }) => key),
+    ["ArrowLeft", "Backspace", "Delete"],
+  )
+  buffer.finish(true)
+  press("Backspace")
+  assert.deepEqual(cuts, ["Backspace"])
+})
+
 test("pending commands retain the text and caret before each key until insertion", async () => {
   const field = { value: "", selectionStart: 0, selectionEnd: 0 }
   const buffer = createEditorHandoff(
