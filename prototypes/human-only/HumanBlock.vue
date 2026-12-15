@@ -17,7 +17,6 @@ const stale = computed(() => reply.value && reply.value.original !== text.value)
 const proposalTitle = ref()
 const editing = ref(false)
 const draft = ref("")
-const help = ref(false)
 const dismissed = ref(false)
 const feedback = ref("")
 const { start: clearFeedback } = useTimeoutFn(
@@ -38,7 +37,7 @@ async function copyPrompt() {
         { __drop: true, type: "copy", text: prompt },
         new URL(__REVIEW_URL__ || document.referrer).origin,
       )
-    feedback.value = "Copiado ✓"
+    feedback.value = "Copiado"
     record(id, "Prompt preparado", text.value)
   } catch {
     feedback.value = "Error al copiar"
@@ -95,46 +94,19 @@ function promote(useReply) {
 </script>
 <template>
   <NodeViewWrapper :id="id" class="human" role="group" aria-label="Human only">
-    <div class="top" contenteditable="false">
-      <span
-        class="help"
+    <div v-if="author" class="top" contenteditable="false">
+      <Button
+        v-if="!reply"
+        class="copy"
+        variant="outline"
+        size="xs"
+        :disabled="!text"
+        :aria-describedby="id + '-copy'"
+        @click="copyPrompt"
+        @keydown.esc.prevent.stop="dismissed = true"
         @pointerenter="dismissed = false"
-        @focusin="dismissed = false"
-        @focusout="help = false"
-        @keydown.esc.prevent.stop="
-          dismissed = true;
-          help = false
-        "
+        @focus="dismissed = false"
       >
-        <button
-          type="button"
-          aria-label="Quién puede editar"
-          :aria-describedby="id + '-tip'"
-          @click="
-            dismissed = help;
-            help = !help
-          "
-        >
-          <svg
-            width="14"
-            height="14"
-            viewBox="0 0 16 16"
-            aria-hidden="true"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.25"
-            stroke-linecap="round"
-          >
-            <circle cx="8" cy="8" r="6.5" />
-            <path d="M6.3 6.1a1.75 1.75 0 1 1 2.6 1.66C8.16 8.18 8 8.5 8 9.1M8 11.4v.05" />
-          </svg>
-        </button>
-        <span role="tooltip" :id="id + '-tip'" :class="{ pinned: help, dismissed }"
-          >El agente puede leer el texto del autor y editar solo su propuesta debajo. Solo el autor decide qué pasa al
-          documento.</span
-        >
-      </span>
-      <Button v-if="author && !reply" class="copy" variant="ghost" size="xs" :disabled="!text" @click="copyPrompt">
         <svg
           width="16"
           height="16"
@@ -146,27 +118,18 @@ function promote(useReply) {
           stroke-linecap="round"
           stroke-linejoin="round"
         >
-          <path v-if="feedback === 'Copiado ✓'" d="m3 8 3 3 7-7" />
+          <path v-if="feedback === 'Copiado'" d="m3 8 3 3 7-7" />
           <g v-else>
             <rect x="5.5" y="5.5" width="8.5" height="8.5" rx="1.6" />
             <path d="M3 10H2.8A1.3 1.3 0 0 1 1.5 8.7V3a1.5 1.5 0 0 1 1.5-1.5h5.7A1.3 1.3 0 0 1 10 2.8V3" />
           </g>
         </svg>
-        <span>{{ feedback || "Copiar prompt" }}</span>
+        <span aria-live="polite">{{ feedback || "Copiar para el agente" }}</span>
       </Button>
-      <template v-if="author">
-        <Button class="more" variant="ghost" :popovertarget="id + '-options'" aria-label="Opciones de Human only">
-          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor">
-            <circle v-for="x in [3, 8, 13]" :key="x" :cx="x" cy="8" r="1.25" />
-          </svg>
-        </Button>
-        <div popover :id="id + '-options'" class="block-options">
-          <Button variant="ghost" :disabled="!text" @click="promote(false)">
-            Promover mi texto
-            <small>Pasa al documento con su formato.</small>
-          </Button>
-        </div>
-      </template>
+      <span v-if="!reply" role="tooltip" :id="id + '-copy'" :class="{ dismissed: dismissed || feedback }"
+        >Copia tu texto, el enlace al bloque y las instrucciones para que el agente proponga cambios debajo.</span
+      >
+      <Button variant="ghost" size="xs" :disabled="!text" @click="promote(false)">Promover mi texto</Button>
     </div>
     <NodeViewContent class="notes" :class="{ 'is-empty': author && !text }" data-placeholder="Escribe tu idea…" />
     <div contenteditable="false" class="actions">
@@ -196,5 +159,21 @@ function promote(useReply) {
         <Button v-else-if="session.role === 'Agente'" variant="outline" @click="editProposal">Editar propuesta</Button>
       </section>
     </div>
+    <span
+      class="help"
+      role="note"
+      contenteditable="false"
+      tabindex="0"
+      :aria-describedby="id + '-tip'"
+      @pointerenter="dismissed = false"
+      @focus="dismissed = false"
+      @click="dismissed = false"
+      @keydown.esc.prevent.stop="dismissed = true"
+    >
+      <span lang="en">Human only block</span>
+      <span role="tooltip" :id="id + '-tip'" :class="{ dismissed }"
+        >El agente puede leer y proponer cambios debajo. Solo el autor edita el original.</span
+      >
+    </span>
   </NodeViewWrapper>
 </template>

@@ -77,13 +77,6 @@ dialog form,
 #v-human-only-settings {
   position-anchor: --settings;
   position-area: bottom span-right;
-}
-.block-options {
-  position-area: bottom span-left;
-  position-try-fallbacks: flip-block;
-}
-#v-human-only-settings,
-.block-options {
   inset: auto;
   margin: 4px 0 0;
   width: min(310px, 100vw - 32px);
@@ -185,7 +178,7 @@ small {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
   column-gap: 12px;
-  margin: 16px -16px;
+  margin: 16px -16px 40px;
   padding: 9px 15px;
   border: 1px dashed color-mix(in srgb, var(--work) 65%, transparent);
   border-radius: 6px;
@@ -200,35 +193,14 @@ small {
 .top {
   grid-area: 1 / 2;
   flex-wrap: nowrap;
-  gap: 4px;
+  gap: 6px;
+  margin-block: -2px;
 }
 .actions {
   grid-column: 1 / -1;
 }
 .notes {
   grid-area: 1 / 1;
-}
-#v-human-only .block-options {
-  width: min(265px, 100vw - 48px);
-  padding: 4px;
-}
-#v-human-only .block-options button {
-  width: 100%;
-  min-height: 44px;
-  padding: 8px 10px;
-  align-items: flex-start;
-  flex-direction: column;
-  white-space: normal;
-  text-align: left;
-  font-size: 13px;
-}
-.block-options small {
-  font-weight: 400;
-}
-#v-human-only .top .more {
-  padding: 0;
-  width: 26px;
-  color: var(--prototype-muted);
 }
 .proposal small {
   display: block;
@@ -237,51 +209,73 @@ small {
 .proposal .row {
   margin-top: 10px;
 }
-.help {
-  display: flex;
-}
-#v-human-only .top > button,
-#v-human-only .help button {
-  min-height: 26px;
-  box-shadow: none;
-  padding: 3px 8px;
-  font-size: 12px;
+#v-human-only .top button {
+  min-height: 30px;
+  padding: 4px 8px;
+  gap: 6px;
   border-radius: 6px;
+  font-size: 12px;
 }
-#v-human-only .help button {
-  width: 26px;
-  padding: 0;
+#v-human-only .top .copy {
+  min-width: 164px;
+  border-color: color-mix(in srgb, currentColor 17%, transparent);
+}
+#v-human-only .top .copy:hover {
+  background: var(--prototype-surface);
+  border-color: color-mix(in srgb, currentColor 30%, transparent);
+}
+.help {
+  position: absolute;
+  top: calc(100% + 1px);
+  left: 15px;
+  max-width: calc(100% - 30px);
+  padding: 3px 9px 4px;
+  border-radius: 0 0 7px 7px;
   color: var(--prototype-muted);
-  background: transparent;
-  border: none;
+  background: color-mix(in srgb, var(--work) 10%, var(--prototype-bg));
+  box-shadow: inset 0 4px 5px -5px color-mix(in srgb, var(--work) 55%, transparent);
+  font: 450 11px/16px var(--prototype-font);
+  white-space: normal;
+  cursor: help;
+  z-index: 1;
 }
-#v-human-only .help button:hover {
-  color: var(--prototype-fg);
+.help:focus-visible {
+  outline: 2px solid var(--prototype-accent);
+  outline-offset: 2px;
 }
-#v-human-only .copy {
-  min-width: 104px;
-  color: var(--prototype-muted);
-}
-.copy svg {
+.human [role="tooltip"] {
   display: none;
 }
-.help [role="tooltip"] {
-  display: none;
+.top [role="tooltip"] {
+  right: 12px;
   position: absolute;
   z-index: 5;
-  right: 12px;
   top: 40px;
-  width: min(280px, calc(100% - 24px));
-  padding: 10px 12px;
+  width: min(292px, 100vw - 56px);
+  padding: 9px 12px;
   border-radius: var(--prototype-radius);
   background: var(--prototype-fg);
   color: var(--prototype-bg);
-  font: 14px/1.45 var(--prototype-font);
+  font: 13px/1.5 var(--prototype-font);
   box-shadow: 0 4px 14px var(--prototype-line);
 }
-.help:is(:hover, :focus-within) [role="tooltip"]:not(.dismissed),
-.help [role="tooltip"].pinned {
-  display: block;
+.help [role="tooltip"] {
+  margin-left: 8px;
+  padding-left: 8px;
+  border-left: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--prototype-fg);
+}
+.help:focus [role="tooltip"]:not(.dismissed),
+.copy:focus-visible + [role="tooltip"]:not(.dismissed) {
+  display: var(--detail-display, inline);
+}
+@media (hover: hover) {
+  .help:hover [role="tooltip"]:not(.dismissed),
+  .copy:enabled:hover + [role="tooltip"]:not(.dismissed) {
+    display: var(--detail-display, inline);
+  }
 }
 .notes p,
 .proposal p {
@@ -452,6 +446,8 @@ figure img {
   }
   .human {
     margin-inline: -10px;
+    margin-bottom: 48px;
+    grid-template-columns: minmax(0, 1fr);
     padding: 10px;
   }
   #v-human-only :is(button, select) {
@@ -459,26 +455,39 @@ figure img {
     padding: 7px 8px;
   }
   .top {
-    margin: -9px -8px -9px 0;
-    gap: 0;
+    grid-area: 2 / 1;
+    flex-wrap: wrap;
+    margin: 8px 0 0;
+    gap: 4px;
+    position: relative;
   }
-  #v-human-only .top > button,
-  #v-human-only .help button {
+  #v-human-only .top button {
     min-height: 44px;
-    min-width: 44px;
-    padding: 0;
+    padding-inline: 3px;
   }
-  .copy svg {
-    display: block;
+  #v-human-only .top .copy {
+    min-width: 154px;
   }
-  .copy span {
-    position: absolute;
-    clip-path: inset(50%);
-    width: 1px;
-    overflow: hidden;
+  .top [role="tooltip"] {
+    left: 0;
+    top: 100%;
+  }
+  .help {
+    --detail-display: block;
+    left: 10px;
   }
   .help [role="tooltip"] {
-    top: 46px;
+    margin: 0;
+    padding: 4px 0;
+    border: 0;
+  }
+  .human:has(.help:is(:focus, :hover) [role="tooltip"]:not(.dismissed)) {
+    margin-bottom: 90px;
+  }
+  .help:not(:focus)::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 -21px;
   }
   #v-human-only .vh-editor-drag-handle {
     display: none;
