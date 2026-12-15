@@ -24,7 +24,7 @@ function viewer({ inbox, folder = [] }) {
       const galleryShown = ref(false), galleryItems = ref([]), galleryAt = ref(-1), gallery = {}
       const tool = ref("browse"), editing = ref(false), lightbox = ref(false), canvasShown = ref(false)
       const drop = ref({ id: "b", kind: "markdown", folderReview: { at: 0 } })
-      const useTemplateRef = () => ref(null)
+      const card = ref(null)
       const useCardSwipe = (options) => options
       ${setup}
       return { swipeable, inboxSwipe, options: cardSwipe }

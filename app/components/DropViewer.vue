@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { createEditorHandoff } from "~/utils/editor-handoff"
 import type { InboxAction, InboxNav, InboxStep, InboxUndo } from "~/utils/inbox"
 import type { DocWidth } from "#shared/documents"
 import type ViewerDecision from "~/components/viewer/ViewerDecision.vue"
@@ -468,20 +469,12 @@ const clickToEdit = computed(
 const editPoint = shallowRef<ReadEditPoint>()
 const clickedSource = shallowRef<string>()
 const firstKeys = useTemplateRef("firstKeys")
-const firstCommand = ref<string>()
-function onFirstKey(event: KeyboardEvent) {
-  if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
-  if (!editPoint.value || !clickToEdit.value || hasSelection.value) return
-  if (
-    !["Backspace", "Delete", "Enter", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(
-      event.key,
-    )
-  )
-    return
-  event.preventDefault()
-  firstCommand.value = event.key
-  startEdit(editPoint.value)
-}
+const handoff = createEditorHandoff(
+  () => firstKeys.value,
+  () => {
+    if (clickToEdit.value && !hasSelection.value && editPoint.value) startEdit(editPoint.value)
+  },
+)
 const editorReady = ref(false)
 const card = useTemplateRef<HTMLElement>("card")
 const { y: editorScroll } = useScroll(card)
@@ -490,7 +483,9 @@ let clickedTop: number | undefined
 let editPreview: EditPreviewTarget | undefined
 function syncEditPreview() {
   const input = firstKeys.value
-  if (input) editPreview?.(input.value, input.matches(":focus") ? input.selectionStart : undefined)
+  if (!input) return
+  const prefix = handoff.prefix()
+  editPreview?.(prefix + input.value, input.matches(":focus") ? prefix.length + input.selectionStart : undefined)
 }
 function onFirstKeysInput(event: Event) {
   syncEditPreview()
@@ -517,15 +512,13 @@ watch(hasSelection, (selected) => {
 function finishEditAt(inserted = false) {
   editPreview?.()
   editPreview = undefined
-  const text = firstKeys.value?.value
-  if (firstKeys.value) firstKeys.value.value = ""
+  const text = handoff.finish(inserted)
   if (text && !inserted) {
     notify.say("Couldn't place your typing. Copy it and choose where to type in the draft.", {
       action: { label: "Copy text", onClick: () => void copy(text) },
     })
   }
   editPoint.value = undefined
-  firstCommand.value = undefined
   clickedTop = undefined
   clickedSource.value = undefined
 }
@@ -544,7 +537,7 @@ async function onEditorFocused(inserted: boolean) {
 }
 function cancelEditAt() {
   if (!live.opening.value && !editing.value) finishEditAt()
-  else if (firstKeys.value) editPreview?.(firstKeys.value.value)
+  else if (firstKeys.value) editPreview?.(handoff.prefix() + firstKeys.value.value)
 }
 watch([editing, live.opening, live.writable], ([active, opening, writable]) => {
   if (!active) editorReady.value = false
@@ -553,17 +546,11 @@ watch([editing, live.opening, live.writable], ([active, opening, writable]) => {
 watch([() => drop.value.id, () => drop.value.version], () => {
   if (editPoint.value) finishEditAt()
 })
-async function finishTyping() {
-  if (!firstKeys.value?.value && !firstCommand.value) return true
-  await until(editPoint).toBeUndefined({ timeout: 5000 })
-  await nextTick()
-  return editorReady.value
-}
 async function leaveText() {
-  return (await finishTyping()) && (!editing.value || live.leave())
+  return (await handoff.wait()) && (!editing.value || live.leave())
 }
 async function beforeChangingDocument() {
-  return (await finishTyping()) && live.flush()
+  return (await handoff.wait()) && live.flush()
 }
 onBeforeRouteLeave(beforeChangingDocument)
 onBeforeRouteUpdate((to, from) => {
@@ -576,7 +563,7 @@ onBeforeRouteUpdate((to, from) => {
     return beforeChangingDocument()
 })
 useEventListener("beforeunload", (event) => {
-  if (live.atRisk.value || firstKeys.value?.value) event.preventDefault()
+  if (live.atRisk.value || handoff.pending()) event.preventDefault()
 })
 function startEdit(point?: ReadEditPoint) {
   if (!canEditDocument.value || live.opening.value || writing.value) return
@@ -3230,7 +3217,7 @@ watch(
             aria-label="Document text"
             @focus="syncEditPreview"
             @blur="cancelEditAt"
-            @keydown="onFirstKey"
+            @keydown="handoff.keydown"
             @input="onFirstKeysInput"
             @compositionend="onFirstKeysInput"
             @selectionchange="syncEditPreview"
@@ -3244,7 +3231,8 @@ watch(
             :point="editPoint"
             :source="clickedSource"
             :first-keys="firstKeys"
-            :first-command="firstCommand"
+            :commands="handoff.commands"
+            @reveal="editorReady = true"
             @focused="onEditorFocused"
             @escape="live.leave"
             :refused="live.refused.value !== undefined"

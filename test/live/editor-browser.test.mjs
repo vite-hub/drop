@@ -30,6 +30,7 @@ async function editorBundle() {
     import {createEditorCodec} from "comark-ui/editor"
     import Viewer from "./Editor.ts"
     import Content from "./Content.ts"
+    import { createEditorHandoff } from "~/utils/editor-handoff"
     import { editorPosition } from "~/utils/editor-position"
     window.editorPosition = editorPosition
     window.usePeople = () => ({people: ref([])})
@@ -41,10 +42,15 @@ async function editorBundle() {
     async function main() {
       const editor = new Editor({extensions: codec.extensions(), content: await codec.fromMarkdown("The **coast**.\\n\\nThe **coast**.\\n")})
       const firstKeys = document.querySelector("textarea")
+      const buffer = createEditorHandoff(() => firstKeys, () => {})
+      firstKeys.addEventListener("keydown", buffer.keydown)
       firstKeys.focus()
+      window.navigate = async () => {
+        if (await buffer.wait()) window.location.hash = "next"
+      }
       const app = createApp({render: () => h(Viewer, {
-        editor, firstKeys, firstCommand: window.firstCommand, synced: synced.value, refused: refused.value, dropId: "example", width: "readable",
-        onFocused: inserted => { window.handoff = inserted },
+        editor, firstKeys, commands: buffer.commands, synced: synced.value, refused: refused.value, dropId: "example", width: "readable",
+        onFocused: inserted => { window.handoff = inserted; window.buffered = buffer.finish(inserted) },
         onEscape: () => { window.leftEditor = true },
         source: "The **coast**.\\n\\nThe **coast**.\\n",
         point: async () => ({blocks: [["p", "The coast."], ["p", "The coast."]], index: 1, offset: 4}),
@@ -52,6 +58,7 @@ async function editorBundle() {
       app.component("ViewerEditorContent", Content)
       for (const name of ["ViewerMentionMenu", "ViewerCodeLanguages", "UiSkeleton", "Icon"]) app.component(name, {render: () => null})
       app.mount("#app")
+      window.changeDraft = () => editor.commands.setContent("<p>Changed draft</p>")
       window.sync = value => { synced.value = value }
       window.refuse = () => { editor.setEditable(false); refused.value = true }
       window.save = () => codec.toMarkdown(editor.getJSON())
@@ -102,20 +109,19 @@ test("the editor handles handoff, reconnect and refusal", { timeout: 60000 }, as
     await page.keyboard.press("Escape")
     assert.equal(await page.evaluate(() => window.leftEditor), true)
 
-    for (const [command, expected] of [
-      ["Backspace", "Thecoast."],
-      ["Delete", "The oast."],
-      ["ArrowLeft", "The! coast."],
-      ["Enter", "The\ncoast."],
+    for (const [keys, expected] of [
+      [["Backspace"], "Thecoast."],
+      [["Backspace", "Backspace", "X"], "ThXcoast."],
+      [["A", "B", "ArrowLeft", "X", "Backspace", "Y"], "The AYBcoast."],
+      [["Delete"], "The oast."],
+      [["ArrowLeft", "!"], "The! coast."],
+      [["Enter"], "The\ncoast."],
     ]) {
       const key = await browser.newPage()
       await key.setContent('<textarea></textarea><div id="app"></div>')
-      await key.evaluate((name) => {
-        window.firstCommand = name
-      }, command)
       await key.addScriptTag({ content: script })
       await key.waitForFunction(() => window.sync !== undefined)
-      if (command === "ArrowLeft") await key.keyboard.type("!")
+      for (const name of keys) await key.keyboard.press(name)
       await key.evaluate(() => window.sync(true))
       await key.waitForSelector(".ProseMirror:focus")
       const paragraphs = await key.locator(".ProseMirror p").allTextContents()
@@ -125,10 +131,26 @@ test("the editor handles handoff, reconnect and refusal", { timeout: 60000 }, as
           .map((text) => text.trim())
           .join("\n"),
         expected,
-        command,
+        keys.join(" "),
       )
       await key.close()
     }
+
+    const changed = await browser.newPage()
+    await changed.setContent('<textarea></textarea><div id="app"></div>')
+    await changed.addScriptTag({ content: script })
+    await changed.waitForFunction(() => window.sync !== undefined)
+    await changed.keyboard.type("pending")
+    await changed.evaluate(async () => {
+      const navigation = window.navigate()
+      window.changeDraft()
+      window.sync(true)
+      await navigation
+    })
+    assert.equal(await changed.evaluate(() => window.handoff), false)
+    assert.equal(await changed.evaluate(() => window.buffered), "pending")
+    assert.equal(await changed.evaluate(() => window.location.hash), "")
+    await changed.close()
 
     const refused = await browser.newPage()
     await refused.setContent('<textarea></textarea><div id="app"></div>')

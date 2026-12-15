@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { BufferedCommand } from "~/utils/editor-handoff"
 import type { EmojiItem } from "@tiptap/extension-emoji"
 import { Plugin, PluginKey } from "@tiptap/pm/state"
 import type { Editor } from "@tiptap/vue-3"
@@ -16,7 +17,7 @@ const props = defineProps<{
   point?: ReadEditPoint
   source?: string
   firstKeys?: HTMLTextAreaElement | null
-  firstCommand?: string
+  commands?: BufferedCommand[]
   synced: boolean
   refused: boolean
   dropId: string
@@ -31,7 +32,13 @@ const published =
         .catch(() => undefined)
     : undefined
 
-const emit = defineEmits<{ focused: [inserted: boolean]; escape: [] }>()
+const emit = defineEmits<{ reveal: []; focused: [inserted: boolean]; escape: [] }>()
+function insertText(editor: Editor, text: string, caret: number) {
+  if (!text) return
+  const at = editor.state.selection.from
+  editor.view.dispatch(editor.state.tr.insertText(text, at))
+  editor.commands.setTextSelection(at + caret)
+}
 function applyCommand(editor: Editor, key: string) {
   const { view, state, commands } = editor
   const { $head } = state.selection
@@ -81,26 +88,30 @@ watch(
     const position = clicked
       ? point && editorPosition(editor.state.doc, point, source && editor.schema.nodeFromJSON(source))
       : "end"
-    const text = props.firstKeys?.value
-    const caret = props.firstKeys?.selectionStart ?? text?.length ?? 0
-    const command = props.firstCommand
     if (typeof position === "number") {
       editor.commands.setTextSelection(position)
-      if (command) {
-        emit("focused", true)
+      if (props.commands?.length) {
+        // Selection.modify needs a visible editor. Keep navigation waiting through replay.
+        emit("reveal")
         await nextTick()
-        if (editor.isDestroyed || !editor.isEditable) return
-        applyCommand(editor, command)
+        if (editor.isDestroyed || !editor.isEditable || editor !== props.editor) {
+          emit("focused", false)
+          return
+        }
+        for (const { text, caret, key } of props.commands) {
+          insertText(editor, text, caret)
+          applyCommand(editor, key)
+        }
       }
-      const at = editor.state.selection.from
-      if (text) editor.view.dispatch(editor.state.tr.insertText(text, at))
-      editor.commands.focus(at + caret)
+      const input = props.firstKeys
+      if (input) insertText(editor, input.value, input.selectionStart)
+      editor.commands.focus()
     } else if (position === "end") {
       editor.commands.focus(position)
-    } else if (!text) {
+    } else if (!props.firstKeys?.value && !props.commands?.some(({ text }) => text)) {
       notify.say("The draft differs from this version. Click where you want to type.")
     }
-    if (!command || position === undefined) emit("focused", typeof position === "number")
+    emit("focused", typeof position === "number")
   },
   { immediate: true },
 )
