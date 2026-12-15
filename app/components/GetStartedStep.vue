@@ -46,11 +46,12 @@ const tabsUi = {
 
     <template v-else-if="step === 'share'">
       <p v-if="team">
-        Your team already sees what you drop. Use Share on a drop to keep it to yourself, let the team edit, or open a
-        public link.
+        Teammates can find your drops in the Team tab. Anyone with a public link can read them. Choose Team in Share to
+        close the link, or Restricted to limit access to you, admins and people you invite.
       </p>
       <p v-else>
-        Drops start private. Use Share on one to turn on a public link and choose whether visitors can comment.
+        Anyone with a public link can read the drop. Choose Restricted in Share to limit access to you, admins and
+        people you invite.
       </p>
       <UiButton
         v-if="firstDoc"

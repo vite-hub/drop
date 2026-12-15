@@ -14,6 +14,7 @@ import { type DropChange, updateDrop } from "../../utils/drop-update"
 import { requireIdentity } from "../../utils/identity"
 import { noticeComments } from "../../utils/presence"
 import { isAttachment } from "../../utils/nodes"
+import { recordAction } from "../../utils/drop-actions"
 import { resourceList, ResourcesInput, saveResources } from "../../utils/resources"
 import { MAX_RESOURCE_URL } from "#shared/resources"
 import { embedSection, embedWarnings } from "../../utils/embed-access"
@@ -138,9 +139,12 @@ export default defineMcpTool({
       throw new HTTPError({ status: 404, message: `No drop with id ${id}.` })
     if (links && drop.expired && trash !== false)
       throw new HTTPError({ status: 409, message: "This drop is in the Trash. Restore it first." })
-    const changed = Object.keys(change).length ? await updateDrop(drop, who, change, event) : null
+    const changed = Object.keys(change).length ? await updateDrop(drop, who, { ...change, agent }, event) : null
     const updated = mcpDrop(changed ?? toSummary(drop), event.url.origin, drop)
-    if (links) await saveResources(drop, links)
+    if (links) {
+      await saveResources(drop, links)
+      if (!changed) await recordAction(drop, who, "resources", agentMetadata(agent))
+    }
     const { threads, changed: skipped } = resolves?.length
       ? await resolveComments(drop, resolves, who, agentMetadata(agent))
       : { threads: [], changed: [] }

@@ -1,5 +1,5 @@
 import { awaitsAgent, commentPrompt, feedbackPrompt, waitingForAnswer } from "#shared/feedback"
-import type { AgentMetadata } from "#shared/agent"
+import { agentMetadata, type AgentMetadata } from "#shared/agent"
 import { writtenBy } from "#shared/agents"
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or, type SQL, sql } from "drizzle-orm"
 import { defineHandler, type H3Event, HTTPError } from "vite-hub/server"
@@ -28,10 +28,11 @@ import { appRole } from "#shared/roles"
 import { MAX_FILE_BYTES, type ReviewCommentInput, ReviewCommentSchema } from "#shared/schemas"
 import type { CommentAttachment, DropDecision, ReviewThread, SiteReviewItem } from "#shared/types"
 import { labeler, type Labeler } from "./labels"
-import { defaultShare, isPublic, type Share } from "#shared/share"
+import { isPublic, type Share } from "#shared/share"
 import { drops, reviewSubmissions, user } from "../databases/default/index"
 import { type CommentImage, imageDrop, imagesOf, readForm, withImages } from "./comment-images"
 import {
+  actorOf,
   addThread,
   authorOf,
   type DropThread,
@@ -39,8 +40,9 @@ import {
   findThread,
   type Reader,
   readerOf,
-  replySessionsFor,
+  commentSessionsFor,
   removeThread,
+  saveMessageSession,
   siteCommentList,
   threadsFor,
   toComment,
@@ -187,6 +189,12 @@ function sitesCovering(origin: string) {
     : null
 }
 
+export async function discoverableReviews(sites: DropRow[], who: Identity | null, event?: H3Event) {
+  const links = sites.filter((site) => site.share === "public")
+  const known = new Set(who ? await findableBy(who, links, event) : [])
+  return sites.filter((site) => site.share !== "public" || known.has(site))
+}
+
 export async function sitesFor(
   origin: string,
   who: Identity | null,
@@ -233,6 +241,7 @@ export async function sitesFor(
       candidates.map(({ drop }) => drop),
       new Map(rows.map(({ drop }) => [drop.id, drop])),
     )
+    const reviews: DropRow[] = []
     for (const { drop, owner, invitations: personal } of candidates) {
       if (!drop.siteUrl || !siteMatches(drop.siteUrl, origin)) continue
       const site = await currentReview(
@@ -245,7 +254,10 @@ export async function sitesFor(
         owner,
         event,
       )
-      if (permissions(site, who)[access]) found.push({ site, owner: owner?.name ?? "" })
+      if (permissions(site, who)[access]) reviews.push(site)
+    }
+    for (const site of await discoverableReviews(reviews, who, event)) {
+      found.push({ site, owner: site.ownerProfile?.name ?? "" })
       if (found.length === limit) return found
     }
     if (candidates.length < pageSize) break
@@ -434,7 +446,12 @@ async function siteReviewsFolder(who: Identity, event?: H3Event) {
   if (!folder)
     return createFolder(
       who,
-      { title: "Site reviews", slug: "site-reviews", note: "Site reviews made without a folder land here." },
+      {
+        title: "Site reviews",
+        slug: "site-reviews",
+        note: "Site reviews made without a folder land here.",
+        share: modeFor(null, event) === "team" ? "team" : "private",
+      },
       event,
     )
   await renewDrop(folder, now)
@@ -472,9 +489,11 @@ export async function createSiteDrop(
   const mode = modeFor(folder, event)
   const { share, publicUntil } = input.role
     ? { share: "private" as const, publicUntil: null }
-    : input.share
-      ? shareFields(input.share, { kind: "site", team: mode === "team", lifetime: life.lifetime }, event)
-      : { share: defaultShare(mode), publicUntil: null }
+    : shareFields(
+        input.share,
+        { kind: "site", team: mode === "team", nested: !!input.folder, lifetime: life.lifetime },
+        event,
+      )
   return withDropQuota(ownerId, { drops: 1, bytes: 0, writes: 0 }, event, async (quota) => {
     const now = Date.now()
     const host = siteHost(siteUrl)
@@ -596,6 +615,7 @@ export async function addReviewComment(
       },
       (added) => ({ commentId: added.messages[0]!.id, replyId: null }),
     )
+    await saveMessageSession(row.messages[0]!, author.who, agentMetadata(input.agent))
     if (row.meta.requestPending) {
       const threads = commentsSchema.vitehubCommentThreads
       await db
@@ -640,7 +660,12 @@ async function insertReviewComment(
   pending: boolean,
 ) {
   const now = Date.now()
-  const thread = { body: input.body, author: authorOf(author.who, author.name, author.guest), attachments }
+  const thread = {
+    body: input.body,
+    author: authorOf(author.who, author.name, author.guest),
+    actor: actorOf(author.who, agentMetadata(input.agent)),
+    attachments,
+  }
   const fields = {
     ...(input.requestId ? { requestId: input.requestId } : {}),
     ...(pending ? { requestPending: true } : {}),
@@ -748,10 +773,7 @@ export async function siteItems(
     .filter(({ meta }) => !meta.requestPending)
     .filter(({ meta }) => !page || meta.page === page || Boolean(meta.page?.startsWith(`${page}#`)))
     .sort((a, b) => b.createdAt - a.createdAt || b.n - a.n)
-  const sessions = await replySessionsFor(
-    shown.flatMap((thread) => thread.messages.slice(1)),
-    reader,
-  )
+  const sessions = await commentSessionsFor(shown, reader)
   return shown.map((thread) => {
     const { meta } = thread
     const shot = byId.get(meta.dropId)

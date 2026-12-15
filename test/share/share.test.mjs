@@ -156,16 +156,67 @@ test("one share state resolves what it lets people do, and a closed public link 
   )
 })
 
-test("new drops start shared with the team on a team Drop, private on a personal one", async () => {
-  assert.equal((await doc("# Standup")).share, "team")
+test("a team drop opens by link and stays in the Team tab when the owner closes the link", async () => {
+  const open = await doc("# Standup")
+  assert.equal(open.share, "public")
+  const guest = permissions(await findDrop(open.id), null)
+  assert.ok(guest.view && !guest.comment && !guest.edit)
+  assert.equal(permissions(await findDrop(open.id), who).comment, true)
+  assert.equal((await listSharedWithMe(who))[0].id, open.id)
+  await updateDrop(await findDrop(open.id), mate, { share: "team" })
+  const next = await doc("# Standup v2", { previous: open.id, base: 1 })
+  assert.equal(next.share, "team")
+  assert.equal(permissions(await findDrop(next.id), null).view, false)
+  assert.equal((await listSharedWithMe(who))[0].id, next.id)
+  await updateDrop(await findDrop(next.id), mate, { share: "private" })
+  assert.equal(permissions(await findDrop(next.id), who).view, false)
+  assert.deepEqual(await listSharedWithMe(who), [])
+  state.publicLinkDays = "0"
+  assert.equal((await doc("# Internal")).share, "team")
+})
+
+test("a personal drop opens by link and stays out of strangers' lists", async () => {
   state.mode = "personal"
-  assert.equal((await doc("# Diary")).share, "private")
+  const open = await doc("# Demo")
+  assert.equal(open.share, "public")
+  const guest = permissions(await findDrop(open.id), null)
+  assert.ok(guest.view && !guest.comment && !guest.edit)
+  assert.deepEqual(await listSharedWithMe(who), [], "a stranger cannot discover the link")
+  await updateDrop(await findDrop(open.id), mate, { share: "private" })
+  assert.equal(permissions(await findDrop(open.id), null).view, false)
+  const diary = await doc("# Diary", { share: "private" })
+  const next = await doc("# Diary v2", { previous: diary.id, base: 1 })
+  assert.equal(next.share, "private")
+  state.publicLinkDays = "2"
+  const timed = await doc("# Preview")
+  assert.ok(Math.abs(Date.parse(timed.publicUntil) - Date.now() - 2 * DAY_MS) < 60_000)
+  state.publicLinkDays = "0"
+  assert.equal((await doc("# No public links")).share, "private")
   const refused = await call(publish, { markdown: "# x", note: "x", lifetime: "review", share: "team" })
   assert.match(refused.message, /personal/)
 })
 
+test.each(["personal", "team"])("%s apps, links and files follow link approval on creation", async (mode) => {
+  state.mode = mode
+  state.shareApproval = true
+  const files = { "index.html": "<title>Preview</title>" }
+  const app = await publishApp(mate, { files })
+  const file = await createDocDrop(mate, { filename: "table.csv", bytes: new TextEncoder().encode("a,b") })
+  const link = await call(publish, { link: { url: "https://example.com" }, note: "Preview", lifetime: "review" })
+  for (const { id } of [app, file, link]) {
+    const row = await findDrop(id)
+    assert.equal(row.share, "public")
+    assert.equal(row.shareReview, "pending")
+    assert.equal(permissions(row, null).view, false)
+    assert.equal(permissions(row, who).view, mode === "team")
+  }
+  await updateDrop(await findDrop(app.id), mate, { share: "private" })
+  await publishApp(mate, { id: app.id, files })
+  assert.equal((await findDrop(app.id)).share, "private")
+})
+
 test("a public link on a team Drop closes after its days and the drop is Team again", async () => {
-  const shared = await doc("# Launch post", { share: "public" })
+  const shared = await doc("# Launch post")
   const until = Date.parse(shared.publicUntil)
   assert.ok(Math.abs(until - (Date.now() + 7 * DAY_MS)) < 60_000, "7 days by default on a team Drop")
   sql.prepare("UPDATE drops SET public_until = ? WHERE id = ?").run(Date.now() - 1, shared.id)

@@ -325,14 +325,10 @@ const edit = (messageId: string, text: string, ids: string[]) =>
       </template>
       <template #footer="{ message }">
         <span v-if="message.id === linkedReply" ref="linked" data-linked-reply hidden />
-        <p
-          v-if="agentOf(message.id)?.model || agentOf(message.id)?.via || agentOf(message.id)?.thread"
-          class="flex flex-wrap items-center gap-x-1.5 text-xs text-dimmed"
-        >
-          <span v-if="agentOf(message.id)?.model">{{ agentOf(message.id)?.model }}</span>
-          <span v-if="agentOf(message.id)?.via">via {{ agentOf(message.id)?.via }}</span>
-          <AgentThreadLink :thread="agentOf(message.id)?.thread" />
-        </p>
+        <AgentDetails :agent="agentOf(message.id)" />
+        <AgentDetails v-if="message.id === comment.messageId" :agent="comment.resolvedBy?.agent">
+          <span>Resolution</span>
+        </AgentDetails>
         <span
           v-if="activity && message.id === comment.messageId"
           class="inline-flex items-center gap-1"

@@ -43,7 +43,7 @@ The first call opens Drop in the user's browser to sign in; there is no key to a
 - An app holds at most ${app.files} files and ${Math.round((app.bytes / MIB) * 10) / 10} MiB. A doc or file holds at most 4 MiB.
 ${owner}
 - At most 30 publishes a minute. That limit is the only one worth waiting out: the error says how many seconds.
-- Drops start private and expire by their lifetime unless it's \`keep\`.
+- Drops expire according to their lifetime unless it is \`keep\`.
 
 ## How to use it
 

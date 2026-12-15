@@ -19,6 +19,7 @@ const { default: cleanUpDrops } = await import("../../server/mcp/prompts/clean_u
 const { default: listDrops } = await import("../../server/mcp/tools/list_drops.ts")
 const { default: updateDrop } = await import("../../server/mcp/tools/update_drop.ts")
 const { default: createFolder } = await import("../../server/mcp/tools/create_folder.ts")
+const { default: commentTool } = await import("../../server/mcp/tools/comment.ts")
 const { default: reply } = await import("../../server/mcp/tools/reply.ts")
 const { default: acceptTool } = await import("../../server/mcp/tools/accept_suggestion.ts")
 const { default: editBoard } = await import("../../server/mcp/tools/edit_board.ts")
@@ -35,6 +36,7 @@ const { deleteDrop, findDrop } = await import("../../server/utils/drops.ts")
 const { default: uploadPut } = await import("../../server/api/uploads/[ticket].put.ts")
 const { publishUploadOnce } = await import("../../server/utils/uploads.ts")
 const { default: uploadFile } = await import("../../server/api/files.post.ts")
+const { default: uploadPrivate } = await import("../../server/api/files/private.post.ts")
 const { default: publishDraft } = await import("../../server/api/drops/[id]/versions.post.ts")
 const { default: acceptSuggestion } = await import("../../server/api/comments/[id]/accept.post.ts")
 const { default: undoSuggestion } = await import("../../server/api/comments/[id]/accept.delete.ts")
@@ -60,6 +62,7 @@ const server = createMcpHandler({
     readDrop,
     readFile,
     reply,
+    commentTool,
     acceptTool,
     listDrops,
     updateDrop,
@@ -151,9 +154,9 @@ test("read_drop delivers a person's private upload as image bytes to their agent
   state.who = who
   const form = new FormData()
   form.set("file", new File([png], "screenshot.png", { type: "image/png" }))
-  const event = new H3Event(new Request("https://drop.example/api/files", { method: "POST", body: form }))
+  const event = new H3Event(new Request("https://drop.example/api/files/private", { method: "POST", body: form }))
   event.context.log = { set() {}, error() {}, warn() {} }
-  const uploaded = await uploadFile(event)
+  const uploaded = await uploadPrivate(event)
   assert.equal(uploaded.share, "private")
   state.who = { ...who, actorKind: "agent", actorName: "Executor" }
   const read = await call(readDrop, { id: uploaded.page })
@@ -463,8 +466,15 @@ test("cleanup_report protects unopened targets of live Markdown embeds", async (
   const day = 86_400_000
   vi.useFakeTimers({ toFake: ["Date"], now: now - 7 * day })
   const draft = async () =>
-    (await call(publish, { html: "<p>Demo</p>", note: "Demo", lifetime: "review", publicationIntent: "implicit" }))
-      .structuredContent
+    (
+      await call(publish, {
+        html: "<p>Demo</p>",
+        note: "Demo",
+        share: "private",
+        lifetime: "review",
+        publicationIntent: "implicit",
+      })
+    ).structuredContent
   const active = await draft()
   const quoted = await draft()
   const legacy = await draft()
@@ -666,11 +676,7 @@ test("an agent publishes a screenshot and a shared doc that embeds it, then the 
     await call(publish, { file: { name: "before.png", base64: png }, note: "Before", lifetime: "temporary" })
   ).structuredContent
   assert.equal(shot.kind, "image")
-  assert.equal(
-    (await call(readDrop, { id: shot.id })).content[1].data,
-    png,
-    "agent-created private images use the same path",
-  )
+  assert.equal((await call(readDrop, { id: shot.id })).content[1].data, png, "agent-created images use the same path")
   assert.match(shot.fileUrl, /^https:\/\/drop\.example\/f\/[0-9a-f-]{36}\.png$/)
 
   const doc = (
@@ -727,8 +733,8 @@ test("an agent publishes a screenshot and a shared doc that embeds it, then the 
   assert.equal(threads()[0].status, "resolved")
   assert.equal(
     threads()[0].resolved_by,
-    JSON.stringify({ id: "owner", name: "Owner" }),
-    "the agent's person resolved it",
+    JSON.stringify({ id: "owner", name: "Owner", actor: { id: "claude", name: "Claude" } }),
+    "the agent resolved it for the signed-in person",
   )
 
   const listed = (await call(listDrops, {})).structuredContent
@@ -1050,7 +1056,10 @@ test("accepting a suggestion, from the page or an agent, publishes its words as 
       [3, "open"],
     ],
   )
-  assert.equal(threads()[0].resolved_by, JSON.stringify({ id: who.userId, name: who.name }))
+  assert.equal(
+    threads()[0].resolved_by,
+    JSON.stringify({ id: who.userId, name: who.name, actor: { id: "claude", name: "Claude" } }),
+  )
 })
 
 test("open comments follow a doc to its next versions, numbered across them, and resolve from any later version", async () => {
@@ -1329,7 +1338,7 @@ test("a reply names the harness and model the agent declared, through the client
   const shown = (await commentsGet(route(doc.id))).find((item) => item.id === resolved.id)
   assert.equal(shown.resolvedBy.id, who.userId)
   assert.deepEqual([shown.resolvedBy.agent.name, shown.resolvedBy.agent.via], ["Claude Code", "Executor"])
-  assert.ok(!JSON.stringify(shown.resolvedBy).includes(thread), "the resolver carries no session link")
+  assert.equal(shown.resolvedBy.agent.thread, thread)
   assert.ok(!JSON.stringify(raw).includes(thread))
   assert.deepEqual(
     { ...sql.prepare("SELECT user_id, url FROM comment_resolution_sessions WHERE thread_id = ?").get(resolved.id) },
@@ -1463,7 +1472,12 @@ test("an agent publishes an app, sends only what changed, and hears about missin
 test("read_drop shows the errors people's browsers reported for the current app version only", async () => {
   const { recordRuntimeErrors } = await import("../../server/utils/runtime-errors.ts")
   const app = (
-    await call(publish, { files: { "index.html": "<script>boom()</script>" }, note: "v1", lifetime: "temporary" })
+    await call(publish, {
+      files: { "index.html": "<script>boom()</script>" },
+      note: "v1",
+      share: "private",
+      lifetime: "temporary",
+    })
   ).structuredContent
   const report = { kind: "error", message: "ReferenceError: boom is not defined", source: "/:1", page: "index.html" }
   await Promise.all([recordRuntimeErrors(app.id, 1, [report]), recordRuntimeErrors(app.id, 1, [report])])
@@ -1688,7 +1702,12 @@ test("an agent adds a pull request to a kept folder as a link; it lists, changes
   state.mode = "team"
   const pr = "https://github.com/quiverdk/website/pull/33"
   const folder = (
-    await call(createFolder, { title: "SEO", lifetime: "keep", keepReason: "Reference for the SEO work" })
+    await call(createFolder, {
+      title: "SEO",
+      share: "team",
+      lifetime: "keep",
+      keepReason: "Reference for the SEO work",
+    })
   ).structuredContent
   await call(publish, { markdown: "# 1. Marketplace", note: "Report", folder: folder.id })
   const asked = []
@@ -1845,7 +1864,7 @@ test("publish into a folder says the folder's lifetime wins; update_drop on a fo
 
   const updated = await call(updateDrop, { id: folder.id, lifetime: "keep", keepReason: "Reference" })
   assert.equal(updated.structuredContent.items, 4)
-  assert.match(updated.content[0].text, /^Updated:\n- SEO \(folder, 4 items, team, keep, never deleted\)/)
+  assert.match(updated.content[0].text, /^Updated:\n- SEO \(folder, 4 items, public, keep, never deleted\)/)
   assert.ok(
     (await call(listDrops, { folder: folder.id })).structuredContent.drops.every((drop) => drop.lifetime === "keep"),
   )
@@ -2664,7 +2683,8 @@ test("a Console call, admitted to Comments without a Drop session, reads Drop's 
     assert.equal(parsed.issues, undefined)
     return op.run(parsed.value, { access: { mode: "auth", sections: "all" }, surface: "console", user: null })
   }
-  const doc = (await call(publish, { markdown: "# Plan", note: "v1", lifetime: "review" })).structuredContent
+  const doc = (await call(publish, { markdown: "# Plan", note: "v1", lifetime: "review", share: "private" }))
+    .structuredContent
   const author = { id: "owner", name: "Owner" }
   const [, pageThread] = await comments.create({
     page: `/d/${doc.id}/plan`,
@@ -2782,6 +2802,20 @@ test("publish lints Markdown as Drop renders it: errors with their line stop it,
   assert.equal((await call(readDrop, { id: doc.structuredContent.id })).structuredContent.version, 1)
   assert.equal(count("drop_versions"), 0)
   assert.equal(objects.size, before.files)
+})
+
+test("multipart uploads keep the agent's session only when authenticated as an agent", async () => {
+  const agent = { harness: "Codex", model: "model-a", session: { thread: "t3-thread://v2/env/upload" } }
+  for (const actorKind of ["agent", "browser"]) {
+    state.who = { ...who, actorKind }
+    const form = new FormData()
+    form.set("file", new File(["# Document"], "document.md", { type: "text/markdown" }))
+    form.set("agent", JSON.stringify(agent))
+    const event = new H3Event(new Request("https://drop.example/api/files", { method: "POST", body: form }))
+    event.context.log = { set() {}, error() {}, warn() {} }
+    const doc = await uploadFile(event)
+    assert.deepEqual((await findDrop(doc.id)).agent, actorKind === "agent" ? agent : null)
+  }
 })
 
 test("an uploaded .md file and a person's edited draft get the same check before a version is stored", async () => {
@@ -3040,4 +3074,96 @@ test("reply follows the single comment link read_drop accepts and never guesses 
     (await call(readDrop, { id })).structuredContent.comments.map((item) => item.n),
     [2],
   )
+})
+
+test("the first suggestion and its resolution each keep their own writer and private session", async () => {
+  const doc = (await call(publish, { markdown: "# Plan", note: "Plan", lifetime: "review", share: "public" }))
+    .structuredContent
+  const route = (body) => {
+    const request = new H3Event(
+      new Request(
+        `https://drop.example/api/drops/${doc.id}/comments`,
+        body ? { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json" } } : {},
+      ),
+    )
+    request.context.log = { set() {}, error() {} }
+    request.context.params = { id: doc.id }
+    return request
+  }
+  state.who = { ...who, actorKind: "agent", actorName: "Executor" }
+  const thread = "t3-thread://v2/env/start"
+  const agent = { harness: "Codex", model: "model-a", session: { thread } }
+  const input = {
+    kind: "text",
+    selector: "p",
+    ox: 0,
+    oy: 0,
+    quote: "Plan",
+    suggestion: "Schedule",
+    body: "When?",
+    agent,
+  }
+  const first = await commentsPost(route(input))
+  assert.equal(first.agent.thread, thread)
+  const finish = "t3-thread://v2/env/finish"
+  await call(publish, {
+    previous: doc.id,
+    base: 1,
+    markdown: "# Schedule",
+    note: "Edited",
+    resolves: [1],
+    agent: { harness: "Claude Code", model: "model-b", session: { thread: finish } },
+  })
+  const [mine] = await commentsGet(route())
+  assert.equal(mine.agent.thread, thread)
+  assert.equal(mine.resolvedBy.agent.thread, finish)
+  assert.equal(mine.resolvedBy.agent.model, "model-b")
+  state.who = null
+  const [shared] = await commentsGet(route())
+  assert.equal(shared.agent.model, "model-a")
+  assert.equal(shared.agent.name, "Codex")
+  assert.equal(shared.resolvedBy.agent.name, "Claude Code")
+  assert.doesNotMatch(JSON.stringify(shared), /t3-thread/)
+  state.who = { ...who, actorKind: "browser", actorName: who.name }
+  assert.equal((await commentsPost(route(input))).agent, null)
+})
+
+test("updating a title attributes the change without taking credit for the version", async () => {
+  const agent = { harness: "Codex", model: "model-a", session: { thread: "t3-thread://v2/env/edit" } }
+  const doc = (await call(publish, { markdown: "# Plan", note: "Plan", lifetime: "review", share: "public" }))
+    .structuredContent
+  const change = await call(updateDrop, { id: doc.id, title: "Next steps", agent })
+  assert.equal(change.isError, undefined)
+  const read = async () => (await call(readDrop, { id: doc.id, activity: true })).structuredContent
+  const own = await read()
+  assert.equal(own.activity?.[0]?.agent.thread, agent.session.thread)
+  assert.equal(own.activity[0].authorName, who.name)
+  assert.equal(own.versions[0].agent, null)
+  state.who = { ...who, userId: "other", name: "Other" }
+  const seen = await read()
+  assert.equal(seen.activity[0].agent.name, "Codex")
+  assert.equal(seen.activity[0].agent.thread, undefined)
+})
+
+test("an agent starts a review from its own session and a retry keeps the original author", async () => {
+  const doc = (await call(publish, { markdown: "# Plan", note: "Plan", lifetime: "review" })).structuredContent
+  const agent = { harness: "Codex", model: "model-a", session: { thread: "t3-thread://v2/env/start" } }
+  const input = {
+    id: doc.id,
+    base: 1,
+    body: "When?",
+    quote: "Plan",
+    suggestion: "Schedule",
+    requestId: crypto.randomUUID(),
+    agent,
+  }
+  const first = await call(commentTool, input)
+  assert.equal(first.structuredContent?.comment, 1)
+  await call(commentTool, { ...input, agent: { harness: "Other" } })
+  const read = await call(readDrop, { id: doc.id })
+  assert.equal(read.structuredContent.comments.length, 1)
+  const [comment] = read.structuredContent.comments
+  assert.equal(comment.author, "Codex (Owner)")
+  assert.equal(comment.agent.thread, agent.session.thread)
+  assert.equal(comment.suggestion, "Schedule")
 })

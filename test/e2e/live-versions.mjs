@@ -1681,11 +1681,16 @@ await step("22. Open one Inbox thread without reading its neighbour, then switch
 await step("23. Read, finish and restore private cards in a filtered Inbox", async (check) => {
   await owner.grantPermissions(["clipboard-read", "clipboard-write"], { origin: origin.origin })
   const folder = await api(owner, "/api/folders", { title: "Decisions" })
+  await api(owner, `/api/drops/${folder.id}`, { share: "private" }, "PATCH")
   const cards = new Map()
   for (const title of ["Book tickets", "Pick a hotel"]) {
-    const card = await api(owner, "/api/drops", { filename: "plan.md", title, content: "# " + title })
+    const card = await api(owner, "/api/drops", {
+      filename: "plan.md",
+      title,
+      content: "# " + title,
+      folder: folder.id,
+    })
     cards.set(title, card.id)
-    await api(owner, `/api/drops/${card.id}`, { folder: folder.id }, "PATCH")
   }
   await api(owner, "/api/inbox/follow", { folderId: folder.id, follow: true, queue: true }, "PUT")
   const page = await tab(owner)
@@ -1935,24 +1940,29 @@ await step(
     await frame.locator("p", { hasText: "Packing list" }).click()
     if (!check(await ready(), "the editor opens again")) return
     await page.keyboard.type("Bring towels.")
-    await page.waitForTimeout(800)
+    await page.waitForFunction(
+      (prefix) =>
+        Object.keys(localStorage).some(
+          (key) => key.startsWith(prefix) && localStorage.getItem(key) === "Bring towels.",
+        ),
+      `drop-draft-notes:${doc.id}:`,
+    )
     // Leaving the page saves the open notes; here that save fails, as when the tab closes or the network drops.
     const drafts = "**/api/drops/*/drafts"
     await page.route(drafts, (route) => route.abort())
-    await page.reload()
     await open(page, `/drops/${doc.id}`)
     await page.unroute(drafts)
     check((await version()) === 3, "the failed save published nothing")
+    const bar = page.locator(BAR)
+    await bar.getByRole("button", { name: "More", exact: true }).click()
+    await page.getByRole("menuitemcheckbox", { name: /^Draft/ }).click()
+    if (!check(await until(drafting), "Draft turns on after reload")) return
     frame = await until(() => docFrame(page))
-    await frame.evaluate(() => window.focus())
-    await page.keyboard.press("d")
-    await until(drafting)
     await frame.locator("p", { hasText: "Packing list" }).click()
     check(
       await until(async () => (await editor.innerText().catch(() => "")) === "Bring towels."),
       "notes not yet saved come back after a reload",
     )
-    const bar = page.locator(BAR)
     assert.equal(await bar.getByRole("button", { name: /^Draft/ }).count(), 0)
     await bar.getByRole("button", { name: "More", exact: true }).click()
     await page.getByRole("menuitemcheckbox", { name: /^Draft/ }).click()
@@ -2053,6 +2063,7 @@ await step("27. Invite a reader privately and approve comments in the Inbox deta
     title: "Private brief",
     content: "# Private brief\n\nFor review.",
   })
+  await api(owner, `/api/drops/${doc.id}`, { share: "private" }, "PATCH")
   await api(owner, "/api/inbox", { to: email, body: "Ready to review?" })
   const writer = await tab(owner)
   const reader = await tab(member)

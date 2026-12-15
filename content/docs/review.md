@@ -187,7 +187,11 @@ The link access setting applies to every version of a drop. Open **Share** in th
 | Public, anyone comments | Anyone with the link, guests included. |
 | Public, anyone edits | Anyone with the link opens and comments, guests included. Signed-in people can publish Markdown versions in the browser when Realtime is enabled. HTML pages, apps, files, and images require an agent or API client. Only the owner changes share, lifetime, or folder. |
 
-Team and Team can edit exist only on team Drops; a personal Drop leaves them out of Share. New drops start Restricted on a personal Drop, like drop.vitehub.dev, and Team on a team Drop. **Shared with me** lists drops you accepted and public links you opened while signed in. On a team Drop, the **Team** tab lists the team's folders, then teammates' drops shared with the team.
+New top-level drops on personal and team hosts start with a **Public link** unless the host disables public links. Anyone you forward the link to can read the drop. Drop asks search engines to skip these pages. Teammates can also find the drop in the **Team** tab. Choose **Team** to close the link to outsiders or **Restricted** to limit access to you, admins and invitees. A new version keeps the current access.
+
+Team folders start with **Team** access. Creating an item inside a folder gives it no public link of its own by default. If the folder has a public link, its contents are public too.
+
+**Shared with me** lists drops you accepted and public links you opened while signed in. On a team Drop, the **Team** tab lists the team's folders, then teammates' drops shared with the team.
 
 A public link closes after 7 days on a team Drop and never on a personal one, unless the operator changes it. The drop then falls back to Team, or to Restricted on a personal Drop. Choose **Renew** next to the remaining time to restart the window. A drop kept for good (lifetime keep) keeps its public link open. A drop in a folder takes the widest share on its path.
 

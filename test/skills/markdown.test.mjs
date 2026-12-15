@@ -95,10 +95,11 @@ test("every comark-ui package Drop renders has a section in the Markdown referen
   // include reads files, which Drop turns off, reading-time only measures, and pele draws the ```mermaid fences markdown.md
   // documents. magic-move's animation needs its script, which /f/ pages block, so blocks.md (a stopgap that doesn't grow)
   // leaves it out. Drop turns time off, since a cached render would keep "2 days ago" for weeks, so markdown.md lists it under what Drop doesn't render.
-  // motion has no syntax to write, and Drop turns it off.
+  // motion has no syntax to write, and Drop turns it off. Chat renders AI SDK messages in apps and has no Markdown block.
   const packages = Object.keys(preset.dependencies).filter(
     (name) =>
       ![
+        "comark-chat",
         "comark-include",
         "comark-magic-move",
         "comark-motion",
@@ -163,6 +164,11 @@ test("footnotes link to their definition and back", async () => {
     /<sup class="(?:[^" ]+ )*footnote-ref(?: [^" ]+)*"><a href="#fn-src" id="fnref-src">\[1\]<\/a><\/sup>/,
   )
   assert.match(html, /<li id="fn-src">The source\. <a href="#fnref-src" class="footnote-backref">/)
+})
+
+test("an inline icon keeps its image and label in the rendered document", async () => {
+  const { html } = await renderMarkdownCached("icon.md", async () => ':icon{name="lucide:circle-check" label="Passed"}')
+  assert.match(html, /<span [^>]*aria-label="Passed"[^>]*data:image\/svg\+xml/)
 })
 
 test("a link chip with code in its label adds no space after the code", async () => {

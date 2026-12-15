@@ -40,7 +40,7 @@ The block reference is [references/blocks.md](references/blocks.md); read it bef
 
 7. **Validate the report.** [Build the page](#build-it) and fix the errors and warnings until the build exits 0 with no warnings. Without Node, check `report.json` against the limits in [references/blocks.md](references/blocks.md). Inspect screenshots only if the user asks for a visual check.
 
-8. **Hand back** the paths to `report.html` and `report.json`, the screenshot folder if you built with `--shots`, and three lines: what the report answers, the most surprising finding, and anything the data couldn't answer. The page is one file that opens from disk or any static host. To share it, publish to Drop as `html`, fix any warnings and return the link. Publish updates to the same URL.
+8. **Hand back** the paths to `report.html` and `report.json`, the screenshot folder if you built with `--shots`, and three lines: what the report answers, the most surprising finding, and anything the data couldn't answer. The page is one file that opens from disk or any static host. Before sharing, check the embedded data, including evidence rows. Anyone with the link can read a new top-level report by default on personal and team hosts. For internal reports on a team host use `share: "team"` outside public folders. For sensitive reports use `share: "private"` outside shared folders. Publish to Drop as `html` and fix any warnings. Publish rebuilds to the same URL with `previous` and `base`, omitting `share` to keep access unchanged. Report the returned access with the link.
 
 ## Build it
 

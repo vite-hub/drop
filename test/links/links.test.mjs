@@ -174,7 +174,13 @@ test("a doc keeps one link across versions; it opens the latest, and ?v= pins on
 })
 
 test("a private doc's link answers like a missing one", async () => {
-  const doc = await call(publish, { markdown: "# Private", note: "x", lifetime: "review", slug: "secret" })
+  const doc = await call(publish, {
+    markdown: "# Private",
+    note: "x",
+    lifetime: "review",
+    slug: "secret",
+    share: "private",
+  })
   const link = doc.url.split("/")[4]
   state.who = null
   assert.equal((await get(linkHandler, link)).status, 404)

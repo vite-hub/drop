@@ -655,7 +655,7 @@ async function publishDrop(
 
   const { threads, changed } =
     previous && input.resolves?.length
-      ? await resolveComments(previous, input.resolves, who)
+      ? await resolveComments(previous, input.resolves, who, agent)
       : { threads: [], changed: [] }
   if (previous && threads.length) await noticeComments(event, previous, threads)
   const resolved = threads.map((thread) => thread.n)

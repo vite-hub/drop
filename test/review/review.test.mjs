@@ -258,6 +258,7 @@ test("publishing a concrete site keeps the page in its review link", async () =>
   const created = await call(publish, { site: { url: SITE + path }, note: "Check plans", lifetime: "review" })
   const { url, siteUrl } = created.structuredContent
   assert.equal(siteUrl, SITE)
+  assert.equal(created.structuredContent.share, "public")
   assert.equal(new URL(url).searchParams.get("path"), path)
   assert.ok(created.content[0].text.includes(url))
   assert.doesNotMatch(created.content[0].text, /open the link/i)
@@ -319,9 +320,10 @@ test("people create a site review in the app, in Site reviews or a folder they p
     },
     { kind: "folder", title: "Site reviews", slug: "site-reviews", parent: null, owner: who.userId },
   )
+  assert.equal(reviews.share, "private", "sharing one site must not expose the other reviews")
   assert.deepEqual(
     { kind: top.kind, title: top.title, share: top.share, lifetime: top.lifetime },
-    { kind: "site", title: "Acme previews", share: "private", lifetime: "review" },
+    { kind: "site", title: "Acme previews", share: "public", lifetime: "review" },
   )
   assert.equal(sql.prepare("SELECT site_url FROM drops WHERE id = ?").get(top.id).site_url, PATTERN)
   sql.prepare("UPDATE drops SET title = 'Previews' WHERE id = ?").run(reviews.id)

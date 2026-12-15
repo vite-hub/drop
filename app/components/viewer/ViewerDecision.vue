@@ -391,6 +391,7 @@ watch(
 
 const rows = useTemplateRef<HTMLElement>("rows")
 const panelClips = useTemplateRef<HTMLElement[]>("panelClips")
+const threadsList = useTemplateRef<HTMLElement[]>("threadsList")
 const FADE = 28
 const fadeTop = ref(false)
 const fadeBottom = ref(false)
@@ -414,13 +415,15 @@ function fades() {
   fadeTop.value = box.scrollTop > 1 && !over(bounds.top, bounds.top + FADE)
   fadeBottom.value =
     box.scrollTop + box.clientHeight < box.scrollHeight - 1 && !over(bounds.bottom - FADE, bounds.bottom)
-  overflows.value = box.scrollHeight > box.clientHeight + 1
+  const messages = box.querySelector(".poll .messages")
+  overflows.value =
+    box.scrollHeight > box.clientHeight + 1 || Boolean(messages && messages.scrollHeight > messages.clientHeight + 1)
 }
 function resize() {
   tall.value = (tall.value + 1) % SIZES.length
   void nextTick(fades)
 }
-useResizeObserver(() => [scroller.value, rows.value, ...(panelClips.value ?? [])], fades)
+useResizeObserver(() => [scroller.value, rows.value, ...(panelClips.value ?? []), ...(threadsList.value ?? [])], fades)
 
 const reduced = usePreferredReducedMotion()
 const DURATION = 280
@@ -745,100 +748,110 @@ function nextOpen(from: number) {
                           >
                         </button>
                       </li>
-                      <li v-if="results[index]" class="tally">
-                        {{ answeredBy(results[index]!.total)
-                        }}<template v-if="results[index]!.ownWords">
-                          · {{ results[index]!.ownWords }} in their own words</template
-                        >
-                      </li>
-                      <li class="own">
-                        <ol
-                          v-if="threadOf(index).length"
-                          class="thread"
-                          :aria-label="`Messages on ${decision.question}`"
-                        >
-                          <li v-if="earlier(index)">
-                            <button class="earlier" type="button" @click="unfolded.add(index)">
-                              {{ earlier(index) }} earlier {{ earlier(index) === 1 ? "message" : "messages" }}
-                            </button>
-                          </li>
-                          <li
-                            v-for="message in shownThread(index)"
-                            :key="message.id"
-                            class="msg"
-                            :class="message.mine ? 'mine' : message.agent && 'agent'"
-                            :data-message="message.id"
+                      <li class="own" :class="{ poll: !several && !decision.decide && !full && !tall }">
+                        <p v-if="results[index]" class="tally">
+                          {{ answeredBy(results[index]!.total)
+                          }}<template v-if="results[index]!.ownWords">
+                            · {{ results[index]!.ownWords }} in their own words</template
                           >
-                            <span class="who">
-                              <img
-                                v-if="message.agent?.image"
-                                alt=""
-                                class="size-3 rounded-sm"
-                                :src="message.agent.image"
-                              />
-                              <span
-                                >{{ message.mine ? "You" : (message.agent?.name ?? message.by ?? "Someone") }}
-                                <template v-if="mounted"
-                                  >·
-                                  <time
-                                    :datetime="new Date(message.at).toISOString()"
-                                    :title="messageTimeTitle(message.at)"
-                                    >{{ messageTime(message.at, now) }}</time
-                                  ></template
-                                ><template v-if="message.editedAt"> · edited</template
-                                ><template v-if="message.agent?.via"> · via {{ message.agent.via }}</template></span
-                              >
-                              <AgentThreadLink :thread="message.agent?.thread" />
-                            </span>
-                            <textarea
-                              v-if="editing?.id === message.id"
-                              :value="editing!.body"
-                              aria-label="Edit your message"
-                              class="bubble edit"
-                              :maxlength="MAX_ANSWER_TEXT"
-                              rows="1"
-                              @blur="saveEdit"
-                              @input="editing!.body = ($event.target as HTMLTextAreaElement).value"
-                              @keydown="onEditKey"
-                            />
-                            <div v-else class="bubble">
-                              <QuestionMarkdown v-if="message.body" :body="message.body" />
-                              <span v-if="message.images?.length" class="msg-images">
-                                <a
-                                  v-for="image in message.images"
-                                  :key="image.id"
-                                  :href="image.url"
-                                  rel="noopener"
-                                  target="_blank"
-                                  :title="image.filename"
-                                >
-                                  <img :alt="image.filename" :src="image.url" />
-                                </a>
-                              </span>
-                              <button
-                                v-if="message.mine && !readonly && !message.id.startsWith('pending-')"
-                                :aria-label="message.body ? 'Edit your message' : 'Remove your image message'"
-                                class="pen"
-                                :disabled="busy"
-                                :title="message.body ? 'Edit' : 'Remove'"
-                                type="button"
-                                @click="message.body ? startEdit(index, message) : emit('edit', index, message.id, '')"
-                              >
-                                <Icon
-                                  class="size-3"
-                                  :name="message.body ? 'i-mingcute-edit-2-line' : 'i-mingcute-close-line'"
-                                />
+                        </p>
+                        <div v-if="threadOf(index).length" class="messages">
+                          <ol ref="threadsList" class="thread" :aria-label="`Messages on ${decision.question}`">
+                            <li v-if="earlier(index)">
+                              <button class="earlier" type="button" @click="unfolded.add(index)">
+                                {{ earlier(index) }} earlier {{ earlier(index) === 1 ? "message" : "messages" }}
                               </button>
-                            </div>
-                          </li>
-                        </ol>
+                            </li>
+                            <li
+                              v-for="message in shownThread(index)"
+                              :key="message.id"
+                              class="msg"
+                              :class="message.mine ? 'mine' : message.agent && 'agent'"
+                              :data-message="message.id"
+                            >
+                              <span class="who">
+                                <img
+                                  v-if="message.agent?.image"
+                                  alt=""
+                                  class="size-3 rounded-sm"
+                                  :src="message.agent.image"
+                                />
+                                <span
+                                  >{{ message.mine ? "You" : (message.agent?.name ?? message.by ?? "Someone") }}
+                                  <template v-if="mounted"
+                                    >·
+                                    <time
+                                      :datetime="new Date(message.at).toISOString()"
+                                      :title="messageTimeTitle(message.at)"
+                                      >{{ messageTime(message.at, now) }}</time
+                                    ></template
+                                  ><template v-if="message.onBehalfOf"> · for {{ message.onBehalfOf }}</template>
+                                  <template v-if="message.agent?.model"> · {{ message.agent.model }}</template>
+                                  <template v-if="message.editedAt"> · edited</template
+                                  ><template v-if="message.agent?.via"> · via {{ message.agent.via }}</template></span
+                                >
+                                <AgentThreadLink :thread="message.agent?.thread" />
+                              </span>
+                              <textarea
+                                v-if="editing?.id === message.id"
+                                :value="editing!.body"
+                                aria-label="Edit your message"
+                                class="bubble edit"
+                                :maxlength="MAX_ANSWER_TEXT"
+                                rows="1"
+                                @blur="saveEdit"
+                                @input="editing!.body = ($event.target as HTMLTextAreaElement).value"
+                                @keydown="onEditKey"
+                              />
+                              <div v-else class="bubble">
+                                <QuestionMarkdown v-if="message.body" :body="message.body" />
+                                <span v-if="message.images?.length" class="msg-images">
+                                  <a
+                                    v-for="image in message.images"
+                                    :key="image.id"
+                                    :href="image.url"
+                                    rel="noopener"
+                                    target="_blank"
+                                    :title="image.filename"
+                                  >
+                                    <img :alt="image.filename" :src="image.url" />
+                                  </a>
+                                </span>
+                                <button
+                                  v-if="message.mine && !readonly && !message.id.startsWith('pending-')"
+                                  :aria-label="message.body ? 'Edit your message' : 'Remove your image message'"
+                                  class="pen"
+                                  :disabled="busy"
+                                  :title="message.body ? 'Edit' : 'Remove'"
+                                  type="button"
+                                  @click="
+                                    message.body ? startEdit(index, message) : emit('edit', index, message.id, '')
+                                  "
+                                >
+                                  <Icon
+                                    class="size-3"
+                                    :name="message.body ? 'i-mingcute-edit-2-line' : 'i-mingcute-close-line'"
+                                  />
+                                </button>
+                              </div>
+                            </li>
+                          </ol>
+                        </div>
                         <p v-if="threadOf(index).length && (!readonly || resolutionOf(index))" class="resolution">
                           <span v-if="resolutionOf(index)" class="who">
                             <Icon class="size-3" name="i-mingcute-check-line" />
                             <span
                               >Resolved<template v-if="resolutionOf(index)!.by">
                                 by {{ resolutionOf(index)!.by }}</template
-                              ><template v-if="mounted">
+                              >
+                              <template v-if="resolutionOf(index)!.onBehalfOf">
+                                ({{ resolutionOf(index)!.onBehalfOf }})</template
+                              >
+                              <template v-if="resolutionOf(index)!.agent?.model">
+                                · {{ resolutionOf(index)!.agent?.model }}</template
+                              >
+                              <AgentThreadLink :thread="resolutionOf(index)!.agent?.thread" />
+                              <template v-if="mounted">
                                 ·
                                 <time
                                   :datetime="new Date(resolutionOf(index)!.at).toISOString()"
@@ -1302,7 +1315,8 @@ function nextOpen(from: number) {
 }
 /* The tally reads in the options' text column, under their titles. */
 .tally {
-  padding: 2px 8px 6px 31px;
+  flex-basis: 100%;
+  padding: 2px 8px 0 31px;
   font-size: 12px;
   line-height: 18px;
   color: var(--ui-text-muted);
@@ -1457,6 +1471,46 @@ svg path {
   align-items: flex-start;
   gap: 6px;
 }
+/* The dock grows upward. Reserve one reply plus the single-line composer, including its
+   border and margins. A longer draft can use the reply space before it is sent. */
+.own.poll {
+  --reply-room: 60px;
+  min-height: calc(var(--reply-room) + 38px);
+  display: grid;
+  grid-template:
+    "tally thread" auto
+    "action thread" auto
+    "composer composer" max-content / fit-content(40%) minmax(0, 1fr);
+  align-items: center;
+  row-gap: 0;
+}
+.poll .tally {
+  grid-area: tally;
+  padding-block: 0;
+}
+.messages {
+  display: contents;
+}
+/* Start at the latest reply while the list itself stays in reading order. */
+.poll .messages {
+  grid-area: thread;
+  display: flex;
+  flex-direction: column-reverse;
+  max-height: var(--reply-room);
+  overflow-y: auto;
+}
+.poll .thread {
+  flex: none;
+  margin-block: 2px;
+}
+.poll .resolution {
+  grid-area: action;
+  justify-content: flex-start;
+  margin: 0 0 0 27px;
+}
+.poll .composer {
+  grid-area: composer;
+}
 .composer {
   flex: 1;
   min-width: 0;
@@ -1582,6 +1636,9 @@ textarea::placeholder {
   color: var(--ui-text-inverted);
 }
 @media (pointer: coarse) {
+  .own.poll {
+    min-height: calc(var(--reply-room) + 44px);
+  }
   .attach,
   .send {
     position: relative;

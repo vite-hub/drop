@@ -1,4 +1,5 @@
 import * as v from "valibot"
+import { WriterAgentInput } from "./agent"
 import { CARD_REASONS } from "./content-unavailable"
 import { LIFETIMES, MAX_KEEP_REASON } from "./expiry"
 import { MAX_SLUG, slugify } from "./links"
@@ -31,6 +32,8 @@ export const InboxFollowSchema = v.object({
 })
 
 export const NewDocSchema = v.object({
+  share: v.optional(v.picklist(SHARES)),
+  folder: v.optional(v.pipe(v.string(), v.maxLength(600))),
   filename: v.pipe(v.string(), v.minLength(1), v.maxLength(200)),
   content: v.pipe(v.string(), v.maxLength(MAX_FILE_BYTES, "The file exceeds the 4 MiB limit.")),
   title: v.optional(v.string()),
@@ -60,6 +63,7 @@ export const OrderSchema = v.pipe(
 )
 
 export const DropPatchSchema = v.object({
+  agent: v.optional(WriterAgentInput),
   share: v.optional(v.picklist(SHARES)),
   description: v.optional(v.pipe(v.string(), v.maxLength(2000, "Keep the description under 2,000 characters."))),
   url: v.optional(v.pipe(v.string(), v.maxLength(2000))),
@@ -146,6 +150,7 @@ export const ReviewBuildSchema = v.object({
 
 export const SitePageCommentSchema = v.pipe(
   v.object({
+    agent: v.optional(WriterAgentInput),
     kind: v.picklist(["text", "image", "area", "page"]),
     areaLayout: v.optional(v.literal("plain")),
     selector: v.pipe(v.string(), v.maxLength(2000)),
@@ -202,6 +207,7 @@ export const CommentSchema = v.pipe(
 )
 
 const reviewMessage = {
+  agent: v.optional(WriterAgentInput),
   body: v.pipe(v.string(), v.trim(), v.minLength(1, "Write a comment."), v.maxLength(4000)),
   requestId: RequestIdSchema,
   as: SenderSchema,
@@ -276,9 +282,10 @@ export const SiteSchema = v.object({
   folder: v.optional(v.pipe(v.string(), v.maxLength(600))),
 })
 
-export const CommentPatchSchema = v.object({ resolved: v.boolean() })
+export const CommentPatchSchema = v.object({ resolved: v.boolean(), agent: v.optional(WriterAgentInput) })
 
 export const CommentReplySchema = v.object({
+  agent: v.optional(WriterAgentInput),
   body: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(4000)), ""),
   mentions: MentionsSchema,
   requestId: RequestIdSchema,
@@ -286,6 +293,7 @@ export const CommentReplySchema = v.object({
 })
 
 export const CommentEditSchema = v.object({
+  agent: v.optional(WriterAgentInput),
   body: v.pipe(v.string(), v.trim(), v.minLength(1, "Write a comment."), v.maxLength(4000)),
   mentions: MentionsSchema,
 })

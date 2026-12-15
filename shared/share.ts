@@ -58,7 +58,8 @@ export function liveShare(share: Share, publicUntil: number | null, mode: DropMo
   return share
 }
 
-export const defaultShare = (mode: DropMode): Share => (mode === "team" ? "team" : "private")
+export const defaultShare = (mode: DropMode, publicLinkDays: number | null, nested = false): Share =>
+  nested || publicLinkDays === 0 ? (mode === "team" ? "team" : "private") : "public"
 
 export function shareBlock(
   share: Share,

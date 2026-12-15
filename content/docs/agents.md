@@ -94,9 +94,33 @@ What the server offers, read from the server itself:
 ::mcp-tools
 ::
 
-Every call runs as the person who allowed the client, with their role.
+### Who wrote this? {#authorship}
 
-Publish with `agent.session` and with `base`, the version you read. When `read_drop` returns a `revision`, pass it alongside `base`. Inline Markdown edits can change the text within a version. If you get a conflict, read the drop again and incorporate the latest edits. In T3 Code, look up `T3CODE_THREAD_ID` with `t3_thread_read` and use its `t3-thread://v2/<environment>/<thread>` link as `agent.session.thread`; a bare ID cannot route across environments. A stale `base` fails instead of overwriting a newer version. New drops start with Team access on a team Drop and Restricted access on a personal one. Agents make a drop public only when you ask, or when it's meant for people outside, like pull request assets.
+Every action runs with the permissions of the account that connected the client. A comment signed **Codex (Alex)** means Codex wrote it on Alex's behalf. Alex may still need to review the suggestion. The signature alone says nothing about approval.
+
+Send `agent` on every write that accepts it, including each draft, comment, reply, resolution and publication. Use the runtime of the agent making that call. A second agent that accepts a suggestion supplies its own details. The first agent keeps credit for the suggestion.
+
+```json
+{
+  "agent": {
+    "harness": "Codex",
+    "model": "<exact model id>",
+    "session": {
+      "harness": "T3 Code",
+      "thread": "t3-thread://v2/<environment>/<thread>"
+    }
+  }
+}
+```
+
+- Drop gets the account, connected client and time from the server. The agent reports its harness and model. Omit unknown fields. Never borrow the publisher's identity or copy the previous session.
+- For multipart file uploads, encode the same `agent` object as JSON in the `agent` form field. Browser uploads use the signed-in person.
+- In T3 Code, read `T3CODE_THREAD_ID` with `t3_thread_read` and copy its full link. For another host, use its stable conversation URL when available. Keep tokens, signed links and transcript text out of these fields.
+- Readers can see the attribution. Only the account behind each action can open its session link through Drop. The host still controls access. Use `read_drop` with `activity: true` to see recent draft and edit events alongside the version and thread history.
+
+### Publishing a revision
+
+Pass `previous` and `base`, the version you read. When `read_drop` returns a `revision`, pass it alongside `base`. Inline Markdown edits can change the text within a version. If you get a conflict, read the drop again and incorporate the latest edits. A stale `base` fails instead of overwriting a newer version. Omit `share` to keep access unchanged on a new version. New top-level drops default to `public` on both personal and team hosts. Anyone with the link can read the drop. Teammates also find it in the Team tab. For internal work on a team host, use `share: "team"` outside public folders. Use `share: "private"` outside shared folders for sensitive work. Check the returned `share`, `waitingForReview` and `publicUntil` before sending the link.
 
 ## The Inbox {#inbox}
 

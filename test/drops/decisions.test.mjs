@@ -713,7 +713,7 @@ test("a doc's ::poll with columns is a question of picture cards, single or mult
 })
 
 test("only people who can comment pick; no decision, a missing option or the Trash is a 400", async () => {
-  const made = (await call(publish, doc({ decisions: decision }))).structuredContent
+  const made = (await call(publish, doc({ decisions: decision, share: "private" }))).structuredContent
   await assert.rejects(put(made.id, { ...who, actorKind: "agent" }, { question: "layout", options: [0] }), {
     status: 403,
   })

@@ -932,35 +932,42 @@ export async function versionsOf(row: DropRow, who: Identity | null = null): Pro
     .orderBy(desc(dropVersions.version))
     .limit(99)
   const items = [head, ...older]
-  const attributedPublisherId = (item: (typeof items)[number]) =>
-    item.actorKind === "agent" && item.publisherId !== row.ownerId ? item.publisherId : null
-  const others = [...new Set(items.map(attributedPublisherId).filter((id) => id !== null))]
-  const names = new Map(
-    others.length
-      ? (await db.select({ id: user.id, name: user.name }).from(user).where(inArray(user.id, others))).map((person) => [
-          person.id,
-          person.name,
-        ])
-      : [],
-  )
+  const names = new Map<string, string>()
+  if (who) names.set(who.userId, who.name)
+  if (who && row.ownerProfile) names.set(row.ownerId, row.ownerProfile.name)
+  const publisherOf = (item: (typeof items)[number]) =>
+    item.actorKind === "agent" && (who || item.publisherId !== row.ownerId) ? item.publisherId : null
+  const others = [
+    ...new Set(
+      items
+        .map(publisherOf)
+        .filter((id) => id !== null)
+        .filter((id) => !names.has(id)),
+    ),
+  ]
+  if (others.length) {
+    const people = await db.select({ id: user.id, name: user.name }).from(user).where(inArray(user.id, others))
+    for (const person of people) names.set(person.id, person.name)
+  }
   return items.map((item) => {
-    const publisherId = attributedPublisherId(item)
+    const publisherId = publisherOf(item)
     const publisher = publisherId ? names.get(publisherId) : undefined
+    const sessionPublisher = item === head ? (head.publisherId ?? head.sessionPublisherId) : item.publisherId
     return {
       title: item.title,
       version: item.version,
       createdAt: item.createdAt,
       note: item.note,
       actorName: item.actorName,
-      agent: versionAgent(item.agent, who?.userId === row.ownerId),
+      agent: versionAgent(item.agent, who !== null && who.userId === sessionPublisher),
       ...(publisher && publisher !== item.actorName ? { publisher } : {}),
       current: item.version === row.version,
     }
   })
 }
 
-function versionAgent(agent: DropVersion["agent"], isOwner: boolean): DropVersion["agent"] {
-  if (isOwner || !agent?.session) return agent
+function versionAgent(agent: DropVersion["agent"], isPublisher: boolean): DropVersion["agent"] {
+  if (isPublisher || !agent?.session) return agent
   const { session: _session, ...attribution } = agent
   return attribution
 }
