@@ -19,7 +19,7 @@ type RuntimeReport = {
 
 export type ViewerVariants = Omit<Extract<FrameMessage, { type: "variants" }>, "type">
 export type ReadEditPoint = () => Promise<EditPoint | undefined>
-export type EditPreviewTarget = (text?: string, caret?: number, erase?: "Backspace" | "Delete") => void
+export type EditPreviewTarget = (text?: string, caret?: number, key?: string) => void
 export type DraftTarget = Extract<FrameMessage, { type: "draft-open" }>["write"]
 export type DraftPlace = {
   left: number
@@ -476,9 +476,9 @@ export function useViewerFrame(options: {
           const reply = await docFrames.ask(key, { type: "edit-point", id: message.id }, "edit-point", 3000)
           if (current() && reply?.type === "edit-point" && reply.id === message.id) return reply.point
         }
-        options.editAt?.(readPoint, (text, caret, erase) => {
+        options.editAt?.(readPoint, (text, caret, key) => {
           if (!current()) return
-          send({ type: "edit-preview", id: message.id, text, caret, erase })
+          send({ type: "edit-preview", id: message.id, text, caret, key })
         })
         return
       }

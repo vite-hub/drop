@@ -86,11 +86,15 @@ async function editorBundle() {
 test("the editor handles handoff, reconnect and refusal", { timeout: 60000 }, async () => {
   const script = await editorBundle()
   const browser = await chromium.launch()
-  try {
+  async function openEditor() {
     const page = await browser.newPage()
     await page.setContent('<textarea></textarea><div id="app"></div>')
     await page.addScriptTag({ content: script })
     await page.waitForFunction(() => window.sync !== undefined)
+    return page
+  }
+  try {
+    const page = await openEditor()
     await page.keyboard.type("old ")
     await page.evaluate(() => window.sync(true))
     await page.waitForSelector(".ProseMirror:focus")
@@ -121,10 +125,7 @@ test("the editor handles handoff, reconnect and refusal", { timeout: 60000 }, as
       [["ArrowLeft", "!"], "The! coast."],
       [["Enter"], "The\ncoast."],
     ]) {
-      const key = await browser.newPage()
-      await key.setContent('<textarea></textarea><div id="app"></div>')
-      await key.addScriptTag({ content: script })
-      await key.waitForFunction(() => window.sync !== undefined)
+      const key = await openEditor()
       for (const name of keys) await key.keyboard.press(name)
       await key.evaluate(() => window.sync(true))
       await key.waitForSelector(".ProseMirror:focus")
@@ -141,10 +142,7 @@ test("the editor handles handoff, reconnect and refusal", { timeout: 60000 }, as
       await key.close()
     }
 
-    const changed = await browser.newPage()
-    await changed.setContent('<textarea></textarea><div id="app"></div>')
-    await changed.addScriptTag({ content: script })
-    await changed.waitForFunction(() => window.sync !== undefined)
+    const changed = await openEditor()
     await changed.keyboard.type("pending")
     await changed.evaluate(async () => {
       const navigation = window.navigate()
@@ -157,10 +155,7 @@ test("the editor handles handoff, reconnect and refusal", { timeout: 60000 }, as
     assert.equal(await changed.evaluate(() => window.location.hash), "")
     await changed.close()
 
-    const refused = await browser.newPage()
-    await refused.setContent('<textarea></textarea><div id="app"></div>')
-    await refused.addScriptTag({ content: script })
-    await refused.waitForFunction(() => window.refuse !== undefined)
+    const refused = await openEditor()
     await refused.keyboard.type("never inserted ")
     await refused.evaluate(() => window.refuse())
     await refused.waitForFunction(() => window.handoff === false)

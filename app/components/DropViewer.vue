@@ -474,11 +474,9 @@ const firstKeys = useTemplateRef("firstKeys")
 const composingKeys = ref(false)
 const handoff = createEditorHandoff(
   () => firstKeys.value,
-  (erase) => {
-    if (erase) {
-      const prefix = handoff.prefix()
-      editPreview?.(prefix, prefix.length, erase)
-    }
+  (key) => {
+    const prefix = handoff.prefix()
+    editPreview?.(prefix, prefix.length, key)
     if (clickToEdit.value && editPoint.value) startEdit(editPoint.value)
   },
 )
@@ -496,7 +494,8 @@ function syncEditPreview() {
   const input = firstKeys.value
   if (!input) return
   const prefix = handoff.prefix()
-  editPreview?.(prefix + input.value, input.matches(":focus") ? prefix.length + input.selectionStart : undefined)
+  const head = input.selectionDirection === "backward" ? input.selectionStart : input.selectionEnd
+  editPreview?.(prefix + input.value, input.matches(":focus") ? prefix.length + head : undefined)
 }
 function onFirstKeysInput(event: Event) {
   syncEditPreview()

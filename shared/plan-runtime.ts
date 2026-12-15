@@ -1468,28 +1468,35 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     }
     editPreview = null;
   }
-  function previewDelete(preview, back) {
+  function previewStep(preview, key) {
+    const back = key === "Backspace" || key === "ArrowLeft";
+    if (!back && key !== "Delete" && key !== "ArrowRight") return false;
     const next = back ? "previousSibling" : "nextSibling";
     let node = preview.el[next];
-    while (node && (node.localName === "drop-cut" || !node.textContent)) node = node[next];
-    if (node?.nodeType !== Node.TEXT_NODE) return;
+    while (node && (node.localName === "drop-cut" || (node.nodeType === Node.TEXT_NODE && !node.length))) node = node[next];
+    if (node?.nodeType !== Node.TEXT_NODE) return false;
     const segments = new Intl.Segmenter().segment(node.data);
     const part = segments.containing(back ? node.length - 1 : 0);
-    const removed = node.splitText(part.index);
-    removed.splitText(part.segment.length);
-    const cut = document.createElement("drop-cut");
-    cut.hidden = true;
-    removed.replaceWith(cut);
-    cut.append(removed);
-    preview.cuts.push(cut);
+    const letter = node.splitText(part.index);
+    letter.splitText(part.segment.length);
+    if (key === "ArrowLeft") letter.before(preview.el);
+    else if (key === "ArrowRight") letter.after(preview.el);
+    else {
+      const cut = document.createElement("drop-cut");
+      cut.hidden = true;
+      letter.replaceWith(cut);
+      cut.append(letter);
+      preview.cuts.push(cut);
+    }
+    return true;
   }
-  function updateEditPreview({ id, text, caret, erase }) {
+  function updateEditPreview({ id, text, caret, key }) {
     if (!editPreview || editPreview.id !== id) return;
     if (text === undefined) return clearEditPreview();
     editPreview.focused = caret !== undefined;
     if (!editPreview.focused) editCaret.hidden = true;
     // Inserting even an empty element would split the word before a double click selects it.
-    if (!text && !erase && !editPreview.el) return placeEditCaret();
+    if (!text && !key && !editPreview.el) return placeEditCaret();
     const { range } = editPreview;
     if (!editPreview.el) {
       editPreview.el = document.createElement("drop-edit");
@@ -1499,7 +1506,8 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
       }
       range.insertNode(editPreview.el);
     }
-    if (erase) previewDelete(editPreview, erase === "Backspace");
+    // Only the editor can replay moves across blocks or through previously queued text.
+    if (key && editPreview.canStep) editPreview.canStep = !text && previewStep(editPreview, key);
     const node = editPreview.el.firstChild || editPreview.el.appendChild(document.createTextNode(""));
     if (node.data !== text) node.data = text;
     range.setStart(node, caret ?? text.length);
@@ -1526,7 +1534,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     const offset = draftText(before.cloneContents(), true).length;
     const id = ++editSeq;
     before.collapse(false);
-    editPreview = { id, block, offset, range: before, cuts: [] };
+    editPreview = { id, block, offset, range: before, cuts: [], canStep: true };
     post({ type: "edit-at", id });
   });
   // Only the synced editor needs the full sequence to distinguish repeated paragraphs.

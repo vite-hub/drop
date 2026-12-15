@@ -1,11 +1,7 @@
 export type BufferedCommand = { text: string; caret: number; key: string }
 
-export function createEditorHandoff(
-  input: () => HTMLTextAreaElement | null,
-  start: (erase?: "Backspace" | "Delete") => void,
-) {
+export function createEditorHandoff(input: () => HTMLTextAreaElement | null, start: (key: string) => void) {
   const commands: BufferedCommand[] = []
-  let atMarker = true
   let result = Promise.withResolvers<boolean>()
   const pending = () => Boolean(commands.length || input()?.value)
   const prefix = () => commands.map(({ text }) => text).join("")
@@ -28,9 +24,7 @@ export function createEditorHandoff(
     event.preventDefault()
     commands.push({ text: value.slice(0, from) + value.slice(to), caret: from, key })
     field.value = ""
-    const erase = key === "Backspace" || key === "Delete" ? key : undefined
-    if (!erase) atMarker = false
-    start(atMarker ? erase : undefined)
+    start(key)
   }
 
   function finish(inserted: boolean) {
@@ -38,7 +32,6 @@ export function createEditorHandoff(
     const text = prefix() + (field?.value ?? "")
     if (field) field.value = ""
     commands.length = 0
-    atMarker = true
     result.resolve(inserted)
     result = Promise.withResolvers<boolean>()
     return text

@@ -653,36 +653,42 @@ async function delayTyping(page, doc) {
   return { line, connect: ready.resolve }
 }
 
-await step("5e. Markdown: repeated deletes and typing keep their order while connecting", async (check) => {
-  const doc = await publish(owner, "Trip", "abc")
-  const page = await tab(owner)
-  const { line, connect } = await delayTyping(page, doc)
-  try {
-    await page.keyboard.press("Backspace")
-    await page.keyboard.press("Backspace")
-    await page.keyboard.type("Xyz")
-    await page.keyboard.press("Shift+ArrowLeft")
-    await page.keyboard.press("Backspace")
-    await page.keyboard.press("ArrowLeft")
-    await page.keyboard.type("!")
-    check(await until(async () => (await line.innerText()) === "aX!y", 3000), "the preview matches the pending input")
-    await commentMode(page).click()
-  } finally {
-    connect()
-  }
-  await page.getByRole("textbox", { name: "Comment on this item" }).waitFor({ timeout: WAIT })
-  const saved = await api(owner, `/api/drops/${doc.id}`)
-  check(saved.content.trim() === "# Trip\n\naX!y", `the queued keys saved in order (got ${saved.content.trim()})`)
-  await page.close()
-})
+await step(
+  "5e. Markdown: the preview and saved text agree after moving and deleting while connecting",
+  async (check) => {
+    for (const [keys, expected] of [
+      [["Backspace", "Backspace", "X", "y", "z", "Shift+ArrowLeft", "Backspace", "ArrowLeft", "!"], "aX!y"],
+      [["ArrowLeft", "Backspace"], "ac"],
+      [["ArrowLeft", "ArrowLeft", "ArrowRight", "Delete"], "ab"],
+    ]) {
+      const doc = await publish(owner, "Trip", "abc")
+      const page = await tab(owner)
+      const { line, connect } = await delayTyping(page, doc)
+      try {
+        for (const key of keys) await page.keyboard.press(key)
+        check(
+          await until(async () => (await line.innerText()) === expected, 3000),
+          `${keys.join(" ")} previewed ${await line.innerText()}, expected ${expected}`,
+        )
+        await commentMode(page).click()
+      } finally {
+        connect()
+      }
+      await page.getByRole("textbox", { name: "Comment on this item" }).waitFor({ timeout: WAIT })
+      const saved = await api(owner, `/api/drops/${doc.id}`)
+      check(saved.content.trim() === `# Trip\n\n${expected}`, `${keys.join(" ")} saved ${saved.content.trim()}`)
+      await page.close()
+    }
+  },
+)
 
-await step("5e2. Markdown: a queued cursor move defers deletion until sync", async (check) => {
+await step("5e2. Markdown: a line jump defers deletion until sync", async (check) => {
   const doc = await publish(owner, "Trip", "abc")
   const page = await tab(owner)
   const { line, connect } = await delayTyping(page, doc)
   try {
-    await page.keyboard.press("ArrowLeft")
-    await page.keyboard.press("Backspace")
+    await page.keyboard.press("Home")
+    await page.keyboard.press("Delete")
     await commentMode(page).click()
     check((await line.innerText()) === "abc", "the preview does not cut at the original caret")
   } finally {
@@ -690,7 +696,7 @@ await step("5e2. Markdown: a queued cursor move defers deletion until sync", asy
   }
   await page.getByRole("textbox", { name: "Comment on this item" }).waitFor({ timeout: WAIT })
   const saved = await api(owner, `/api/drops/${doc.id}`)
-  check(saved.content.trim() === "# Trip\n\nac", "the editor deletes at the moved caret")
+  check(saved.content.trim() === "# Trip\n\nbc", "the editor deletes at the moved caret")
   await page.close()
 })
 
