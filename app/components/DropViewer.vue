@@ -55,6 +55,7 @@ import "vite-hub/ui/styles/review.css"
 const {
   drop: currentDrop,
   publicView = false,
+  inboxDropPath,
   inboxStep,
   inboxNav,
   inboxAction,
@@ -62,6 +63,7 @@ const {
 } = defineProps<{
   drop: DropDetail
   publicView?: boolean
+  inboxDropPath?: string
   inboxAction?: InboxAction
   inboxStep?: InboxStep
   inboxNav?: InboxNav
@@ -1648,6 +1650,7 @@ const barActions = computed(() =>
 const moreItems = computed<DropdownMenuItem[][]>(() => {
   const { actions, danger } = pillActions.value
   const groups: DropdownMenuItem[][] = []
+  if (inboxDropPath) groups.push([{ label: "Open drop", icon: "i-mingcute-arrow-right-up-line", to: inboxDropPath }])
   let group = ""
   for (const action of actions) {
     if (inBar(action)) continue

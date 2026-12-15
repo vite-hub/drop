@@ -11,8 +11,6 @@ const { id, version, action } = defineProps<{
   undo: InboxUndo
 }>()
 
-defineSlots<{ default(props: { path?: string }): unknown }>()
-
 const { drop, comments } = provideDrop(
   () => id,
   () => version,
@@ -38,12 +36,13 @@ const standalone = computed(() => {
     v-if="drop.data.value"
     :key="viewerKey"
     :drop="drop.data.value"
+    :inbox-drop-path="nav ? undefined : standalone"
     :inbox-step="step"
     :inbox-nav="nav"
     :inbox-action="resolveAction"
     :inbox-undo="undo"
   >
-    <template #inbox-tools><slot :path="standalone" /></template>
+    <template #inbox-tools><slot /></template>
   </DropViewer>
   <WorkspacePanel v-else id="inbox-missing">
     <template #body>
