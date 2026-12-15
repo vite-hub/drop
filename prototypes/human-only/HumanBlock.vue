@@ -1,9 +1,12 @@
 <script setup>
-import { computed, ref, nextTick } from "vue"
+import { computed, h, ref, nextTick } from "vue"
 import { useTimeoutFn } from "@vueuse/core"
 import { NodeViewWrapper, NodeViewContent, nodeViewProps } from "@tiptap/vue-3"
 import Button from "../../app/components/ui/Button.vue"
 import { author, session, record, promptFor } from "./session.mjs"
+
+const PromoteIcon = () =>
+  h("svg", { viewBox: "0 0 16 16", "aria-hidden": "true" }, h("path", { d: "M3 2h10M4 9l4-4 4 4M8 5v9" }))
 
 const props = defineProps(nodeViewProps)
 const id = props.node.attrs.id
@@ -131,29 +134,20 @@ function promote(useReply) {
         @pointerenter="copyDismissed = false"
         @focus="copyDismissed = false"
       >
-        <svg
-          width="16"
-          height="16"
-          viewBox="0 0 16 16"
-          aria-hidden="true"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.3"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        >
+        <svg viewBox="0 0 16 16" aria-hidden="true">
           <path v-if="feedback === 'Copiado'" d="m3 8 3 3 7-7" />
           <g v-else>
             <rect x="5.5" y="5.5" width="8.5" height="8.5" rx="1.6" />
             <path d="M3 10H2.8A1.3 1.3 0 0 1 1.5 8.7V3a1.5 1.5 0 0 1 1.5-1.5h5.7A1.3 1.3 0 0 1 10 2.8V3" />
           </g>
         </svg>
-        <span aria-live="polite">{{ feedback || "Copiar para el agente" }}</span>
+        <span aria-live="polite">{{ feedback || "Copiar prompt" }}</span>
       </Button>
       <span v-if="!reply" role="tooltip" :id="id + '-copy'" :class="{ dismissed: copyDismissed || feedback }"
-        >Copia tu texto, el enlace al bloque y las instrucciones para que el agente proponga cambios debajo.</span
+        >Copia tu texto, el enlace al bloque y las instrucciones. Pega el prompt en el chat del agente para pedirle una
+        propuesta.</span
       >
-      <Button variant="ghost" size="xs" @click="promote(false)">Promover mi texto</Button>
+      <Button variant="outline" size="xs" @click="promote(false)"><PromoteIcon /> Promover mi texto</Button>
     </div>
     <section v-if="session.role === 'Agente' && text && (!reply || editing)" class="proposal" contenteditable="false">
       <div class="response">
@@ -179,8 +173,8 @@ function promote(useReply) {
         >
       </div>
       <div v-if="author" class="actions">
-        <Button v-if="!stale" class="primary" @click="promote(true)">Promover propuesta</Button>
-        <Button variant="ghost" @click="discardProposal">Descartar propuesta</Button>
+        <Button v-if="!stale" class="primary" @click="promote(true)"><PromoteIcon /> Promover propuesta</Button>
+        <Button variant="outline" @click="discardProposal">Descartar propuesta</Button>
       </div>
       <div v-else-if="session.role === 'Agente'" class="actions">
         <Button variant="outline" @click="editProposal">Editar propuesta</Button>

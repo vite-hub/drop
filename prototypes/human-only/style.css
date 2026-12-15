@@ -54,7 +54,8 @@ dialog form,
   margin: 0 -8px 26px;
   gap: 3px;
 }
-.review svg {
+.review svg,
+.actions svg {
   height: 16px;
   width: 16px;
   fill: none;
@@ -68,6 +69,10 @@ dialog form,
   color: var(--prototype-muted);
   font-weight: 450;
   gap: 6px;
+}
+.actions svg {
+  stroke-width: 1.5;
+  flex-shrink: 0;
 }
 .options {
   margin-right: auto;
@@ -189,7 +194,7 @@ small {
   position: relative;
   align-items: stretch;
   justify-content: flex-end;
-  gap: 4px;
+  gap: 6px;
   margin: 8px 15px 0;
 }
 /* Keep the text column at its full width when the right margin fits the controls. */
@@ -201,6 +206,10 @@ small {
     flex-direction: column;
     margin-inline: 12px 0;
     width: 164px;
+  }
+  #v-human-only .human > .actions button {
+    justify-content: flex-start;
+    padding-inline: 14px;
   }
 }
 .proposal small {
@@ -214,11 +223,13 @@ small {
   border-radius: 6px;
   font-size: 12px;
 }
-#v-human-only .actions .copy {
-  min-width: 164px;
-  border-color: color-mix(in srgb, currentColor 17%, transparent);
+#v-human-only .actions button.bg-default {
+  border-color: color-mix(in srgb, currentColor 23%, transparent);
 }
-#v-human-only .actions .copy:hover {
+#v-human-only .actions .copy {
+  min-width: 132px;
+}
+#v-human-only .actions button.bg-default:hover {
   background: var(--prototype-surface);
   border-color: color-mix(in srgb, currentColor 30%, transparent);
 }
@@ -502,7 +513,7 @@ figure img {
     padding-inline: 3px;
   }
   #v-human-only .actions .copy {
-    min-width: 154px;
+    min-width: 120px;
   }
   .actions [role="tooltip"] {
     left: 0;
