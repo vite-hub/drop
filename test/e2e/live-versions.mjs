@@ -1897,24 +1897,29 @@ await step(
     await frame.locator("p", { hasText: "Packing list" }).click()
     if (!check(await ready(), "the editor opens again")) return
     await page.keyboard.type("Bring towels.")
-    await page.waitForTimeout(800)
+    await page.waitForFunction(
+      (prefix) =>
+        Object.keys(localStorage).some(
+          (key) => key.startsWith(prefix) && localStorage.getItem(key) === "Bring towels.",
+        ),
+      `drop-draft-notes:${doc.id}:`,
+    )
     // Leaving the page saves the open notes; here that save fails, as when the tab closes or the network drops.
     const drafts = "**/api/drops/*/drafts"
     await page.route(drafts, (route) => route.abort())
-    await page.reload()
     await open(page, `/drops/${doc.id}`)
     await page.unroute(drafts)
     check((await version()) === 3, "the failed save published nothing")
+    const bar = page.locator(BAR)
+    await bar.getByRole("button", { name: "More", exact: true }).click()
+    await page.getByRole("menuitemcheckbox", { name: /^Draft/ }).click()
+    if (!check(await until(drafting), "Draft turns on after reload")) return
     frame = await until(() => docFrame(page))
-    await frame.evaluate(() => window.focus())
-    await page.keyboard.press("d")
-    await until(drafting)
     await frame.locator("p", { hasText: "Packing list" }).click()
     check(
       await until(async () => (await editor.innerText().catch(() => "")) === "Bring towels."),
       "notes not yet saved come back after a reload",
     )
-    const bar = page.locator(BAR)
     assert.equal(await bar.getByRole("button", { name: /^Draft/ }).count(), 0)
     await bar.getByRole("button", { name: "More", exact: true }).click()
     await page.getByRole("menuitemcheckbox", { name: /^Draft/ }).click()

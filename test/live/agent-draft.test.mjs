@@ -276,13 +276,30 @@ test("only the agent's own person sees its session link on the draft", async () 
     previous: ID,
     base: 2,
     markdown: "# Plan\n",
-    agent: { harness: "T3 Code", session: { thread } },
+    agent: { harness: "Codex", model: "model-a", session: { thread } },
   })
   assert.equal((await route(getDraft, "GET")).agent.thread, thread)
+  await call(draftTool, {
+    previous: ID,
+    base: 2,
+    markdown: "# Plan revised",
+    agent: { harness: "Codex", model: "model-a", session: { thread: "t3-thread://v2/env/later" } },
+  })
+  const { recentActions } = await import("../../server/utils/drop-actions.ts")
+  const history = await recentActions(ID, who.userId)
+  assert.deepEqual(
+    history.map(({ kind, agent }) => [kind, agent.thread]),
+    [
+      ["draft", "t3-thread://v2/env/later"],
+      ["start-draft", thread],
+    ],
+  )
+  assert.doesNotMatch(JSON.stringify(await recentActions(ID, reader.userId)), /t3-thread|Plan revised/)
+
   for (const viewer of [reader, null]) {
     state.who = viewer
     const seen = await route(getDraft, "GET")
     assert.equal(seen.agent.thread, undefined)
-    assert.ok(seen.agent.name)
+    assert.equal(seen.agent.model, "model-a")
   }
 })

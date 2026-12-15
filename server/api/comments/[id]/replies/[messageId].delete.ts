@@ -1,5 +1,6 @@
 import { defineHandler, HTTPError } from "vite-hub/server"
 import { findReply, readerOf, removeReply, wroteMessage } from "../../../../utils/comments"
+import { recordAction } from "../../../../utils/drop-actions"
 import { findDrop, permissions } from "../../../../utils/drops"
 import { identify } from "../../../../utils/identity"
 import { logDrop } from "../../../../utils/logs"
@@ -18,6 +19,7 @@ export default defineHandler(async (event) => {
   )
     throw new HTTPError({ status: 404, statusText: "No reply with that id." })
   await removeReply(found.reply)
+  if (who) await recordAction(drop, who, "delete-reply")
   logDrop(event, drop, { change: "reply-delete" })
   return { ok: true }
 })

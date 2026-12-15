@@ -1,10 +1,11 @@
 <script setup lang="ts">
+import { RelativeTime } from "vite-hub/ui"
 import type { AgentDraftDetail } from "#shared/types"
 
 const props = defineProps<{ draft: AgentDraftDetail }>()
 defineEmits<{ back: [] }>()
 const writer = computed(() => props.draft.agent?.name ?? props.draft.author.name)
-const face = computed(() => props.draft.agent?.image ?? props.draft.author.image ?? undefined)
+const face = computed(() => (props.draft.agent ?? props.draft.author).image ?? undefined)
 </script>
 
 <template>
@@ -21,8 +22,11 @@ const face = computed(() => props.draft.agent?.image ?? props.draft.author.image
     </span>
     <UiAvatar :alt="writer" class="size-4 shrink-0 text-[7px]" :src="face" />
     <span class="min-w-0 truncate">
-      <span class="font-medium text-toned">{{ writer }}</span> is writing v{{ draft.version
-      }}<template v-if="draft.agent?.via"> · via {{ draft.agent.via }}</template>
+      <span class="font-medium text-toned">{{ writer }}</span>
+      <template v-if="draft.agent"> ({{ draft.author.name }})</template> is writing v{{ draft.version }}
+      <template v-if="draft.agent?.model"> · {{ draft.agent.model }}</template>
+      <template v-if="draft.agent?.via"> · via {{ draft.agent.via }}</template>
+      · <RelativeTime format="short" :at="draft.updatedAt" />
     </span>
     <AgentThreadLink class="shrink-0" :thread="draft.agent?.thread" />
     <UiButton class="shrink-0" :label="`Back to v${draft.base}`" size="xs" variant="ghost" @click="$emit('back')" />

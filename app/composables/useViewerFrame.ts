@@ -1,3 +1,4 @@
+import { writtenBy } from "#shared/agents"
 import { DOC_WIDTHS, type DocWidth, imageSource, planDocument } from "#shared/documents"
 import type { EditPoint, FrameMessage } from "#shared/frame-messages"
 import { awaitsPicker, injectRuntime, loadPicker, withVariantBar } from "#shared/plan-runtime"
@@ -670,8 +671,8 @@ export function useViewerFrame(options: {
             label,
             resolved,
             earlier: version < drop.value.version,
-            author: authorName,
-            image: authorImage,
+            author: writtenBy({ authorName, agent }),
+            image: agent ? frameAvatar(agent.image) : authorImage,
             body,
             replies: replies.length,
             ...answeredBy({ authorId, agent, replies }),

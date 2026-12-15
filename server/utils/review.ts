@@ -1,5 +1,5 @@
 import { awaitsAgent, commentPrompt, feedbackPrompt, waitingForAnswer } from "#shared/feedback"
-import type { AgentMetadata } from "#shared/agent"
+import { agentMetadata, type AgentMetadata } from "#shared/agent"
 import { writtenBy } from "#shared/agents"
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or, type SQL, sql } from "drizzle-orm"
 import { defineHandler, type H3Event, HTTPError } from "vite-hub/server"
@@ -32,6 +32,7 @@ import { isPublic, type Share } from "#shared/share"
 import { drops, reviewSubmissions, user } from "../databases/default/index"
 import { type CommentImage, imageDrop, imagesOf, readForm, withImages } from "./comment-images"
 import {
+  actorOf,
   addThread,
   authorOf,
   type DropThread,
@@ -39,8 +40,9 @@ import {
   findThread,
   type Reader,
   readerOf,
-  replySessionsFor,
+  commentSessionsFor,
   removeThread,
+  saveMessageSession,
   siteCommentList,
   threadsFor,
   toComment,
@@ -613,6 +615,7 @@ export async function addReviewComment(
       },
       (added) => ({ commentId: added.messages[0]!.id, replyId: null }),
     )
+    await saveMessageSession(row.messages[0]!, author.who, agentMetadata(input.agent))
     if (row.meta.requestPending) {
       const threads = commentsSchema.vitehubCommentThreads
       await db
@@ -657,7 +660,12 @@ async function insertReviewComment(
   pending: boolean,
 ) {
   const now = Date.now()
-  const thread = { body: input.body, author: authorOf(author.who, author.name, author.guest), attachments }
+  const thread = {
+    body: input.body,
+    author: authorOf(author.who, author.name, author.guest),
+    actor: actorOf(author.who, agentMetadata(input.agent)),
+    attachments,
+  }
   const fields = {
     ...(input.requestId ? { requestId: input.requestId } : {}),
     ...(pending ? { requestPending: true } : {}),
@@ -765,10 +773,7 @@ export async function siteItems(
     .filter(({ meta }) => !meta.requestPending)
     .filter(({ meta }) => !page || meta.page === page || Boolean(meta.page?.startsWith(`${page}#`)))
     .sort((a, b) => b.createdAt - a.createdAt || b.n - a.n)
-  const sessions = await replySessionsFor(
-    shown.flatMap((thread) => thread.messages.slice(1)),
-    reader,
-  )
+  const sessions = await commentSessionsFor(shown, reader)
   return shown.map((thread) => {
     const { meta } = thread
     const shot = byId.get(meta.dropId)

@@ -4,7 +4,7 @@ import { afterEach, expect, test, vi } from "vite-plus/test"
 import { computed, effectScope, nextTick, onScopeDispose, ref, shallowRef, watch, watchEffect } from "vue"
 import { useDocEmbeds } from "../../app/composables/useDocEmbeds.ts"
 import { useViewerFrame } from "../../app/composables/useViewerFrame.ts"
-import { answeredBy } from "../../app/utils/frame-faces.ts"
+import { answeredBy, frameAvatar } from "../../app/utils/frame-faces.ts"
 import { planDocument } from "../../shared/documents.ts"
 
 const LINK = "k7f2q9m4x8wd"
@@ -63,6 +63,7 @@ function viewer(kind, fetch = async () => ({ kind: "html", content: PRIVATE_HTML
     watch,
     watchEffect,
     answeredBy,
+    frameAvatar,
     onScopeDispose,
     onMounted: () => {},
     useCopy: () => ({ copy: () => {} }),
@@ -174,6 +175,26 @@ test("markers resend when a cold agent logo loads without a comment update", asy
   assert.deepEqual(markerImages(), [null])
   await vi.dynamicImportSettled()
   expect(markerImages()).toEqual([null, expect.stringMatching(/^data:image\/svg\+xml,/)])
+})
+
+test("markers credit the agent that started a thread and show the responsible account", async () => {
+  const pinned = ref([
+    {
+      id: "thread",
+      authorId: "reader",
+      authorName: "Max",
+      authorImage: "/max.png",
+      agent: { name: "Codex", image: "/agents/codex.svg" },
+      replies: [],
+    },
+  ])
+  const { ready, sent } = viewer("markdown", undefined, undefined, pinned)
+  ready.value = true
+  await nextTick()
+  await vi.dynamicImportSettled()
+  const marker = sent.findLast(({ type }) => type === "markers").markers[0]
+  assert.equal(marker.author, "Codex (Max)")
+  assert.match(marker.image, /^data:image\/svg\+xml,/)
 })
 
 test("an error the open page reports is sent for the version that threw it, and the viewer shows what Drop stored", async () => {

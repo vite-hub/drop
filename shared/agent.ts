@@ -35,7 +35,7 @@ export type AgentMetadata = v.InferOutput<typeof AgentMetadataSchema>
 export const WriterAgentInput = v.pipe(
   v.union([label, AgentMetadataSchema]),
   v.description(
-    "Your runtime metadata for this call. Include harness and session.thread when known. A string supplies only the model.",
+    "Send your own harness and model on every write. Include session.harness and session.thread when known. Omit unknowns. Drop identifies the account.",
   ),
 )
 

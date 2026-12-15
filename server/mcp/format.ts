@@ -77,6 +77,7 @@ type Message = Pick<DropComment, "authorId" | "authorName" | "agent">
 
 export const messageAuthor = (message: Message, ownerId: string) => ({
   author: writtenBy(message),
+  ...(message.agent ? { agent: message.agent, onBehalfOf: message.authorName } : {}),
   authorRole: message.agent
     ? ("agent" as const)
     : message.authorId === ownerId
