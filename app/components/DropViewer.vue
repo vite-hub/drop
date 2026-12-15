@@ -3449,7 +3449,7 @@ watch(
         <ViewerReviewDock
           ref="reviewDock"
           :class="{ invisible: siteRef?.capturing }"
-          :editing="editing"
+          :editing="editing || !!editPoint"
           :open="dockOpen"
           :keep-focus="keepThreadFocus"
           :overlay="Boolean(lightbox)"

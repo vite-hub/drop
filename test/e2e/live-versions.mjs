@@ -553,22 +553,27 @@ await step("5c. Markdown: the review bar stays above the phone keyboard while ty
     isMobile: true,
   })
   try {
-    const page = await tab(phone)
-    await open(page, `/drops/${doc.id}`)
-    const frame = await until(() => docFrame(page))
-    await frame.locator("html[data-drop-editable]").waitFor({ state: "attached" })
-    await frame.getByText("First stop.", { exact: true }).tap({ position: { x: 1, y: 8 } })
-    await frame.locator("drop-comments .ec").waitFor({ state: "visible" })
-    await page.setViewportSize({ width: 390, height: 455 })
-    await page.keyboard.type("Our ")
-    await page.locator(".drop-doc .ProseMirror").getByText("Our First stop.").waitFor({ timeout: WAIT })
-    await page.locator(".review-dock[data-keyboard]").waitFor({ timeout: WAIT })
-    const trigger = commentMode(page)
-    const box = await trigger.boundingBox()
-    check(box && box.y + box.height <= 455, "the Comments button fits above the keyboard")
-    await shot(page, "5c-phone")
-    await trigger.tap({ timeout: WAIT })
-    await page.getByRole("textbox", { name: "Comment on this item" }).waitFor({ timeout: WAIT })
+    for (const typeFirst of [false, true]) {
+      const page = await tab(phone)
+      await open(page, `/drops/${doc.id}`)
+      const frame = await until(() => docFrame(page))
+      await frame.locator("html[data-drop-editable]").waitFor({ state: "attached" })
+      await frame.getByText("First stop.", { exact: true }).tap({ position: { x: 1, y: 8 } })
+      await frame.locator("drop-comments .ec").waitFor({ state: "visible" })
+      await page.setViewportSize({ width: 390, height: 455 })
+      await page.locator(".review-dock[data-keyboard]").waitFor({ timeout: WAIT })
+      const trigger = commentMode(page)
+      if (typeFirst) {
+        await page.keyboard.type("Our ")
+        await page.locator(".drop-doc .ProseMirror").getByText("Our First stop.").waitFor({ timeout: WAIT })
+      }
+      const box = await trigger.boundingBox()
+      check(box && box.y + box.height <= 455, "the Comments button fits above the keyboard")
+      if (typeFirst) await shot(page, "5c-phone")
+      await trigger.tap({ timeout: WAIT })
+      await page.getByRole("textbox", { name: "Comment on this item" }).waitFor({ timeout: WAIT })
+      await page.close()
+    }
   } finally {
     await phone.close()
   }
