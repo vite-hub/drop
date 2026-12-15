@@ -75,5 +75,5 @@ export function useMoveDialog() {
 
 export function useReleaseDialog() {
   const open = useDialog(ReleaseModal)
-  return () => open({})
+  return (restoreFocus: () => void) => open({ restoreFocus })
 }

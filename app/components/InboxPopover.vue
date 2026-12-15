@@ -8,6 +8,7 @@ const { unread: releaseUnread } = useReleaseNotice()
 const { items, unread, refresh, setDone } = useInbox()
 
 const showRelease = useReleaseDialog()
+const toggle = useTemplateRef<{ $el: HTMLElement }>("toggle")
 const opened = ref(false)
 const frameFocused = () => import.meta.client && document.activeElement instanceof HTMLIFrameElement
 useEventListener("blur", () => {
@@ -34,7 +35,7 @@ const anyUnread = computed(() => releaseUnread.value || unread.value > 0)
 
 function openRelease() {
   opened.value = false
-  void showRelease()
+  void showRelease(() => toggle.value?.$el.focus({ preventScroll: true }))
 }
 
 function open(item: InboxItem, close: () => void) {
@@ -68,6 +69,7 @@ function open(item: InboxItem, close: () => void) {
     <template #default>
       <UiTooltip text="Inbox" :disabled="opened" :content="{ side: 'top', sideOffset: 8 }">
         <UiButton
+          ref="toggle"
           :aria-label="anyUnread ? 'Inbox, unread notification' : 'Inbox'"
           class="relative size-7 shrink-0 justify-center"
           icon="i-mingcute-inbox-line"

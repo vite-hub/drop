@@ -1,11 +1,21 @@
 <script setup lang="ts">
+const props = defineProps<{ restoreFocus: () => void }>()
 const { version, releaseTitle, unread } = useReleaseNotice()
-const openRelease = useReleaseDialog()
+const showRelease = useReleaseDialog()
+const trigger = useTemplateRef<HTMLButtonElement>("trigger")
+
+function openRelease() {
+  void showRelease(() => {
+    if (trigger.value) trigger.value.focus({ preventScroll: true })
+    else props.restoreFocus()
+  })
+}
 </script>
 
 <template>
   <UiTooltip v-if="unread" :text="releaseTitle">
     <button
+      ref="trigger"
       type="button"
       class="flex h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-sm font-medium text-highlighted transition-colors outline-none hover:bg-accented/60 focus-visible:ring-2 focus-visible:ring-(--ring)"
       @click="openRelease"

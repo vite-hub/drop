@@ -1232,23 +1232,40 @@ await step("18. The Inbox and What’s new share the release’s read state", as
   const inbox = (page) => page.locator(BAR).getByRole("button", { name: /^Inbox/ })
   check(!(await inbox(reader).count()), "guests have no Inbox")
   if (!check(await inbox(writer).isVisible(), "the signed-in reader can open Inbox from the pill")) return
-  const whatsNew = writer.getByText("What's new", { exact: true })
+  const whatsNew = writer.getByRole("button", { name: /^What's new/ })
   await whatsNew.waitFor()
-  await inbox(writer).click()
+  await inbox(writer).press("Enter")
   const notice = writer.getByText(`Drop v${version} is out`, { exact: true })
   await notice.waitFor()
   check((await seen()) === previous.value, "opening Inbox leaves the notice unread")
   const documentUrl = writer.url()
   await mark(writer)
-  await notice.click()
+  await writer.getByRole("button", { name: `Drop v${version} is out` }).press("Enter")
   await writer.locator("article h2").first().waitFor()
   assert.equal(writer.url(), documentUrl)
   const modal = writer.getByRole("dialog", { name: "What's new" })
   await modal.getByText(`Drop v${version}`, { exact: true }).waitFor()
   check(await until(async () => (await seen()) === version), "opening the release marks it read")
-  await modal.getByRole("button", { name: "Close" }).click()
+  await writer.keyboard.press("Escape")
   await modal.waitFor({ state: "hidden" })
+  check(
+    await until(() => inbox(writer).evaluate((el) => el === document.activeElement)),
+    "focus returns to the Inbox toggle",
+  )
   checkKept(check, await kept(writer), "reading the release")
+
+  await owner.addCookies([previous])
+  await open(writer, new URL(documentUrl).pathname)
+  await whatsNew.press("Enter")
+  await modal.getByText(`Drop v${version}`, { exact: true }).waitFor()
+  await writer.locator("aside").getByText("What's new", { exact: true }).waitFor({ state: "detached" })
+  await modal.getByRole("button", { name: "Close" }).press("Enter")
+  await modal.waitFor({ state: "hidden" })
+  const account = writer.getByRole("button", { name: /Account menu$/ })
+  check(
+    await until(() => account.evaluate((el) => el === document.activeElement)),
+    "focus returns to the sidebar account menu",
+  )
 
   await owner.addCookies([previous])
   await open(writer, "/inbox", "#inbox-list")
