@@ -1,7 +1,7 @@
 import { INBOX_COPY, inboxVersion, type InboxItem, type InboxPage } from "#shared/inbox"
 import { inboxCache, rememberOwner } from "../lib/inbox-storage.client"
 
-export function offlineItem(item: InboxItem): InboxItem {
+function offlineItem(item: InboxItem): InboxItem {
   const { id, kind, createdAt, read, done, subject, body, conversationId, comment, threadId, folder, recipientName } =
     item
   const v = item.drop && inboxVersion(item.drop.url)
