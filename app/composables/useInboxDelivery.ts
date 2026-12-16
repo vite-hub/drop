@@ -1,5 +1,6 @@
 import { useDelivery, type DeliveryEntry, type DeliveryResult } from "vite-hub/sync/vue"
 import type { InboxSend } from "#shared/inbox"
+import type { DecisionAnswer } from "~/utils/decision-answer"
 
 type Operation =
   | { kind: "message"; body: InboxSend }
