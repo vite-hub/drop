@@ -61,3 +61,22 @@ test("nobody is made admin when VITEHUB_ADMINS names the admins", async () => {
   await signUp(handle, "first@example.com")
   assert.equal(roleOf("first@example.com"), "member")
 })
+
+test("nobody new is made admin on an install that already has a user and no admin", async () => {
+  sql.exec(
+    "INSERT INTO user (id, name, email, email_verified, created_at, updated_at, role) VALUES ('old', 'Old', 'old@example.com', 1, 1, 1, 'member')",
+  )
+  openSignUps()
+  const handle = auth()
+  await signUp(handle, "new@example.com")
+  assert.equal(roleOf("new@example.com"), "member")
+  assert.equal(roleOf("old@example.com"), "member")
+})
+
+test("first sign-ups at the same moment never make two admins", async () => {
+  openSignUps()
+  // Two handlers, as two server instances on one database.
+  await Promise.all([signUp(auth(), "first@example.com"), signUp(auth(), "second@example.com")])
+  const { admins } = sql.prepare("SELECT count(*) AS admins FROM user WHERE role = 'admin'").get()
+  assert.ok(admins <= 1)
+})
