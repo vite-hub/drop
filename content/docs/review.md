@@ -218,7 +218,7 @@ Agents read and act on your Inbox over MCP, and you can use the same flows from 
 
 When others have the same drop open, their faces show on **Share** in the toolbar. Open **Share** for one list of who's here and who has access, and, on a site review, which page each person is on. An agent watching the drop shows there too, with the person it works for.
 
-On a doc or an app, you see the cursors of the people on the same version and page, with their names. Turn **Show cursors** off under that list to hide them; the browser remembers.
+On a doc or an app, you see the cursors of the people on the same version and page, with their names. Turn **Show cursors** off in the command palette (**⌘K** or **Ctrl+K**) to hide them; the browser remembers.
 
 The owner, admins, teammates with access and people who accepted an invitation can see each other. Signed-in readers who can comment through a public link can join too. Guests never show.
 

@@ -21,37 +21,39 @@ const rows = computed<Row[]>(() => {
   ]
 })
 const activity = (person: PresencePerson) =>
-  [presenceWhere(person, props.site), presenceStatus(person)].filter(Boolean).join(" · ") || "Here now"
+  [presenceWhere(person, props.site), presenceStatus(person)].filter(Boolean).join(" · ")
 </script>
 
 <template>
   <ul v-if="rows.length" aria-label="People" class="max-h-44 overflow-y-auto">
-    <li v-for="row in rows" :key="row.id" class="flex items-center gap-2 py-1 pl-1">
+    <li v-for="row in rows" :key="row.id" class="flex h-8 items-center gap-2 pointer-coarse:h-11">
       <component
         :is="row.here?.typing ? 'button' : 'div'"
-        class="flex min-w-0 flex-1 items-center gap-2 rounded-md text-left"
-        :class="row.here?.typing && 'cursor-pointer hover:bg-elevated'"
+        class="flex min-w-0 flex-1 items-center gap-2 text-left"
+        :class="row.here?.typing && '-mx-1 cursor-pointer rounded-md px-1 py-1 hover:bg-elevated'"
         :type="row.here?.typing ? 'button' : undefined"
         @click="row.here?.typing && emit('focus', row.here)"
       >
-        <span class="relative flex">
+        <span class="relative flex shrink-0">
           <UiAvatar :alt="row.name" size="2xs" :src="row.image" />
           <span
             v-if="row.here"
             class="absolute -right-0.5 -bottom-0.5 size-2 rounded-full bg-success ring-2 ring-(--ui-bg)"
           />
         </span>
-        <span class="min-w-0 flex-1">
-          <span class="block truncate text-sm">{{ row.name }}</span>
-          <span v-if="row.here" class="block truncate text-xs text-muted">{{ activity(row.here) }}</span>
-        </span>
+        <span class="truncate text-sm">{{ row.name }}</span>
+        <span v-if="row.here && activity(row.here)" class="min-w-0 flex-1 truncate text-xs text-muted">{{
+          activity(row.here)
+        }}</span>
+        <span v-else-if="row.here" class="sr-only">Here now</span>
       </component>
       <template v-if="row.access">
-        <span class="text-xs text-muted"
+        <span class="shrink-0 text-xs text-muted"
           >{{ row.access.pending ? "Invited · " : "" }}{{ row.access.role === "comment" ? "Comment" : "View" }}</span
         >
         <UiButton
           :aria-label="row.access.pending ? `Cancel invitation for ${row.name}` : `Remove access for ${row.name}`"
+          class="-mr-2 shrink-0"
           :disabled="busy"
           :label="row.access.pending ? 'Cancel' : 'Remove'"
           size="xs"

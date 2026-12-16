@@ -3849,7 +3849,6 @@ watch(
             <LazyViewerShare
               v-if="shareLoaded"
               v-model:open="shareOpen"
-              v-model:show-cursors="presence.showCursors.value"
               :url="shareLink"
               :drop="drop"
               :people="presence.people.value"

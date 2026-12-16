@@ -10,9 +10,7 @@ const agents = ["Claude", "Codex", "Cursor", "Gemini", "Copilot"].map((name) => 
   <section class="flex flex-col gap-2.5 rounded-lg bg-elevated p-3">
     <div>
       <h3 class="text-sm font-medium text-highlighted">Invite your agent</h3>
-      <p class="text-xs text-pretty text-muted">
-        Paste the prompt into Claude, Codex or ChatGPT. It signs in as you and joins this drop.
-      </p>
+      <p class="text-xs text-muted">Your agent signs in as you and joins this drop.</p>
     </div>
     <div class="flex items-center justify-between gap-2">
       <span aria-hidden="true" class="flex items-center gap-1">

@@ -13,7 +13,6 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ restoreFocus: [invoker?: HTMLElement]; focus: [person: PresencePerson] }>()
 const open = defineModel<boolean>("open", { default: false })
-const showCursors = defineModel<boolean>("showCursors", { required: true })
 const site = computed(() => props.drop.kind === "site")
 function focus(person: PresencePerson) {
   open.value = false
@@ -107,7 +106,6 @@ const focusReturn = useViewerPopoverReturn(() => emit("restoreFocus", returnFocu
             />
           </ViewerInvitePeople>
           <ViewerSharePeople v-else :here="people" :site="site" @focus="focus" />
-          <UiSwitch v-if="people.length" v-model="showCursors" class="pl-1" label="Show cursors" size="sm" />
         </div>
         <ViewerCommentRequest v-if="drop.commentRequest" class="-mx-2 -my-1" />
         <div>
