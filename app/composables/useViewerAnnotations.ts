@@ -118,9 +118,9 @@ export function useViewerAnnotations(options: {
     if (taken) entry.settle(taken)
     return id
   }
-  function forget(id: number) {
+  function forget(id: number, cancel = true) {
     const entry = captures.get(id)
-    if (entry && !entry.settled && !entry.claimed && entry.frameShot !== undefined)
+    if (cancel && entry && !entry.settled && !entry.claimed && entry.frameShot !== undefined)
       void cancelShot.trigger(entry.frameShot)
     entry?.settle(null)
     captures.delete(id)
@@ -293,7 +293,7 @@ export function useViewerAnnotations(options: {
       let shot: number | undefined
       if (commenting.value && message.shot !== undefined) {
         const before = framed.get(message.shot)
-        if (before !== undefined) forget(before)
+        if (before !== undefined) forget(before, false)
         shot = capture(undefined, message.shot)
         framed.set(message.shot, shot)
       }

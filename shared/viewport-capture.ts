@@ -57,22 +57,16 @@ export const CAPTURE = String.raw`const MAX_BYTES = 4 * 1024 * 1024, LOAD_WAIT_M
   // modern-screenshot writes each cloned element's computed style inline, about a kilobyte each, and Chromium keeps
   // every SVG image it decodes until the tab closes: 34 MB of SVG and 65 MB of the tab per comment on a 3,000-row
   // table (drop#163). Rows, cells and inline SVG icons share their styles, so each distinct style becomes a class
-  // instead. SVG definitions and SVGs with their own <style> retain authored CSS, whose important ID rules would beat
-  // a class but not an important inline override, so those subtrees stay inline.
+  // instead. SVG definitions and SVG <style> retain authored CSS, whose important ID rules would beat a class but not an
+  // important inline override, so definitions stay inline, and every SVG does when the page has such a <style>.
   function shareStyles(svg) {
-    const styledSvgs = new Set();
-    for (const style of svg.querySelectorAll("svg style")) {
-      const owner = style.closest("svg");
-      if (owner && owner !== svg) styledSvgs.add(owner);
-    }
+    // An SVG <style> applies to the whole clone, not just its own icon.
+    const authored = Array.from(svg.querySelectorAll("style")).some((style) => style.parentElement.closest("svg") !== svg);
     const names = new Map();
     let rules = "";
     for (const node of svg.querySelectorAll("[style]")) {
       if (node.closest("defs, symbol")) continue;
-      if (node.namespaceURI !== "http://www.w3.org/1999/xhtml") {
-        const owner = node.closest("svg");
-        if (!owner || owner === svg || styledSvgs.has(owner)) continue;
-      }
+      if (node.namespaceURI !== "http://www.w3.org/1999/xhtml" && (authored || node.closest("svg") === svg)) continue;
       const text = node.getAttribute("style");
       let name = names.get(text);
       if (name === undefined) {
@@ -95,17 +89,20 @@ export const CAPTURE = String.raw`const MAX_BYTES = 4 * 1024 * 1024, LOAD_WAIT_M
     const sheet = svg.firstElementChild && svg.firstElementChild.localName === "style" ? svg.firstElementChild : svg.insertBefore(document.createElement("style"), svg.firstChild);
     sheet.appendChild(document.createTextNode(rules));
   }
-  // Live captures run one at a time so rapid comments don't compete for memory or scroll position; a stale capture never blocks a new one.
+  // Live captures run one at a time so rapid comments don't compete for memory or scroll position; a stale capture never
+  // blocks a new one. Each measures the page before it waits its turn, so its picture is where its box was drawn.
   let activeCapture = null;
   function captureViewport(skip, stale) {
     const prev = activeCapture;
     const entry = { done: null, stale };
     const run = (async () => {
+      const pins = pinsNow(skip), drawn = [scrollX, scrollY];
       try {
         if (prev && !(prev.stale && prev.stale())) await prev.done.catch(() => {});
         if (stale && stale()) return null;
-        return await captureViewportNow(skip, stale);
+        return await captureViewportNow(skip, stale, pins, drawn);
       } finally {
+        pins.release();
         if (activeCapture === entry) activeCapture = null;
       }
     })();
@@ -114,95 +111,89 @@ export const CAPTURE = String.raw`const MAX_BYTES = 4 * 1024 * 1024, LOAD_WAIT_M
     return run;
   }
   // stale() says the comment the screenshot was for is gone, and the clone stops there.
-  async function captureViewportNow(skip, stale) {
-    const pins = pinsNow(skip);
-    const drawn = [scrollX, scrollY];
-    try {
-      const { createContext, domToCanvas } = await loadScreenshot();
-      if (stale && stale()) return null;
-      await painted();
-      if (stale && stale()) return null;
-      // If the page scrolled since the box was drawn, the clone is taken where it was drawn, and the page goes back
-      // once it's cloned. That clone doesn't pause, so nobody sees the jump.
-      const take = async (scale, sliced = true) => {
-        const frame = sliced ? await sandbox() : null;
-        sliced = Boolean(frame);
-        // The elements whose clones are still open, outermost first: the filter sees each one as its clone starts.
-        const open = [], parents = [];
-        // A still image needs the computed values, not the motion or scroll rules. Only <use> and definition subtrees
-        // can inherit custom properties across shadow boundaries; ordinary inline SVG icons already have resolved styles.
-        const properties = Array.from(getComputedStyle(document.documentElement)).filter((name) => !/^(--|animation-|transition-|view-transition-|scroll-|overscroll-)/.test(name));
-        const keepVars = (node) => node instanceof SVGElement && (node.localName === "use" || Boolean(node.closest("defs, symbol")));
-        let cut = false, slice = performance.now();
-        const filter = (node) => {
-          // Drop's comment layer (pins, bubbles, suggested insertions) and our capture sandbox stay out.
-          if (node === skip || (node.nodeType === 1 && (/^drop-(comments|bubble|ins)$/.test(node.localName) || node.hasAttribute("data-drop-capture-sandbox")))) return false;
-          if (pins.skipped.has(node) || pins.empty.has(node.parentElement)) return false;
-          if (node.nodeType === 1) {
-            context.includeStyleProperties = keepVars(node) ? null : properties;
-            parents.push(context.currentNodeStyle);
-            open.push(node);
-          }
-          return true;
-        };
-        const each = async (cloned) => {
-          if (stale && stale()) throw new Error("No longer needed");
-          pins.apply(cloned);
-          const done = open.pop();
-          // Otherwise modern-screenshot treats the last sibling's styles as inherited by the next one.
-          context.currentNodeStyle = parents.pop();
-          if (!sliced || away || performance.now() - slice < SLICE_MS) return;
-          await new Promise((resolve) => setTimeout(resolve, 0));
-          slice = performance.now();
-          if ((done && !done.isConnected) || open.some((node) => !node.isConnected)) cut = true;
-        };
-        const context = await createContext(document.documentElement, {
-          width: pins.width, height: pins.height, backgroundColor: pins.background, scale, timeout: LOAD_WAIT_MS,
-          filter, includeStyleProperties: properties, features: { restoreScrollPosition: true }, onCloneEachNode: each, onCloneNode: back,
-          onCreateForeignObjectSvg: (svg) => {
-            context.drawImageCount = Math.min(context.drawImageCount, MAX_REDRAWS);
-            shareStyles(svg);
-            return painted();
-          },
-          autoDestruct: true,
-        });
-        context.timeout = 15000;
-        if (frame) context.sandbox = frame;
-        const now = [scrollX, scrollY];
-        let away = now[0] !== drawn[0] || now[1] !== drawn[1];
-        function back() { if (away) { away = false; scrollTo(now[0], now[1]); } }
-        if (away) scrollTo(drawn[0], drawn[1]);
-        try {
-          const canvas = await domToCanvas(context);
-          if (stale && stale()) { canvas.width = canvas.height = 0; return null; }
-          if (!cut) return canvas;
-          canvas.width = canvas.height = 0;
-        } finally {
-          back();
-          if (frame) frame.remove();
+  async function captureViewportNow(skip, stale, pins, drawn) {
+    const { createContext, domToCanvas } = await loadScreenshot();
+    if (stale && stale()) return null;
+    await painted();
+    if (stale && stale()) return null;
+    // If the page scrolled since the box was drawn, the clone is taken where it was drawn, and the page goes back
+    // once it's cloned. That clone doesn't pause, so nobody sees the jump.
+    const take = async (scale, sliced = true) => {
+      const frame = sliced ? await sandbox() : null;
+      sliced = Boolean(frame);
+      // The elements whose clones are still open, outermost first: the filter sees each one as its clone starts.
+      const open = [], parents = [];
+      // A still image needs the computed values, not the motion or scroll rules. Only <use> and definition subtrees
+      // can inherit custom properties across shadow boundaries; ordinary inline SVG icons already have resolved styles.
+      const properties = Array.from(getComputedStyle(document.documentElement)).filter((name) => !/^(--|animation-|transition-|view-transition-|scroll-|overscroll-)/.test(name));
+      const keepVars = (node) => node instanceof SVGElement && (node.localName === "use" || Boolean(node.closest("defs, symbol")));
+      let cut = false, slice = performance.now();
+      const filter = (node) => {
+        // Drop's comment layer (pins, bubbles, suggested insertions) and our capture sandbox stay out.
+        if (node === skip || (node.nodeType === 1 && (/^drop-(comments|bubble|ins)$/.test(node.localName) || node.hasAttribute("data-drop-capture-sandbox")))) return false;
+        if (pins.skipped.has(node) || pins.empty.has(node.parentElement)) return false;
+        if (node.nodeType === 1) {
+          context.includeStyleProperties = keepVars(node) ? null : properties;
+          parents.push(context.currentNodeStyle);
+          open.push(node);
         }
-        return take(scale, false);
+        return true;
       };
-      // One clone and one canvas: a shot too big as WebP is encoded again from it, at one pixel per CSS pixel, as JPEG.
-      // Each canvas is emptied once encoded, so its pixels don't wait for garbage collection.
-      const encode = (canvas, type, quality) => new Promise((resolve) => canvas.toBlob(resolve, type, quality));
-      const canvas = await take(Math.min(window.devicePixelRatio || 1, 2));
-      if (!canvas) return null;
+      const each = async (cloned) => {
+        if (stale && stale()) throw new Error("No longer needed");
+        pins.apply(cloned);
+        const done = open.pop();
+        // Otherwise modern-screenshot treats the last sibling's styles as inherited by the next one.
+        context.currentNodeStyle = parents.pop();
+        if (!sliced || away || performance.now() - slice < SLICE_MS) return;
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        slice = performance.now();
+        if ((done && !done.isConnected) || open.some((node) => !node.isConnected)) cut = true;
+      };
+      const context = await createContext(document.documentElement, {
+        width: pins.width, height: pins.height, backgroundColor: pins.background, scale, timeout: LOAD_WAIT_MS,
+        filter, includeStyleProperties: properties, features: { restoreScrollPosition: true }, onCloneEachNode: each, onCloneNode: back,
+        onCreateForeignObjectSvg: (svg) => {
+          context.drawImageCount = Math.min(context.drawImageCount, MAX_REDRAWS);
+          shareStyles(svg);
+          return painted();
+        },
+        autoDestruct: true,
+      });
+      context.timeout = 15000;
+      if (frame) context.sandbox = frame;
+      const now = [scrollX, scrollY];
+      let away = now[0] !== drawn[0] || now[1] !== drawn[1];
+      function back() { if (away) { away = false; scrollTo(now[0], now[1]); } }
+      if (away) scrollTo(drawn[0], drawn[1]);
       try {
-        let shot = await encode(canvas, "image/webp", 0.85);
-        if (!shot || shot.size > MAX_BYTES) {
-          const small = document.createElement("canvas");
-          small.width = pins.width; small.height = pins.height;
-          small.getContext("2d").drawImage(canvas, 0, 0, small.width, small.height);
-          shot = await encode(small, "image/jpeg", 0.75);
-          small.width = small.height = 0;
-        }
-        return shot && shot.size <= MAX_BYTES ? shot : null;
-      } finally {
+        const canvas = await domToCanvas(context);
+        if (stale && stale()) { canvas.width = canvas.height = 0; return null; }
+        if (!cut) return canvas;
         canvas.width = canvas.height = 0;
+      } finally {
+        back();
+        if (frame) frame.remove();
       }
+      return take(scale, false);
+    };
+    // One clone and one canvas: a shot too big as WebP is encoded again from it, at one pixel per CSS pixel, as JPEG.
+    // Each canvas is emptied once encoded, so its pixels don't wait for garbage collection.
+    const encode = (canvas, type, quality) => new Promise((resolve) => canvas.toBlob(resolve, type, quality));
+    const canvas = await take(Math.min(window.devicePixelRatio || 1, 2));
+    if (!canvas) return null;
+    try {
+      let shot = await encode(canvas, "image/webp", 0.85);
+      if (!shot || shot.size > MAX_BYTES) {
+        const small = document.createElement("canvas");
+        small.width = pins.width; small.height = pins.height;
+        small.getContext("2d").drawImage(canvas, 0, 0, small.width, small.height);
+        shot = await encode(small, "image/jpeg", 0.75);
+        small.width = small.height = 0;
+      }
+      return shot && shot.size <= MAX_BYTES ? shot : null;
     } finally {
-      pins.release();
+      canvas.width = canvas.height = 0;
     }
   }
 

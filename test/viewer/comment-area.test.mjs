@@ -475,3 +475,15 @@ test("dismissing or replacing an unsent area draft cancels its in-flight screens
   state.popover.value = null
   assert.deepEqual(cancelled, [1, 2])
 })
+
+test("a reloaded frame's first shot replaces the old capture without cancelling itself", () => {
+  const state = viewer("html")
+  const cancelled = []
+  state.onCancelShot((shot) => cancelled.push(shot))
+  state.reviewOpen.value = true
+
+  state.receive({ ...area, shot: 1 }, frame)
+  // The frame reloads before shot 1 arrives, and numbers its next shot 1 again.
+  state.receive({ ...area, shot: 1 }, frame)
+  assert.deepEqual(cancelled, [])
+})
