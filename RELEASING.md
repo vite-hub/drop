@@ -10,8 +10,6 @@ Drop has one version, the `version` in the root `package.json`. A release publis
 
 **drop.vitehub.dev doesn't wait for a release.** Workers Builds deploys every push to `main`, and the image tags `main` and `sha-<commit>` follow it too. A release is for what people install and pin: the image a self-hoster runs and the extension in their browser.
 
-The npm module `@vite-hub/drop` in `packages/nuxt` has its own version and its own tag, `nuxt-vX.Y.Z`.
-
 ## How a release happens
 
 In **Settings → Actions → General → Workflow permissions**, enable **Allow GitHub Actions to create and approve pull requests** so uppt can open the release PR with `GITHUB_TOKEN`.
