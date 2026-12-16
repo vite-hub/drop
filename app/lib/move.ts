@@ -1,4 +1,4 @@
-import type { MoveChange, MovePlace, MoveRef } from "./move-change"
+import type { MoveChange, MovePlace, MoveRef } from "#shared/move-change"
 
 /** `rev` goes up each time what changes() would return may differ. */
 export type MoveState = { rev: number; undo: boolean; redo: boolean; selected: string | null }
@@ -18,7 +18,8 @@ type MoveEnv = {
 }
 
 // The tool is one function that names nothing outside itself, so a frame script can embed it with toString(), the
-// way plan-runtime embeds createCommentTargets. Its helpers stay inside for that.
+// way plan-runtime embeds createCommentTargets. Its helpers stay inside for that. It is under app/ because shared/ is
+// checked without the DOM types, so plan-runtime cannot import it from here yet.
 // oxlint-disable unicorn/consistent-function-scoping
 /**
  * Move, a spike: the reviewer picks an element of the rendered page and moves it to another place among its siblings

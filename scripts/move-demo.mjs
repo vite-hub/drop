@@ -1,4 +1,4 @@
-// Builds the Move spike as one HTML file to publish as a drop: the sample page with shared/move.ts and a stand-in
+// Builds the Move spike as one HTML file to publish as a drop: the sample page with app/lib/move.ts and a stand-in
 // for Drop's viewer (scripts/move-demo/demo.ts) inlined. Run it with `node scripts/move-demo.mjs [out.html]`.
 import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { dirname, resolve } from "node:path"

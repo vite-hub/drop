@@ -2,11 +2,11 @@ import { domToCanvas } from "modern-screenshot"
 import * as v from "valibot"
 import { createCommentTargets } from "vite-hub/comments/anchor"
 import { measureColors } from "../../shared/measure"
-import { createMoveTool, MOVE_CSS, type MoveEntry, type MoveState } from "../../shared/move"
+import { createMoveTool, MOVE_CSS, type MoveEntry, type MoveState } from "../../app/lib/move"
 import { formatMoveChange, MOVE_GUIDE, MoveChangeSchema, ordinal, type MoveChange } from "../../shared/move-change"
 
 /**
- * The Move spike on a sample page, as one HTML file. The tool is shared/move.ts as Drop would embed it. This file
+ * The Move spike on a sample page, as one HTML file. The tool is app/lib/move.ts as Drop would embed it. This file
  * stands in for what Drop's viewer would own: the tool switch, the list of changes with their before and after
  * pictures and notes, and the text an agent would read through read_drop.
  */

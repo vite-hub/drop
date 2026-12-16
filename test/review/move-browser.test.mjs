@@ -6,7 +6,7 @@ import { createCommentTargets } from "vite-hub/comments/anchor"
 import { PREVIEW_SANDBOX } from "../../app/utils/feedback.ts"
 import { measureColors } from "../../shared/measure.ts"
 import { formatMoveChange, MoveChangeSchema } from "../../shared/move-change.ts"
-import { createMoveTool, MOVE_CSS } from "../../shared/move.ts"
+import { createMoveTool, MOVE_CSS } from "../../app/lib/move.ts"
 
 // A row of three 100 × 60 boxes 10px apart, a column of two paragraphs under it, and one absolutely placed label.
 const PAGE = `<!doctype html><html><head><style>
