@@ -166,9 +166,12 @@ const entry = `
       if (which === "decision") {
         const at = Date.now() - 6 * 60_000
         const pick = Vue.ref(null)
-        const thread = Vue.ref(params.has("poll") ? [] : [
+        // With ?replies you have already taken part in a thread longer than the card.
+        const reply = n => ({ id: "r" + n, body: n + ". " + "The total moves under the fold on a small screen. ".repeat(4), by: "Sam", agent: null, version: 1, at, editedAt: null, mine: n === 2 })
+        const thread = Vue.ref(params.has("replies") ? [1, 2, 3].map(reply) : params.has("poll") ? [] : [
           { id: "a", body: "Which one loads faster on a phone?", by: "Sam", agent: null, version: 1, at, editedAt: null, mine: false },
         ])
+        window.receive = () => { thread.value = [...thread.value, reply(thread.value.length + 1)] }
         const decisions = [{ id: "approach", question: "Which approach should we take?", options: [{ title: "Static" }, { title: "Server" }] }]
         // As DropViewer's decide does: your message shows at once, and the saved copy replaces it when the server answers.
         const answer = (index, value, onSaved) => {
@@ -353,7 +356,9 @@ for (const [name, type] of [
             frames.every((frame) => !frame.text),
             "the pasted text never shows in the box",
           )
-          assertStill(frames, "composer", box)
+          // A question's box gives up its right end to Resolve thread once your first message is saved; its left edge,
+          // top and height stay.
+          assertStill(frames, "composer", box, box === "decision" ? ["x", "y", "height"] : undefined)
           // Under a question the new message takes its place in the thread above the box, so the card grows upward.
           assertStill(frames, "around", box, box === "decision" ? ["x", "width", "bottom"] : undefined)
         } finally {
@@ -426,13 +431,25 @@ test(
   },
 )
 
+// The boxes that scroll between a message and its card, by their first class.
+const scrollersAround = (node) => {
+  const found = []
+  for (let up = node.parentElement; up && !up.matches("[data-decision]"); up = up.parentElement)
+    if (/auto|scroll/.test(getComputedStyle(up).overflowY)) found.push(up.classList[0])
+  return found
+}
+
 for (const [method, width] of [
   ["vote", 1088],
   ["text", 1088],
   ["long text", 1088],
   ["long text", 320],
 ]) {
-  test(`a first poll answer by ${method} keeps the question and options in place at ${width}px`, async () => {
+  // A vote and a short reply fit the room the poll keeps for them, so nothing moves. A long reply grows the card
+  // upward: the answer box stays where it is and the reply shows whole above it.
+  const still = method !== "long text"
+  const name = still ? "keeps the question and options in place" : "shows whole above the answer box"
+  test(`a first poll answer by ${method} ${name} at ${width}px`, async () => {
     const browser = await chromium.launch()
     try {
       const page = await open(browser, "decision", "poll&holdSave")
@@ -442,7 +459,8 @@ for (const [method, width] of [
           .locator("[data-decision] :is(h2, .opt, textarea)")
           .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().top))
       const before = await positions()
-      const question = await page.getByRole("heading").boundingBox()
+      const inPlace = async () =>
+        still ? assert.deepEqual(await positions(), before) : assert.equal((await positions()).at(-1), before.at(-1))
       const field = page.getByRole("textbox")
       if (method === "vote") {
         const option = page.getByRole("button", { name: /Static/ })
@@ -455,7 +473,7 @@ for (const [method, width] of [
         assert.deepEqual((await positions()).slice(0, 3), before.slice(0, 3))
         await field.press("Enter")
         await page.locator('[data-message="pending-1"]').getByText(reply).waitFor()
-        assert.deepEqual(await positions(), before)
+        await inPlace()
         await page.evaluate(() => window.finishSave())
         await page.getByRole("button", { name: "Resolve thread" }).waitFor()
         assert.equal(await field.inputValue(), "")
@@ -464,16 +482,15 @@ for (const [method, width] of [
       await tally.getByText("1 answer", { exact: true }).waitFor()
       if (method !== "vote") await tally.getByText("(1 written)").waitFor()
       const count = await tally.boundingBox()
-      assert.deepEqual(await page.getByRole("heading").boundingBox(), question)
+      const question = await page.getByRole("heading").boundingBox()
       assert.ok(count.x >= question.x + question.width)
       assert.ok(count.y >= question.y && count.y + count.height <= question.y + question.height)
-      assert.deepEqual(await positions(), before)
-      if (method === "long text") {
-        const messages = page.getByRole("list", { name: /Messages on/ })
-        const clipped = () => messages.evaluate((list) => list.scrollHeight > list.parentElement.clientHeight)
-        assert.equal(await clipped(), true)
-        await page.getByRole("button", { name: "Taller" }).press("Enter")
-        assert.equal(await messages.evaluate((list) => getComputedStyle(list.parentElement).overflowY), "visible")
+      await inPlace()
+      if (!still) {
+        const message = page.locator('[data-message="saved-1"]')
+        const [box, view] = [await message.boundingBox(), await page.locator("[data-decision] .scroller").boundingBox()]
+        assert.ok(box.y >= view.y && box.y + box.height <= view.y + view.height, "the whole reply is in view")
+        assert.deepEqual(await message.evaluate(scrollersAround), ["scroller"])
         await page.getByRole("button", { name: "Edit your message" }).press("Enter")
         assert.equal(await page.getByRole("textbox", { name: "Edit your message" }).inputValue(), DICTATED)
       }
@@ -482,6 +499,37 @@ for (const [method, width] of [
     }
   }, 30_000)
 }
+
+test("a poll you answered opens at its latest reply, scrolls as one, and follows a new reply", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await open(browser, "decision", "poll&replies")
+    await page.setViewportSize({ width: 1088, height: 680 })
+    const scroller = page.locator("[data-decision] .scroller")
+    const atEnd = () =>
+      page.waitForFunction(() => {
+        const box = document.querySelector("[data-decision] .scroller")
+        return box.scrollHeight > box.clientHeight && box.scrollTop + box.clientHeight >= box.scrollHeight - 1
+      })
+    await atEnd()
+    assert.deepEqual(await page.locator('[data-message="r3"]').evaluate(scrollersAround), ["scroller"])
+    const resolve = await page.getByRole("button", { name: "Resolve thread" }).boundingBox()
+    const composer = await page.locator(boxes.decision.composer).boundingBox()
+    const middle = resolve.y + resolve.height / 2
+    assert.ok(resolve.x >= composer.x + composer.width, "Resolve thread sits beside the answer box")
+    assert.ok(middle >= composer.y && middle <= composer.y + composer.height, "and on its line")
+    await page.evaluate(() => window.receive())
+    await page.locator('[data-message="r4"]').waitFor()
+    await atEnd()
+    // Once you scroll up to read, a new reply leaves you there.
+    await scroller.evaluate((box) => (box.scrollTop = 0))
+    await page.evaluate(() => window.receive())
+    await page.locator('[data-message="r5"]').waitFor()
+    assert.equal(await scroller.evaluate((box) => box.scrollTop), 0)
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
 
 test(
   "Chromium: a question's new message animates in once and its saved copy doesn't replay it",
