@@ -632,18 +632,28 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
 
   const folderSeg = $(".folder"), folderList = $("#folder-items"), spot = $("[data-act=items]", folderSeg);
 
+  // In Drop's site review, Drop's own bar covers this much of the frame's bottom; the pill and its cards stay above.
+  let barClear = 0, placed;
   // The comment list and the notes open beside the pill, on its edge, at the end of the edge it is nearer to.
   function dockCards(place) {
+    placed = place;
     const side = place.edge === "left" || place.edge === "right";
-    const off = (place.collapsed ? 2 : 16) + place.thickness + 8 + "px";
+    const off = Math.max(place.collapsed ? 2 : 16, place.edge === "bottom" ? barClear : 0) + place.thickness + 8 + "px";
     for (const card of [list, folderList, toast]) {
       const style = card.style;
       style.left = style.right = style.top = style.bottom = style.translate = "";
       style[place.edge] = off;
       const start = side ? "top" : "left", end = side ? "bottom" : "right";
       if (place.at === 50) { style[start] = "50%"; style.translate = side ? "0 -50%" : "-50% 0"; }
-      else style[place.at < 50 ? start : end] = "16px";
+      else if (place.at < 50) style[start] = "16px";
+      else style[end] = Math.max(16, side ? barClear : 0) + "px";
     }
+  }
+  function clearDropBar(covered) {
+    barClear = covered > 0 ? covered + 8 : 0;
+    if (barClear) pill.style.setProperty("--safe-bottom", barClear + "px");
+    else pill.style.removeProperty("--safe-bottom");
+    dockCards(placed);
   }
   // The pill sits in this shadow root with the rest of the toolbar, so the page reaches none of it, screenshots leave
   // it out, and a press on it stays here. The tag's place is where it starts until the reviewer moves it.
@@ -2752,6 +2762,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       reportLocation();
       navigation.addEventListener("currententrychange", reportLocation, { signal });
     }
+    if (m.type === "hello") clearDropBar(m.bar);
   });
   if (parent !== window) parent.postMessage({ __drop: true, type: "review-ready" }, drop);
 

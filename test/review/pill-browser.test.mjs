@@ -902,6 +902,44 @@ test(
   },
 )
 
+test("in Drop's review frame the pill and its comment list stay above the bar Drop says covers the frame", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, pill } = await open(browser, "", {
+      frame: true,
+      threads: [...THREADS, { ...THREADS[0], n: 2, body: "Second comment" }],
+    })
+    const hello = (bar) =>
+      page.evaluate(
+        ({ site, bar }) => {
+          const frame = document.querySelector("iframe")
+          Object.assign(frame.style, { width: "800px", height: "500px" })
+          frame.contentWindow.postMessage({ __drop: true, type: "hello", bar }, site)
+        },
+        { site: SITE, bar },
+      )
+    const edges = (locator) =>
+      locator.evaluate((el) => {
+        const { top, bottom } = el.getBoundingClientRect()
+        return { top: Math.round(top), fromBottom: Math.round(innerHeight - bottom) }
+      })
+    await hello()
+    await expect.poll(async () => (await edges(pill)).fromBottom).toBe(16)
+
+    await hello(60)
+    await expect.poll(async () => (await edges(pill)).fromBottom).toBe(68)
+    await pickFromMenu(pill, "list")
+    const list = page.frameLocator("iframe").getByRole("dialog", { name: "Comments on this page" })
+    await list.getByText("Too tight").waitFor()
+    assert.equal((await edges(list)).fromBottom, 500 - (await edges(pill)).top + 8, "the list sits on the lifted pill")
+
+    await hello(0)
+    await expect.poll(async () => (await edges(pill)).fromBottom).toBe(16)
+  } finally {
+    await browser.close()
+  }
+})
+
 test("the folder stays hidden outside a folder, while marking, and in Drop's own review frame", async () => {
   const browser = await chromium.launch()
   try {
