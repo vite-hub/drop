@@ -124,6 +124,7 @@ type SealPurpose =
   | "presence"
   | "watch"
   | "github"
+  | "review-image"
   | "webhook"
 
 const sealRoot = async (event: H3Event | undefined) =>
