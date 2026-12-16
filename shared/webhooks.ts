@@ -189,6 +189,7 @@ export interface ActivityEvent {
   teamId: string | null
   folderIds: string[]
   messageId?: string
+  threadId?: string
 }
 
 export const activityEventName = (type: WebhookEvent) => `drop.${type}` as const
@@ -202,6 +203,8 @@ export interface WebhookPayload {
   occurred_at: string
   drop_id: string
   version?: number
+  thread_id?: string
+  message_id?: string
 }
 
 export const webhookPayload = (event: ActivityEvent): WebhookPayload => ({
@@ -211,15 +214,22 @@ export const webhookPayload = (event: ActivityEvent): WebhookPayload => ({
   occurred_at: new Date(event.occurredAt).toISOString(),
   drop_id: event.dropId,
   ...(event.version === undefined ? {} : { version: event.version }),
+  ...(event.threadId && { thread_id: event.threadId, message_id: event.messageId }),
 })
 
-export const WEBHOOK_PAYLOAD_EXAMPLE: WebhookPayload = {
-  schema: 1,
-  id: "evt_7f2",
-  type: "approval.granted",
-  occurred_at: "2026-12-12T12:00:00.000Z",
-  drop_id: "doc_9a1",
-  version: 4,
+export function webhookPayloadExample(type: WebhookEvent) {
+  return webhookPayload({
+    seq: 1,
+    id: "evt_7f2",
+    type,
+    occurredAt: Date.UTC(2026, 11, 12, 12),
+    dropId: "doc_9a1",
+    ownerId: "",
+    teamId: null,
+    folderIds: [],
+    ...(type === "approval.granted" && { version: 4 }),
+    ...(type === "comment.created" && { threadId: "thr_3c8", messageId: "msg_5d1" }),
+  })
 }
 
 export interface WebhookTestPayload {
