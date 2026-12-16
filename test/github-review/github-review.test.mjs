@@ -708,12 +708,12 @@ test("on a pattern site, a target that isn't the preview's pull request is refus
 
 test("a pattern site offers the review only once its previews name their pull requests", async () => {
   previewSite(null)
-  assert.equal(await githubReviewOf(await findDrop("site"), who), undefined)
+  assert.equal(await githubReviewOf(await findDrop("site"), state.who), undefined)
   sql.exec(`UPDATE drops SET preview_pulls = '${JSON.stringify(PULLS)}' WHERE id = 'site'`)
   await connect()
-  assert.deepEqual(await githubReviewOf(await findDrop("site"), who), { previews: PULLS, connected: true })
+  assert.deepEqual(await githubReviewOf(await findDrop("site"), state.who), { previews: PULLS, connected: true })
   sql.exec(`UPDATE drops SET resources = '${JSON.stringify([{ url: OTHER_PR }])}' WHERE id = 'site'`)
-  assert.equal((await githubReviewOf(await findDrop("site"), who)).number, 13, "a linked pull request wins")
+  assert.equal((await githubReviewOf(await findDrop("site"), state.who)).number, 13, "a linked pull request wins")
 })
 
 const mcp = createMcpHandler({ name: "drop-test", version: "1", origin: false, tools: [publish, updateTool] })
