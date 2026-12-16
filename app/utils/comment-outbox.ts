@@ -14,6 +14,11 @@ export interface SiteCommentPlace {
   ow: number
   oh: number
   viewport: { width: number; height: number }
+  // The element under the box, when the framed site's review script names it.
+  selector?: string
+  label?: string
+  imageKey?: string
+  spot?: { x: number; y: number }
 }
 
 type Target =
@@ -358,8 +363,23 @@ function pendingComment(entry: CommentsOutboxEntry, target: Target, view: Outbox
     delivery: entryDelivery(entry),
   }
   if (target.route === "review") {
-    const { page, ox, oy, ow, oh } = target.place
-    return { ...base, ...words, kind: "area", ox, oy, ow, oh, page: target.origin + page, build: target.place.build }
+    const { page, ox, oy, ow, oh, selector, label, imageKey } = target.place
+    // As the server stores a script's comment: the selector in `label`, the element's name in `quote`.
+    return {
+      ...base,
+      ...words,
+      kind: "area",
+      ox,
+      oy,
+      ow,
+      oh,
+      page: target.origin + page,
+      build: target.place.build,
+      imageKey,
+      selector: selector ?? base.selector,
+      label: selector || null,
+      quote: label || null,
+    }
   }
   const { place } = target
   return {

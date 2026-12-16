@@ -194,18 +194,23 @@ const reviewMessage = {
   build: v.optional(ReviewBuildSchema),
 }
 
+// The element under a site comment's area, as the review script names it.
+export const ReviewElementFields = {
+  imageKey: ImageKeySchema,
+  selector: v.optional(v.pipe(v.string(), v.maxLength(2000)), ""),
+  label: v.optional(v.pipe(v.string(), v.maxLength(MAX_COMMENT_LABEL))),
+  spot: v.optional(v.object({ x: thousandths, y: thousandths })),
+}
+
 const ReviewAreaSchema = v.pipe(
   v.object({
     ...reviewMessage,
     kind: v.optional(v.literal("area")),
-    imageKey: ImageKeySchema,
-    selector: v.optional(v.pipe(v.string(), v.maxLength(2000)), ""),
-    label: v.optional(v.pipe(v.string(), v.maxLength(MAX_COMMENT_LABEL))),
+    ...ReviewElementFields,
     ox: thousandths,
     oy: thousandths,
     ow: thousandths,
     oh: thousandths,
-    spot: v.optional(v.object({ x: thousandths, y: thousandths })),
     viewport: v.object({
       width: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(20_000)),
       height: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(20_000)),

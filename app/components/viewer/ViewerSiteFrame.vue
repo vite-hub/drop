@@ -3,6 +3,7 @@ import { parseBuildMeta } from "@vite-hub/forge/build"
 import { parseReviewScriptMessage } from "#shared/frame-messages"
 import { siteCovers } from "#shared/review"
 import type { DropComment, DropDetail } from "#shared/types"
+import type { SiteCommentPlace } from "../../utils/comment-outbox"
 
 const props = defineProps<{ drop: DropDetail; address: string; build?: string; reviewing: boolean; dockTop?: number }>()
 const emit = defineEmits<{
@@ -69,6 +70,10 @@ useEventListener("message", (event: MessageEvent) => {
   const message = parseReviewScriptMessage(event.data)
   if (message?.type === "review-ready") hello()
   if (message?.type === "key") openPalette()
+  if (message?.type === "described") {
+    const { selector, label, imageKey, spot } = message
+    asked.get(message.id)?.({ selector, label, imageKey, spot })
+  }
   if (message?.type === "location") {
     const initial = !followsPage.value
     followsPage.value = true
@@ -80,6 +85,28 @@ useEventListener("message", (event: MessageEvent) => {
     emit("navigate", url, initial)
   }
 })
+
+// What the frame's script says is under a drawn box. A site without the script never answers, so the comment goes
+// without the element after a short wait.
+type Element = Pick<SiteCommentPlace, "selector" | "label" | "imageKey" | "spot">
+const asked = new Map<number, (element?: Element) => void>()
+let askedId = 0
+function describeBox(box: Box): Promise<Element | undefined> {
+  const frame = siteFrame.value?.contentWindow
+  if (!followsPage.value || !frame) return Promise.resolve(undefined)
+  const id = ++askedId
+  const rect = { left: box.left, top: box.top, right: box.left + box.width, bottom: box.top + box.height }
+  return new Promise((resolve) => {
+    const answer = (element?: Element) => {
+      clearTimeout(timer)
+      asked.delete(id)
+      resolve(element)
+    }
+    const timer = setTimeout(answer, 400)
+    asked.set(id, answer)
+    frame.postMessage({ __drop: true, type: "describe", id, rect }, new URL(props.address).origin)
+  })
+}
 
 type Box = { left: number; top: number; width: number; height: number }
 const stage = useTemplateRef("stage")
@@ -95,6 +122,7 @@ const pending = ref<{
   page: string
   build?: DropComment["build"]
   origin: string
+  element: Promise<Element | undefined>
 } | null>(null)
 const { body: note, images, clear, scope } = injectReviewDraft()!
 
@@ -143,6 +171,9 @@ async function up() {
     height: Math.max(0, (visible.bottom - visible.top) / scale),
   }
   if (crop.width < 1 || crop.height < 1) return (box.value = null)
+  // The box is in stage pixels, which are the frame's CSS pixels: the frame fills the stage, and a device preview
+  // scales both together.
+  const element = describeBox(drawn)
   capturing.value = true
   const owner = scope.value
   box.value = null
@@ -174,6 +205,7 @@ async function up() {
       page: (url.pathname + url.search + url.hash).slice(0, 1000),
       build: currentBuild?.(),
       origin: url.origin,
+      element,
     }
   } catch (error) {
     if (!(error instanceof DOMException && error.name === "NotAllowedError"))
@@ -205,6 +237,7 @@ async function send() {
     oy = thousandths(b.top, size.height)
   const body = note.value.trim()
   const picked = [...files.value]
+  const element = await shot.element
   clear()
   discard()
   const kept = await state.addSiteComment(
@@ -217,6 +250,7 @@ async function send() {
       ow: Math.max(1, Math.min(1000 - ox, thousandths(b.width, size.width))),
       oh: Math.max(1, Math.min(1000 - oy, thousandths(b.height, size.height))),
       viewport: size,
+      ...element,
     },
     body,
     [shot.blob, ...picked],
