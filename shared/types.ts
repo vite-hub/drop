@@ -395,6 +395,7 @@ export interface DropComment {
   authorId: string
   authorName: string
   authorImage: string | null
+  authorEmail?: string
   agent: CommentAgent | null
   mentions: string[]
   resolved: boolean
@@ -417,6 +418,7 @@ export interface CommentReply {
   authorId: string
   authorName: string
   authorImage: string | null
+  authorEmail?: string
   agent: CommentAgent | null
   mentions: string[]
   createdAt: number
