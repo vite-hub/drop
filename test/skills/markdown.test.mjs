@@ -244,6 +244,18 @@ test("a doc's problems open in a foldable box that counts them and shows the Mar
   assert.doesNotMatch(html, /<li>[^<]*`/)
 })
 
+test("a doc's own poll takes decide without a problems box; a nested poll still gets one", async () => {
+  const poll = (id) => `::poll{#${id} decide}\nShip it?\n\n- [ ] Yes\n- [ ] No\n::`
+  const own = await renderMarkdownCached("decide-own.md", async () => `# Plan\n\n${poll("ship")}\n`)
+  assert.doesNotMatch(own.html, /render-error/)
+  const nested = await renderMarkdownCached(
+    "decide-nested.md",
+    async () => `# Plan\n\n${poll("ship")}\n\n:::tip\n::${poll("tip")}::\n:::\n`,
+  )
+  assert.match(nested.html, /<span>This doc has a problem<\/span>/)
+  assert.match(nested.html, /#1 \(<code>#tip<\/code>\)|#2 \(<code>#tip<\/code>\)/)
+})
+
 test("::embed of a drop's page leaves a box with only the link, which the viewer fills for readers who may open it", async () => {
   const markdown =
     '::embed{url="https://drop.vitehub.dev/d/k7f2q9m4x8wd/steps" height=9999 title="Steps <b>"}\n::\n\n' +
