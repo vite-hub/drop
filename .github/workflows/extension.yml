@@ -32,7 +32,6 @@ on:
       - .npmrc
       - .pnpmfile.cjs
       - patches/**
-      - packages/nuxt/package.json
       - .github/workflows/extension.yml
   workflow_call:
   schedule:
