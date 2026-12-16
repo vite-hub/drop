@@ -460,7 +460,6 @@ type DocumentMeta = Awaited<ReturnType<typeof parseMarkdown>>["meta"]
 const Issues = v.fallback(v.array(v.string()), [])
 const IssueRules = v.fallback(v.record(v.string(), v.string()), {})
 
-// Drop gives a doc's own top-level poll `decide`, which comark-quiz doesn't know; lintMarkdown drops the same warning.
 const DOC_POLL_DECIDE = /^`::poll` \d+ \(`#([^`]+)`\): `decide` isn't a prop/
 
 function issuesOf(meta: DocumentMeta, docPollIds: Set<string>) {
