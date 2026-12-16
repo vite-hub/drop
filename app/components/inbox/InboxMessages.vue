@@ -90,16 +90,11 @@ const title = (group: InboxGroup) =>
           :aria-controls="`inbox-group-${group.key}`"
           :aria-expanded="true"
           :aria-label="`Hide ${count(group.items.length)} in ${title(group)}`"
-          class="relative flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-lg py-2.5 pr-3 text-left text-sm outline-none hover:bg-elevated focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted)"
-          :class="compact ? 'pl-2.5' : 'pl-4'"
+          class="flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-lg py-2.5 pr-3 pl-2.5 text-left text-sm outline-none hover:bg-elevated focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted)"
           type="button"
           @click="fold(group.key)"
         >
-          <span
-            v-if="group.unread && !compact"
-            aria-hidden="true"
-            class="absolute top-1/2 left-1.5 size-1.5 -translate-y-1/2 rounded-full bg-info"
-          />
+          <span v-if="group.unread && !compact" aria-hidden="true" class="size-1.5 shrink-0 rounded-full bg-info" />
           <Icon
             class="size-4 shrink-0 text-muted"
             :name="group.folder ? 'i-mingcute-folder-line' : 'i-mingcute-document-2-line'"
@@ -113,7 +108,7 @@ const title = (group: InboxGroup) =>
         <div :id="`inbox-group-${group.key}`" class="ml-3 border-l border-default pl-1">
           <template v-if="group.folder">
             <section v-for="site in inboxSites(group)" :key="site.id">
-              <h3 class="flex items-center gap-1.5 px-5 pt-2 pb-0.5 text-xs font-medium text-muted">
+              <h3 class="flex items-center gap-1.5 px-2.5 pt-2 pb-0.5 text-xs font-medium text-muted">
                 <Icon class="size-3.5" name="i-mingcute-world-2-line" />
                 <span class="truncate">{{ site.title }}</span>
               </h3>

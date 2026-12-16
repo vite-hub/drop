@@ -103,6 +103,10 @@ body {
     &:is(:hover, :has(:focus-visible), [data-menu-open]):has(> .inbox-actions) .inbox-time {
       display: none;
     }
+    /* The folder stays on the first line, clear of the actions that replace the timestamp. */
+    &:is(:hover, :has(:focus-visible), [data-menu-open]):has(> .inbox-actions) .inbox-where {
+      margin-right: 2.75rem;
+    }
   }
 }
 

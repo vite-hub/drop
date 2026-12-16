@@ -27,7 +27,9 @@ const emit = defineEmits<{ open: []; hold: [on: boolean] }>()
 
 const target = computed(() => finishItem ?? item)
 const rowAction = computed(() => (target.value.recipientName ? undefined : finish))
+const where = computed(() => (item.access ? undefined : (item.folder?.title ?? item.drop?.title)))
 const compactFolder = computed(() => compact && item.folder)
+const rowWhere = computed(() => (child || compactFolder.value ? undefined : where.value))
 const menuOpen = ref(false)
 const offset = ref(0)
 let track: SwipeTrack | null = null
@@ -67,7 +69,6 @@ function holdMenu(open: boolean) {
 
 const senderOrRecipient = computed(() => (item.recipientName ? `To ${item.recipientName}` : item.author.name))
 const subject = computed(() => (!item.access && item.conversationId && item.subject !== item.body ? item.subject : ""))
-const where = computed(() => (item.access ? undefined : (item.folder?.title ?? item.drop?.title)))
 const isUnread = computed(() => unread || !item.read)
 const { data: me } = useMe()
 const mention = computed(() => {
@@ -114,9 +115,8 @@ const label = computed(() =>
         @touchcancel="cancel"
         :aria-current="selected ? 'true' : undefined"
         :aria-label="label"
-        class="relative col-span-full row-start-1 w-full min-w-0 touch-pan-y touch-pinch-zoom cursor-pointer gap-y-1 rounded-lg py-2.5 pr-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--ui-border-inverted)"
+        class="relative col-span-full row-start-1 w-full min-w-0 touch-pan-y touch-pinch-zoom cursor-pointer gap-y-1 rounded-lg py-2.5 pr-3 pl-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--ui-border-inverted)"
         :class="[
-          compact ? 'pl-2.5' : 'pl-4',
           selected ? 'bg-accented/70' : 'group-hover:bg-elevated group-data-menu-open:bg-elevated',
           leaving && 'opacity-60',
           compactFolder
@@ -126,13 +126,13 @@ const label = computed(() =>
         type="button"
         @click="emit('open')"
       >
-        <span
-          v-if="isUnread && !compact"
-          aria-hidden="true"
-          class="absolute top-[1.15rem] left-1.5 size-1.5 rounded-full bg-info"
-          data-unread
-        />
         <span class="flex min-w-0 items-baseline gap-2 text-xs text-muted" :class="compact && 'col-span-full'">
+          <span
+            v-if="isUnread && !compact"
+            aria-hidden="true"
+            class="size-1.5 shrink-0 self-center rounded-full bg-info"
+            data-unread
+          />
           <AuthorAvatar v-if="!item.recipientName" :author="item.author" />
           <span v-if="!item.recipientName && item.author.agent" class="min-w-0 truncate">
             <strong class="text-sm font-semibold text-highlighted">{{ item.author.agent }}</strong>
@@ -143,7 +143,18 @@ const label = computed(() =>
             inboxVerb(item)
           }}</span>
           <span v-if="item.doneBy" class="truncate">Done by {{ item.doneBy }}</span>
-          <RelativeTime class="inbox-time ml-auto shrink-0 tabular-nums" format="short" :at="item.createdAt" />
+          <span class="ml-auto flex max-w-3/5 shrink-0 items-baseline gap-2">
+            <span v-if="rowWhere" class="inbox-where flex min-w-0 items-center gap-1 self-center">
+              <span
+                v-if="!item.folder && item.drop?.label"
+                class="max-w-1/2 shrink-0 truncate rounded-sm bg-elevated px-1 font-mono leading-4 tracking-tight text-toned"
+                >{{ item.drop.label }}</span
+              >
+              <Icon v-else-if="item.folder" class="size-3.5 shrink-0" name="i-mingcute-folder-line" />
+              <span class="truncate">{{ rowWhere }}</span>
+            </span>
+            <RelativeTime class="inbox-time shrink-0 tabular-nums" format="short" :at="item.createdAt" />
+          </span>
         </span>
         <span v-if="subject" class="col-span-full block truncate text-sm font-medium text-highlighted">
           {{ subject }}
@@ -166,17 +177,8 @@ const label = computed(() =>
           </template>
           <template v-else>{{ item.body }}</template>
         </span>
-        <span
-          v-if="!child && where"
-          class="flex min-w-0 items-center gap-1.5 text-xs text-muted"
-          :class="compactFolder ? 'min-h-5' : 'col-span-full'"
-        >
-          <span
-            v-if="!item.folder && item.drop?.label"
-            class="max-w-1/2 shrink-0 truncate rounded-sm bg-elevated px-1 font-mono leading-4 tracking-tight text-toned"
-            >{{ item.drop.label }}</span
-          >
-          <Icon v-else-if="item.folder" class="size-3.5 shrink-0" name="i-mingcute-folder-line" />
+        <span v-if="compactFolder" class="flex min-h-5 min-w-0 items-center gap-1.5 text-xs text-muted">
+          <Icon class="size-3.5 shrink-0" name="i-mingcute-folder-line" />
           <span class="truncate">{{ where }}</span>
         </span>
         <span
