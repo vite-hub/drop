@@ -17,6 +17,9 @@ defineProps<{ problem?: ConnectProblem; detail?: string; host: string }>()
     <span v-else-if="problem === 'denied'">
       Your account is still disconnected. Press Connect again and choose Allow in Drop.
     </span>
+    <span v-else-if="problem === 'open'">
+      A Drop sign-in window is still open. Close it, then press Connect again.
+    </span>
     <span v-else>Couldn't connect: {{ detail }}</span>
   </p>
 </template>
