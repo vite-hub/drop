@@ -1924,12 +1924,11 @@ const editTrouble = computed(
       Boolean(live.saveError.value) ||
       live.status.value !== "connected"),
 )
+const hasLinks = computed(
+  () => drop.value.kind !== "markdown" && Boolean(relatesTo.value || drop.value.resources?.length),
+)
 const dockTools = computed(
-  () =>
-    editTrouble.value ||
-    presence.people.value.length > 0 ||
-    Boolean(drop.value.githubReview) ||
-    (drop.value.kind !== "markdown" && Boolean(relatesTo.value || drop.value.resources?.length)),
+  () => editTrouble.value || presence.people.value.length > 0 || Boolean(drop.value.githubReview) || hasLinks.value,
 )
 const sheetOpen = ref(false)
 const sheetItems = computed<DropdownMenuItem[][]>(() => {
@@ -3881,11 +3880,7 @@ watch(
                 <ViewerPresence :people="presence.people.value" />
               </UiButton>
             </UiTooltip>
-            <ViewerResources
-              v-if="drop.kind !== 'markdown'"
-              :related-to="relatesTo"
-              :resources="drop.resources ?? []"
-            />
+            <LazyViewerResources v-if="hasLinks" :related-to="relatesTo" :resources="drop.resources ?? []" />
             <LazyViewerGitHubReview
               v-if="githubReview && !trashed"
               :key="drop.id"
