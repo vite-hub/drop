@@ -44,6 +44,7 @@ export function createMoveTool(env: MoveEnv) {
   const EASE = "cubic-bezier(0.645, 0.045, 0.355, 1)"
   const REACH = 24
   const SNAP = 6
+  const NEAR = 160
   const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches
   const one = (text: string, max: number) => text.replace(/\s+/g, " ").trim().slice(0, max)
   const wordsOf = (node: Node): string => {
@@ -247,19 +248,19 @@ export function createMoveTool(env: MoveEnv) {
   const reorders = (slot: Slot | null, el: Element) => (!!slot && !stays(slot, el) && slot.far <= REACH ? slot : null)
 
   function snapTo(el: Element, box: { x: number; y: number; w: number; h: number }, x: number, y: number) {
-    const pool = new Set<Element>()
-    const add = (node: Element, deep: number) => {
-      if (pool.size >= 200 || node === el || !env.isPage(node) || !shown(node)) return
-      pool.add(node)
-      if (deep) for (const kid of node.children) add(kid, deep - 1)
+    const pool = new Map<Element, boolean>()
+    const add = (node: Element, deep: number, home: boolean) => {
+      if (pool.size >= 200 || node === el || pool.has(node) || !env.isPage(node) || !shown(node)) return
+      pool.set(node, home)
+      if (deep) for (const kid of node.children) add(kid, deep - 1, home)
     }
     for (
       let node = el.parentElement, up = 0;
       node && node !== doc.documentElement && up < 3;
       node = node.parentElement, up++
     )
-      add(node, 2)
-    for (let node = pick(x, y, el), up = 0; node && up < 3; node = node.parentElement, up++) add(node, 1)
+      add(node, 2, !up)
+    for (let node = pick(x, y, el), up = 0; node && up < 3; node = node.parentElement, up++) add(node, 1, false)
     const lines = (low: number, size: number, names: [MoveEdge, MoveEdge, MoveEdge]) =>
       [
         [names[0], low],
@@ -268,13 +269,14 @@ export function createMoveTool(env: MoveEnv) {
       ] as const
     type Lead = Guide & { by: number; apart: number }
     const best: { x: Lead | null; y: Lead | null } = { x: null, y: null }
-    for (const to of pool) {
+    for (const [to, home] of pool) {
       const r = to.getBoundingClientRect()
       const other = { x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height }
       const apart = Math.hypot(
         Math.max(other.x - box.x - box.w, 0, box.x - other.x - other.w),
         Math.max(other.y - box.y - box.h, 0, box.y - other.y - other.h),
       )
+      if (!home && apart > NEAR) continue
       for (const axis of ["x", "y"] as const) {
         const across = axis === "x"
         const names: [MoveEdge, MoveEdge, MoveEdge] = across ? ["left", "center", "right"] : ["top", "middle", "bottom"]
