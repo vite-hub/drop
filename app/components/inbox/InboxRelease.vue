@@ -9,21 +9,17 @@ const { releaseTitle, version, unread, markRead } = useReleaseNotice()
     <button
       type="button"
       :aria-current="selected ? 'true' : undefined"
-      class="flex w-full min-w-0 cursor-pointer items-start gap-2.5 rounded-lg py-2.5 pr-3 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--ui-border-inverted)"
-      :class="[compact ? 'pl-2.5' : 'pl-4', selected ? 'bg-accented/70' : 'group-hover:bg-elevated']"
+      class="flex w-full min-w-0 cursor-pointer items-start gap-2.5 rounded-lg py-2.5 pr-3 pl-2.5 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--ui-border-inverted)"
+      :class="selected ? 'bg-accented/70' : 'group-hover:bg-elevated'"
       @click="emit('open')"
     >
+      <span v-if="unread && !compact" aria-hidden="true" class="mt-1.75 size-1.5 shrink-0 rounded-full bg-info" />
       <Icon name="i-mingcute-gift-line" class="mt-0.5 size-4 shrink-0 text-muted" />
       <span class="min-w-0">
         <span class="block pr-8 font-semibold text-highlighted">Drop v{{ version }} is out</span>
         <span class="mt-0.5 block text-xs text-muted">{{ releaseTitle }}</span>
       </span>
     </button>
-    <span
-      v-if="unread && !compact"
-      aria-hidden="true"
-      class="pointer-events-none absolute top-4 left-1.5 size-1.5 rounded-full bg-info"
-    />
     <UiButton
       v-if="unread"
       class="inbox-actions absolute top-1.5 right-1"
