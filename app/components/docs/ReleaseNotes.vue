@@ -3,7 +3,7 @@ import { MarkdownDocument } from "@comark/vue"
 import type { MarkdownDocument as Document } from "comark"
 
 const { release } = defineProps<{
-  release: { meta: { stem: string }; data: { title: string; demo?: string }; nodes: Document["nodes"] }
+  release: { meta: { stem: string }; data: { title?: unknown; demo?: unknown }; nodes: Document["nodes"] }
   expanded?: boolean
 }>()
 const sections = computed(() => releaseSections(release.nodes))
