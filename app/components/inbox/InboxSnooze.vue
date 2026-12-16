@@ -26,7 +26,7 @@ function toggle(open: boolean) {
     <UiButton
       aria-label="Snooze"
       title="Snooze"
-      class="text-muted pointer-coarse:size-11"
+      class="text-muted hover:bg-accented pointer-coarse:size-11"
       icon="i-mingcute-time-line"
       size="xs"
       variant="ghost"

@@ -45,7 +45,7 @@ export async function readTeamCommentFields(event: H3Event, who: Identity, teamI
 }
 
 export async function setTeamCommentFields(event: H3Event, who: Identity, teamId: string, input: unknown) {
-  if (!teamsEnabled(event) || who.actorKind !== "browser" || !runsTeam(teamId, who))
+  if (!teamsEnabled(event) || !runsTeam(teamId, who))
     throw new HTTPError({ status: 403, statusText: "Only the team's owners and admins set its comment fields." })
   if (input === null) {
     await db.delete(commentFieldSchemas).where(eq(commentFieldSchemas.teamId, teamId))

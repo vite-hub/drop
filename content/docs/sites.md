@@ -25,6 +25,8 @@ publish({
 })
 ```
 
+On a pattern, `previewPulls` says which pull request each preview belongs to: the repository, and the label in place of `*` with `{number}` where the pull request number sits. With `previewPulls: { repo: "acme/app", label: "pr{number}-demo" }`, `https://pr1234-demo.preview.example.com` belongs to `acme/app#1234`, and readers on that preview get [Review on GitHub](/docs/review#decisions) for it. Only the number comes from the address. Change or clear it (`null`) with `update_drop`.
+
 `share: "team"` lets everyone signed in to a team Drop comment. `share: "public_comment"` also lets guests comment, on any Drop.
 
 Reviewers comment in one of four ways:
@@ -62,23 +64,6 @@ Add this tag to the site's preview builds, never production. Every preview then 
 
 ::review-snippet
 ::
-
-For a Nuxt app, install the `@vite-hub/drop` module instead of writing the tag:
-
-```bash
-pnpm add -D @vite-hub/drop
-```
-
-```ts
-// nuxt.config.ts
-export default defineNuxtConfig({
-  modules: ["@vite-hub/drop/nuxt"],
-})
-```
-
-It loads nothing until a deployment sets `NUXT_PUBLIC_DROP_URL=$ORIGIN`, so one server build can serve staging with the toolbar and production without it. Prerendered pages keep the value from when they were prerendered, so set it at build time for a static site. `NUXT_PUBLIC_DROP_EDGE`, `NUXT_PUBLIC_DROP_AT` and `NUXT_PUBLIC_DROP_COLLAPSED` set the attributes below.
-
-In preview builds, also set `DROP_PREVIEW=1` while the site builds. The page then names the repository and commit it was built from, in `<meta name="vitehub:build">`. A Docker build without `.git` or CI variables needs `VITEHUB_BUILD_REPOSITORY` and `VITEHUB_BUILD_COMMIT` as well; on a pull request, use the head commit, not GitHub's test merge commit.
 
 The tag is the same for every site and carries no key. The button sits in its own shadow root, so your styles and its styles never mix, and until someone presses it, it only asks Drop whether any drop links to the page.
 
@@ -154,6 +139,8 @@ The schema applies to every site review in the team's folders. It's one object w
 | `boolean` | |
 
 The fields show under the text of a new comment, on the site and in Drop's preview of it, and the values show under the first message of the thread. When a person starts a thread, Drop checks the values and refuses the comment if a `required` one is missing. Replies and agents' comments don't have fields. Drop keeps the values in the thread's metadata as `field.<name>` and returns them as `fields` when it reads the thread.
+
+An owner's or admin's agent can save the same schema with their API token: `PUT /api/comment-fields/<team id>` with `{ "schema": { … } }`, or `{ "schema": null }` to remove it. `GET` on that path reads it for any member of the team.
 
 To build a composer of your own, read the schema with `GET /api/review/fields` and the review token, and send the values as `fields` in the comment's `data`.
 

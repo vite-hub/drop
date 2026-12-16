@@ -1,4 +1,5 @@
 import type { ReviewBuild } from "./schemas"
+import type { GitHubPull, PreviewPulls } from "./types"
 
 export const REVIEW_TOKEN_HOURS = 12
 
@@ -85,6 +86,34 @@ export function siteAddressesFor(origin: string): string[] {
 }
 
 export const isSitePattern = (address: string) => address.includes("*")
+
+const GITHUB_REPO = /^[\w.-]+\/[\w.-]+$/
+
+export function previewPullsProblem(siteUrl: string, { repo, label }: PreviewPulls): string | null {
+  if (!isSitePattern(siteUrl))
+    return "Only a site with a pattern address, like https://*.preview.example.com, has previews."
+  if (!GITHUB_REPO.test(repo)) return `${repo} isn't a GitHub repository: write it as owner/name.`
+  const [before, after, extra] = label.split("{number}")
+  if (after === undefined || extra !== undefined) return "Put {number} in the label exactly once, like pr{number}-demo."
+  if (![1, 15].every((digits) => LABEL.test(before + "9".repeat(digits) + after)))
+    return `${label} doesn't make a host label: use lowercase letters, digits and inner dashes around {number}.`
+  return null
+}
+
+export function previewPull(
+  siteUrl: string,
+  { repo, label: template }: PreviewPulls,
+  origin: string,
+): GitHubPull | null {
+  if (!isSitePattern(siteUrl) || !siteMatches(siteUrl, origin)) return null
+  const label = origin.slice(siteUrl.indexOf("*")).split(".")[0]!
+  const [before = "", after = ""] = template.split("{number}")
+  if (label.length < before.length + after.length || !label.startsWith(before) || !label.endsWith(after)) return null
+  const number = label.slice(before.length, label.length - after.length)
+  return REVIEW_PR.test(number)
+    ? { repo, number: Number(number), url: `https://github.com/${repo}/pull/${number}` }
+    : null
+}
 
 export const siteHost = (address: string) => address.replace(/^https?:\/\//, "")
 
