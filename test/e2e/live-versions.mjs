@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { mkdir, readFile } from "node:fs/promises"
+import { DatabaseSync } from "node:sqlite"
 import { crc32, deflateSync } from "node:zlib"
 import { chromium } from "playwright"
 
@@ -86,6 +87,16 @@ async function signUp(context, name, email) {
   }
 }
 
+/** Chooses Anyone for sign-ups, as an admin does in the Console. The Console operation needs a Console session, which
+ * a script has not got, so this writes the row that operation stores, in the database of the built server. */
+function openSignUps() {
+  const database = new DatabaseSync(process.env.DROP_DATABASE_URL.replace(/^file:/, ""))
+  database
+    .prepare("INSERT OR REPLACE INTO verification (id, identifier, value, expires_at) VALUES ('open-sign-ups', 'vitehub-sign-up-mode', 'open', 253402214400000)")
+    .run()
+  database.close()
+}
+
 /** Publishes a Markdown drop, or its next version with `supersedes`, and shares it on a public link. */
 async function publish(owner, title, body, supersedes) {
   const drop = await api(owner, "/api/drops", {
@@ -153,6 +164,7 @@ const newComment = (page) => page.getByRole("region", { name: "New comment" }).g
 // The owner publishes; a guest, in a context of their own, reads the public link.
 const owner = await browser.newContext({ viewport: { width: 1400, height: 900 } })
 await signUp(owner, "Owner", `live-${crypto.randomUUID()}@example.test`)
+openSignUps()
 const guest = await browser.newContext({ viewport: { width: 1400, height: 900 } })
 const errors = []
 const tab = async (context) => {

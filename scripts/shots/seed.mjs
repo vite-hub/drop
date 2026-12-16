@@ -144,10 +144,14 @@ async function person({ name, email, image }) {
 }
 
 const ana = await person(PEOPLE.ana)
+const database = new DatabaseSync(new URL(process.env.DROP_DATABASE_URL))
+// The Console's sign-up choice needs a Console session, so write the row it stores: Anyone may sign up.
+database
+  .prepare("INSERT OR REPLACE INTO verification (id, identifier, value, expires_at) VALUES ('open-sign-ups', 'vitehub-sign-up-mode', 'open', 253402214400000)")
+  .run()
 const sam = await person(PEOPLE.sam)
 const ben = await person(PEOPLE.ben)
 const lea = await person(PEOPLE.lea)
-const database = new DatabaseSync(new URL(process.env.DROP_DATABASE_URL))
 database.prepare("UPDATE user SET role = CASE WHEN email = ? THEN 'admin' ELSE 'member' END").run(PEOPLE.lea.email)
 
 const plans = await lea.api("/api/folders", {
