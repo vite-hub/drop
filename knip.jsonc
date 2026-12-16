@@ -24,6 +24,8 @@
         "app/components/viewer/ViewerToolbar.vue",
         "app/utils/devices.ts",
         "scripts/*.{ts,mjs}",
+        // Built into one HTML file by scripts/move-demo.mjs, which names it by path.
+        "scripts/move-demo/demo.ts",
         "scripts/shots/capture.mjs",
         "scripts/shots/seed.mjs",
         "test/**/*.test.mjs",
