@@ -24,7 +24,7 @@ export default defineOperation({
     UNION ALL
     SELECT 'history', kind, count(*), sum(size) FROM drop_versions WHERE kind != 'app' AND blob_key IS NOT NULL GROUP BY kind
     UNION ALL
-    SELECT 'apps', 'app', count(*), sum(size) FROM drop_files HAVING count(*) > 0
+    SELECT 'apps', 'app', count(*), sum(size) FROM (SELECT size FROM drop_files UNION ALL SELECT size FROM drops WHERE kind = 'app' AND server IS NOT NULL) HAVING count(*) > 0
     UNION ALL
     SELECT 'images', 'image', count(*), sum(size) FROM code_images HAVING count(*) > 0
     ORDER BY bytes DESC, category, kind

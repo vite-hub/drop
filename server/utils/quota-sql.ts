@@ -32,10 +32,10 @@ deadlines AS (
   SELECT id FROM trashRoots
   UNION SELECT d.id FROM drops d JOIN trashTree t ON d.parent_id = t.id
 ), retained AS (
-  SELECT id, size, kind FROM drops WHERE owner_id = (SELECT owner FROM scope) AND id IN (SELECT id FROM trashTree)
+  SELECT id, size, kind, server FROM drops WHERE owner_id = (SELECT owner FROM scope) AND id IN (SELECT id FROM trashTree)
 )
 SELECT (SELECT min(since) FROM trashRoots) AS oldest,
-  coalesce(sum(CASE WHEN kind != 'app' THEN size END), 0)
+  coalesce(sum(CASE WHEN kind != 'app' OR server IS NOT NULL THEN size END), 0)
     + (SELECT coalesce(sum(size), 0) FROM drop_versions WHERE drop_id IN (SELECT id FROM retained) AND kind != 'app')
     + (SELECT coalesce(sum(size), 0) FROM drop_files WHERE drop_id IN (SELECT id FROM retained)) AS bytes
 FROM retained`
@@ -45,7 +45,7 @@ const usageCTE = `WITH RECURSIVE scope AS (SELECT ? AS owner, ? AS month, ? AS c
     (SELECT count(*) FROM drops d WHERE owner_id = (SELECT owner FROM scope) AND kind != 'folder' AND d.id NOT IN (SELECT id FROM trashed)
       AND (parent_id IS NULL OR EXISTS (SELECT 1 FROM drops f WHERE f.id = d.parent_id AND f.kind = 'folder')))
       + (SELECT coalesce(sum(drops), 0) FROM quota_reservations WHERE owner_id = (SELECT owner FROM scope) AND committed = 0 AND created_at >= (SELECT cutoff FROM scope)) AS drops,
-    (SELECT coalesce(sum(size), 0) FROM drops WHERE owner_id = (SELECT owner FROM scope) AND kind != 'app')
+    (SELECT coalesce(sum(size), 0) FROM drops WHERE owner_id = (SELECT owner FROM scope) AND (kind != 'app' OR server IS NOT NULL))
       + (SELECT coalesce(sum(v.size), 0) FROM drop_versions v JOIN drops d ON d.id = v.drop_id WHERE d.owner_id = (SELECT owner FROM scope) AND v.kind != 'app')
       + (SELECT coalesce(sum(f.size), 0) FROM drop_files f JOIN drops d ON d.id = f.drop_id WHERE d.owner_id = (SELECT owner FROM scope))
       + (SELECT coalesce(sum(size), 0) FROM code_images WHERE owner_id = (SELECT owner FROM scope))

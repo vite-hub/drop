@@ -43,6 +43,7 @@ export interface DropSummary {
   updatedAt: number
   placedAt: number
   paths?: string[]
+  server?: AppServer
   expiresAt: number | null
   lifetime: Lifetime
   keepReason: string | null
@@ -281,6 +282,13 @@ export interface GitHubPull {
   repo: string
   number: number
 }
+
+export interface AppServer {
+  command: string[]
+  env?: Record<string, string>
+}
+
+export const APP_ARCHIVE_PATH = "__drop/archive"
 
 export interface PreviewPulls {
   repo: string

@@ -11,7 +11,8 @@ const { default: contentMiddleware } = await import("../../server/middleware/0.0
 const { default: membersOnly } = await import("../../server/middleware/0.2.members-only.ts")
 const { default: detailHandler } = await import("../../server/api/drops/[id].get.ts")
 const { default: openHandler } = await import("../../server/api/drops/[id]/open.get.ts")
-const { isHashedAsset, serveAppFile } = await import("../../server/utils/app-files.ts")
+const { appFilesGrant, isHashedAsset, serveAppFile } = await import("../../server/utils/app-files.ts")
+const { APP_ARCHIVE_PATH } = await import("../../shared/types.ts")
 const { publishApp } = await import("../../server/utils/drops.ts")
 const { appLocation, appPageFor, buildProjectDocument, pageAt, pageUrl } =
   await import("../../shared/project-bundle.ts")
@@ -810,6 +811,43 @@ test("an app's files stop once it's made private", async () => {
     assert.equal(await load(), 200, "a visitor signed out opens a public app")
     sql.prepare("UPDATE drops SET share = 'private' WHERE id = 'public-app'").run()
     assert.equal(await load(10_000), 404)
+  } finally {
+    state.authSecret = undefined
+  }
+})
+
+test("a server app's archive is read on its own origin by those who may view it, and by nobody else", async () => {
+  state.contentOrigin = "https://*-drop.example"
+  state.authSecret = "test-secret"
+  try {
+    const server = { command: ["node", "server/index.mjs"] }
+    insertDrop("server-app", {
+      kind: "app",
+      filename: "server-app/",
+      blob_key: "apps/server-app/u1/archive",
+      server: JSON.stringify(server),
+      share: "private",
+    })
+    const detailEvent = request("https://drop.example/api/drops/server-app")
+    detailEvent.context.params = { id: "server-app" }
+    const detail = await detailHandler(detailEvent)
+    assert.deepEqual(detail.server, server)
+    assert.equal(detail.paths, undefined, "it lists no files")
+    assert.equal(detail.standaloneApp, undefined)
+    const load = (grant, path = APP_ARCHIVE_PATH) =>
+      contentMiddleware(
+        request(`${detail.contentOrigin}/${path}`, {
+          headers: { "sec-fetch-dest": "empty", cookie: `drop_grant=${grant}` },
+        }),
+      )
+    const own = await load(detail.contentGrant)
+    assert.equal(own.status, 200)
+    assert.equal(await own.text(), "# Source")
+    assert.equal((await load(detail.contentGrant, "server/index.mjs")).status, 404)
+    state.identities.stranger = { userId: "stranger", role: "member" }
+    const event = request(detail.contentOrigin)
+    for (const reader of [null, state.identities.stranger])
+      assert.equal((await load(appFilesGrant(event, "server-app", reader))).status, 404)
   } finally {
     state.authSecret = undefined
   }

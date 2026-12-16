@@ -10,6 +10,7 @@ import {
   type DropResource,
   type DropRuntimeError,
   type PreviewPulls,
+  type AppServer,
   VIEWER_KINDS,
 } from "../../../shared/types.ts"
 
@@ -63,6 +64,7 @@ export const drops = sqliteTable(
     teamId: text("team_id"),
     resources: text("resources", { mode: "json" }).$type<DropResource[]>(),
     previewPulls: text("preview_pulls", { mode: "json" }).$type<PreviewPulls>(),
+    server: text("server", { mode: "json" }).$type<AppServer>(),
     role: text("role", { enum: DROP_ROLES }),
     labelKey: text("label_key"),
     labelNumber: integer("label_number"),

@@ -162,6 +162,7 @@ export async function createFolder(
       draftImage: false,
       resources: null,
       previewPulls: null,
+      server: null,
       role: input.role ?? null,
       labelKey: null,
       labelNumber: null,

@@ -9,6 +9,7 @@ import { MIB } from "#shared/quotas"
 import { appUploads, dropFiles, type UploadFile } from "../databases/default/index"
 import { cleanPath, deleteBlobKeys, findDrop, permissions, requireBase, storageFailure } from "./drops"
 import { perDropOrigins } from "./content-origin"
+import { maxArchiveBytes } from "./app-archive"
 import { background } from "./logs"
 import { checkAppSize, quotaConfig } from "./quotas"
 import type { readUpload } from "./uploads"
@@ -17,13 +18,12 @@ type Ticket = NonNullable<Awaited<ReturnType<typeof readUpload>>>
 type Session = typeof appUploads.$inferSelect
 export type StagedApp = Pick<Session, "id" | "files" | "busyUntil">
 const PART = 10 * MIB
-const Manifest = v.array(
-  v.object({
-    path: v.string(),
-    size: v.pipe(v.number(), v.safeInteger(), v.minValue(0)),
-    hashes: v.array(v.pipe(v.string(), v.regex(/^[a-f0-9]{64}$/))),
-  }),
-)
+const ARCHIVE = ""
+const Upload = v.object({
+  size: v.pipe(v.number(), v.safeInteger(), v.minValue(0)),
+  hashes: v.array(v.pipe(v.string(), v.regex(/^[a-f0-9]{64}$/))),
+})
+const Manifest = v.union([v.array(v.object({ path: v.string(), ...Upload.entries })), v.object({ archive: Upload })])
 
 const conflict = (message: string) => new HTTPError({ status: 409, message })
 const invalid = (message: string) => new HTTPError({ status: 400, message })
@@ -42,19 +42,28 @@ export function requireMultipart(event: H3Event) {
 async function start(event: H3Event, ticket: Ticket) {
   assertBodySize(event, MIB)
   const input = v.safeParse(Manifest, await event.req.json().catch(() => null))
-  if (!input.success) throw invalid("Send an array of app paths, sizes and SHA-256 part hashes.")
-  const files = input.output
-  checkAppSize(
-    files.length,
-    files.reduce((total, file) => total + file.size, 0),
-  )
+  if (!input.success)
+    throw invalid("Send an array of app paths, sizes and SHA-256 part hashes, or { archive: { size, hashes } }.")
+  const archive = !Array.isArray(input.output)
+  const files = Array.isArray(input.output) ? input.output : [{ path: ARCHIVE, ...input.output.archive }]
+  if (archive && files[0]!.size > maxArchiveBytes())
+    throw new HTTPError({ status: 413, message: "The archive is larger than any app." })
+  if (!archive)
+    checkAppSize(
+      files.length,
+      files.reduce((total, file) => total + file.size, 0),
+    )
   const paths = new Set<string>()
   for (const { path, size, hashes } of files) {
-    if (path !== cleanPath(path) || paths.has(path) || hashes.length !== Math.max(1, Math.ceil(size / PART)))
+    if (
+      (!archive && path !== cleanPath(path)) ||
+      paths.has(path) ||
+      hashes.length !== Math.max(1, Math.ceil(size / PART))
+    )
       throw invalid("Each file needs a unique relative path and one hash per part.")
     paths.add(path)
   }
-  if (!paths.has("index.html")) throw invalid("An app needs an index.html.")
+  if (!archive && !paths.has("index.html")) throw invalid("An app needs an index.html.")
   const previous = ticket.input.previous
   const old = new Map<string, string>()
   if (previous) {
@@ -92,6 +101,8 @@ async function start(event: H3Event, ticket: Ticket) {
     throw conflict("The build changed. Cancel and request another upload.")
   return nextPart(session) ?? { ready: true }
 }
+
+export const stagedArchive = (app: StagedApp) => app.files.find((file) => file.path === ARCHIVE)
 
 function nextPart(session: Session) {
   const index = session.files.findIndex((file, i) => i >= session.cursor && !file.reused)

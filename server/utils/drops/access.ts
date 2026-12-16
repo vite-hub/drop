@@ -140,6 +140,7 @@ export function toSummary(row: DropRow, paths?: string[], days = expiryPolicy().
     trashReason: row.trashReason ?? (row.expired ? "expired" : null),
     ...(row.kind === "folder" && row.teamFolder ? { teamFolder: true } : {}),
     ...(row.kind === "link" && row.siteUrl ? { href: row.siteUrl } : {}),
+    ...(row.kind === "app" && row.server ? { server: row.server } : {}),
     ...(row.role ? { role: row.role } : {}),
     ...(row.role === "notes" && row.siteUrl ? { domain: siteDomain(row.siteUrl) } : {}),
     ...(teamOf(row) ? { team: teamOf(row)! } : {}),

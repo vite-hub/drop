@@ -156,7 +156,9 @@ async function summarize(
   } = {},
 ) {
   const apps = [
-    ...new Set(rows.flatMap((row) => (row.kind === "app" && row.ownerId === options.ownerId ? [row.id] : []))),
+    ...new Set(
+      rows.flatMap((row) => (row.kind === "app" && !row.server && row.ownerId === options.ownerId ? [row.id] : [])),
+    ),
   ]
   const [files, counts, labels] = await Promise.all([
     Promise.all(
@@ -183,7 +185,7 @@ async function summarize(
     return (stop === -1 ? above : above.slice(0, stop)).map(toCrumb).reverse()
   }
   return rows.map((row) => ({
-    ...toSummary(row, row.kind === "app" ? (paths.get(row.id) ?? []) : undefined, days),
+    ...toSummary(row, row.kind === "app" && !row.server ? (paths.get(row.id) ?? []) : undefined, days),
     ...(labels.has(row.id) ? { label: labels.get(row.id)! } : {}),
     ...(row.kind === "folder" ? { items: counts.get(row.id) ?? 0 } : {}),
     ...(row.kind === "image" && row.blobKey ? { thumbnail: `/f/${row.blobKey}` } : {}),
@@ -1099,7 +1101,7 @@ async function bodyOf(
     detail.children = await listFolder(row, event, { who })
     detail.items = detail.children.length
   }
-  if (row.kind === "app") {
+  if (row.kind === "app" && !row.server) {
     const files = await db.select().from(dropFiles).where(eq(dropFiles.dropId, row.id))
     if (appText !== "none") {
       const read = files
@@ -1111,7 +1113,7 @@ async function bodyOf(
     }
     detail.paths = files.map((file) => file.path).sort()
     detail.sizes = Object.fromEntries(files.map((file) => [file.path, file.size]))
-  } else if (row.blobKey) {
+  } else if (row.blobKey && row.kind !== "app") {
     if (row.kind === "markdown") {
       const { renderMarkdownCached, withDocProperties } = await import("../markdown-document")
       const rendered = await renderMarkdownCached(row.blobKey, () => readText(row.blobKey!), event)

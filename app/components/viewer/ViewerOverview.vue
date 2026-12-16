@@ -7,7 +7,7 @@ const site = computed(() => props.drop.kind === "site")
 const type = computed(() =>
   [
     props.drop.teamFolder ? "Team folder" : KIND_LABELS[props.drop.kind],
-    ...(props.drop.kind === "app" ? [`${props.drop.paths?.length ?? 0} files`] : []),
+    ...(props.drop.kind === "app" && props.drop.paths ? [`${props.drop.paths.length} files`] : []),
     ...(site.value
       ? []
       : [props.drop.kind === "folder" ? itemCount(props.drop.items ?? 0) : formatBytes(props.drop.size)]),

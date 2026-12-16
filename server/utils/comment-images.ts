@@ -156,6 +156,7 @@ export function imageDrop(
     teamId: parent.teamId,
     resources: null,
     previewPulls: null,
+    server: null,
     role: null,
     labelKey: null,
     labelNumber: null,

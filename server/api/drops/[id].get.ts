@@ -61,7 +61,7 @@ export default defineHandler(async (event) => {
   if (install) detail.install = install
   if (errors?.length) detail.errors = errors
   if (!frameOrigin) return detail
-  if (served && !version && (await standaloneOrigins(event)) && (await canOpenApp(drop.ownerId)))
+  if (served && !version && !drop.server && (await standaloneOrigins(event)) && (await canOpenApp(drop.ownerId)))
     detail.standaloneApp = true
   return {
     ...detail,
