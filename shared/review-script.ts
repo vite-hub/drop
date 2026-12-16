@@ -649,18 +649,28 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
 
   const folderSeg = $(".folder"), folderList = $("#folder-items"), spot = $("[data-act=items]", folderSeg);
 
+  // In Drop's site review, Drop's own bar covers this much of the frame's bottom; the pill and its cards stay above.
+  let barClear = 0, placed;
   // The comment list and the notes open beside the pill, on its edge, at the end of the edge it is nearer to.
   function dockCards(place) {
+    placed = place;
     const side = place.edge === "left" || place.edge === "right";
-    const off = (place.collapsed ? 2 : 16) + place.thickness + 8 + "px";
+    const off = Math.max(place.collapsed ? 2 : 16, place.edge === "bottom" ? barClear : 0) + place.thickness + 8 + "px";
     for (const card of [list, folderList, toast]) {
       const style = card.style;
       style.left = style.right = style.top = style.bottom = style.translate = "";
       style[place.edge] = off;
       const start = side ? "top" : "left", end = side ? "bottom" : "right";
       if (place.at === 50) { style[start] = "50%"; style.translate = side ? "0 -50%" : "-50% 0"; }
-      else style[place.at < 50 ? start : end] = "16px";
+      else if (place.at < 50) style[start] = "16px";
+      else style[end] = Math.max(16, side ? barClear : 0) + "px";
     }
+  }
+  function clearDropBar(covered) {
+    barClear = covered > 0 ? covered + 8 : 0;
+    if (barClear) pill.style.setProperty("--safe-bottom", barClear + "px");
+    else pill.style.removeProperty("--safe-bottom");
+    dockCards(placed);
   }
   // The pill sits in this shadow root with the rest of the toolbar, so the page reaches none of it, screenshots leave
   // it out, and a press on it stays here. The tag's place is where it starts until the reviewer moves it.
@@ -1373,7 +1383,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     if (!at) {
       delete thread.dataset.corner;
       thread.style.left = Math.max(8, innerWidth - width - 16) + "px";
-      thread.style.top = Math.max(8, innerHeight - height - 64) + "px";
+      thread.style.top = Math.max(8, innerHeight - height - Math.max(16, barClear) - 48) + "px";
       return;
     }
     // When the card stacks under the pin, leave the element in view too if both fit.
@@ -1383,7 +1393,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const left = rect.left - gap - width;
     const rail = rect.right + gap + width > innerWidth - edge && left >= edge ? { left, width } : undefined;
     const dock = pill.getBoundingClientRect();
-    const available = pill.getAttribute("edge") === "bottom" && dock.top > height + edge * 2 ? dock.top : innerHeight;
+    const available = pill.getAttribute("edge") === "bottom" && dock.top > height + edge * 2 ? dock.top : innerHeight - barClear;
     const place = placeCard({
       kind: "thread", anchor: { attach: "pin", rect, rail },
       size: { width, height }, viewport: { width: innerWidth, height: available },
@@ -2039,7 +2049,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const place = placeCard({
       kind: "composer", anchor: { attach: "text", rect },
       size: { width: pop.offsetWidth, height: pop.offsetHeight },
-      viewport: { width: innerWidth, height: innerHeight },
+      viewport: { width: innerWidth, height: innerHeight - barClear },
     });
     pop.classList.toggle("above", place.corner.startsWith("bottom"));
     pop.style.left = place.left + "px";
@@ -2901,6 +2911,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       reportLocation();
       navigation.addEventListener("currententrychange", reportLocation, { signal });
     }
+    if (m.type === "hello") clearDropBar(m.bar);
   });
   if (parent !== window) parent.postMessage({ __drop: true, type: "review-ready" }, drop);
 

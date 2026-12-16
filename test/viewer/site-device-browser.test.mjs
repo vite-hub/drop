@@ -6,7 +6,7 @@ import { chromium } from "playwright"
 import { compile } from "tailwindcss"
 import { ModuleKind, transpileModule } from "typescript"
 import { build } from "vite-plus"
-import { test } from "vite-plus/test"
+import { expect, test } from "vite-plus/test"
 import { compileScript, compileStyle, parse } from "vue/compiler-sfc"
 import { REVIEW_SCRIPT } from "../../shared/review-script.ts"
 
@@ -291,6 +291,47 @@ test("Ctrl+K on the site under review opens Drop's palette once Drop answers its
     await page.keyboard.press("k")
     await page.waitForTimeout(200)
     assert.equal(await page.evaluate(() => window.paletteOpened), 1)
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("the review script's pill sits above Drop's dock, which covers the bottom of the site frame", async () => {
+  const browser = await chromium.launch()
+  try {
+    const context = await browser.newContext({ viewport: { width: 1200, height: 800 } })
+    await context.addInitScript(() => {
+      const { value: attach } = Object.getOwnPropertyDescriptor(Element.prototype, "attachShadow")
+      Element.prototype.attachShadow = function (init) {
+        return Reflect.apply(attach, this, [{ ...init, mode: "open" }])
+      }
+    })
+    await context.route("**/*", (route) => {
+      const url = new URL(route.request().url())
+      if (url.hostname === "site.test")
+        return route.fulfill({
+          contentType: "text/html",
+          body: '<p>Page</p><script src="https://drop.test/review.js"></script>',
+        })
+      if (url.pathname === "/review.js") return route.fulfill({ contentType: "text/javascript", body: REVIEW_SCRIPT })
+      if (url.pathname === "/fixture.js") return route.fulfill({ contentType: "text/javascript", body: script })
+      if (url.pathname !== "/") return route.fulfill({ status: 404 })
+      return route.fulfill({
+        contentType: "text/html",
+        body: `<style>${styles} #app{display:flex;flex-direction:column;height:100vh}</style><div id="app"></div>
+        <script type="module" src="/fixture.js"></script>`,
+      })
+    })
+    const page = await context.newPage()
+    await page.goto("https://drop.test/")
+    const pill = page.frameLocator("iframe").locator("drop-review drop-review-pill")
+    await pill.locator("button.mark").waitFor({ timeout: 5000 })
+    const dock = page.getByRole("group", { name: "Document tools" })
+    const gap = async () => {
+      const [above, below] = await Promise.all([pill.boundingBox(), dock.boundingBox()])
+      return Math.round(below.y - above.y - above.height)
+    }
+    await expect.poll(gap, { timeout: 5000 }).toBe(8)
   } finally {
     await browser.close()
   }
