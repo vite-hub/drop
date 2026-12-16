@@ -29,7 +29,7 @@ export type InjectResult =
   | { ok: true; origin: string }
   | { ok: false; reason: "no-grant" | "blocked" | "unsupported" | "failed"; error?: string }
 
-export type LinkProblem = "closed" | "denied" | "failed"
+export type LinkProblem = "closed" | "denied" | "open" | "failed"
 
 export type LinkResult = { ok: true; state: State } | { ok: false; problem: LinkProblem; detail: string; state: State }
 

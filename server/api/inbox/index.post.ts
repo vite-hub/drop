@@ -1,11 +1,11 @@
-import { assertBodySize, defineHandler, readValidatedBody } from "vite-hub/server"
-import * as v from "valibot"
+import { assertBodySize, defineHandler, readBody } from "vite-hub/server"
 import { requireIdentity } from "../../utils/identity"
-import { sendInbox } from "../../utils/inbox"
+import { callInbox, sendOperation } from "../../utils/inbox-operations"
 
 export default defineHandler(async (event) => {
   const who = await requireIdentity(event)
   assertBodySize(event, 64 * 1024)
   event.res.headers.set("Cache-Control", "no-store")
-  return sendInbox(event, who, await readValidatedBody(event, v.looseObject({ body: v.string() })))
+  const { output } = await callInbox(event, who, "http", sendOperation, await readBody(event))
+  return output
 })

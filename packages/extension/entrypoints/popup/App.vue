@@ -7,7 +7,7 @@ import UiSwitch from "../../../../app/components/ui/Switch.vue"
 import { computed, onMounted, ref } from "vue"
 import { browser } from "wxt/browser"
 import { send, type InjectResult } from "../../lib/messages"
-import { hostOf, useBackground, useSiteAccess } from "../../lib/page"
+import { dropTitle, hostOf, useBackground, useSiteAccess } from "../../lib/page"
 import { allowOrigin, isFirefox } from "../../lib/permissions"
 
 const { state, error, busy, act } = useBackground()
@@ -24,6 +24,9 @@ onMounted(async () => {
 
 const site = computed(() => state.value?.site)
 const siteHost = computed(() => (site.value ? hostOf(site.value.origin) : undefined))
+const title = computed(() =>
+  site.value?.blocked === "drop" && state.value ? dropTitle(state.value.drop) : (siteHost.value ?? "Drop"),
+)
 const siteNote = computed(() => {
   if (site.value?.blocked === "drop") return "This is your Drop. Comment here with Drop's own tools."
   if (site.value?.blocked === "own") return "This page has its own comments. Comment here with those."
@@ -56,7 +59,7 @@ const openOptions = () => browser.runtime.openOptionsPage()
     <header class="flex items-center gap-3 border-b border-default py-2 pr-2 pl-4">
       <DropMark class="h-4 w-7 shrink-0" />
       <h1 class="min-w-0 flex-1 truncate font-medium text-highlighted" :title="siteHost" data-testid="site">
-        {{ siteHost ?? "Drop" }}
+        {{ title }}
       </h1>
       <UiButton variant="ghost" icon="i-mingcute-settings-3-line" aria-label="Settings" @click="openOptions" />
     </header>
