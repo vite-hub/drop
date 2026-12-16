@@ -2455,22 +2455,32 @@ test("tools/list publishes every tool's input schema", async () => {
   const total = startup + tools.reduce((sum, tool) => sum + words(tool.description), 0)
   assert.ok(total <= 1500, `Startup and tool descriptions grew to ${total} words`)
   tools.push(...siteCommentTools)
-  const all = createMcpHandler({ name: "drop-test", version: "1", origin: false, tools })
-  const request = new H3Event(
-    new Request("https://drop.example/mcp", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        accept: "application/json, text/event-stream",
-        "mcp-protocol-version": "2025-06-18",
-      },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
-    }),
-  )
-  request.context.log = { set() {}, error() {}, warn() {} }
-  const text = await (await toResponse(await all(request), request)).text()
-  const body = JSON.parse(text.startsWith("{") ? text : text.match(/^data: (.+)$/m)[1])
-  assert.equal(body.error, undefined, body.error?.message)
+  const list = async (listed) => {
+    const all = createMcpHandler({ name: "drop-test", version: "1", origin: false, tools: listed })
+    const request = new H3Event(
+      new Request("https://drop.example/mcp", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+          "mcp-protocol-version": "2025-06-18",
+        },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+      }),
+    )
+    request.context.log = { set() {}, error() {}, warn() {} }
+    const text = await (await toResponse(await all(request), request)).text()
+    return JSON.parse(text.startsWith("{") ? text : text.match(/^data: (.+)$/m)[1])
+  }
+  const body = await list(tools)
+  if (body.error) {
+    // The answer is a bare "Internal error", so list each tool alone to name the one behind it.
+    const broken = []
+    for (const tool of tools) if ((await list([tool])).error) broken.push(tool.name)
+    assert.fail(
+      `tools/list answers "${body.error.message}". Tools whose input schema can't become JSON Schema: ${broken.join(", ")}. Move transforms such as v.trim() into the handler.`,
+    )
+  }
   assert.deepEqual(body.result.tools.map((tool) => tool.name).sort(), tools.map((tool) => tool.name).sort())
   assert.ok(!body.result.tools.some((tool) => tool.name === "watch"), "watching is a prompt, not a tool")
 })
