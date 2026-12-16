@@ -102,7 +102,6 @@ export function requireGitHubReview(event: H3Event) {
   return user
 }
 
-// Limited to instance admins while the feature is being tested.
 export async function requireReviewer(event: H3Event) {
   const github = requireGitHubReview(event)
   const who = await requireIdentity(event)
