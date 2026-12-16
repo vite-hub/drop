@@ -350,7 +350,7 @@ test("text, mentions and attached images survive plain/area composer replacement
   assert.deepEqual(draft.people.value, []) // Publication must wait beyond the native input event's microtasks.
   await lookup
   draft.images.drop({ dataTransfer: { files: [image] }, preventDefault() {} })
-  const preview = draft.images.picks.value[0].url
+  const preview = draft.images.picks.value[0].previewUrl
   for (const next of ["area", "plain"]) {
     mode.value = next
     await nextTick()

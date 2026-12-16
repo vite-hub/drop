@@ -18,7 +18,7 @@ export default defineHandler(async (event) => {
     !(permissions(drop, who).manage || wroteMessage(found.reply, readerOf(who)))
   )
     throw new HTTPError({ status: 404, statusText: "No reply with that id." })
-  await removeReply(found.reply)
+  await removeReply(found.reply, who)
   if (who) await recordAction(drop, who, "delete-reply")
   logDrop(event, drop, { change: "reply-delete" })
   return { ok: true }

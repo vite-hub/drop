@@ -37,6 +37,7 @@ import { checkCommentFields } from "./comment-fields"
 import { type CommentImage, imageDrop, imagesOf, readForm, withImages } from "./comment-images"
 import {
   actorOf,
+  commentAttribution,
   addThread,
   authorOf,
   type DropThread,
@@ -46,7 +47,6 @@ import {
   readerOf,
   commentSessionsFor,
   removeThread,
-  saveMessageSession,
   siteCommentList,
   threadsFor,
   toComment,
@@ -662,7 +662,6 @@ export async function addReviewComment(
       },
       (added) => ({ commentId: added.messages[0]!.id, replyId: null }),
     )
-    await saveMessageSession(row.messages[0]!, author.who, agentMetadata(input.agent))
     if (row.meta.requestPending) {
       const threads = commentsSchema.vitehubCommentThreads
       await db
@@ -740,7 +739,7 @@ async function insertReviewComment(
     values,
     context: contextOf(input, origin),
     author: authorOf(author.who, author.name, author.guest),
-    actor: actorOf(author.who, agentMetadata(input.agent)),
+    ...commentAttribution(author.who, agentMetadata(input.agent)),
     attachments,
   }
   const fields = {

@@ -1,7 +1,9 @@
 import assert from "node:assert/strict"
 import { find } from "linkifyjs"
 import { test } from "vite-plus/test"
-import { readCommentPaste } from "../../shared/comment-paste.ts"
+import { commentPasteBody } from "vite-hub/ui/headless"
+
+const readCommentPaste = new Function(`return (${commentPasteBody.toString()})`)()
 
 const paste = (text) => readCommentPaste({ files: [], getData: (type) => (type === "text/plain" ? text : "") }, find)
 

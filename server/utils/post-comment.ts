@@ -8,11 +8,10 @@ import { clientAddress } from "./client-address"
 import { checkCommentFields } from "./comment-fields"
 import { attachmentsById, imageParent, lists, readCommentBody, requireSender, withImages } from "./comment-images"
 import {
-  actorOf,
+  commentAttribution,
   addThread,
   authorOf,
   commentSessionsFor,
-  saveMessageSession,
   earlierThread,
   mentionedIn,
   readerOf,
@@ -45,7 +44,7 @@ export async function postComment(event: H3Event, drop: DropRow, who: Identity |
   const reader = readerOf(who, guest)
   const { agent, body, quote, label, page, build, fields, mentions, ink, requestId, as: _sender, ...anchor } = input
   const declared = agentMetadata(agent)
-  const actor = actorOf(who, declared)
+  const attribution = commentAttribution(who, declared)
   const earlier = requestId ? await earlierThread(drop, requestId, author, guest ?? (await guestOf(event))) : null
   if (earlier)
     return toComment(
@@ -55,7 +54,7 @@ export async function postComment(event: H3Event, drop: DropRow, who: Identity |
       await mentionedIn([earlier]),
       await commentSessionsFor([earlier], reader),
     )
-  const values = site && !actor ? await checkCommentFields(drop, fields, event) : {}
+  const values = site && !attribution.actor ? await checkCommentFields(drop, fields, event) : {}
   const { row, attachments } = await withImages(
     images.length ? await imageParent(drop) : null,
     images,
@@ -75,14 +74,13 @@ export async function postComment(event: H3Event, drop: DropRow, who: Identity |
         values,
         body,
         author,
-        actor,
+        ...attribution,
         mentions,
         attachments: ids,
         ...(requestId ? { requestId } : {}),
       }),
     (added, ids) => (lists(added.messages[0], ids) ? { commentId: added.messages[0]!.id, replyId: null } : null),
   )
-  await saveMessageSession(row.messages[0]!, who, declared)
   logDrop(event, drop, { change: "comment" })
   const files = attachments
     ? new Map(attachments.map((file) => [file.id, file]))

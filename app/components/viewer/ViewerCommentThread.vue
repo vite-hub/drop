@@ -158,39 +158,10 @@ function remove(messageId: string) {
   if (messageId === comment.messageId) emit("delete", comment.id)
   else return state.removeReply(comment.id, messageId)
 }
-// Workaround: vite-hub/vitehub#6172
-let pastedReply = false
-const savingPastedReply = ref(false)
-function writeReply(field: HTMLTextAreaElement, text: string) {
-  field.value = text
-  field.dispatchEvent(new Event("input", { bubbles: true }))
-}
-function replyPasted(event: ClipboardEvent) {
-  const field = event.target
-  if (!(field instanceof HTMLTextAreaElement)) return
-  if (field.readOnly || savingPastedReply.value || !field.closest('[data-variant="reply"]')) return
-  sendAfterPaste(event, { write: (text) => writeReply(field, text) }, async () => {
-    await nextTick()
-    pastedReply = true
-    field.form?.requestSubmit()
-    pastedReply = false
-  })
-}
 function reply(text: string, ids: string[], attached: File[]) {
-  const commentId = props.comment?.id
-  if (!commentId) return
+  if (!props.comment) return
   error.value = undefined
-  const sent = dropComments.reply(commentId, text, ids, attached)
-  if (!pastedReply) return sent
-  savingPastedReply.value = true
-  void sent
-    .catch((cause: Error) => {
-      if (props.comment?.id !== commentId) return
-      const field = card.value?.querySelector<HTMLTextAreaElement>('[data-variant="reply"] textarea')
-      if (field && !field.value) writeReply(field, text)
-      error.value = cause.message
-    })
-    .finally(() => (savingPastedReply.value = false))
+  return dropComments.reply(props.comment.id, text, ids, attached)
 }
 const edit = (messageId: string, text: string, ids: string[]) =>
   props.comment && dropComments.edit(props.comment.id, messageId, text, ids)
@@ -286,7 +257,6 @@ const edit = (messageId: string, text: string, ids: string[]) =>
       v-else-if="comment && thread"
       :accept="accept"
       :attachment-url="attachmentUrl"
-      :busy="savingPastedReply"
       :can="can"
       :dismissible="false"
       :error="error"
@@ -302,7 +272,6 @@ const edit = (messageId: string, text: string, ids: string[]) =>
       :user="user"
       :users="dropComments.users"
       @close="emit('cancel')"
-      @paste.capture="replyPasted"
     >
       <template v-if="!user" #mention-empty>Sign in to mention someone.</template>
       <template #actions>

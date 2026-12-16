@@ -12,7 +12,7 @@ export default defineHandler(async (event) => {
   const who = await identify(event)
   if (!thread || !drop || !(permissions(drop, who).manage || wroteThread(thread, readerOf(who))))
     throw new HTTPError({ status: 404, statusText: "No comment with that id." })
-  await removeThread(thread)
+  await removeThread(thread, who)
   if (who) await recordAction(drop, who, "delete-thread")
   logDrop(event, drop, { change: "comment-delete" })
   return { ok: true }

@@ -7,7 +7,7 @@ import { foldName, rankMentionName } from "vite-hub/comments/client"
 import { commentsSchema } from "vite-hub/comments/database"
 import { blob } from "vite-hub/blob"
 import { db } from "vite-hub/database"
-import { member, user as users } from "./databases/default/index"
+import { commentReplySessions, commentResolutionSessions, member, user as users } from "./databases/default/index"
 import { type Identity, identify, identityOf } from "./utils/identity"
 import { sharePolicy } from "./utils/share"
 import { teamsEnabled } from "./utils/teams"
@@ -171,6 +171,25 @@ export default defineComments({
     const edited = editing.getStore()
     if (thread?.messages.find((message) => message.id === edited)?.mentions.includes(mentioned.id)) return true
     return inCircle(await circleOf(on, identityIn(user) ?? (await identityOf(user.id))), mentioned.id)
+  },
+
+  async onAction(event) {
+    const url = event.agent?.session?.thread
+    if (!url) return
+    const userId = event.principal.id
+    if (event.action === "thread.resolved") {
+      const values = { userId, resolvedAt: event.at, url }
+      await db
+        .insert(commentResolutionSessions)
+        .values({ threadId: event.threadId, ...values })
+        .onConflictDoUpdate({
+          target: commentResolutionSessions.threadId,
+          set: values,
+          setWhere: sql`${commentResolutionSessions.resolvedAt} <= ${values.resolvedAt}`,
+        })
+    } else if (event.messageId && (event.action === "thread.created" || event.action === "message.replied")) {
+      await db.insert(commentReplySessions).values({ messageId: event.messageId, userId, url }).onConflictDoNothing()
+    }
   },
 
   async onMention({ thread, message, users: mentioned }) {

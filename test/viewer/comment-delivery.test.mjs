@@ -3,7 +3,6 @@ import { test } from "vite-plus/test"
 import {
   deliveryLine,
   panelDelivery,
-  STUCK_SENDING_MS,
   troubleCount,
   waitingLabel,
   WAITING_NOTICE_MS,
@@ -74,16 +73,12 @@ test("pins and rows say 'Waiting to send' or 'Not sent' where the number goes", 
 
 // A burst of comments on their way shows nothing: the pending pins say they're going. Counts show trouble only.
 const entry = (status, extra = {}) => ({ status, requestId: `r${Math.random()}`, files: [], ...extra })
-const clock = (since = new Map(), online = true, now = 10_000) => ({
-  now,
-  online,
-  sendingSince: (requestId) => since.get(requestId),
-})
+const clock = (online = true) => ({ now: 10_000, online })
 
 test("a healthy burst on its way counts nothing", () => {
-  const head = entry("sending")
+  const head = entry("sending", { sendingSince: 9_000 })
   const burst = [head, entry("pending"), entry("pending")]
-  assert.equal(troubleCount(burst, clock(new Map([[head.requestId, 9_000]]))), 0)
+  assert.equal(troubleCount(burst, clock()), 0)
 })
 
 test("refused, held, erroring and retrying entries count", () => {
@@ -95,15 +90,14 @@ test("refused, held, erroring and retrying entries count", () => {
 })
 
 test("offline, everything queued counts", () => {
-  assert.equal(troubleCount([entry("pending"), entry("pending")], clock(new Map(), false)), 2)
+  assert.equal(troubleCount([entry("pending"), entry("pending")], clock(false)), 2)
 })
 
 test("a queue head sending for more than 5 s counts", () => {
-  const head = entry("sending")
-  const since = new Map([[head.requestId, 10_000 - STUCK_SENDING_MS - 1]])
-  assert.equal(troubleCount([head, entry("pending")], clock(since)), 1)
-  since.set(head.requestId, 10_000 - STUCK_SENDING_MS + 1)
-  assert.equal(troubleCount([head, entry("pending")], clock(since)), 0)
+  const head = entry("sending", { sendingSince: 4999 })
+  assert.equal(troubleCount([head, entry("pending")], clock()), 1)
+  head.sendingSince = 5001
+  assert.equal(troubleCount([head, entry("pending")], clock()), 0)
 })
 
 test("an unsent reply counts once and supplies the reason on its sent parent's row", () => {
@@ -121,7 +115,7 @@ test("resolved, missing-parent and out-of-scope replies count but route to recov
   const missing = entry("failed")
   const otherPage = entry("pending")
   const comments = [{ id: "resolved", resolved: true, replies: [{ delivery: resolved }] }]
-  const result = panelDelivery(comments, [resolved, missing, otherPage], clock(new Map(), false))
+  const result = panelDelivery(comments, [resolved, missing, otherPage], clock(false))
   assert.equal(result.count, 3)
   assert.equal(result.reasonByThread.size, 0)
   assert.deepEqual(result.unlisted, [resolved, missing, otherPage])

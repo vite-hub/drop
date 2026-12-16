@@ -405,6 +405,77 @@ test("Copy prompt in the extension copies in the press, with a window fallback f
   }
 }, 30_000)
 
+test("the extension rejects non-images and releases a draft's previews when it closes", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, ui } = await open(browser)
+    await inject(page)
+    await compose(page, ui, "Feedback")
+    const draft = ui.locator(".pop")
+    const input = draft.locator("input[type=file]")
+    await input.setInputFiles({ name: "note.txt", mimeType: "text/plain", buffer: Buffer.from("hello") })
+    await draft.getByText("Images must be PNG, JPEG, WebP, or GIF.").waitFor()
+    const png = await page.locator("h1").screenshot()
+    await input.setInputFiles({ name: "point.png", mimeType: "image/png", buffer: png })
+    const preview = await draft.getByAltText("point.png").getAttribute("src")
+    assert.match(preview, /^blob:/)
+    assert.equal(await page.evaluate(async (url) => (await fetch(url)).ok, preview), true)
+    await page.evaluate(() => window.stopPill.abort())
+    assert.equal(
+      await page.evaluate(
+        (url) =>
+          fetch(url).then(
+            () => true,
+            () => false,
+          ),
+        preview,
+      ),
+      false,
+    )
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("retrying a reply after a lost answer reuses its key until the save succeeds", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, ui } = await open(browser)
+    await inject(page)
+    await compose(page, ui, "Check the price")
+    await ui.getByRole("button", { name: "Send" }).click()
+    await ui.getByRole("button", { name: /^Comment #1 by / }).click()
+    await page.evaluate(() => {
+      const send = window.fakeHost.send
+      window.replies = []
+      window.fakeHost.send = async (message) => {
+        if (message.path?.endsWith("/replies")) {
+          window.replies.push(message.json)
+          if (window.replies.length === 1) throw new Error("Lost answer")
+        }
+        return send(message)
+      }
+    })
+    const thread = ui.getByRole("dialog", { name: "Comment #1" })
+    const field = thread.getByRole("textbox")
+    await field.fill("Same reply")
+    await field.press("Enter")
+    await thread.getByText("Lost answer").waitFor()
+    assert.equal(await field.inputValue(), "Same reply")
+    await field.press("Enter")
+    await expect.poll(() => field.inputValue()).toBe("")
+    await field.fill("Same reply")
+    await field.press("Enter")
+    await expect.poll(() => field.inputValue()).toBe("")
+    const [first, retry, next] = await page.evaluate(() => window.replies)
+    assert.match(first.requestId, /^[0-9a-f-]{36}$/)
+    assert.deepEqual(retry, first)
+    assert.notEqual(next.requestId, first.requestId)
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
 test("the extension copies only the open thread and keeps that selection when the clipboard is blocked", async () => {
   const browser = await chromium.launch()
   try {

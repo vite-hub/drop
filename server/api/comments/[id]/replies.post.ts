@@ -13,14 +13,13 @@ import {
   withImages,
 } from "../../../utils/comment-images"
 import {
-  actorOf,
+  commentAttribution,
   authorOf,
   earlierReply,
   findThread,
   readerOf,
   replyTo,
   replyWithSession,
-  saveMessageSession,
   TOO_MANY_COMMENTS,
 } from "../../../utils/comments"
 import { findDrop, permissions } from "../../../utils/drops"
@@ -63,14 +62,13 @@ export default defineHandler(async (event) => {
     author.name ?? "Guest",
     (ids) =>
       replyTo(thread, author, input.body, {
-        actor: actorOf(who, declared),
+        ...commentAttribution(who, declared),
         mentions: input.mentions,
         attachments: ids,
         ...(input.requestId ? { requestId: input.requestId } : {}),
       }),
     (added, ids) => (lists(added, ids) ? { commentId: thread.messages[0]!.id, replyId: added.id } : null),
   )
-  await saveMessageSession(row, who, declared)
   logDrop(event, drop, { change: "reply" })
   const files = attachments
     ? new Map(attachments.map((file) => [file.id, file]))

@@ -4,7 +4,7 @@ import { isPollPreview } from "comark-quiz/option"
 import { tally } from "#shared/poll-results"
 import { MAX_ANSWER_TEXT } from "#shared/schemas"
 import type { DropDecision, DropPick, DropPickMessage, DropThreadResolution } from "#shared/types"
-import type { ImagePick } from "~/composables/useImagePicks"
+import type { PendingAttachment } from "vite-hub/ui"
 
 const QuestionMarkdown = defineAsyncComponent(() =>
   import("~/components/viewer/question-markdown").then((module) => module.QuestionMarkdown),
@@ -126,7 +126,7 @@ function onEditKey(event: KeyboardEvent) {
 }
 
 const added = props.decisions.map(() => useImagePicks())
-const sending = reactive(new Map<number, ImagePick[]>())
+const sending = reactive(new Map<number, PendingAttachment[]>())
 const staged = (index: number) => added[index]!.picks.value.filter((pick) => !sending.get(index)?.includes(pick))
 const sendAfterPaste = usePasteSend()
 const dropped = reactive(new Map<number, string[]>())
@@ -160,7 +160,7 @@ function choose(index: number, option: number) {
 async function write(index: number) {
   if (props.busy || props.readonly || !changed(index)) return
   const images = added[index]!
-  const submitted = images.picks.value
+  const submitted = [...images.picks.value]
   const typed = draftOf(index)
   const said = typed.trim()
   const message = Boolean(said || submitted.length)
@@ -947,8 +947,8 @@ function nextOpen(from: number) {
                                 <Icon class="size-2.5" name="i-mingcute-close-line" />
                               </button>
                             </span>
-                            <span v-for="pick in staged(index)" :key="pick.url" class="thumb">
-                              <img :alt="pick.file.name" :src="pick.url" />
+                            <span v-for="pick in staged(index)" :key="pick.id" class="thumb">
+                              <img :alt="pick.file.name" :src="pick.previewUrl" />
                               <button
                                 :aria-label="`Remove ${pick.file.name || 'image'}`"
                                 class="thumb-x"

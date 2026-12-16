@@ -4,7 +4,7 @@ import { dropPath } from "#shared/links"
 import type { CommentReply, DropComment, DropDetail, DropSummary, DropVersion } from "#shared/types"
 import type { FetchContext } from "ofetch"
 import * as v from "valibot"
-import { replyKey, replyMessageId } from "vite-hub/comments/client"
+import { commentRequestId, replyKey, replyMessageId } from "vite-hub/comments/client"
 import type { CommentPlace, SiteCommentPlace } from "../utils/comment-outbox"
 
 export type Sent<T> = { value: T } | { error?: string }
@@ -148,7 +148,7 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
     mentions: string[] = [],
     deferredFiles?: Promise<File[]>,
   ): Promise<Sent<DropComment>> {
-    const requestId = randomId()
+    const requestId = commentRequestId()
     try {
       const displayed = drop.data.value
       const at = toValue(version)
@@ -191,7 +191,7 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
         anchor: commentAnchor({ ...place, kind: "image", selector: "body > img" }),
         body,
         files,
-        requestId: randomId(),
+        requestId: commentRequestId(),
         metadata: targetMetadata({
           route: "review",
           drop: inputSubject.id,
@@ -274,7 +274,7 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
     files: File[] = [],
     mentions: string[] = [],
   ): Promise<Sent<CommentReply>> {
-    const requestId = randomId()
+    const requestId = commentRequestId()
     try {
       const inputSubject = subject()
       const client = app.ready() ?? (await app.writable())

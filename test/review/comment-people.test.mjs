@@ -61,6 +61,28 @@ const reply = (thread, body) =>
   within(replyPost, request(`/api/comments/${thread}/replies`, { method: "POST", body, params: { id: thread } }))
 const page = { kind: "page", selector: "", ox: 0, oy: 0 }
 
+test("only a valid session link reaches Drop when an agent writes through Comments", async () => {
+  const author = { id: who.userId, name: who.name }
+  const actor = { id: "codex" }
+  const [error, thread] = await comments.create({
+    page: "/",
+    anchor: { kind: "page" },
+    author,
+    actor,
+    body: "Note",
+    session: { thread: "javascript:alert(1)" },
+  })
+  assert.ifError(error)
+  const url = "https://example.com/session"
+  const [failure, message] = await comments.reply(thread.id, { author, actor, body: "Reply", session: { thread: url } })
+  assert.ifError(failure)
+  const sessions = sql.prepare("SELECT message_id, user_id, url FROM comment_reply_sessions").all()
+  assert.deepEqual(
+    sessions.map((row) => ({ ...row })),
+    [{ message_id: message.id, user_id: who.userId, url }],
+  )
+})
+
 test("@ suggests the drop's people, and only to people signed in", async () => {
   insertDrop("private", { visibility: "private" })
   insertDrop("shared")
