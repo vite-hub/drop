@@ -80,7 +80,11 @@ test("outside the Inbox a swipe still steps through the folder", () => {
 
 const page = readFileSync(new URL("../../app/pages/inbox.vue", import.meta.url), "utf8")
 const pageSetup = transpileModule(
-  [page.match(/const nav = computed[\s\S]*?\n\)/)[0], page.match(/async function step\([\s\S]*?\n\}/)[0]].join("\n"),
+  [
+    "let navigation = 0",
+    page.match(/const nav = computed[\s\S]*?\n\)/)[0],
+    page.match(/async function step\([\s\S]*?\n\}/)[0],
+  ].join("\n"),
   { target: ScriptTarget.ESNext },
 ).outputText
 
@@ -94,6 +98,9 @@ function inboxPage({ done = false, more, preceding = [] } = {}) {
     atEnd.value = !!query.end
   }
   const bindings = {
+    swipe: {},
+    detail: { value: true },
+    review: { step: () => undefined, settle() {} },
     computed: (get) => ({
       get value() {
         return get()
@@ -179,12 +186,16 @@ test("rows loaded ahead of the current one keep forward navigation anchored to i
 // Done inside an open item: which updates it finishes, and where the page goes after it.
 const pageScript = readFileSync(new URL("../../app/pages/inbox.vue", import.meta.url), "utf8")
 const doneSetup = transpileModule(
-  ["const groups = computed", "async function finish(", "function inboxAction("]
-    .map((start) => {
+  [
+    ["const groups = computed", "\n"],
+    ["const listed = computed", "const loadingDrop = ref", true],
+    ["async function finish(", "\n}\n"],
+    ["function inboxAction(", "\n}\n"],
+  ]
+    .map(([start, end, before]) => {
       const from = pageScript.indexOf(start)
-      const end = start.startsWith("const groups") ? "const nav = computed" : "\n}\n"
       const to = pageScript.indexOf(end, from)
-      return pageScript.slice(from, start.startsWith("const groups") ? to : to + end.length)
+      return pageScript.slice(from, before ? to : to + end.length)
     })
     .join("\n"),
   {},

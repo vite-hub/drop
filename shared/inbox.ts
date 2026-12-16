@@ -68,3 +68,10 @@ export const INBOX_MAX_IDS = 100
 export const INBOX_MAX_BODY = 8000
 export const INBOX_MAX_SUBJECT = 160
 export const INBOX_MAX_SNOOZE = 8 * 86_400_000
+
+export const INBOX_COPY = "inbox-text-v1"
+
+export function inboxVersion(url: string | URL) {
+  const version = Number((typeof url === "string" ? new URL(url, "https://drop.invalid") : url).searchParams.get("v"))
+  return version > 0 ? version : undefined
+}

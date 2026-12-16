@@ -1,4 +1,5 @@
 import type { FrameMessage } from "#shared/frame-messages"
+import type { InboxSwipe } from "./useInboxSwipe"
 import type { FrameBox } from "./useDropFrame"
 
 type Step = -1 | 1
@@ -22,6 +23,7 @@ function takesSideways(target: EventTarget | null, card: HTMLElement) {
 }
 
 export function useCardSwipe(options: {
+  inbox?: () => InboxSwipe | undefined
   card: Readonly<Ref<HTMLElement | null>>
   enabled: () => boolean
   can: (by: Step) => boolean
@@ -68,7 +70,7 @@ export function useCardSwipe(options: {
   }
 
   function begin(x: number, y: number) {
-    if (back || (window.visualViewport?.scale ?? 1) > 1) return cancel()
+    if (options.inbox?.()?.busy.value || back || (window.visualViewport?.scale ?? 1) > 1) return cancel()
     const card = options.card.value
     const typing = document.activeElement?.matches("input, textarea, select, [contenteditable]") ?? false
     track = card && !typing && options.enabled() ? startSwipe(x, y, performance.now(), innerWidth) : null
@@ -79,12 +81,16 @@ export function useCardSwipe(options: {
     const dx = moveSwipe(track, x, y, performance.now())
     if (track.axis === "y") track = null
     if (dx === null || still()) return
+    const inbox = options.inbox?.()
+    if (inbox) return inbox.drag(dx)
     place(card, options.can(dx < 0 ? 1 : -1) ? dx : resisted(dx))
   }
   function cancel() {
     const card = options.card.value
     const moved = track?.axis === "x"
     track = null
+    const inbox = options.inbox?.()
+    if (inbox && moved) return inbox.cancel()
     if (card && moved) settle(card)
   }
   function end() {
@@ -92,6 +98,12 @@ export function useCardSwipe(options: {
     if (!track || !card) return cancel()
     const by = endSwipe(track, performance.now(), card.clientWidth)
     if (!by || !options.can(by)) return cancel()
+    const inbox = options.inbox?.()
+    if (inbox && !still()) {
+      track = null
+      void inbox.finish(by)
+      return
+    }
     const stepped = options.step(by)
     if (!stepped) return cancel()
     track = null
@@ -147,7 +159,7 @@ export function useCardSwipe(options: {
   useEventListener(options.card, "touchend", end, { passive: true })
   useEventListener(options.card, "touchcancel", cancel, { passive: true })
 
-  onMounted(() => options.card.value && enter(options.card.value))
+  onMounted(() => !options.inbox?.() && options.card.value && enter(options.card.value))
   onScopeDispose(() => {
     back = undefined
     unwatch?.()

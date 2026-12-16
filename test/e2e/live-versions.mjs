@@ -61,7 +61,8 @@ async function step(name, run) {
   try {
     await run(check)
   } catch (error) {
-    failures.push(`threw: ${error instanceof Error ? error.message.split("\n")[0] : error}`)
+    const line = error instanceof Error && error.stack?.match(/live-versions\.mjs:\d+/g)?.[0]
+    failures.push(`threw: ${error instanceof Error ? error.message.split("\n")[0] : error}${line ? ` (${line})` : ""}`)
   }
   results.push({ name, failures })
   console.log(`${failures.length ? "FAIL" : "PASS"} ${name}${failures.map((line) => `\n  - ${line}`).join("")}`)
@@ -1993,7 +1994,7 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
   const preview = (title) =>
     page.frameLocator(`iframe[title="${title}"]:not([inert])`).getByRole("heading", { name: title })
   const bar = page.locator(BAR)
-  const tickets = (url) => url.pathname === `/api/drops/${cards.get("Book tickets")}/comments`
+  const tickets = (url) => url.pathname === `/api/drops/${cards.get("Book tickets")}`
   let loadingTickets = false
   const releaseTickets = Promise.withResolvers()
   await page.route(tickets, async (route) => {
@@ -2071,7 +2072,7 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
   try {
     await page.keyboard.press("j")
     await selected("Book tickets")
-    assert.ok(await until(() => loadingTickets), "the incoming card's comments are still loading")
+    assert.ok(await until(() => loadingTickets), "the incoming card is still loading")
     await preview("Pick a hotel").waitFor()
     await page.locator(".loading-drop").waitFor()
     await openMore(page)
@@ -2106,7 +2107,7 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
   await selected("Pick a hotel")
   await pickMore(page, "Done")
   await selected("Book tickets")
-  check((await queue()).length === 1, "reading the next card keeps it pending")
+  check(await until(async () => (await queue()).length === 1), "reading the next card keeps it pending")
   await page.getByRole("group", { name: "Inbox view" }).getByRole("button", { name: "Done" }).click()
   await page.getByRole("button", { name: /Pick a hotel/ }).click()
   await pickMore(page, "Restore")

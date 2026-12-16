@@ -29,6 +29,8 @@
         "scripts/shots/seed.mjs",
         "test/**/*.test.mjs",
         "test/e2e/*.mjs",
+        // test/e2e/inbox-offline.mjs bundles this by path to seed the saved Inbox.
+        "app/utils/inbox-offline.ts",
         // Passed as smoke-run to ViteHub’s reusable image workflow.
         "test/deploy/image-smoke.mjs",
         // Run by hand against a local Worker with D1 fixtures.

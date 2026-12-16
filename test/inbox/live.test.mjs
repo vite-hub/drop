@@ -12,7 +12,9 @@ afterEach(() => {
 async function setup(realtime) {
   connect.mockClear()
   const data = ref({})
+  const wake = vi.fn()
   vi.stubGlobal("keys", { inbox: "inbox" })
+  vi.stubGlobal("useInboxDelivery", () => ({ wake }))
   vi.stubGlobal("useNuxtData", () => ({ data }))
   vi.stubGlobal("useRuntimeConfig", () => ({ public: { realtime } }))
   vi.useFakeTimers()
@@ -40,11 +42,11 @@ async function setup(realtime) {
     rooms.push(room)
     return room
   })
-  return { data, document, rooms, useLiveInbox }
+  return { data, document, rooms, useLiveInbox, wake }
 }
 
 test("one visible tab shares a private room and refreshes on first connect, reconnect and notices", async () => {
-  const { data, document, rooms, useLiveInbox } = await setup(true)
+  const { data, document, rooms, useLiveInbox, wake } = await setup(true)
   const user = ref()
   const pending = vi.fn()
   const folder = vi.fn()
@@ -75,6 +77,7 @@ test("one visible tab shares a private room and refreshes on first connect, reco
     await nextTick()
     assert.deepEqual(connect.mock.calls, [["inbox", "items"]])
     rooms[0].status("connected")
+    assert.equal(wake.mock.calls.length, 1)
     await vi.advanceTimersByTimeAsync(200)
     assert.equal(pending.mock.calls.length, 1)
     assert.equal(folder.mock.calls.length, 1)

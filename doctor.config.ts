@@ -56,6 +56,18 @@ export default defineDoctorConfig({
         "The question reply renderer is also bundled and tested outside Nuxt, where Vue's h is not auto-imported.",
     },
     {
+      ruleId: "nuxt/imports/no-explicit-auto-import",
+      file: "app/lib/inbox-storage.client.ts",
+      reason:
+        "The offline Inbox e2e test bundles this file outside Nuxt (test/e2e/inbox-offline.mjs), where createLocalCache is not auto-imported.",
+    },
+    {
+      ruleId: "nuxt/imports/no-explicit-auto-import",
+      file: "app/components/viewer/ViewerDecision.vue",
+      reason:
+        "The viewer browser tests bundle this component outside Nuxt (test/viewer/paste-send-browser.test.mjs), where useDraft is not auto-imported.",
+    },
+    {
       ruleId: "vueuse/prefer-use-timers",
       file: "app/utils/frame-png.ts",
       reason:

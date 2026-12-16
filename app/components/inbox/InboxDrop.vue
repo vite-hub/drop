@@ -2,7 +2,7 @@
 import type { InboxAction, InboxNav, InboxStep, InboxUndo } from "~/utils/inbox"
 import { dropPath } from "#shared/links"
 
-const { id, version, action } = defineProps<{
+const { id, version, action, nav } = defineProps<{
   id: string
   version?: number
   action: (id: string, version: number | undefined, ...args: Parameters<InboxAction>) => ReturnType<InboxAction>
@@ -15,8 +15,15 @@ const { drop, comments } = provideDrop(
   () => id,
   () => version,
 )
-await Promise.all([drop, comments])
-const viewerKey = useViewerKey(() => drop.data.value)
+if (useRoute().query.comment) await Promise.all([drop, comments])
+else await drop
+watchEffect(() => {
+  if (drop.error.value) nav?.swipe.painted(id, version)
+})
+const viewerKey = useViewerKey(
+  () => drop.data.value,
+  () => !version && drop.data.value?.kind === "markdown" && !drop.data.value.contentOrigin,
+)
 useSeoMeta({ title: () => drop.data.value?.title ?? "Inbox" })
 const waiting = computed(() => waitingForReview(drop.error.value))
 const here = useHerePath()

@@ -64,6 +64,7 @@ const entry = `
   Object.assign(window, Vue, VueUse, { useKeyboardOpen, usePasteSend, toggleOption, writeAnswer })
   window.useRelativeNow = () => Vue.ref(Date.now())
   window.useHead = () => {}
+  window.useInboxDelivery = () => ({ account: () => undefined })
   window.useNotify = () => ({ done: () => {} })
   window.useConfirm = () => async () => false
   window.useVersionTo = () => () => ""

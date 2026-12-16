@@ -307,3 +307,23 @@ test("a browser that asks to save data keeps no folder for offline reading", asy
   delete network.connection
   assert.equal(fetch.mock.calls.filter(([, options]) => options?.priority === "low").length, 0)
 })
+
+test("Inbox can revisit a prepared conversation and an access refusal removes its copy even offline", async () => {
+  const key = "inbox-conversation:a"
+  const prepared = prefetchedOptions(() => key, undefined, undefined, true)
+  const cached = () => prepared.getCachedData(key, { isHydrating: false }, { cause: "initial" })
+  const data = { items: [{ body: "saved" }] }
+  await prefetch(key, async () => data)
+  assert.deepEqual(cached(), data)
+  assert.deepEqual(cached(), data)
+  network.onLine = false
+  await assert.rejects(
+    read(key, async () => Promise.reject(answered(403))),
+    /refused/,
+  )
+  assert.equal(cached(), undefined)
+  await assert.rejects(
+    read(key, async () => Promise.reject(lost())),
+    /fetch failed/,
+  )
+})

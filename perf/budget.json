@@ -12,31 +12,31 @@
   "clientRoutes": {
     "entry": {
       "jsRawBytes": 882000,
-      "jsGzipBytes": 308000,
+      "jsGzipBytes": 310000,
       "cssBytes": 250000,
       "totalBytes": 1123300
     },
     "/": {
-      "jsRawBytes": 1044000,
-      "jsGzipBytes": 369000,
+      "jsRawBytes": 1048000,
+      "jsGzipBytes": 373000,
       "cssBytes": 250000,
       "totalBytes": 1294000
     },
     "/drops": {
       "jsRawBytes": 1157000,
-      "jsGzipBytes": 406000,
+      "jsGzipBytes": 408000,
       "cssBytes": 250000,
       "totalBytes": 1454900
     },
     "/d/[id]/[[slug]]": {
       "jsRawBytes": 1928000,
-      "jsGzipBytes": 665000,
+      "jsGzipBytes": 668000,
       "cssBytes": 275000,
       "totalBytes": 2311000
     },
     "/drops/[id]": {
       "jsRawBytes": 1920000,
-      "jsGzipBytes": 662000,
+      "jsGzipBytes": 665000,
       "cssBytes": 275000,
       "totalBytes": 2302500
     }

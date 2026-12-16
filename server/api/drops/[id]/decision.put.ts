@@ -1,3 +1,6 @@
+import { withIdempotency } from "vite-hub/database"
+import { hex, sha256 } from "#shared/utils/bytes"
+import { deliveryHash, deliveryKey } from "../../../utils/delivery"
 import { defineHandler, HTTPError } from "vite-hub/server"
 import * as v from "valibot"
 import { findDrop, permissions } from "../../../utils/drops"
@@ -24,10 +27,24 @@ export default defineHandler(async (event) => {
   const drop = await findDrop(await routeId(event), event)
   if (!drop || !permissions(drop, who).view)
     throw new HTTPError({ status: 404, statusText: "This drop is private, or it was deleted." })
+  const key = deliveryKey(event, who)
   const version = event.url.searchParams.get("v")
-  if (version !== null && version !== String(drop.version))
+  if (!key && version !== null && version !== String(drop.version))
     throw new HTTPError({ status: 409, statusText: "A newer revision is available. Open it before deciding." })
   const { input, images } = await readCommentBody(event, Body)
   const { question, ...answer } = input
-  return changePick(event, drop, who, question, answer, images)
+  if (!key) return changePick(event, drop, who, question, answer, images)
+  const files = await Promise.all(images.map(async (image) => hex(await sha256(new Uint8Array(image.bytes)))))
+  const digest = await deliveryHash([drop.id, version, event.url.searchParams.get("revision"), input, files])
+  const [error, receipt] = await withIdempotency(
+    `decision:${who.userId}:${key}`,
+    async () => {
+      await changePick(event, drop, who, question, answer, images, key)
+      return digest
+    },
+    { ttl: "30d" },
+  )
+  if (error) throw new HTTPError({ status: 503, statusText: "Waiting for the previous attempt." })
+  if (receipt !== digest) throw new HTTPError({ status: 409, statusText: "This submission has changed." })
+  return { ok: true }
 })

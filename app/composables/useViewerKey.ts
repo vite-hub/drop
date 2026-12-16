@@ -1,8 +1,9 @@
 import type { DropDetail } from "#shared/types"
 
-export function useViewerKey(drop: () => DropDetail | null | undefined) {
+export function useViewerKey(drop: () => DropDetail | null | undefined, inbox?: () => boolean) {
   const router = useRouter()
   let key = 0
+  let wasInbox = false
   let last: { id: string; version: number; kind: DropDetail["kind"]; folder?: string } | undefined
   return computed(() => {
     const next = drop()
@@ -17,7 +18,9 @@ export function useViewerKey(drop: () => DropDetail | null | undefined) {
       last.folder === folder &&
       move?.id === next.id &&
       move.folder === folder
-    if (!same && !reuse) key++
+    const compatible = inbox?.() ?? false
+    if (!same && !reuse && !(wasInbox && compatible)) key++
+    wasInbox = compatible
     last = { id: next.id, version: next.version, kind: next.kind, folder }
     return key
   })

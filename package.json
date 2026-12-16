@@ -78,6 +78,7 @@
     "@vite-hub/rate-limit": "https://pkg.pr.new/vite-hub/vitehub/@vite-hub/rate-limit@d1d61ee0af7ea4c3f36a1c3c2d6b8a5801f687e5",
     "@vite-hub/realtime": "https://pkg.pr.new/vite-hub/vitehub/@vite-hub/realtime@d1d61ee0af7ea4c3f36a1c3c2d6b8a5801f687e5",
     "@vite-hub/schedule": "https://pkg.pr.new/vite-hub/vitehub/@vite-hub/schedule@d1d61ee0af7ea4c3f36a1c3c2d6b8a5801f687e5",
+    "@vite-hub/sync": "https://pkg.pr.new/vite-hub/vitehub/@vite-hub/sync@d1d61ee0af7ea4c3f36a1c3c2d6b8a5801f687e5",
     "@vite-hub/ui": "https://pkg.pr.new/vite-hub/vitehub/@vite-hub/ui@d1d61ee0af7ea4c3f36a1c3c2d6b8a5801f687e5",
     "@vite-hub/webhooks": "https://pkg.pr.new/vite-hub/vitehub/@vite-hub/webhooks@d1d61ee0af7ea4c3f36a1c3c2d6b8a5801f687e5",
     "@vite-hub/workflow": "https://pkg.pr.new/vite-hub/vitehub/@vite-hub/workflow@d1d61ee0af7ea4c3f36a1c3c2d6b8a5801f687e5",

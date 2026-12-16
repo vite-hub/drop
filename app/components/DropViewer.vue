@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { DraftRecord } from "vite-hub/sync/vue"
 import type { InboxAction, InboxNav, InboxStep, InboxUndo } from "~/utils/inbox"
 import type { DocWidth } from "#shared/documents"
 import type ViewerDecision from "~/components/viewer/ViewerDecision.vue"
@@ -880,6 +881,7 @@ const shownDrop = computed<DropDetail>((shown) => {
   if (editorReady.value && shown?.id === drop.value.id) return shown
   return writing.value ? { ...drop.value, content: writing.value.content, html: writing.value.html } : drop.value
 })
+const inboxNeighbours = inject(inboxNeighboursKey, undefined)
 const { docFrames, contentOrigin, frameScheme, pageScheme, ready, send, unplaced, openPath, picker, whenHeld } =
   useViewerFrame({
     drop: shownDrop,
@@ -918,7 +920,7 @@ const { docFrames, contentOrigin, frameScheme, pageScheme, ready, send, unplaced
     viewerShortcut: framePillShortcut,
     presence,
     unreadMessages,
-    neighbours: () => inFolder.neighbours.value,
+    neighbours: () => inboxNeighbours?.value ?? inFolder.neighbours.value,
     question: (id) => openQuestion(id),
     questions: (placed, shown) => (docQuestions.value = { placed, shown }),
     editable: clickToEdit,
@@ -979,6 +981,14 @@ watch(
   () => commentMode.value || tool.value !== "browse",
   (busy) => busy && variants.value?.tool === "hand" && picker("move"),
 )
+watchEffect(
+  () => {
+    const item = drop.value
+    if (inboxNav && (item.kind !== "markdown" || (ready.value && docFrames.top.value === docFrames.shown.value)))
+      inboxNav.swipe.painted(item.id, item.version)
+  },
+  { flush: "post" },
+)
 watch([ready, editorReady], ([loaded, inline]) => {
   if (loaded && drop.value.kind === "markdown") send({ type: "inline", on: inline, scroll: editorScroll.value })
   if (!inline) {
@@ -1028,6 +1038,7 @@ const swipeable = computed(
     drop.value.kind !== "site",
 )
 const cardSwipe = useCardSwipe({
+  inbox: () => inboxNav?.swipe,
   card,
   enabled: () => swipeable.value,
   can: (by) => {
@@ -2963,7 +2974,26 @@ function setAnswer(
   return state.drop.data.value
 }
 
-async function decide(index: number, value: DecisionAnswer | null, onSaved?: (saved: boolean) => void) {
+const inboxDelivery = useInboxDelivery()
+const draftScope = computed(() =>
+  me.value && inboxStep ? `decision:${drop.value.id}:${drop.value.version}:${decisionsRevision.value ?? 0}` : undefined,
+)
+const pendingImages = new Map<string, string[]>()
+function releaseImages(id: string) {
+  for (const url of pendingImages.get(id) ?? []) URL.revokeObjectURL(url)
+  pendingImages.delete(id)
+}
+inboxDelivery.onSent(releaseImages)
+onScopeDispose(() => {
+  for (const id of pendingImages.keys()) releaseImages(id)
+})
+
+async function decide(
+  index: number,
+  value: DecisionAnswer | null,
+  onSaved?: (saved: boolean) => void,
+  draft?: DraftRecord,
+) {
   const current = drop.value
   const made = decisions.value?.[index]
   if (!made || !canDecide.value || deciding.value) return onSaved?.(false)
@@ -3017,6 +3047,17 @@ async function decide(index: number, value: DecisionAnswer | null, onSaved?: (sa
               ? { at: made.resolved.at, by: null, agent: null }
               : null,
       })
+      if (draftScope.value) {
+        await inboxDelivery.enqueue(`decision:${current.id}:${made.id}`, {
+          kind: "decision",
+          dropId: current.id,
+          v: current.version,
+          revision,
+          question: made.id,
+          answer: null,
+        })
+        return onSaved?.(true)
+      }
       const { pick, votes, thread, resolved } = await $fetch<SeenAnswer>(`/api/drops/${current.id}/decision`, {
         method: "DELETE",
         query: { ...query, question: made.id },
@@ -3039,6 +3080,32 @@ async function decide(index: number, value: DecisionAnswer | null, onSaved?: (sa
         ),
         ...reopened,
       })
+      if (draftScope.value) {
+        const id = await inboxDelivery.enqueue(
+          `decision:${current.id}:${made.id}`,
+          {
+            kind: "decision",
+            dropId: current.id,
+            v: current.version,
+            revision,
+            question: made.id,
+            answer: {
+              ...value,
+              options: [...value.options],
+              images: value.images && [...value.images],
+              files: value.files && [...value.files],
+            },
+          },
+          draft,
+        )
+        pendingImages.set(
+          id,
+          [...(optimistic?.images ?? []), ...(pending?.images ?? [])]
+            .filter((image) => image.id.startsWith("pending-"))
+            .map((image) => image.url),
+        )
+        return onSaved?.(true)
+      }
       const { files = [], ...fields } = value
       const data = { question: made.id, ...fields }
       let body: FormData | typeof data = data
@@ -3647,6 +3714,7 @@ watch(
               ref="decisionRef"
               v-model:collapsed="decisionCollapsed"
               v-model:shown="shownQuestion"
+              :draft-scope="draftScope"
               :busy="deciding"
               :hidden="commentMode || (docked && decisionCollapsed)"
               full-screen-on-phone

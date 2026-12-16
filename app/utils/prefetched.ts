@@ -97,7 +97,11 @@ function keepOffline(key: string, data: unknown) {
 
 function offlineCopy(key: string, error: unknown) {
   const answered = error instanceof Error && "status" in error && !!error.status
-  return navigator.onLine && answered ? undefined : (keptImages.get(key)?.data ?? kept.get(key))
+  if (answered && (navigator.onLine || Number(error.status) < 500)) {
+    forgetPrefetched(key)
+    return
+  }
+  return keptImages.get(key)?.data ?? kept.get(key)
 }
 
 export async function readKept<T>(key: string, load: () => Promise<T>): Promise<T> {
@@ -121,7 +125,10 @@ function snapshot(data: unknown) {
 export function carryPrefetched<T extends object>(before: unknown, saved: T): T {
   const raw = snapshot(before)
   const origin = raw && freshness.get(raw)
-  if (!sessionChanges && origin) freshness.set(toRaw(saved), origin)
+  if (!sessionChanges && origin) {
+    freshness.set(toRaw(saved), origin)
+    if (kept.get(origin.key) === raw) keepOffline(origin.key, saved)
+  }
   return saved
 }
 
@@ -133,6 +140,23 @@ export function holdPrefetched(key: string, data: unknown) {
   const current = held.get(key)
   if (current && current.expires > now && (current.data === undefined || current.expires >= origin.expires)) return
   keep(key, { data: raw, expires: origin.expires })
+}
+
+export function preparedCopy(key: string) {
+  const raw = snapshot(kept.get(key))
+  const origin = raw && freshness.get(raw)
+  if (origin && origin.key === key && origin.expires > Date.now()) return raw
+}
+
+export async function prepareInboxRead(key: string, load: () => Promise<unknown>) {
+  const prepared = preparedCopy(key)
+  if (prepared) return prepared
+  const current = prefetchedSession()
+  const data = await prefetch(key, load, true)
+  const raw = snapshot(data)
+  if (current() && raw && !freshness.has(raw) && kept.get(key) === raw)
+    freshness.set(raw, { key, expires: held.get(key)?.expires ?? Date.now() + FRESH })
+  return data
 }
 
 export async function prefetch(key: string, load: () => Promise<unknown>, renew = false): Promise<unknown> {
@@ -196,6 +220,7 @@ export function prefetchedData(
   onHit?: (data: unknown) => void,
   cacheKey = (key: string) => key,
   onPending?: (key: string, entry: Entry) => void,
+  reuse = false,
 ) {
   return (key: string, nuxtApp: NuxtApp, { cause }: { cause: string }) => {
     const requestKey = cacheKey(key)
@@ -208,8 +233,11 @@ export function prefetchedData(
       }
       return data
     }
-    if (cause !== "initial") return undefined
-    const data = take(requestKey)
+    if (cause !== "initial") {
+      if (reuse) held.delete(requestKey)
+      return undefined
+    }
+    const data = take(requestKey) ?? (reuse ? preparedCopy(requestKey) : undefined)
     if (data !== undefined) onHit?.(data)
     else {
       const entry = held.get(requestKey)
@@ -224,9 +252,10 @@ export function prefetchedOptions(
   readKey: () => string,
   onHit?: (data: unknown) => void,
   cacheKey = (key: string) => key,
+  reuse = false,
 ) {
   let pending: { key: string; entry: Entry } | undefined
-  const cached = prefetchedData(onHit, cacheKey, (key, entry) => (pending = { key, entry }))
+  const cached = prefetchedData(onHit, cacheKey, (key, entry) => (pending = { key, entry }), reuse)
   return {
     getCachedData(...args: Parameters<typeof cached>) {
       pending = undefined
@@ -266,4 +295,9 @@ export function prefetchedOptions(
       },
     ],
   }
+}
+
+export function forgetPrefetched(key: string) {
+  held.delete(key)
+  kept.delete(key)
 }

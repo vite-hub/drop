@@ -29,6 +29,7 @@ import { type Identity, identityOf } from "./identity"
 import { appRole } from "#shared/roles"
 import { canInvite, privateNote } from "./drops/invitations"
 import { nextInboxWake, notifyInbox, scheduleInboxWake } from "./inbox-notices"
+import { deliveryHash, deliveryKey } from "./delivery"
 import { labelId } from "./labels"
 import { isMember, membersOnly } from "./members"
 import { teamsOfPeople } from "./teams"
@@ -705,6 +706,7 @@ async function counterpart(who: Identity, input: v.InferOutput<typeof SendSchema
 
 export async function sendInbox(event: H3Event, who: Identity, raw: InboxSend, declared?: AgentMetadata) {
   const input = checked(raw)
+  const requestId = deliveryKey(event, who)
   const kind = input.kind ?? "message"
   if (input.to && input.conversationId)
     throw new HTTPError({ status: 400, statusText: "Write to an email address or reply to a conversation, not both." })
@@ -728,7 +730,12 @@ export async function sendInbox(event: H3Event, who: Identity, raw: InboxSend, d
   const actor = actorOf(who, declared) ?? null
   const agent = actor?.name ?? null
   const review = kind === "review" && recipient.userId === who.userId && !input.conversationId
-  const id = review && drop ? `review_${who.userId}_${drop.id}` : crypto.randomUUID()
+  const id =
+    review && drop
+      ? `review_${who.userId}_${drop.id}`
+      : requestId
+        ? `send_${await deliveryHash([who.userId, requestId])}`
+        : crypto.randomUUID()
   const conversationId = input.conversationId ?? `cv_${id}`
   const message = {
     id,
@@ -744,24 +751,47 @@ export async function sendInbox(event: H3Event, who: Identity, raw: InboxSend, d
     actor,
     createdAt: Date.now(),
   }
-  await db
-    .insert(inboxMessages)
-    .values(message)
-    .onConflictDoUpdate({
-      target: inboxMessages.id,
-      set: {
-        body: message.body,
-        subject: message.subject,
-        link: message.link,
-        agent,
-        actor,
-        createdAt: sql`max(excluded.created_at, inbox_messages.created_at + 1)`,
-        readAt: null,
-        done: null,
-        doneBy: null,
-        snoozedUntil: null,
-      },
-    })
+  if (requestId && !review) {
+    const inserted = await db
+      .insert(inboxMessages)
+      .values(message)
+      .onConflictDoNothing({ target: inboxMessages.id })
+      .returning({ id: inboxMessages.id })
+    if (!inserted.length) {
+      const [saved] = await db.select().from(inboxMessages).where(eq(inboxMessages.id, id))
+      if (!saved) throw new HTTPError({ status: 503, statusText: "Waiting for delivery confirmation." })
+      if (
+        saved.senderId !== who.userId ||
+        saved.recipientId !== recipient.userId ||
+        saved.conversationId !== conversationId ||
+        saved.kind !== kind ||
+        saved.subject !== message.subject ||
+        saved.body !== message.body ||
+        saved.dropId !== message.dropId ||
+        saved.link !== message.link
+      )
+        throw new HTTPError({ status: 409, statusText: "This delivery key already belongs to a different message." })
+      return { id, conversationId }
+    }
+  } else
+    await db
+      .insert(inboxMessages)
+      .values(message)
+      .onConflictDoUpdate({
+        target: inboxMessages.id,
+        set: {
+          body: message.body,
+          subject: message.subject,
+          link: message.link,
+          agent,
+          actor,
+          createdAt: sql`max(excluded.created_at, inbox_messages.created_at + 1)`,
+          readAt: null,
+          done: null,
+          doneBy: null,
+          snoozedUntil: null,
+        },
+      })
   await notifyInbox([message.recipientId, message.senderId], event)
   return { id, conversationId }
 }
