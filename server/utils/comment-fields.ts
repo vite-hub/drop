@@ -45,16 +45,21 @@ export async function readTeamCommentFields(event: H3Event, who: Identity, teamI
 }
 
 export async function setTeamCommentFields(event: H3Event, who: Identity, teamId: string, input: unknown) {
-  // Unlike other team settings, an owner's or admin's agent may set this one: a schema only adds form rows.
   if (!teamsEnabled(event) || !runsTeam(teamId, who))
     throw new HTTPError({ status: 403, statusText: "Only the team's owners and admins set its comment fields." })
+  const saved = await storeTeamCommentFields(teamId, who.userId, input)
+  if (saved.issue) throw new HTTPError({ status: 400, statusText: commentFieldsProblem(saved.issue) })
+  return { schema: saved.schema }
+}
+
+export async function storeTeamCommentFields(teamId: string, userId: string, input: unknown) {
   if (input === null) {
     await db.delete(commentFieldSchemas).where(eq(commentFieldSchemas.teamId, teamId))
     return { schema: null }
   }
   const parsed = v.safeParse(CommentFieldsSchema, input, { abortEarly: true })
-  if (!parsed.success) throw new HTTPError({ status: 400, statusText: commentFieldsProblem(parsed.issues[0]) })
-  const values = { schema: parsed.output, updatedBy: who.userId, updatedAt: Date.now() }
+  if (!parsed.success) return { issue: parsed.issues[0] }
+  const values = { schema: parsed.output, updatedBy: userId, updatedAt: Date.now() }
   await db
     .insert(commentFieldSchemas)
     .values({ teamId, ...values })

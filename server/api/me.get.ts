@@ -9,12 +9,12 @@ import { expiryPolicy } from "../utils/expiry"
 import { identify } from "../utils/identity"
 import { sharePolicy } from "../utils/share"
 import settings from "../skills"
-import { billingConfig, teamBilling, teamsEnabled } from "../utils/teams"
+import { billingConfig, runsTeam, teamBilling, teamsEnabled } from "../utils/teams"
 
-function consoleUsersUrl(request: Request) {
+function consoleUrl(request: Request, path: string) {
   try {
     const origin = resolvePublicUrl({ request })
-    return origin ? hostedConsoleUrl(origin, "/auth") : undefined
+    return origin ? hostedConsoleUrl(origin, path) : undefined
   } catch {
     return undefined
   }
@@ -42,9 +42,12 @@ export default defineHandler(async (event): Promise<Viewer | null> => {
       role: who.teams![item.id]!,
       paid: paid.has(item.id),
       pastDue: pastDue.has(item.id),
+      fieldsUrl: runsTeam(item.id, who)
+        ? consoleUrl(event.req, `/comment-fields?team=${encodeURIComponent(item.id)}`)
+        : undefined,
     }))
     .sort((a, b) => a.name.localeCompare(b.name))
-  const consoleUsers = who.role === "admin" ? consoleUsersUrl(event.req) : undefined
+  const consoleUsers = who.role === "admin" ? consoleUrl(event.req, "/auth") : undefined
   return {
     id: who.userId,
     name: who.name,

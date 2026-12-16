@@ -521,6 +521,7 @@ export interface Viewer {
 }
 
 interface ViewerTeam {
+  fieldsUrl?: string
   id: string
   name: string
   slug: string

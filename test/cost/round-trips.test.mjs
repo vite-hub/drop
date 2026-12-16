@@ -141,11 +141,21 @@ test("team names and billing join the same bootstrap round trip and preserve the
   const count = await roundTrips(async () => {
     viewer = await meHandler(event("/api/me"))
   })
+  const fieldsUrl = (id) =>
+    `https://console.vitehub.dev/open?project=https%3A%2F%2Fdrop.example&path=%2Fcomment-fields%3Fteam%3D${id}`
   assert.deepEqual(viewer.teams, [
-    { id: "acme", name: "Acme", slug: "acme", role: "owner", paid: true, pastDue: false },
-    { id: "late", name: "Late", slug: "late", role: "admin", paid: false, pastDue: true },
-    { id: "other", name: "Other", slug: "other", role: "member", paid: false, pastDue: false },
-    { id: "unpaid", name: "Unpaid", slug: "unpaid", role: "owner", paid: false, pastDue: true },
+    { id: "acme", name: "Acme", slug: "acme", role: "owner", paid: true, pastDue: false, fieldsUrl: fieldsUrl("acme") },
+    { id: "late", name: "Late", slug: "late", role: "admin", paid: false, pastDue: true, fieldsUrl: fieldsUrl("late") },
+    { id: "other", name: "Other", slug: "other", role: "member", paid: false, pastDue: false, fieldsUrl: undefined },
+    {
+      id: "unpaid",
+      name: "Unpaid",
+      slug: "unpaid",
+      role: "owner",
+      paid: false,
+      pastDue: true,
+      fieldsUrl: fieldsUrl("unpaid"),
+    },
   ])
   assert.equal(viewer.paid, true)
   assert.equal(count, 1, `team bootstrap waited for ${count} sequential database round trips`)
