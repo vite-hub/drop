@@ -447,7 +447,19 @@ const OUTLINE_HEADING_SCRIPT = String.raw`document.addEventListener("click", (ev
   if (id && document.getElementById(id)) parent.postMessage({ __drop: true, type: "heading", id }, "*");
   const question = event.target instanceof Element && event.target.closest(".drop-questions [data-question]");
   if (question) parent.postMessage({ __drop: true, type: "question", id: question.dataset.question }, "*");
-})`
+});
+(() => {
+  const placed = [...document.querySelectorAll(".drop-questions [data-question]")];
+  if (!placed.length) return;
+  const shown = new Set();
+  const id = (button) => button.dataset.question;
+  const tell = () => parent.postMessage({ __drop: true, type: "questions", placed: placed.map(id), shown: [...shown] }, "*");
+  const watcher = new IntersectionObserver((entries) => {
+    for (const entry of entries) shown[entry.isIntersecting ? "add" : "delete"](id(entry.target));
+    tell();
+  });
+  placed.forEach((button) => watcher.observe(button));
+})()`
 
 const FILE_BROWSER_SCRIPT = String.raw`(() => {
   const disclosures = "details.cd-pull, details.cd-pull-file";
