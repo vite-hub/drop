@@ -2,9 +2,9 @@
 // Workaround: vite-hub/vitehub#6995
 import { computed, ref } from "vue"
 import { useConsole } from "vite-hub/console/vue"
-import { DAY_MS } from "../../shared/day.js"
 import { KIND_LABELS } from "../../shared/drop-kind-labels.js"
 
+const DAY_MS = 86_400_000
 const { call } = useConsole()
 const { until, rows } = await call("drop.analytics", { days: 30 })
 const days = ref(30)

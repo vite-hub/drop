@@ -19,7 +19,6 @@ const submit = (event: FormSubmitEvent<v.InferOutput<typeof schema>>) =>
 <template>
   <UiModal
     :title="inside ? `New folder in ${inside}` : 'New folder'"
-    description="Say what goes in it: your agents read this to put things in the right place."
     @update:open="(open) => !open && emit('close', null)"
   >
     <template #body>
@@ -31,13 +30,13 @@ const submit = (event: FormSubmitEvent<v.InferOutput<typeof schema>>) =>
           label="Description"
           name="description"
           hint="Optional"
-          help="What belongs in it, and how to name and write it."
+          help="What goes in it and how to name it. Agents read this to file drops here."
         >
           <UiTextarea
             v-model="state.description"
             class="w-full"
             :maxlength="2000"
-            placeholder="Notes from calls, one doc per meeting, named YYYY-MM-DD-topic. Start with who was there, then decisions, then action items."
+            placeholder="One doc per call, named YYYY-MM-DD-topic"
             :rows="3"
             :ui="{ base: 'field-sizing-content min-h-[calc(3lh+--spacing(3))] max-h-[calc(10lh+--spacing(3))]' }"
           />

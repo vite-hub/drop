@@ -58,5 +58,12 @@
   "20261213003004_inbox_queue": "0053_inbox_queue.sql",
   "20261213202823_app_uploads": "0054_app_uploads.sql",
   "20261214080000_drop_invitations": "0055_drop_invitations.sql",
-  "20261214120000_drop_publication_actor": "0056_drop_publication_actor.sql"
+  "20261214080001_inbox_message_actor": "0056_inbox_message_actor.sql",
+  "20261214134709_comment_activity_subject": "0057_comment_activity_subject.sql",
+  "20261214142224_inbox_snooze": "0058_inbox_snooze.sql",
+  "20261214192000_auth_roles": "0059_auth_roles.sql",
+  "20261214203824_inbox_wake_indexes": "0060_inbox_wake_indexes.sql",
+  "20261215092617_decision_keys": "0061_decision_keys.sql",
+  "20261215111334_drop_actions": "0062_drop_actions.sql",
+  "20261216130000_drop_publication_actor": "0063_drop_publication_actor.sql"
 }

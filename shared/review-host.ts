@@ -3,7 +3,13 @@ export const REVIEW_HOST_VERSION = 1
 export type ReviewTarget = { id: string; name: string; access: string }
 
 export type ReviewSession = { name: string; expiresAt: number; title?: string }
-export type ReviewDestination = { drop: string; connection: string | null; targets: ReviewTarget[]; target?: string }
+export type ReviewDestination = {
+  drop: string
+  connection: string | null
+  targets: ReviewTarget[]
+  target?: string
+  wholePageComments?: true
+}
 
 export type HostResponse = { status: number; type?: string; text?: string; base64?: string }
 
@@ -19,12 +25,18 @@ export type PresenceTicket = {
 type Base = { v: typeof REVIEW_HOST_VERSION; target: string }
 
 export type ReviewHostRequest =
-  | (Base & { type: "session"; clear?: true; chosen?: true })
+  | (Base & { type: "session"; clear?: true })
   | (Base & { type: "connect"; origin: string; changeDestination?: true })
   | (Base & { type: "list"; page: string; refresh?: true })
   | (Base & { type: "call"; path: string; method: "GET" | "POST" | "PATCH"; json?: unknown })
   | (Base & { type: "upload"; path: string; data: unknown; files: HostFile[] })
-  | (Base & { type: "open"; what: "copy-link" | "copy-prompt" | "review" | "share" })
+  | (Base & {
+      type: "open"
+      what: "copy-link" | "copy-prompt" | "review" | "share"
+      path?: string
+      comment?: number
+      reply?: string
+    })
   | (Base & { type: "capture" })
   | (Base & { type: "presence" })
 
@@ -56,6 +68,7 @@ export type ReviewHost = {
   drop: string
   targets: ReviewTarget[]
   target?: string
+  wholePageComments?: true
   send: ReviewHostSend
   signal: AbortSignal
   collapsed?: boolean

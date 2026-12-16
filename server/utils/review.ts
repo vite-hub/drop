@@ -1,5 +1,5 @@
-import { awaitsAgent } from "#shared/feedback"
-import type { AgentMetadata } from "#shared/agent"
+import { awaitsAgent, commentPrompt, feedbackPrompt, waitingForAnswer } from "#shared/feedback"
+import { agentMetadata, type AgentMetadata } from "#shared/agent"
 import { writtenBy } from "#shared/agents"
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or, type SQL, sql } from "drizzle-orm"
 import { defineHandler, type H3Event, HTTPError } from "vite-hub/server"
@@ -14,20 +14,25 @@ import { seal as sealValue, unseal as unsealValue } from "vite-hub/env/server"
 import { newLink, slugify } from "#shared/links"
 import {
   isSitePattern,
+  previewOrigin,
   REVIEW_TOKEN_HOURS,
+  reviewQuery,
   SITE_ADDRESS_RULE,
   siteAddress,
   siteAddressesFor,
   siteHost,
   siteMatches,
+  sitePageUrl,
 } from "#shared/review"
+import { appRole } from "#shared/roles"
 import { MAX_FILE_BYTES, type ReviewCommentInput, ReviewCommentSchema } from "#shared/schemas"
 import type { CommentAttachment, DropDecision, ReviewThread, SiteReviewItem } from "#shared/types"
 import { labeler, type Labeler } from "./labels"
-import { defaultShare, isPublic, type Share } from "#shared/share"
+import { isPublic, type Share } from "#shared/share"
 import { drops, reviewSubmissions, user } from "../databases/default/index"
 import { type CommentImage, imageDrop, imagesOf, readForm, withImages } from "./comment-images"
 import {
+  actorOf,
   addThread,
   authorOf,
   type DropThread,
@@ -35,8 +40,9 @@ import {
   findThread,
   type Reader,
   readerOf,
-  replySessionsFor,
+  commentSessionsFor,
   removeThread,
+  saveMessageSession,
   siteCommentList,
   threadsFor,
   toComment,
@@ -57,7 +63,8 @@ import {
   permissions,
   storageFailure,
 } from "./drops"
-import { type Identity, roleOf } from "./identity"
+import type { Identity } from "./identity"
+import { notifyQueues } from "./inbox-notices"
 import { background, logDrop } from "./logs"
 import { isMember, membersOnly } from "./members"
 import { teamsOf } from "./teams"
@@ -182,6 +189,12 @@ function sitesCovering(origin: string) {
     : null
 }
 
+export async function discoverableReviews(sites: DropRow[], who: Identity | null, event?: H3Event) {
+  const links = sites.filter((site) => site.share === "public")
+  const known = new Set(who ? await findableBy(who, links, event) : [])
+  return sites.filter((site) => site.share !== "public" || known.has(site))
+}
+
 export async function sitesFor(
   origin: string,
   who: Identity | null,
@@ -228,6 +241,7 @@ export async function sitesFor(
       candidates.map(({ drop }) => drop),
       new Map(rows.map(({ drop }) => [drop.id, drop])),
     )
+    const reviews: DropRow[] = []
     for (const { drop, owner, invitations: personal } of candidates) {
       if (!drop.siteUrl || !siteMatches(drop.siteUrl, origin)) continue
       const site = await currentReview(
@@ -240,7 +254,10 @@ export async function sitesFor(
         owner,
         event,
       )
-      if (permissions(site, who)[access]) found.push({ site, owner: owner?.name ?? "" })
+      if (permissions(site, who)[access]) reviews.push(site)
+    }
+    for (const site of await discoverableReviews(reviews, who, event)) {
+      found.push({ site, owner: site.ownerProfile?.name ?? "" })
       if (found.length === limit) return found
     }
     if (candidates.length < pageSize) break
@@ -316,7 +333,7 @@ export async function reviewer(claims: Pick<ReviewClaims, "u">): Promise<Identit
     name: row.name,
     email: row.email,
     image: row.image ?? null,
-    role: roleOf(row),
+    role: appRole(row.role),
     actorKind: "browser",
     actorName: row.name,
     teams,
@@ -429,7 +446,12 @@ async function siteReviewsFolder(who: Identity, event?: H3Event) {
   if (!folder)
     return createFolder(
       who,
-      { title: "Site reviews", slug: "site-reviews", note: "Site reviews made without a folder land here." },
+      {
+        title: "Site reviews",
+        slug: "site-reviews",
+        note: "Site reviews made without a folder land here.",
+        share: modeFor(null, event) === "team" ? "team" : "private",
+      },
       event,
     )
   await renewDrop(folder, now)
@@ -467,9 +489,11 @@ export async function createSiteDrop(
   const mode = modeFor(folder, event)
   const { share, publicUntil } = input.role
     ? { share: "private" as const, publicUntil: null }
-    : input.share
-      ? shareFields(input.share, { kind: "site", team: mode === "team", lifetime: life.lifetime }, event)
-      : { share: defaultShare(mode), publicUntil: null }
+    : shareFields(
+        input.share,
+        { kind: "site", team: mode === "team", nested: !!input.folder, lifetime: life.lifetime },
+        event,
+      )
   return withDropQuota(ownerId, { drops: 1, bytes: 0, writes: 0 }, event, async (quota) => {
     const now = Date.now()
     const host = siteHost(siteUrl)
@@ -518,6 +542,7 @@ export async function createSiteDrop(
       decisionsRevisedAt: null,
     }
     await quota.commit([db.insert(drops).values(row), ...(folder ? [touchFolder(folder.id, now)] : [])])
+    if (!row.role) await notifyQueues(event, row.parentId)
     logDrop(event, row, { change: "create" })
     return row
   })
@@ -547,6 +572,7 @@ export async function readReviewComment(
   const images = await imagesOf(form)
   const file = form.get("screenshot")
   if (file === null) return { input, shot: null, images }
+  if (input.kind === "page") throw new HTTPError({ status: 400, statusText: "A page comment has no screenshot." })
   if (!(file instanceof File)) throw new HTTPError({ status: 400, statusText: "The screenshot must be a file." })
   if (file.size > MAX_FILE_BYTES)
     throw new HTTPError({ status: 413, statusText: "The screenshot exceeds the 4 MiB limit." })
@@ -589,6 +615,7 @@ export async function addReviewComment(
       },
       (added) => ({ commentId: added.messages[0]!.id, replyId: null }),
     )
+    await saveMessageSession(row.messages[0]!, author.who, agentMetadata(input.agent))
     if (row.meta.requestPending) {
       const threads = commentsSchema.vitehubCommentThreads
       await db
@@ -633,20 +660,51 @@ async function insertReviewComment(
   pending: boolean,
 ) {
   const now = Date.now()
-  const element = {
+  const thread = {
+    body: input.body,
+    author: authorOf(author.who, author.name, author.guest),
+    actor: actorOf(author.who, agentMetadata(input.agent)),
+    attachments,
+  }
+  const fields = {
     ...(input.requestId ? { requestId: input.requestId } : {}),
     ...(pending ? { requestPending: true } : {}),
+    page: reviewPage(site, origin, input.page),
+    ...input.build,
+  }
+  if (input.kind === "page")
+    return addThread(
+      site,
+      {
+        ...thread,
+        fields: {
+          ...fields,
+          kind: "page",
+          selector: "",
+          ox: 0,
+          oy: 0,
+          ow: 0,
+          oh: 0,
+          label: null,
+          quote: null,
+          elementX: null,
+          elementY: null,
+        },
+      },
+      siteCommentList(site),
+    )
+  const element = {
+    ...fields,
     ox: input.ox,
     oy: input.oy,
     ow: input.ow,
     oh: input.oh,
-    page: reviewPage(site, origin, input.page),
     label: input.selector || null,
     quote: input.label || null,
+    ...(input.imageKey ? { elementImageKey: input.imageKey } : {}),
     elementX: input.selector && input.spot ? input.spot.x : null,
     elementY: input.selector && input.spot ? input.spot.y : null,
   }
-  const thread = { body: input.body, author: authorOf(author.who, author.name, author.guest), attachments }
   const path = input.page.replace(/[?#].*$/, "") || "/"
   if (!shot)
     return addThread(
@@ -716,16 +774,14 @@ export async function siteItems(
     .filter(({ meta }) => !meta.requestPending)
     .filter(({ meta }) => !page || meta.page === page || Boolean(meta.page?.startsWith(`${page}#`)))
     .sort((a, b) => b.createdAt - a.createdAt || b.n - a.n)
-  const sessions = await replySessionsFor(
-    shown.flatMap((thread) => thread.messages.slice(1)),
-    reader,
-  )
+  const sessions = await commentSessionsFor(shown, reader)
   return shown.map((thread) => {
     const { meta } = thread
     const shot = byId.get(meta.dropId)
     return {
       ...toComment(thread, reader, attachments, undefined, sessions),
       requestId: meta.requestId,
+      elementImageKey: meta.elementImageKey,
       spot: spotOf(meta),
       screenshot: shot?.blobKey
         ? {
@@ -764,6 +820,7 @@ export function reviewThreadOf(
     {
       ...toComment(thread, readerOf(who, guest), files),
       requestId: meta.requestId,
+      elementImageKey: meta.elementImageKey,
       spot: spotOf(meta),
       screenshot: meta.dropId === site.id ? null : { id: meta.dropId },
     },
@@ -772,10 +829,37 @@ export function reviewThreadOf(
   )
 }
 
-export async function waitingSiteItems(site: DropRow, reader: Reader, origin: string, previewOrigin: string) {
-  const items = await siteItems(site, reader, origin, { selection: "open" })
-  const within = site.siteUrl && isSitePattern(site.siteUrl) ? `${previewOrigin}/` : null
+export async function waitingSiteItems(
+  site: DropRow,
+  reader: Reader,
+  origin: string,
+  preview: string,
+  comment?: number,
+) {
+  const items = await siteItems(site, reader, origin, { selection: comment ?? "open" })
+  const within = site.siteUrl && isSitePattern(site.siteUrl) ? `${preview}/` : null
   return items.filter((item) => (!within || item.page?.startsWith(within)) && awaitsAgent(item))
+}
+
+export async function sitePrompt(site: DropRow, who: Identity, link: string, preview: string, comment?: number) {
+  const url = new URL(link)
+  const items = await waitingSiteItems(site, readerOf(who, null), url.origin, preview, comment)
+  const waiting = waitingForAnswer(items, { me: who.userId })
+  if (!waiting.length) return null
+  const selected = comment === undefined ? undefined : waiting[0]
+  if (site.siteUrl) {
+    const page = selected && sitePageUrl(site.siteUrl, selected.page)
+    url.search = reviewQuery(site.siteUrl, page ?? new URL(preview), selected?.build).toString()
+  }
+  return selected ? commentPrompt(url.href, selected) : feedbackPrompt(url.href, waiting)
+}
+
+export function reviewPreview(siteUrl: string, url: URL) {
+  const label = url.searchParams.get("preview")
+  if (label === null || !isSitePattern(siteUrl)) return null
+  const preview = previewOrigin(siteUrl, label)
+  if (!preview) throw new HTTPError({ status: 400, message: "Invalid preview. Copy the review link again." })
+  return preview
 }
 
 function reviewThread(item: ReviewItem, others: boolean, signedIn: boolean): ReviewThread {
@@ -800,7 +884,7 @@ function reviewThread(item: ReviewItem, others: boolean, signedIn: boolean): Rev
     mine: item.mine,
     canResolve: others || (signedIn && item.mine),
     page: item.page,
-    element: item.label ? { selector: item.label, label: item.quote } : null,
+    element: item.label ? { selector: item.label, imageKey: item.elementImageKey, label: item.quote } : null,
     spot: item.spot,
     box: { ox: item.ox, oy: item.oy, ow: item.ow, oh: item.oh },
     screenshot: item.screenshot?.id ?? null,

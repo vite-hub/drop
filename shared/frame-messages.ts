@@ -1,7 +1,8 @@
+import { InkSchema } from "vite-hub/comments/anchor"
 import * as v from "valibot"
 import { DRAFT_ID, DraftAnchor } from "./draft-blocks"
 import { MAX_QUIZ_BLOCKS, QuizAnswerInput, QuizId } from "./quiz"
-import { InkSchema } from "./schemas"
+import { ImageKeySchema, QuoteContextSchema } from "./schemas"
 
 export const PresenceSelection = v.pipe(
   v.object({
@@ -12,6 +13,15 @@ export const PresenceSelection = v.pipe(
   v.check((selection) => selection.end > selection.start),
 )
 export type PresenceSelection = v.InferOutput<typeof PresenceSelection>
+
+export const EditPoint = v.object({
+  blocks: v.array(v.tuple([v.string(), v.string()])),
+  index: v.pipe(v.number(), v.integer(), v.minValue(0)),
+  offset: v.pipe(v.number(), v.integer(), v.minValue(0)),
+})
+export type EditPoint = v.InferOutput<typeof EditPoint>
+
+const EditId = v.pipe(v.number(), v.integer(), v.minValue(1))
 
 const Rect = v.object({ left: v.number(), top: v.number(), right: v.number(), bottom: v.number() })
 const path = { path: v.string() }
@@ -43,6 +53,15 @@ export const FrameMessage = v.variant("type", [
   }),
   v.object({ type: v.literal("heading"), id: v.pipe(v.string(), v.maxLength(300)), copy: v.optional(v.boolean()) }),
   v.object({ type: v.literal("question"), id: v.pipe(v.string(), v.maxLength(300)) }),
+  v.object({ type: v.literal("edit-at"), id: EditId }),
+  v.object({
+    type: v.literal("edit-layout"),
+    top: v.number(),
+    left: v.number(),
+    width: v.number(),
+    blockTop: v.optional(v.number()),
+  }),
+  v.object({ type: v.literal("edit-point"), id: EditId, point: v.optional(EditPoint) }),
   v.object({ type: v.literal("draft-prompt"), id: v.pipe(v.string(), v.regex(DRAFT_ID)) }),
   v.object({
     type: v.literal("draft-open"),
@@ -102,6 +121,7 @@ export const FrameMessage = v.variant("type", [
       type: v.literal("selection"),
       clear: v.optional(v.literal(false)),
       quote: v.string(),
+      quoteContext: QuoteContextSchema,
       selector: v.string(),
       label: v.string(),
       rect: Rect,
@@ -119,6 +139,7 @@ export const FrameMessage = v.variant("type", [
     type: v.literal("image"),
     src: v.string(),
     alt: v.string(),
+    imageKey: ImageKeySchema,
     selector: v.string(),
     label: v.string(),
     rect: v.optional(Rect),
@@ -127,6 +148,7 @@ export const FrameMessage = v.variant("type", [
     type: v.literal("area"),
     kind: v.optional(v.picklist(["area", "image"])),
     areaLayout: v.optional(v.literal("plain")),
+    imageKey: ImageKeySchema,
     selector: v.string(),
     label: v.string(),
     ox: v.number(),
@@ -217,6 +239,7 @@ export const FrameMessage = v.variant("type", [
       ),
       current: v.pipe(v.number(), v.integer(), v.minValue(0)),
       canvas: v.boolean(),
+      immersive: v.optional(v.boolean()),
       zoom: v.pipe(v.number(), v.minValue(0), v.maxValue(1000)),
       tool: v.optional(v.picklist(["move", "hand"])),
       view: v.optional(v.pipe(v.string(), v.maxLength(400), v.regex(/^(@.+,-?[\d.]+,-?[\d.]+,[\d.]+z)?$/))),
@@ -271,6 +294,12 @@ export function parseFrameMessage(data: unknown): FrameMessage | null {
 
 const ReviewScriptMessage = v.variant("type", [
   v.object({ __drop: v.literal(true), type: v.literal("review-ready") }),
+  v.object({
+    __drop: v.literal(true),
+    type: v.literal("location"),
+    path: v.pipe(v.string(), v.startsWith("/")),
+    build: v.optional(v.string()),
+  }),
   v.object({ __drop: v.literal(true), type: v.literal("key"), key: v.literal("meta_k") }),
 ])
 

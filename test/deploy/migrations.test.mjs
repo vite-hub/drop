@@ -67,6 +67,27 @@ const ledger = (database) =>
         .map((row) => row.name)
     : []
 
+test("the Auth migration clears cached admin grants and keeps members", () => {
+  const migration = dropMigrations().find(({ name }) => name === "0059_auth_roles.sql")
+  const database = new DatabaseSync(":memory:")
+  try {
+    database.exec(
+      "CREATE TABLE user (id TEXT, role TEXT); INSERT INTO user VALUES ('old', 'admin'), ('other', 'member')",
+    )
+    database.exec(migration.sql)
+    const users = database.prepare("SELECT id, role FROM user ORDER BY id").all()
+    assert.deepEqual(
+      users.map(({ id, role }) => [id, role]),
+      [
+        ["old", "member"],
+        ["other", "member"],
+      ],
+    )
+  } finally {
+    database.close()
+  }
+})
+
 test("the task answer migration removes only task answers from an existing database", () => {
   const migration = dropMigrations().find(({ name }) => name === "0037_drop_task_answers.sql")
   assert.ok(migration)

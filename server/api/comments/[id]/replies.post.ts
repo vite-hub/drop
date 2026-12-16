@@ -1,5 +1,6 @@
 import { defineHandler, HTTPError } from "vite-hub/server"
 import { requireRateLimit } from "vite-hub/rate-limit"
+import { agentMetadata } from "#shared/agent"
 import { CommentReplySchema } from "#shared/schemas"
 import { clientAddress } from "../../../utils/client-address"
 import {
@@ -19,7 +20,7 @@ import {
   readerOf,
   replyTo,
   replyWithSession,
-  toReply,
+  saveMessageSession,
   TOO_MANY_COMMENTS,
 } from "../../../utils/comments"
 import { findDrop, permissions } from "../../../utils/drops"
@@ -55,22 +56,24 @@ export default defineHandler(async (event) => {
     ? await earlierReply(thread, input.requestId, author, guest ?? (await guestOf(event)))
     : null
   if (earlier) return replyWithSession(earlier, reader, await attachmentsById(earlier.attachments))
+  const declared = agentMetadata(input.agent)
   const { row, attachments } = await withImages(
     images.length ? await imageParent(drop) : null,
     images,
     author.name ?? "Guest",
     (ids) =>
       replyTo(thread, author, input.body, {
-        actor: actorOf(who),
+        actor: actorOf(who, declared),
         mentions: input.mentions,
         attachments: ids,
         ...(input.requestId ? { requestId: input.requestId } : {}),
       }),
     (added, ids) => (lists(added, ids) ? { commentId: thread.messages[0]!.id, replyId: added.id } : null),
   )
+  await saveMessageSession(row, who, declared)
   logDrop(event, drop, { change: "reply" })
   const files = attachments
     ? new Map(attachments.map((file) => [file.id, file]))
     : await attachmentsById(row.attachments)
-  return toReply(row, reader, files)
+  return replyWithSession(row, reader, files)
 })

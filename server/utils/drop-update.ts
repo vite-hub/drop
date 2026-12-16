@@ -2,6 +2,8 @@ import { eq, sql } from "drizzle-orm"
 import { type H3Event, HTTPError } from "vite-hub/server"
 import type * as v from "valibot"
 import { db } from "vite-hub/database"
+import { agentMetadata } from "#shared/agent"
+import { recordAction } from "./drop-actions"
 import type { DropPatchSchema } from "#shared/schemas"
 import { isPublic, type Share } from "#shared/share"
 import { slugify } from "#shared/links"
@@ -12,6 +14,7 @@ import { embedResponse, openedEmbeds } from "./embed-access"
 import { expiryPolicy, renewDrop } from "./expiry"
 import { MAX_FOLDER_DESCRIPTION, moveNode, planFolderOrder, planPlacement, requireFolder } from "./folders"
 import type { Identity } from "./identity"
+import { notifyQueues } from "./inbox-notices"
 import { logDrop } from "./logs"
 import { linkAddress } from "./link-items"
 import { isAttachment, itemCounts, parentNode, resolveNode, rootOf, uniqueSlug } from "./nodes"
@@ -21,7 +24,7 @@ import { shareReviewFor } from "./trust"
 
 export type DropChange = v.InferOutput<typeof DropPatchSchema>
 
-export async function updateDrop(found: DropRow, who: Identity, body: DropChange, event?: H3Event) {
+export async function updateDrop(found: DropRow, who: Identity, { agent, ...body }: DropChange, event?: H3Event) {
   const can = permissions(found, who)
   const onlyTrash = body.trashed === true && Object.keys(body).length === 1
   const restoreOwnTrash = body.trashed === false && Object.keys(body).length === 1 && found.raw?.trashedAt != null
@@ -139,9 +142,13 @@ export async function updateDrop(found: DropRow, who: Identity, body: DropChange
       : {}
   if (drop.parentId && Object.keys(share).length) drop = (await findDrop(drop.id, event)) ?? drop
   else drop = { ...drop, ...change, raw: { ...own, ...change } }
+  if (drop.kind === "folder") await notifyQueues(event, drop.id)
+  else await notifyQueues(event, found.parentId, drop.parentId)
   const fields = Object.keys(body)
   const only = fields.length === 1 && body.trashed !== undefined
-  logDrop(event, drop, { change: only ? (body.trashed ? "trash" : "restore") : "update", fields })
+  const action = only ? (body.trashed ? "trash" : "restore") : "update"
+  if (fields.length) await recordAction(drop, who, action, agentMetadata(agent), now)
+  logDrop(event, drop, { change: action, fields })
   const summary = toSummary({ ...drop, ...title, ...renewed, ...trashed }, undefined, days)
   const embeds =
     (body.share !== undefined || body.folder !== undefined) && body.trashed !== true

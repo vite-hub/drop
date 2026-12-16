@@ -2,7 +2,8 @@ import type { CommentDelivery } from "vite-hub/comments/client"
 import type { AgentMetadata } from "./agent"
 import type { Lifetime } from "./expiry"
 import type { Role } from "./roles"
-import type { Ink } from "./schemas"
+import type { Ink } from "vite-hub/comments/anchor"
+import type { ReviewBuild } from "./schemas"
 import type { DropMode, Share } from "./share"
 
 export const DROP_KINDS = ["markdown", "html", "image", "file", "app", "folder", "site", "board", "link"] as const
@@ -86,6 +87,30 @@ export interface DropCrumb {
   title: string
   link: string
   slug: string
+  siteUrl?: string
+}
+
+export const actionLabels = {
+  "start-draft": "started a draft",
+  draft: "updated the draft",
+  "delete-thread": "deleted a thread",
+  "delete-reply": "deleted a reply",
+  update: "updated the drop",
+  board: "edited the board",
+  edit: "edited a comment",
+  reopen: "reopened a thread",
+  trash: "moved the drop to Trash",
+  restore: "restored the drop",
+  resources: "updated the links",
+}
+
+export interface DropAction {
+  id: number
+  version: number
+  kind: keyof typeof actionLabels
+  authorName: string
+  agent: CommentAgent | null
+  at: number
 }
 
 export interface DropVersion {
@@ -182,6 +207,7 @@ export interface DropPick {
   version: number
   at: number
   by: string | null
+  image?: string
   beforeEdit?: true
   mine?: true
 }
@@ -191,6 +217,7 @@ export interface DropPickMessage {
   body: string
   images?: CommentAttachment[]
   by: string | null
+  onBehalfOf?: string
   agent: CommentAgent | null
   version: number
   at: number
@@ -199,6 +226,7 @@ export interface DropPickMessage {
 }
 
 export interface DropThreadResolution {
+  onBehalfOf?: string
   at: number
   by: string | null
   agent: CommentAgent | null
@@ -255,6 +283,7 @@ export interface GitHubReviewLink {
 }
 
 export interface DropDetail extends DropSummary {
+  revision?: string
   siteScreenshot?: boolean
   lifetimeFixed?: boolean
   isOwner: boolean
@@ -263,6 +292,7 @@ export interface DropDetail extends DropSummary {
   canInvite?: boolean
   commentRequest?: "available" | "pending"
   canEdit: boolean
+  liveDocumentId?: string
   unpublishedEdits?: true
   editNote?: string
   content?: string
@@ -311,9 +341,15 @@ export interface QuizAnswer {
   note?: string
 }
 
+export interface PollVoter {
+  name: string
+  image?: string
+}
+
 export interface QuizResult {
   counts: Record<string, number>
   total: number
+  voters?: Record<string, PollVoter[]>
 }
 
 export interface DropQuiz {
@@ -334,18 +370,21 @@ export interface DropComment {
   n: number
   kind: "text" | "image" | "area" | "page"
   areaLayout?: "plain"
+  imageKey?: string
   selector: string
   ox: number
   oy: number
   ow: number
   oh: number
   quote: string | null
+  quoteContext?: { prefix: string; suffix: string }
   suggestion: string | null
   at: number | null
   pdfPage: number | null
   ink: Ink | null
   label: string | null
   page: string | null
+  build?: ReviewBuild
   body: string
   authorId: string
   authorName: string
@@ -386,6 +425,7 @@ export interface CommentAgent {
   name: string
   image: string | null
   via?: string
+  model?: string
   thread?: string
 }
 
@@ -409,6 +449,7 @@ export interface CommentAttachment {
 }
 
 export interface SiteReviewItem extends DropComment {
+  elementImageKey?: string
   requestId?: string
   screenshot: { id: string; link: string; slug: string; url: string } | null
   spot: { x: number; y: number } | null
@@ -433,7 +474,7 @@ export interface ReviewThread {
   mine: boolean
   canResolve: boolean
   page: string | null
-  element: { selector: string; label: string | null } | null
+  element: { selector: string; imageKey?: string; label: string | null } | null
   spot: { x: number; y: number } | null
   box: { ox: number; oy: number; ow: number; oh: number }
   screenshot: string | null

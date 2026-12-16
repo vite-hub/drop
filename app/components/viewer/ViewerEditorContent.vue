@@ -1,13 +1,6 @@
 <script setup lang="ts">
-import { EditorContent, type Editor } from "@tiptap/vue-3"
-import {
-  EditorDragHandle,
-  EditorToolbar,
-  EditorSuggestionMenu,
-  typesetCss,
-  useMarkdownEditor,
-  type MarkdownEditorUpload,
-} from "@vite-hub/ui/editor"
+import type { Editor } from "@tiptap/vue-3"
+import { EditorView, useMarkdownEditor, type MarkdownEditorUpload } from "@vite-hub/ui/editor"
 import { Toggle } from "@ui-sdk/vue/toggle"
 import * as v from "valibot"
 
@@ -16,6 +9,7 @@ const props = defineProps<{
   upload?: MarkdownEditorUpload
   accept: (file: File) => boolean
   toolbarHost?: HTMLElement
+  typeset?: boolean
 }>()
 const prompt = usePrompt()
 const notify = useNotify()
@@ -43,11 +37,12 @@ async function editLink() {
 </script>
 <template>
   <div class="vh-markdown-editor" data-slot="markdown-editor">
-    <div class="vh-markdown-editor-content vh-typeset" data-slot="markdown-editor-content">
-      <component :is="'style'" data-comark-typeset :innerHTML="typesetCss" />
-      <EditorContent :editor="editor" />
-    </div>
-    <EditorToolbar :editor="editor" :items="tools" layout="bubble" :append-to="toolbarHost" class="pointer-events-auto">
+    <EditorView
+      :editor="editor"
+      :typeset
+      :toolbar="{ items: tools, appendTo: toolbarHost, class: 'pointer-events-auto' }"
+      :menu="{ items: menuItems }"
+    >
       <template #link>
         <Toggle
           aria-label="Link"
@@ -59,8 +54,6 @@ async function editLink() {
           <Icon name="i-mingcute-link-line" class="size-4" />
         </Toggle>
       </template>
-    </EditorToolbar>
-    <EditorSuggestionMenu :editor="editor" :items="menuItems" />
-    <EditorDragHandle :editor="editor" />
+    </EditorView>
   </div>
 </template>

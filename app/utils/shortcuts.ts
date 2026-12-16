@@ -23,13 +23,13 @@ export const SHORTCUT_GROUPS: { title: string; where: string; shortcuts: Shortcu
       { keys: ["h"], label: "Open the activity" },
       { keys: ["i"], label: "Open the details", where: "A drop you manage" },
       { keys: ["r"], label: "Comment on an area" },
-      { keys: ["e"], label: "Edit together" },
+      { keys: ["e"], label: "Focus the text", where: "An editable Markdown doc" },
       { keys: ["l"], label: "Copy the link" },
       { keys: ["j"], label: "Go to the folder's next task, or the previous one with K", where: "A drop in a folder" },
       { keys: ["["], label: "Show the folder's tasks", where: "A drop in a folder" },
       { keys: ["m"], label: "Copy as Markdown", where: "A Markdown doc" },
       { keys: ["w"], label: "Switch the text width: readable, wide, or widest", where: "A Markdown doc" },
-      { keys: ["z"], label: "Zen mode: hide the outline and fold the review pill to a handle" },
+      { keys: ["z"], label: "Zen mode: hide the outline and the doc's header, and fold the review pill to a handle" },
       { keys: ["escape"], label: "Close a comment, leave area mode, go back from a version, or leave zen mode" },
     ],
   },
@@ -45,9 +45,20 @@ export const SHORTCUT_GROUPS: { title: string; where: string; shortcuts: Shortcu
     ],
   },
   {
+    title: "In the sidebar",
+    where: "A drop in the tree",
+    shortcuts: [
+      {
+        keys: ["F2"],
+        label: "Rename the drop in place. Enter saves and Escape keeps the name",
+        where: "A drop you manage",
+      },
+    ],
+  },
+  {
     title: "Editing",
     where: "The live editor",
-    shortcuts: [{ keys: ["meta", "s"], label: "Publish your edits as the next version" }],
+    shortcuts: [{ keys: ["meta", "s"], label: "Save now" }],
   },
 ]
 

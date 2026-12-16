@@ -34,14 +34,14 @@ const diff = computed(() => at("h.diff"))
 
 const TARGETS: Partial<Record<Name, string>> = {
   "e.open": "edit",
-  "e.edit": "publish",
-  "e.type": "publish",
+  "e.edit": "edit",
+  "e.type": "edit",
   "e.done": "history",
   "h.open": "v2",
   "h.diff": "v2",
   "h.hold": "v2",
 }
-const CLICKS: Partial<Record<Name, true>> = { "e.open": true, "e.type": true, "e.done": true, "h.open": true }
+const CLICKS: Partial<Record<Name, true>> = { "e.open": true, "e.done": true, "h.open": true }
 const you = useCursorTarget(canvas, () => TARGETS[beat.value])
 const click = computed(() => (CLICKS[beat.value] ? BEATS[index.value]![1] - 380 : null))
 </script>
@@ -121,12 +121,6 @@ const click = computed(() => (CLICKS[beat.value] ? BEATS[index.value]![1] - 380 
                     >
                   </div>
                   <span
-                    data-cursor="edit"
-                    class="grid size-7 place-items-center rounded-md text-muted"
-                    :class="editing && 'bg-elevated text-highlighted'"
-                    ><Icon name="i-mingcute-pencil-line" class="size-4"
-                  /></span>
-                  <span
                     class="grid size-7 place-items-center rounded-md text-muted"
                     :class="!history && !editing && 'bg-elevated text-highlighted'"
                     ><Icon :name="COMMENT_ICON" class="size-4"
@@ -142,20 +136,6 @@ const click = computed(() => (CLICKS[beat.value] ? BEATS[index.value]![1] - 380 
                     ><Icon name="i-mingcute-group-2-line" class="size-3.5" /> Team</span
                   >
                 </div>
-              </div>
-
-              <div
-                v-if="editing"
-                class="flex h-9 shrink-0 items-center gap-2 border-b border-default bg-muted px-4 text-xs [animation:fade-in_300ms_ease-out]"
-              >
-                <Icon name="i-mingcute-pencil-line" class="size-3.5 text-muted" />
-                <span class="text-highlighted">Editing together</span>
-                <span class="text-dimmed">· {{ at("e.type") ? "Draft saved" : "Draft" }}</span>
-                <span
-                  data-cursor="publish"
-                  class="ml-auto rounded-md bg-inverted px-2.5 py-1 text-[11px] font-medium text-inverted"
-                  >Publish</span
-                >
               </div>
 
               <div class="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_13.5rem]">
@@ -200,7 +180,7 @@ const click = computed(() => (CLICKS[beat.value] ? BEATS[index.value]![1] - 380 
                   <h4 class="mt-5 text-sm font-semibold text-highlighted">Goal</h4>
                   <p class="mt-1">Move every account to usage-based billing by December.</p>
                   <h4 class="mt-5 text-sm font-semibold text-highlighted">Rollout</h4>
-                  <ul class="mt-1 list-disc space-y-0.5 pl-5">
+                  <ul data-cursor="edit" class="mt-1 list-disc space-y-0.5 pl-5">
                     <li v-for="line in ROLLOUT" :key="line">{{ line }}</li>
                     <li v-if="at('e.type')">
                       <span class="relative">
@@ -234,12 +214,6 @@ const click = computed(() => (CLICKS[beat.value] ? BEATS[index.value]![1] - 380 
                       >
                     </li>
                   </ul>
-                  <p
-                    v-if="at('e.done') && !history"
-                    class="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-lg border border-default bg-default px-3 py-2 text-xs text-highlighted shadow-lg [animation:pop-in_360ms_var(--ease-out)]"
-                  >
-                    <Icon name="i-mingcute-check-circle-line" class="size-4" /> Published v2
-                  </p>
                 </article>
 
                 <aside class="flex min-w-0 flex-col border-l border-default bg-muted/50">

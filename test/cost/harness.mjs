@@ -5,7 +5,7 @@ import { H3Event } from "vite-hub/server"
 import { installComments } from "vite-hub/comments/server"
 import { migrations } from "../../scripts/migrations.mjs"
 
-export const sql = new DatabaseSync(":memory:")
+export const sql = new DatabaseSync(":memory:", { limits: { likePatternLength: 50 } })
 /** Every query run, with the round trip (`wave`) it went out in while `roundTrips` counts. */
 export const queries = []
 /** One query, answered the way drizzle's SQLite proxy asks: rows as arrays or objects, one row for `get`. */
@@ -113,6 +113,7 @@ export const state = (globalThis.dropTest = {
   ogRenders: [],
   refreshedLinks: [],
   notices: [],
+  schedules: [],
   ogBrowser: true,
   failDelete: false,
   failServe: false,
@@ -263,6 +264,7 @@ export function reset() {
   state.ogRenders.length = 0
   state.refreshedLinks.length = 0
   state.notices.length = 0
+  state.schedules.length = 0
   state.authSecret = "test-only-secret-at-least-thirty-two-characters"
   state.ogBrowser = true
   state.quotasEnabled = false
@@ -274,7 +276,6 @@ export function reset() {
   state.billing = false
   state.freeKept = 10
   state.publicLinkDays = ""
-  state.admins = ""
   state.failDelete = false
   state.failServe = false
   state.failCacheDelete = false

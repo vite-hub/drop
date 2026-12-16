@@ -1,14 +1,18 @@
+import LINKIFY from "linkifyjs/dist/linkify.min.js?raw"
 import PAGE_PILL from "vite-hub/page/pill.js?raw"
+import { buildMetaName } from "@vite-hub/forge/build"
 import { commentImageCover, commentPasteText, commentPlaceholder, placeCommentCard } from "vite-hub/ui/headless"
 import DROP_MARK from "./drop-mark.svg?raw"
+import { COMMENT_ICON_SVG } from "./comment-icon"
+import { readCommentPaste } from "./comment-paste"
 import { ELEMENT_NAMING, INK, KEY_SCROLL, PALETTE_KEY } from "./plan-runtime"
 import { MEASURE, MEASURE_CSS, measureColors } from "./measure"
 import { REPLY_FACES, replyFacesCss } from "./reply-faces"
 import { MARK_COLORS, MARK_TIPS } from "./utils/marker"
+import { highlightedScreenshot } from "./review-image"
 import { REVIEW_HOST_VERSION } from "./review-host"
 import { CAPTURE, DESCRIBE_PINNED } from "./viewport-capture"
 import { PRESENCE_CURSOR_STYLE, PRESENCE_CURSORS } from "./presence-cursors"
-import { HAS_LINK } from "./links"
 
 const STYLE =
   `
@@ -19,13 +23,13 @@ const STYLE =
 .ui { font: 14px/1.4 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--fg); -webkit-font-smoothing: antialiased; }
 .btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; font-weight: 500; cursor: pointer; }
 .btn:hover, .icon:hover { background: var(--soft); }
-.btn:focus-visible, .icon:focus-visible, textarea:focus-visible, .pin:focus-visible, .row-item:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+.btn:focus-visible, .icon:focus-visible, textarea:focus-visible, .pin:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 .btn.primary { border-color: var(--primary); background: var(--primary); color: var(--primary-fg); }
 .btn.primary:hover { opacity: .9; }
 .btn:disabled, .icon:disabled { opacity: .6; cursor: default; }
 .btn svg, .icon svg, .seg svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 18; stroke-linecap: round; stroke-linejoin: round; }
 .btn.ghost { border-color: transparent; padding: 0 8px; }
-.btn.on { background: var(--soft); }
+.btn.on, .zoom-controls [aria-pressed=true] { background: var(--soft); }
 .icon { display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
 .icon:hover { color: var(--fg); }
 .draw { position: fixed; inset: 0; cursor: crosshair; touch-action: none; background: rgb(0 0 0 / .04); }
@@ -33,24 +37,34 @@ const STYLE =
 .hint { position: fixed; left: 50%; top: 16px; transform: translateX(-50%); padding: 6px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); box-shadow: 0 4px 16px rgb(0 0 0 / .12); white-space: nowrap; }
 .box { position: fixed; border: 2px solid var(--mark); border-radius: 4px; background: color-mix(in oklab, var(--mark) 16%, transparent); pointer-events: none; }
 .mark { position: fixed; border: 1.5px dashed var(--mark); border-radius: 4px; pointer-events: none; }
-.card { position: fixed; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); box-shadow: 0 8px 28px rgb(0 0 0 / .16); overflow: hidden; }
+.card { position: fixed; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); box-shadow: 0 2px 4px rgb(0 0 0 / .06), 0 10px 24px -6px rgb(0 0 0 / .18); overflow: hidden; }
 /* As Drop's cards: the corner nearest the pin is the tight one. The new-comment bubble is its own frame, an edge drawn
    as a ring, with the field inside it edgeless. */
 .pop { width: min(288px, 100dvw - 16px); max-height: calc(100dvh - 16px); overflow-y: auto; border: 0; border-radius: 6px 18px 18px 18px; box-shadow: 0 0 0 1px var(--border), 0 2px 4px rgb(0 0 0 / .06), 0 10px 24px -6px rgb(0 0 0 / .18); }
 .pop.above { border-radius: 18px 18px 18px 6px; }
 .pop:has(textarea:focus-visible) { box-shadow: 0 0 0 1px var(--ring), 0 2px 4px rgb(0 0 0 / .06), 0 10px 24px -6px rgb(0 0 0 / .18); }
 .pop .field { border: 0; background: none; }
-.thread { width: 340px; max-height: min(480px, calc(100vh - 32px)); border-radius: 6px 16px 16px 16px; }
-.thread.left { border-radius: 16px 6px 16px 16px; }
-.list { width: 360px; max-height: min(520px, calc(100vh - 96px)); }
-.head { display: flex; align-items: center; gap: 4px; height: 40px; flex: none; padding: 0 6px 0 12px; border-bottom: 1px solid var(--border); }
-.head .title { margin-right: auto; font: 500 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .02em; }
-.head label { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; white-space: nowrap; cursor: pointer; }
-.head a { color: var(--muted); font-size: 12px; text-decoration: none; padding: 0 6px; white-space: nowrap; }
-.head a:hover { color: var(--fg); }
-.items { flex: 1; min-height: 0; overflow-y: auto; }
-.item { padding: 10px 12px; border-bottom: 1px solid var(--border); }
-.item:last-child { border-bottom: 0; }
+.thread { width: min(340px, 100dvw - 16px); max-height: min(448px, 100dvh - 32px); border-radius: 16px; font-size: 13px; line-height: 1.5; }
+.thread[data-corner=top-left] { border-top-left-radius: 6px; }
+.thread[data-corner=top-right] { border-top-right-radius: 6px; }
+.thread[data-corner=bottom-left] { border-bottom-left-radius: 6px; }
+.thread[data-corner=bottom-right] { border-bottom-right-radius: 6px; }
+.list { width: min(340px, 100dvw - 32px); max-height: min(400px, 100dvh - 96px); border-radius: 16px; }
+.list .title { padding: 10px 14px 0; color: var(--muted); font: 500 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.head { display: flex; align-items: center; flex: none; padding: 4px 4px 0 6px; }
+.head .number { display: inline-flex; gap: 4px; width: auto; margin-right: auto; padding: 0 6px; font: 500 12px/1.5 ui-sans-serif, system-ui, sans-serif; }
+.head [data-act=toggle-pin] svg { stroke-width: 1.75; }
+.head .number svg { width: 12px; height: 12px; }
+.items { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.item { padding: 8px 12px; }
+.item + .item { border-top: 1px solid var(--border); }
+.item .meta { gap: 6px; min-height: 20px; margin-bottom: 2px; }
+.item .avatar { width: 18px; height: 18px; font-size: 9px; }
+.item .meta b { font-weight: 600; }
+.item .icon { flex: none; margin: -4px -6px -4px auto; }
+@media (hover: hover) and (pointer: fine) {
+  .item:not(:hover, :focus-within) .icon { opacity: 0; }
+}
 .meta { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
 .meta b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .meta time { color: var(--muted); font-size: 12px; white-space: nowrap; }
@@ -61,7 +75,28 @@ const STYLE =
 .shots { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .shots a { display: block; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; background: var(--soft); cursor: zoom-in; }
 .shots img { display: block; max-width: 144px; max-height: 108px; }
-.shots .wide img { max-width: 100%; max-height: 180px; }
+.shots .wide { position: relative; width: 100%; height: 100px; border: 0; border-radius: 8px; }
+.shots .wide:not([href]) { display: grid; place-items: center; color: var(--muted); font-size: 12px; cursor: default; }
+.shots .wide:not(:has(img)) { height: auto; padding: 6px; }
+.shots .wide[href]::after { content: "Full view"; position: absolute; top: 6px; right: 6px; padding: 3px 7px; color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; font-size: 12px; }
+.wide .crop { display: flex; direction: ltr; width: 100%; height: 100%; overflow: hidden; }
+.capture { position: relative; flex: none; margin: auto; }
+.capture > img { display: block; width: 100%; max-width: none; max-height: none; }
+.selection { position: absolute; border: 2px solid #0a0a0a; border-radius: 3px; box-shadow: 0 0 0 1px white; pointer-events: none; }
+.shot-actions { width: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px; font-size: 12px; color: var(--muted); }
+.shot-actions .btn, .zoom .btn { font-size: 12px; font-weight: 500; padding: 0 9px; white-space: nowrap; }
+.copy-group { margin-left: auto; display: flex; border-radius: 6px; overflow: hidden; }
+.copy-group .btn { border-radius: 0; }
+.copy-group .options { padding: 0 6px; border-left: 1px solid color-mix(in srgb, var(--primary-fg) 30%, transparent); }
+.copy-group:focus-within { outline: 2px solid var(--ring); outline-offset: 1px; }
+#copy-options { inset: auto; position-area: bottom span-left; position-try-fallbacks: flip-block; margin: 4px 0; padding: 4px; background: var(--bg); border: 1px solid var(--border); border-radius: 9px; box-shadow: 0 4px 16px rgb(0 0 0 / .12); color: var(--fg); }
+.thread:has(.shot-actions) .head [data-act=copy-link] { display: none; }
+@media (any-pointer: coarse) {
+  .shot-actions .btn, .zoom .btn, .zoom .icon { min-height: 44px; min-width: 44px; }
+}
+.reply { flex: none; }
+.reply .field { background: var(--soft); border-color: transparent; }
+.reply .field:focus-within { border-color: var(--border); }
 .compose { flex: none; padding: 8px; border-top: 1px solid var(--border); }
 .pop .compose { padding: 0; border: 0; }
 /* One rounded row, as Drop's comment box: images, the note, and a round send button. */
@@ -81,48 +116,62 @@ textarea[readonly] { cursor: progress; opacity: .7; }
 .send svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 24; stroke-linecap: round; stroke-linejoin: round; }
 .field:has(textarea:placeholder-shown) .send:not(:disabled) { background: var(--soft); color: var(--muted); }
 .files { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.pop .files { margin: 8px 8px 2px; }
 .files:empty { display: none; }
 .file { position: relative; width: 52px; height: 52px; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; background: var(--soft); }
 .file img { width: 100%; height: 100%; object-fit: cover; }
 .file .view { display: block; width: 100%; height: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
 .file .view:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .zoom { position: fixed; inset: 0; width: auto; height: auto; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: none; color: var(--fg); overflow: hidden; cursor: zoom-out; }
-.zoom[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.zoom[open] { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
 .zoom::backdrop { background: none; }
 .zoom-bg { position: absolute; inset: 0; background: color-mix(in srgb, var(--bg) 96%, transparent); }
 .zoom-head { position: relative; display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 8px 0 16px; font: 500 13px/1.4 ui-sans-serif, system-ui, sans-serif; }
 .zoom-head span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .zoom-stage { position: relative; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; min-height: 0; padding: 0 24px 24px; }
-.zoom-stage img { display: block; max-width: 100%; max-height: 100%; border-radius: 6px; object-fit: contain; }
+.zoom-stage > img { display: block; max-width: 100%; max-height: 100%; border-radius: 6px; object-fit: contain; }
+.zoom:has(.capture) { cursor: auto; }
+.zoom:has(.capture) .zoom-head { padding-block: 4px; background: var(--bg); }
+.zoom-head small { display: block; color: var(--muted); font-weight: 400; }
+.zoom-stage:has(.capture) { display: flex; direction: ltr; align-items: flex-start; overflow: auto; overscroll-behavior: contain; padding: 0; min-width: 0; }
+.zoom-controls { background: var(--bg); position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px; padding: 6px; }
+.zoom-controls output { min-width: 5ch; text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; }
+.zoom .toast { inset: auto auto 64px 50% !important; translate: -50% 0 !important; width: max-content; max-width: 90%; }
 .file .remove { position: absolute; top: 2px; right: 2px; display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 9px; background: rgb(0 0 0 / .6); color: #fff; cursor: pointer; }
 .file svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 28; stroke-linecap: round; }
-.target { display: block; width: fit-content; max-width: 100%; margin: 0 0 8px; padding: 2px 8px; overflow: hidden; border-radius: 10px; background: var(--soft); color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
-.actions { width: 180px; padding: 4px; border-radius: 10px; }
-.actions button { display: flex; align-items: center; gap: 8px; width: 100%; height: 30px; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
-.actions button:is(:hover, :focus-visible) { background: var(--soft); outline: none; }
-@media (forced-colors: active) { .actions button:focus-visible { outline: 2px solid Highlight; outline-offset: -2px; } }
-.actions svg { width: 15px; height: 15px; flex: none; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.capture-note { margin: 0 0 8px; color: var(--muted); font-size: 12px; }
-.head select { min-width: 0; max-width: 160px; margin-right: auto; text-overflow: ellipsis; height: 26px; padding: 0 4px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; font-size: 12px; }
-.head:has(select:not([hidden])) .title { display: none; }
+.capture-note { margin: 8px 12px 4px; color: var(--muted); font-size: 12px; }
+.capture-note button { padding: 0; border: 0; background: none; color: var(--fg); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .msg { margin: 6px 0 0; color: var(--error); font-size: 13px; }
+.pop .msg { margin: 4px 12px 8px; overflow-wrap: anywhere; }
 .empty { padding: 16px 12px; color: var(--muted); }
-.row-item { display: flex; gap: 10px; width: 100%; padding: 10px 12px; border: 0; border-bottom: 1px solid var(--border); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.row-item:hover { background: var(--soft); }
+.row-item, .history { display: flex; gap: 10px; width: 100%; padding: 10px 14px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.row-item + .row-item, .history { border-top: 1px solid var(--border); }
+.list button:hover, .list button:focus-visible { background: var(--soft); }
+.list button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .row-item > span:last-child { min-width: 0; flex: 1; }
+.row-item .meta { gap: 7px; margin-bottom: 1px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.row-item .byline { display: flex; align-items: center; gap: 6px; min-width: 0; margin-right: auto; }
+.row-item b { font-size: 13px; color: var(--fg); }
+.row-item .repliers { display: inline-flex; align-items: center; flex: none; margin-right: -3px; }
+.row-item .count { font-weight: 500; font-variant-numeric: tabular-nums; }
+.row-item .count svg { width: 13px; height: 13px; margin-right: 2px; vertical-align: -2px; }
+@media (width < 372px) {
+  .row-item:has(.status + .repliers) time { display: none; }
+}
+.row-item .drop-unread { position: static; flex: none; box-shadow: none; }
 .row-item .text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.row-item.done { opacity: .6; }
-.away { color: var(--muted); font-size: 12px; }
+.row-item.done .text, .row-item .image { color: var(--muted); }
+.history { flex: none; align-items: center; justify-content: space-between; color: var(--muted); font-size: 12px; }
+.history::after { content: ""; width: 6px; height: 6px; margin-right: 3px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); }
+.history[aria-expanded=true]::after { transform: translateY(2px) rotate(225deg); }
 .pins { position: fixed; inset: 0; pointer-events: none; }
 .pin { position: fixed; left: 0; top: 0; display: grid; place-items: center; width: 28px; height: 28px; margin: -28px 0 0 0; padding: 0; overflow: hidden; border: 0; border-radius: 14px 14px 14px 3px; background: var(--primary); color: var(--primary-fg); font: 600 11px/1 ui-sans-serif, system-ui, sans-serif; cursor: pointer; pointer-events: auto; box-shadow: 0 1px 4px rgb(0 0 0 / .3), 0 0 0 2px var(--bg); transition: scale 120ms; transform-origin: bottom left; }
 .pin:has(.drop-dots, .drop-unread) { overflow: visible; }
 .pin > img { border-radius: inherit; }
 .pin img { width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
 .pin:hover, .pin.open { scale: 1.12; }
-.pin.done { opacity: .6; filter: grayscale(1); }
 .pin.replied { display: inline-flex; align-items: center; width: var(--pin-width); padding: 0 5px 0 4px; overflow: visible; }
 .pin.many { background: var(--primary); color: var(--primary-fg); font-size: 12px; }
-.head .away-toggle[hidden] { display: none; }
 .pin.sending { opacity: .7; cursor: progress; }
 .toast { position: fixed; display: flex; gap: 8px; max-width: 360px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); box-shadow: 0 4px 16px rgb(0 0 0 / .12); }
 .toast a { color: var(--fg); font-weight: 500; }
@@ -147,8 +196,6 @@ drop-review-pill:is([edge=left], [edge=right]) .seg .sep { width: 16px; height: 
 .links svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 18; stroke-linecap: round; stroke-linejoin: round; color: #a3a3a3; }
 .paint { position: fixed; inset: 0; cursor: crosshair; touch-action: none; }
 .inked, .ink { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; overflow: visible; pointer-events: none; }
-.ink path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
-.ink .mk { stroke-opacity: .4; stroke-linecap: butt; }
 /* Who else is on the review now (the people button): their faces, ringed in their cursor's color. */
 .seg .people { display: flex; align-items: center; gap: 2px; }
 .seg .people [data-act=people] { gap: 0; padding: 0 6px; }
@@ -174,7 +221,8 @@ drop-review-pill:is([edge=left], [edge=right]) .seg .sep { width: 16px; height: 
 .links .new { min-width: 16px; height: 16px; margin-left: auto; padding: 0 4px; border-radius: 8px; font: 500 11px/16px ui-monospace, SFMono-Regular, Menlo, monospace; text-align: center; }
 ` +
   PRESENCE_CURSOR_STYLE +
-  replyFacesCss(".pin", 20, "var(--primary)", 9)
+  replyFacesCss(".pin", 20, "var(--primary)", 9) +
+  replyFacesCss(".row-item .repliers", 16, "var(--bg)", 7)
 
 const svg = (path: string) => `<svg viewBox="0 0 256 256" aria-hidden="true">${path}</svg>`
 const ICONS = {
@@ -191,16 +239,25 @@ const ICONS = {
   text: svg(`<path d="M56 72V56h144v16"/><path d="M128 56v144"/><path d="M100 200h56"/>`),
   up: svg(`<path d="M128 216V40M56 112l72-72 72 72"/>`),
   plus: svg(`<path d="M40 128h176M128 40v176"/>`),
-  more: svg(`<circle cx="60" cy="128" r="6"/><circle cx="128" cy="128" r="6"/><circle cx="196" cy="128" r="6"/>`),
+  link: svg(
+    `<path d="M104 152a48 48 0 0 0 68 0l44-44a48 48 0 0 0-68-68l-20 20M152 104a48 48 0 0 0-68 0l-44 44a48 48 0 0 0 68 68l20-20"/>`,
+  ),
+  copyImage: svg(
+    `<rect x="76" y="76" width="148" height="148" rx="20"/><path d="M76 184l42-42 33 33 22-22 51 51M32 172V52a20 20 0 0 1 20-20h120"/><circle cx="173" cy="118" r="9"/>`,
+  ),
+  external: svg(`<path d="M60 196 196 60M68 60h128v128"/>`),
 }
-const COMPOSE = (label: string, placeholder: string, send: string, cancel = false) =>
+const COPY_SCREENSHOT = `<button class="btn primary" type="button" data-act="copy-image">${ICONS.copyImage}Copy full screenshot</button>`
+const SHOT_ACTIONS = `<div class="shot-actions">
+  <span></span>
+  <div class="copy-group">${COPY_SCREENSHOT}<button class="btn primary options" type="button" aria-label="More copy options" popovertarget="copy-options"><svg viewBox="0 0 256 256" aria-hidden="true"><path d="m60 96 68 68 68-68"/></svg></button></div>
+  <div id="copy-options" popover><button class="btn ghost" type="button" data-act="copy-link">${ICONS.link}Copy comment link</button></div>
+</div>`
+const COMPOSE = (label: string, placeholder: string, send: string) =>
   `<div class="compose"><div class="files"></div><div class="field">` +
   `<button class="icon" type="button" data-act="attach" title="Add images (or paste them)" aria-label="Add images">${ICONS.plus}</button>` +
   `<textarea rows="1" aria-label="${label}" maxlength="4000" placeholder="${placeholder}"></textarea>` +
   `<button class="send" type="submit" aria-label="${send}" aria-keyshortcuts="Enter">${ICONS.up}</button>` +
-  (cancel
-    ? `<button class="icon" type="button" data-act="cancel" title="Cancel comment (Esc)" aria-label="Cancel comment">${ICONS.close}</button>`
-    : "") +
   `</div><p class="msg" role="alert" hidden></p><input type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden></div>`
 
 const SEPARATOR = `<span class="sep" aria-hidden="true"></span>`
@@ -244,13 +301,32 @@ ${FOLDER}
 <div class="box" hidden></div>
 <div class="paint" hidden><div class="hint">Draw on what should change. Shift draws straight, Enter when done, Esc cancels.</div></div>
 ${TOOLS}
-<form class="card pop" hidden><p class="target" hidden></p>${COMPOSE("Comment", commentPlaceholder({ pin: true }), "Send", true)}</form>
-<div class="card thread" role="dialog" hidden><div class="head"><span class="title"></span><button class="icon" type="button" data-act="thread-more" aria-label="More actions" title="More actions" aria-haspopup="menu" aria-controls="thread-actions" aria-expanded="false">${ICONS.more}</button><button class="icon" type="button" data-act="resolve"></button><button class="icon" type="button" data-act="close" aria-label="Close">${ICONS.close}</button></div><div class="items"></div><form class="reply">${COMPOSE("Reply", "Reply", "Reply")}</form></div>
-<div class="card list" role="dialog" aria-label="Comments on this page" hidden><div class="head"><span class="title">Comments</span><select data-act="target" aria-label="Where comments go" hidden></select><label class="away-toggle" hidden><input type="checkbox" data-act="outdated"><span></span></label><label><input type="checkbox" data-act="resolved">Resolved</label><a target="_blank" rel="noopener">Open in Drop</a><button class="icon" type="button" data-act="close" aria-label="Close">${ICONS.close}</button></div><div class="items"></div></div>
-<div class="card actions" id="thread-actions" role="menu" aria-label="More actions" hidden><button type="button" role="menuitem" data-act="copy-link"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>Copy link</button><button type="button" role="menuitem" data-act="open-drop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>Open in Drop</button></div>
+<form class="card pop" hidden>${COMPOSE("Comment", commentPlaceholder({ pin: true }), "Send")}</form>
+<div class="card thread" role="dialog" hidden>
+  <div class="head">
+    <button class="icon number" type="button" data-act="open-drop" title="Open in Drop"><span></span>${ICONS.external}</button>
+    <button class="btn ghost" type="button" data-act="copy-prompt" title="Copy a prompt for this comment only">Copy prompt</button>
+    <button class="icon" type="button" data-act="copy-link" aria-label="Copy comment link" title="Copy comment link">${ICONS.link}</button>
+    <button class="icon" type="button" data-act="toggle-pin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg></button>
+    <button class="icon" type="button" data-act="resolve"></button>
+  </div>
+  <div class="items"></div><form class="reply">${COMPOSE("Reply", "Reply", "Reply")}</form>
+</div>
+<div class="card list" role="dialog" aria-label="Comments on this page" hidden><div class="title" hidden></div><div class="items"></div><button class="history" type="button" aria-expanded="false" hidden></button></div>
 <nav class="links" id="folder-items" aria-label="Items in this folder" hidden></nav>
 <div class="toast" role="status" hidden></div>
-<dialog class="zoom" aria-label="Image"><div class="zoom-bg"></div><div class="zoom-head"><span></span><button class="icon" type="button" aria-label="Close image">${ICONS.close}</button></div><div class="zoom-stage"><img alt=""></div></dialog>
+<dialog class="zoom" aria-label="Image">
+  <div class="zoom-bg"></div>
+  <div class="zoom-head"><span></span><button class="icon" type="button" aria-label="Close image">${ICONS.close}</button></div>
+  <div class="zoom-stage"><img alt=""></div>
+  <div class="zoom-controls" hidden>
+    <button class="btn ghost" type="button" data-zoom="fit">Fit</button>
+    <button class="btn ghost" type="button" data-zoom="selection">Selection</button>
+    <button class="icon" type="button" data-zoom="out" aria-label="Zoom out">${svg(`<path d="M40 128h176"/>`)}</button>
+    <output></output>
+    <button class="icon" type="button" data-zoom="in" aria-label="Zoom in">${ICONS.plus}</button>
+  </div>
+</dialog>
 </div>`
 
 const GAUGE_STYLE =
@@ -287,9 +363,6 @@ const PAGE_TRANSPORT = String.raw`// Every request to Drop: the token, never coo
   function store(value) {
     try { value ? sessionStorage.setItem(stored, JSON.stringify(value)) : sessionStorage.removeItem(stored); } catch (e) {}
   }
-  const resume = async () => session;
-  const targets = () => [];
-  const targetName = () => (session && session.title) || "";
 
   // Drop's popup runs on Drop's origin, with Drop's session, and posts the token to this origin only.
   function connect() {
@@ -318,19 +391,30 @@ const PAGE_TRANSPORT = String.raw`// Every request to Drop: the token, never coo
   }
 
   // Drop opens the review from the token, for people it's shared with. The page never learns the review's link.
-  const reviewUrl = (query) => drop + "/review/open" + (query ? "?" + query : "") + "#" + encodeURIComponent((session && session.token) || "");
+  function reviewUrl(action, comment = action === "prompt" ? undefined : reviewLocation().comment, reply) {
+    const query = [action];
+    if (action !== "prompt") {
+      const { path } = reviewLocation();
+      if (path !== "/") query.push("path=" + encodeURIComponent(path));
+    }
+    if (comment) query.push("comment=" + comment);
+    if (comment && reply) query.push("reply=" + encodeURIComponent(reply));
+    const search = query.filter(Boolean).join("&");
+    return drop + "/review/open" + (search ? "?" + search : "") + "#" + encodeURIComponent((session && session.token) || "");
+  }
   const linkReview = (a) => { a.href = reviewUrl(); };
   const openReview = () => { window.open(reviewUrl(), "_blank", "noopener"); };
   // Share opens the review in Drop with its share dialog open.
   const shareReview = () => { window.open(reviewUrl("share=1"), "_blank", "noopener"); };
   // Copy link and Copy prompt go through Drop the same way: a small Drop window copies there and closes. Each request
   // gets a fresh document: an earlier window may still be waiting for a manual copy of another review.
-  function dropWindow(query, blocked) {
-    const url = drop + "/review/open?" + query + "#" + encodeURIComponent((session && session.token) || "");
-    if (!window.open(url, "_blank", "popup,width=420,height=360")) say(blocked);
+  function dropWindow(action, blocked, comment, reply) {
+    if (!window.open(reviewUrl(action, comment, reply), "_blank", "popup,width=420,height=360")) say(blocked);
   }
   const copyReviewLink = () => dropWindow("copy", "Allow pop-ups from this page to copy the review's link.");
-  const copyPrompt = () => dropWindow("prompt", "Allow pop-ups from this page to copy the prompt.");`
+  const openComment = (n) => window.open(reviewUrl(undefined, n), "_blank", "noopener");
+  const copyCommentLink = (n, reply) => dropWindow("copy", "Allow pop-ups from this page to copy the link.", n, reply);
+  const copyPrompt = (n) => dropWindow("prompt", "Allow pop-ups from this page to copy the prompt.", n);`
 
 const PAGE_CAPTURE = String.raw`${CAPTURE}
   // Loaded when someone presses Comment, so the box's screenshot can start the moment it's drawn.
@@ -388,12 +472,11 @@ const EXTENSION_TRANSPORT = String.raw`// One message to the extension's backgro
   function store(value) {
     if (!value) hostSend("session", { clear: true }).catch(() => {});
   }
-  // chosen: the person picked this target, so the extension remembers it for the site.
   let resumes = 0;
-  async function resume(chosen) {
+  async function resume() {
     const read = ++resumes;
     try {
-      const found = await hostSend("session", chosen ? { chosen: true } : {});
+      const found = await hostSend("session");
       if (read === resumes && found && found.expiresAt > Date.now()) session = found;
     } catch (e) {}
     return session;
@@ -405,15 +488,15 @@ const EXTENSION_TRANSPORT = String.raw`// One message to the extension's backgro
       const next = found.destination;
       drop = bridge.drop = next.drop;
       bridge.targets = next.targets;
+      bridge.wholePageComments = next.wholePageComments === true;
       targetId = next.target || next.targets[0].id;
       resumes++; reads++;
       if (!found.session) {
         save(null);
-        paintTarget();
         throw new Error("Your Drop connection changed. Press Send again to send to " + next.drop + " · " + targetName() + ".");
       }
-      paintTarget();
       save(found.session);
+      actions.update();
       return;
     }
     save(found);
@@ -423,7 +506,7 @@ const EXTENSION_TRANSPORT = String.raw`// One message to the extension's backgro
     return found ? found.name + " · " + found.access : "";
   };
   // Drop's windows open from the background, which holds the review's link.
-  const openInDrop = (what) => hostSend("open", { what }).then((answer) => {
+  const openInDrop = (what, comment = what === "copy-prompt" ? undefined : reviewLocation().comment, reply) => hostSend("open", { what, path: reviewLocation().path, comment, reply }).then((answer) => {
     if (!answer.opened) { save(null); say("Your review session ended. Connect again to comment."); }
   }).catch((error) => { if (error.message) say(error.message); });
   const linkReview = (a) => {
@@ -433,23 +516,29 @@ const EXTENSION_TRANSPORT = String.raw`// One message to the extension's backgro
   const openReview = () => openInDrop("review");
   const shareReview = () => openInDrop("share");
   const copyReviewLink = () => openInDrop("copy-link");
-  // Copy prompt copies in the press. A Drop that doesn't give the extension the prompt yet, or a clipboard that says
-  // no, gets Drop's window instead.
-  async function copyPrompt() {
+  const openComment = (n) => openInDrop("review", n);
+  const copyCommentLink = (n, reply) => openInDrop("copy-link", n, reply);
+  // Older Drops ignore the selection. Only use their window for the whole review.
+  async function copyPrompt(n) {
     const target = targetId, origin = drop;
     const current = () => !signal.aborted && targetId === target && drop === origin;
+    let canOpen = !n;
     try {
-      const response = await hostCall("/api/review/prompt", "GET");
+      const response = await hostCall("/api/review/prompt" + (n ? "?comment=" + n : ""), "GET");
       if (response.ok) {
-        const { prompt } = await response.json();
+        const { prompt, comment } = await response.json();
         if (!current()) return;
-        if (!prompt) return say("No comment is waiting for an answer.");
+        if (n && comment !== n) return say("Update Drop to copy a prompt for one comment.");
+        if (!prompt) return say(n ? "This comment isn't waiting for an answer." : "No comment is waiting for an answer.");
+        canOpen = true;
         await navigator.clipboard.writeText(prompt);
         if (current()) say("Prompt copied.");
         return;
       }
     } catch (e) {}
-    if (current()) void openInDrop("copy-prompt");
+    if (!current()) return;
+    if (!canOpen) return say("Couldn't get a prompt for this comment.");
+    void openInDrop("copy-prompt", n);
   }`
 
 const EXTENSION_CAPTURE = String.raw`${DESCRIBE_PINNED}
@@ -509,6 +598,7 @@ const SIGN_IN_FIRST = String.raw`try { await ensureToken(); }
 export function reviewScript({ host }: { host: "page" | "extension" }) {
   const page = host === "page"
   const signInFirst = page ? SIGN_IN_FIRST : ""
+  const allowsWholePage = page ? "true" : "bridge.wholePageComments === true"
   return String.raw`(() => {
   ${page ? PAGE_HEADER : EXTENSION_HEADER}
   // The toolbar's listeners, timers and requests stop with this signal, when the toolbar comes off the page (below).
@@ -536,7 +626,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   const bar = $(".bar"), draw = $(".draw"), box = $(".box"), pop = $(".pop"), toast = $(".toast"), mark = $(".mark");
   const pinLayer = $(".pins"), thread = $(".thread"), list = $(".list"), listItems = $(".items", list);
   const peopleGroup = $(".people", bar), peopleButton = $("[data-act=people]", peopleGroup);
-  const showResolved = $("[data-act=resolved]", list), showOutdated = $("[data-act=outdated]", list), awayToggle = $(".away-toggle", list);
+  const historyToggle = $(".history", list);
   const tools = $(".tools"), paint = $(".paint"), inked = $(".inked"), ink = $(".ink", inked);
   const gauge = $(".gauge");
 
@@ -582,11 +672,10 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   let sending = null, sendingBox = false;
   let folder = null, folderFor = null, folderReads = 0, approving = null;
   let threads = [], openCount = 0, commentsTitle = "Comment on the page", waitingAll = 0, unseen = null, openN = null, hoverN = null, listOnly = null, pinsShown = true, here = "", counted = "";
+  let listPointer = false;
   let strokes = [], forgetStroke = () => {}, still = null, inkAt = { x: 0, y: 0 };
   const pinFor = new Map(), elementFor = new Map(), imageUrls = new Map(), shownImages = new Set();
   // The tools past the comments are in the More menu, as in Drop's viewer. Its icons are Lucide's, in a 24 box.
-  // The list shows once the page has threads, and with more than one place to send to it stays reachable for its switch.
-  const listShown = () => threads.length > 0 || targets().length > 1;
   const moreBar = $(".more", bar);
   // Lucide's icons, in a 24 box.
   const ICON = {
@@ -624,18 +713,21 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     signal,
     actions: () => [
       ...folderActions(),
-      { id: "comments", label: "Comments", icon: ICON.comment, group: "Comments", bar: true, named: true, pressed: !draw.hidden || !pop.hidden, count: openCount, title: commentsTitle, press: pressComment },
+      { id: "comments", label: "Comments", icon: ICON.comment, group: "Comments", bar: true, named: true, pressed: !draw.hidden || !pop.hidden, count: openCount, title: commentsTitle, press: () => pressComment(false) },
+      ...(${allowsWholePage} ? [
+        { id: "page", label: "Comment on the whole page", icon: ICON.comment, group: "Comments", press: () => pressComment(true) },
+      ] : []),
       ...(waitingAll || threads.some((item) => item.waiting) ? [
         // Copy prompt shows while a thread anywhere on the site waits for an answer, as Drop's prompt counts them, not
         // only this page's: an agent's reply ends the wait.
-        { id: "prompt", label: "Copy prompt", icon: ICON.prompt, group: "Comments", bar: true, named: true, title: "Copy a prompt for your agent to answer the open comments", press: copyPrompt },
+        { id: "prompt", label: "Copy prompt", icon: ICON.prompt, group: "Comments", bar: true, named: true, title: "Copy a prompt for all comments waiting for an answer", press: () => copyPrompt() },
       ] : []),
       ...(session ? [{ id: "share", label: "Share", icon: ICON.share, bar: true, named: true, title: "Share this review in Drop", press: shareReview }] : []),
       { id: "mark", label: "Marker", icon: "m9 11-6 6v3h9l3-3M22 12l-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4", press: () => void markFromMenu() },
       { id: "measure", label: "Measure", icon: "M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0ZM14.5 12.5l2-2M11.5 9.5l2-2M8.5 6.5l2-2M17.5 15.5l2-2", keys: "S", pressed: !gauge.hidden, press: () => measure(gauge.hidden) },
-      ...(threads.length ? [{ id: "pins", label: "Hide pins", icon: "M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49M14.084 14.158a3 3 0 0 1-4.242-4.242M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143M2 2l20 20", pressed: !pinsShown, press: togglePins }] : []),
-      ...(listShown() ? [{ id: "list", label: "All comments", icon: "M3 12h.01M3 18h.01M3 6h.01M8 12h13M8 18h13M8 6h13", press: toggleList }] : []),
       ...(threads.length ? [
+        { id: "pins", label: "Hide pins", icon: "M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49M14.084 14.158a3 3 0 0 1-4.242-4.242M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143M2 2l20 20", pressed: !pinsShown, press: togglePins },
+        { id: "list", label: "All comments", icon: "M3 12h.01M3 18h.01M3 6h.01M8 12h13M8 18h13M8 6h13", press: toggleList },
         { id: "copy", label: "Copy link", icon: "M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71", press: copyReviewLink },
         { id: "open", label: "Open in Drop", icon: "M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6", press: openReview },
       ] : []),
@@ -692,44 +784,10 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   }
   const imageFile = (file) => ({ field: "image", blob: file, name: file.name || "image" });
 
-  // Where comments go: the review this session is for, or in the extension, the target picked in the list.
-  const targetChip = $(".target", pop), targetSwitch = $("[data-act=target]", list);
-  function paintTarget() {
-    const name = targetName();
-    targetChip.textContent = name;
-    targetChip.title = name ? "Your comment goes to " + name : "";
-    const all = targets(), picked = all.find((target) => target.id === targetId);
-    // Only a shared review is worth naming above the box: private notes are where comments go by default.
-    targetChip.hidden = !name || all.length < 2 || !picked || picked.id === "notes";
-    targetSwitch.hidden = all.length < 2;
-    if (targetSwitch.hidden) return;
-    targetSwitch.replaceChildren(...all.map((target) => {
-      const option = document.createElement("option");
-      option.value = target.id;
-      option.textContent = target.name + " · " + target.access;
-      return option;
-    }));
-    targetSwitch.value = targetId;
-  }
-  // Another target has its own session, threads and people. A comment on its way finishes first.
-  async function switchTarget(id) {
-    if (id === targetId) return;
-    if (busy || sending) { targetSwitch.value = targetId; return say("Sending your comment…"); }
-    targetId = id;
-    session = null; reads++;
-    closeThread(); forgetFolder(); leavePresence();
-    elementFor.clear(); hoverN = listOnly = null;
-    threads = []; waitingAll = 0; render();
-    await resume(true);
-    if (targetId !== id) return;
-    if (session) await refresh();
-    paintTarget();
-  }
-  targetSwitch.addEventListener("change", () => void switchTarget(targetSwitch.value));
-
   // ---- Threads on the page ----
 
   const pageKey = () => location.pathname + location.search;
+  const reviewLocation = () => ({ path: (pageKey() + location.hash).slice(0, 1000), comment: openN > 0 ? openN : undefined });
 
   // Each read takes a number, and only the latest one may draw: a read that started before a sent comment was saved
   // would erase its pin.
@@ -761,10 +819,9 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     } catch (e) {}
   }
 
-  const visible = () => threads.filter((item) => (item !== sending || item.page === pageKey()) && (!item.resolved || showResolved.checked));
   // Outdated: left on an element the page no longer has, or has with other words. It gets no pin, since any place for
   // it would be a guess on top of the page, and the list shows it only when asked, with the screenshot it came with.
-  const away = (item) => Boolean(item.element) && !elementOf(item);
+  const away = (item, now) => Boolean(item.element) && !elementOf(item, now);
 
   // An agent's logo comes as a path on Drop.
   function imageOf(person) {
@@ -808,27 +865,24 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const chips = count > 3 ? 2 : count;
     return 9 + 20 + (chips - 1) * 17 + (count > 3 ? 4 + 8 * (1 + String(count - 2).length) : 0);
   }
-  function stack(pin, people) {
-    pin.textContent = "";
-    pin.style.background = pin.style.color = "";
-    faceStack(pin, people, people.length, (person) => {
-      const chip = avatar(person, el("span", "chip"));
+  function stack(into, people) {
+    into.textContent = "";
+    into.style.background = into.style.color = "";
+    faceStack(into, people, people.length, (person) => {
+      const chip = face(el("span", "chip"), person);
       if (person.label) chip.dataset.busy = "";
-      chip.style.background = faceTint(person.name);
       return chip;
     }, (n) => el("span", "more", "+" + n));
   }
-  function face(pin, person) {
-    const fallback = document.createTextNode(initials(person.name));
-    pin.replaceChildren(fallback);
-    pin.style.background = faceTint(person.name);
-    pin.style.color = "#fff";
-    const src = imageOf(person);
-    if (!src) return;
-    const img = document.createElement("img");
-    img.alt = ""; img.referrerPolicy = "no-referrer";
-    img.onload = () => { if (fallback.parentNode === pin) fallback.replaceWith(img); };
-    img.src = src;
+  function face(into, person) {
+    into.style.background = faceTint(person.name);
+    into.style.color = "#fff";
+    return avatar(person, into);
+  }
+  function commentAvatar(person) {
+    const node = face(el("span", "avatar"), person);
+    node.setAttribute("aria-hidden", "true");
+    return node;
   }
   // "now", "5m ago", "3h ago", "yesterday", "2d ago" for a week, then the date, in English like the rest of Drop.
   const relative = new Intl.RelativeTimeFormat("en", { style: "narrow", numeric: "auto" });
@@ -840,6 +894,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     if (s < 604800) return relative.format(-Math.floor(s / 86400), "day");
     return new Date(at).toLocaleDateString();
   }
+  const shortTime = (at) => ago(at).replace(/ ago$/, "");
   function el(tag, className, text) {
     const node = document.createElement(tag);
     if (className) node.className = className;
@@ -847,53 +902,23 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     return node;
   }
 
-  // The element a thread was left on, found again by its CSS path, as long as it still has the tag and the words the
-  // comment was left on; otherwise the one element with those words. A path counts children by position, so once the
-  // page changes it can name another element, and the pin went there: into the middle of a table, onto a button. Null
-  // when the page has no such element. A found element stays the thread's while it's on the page with the same words.
-  // Changes to its text or alt label invalidate it without discarding anchors elsewhere on a busy page. One that isn't there
-  // is looked for again once the page has changed, at most every MISS_MS: on a large page each lookup costs up to half
-  // a millisecond, and a page that re-renders every frame paid it for every thread on every frame (drop#163).
+  // Throttle missing targets on pages that re-render every frame (drop#163).
   const MISS_MS = 500;
   let changedAt = 0;
-  function elementOf(item) {
+  function elementOf(item, now = performance.now()) {
     if (!item.element) return null;
-    const known = elementFor.get(item.n), now = performance.now();
+    const known = elementFor.get(item.n);
     if (known && known.el && known.el.isConnected) return known.el;
     if (known && !known.el && (known.at > changedAt || now - known.at < MISS_MS)) return null;
-    const label = item.element.label || "";
-    let found = null;
-    try { found = document.querySelector(item.element.selector); } catch (e) {}
-    if (found && !isSame(found, label)) found = null;
-    if (!found) found = byWords(label);
-    elementFor.set(item.n, { el: found, at: now });
-    return found;
-  }
-  // A label is the tag, then the first words in quotes (labelOf). Without words, the tag has to match.
-  const tagOf = (label) => label.split(" ", 1)[0];
-  const wordsOf = (label) => { const m = /^\S+ "([\s\S]*)"$/.exec(label); return m ? m[1].replace(/…$/, "") : ""; };
-  function isSame(el, label) {
-    if (!label) return true;
-    return wordsOf(label) ? labelOf(el) === label : el.tagName.toLowerCase() === tagOf(label);
-  }
-  // The one element of the label's tag with its words, or null when none or several have them.
-  function byWords(label) {
-    const words = wordsOf(label);
-    if (!words) return null;
-    const all = document.getElementsByTagName(tagOf(label)), first = words.split(" ", 1)[0];
-    if (all.length > 5000) return null;
-    let found = null;
-    for (const el of all) {
-      if (!(el.textContent || el.getAttribute("alt") || "").includes(first) || labelOf(el) !== label) continue;
-      if (found) return null;
-      found = el;
-    }
+    const found = commentTargets.findTarget(item.element);
+    const dynamic = item.element.imageKey || commentTargets.scoped(item.element.selector);
+    elementFor.set(item.n, { el: found, at: now, dynamic });
     return found;
   }
   // A pin on a control would cover it, so it sits outside the control's top right corner, pointing at it.
   const CONTROL = "a[href], button, input, select, textarea, summary, [role=button], [role=link], [role=tab], [role=menuitem], [role=checkbox], [role=switch], [role=combobox]";
-  function pointOf(item) {
-    const target = elementOf(item);
+  function pointOf(item, now) {
+    const target = elementOf(item, now);
     if (!target) return null;
     const r = target.getBoundingClientRect();
     if (r.width < 1 && r.height < 1) return null;
@@ -905,8 +930,8 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   }
 
   function render() {
-    const shown = session ? visible() : [];
-    if (!listShown()) list.hidden = true;
+    const shown = session ? threads.filter((item) => !item.resolved && (item !== sending || item.page === pageKey())) : [];
+    if (!threads.length) list.hidden = true;
     actions.update();
     for (const [n, pin] of pinFor) if (!shown.some((item) => item.n === n && item.element)) { pin.remove(); pinFor.delete(n); }
     for (const item of shown) {
@@ -926,7 +951,6 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
         pinLayer.appendChild(pin);
         pinFor.set(item.n, pin);
       }
-      pin.classList.toggle("done", item.resolved);
       pin.dataset.title = (item === sending ? "Sending: " : "#" + item.n + " " + item.author.name + ": ") + item.body.slice(0, 80);
       pin.dataset.label = item === sending ? "Sending your comment" : "Comment #" + item.n + " by " + item.author.name;
     }
@@ -939,8 +963,8 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   }
 
   // The count on the toolbar is of the open threads that are still on the page; outdated ones wait behind the list's toggle.
-  function paintCount() {
-    const outdated = threads.filter((item) => !item.resolved && away(item)).length;
+  function paintCount(now) {
+    const outdated = threads.filter((item) => !item.resolved && away(item, now)).length;
     const open = threads.filter((item) => !item.resolved).length - outdated;
     // The extension's reviews are its owner's, and what's new on one spans every page of the site, so it names none.
     const news = ${page ? "unseen ? unseen.count : 0" : "0"};
@@ -951,8 +975,6 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     commentsTitle = "Comment on the page" + (open ? ". " + open + " open comment" + (open === 1 ? "" : "s") + " on this page" : "") +
       (outdated ? ", " + outdated + " outdated" : "") + (news ? ", " + news + " new on this review since you last looked, latest from " + unseen.by : "");
     actions.update();
-    awayToggle.hidden = !outdated;
-    $("span", awayToggle).textContent = outdated + " outdated";
     if (!list.hidden) renderList();
   }
 
@@ -960,22 +982,25 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   const schedule = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; layout(); }); };
   // Pins closer than this to each other become one pin with their count, so none hides another or what's under it.
   const NEAR = 24;
+  const hiddenPins = new Set();
   function layout() {
+    const now = performance.now();
     // Every element is measured before any pin moves: a move between two measurements made the browser recompute
     // styles once per pin, on every frame the page changed.
     const placed = [];
-    for (const item of threads) if (item !== sending && pinFor.has(item.n)) placed.push([item, pointOf(item)]);
-    if (sending && pinFor.has(sending.n)) placed.push([sending, pointOf(sending)]);
-    const focusN = openN !== null ? openN : hoverN;
+    for (const item of threads) if (item !== sending && pinFor.has(item.n)) placed.push([item, pointOf(item, now)]);
+    if (sending && pinFor.has(sending.n)) placed.push([sending, pointOf(sending, now)]);
+    const row = !list.hidden && ((listPointer && $(".row-item:hover", list)) || $(".row-item:focus-visible", list));
+    const focusN = openN ?? hoverN ?? (row ? Number(row.dataset.n) : null);
     const item = focusN !== null && threads.find((t) => t.n === focusN);
     const focused = item && placed.find(([shown]) => shown === item);
-    const at = focused ? focused[1] : item && pointOf(item);
+    const at = focused ? focused[1] : item && pointOf(item, now);
     pinLayer.hidden = !pinsShown || !draw.hidden || !paint.hidden || !gauge.hidden;
     if (!inked.hidden) inked.style.translate = inkAt.x - scrollX + "px " + (inkAt.y - scrollY) + "px";
     const groups = [];
     for (const [shown, at] of placed) {
       const inView = at && at.x >= -4 && at.y >= 0 && at.x <= innerWidth + 4 && at.y <= innerHeight + 28;
-      if (!inView) { pinFor.get(shown.n).hidden = true; continue; }
+      if (!inView || hiddenPins.has(shown.messageId)) { pinFor.get(shown.n).hidden = true; continue; }
       const answered = repliers(shown), width = answered.length ? stackWidth(answered.length) : 28;
       const near = groups.find((group) => {
         const dx = at.x - group.at.x, dy = Math.abs(group.at.y - at.y);
@@ -1020,7 +1045,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     mark.hidden = !at;
     if (at) place(mark, { left: at.rect.left - 3, top: at.rect.top - 3, width: at.rect.width + 6, height: at.rect.height + 6 });
     if (openN !== null && item && !thread.hidden) placeThread(at);
-    paintCount();
+    paintCount(now);
   }
 
   // A picture in a comment, or one waiting in a comment box, grows over the page from where it sits, as pictures in a
@@ -1033,13 +1058,52 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   function travel(from, to) {
     return { transformOrigin: "0 0", transform: "translate(" + (from.left - to.left) + "px, " + (from.top - to.top) + "px) scale(" + from.width / to.width + ", " + from.height / to.height + ")" };
   }
-  function zoomIn(thumb, name) {
+  const zoomStage = $(".zoom-stage"), controls = $(".zoom-controls");
+  let zoomResize;
+  function inspectScreenshot(thumb, shot) {
+    const area = shot.box;
+    const title = $(".zoom-head span");
+    title.textContent = "Screenshot #" + shot.n;
+    title.appendChild(el("small", "", thumb.naturalWidth + " × " + thumb.naturalHeight + " PNG"));
+    const close = $(".zoom-head .icon");
+    close.insertAdjacentHTML("beforebegin", ${JSON.stringify(COPY_SCREENSHOT)});
+    $("[data-act=copy-image]", zoom).onclick = () => copyScreenshot(thumb, area);
+    pill.style.visibility = "hidden";
+    zoom.appendChild(toast);
+    const frame = el("div", "capture");
+    frame.appendChild(zoomImage);
+    zoomStage.appendChild(frame);
+    controls.hidden = false;
+    const selection = $("[data-zoom=selection]", controls);
+    selection.hidden = !area?.ow || !area.oh;
+    let mode = selection.hidden ? "fit" : "selection", scale;
+    function updateZoom() {
+      const result = frameScreenshot(zoomImage, area, mode);
+      scale = result.scale;
+      $("output", controls).textContent = Math.round(scale * 100) + "%";
+      $("[data-zoom=out]", controls).disabled = scale <= result.fit;
+      $("[data-zoom=in]", controls).disabled = scale >= 4;
+      for (const button of controls.querySelectorAll(".btn")) button.setAttribute("aria-pressed", String(mode === button.dataset.zoom));
+    }
+    controls.onclick = (event) => {
+      const action = event.target.closest("button")?.dataset.zoom;
+      if (!action) return;
+      mode = action === "in" ? scale * 1.5 : action === "out" ? scale / 1.5 : action;
+      updateZoom();
+    };
+    zoom.showModal();
+    close.focus();
+    zoomResize = new ResizeObserver(updateZoom);
+    zoomResize.observe(zoomStage);
+  }
+  function zoomIn(thumb, name, shot) {
     if (zoom.open) return;
     zoomedFrom = thumb;
     $("span", zoom).textContent = name || "Image";
     zoom.setAttribute("aria-label", name || "Image");
     zoomImage.alt = name || "Image";
     zoomImage.src = thumb.currentSrc || thumb.src;
+    if (shot) return inspectScreenshot(thumb, shot);
     zoom.showModal();
     if (calm()) return;
     zoomImage.style.opacity = "0";
@@ -1055,7 +1119,16 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     if (!zoom.open || unzooming) return;
     unzooming = true;
     const to = zoomImage.getBoundingClientRect(), from = zoomedFrom?.isConnected ? zoomedFrom.getBoundingClientRect() : null;
-    if (!calm() && from?.width && to.width) {
+    if (!controls.hidden) {
+      zoomResize.disconnect();
+      controls.hidden = true;
+      controls.onclick = zoomResize = null;
+      zoomStage.replaceChildren(zoomImage);
+      $("[data-act=copy-image]", zoom).remove();
+      toast.hidden = true;
+      zoom.before(toast);
+      pill.style.visibility = "";
+    } else if (!calm() && from?.width && to.width) {
       const back = zoomImage.animate([{ transformOrigin: "0 0", transform: "none" }, travel(cover(from, to.width, to.height), to)], { duration: 200, easing: zoomEase, fill: "forwards" });
       for (const part of zoomParts) part.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, easing: "ease-in", fill: "forwards" });
       await back.finished.catch(() => {});
@@ -1066,57 +1139,109 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     zoomedFrom = null;
     unzooming = false;
   }
-  zoom.addEventListener("click", () => void zoomOut(), { signal });
+  zoom.addEventListener("click", (event) => {
+    if (controls.hidden || event.target.closest(".zoom-head .icon")) void zoomOut();
+  }, { signal });
   zoom.addEventListener("cancel", (e) => { e.preventDefault(); void zoomOut(); }, { signal });
 
+  const cropFrames = new WeakMap();
+  const cropResize = new ResizeObserver((entries) => {
+    for (const { target } of entries) cropFrames.get(target)();
+  });
   // Pictures come with the token from /api/review/images, since the page can't send Drop's cookies to /f/.
-  function image(id, name, wide) {
-    const a = el("a", wide ? "wide" : "");
+  function image(id, name, shot) {
+    const a = el("a", shot ? "wide" : "");
     a.target = "_blank"; a.rel = "noopener"; a.title = name || "Image";
     const img = el("img"); img.alt = name || "Image";
-    a.appendChild(img);
+    if (shot) {
+      const capture = el("span", "capture");
+      capture.appendChild(img);
+      a.setAttribute("aria-label", "View full screenshot");
+      a.appendChild(el("span", "crop")).appendChild(capture);
+    } else a.appendChild(img);
     shownImages.add(id);
-    const known = imageUrls.get(id);
-    const show = (url) => { img.src = url; a.href = url; };
+    img.onload = () => {
+      if (!img.isConnected || (shot && thread.hidden)) return;
+      a.href = img.src;
+      if (shot) {
+        const area = shot.box;
+        const crop = $(".crop", a);
+        const reframe = () => frameScreenshot(img, area, "selection");
+        reframe();
+        cropFrames.set(crop, reframe);
+        cropResize.observe(crop);
+        a.insertAdjacentHTML("afterend", ${JSON.stringify(SHOT_ACTIONS)});
+        const actions = a.nextElementSibling;
+        $("span", actions).textContent = area?.ow && area.oh ? "With highlight" : "Screenshot";
+        $("[data-act=copy-image]", actions).onclick = () => copyScreenshot(img, area);
+        $("[data-act=copy-link]", actions).onclick = () => {
+          $("#copy-options", actions).hidePopover();
+          copyCommentLink(shot.n);
+        };
+      }
+      schedule();
+    };
+    const failed = () => {
+      a.removeAttribute("aria-label");
+      a.textContent = shot ? "Screenshot unavailable" : name || "Image";
+      if (a.isConnected) schedule();
+    };
+    img.onerror = failed;
     a.addEventListener("click", (e) => {
-      if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || !img.src) return;
+      if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || !a.href) return;
       e.preventDefault();
-      zoomIn(img, name);
+      zoomIn(img, name, shot);
     });
-    if (known) known.then(show, () => {});
-    else {
-      const loading = checked(hostCall("/api/review/images/" + encodeURIComponent(id), "GET")).then((r) => r.blob()).then((b) => URL.createObjectURL(b));
+    let loading = imageUrls.get(id);
+    if (!loading) {
+      loading = checked(hostCall("/api/review/images/" + encodeURIComponent(id), "GET")).then((r) => r.blob()).then((b) => URL.createObjectURL(b));
       loading.catch(() => imageUrls.delete(id));
       imageUrls.set(id, loading);
-      loading.then(show, () => { a.textContent = name || "Image"; });
     }
+    loading.then((url) => { img.src = url; }, failed);
     return a;
   }
-  function images(files, into, wide) {
+  function images(files, into, shot) {
     if (!files.length) return;
     const row = el("div", "shots");
-    files.forEach((file) => row.appendChild(image(file.id, file.filename, wide)));
+    files.forEach((file) => row.appendChild(image(file.id, file.filename, shot)));
     into.appendChild(row);
   }
 
-  function entry(person, at, body, files) {
-    const item = el("div", "item");
-    const meta = el("div", "meta");
-    meta.appendChild(avatar(person, el("span", "avatar")));
-    meta.appendChild(el("b", "", person.name));
-    meta.appendChild(el("time", "", ago(at)));
+  function entry(message, first = false) {
+    const item = el("div", "item"), meta = el("div", "meta");
+    meta.append(commentAvatar(message.author), el("b", "", message.author.name));
+    const activity = first && busyThreads.get(message.n);
+    if (activity) activityBadge(meta, activity, false, true);
+    else meta.appendChild(el("time", "", shortTime(message.createdAt)));
+    if (!first) {
+      const link = el("button", "icon");
+      link.type = "button";
+      link.title = "Copy reply link";
+      link.setAttribute("aria-label", link.title);
+      link.innerHTML = ${JSON.stringify(ICONS.link)};
+      link.onclick = () => copyCommentLink(openN, message.id);
+      meta.appendChild(link);
+    }
     item.appendChild(meta);
-    item.appendChild(el("p", "text", body));
-    images(files, item);
+    if (first && message.element?.label && !pointOf(message)) {
+      const gone = away(message) ? "Outdated: the page no longer has " : "Was on ";
+      item.appendChild(el("p", "where", gone + message.element.label));
+    }
+    item.appendChild(el("p", "text", message.body));
+    images(message.images, item);
+    if (message.screenshot) images([{ id: message.screenshot, filename: "Screenshot" }], item, message);
     return item;
   }
 
-  function openThread(n) {
+  let fromList = false;
+  function openThread(n, back = false) {
     const item = threads.find((t) => t.n === n);
     // While a comment is on its way, its composer keeps the note in case the send fails, so nothing else opens.
     if (!item || sending) return;
     cancel();
     list.hidden = true;
+    fromList = back;
     openN = n;
     thread.hidden = false;
     renderThread(item);
@@ -1132,107 +1257,119 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       loading.then((url) => URL.revokeObjectURL(url), () => {});
     });
   }
-  // The thread's ⋯ menu, as in Drop: the review's link and Drop itself.
-  const threadActions = $(".actions"), threadMore = $("[data-act=thread-more]", thread);
-  const actionButtons = Array.from(threadActions.querySelectorAll("button"));
-  for (const button of actionButtons) button.tabIndex = -1;
-  function showThreadActions(open, index = 0) {
-    threadActions.hidden = !open;
-    threadMore.setAttribute("aria-expanded", String(open));
-    if (!open) return;
-    const at = threadMore.getBoundingClientRect();
-    threadActions.style.left = Math.max(8, Math.min(at.right - threadActions.offsetWidth, innerWidth - threadActions.offsetWidth - 8)) + "px";
-    threadActions.style.top = Math.min(at.bottom + 4, innerHeight - threadActions.offsetHeight - 8) + "px";
-    actionButtons[index].focus({ preventScroll: true });
+  $("[data-act=open-drop]", thread).onclick = () => openComment(openN);
+  $("[data-act=copy-link]", thread).onclick = () => copyCommentLink(openN);
+  const promptButton = $("[data-act=copy-prompt]", thread);
+  promptButton.onclick = () => copyPrompt(openN);
+  const togglePin = $("[data-act=toggle-pin]", thread);
+  function updatePinButton(item) {
+    togglePin.hidden = !pinsShown || item.resolved || !pointOf(item);
+    togglePin.title = hiddenPins.has(item.messageId) ? "Show pin for me" : "Hide pin for me";
+    togglePin.setAttribute("aria-label", togglePin.title);
   }
-  threadMore.addEventListener("click", () => showThreadActions(threadActions.hidden));
-  threadMore.addEventListener("keydown", (event) => {
-    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-    event.preventDefault();
-    showThreadActions(true, event.key === "ArrowDown" ? 0 : actionButtons.length - 1);
-  });
-  threadActions.addEventListener("keydown", (event) => {
-    if (event.key === "Tab") {
-      showThreadActions(false);
-      threadMore.focus({ preventScroll: true });
-      return;
+  togglePin.onclick = () => {
+    const item = threads.find((t) => t.n === openN);
+    if (!item) return;
+    if (!hiddenPins.delete(item.messageId)) hiddenPins.add(item.messageId);
+    updatePinButton(item);
+    layout();
+  };
+  const highlightedScreenshot = ${highlightedScreenshot.toString()};
+  function frameScreenshot(img, area, mode) {
+    const frame = img.parentElement, view = frame.parentElement;
+    const w = img.naturalWidth, h = img.naturalHeight;
+    const fit = Math.min(1, view.clientWidth / w, view.clientHeight / h);
+    const marked = area?.ow && area.oh;
+    const x = marked ? area.ox / 1000 : 0, y = marked ? area.oy / 1000 : 0;
+    const width = marked ? area.ow / 1000 : 1, height = marked ? area.oh / 1000 : 1;
+    let scale = fit;
+    if (mode === "selection" && marked) {
+      const detail = Math.min(2, view.clientWidth * .64 / (width * w), view.clientHeight * .54 / (height * h));
+      scale = Math.max(fit, detail);
+    } else if (typeof mode === "number") scale = Math.max(fit, Math.min(4, mode));
+    frame.style.width = w * scale + "px";
+    if (marked) {
+      const outline = $(".selection", frame) || el("span", "selection");
+      place(outline, { left: w * scale * x, top: h * scale * y, width: w * scale * width, height: h * scale * height });
+      frame.appendChild(outline);
     }
-    const index = actionButtons.indexOf(root.activeElement), length = actionButtons.length;
-    const next = event.key === "ArrowDown" ? (index + 1) % length :
-      event.key === "ArrowUp" ? (index + length - 1) % length :
-      event.key === "Home" ? 0 : event.key === "End" ? length - 1 : -1;
-    if (next < 0) return;
-    event.preventDefault();
-    actionButtons[next].focus({ preventScroll: true });
-  });
-  threadActions.addEventListener("click", (e) => {
-    const act = e.target.closest("button")?.dataset.act;
-    if (!act) return;
-    showThreadActions(false);
-    threadMore.focus({ preventScroll: true });
-    if (act === "copy-link") void copyReviewLink();
-    else void openReview();
-  });
-  root.addEventListener("pointerdown", (e) => {
-    if (!threadActions.hidden && !e.composedPath().some((node) => node === threadActions || node === threadMore)) showThreadActions(false);
-  }, { signal });
-  document.addEventListener("pointerdown", (e) => { if (!e.composedPath().includes(host)) showThreadActions(false); }, { capture: true, signal });
+    view.scrollTo(w * scale * (x + width / 2) - view.clientWidth / 2, h * scale * (y + height / 2) - view.clientHeight / 2);
+    return { fit, scale };
+  }
+
+  async function copyScreenshot(img, area) {
+    try {
+      const png = createImageBitmap(img).then((image) => highlightedScreenshot(image, area));
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
+      say("Full screenshot copied.");
+    } catch {
+      say("Couldn’t copy the screenshot. Choose Open in Drop and try there.");
+    }
+  }
 
   function closeThread() {
-    showThreadActions(false);
     openN = null; thread.hidden = true; mark.hidden = true;
+    cropResize.disconnect();
     shownImages.clear(); keepShownImages();
     replyBox.reset();
     layout();
   }
 
   function renderThread(item) {
-    $(".title", thread).textContent = "#" + item.n + (item.resolved ? " · Resolved" : "");
+    const title = "#" + item.n + (item.resolved ? " · Resolved" : "");
+    thread.setAttribute("aria-label", "Comment " + title);
+    $(".number span", thread).textContent = title;
+    $(".number", thread).setAttribute("aria-label", "Open comment #" + item.n + " in Drop");
+    promptButton.hidden = !item.waiting;
+    promptButton.setAttribute("aria-label", "Copy prompt for comment #" + item.n);
+    updatePinButton(item);
     const resolve = $("[data-act=resolve]", thread);
     resolve.hidden = !item.canResolve;
     resolve.innerHTML = item.resolved ? ${JSON.stringify(ICONS.reopen)} : ${JSON.stringify(ICONS.check)};
     resolve.title = item.resolved ? "Reopen" : "Resolve";
     resolve.setAttribute("aria-label", resolve.title);
+    resolve.title += " for everyone";
     const items = $(".items", thread);
     const scrolled = items.scrollTop;
+    cropResize.disconnect();
     items.textContent = "";
     shownImages.clear();
-    const first = entry(item.author, item.createdAt, item.body, item.images);
-    activityBadge($(".meta", first), busyThreads.get(item.n), false, true);
-    const placed = pointOf(item);
-    const gone = away(item) ? "Outdated: the page no longer has " : "Was on ";
-    if (!placed && item.element && item.element.label) first.insertBefore(el("p", "where", gone + item.element.label), first.children[1]);
-    // Without its element on the page, the screenshot shows what it was about.
-    if (!placed && item.screenshot) images([{ id: item.screenshot, filename: "Screenshot" }], first, true);
-    items.appendChild(first);
-    item.replies.forEach((reply) => items.appendChild(entry(reply.author, reply.createdAt, reply.body, reply.images)));
+    items.appendChild(entry(item, true));
+    item.replies.forEach((reply) => items.appendChild(entry(reply)));
     keepShownImages();
     items.scrollTop = scrolled;
   }
 
+  const placeCard = ${placeCommentCard.toString()};
   function placeThread(at) {
-    const width = Math.min(340, innerWidth - 16);
-    thread.style.width = width + "px";
-    const height = thread.offsetHeight;
-    let left, top;
-    if (at) {
-      const right = at.x + 36 + width <= innerWidth - 8;
-      left = right ? at.x + 36 : at.x - width - 12;
-      thread.classList.toggle("left", !right);
-      top = at.y - 28;
-    } else {
-      thread.classList.remove("left");
-      left = innerWidth - width - 16; top = innerHeight - height - 64;
+    const width = thread.offsetWidth, height = thread.offsetHeight;
+    if (!at) {
+      delete thread.dataset.corner;
+      thread.style.left = Math.max(8, innerWidth - width - 16) + "px";
+      thread.style.top = Math.max(8, innerHeight - height - 64) + "px";
+      return;
     }
-    thread.style.left = Math.max(8, Math.min(left, innerWidth - width - 8)) + "px";
-    thread.style.top = Math.max(8, Math.min(top, innerHeight - height - 8)) + "px";
+    // When the card stacks under the pin, leave the element in view too if both fit.
+    const bottom = at.rect.bottom + height + 16 <= innerHeight ? at.rect.bottom : at.y;
+    const rect = { left: at.x, right: at.x + 28, top: at.y - 28, bottom };
+    const gap = 8, edge = 8;
+    const left = rect.left - gap - width;
+    const rail = rect.right + gap + width > innerWidth - edge && left >= edge ? { left, width } : undefined;
+    const dock = pill.getBoundingClientRect();
+    const available = pill.getAttribute("edge") === "bottom" && dock.top > height + edge * 2 ? dock.top : innerHeight;
+    const place = placeCard({
+      kind: "thread", anchor: { attach: "pin", rect, rail },
+      size: { width, height }, viewport: { width: innerWidth, height: available },
+    });
+    thread.dataset.corner = place.corner;
+    thread.style.left = place.left + "px";
+    thread.style.top = place.top + "px";
   }
 
+  const historical = (item) => item.resolved || away(item);
   function shownList() {
-    return visible()
-      .filter((item) => item !== sending)
-      .filter((item) => (listOnly ? listOnly.includes(item.n) : showOutdated.checked || !away(item)))
-      .sort((a, b) => a.n - b.n);
+    return threads.filter((item) => item !== sending && (listOnly ? listOnly.includes(item.n) : historyToggle.ariaExpanded === "true" || !historical(item)))
+      .sort((a, b) => Number(historical(a)) - Number(historical(b)) || a.n - b.n);
   }
 
   let seenWrites = Promise.resolve();
@@ -1246,7 +1383,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       const answer = await (await checked(hostCall("/api/review/seen", "POST", { messages }))).json();
       if (session !== active || !answer) return;
       unseen = answer.unseen;
-      paintCount();
+      layout();
       if (folder && folderFor === active) {
         folder.items[folder.at].unseen = unseen ? unseen.count : 0;
         if (!folderList.hidden) renderFolderList();
@@ -1258,43 +1395,96 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     }).catch(() => {});
   }
 
-  // The list of the page's threads: the open ones that are still on the page, with the outdated and resolved ones
-  // behind their toggles. A press on a pin that stands for several lists only those.
-  function openList(only) {
+  // Keep the new-comment dots for this visit, even after the list marks the previews seen.
+  let newInList;
+  function openList(only, backTo) {
     closeThread();
+    listPointer = false;
     listOnly = only || null;
+    if (!backTo) {
+      historyToggle.ariaExpanded = "false";
+      newInList = new Set(unseen?.messages);
+      listItems.scrollTop = 0;
+    }
     list.hidden = false;
     renderList();
-    markSeen();
+    const previous = backTo && $('[data-n="' + backTo + '"]', list);
+    (previous || $(".row-item", list) || historyToggle).focus();
+    if (!backTo) markSeen();
+  }
+  function visit(item, back) {
+    elementOf(item)?.scrollIntoView({ block: "center", behavior: calm() ? "instant" : "smooth" });
+    openThread(item.n, back);
   }
   function renderList() {
-    linkReview($("a", list));
-    paintTarget();
-    $(".title", list).textContent = listOnly ? listOnly.length + " comments here" : "Comments";
+    const title = $(".title", list);
+    title.hidden = !listOnly;
+    if (listOnly) title.textContent = listOnly.length + " comments here";
+    const resolved = threads.filter((item) => item.resolved).length;
+    const outdated = threads.filter((item) => !item.resolved && away(item)).length;
+    historyToggle.hidden = Boolean(listOnly) || !(resolved || outdated);
+    historyToggle.textContent = [resolved && resolved + " resolved", outdated && outdated + " outdated"].filter(Boolean).join(" · ");
+    const focused = root.activeElement?.dataset.n;
     listItems.textContent = "";
     const shown = shownList();
-    if (!shown.length) listItems.appendChild(el("p", "empty", threads.length ? "Nothing open here." : "No comments on this page yet."));
+    if (!shown.length) listItems.appendChild(el("div", "empty", resolved === threads.length ? "Everything here is resolved." : "Nothing open here."));
     for (const item of shown) {
-      const row = el("button", "row-item" + (item.resolved || away(item) ? " done" : ""));
+      const row = el("button", "row-item" + (historical(item) ? " done" : ""));
       row.type = "button";
-      row.appendChild(avatar(item.author, el("span", "avatar")));
-      const text = el("span");
-      const meta = el("span", "meta");
-      meta.appendChild(el("b", "", item.author.name));
-      meta.appendChild(el("time", "", "#" + item.n + " · " + ago(item.createdAt)));
-      text.appendChild(meta);
-      text.appendChild(el("span", "text", item.body));
-      if (away(item)) text.appendChild(el("span", "away", "Outdated: " + (item.element.label ? item.element.label + " isn't" : "its element isn't") + " on the page now"));
-      else if (!item.element) text.appendChild(el("span", "away", "About the whole page"));
-      row.appendChild(text);
-      row.addEventListener("click", () => {
-        const target = elementOf(item);
-        if (target) target.scrollIntoView({ block: "center", behavior: "smooth" });
-        openThread(item.n);
-      });
+      row.dataset.n = item.n;
+      const text = el("span"), meta = el("span", "meta");
+      const activity = busyThreads.get(item.n);
+      const byline = el("span", "byline");
+      byline.appendChild(el("b", "", item.author.name));
+      if (!activity) byline.appendChild(el("time", "", shortTime(item.createdAt)));
+      meta.appendChild(byline);
+      const status = item.resolved ? "Resolved" : away(item) ? "Outdated" : !item.element ? "Page" : "";
+      if (status) meta.appendChild(el("span", "status", status));
+      const count = item.replies.length;
+      const people = count && !activity ? repliers(item) : [];
+      if (people.length) {
+        const faces = el("span", "repliers");
+        faces.title = "Replies from " + people.map((person) => person.name).join(", ");
+        faces.setAttribute("role", "img");
+        faces.setAttribute("aria-label", faces.title);
+        stack(faces, people.slice(0, 3));
+        meta.appendChild(faces);
+      }
+      if (count) {
+        const total = el("span", "count", String(count));
+        if (!people.length) total.insertAdjacentHTML("afterbegin", ${JSON.stringify(COMMENT_ICON_SVG)});
+        total.title = count + (count === 1 ? " reply" : " replies");
+        total.setAttribute("aria-label", total.title);
+        meta.appendChild(total);
+      }
+      const unread = unreadReply(item);
+      activityBadge(meta, activity, unread, true);
+      if (!unread && (newInList.has(item.messageId) || unseen?.messages?.includes(item.messageId))) {
+        const dot = el("span", "drop-unread");
+        dot.setAttribute("aria-label", "New comment");
+        meta.appendChild(dot);
+      }
+      text.append(meta, el("span", item.body ? "text" : "text image", item.body || "Image"));
+      row.append(commentAvatar(item.author), text);
+      row.addEventListener("click", () => visit(item, true));
       listItems.appendChild(row);
+      if (row.dataset.n === focused) row.focus({ preventScroll: true });
     }
   }
+  for (const type of ["pointerover", "pointerout", "focusin", "focusout"]) list.addEventListener(type, schedule);
+  list.addEventListener("pointermove", () => {
+    if (!listPointer) { listPointer = true; schedule(); }
+  });
+  list.addEventListener("keydown", (e) => {
+    listPointer = false;
+    schedule();
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    e.preventDefault();
+    e.stopPropagation();
+    const rows = [...list.querySelectorAll("button:not([hidden])")];
+    const next = rows.indexOf(root.activeElement) + (e.key === "ArrowDown" ? 1 : -1);
+    rows[(next + rows.length) % rows.length].focus();
+  });
 
   const iconFrom = (html) => {
     const holder = document.createElement("template");
@@ -1455,6 +1645,8 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     button.setAttribute("aria-label", text);
     button.title = text + " (Enter)";
   }
+  ${LINKIFY}
+  const readPastedNote = ${readCommentPaste.toString()};
   const pastedNote = ${commentPasteText.toString()};
   function composer(form) {
     const note = $("textarea", form), files = $(".files", form), input = $("input[type=file]", form), msg = $(".msg", form);
@@ -1468,7 +1660,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     note.addEventListener("input", fit);
     note.addEventListener("input", () => {
       if (!note.value.trim()) return stopTyping();
-      if (form === pop && area) sendTyping({ spot: { selector: area.selector, ...area.spot } });
+      if (form === pop && area?.spot) sendTyping({ spot: { selector: area.selector, ...area.spot } });
       else if (openN !== null) sendTyping({ thread: openN });
     });
     note.addEventListener("blur", stopTyping);
@@ -1507,12 +1699,13 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     input.addEventListener("change", () => { add(Array.from(input.files || [])); input.value = ""; });
     note.addEventListener("paste", (e) => {
       if (note.readOnly) { e.preventDefault(); return; }
-      const pasted = Array.from((e.clipboardData && e.clipboardData.files) || []).filter((file) => file.type.startsWith("image/"));
+      const data = e.clipboardData;
+      if (!data || e.defaultPrevented) return;
+      const pasted = Array.from(data.files).filter((file) => file.type.startsWith("image/"));
       if (pasted.length) { e.preventDefault(); add(pasted); return; }
-      // Pasted text sends in the paste, with what was typed around the caret, so the box never shows it (drop#365).
-      // A link waits in the box, as an image does.
-      const text = (e.clipboardData && e.clipboardData.getData("text/plain")) || "";
-      if (!text.trim() || ${HAS_LINK}.test(text) || (trustedOnly && !e.isTrusted)) return;
+      if (trustedOnly && !e.isTrusted) return;
+      const text = readPastedNote(data, linkify.find);
+      if (!text) return;
       const before = note.value, next = pastedNote(note, text);
       const sendNow = () => { if (!note.readOnly) { armed = true; form.requestSubmit(); } };
       const room = note.maxLength - before.length + note.selectionEnd - note.selectionStart;
@@ -1543,8 +1736,6 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   }
   const newBox = composer(pop), replyBox = composer($(".reply", thread));
   const send = $("[type=submit]", pop), replySend = $("[type=submit]", thread);
-  const cancelComment = $("[data-act=cancel]", pop);
-  cancelComment.addEventListener("click", () => { if (!busy) cancel(); });
   const placeDraft = () => { if (area && !pop.hidden) positionComposer(area.anchor); };
   const draftSize = new ResizeObserver(placeDraft);
   draftSize.observe(pop);
@@ -1560,7 +1751,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   retryCapture.textContent = "Retry screenshot";
   captureNote.append(captureStatus, " ", retryCapture);
   captureNote.hidden = true;
-  targetChip.after(captureNote);
+  pop.prepend(captureNote);
   retryCapture.addEventListener("click", () => {
     if (area && !busy && !retryCapture.disabled) trackScreenshot(area, captureInView(area.sameView, area.retake));
   });
@@ -1612,18 +1803,24 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   // crypto.randomUUID exists only in secure contexts. An http page, or *.localhost in Firefox, builds the UUID itself.
   const uuid = () => crypto.randomUUID ? crypto.randomUUID() : "10000000-1000-4000-8000-100000000000".replace(/[018]/g, (c) => (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16));
 
-  function startDrawing() {
+  async function pressComment(wholePage) {
+    ${page ? "" : `if (bridge.commentError) return say(bridge.commentError);`}
+    ${signInFirst}
     if (sending) return say("Sending your comment…");
     cancel();
     closeThread();
     list.hidden = true;
-    warmCapture();
     pill.hidden = true;
+    if (wholePage) {
+      area = { wholePage: true };
+      return showComposer();
+    }
+    warmCapture();
     draw.hidden = false;
     actions.update();
     layout();
   }
-  function cancel() {
+  function cancel(restoreFocus = true) {
     if (!gauge.hidden) measure(false);
     const wasOpen = !draw.hidden || !pop.hidden;
     draw.hidden = true; box.hidden = true; pop.hidden = true; pill.hidden = bar.hidden = false;
@@ -1633,7 +1830,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     forgetStroke();
     layout();
     actions.update();
-    if (wasOpen) focusComments();
+    if (wasOpen && restoreFocus) focusComments();
   }
 
   draw.addEventListener("pointerdown", (e) => {
@@ -1679,30 +1876,38 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   draw.addEventListener("pointercancel", () => { start = null; box.hidden = true; });
 
   // The note for an area: point is a click's spot, or null for a box or strokes, whose pin goes on its corner.
-  function compose(r, target, point, shot, retake, matches) {
-    const er = target.getBoundingClientRect();
+  function compose(r, target, point, shot, retake, matches, held) {
+    const er = held ? held.rect : target.getBoundingClientRect();
+    const { selector, imageKey, label } = held || { selector: pathOf(target), imageKey: commentTargets.imageKey(target), label: describe(target) };
     const pinAt = point || { x: r.left, y: r.top };
     const spot = { x: er.width ? clamp(((pinAt.x - er.left) / er.width) * 1000) : 0, y: er.height ? clamp(((pinAt.y - er.top) / er.height) * 1000) : 0 };
     const anchor = point ? { left: point.x, right: point.x, top: point.y, bottom: point.y } : r;
-    area = { rect: r, anchor, viewport: { width: innerWidth, height: innerHeight }, selector: pathOf(target), label: describe(target), spot, shot };
+    area = { rect: r, anchor, viewport: { width: innerWidth, height: innerHeight }, selector, imageKey, label, spot, shot };
     ${
       page
         ? ""
         : String.raw`
-    captureNote.hidden = true;
-    nameButton(send, "Send");
     area.retake = retake;
     area.sameView = matches;
     trackScreenshot(area, shot);`
     }
-    paintTarget();
+    showComposer();
+  }
+  function showComposer() {
+    ${page ? "" : 'captureNote.hidden = true; nameButton(send, "Send");'}
+    newBox.note.placeholder = area.wholePage ? "Comment on the whole page" : ${JSON.stringify(commentPlaceholder({ pin: true }))};
     pop.hidden = false;
-    positionComposer(anchor);
+    placeDraft();
     newBox.note.focus({ preventScroll: true });
     layout();
   }
-  const placeCard = ${placeCommentCard.toString()};
   function positionComposer(rect) {
+    if (!rect) {
+      pop.classList.remove("above");
+      pop.style.left = (innerWidth - pop.offsetWidth) / 2 + "px";
+      pop.style.top = (innerHeight - pop.offsetHeight) / 2 + "px";
+      return;
+    }
     const place = placeCard({
       kind: "composer", anchor: { attach: "text", rect },
       size: { width: pop.offsetWidth, height: pop.offsetHeight },
@@ -1761,7 +1966,10 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     layout();
   }
 
-  forgetStroke = takeStrokes(paint, ink, penNow, (s) => {
+  forgetStroke = takeStrokes(paint, ink, ({ clientX: x, clientY: y }) => {
+    const el = anchorFor(x, y, x, y, host);
+    return { ...penNow(), target: strokeTarget(el, el, null, describe) };
+  }, (s) => {
     strokes.push(s);
     paintTools();
   }, (s) => {
@@ -1815,14 +2023,17 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const r = rectOf({ x: Math.max(0, left), y: Math.max(0, top) }, { x: Math.min(innerWidth, right), y: Math.min(innerHeight, bottom) });
     paint.hidden = tools.hidden = pill.hidden = true;
     const target = anchorFor(r.left, r.top, r.right, r.bottom, host);
+    const held = heldTarget(list, r.left, r.top, r.right, r.bottom);
     const inkShot = (pending) => pending.then((taken) => taken && withInk(taken, list).catch(() => taken));
     ${
       page
-        ? "compose(r, target, null, inkShot(picture));"
+        ? "compose(r, target, null, inkShot(picture), undefined, undefined, held);"
         : String.raw`
     const originalView = inkView, targetView = sameView(target);
     const matches = () => originalView() && targetView();
-    compose(r, target, null, inkShot(matches() ? picture : Promise.resolve(null)), () => inkShot(capture()), matches);`
+    // A retry takes a fresh screenshot, which may now show a different slide at the same coordinates.
+    const canRetake = () => matches() && (!held || (pathOf(target) === held.selector && commentTargets.imageKey(target) === held.imageKey));
+    compose(r, target, null, inkShot(matches() ? picture : Promise.resolve(null)), () => inkShot(capture()), canRetake, held);`
     }
   }
 
@@ -1876,12 +2087,15 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       e.stopPropagation();
       return;
     }
-    if (e.key !== "Escape" || busy || e.isComposing) return;
+    if (e.key !== "Escape" || busy || e.isComposing || $("#copy-options:popover-open")) return;
     if (!gauge.hidden) { e.preventDefault(); e.stopPropagation(); unpickOrStop(); }
     else if (!draw.hidden || !pop.hidden) { e.preventDefault(); e.stopPropagation(); cancel(); }
-    else if (!threadActions.hidden) { e.stopPropagation(); showThreadActions(false); threadMore.focus({ preventScroll: true }); }
-    else if (!thread.hidden) { e.stopPropagation(); closeThread(); }
-    else if (!list.hidden) { e.stopPropagation(); list.hidden = true; }
+    else if (!thread.hidden) {
+      e.stopPropagation();
+      if (fromList) openList(listOnly, openN);
+      else closeThread();
+    }
+    else if (!list.hidden) { e.stopPropagation(); list.hidden = true; focusComments(); }
     else if (!folderList.hidden) {
       e.stopPropagation();
       if (root.activeElement && folderList.contains(root.activeElement)) spot.focus({ preventScroll: true });
@@ -2012,17 +2226,21 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     void refresh();
   }
 
-  async function pressComment() {
-    ${page ? "" : `if (bridge.commentError) return say(bridge.commentError);`}
-    ${signInFirst}
-    startDrawing();
+  function toggleList() {
+    if (sending) return say("Sending your comment…");
+    if (!list.hidden && !listOnly) { list.hidden = true; return; }
+    if (threads.length === 1 && !historical(threads[0])) visit(threads[0], false);
+    else openList();
   }
-  function toggleList() { if (list.hidden || listOnly) openList(); else list.hidden = true; }
-  // A press anywhere else on the page closes the thread or the list, as in Figma.
-  addEventListener("pointerdown", (e) => {
-    if (e.composedPath().includes(host)) return;
+  // A swipe begins with a press too. Only a completed click dismisses a comment card.
+  addEventListener("click", (e) => {
+    if (!e.isTrusted || e.button !== 0 || e.composedPath().includes(host)) return;
+    if (!pop.hidden && !busy) cancel(false);
     if (!thread.hidden) closeThread();
     list.hidden = true;
+  }, true);
+  addEventListener("pointerdown", (e) => {
+    if (e.composedPath().includes(host)) return;
     closeFolderList();
   }, true);
   // Pressed while the comments are hidden, like any mode the pill has on.
@@ -2031,10 +2249,12 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     layout();
     actions.update();
   }
-  showResolved.addEventListener("change", () => { render(); markSeen(); });
-  showOutdated.addEventListener("change", () => { renderList(); markSeen(); });
-  $("[data-act=close]", list).addEventListener("click", () => { list.hidden = true; });
-  $("[data-act=close]", thread).addEventListener("click", closeThread);
+  historyToggle.addEventListener("click", () => {
+    historyToggle.ariaExpanded = String(historyToggle.ariaExpanded !== "true");
+    renderList();
+    $(".done", list)?.scrollIntoView({ block: "nearest" });
+    markSeen();
+  });
 
   $("[data-act=resolve]", thread).addEventListener("click", async () => {
     const item = threads.find((t) => t.n === openN);
@@ -2044,7 +2264,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       await checked(hostCall(api + "/" + item.n, "PATCH", { resolved: !item.resolved }));
       item.resolved = !item.resolved;
       commented();
-      if (item.resolved && !showResolved.checked) { closeThread(); }
+      if (item.resolved) closeThread();
       render();
       void refresh();
     } catch (error) { say((error && error.message) || "Couldn't reach Drop."); }
@@ -2124,7 +2344,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     sending = {
       n: 0, requestId: data.requestId, body: data.body, author: { name: authorName() || "You", image: null },
       createdAt: Date.now(), resolved: false, mine: true, canResolve: false, page: pageKey(),
-      element: { selector: data.selector, label: data.label || null }, spot: data.spot,
+      element: data.selector ? { selector: data.selector, imageKey: data.imageKey, label: data.label || null } : null, spot: data.spot,
       box: { ox: data.ox, oy: data.oy, ow: data.ow, oh: data.oh }, screenshot: null, images: [], replies: [],
     };
     elementFor.delete(0);
@@ -2150,33 +2370,40 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     newBox.note.focus({ preventScroll: true });
   }
 
+  function areaFields(area) {
+    const r = area.rect, w = area.viewport.width, h = area.viewport.height;
+    const at = (value, size) => clamp((value / size) * 1000);
+    const ox = at(r.left, w), oy = at(r.top, h);
+    return {
+      selector: area.selector.slice(0, 2000), imageKey: area.imageKey, label: area.label.slice(0, 200), spot: area.spot,
+      ox, oy, ow: Math.max(1, Math.min(1000 - ox, at(r.right, w) - ox)), oh: Math.max(1, Math.min(1000 - oy, at(r.bottom, h) - oy)),
+      viewport: { width: w, height: h },
+    };
+  }
+
   pop.addEventListener("submit", async (e) => {
     e.preventDefault();
     if (!newBox.sendable()) return;
     const body = newBox.note.value.trim();
     if (!body || busy || !area) return;
-    busy = true; send.disabled = cancelComment.disabled = true; newBox.note.readOnly = true; nameButton(send, "Sending…"); newBox.show("");
+    busy = true; send.disabled = true; newBox.note.readOnly = true; nameButton(send, "Sending…"); newBox.show("");
     try {
       ${
         page
           ? ""
           : String.raw`
       if (bridge.commentError) throw new Error(bridge.commentError);
-      const draft = area, withoutScreenshot = draft.noScreenshot;
+      const draft = area, withoutScreenshot = draft.wholePage || draft.noScreenshot;
       const shot = await draft.shot;
       if (area !== draft || (!shot && !withoutScreenshot)) return;`
       }
       // After a session ended, this click opens the popup again and the note is kept.
       await ensureToken(true);
-      const r = area.rect, w = area.viewport.width, h = area.viewport.height;
-      const at = (value, size) => clamp((value / size) * 1000);
-      const ox = at(r.left, w), oy = at(r.top, h);
+      if (area.wholePage && !(${allowsWholePage})) throw new Error("This Drop doesn't support whole-page comments.");
       const data = {
-        body: body.slice(0, 4000), page: (location.pathname + location.search + location.hash).slice(0, 1000),
+        body: body.slice(0, 4000), page: reviewLocation().path,
         requestId: uuid(),
-        selector: area.selector.slice(0, 2000), label: area.label.slice(0, 200), spot: area.spot,
-        ox, oy, ow: Math.max(1, Math.min(1000 - ox, at(r.right, w) - ox)), oh: Math.max(1, Math.min(1000 - oy, at(r.bottom, h) - oy)),
-        viewport: { width: w, height: h },
+        ...(area.wholePage ? { kind: "page" } : areaFields(area)),
       };
       // The screenshot may still be drawing; the pin doesn't wait for it, or for Drop.
       const from = pageKey();
@@ -2197,13 +2424,14 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       const pin = saved && pinFor.get(saved.n);
       const bounds = pin && !pinLayer.hidden && !pin.hidden && pin.getBoundingClientRect();
       const visiblePin = bounds && bounds.right > 0 && bounds.left < innerWidth && bounds.bottom > 0 && bounds.top < innerHeight;
-      if (!visiblePin || !(shot || ${page})) say("Sent as #" + answer.n + (shot || ${page} ? ". " : " without a screenshot. To include one next time, open Drop from the toolbar button. "), true);
+      const missingShot = !${page} && !shot && data.kind !== "page";
+      if (!visiblePin || missingShot) say("Sent as #" + answer.n + (!missingShot ? ". " : " without a screenshot. To include one next time, open Drop from the toolbar button. "), true);
       if (!saved) void refresh();
     } catch (error) {
       unsend();
       newBox.show((error && error.message) || "Couldn't reach Drop.");
     } finally {
-      busy = false; send.disabled = cancelComment.disabled = false; newBox.note.readOnly = false; nameButton(send, ${page ? '"Send"' : 'area?.noScreenshot ? "Send without screenshot" : "Send"'});
+      busy = false; send.disabled = false; newBox.note.readOnly = false; nameButton(send, ${page ? '"Send"' : 'area?.noScreenshot ? "Send without screenshot" : "Send"'});
     }
   });
 
@@ -2354,6 +2582,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     if (before !== JSON.stringify([...busyThreads])) {
       const opened = threads.find((item) => item.n === openN);
       if (opened) renderThread(opened);
+      if (!list.hidden) renderList();
       schedule();
     }
     renderPeople([...others.values()]);
@@ -2459,8 +2688,9 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const changes = records.filter((record) => host !== record.target && !host.contains(record.target));
     if (!changes.length) return;
     const labels = changes.filter((record) => record.type !== "attributes" || record.attributeName === "alt");
+    const views = changes.some((record) => record.type === "childList" || commentTargets.attributes.includes(record.attributeName));
     for (const [n, known] of elementFor)
-      if (known.el && labels.some((record) => known.el.contains(record.target))) elementFor.delete(n);
+      if ((views && known.dynamic) || (known.el && labels.some((record) => known.el.contains(record.target)))) elementFor.delete(n);
     changedAt = performance.now();
     schedule();
   });
@@ -2486,6 +2716,10 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   // open on its own, keeps the key and the browser's Ctrl+K.
   ${PALETTE_KEY}
   let inDrop = false;
+  function reportLocation() {
+    const build = document.querySelector('meta[name="${buildMetaName}"]')?.content;
+    parent.postMessage({ __drop: true, type: "location", path: pageKey() + location.hash, build }, drop);
+  }
   function paletteToDrop(e) {
     if (!inDrop || !paletteKey(e)) return false;
     e.preventDefault();
@@ -2500,7 +2734,12 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const m = e.data;
     if (e.source !== parent || e.origin !== drop || !m || m.__drop !== true) return;
     if (m.type === "scroll-key") keyScroll(m.key, m.shift === true);
-    if (m.type === "hello") { inDrop = true; paintFolder(); }
+    if (m.type === "hello" && !inDrop) {
+      inDrop = true;
+      paintFolder();
+      reportLocation();
+      navigation.addEventListener("currententrychange", reportLocation, { signal });
+    }
   });
   if (parent !== window) parent.postMessage({ __drop: true, type: "review-ready" }, drop);
 
@@ -2520,6 +2759,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   signal.addEventListener("abort", () => {
     observer.disconnect();
     draftSize.disconnect();
+    cropResize.disconnect();
     leavePresence();
     cursors.set([]);
     captureRun++;
@@ -2532,7 +2772,6 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   });
   ${page ? `addEventListener("drop-review:yield", () => life.abort());` : `bridge.signal.addEventListener("abort", () => life.abort(), { once: true });`}
   document.documentElement.appendChild(host);
-  paintTarget();
   ${page ? "void refresh();" : "render(); void resume().then(refresh);"}
 })();`
 }

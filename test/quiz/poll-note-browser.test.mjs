@@ -49,7 +49,13 @@ const state = ({ pizza, tacos }, note) => ({
   type: "comark-quiz:state",
   detail: {
     answers: { lunch: { choice: [tacos], correct: null, ...(note === undefined ? {} : { note }) } },
-    results: { lunch: { counts: { [tacos]: 3, [pizza]: 1 }, total: 4 } },
+    results: {
+      lunch: {
+        counts: { [tacos]: 3, [pizza]: 1 },
+        total: 4,
+        voters: { [tacos]: [{ name: "You" }, { name: "Ada" }, { name: "Bob" }], [pizza]: [{ name: "Cy" }] },
+      },
+    },
   },
 })
 
@@ -69,6 +75,16 @@ test(
         page.evaluate((message) => document.querySelector("iframe").contentWindow.postMessage(message, "*"), message)
       await post(state(keys, "Somewhere with a terrace"))
       await frame.getByText("Your note: Somewhere with a terrace").waitFor()
+      assert.deepEqual(
+        await frame
+          .locator('[data-slot="voters"]')
+          .evaluateAll((stacks) => stacks.map((stack) => [stack.children.length, stack.getAttribute("aria-label")])),
+        [
+          [1, "Cy"],
+          [3, "You, Ada, Bob"],
+        ],
+        "each option shows the faces of the people who picked it",
+      )
       await frame.getByRole("button", { name: "Edit note" }).click()
       const field = frame.getByRole("textbox", { name: "Add a note to your vote" })
       assert.equal(await field.inputValue(), "Somewhere with a terrace", "the field restores the saved note")

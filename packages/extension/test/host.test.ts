@@ -99,12 +99,22 @@ describe("linked", () => {
   test("a site with neither notes nor a review costs one index request, then none", async () => {
     const { start } = await import("../lib/host")
     expect(await start(site, { drop: DROP })).toMatchObject({ targets: [{ id: "notes" }] })
+    expect(await start(site, { drop: DROP })).not.toHaveProperty("wholePageComments")
     expect(await ask({ type: "session" })).toBeNull()
     expect(await ask({ type: "presence" })).toMatchObject({ status: 404 })
     expect(drop.requests.map((r) => new URL(r.url).pathname)).toEqual(["/api/review/notes/index"])
   })
 
-  test("a covered site lists its reviews first and resumes only a target picked in the list", async () => {
+  test("the server can enable whole-page comments before the first private note", async () => {
+    drop.options.wholePageComments = true
+    const { start } = await import("../lib/host")
+    expect(await start(site, { drop: DROP })).toMatchObject({
+      targets: [{ id: "notes" }],
+      wholePageComments: true,
+    })
+  })
+
+  test("a site review comes first unless the user previously chose private notes", async () => {
     drop.reviews.set(site, [review])
     const { start } = await import("../lib/host")
     expect(await start(site, { drop: DROP })).toEqual({
@@ -115,7 +125,7 @@ describe("linked", () => {
     await ask({ type: "connect", origin: site, target: review.id })
     expect(await ask({ type: "session", target: review.id })).toMatchObject({ title: "Acme launch" })
     expect(await start(site, { drop: DROP })).not.toHaveProperty("target")
-    await ask({ type: "session", target: "notes", chosen: true })
+    await fakeBrowser.storage.local.set({ picked: { [site]: "notes" } })
     expect(await start(site, { drop: DROP })).toMatchObject({ target: "notes" })
   })
 
@@ -209,9 +219,37 @@ describe("linked", () => {
     expect(tab).toHaveBeenCalledWith({
       url: expect.stringMatching(/^https:\/\/drop\.example\.com\/review\/open#review-/),
     })
+    await ask({ type: "open", what: "review", comment: 7 })
+    expect(tab).toHaveBeenCalledWith({ url: expect.stringMatching(/\/review\/open\?comment=7#review-/) })
+    await ask({ type: "open", what: "copy-link", comment: 7 })
+    expect(popup).toHaveBeenCalledWith(
+      expect.objectContaining({ url: expect.stringMatching(/\/review\/open\?copy=&comment=7#review-/), type: "popup" }),
+    )
+    const path = "/plans?billing=yearly#compare"
+    await ask({ type: "open", what: "copy-link", path, comment: 3 })
+    expect(popup).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: expect.stringContaining(`/review/open?copy=&path=${encodeURIComponent(path)}&comment=3#review-`),
+      }),
+    )
     await ask({ type: "open", what: "copy-prompt" })
     expect(popup).toHaveBeenCalledWith(
       expect.objectContaining({ url: expect.stringMatching(/\/review\/open\?prompt#review-/), type: "popup" }),
+    )
+    await ask({ type: "open", what: "copy-prompt", path, comment: 2 })
+    expect(popup).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        url: expect.stringMatching(/\/review\/open\?prompt=&comment=2#review-/),
+        type: "popup",
+      }),
+    )
+    await ask({ type: "open", what: "copy-link", path, comment: 5, reply: "a+b" })
+    expect(popup).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: expect.stringContaining(
+          `/review/open?copy=&path=${encodeURIComponent(path)}&comment=5&reply=a%2Bb#review-`,
+        ),
+      }),
     )
   })
 

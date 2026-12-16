@@ -83,13 +83,16 @@ useEventListener("blur", release)
 useEventListener(document, "visibilitychange", () => document.hidden && release())
 onBeforeUnmount(release)
 
+const touch = useMediaQuery("(pointer: coarse)")
 const tool = computed(() => props.state.tool ?? "move")
 const zoomItems = computed<DropdownMenuItem[][]>(() => [
   [
     {
       type: "label",
       ui: { label: "font-normal text-muted", itemLabel: "whitespace-normal text-pretty" },
-      label: `${count.value} items. Close this menu, then double-click a name or press 1–9 to open one.`,
+      label: touch.value
+        ? `${count.value} items. Tap one to open it. Drag to move around or pinch to zoom.`
+        : `${count.value} items. Close this menu, then double-click a name or press 1–9 to open one.`,
     },
     { label: "Zoom in", icon: "i-mingcute-zoom-in-line", kbds: ["+"], onSelect: () => emit("command", "zoom-in") },
     { label: "Zoom out", icon: "i-mingcute-zoom-out-line", kbds: ["−"], onSelect: () => emit("command", "zoom-out") },
@@ -136,6 +139,15 @@ const zoomItems = computed<DropdownMenuItem[][]>(() => [
         <Icon aria-hidden="true" name="i-mingcute-hand-line" />
       </button>
     </UiTooltip>
+    <button
+      v-if="touch"
+      aria-label="Zoom to fit"
+      class="inline-flex shrink-0 items-center justify-center"
+      type="button"
+      @click="emit('command', 'fit')"
+    >
+      <Icon aria-hidden="true" name="i-mingcute-fullscreen-line" />
+    </button>
     <UiDropdownMenu :content="{ side: 'top', sideOffset: 10 }" :items="zoomItems" :ui="{ content: 'w-60' }">
       <button
         :aria-label="`Zoom, ${state.zoom}%`"

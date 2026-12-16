@@ -1,10 +1,18 @@
 import type { AgentMetadata } from "#shared/agent"
-import { and, eq, exists, inArray, isNotNull, isNull, lte, ne, sql } from "drizzle-orm"
+import { and, eq, exists, inArray, isNotNull, isNull, lte, ne, notExists, sql } from "drizzle-orm"
 import { type H3Event, HTTPError } from "vite-hub/server"
 import * as v from "valibot"
 import { blob, detectContentType } from "vite-hub/blob"
 import { chunkParameters, db } from "vite-hub/database"
-import { blobCleanup, dropFiles, drops, dropVersions, suggestionAcceptances } from "../../databases/default/index"
+import {
+  blobCleanup,
+  dropApprovals,
+  dropDecisionKeys,
+  dropFiles,
+  drops,
+  dropVersions,
+  suggestionAcceptances,
+} from "../../databases/default/index"
 import { newLink, slugify } from "#shared/links"
 import { BOARD_CONTENT_TYPE, BOARD_EXTENSION, emptyBoard, parseBoard, serializeBoard } from "#shared/board"
 import { kindFromFilename, titleFromSource, videoType } from "#shared/plans"
@@ -13,14 +21,15 @@ import { consumeUpload, type StagedApp } from "../app-upload"
 import { clearAgentDraft } from "../agent-drafts"
 import { deleteMarkdownCache } from "../markdown-cache"
 import { appLinkIssues, contentTypeOf } from "#shared/project-bundle"
-import { defaultShare, isPublic, type Share } from "#shared/share"
+import { isPublic, type Share } from "#shared/share"
 import { MAX_KEEP_REASON } from "#shared/expiry"
 import { shareReviewFor } from "../trust"
 import type { Identity } from "../identity"
+import { notifyQueues } from "../inbox-notices"
 import { background, logDrop } from "../logs"
 import { checkAppSize, requireKeepSlot, withDropQuota } from "../quotas"
 import { expiryPolicy } from "../expiry"
-import { nextPlacedAt, touchFolder, uniqueSlug } from "../nodes"
+import { nextPlacedAt, touchFolder, uniqueSlug, withAncestors } from "../nodes"
 import { modeFor, publicUntilAfterLifetime, shareFields } from "../share"
 import { textStatements } from "../search"
 import { docPolls } from "../decision-polls"
@@ -29,15 +38,17 @@ import { labeler, type Labeler } from "../labels"
 import type { DropRow, LifetimeInput } from "./types"
 import { MAX_FILE_BYTES } from "#shared/schemas"
 import { editorImageExtension } from "#shared/editor-images"
+import { liveRoom, liveToken, matchesRevision } from "./revision"
 import { permissions } from "./access"
-import { findDrop, findDropByBlob, storageFailure } from "./query"
+import { approvalOf, findDrop, findDropByBlob, storageFailure } from "./query"
 
 const Unavailable = v.object({ status: v.literal(503) })
 
+const LIVE_VERSION_MS = 5 * 60_000
 const TEXT_KINDS = new Set(["markdown", "html"])
 const FILE_LINK = /\/f\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[a-z0-9]{1,16})/gi
 
-async function referencedFileKeys(html: string, origin: string) {
+async function referencedFileKeys(html: string, origin?: string) {
   const keys = new Set<string>()
   const { htmlToMarkdown } = await import("mdream")
   htmlToMarkdown(html, {
@@ -46,10 +57,10 @@ async function referencedFileKeys(html: string, origin: string) {
       "img[src], a[href]": ({ tagName, attributes }) => {
         const reference = tagName === "img" ? attributes.src : attributes.href
         if (!reference || !(reference.startsWith("/") || /^https?:\/\//i.test(reference))) return
-        const url = URL.parse(reference, origin)
-        if (!url || url.origin !== origin) return
-        const [match] = url.pathname.matchAll(FILE_LINK)
-        if (match?.[1] && match[0] === url.pathname) keys.add(match[1])
+        const url = origin ? URL.parse(reference, origin) : null
+        const path = origin ? (url?.origin === origin ? url.pathname : "") : reference
+        const [match] = path.matchAll(FILE_LINK)
+        if (match?.[1] && match[0] === path) keys.add(match[1])
       },
     },
   })
@@ -76,13 +87,13 @@ async function adoptAttachments(doc: DropRow, source: string) {
 
 export function publicationFields(
   who: Identity,
-  input: LifetimeInput,
+  input: LifetimeInput & { taskFolderId?: string },
   previous?: DropRow | null,
 ): Pick<DropRow, "publicationIntent" | "publicationActorKind" | "ownerFirstOpenedAt" | "ownerLastOpenedAt"> {
   return {
     publicationIntent: previous
       ? previous.publicationIntent
-      : who.actorKind === "browser"
+      : who.actorKind === "browser" && !input.taskFolderId
         ? "explicit"
         : (input.publicationIntent ?? "unknown"),
     publicationActorKind: previous
@@ -173,7 +184,7 @@ export function requireBase(latest: Pick<DropRow, "id" | "version">, base: numbe
 export function requirePublishBase(
   latest: DropRow,
   who: Identity,
-  input: { base?: number } & Partial<
+  input: { base?: number; revision?: string; live?: { digest: string } } & Partial<
     Record<"share" | "lifetime" | "keepReason" | "folder" | "slug" | "position" | "label", unknown>
   >,
 ) {
@@ -193,6 +204,17 @@ export function requirePublishBase(
       })
   }
   requireBase(latest, input.base)
+  if (input.live) {
+    if (latest.blobKey !== input.live.digest)
+      throw new HTTPError({ status: 409, message: "The document changed while saving." })
+    return
+  }
+  if ((input.base !== undefined || input.revision !== undefined) && !matchesRevision(latest, input.revision))
+    throw new HTTPError({
+      status: 409,
+      data: { head: { id: latest.id, version: latest.version } },
+      message: `The text of ${latest.id} changed. Call read_drop again and publish with its version as base and its revision.`,
+    })
 }
 
 export async function createDocDrop(
@@ -200,17 +222,21 @@ export async function createDocDrop(
   input: LifetimeInput & {
     agent?: AgentMetadata
     base?: number
+    revision?: string
     filename: string
     bytes: Uint8Array
     title?: string
     slug?: string
     nameFromSlug?: boolean
     supersedes?: string
+    live?: { documentId: string; digest: string; editorCount: number }
     acceptedSuggestion?: { id: string; updatedAt: number }
     undoneSuggestionId?: string
     share?: Share
     folder?: DropRow
     attachment?: DropRow
+    decisionKey?: string
+    taskFolderId?: string
     decisions?: DropDecision[]
     labeler?: Labeler
   },
@@ -262,7 +288,7 @@ export async function createDocDrop(
   if (input.supersedes) {
     const target = (await findDrop(input.supersedes, event)) ?? (await findDropByBlob(input.supersedes, event))
     const found = target?.head ? await findDrop(target.id, event) : target
-    const can = found && permissions(found, who)
+    const can = found && permissions(found, who, input.live ? "live-draft" : undefined)
     if (found?.expired && can && can.manage)
       throw new HTTPError({
         status: 409,
@@ -297,11 +323,9 @@ export async function createDocDrop(
   const shareLifetime = previous?.parentId ? previous.lifetime : life.lifetime
   const share = attachment
     ? { share: "private" as const, publicUntil: null }
-    : input.share !== undefined
-      ? shareFields(input.share, { kind, team: mode === "team", lifetime: shareLifetime }, event)
-      : own
-        ? { share: own.share, publicUntil: publicUntilAfterLifetime(own, life.lifetime, event) }
-        : { share: defaultShare(mode), publicUntil: null }
+    : own && input.share === undefined
+      ? { share: own.share, publicUntil: publicUntilAfterLifetime(own, life.lifetime, event) }
+      : shareFields(input.share, { kind, team: mode === "team", nested: !!folder, lifetime: shareLifetime }, event)
 
   const markdown = kind === "markdown" && text !== undefined ? await import("../markdown-document") : undefined
   const warnings = markdown && text !== undefined ? await markdown.requirePublishableMarkdown(text, event) : []
@@ -312,9 +336,23 @@ export async function createDocDrop(
       message: "This doc asks its questions with ::poll blocks in its body. Leave out decisions.",
     })
   const decisions = asked ?? input.decisions
+  const squash =
+    input.live?.editorCount === 1 &&
+    own?.publishToken &&
+    liveRoom(own.publishToken) === input.live.documentId &&
+    own.publisherId === who.userId &&
+    Date.now() - own.createdAt < LIVE_VERSION_MS &&
+    (await approvalOf(own.id, who))?.version !== own.version
+      ? own
+      : null
   return withDropQuota(
     ownerId,
-    { drops: previous || attachment ? 0 : 1, bytes: input.bytes.byteLength, writes: 1, targetId: previous?.id },
+    {
+      drops: previous || attachment ? 0 : 1,
+      bytes: Math.max(0, input.bytes.byteLength - (squash?.size ?? 0)),
+      writes: squash ? 0 : 1,
+      targetId: previous?.id,
+    },
     event,
     async (quota) => {
       const key = `${crypto.randomUUID()}${extension}`
@@ -331,7 +369,7 @@ export async function createDocDrop(
           const { renderMarkdownCached } = await import("../markdown-document")
           const rendered = await renderMarkdownCached(key, async () => text, event)
           parsedTitle = rendered.title
-          if (own && event) draftKeys = await referencedFileKeys(rendered.html, event.url.origin)
+          if (own && (event || input.live)) draftKeys = await referencedFileKeys(rendered.html, event?.url.origin)
         }
       } catch (error) {
         await deleteBlobKeys([key])
@@ -347,6 +385,7 @@ export async function createDocDrop(
       const named = (input.slug && slugify(input.slug)) || previous?.slug || slugify(title)
       const slug = named === previous?.slug ? named : await uniqueSlug(parentId, named, previous?.id)
       if (input.nameFromSlug) filename = `${slug || "doc"}${extension}`
+      const agent = who.actorKind === "agent" || input.taskFolderId ? input.agent : null
       const row: DropRow = {
         id: previous?.id ?? newLink(),
         ownerId,
@@ -356,16 +395,16 @@ export async function createDocDrop(
         blobKey: key,
         contentType,
         size: input.bytes.byteLength,
-        version: (previous?.version ?? 0) + 1,
+        version: squash?.version ?? (previous?.version ?? 0) + 1,
         slug,
         ...share,
         teamFolder: false,
         actorKind: who.actorKind,
         actorName: who.actorName,
-        agent: who.actorKind === "agent" ? (input.agent ?? null) : null,
-        sessionPublisherId: who.actorKind === "agent" && input.agent?.session ? who.userId : null,
+        agent: agent ?? null,
+        sessionPublisherId: agent?.session ? who.userId : null,
         publisherId: who.userId,
-        createdAt: now,
+        createdAt: squash?.createdAt ?? now,
         updatedAt: now,
         placedAt: own?.placedAt ?? (await nextPlacedAt(folder?.id, now)),
         lastAccessedAt: now,
@@ -379,7 +418,7 @@ export async function createDocDrop(
         draftImage: Boolean(attachment),
         shareReview: isPublic(share.share) ? await shareReviewFor(ownerId, event) : null,
         quarantinedAt: own?.quarantinedAt ?? null,
-        publishToken: null,
+        publishToken: input.live ? liveToken(input.live.documentId, Boolean(squash)) : null,
         teamId: null,
         siteUrl: null,
         resources: own?.resources ?? null,
@@ -389,10 +428,11 @@ export async function createDocDrop(
         decisions: decisions ?? null,
         decisionsRevisedAt: null,
       }
+      const { taskFolderId } = input
       try {
-        const write = own
-          ? [
-              db.insert(dropVersions).select((qb) =>
+        const archive =
+          own && !squash
+            ? db.insert(dropVersions).select((qb) =>
                 qb
                   .select({
                     dropId: drops.id,
@@ -413,16 +453,45 @@ export async function createDocDrop(
                   })
                   .from(drops)
                   .where(and(eq(drops.id, own.id), eq(drops.version, own.version))),
-              ),
+              )
+            : null
+        const write = own
+          ? [
               db
                 .update(drops)
                 .set({ ...row, ownerFirstOpenedAt: undefined, ownerLastOpenedAt: undefined })
-                .where(and(eq(drops.id, own.id), eq(drops.version, own.version))),
+                .where(
+                  and(
+                    eq(drops.id, own.id),
+                    eq(drops.version, own.version),
+                    own.blobKey ? eq(drops.blobKey, own.blobKey) : undefined,
+                    squash
+                      ? notExists(
+                          db
+                            .select({ id: dropApprovals.dropId })
+                            .from(dropApprovals)
+                            .where(and(eq(dropApprovals.dropId, own.id), eq(dropApprovals.version, own.version))),
+                        )
+                      : undefined,
+                    taskFolderId
+                      ? and(
+                          eq(drops.parentId, taskFolderId),
+                          eq(drops.ownerId, who.userId),
+                          eq(drops.share, "private"),
+                          isNull(drops.trashedAt),
+                        )
+                      : undefined,
+                  ),
+                ),
             ]
           : [db.insert(drops).values(row)]
         await quota.commit(
           [
+            ...(archive ? [archive] : []),
             ...write,
+            ...(input.decisionKey
+              ? [db.insert(dropDecisionKeys).values({ ownerId, key: input.decisionKey, dropId: row.id })]
+              : []),
             ...chunkParameters(draftKeys, { reserved: 10 }).map((chunk) =>
               db
                 .update(drops)
@@ -486,6 +555,23 @@ export async function createDocDrop(
                       .where(and(eq(drops.id, attachment.id), eq(drops.kind, "markdown"))),
                   )
                 : sql`1`,
+            taskFolderId
+              ? sql`EXISTS (
+              SELECT 1 FROM inbox_follows f JOIN drops folder ON folder.id = f.folder_id
+              WHERE f.user_id = ${who.userId} AND f.queue = 1 AND folder.id = ${taskFolderId}
+              AND folder.owner_id = f.user_id AND NOT EXISTS (
+                SELECT 1 FROM drops WHERE id IN ${withAncestors(sql`${taskFolderId}`)}
+                AND (share <> 'private' OR team_folder = 1 OR trashed_at IS NOT NULL)
+              )
+            )`
+              : undefined,
+            taskFolderId && own
+              ? sql`NOT EXISTS (
+              SELECT 1 FROM inbox_task_receipts r WHERE r.user_id = ${who.userId}
+              AND r.drop_id = ${row.id} AND r.version = ${own.version}
+              AND (r.done_by IS NOT NULL OR r.snoozed_until > ${now})
+            )`
+              : undefined,
             input.undoneSuggestionId
               ? exists(
                   db
@@ -511,12 +597,14 @@ export async function createDocDrop(
           })
         throw error
       }
+      if (squash?.blobKey) await queueBlobCleanup([squash.blobKey], now + 60_000)
       if (text && TEXT_KINDS.has(kind) && (!previous || permissions(previous, who).manage))
         await adoptAttachments(row, text)
       if (previous) {
         if (previous.kind === "markdown") await clearAgentDraft(row.id)
         await refreshLatest(row.id)
       }
+      if (!attachment) await notifyQueues(event, row.parentId)
       logDrop(event, row, { change: "publish" })
       return Object.assign(row, { warnings })
     },
@@ -624,11 +712,13 @@ export async function publishApp(
   const mode = modeFor(row ?? folder, event)
   const shareLifetime = row?.parentId ? row.lifetime : life.lifetime
   const share =
-    input.share !== undefined
-      ? shareFields(input.share, { kind: "app", team: mode === "team", lifetime: shareLifetime }, event)
-      : own
-        ? { share: own.share, publicUntil: publicUntilAfterLifetime(own, life.lifetime, event) }
-        : { share: defaultShare(mode), publicUntil: null }
+    own && input.share === undefined
+      ? { share: own.share, publicUntil: publicUntilAfterLifetime(own, life.lifetime, event) }
+      : shareFields(
+          input.share,
+          { kind: "app", team: mode === "team", nested: !!folder, lifetime: shareLifetime },
+          event,
+        )
   const shareReview = !isPublic(share.share)
     ? null
     : own && isPublic(own.share) && input.share === undefined
@@ -814,6 +904,7 @@ export async function publishApp(
           await deleteBlobKeys(old.filter((file) => !live.has(file.blobKey)).map((file) => file.blobKey))
           await refreshLatest(next.id)
         }
+        await notifyQueues(event, next.parentId)
         logDrop(event, next, { change: "publish" })
         return Object.assign(next, { warnings: appLinkIssues(linkedText(encoded), paths), paths })
       } catch (error) {

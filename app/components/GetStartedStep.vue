@@ -8,7 +8,6 @@ const origin = useRequestURL().origin
 const snippets = mcpSnippets(`${origin}/mcp`)
 const clients = MCP_CLIENT_IDS.map((value) => ({ label: MCP_CLIENTS[value], value }))
 const client = ref<McpClient>("claude")
-const PROMPT = "Write a one-page plan for what we're building next and drop it for review."
 
 const tabsUi = {
   list: "w-auto",
@@ -20,7 +19,6 @@ const tabsUi = {
 <template>
   <div class="space-y-3 text-sm text-pretty text-muted">
     <template v-if="step === 'agent'">
-      <p>Add Drop's server to your agent. It signs in through your browser once; there are no keys to paste.</p>
       <div class="-mx-1 overflow-x-auto px-1">
         <UiTabs v-model="client" :items="clients" size="xs" :ui="{ ...tabsUi, root: 'w-max' }" />
       </div>
@@ -32,10 +30,10 @@ const tabsUi = {
     </template>
 
     <template v-else-if="step === 'drop'">
-      <p>Ask your agent for something to review. It answers with the link, and the drop lands here, private to you.</p>
-      <AgentsCodeBlock :code="PROMPT" />
+      <p>Ask your agent for something to review. It answers with the link.</p>
+      <AgentsCodeBlock :code="MCP_FIRST_PROMPT" />
       <p class="flex flex-wrap items-center gap-x-2 gap-y-1">
-        Or drop a Markdown, HTML, or image file yourself.
+        Or add a Markdown, HTML, or image file.
         <UiButton
           icon="i-mingcute-upload-2-line"
           label="Upload a file"
@@ -48,12 +46,12 @@ const tabsUi = {
 
     <template v-else-if="step === 'share'">
       <p v-if="team">
-        Your team sees what you drop, and comments on it. Press Share to keep one to yourself, let the team edit it, or
-        open a public link for people outside.
+        Teammates can find your drops in the Team tab. Anyone with a public link can read them. Choose Team in Share to
+        close the link, or Restricted to limit access to you, admins and people you invite.
       </p>
       <p v-else>
-        Everything starts private. Open a drop and press Share to turn on a public link, and choose whether people with
-        it can comment.
+        Anyone with a public link can read the drop. Choose Restricted in Share to limit access to you, admins and
+        people you invite.
       </p>
       <UiButton
         v-if="firstDoc"
@@ -68,8 +66,8 @@ const tabsUi = {
 
     <template v-else>
       <p>
-        Comment on any live website, such as a preview build, with the Drop browser extension or a script tag. Each note
-        arrives with a screenshot your agent can read.
+        Comment on a live site, like a preview build, through the browser extension or a script tag. Notes arrive with
+        screenshots your agent can read.
       </p>
       <UiButton
         icon="i-mingcute-globe-line"

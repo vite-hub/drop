@@ -2,6 +2,7 @@
 import { CommentComposer, type CommentComposerSubmit, CommentThread } from "vite-hub/ui"
 import { type CommentCan, commentPlaceholder } from "vite-hub/ui/headless"
 import type { DropdownMenuItem } from "~/utils/controls"
+import { awaitsAgent } from "#shared/feedback"
 import { COMMENT_IMAGE_TYPES, type CommentInput } from "#shared/schemas"
 import type { DropComment, SiteReviewItem } from "#shared/types"
 
@@ -11,6 +12,7 @@ const props = defineProps<{
   screenshot?: SiteReviewItem["screenshot"]
   pending?: PendingComment
   comment?: DropComment
+  linkedReply?: string
   activity?: { name: string; label: string; image?: string }
   unplaced?: boolean
   canAccept?: boolean
@@ -19,6 +21,7 @@ const props = defineProps<{
   draft?: string
   draftError?: string
   floating?: boolean
+  keepFocus?: boolean
 }>()
 const emit = defineEmits<{
   submit: [body: string, files: File[], mentions: string[]]
@@ -27,9 +30,12 @@ const emit = defineEmits<{
   delete: [id: string]
   deleteReply: [id: string, replyId: string]
   copyLink: [comment: DropComment]
+  copyPrompt: [comment: DropComment]
+  copyImage: [comment: DropComment, url: string]
   suggest: [text: string]
   accept: [id: string]
 }>()
+const state = injectDrop()!
 const dropComments = injectDropComments()!
 const { user, people, attachmentUrl } = dropComments
 const can: CommentCan = (action, context) =>
@@ -60,7 +66,12 @@ const suggestion = computed({
   set: (text: string) => emit("suggest", text),
 })
 const card = useTemplateRef<HTMLElement>("card")
+const linked = useTemplateRef<HTMLElement>("linked")
+watch(linked, (marker) => marker?.closest('[data-slot="comment-reply"]')?.scrollIntoView({ block: "center" }), {
+  flush: "post",
+})
 onMounted(() => {
+  if (props.keepFocus) return
   const field = card.value?.querySelector<HTMLTextAreaElement>(
     suggesting.value ? "[data-suggestion] textarea" : "textarea",
   )
@@ -96,8 +107,26 @@ const menu = computed<DropdownMenuItem[][]>(() => {
   if (!comment || !current) return []
   const first = current.messages.find((message) => message.id === comment.messageId)
   const groups: DropdownMenuItem[][] = []
-  if (!comment.delivery)
-    groups.push([{ label: "Copy link", icon: "i-mingcute-link-line", onSelect: () => emit("copyLink", comment) }])
+  if (!comment.delivery) {
+    const actions: DropdownMenuItem[] = [
+      { label: "Copy link", icon: "i-mingcute-link-line", onSelect: () => emit("copyLink", comment) },
+    ]
+    if (awaitsAgent(comment))
+      actions.push({
+        label: "Copy prompt",
+        icon: "i-mingcute-copy-2-line",
+        onSelect: () => emit("copyPrompt", comment),
+      })
+    const drop = state.drop.data.value
+    const url = props.screenshot?.url ?? (drop?.siteScreenshot ? drop.url : null)
+    if (url)
+      actions.push({
+        label: "Copy full screenshot",
+        icon: "i-mingcute-pic-line",
+        onSelect: () => emit("copyImage", comment, url),
+      })
+    groups.push(actions)
+  }
   if (first && dropComments.can("delete", { thread: current, message: first }))
     groups.push([
       {
@@ -118,7 +147,6 @@ const menu = computed<DropdownMenuItem[][]>(() => {
   return groups
 })
 const versionTo = useVersionTo()
-const state = injectDrop()!
 const earlier = computed(() =>
   props.comment && props.version && props.comment.version < props.version
     ? state.drop.data.value?.versions.find((item) => item.version === props.comment!.version)
@@ -296,13 +324,11 @@ const edit = (messageId: string, text: string, ids: string[]) =>
         </UiDropdownMenu>
       </template>
       <template #footer="{ message }">
-        <p
-          v-if="agentOf(message.id)?.via || agentOf(message.id)?.thread"
-          class="flex flex-wrap items-center gap-x-1.5 text-xs text-dimmed"
-        >
-          <span v-if="agentOf(message.id)?.via">via {{ agentOf(message.id)?.via }}</span>
-          <AgentThreadLink :thread="agentOf(message.id)?.thread" />
-        </p>
+        <span v-if="message.id === linkedReply" ref="linked" data-linked-reply hidden />
+        <AgentDetails :agent="agentOf(message.id)" />
+        <AgentDetails v-if="message.id === comment.messageId" :agent="comment.resolvedBy?.agent">
+          <span>Resolution</span>
+        </AgentDetails>
         <span
           v-if="activity && message.id === comment.messageId"
           class="inline-flex items-center gap-1"
@@ -367,6 +393,11 @@ const edit = (messageId: string, text: string, ids: string[]) =>
 
 .drop-comment-card :deep([data-slot="comment-thread-header"]) {
   min-height: 2.75rem;
+}
+
+.drop-comment-card :deep([data-slot="comment-reply"]:has([data-linked-reply])) {
+  background: var(--ui-bg-muted);
+  box-shadow: inset 2px 0 var(--ui-primary);
 }
 
 .drop-comment-card :deep([data-slot="comment-thread-title"]) {

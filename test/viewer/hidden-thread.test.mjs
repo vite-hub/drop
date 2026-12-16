@@ -202,6 +202,7 @@ test("a commentable folder has no Page tab or composer", () => {
     "computed",
     `
     const drop = ref({ kind: 'folder', canComment: true })
+    const site = undefined
     const annotationsEnabled = ref(true), editing = ref(false), lightbox = ref(false), shownVersion = ref(false)
     ${source.match(/const hasComments = computed\(.*\)/)[0]}
     ${source.match(/const canCommentOnPage = computed\([\s\S]*?\n\)/)[0]}

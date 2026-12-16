@@ -10,10 +10,10 @@ const viteHubEnv = fileURLToPath(import.meta.resolve("vite-hub/env"))
 // Drop modules swapped by their file name, wherever they're imported from.
 const modules: Record<string, string> = {
   identity:
-    "export const identify = async () => globalThis.dropTest.who; export const requireIdentity = async () => { if (!globalThis.dropTest.who) throw Object.assign(new Error('Sign in'), { status: 401 }); return globalThis.dropTest.who }; export const requireAdmin = async () => { const who = globalThis.dropTest.who; if (who?.role !== 'admin' || who.actorKind !== 'browser') throw Object.assign(new Error('Only admins'), { status: 403 }); return who }; export const roleOf = person => (globalThis.dropTest.admins ?? '').split(',').includes(person.email) ? 'admin' : 'member'; export const syncRole = async id => { await globalThis.dropTest.syncRole?.(id) }; export const authFor = () => globalThis.dropTest.auth; export const sessionOf = async event => { const { headers, response } = await authFor().api.getSession({ headers: event.req.headers, returnHeaders: true }); const cookies = headers.getSetCookie(); if (cookies.length) (event.context.dropSessionCookies ??= []).push(...cookies); return response }; export const identityOf = async id => globalThis.dropTest.identities?.[id] ?? null; export const bearerFrom = headers => headers.get('authorization')?.match(/^Bearer\\s+(\\S+)$/i)?.[1] ?? null",
+    "export const identify = async () => globalThis.dropTest.who; export const requireIdentity = async () => { if (!globalThis.dropTest.who) throw Object.assign(new Error('Sign in'), { status: 401 }); return globalThis.dropTest.who }; export const requireAdmin = async () => { const who = globalThis.dropTest.who; if (who?.role !== 'admin' || who.actorKind !== 'browser') throw Object.assign(new Error('Only admins'), { status: 403 }); return who }; export const authFor = () => globalThis.dropTest.auth; export const sessionOf = async event => { const { headers, response } = await authFor().api.getSession({ headers: event.req.headers, returnHeaders: true }); const cookies = headers.getSetCookie(); if (cookies.length) (event.context.dropSessionCookies ??= []).push(...cookies); return response }; export const identityOf = async id => globalThis.dropTest.identities?.[id] ?? null; export const bearerFrom = headers => headers.get('authorization')?.match(/^Bearer\\s+(\\S+)$/i)?.[1] ?? null",
   "code-image-png":
     "export const PNG_CODE_IMAGES = false; export const renderCodePng = async () => new Blob(['png']); export const renderOgPng = async (_event, page) => { globalThis.dropTest.ogRenders.push(page); return globalThis.dropTest.ogBrowser ? new Blob(['card']) : null }",
-  "live-drafts": `export const LIVE_EDITING = globalThis.dropTest?.liveEditing === true; export const ensureDraft = async drop => \`drafts/\${drop.id}/v\${drop.version}.md\`; export const readDraft = async () => globalThis.dropTest.draft ?? null; export const deleteDrafts = async () => {}; export { notifyLatestDraft, refreshLatest, unpublishedEdits } from ${JSON.stringify(`${root}server/utils/live-drafts.ts`)}`,
+  "live-drafts": `export const LIVE_EDITING = globalThis.dropTest?.liveEditing === true; export const readDraft = async () => globalThis.dropTest.draft ?? null; export const deleteDrafts = async () => {}; export { notifyLatestDraft, refreshLatest, unpublishedEdits } from ${JSON.stringify(`${root}server/utils/live-drafts.ts`)}`,
 }
 // Server modules Drop reads from Nitro and ViteHub at runtime, backed by test/cost/harness.mjs's `globalThis.dropTest`.
 const stubs: Record<string, string> = {
@@ -52,7 +52,13 @@ export const requireRateLimit = async (...args) => {
   const { retryAfter } = error.data
   throw new HTTPError({ status: 429, statusText: "Too Many Requests", message: args[2].message ?? "Rate limit exceeded.", headers: retryAfter === undefined ? undefined : { "Retry-After": String(retryAfter) } })
 }`,
-  "vite-hub/schedule": "export const defineSchedule = value => value",
+  "vite-hub/schedule": `export const defineSchedule = value => value
+export const useSchedule = name => ({
+  start: async options => {
+    globalThis.dropTest.schedules.push({ name, ...options })
+    return [undefined, { id: 'schedule' }]
+  }
+})`,
   // ViteHub Events and Webhooks' member ledger, as test/webhooks/ledger.mjs builds it: `dropTest.ledger`.
   "vite-hub/events": "export const emit = (...args) => globalThis.dropTest.ledger.emit(...args)",
   "vite-hub/webhooks": `const l = () => globalThis.dropTest.ledger
@@ -74,9 +80,10 @@ export const redeliverWebhookDelivery = (...args) => l().redeliverWebhookDeliver
   // The hourly cleanup's MCP client sweep needs the app's Auth, which tests don't build; it only counts the calls.
   // verifyMcpRequest is the real one: the notes routes pass the Auth that a test builds.
   "vite-hub/auth/mcp":
-    'export { verifyMcpRequest } from "@vite-hub/auth/mcp"; export const deleteUnusedMcpClients = async () => { globalThis.dropTest.mcpCleanups = (globalThis.dropTest.mcpCleanups ?? 0) + 1; return [undefined, { deleted: 0 }] }',
+    'export { serveMcpOAuthDiscovery, verifyMcpRequest } from "@vite-hub/auth/mcp"; export const deleteUnusedMcpClients = async () => { globalThis.dropTest.mcpCleanups = (globalThis.dropTest.mcpCleanups ?? 0) + 1; return [undefined, { deleted: 0 }] }',
   // ViteHub Auth's VITEHUB_MEMBERS check, on the test's emails: `state.members` lists them, empty lets everyone in.
   "vite-hub/auth/server": `import { sql } from "drizzle-orm"
+export const canAppointFirstAdmin = async (context) => globalThis.dropTest.firstAdminContext === context
 export const checkAuthMember = async (userId) => {
   const listed = (globalThis.dropTest.members ?? "").split(",").map((entry) => entry.trim().toLowerCase()).filter(Boolean)
   if (!listed.length) return [undefined, undefined]
@@ -115,8 +122,8 @@ export const useRealtime = definition => ({
       const error = deliveryError()
       return error ? [error, undefined] : [undefined, { reseeded: true }]
     },
-    notify: async body => {
-      globalThis.dropTest.notices.push({ definition, room, body })
+    notify: async (body, options) => {
+      globalThis.dropTest.notices.push({ definition, room, body, ...options })
       const error = deliveryError()
       return error ? [error, undefined] : [undefined, { delivered: 1 }]
     }
@@ -128,7 +135,7 @@ export const useRealtime = definition => ({
     export const useServerEnv = () => {
       const t = globalThis.dropTest;
       const billing = t.billing === true ? { stripeSecretKey: 'sk_test', stripeWebhookSecret: 'whsec_test', priceId: 'price_team' } : t.billing || {};
-      return { drop: { shareApproval: t.shareApproval, contentOrigin: t.contentOrigin ?? '', githubReview: { clientId: optionalSecret(t.githubClientId), clientSecret: optionalSecret(t.githubClientSecret) }, expiryDays: t.expiryDays, customExpiry: t.customExpiry, mode: t.mode ?? 'personal', publicLinkDays: t.publicLinkDays ?? '', authProxy: t.authProxy ?? false, authProxyCookie: t.authProxyCookie ?? '', testSignin: false, admins: { unseal: () => t.admins ?? '' }, members: optionalSecret(t.members), quotas: { enabled: t.quotasEnabled, multipart: t.multipart ?? false, appBytes: t.appBytes ?? 26214400, appFiles: t.appFiles ?? 1000, plan: 'free', proDrops: undefined, proBytes: 1073741824, proWrites: 10000, freeKept: t.freeKept ?? 10 }, teams: t.teams ?? false, usageCounts: t.usageCounts ?? true, webhookHosts: t.webhookHosts ?? '', billing: { stripeSecretKey: optionalSecret(billing.stripeSecretKey), stripeWebhookSecret: optionalSecret(billing.stripeWebhookSecret), priceId: billing.priceId ?? '', annualPriceId: '', freeMembers: 3, managedPayments: true } }, ...(t.authSecret ? { auth: { secret: { unseal: () => t.authSecret } } } : {}) };
+      return { drop: { shareApproval: t.shareApproval, contentOrigin: t.contentOrigin ?? '', githubReview: { clientId: optionalSecret(t.githubClientId), clientSecret: optionalSecret(t.githubClientSecret) }, expiryDays: t.expiryDays, customExpiry: t.customExpiry, mode: t.mode ?? 'personal', publicLinkDays: t.publicLinkDays ?? '', authProxy: t.authProxy ?? false, authProxyCookie: t.authProxyCookie ?? '', testSignin: false, members: optionalSecret(t.members), quotas: { enabled: t.quotasEnabled, multipart: t.multipart ?? false, appBytes: t.appBytes ?? 26214400, appFiles: t.appFiles ?? 1000, plan: 'free', proDrops: undefined, proBytes: 1073741824, proWrites: 10000, freeKept: t.freeKept ?? 10 }, teams: t.teams ?? false, usageCounts: t.usageCounts ?? true, webhookHosts: t.webhookHosts ?? '', billing: { stripeSecretKey: optionalSecret(billing.stripeSecretKey), stripeWebhookSecret: optionalSecret(billing.stripeWebhookSecret), priceId: billing.priceId ?? '', annualPriceId: '', freeMembers: 3, managedPayments: true } }, ...(t.authSecret ? { auth: { secret: { unseal: () => t.authSecret } } } : {}) };
     };`,
 }
 // The client and viewer IP headers nuxt.config sets for the host, VPS unless a test sets `dropTest.clientIpHeader` or

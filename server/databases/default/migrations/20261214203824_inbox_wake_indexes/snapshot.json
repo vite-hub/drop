@@ -1,9 +1,9 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "45a3e966-8e54-4a34-95de-4e35935a071a",
+  "id": "57fe3598-5055-473d-a4ea-0ce2fe4b0fd3",
   "prevIds": [
-    "517554e0-99db-4e12-9756-993bd1a06824"
+    "c72cce2c-dc18-4698-9d62-6be674b4a018"
   ],
   "ddl": [
     {
@@ -1976,16 +1976,6 @@
     },
     {
       "table": "drops",
-      "name": "publication_actor_kind",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "drops",
       "name": "owner_first_opened_at",
       "type": "integer",
       "notNull": false,
@@ -2265,6 +2255,16 @@
       "entityType": "columns"
     },
     {
+      "table": "inbox_deliveries",
+      "name": "snoozed_until",
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
       "table": "inbox_follows",
       "name": "user_id",
       "type": "text",
@@ -2356,6 +2356,26 @@
     },
     {
       "table": "inbox_messages",
+      "name": "access_role",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "inbox_messages",
+      "name": "access_state",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "inbox_messages",
       "name": "subject",
       "type": "text",
       "notNull": true,
@@ -2406,6 +2426,16 @@
     },
     {
       "table": "inbox_messages",
+      "name": "actor",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "inbox_messages",
       "name": "created_at",
       "type": "integer",
       "notNull": true,
@@ -2438,6 +2468,16 @@
       "table": "inbox_messages",
       "name": "done_by",
       "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "inbox_messages",
+      "name": "snoozed_until",
+      "type": "integer",
       "notNull": false,
       "autoincrement": false,
       "default": null,
@@ -2478,6 +2518,26 @@
       "table": "inbox_task_receipts",
       "name": "done_by",
       "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "inbox_task_receipts",
+      "name": "is_read",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "true",
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "inbox_task_receipts",
+      "name": "snoozed_until",
+      "type": "integer",
       "notNull": false,
       "autoincrement": false,
       "default": null,
@@ -6072,6 +6132,24 @@
     },
     {
       "table": "inbox_deliveries",
+      "name": "inbox_deliveries_wake_idx",
+      "columns": [
+        {
+          "value": "user_id",
+          "isExpression": false
+        },
+        {
+          "value": "snoozed_until",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "where": "\"inbox_deliveries\".\"snoozed_until\" IS NOT NULL",
+      "origin": "manual",
+      "entityType": "indexes"
+    },
+    {
+      "table": "inbox_deliveries",
       "name": "inbox_deliveries_user_at_idx",
       "columns": [
         {
@@ -6168,6 +6246,24 @@
     },
     {
       "table": "inbox_messages",
+      "name": "inbox_messages_wake_idx",
+      "columns": [
+        {
+          "value": "recipient_id",
+          "isExpression": false
+        },
+        {
+          "value": "snoozed_until",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "where": "\"inbox_messages\".\"snoozed_until\" IS NOT NULL",
+      "origin": "manual",
+      "entityType": "indexes"
+    },
+    {
+      "table": "inbox_messages",
       "name": "inbox_messages_recipient_idx",
       "columns": [
         {
@@ -6227,6 +6323,46 @@
       ],
       "isUnique": false,
       "where": null,
+      "origin": "manual",
+      "entityType": "indexes"
+    },
+    {
+      "table": "inbox_messages",
+      "name": "inbox_messages_access_idx",
+      "columns": [
+        {
+          "value": "drop_id",
+          "isExpression": false
+        },
+        {
+          "value": "sender_id",
+          "isExpression": false
+        },
+        {
+          "value": "recipient_id",
+          "isExpression": false
+        }
+      ],
+      "isUnique": true,
+      "where": "\"inbox_messages\".\"access_state\" IN ('pending', 'accepted')",
+      "origin": "manual",
+      "entityType": "indexes"
+    },
+    {
+      "table": "inbox_task_receipts",
+      "name": "inbox_tasks_wake_idx",
+      "columns": [
+        {
+          "value": "user_id",
+          "isExpression": false
+        },
+        {
+          "value": "snoozed_until",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "where": "\"inbox_task_receipts\".\"snoozed_until\" IS NOT NULL",
       "origin": "manual",
       "entityType": "indexes"
     },
@@ -9112,48 +9248,6 @@
       ],
       "nameExplicit": false,
       "entityType": "pks"
-    },
-    {
-      "table": "inbox_messages",
-      "name": "access_role",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "inbox_messages",
-      "name": "access_state",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "inbox_messages",
-      "name": "inbox_messages_access_idx",
-      "columns": [
-        {
-          "value": "drop_id",
-          "isExpression": false
-        },
-        {
-          "value": "sender_id",
-          "isExpression": false
-        },
-        {
-          "value": "recipient_id",
-          "isExpression": false
-        }
-      ],
-      "isUnique": true,
-      "where": "\"inbox_messages\".\"access_state\" IN ('pending', 'accepted')",
-      "origin": "manual",
-      "entityType": "indexes"
     }
   ],
   "renames": []

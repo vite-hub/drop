@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { chromium } from "playwright"
-import { test } from "vite-plus/test"
+import { expect, test } from "vite-plus/test"
 import { REVIEW_SCRIPT } from "../../shared/review-script.ts"
 import { pickFromMenu } from "./pill-menu.mjs"
 
@@ -155,17 +155,24 @@ test(
       await page.waitForFunction(() => window.__presence)
       const saved = []
       let unread = false
+      let newPage = false
+      const unseen = () => {
+        const messages = [unread && "reply", newPage && "page"].filter(Boolean)
+        return messages.length ? { count: messages.length, messages } : null
+      }
       await page.route(DROP + "/api/review/seen", async (route) => {
         if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: CORS })
-        if (route.request().postDataJSON().messages.includes("reply")) unread = false
-        return route.fulfill({ headers: CORS, json: { unseen: unread ? { count: 1, messages: ["reply"] } : null } })
+        const { messages } = route.request().postDataJSON()
+        if (messages.includes("reply")) unread = false
+        if (messages.includes("page")) newPage = false
+        return route.fulfill({ headers: CORS, json: { unseen: unseen() } })
       })
       await page.route(
         (url) => url.origin === DROP && url.pathname.startsWith("/api/review/comments"),
         async (route) => {
           const request = route.request()
           if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: CORS })
-          let body = { threads: saved, unseen: unread ? { count: 1, messages: ["reply"] } : null }
+          let body = { threads: saved, unseen: unseen() }
           if (request.method() === "POST" && !request.url().includes("/refresh")) {
             const form = await new Response(request.postDataBuffer(), {
               headers: { "content-type": request.headers()["content-type"] },
@@ -258,10 +265,12 @@ test(
         id: "reply",
         body: "Done",
         images: [],
-        author: { name: "Ada", agent: "Codex" },
+        author: { name: "Ada", agent: "Codex", participant: "codex" },
         createdAt: Date.now(),
       })
+      saved.push({ ...saved[0], n: 2, messageId: "page", element: null, body: "Check the page", replies: [] })
       unread = true
+      newPage = true
       await page.evaluate(() => window.__presence.notice({ type: "comments" }))
       await ui.locator(".pin .drop-unread").waitFor()
       assert.equal(await ui.locator(".pin .drop-dots").count(), 0)
@@ -272,15 +281,29 @@ test(
         pickFromMenu(ui, "list"),
       ])
       assert.equal(unread, true, "the list previews the root but not the unread reply")
-      await ui.locator(".row-item").filter({ hasText: "Keep these details" }).click()
+      assert.equal(newPage, false, "the visible comment has been seen")
+      await ui.getByRole("button", { name: /New comment.*Check the page/ }).waitFor()
+      const row = ui.getByRole("button", { name: /1 reply.*Keep these details/ })
+      await row.locator(".drop-unread").waitFor()
+      await row.click()
       await ui.locator(".pin .drop-unread").waitFor({ state: "detached" })
       assert.equal(unread, false)
       await page.keyboard.press("Escape")
+      await ui.locator(".list").waitFor()
+      assert.equal(await row.locator(".drop-unread").count(), 0)
       assert.equal(await page.locator("#details").isVisible(), true)
       // Close it through the page's own outside-click handler, then reach the comment through the review's list.
       await page.locator("h1").click()
       assert.equal(await page.locator("#details").isVisible(), false)
       await pickFromMenu(ui, "list")
+      assert.equal(await ui.locator(".row-item .drop-unread").count(), 0)
+      assert.ok(await ui.getByRole("img", { name: "Replies from Codex" }).isVisible())
+      await page.evaluate(
+        (ben) => window.__presence.set(2, ben, { active: true, at: "https://site.test/", typing: { thread: 1 } }),
+        BEN,
+      )
+      await ui.locator(".row-item").getByText("Typing").waitFor()
+      assert.equal(await ui.locator(".row-item .repliers").count(), 0)
       await ui.locator(".row-item").filter({ hasText: "Keep these details" }).click()
       assert.equal(await ui.locator(".thread").getByText("Keep these details", { exact: true }).isVisible(), true)
       await context.close()
@@ -329,11 +352,12 @@ test("review.js shows who else is on the review and their cursors on this page",
     const cursor = page.locator("drop-review .pc")
     await cursor.waitFor()
     assert.equal(await cursor.textContent(), "Ben")
-    const at = await cursor.evaluate((node) => new DOMMatrix(getComputedStyle(node).transform))
-    assert.ok(
-      Math.abs(at.m41 - 300) < 2 && Math.abs(at.m42 - 250) < 2,
-      `cursor at the heading's middle, got ${at.m41},${at.m42}`,
-    )
+    await expect
+      .poll(async () => {
+        const at = await cursor.evaluate((node) => new DOMMatrix(getComputedStyle(node).transform))
+        return Math.max(Math.abs(at.m41 - 300), Math.abs(at.m42 - 250))
+      }, "cursor at the heading's middle")
+      .toBeLessThan(2)
     assert.equal(await cursor.evaluate((node) => getComputedStyle(node).pointerEvents), "none")
 
     // Ada's pointer goes up as the element under it and the spot inside it.

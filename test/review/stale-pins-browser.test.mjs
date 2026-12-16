@@ -12,7 +12,7 @@ const DROP = "https://drop.test"
 const PAGE = `<main style="font:14px sans-serif;padding:40px">
   <section><h2>Totals</h2></section>
   <section><h2>Notifications</h2></section>
-  <div id="bar" style="display:flex;gap:8px;margin:60px 0 0 400px">
+  <div id="bar" data-comment-id="first" style="display:flex;gap:8px;margin:60px 0 0 400px">
     <button style="width:120px;height:32px">Save changes</button><button style="width:120px;height:32px">Cancel</button>
   </div>
   <table style="margin-top:16px"><tr><td>Weekly digest</td><td>On</td><td>Email</td></tr></table>
@@ -43,7 +43,7 @@ const THREADS = [
   thread(5, "body > main > h2", 'h2 "Notifications"'),
 ]
 
-async function open(browser) {
+async function open(browser, threads = THREADS) {
   const context = await browser.newContext({ viewport: { width: 1000, height: 700 } })
   await context.addInitScript(
     ({ drop }) => {
@@ -69,7 +69,7 @@ async function open(browser) {
     if (url.origin !== DROP) return route.abort()
     if (url.pathname === "/review.js") return route.fulfill({ contentType: "text/javascript", body: REVIEW_SCRIPT })
     if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors })
-    return route.fulfill({ contentType: "application/json", headers: cors, body: JSON.stringify({ threads: THREADS }) })
+    return route.fulfill({ contentType: "application/json", headers: cors, body: JSON.stringify({ threads }) })
   })
   const page = await context.newPage()
   await page.goto(SITE + "/accountsettings")
@@ -137,13 +137,19 @@ test("pins of comments whose element changed or is gone don't land elsewhere on 
     await pickFromMenu(ui, "list")
     const rows = ui.locator(".list .row-item")
     assert.equal(await rows.count(), 3)
+    await rows.filter({ hasText: "Note 5" }).hover()
+    const outline = ui.locator("div.mark")
+    await outline.waitFor()
+    assert.ok(Math.abs((await outline.boundingBox()).y + 3 - heading.y) < 1)
     const toggle = ui.getByText("2 outdated")
     await toggle.click()
     assert.equal(await rows.count(), 5)
-    await ui
-      .locator(".list .row-item", { hasText: "Note 3" })
-      .getByText('Outdated: button "Reset defaults" isn\'t on the page now')
-      .waitFor()
+    await rows.filter({ hasText: "Note 3" }).getByText("Outdated").click()
+    await ui.locator(".thread").getByText('Outdated: the page no longer has button "Reset defaults"').waitFor()
+    await page.keyboard.press("Escape")
+    assert.equal(await rows.count(), 5)
+    await toggle.click()
+    assert.equal(await rows.count(), 3)
   } finally {
     await browser.close()
   }
@@ -172,6 +178,26 @@ test("a pin on a button sits beside it, pins on one spot become one, and pointin
     await pin.click()
     assert.equal(await ui.locator(".list .title").textContent(), "2 comments here")
     assert.deepEqual(await ui.locator(".list .row-item .text").allTextContents(), ["Note 1", "Note 2"])
+  } finally {
+    await browser.close()
+  }
+}, 20_000)
+
+test("a cached review pin stays in its view even when the next view has the same button", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, ui } = await open(browser, [
+      thread(1, '[data-comment-id="first"] > button:nth-of-type(1)', 'button "Save changes"'),
+    ])
+    const pin = ui.locator(".pin:not([hidden])")
+    await page.locator("#bar").evaluate((bar) => {
+      bar.dataset.commentId = "second"
+    })
+    await pin.waitFor({ state: "hidden", timeout: 2500 })
+    await page.locator("#bar").evaluate((bar) => {
+      bar.dataset.commentId = "first"
+    })
+    await pin.waitFor({ timeout: 2500 })
   } finally {
     await browser.close()
   }

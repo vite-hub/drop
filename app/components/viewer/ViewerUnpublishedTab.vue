@@ -1,6 +1,6 @@
 <script setup lang="ts">
-defineProps<{ version: number; opening: boolean; publishing: boolean }>()
-defineEmits<{ edit: []; publish: [] }>()
+defineProps<{ opening: boolean }>()
+defineEmits<{ edit: [] }>()
 </script>
 
 <template>
@@ -11,25 +11,15 @@ defineEmits<{ edit: []; publish: [] }>()
   >
     <Icon aria-hidden="true" class="size-3.5 shrink-0" name="i-mingcute-edit-2-line" />
     <span class="min-w-0 truncate">
-      <span class="font-medium text-toned">Unpublished edits</span> that v{{ version }} doesn't show yet
+      <span class="font-medium text-toned">Unpublished edits</span> · Your next change will publish them
     </span>
     <UiButton
       class="shrink-0"
-      :disabled="publishing"
       label="Keep editing"
       :loading="opening"
       size="xs"
       variant="ghost"
       @click="$emit('edit')"
-    />
-    <UiButton
-      class="shrink-0"
-      :disabled="opening"
-      label="Publish"
-      :loading="publishing"
-      size="xs"
-      variant="outline"
-      @click="$emit('publish')"
     />
   </div>
 </template>

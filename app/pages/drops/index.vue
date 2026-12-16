@@ -191,7 +191,7 @@ async function newTeamFolder() {
                   :class="
                     current === item.value && !searching
                       ? 'bg-default text-highlighted shadow-[0_0_0_1px_rgb(0_0_0/.05),0_1px_2px_rgb(0_0_0/.08)] dark:shadow-[0_0_0_1px_rgb(255_255_255/.09)]'
-                      : 'text-muted hover:text-highlighted'
+                      : 'text-toned hover:text-highlighted'
                   "
                   role="radio"
                   type="button"
@@ -234,7 +234,7 @@ async function newTeamFolder() {
                 @click="emptyTrash(trash.length)"
               />
               <UiButton
-                v-if="place === 'with-me' && team && me?.role === 'admin'"
+                v-if="place === 'with-me' && team && me?.role === 'admin' && withMe.length"
                 icon="i-mingcute-new-folder-line"
                 label="New team folder"
                 size="sm"
@@ -275,8 +275,8 @@ async function newTeamFolder() {
               <LazyInboxPopover />
             </div>
 
-            <p v-if="place === 'trash'" class="-mt-2 mb-6 text-sm text-muted">
-              Deleted and expired drops. Restore one within {{ TRASH_DAYS }} days, or it's gone for good.
+            <p v-if="place === 'trash' && trash.length" class="-mt-2 mb-6 text-sm text-muted">
+              Deleted and expired drops stay here {{ TRASH_DAYS }} days, then they're gone for good.
             </p>
 
             <ul
@@ -305,7 +305,6 @@ async function newTeamFolder() {
               <p class="mt-3 font-medium text-highlighted">
                 {{ showingPinned ? "Couldn't load your pins" : "Couldn't load your drops" }}
               </p>
-              <p class="mt-1 text-sm text-muted">Try again in a moment.</p>
               <UiButton
                 class="mt-5"
                 label="Try again"
@@ -336,15 +335,22 @@ async function newTeamFolder() {
               <p class="mt-3 font-medium text-highlighted">
                 {{ team ? "No team folders yet" : "Nothing shared with you yet" }}
               </p>
-              <p class="mx-auto mt-1 max-w-sm text-sm text-muted">
+              <p class="mx-auto mt-1 max-w-sm text-sm text-pretty text-muted">
                 {{
                   team
                     ? me?.role === "admin"
-                      ? "Make a folder for each kind of thing the team keeps, like meeting notes or pull request evidence, and say what goes in it. Agents read that to file things there."
-                      : "Admins make the team's folders. What your teammates drop for the team shows up here too."
+                      ? "Make one per kind of thing, like meeting notes. Agents file drops by its description."
+                      : "Folders your admins make, and what teammates drop for the team, show up here."
                     : "Public links you open while signed in show up here."
                 }}
               </p>
+              <UiButton
+                v-if="team && me?.role === 'admin'"
+                class="mt-5"
+                icon="i-mingcute-new-folder-line"
+                label="New team folder"
+                @click="newTeamFolder"
+              />
             </div>
 
             <GetStarted
@@ -361,7 +367,7 @@ async function newTeamFolder() {
               <Icon name="i-mingcute-layers-line" class="size-6 text-dimmed" />
               <p class="mt-3 font-medium text-highlighted">Nothing dropped yet</p>
               <p class="mx-auto mt-1 max-w-sm text-sm text-muted">
-                Connect an agent and it drops plans, specs, and small apps here. You can drop a file on this page too.
+                Plans, specs, and small apps from your agents land here. You can drop a file on this page too.
               </p>
               <div class="mt-5 flex justify-center gap-2">
                 <UiButton label="Connect an agent" to="/agents" />
@@ -376,8 +382,7 @@ async function newTeamFolder() {
               <Icon name="i-mingcute-pin-line" class="size-6 text-dimmed" />
               <p class="mt-3 font-medium text-highlighted">Nothing pinned yet</p>
               <p class="mx-auto mt-1 max-w-sm text-sm text-pretty text-muted">
-                Pin the drops you keep coming back to, yours or {{ team ? "a teammate's" : "one shared with you" }}, and
-                they wait here. Pin one from the + on its page, from ⌘K, or from a card's menu.
+                Pin a drop from a card's menu, its page, or ⌘K.
               </p>
               <UiButton class="mt-5" label="See recent drops" variant="outline" @click="show('recent')" />
             </div>

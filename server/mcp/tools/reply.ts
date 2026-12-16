@@ -4,6 +4,8 @@ import { defineMcpTool } from "nitro-mcp-toolkit"
 import * as v from "valibot"
 import { addReply, findCommentByNumber, findThread, openByPage, setResolved, wroteThread } from "../../utils/comments"
 import { permissions } from "../../utils/drops"
+import { feedbackThreadNumber } from "#shared/feedback"
+import { linkedDropId } from "#shared/links"
 import { isSitePattern } from "#shared/review"
 import { findDropOrSite, mayResolveSite, originOf } from "../../utils/review"
 import { requireIdentity } from "../../utils/identity"
@@ -19,7 +21,8 @@ export default defineMcpTool({
   name: "reply",
   title: "Reply to a comment or an answer",
   description:
-    "Answer a question or explain a blocker in its thread. Pass comment or question from read_drop. If you can't resolve it or aren't sure, omit resolve. For completed edits use resolves on publish or update_drop without replying.",
+    "Answer a question or explain a blocker in its thread. Pass a single comment link, comment number or question id from read_drop. If you can't resolve it or aren't sure, omit resolve. For completed edits use resolves on publish or update_drop without replying.",
+  annotations: { readOnlyHint: false, destructiveHint: true },
   inputSchema: toStandardJsonSchema(
     v.object({
       id: v.pipe(
@@ -44,7 +47,7 @@ export default defineMcpTool({
       agent: v.optional(WriterAgentInput),
     }),
   ),
-  handler: async ({ id, comment: n, question, body, resolve, agent }, event) => {
+  handler: async ({ id, comment, question, body, resolve, agent }, event) => {
     const who = await requireIdentity(event)
     const declared = agentMetadata(agent)
     const start = await activityStart()
@@ -53,6 +56,21 @@ export default defineMcpTool({
     const { drop, page } = await findDropOrSite(id, who, event)
     if (!drop || !permissions(drop, who).comment)
       throw new HTTPError({ status: 404, message: `No drop with id ${id} you can comment on.` })
+    const link = page ? null : URL.parse(id, event.url.origin)
+    const linked = feedbackThreadNumber(link)
+    if (
+      link?.searchParams.has("comment") &&
+      (linkedDropId(link.href, event.url.origin) !== drop.id ||
+        linked === undefined ||
+        link.searchParams.getAll("comment").length !== 1 ||
+        (comment !== undefined && comment !== linked) ||
+        question !== undefined)
+    )
+      throw new HTTPError({
+        status: 400,
+        message: "The reply target conflicts with the comment link. Nothing was sent.",
+      })
+    const n = comment ?? linked
     if ((n === undefined) === (question === undefined))
       throw new HTTPError({ status: 400, message: "Pass either comment or question. Nothing was sent." })
     if (question !== undefined) {

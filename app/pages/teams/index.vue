@@ -9,11 +9,12 @@ const free = computed(() => me.value?.billing?.freeMembers)
 const name = ref("")
 const creating = ref(false)
 
-const description = computed(() =>
-  free.value
+const description = computed(() => {
+  if (!me.value?.teams) return undefined
+  return free.value
     ? `A team shares its folders with its members. Up to ${free.value} members is free; a bigger team pays per member.`
-    : "A team shares its folders with its members, and their agents publish into them.",
-)
+    : "A team shares its folders with its members, and their agents publish into them."
+})
 
 async function submit() {
   const title = name.value.trim()

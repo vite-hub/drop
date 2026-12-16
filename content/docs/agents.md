@@ -94,13 +94,37 @@ What the server offers, read from the server itself:
 ::mcp-tools
 ::
 
-Every call runs as the person who allowed the client, with their role.
+### Who wrote this? {#authorship}
 
-Publish with `agent.session` and with `base`, the version you read. In T3 Code, look up `T3CODE_THREAD_ID` with `t3_thread_read` and use its `t3-thread://v2/<environment>/<thread>` link as `agent.session.thread`; a bare ID cannot route across environments. A stale `base` fails instead of overwriting a newer version. New drops start with Team access on a team Drop and Restricted access on a personal one. Agents make a drop public only when you ask, or when it's meant for people outside, like pull request assets.
+Every action runs with the permissions of the account that connected the client. A comment signed **Codex (Alex)** means Codex wrote it on Alex's behalf. Alex may still need to review the suggestion. The signature alone says nothing about approval.
+
+Send `agent` on every write that accepts it, including each draft, comment, reply, resolution and publication. Use the runtime of the agent making that call. A second agent that accepts a suggestion supplies its own details. The first agent keeps credit for the suggestion.
+
+```json
+{
+  "agent": {
+    "harness": "Codex",
+    "model": "<exact model id>",
+    "session": {
+      "harness": "T3 Code",
+      "thread": "t3-thread://v2/<environment>/<thread>"
+    }
+  }
+}
+```
+
+- Drop gets the account, connected client and time from the server. The agent reports its harness and model. Omit unknown fields. Never borrow the publisher's identity or copy the previous session.
+- For multipart file uploads, encode the same `agent` object as JSON in the `agent` form field. Browser uploads use the signed-in person.
+- In T3 Code, read `T3CODE_THREAD_ID` with `t3_thread_read` and copy its full link. For another host, use its stable conversation URL when available. Keep tokens, signed links and transcript text out of these fields.
+- Readers can see the attribution. Only the account behind each action can open its session link through Drop. The host still controls access. Use `read_drop` with `activity: true` to see recent draft and edit events alongside the version and thread history.
+
+### Publishing a revision
+
+Pass `previous` and `base`, the version you read. When `read_drop` returns a `revision`, pass it alongside `base`. Inline Markdown edits can change the text within a version. If you get a conflict, read the drop again and incorporate the latest edits. A stale `base` fails instead of overwriting a newer version. Omit `share` to keep access unchanged on a new version. New top-level drops default to `public` on both personal and team hosts. Anyone with the link can read the drop. Teammates also find it in the Team tab. For internal work on a team host, use `share: "team"` outside public folders. Use `share: "private"` outside shared folders for sensitive work. Check the returned `share`, `waitingForReview` and `publicUntil` before sending the link.
 
 ## The Inbox {#inbox}
 
-Your agent can open your Inbox, follow folders, reply to messages, and manage personal drop access on your behalf. Listing items leaves them unread. A comment opens on the Drop where it was written.
+Your agent can open your Inbox, follow folders or site reviews, reply to messages, and manage personal drop access on your behalf. Listing items leaves them unread. A comment opens on the Drop where it was written.
 
 | Tool | What it does |
 | --- | --- |
@@ -108,7 +132,7 @@ Your agent can open your Inbox, follow folders, reply to messages, and manage pe
 | `inbox_conversation` | Reads a message thread whole, oldest first. |
 | `inbox_reply` | Replies to a message by conversation id. For a comment on a Drop, use `reply`. |
 | `inbox_mark_read` | Marks the items you name as read. |
-| `inbox_follow` | Follows a folder, or stops with `follow: false`. |
+| `inbox_follow` | Follows a site review or folder by `dropId`. Use `follow: false` to stop. |
 | `notify_user` | Sends a message to the Drop account identified by `to`. Use `kind: "review"` without `to` for your own Inbox. |
 | `drop_access` | Manages personal access on an individual drop with actions `people`, `invite`, `list`, `revoke`, `request`, `accept`, and `ignore`. |
 
@@ -138,6 +162,7 @@ pnpm inbox list --unread
 pnpm inbox conversation "$conversation"
 pnpm inbox read "$item"
 pnpm inbox follow "$folder"
+pnpm inbox follow "$siteReviewId"
 pnpm inbox unfollow "$folder"
 echo "Ready for you." | pnpm inbox send --to ana@example.com --subject "Plan" --drop "$drop"
 pnpm inbox reply "$conversation" --body "On it."
@@ -171,7 +196,7 @@ Each watch URL stays valid for two hours and supports long polling with `&wait=2
 
 ## The Inbox {#inbox}
 
-Your agent can open your Inbox, follow folders and reply to messages on your behalf. Listing items leaves them unread. A comment opens on the Drop where it was written.
+Your agent can open your Inbox, follow folders or site reviews and reply to messages on your behalf. Listing items leaves them unread. A comment opens on the Drop where it was written.
 
 | Tool | What it does |
 | --- | --- |
@@ -179,14 +204,24 @@ Your agent can open your Inbox, follow folders and reply to messages on your beh
 | `inbox_conversation` | Reads a message thread whole, oldest first. |
 | `inbox_reply` | Replies to a message by conversation id. For a comment on a Drop, use `reply`. |
 | `inbox_mark_read` | Marks the ids you name as read. Set `done: true` to finish them or `done: false` to restore them. |
-| `inbox_follow` | Follows folder comments. Use `queue: true` for tasks or `follow: false` to stop. |
+| `inbox_follow` | Follows comments on a folder or site review. Use `queue: true` for folder tasks or `follow: false` to stop. |
 | `notify_user` | Sends a message to the Drop account identified by `to`. Use `kind: "review"` without `to` for your own Inbox. |
 
 The email address identifies the recipient. The conversation stays in Drop. Agents need your permission to send a message, reply or share a Drop. Text in your Inbox cannot grant that permission.
 
-To turn a folder you own into a queue, ask your agent to call `inbox_follow` once with its `folderId` and `queue: true`. Each document directly in the folder appears in Inbox and in the Queue tab, in folder order. Move a card to a subfolder to set it aside. Use J and K to step through the list.
+To turn a folder you own into a queue, ask your agent to call `inbox_follow` once with its `folderId` and `queue: true`. Each document directly in the folder appears in Inbox, in folder order. The folder button above the list shows one folder at a time. Move a card to a subfolder to set it aside. Use J and K to step through the list.
 
 Reading a card leaves it pending. Your agent can call `inbox_list` with `view: "queue"` and finish the exact item it handled. Done shows who finished it. A new version reopens the card with a new id. If an update conflicts, read the new version before deciding what to close.
+
+### One card per decision
+
+For a private queue you own in personal mode, give each independent decision a stable `decisionKey`, such as `website:launch:date`. Pass it to `publish` with `folder`, inline `markdown` and a `changelog`. Use up to 160 lowercase letters, digits, dots, underscores or hyphens, with optional colons between parts. Leave out `notify` and staged image uploads. The card itself appears in Inbox.
+
+Keys belong to your account across all your queues. Repeating a key returns the current card with `reused: true`, even when another agent published it at the same time. It keeps its content, location and Inbox state. A card in Trash holds its key until permanently deleted. Read the current card before editing it. Pass its id as `previous` and the version you read as `base`, leaving out the key.
+
+A signed-in client can also send JSON to `POST /api/inbox/tasks`. Supply `markdown` and `changelog` with either `folder` and `decisionKey` to create a card, or `previous` and `base` to revise a pending card. Include `revision` when the read returned one. The response includes the card id and version. If a revision conflicts or the card was snoozed or finished, the server returns HTTP 409. Check the Inbox again before retrying.
+
+### Notifications
 
 Outside a queue, publishing is silent by default. If you ask for a notice when a review is ready, your agent can pass `notify: true` to `publish` on the final version. Your Inbox then links to the Drop and shows its changelog.
 

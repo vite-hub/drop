@@ -75,7 +75,7 @@ export function frontmatterResources(markdown: string): DropResource[] {
 export const resourcesOf = (row: Pick<DropRow, "resources">): DropResource[] => row.resources ?? []
 
 export function addedResources(row: Pick<DropRow, "resources"> | null, list: DropResource[]) {
-  const next = row ? mergeResources(resourcesOf(row), list) : list
+  const next = mergeResources(row ? resourcesOf(row) : [], list)
   if (next.length > MAX_RESOURCES)
     throw new HTTPError({
       status: 400,

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { InboxAction, InboxUndo } from "~/utils/inbox"
+import type { InboxAction, InboxNav, InboxStep, InboxUndo } from "~/utils/inbox"
 import type { DocWidth } from "#shared/documents"
 import type ViewerDecision from "~/components/viewer/ViewerDecision.vue"
 import type ViewerMoreMenu from "~/components/viewer/ViewerMoreMenu.vue"
@@ -7,19 +7,21 @@ import type ViewerPageTab from "~/components/viewer/ViewerPageTab.vue"
 import type { PdfPage } from "~/components/viewer/ViewerPdf.client.vue"
 import type ViewerReviewDock from "~/components/viewer/ViewerReviewDock.vue"
 import type { VideoFrame } from "~/components/viewer/ViewerVideo.vue"
-import { breakpointsTailwind } from "@vueuse/core"
-import type { ViewerVariants } from "~/composables/useViewerFrame"
+import { breakpointsTailwind, promiseTimeout } from "@vueuse/core"
+import type { EditPreviewTarget, ReadEditPoint, ViewerVariants } from "~/composables/useViewerFrame"
 import type { PresencePerson } from "~/composables/usePresence"
 import type { ViewerTool } from "~/composables/useViewerAnnotations"
 import { absoluteFileLinks } from "#shared/embedded-images"
 import { expiryLabel } from "#shared/expiry"
 import { dropPath } from "#shared/links"
 import { isPdf, videoType } from "#shared/plans"
+import { highlightedScreenshot } from "#shared/review-image"
 import { clock, startTime } from "#shared/video-time"
 import type { DocHeader, DocHeaderFact, DocHeaderFolder, DocHeaderKindIcon, DocHeaderWho } from "#shared/doc-header"
 import { knownAgent } from "#shared/agents"
-import { feedbackMarkdown, feedbackPromptTarget, promptMarkdown, waitingForAnswer } from "#shared/feedback"
+import { commentPrompt, feedbackMarkdown, feedbackPrompt, feedbackUrl, waitingForAnswer } from "#shared/feedback"
 import { describeTime } from "comark-time"
+import { sitePageUrl } from "#shared/review"
 import { resourceLabel } from "#shared/resources"
 import { SHARE_ICONS } from "#shared/share"
 import type { UiControl } from "#shared/ui-usage"
@@ -28,6 +30,7 @@ import type { DraftPlace, DraftTarget } from "~/composables/useViewerFrame"
 import type { CommandPaletteItem, DropdownMenuItem } from "~/utils/controls"
 import type {
   DropComment,
+  DropDetail,
   DropKind,
   DropPick,
   DropPickMessage,
@@ -38,32 +41,32 @@ import type {
   RelatedDrop,
   SiteReviewItem,
 } from "#shared/types"
-import {
-  AvatarStack,
-  CommentSelectionBar,
-  ConnectionStatus,
-  ConnectionStatusLabel,
-  type ConnectionStatusState,
-  createCommentVisibility,
-} from "vite-hub/ui"
-import "vite-hub/ui/styles.css"
+import { CommentSelectionBar, ConnectionStatus, ConnectionStatusLabel, createCommentVisibility } from "vite-hub/ui"
+import "vite-hub/ui/styles/review.css"
 
 const {
+  drop: currentDrop,
   publicView = false,
+  inboxDropPath,
   inboxStep,
+  inboxNav,
   inboxAction,
   inboxUndo,
 } = defineProps<{
+  drop: DropDetail
   publicView?: boolean
+  inboxDropPath?: string
   inboxAction?: InboxAction
-  inboxStep?: (by: number) => void
+  inboxStep?: InboxStep
+  inboxNav?: InboxNav
   inboxUndo?: InboxUndo
 }>()
 
 const state = injectDrop()!
-const drop = computed(() => state.drop.data.value!)
-const publishedComments = computed(() => state.comments.data.value)
-const comments = computed(() => state.list.value)
+const drop = computed(() => currentDrop)
+const site = drop.value.kind === "site" ? useSitePreview(drop, state.list) : undefined
+const publishedComments = computed(() => site?.scoped(state.comments.data.value) ?? state.comments.data.value)
+const comments = computed(() => site?.scoped(state.list.value) ?? state.list.value)
 
 const siteReview =
   drop.value.kind === "site"
@@ -78,10 +81,14 @@ const screenshots = computed(() => new Map((siteReview?.data.value ?? []).map((i
 const route = useRoute()
 const inInbox = computed(() => route.path === "/inbox")
 const notify = useNotify()
+const toast = useToast()
+const syncNotice = useId()
+onScopeDispose(() => toast.remove(syncNotice))
 const { copy, copied } = useCopy()
 const { remove, restore, setPinned } = useDropActions()
 const [DefineDetails, ReuseDetails] = createReusableTemplate()
 const [DefineActivity, ReuseActivity] = createReusableTemplate()
+const [DefineCommentTarget, ReuseCommentTarget] = createReusableTemplate()
 const [DefineComposer, ReuseComposer] = createReusableTemplate()
 const { width: windowWidth, height: windowHeight } = useWindowSize()
 
@@ -120,7 +127,6 @@ const phone = breakpoints.smaller("sm")
 const moreOpen = ref(false)
 const detailsPop = ref(false)
 function showDetails() {
-  if (editing.value) return
   detailsPop.value = true
 }
 watch(
@@ -161,6 +167,7 @@ const siteRef = useTemplateRef<{
   canDraw: boolean
   capturing: boolean
   pending: boolean
+  showPreview: () => void
 }>("siteRef")
 const commentsRef = useTemplateRef<{ focusComposer: () => void; focusComment: (id: string) => void }>("commentsRef")
 const reviewDock = useTemplateRef<InstanceType<typeof ViewerReviewDock>>("reviewDock")
@@ -170,7 +177,7 @@ function restoreToolFocus(invoker?: HTMLElement) {
   dock?.focusTool(invoker?.isConnected ? invoker : dock.toolbar?.querySelector<HTMLElement>('[data-usage="more"]'))
 }
 function showComments() {
-  if (!hasComments.value || editing.value) return
+  if (!hasComments.value) return
   pageTab.value?.close("never")
   shareOpen.value = false
   tool.value = "browse"
@@ -203,8 +210,9 @@ const usage = useUiUsage({
   view: () => drop.value.id,
   hidden: () => Boolean(siteRef.value?.capturing),
 })
-function toggleCommentMode() {
-  if (!hasComments.value || editing.value || trashed.value) return
+async function toggleCommentMode() {
+  if (!hasComments.value || trashed.value) return
+  if (!(await leaveText())) return
   if (!canUseCommentMode.value) return toggleComments()
   commentMode.value = !commentMode.value
 }
@@ -222,6 +230,7 @@ function trackPageDraft(id: string, pending: boolean) {
   else pageDrafts.delete(id)
 }
 async function commentOnPage() {
+  if (!(await leaveText())) return
   popover.value = null
   if (canUseCommentMode.value) {
     if (commentsOpen.value) hideComments()
@@ -245,10 +254,6 @@ const { pages, page, location: appAt } = app
 
 const live = useLiveEditor(drop, { publicView, refreshDetail: () => state.drop.refresh() })
 const editing = live.editing
-const liveLabels = { connecting: "Connecting", connected: "Live", reconnecting: "Reconnecting" } as const
-const liveLabel = (status: ConnectionStatusState) =>
-  live.publishing.value && status === "connected" ? "Publishing" : liveLabels[status]
-
 const readerBusy = () =>
   Boolean(
     live.opening.value ||
@@ -275,6 +280,7 @@ const prototypeCanvas = computed(() => Boolean(variants.value?.canvas))
 let autoShot: File | null = null
 const annotations = useViewerAnnotations({
   drop,
+  comments,
   editing,
   enabled: annotationsEnabled,
   canvas: prototypeCanvas,
@@ -354,6 +360,7 @@ function closeLightbox() {
 }
 const popoverRef = useTemplateRef<{ fail: (reason?: string, text?: string) => Promise<void> }>("popoverRef")
 const shareOpen = ref(false)
+const shareLink = ref("")
 const shareLoaded = ref(false)
 const shareInvoker = shallowRef<HTMLElement>()
 watch(shareOpen, (open) => {
@@ -433,15 +440,191 @@ function preloadEditor() {
     (error: unknown) => reportClientError("editor-preload", error),
   )
 }
-watch(moreOpen, (open) => {
-  if (open && showEditTool.value) preloadEditor()
+const shownVersion = computed(() => {
+  const n = Number(route.query.changes)
+  return (n && drop.value.versions.find((item) => item.version === n)) || null
 })
-function startEdit() {
-  if (lightbox.value) return
-  closeComments()
+const canEditDocument = computed(
+  () =>
+    drop.value.kind === "markdown" &&
+    Boolean(drop.value.canEdit) &&
+    !trashed.value &&
+    !older.value &&
+    !shownVersion.value &&
+    !editing.value &&
+    !lightbox.value,
+)
+onNuxtReady(() => {
+  if (canEditDocument.value) preloadEditor()
+})
+const clickToEdit = computed(
+  () =>
+    canEditDocument.value &&
+    !live.opening.value &&
+    !route.query.v &&
+    !writing.value &&
+    !draftMode.value &&
+    !commentMode.value &&
+    !popover.value &&
+    !commentsOpen.value &&
+    tool.value === "browse",
+)
+const editPoint = shallowRef<ReadEditPoint>()
+const clickedSource = shallowRef<string>()
+const firstKeys = useTemplateRef("firstKeys")
+const composingKeys = ref(false)
+const handoff = createEditorHandoff(
+  () => firstKeys.value,
+  (key) => {
+    const prefix = handoff.prefix()
+    editPreview?.(prefix, prefix.length, key)
+    if (clickToEdit.value && editPoint.value) startEdit(editPoint.value)
+  },
+)
+function onFirstKey(event: KeyboardEvent) {
+  if (editPoint.value && !hasSelection.value && !composingKeys.value) handoff.keydown(event)
+}
+const editorReady = ref(false)
+const card = useTemplateRef<HTMLElement>("card")
+const { y: editorScroll } = useScroll(card)
+const headerHeight = ref(0)
+const editorColumn = ref<{ marginLeft: string; width: string }>()
+let clickedTop: number | undefined
+let editPreview: EditPreviewTarget | undefined
+function syncEditPreview() {
+  const input = firstKeys.value
+  if (!input) return
+  const prefix = handoff.prefix()
+  const head = input.selectionDirection === "backward" ? input.selectionStart : input.selectionEnd
+  editPreview?.(prefix + input.value, input.matches(":focus") ? prefix.length + head : undefined)
+}
+function onFirstKeysInput(event: Event) {
+  syncEditPreview()
+  if (event.type === "compositionend") composingKeys.value = false
+  if (composingKeys.value || (event instanceof InputEvent && event.isComposing)) return
+  if (clickToEdit.value && !hasSelection.value && editPoint.value && firstKeys.value?.value) startEdit(editPoint.value)
+}
+async function editAt(point: ReadEditPoint, preview: EditPreviewTarget) {
+  if (live.opening.value || editing.value) return
+  if (editPoint.value) finishEditAt()
+  clickedSource.value = drop.value.content
+  editPoint.value = point
+  editPreview = preview
+  preloadEditor()
+  await nextTick()
+  if (editPoint.value !== point) return
+  firstKeys.value?.focus({ preventScroll: true })
+}
+watch(hasSelection, (selected) => {
+  if (selected && editPoint.value && !live.opening.value && !editing.value) {
+    finishEditAt()
+    docFrames.element.value?.focus()
+  }
+})
+function finishEditAt(inserted = false) {
+  toast.remove(syncNotice)
+  editPreview?.()
+  editPreview = undefined
+  const text = handoff.finish(inserted)
+  if (text && !inserted) {
+    toast.add({
+      title: "Your text wasn’t saved",
+      icon: "i-mingcute-warning-line",
+      position: "top",
+      duration: 0,
+      actions: [{ label: "Copy text", onClick: () => void copy(text) }],
+    })
+  }
+  editPoint.value = undefined
+  composingKeys.value = false
+  clickedTop = undefined
+  clickedSource.value = undefined
+}
+async function showEditor() {
+  const top = clickedTop
+  editorReady.value = true
+  if (top === undefined) return
+  await nextTick()
+  const editor = live.editor.value
+  if (!editor || !card.value) return
+  const block = editor.view.nodeDOM(editor.state.selection.$head.before())
+  if (block instanceof Element) {
+    editorScroll.value += block.getBoundingClientRect().top - card.value.getBoundingClientRect().top - top
+  }
+}
+function onEditorFocused(inserted: boolean) {
+  editorReady.value = true
+  finishEditAt(inserted)
+}
+function cancelEditAt() {
+  if (!live.opening.value && !editing.value) finishEditAt()
+  else syncEditPreview()
+}
+watch([editing, live.opening, live.writable], ([active, opening, writable]) => {
+  if (!active) editorReady.value = false
+  if (editPoint.value && (!writable || (!active && !opening))) finishEditAt()
+})
+watch([() => drop.value.id, () => drop.value.version], () => {
+  if (editPoint.value) finishEditAt()
+})
+function offerCancelTyping() {
+  const point = editPoint.value
+  if (!point) return
+  toast.add({
+    id: syncNotice,
+    title: "Your typing hasn’t synced yet",
+    icon: "i-mingcute-warning-line",
+    position: "top",
+    duration: 0,
+    actions: [
+      {
+        label: "Cancel edit",
+        onClick() {
+          if (editPoint.value !== point) return
+          finishEditAt()
+          live.cancelOpen()
+        },
+      },
+    ],
+  })
+}
+async function finishTyping() {
+  if (!handoff.pending()) {
+    if (live.opening.value || (editing.value && !editorReady.value)) live.cancelOpen()
+    return true
+  }
+  const placed = await Promise.race([handoff.wait(), promiseTimeout(5000)])
+  if (placed === undefined) offerCancelTyping()
+  return placed === true
+}
+async function leaveText() {
+  return (await finishTyping()) && (!editing.value || live.leave())
+}
+async function beforeChangingDocument() {
+  return (await finishTyping()) && live.flush()
+}
+onBeforeRouteLeave(beforeChangingDocument)
+onBeforeRouteUpdate((to, from) => {
+  if (
+    to.path !== from.path ||
+    to.query.v !== from.query.v ||
+    to.query.drop !== from.query.drop ||
+    to.query.item !== from.query.item
+  )
+    return beforeChangingDocument()
+})
+useEventListener("beforeunload", (event) => {
+  if (live.atRisk.value || handoff.pending()) event.preventDefault()
+})
+function startEdit(point?: ReadEditPoint) {
+  if (!canEditDocument.value || live.opening.value || writing.value) return
+  commentMode.value = false
+  if (point) hideComments()
+  else closeComments()
   popover.value = null
   closeChanges()
   detailsPop.value = false
+  editPoint.value = point
   preloadEditor()
   void live.open()
 }
@@ -456,9 +639,10 @@ onMounted(() =>
     { immediate: true },
   ),
 )
-onMounted(() => {
+onMounted(async () => {
   if (route.query.share !== "1") return
   void setQuery({ share: undefined })
+  if (site) await nextTick()
   openShare()
 })
 
@@ -480,7 +664,8 @@ const pinned = computed(() =>
 )
 
 let listBefore = false
-function toggleAllComments() {
+async function toggleAllComments() {
+  if (!(await leaveText())) return
   if (!popover.value) return toggleComments()
   listBefore = true
   popover.value = null
@@ -608,10 +793,11 @@ watch(floatShown, async (open) => {
   if (!open) return
   await nextTick()
   await whenHeld()
-  if (floatShown.value) floatRef.value?.querySelector<HTMLElement>("[data-comment-editor] textarea")?.focus()
+  if (floatShown.value && !keepThreadFocus.value)
+    floatRef.value?.querySelector<HTMLElement>("[data-comment-editor] textarea")?.focus()
 })
 watch(
-  () => pinThread.value && (popover.value?.type === "thread" ? popover.value.id : null),
+  () => pinThread.value && popoverRef.value,
   async (open) => {
     if (!open) return
     await nextTick()
@@ -662,6 +848,16 @@ watch(zen, (on) => on && (moreOpen.value = false))
 const gallery = useGallery(drop, publicView)
 const { items: galleryItems, at: galleryAt, prev: prevImage, next: nextImage } = gallery
 const router = useRouter()
+const inboxOrigin = ref<string>()
+onMounted(() => {
+  const back = router.options.history.state.back
+  if (typeof back === "string" && /^\/inbox(?:[?#]|$)/.test(back)) inboxOrigin.value = back
+})
+function backToInbox() {
+  if (!inboxOrigin.value) return
+  if (router.options.history.state.back === inboxOrigin.value) router.back()
+  else void router.push(inboxOrigin.value)
+}
 const inFolder = useFolderReview(drop, {
   publicView,
   available: () =>
@@ -675,9 +871,10 @@ watch(
   (errors) => (pageErrors.value = errors ?? []),
   { immediate: true },
 )
-const shownDrop = computed(() =>
-  writing.value ? { ...drop.value, content: writing.value.content, html: writing.value.html } : drop.value,
-)
+const shownDrop = computed<DropDetail>((shown) => {
+  if (editorReady.value && shown?.id === drop.value.id) return shown
+  return writing.value ? { ...drop.value, content: writing.value.content, html: writing.value.html } : drop.value
+})
 const { docFrames, contentOrigin, frameScheme, pageScheme, ready, send, unplaced, openPath, picker, whenHeld } =
   useViewerFrame({
     drop: shownDrop,
@@ -718,6 +915,13 @@ const { docFrames, contentOrigin, frameScheme, pageScheme, ready, send, unplaced
     unreadMessages,
     neighbours: () => inFolder.neighbours.value,
     question: (id) => openQuestion(id),
+    editable: clickToEdit,
+    editLayout({ top, left, width, blockTop }) {
+      headerHeight.value = top
+      editorColumn.value = { marginLeft: left + "px", width: width + "px" }
+      clickedTop = blockTop
+    },
+    editAt,
     draftPrompt: (id) => void copy(`Address draft #${id} in ${link.value}`, { announce: "Prompt copied" }),
     draftMode,
     draftOpen: (open) => openDraftNotes(open),
@@ -769,6 +973,13 @@ watch(
   () => commentMode.value || tool.value !== "browse",
   (busy) => busy && variants.value?.tool === "hand" && picker("move"),
 )
+watch([ready, editorReady], ([loaded, inline]) => {
+  if (loaded && drop.value.kind === "markdown") send({ type: "inline", on: inline, scroll: editorScroll.value })
+  if (!inline) {
+    headerHeight.value = 0
+    editorColumn.value = undefined
+  }
+})
 watch(ready, (loaded) => {
   if (!loaded || drop.value.kind !== "markdown") return
   send({ type: "page-link", href: link.value })
@@ -787,10 +998,6 @@ const outdated = computed(
     ),
 )
 const setQuery = useSetQuery()
-const shownVersion = computed(() => {
-  const n = Number(route.query.changes)
-  return (n && drop.value.versions.find((item) => item.version === n)) || null
-})
 const previousVersion = computed(() =>
   shownVersion.value
     ? (drop.value.versions[drop.value.versions.findIndex((item) => item.version === shownVersion.value!.version) + 1] ??
@@ -799,9 +1006,14 @@ const previousVersion = computed(() =>
 )
 const galleryShown = computed(() => galleryItems.value.length > 0 && !lightbox.value && !shownVersion.value)
 const folderSwipe = computed(() => folderShown.value && folderItems.value.length > 1)
+const inboxSwipe = computed(() =>
+  inboxStep && inboxNav && inboxNav.at >= 0 && (inboxNav.count > 1 || inboxNav.hasMore)
+    ? { previous: inboxNav.at > 0, next: inboxNav.at + 1 < inboxNav.count || inboxNav.hasMore, step: inboxStep }
+    : undefined,
+)
 const swipeable = computed(
   () =>
-    (folderSwipe.value || (galleryShown.value && galleryItems.value.length > 1)) &&
+    (folderSwipe.value || inboxSwipe.value || (galleryShown.value && galleryItems.value.length > 1)) &&
     tool.value === "browse" &&
     !editing.value &&
     !lightbox.value &&
@@ -810,22 +1022,28 @@ const swipeable = computed(
     drop.value.kind !== "site",
 )
 const cardSwipe = useCardSwipe({
-  card: useTemplateRef<HTMLElement>("card"),
+  card,
   enabled: () => swipeable.value,
-  can: (by) =>
-    folderSwipe.value
+  can: (by) => {
+    if (inboxSwipe.value) return by < 0 ? inboxSwipe.value.previous : inboxSwipe.value.next
+    return folderSwipe.value
       ? Boolean(folderItems.value[folderAt.value + by])
-      : Boolean(galleryItems.value[galleryAt.value + by]),
-  step: (by) => (folderSwipe.value ? inFolder.step(by) : galleryShown.value && gallery.step(by)),
+      : Boolean(galleryItems.value[galleryAt.value + by])
+  },
+  step: (by) => {
+    if (inboxSwipe.value) return inboxSwipe.value.step(by)
+    return folderSwipe.value ? inFolder.step(by) : galleryShown.value && gallery.step(by)
+  },
   moving: () =>
-    folderSwipe.value
+    !inboxSwipe.value &&
+    (folderSwipe.value
       ? folderAt.value !== drop.value.folderReview?.at
-      : galleryAt.value !== galleryItems.value.findIndex((item) => item.id === drop.value.id),
+      : galleryAt.value !== galleryItems.value.findIndex((item) => item.id === drop.value.id)),
 })
 let pushedChanges = false
 watch(shownVersion, (value) => !value && (pushedChanges = false))
-function showVersion(version: DropVersion) {
-  if (editing.value) return
+async function showVersion(version: DropVersion) {
+  if (!(await leaveText())) return
   if (shownVersion.value?.version === version.version) return closeChanges()
   const opening = !shownVersion.value
   void setQuery({ changes: version.version }, { push: opening })
@@ -882,18 +1100,18 @@ function zenShortcut() {
 const viewerShortcuts: Record<string, () => unknown> = {
   c: () => {
     if (selection.value) return commentOnSelection()
-    usage.key("c", () => hasComments.value && !editing.value && !trashed.value && runShortcut(toggleCommentMode))
+    usage.key("c", () => hasComments.value && !trashed.value && runShortcut(toggleCommentMode))
   },
   e: () => {
     if (selection.value) return commentOnSelection(true)
-    usage.key("e", () => !editing.value && showEditTool.value && runShortcut(edit))
+    usage.key("e", () => canEditDocument.value && runShortcut(() => startEdit()))
   },
-  d: () => usage.key("d", () => canDraft.value && runShortcut(toggleDraftMode)),
+  d: () => usage.key("d", () => canEditDocument.value && runShortcut(toggleDraftMode)),
   h: () => {
     if (canvasShown.value) return canvasTool("hand")
-    usage.key("h", () => !editing.value && runShortcut(showDetails))
+    usage.key("h", () => runShortcut(showDetails))
   },
-  i: () => usage.key("i", () => !editing.value && runShortcut(() => (moreOpen.value = !moreOpen.value))),
+  i: () => usage.key("i", () => runShortcut(() => (moreOpen.value = !moreOpen.value))),
   r: () => usage.key("r", toggleCommentArea),
   v: () => {
     tool.value = "browse"
@@ -908,9 +1126,8 @@ const viewerShortcuts: Record<string, () => unknown> = {
   t: () => usage.key("t", () => canMark.value && annotations.mark("text")),
   u: () => usage.key("u", () => framed.value && toggleOverlay("rulers")),
   x: () => usage.key("x", () => framed.value && toggleOverlay("xray")),
-  l: () => !editing.value && copyLink("Link copied"),
-  m: () =>
-    usage.key("m", () => !editing.value && copiesMarkdown.value && runShortcut(() => copyMarkdown("Markdown copied"))),
+  l: () => copyLink("Link copied"),
+  m: () => usage.key("m", () => copiesMarkdown.value && runShortcut(() => copyMarkdown("Markdown copied"))),
   w: () => usage.key("w", () => widens.value && runShortcut(nextWidth)),
   z: zenShortcut,
   ...Object.fromEntries(Array.from({ length: 9 }, (_, i) => [String(i + 1), () => decisionKey(String(i + 1))])),
@@ -934,7 +1151,7 @@ onKeyStroke(true, (event) => {
     if (usesCommandKey() ? !event.metaKey || event.ctrlKey : !event.ctrlKey || event.metaKey) return
     if (key === "s") {
       event.preventDefault()
-      if (editing.value) void live.publish()
+      if (editing.value) void live.save()
     } else if (key === "z" && !typing(event)) {
       event.preventDefault()
       undoMark()
@@ -950,7 +1167,7 @@ onKeyStroke(true, (event) => {
   }
   if (event.shiftKey && key === "d") {
     event.preventDefault()
-    return usage.key("D", () => !editing.value && Boolean(drop.value.url) && runShortcut(download))
+    return usage.key("D", () => Boolean(drop.value.url) && runShortcut(download))
   }
   if (event.shiftKey || !Object.hasOwn(viewerShortcuts, key)) return
   event.preventDefault()
@@ -994,8 +1211,7 @@ onKeyStroke("Escape", (event) => {
     fromWidget(event) ||
     recovery.open.value ||
     shareOpen.value ||
-    lightbox.value ||
-    editing.value
+    lightbox.value
   )
     return
   if (event.target instanceof Element && event.target.closest('[role="menu"]')) return
@@ -1010,6 +1226,9 @@ onKeyStroke("Escape", (event) => {
   else if (commentMode.value) commentMode.value = false
   else if (draftNotes.value) discardDraftNotes()
   else if (draftMode.value) draftMode.value = false
+  else if (editPoint.value && !editing.value && !live.opening.value) finishEditAt()
+  else if (editPoint.value && !inLayer(event)) offerCancelTyping()
+  else if (editing.value && !inLayer(event)) void live.leave()
   annotations.dismiss()
 })
 
@@ -1130,7 +1349,7 @@ const linkedIn = computed(() => {
 })
 const docHeader = computed<DocHeader | null>(() => {
   const d = drop.value
-  if (d.kind !== "markdown" || editing.value) return null
+  if (d.kind !== "markdown") return null
   const views = d.views
   const folder = d.ancestors.map((crumb) => crumb.title).join(" / ")
   const facts: DocHeaderFact[] = [
@@ -1228,15 +1447,11 @@ const lifetimeItem = computed<DropdownMenuItem[]>(() => {
     },
   ]
 })
-const pillLayout = usePillLayout()
+const { layout: pillLayout, defaults: pillDefaults } = usePillLayout(inInbox.value)
 const customizeOpen = ref(false)
 const customizeRequested = ref(false)
 const pillKeysAllowed = () =>
-  import.meta.client &&
-  !customizeOpen.value &&
-  !editing.value &&
-  !marking.value &&
-  !document.querySelector('[aria-modal="true"], :modal')
+  import.meta.client && !customizeOpen.value && !marking.value && !document.querySelector('[aria-modal="true"], :modal')
 function overridesPillDefault(key: string) {
   const bindings = pillLayout.value.shortcuts
   return Boolean(
@@ -1408,18 +1623,16 @@ const pillActions = computed(() => {
           },
         ]
       : []),
-    ...(hasComments.value && !trashed.value && !marking.value && showEditTool.value
+    ...(d.editNote && !d.canEdit && !trashed.value && !marking.value && !lightbox.value && !shownVersion.value
       ? [
           {
-            label: d.canEdit ? "Edit together" : "Edit",
+            label: "Why can't I edit?",
             icon: "i-mingcute-pencil-line",
-            kbds: ["E"],
-            loading: live.opening.value,
-            ...pick("edit", edit),
+            ...pick("edit", () => (editNoteOpen.value = true)),
           },
         ]
       : []),
-    ...(canDraft.value
+    ...(canEditDocument.value
       ? [
           {
             type: "checkbox" as const,
@@ -1512,9 +1725,58 @@ const inBar = (action: PillAction) => !MENU_ONLY.includes(action.id) && pillLayo
 const barActions = computed(() =>
   pillActions.value.actions.filter((action) => action.id === "comments" || inBar(action)),
 )
+const showPinToggle = computed(
+  () =>
+    hasPageComments.value ||
+    (!lightbox.value &&
+      !shownVersion.value &&
+      (framed.value || pdf.value) &&
+      pinned.value.length > 0 &&
+      (commentMode.value || commentsOpen.value || !overlays.pins)),
+)
+const showCopyPrompt = computed(() => (pageErrors.value.length || waiting.value.length) && !lightbox.value)
+const showPresent = computed(
+  () => commentTrack.value && slidev.value && contentOrigin.value && !lightbox.value && !shownVersion.value,
+)
 const moreItems = computed<DropdownMenuItem[][]>(() => {
   const { actions, danger } = pillActions.value
   const groups: DropdownMenuItem[][] = []
+  if (inInbox.value) {
+    const review: DropdownMenuItem[] = []
+    if (phone.value && decisions.value)
+      review.push({
+        label: answered.value ? "View answer" : "Answer the question",
+        icon: answered.value ? "i-mingcute-check-line" : "i-mingcute-question-line",
+        ...usage.menu("answer", () => answerQuestion()),
+      })
+    if (showPinToggle.value)
+      review.push({
+        label: overlays.pins ? "Hide comments" : "Show comments",
+        icon: overlays.pins ? "i-mingcute-eye-line" : "i-mingcute-eye-close-line",
+        ...usage.menu("pins", () => toggleOverlay("pins")),
+      })
+    if (commentTrack.value && showCopyPrompt.value)
+      review.push({
+        label: "Copy prompt for your agent",
+        icon: "i-mingcute-copy-2-line",
+        ...usage.menu("copy-prompt", () => copy(prompt(), { announce: "Prompt copied" })),
+      })
+    if (showPresent.value)
+      review.push({ label: "Present", icon: "i-mingcute-presentation-2-line", ...usage.menu("present", present) })
+    groups.push(review)
+  }
+  if (inboxNav) {
+    const nav: DropdownMenuItem[] = [
+      { label: "Back to Inbox", icon: "i-mingcute-arrow-left-line", onSelect: inboxNav.back },
+    ]
+    const swipe = inboxSwipe.value
+    if (swipe?.previous)
+      nav.push({ label: "Previous item", icon: "i-mingcute-up-line", kbds: ["K"], onSelect: () => swipe.step(-1) })
+    if (swipe?.next)
+      nav.push({ label: "Next item", icon: "i-mingcute-down-line", kbds: ["J"], onSelect: () => swipe.step(1) })
+    groups.push(nav)
+  }
+  if (inboxDropPath) groups.push([{ label: "Open drop", icon: "i-mingcute-arrow-right-up-line", to: inboxDropPath }])
   let group = ""
   for (const action of actions) {
     if (inBar(action)) continue
@@ -1548,7 +1810,6 @@ function pillButton({ id, item }: PillAction) {
     "aria-label": id === "share" ? "Share drop" : item.label,
     "aria-pressed": item.type === "checkbox" ? Boolean(item.checked) : undefined,
     ...(id === "share" && { "aria-haspopup": "dialog" as const, "aria-expanded": shareOpen.value }),
-    ...(id === "edit" && { onPointerenter: preloadEditor, onFocus: preloadEditor }),
     "data-usage": id,
     "data-pill-icon": named ? undefined : "",
     icon: item.icon,
@@ -1571,9 +1832,10 @@ watch(
   () => copied("markdown"),
   (on) => on && docHeader.value && send({ type: "doc-copied" }),
 )
-const feedbackLink = useShareUrl(drop, () =>
+const feedbackBase = useShareUrl(drop, () =>
   pageErrors.value.length && drop.value.kind === "html" ? drop.value.version : undefined,
 )
+const feedbackLink = computed(() => site?.link(feedbackBase.value) ?? feedbackBase.value)
 const feedback = () =>
   feedbackMarkdown(
     drop.value.title,
@@ -1590,17 +1852,24 @@ const readerId = computed(
     "",
 )
 const waiting = computed(() => waitingForAnswer(publishedComments.value, { me: readerId.value }))
-const promptTarget = computed(() => feedbackPromptTarget(drop.value, feedbackLink.value))
-const prompt = () =>
-  promptMarkdown(promptTarget.value.drop, promptTarget.value.url, waiting.value, pageErrors.value.length)
+const prompt = () => feedbackPrompt(feedbackUrl(drop.value, feedbackLink.value), waiting.value, pageErrors.value.length)
+const currentLink = computed(() => {
+  if (!site) return link.value
+  const comment = threadComment.value
+  const url = new URL(site.link(link.value, comment))
+  const reply = textValue(route.query.reply)
+  if (reply && comment?.n === Number(route.query.comment)) url.searchParams.set("reply", reply)
+  return url.href
+})
 function openShare(event?: MouseEvent) {
+  shareLink.value = currentLink.value
   const control = event?.currentTarget
   shareInvoker.value = control instanceof HTMLElement ? control : undefined
   shareOpen.value = true
 }
 function copyLink(announce?: string) {
   if (owner.value && drop.value.share === "private") return openShare()
-  const url = new URL(link.value)
+  const url = new URL(currentLink.value)
   if (isApp.value && appAt.value !== "/") url.searchParams.set("path", appAt.value)
   const shown = variants.value && !editing.value && !lightbox.value && !shownVersion.value ? variants.value : null
   if (shown)
@@ -1615,9 +1884,14 @@ const canMarkArea = computed(
     !lightbox.value &&
     (canDrawArea.value || (drop.value.canComment && siteRef.value?.canDraw && !siteRef.value.pending)),
 )
-const canUseCommentMode = computed(() => framed.value && canDrawArea.value && !shownVersion.value)
+const canUseCommentMode = computed(() => editing.value || (framed.value && canDrawArea.value && !shownVersion.value))
 const canCommentOnPage = computed(
-  () => hasComments.value && drop.value.canComment && annotationsEnabled.value && !editing.value && !lightbox.value,
+  () =>
+    hasComments.value &&
+    drop.value.canComment &&
+    (!site || Boolean(site.address.value)) &&
+    annotationsEnabled.value &&
+    !lightbox.value,
 )
 watch(canUseCommentMode, (available) => !available && (commentMode.value = false))
 const inspectable = computed(
@@ -1651,28 +1925,13 @@ function sizeMark(index: number) {
   send({ type: "pen", tool: pen.tip, width: MARK_TIPS[pen.tip].sizes[index]! })
 }
 const editNoteOpen = ref(false)
-function edit() {
-  if (editing.value || !showEditTool.value) return
-  if (drop.value.canEdit) startEdit()
-  else editNoteOpen.value = true
-}
-const canDraft = computed(
-  () =>
-    drop.value.kind === "markdown" &&
-    Boolean(drop.value.canEdit) &&
-    !trashed.value &&
-    !older.value &&
-    !shownVersion.value &&
-    !editing.value &&
-    !lightbox.value,
-)
 function toggleDraftMode() {
-  if (!canDraft.value) return false
+  if (!canEditDocument.value) return false
   draftMode.value = !draftMode.value
   return true
 }
-watch(canDraft, (available) => !available && (draftMode.value = false))
-watch(canDraft, (available) => (draftTools.value = available), { immediate: true })
+watch(canEditDocument, (available) => !available && (draftMode.value = false))
+watch(canEditDocument, (available) => (draftTools.value = available), { immediate: true })
 watch(draftMode, (on) => {
   if (!on) return
   commentMode.value = false
@@ -1695,13 +1954,14 @@ const forgetDraftNotes = (key: string) => {
   } catch {}
 }
 function openDraftNotes({ write, source, place }: Omit<DraftNotes, "key" | "saving">) {
-  if (write.op === "reply" && canDraft.value && !draftMode.value) draftMode.value = true
-  if (!draftMode.value || !canDraft.value || draftNotes.value || draftActing.value) return send({ type: "draft-close" })
+  if (write.op === "reply" && canEditDocument.value && !draftMode.value) draftMode.value = true
+  if (!draftMode.value || !canEditDocument.value || draftNotes.value || draftActing.value)
+    return send({ type: "draft-close" })
   draftNotes.value = { write, source, place, key: draftNotesKey(write), saving: false }
 }
 const draftActing = ref(false)
 async function runDraftAct(act: "delete" | "use-notes" | "use-reply", id: string) {
-  if (!canDraft.value || draftNotes.value || draftActing.value) return
+  if (!canEditDocument.value || draftNotes.value || draftActing.value) return
   draftActing.value = true
   try {
     await state.writeDraft(
@@ -1756,12 +2016,6 @@ watch(draftMode, (on) => !on && void draftNotesEditor.value?.commit())
 watch(
   () => drop.value.version,
   () => draftNotes.value && !draftNotes.value.saving && closeDraftNotes(),
-)
-const showEditTool = computed(
-  () =>
-    !lightbox.value &&
-    !shownVersion.value &&
-    Boolean(drop.value.canEdit || (drop.value.kind === "markdown" && drop.value.editNote)),
 )
 watch(shownVersion, (version) => {
   if (version) {
@@ -1821,9 +2075,26 @@ async function removeComment(id: string) {
 }
 
 function copyCommentLink(comment: DropComment) {
-  const url = new URL(link.value)
-  url.searchParams.set("comment", String(comment.n))
-  void copy(url.href, { announce: "Link to the comment copied" })
+  const url = site ? site.link(link.value, comment) : `${link.value}?comment=${comment.n}`
+  void copy(url, { announce: "Link to the comment copied" })
+}
+function copyCommentPrompt(comment: DropComment) {
+  const item = waiting.value.find((thread) => thread.id === comment.id)
+  if (!item) return notify.alert("This comment isn't waiting for an answer.")
+  const url = site?.link(link.value, item) ?? feedbackUrl(drop.value, link.value, item)
+  void copy(commentPrompt(url, item), { announce: "Prompt copied" })
+}
+async function copyCommentImage(comment: DropComment, url: string) {
+  try {
+    const png = $fetch<Blob>(url, { responseType: "blob" })
+      .then((blob) => createImageBitmap(blob))
+      .then((image) => highlightedScreenshot(image, comment))
+    await navigator.clipboard.write([new ClipboardItem({ "image/png": png })])
+    notify.done("Image copied")
+  } catch (error) {
+    reportClientError("copy", error)
+    notify.alert("Couldn't copy the image")
+  }
 }
 function changesLink(version: DropVersion) {
   const url = new URL(link.value)
@@ -1836,7 +2107,7 @@ function openActivity(version?: number) {
   activityAt.value = version
   showDetails()
   const published = drop.value.versions.find((item) => item.version === version)
-  if (published && shownVersion.value?.version !== published.version) showVersion(published)
+  if (published && shownVersion.value?.version !== published.version) void showVersion(published)
 }
 async function showThreads(ids: string[]) {
   const found = comments.value.filter((item) => ids.includes(item.id))
@@ -1859,8 +2130,25 @@ function focusPerson({ typing: target }: PresencePerson) {
   if (comment) void focusComment(comment)
 }
 
-async function focusComment(comment: DropComment) {
-  popover.value = { type: "thread", id: comment.id, x: 0, y: 0 }
+function navigateSite(url?: URL, initial?: boolean) {
+  if (initial && url) {
+    site?.followInitialLocation(url)
+    return
+  }
+  if (threadComment.value || url?.origin !== site?.address.value?.origin) hideComments()
+  site?.select(url)
+}
+
+async function focusComment(comment: DropComment, { keepFocus: preserveFocus = false } = {}) {
+  if (site) {
+    const target = sitePageUrl(drop.value.siteUrl, comment.page)
+    if (target) {
+      siteRef.value?.showPreview()
+      site.select(target, comment)
+    }
+  }
+  popover.value = { type: "thread", id: comment.id, requestId: comment.requestId, x: 0, y: 0, keepFocus: preserveFocus }
+  const opened = popover.value
   showComments()
   if (isApp.value && comment.page && comment.page !== page.value) {
     page.value = comment.page
@@ -1878,9 +2166,9 @@ async function focusComment(comment: DropComment) {
       reportClientError("video-frame", error, { drop: drop.value.id })
       return null
     })
-    if (!still || popover.value?.type !== "thread" || popover.value.id !== comment.id) return
+    if (!still || popover.value !== opened) return
     showFrame(still)
-    popover.value = { type: "thread", id: comment.id, x: 0, y: 0 }
+    popover.value = { ...opened }
     return
   }
   if (comment.pdfPage !== null && pdf.value) {
@@ -1891,15 +2179,16 @@ async function focusComment(comment: DropComment) {
       reportClientError("pdf-page", error, { drop: drop.value.id })
       return null
     })
-    if (!still || popover.value?.type !== "thread" || popover.value.id !== comment.id) return
+    if (!still || popover.value !== opened) return
     showPage(still)
-    popover.value = { type: "thread", id: comment.id, x: 0, y: 0 }
+    popover.value = { ...opened }
     return
   }
   await nextTick()
   send({ type: "focus", id: comment.id, open: false })
 }
 
+const keepThreadFocus = computed(() => popover.value?.type === "thread" && popover.value.keepFocus)
 async function openLinkedComment() {
   const n = Number(route.query.comment)
   if (!n || !hasComments.value || threadComment.value?.n === n) return
@@ -1909,13 +2198,19 @@ async function openLinkedComment() {
       .catch(() => {})
   if (Number(route.query.comment) !== n) return
   const comment = comments.value.find((item) => item.n === n)
-  if (!comment) return notify.say(`Comment #${n} isn't on this version`, { icon: COMMENT_ICON })
-  activityScope.value = [comment.id]
+  if (!comment || (site && route.query.preview !== undefined && !site.address.value))
+    return notify.say(`Comment #${n} isn't on this version`, { icon: COMMENT_ICON })
+  if (!site) activityScope.value = [comment.id]
   commentsStatus.value = comment.resolved ? "resolved" : "open"
-  void focusComment(comment)
+  void focusComment(comment, { keepFocus: inInbox.value })
 }
 onMounted(openLinkedComment)
-watch(() => inInbox.value && route.query.comment, openLinkedComment)
+watch(() => (site || inInbox.value) && route.query.comment, openLinkedComment)
+if (site)
+  watch(comments, (current, previous) => {
+    const n = Number(route.query.comment)
+    if (n && current.some((item) => item.n === n) && !previous.some((item) => item.n === n)) void openLinkedComment()
+  })
 
 async function deleteDrop() {
   if (await remove(drop.value)) await navigateTo("/drops")
@@ -1939,23 +2234,6 @@ usePaletteOffer("drop", dropPalette)
 function dropPalette() {
   if (visitor.value) return null
   const title = drop.value.title
-  if (editing.value)
-    return {
-      groups: [
-        {
-          id: "actions",
-          label: title,
-          items: [
-            {
-              label: "Publish your edits",
-              icon: "i-mingcute-upload-line",
-              kbds: ["meta", "s"],
-              onSelect: () => void live.publish(),
-            },
-          ],
-        },
-      ],
-    }
   if (trashed.value)
     return {
       groups: [
@@ -1969,16 +2247,6 @@ function dropPalette() {
       ],
     }
   const actions: CommandPaletteItem[] = [
-    ...(showEditTool.value
-      ? [
-          {
-            label: "Edit together",
-            icon: "i-mingcute-pencil-line",
-            kbds: ["E"],
-            onSelect: usage.palette("edit", edit),
-          },
-        ]
-      : []),
     {
       label: "Share…",
       icon: SHARE_ICONS[drop.value.share],
@@ -2067,7 +2335,7 @@ function dropPalette() {
           icon: "i-mingcute-list-check-line",
           kbds: canUseCommentMode.value ? undefined : ["C"],
           active: listOpen,
-          onSelect: usage.palette("list", toggleComments),
+          onSelect: usage.palette("list", toggleAllComments),
         },
         ...(canCommentOnPage.value
           ? [
@@ -2359,6 +2627,7 @@ const imageComments = computed(() =>
         (comment) =>
           comment.kind !== "text" &&
           comment.selector === lightbox.value!.selector &&
+          (!comment.imageKey || comment.imageKey === lightbox.value!.imageKey) &&
           sameFrame(comment, lightbox.value!.at, lightbox.value!.pdfPage) &&
           !outdated.value.has(comment.id),
       )
@@ -2425,6 +2694,11 @@ watch(seenList, (messages, previous) => {
     })
     .catch(() => {})
 })
+const visibleUnseen = computed(() => {
+  if (!site?.address.value || !unreadMessages.value.size) return unseen.value
+  const messages = publishedComments.value.flatMap((item) => [item.messageId, ...item.replies.map((reply) => reply.id)])
+  return messages.filter((id) => unreadMessages.value.has(id)).length
+})
 const delivery = computed(() =>
   panelDelivery(panelComments.value, outbox.entries.value, outbox.clock(second.value.getTime())),
 )
@@ -2438,11 +2712,20 @@ const unlistedHere = computed(() => delivery.value.unlisted.some((entry) => drop
 provideDropComments({
   source: () => panelComments.value,
   scope: () => activityScope.value,
-  page: () => (isApp.value ? page.value : undefined),
+  page: () => (isApp.value ? page.value : site?.page.value),
+  currentBuild: site?.currentBuild,
 })
 const threadComment = computed(() => {
   const open = popover.value
   return open?.type === "thread" ? comments.value.find((comment) => comment.id === open.id) : undefined
+})
+watch(comments, (listed) => {
+  const open = popover.value
+  if (open?.type !== "thread") return
+  const id = landedId(open.id, open.requestId, listed)
+  if (!id) return
+  if (threadPlace.value?.id === open.id) threadPlace.value = { ...threadPlace.value, id }
+  popover.value = { ...open, id }
 })
 const awaitingSpot = ref(false)
 const spotWait = useTimeoutFn(
@@ -2481,23 +2764,20 @@ const reviewing = computed(
     Boolean(shownVersion.value) ||
     Boolean(lightbox.value),
 )
-const dockOpen = computed(
-  () => commentsOpen.value && !editing.value && !trashed.value && !floating.value && !awaitingSpot.value,
-)
+const dockOpen = computed(() => commentsOpen.value && !trashed.value && !floating.value && !awaitingSpot.value)
 const wholePage = computed(() => pageComments.value.filter((comment) => comment.kind === "page" && needsLook(comment)))
 const pageTabShown = computed(
   () =>
     hasComments.value &&
     drop.value.kind !== "board" &&
     annotationsEnabled.value &&
-    !editing.value &&
     !lightbox.value &&
     !shownVersion.value,
 )
 const hasPageComments = computed(() => pageTabShown.value && wholePage.value.length > 0)
 const pillNeeded = computed(() => reviewing.value || Boolean(variants.value && !lightbox.value && !shownVersion.value))
 const pillFolded = computed(() => zenOn.value && !pillNeeded.value)
-const commentTrack = computed(() => hasComments.value && !trashed.value && !editing.value && !marking.value)
+const commentTrack = computed(() => hasComments.value && !trashed.value && !marking.value)
 watchEffect(() => {
   recovery.docked.value = Boolean(
     commentTrack.value && deliveryCount.value && (!pillFolded.value || peek.value) && !siteRef.value?.capturing,
@@ -2590,9 +2870,9 @@ function setAnswer(
   answer: SeenAnswer,
   settled?: { optimistic: typeof drop.value | undefined },
 ) {
-  const shown = drop.value
+  const shown = state.drop.data.value
   if (
-    shown.id !== current.id ||
+    shown?.id !== current.id ||
     shown.version !== current.version ||
     decisionsRevision.value !== revision ||
     !shown.decisions
@@ -2804,23 +3084,36 @@ function decisionKey(key: string) {
   return true
 }
 const decisionRef = useTemplateRef<InstanceType<typeof ViewerDecision>>("decisionRef")
-function answerQuestion(event: MouseEvent) {
+let pendingQuestion: { questions: typeof decisions.value; index: number; option?: number } | undefined
+function showQuestion(index: number, option?: number) {
+  if (decisionRef.value) decisionRef.value.open(index, option)
+  else if (decisions.value) pendingQuestion = { questions: decisions.value, index, option }
+}
+watch(decisionRef, (panel) => {
+  if (!panel || !pendingQuestion) return
+  const { questions, index, option } = pendingQuestion
+  pendingQuestion = undefined
+  if (questions === decisions.value) panel.open(index, option)
+})
+function answerQuestion(event?: MouseEvent) {
   commentMode.value = false
-  decisionRef.value?.answerFrom(event)
+  if (!event) restoreToolFocus()
+  if (event && decisionRef.value) decisionRef.value.answerFrom(event)
+  else decisionCollapsed.value = false
 }
 function openQuestion(id: string) {
   const index = decisions.value?.findIndex((decision) => decision.id === id) ?? -1
   if (index < 0) return
   commentMode.value = false
   if (pillFolded.value) peek.value = true
-  void nextTick(() => decisionRef.value?.open(index))
+  void nextTick(() => showQuestion(index))
 }
 function focusOption(key: string) {
   const shown = shownDecision.value
   const number = Number(key)
   if (!shown || number > shown.options.length || !canDecide.value) return false
   const index = decisions.value!.indexOf(shown)
-  decisionRef.value?.open(index, number - 1)
+  showQuestion(index, number - 1)
   return true
 }
 function folderKey(key: string) {
@@ -2834,11 +3127,11 @@ function frameShortcut(key: string, under?: ViewerTool) {
   }
   if (/^[1-9]$/.test(key)) return focusOption(key)
   if (key === "d") {
-    usage.key("d", () => canDraft.value && runShortcut(toggleDraftMode))
+    usage.key("d", () => canEditDocument.value && runShortcut(toggleDraftMode))
     return true
   }
   if (key === "D") {
-    usage.key("D", () => !editing.value && Boolean(drop.value.url) && runShortcut(download))
+    usage.key("D", () => Boolean(drop.value.url) && runShortcut(download))
     return true
   }
   if (inboxStep && (key === "j" || key === "k")) {
@@ -2846,7 +3139,7 @@ function frameShortcut(key: string, under?: ViewerTool) {
     return true
   }
   if (key !== "l") return folderKey(key)
-  if (!editing.value) copyLink("Link copied")
+  copyLink("Link copied")
   return true
 }
 function leaveZen() {
@@ -2868,7 +3161,8 @@ const handleLabel = computed(() => {
 })
 watch(
   () => (commentsOpen.value ? threadComment.value?.n : undefined),
-  (n) => textValue(route.query.comment) !== (n ? String(n) : undefined) && void setQuery({ comment: n }),
+  (n) =>
+    textValue(route.query.comment) !== (n ? String(n) : undefined) && void setQuery({ comment: n, reply: undefined }),
 )
 watch(
   () => drop.value.id,
@@ -2911,7 +3205,7 @@ watch(
 
 <template>
   <DefineDetails>
-    <ViewerOverview :drop="drop" :facts-in-doc="drop.kind === 'markdown'" :show-description="showDescription" />
+    <LazyViewerOverview :drop="drop" :facts-in-doc="drop.kind === 'markdown'" :show-description="showDescription" />
   </DefineDetails>
   <DefineActivity>
     <LazyViewerActivity
@@ -2923,13 +3217,21 @@ watch(
       @threads="showThreads"
     />
   </DefineActivity>
+  <DefineCommentTarget>
+    <p v-if="inInbox" class="flex shrink-0 items-center gap-1.5 px-3 pt-2 text-xs text-muted">
+      <Icon class="size-3.5 shrink-0" name="i-mingcute-document-2-line" />
+      <span class="shrink-0 font-medium text-highlighted">Drop</span>
+      <span class="truncate">{{ drop.title }}</span>
+    </p>
+  </DefineCommentTarget>
   <DefineComposer>
     <div id="drop-site-composer" v-show="siteRef?.pending" class="flex min-h-0 flex-1 flex-col" />
-    <ViewerCommentThread
+    <LazyViewerCommentThread
       v-if="popover && !siteRef?.pending"
       :key="popover.type === 'thread' ? popover.id : 'new'"
       ref="popoverRef"
       :comment="threadComment"
+      :linked-reply="textValue(route.query.reply)"
       :activity="threadComment && presence.threads.value.get(threadComment.n)"
       :unplaced="drop.kind === 'markdown' && Boolean(threadComment && unplaced.has(threadComment.id))"
       :screenshot="threadComment ? screenshots.get(threadComment.id) : undefined"
@@ -2937,12 +3239,15 @@ watch(
       :draft="popover.type === 'new' ? popover.body : undefined"
       :draft-error="popover.type === 'new' ? popover.error : undefined"
       :floating="pinThread"
+      :keep-focus="keepThreadFocus"
       :can-accept="canAccept"
       :accepting="Boolean(accepting) && accepting === threadComment?.id"
       :version="drop.version"
       @accept="accept"
       @cancel="backToComments"
+      @copy-image="copyCommentImage"
       @copy-link="copyCommentLink"
+      @copy-prompt="copyCommentPrompt"
       @delete="removeComment"
       @delete-reply="(id, replyId) => state.removeReply(id, replyId)"
       @resolve="resolve"
@@ -3012,66 +3317,47 @@ watch(
           <Icon :name="SHARE_ICONS[drop.share]" class="size-3 shrink-0" />
           <span class="truncate">{{ drop.slug || drop.link }}{{ appAt }}</span>
         </span>
-        <UiSelect v-if="pages.length > 1" v-model="page" class="w-40 font-mono" :items="pages" size="xs" />
+        <LazyUiSelect v-if="pages.length > 1" v-model="page" class="w-40 font-mono" :items="pages" size="xs" />
       </div>
 
       <div
         class="relative flex min-h-0 flex-1 flex-col"
         :class="dockClearance && drop.kind !== 'folder' ? 'pb-28 sm:pb-20' : ''"
       >
-        <div ref="card" class="relative flex min-h-0 flex-1 flex-col">
-          <div v-if="editing" class="absolute top-3 right-4 z-10 flex items-center gap-1" data-edit-actions>
-            <AvatarStack
-              v-if="live.people.value.length"
-              class="[&_[data-slot=avatar-stack-item]]:shadow-[0_0_0_2px_var(--vh-avatar-color,var(--ui-border))]"
-              :max="3"
-              :people="live.people.value"
-              :style="{ '--vh-avatar-size': '1.25rem' }"
-              variant="outline"
-            />
-            <span v-if="live.refused.value !== undefined" class="px-2 text-xs text-muted">{{
-              live.refused.value ? "Out of date" : "Can't edit"
-            }}</span>
-            <ConnectionStatus
-              v-else
-              class="px-2 text-xs text-muted data-[status=reconnecting]:text-error"
-              :status="live.status.value"
-            >
-              <ConnectionStatusLabel v-slot="{ state: connection }">{{ liveLabel(connection) }}</ConnectionStatusLabel>
-            </ConnectionStatus>
-            <UiButton
-              size="sm"
-              :disabled="live.publishing.value"
-              label="Save"
-              :loading="live.saving.value"
-              variant="ghost"
-              @click="live.leave"
-            />
-            <UiButton
-              v-if="live.refused.value"
-              size="sm"
-              :label="`Open v${live.refused.value}`"
-              @click="live.openRefused()"
-            />
-            <UiButton
-              v-else
-              size="sm"
-              :disabled="!live.synced.value || live.uploading.value || live.saving.value"
-              label="Publish"
-              :loading="live.publishing.value"
-              @click="live.publish()"
-            />
-          </div>
+        <div ref="card" class="relative flex min-h-0 flex-1 flex-col" :class="{ 'overflow-y-auto': editorReady }">
+          <textarea
+            v-if="editPoint"
+            ref="firstKeys"
+            class="sr-only"
+            tabindex="-1"
+            aria-label="Document text"
+            @focus="syncEditPreview"
+            @blur="cancelEditAt"
+            @keydown="onFirstKey"
+            @input="onFirstKeysInput"
+            @compositionstart="composingKeys = true"
+            @compositionend="onFirstKeysInput"
+            @selectionchange="syncEditPreview"
+          />
           <LazyViewerEditor
             v-if="editing"
+            v-show="editorReady"
+            class="order-last"
             :drop-id="drop.id"
             :editor="live.editor.value"
-            :publishing="live.publishing.value"
-            :synced="live.synced.value || live.refused.value !== undefined"
-            :width="docWidth"
+            :point="editPoint"
+            :source="clickedSource"
+            :first-keys="firstKeys"
+            :commands="handoff.commands"
+            @reveal="showEditor"
+            @focused="onEditorFocused"
+            @escape="live.leave"
+            :refused="live.refused.value !== undefined"
+            :synced="live.synced.value && !composingKeys"
+            :column="editorColumn"
           />
           <LazyViewerFolder
-            v-else-if="drop.kind === 'folder'"
+            v-if="drop.kind === 'folder'"
             :key="drop.id"
             :dock-clearance="dockClearance"
             :drop="drop"
@@ -3082,11 +3368,20 @@ watch(
             v-else-if="drop.kind === 'site'"
             :key="drop.id"
             ref="siteRef"
+            :address="site?.address.value?.href"
+            :build="site?.build.value"
             :comments="comments"
             :dock-top="reviewDock?.top"
             :drop="drop"
-            :reviewing="commentsOpen && drop.canComment && annotationsEnabled && !editing"
+            :reviewing="commentsOpen && !threadComment && canCommentOnPage"
             :screenshots="screenshots"
+            @copy-image="copyCommentImage"
+            @browse="hideComments"
+            @commit="site?.identify($event)"
+            @comment="commentOnPage"
+            @navigate="navigateSite"
+            @copy-link="copyCommentLink"
+            @copy-prompt="copyCommentPrompt"
             @focus="focusComment"
             @resolve="resolve"
           />
@@ -3144,6 +3439,7 @@ watch(
           </div>
           <ViewerDevice
             v-else-if="contentOrigin || docFrames.shown.value !== undefined"
+            :style="editorReady ? { flex: '0 0 ' + headerHeight + 'px' } : undefined"
             :on="sizable"
             :bottom="dockClearance ? 16 : undefined"
           >
@@ -3210,16 +3506,18 @@ watch(
         </div>
         <ViewerReviewDock
           ref="reviewDock"
-          :class="{ invisible: siteRef?.capturing }"
-          :hidden="editing"
+          :data-inbox="inInbox || undefined"
+          :class="{ invisible: siteRef?.capturing || (variants?.immersive && !variants.canvas && !reviewing) }"
+          :editing="editing || !!editPoint"
           :open="dockOpen"
+          :keep-focus="keepThreadFocus"
           :overlay="Boolean(lightbox)"
           :settle="whenHeld"
           :heading="popover?.type === 'new' || siteRef?.pending ? 'row' : 'none'"
           v-model:peek="peek"
           :folded="pillFolded"
           :handle-label="handleLabel"
-          title="New comment"
+          :title="inInbox ? `Comment on drop · ${drop.title}` : 'New comment'"
           @close="closeComments"
         >
           <template #handle>
@@ -3237,7 +3535,7 @@ watch(
             </span>
           </template>
           <template #decision>
-            <ViewerDecision
+            <LazyViewerDecision
               v-if="decisions"
               :key="`${drop.id}:${drop.version}:${decisionsRevision ?? 0}`"
               ref="decisionRef"
@@ -3265,11 +3563,13 @@ watch(
               :mode="commentMode"
               :comments="overlays.pins ? wholePage : []"
               :draft-key="isApp ? page : undefined"
-              :visible="pageTabShown && (!commentMode || (!commentsOpen && !popover))"
+              :visible="pageTabShown && (commentMode ? !commentsOpen && !popover : !inInbox)"
               @draft-change="trackPageDraft"
               @expand="expandPageTab"
               @open="focusComment"
-            />
+            >
+              <ReuseCommentTarget />
+            </ViewerPageTab>
             <Teleport v-if="draftNotes" to="body">
               <LazyViewerDraftNotes
                 ref="draftNotesEditor"
@@ -3288,10 +3588,7 @@ watch(
             <LazyViewerUnpublishedTab
               v-else-if="drop.unpublishedEdits && drop.canEdit && !editing && !shownVersion"
               :opening="live.opening.value"
-              :publishing="live.publishing.value"
-              :version="drop.version"
-              @edit="startEdit"
-              @publish="live.publishKept()"
+              @edit="startEdit()"
             />
             <LazyViewerItemsTab
               v-if="variants && !variants.canvas && !editing && !lightbox && !shownVersion"
@@ -3304,7 +3601,7 @@ watch(
               v-model:open="folderListOpen"
               :at="folderAt"
               :folder="drop.folderReview.folder.title"
-              :folder-to="inFolder.to(drop.folderReview.folder)"
+              :list="{ to: inFolder.to(drop.folderReview.folder), items: folderItems, link: inFolder.to }"
               :items="folderItems"
               :to="inFolder.to"
               :variant="phone ? 'dots' : 'counter'"
@@ -3313,6 +3610,7 @@ watch(
             />
           </template>
           <template #panel>
+            <ReuseCommentTarget v-if="!popover || popover.type === 'thread'" />
             <ReuseComposer v-if="!floating" />
             <ViewerCommentRequest v-if="drop.commentRequest && !popover" />
             <ViewerComments
@@ -3348,7 +3646,7 @@ watch(
             </ViewerComments>
           </template>
           <template #toolbar>
-            <template v-if="phone && decisions">
+            <template v-if="!inInbox && phone && decisions">
               <UiButton
                 :aria-label="answered ? 'Answered, show the question' : 'Answer the question'"
                 class="shrink-0"
@@ -3400,7 +3698,7 @@ watch(
             </template>
             <UiButton
               size="xs"
-              v-else-if="commentTrack && slidev && contentOrigin && !lightbox && !shownVersion"
+              v-else-if="!inInbox && showPresent"
               data-usage="present"
               icon="i-mingcute-presentation-2-line"
               label="Present"
@@ -3413,8 +3711,32 @@ watch(
               class="w-1 shrink-0"
               :class="prototypeCanvas && 'max-sm:hidden'"
             />
-            <template v-if="!editing && presence.people.value.length">
-              <ViewerPresence
+            <template v-if="editing">
+              <UiButton
+                v-if="live.refused.value"
+                size="xs"
+                :label="`Open v${live.refused.value}`"
+                @click="live.openRefused()"
+              />
+              <UiButton v-else-if="!live.writable.value" label="Close" size="xs" variant="ghost" @click="live.leave" />
+              <UiButton
+                v-else-if="live.saveError.value"
+                label="Not saved · Retry"
+                size="xs"
+                :loading="live.saving.value"
+                variant="ghost"
+                @click="live.save"
+              />
+              <ConnectionStatus
+                v-else-if="live.status.value !== 'connected'"
+                class="px-2 text-xs text-muted data-[status=reconnecting]:text-error"
+                :status="live.status.value"
+              >
+                <ConnectionStatusLabel />
+              </ConnectionStatus>
+            </template>
+            <template v-if="presence.people.value.length">
+              <LazyViewerPresence
                 v-model:show-cursors="presence.showCursors.value"
                 :people="presence.people.value"
                 @focus="focusPerson"
@@ -3428,7 +3750,7 @@ watch(
               :resources="drop.resources ?? []"
             />
             <LazyViewerGitHubReview
-              v-if="drop.githubReview && !editing && !trashed"
+              v-if="drop.githubReview && !trashed"
               :key="drop.id"
               :drop-id="drop.id"
               :review="drop.githubReview"
@@ -3443,18 +3765,11 @@ watch(
                 v-model:on="commentMode"
                 :can-use-mode="canUseCommentMode"
                 :count="openCount"
-                :unseen="unseen"
+                :unseen="visibleUnseen"
                 :waiting="recovery.docked.value ? deliveryCount : 0"
                 :reference="reviewDock?.toolbar ?? undefined"
                 :list-open="commentsOpen && !popover"
-                :pins="
-                  hasPageComments ||
-                  (!lightbox &&
-                    !shownVersion &&
-                    (framed || pdf) &&
-                    pinned.length > 0 &&
-                    (commentMode || commentsOpen || !overlays.pins))
-                "
+                :pins="!inInbox && showPinToggle"
                 :pins-shown="overlays.pins"
                 @toggle="toggleCommentMode"
                 @pins="toggleOverlay('pins')"
@@ -3466,10 +3781,9 @@ watch(
                     @before-leave="(element) => element.setAttribute('inert', '')"
                   >
                     <ViewerCopyPrompt
-                      v-if="(pageErrors.length || waiting.length) && !lightbox"
+                      v-if="!inInbox && showCopyPrompt"
                       :count="waiting.length"
                       :errors="pageErrors.length"
-                      :signed-in="Boolean(me)"
                       :value="prompt"
                     />
                   </Transition>
@@ -3496,65 +3810,74 @@ watch(
                 />
               </UiTooltip>
             </template>
-            <slot v-if="inInbox" name="inbox-tools" :thread-id="commentsOpen ? threadComment?.id : undefined" />
             <LazyInboxPopover
-              v-else-if="me && !editing && !marking"
+              v-if="!inInbox && me && !marking"
               :drop-id="drop.id"
               :thread-id="popover?.type === 'thread' ? popover.id : undefined"
               :reference="reviewDock?.toolbar ?? undefined"
             />
+            <UiTooltip v-if="inboxOrigin && !inInbox" text="Back to Inbox">
+              <UiButton
+                aria-label="Back to Inbox"
+                class="shrink-0"
+                data-review-primary
+                icon="i-mingcute-arrow-left-line"
+                size="xs"
+                @click="backToInbox"
+              />
+            </UiTooltip>
             <LazyViewerShare
               v-if="shareLoaded"
               v-model:open="shareOpen"
+              :url="shareLink"
               :drop="drop"
               :invoker="shareInvoker"
               :reference="reviewDock?.toolbar ?? undefined"
               @restore-focus="restoreToolFocus"
             />
-            <template v-if="!editing">
-              <ViewerToolbar
-                v-if="pinnedViews.length"
-                :overlays="overlays"
-                :sizable="false"
-                :tool="tool"
-                :tools="[]"
-                :views="pinnedViews"
-                @toggle="toggleOverlay"
-                @tool="setTool"
-              />
-              <ViewerMoreMenu
-                ref="moreMenu"
-                v-model:open="moreOpen"
-                v-model:pop="detailsPop"
-                :active="toolOn"
-                :details="drop.kind !== 'markdown'"
-                :handoff="shareOpen || detailsPop || editNoteOpen || customizeOpen"
-                :items="moreItems"
-                :reference="reviewDock?.toolbar ?? undefined"
-                @restore-focus="restoreToolFocus()"
-              >
-                <template #details><ReuseDetails /></template>
-                <template #activity><ReuseActivity /></template>
-              </ViewerMoreMenu>
-              <LazyViewerPillCustomize
-                v-if="customizeRequested"
-                v-model:layout="pillLayout"
-                v-model:open="customizeOpen"
-                :actions="customizeRows"
-                :reserved="Object.keys(viewerShortcuts)"
-                :reference="reviewDock?.toolbar ?? undefined"
-                @restore-focus="restoreToolFocus()"
-              />
-              <LazyViewerEditNote
-                v-if="drop.editNote && !drop.canEdit"
-                v-model:open="editNoteOpen"
-                :can-comment="drop.canComment"
-                :note="drop.editNote"
-                :reference="reviewDock?.toolbar ?? undefined"
-                @restore-focus="restoreToolFocus()"
-                @copy="copyMarkdown('Markdown copied')"
-              />
-            </template>
+            <ViewerToolbar
+              v-if="!inInbox && pinnedViews.length"
+              :overlays="overlays"
+              :sizable="false"
+              :tool="tool"
+              :tools="[]"
+              :views="pinnedViews"
+              @toggle="toggleOverlay"
+              @tool="setTool"
+            />
+            <ViewerMoreMenu
+              ref="moreMenu"
+              v-model:open="moreOpen"
+              v-model:pop="detailsPop"
+              :active="toolOn"
+              :details="drop.kind !== 'markdown'"
+              :handoff="shareOpen || detailsPop || editNoteOpen || customizeOpen"
+              :items="moreItems"
+              :reference="reviewDock?.toolbar ?? undefined"
+              @restore-focus="restoreToolFocus()"
+            >
+              <template #details><ReuseDetails /></template>
+              <template #activity><ReuseActivity /></template>
+            </ViewerMoreMenu>
+            <LazyViewerPillCustomize
+              v-if="customizeRequested"
+              v-model:layout="pillLayout"
+              v-model:open="customizeOpen"
+              :actions="customizeRows"
+              :defaults="pillDefaults"
+              :reserved="Object.keys(viewerShortcuts)"
+              :reference="reviewDock?.toolbar ?? undefined"
+              @restore-focus="restoreToolFocus()"
+            />
+            <LazyViewerEditNote
+              v-if="drop.editNote && !drop.canEdit"
+              v-model:open="editNoteOpen"
+              :can-comment="drop.canComment"
+              :note="drop.editNote"
+              :reference="reviewDock?.toolbar ?? undefined"
+              @restore-focus="restoreToolFocus()"
+              @copy="copyMarkdown('Markdown copied')"
+            />
           </template>
         </ViewerReviewDock>
       </div>
@@ -3574,6 +3897,7 @@ watch(
       "
       :style="floatStyle"
     >
+      <ReuseCommentTarget />
       <ViewerPinComposer v-if="compactFloat" ref="popoverRef" @cancel="dismissPopover(true)" @submit="submit" />
       <ReuseComposer v-else />
     </section>
@@ -3593,6 +3917,7 @@ watch(
         :style="pinBubbleStyle"
         @keydown.esc="popover = null"
       >
+        <ReuseCommentTarget />
         <ReuseComposer />
       </section>
     </Transition>

@@ -7,6 +7,7 @@ import { join } from "node:path"
 import { pathToFileURL } from "node:url"
 import { betterAuth } from "better-auth"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
+import { createCompressor } from "vite-hub/compress"
 import { H3Event, toResponse } from "vite-hub/server"
 import { mcpOAuth } from "@vite-hub/auth/mcp"
 import { beforeEach, test } from "vite-plus/test"
@@ -29,7 +30,7 @@ const { default: promptGet } = await import("../../server/api/review/prompt.get.
 const { default: membersOnly } = await import("../../server/middleware/0.2.members-only.ts")
 const { default: agentsList } = await import("../../server/api/agents/index.get.ts")
 const { default: agentDelete } = await import("../../server/api/agents/[id].delete.ts")
-const { findDrop } = await import("../../server/utils/drops/query.ts")
+const { findDrop, recordSharedVisit } = await import("../../server/utils/drops/query.ts")
 const { permissions } = await import("../../server/utils/drops/access.ts")
 const { updateDrop } = await import("../../server/utils/drop-update.ts")
 const { restoreDrop } = await import("../../server/utils/drops/lifecycle.ts")
@@ -172,8 +173,9 @@ async function answer(handler, event) {
     .catch((error) => error)
   return toResponse(value, event)
 }
+const compressor = createCompressor()
 async function reply(handler, event) {
-  const response = await answer(handler, event)
+  const response = await compressor.respond(event.req, await answer(handler, event))
   const text = await response.text()
   return { status: response.status, headers: response.headers, body: text ? JSON.parse(text) : null }
 }
@@ -363,16 +365,31 @@ test("index lists notes origins and commentable reviews, answers 304 to its ETag
   const before = writes()
   const first = await index()
   assert.equal(first.status, 200)
-  assert.deepEqual(first.body, { origins: ["https://*.preview.acme.example.com", SITE, OTHER] })
+  assert.deepEqual(first.body, {
+    origins: ["https://*.preview.acme.example.com", SITE, OTHER],
+    wholePageComments: true,
+  })
   const etag = first.headers.get("etag")
-  assert.match(etag, /^"[0-9a-f]{64}"$/)
+  assert.match(etag, /^W\/"[^"]+"$/)
   assert.match(first.headers.get("cache-control"), /no-cache/)
   const again = await index({ "if-none-match": etag })
   assert.equal(again.status, 304)
+  assert.equal(again.body, null)
+  assert.equal(again.headers.get("cache-control"), "private, no-cache")
   assert.equal(again.headers.get("etag"), etag)
   assert.equal(writes(), before)
   review("later", { site_url: "https://later.example.com" })
   assert.equal((await index({ "if-none-match": etag })).status, 200)
+})
+
+test("a personal public link only appears in another user's extension after a visit", async () => {
+  review("unlisted", { owner_id: "owner", share: "public" })
+  const ids = async () => (await listTargets(SITE)).body.targets.map(({ id }) => id)
+  assert.deepEqual((await index()).body.origins, [])
+  assert.deepEqual(await ids(), ["notes"])
+  await recordSharedVisit(await findDrop("unlisted"), ada)
+  assert.deepEqual((await index()).body.origins, [SITE])
+  assert.deepEqual(await ids(), ["unlisted", "notes"])
 })
 
 test("a private review enters the extension index only while a comment invitation is accepted", async () => {
@@ -511,7 +528,14 @@ test("Copy prompt in the extension gets the prompt with its own token, and a pag
   assert.equal(sent.status, 200, await sent.clone().text())
   const copied = await prompt(token)
   assert.equal(copied.status, 200)
-  assert.match(copied.body.prompt, /^Resolve my comment 1 on "site" in Drop\.\n\nhttps:\/\/drop\.example\/d\/site\//)
+  assert.equal(copied.body.prompt, "Resolve my comments on https://drop.example/d/site/site?threads=1")
+  const selected = (n) => reply(promptGet, request(`/api/review/prompt?comment=${n}`, { headers: bearer(token) }))
+  assert.deepEqual((await selected(1)).body, {
+    comment: 1,
+    prompt: "Resolve only my comment #1 on https://drop.example/d/site/site?path=%2Fpricing&comment=1",
+  })
+  assert.equal((await selected(2)).body.prompt, null)
+  assert.equal((await selected("bad")).status, 400)
   assert.equal(copied.headers.get("access-control-allow-origin"), null)
   const page = (await signReviewToken(request("/"), { d: "site", u: adaId, n: "Ada", o: SITE })).token
   const refused = await prompt(page, { origin: SITE })

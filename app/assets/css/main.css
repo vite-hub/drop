@@ -92,13 +92,22 @@ body {
   box-decoration-break: clone;
 }
 
-/* Mono uppercase section labels, Executor's signature. */
-@utility label-mono {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--ui-text-muted);
+@utility inbox-row {
+  @media (pointer: fine) {
+    /* Keep the actions in the tab order while the timestamp is showing. */
+    &:not(:hover, :has(:focus-visible), [data-menu-open]) > .inbox-actions {
+      position: absolute;
+      pointer-events: none;
+      opacity: 0;
+    }
+    &:is(:hover, :has(:focus-visible), [data-menu-open]):has(> .inbox-actions) .inbox-time {
+      display: none;
+    }
+    /* The folder stays on the first line, clear of the actions that replace the timestamp. */
+    &:is(:hover, :has(:focus-visible), [data-menu-open]):has(> .inbox-actions) .inbox-where {
+      margin-right: 2.75rem;
+    }
+  }
 }
 
 /* A folder's table: the name takes what the other columns, sized to their content, leave. Each row is a folder-row. */
@@ -433,7 +442,7 @@ body {
   -webkit-line-clamp: unset;
 }
 
-/* Other people's carets come from vite-hub/ui/styles.css. Drop sets their name pill in its mono face. */
+/* Other people's carets come from vite-hub/ui/styles/review.css. Drop sets their name pill in its mono face. */
 .drop-doc .collaboration-carets__label {
   font: 500 11px/1.4 var(--font-mono);
   padding: 1px 5px;

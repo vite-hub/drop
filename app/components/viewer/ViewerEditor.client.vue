@@ -1,14 +1,120 @@
 <script setup lang="ts">
 import type { EmojiItem } from "@tiptap/extension-emoji"
+import { Plugin, PluginKey } from "@tiptap/pm/state"
 import type { Editor } from "@tiptap/vue-3"
-import { uploadKey, uploadPlugin, type UploadOptions } from "comark-ui/editor"
+import { createEditorCodec, uploadKey, uploadPlugin, type UploadOptions } from "comark-ui/editor"
+import { splitFrontmatter } from "#shared/frontmatter"
+import { LIVE_EDITOR_KIT } from "#shared/live-editor"
 import * as v from "valibot"
-import { DOC_WIDTHS, type DocWidth } from "#shared/documents"
+import type { BufferedCommand } from "~/utils/editor-handoff"
+import type { ReadEditPoint } from "~/composables/useViewerFrame"
 import { EDITOR_IMAGE_PICK, editorImageExtension } from "#shared/editor-images"
 import "#shared/typeset.css"
 
-const props = defineProps<{ editor?: Editor; synced: boolean; publishing: boolean; dropId: string; width: DocWidth }>()
+const props = defineProps<{
+  editor?: Editor
+  point?: ReadEditPoint
+  source?: string
+  firstKeys?: HTMLTextAreaElement | null
+  commands: BufferedCommand[]
+  synced: boolean
+  refused: boolean
+  dropId: string
+  column?: { marginLeft: string; width: string }
+}>()
 const notify = useNotify()
+const clicked = props.point?.()
+const published =
+  props.point && props.source !== undefined
+    ? createEditorCodec({ kit: LIVE_EDITOR_KIT })
+        .fromMarkdown(splitFrontmatter(props.source).body)
+        .catch(() => undefined)
+    : undefined
+
+const emit = defineEmits<{ reveal: []; focused: [inserted: boolean]; escape: [] }>()
+function insertText(editor: Editor, text: string, from: number, to = from) {
+  if (!text) return
+  const at = editor.state.selection.from
+  editor.view.dispatch(editor.state.tr.insertText(text, at))
+  editor.commands.setTextSelection({ from: at + from, to: at + to })
+}
+function applyCommand(editor: Editor, key: string) {
+  const { view, state, commands } = editor
+  const { $head } = state.selection
+  const erase = key === "Backspace" || key === "Delete"
+  const back = key === "Backspace" || key === "ArrowLeft" || key === "ArrowUp" || key === "Home"
+  if (key === "Enter" || (erase && (back ? !$head.parentOffset : $head.parentOffset === $head.parent.content.size))) {
+    commands.keyboardShortcut(key)
+    return
+  }
+  view.focus()
+  const selection = document.getSelection()
+  const unit =
+    key === "Home" || key === "End" ? "lineboundary" : key === "ArrowUp" || key === "ArrowDown" ? "line" : "character"
+  selection?.modify("move", back ? "backward" : "forward", unit)
+  if (!selection?.focusNode || !view.dom.contains(selection.focusNode)) return
+  const to = view.posAtDOM(selection.focusNode, selection.focusOffset)
+  if (erase) commands.deleteRange({ from: Math.min(to, $head.pos), to: Math.max(to, $head.pos) })
+  else commands.setTextSelection(to)
+}
+let focused = false
+let restoreFocus = false
+watch(
+  [() => (props.synced || props.refused) && props.editor, () => props.refused],
+  async ([editor]) => {
+    if (!editor) {
+      restoreFocus = Boolean(props.editor?.isFocused)
+      return
+    }
+    if (focused && !restoreFocus) return
+    const [source, point] = await Promise.all([published, clicked])
+    await nextTick()
+    if (editor !== props.editor || (focused && !restoreFocus)) return
+    if (editor.isDestroyed || (!props.synced && !props.refused)) return
+    if (props.refused || !editor.isEditable) {
+      if (!focused) {
+        focused = true
+        emit("focused", false)
+      }
+      return
+    }
+    if (focused) {
+      restoreFocus = false
+      if (document.activeElement === document.body) editor.commands.focus()
+      return
+    }
+    focused = true
+    const position = clicked
+      ? point && editorPosition(editor.state.doc, point, source && editor.schema.nodeFromJSON(source))
+      : "end"
+    if (typeof position === "number") {
+      editor.commands.setTextSelection(position)
+      emit("reveal")
+      await nextTick()
+      if (editor.isDestroyed || !editor.isEditable || editor !== props.editor) {
+        emit("focused", false)
+        return
+      }
+      for (const { text, caret, key } of props.commands) {
+        insertText(editor, text, caret)
+        applyCommand(editor, key)
+      }
+      const input = props.firstKeys
+      if (input) {
+        const { value, selectionStart, selectionEnd, selectionDirection } = input
+        if (selectionDirection === "backward") insertText(editor, value, selectionEnd, selectionStart)
+        else insertText(editor, value, selectionStart, selectionEnd)
+      }
+      editor.view.focus()
+    } else if (position === "end") {
+      editor.commands.focus(position)
+    } else if (!props.firstKeys?.value && !props.commands.some(({ text }) => text)) {
+      notify.say("The draft differs from this version. Click where you want to type.")
+    }
+    emit("focused", typeof position === "number")
+  },
+  { immediate: true },
+)
 
 const { people: members } = usePeople()
 const people = computed(() =>
@@ -26,18 +132,8 @@ onMounted(async () => {
 const emojiItems = computed(() =>
   emojis.value.map((item) => ({ label: item.name, emoji: item.emoji, keywords: [...item.tags, ...item.shortcodes] })),
 )
-const editorIds = new WeakMap<Editor, number>()
-let lastEditorId = 0
-const editorKey = computed(() => {
-  const editor = props.editor
-  if (!editor) return 0
-  let id = editorIds.get(editor)
-  if (id === undefined) editorIds.set(editor, (id = ++lastEditorId))
-  return id
-})
-
 const canUpload = (editor: Editor) =>
-  props.editor === editor && !editor.isDestroyed && editor.isEditable && props.synced && !props.publishing
+  props.editor === editor && !editor.isDestroyed && editor.isEditable && props.synced
 
 const imageUpload = (editor: Editor): UploadOptions => ({
   pick: EDITOR_IMAGE_PICK,
@@ -68,8 +164,23 @@ watch(
     plugin.props.handleDrop = (view, event, slice, moved) =>
       handleDrop?.call(plugin, view, event, slice, moved) || (!moved && Boolean(event.dataTransfer?.files.length))
     editor.registerPlugin(plugin)
+    const escape = new PluginKey("review")
+    editor.registerPlugin(
+      new Plugin({
+        key: escape,
+        props: {
+          handleKeyDown(_view, event) {
+            if (event.key !== "Escape" || event.isComposing) return false
+            emit("escape")
+            return true
+          },
+        },
+      }),
+    )
     onCleanup(() => {
-      if (!editor.isDestroyed) editor.unregisterPlugin(uploadKey)
+      if (editor.isDestroyed) return
+      editor.unregisterPlugin(uploadKey)
+      editor.unregisterPlugin(escape)
     })
   },
   { immediate: true },
@@ -79,29 +190,21 @@ const options = computed(() => props.editor && imageUpload(props.editor))
 </script>
 
 <template>
-  <div class="drop-doc min-h-0 flex-1 overflow-y-auto">
-    <main class="relative mx-auto px-6 pt-14 pb-24" :style="{ maxWidth: DOC_WIDTHS[width] }">
-      <div v-if="!editor || !synced" aria-live="polite" class="space-y-4">
-        <p class="sr-only">Loading the doc</p>
-        <UiSkeleton class="h-8 w-2/3" />
-        <UiSkeleton class="h-4 w-full" />
-        <UiSkeleton class="h-4 w-11/12" />
-        <UiSkeleton class="h-4 w-4/5" />
-      </div>
+  <div class="drop-doc grow shrink-0">
+    <main class="relative pb-24" :style="column">
       <ViewerEditorContent
         v-if="editor && options"
         :upload="canUpload(editor) ? options.upload : undefined"
         :accept="options.accept!"
-        v-show="synced"
-        :key="editorKey"
+        :key="editor.instanceId"
         class="typeset comark-typeset"
         :editor="editor"
       />
       <ViewerCodeLanguages v-if="editor && synced" :editor="editor" />
     </main>
     <template v-if="editor">
-      <ViewerMentionMenu :key="'emoji' + editorKey" char=":" :editor="editor" :items="emojiItems" :limit="24" />
-      <ViewerMentionMenu :key="'people' + editorKey" char="@" :limit="8" :editor="editor" :items="people" />
+      <ViewerMentionMenu :key="'emoji' + editor.instanceId" char=":" :editor="editor" :items="emojiItems" :limit="24" />
+      <ViewerMentionMenu :key="'people' + editor.instanceId" char="@" :limit="8" :editor="editor" :items="people" />
     </template>
   </div>
 </template>

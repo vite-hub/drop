@@ -66,7 +66,14 @@ async function loadIndex(base: string, id: string, cached: SiteIndex | undefined
       ? { ...cached, at }
       : await json(response).then((body) => {
           const etag = response.headers.get("etag")
-          return { drop: base, connection: id, origins: originsOf(body), at, ...(etag ? { etag } : {}) }
+          return {
+            drop: base,
+            connection: id,
+            origins: originsOf(body),
+            at,
+            ...(etag ? { etag } : {}),
+            ...(isRecord(body) && body.wholePageComments === true ? { wholePageComments: true as const } : {}),
+          }
         })
   await requireLink(id)
   await stored.set("index", next)

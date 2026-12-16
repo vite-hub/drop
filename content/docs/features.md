@@ -21,9 +21,9 @@ Select a sentence, click a spot in an image, or drag a box over part of a page, 
 
 More in [Comments](/docs/review#comments).
 
-## Private until you share it {#sharing}
+## Who can open a link? {#sharing}
 
-New drops start **Restricted** on a personal Drop and **Team** on a team Drop. Open **Share** to invite someone by name or account email, let the team open or edit the drop, or share a public link. Invitations and requests to comment land in the [Inbox](/docs/review#inbox).
+New top-level drops start with a **Public link** on both personal and team hosts by default. Anyone with the link can read them. Choose **Team** on a team host for internal work. Choose **Restricted** to limit access to the owner, admins and invited people. Open **Share** to invite someone by name or account email, let the team open or edit the drop, or share a public link. Invitations and requests to comment land in the [Inbox](/docs/review#inbox).
 
 ::docs-figure{name="share" .mx-auto .max-w-sm}
 ::
@@ -32,7 +32,7 @@ More in [Sharing](/docs/review#sharing).
 
 ## Edit together {#edit}
 
-Everyone who may edit a Markdown doc opens it with **Edit** and works on the same text, live, with each other's cursors. **Publish** makes the edits the next version, which the agent picks up like any other.
+Click the text of a Markdown doc you can edit and start typing. You see each other's cursors as you work. Drop publishes automatically and groups your changes into one version for five minutes.
 
 :::docs-figure
 ::landing-doc-story
@@ -100,7 +100,7 @@ On Windows and Linux, use :kbd[Ctrl] for :kbd[⌘].
 
 ### Inbox {#inbox}
 
-The **Inbox** collects mentions, replies to your comments, new comments from folders you follow, direct messages, release notices, drop invitations, and requests to comment. Invitations and comment requests stay inside Drop with **Accept** and **Ignore** actions in their details. Agents and terminal scripts reach the same Inbox over MCP and `pnpm inbox`.
+The **Inbox** collects mentions, replies to your comments, new comments from folders and site reviews you follow, direct messages, release notices, drop invitations, and requests to comment. Invitations and comment requests stay inside Drop with **Accept** and **Ignore** actions in their details. Agents and terminal scripts reach the same Inbox over MCP and `pnpm inbox`.
 
 More in [Inbox](/docs/review#inbox) and [The Inbox for agents](/docs/agents#inbox).
 

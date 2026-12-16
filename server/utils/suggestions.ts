@@ -3,10 +3,12 @@ import type { H3Event } from "vite-hub/server"
 import { HTTPError } from "vite-hub/server"
 import { db } from "vite-hub/database"
 import { requireRateLimit } from "vite-hub/rate-limit"
+import type { AgentMetadata } from "#shared/agent"
 import { joinFrontmatter, splitFrontmatter } from "#shared/frontmatter"
 import { applySuggestion } from "#shared/suggestion"
 import { suggestionAcceptances } from "../databases/default/index"
 import { type DropThread, setResolved } from "./comments"
+import { liveRevision } from "./drops/revision"
 import { createDocDrop, type DropRow, findDropAt, permissions, readText } from "./drops"
 import type { Identity } from "./identity"
 
@@ -50,6 +52,7 @@ export async function acceptSuggestion(
   found: DropThread | null,
   identity: Identity | null,
   event: H3Event,
+  agent?: AgentMetadata,
 ) {
   const { drop, thread, who, blobKey, quote, suggestion } = requireSuggestion(row, found, identity)
   if (thread.status === "resolved")
@@ -73,6 +76,8 @@ export async function acceptSuggestion(
       bytes: new TextEncoder().encode(joinFrontmatter(frontmatter, applied.body)),
       supersedes: drop.id,
       base: drop.version,
+      agent,
+      revision: liveRevision(drop),
       acceptedSuggestion: { id: thread.id, updatedAt: thread.updatedAt },
       note: acceptedNote(thread),
     },
@@ -81,7 +86,7 @@ export async function acceptSuggestion(
   return finish(next)
 
   async function finish(version: DropRow) {
-    const resolved = Boolean(await setResolved(thread, true, who, undefined, thread.updatedAt))
+    const resolved = Boolean(await setResolved(thread, true, who, agent, thread.updatedAt))
     return { version, resolved }
   }
 }
@@ -115,6 +120,7 @@ export async function undoSuggestion(
       bytes: new TextEncoder().encode(await readText(before.blobKey)),
       supersedes: drop.id,
       base: drop.version,
+      revision: liveRevision(drop),
       undoneSuggestionId: thread.id,
       note: `Undid suggestion #${thread.n}`,
     },

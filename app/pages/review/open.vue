@@ -10,7 +10,10 @@ const error = ref("")
 const prompting = doc === null && "prompt" in route.query
 const copying = prompting || (doc === null && "copy" in route.query)
 const sharing = doc === null && "share" in route.query
-const what = prompting ? "prompt" : "review's link"
+const number = Number(route.query.comment)
+const comment = doc === null && Number.isSafeInteger(number) && number > 0 ? number : 0
+const reply = comment && typeof route.query.reply === "string" ? route.query.reply : undefined
+const what = prompting ? "prompt" : reply ? "reply link" : comment ? "comment link" : "review's link"
 const link = ref("")
 const copied = ref(false)
 function closeWindow() {
@@ -33,14 +36,24 @@ onMounted(async () => {
   if (!doc && !token)
     return (error.value = `Press Comment on the site first, then ${copying ? "copy" : "open"} the review from there.`)
   if (!me.value) return
+  if (prompting && "comment" in route.query && !comment) return (error.value = "Invalid comment number.")
   try {
-    const found = await openReview(doc === null ? { token, ...(prompting ? { prompt: true } : {}) } : { doc })
-    if (!copying || !("link" in found) || !found.link)
-      return await navigateTo(sharing ? `${found.to}?share=1` : found.to, { replace: true })
-    if (!prompting) link.value = found.link
+    const path = typeof route.query.path === "string" ? route.query.path : undefined
+    const found = await openReview(
+      doc === null ? { token, path, comment: comment || undefined, prompt: prompting || undefined } : { doc },
+    )
+    const query = new URLSearchParams()
+    if (sharing) query.set("share", "1")
+    if (reply) query.set("reply", reply)
+    const withActions = (url: string) => (query.size ? `${url}${url.includes("?") ? "&" : "?"}${query}` : url)
+    if (!copying || !("link" in found) || !found.link) return await navigateTo(withActions(found.to), { replace: true })
+    if (!prompting) link.value = withActions(found.link)
     else {
       const text = "prompt" in found ? found.prompt : null
-      if (!text) return (error.value = "No comment on this review is waiting for an answer.")
+      if (!text)
+        return (error.value = comment
+          ? `Comment #${comment} isn't waiting for an answer.`
+          : "No comment on this review is waiting for an answer.")
       link.value = text
     }
     await copyLink()

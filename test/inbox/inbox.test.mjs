@@ -1,16 +1,21 @@
 import assert from "node:assert/strict"
-import { beforeEach, test } from "vite-plus/test"
+import { beforeEach, test, vi } from "vite-plus/test"
 import { H3Event, toResponse } from "vite-hub/server"
-import { insertDrop, migrate, reset, sql, state, who } from "../cost/harness.mjs"
+import { insertDrop, migrate, planOf, queries, reset, sql, state, who } from "../cost/harness.mjs"
 
 const { default: comments } = await import("../../server/comments.ts")
 const { default: listGet } = await import("../../server/api/inbox/index.get.ts")
+const { default: taskPost } = await import("../../server/api/inbox/tasks.post.ts")
 const { default: sendPost } = await import("../../server/api/inbox/index.post.ts")
 const { default: readPut } = await import("../../server/api/inbox/read.put.ts")
 const { default: followPut } = await import("../../server/api/inbox/follow.put.ts")
 const { default: conversationGet } = await import("../../server/api/inbox/conversation.get.ts")
 const { addThread, editMessage, findThread, replyTo } = await import("../../server/utils/comments.ts")
+const { updateDrop } = await import("../../server/utils/drop-update.ts")
 const { findDrop } = await import("../../server/utils/drops.ts")
+const { publishApp } = await import("../../server/utils/drops/write.ts")
+const { planFolderOrder } = await import("../../server/utils/folders.ts")
+const { sendInbox } = await import("../../server/utils/inbox.ts")
 
 const person = (id, extra = {}) => ({
   ...who,
@@ -64,8 +69,9 @@ const inbox = async (as, cursor = "") =>
   (await asking(listGet, request(`/api/inbox${cursor ? `?cursor=${cursor}` : ""}`), as)).body
 const send = (as, body) => asking(sendPost, request("/api/inbox", { method: "POST", body }), as)
 const markRead = (as, ids) => asking(readPut, request("/api/inbox/read", { method: "PUT", body: { ids } }), as)
-const follow = (as, folderId, on = true) =>
-  asking(followPut, request("/api/inbox/follow", { method: "PUT", body: { folderId, follow: on } }), as)
+const subscription = (as, body) => asking(followPut, request("/api/inbox/follow", { method: "PUT", body }), as)
+const follow = (as, folderId, on = true) => subscription(as, { folderId, follow: on })
+const followSite = (as, dropId, on = true) => subscription(as, { dropId, follow: on })
 const conversation = (as, id) =>
   asking(conversationGet, request(`/api/inbox/conversation?id=${encodeURIComponent(id)}`), as)
 
@@ -101,6 +107,7 @@ async function answerThread(thread, as, body = "Right", mentions = []) {
 async function known(id, ...people) {
   for (const one of people) await say(id, one, "Hello")
 }
+const notifications = () => state.notices.filter(({ definition }) => definition === "inbox").map(({ users }) => users)
 const kinds = (page) => page.items.map((item) => [item.kind, item.author.id])
 
 test("the migration adds the tables, and deleting a drop, a message or an account takes their rows with them", () => {
@@ -157,6 +164,10 @@ test("a reply reaches the author of the thread and of the comment before it, onc
   assert.deepEqual(kinds(await inbox(ada)), [["reply", "bob"]])
   const last = await findThread(thread.id)
   await answerThread(last, cy, "Second")
+  assert.deepEqual(
+    notifications().map((ids) => ids.toSorted()),
+    [["ada"], ["ada", "bob"]],
+  )
   assert.deepEqual(kinds(await inbox(ada)), [
     ["reply", "cy"],
     ["reply", "bob"],
@@ -289,6 +300,81 @@ test("a folder keeps each thread addressable when several comments arrive on the
   assert.deepEqual(await inbox(ada), { items: [], following: [], followedFolders: [] })
 })
 
+test("following one preview delivers new threads and screenshot replies with links to that preview", async () => {
+  folder("dir")
+  shared("preview", { kind: "site", parent_id: "dir", site_url: "https://pr1.example.com" })
+  shared("other", { kind: "site", parent_id: "dir", site_url: "https://pr2.example.com" })
+  insertDrop("shot", { kind: "image", parent_id: "preview", share: "private" })
+  await say("preview", bob, "Before")
+  assert.equal((await followSite(ada, "preview")).status, 200)
+  await say("other", bob)
+  await say("preview", ada)
+  const thread = await say("shot", bob, "Alignment")
+  await answerThread(thread, cy)
+  const page = await inbox(ada)
+  assert.deepEqual(page.following, ["preview"])
+  assert.deepEqual(page.followedFolders, [])
+  assert.equal(page.items.length, 2)
+  for (const item of page.items) {
+    assert.equal(item.drop.id, "preview")
+    assert.equal(item.threadId, thread.id)
+    assert.ok(item.drop.url.endsWith(`?comment=${thread.n}`))
+    assert.equal(item.folder, undefined)
+  }
+  await say("preview", bob, "@Ada", ["ada"])
+  assert.equal((await followSite(ada, "preview", false)).status, 200)
+  await say("preview", cy)
+  assert.deepEqual(kinds(await inbox(ada)), [["mention", "bob"]])
+})
+
+test("a folder and a preview share one delivery until both subscriptions stop", async () => {
+  folder("dir")
+  shared("site", { kind: "site", parent_id: "dir", site_url: "https://*.example.com" })
+  for (const reader of [ada, cy]) {
+    await follow(reader, "dir")
+    await followSite(reader, "site")
+  }
+  await say("site", bob, "Checkout", [], { ...page, page: "https://pr1.example.com/cart" })
+  const { items } = await inbox(ada)
+  assert.equal(items.length, 1)
+  assert.equal(items[0].folder.id, "dir")
+  assert.equal(items[0].drop.label, "pr1.example.com/cart")
+  await markRead(ada, [items[0].id])
+  sql.prepare("UPDATE drops SET share = 'private' WHERE id = 'dir'").run()
+  assert.equal((await inbox(ada)).items[0].folder, undefined)
+  sql.prepare("UPDATE drops SET share = 'public_comment' WHERE id = 'dir'").run()
+  await follow(ada, "dir", false)
+  await followSite(cy, "site", false)
+  const [retained] = (await inbox(ada)).items
+  assert.equal(retained.id, items[0].id)
+  assert.equal(retained.read, true)
+  assert.equal(retained.folder, undefined)
+  assert.equal((await inbox(cy)).items[0].folder.id, "dir")
+  await say("site", bob, "Payment", [], { ...page, page: "https://pr2.example.com/pay" })
+  for (const reader of [ada, cy]) assert.equal((await inbox(reader)).items.length, 2)
+  await followSite(ada, "site", false)
+  await follow(cy, "dir", false)
+  for (const reader of [ada, cy]) assert.deepEqual((await inbox(reader)).items, [])
+})
+
+test("following a preview needs access and never makes a queue", async () => {
+  shared("site", { kind: "site", site_url: "https://preview.example.com" })
+  assert.equal((await subscription(ada, { follow: true })).status, 400)
+  assert.equal((await subscription(ada, { dropId: "site", folderId: "dir", follow: true })).status, 400)
+  assert.equal((await subscription(owner, { dropId: "site", queue: true, follow: true })).status, 404)
+  await followSite(ada, "site")
+  await say("site", bob, "Public")
+  sql.prepare("UPDATE drops SET share = 'private' WHERE id = 'site'").run()
+  assert.equal((await followSite(cy, "site")).status, 404)
+  await say("site", owner, "Private")
+  assert.deepEqual(await inbox(ada), { items: [], following: [], followedFolders: [] })
+  sql.prepare("UPDATE drops SET share = 'public_comment' WHERE id = 'site'").run()
+  assert.deepEqual(
+    (await inbox(ada)).items.map((item) => item.body),
+    ["Public"],
+  )
+})
+
 test("the Inbox lists followed subfolders that inherit sharing from a parent", async () => {
   folder("parent")
   folder("child", { parent_id: "parent", share: "private" })
@@ -397,6 +483,9 @@ test("messages arrive at the addressed account and failed delivery is reported",
   const missing = await send(ada, { to: "nobody@example.com", body: "Hello?" })
   assert.equal(missing.status, 404)
   assert.ok(!missing.body.conversationId)
+  assert.deepEqual(state.notices, [
+    { definition: "inbox", room: "items", body: { type: "inbox" }, users: ["bob", "ada"] },
+  ])
   assert.equal(sql.prepare("SELECT count(*) AS n FROM inbox_messages").get().n, 1)
   const [item] = (await inbox(bob)).items
   assert.deepEqual(
@@ -407,6 +496,24 @@ test("messages arrive at the addressed account and failed delivery is reported",
   assert.deepEqual((await inbox(ada)).items, [])
   await markRead(bob, [item.id])
   assert.equal((await inbox(bob)).items[0].read, true)
+  await markRead(bob, [item.id])
+  assert.deepEqual(notifications(), [["bob", "ada"], ["bob"]])
+})
+
+test("a missing or unreachable realtime driver leaves delivered messages in the Inbox", async () => {
+  try {
+    state.realtime = false
+    assert.equal((await send(ada, { to: bob.email, body: "Offline" })).status, 200)
+    assert.deepEqual(notifications(), [])
+    state.realtime = true
+    state.failRealtimeDelivery = true
+    assert.equal((await send(ada, { to: bob.email, body: "Unreachable" })).status, 200)
+    assert.deepEqual(notifications(), [["bob", "ada"]])
+    assert.equal((await inbox(bob)).items.length, 2)
+  } finally {
+    delete state.realtime
+    delete state.failRealtimeDelivery
+  }
 })
 
 test("the web feed can reopen sent conversations without marking the delivery read", async () => {
@@ -455,6 +562,13 @@ test("Done hides sent replies for me until I restore the conversation or receive
 
   const { body: followup } = await send(bob, { conversationId, body: "Another question" })
   assert.deepEqual(await ids(ada), [sent, `m:${followup.id}`].sort())
+  assert.deepEqual(await ids(ada, "done"), [received])
+
+  const { items } = (await conversation(ada, conversationId)).body
+  const changed = items.filter((item) => !item.recipientName && !item.done).map((item) => item.id)
+  assert.deepEqual(changed, [`m:${followup.id}`])
+  assert.equal((await finish(ada, changed)).status, 200)
+  assert.equal((await finish(ada, changed, false)).status, 200)
   assert.deepEqual(await ids(ada, "done"), [received])
 })
 
@@ -553,6 +667,30 @@ test("a review is for yourself unless addressed, and only an agent may leave one
   assert.equal((await inbox(bob)).items[0].kind, "review")
 })
 
+test("an agent's message keeps its harness, model and the client it came through", async () => {
+  const executor = person("owner", { actorKind: "agent", actorName: "Executor" })
+  const declared = { harness: "Claude Code", model: "claude-opus-5-5" }
+  const sent = await sendInbox(request("/api/inbox"), executor, { to: "ada@example.com", body: "Ready" }, declared)
+  const [item] = (await inbox(ada)).items
+  assert.deepEqual(item.author, {
+    id: "owner",
+    name: "Owner",
+    image: null,
+    agent: "Claude Code",
+    via: "Executor",
+    model: "claude-opus-5-5",
+  })
+  const [first] = (await conversation(ada, sent.conversationId)).body.items
+  assert.deepEqual(
+    [first.author.agent, first.author.via, first.author.model],
+    ["Claude Code", "Executor", "claude-opus-5-5"],
+  )
+  const direct = person("owner", { actorKind: "agent", actorName: "Codex" })
+  await sendInbox(request("/api/inbox"), direct, { to: "bob@example.com", body: "Done" })
+  const [plain] = (await inbox(bob)).items
+  assert.deepEqual([plain.author.agent, plain.author.via, plain.author.model], ["Codex", undefined, undefined])
+})
+
 test("a finished review updates a single notice and marks it unread again", async () => {
   shared("doc")
   const agent = person("owner", { actorKind: "agent", actorName: "Codex" })
@@ -636,6 +774,7 @@ test("a private invitation, a comment request and removal change only one person
   const again = await access(owner, "invite", input)
   assert.equal(again.body.itemId, invite.body.itemId)
   assert.equal(again.body.delivered, false)
+  assert.deepEqual(notifications(), [["ada", owner.userId]])
   const { items } = await inbox(ada)
   assert.equal(items.length, 1)
   const [item] = items
@@ -867,6 +1006,7 @@ test("Done is personal, resolving the thread clears it for everyone and a reply 
   assert.equal((await feed(ada))[0].read, true)
   const { setResolved } = await import("../../server/utils/comments.ts")
   await setResolved(thread, true, owner)
+  assert.deepEqual(notifications().at(-1)?.toSorted(), ["ada", "bob"])
   assert.deepEqual(await feed(ada), [])
   assert.deepEqual(await feed(bob), [])
   const [unreadMention] = (await inbox(bob)).items
@@ -898,8 +1038,121 @@ test("only the recipient can finish a message and a refreshed review is pending 
   assert.deepEqual(await feed(owner, "done"), [])
 })
 
-const queue = (as, folderId) =>
-  asking(followPut, request("/api/inbox/follow", { method: "PUT", body: { folderId, follow: true, queue: true } }), as)
+const queue = (as, folderId) => subscription(as, { folderId, follow: true, queue: true })
+
+const postTask = (as, body) => asking(taskPost, request("/api/inbox/tasks", { method: "POST", body }), as)
+const decision = {
+  markdown: "# Choose a date",
+  agent: { harness: "Codex", session: { thread: "work-thread" } },
+  changelog: "Schedule",
+  folder: "dir",
+  decisionKey: "a".repeat(64),
+  publicationIntent: "implicit",
+  slug: "date",
+}
+
+test("a signed-in writer reuses one task without waking snoozed, finished, moved or trashed cards", async () => {
+  folder("dir", { share: "private" })
+  folder("later", { share: "private", parent_id: "dir" })
+  await queue(owner, "dir")
+  const [one, two] = await Promise.all([postTask(owner, decision), postTask(owner, decision)])
+  assert.equal(one.status, 200, JSON.stringify(one.body))
+  assert.equal(two.status, 200, JSON.stringify(two.body))
+  assert.equal(one.body.id, two.body.id)
+  assert.equal([one, two].filter((r) => r.body.reused).length, 1)
+  const { id } = one.body
+  const created = await findDrop(id)
+  assert.equal(created.actorKind, "browser")
+  assert.equal(created.publicationIntent, "implicit")
+  assert.equal(created.publisherId, owner.userId)
+  assert.equal(created.agent.session.thread, "work-thread")
+  const [item] = await feed(owner, "queue")
+  const edit = { previous: id, base: 1, markdown: "# A revision", changelog: "Revised" }
+  await snooze(owner, [item.id], Date.now() + 60_000)
+  const retry = async () => {
+    const response = await postTask(owner, { ...decision, markdown: "# Changed" })
+    assert.equal(response.body.id, id)
+    assert.equal(response.body.reused, true)
+    assert.equal(response.body.version, 1)
+    assert.equal(response.body.title, "Choose a date")
+    assert.deepEqual(await feed(owner, "queue"), [])
+  }
+  assert.equal((await postTask(owner, edit)).status, 409)
+  await retry()
+  assert.equal((await feed(owner, "snoozed"))[0].id, item.id)
+  await finish(owner, [item.id])
+  assert.equal((await postTask(owner, edit)).status, 409)
+  await retry()
+  assert.equal((await feed(owner, "done"))[0].id, item.id)
+  await updateDrop(created, owner, { folder: "later" })
+  assert.equal((await postTask(owner, edit)).status, 403)
+  await retry()
+  assert.equal((await findDrop(id)).parentId, "later")
+  sql.prepare("UPDATE drops SET trashed_at = ? WHERE id = ?").run(Date.now(), id)
+  assert.equal((await postTask(owner, decision)).status, 409)
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM drops WHERE kind = 'markdown'").get().n, 1)
+})
+
+test("finishing a card during an edit wins even though its version has not changed", async () => {
+  folder("dir", { share: "private" })
+  await queue(owner, "dir")
+  const { id } = (await postTask(owner, decision)).body
+  const [item] = await feed(owner, "queue")
+  state.holdWrites = async () => {
+    state.holdWrites = undefined
+    await finish(owner, [item.id])
+  }
+  const edit = { previous: id, base: 1, markdown: "# A revision", changelog: "Revised" }
+  assert.equal((await postTask(owner, edit)).status, 409)
+  assert.equal((await findDrop(id)).version, 1)
+  assert.equal((await feed(owner, "done"))[0].id, item.id)
+  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM drop_versions WHERE drop_id = ?").get(id).n, 0)
+})
+
+test("signed-in queue edits require a private owned task and the latest version", async () => {
+  folder("dir", { share: "private" })
+  assert.equal((await postTask(owner, decision)).status, 403)
+  await queue(owner, "dir")
+  assert.equal((await postTask(ada, decision)).status, 404)
+  const { id } = (await postTask(owner, decision)).body
+  const edit = { previous: id, base: 1, markdown: "# A revision", changelog: "Revised" }
+  assert.equal((await postTask(ada, edit)).status, 403)
+  assert.equal((await postTask(owner, { ...edit, share: "public" })).status, 400)
+  assert.equal((await postTask(owner, { ...edit, base: undefined })).status, 400)
+  assert.equal((await postTask(owner, edit)).body.version, 2)
+  assert.equal((await postTask(owner, edit)).status, 409)
+  const replay = await postTask(owner, decision)
+  assert.equal(replay.body.version, 2)
+  assert.equal(replay.body.id, id)
+  assert.equal(replay.body.reused, true)
+  folder("other", { owner_id: "ada", share: "private" })
+  await queue(ada, "other")
+  const separate = await postTask(ada, { ...decision, folder: "other" })
+  assert.equal(separate.status, 200)
+  assert.notEqual(separate.body.id, id)
+  assert.equal((await feed(ada, "queue")).length, 1)
+})
+
+test("publishing, snoozing and moving a card tell only the affected queue owner", async () => {
+  folder("dir")
+  folder("later", { parent_id: "dir" })
+  await queue(owner, "dir")
+  await follow(ada, "dir")
+  state.notices.length = 0
+  const app = await publishApp(owner, { folder: await findDrop("dir"), files: { "index.html": "first" } })
+  const [task] = await feed(owner, "queue")
+  await snooze(owner, [task.id], Date.now() + 60_000)
+  assert.deepEqual(await feed(owner, "queue"), [])
+  await publishApp(owner, { id: app.id, files: { "index.html": "second" } })
+  assert.equal((await feed(owner, "queue")).length, 1)
+  await updateDrop(await findDrop(app.id), owner, { folder: "later" })
+  assert.deepEqual(await feed(owner, "queue"), [])
+  await updateDrop(await findDrop(app.id), owner, { title: "Backlog item" })
+  assert.deepEqual(
+    notifications(),
+    Array.from({ length: 4 }, () => [owner.userId]),
+  )
+})
 
 test("only the owner's direct cards enter a queue, in folder order, until deferred or trashed", async () => {
   folder("dir")
@@ -971,6 +1224,70 @@ test("private queue receipts belong to the version the agent handled", async () 
   assert.equal((await findDrop("task")).share, "private")
 })
 
+test("a card an agent published names its harness and person, and the client it came through", async () => {
+  folder("dir")
+  await queue(owner, "dir")
+  shared("task", {
+    parent_id: "dir",
+    actor_kind: "agent",
+    actor_name: "executor",
+    agent: '{"harness":"Claude Code","model":"gpt-6.3-astra"}',
+  })
+  shared("mine", { parent_id: "dir", placed_at: 0 })
+  const [task, mine] = await feed(owner)
+  assert.deepEqual(task.author, {
+    id: "owner",
+    name: "Owner",
+    image: null,
+    agent: "Claude Code",
+    via: "Executor",
+    model: "gpt-6.3-astra",
+  })
+  assert.deepEqual(mine.author, { id: "owner", name: "Owner", image: null, agent: null })
+})
+
+test("a folder filter keeps what happened in that folder and its subfolders", async () => {
+  folder("dir")
+  folder("sub", { parent_id: "dir" })
+  shared("inside", { parent_id: "sub" })
+  shared("outside")
+  await known("inside", ada)
+  await known("outside", ada)
+  await say("inside", owner, "Please check, @Ada", ["ada"])
+  await say("outside", owner, "And this, @Ada", ["ada"])
+  const filtered = await asking(listGet, request("/api/inbox?view=pending&folder=dir"), ada)
+  assert.deepEqual(
+    filtered.body.items.map((item) => item.drop.id),
+    ["inside"],
+  )
+  assert.equal((await feed(ada)).length, 2)
+})
+
+test("a filtered conversation finishes and restores incoming messages without touching sent replies", async () => {
+  folder("dir")
+  shared("inside", { parent_id: "dir" })
+  await known("inside", ada)
+  const { body: first } = await send(owner, { to: ada.email, dropId: "inside", body: "Attachment" })
+  const { conversationId } = first
+  await send(ada, { conversationId, body: "Thanks" })
+  const { body: followup } = await send(owner, { conversationId, body: "Text only" })
+  const before = await feed(owner)
+  for (const done of [true, false]) {
+    const view = done ? "pending" : "done"
+    const filtered = await asking(listGet, request(`/api/inbox?view=${view}&folder=dir`), ada)
+    assert.deepEqual(
+      filtered.body.items.map((item) => item.id),
+      [`m:${first.id}`],
+    )
+    const { items } = (await conversation(ada, filtered.body.items[0].conversationId)).body
+    const ids = items.filter((item) => !item.recipientName).map((item) => item.id)
+    assert.deepEqual(ids.sort(), [`m:${first.id}`, `m:${followup.id}`].sort())
+    assert.equal((await finish(ada, ids, done)).status, 200)
+    assert.deepEqual(await feed(ada, view), [])
+    assert.deepEqual(await feed(owner), before)
+  }
+})
+
 test("queue pages keep their order and only contain tasks", async () => {
   folder("dir")
   await queue(owner, "dir")
@@ -985,6 +1302,22 @@ test("queue pages keep their order and only contain tasks", async () => {
   )
 })
 
+test("a reminder at the page boundary keeps its original date and paginates by wake time", async () => {
+  folder("dir")
+  await queue(owner, "dir")
+  for (let i = 0; i < 32; i++) shared("task" + i, { parent_id: "dir", placed_at: 100 + i * 10, created_at: 50 })
+  const oldest = (await inbox(owner, (await inbox(owner)).next)).items.at(-1)
+  await snooze(owner, [oldest.id], Date.now() + 3600000)
+  sql.prepare("UPDATE inbox_task_receipts SET snoozed_until = 125").run()
+  const page = await inbox(owner)
+  assert.equal(page.items.at(-1).id, oldest.id)
+  assert.equal(page.items.at(-1).createdAt, 50)
+  assert.deepEqual(
+    (await inbox(owner, page.next)).items.map((item) => item.drop.id),
+    ["task2", "task1"],
+  )
+})
+
 test("queue pages break placement ties in folder order", async () => {
   folder("dir")
   await queue(owner, "dir")
@@ -996,4 +1329,252 @@ test("queue pages break placement ties in folder order", async () => {
     [...first.items, ...second.items].map((item) => item.drop.id),
     ids,
   )
+})
+
+const snooze = (as, ids, snoozeUntil) =>
+  asking(readPut, request("/api/inbox/read", { method: "PUT", body: { ids, snoozeUntil } }), as)
+
+test("shares and folder activity still move to Done when read after waking", async () => {
+  folder("dir")
+  shared("doc", { parent_id: "dir" })
+  await known("doc", ada)
+  await follow(ada, "dir")
+  await say("doc", owner)
+  await send(owner, { kind: "share", to: ada.email, dropId: "doc", body: "A drop" })
+  const ids = (await feed(ada)).map((item) => item.id)
+  assert.equal(ids.length, 2)
+  assert.equal((await snooze(ada, ids, Date.now() + 3600000)).status, 200)
+  sql.prepare("UPDATE inbox_messages SET snoozed_until = ?").run(Date.now())
+  sql.prepare("UPDATE inbox_deliveries SET snoozed_until = ?").run(Date.now())
+  const woken = await feed(ada)
+  assert.equal(woken.filter((item) => !item.read).length, 2)
+  const [first, second] = woken
+  assert.equal((await markRead(ada, [first.id])).status, 200)
+  assert.deepEqual(
+    (await feed(ada)).map(({ id, read }) => ({ id, read })),
+    [{ id: second.id, read: false }],
+  )
+  assert.equal((await markRead(ada, [second.id])).status, 200)
+  assert.deepEqual(await feed(ada), [])
+  assert.deepEqual((await feed(ada, "done")).map((item) => item.kind).sort(), ["comment", "share"])
+})
+
+test("undoing snooze preserves mixed read states for messages, comments and tasks", async () => {
+  folder("dir")
+  for (const id of ["task-read", "task-unread"]) shared(id, { parent_id: "dir" })
+  await queue(owner, "dir")
+  shared("doc")
+  await known("doc", owner)
+  for (const body of ["read", "unread"]) {
+    await say("doc", ada, `Comment ${body} @Owner`, ["owner"])
+    await send(ada, { to: owner.email, body: `Message ${body}` })
+  }
+  const entries = await feed(owner)
+  assert.equal(entries.length, 6)
+  const ids = entries.map((item) => item.id)
+  const readIds = entries.filter((item) => /\bread\b/.test(item.body)).map((item) => item.id)
+  assert.equal(readIds.length, 3)
+  await markRead(owner, readIds)
+  assert.equal((await snooze(owner, ids, Date.now() + 3600000)).status, 200)
+  assert.deepEqual(await feed(owner), [])
+  assert.equal((await snooze(owner, ids, null)).status, 200)
+  const restored = await feed(owner)
+  assert.deepEqual(restored.map((item) => item.id).sort(), ids.sort())
+  assert.deepEqual(
+    restored
+      .filter((item) => item.read)
+      .map((item) => item.id)
+      .sort(),
+    readIds.sort(),
+  )
+})
+
+test("one schedule wakes the recipient of a snoozed batch, including after an earlier snooze was replaced", async () => {
+  const { body: first } = await send(bob, { to: ada.email, body: "Ready?" })
+  const { body: second } = await send(bob, { to: ada.email, body: "One more" })
+  const ids = [`m:${first.id}`, `m:${second.id}`]
+  const until = Date.now() + 60_000
+  assert.equal((await snooze(cy, ids, until)).status, 409)
+  assert.equal((await snooze(ada, ids, until)).status, 200)
+  assert.deepEqual(state.schedules, [{ name: "inbox-snooze", at: new Date(until), payload: { userId: "ada" } }])
+  const { default: wake } = await import("../../server/schedules/inbox-snooze.ts")
+  await snooze(ada, ids, until + 60_000)
+  const now = vi.spyOn(Date, "now").mockReturnValue(until)
+  try {
+    const run = ({ at, payload }) => wake.run({ scheduledAt: at, payload })
+    state.notices.length = 0
+    await run(state.schedules[0])
+    assert.deepEqual(notifications(), [])
+    const pending = (await asking(listGet, request("/api/inbox?view=pending&includeSent=1"), ada)).body
+    assert.deepEqual(pending.items, [])
+    assert.equal(pending.nextWakeIn, 60_000)
+    const plan = planOf(queries.findLast(({ query }) => query.includes("min(snoozed_until)")))
+    for (const source of ["tasks", "deliveries", "messages"]) assert.ok(plan.includes(`inbox_${source}_wake_idx`), plan)
+    now.mockReturnValue(until + 60_000)
+    await run(state.schedules[1])
+    assert.deepEqual(notifications(), [["ada"]])
+    assert.deepEqual((await feed(ada)).map((item) => item.id).sort(), ids.toSorted())
+  } finally {
+    now.mockRestore()
+  }
+})
+
+test("hosts without realtime return a deadline until undo without scheduling a workflow", async () => {
+  const { body } = await send(bob, { to: ada.email, body: "Later" })
+  const ids = [`m:${body.id}`]
+  const pending = async () => (await asking(listGet, request("/api/inbox?view=pending&includeSent=1"), ada)).body
+  state.realtime = false
+  try {
+    assert.equal((await snooze(ada, ids, Date.now() + 60_000)).status, 200)
+    const page = await pending()
+    assert.deepEqual(page.items, [])
+    assert.ok(page.nextWakeIn > 0 && page.nextWakeIn <= 60_000)
+    assert.equal((await snooze(ada, ids, null)).status, 200)
+    assert.equal((await pending()).nextWakeIn, undefined)
+  } finally {
+    state.realtime = true
+  }
+  assert.deepEqual(state.schedules, [])
+})
+
+test("a snoozed conversation, including sent replies, leaves only my inbox and comes back unread", async () => {
+  const { body: first } = await send(bob, { to: ada.email, body: "Question?" })
+  await send(ada, { conversationId: first.conversationId, body: "Looking" })
+  const received = `m:${first.id}`
+  const bobsInbox = await feed(bob)
+  const original = (await feed(ada)).find((entry) => entry.id === received)
+  const until = Date.now() + 3600000
+  assert.equal((await snooze(ada, [received], Date.now() - 1)).status, 400)
+  assert.equal((await snooze(cy, [received], until)).status, 409)
+  await markRead(ada, [received])
+  assert.equal((await snooze(ada, [received], until)).status, 200)
+  assert.deepEqual(await feed(ada), [])
+  assert.deepEqual(await feed(ada, "done"), [])
+  assert.deepEqual(await feed(bob), bobsInbox)
+  await markRead(ada, [received])
+  sql.prepare("UPDATE inbox_messages SET snoozed_until = ? WHERE id = ?").run(Date.now(), first.id)
+  const items = await feed(ada)
+  assert.equal(items.length, 2)
+  assert.equal(items[0].id, received)
+  assert.equal(items[0].createdAt, original.createdAt)
+  assert.equal(items[0].read, false)
+})
+
+test("a comment and a task can wake up, be read, or be restored early", async () => {
+  folder("dir")
+  shared("task", { parent_id: "dir" })
+  await queue(owner, "dir")
+  shared("doc")
+  await known("doc", owner)
+  await say("doc", ada, "Take a look @Owner", ["owner"])
+  const ids = (await feed(owner)).map((item) => item.id)
+  assert.equal(ids.length, 2)
+  const until = Date.now() + 3600000
+  assert.equal((await snooze(owner, ids, until)).status, 200)
+  assert.deepEqual(await feed(owner), [])
+  assert.deepEqual(await feed(owner, "queue"), [])
+  assert.deepEqual(await feed(owner, "done"), [])
+  await finish(owner, ids, false)
+  assert.deepEqual(
+    (await feed(owner)).map((item) => item.id),
+    ids,
+  )
+  await snooze(owner, ids, until)
+  sql.prepare("UPDATE inbox_task_receipts SET snoozed_until = ?").run(Date.now())
+  sql.prepare("UPDATE inbox_deliveries SET snoozed_until = ?").run(Date.now())
+  const woken = await feed(owner)
+  assert.equal(woken.length, 2)
+  assert.ok(woken.every((item) => !item.read))
+  await markRead(owner, ids)
+  assert.ok((await feed(owner)).every((item) => item.read))
+})
+
+test("snoozing a self-review does not hide a new revision", async () => {
+  shared("doc")
+  const agent = person("owner", { actorKind: "agent", actorName: "Codex" })
+  const review = { kind: "review", body: "First pass", dropId: "doc" }
+  await send(agent, review)
+  const [first] = await feed(owner)
+  await snooze(owner, [first.id], Date.now() + 3600000)
+  assert.deepEqual(await feed(owner), [])
+  await send(agent, { ...review, body: "Second pass" })
+  assert.equal((await feed(owner))[0].body, "Second pass")
+})
+
+test("snoozed items wait in their own view with their wake time, and a task shows when its version was published", async () => {
+  folder("dir")
+  shared("task", { parent_id: "dir", created_at: 50, placed_at: 900 })
+  await queue(owner, "dir")
+  shared("doc")
+  await known("doc", owner)
+  await say("doc", ada, "Take a look @Owner", ["owner"])
+  await send(ada, { to: owner.email, body: "Ping" })
+  const items = await feed(owner)
+  assert.equal(items.find((item) => item.kind === "task").createdAt, 50)
+  const ids = items.map((item) => item.id)
+  const until = Date.now() + 3600000
+  await snooze(owner, ids, until)
+  assert.deepEqual(await feed(owner), [])
+  const snoozed = await feed(owner, "snoozed")
+  assert.deepEqual(snoozed.map((item) => item.id).sort(), ids.toSorted())
+  assert.ok(snoozed.every((item) => item.snoozedUntil === until))
+  sql.prepare("UPDATE inbox_task_receipts SET snoozed_until = ?").run(Date.now())
+  assert.deepEqual(
+    (await feed(owner, "snoozed")).map((item) => item.kind).sort(),
+    ["mention", "message"],
+    "only the items whose wake time is still in the future remain snoozed",
+  )
+  const [task] = await feed(owner, "queue")
+  assert.equal(task.snoozedUntil, undefined)
+})
+
+test("the snoozed view keeps the wake time even if a task wakes after selection", async () => {
+  folder("dir")
+  shared("task", { parent_id: "dir" })
+  await queue(owner, "dir")
+  const until = Date.now() + 3_600_000
+  await snooze(owner, ["q:task_1"], until)
+  const start = queries.length
+  const now = vi
+    .spyOn(Date, "now")
+    .mockImplementation(() =>
+      queries.slice(start).some(({ query }) => query.includes("AS receipt")) ? until : until - 1,
+    )
+  try {
+    const [task] = await feed(owner, "snoozed")
+    assert.equal(task.snoozedUntil, until)
+    assert.deepEqual(await feed(owner, "snoozed"), [])
+  } finally {
+    now.mockRestore()
+  }
+})
+
+test("a republished Queue app shows its new publish time without using it for placement", async () => {
+  folder("dir")
+  await queue(owner, "dir")
+  const dir = await findDrop("dir")
+  const publishedAt = Date.now()
+  const now = vi.spyOn(Date, "now").mockReturnValue(publishedAt)
+  try {
+    const app = await publishApp(owner, { folder: dir, files: { "index.html": "first" } })
+    assert.equal((await feed(owner, "queue"))[0].createdAt, publishedAt)
+    shared("other", { parent_id: dir.id, placed_at: publishedAt + 1 })
+
+    const revisedAt = publishedAt + 60_000
+    now.mockReturnValue(revisedAt)
+    const revised = await publishApp(owner, { id: app.id, files: { "index.html": "second" } })
+    const [other, task] = await feed(owner, "queue")
+    assert.equal(other.drop.id, "other")
+    assert.equal(task.id, `q:${app.id}_${revised.version}`)
+    assert.equal(task.createdAt, revisedAt)
+
+    now.mockReturnValue(revisedAt + 60_000)
+    const reorder = await planFolderOrder(dir, [app.id, "other"], owner)
+    await reorder()
+    const [reordered] = await feed(owner, "queue")
+    assert.equal(reordered.id, task.id)
+    assert.equal(reordered.createdAt, revisedAt)
+  } finally {
+    now.mockRestore()
+  }
 })

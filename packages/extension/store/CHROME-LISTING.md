@@ -28,7 +28,7 @@ What you can do
 - See your notes on the page again when you come back.
 
 Where comments go
-If someone made a review of the site and shared it with you, your comments go to that review, and everyone on it sees them. Otherwise they go to your private notes in your Drop, one set of notes per site. You can switch in the comment list.
+If someone made a review of the site and shared it with you, your comments go to that review, and everyone on it sees them. Otherwise they go to your private notes in your Drop, one set of notes per site. Drop honors choices saved in earlier versions.
 
 Your Drop
 The extension works with drop.vitehub.dev, or with your team's own Drop: type its address on the welcome page.
@@ -76,7 +76,7 @@ Drop lets a person comment on web pages: it puts a review toolbar on the page th
 | --- | --- |
 | `activeTab` | Puts the review toolbar on the current tab after the person presses the toolbar button, the keyboard shortcut or the "Comment with Drop" menu item, and takes the screenshot of the visible tab for a comment. |
 | `scripting` | Injects the review toolbar's script into the tab the person pressed Drop on, or into a site they chose to keep Drop on. |
-| `storage` | Keeps the address of the person's Drop, their sign-in to it, and their settings (where the hand shows, kept sites, where comments go per site) in the browser. |
+| `storage` | Keeps the address of the person's Drop, their sign-in to it, and their settings (where the hand shows, kept sites, any comment destinations saved by earlier versions) in the browser. |
 | `identity` | Opens the sign-in window of the person's Drop (OAuth with PKCE) when they connect the extension. |
 | `contextMenus` | Adds "Comment with Drop" to the page's right-click menu. |
 | Host permissions (optional, `<all_urls>`) | None at install. The browser asks for one site when the person turns on "On this site", for the person's Drop address when they connect it, and for all sites only when they turn on "On every page"; then the hand shows on every page, and comments load only on sites where they have notes or a review. Turning a switch off gives the permission back. |

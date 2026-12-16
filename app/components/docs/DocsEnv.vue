@@ -5,14 +5,13 @@ const COMMON: Array<[string, string]> = [
   ["GITHUB_CLIENT_ID", "Your GitHub OAuth app's client ID."],
   ["GITHUB_CLIENT_SECRET", "A client secret from the same app."],
   ["BETTER_AUTH_SECRET", "Signs sessions and agent tokens. One per deployment: openssl rand -base64 32"],
-  ["DROP_ADMINS", "Admin emails, comma-separated. Whoever signs in with one of them is Admin."],
   [
     "VITEHUB_MEMBERS",
-    "Optional. Only these people (and the admins) sign in, open shared links, and use MCP: github:<id>, verified emails, @domains, or github-org:<org>, comma-separated.",
+    "Limits sign-in and MCP to admins and listed members. Public links still open for guests. List github:<id>, verified emails, @domains or github-org:<org>, separated by commas.",
   ],
   [
     "DROP_MODE",
-    "Optional. team for a Drop one team runs: everyone signed in is a teammate, and new drops start shared with the Team. Defaults to personal.",
+    "Defaults to personal. Set team to let teammates find shared drops in the Team tab. Both modes give new top-level drops a public link by default.",
   ],
   [
     "DROP_PUBLIC_LINK_DAYS",

@@ -27,6 +27,7 @@ const { default: imageUpload } = await import("../../server/api/uploads/images/[
 const { default: cleanup } = await import("../../server/schedules/cleanup.ts")
 const { default: report } = await import("../../server/api/reports.post.ts")
 const { mcpFor } = await import("../../server/mcp/index.ts")
+const { watchKey } = await import("../../server/utils/watch.ts")
 const { default: mcpRoute } = await import("../../server/routes/mcp.ts")
 
 /** A Nitro app's hooks, enough for evlog's plugin and Drop's. */
@@ -256,6 +257,39 @@ test("/mcp logs a challenge apart from a rejected token, with the JSON-RPC metho
   assert.equal(accepted.response.status, 200)
   assert.deepEqual(accepted.event.mcp.auth, { presented: true, result: "ok" })
   assert.equal(accepted.event.mcp.method, "tools/list")
+})
+
+test("tool clients can request the owner's watch prompt without logging its inputs or subscription", async () => {
+  state.authSecret = "test-auth-secret"
+  state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
+  const headers = { authorization: "Bearer good-access" }
+  const name = "get_watch_prompt"
+  const rpc = async (method, params) => {
+    const { event, response } = await mcpCall(headers, { jsonrpc: "2.0", id: 1, method, params })
+    const text = await response.text()
+    const { result } = JSON.parse(text.startsWith("{") ? text : text.match(/^data: (.+)$/m)[1])
+    assert.ok(!/good-access|private-ref|api\/watch|Watch URL/.test(JSON.stringify(event)))
+    return result
+  }
+  const tool = (await rpc("tools/list", {})).tools.find((tool) => tool.name === name)
+  assert.ok(tool?.annotations.readOnlyHint)
+  const prompt = (await rpc("prompts/list", {})).prompts.find((prompt) => prompt.name === "watch")
+  assert.deepEqual(Object.keys(tool.inputSchema.properties).sort(), prompt.arguments.map((arg) => arg.name).sort())
+  const drops = "private-ref"
+  const args = { drops, from: "anyone", events: "comment" }
+  const get = () => rpc("tools/call", { name, arguments: args })
+  assert.equal((await get()).isError, true)
+  insertDrop(drops)
+  const text = (await get()).content[0].text
+  const url = text.match(/^Watch URL for [^\n]*: (https:\S+)\n/)?.[1]
+  assert.ok(url)
+  const key = await watchKey(undefined, new URL(url).searchParams.get("key"))
+  assert.ok(key?.w === args.from && key.d.length === 1 && key.d[0] === drops && key.e.join() === args.events)
+  const native = await rpc("prompts/get", { name: "watch", arguments: args })
+  const instructions = (text) => text.split("\n").slice(1).join("\n")
+  assert.ok(instructions(text) === instructions(native.messages[0].content.text))
+  state.who = who
+  assert.equal((await get()).isError, true)
 })
 
 test("a rejected token logs ViteHub's reason and client, under no key evlog would redact", async () => {

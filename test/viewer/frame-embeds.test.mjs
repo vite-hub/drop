@@ -4,7 +4,7 @@ import { afterEach, expect, test, vi } from "vite-plus/test"
 import { computed, effectScope, nextTick, onScopeDispose, ref, shallowRef, watch, watchEffect } from "vue"
 import { useDocEmbeds } from "../../app/composables/useDocEmbeds.ts"
 import { useViewerFrame } from "../../app/composables/useViewerFrame.ts"
-import { answeredBy } from "../../app/utils/frame-faces.ts"
+import { answeredBy, frameAvatar } from "../../app/utils/frame-faces.ts"
 import { planDocument } from "../../shared/documents.ts"
 
 const LINK = "k7f2q9m4x8wd"
@@ -47,6 +47,10 @@ const figures = (html) =>
 function viewer(kind, fetch = async () => ({ kind: "html", content: PRIVATE_HTML }), errors, pinned = ref([])) {
   const drop = ref({ id: "doc", kind, content: "", html: RENDERED })
   const ready = ref(false)
+  const editable = ref(false)
+  const clicks = []
+  const ask = vi.fn()
+  const states = []
   const sent = []
   const request = vi.fn(fetch)
   const pdfs = []
@@ -59,6 +63,7 @@ function viewer(kind, fetch = async () => ({ kind: "html", content: PRIVATE_HTML
     watch,
     watchEffect,
     answeredBy,
+    frameAvatar,
     onScopeDispose,
     onMounted: () => {},
     useCopy: () => ({ copy: () => {} }),
@@ -66,7 +71,7 @@ function viewer(kind, fetch = async () => ({ kind: "html", content: PRIVATE_HTML
     useMounted: () => ref(true),
     useBase64: () => ({ base64: ref("") }),
     useRequestURL: () => new URL("http://localhost"),
-    useDocFrames: () => ({ element: ref(null), spareElements: () => [] }),
+    useDocFrames: () => ({ element: ref(null), shown: ref(1), spareElements: () => [], ask }),
     useAttachmentData: () => ({
       ready: ref(true),
       deferred: ref(false),
@@ -85,6 +90,7 @@ function viewer(kind, fetch = async () => ({ kind: "html", content: PRIVATE_HTML
       return {
         ready,
         send: (message) => {
+          if (message.type === "editable") states.push(message.on)
           if (["embed-data", "embed-page-data", "markers"].includes(message.type)) sent.push(message)
         },
       }
@@ -127,6 +133,8 @@ function viewer(kind, fetch = async () => ({ kind: "html", content: PRIVATE_HTML
   scope.run(() =>
     useViewerFrame({
       drop,
+      editable,
+      editAt: (point) => clicks.push(point),
       frame: ref(null),
       app: {
         files: ref({ "index.html": PRIVATE_HTML }),
@@ -148,7 +156,7 @@ function viewer(kind, fetch = async () => ({ kind: "html", content: PRIVATE_HTML
       errors,
     }),
   )
-  return { drop, sent, request, receive, pdfs, drawn, ready }
+  return { drop, sent, request, receive, pdfs, drawn, ready, editable, states, clicks, ask }
 }
 
 test("markers resend when a cold agent logo loads without a comment update", async () => {
@@ -167,6 +175,26 @@ test("markers resend when a cold agent logo loads without a comment update", asy
   assert.deepEqual(markerImages(), [null])
   await vi.dynamicImportSettled()
   expect(markerImages()).toEqual([null, expect.stringMatching(/^data:image\/svg\+xml,/)])
+})
+
+test("markers credit the agent that started a thread and show the responsible account", async () => {
+  const pinned = ref([
+    {
+      id: "thread",
+      authorId: "reader",
+      authorName: "Max",
+      authorImage: "/max.png",
+      agent: { name: "Codex", image: "/agents/codex.svg" },
+      replies: [],
+    },
+  ])
+  const { ready, sent } = viewer("markdown", undefined, undefined, pinned)
+  ready.value = true
+  await nextTick()
+  await vi.dynamicImportSettled()
+  const marker = sent.findLast(({ type }) => type === "markers").markers[0]
+  assert.equal(marker.author, "Codex (Max)")
+  assert.match(marker.image, /^data:image\/svg\+xml,/)
 })
 
 test("an error the open page reports is sent for the version that threw it, and the viewer shows what Drop stored", async () => {
@@ -488,4 +516,30 @@ test("a pending embed cannot deliver its source after the viewer changes to an H
   await nextTick()
   await nextTick()
   assert.deepEqual(sent, [])
+})
+
+test("returning from Save sends editability to the replacement reader of the same version", async () => {
+  const { ready, receive, editable, states, clicks, ask } = viewer("markdown")
+  const click = { type: "edit-at", id: 1 }
+  editable.value = true
+  await nextTick()
+  ready.value = true
+  receive({ type: "ready" })
+  receive(click)
+  editable.value = false
+  await nextTick()
+  receive(click)
+  editable.value = true
+  await nextTick()
+  states.length = 0
+  receive({ type: "ready" })
+  assert.deepEqual(states, [true])
+  receive(click)
+  assert.equal(clicks.length, 2)
+  assert.equal(ask.mock.calls.length, 0)
+  const point = { blocks: [["p", "Hello"]], index: 0, offset: 1 }
+  ask.mockResolvedValueOnce({ type: "edit-point", id: 1, point })
+  assert.deepEqual(await clicks[1](), point)
+  ask.mockResolvedValueOnce({ type: "edit-point", id: 2, point })
+  assert.equal(await clicks[1](), undefined, "a different click cannot supply the insertion position")
 })

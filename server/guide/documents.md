@@ -2,6 +2,8 @@
 
 Create the finished file a human should read or an agent should execute. The file extension already identifies the format. Apply the general writing rules and the relevant format rules below, then upload the final file once.
 
+Check the audience before publishing. Anyone with the link can read a new top-level drop by default on personal and team hosts. For internal documents on a team host, use `share: "team"` outside public folders. Use `share: "private"` outside shared folders for sensitive documents. Omit `share` on revisions to keep the current audience.
+
 ## Write for the reader
 
 Lead with the outcome, recommendation, or instruction. Keep only context that changes what the reader decides or does.

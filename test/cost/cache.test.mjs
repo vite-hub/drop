@@ -17,12 +17,14 @@ beforeEach(() => {
   state.failCacheDelete = false
 })
 const render = async (text) => ({ title: text, html: `<p>${text}</p>` })
-// Nitro's own unstorage, as the server stores renders with it.
-const unstorage = createRequire(import.meta.resolve("nitro/package.json"))
-const { createStorage } = await import(pathToFileURL(unstorage.resolve("unstorage")))
+const nuxt = createRequire(import.meta.resolve("nuxt/package.json"))
+const nitroServer = createRequire(nuxt.resolve("@nuxt/nitro-server"))
+const { createStorage } = await import(pathToFileURL(nitroServer.resolve("unstorage")))
 
 test("KV writes physically expire in 30 days through the actual unstorage driver", async () => {
-  const { default: driver } = await import(pathToFileURL(unstorage.resolve("unstorage/drivers/cloudflare-kv-binding")))
+  const { default: driver } = await import(
+    pathToFileURL(nitroServer.resolve("unstorage/drivers/cloudflare-kv-binding"))
+  )
   const writes = []
   const binding = { get: async () => null, delete: async () => {}, put: async (...args) => writes.push(args) }
   const previous = state.storage
@@ -65,7 +67,7 @@ test("expired memory/filesystem entries refetch and rerender rather than serving
 })
 
 test("renders from an older release of Drop's renderer are refreshed on the next read", async () => {
-  for (const integrity of ["13", "0.7.6+drop.18", "0.15.3+drop.55"]) {
+  for (const integrity of ["13", "0.7.6+drop.18", "0.15.3+drop.55", "0.16.0+drop.61"]) {
     state.entries.set(KEY, {
       integrity,
       mtime: Date.now(),
@@ -76,6 +78,23 @@ test("renders from an older release of Drop's renderer are refreshed on the next
     assert.equal(next.html, "<p>source</p>")
     assert.equal(calls.writes.length, 1)
   }
+})
+
+test("cached polls refresh both clipped replies and drafts under short titles", async () => {
+  const start = "One queue handles our local builds and tests. The shortest jobs run first"
+  const reply = start + ", so a quick check can finish while the next build waits."
+  const draft = "I send long builds to another machine so I can keep working locally."
+  const source = `::poll{#reply}\nWhich reply?\n\n- [ ] ${start}…\n  > ${reply}\n- [ ] Two machines\n  > ${draft}\n::`
+  state.entries.set(KEY, {
+    integrity: "0.15.4+drop.60",
+    mtime: Date.now(),
+    value: { title: "Poll", html: `<label>${start}…</label>`, source },
+  })
+  const { html } = await renderMarkdownCached("doc.md", async () => source)
+  assert.ok(html.includes(reply))
+  assert.ok(!html.includes(start + "…"))
+  assert.ok(html.includes("Two machines"))
+  assert.ok(html.includes(draft))
 })
 
 test("warm drafts without editable source refresh on the first read", async () => {
@@ -154,6 +173,20 @@ test("a warm render from before the foldable outline gets the new button and scr
   })
   const refreshed = await renderMarkdownCached("doc.md", async () => source)
   assert.match(refreshed.html, /<button[^>]+class="cto-title"[^>]+aria-expanded="true"/)
+  for (const script of outlineScripts) assert.ok(refreshed.html.includes(`<script>${script}</script>`))
+  assert.equal(calls.writes.length, 1)
+})
+
+test("a warm render with the previous outline script gets the current script", async () => {
+  const sections = Array.from({ length: 10 }, (_, index) => `## Section ${index + 1}\n\nText.`).join("\n\n")
+  const source = `# Plan\n\n${sections}`
+  state.entries.set(KEY, {
+    integrity: "0.15.4+drop.58",
+    mtime: Date.now(),
+    value: { title: "Plan", html: '<nav class="cto cto-rail"></nav><script>/* previous outline */</script>', source },
+  })
+  const refreshed = await renderMarkdownCached("doc.md", async () => source)
+  assert.doesNotMatch(refreshed.html, /previous outline/)
   for (const script of outlineScripts) assert.ok(refreshed.html.includes(`<script>${script}</script>`))
   assert.equal(calls.writes.length, 1)
 })

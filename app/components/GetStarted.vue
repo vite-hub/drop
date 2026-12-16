@@ -14,20 +14,17 @@ const steps = computed(() => [
   {
     id: "agent",
     title: "Connect an agent",
-    hint: "Claude, Codex, Cursor, and more",
     done: agents.value.length > 0 || props.drops.some((drop) => drop.actorKind === "agent"),
   },
-  { id: "drop", title: "Drop your first doc", hint: "Ask your agent, or upload a file", done: docs.value.length > 0 },
+  { id: "drop", title: "Drop your first doc", done: docs.value.length > 0 },
   {
     id: "share",
     title: team.value ? "Show it to the team" : "Share it",
-    hint: team.value ? "Choose who sees each drop" : "Turn on a public link",
     done: props.drops.some((drop) => drop.share !== "private"),
   },
   {
     id: "site",
     title: "Review a live site",
-    hint: "Comment on any website",
     done: props.drops.some((drop) => drop.kind === "site"),
     optional: true,
   },
@@ -55,14 +52,15 @@ const CARD_RING =
       <span class="text-sm text-muted tabular-nums">{{ finished }} of {{ required.length }} done</span>
       <UiButton class="ml-auto" label="Hide" size="xs" variant="ghost" @click="hidden = true" />
     </header>
-    <p class="mt-1 text-sm text-pretty text-muted">
-      Your agents drop plans, specs, and small apps here, and you comment on them.
-    </p>
-
     <ol class="mt-8">
-      <li v-for="(step, index) in steps" :key="step.id" class="relative flex gap-4 pb-7 last:pb-0">
+      <li
+        v-for="(step, index) in steps"
+        :key="step.id"
+        class="relative flex gap-4 pb-7 last:pb-0"
+        :class="step.optional && 'mt-2 border-t border-default pt-7'"
+      >
         <span
-          v-if="index < steps.length - 1"
+          v-if="index < required.length - 1"
           aria-hidden="true"
           class="absolute top-8 bottom-2 left-3 w-px -translate-x-1/2 bg-(--ui-border)"
         />
@@ -77,6 +75,7 @@ const CARD_RING =
           "
         >
           <Icon v-if="step.done" name="i-mingcute-check-line" class="size-3.5" />
+          <Icon v-else-if="step.optional" name="i-mingcute-add-line" class="size-3.5" />
           <template v-else>{{ index + 1 }}</template>
         </span>
         <div class="min-w-0 flex-1">
@@ -135,14 +134,13 @@ const CARD_RING =
           >
             <Icon v-if="step.done" name="i-mingcute-check-circle-fill" class="size-5 shrink-0 text-highlighted" />
             <Icon v-else name="i-mingcute-round-line" class="size-5 shrink-0 text-dimmed" />
-            <span class="min-w-0">
-              <span class="block truncate text-sm" :class="step.done ? 'text-muted' : 'font-medium text-highlighted'">
-                {{ step.title }}
-              </span>
-              <span class="block truncate text-xs text-muted">
-                {{ step.done ? "Done" : step.optional ? `${step.hint} · Optional` : step.hint }}
-              </span>
+            <span
+              class="min-w-0 flex-1 truncate text-sm"
+              :class="step.done ? 'text-muted' : 'font-medium text-highlighted'"
+            >
+              {{ step.title }}
             </span>
+            <span v-if="step.optional && !step.done" class="shrink-0 text-xs text-muted">Optional</span>
           </button>
           <template #content>
             <div class="w-[min(34rem,calc(100vw-2rem))] p-4">

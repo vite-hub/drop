@@ -24,7 +24,6 @@ import { deployment, type Host } from "./scripts/deployment.ts"
 import { legacyViteHubRoutes } from "./scripts/legacy-vitehub-routes.ts"
 import { evlogOptions } from "./scripts/logging.ts"
 import { parseNotes } from "./scripts/release-notes.mjs"
-import { viteHubUiCss } from "./scripts/vite-hub-ui-css.ts"
 
 declare module "nuxt/schema" {
   interface RouteRuleConfigExtensions {
@@ -94,6 +93,7 @@ const VITEHUB: Record<Host, NonNullable<NuxtConfig["vitehub"]>> = {
     rateLimit: true,
     schedule: true,
     realtime: { driver: "cloudflare" },
+    workflow: true,
     ...webhookQueue,
   },
   vercel: {
@@ -101,6 +101,7 @@ const VITEHUB: Record<Host, NonNullable<NuxtConfig["vitehub"]>> = {
     blob: { ...files, driver: "vercel", access: "private" },
     database: d1("vitehub-drop-vercel"),
     schedule: {
+      timers: false,
       cron: {
         cleanup: "0 0 * * *",
         "agent-drafts": "0 0 * * *",
@@ -114,7 +115,7 @@ const VITEHUB: Record<Host, NonNullable<NuxtConfig["vitehub"]>> = {
     host: "netlify",
     blob: files,
     database: d1("vitehub-drop-netlify"),
-    schedule: true,
+    schedule: { timers: false },
     realtime: false,
   },
   deno: {
@@ -146,6 +147,7 @@ const VITEHUB: Record<Host, NonNullable<NuxtConfig["vitehub"]>> = {
     rateLimit: { driver: "memory" },
     schedule: { runtime: { driver: "process" } },
     realtime: { driver: "memory" },
+    workflow: { sqlite: { path: ".data/workflows.db" } },
     ...webhookQueue,
   },
 }
@@ -183,6 +185,7 @@ export default defineNuxtConfig({
     observability: { browserErrors: true },
     seo: { sitemap: { pages: false }, robots: { disallow: ROBOTS_DISALLOW } },
     auth: true,
+    compress: true,
     comments: { overlay: { presence: false } },
     console: { authorize: fileURLToPath(new URL("./server/console-authorize.ts", import.meta.url)) },
     env: {
@@ -195,7 +198,6 @@ export default defineNuxtConfig({
           secret: env({ secret: true, source: env.source("BETTER_AUTH_SECRET") }),
         },
         drop: {
-          admins: env({ secret: true, source: env.source("DROP_ADMINS") }),
           mode: env.enum(["personal", "team"], { source: env.source("DROP_MODE"), default: "personal" }),
           publicLinkDays: env({ source: env.source("DROP_PUBLIC_LINK_DAYS"), default: "" }),
           members: env({ secret: true, optional: true, source: env.source("VITEHUB_MEMBERS", { canonical: false }) }),
@@ -261,7 +263,7 @@ export default defineNuxtConfig({
     "#shared/copy-icon.css",
   ],
   vite: {
-    plugins: [tailwindcss(), viteHubUiCss(), webhookHosts ? webhookPlugin : false],
+    plugins: [tailwindcss(), webhookHosts ? webhookPlugin : false],
     resolve: {
       alias: {
         "./typeset.css?raw": fileURLToPath(new URL("./shared/typeset.css", import.meta.url)) + "?inline",
@@ -402,7 +404,8 @@ export default defineNuxtConfig({
         },
       ],
     }),
-    devStorage: { cache: { driver: "memory" } },
+    $development: { kv: { cache: { driver: "memory" } } },
+    $prerender: { kv: { cache: { driver: "memory" } } },
     modules: [
       evlog(evlogOptions(release)),
       function registerUploadError({ options }) {

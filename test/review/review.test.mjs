@@ -3,7 +3,13 @@ import { beforeEach, test, vi } from "vite-plus/test"
 import { H3Event, toResponse } from "vite-hub/server"
 import { createMcpHandler } from "nitro-mcp-toolkit"
 import { insertDrop, migrate, objects, reset, sql, state, threads, who } from "../cost/harness.mjs"
-import { feedbackMarkdown } from "../../shared/feedback.ts"
+import {
+  commentPrompt,
+  feedbackMarkdown,
+  feedbackPrompt,
+  feedbackUrl,
+  waitingForAnswer,
+} from "../../shared/feedback.ts"
 const { reviewBookmarklet, siteAddress, siteAddressesFor, siteMatches } = await import("../../shared/review.ts")
 const { REVIEW_SCRIPT } = await import("../../shared/review-script.ts")
 const { readReviewToken, reviewThreads, sealChoice, signReviewToken } = await import("../../server/utils/review.ts")
@@ -25,6 +31,7 @@ const { default: threadPatch } = await import("../../server/api/review/comments/
 const { default: threadReply } = await import("../../server/api/review/comments/[n]/replies.post.ts")
 const { default: reviewImageGet } = await import("../../server/api/review/images/[id].get.ts")
 const { default: commentDelete } = await import("../../server/api/comments/[id]/index.delete.ts")
+const { default: commentPatch } = await import("../../server/api/comments/[id]/index.patch.ts")
 const { default: replyPost } = await import("../../server/api/comments/[id]/replies.post.ts")
 const { default: replyDelete } = await import("../../server/api/comments/[id]/replies/[messageId].delete.ts")
 const { deleteDrop, findDrop } = await import("../../server/utils/drops.ts")
@@ -37,6 +44,7 @@ const { default: dropCommentsPost } = await import("../../server/api/drops/[id]/
 const { default: reviewScript } = await import("../../server/routes/review.js.get.ts")
 const { default: publish } = await import("../../server/mcp/tools/publish.ts")
 const { default: readDrop } = await import("../../server/mcp/tools/read_drop.ts")
+const { default: readFile } = await import("../../server/mcp/tools/read_file.ts")
 const { default: updateDrop } = await import("../../server/mcp/tools/update_drop.ts")
 const { default: replyTool } = await import("../../server/mcp/tools/reply.ts")
 const { siteCommentTools } = await import("../../server/mcp/site-comments.ts")
@@ -129,21 +137,18 @@ async function token(origin = SITE, { name, pick = 0 } = {}) {
 
 function comment(bearer, data, { screenshot, images = [], origin = SITE } = {}) {
   const form = new FormData()
-  form.append(
-    "data",
-    JSON.stringify({
-      body: "Make the button bigger",
-      page: "/pricing?plan=pro#faq",
-      selector: "main > button",
-      label: 'button "Buy"',
-      ox: 100,
-      oy: 200,
-      ow: 300,
-      oh: 150,
-      viewport: { width: 1440, height: 900 },
-      ...data,
-    }),
-  )
+  const area = {
+    body: "Make the button bigger",
+    page: "/pricing?plan=pro#faq",
+    selector: "main > button",
+    label: 'button "Buy"',
+    ox: 100,
+    oy: 200,
+    ow: 300,
+    oh: 150,
+    viewport: { width: 1440, height: 900 },
+  }
+  form.append("data", JSON.stringify(data.kind === "page" ? data : { ...area, ...data }))
   if (screenshot) form.append("screenshot", new Blob([screenshot]), "screenshot")
   for (const image of images) form.append("image", new Blob([image]), "pasted.png")
   return answer(
@@ -167,7 +172,7 @@ const server = createMcpHandler({
   name: "drop-test",
   version: "1",
   origin: false,
-  tools: [publish, readDrop, updateDrop, replyTool, ...siteCommentTools],
+  tools: [publish, readDrop, readFile, updateDrop, replyTool, ...siteCommentTools],
 })
 async function call(tool, input) {
   const event = new H3Event(
@@ -247,6 +252,18 @@ test("a site's address is one origin, or a pattern of one label: https, or http 
   assert.deepEqual(siteAddressesFor("null"), [])
 })
 
+test("publishing a concrete site keeps the page in its review link", async () => {
+  state.who = { ...who, actorKind: "agent" }
+  const path = "/plans?billing=yearly&team=a%2Bb#compare"
+  const created = await call(publish, { site: { url: SITE + path }, note: "Check plans", lifetime: "review" })
+  const { url, siteUrl } = created.structuredContent
+  assert.equal(siteUrl, SITE)
+  assert.equal(created.structuredContent.share, "public")
+  assert.equal(new URL(url).searchParams.get("path"), path)
+  assert.ok(created.content[0].text.includes(url))
+  assert.doesNotMatch(created.content[0].text, /open the link/i)
+})
+
 test("an agent creates one site drop for every preview, and the tag it gets carries no key", async () => {
   state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
   const created = await call(publish, {
@@ -303,9 +320,10 @@ test("people create a site review in the app, in Site reviews or a folder they p
     },
     { kind: "folder", title: "Site reviews", slug: "site-reviews", parent: null, owner: who.userId },
   )
+  assert.equal(reviews.share, "private", "sharing one site must not expose the other reviews")
   assert.deepEqual(
     { kind: top.kind, title: top.title, share: top.share, lifetime: top.lifetime },
-    { kind: "site", title: "Acme previews", share: "private", lifetime: "review" },
+    { kind: "site", title: "Acme previews", share: "public", lifetime: "review" },
   )
   assert.equal(sql.prepare("SELECT site_url FROM drops WHERE id = ?").get(top.id).site_url, PATTERN)
   sql.prepare("UPDATE drops SET title = 'Previews' WHERE id = ?").run(reviews.id)
@@ -840,6 +858,22 @@ test("a failed Comments batch rolls back its request claim so a retry can save i
   assert.equal(threads().length, 1)
 })
 
+test("a whole-page comment belongs to its URL without a screenshot or a pin", async () => {
+  site()
+  const { body } = await token(SITE, { name: "Ole" })
+  const data = { kind: "page", page: "/pricing", body: "Make the plans easier to compare" }
+  const response = await comment(body.token, data)
+  assert.equal(response.status, 200)
+  const { thread } = await json(response)
+  assert.equal(thread.element, null)
+  assert.equal(thread.spot, null)
+  assert.equal(thread.screenshot, null)
+  assert.equal(threads()[0].metadata.kind, "page")
+  assert.equal((await json(await count(body.token, "/pricing"))).open, 1)
+  assert.equal((await json(await count(body.token, "/about"))).open, 0)
+  assert.equal((await comment(body.token, data, { screenshot: PNG })).status, 400)
+})
+
 test("comments on a pattern keep the origin of the preview they came from", async () => {
   site("previews", { site_url: PATTERN })
   const pr12 = (await token(SITE, { name: "Ole" })).body.token
@@ -859,6 +893,49 @@ test("comments on a pattern keep the origin of the preview they came from", asyn
   )
   assert.equal((await json(await count(pr12, "/pricing?plan=pro"))).open, 1, "each preview counts its own")
   assert.equal((await json(await count(pr13, "/pricing", "https://pr13-acme.preview.example.com"))).open, 1)
+})
+
+test("a screenshot handoff reads only its waiting threads in HTTP and MCP", async () => {
+  site("previews", { site_url: PATTERN })
+  state.who = who
+  const pr12 = (await token(SITE)).body.token
+  const pr13Origin = "https://pr13-acme.preview.example.com"
+  const pr13 = (await token(pr13Origin)).body.token
+  const build = { pr: "12", commit: "abc1234" }
+  assert.equal((await comment(pr12, { body: "Screenshot note", build }, { screenshot: PNG })).status, 200)
+  assert.equal((await comment(pr12, { body: "Another page note", page: "/about" })).status, 200)
+  assert.equal((await comment(pr13, { body: "Another preview note" }, { origin: pr13Origin })).status, 200)
+
+  const { id } = sql.prepare("SELECT id FROM drops WHERE kind = 'image'").get()
+  const capture = await json(await answer(dropGet, request(`/api/drops/${id}`, { id })))
+  const comments = await dropComments(request(`/api/drops/${id}/comments`, { id }))
+  const parentLink = feedbackUrl(capture, `https://drop.example/d/${id}`)
+  const link = feedbackPrompt(parentLink, waitingForAnswer(comments, { me: who.userId }))
+    .split(" ")
+    .at(-1)
+  const [selected] = waitingForAnswer(comments, { me: who.userId })
+  const singleLink = commentPrompt(feedbackUrl(capture, `https://drop.example/d/${id}`, selected), selected)
+    .split(" ")
+    .at(-1)
+  assert.deepEqual(Object.fromEntries(new URL(singleLink).searchParams), {
+    preview: "pr12-acme",
+    path: "/pricing?plan=pro#faq",
+    ...build,
+    comment: "1",
+  })
+  const { default: access } = await import("../../server/middleware/0.drop-access.ts")
+  const url = new URL(link)
+  const markdown = await (await access(request(url.pathname + url.search, { headers: { accept: "*/*" } }))).text()
+  assert.match(markdown, /Screenshot note/)
+  assert.doesNotMatch(markdown, /Another (page|preview) note/)
+  assert.deepEqual(
+    (await call(readDrop, { id: singleLink })).structuredContent.comments.map(({ n }) => n),
+    [1],
+  )
+  assert.deepEqual(
+    (await call(readDrop, { id: parentLink })).structuredContent.comments.map(({ n }) => n),
+    [1, 2, 3],
+  )
 })
 
 /** A comment from Drop's embedded review: the signed-in reviewer, the address open in the frame, and a capture. */
@@ -887,7 +964,7 @@ function embedded(id, data, { screenshot, origin = SITE } = {}) {
 test("Drop's embedded review stores a box on a screen capture like the script's, for addresses the site covers", async () => {
   site("previews", { site_url: PATTERN })
   state.who = ada
-  const data = { requestId: crypto.randomUUID() }
+  const data = { requestId: crypto.randomUUID(), build: { pr: "12", commit: "abc1234" } }
   const sent = await embedded("previews", data, { screenshot: PNG })
   assert.equal(sent.status, 200)
   const receipt = await json(sent)
@@ -896,6 +973,8 @@ test("Drop's embedded review stores a box on a screen capture like the script's,
   assert.equal(image.parent_id, "previews")
   assert.equal(image.title, "Screenshot of pr12-acme.preview.example.com/pricing")
   const [row] = threads()
+  assert.equal(row.metadata.pr, data.build.pr)
+  assert.equal(row.metadata.commit, data.build.commit)
   assert.deepEqual(receipt, { n: 1, id: row.id })
   assert.equal(threads().length, 1)
   assert.deepEqual(
@@ -914,6 +993,42 @@ test("Drop's embedded review stores a box on a screen capture like the script's,
     400,
     "a real image",
   )
+})
+
+test("text comments on a build keep the whole page and reject unrelated URLs", async () => {
+  site("previews", { site_url: PATTERN })
+  state.who = who
+  const build = { pr: "12", commit: "abc1234" }
+  const send = (page) =>
+    answer(
+      dropCommentsPost,
+      request("/api/drops/previews/comments", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          kind: "page",
+          selector: "",
+          ox: 0,
+          oy: 0,
+          page,
+          build,
+          body: "Which price includes tax?",
+        }),
+        id: "previews",
+      }),
+    )
+  const page = SITE + "/plans?team=" + "a".repeat(300) + "#details"
+  const saved = await json(await send(page))
+  assert.equal(saved.page, page)
+  assert.deepEqual(saved.build, build)
+  for (const other of [
+    "https://unrelated.test/",
+    "https://name@" + new URL(SITE).host,
+    "blob:" + SITE + "/id",
+    "/plans",
+  ])
+    assert.equal((await send(other)).status, 400, other)
+  assert.equal(threads().length, 1)
 })
 
 test("the embedded review needs comment access to the site", async () => {
@@ -965,7 +1080,17 @@ test("Open in Drop and Copy link reach the review only for people who could open
     "a link share found by origin isn't the link",
   )
   state.who = who
-  assert.equal((await openPost(post("/api/review/open", { token: link }))).to, "/drops/previews", "the owner opens it")
+  const path = "/plans?tab=paid&lang=en#details"
+  const review = await openPost(post("/api/review/open", { token: link, path, comment: 7 }))
+  for (const address of [review.to, review.link]) {
+    const url = new URL(address, "https://drop.example")
+    assert.equal(url.searchParams.get("preview"), "pr12-acme")
+    assert.equal(url.searchParams.get("path"), path)
+    assert.equal(url.searchParams.get("comment"), "7")
+    assert.ok(!address.includes(link))
+  }
+  assert.equal(new URL(review.to, review.link).pathname, "/drops/previews")
+  assert.equal((await openPost(post("/api/review/open", { token: link }))).to, "/drops/previews?preview=pr12-acme")
   state.who = null
   assert.equal((await answer(openPost, post("/api/review/open", { token: link }))).status, 401)
   state.who = ada
@@ -1268,7 +1393,146 @@ test("Copy prompt includes waiting feedback older than the page list", async () 
   const elsewhere = await json(await count(body.token, "/contact"))
   assert.deepEqual([elsewhere.threads.length, elsewhere.waiting], [0, 1])
   const { prompt } = await openPost(post("/api/review/open", { token: body.token, prompt: true }))
-  assert.match(prompt, /Resolve my comment 1 /)
+  assert.match(prompt, /^Resolve my comments on https:/)
+})
+
+test("a comment prompt takes just its thread, screenshot selection and saved preview page to the agent", async () => {
+  site("previews", { site_url: PATTERN })
+  state.who = who
+  const bearer = (await token()).body.token
+  await comment(bearer, { body: "Move the footer", page: "/about" })
+  await comment(bearer, { body: "Enlarge the Buy button", build: { pr: "12", commit: "abc1234" } }, { screenshot: PNG })
+  const reply = await answer(
+    threadReply,
+    request("/api/review/comments/2/replies", {
+      method: "POST",
+      headers: { origin: SITE, authorization: `Bearer ${bearer}`, "content-type": "application/json" },
+      body: JSON.stringify({ body: "Only on tablets" }),
+      params: { n: "2" },
+    }),
+  )
+  assert.equal(reply.status, 200)
+  const before = threads()
+  const copy = (comment, token = bearer) =>
+    openPost(post("/api/review/open", { token, prompt: true, comment, path: "/elsewhere" }))
+  const { link, prompt } = await copy(2)
+  const target = `${link}?preview=pr12-acme&path=%2Fpricing%3Fplan%3Dpro%23faq&pr=12&commit=abc1234&comment=2`
+  assert.equal(prompt, `Resolve only my comment #2 on ${target}`)
+  assert.equal((await copy(3)).prompt, null)
+  assert.equal((await copy(2, (await token("https://pr13-acme.preview.example.com")).body.token)).prompt, null)
+  assert.deepEqual(threads(), before)
+
+  const { default: access } = await import("../../server/middleware/0.drop-access.ts")
+  const url = new URL(prompt.split(" ").at(-1))
+  const markdown = await (await access(request(url.pathname + url.search, { headers: { accept: "*/*" } }))).text()
+  const read = await call(readDrop, { id: url.href })
+  const { comments } = read.structuredContent
+  assert.deepEqual(
+    comments.map(({ n }) => n),
+    [2],
+  )
+  assert.equal(comments[0].page, SITE + "/pricing?plan=pro#faq")
+  assert.deepEqual(comments[0].box, { ox: 100, oy: 200, ow: 300, oh: 150 })
+  assert.match(comments[0].fileUrl, /^https:\/\/drop\.example\/f\/.+\.png$/)
+  const image = await call(readFile, { id: comments[0].screenshotId })
+  assert.equal(image.content[0].data, Buffer.from(PNG).toString("base64"))
+  for (const text of [markdown, read.content[0].text]) {
+    assert.match(text, /Enlarge the Buy button/)
+    assert.match(text, /Only on tablets/)
+    assert.match(text, /10%–40% across, 20%–35% down the screenshot/)
+    assert.ok(text.includes(comments[0].fileUrl))
+    assert.doesNotMatch(text, /Move the footer/)
+  }
+  assert.deepEqual(threads(), before)
+})
+
+test("the prompt includes waiting threads, a comment link includes only its thread and the review includes both", async () => {
+  site()
+  state.who = who
+  const { body } = await token(SITE)
+  assert.equal((await comment(body.token, { body: "Still waiting" })).status, 200)
+  assert.equal((await comment(body.token, { body: "Already answered" })).status, 200)
+  state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
+  const answered = await call(replyTool, { id: "site", comment: 2, body: "Please confirm the edit." })
+  assert.equal(answered.isError, undefined, answered.message)
+  state.who = who
+
+  const copied = await openPost(post("/api/review/open", { token: body.token, prompt: true }))
+  assert.equal((await openPost(post("/api/review/open", { token: body.token, prompt: true, comment: 2 }))).prompt, null)
+  const link = `${copied.link}?threads=1`
+  assert.equal(copied.prompt, `Resolve my comments on ${link}`)
+  const { default: access } = await import("../../server/middleware/0.drop-access.ts")
+  const readMarkdown = async (href) => {
+    const url = new URL(href)
+    return (await access(request(url.pathname + url.search, { headers: { accept: "*/*" } }))).text()
+  }
+  const scoped = await readMarkdown(link)
+  assert.match(scoped, /Still waiting/)
+  assert.doesNotMatch(scoped, /Already answered/)
+  assert.match(await readMarkdown(copied.link), /Already answered/)
+  assert.deepEqual(
+    (await call(readDrop, { id: link })).structuredContent.comments.map(({ n }) => n),
+    [1],
+  )
+  const thread = `${copied.link}?comment=2`
+  assert.deepEqual(
+    (await call(readDrop, { id: thread })).structuredContent.comments.map(({ n }) => n),
+    [2],
+  )
+  const note = await readMarkdown(thread)
+  assert.match(note, /Already answered/)
+  assert.doesNotMatch(note, /Still waiting/)
+  assert.deepEqual(
+    (await call(readDrop, { id: copied.link })).structuredContent.comments.map(({ n }) => n),
+    [1, 2],
+  )
+})
+
+test.for(["site", "document"])("a resolved %s thread stays readable through its direct link", async (kind) => {
+  state.who = who
+  if (kind === "site") {
+    site("linked", { site_url: PATTERN })
+    const bearer = (await token()).body.token
+    assert.equal((await comment(bearer, { body: "Still open" })).status, 200)
+    assert.equal((await comment(bearer, { body: "Later resolved" })).status, 200)
+  } else {
+    insertDrop("linked")
+    for (const body of ["Still open", "Later resolved"]) {
+      await dropCommentsPost(
+        request("/api/drops/linked/comments", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ kind: "page", selector: "", ox: 0, oy: 0, body }),
+          id: "linked",
+        }),
+      )
+    }
+  }
+  assert.deepEqual((await call(updateDrop, { id: "linked", resolves: [2] })).structuredContent.resolved, [2])
+
+  const { default: access } = await import("../../server/middleware/0.drop-access.ts")
+  const path = `/d/linked${kind === "site" ? "/review?preview=pr12-acme&" : "?"}`
+  const readMarkdown = async (query) => (await access(request(path + query, { headers: { accept: "*/*" } }))).text()
+  const read = (query) => call(readDrop, { id: `https://drop.example${path}${query}` })
+
+  const result = await read("comment=2")
+  assert.deepEqual(
+    result.structuredContent.comments.map(({ n, resolved }) => [n, resolved]),
+    [[2, true]],
+  )
+  assert.match(result.content[0].text, /Later resolved.*\[resolved\]/)
+  const markdown = await readMarkdown("comment=2")
+  assert.match(markdown, /Later resolved.*\[resolved\]/)
+  assert.doesNotMatch(markdown, /Still open/)
+  for (const query of ["", "threads=1,2", "threads=1,2&comment=2"]) {
+    assert.deepEqual(
+      (await read(query)).structuredContent.comments.map(({ n }) => n),
+      [1],
+    )
+    const open = await readMarkdown(query)
+    assert.match(open, /Still open/)
+    assert.doesNotMatch(open, /Later resolved/)
+  }
 })
 
 test("an agent on a pull request finds the review by its preview's address, says what it fixed, and resolves", async () => {
@@ -1288,7 +1552,21 @@ test("an agent on a pull request finds the review by its preview's address, says
     "Copy prompt counts the preview's other pages, not another preview's",
   )
   const copy = () => openPost(post("/api/review/open", { token: ole, prompt: true }))
-  assert.match((await copy()).prompt, /Resolve my comments 1 and 2 on /)
+  const copied = await copy()
+  const link = `${copied.link}?preview=pr12-acme&threads=1%2C2`
+  assert.equal(copied.prompt, `Resolve my comments on ${link}`)
+  const { default: access } = await import("../../server/middleware/0.drop-access.ts")
+  const fetched = await access(request(link.slice(new URL(link).origin.length), { headers: { accept: "*/*" } }))
+  const markdown = await fetched.text()
+  assert.match(markdown, /Button covers the table/)
+  assert.match(markdown, /Typo in the footer/)
+  assert.doesNotMatch(markdown, /Other PR/)
+  const read = await call(readDrop, { id: link })
+  assert.deepEqual(
+    read.structuredContent.comments.map((item) => item.n),
+    [1, 2],
+  )
+  assert.match((await call(readDrop, { id: `${copied.link}?preview=bad.label` })).message, /Invalid preview/)
 
   // Ada is on the team but doesn't own the review. Her agent works on PR 12 and knows only its preview's address.
   state.who = { ...ada, actorKind: "agent", actorName: "Claude Code" }
@@ -1408,6 +1686,33 @@ test("an agent finds the review by a page's address on a fixed staging host and 
     /No drop/,
   )
   assert.match((await call(readDrop, { id: "http://staging.example.org/settings/billing" })).message, /No drop/)
+})
+
+test("the viewer checks site access before resolving a screenshot thread", async () => {
+  site("site", { share: "private" })
+  state.who = who
+  await comment((await token()).body.token, { body: "Wrong date" }, { screenshot: PNG })
+  const [{ id }] = threads()
+  const resolve = () =>
+    answer(
+      commentPatch,
+      request(`/api/comments/${id}`, {
+        id,
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ resolved: true }),
+      }),
+    )
+  state.who = null
+  assert.equal((await resolve()).status, 404)
+  sql.exec(`INSERT INTO inbox_messages (id, conversation_id, sender_id, recipient_id, kind, access_role,
+    access_state, subject, body, drop_id, created_at)
+    VALUES ('invite', 'invite', 'owner', 'ada', 'invitation', 'view', 'accepted', '', '', 'site', 1)`)
+  state.who = ada
+  assert.equal((await resolve()).status, 404)
+  sql.exec("UPDATE inbox_messages SET access_role = 'comment' WHERE id = 'invite'")
+  assert.equal((await resolve()).status, 200)
+  assert.equal(threads()[0].status, "resolved")
 })
 
 test("on a site review, people signed in who may comment resolve each other's comments; guests resolve nothing", async () => {
@@ -1581,7 +1886,7 @@ test("the page shows its threads where they were left: element, spot, replies, i
 })
 
 test("comments and replies in Drop take images, which belong to the drop and go with the comment", async () => {
-  insertDrop("doc")
+  insertDrop("doc", { visibility: "private" })
   state.who = who
   const form = new FormData()
   form.append("data", JSON.stringify({ kind: "page", selector: "", ox: 0, oy: 0, body: "Like this" }))
@@ -1607,6 +1912,24 @@ test("comments and replies in Drop take images, which belong to the drop and go 
   const [listed] = await dropComments(request("/api/drops/doc/comments", { id: "doc" }))
   assert.equal(listed.attachments.length, 1)
   assert.equal(listed.replies[0].attachments[0].filename, "other.png")
+
+  const read = await call(readDrop, { id: "doc" })
+  const [firstMessage] = read.structuredContent.comments
+  for (const [message, file] of [
+    [firstMessage, posted.attachments[0]],
+    [firstMessage.replies[0], answered.attachments[0]],
+  ]) {
+    const [url] = message.images
+    const image = await call(readFile, { id: url })
+    assert.equal(image.structuredContent?.id, file.id, image.message)
+    assert.equal(image.content[0].data, Buffer.from(PNG).toString("base64"))
+    assert.ok(read.content[0].text.includes(`read_file id: ${file.id}`))
+    assert.equal((await call(readFile, { id: url.replace("drop.example", "other.example") })).isError, true)
+  }
+
+  state.who = ada
+  assert.equal((await call(readFile, { id: firstMessage.images[0] })).isError, true)
+  state.who = who
 
   // JSON still works, and the bytes decide what an image is.
   const plain = await dropCommentsPost(
@@ -1963,4 +2286,71 @@ test("on a personal Drop the toolbar's folder lists every item its reviewer can 
   )
   assert.equal(body.at, 1)
   assert.equal((await openPost(post("/api/review/open", { doc: body.items[0].open }))).to, "/drops/doc")
+})
+
+test("an image area keeps its source on the Comments anchor after reloading the Drop", async () => {
+  insertDrop("doc", { visibility: "private" })
+  state.who = who
+  const area = {
+    kind: "area",
+    selector: "#stage > img",
+    imageKey: "s45n",
+    ox: 50,
+    oy: 20,
+    ow: 110,
+    oh: 40,
+    body: "Here",
+  }
+  await dropCommentsPost(
+    request("/api/drops/doc/comments", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(area),
+      id: "doc",
+    }),
+  )
+  const [listed] = await dropComments(request("/api/drops/doc/comments", { id: "doc" }))
+  assert.equal(listed.imageKey, area.imageKey)
+  assert.equal(listed.kind, "area")
+  const stored = sql.prepare("SELECT anchor FROM vitehub_comment_threads WHERE id = ?").get(listed.id)
+  assert.deepEqual(JSON.parse(stored.anchor), {
+    kind: "image",
+    selector: area.selector,
+    imageKey: area.imageKey,
+    x: 50,
+    y: 20,
+    width: 110,
+    height: 40,
+  })
+})
+
+test("a review keeps the source image key separate from its screenshot", async () => {
+  site()
+  const { body } = await token(SITE, { name: "Ole" })
+  const element = { selector: "main > img", label: 'img "Slide"', imageKey: "s45n" }
+  await comment(body.token, element, { screenshot: PNG })
+  const [shown] = (await json(await count(body.token, "/pricing?plan=pro"))).threads
+  assert.deepEqual(shown.element, element)
+  const stored = sql.prepare("SELECT anchor FROM vitehub_comment_threads").get()
+  assert.equal(JSON.parse(stored.anchor).imageKey, undefined)
+})
+
+test("a repeated quote keeps its context in the Comments anchor only", async () => {
+  insertDrop("doc")
+  state.who = who
+  const quoteContext = { prefix: "One apple. ", suffix: " pear." }
+  const input = { kind: "text", selector: "#stock", quote: "One", quoteContext, ox: 0, oy: 0, body: "Which one?" }
+  const posted = await dropCommentsPost(
+    request("/api/drops/doc/comments", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(input),
+      id: "doc",
+    }),
+  )
+  const [listed] = await dropComments(request("/api/drops/doc/comments", { id: "doc" }))
+  assert.deepEqual(listed.quoteContext, quoteContext)
+  const stored = sql.prepare("SELECT anchor, metadata FROM vitehub_comment_threads WHERE id = ?").get(posted.id)
+  assert.deepEqual(JSON.parse(stored.anchor), { kind: "text", selector: "#stock", exact: "One", ...quoteContext })
+  assert.equal(JSON.parse(stored.metadata).quoteContext, undefined)
 })

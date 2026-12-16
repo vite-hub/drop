@@ -1,0 +1,157 @@
+import assert from "node:assert/strict"
+import { afterEach, beforeEach, test, vi } from "vite-plus/test"
+import { inboxAutoDone } from "../../app/utils/inbox-auto-done.ts"
+import { inboxDoneTargets } from "../../app/utils/inbox.ts"
+
+const item = (id) => ({
+  id,
+  kind: "message",
+  createdAt: 0,
+  read: true,
+  author: { id: "a", name: "A" },
+  subject: id,
+  body: "",
+})
+
+function setup() {
+  const done = []
+  let leaving = new Map()
+  const later = inboxAutoDone({
+    ms: 3000,
+    done: (entry, closing) => done.push({ id: entry.id, closing }),
+    change: (next) => (leaving = next),
+  })
+  return { later, done, leaving: () => leaving }
+}
+
+beforeEach(() => vi.useFakeTimers())
+afterEach(() => vi.useRealTimers())
+
+test.each([false, true])("auto-Done retains hidden incoming replies for Undo (closing: %s)", (closing) => {
+  const attachment = item("attachment")
+  const followup = item("text-only")
+  const previous = { ...item("already-done"), done: true }
+  const sent = { ...item("sent"), recipientName: "B" }
+  const done = vi.fn()
+  const later = inboxAutoDone({ done, change: () => {} })
+  const conversation = [attachment, followup, previous, sent]
+  later.act(attachment, attachment.id, conversation)
+  later.leave(attachment.id)
+  if (closing) later.flush(true)
+  else vi.advanceTimersByTime(3000)
+  assert.deepEqual(done.mock.calls, [[attachment, closing, conversation]])
+  assert.deepEqual(inboxDoneTargets(conversation, true), [attachment, followup])
+  assert.deepEqual(inboxDoneTargets(conversation, false), [previous])
+})
+
+test("an answered item counts down only after you leave it, then goes to Done", () => {
+  const { later, done, leaving } = setup()
+  later.act(item("a"))
+  vi.advanceTimersByTime(10_000)
+  assert.deepEqual(done, [])
+  later.leave("a")
+  assert.equal(leaving().get("a")?.paused, false)
+  assert.equal(leaving().get("a")?.duration, 3000)
+  vi.advanceTimersByTime(2999)
+  assert.deepEqual(done, [])
+  vi.advanceTimersByTime(1)
+  assert.deepEqual(done, [{ id: "a", closing: false }])
+  assert.equal(leaving().size, 0)
+})
+
+test("items you only read never count down", () => {
+  const { later, done, leaving } = setup()
+  later.leave("a")
+  vi.advanceTimersByTime(5000)
+  assert.deepEqual(done, [])
+  assert.equal(leaving().size, 0)
+})
+
+test("answering another thread waits for you to leave the open row but completes only the answered item", () => {
+  const { later, done, leaving } = setup()
+  later.act(item("answered"), "open")
+  vi.advanceTimersByTime(5000)
+  assert.equal(leaving().size, 0)
+  later.leave("open")
+  assert.deepEqual([...leaving().keys()], ["answered"])
+  later.back("answered")
+  vi.advanceTimersByTime(5000)
+  assert.deepEqual(done, [])
+  later.leave("answered")
+  vi.advanceTimersByTime(3000)
+  assert.deepEqual(done, [{ id: "answered", closing: false }])
+})
+
+test("coming back stops the countdown, and leaving again starts it from the full time", () => {
+  const { later, done, leaving } = setup()
+  later.act(item("a"))
+  later.leave("a")
+  const first = leaving().get("a").run
+  vi.advanceTimersByTime(2000)
+  later.back("a")
+  assert.equal(leaving().size, 0)
+  vi.advanceTimersByTime(5000)
+  assert.deepEqual(done, [])
+  later.leave("a")
+  assert.notEqual(leaving().get("a").run, first)
+  vi.advanceTimersByTime(2999)
+  assert.deepEqual(done, [])
+  vi.advanceTimersByTime(1)
+  assert.equal(done.length, 1)
+})
+
+test("resting the pointer on the row or hiding the tab pauses the countdown where it was", () => {
+  const { later, done, leaving } = setup()
+  later.act(item("a"))
+  later.act(item("b"))
+  later.leave("a")
+  later.leave("b")
+  vi.advanceTimersByTime(1000)
+  later.hold("a")
+  assert.equal(leaving().get("a").paused, true)
+  assert.equal(leaving().get("b").paused, false)
+  vi.advanceTimersByTime(5000)
+  assert.deepEqual(
+    done.map((entry) => entry.id),
+    ["b"],
+  )
+  later.hold()
+  later.hide(true)
+  vi.advanceTimersByTime(5000)
+  assert.equal(done.length, 1)
+  later.hide(false)
+  vi.advanceTimersByTime(1999)
+  assert.equal(done.length, 1)
+  vi.advanceTimersByTime(1)
+  assert.deepEqual(
+    done.map((entry) => entry.id),
+    ["b", "a"],
+  )
+})
+
+test("reopening a hovered row clears its hold even if pointer leave never fires", () => {
+  const { later, done, leaving } = setup()
+  later.act(item("a"))
+  later.leave("a")
+  later.hold("a")
+  assert.equal(leaving().get("a").paused, true)
+  later.back("a")
+  later.leave("a")
+  assert.equal(leaving().get("a").paused, false)
+  vi.advanceTimersByTime(3000)
+  assert.equal(done.length, 1)
+})
+
+test("closing the page sends what is counting down, and forgetting drops it", () => {
+  const { later, done } = setup()
+  later.act(item("a"))
+  later.act(item("b"))
+  later.act(item("c"))
+  later.leave("a")
+  later.leave("b")
+  later.forget(["b"])
+  later.flush(true)
+  assert.deepEqual(done, [{ id: "a", closing: true }])
+  vi.advanceTimersByTime(5000)
+  assert.equal(done.length, 1)
+})

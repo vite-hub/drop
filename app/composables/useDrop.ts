@@ -1,9 +1,10 @@
+import { commentAnchor } from "#shared/comment-anchor"
 import type { DraftWrite } from "#shared/draft-blocks"
 import { dropPath } from "#shared/links"
 import type { CommentReply, DropComment, DropDetail, DropSummary, DropVersion } from "#shared/types"
 import type { FetchContext } from "ofetch"
 import * as v from "valibot"
-import { replyMessageId } from "vite-hub/comments/client"
+import { replyKey, replyMessageId } from "vite-hub/comments/client"
 import type { CommentPlace, SiteCommentPlace } from "../utils/comment-outbox"
 
 export type Sent<T> = { value: T } | { error?: string }
@@ -152,7 +153,7 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
       const client = app.ready() ?? (await app.writable())
       const thread = await client.create({
         subject: inputSubject,
-        anchor: { kind: "page" },
+        anchor: commentAnchor(input),
         body,
         mentions,
         files,
@@ -181,7 +182,7 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
       const client = app.ready() ?? (await app.writable())
       await client.create({
         subject: inputSubject,
-        anchor: { kind: "page" },
+        anchor: commentAnchor({ ...place, kind: "image", selector: "body > img" }),
         body,
         files,
         requestId: randomId(),
@@ -366,7 +367,7 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
     try {
       const next = await $fetch<DropSummary & { draft: string; note?: string; unchanged?: boolean }>(
         `/api/drops/${toValue(id)}/drafts`,
-        { method: "POST", body: { ...input, base: drop.data.value?.version } },
+        { method: "POST", body: { ...input, base: drop.data.value?.version, revision: drop.data.value?.revision } },
       )
       if (next.unchanged) return "unchanged" as const
       await reloadVersion()

@@ -1,6 +1,6 @@
 import { defineDatabase } from "vite-hub/database"
 import { commentsSchema } from "vite-hub/comments/database"
-import type { DropChoice } from "../../../shared/types.ts"
+import type { DropAction, DropChoice } from "../../../shared/types.ts"
 import { sql } from "drizzle-orm"
 import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core"
 import { quotaReservations } from "./quotas"
@@ -90,6 +90,24 @@ export const dropSeen = sqliteTable(
   ],
 )
 
+export const dropActions = sqliteTable(
+  "drop_actions",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    dropId: text("drop_id")
+      .notNull()
+      .references(() => drops.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    version: integer("version").notNull(),
+    kind: text("kind").$type<DropAction["kind"]>().notNull(),
+    agent: text("agent", { mode: "json" }).$type<DropAction["agent"]>(),
+    at: integer("at").notNull(),
+  },
+  (table) => [index("drop_actions_drop_idx").on(table.dropId, table.id)],
+)
+
 export const commentReplySessions = sqliteTable("comment_reply_sessions", {
   messageId: text("message_id")
     .primaryKey()
@@ -148,15 +166,15 @@ export const inboxFollows = sqliteTable(
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
-    folderId: text("folder_id")
+    dropId: text("folder_id")
       .notNull()
       .references(() => drops.id, { onDelete: "cascade" }),
     at: integer("at").notNull(),
     queue: integer("queue", { mode: "boolean" }).notNull().default(false),
   },
   (table) => [
-    primaryKey({ columns: [table.userId, table.folderId] }),
-    index("inbox_follows_folder_idx").on(table.folderId),
+    primaryKey({ columns: [table.userId, table.dropId] }),
+    index("inbox_follows_folder_idx").on(table.dropId),
   ],
 )
 
@@ -171,8 +189,15 @@ export const inboxTaskReceipts = sqliteTable(
       .references(() => drops.id, { onDelete: "cascade" }),
     version: integer("version").notNull(),
     doneBy: text("done_by"),
+    isRead: integer("is_read", { mode: "boolean" }).notNull().default(true),
+    snoozedUntil: integer("snoozed_until"),
   },
-  (table) => [primaryKey({ columns: [table.userId, table.dropId] })],
+  (table) => [
+    primaryKey({ columns: [table.userId, table.dropId] }),
+    index("inbox_tasks_wake_idx")
+      .on(table.userId, table.snoozedUntil)
+      .where(sql`${table.snoozedUntil} IS NOT NULL`),
+  ],
 )
 
 export const inboxDeliveries = sqliteTable(
@@ -193,9 +218,13 @@ export const inboxDeliveries = sqliteTable(
     readAt: integer("read_at"),
     done: integer("done", { mode: "boolean" }),
     doneBy: text("done_by"),
+    snoozedUntil: integer("snoozed_until"),
   },
   (table) => [
     primaryKey({ columns: [table.userId, table.messageId] }),
+    index("inbox_deliveries_wake_idx")
+      .on(table.userId, table.snoozedUntil)
+      .where(sql`${table.snoozedUntil} IS NOT NULL`),
     index("inbox_deliveries_user_at_idx").on(table.userId, table.at),
     index("inbox_deliveries_user_drop_idx").on(table.userId, table.dropId, table.at),
     index("inbox_deliveries_message_idx").on(table.messageId),
@@ -223,12 +252,17 @@ export const inboxMessages = sqliteTable(
     dropId: text("drop_id").references(() => drops.id, { onDelete: "set null" }),
     link: text("link"),
     agent: text("agent"),
+    actor: text("actor", { mode: "json" }).$type<{ id: string; name?: string; via?: string; model?: string }>(),
     createdAt: integer("created_at").notNull(),
     readAt: integer("read_at"),
     done: integer("done", { mode: "boolean" }),
     doneBy: text("done_by"),
+    snoozedUntil: integer("snoozed_until"),
   },
   (table) => [
+    index("inbox_messages_wake_idx")
+      .on(table.recipientId, table.snoozedUntil)
+      .where(sql`${table.snoozedUntil} IS NOT NULL`),
     index("inbox_messages_recipient_idx").on(table.recipientId, table.createdAt),
     index("inbox_messages_conversation_idx").on(table.conversationId, table.createdAt),
     index("inbox_messages_sender_idx").on(table.senderId),
@@ -300,6 +334,23 @@ export const dropPickResolutions = sqliteTable(
     at: integer("at").notNull(),
   },
   (table) => [primaryKey({ columns: [table.dropId, table.questionId, table.shared] })],
+)
+
+export const dropDecisionKeys = sqliteTable(
+  "drop_decision_keys",
+  {
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    key: text("key").notNull(),
+    dropId: text("drop_id")
+      .notNull()
+      .references(() => drops.id, { onDelete: "cascade" }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.ownerId, table.key] }),
+    uniqueIndex("drop_decision_keys_drop_idx").on(table.dropId),
+  ],
 )
 
 export const dropQueueTasks = sqliteTable(
@@ -472,6 +523,7 @@ export default defineDatabase({
     codeImages,
     commentAttachments,
     commentCleanup,
+    dropActions,
     commentReplySessions,
     commentResolutionSessions,
     watchEvents,
@@ -486,6 +538,7 @@ export default defineDatabase({
     inboxMessages,
     inboxTaskReceipts,
     dropApprovals,
+    dropDecisionKeys,
     dropFiles,
     dropLabels,
     dropPickMessages,

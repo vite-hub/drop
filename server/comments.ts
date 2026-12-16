@@ -1,35 +1,20 @@
 import { AsyncLocalStorage } from "node:async_hooks"
 import { and, asc, eq, inArray, isNull, or, type SQL, sql } from "drizzle-orm"
 import { H3Event } from "vite-hub/server"
-import type { CommentAction, CommentSubject, CommentsUser, CommentUser } from "vite-hub/comments"
-import { commentsRoleAllows, defineComments, defineCommentSubject } from "vite-hub/comments"
+import type { CommentSubject, CommentsUser, CommentUser } from "vite-hub/comments"
+import { defineComments, defineCommentSubject } from "vite-hub/comments"
 import { foldName, rankMentionName } from "vite-hub/comments/client"
 import { commentsSchema } from "vite-hub/comments/database"
-import type { CommentsPluginOptions } from "vite-hub/comments/runtime"
 import { blob } from "vite-hub/blob"
 import { db } from "vite-hub/database"
-import { consoleReaders } from "./console-authorize"
 import { member, user as users } from "./databases/default/index"
 import { type Identity, identify, identityOf } from "./utils/identity"
 import { sharePolicy } from "./utils/share"
 import { teamsEnabled } from "./utils/teams"
 
-type DropCommentsUser = CommentsUser & { identity?: Identity; siteRoles?: string[]; consoleReader?: true }
+type DropCommentsUser = CommentsUser & { identity?: Identity; consoleReader?: boolean }
 
 const identityIn = (user: DropCommentsUser | null): Identity | null => (user?.guest ? null : (user?.identity ?? null))
-
-const hasSiteVisitor = (value: unknown): value is Required<Pick<CommentsPluginOptions, "siteVisitor">> =>
-  typeof value === "object" && value !== null && "siteVisitor" in value && typeof value.siteVisitor === "function"
-
-async function siteVisitor(request: Request) {
-  const pageTools: unknown = Reflect.get(globalThis, Symbol.for("vitehub.page-tools"))
-  if (hasSiteVisitor(pageTools)) return pageTools.siteVisitor(request).catch(() => undefined)
-}
-
-const pageGrant = (subject: CommentSubject | undefined, user: DropCommentsUser | null, action: CommentAction) =>
-  subject?.kind === "page" &&
-  (action === "read" || action === "write") &&
-  Boolean(user?.siteRoles && commentsRoleAllows({ id: user.id, role: user.siteRoles.join(",") }, action))
 
 export const editing = new AsyncLocalStorage<string>()
 
@@ -136,32 +121,32 @@ export default defineComments({
   subjects: [dropLink("drop"), dropLink("site")],
   pageToolsSessionHandoff: true,
 
-  async identify({ event }) {
-    const request = event instanceof H3Event ? event : new H3Event(event["~standard"].req, event.context)
-    const reader = consoleReaders.get(request.req)
-    if (reader) return { ...reader, consoleReader: true }
-    const who = await identify(request)
-    const visitor = who?.role === "admin" ? undefined : await siteVisitor(request.req)
-    const profile = who ? { ...who, id: who.userId } : visitor && { ...visitor, id: `site-access:${visitor.id}` }
-    if (!profile) return null
-    return {
-      id: profile.id,
-      name: profile.name,
-      ...(profile.image ? { image: profile.image } : {}),
-      ...(who ? { identity: { ...who } } : {}),
-      ...(visitor ? { siteRoles: visitor.roles } : {}),
+  siteAccess: "members",
+  async identify({ event, consoleUser }) {
+    if (consoleUser) {
+      const { consoleAccount } = await import("./utils/console-account")
+      const account = await consoleAccount(consoleUser)
+      return {
+        id: `site-access:${consoleUser.id}`,
+        name: consoleUser.name || "Member",
+        ...(account ? { authorIds: [account.id] } : {}),
+        consoleReader: account?.role !== "admin",
+      }
     }
+    const request = event instanceof H3Event ? event : new H3Event(event["~standard"].req, event.context)
+    const who = await identify(request)
+    if (!who) return null
+    return { id: who.userId, name: who.name, ...(who.image ? { image: who.image } : {}), identity: who }
   },
 
   async authorize({ user, action, thread, subject, console: admitted }) {
     const on = subject ?? thread?.subject
-    if (admitted) {
-      if (user?.consoleReader) return action === "read" && on?.kind === "page"
-      if (on?.kind !== "drop" && on?.kind !== "site") return true
-      if (!identityIn(user)) return false
-    }
-    if (pageGrant(on, user, action)) return true
     const who = identityIn(user)
+    if (on?.kind === "page") {
+      if (admitted) return !user?.consoleReader || action === "read"
+      return who?.role === "admin"
+    }
+    if (admitted) return false
     const can = await allowed(on, who)
     if (action === "read") return can.view
     if (action === "write") return can.comment
@@ -211,11 +196,9 @@ export default defineComments({
   },
 
   async storeAttachment(file, { user, subject }) {
-    const who = identityIn(user)
     const { storeCommentFile, storePageImage } = await import("./utils/comment-images")
-    if (subject?.kind === "page" && (pageGrant(subject, user, "write") || who?.role === "admin"))
-      return storePageImage(file)
-    return storeCommentFile(file, subject, who)
+    if (subject?.kind === "page") return storePageImage(file)
+    return storeCommentFile(file, subject, identityIn(user))
   },
 
   async readAttachment(key, { user }) {

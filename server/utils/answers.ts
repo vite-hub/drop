@@ -3,7 +3,7 @@ import { decodeHTMLAttribute } from "entities"
 import * as v from "valibot"
 import { db } from "vite-hub/database"
 import { MAX_QUIZ_BLOCKS, QUIZ_KINDS, type QuizAnswerRequest, type QuizKind } from "#shared/quiz"
-import type { DropQuiz, QuizAnswer, QuizResult } from "#shared/types"
+import type { DropQuiz, PollVoter, QuizAnswer, QuizResult } from "#shared/types"
 import type { H3Event } from "vite-hub/server"
 import type { DropRow } from "./drops"
 import type { Identity } from "./identity"
@@ -212,16 +212,16 @@ export async function pollNotes(link: string): Promise<Map<string, PollNote[]>> 
 
 export type QuizTally = QuizResult & { kind: Exclude<QuizKind, "recall"> }
 
-export async function quizResults(
-  link: string,
-  among: { answeredBy?: string; question?: string } = {},
-): Promise<Map<string, QuizTally>> {
-  const only =
-    among.question !== undefined
-      ? sql` AND a.question = ${among.question}`
-      : among.answeredBy !== undefined
-        ? sql` AND a.question IN (SELECT question FROM drop_answers WHERE link = ${link} AND user_id = ${among.answeredBy})`
-        : sql``
+type Among = { answeredBy?: string; question?: string }
+const onlyAmong = (link: string, among: Among) =>
+  among.question !== undefined
+    ? sql` AND a.question = ${among.question}`
+    : among.answeredBy !== undefined
+      ? sql` AND a.question IN (SELECT question FROM drop_answers WHERE link = ${link} AND user_id = ${among.answeredBy})`
+      : sql``
+
+export async function quizResults(link: string, among: Among = {}): Promise<Map<string, QuizTally>> {
+  const only = onlyAmong(link, among)
   const counted = sql`CASE a.kind WHEN 'poll' THEN a.choice ELSE a.first_choice END`
   const rows = await reading(() =>
     db.all<{ question: string; option: string | null; people: number; kind: string | null }>(sql`
@@ -248,13 +248,58 @@ export async function quizResults(
   )
 }
 
+const POLL_FACES = 3
+
+export async function pollVoters(
+  link: string,
+  reader: string,
+  question?: string,
+): Promise<Map<string, Record<string, PollVoter[]>>> {
+  const only = question === undefined ? sql`` : sql` AND a.question = ${question}`
+  const rows = await reading(() =>
+    db.all<{ question: string; option: string; name: string | null; image: string | null; mine: number }>(sql`
+      SELECT question, option, name, image, mine FROM (
+        SELECT a.question, o.value AS option, u.name, u.image, a.user_id = ${reader} AS mine,
+          row_number() OVER (
+            PARTITION BY a.question, o.value ORDER BY a.user_id = ${reader} DESC, a.updated_at, a.user_id
+          ) AS place
+        FROM drop_answers a JOIN json_each(a.choice) o LEFT JOIN user u ON u.id = a.user_id
+        WHERE a.link = ${link} AND a.kind = 'poll'${only}
+          AND EXISTS (
+            SELECT 1 FROM drop_answers ballot
+            WHERE ballot.link = a.link AND ballot.question = a.question AND ballot.user_id = ${reader}
+              AND ballot.kind = 'poll' AND ballot.choice <> '[]'
+          )
+      ) WHERE place <= ${POLL_FACES} ORDER BY question, option, place`),
+  )
+  const voters = new Map<string, Record<string, PollVoter[]>>()
+  for (const row of rows) {
+    const options = voters.get(row.question) ?? {}
+    voters.set(row.question, options)
+    ;(options[row.option] ??= []).push({
+      name: row.mine ? "You" : (row.name ?? "Someone"),
+      ...(row.image ? { image: row.image } : {}),
+    })
+  }
+  return voters
+}
+
 export async function quizOf(row: Pick<DropRow, "id">, userId: string, event?: H3Event): Promise<DropQuiz> {
   const link = row.id
   try {
-    const [mine, results] = await Promise.all([answersOf(link, userId), quizResults(link, { answeredBy: userId })])
+    const [mine, results, voters] = await Promise.all([
+      answersOf(link, userId),
+      quizResults(link, { answeredBy: userId }),
+      pollVoters(link, userId),
+    ])
     return {
       answers: Object.fromEntries(mine.map((answer) => [answer.id, answer.latest])),
-      results: Object.fromEntries([...results].map(([id, { counts, total }]) => [id, { counts, total }])),
+      results: Object.fromEntries(
+        [...results].map(([id, { counts, total }]) => [
+          id,
+          { counts, total, ...(voters.has(id) ? { voters: voters.get(id) } : {}) },
+        ]),
+      ),
     }
   } catch (error) {
     logError(event, error, { action: "drop-answers" })

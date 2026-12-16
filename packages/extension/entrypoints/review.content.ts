@@ -70,6 +70,7 @@ async function mount(pill: Pill) {
       version: REVIEW_HOST_VERSION,
       drop: start.drop,
       targets: start.targets,
+      ...(start.wholePageComments ? { wholePageComments: true } : {}),
       ...(start.target ? { target: start.target } : {}),
       ...(start.collapsed ? { collapsed: true } : {}),
       ...(start.commentError ? { commentError: start.commentError } : {}),

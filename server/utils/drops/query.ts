@@ -77,6 +77,7 @@ import type { Identity } from "../identity"
 import { logDrop, logError } from "../logs"
 import type { DropRow } from "./types"
 import { canInvite, invitationFor, invitations, invited } from "./invitations"
+import { liveRevision, liveRoom } from "./revision"
 import { permissions, toCrumb, toSummary } from "./access"
 const TEXT_KINDS = new Set(["markdown", "html"])
 
@@ -629,13 +630,32 @@ export async function setApproval(drop: DropRow, who: Identity, approved: boolea
     return null
   }
   const values = { dropId: drop.id, userId: who.userId, version: drop.version, at: Date.now() }
-  await db
+  const [saved] = await db
     .insert(dropApprovals)
-    .values(values)
+    .select((qb) =>
+      qb
+        .select({
+          dropId: drops.id,
+          userId: sql<string>`${values.userId}`.as("user_id"),
+          version: drops.version,
+          at: sql<number>`${values.at}`.as("at"),
+        })
+        .from(drops)
+        .where(
+          and(
+            eq(drops.id, drop.id),
+            eq(drops.version, drop.version),
+            drop.blobKey === null ? isNull(drops.blobKey) : eq(drops.blobKey, drop.blobKey),
+          ),
+        ),
+    )
     .onConflictDoUpdate({
       target: dropApprovals.dropId,
       set: { userId: values.userId, version: values.version, at: values.at },
     })
+    .returning({ id: dropApprovals.dropId })
+  if (!saved)
+    throw new HTTPError({ status: 409, statusText: "A newer revision is available. Open it before approving." })
   return { at: values.at, version: values.version, by: who.name }
 }
 
@@ -912,35 +932,42 @@ export async function versionsOf(row: DropRow, who: Identity | null = null): Pro
     .orderBy(desc(dropVersions.version))
     .limit(99)
   const items = [head, ...older]
-  const attributedPublisherId = (item: (typeof items)[number]) =>
-    item.actorKind === "agent" && item.publisherId !== row.ownerId ? item.publisherId : null
-  const others = [...new Set(items.map(attributedPublisherId).filter((id) => id !== null))]
-  const names = new Map(
-    others.length
-      ? (await db.select({ id: user.id, name: user.name }).from(user).where(inArray(user.id, others))).map((person) => [
-          person.id,
-          person.name,
-        ])
-      : [],
-  )
+  const names = new Map<string, string>()
+  if (who) names.set(who.userId, who.name)
+  if (who && row.ownerProfile) names.set(row.ownerId, row.ownerProfile.name)
+  const publisherOf = (item: (typeof items)[number]) =>
+    item.actorKind === "agent" && (who || item.publisherId !== row.ownerId) ? item.publisherId : null
+  const others = [
+    ...new Set(
+      items
+        .map(publisherOf)
+        .filter((id) => id !== null)
+        .filter((id) => !names.has(id)),
+    ),
+  ]
+  if (others.length) {
+    const people = await db.select({ id: user.id, name: user.name }).from(user).where(inArray(user.id, others))
+    for (const person of people) names.set(person.id, person.name)
+  }
   return items.map((item) => {
-    const publisherId = attributedPublisherId(item)
+    const publisherId = publisherOf(item)
     const publisher = publisherId ? names.get(publisherId) : undefined
+    const sessionPublisher = item === head ? (head.publisherId ?? head.sessionPublisherId) : item.publisherId
     return {
       title: item.title,
       version: item.version,
       createdAt: item.createdAt,
       note: item.note,
       actorName: item.actorName,
-      agent: versionAgent(item.agent, who?.userId === row.ownerId),
+      agent: versionAgent(item.agent, who !== null && who.userId === sessionPublisher),
       ...(publisher && publisher !== item.actorName ? { publisher } : {}),
       current: item.version === row.version,
     }
   })
 }
 
-function versionAgent(agent: DropVersion["agent"], isOwner: boolean): DropVersion["agent"] {
-  if (isOwner || !agent?.session) return agent
+function versionAgent(agent: DropVersion["agent"], isPublisher: boolean): DropVersion["agent"] {
+  if (isPublisher || !agent?.session) return agent
   const { session: _session, ...attribution } = agent
   return attribution
 }
@@ -1006,7 +1033,10 @@ export async function dropDetail(
     detail.canEdit = false
     detail.editNote = "Saving it from the live editor would change how parts of it read."
   }
-  if (detail.canEdit) {
+  const revision = liveRevision(row)
+  if (revision) detail.revision = revision
+  if (detail.canEdit && row.publishToken) detail.liveDocumentId = liveRoom(row.publishToken)
+  else if (detail.canEdit) {
     try {
       if (await unpublishedEdits(row, splitFrontmatter(detail.content ?? "").body)) {
         detail.unpublishedEdits = true
@@ -1139,7 +1169,7 @@ function openableAncestors(row: DropRow, who: Identity | null, days: number): Dr
       (node, index) =>
         permissions({ ...resolveNode(node, above.slice(index + 1), days), ownerBanned: row.ownerBanned }, who).view,
     )
-    .map(toCrumb)
+    .map((node) => ({ ...toCrumb(node), ...(node.kind === "site" && node.siteUrl ? { siteUrl: node.siteUrl } : {}) }))
     .reverse()
 }
 

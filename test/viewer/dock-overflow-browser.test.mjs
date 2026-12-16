@@ -195,6 +195,15 @@ const entry = `
           { title: "Title", detail: "Detail after a short title, long enough that it wraps under the circle onto another line." },
           { title: "Plain" },
         ]
+        if (params.has("replies")) {
+          const start = "One queue handles our local builds and tests. The shortest jobs run first"
+          decision.question = "Which reply should we send?"
+          decision.options = [
+            { title: start + "…", detail: start + ", so a quick check can finish while the next build waits." },
+            { title: "Use a second machine", detail: "Send longer builds to another machine when the queue fills up." },
+            { title: "Wait…", detail: "Waiting gives us time." },
+          ]
+        }
         // With ?cards, the question is a poll with columns: each option a picture card.
         if (params.has("cards")) {
           decision.columns = 3
@@ -226,6 +235,14 @@ const entry = `
               { id: "a", body: "Which one is faster?", by: "Sam", agent: null, version: 1, at: at(12, 6), editedAt: null, mine: false },
               { id: "b", body: "The second", by: "Max", agent: null, version: 1, at: at(14, 25), editedAt: at(14, 26), mine: true },
             ]]
+          : undefined
+        // With ?votes, the first question shows its results once answered: the reader's pick, and with ?votes=team five others'.
+        const face = (hue) => "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><rect width="4" height="4" fill="hsl(' + hue + ' 55% 45%)"/></svg>')
+        const others = [["Ana", 1, face(190)], ["Leo", 1], ["Mia", 1, face(30)], ["Noor", 1, face(270)], ["Sam", 2]].map(([by, option, image]) => ({
+          id: decision.id, choices: [{ option, title: decision.options[option].title }], question: decision.question, version: 1, at: 1, by, ...(image ? { image } : {}),
+        }))
+        const votes = () => params.has("votes") && picks.value[0]
+          ? [[{ ...picks.value[0], by: "Max", image: face(140), mine: true }, ...(params.get("votes") === "team" ? others : [])]]
           : undefined
         const answerQuestion = (index, answer, onSaved) => {
           window.answer = answer
@@ -264,7 +281,7 @@ const entry = `
           decision: () => [
             Vue.h(Decision, {
               hidden: withPrompt && commenting.value,
-              ref: (it) => (window.pill = it), decisions: questions, picks: picks.value, threads, busy: busy.value, onAnswer: answerQuestion,
+              ref: (it) => (window.pill = it), decisions: questions, picks: picks.value, votes: votes(), version: 1, threads, busy: busy.value, onAnswer: answerQuestion,
               ...(mobileModal ? { fullScreenOnPhone: true, collapsed: collapsed.value, "onUpdate:collapsed": value => (collapsed.value = value) } : {}),
             }),
             params.has("general") ? Vue.h(PageTab, { comments: [], canComment: !withPrompt || commenting.value, mode: withPrompt && commenting.value, visible: true }) : null,
@@ -301,6 +318,7 @@ const entry = `
       const folderItems = ["Plan", "Pull request", "Notes"].map((title, index) => ({
         id: "d" + index, link: "l" + index, slug: "", title, kind: "markdown", approved: false, pr: index === 1,
       }))
+      const folderLink = item => "/drops/" + item.id
       const dock = Vue.ref(null)
       const showList = Vue.ref(false)
       const pageTabRef = Vue.ref(null)
@@ -347,7 +365,10 @@ const entry = `
         panel: () => "Comment list",
         decision: pageTab,
         ...(inFolder ? {
-          below: () => Vue.h(FolderNav, { folder: "Reviews", folderTo: "/drops/folder", items: folderItems, at: 1, to: item => "/drops/" + item.id }),
+          below: () => Vue.h(FolderNav, {
+            folder: "Reviews", list: { to: "/drops/folder", items: folderItems, link: folderLink },
+            items: folderItems, at: 1, to: folderLink,
+          }),
         } : {}),
         toolbar: () => withPrompt ? [
           ...["Drop", "View", "Mark"].map(label => Vue.h("button", { style: { width: "44px" } }, label)),
@@ -444,8 +465,15 @@ const entry = `
   app.component("ViewerImagePicks", { render: () => null })
   app.component("ViewerPageComposer", Composer)
   app.component("ViewerTyping", Typing)
-  app.component("UiAvatar", { render: () => Vue.h("span", { class: "avatar" }) })
-  app.component("Icon", { render: () => Vue.h("span", { class: "iconify" }) })
+  // The questions' faces (3xs) draw their picture or initial; the other avatars stay a bare box.
+  app.component("UiAvatar", {
+    props: ["src", "alt", "size"],
+    setup: (props) => () => props.size === "3xs"
+      ? Vue.h("span", { class: "avatar", style: "display:inline-grid;place-items:center;overflow:hidden;width:16px;height:16px;border-radius:9999px;background:var(--ui-bg-elevated);font-size:8px;font-weight:500" },
+          props.src ? Vue.h("img", { src: props.src, alt: props.alt, style: "width:100%;height:100%" }) : props.alt?.[0])
+      : Vue.h("span", { class: "avatar" }),
+  })
+  app.component("Icon", { render: () => Vue.h("svg", { class: "iconify", width: "1em", height: "1em", "aria-hidden": "true" }) })
   app.component("NuxtLink", { setup: (_, { attrs, slots }) => () => Vue.h("a", { ...attrs, href: "#download" }, slots.default?.()) })
   app.component("ViewerDeviceButton", { render: () => Vue.h("button", { "aria-label": "Device mode" }, "Device") })
   app.mount("#app")
@@ -805,6 +833,22 @@ test("a lone question heads the pill itself, with no count and no row, and its o
   }
 })
 
+test("the poll checkmark stroke stays off the attach and send icons", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ reducedMotion: "reduce" })
+    await openDock(page, "?decision&answered")
+    const panel = page.locator(".panel[data-open]")
+    const strokes = await panel
+      .locator(".line svg")
+      .evaluateAll((icons) => icons.map((icon) => getComputedStyle(icon).stroke))
+    assert.deepEqual(strokes, ["none", "none"])
+    assert.notEqual(await panel.locator(".mark svg").evaluate((icon) => getComputedStyle(icon).stroke), "none")
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
 test("a question thread says who wrote each message and when: minutes ago within 50 minutes, then the clock time", async () => {
   const browser = await chromium.launch()
   try {
@@ -839,6 +883,103 @@ test("each question row starts with its number and keeps its circle on the first
     })
     assert.ok(box.lines > 1, "the long question wraps")
     assert.ok(Math.abs(box.offset) <= 1, `the circle is centered on the first line, off by ${box.offset}px`)
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("long replies appear once and distinct descriptions sit below their titles", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 460, height: 720 }, reducedMotion: "reduce" })
+    await openDock(page, "?decision&replies&saves&multipleQuestions")
+    const panel = page.locator("[data-decision]")
+    const options = panel.locator(".panel[data-open] .option")
+    await options.first().waitFor()
+    await page.evaluate(() => document.fonts.ready)
+    const reply =
+      "One queue handles our local builds and tests. The shortest jobs run first, so a quick check can finish while the next build waits."
+    assert.equal(await options.first().locator(".body").textContent(), reply)
+    const details = await options.locator(".d").evaluateAll((items) =>
+      items.map((item) => {
+        const title = item.closest("button").querySelector(".t")
+        const box = title.getBoundingClientRect()
+        const detail = item.getBoundingClientRect()
+        const style = getComputedStyle(title)
+        return {
+          below: detail.top >= box.bottom,
+          aligned: detail.left === box.left,
+          title: [style.fontSize, style.fontWeight],
+          description: getComputedStyle(item).fontSize,
+        }
+      }),
+    )
+    assert.equal(details.length, 2)
+    for (const detail of details)
+      assert.deepEqual(detail, { below: true, aligned: true, title: ["15px", "600"], description: "13px" })
+    await options.first().click()
+    assert.deepEqual(await page.evaluate(() => window.answer.options), [0])
+    assert.equal(await panel.locator(".ra-choice").textContent(), reply)
+    await options.nth(1).locator(".d").click()
+    assert.deepEqual(await page.evaluate(() => window.answer.options), [1])
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("an answered question shows each option's share and the faces of the people who picked it", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({
+      viewport: { width: 560, height: 700 },
+      reducedMotion: "reduce",
+      deviceScaleFactor: 2,
+    })
+    const rows = () =>
+      page.locator("[data-decision] .panel[data-open] .opt").evaluateAll((options) =>
+        options.map((option) => ({
+          share: option.querySelector(".count")?.textContent.trim(),
+          fill: getComputedStyle(option, "::before").width,
+          who: option.querySelector(".faces")?.getAttribute("aria-label"),
+          faces: [...option.querySelectorAll(".face")].map((face) =>
+            face.querySelector("img") ? "picture" : face.textContent.trim(),
+          ),
+        })),
+      )
+    // The first to answer: the whole bar and their own face on their pick.
+    await openDock(page, "?decision&rich&saves&votes")
+    await page.locator("[data-decision] .panel[data-open] .opt").nth(1).click()
+    const width = (await page.locator("[data-decision] .panel[data-open] .opt").nth(1).boundingBox()).width
+    const first = await rows()
+    assert.deepEqual(
+      first.map((row) => row.share),
+      ["0%", "100%", "0%", "0%"],
+    )
+    assert.deepEqual(
+      first.map((row) => parseFloat(row.fill)),
+      [0, width, 0, 0],
+    )
+    assert.deepEqual(
+      first.map((row) => row.who),
+      [undefined, "You", undefined, undefined],
+    )
+    assert.deepEqual(first[1].faces, ["picture"])
+    await page.mouse.move(0, 0)
+    if (process.env.SHOT) await page.locator("[data-decision]").screenshot({ path: `${process.env.SHOT}-first.png` })
+
+    // With more answers, a row shows three faces, then counts the rest.
+    await openDock(page, "?decision&rich&saves&votes=team")
+    await page.locator("[data-decision] .panel[data-open] .opt").nth(1).click()
+    const team = await rows()
+    assert.deepEqual(
+      team.map((row) => row.share),
+      ["0%", "83%", "17%", "0%"],
+    )
+    assert.equal(team[1].who, "You, Ana, Leo, Mia, Noor")
+    assert.deepEqual(team[1].faces, ["picture", "picture", "L", "+2"])
+    assert.deepEqual(team[2].faces, ["S"])
+    await page.mouse.move(0, 0)
+    if (process.env.SHOT) await page.locator("[data-decision]").screenshot({ path: `${process.env.SHOT}-team.png` })
   } finally {
     await browser.close()
   }
@@ -1438,8 +1579,10 @@ test("collapsed prototype tools stay on one row with full phone touch targets", 
         assert.ok(await comments.getByText("2 new", { exact: true }).isVisible())
         assert.equal(await comments.getByText("1", { exact: true }).isVisible(), false)
         assert.equal(await comments.getByText("Comments", { exact: true }).isVisible(), false)
+        const fit = dock.getByRole("button", { name: "Zoom to fit", exact: true })
+        assert.ok(await fit.isVisible())
         const bounds = []
-        for (const label of ["Zoom, 100%", commentsName, "More", ...(hand ? ["Hand"] : [])]) {
+        for (const label of ["Zoom to fit", "Zoom, 100%", commentsName, "More", ...(hand ? ["Hand"] : [])]) {
           const control = dock.getByRole("button", { name: label, exact: true })
           const rect = await control.boundingBox()
           assert.ok(rect && rect.width >= 44 && rect.height >= 44, `${width}px: ${label} has a full touch target`)
@@ -1450,6 +1593,8 @@ test("collapsed prototype tools stay on one row with full phone touch targets", 
           bounds.every((rect) => rect.y === bounds[0].y),
           `${width}px: all primary controls on the same row`,
         )
+        await fit.tap()
+        assert.deepEqual(await page.evaluate(() => window.commands), ["fit"])
         if (hand) {
           await dock.getByRole("button", { name: "Hand", exact: true }).tap()
           assert.equal(await dock.getByRole("button", { name: "Hand", exact: true }).count(), 0)

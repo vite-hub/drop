@@ -14,6 +14,7 @@ import { type DropChange, updateDrop } from "../../utils/drop-update"
 import { requireIdentity } from "../../utils/identity"
 import { noticeComments } from "../../utils/presence"
 import { isAttachment } from "../../utils/nodes"
+import { recordAction } from "../../utils/drop-actions"
 import { resourceList, ResourcesInput, saveResources } from "../../utils/resources"
 import { MAX_RESOURCE_URL } from "#shared/resources"
 import { embedSection, embedWarnings } from "../../utils/embed-access"
@@ -24,7 +25,7 @@ export default defineMcpTool({
   title: "Update a drop",
   description:
     "Change sharing, title, slug, lifetime, folder, position, order or resource links. Edit a link's address or note. Move to Trash for 15 days or restore. Folder sharing, lifetime and Trash apply to all its contents. Only people delete permanently or describe team folders. Use resolves to close completed comments on sites, boards and links.",
-  annotations: { idempotentHint: true },
+  annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
   inputSchema: toStandardJsonSchema(
     v.object({
       id: v.pipe(
@@ -75,6 +76,13 @@ export default defineMcpTool({
       ),
       position: v.optional(PositionSchema),
       order: v.optional(OrderSchema),
+      note: v.optional(
+        v.pipe(
+          v.string(),
+          v.maxLength(2000),
+          v.description("Links only. Replace the note or pass an empty string to clear it."),
+        ),
+      ),
       description: v.optional(
         v.pipe(
           v.string(),
@@ -103,12 +111,19 @@ export default defineMcpTool({
       agent: v.optional(WriterAgentInput),
     }),
   ),
-  handler: async ({ id, renew, trash, resolves, resources, agent, ...rest }, event) => {
+  handler: async ({ id, renew, trash, resolves, resources, agent, note, ...rest }, event) => {
     const who = await requireIdentity(event)
     if (rest.slug !== undefined && !slugify(rest.slug))
       throw new HTTPError({ status: 400, message: "Use letters or numbers in the slug." })
     const { drop } = await findDropOrSite(id, who, event)
-    if (!drop) throw new HTTPError({ status: 404, message: `No drop with id ${id}.` })
+    if (!drop || (note !== undefined && !permissions(drop, who).manage))
+      throw new HTTPError({ status: 404, message: `No drop with id ${id}.` })
+    if (note !== undefined) {
+      if (drop.kind !== "link") throw new HTTPError({ status: 400, message: "Only links take note in update_drop." })
+      if (rest.description !== undefined)
+        throw new HTTPError({ status: 400, message: "Pass note or description for the link, only once." })
+      rest.description = note
+    }
     const change: DropChange = {
       ...rest,
       ...(renew ? { renew: true } : {}),
@@ -124,9 +139,12 @@ export default defineMcpTool({
       throw new HTTPError({ status: 404, message: `No drop with id ${id}.` })
     if (links && drop.expired && trash !== false)
       throw new HTTPError({ status: 409, message: "This drop is in the Trash. Restore it first." })
-    const changed = Object.keys(change).length ? await updateDrop(drop, who, change, event) : null
+    const changed = Object.keys(change).length ? await updateDrop(drop, who, { ...change, agent }, event) : null
     const updated = mcpDrop(changed ?? toSummary(drop), event.url.origin, drop)
-    if (links) await saveResources(drop, links)
+    if (links) {
+      await saveResources(drop, links)
+      if (!changed) await recordAction(drop, who, "resources", agentMetadata(agent))
+    }
     const { threads, changed: skipped } = resolves?.length
       ? await resolveComments(drop, resolves, who, agentMetadata(agent))
       : { threads: [], changed: [] }

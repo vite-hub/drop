@@ -68,8 +68,11 @@ const FAN = ["left-[24%] z-30", "left-[8%] top-[18%] z-20 -rotate-6", "left-[40%
       <div
         class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-t-[2.5cqw] bg-default shadow-xs ring-1 ring-default"
       >
-        <div class="flex items-center gap-[1.5cqw] border-b border-default px-[3cqw] py-[2.2cqw]">
-          <span v-for="dot in 3" :key="dot" class="size-[2cqw] rounded-full bg-accented" />
+        <div
+          class="flex items-center gap-[1.5cqw] border-b border-default px-[3cqw] py-[2.2cqw]"
+          :class="address && 'group-focus-within:pr-16 group-hover:pr-16 pointer-coarse:pr-16'"
+        >
+          <span v-for="dot in 3" :key="dot" class="size-[2cqw] shrink-0 rounded-full bg-accented" />
           <span class="ml-[2cqw] truncate font-mono text-[3.2cqw] text-muted">{{ address || title }}</span>
         </div>
         <div class="grid flex-1 grid-cols-3 gap-[2.5cqw] p-[4cqw]">

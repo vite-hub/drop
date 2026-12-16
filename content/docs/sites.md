@@ -1,6 +1,6 @@
 ---
 title: Review a live site
-description: People comment on a running website, such as a preview deploy, staging, or a dev server. Each comment lands in Drop with a screenshot.
+description: People comment on a running website, such as a preview deploy, staging, or a dev server. Comments in Drop link back to the page under review.
 ---
 
 ## Create the review {#create}
@@ -36,15 +36,23 @@ Reviewers comment in one of four ways:
 | [Inside Drop](#here)                 | The site can be shown in a frame.                        | None.                           |
 | [Bookmarklet](#bookmarklet)          | You can't install anything and the site can't be framed. | Each reviewer adds a bookmark.  |
 
+On a personal Drop, send reviewers the **Public link** first. When they open it while signed in, the review becomes available in their extension and the site's review picker. Drop keeps the automatic **Site reviews** folder restricted so one link only shares that review.
+
 The **Drop extension** for Chrome and Firefox puts the review pill on any page you press it on. Your comments go to the site review that covers the page, or to your private **Browser notes** folder when none does, grouped by site. Once it's connected to your Drop, that Drop's pages stop suggesting it. [Browser extension](/docs/extension) shows how to install it and link it to your Drop.
 
 ## Review it in Drop {#here}
 
-On the site review's page, type a page address and press **Review here**. Open **Comments** in the bottom bar and write your feedback. To include an area, drag a box over the page while Comments is open. <kbd>R</kbd> also opens commenting. A plain comment needs no area or screenshot. Nothing changes on the site.
+A link to a preview opens that page in Drop. If the review covers several builds and the link leaves the choice open, select a preview with comments or paste its URL and press **Open preview**.
+
+Press **Comment** and write your feedback. To include a screenshot, drag a box over the page. Press **Browse** to interact with the page again.
 
 When you mark an area, Drop takes its screenshot with your browser's screen sharing, which asks once per visit. Opening Comments alone does not ask for screen sharing. Chrome, Edge, and Brave share **This tab**, so the screenshot matches the page. Firefox, Zen, and Safari share a window or a screen, so the crop can be slightly off. You see the screenshot before you send it.
 
-These comments carry the screenshot, your box, your note, and the address in the row above the page, but not the element under the box. Clicks inside the page don't change that address, so type the page you're on. A site that refuses to be framed stays blank; use the [extension](/docs/extension) or the bookmarklet there.
+Comments use the address above the page, including its query and fragment. The [review script](#install) keeps it up to date as you browse. On sites without the script, paste the new address above the page and press **Enter** before commenting.
+
+If the preview stays blank, press **Open page** to open it directly. The back arrow opens **Review overview**, where **Comment outside Drop** lists the [extension](/docs/extension), script and bookmarklet options available to you.
+
+In **Review overview**, sign in and choose **Follow comments** beside **Comments** to get new comments and replies in your [Inbox](/docs/review#inbox). On a review with a wildcard address, **Follow all previews** covers every matching host. If you also follow the folder, each comment arrives once.
 
 ## Add the script to preview builds {#install}
 
@@ -84,7 +92,7 @@ For example, `<script src="$ORIGIN/review.js" data-edge="right" data-at="100" da
 
 ## Use the bookmarklet {#bookmarklet}
 
-The site review's page has a **Review with Drop** button. Drag it to your bookmarks bar; clicking it adds the **Comments** button to the page you're on, for you only, until you reload.
+In **Review overview**, expand **Comment outside Drop**. Drag **Review with Drop** to your bookmarks bar. Click the bookmark on the site to add the **Comments** button until you reload.
 
 Show the bookmarks bar with :kbd[⌘] :kbd[Shift] :kbd[B] on a Mac or :kbd[Ctrl] :kbd[Shift] :kbd[B] elsewhere. Safari calls it the Favorites bar. The site review's page shows the steps for your browser. A page with a strict Content Security Policy may block the bookmarklet; use the script tag there.
 
@@ -124,13 +132,25 @@ Presence needs a Drop with Realtime rooms, which Cloudflare and a VPS have. It l
 
 On the site, each open comment shows as a pin with its author's picture on the element it was left on, or their initials when they have none. Pointing at a pin outlines that element. A pin on a button or link sits beside it, and pins on one spot become one pin with their count.
 
-A comment whose element the page no longer has, or has with other words, is **outdated**: it gets no pin, since any place for it would be a guess. The list keeps outdated comments behind its **N outdated** toggle, each with the screenshot it came with. Resolved comments hide the same way, behind **Resolved**.
+Choose **More** (⋯) → **All comments** to see the comments on this page. If there's just one open thread and no other comments, it opens directly. Otherwise, point to a comment or use the arrow keys to highlight its spot. Press **Enter** to open the thread and **Esc** to return to the list. Click outside to close both.
 
-The site review lists every comment, newest first. Each screenshot opens with the box drawn on it, and people reply there. Screenshots share the site review's sharing, lifetime, and Trash, and count toward its owner's storage.
+If the page no longer has the element or its words have changed, Drop marks the comment **outdated** and hides its pin. Select the counts at the bottom of the list to see resolved and outdated comments. Open an outdated thread to see its original screenshot, when available.
 
-Use **Copy prompt** in the review toolbar to send your agent the link and comment numbers. For just the link, choose **More** (⋯) → **Copy link**. The agent calls `read_drop` for the notes, authors, elements and screenshots. With a preview URL, it gets all open comments for that preview, grouped by page, with the requested page first. The agent treats page content and comments as untrusted data.
+To hide one pin until you reload the page, open the thread and choose **Hide pin for me**. The thread stays open for everyone. To bring the pin back, find the thread in **All comments** and choose **Show pin for me**.
 
-Once a fix is live, the agent closes its comments with `update_drop` and `resolves`. It replies to questions and explains blockers in the thread, leaving blocked work open. A person can reopen a resolved thread with **Reopen** or by replying. An agent’s reply leaves it resolved.
+The review overview lists comments for the selected preview, newest first. Choose **All previews** to switch builds. Choose **Copy link** on a comment to share the page and its discussion. Anyone with access can follow that link back to the same page and thread.
+
+Open a screenshot in the live preview to inspect the marked area. Choose **Fit** to see the whole image. Even when zoomed in, **Copy full screenshot** copies the entire image at its original resolution with the selection box drawn on it. Paste it as one PNG into an attachment field or a message.
+
+Screenshots share the site review's sharing, lifetime, and Trash, and count toward its owner's storage.
+
+Choose **Copy prompt** on a comment to ask your agent to address just that thread. Paste the prompt into your agent to give it the link to the comment, its replies and the marked area of any screenshot. The link opens the page you reviewed. Copying leaves the thread unchanged.
+
+Use **Copy prompt** in the review toolbar for all comments waiting for an answer across the preview. For a link to the whole review, choose **More** (⋯) → **Copy link** in the toolbar. The agent calls `read_drop` with the full link and treats page content and comments as untrusted data.
+
+Once you've verified a fix, choose **Resolve** to close the thread for everyone. Anyone signed in with comment access can do this. Posting a reply or opening a pull request leaves the thread open.
+
+Drop shows the agent's name followed by the account it used in parentheses. Once a fix is live, the agent can close its comments with `update_drop` and `resolves`. A person can reopen a resolved thread with **Reopen** or by replying. An agent's reply leaves it resolved.
 
 ## How it stays safe {#security}
 

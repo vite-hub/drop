@@ -28,7 +28,7 @@ export const DecisionsInput = v.pipe(
   v.minLength(1),
   v.maxLength(MAX_POLLS_MARKDOWN),
   v.description(
-    'Questions this version asks people to answer, written as comark-ui ::poll blocks and nothing else, 1 to 10 of them. Each poll needs an #id, its question on the next line, and 2 to 6 options as "- [ ] Option", each written in full up to 300 characters, with an optional "> detail" line under an option that adds to it and never repeats it, {recommended} after the one you would pick, multiple when people may pick several, columns=2 to 6 to show the options as a grid of cards, where an option that starts with an image ("- [ ] ![alt](url) Label") is a picture card, note="placeholder" for the box where they write their own answer or a comment, and decide when the poll takes one answer for everyone instead of one per person. When republishing an older clipped option, add a space and {full-title} after its … or ... and keep its full text on the > line to preserve votes; use {full-title recommended} to combine the markers. Example: "::poll{#layout}\\nWhich layout?\\n\\n- [ ] Rows {recommended}\\n  > Scans fastest.\\n- [ ] Cards\\n::". Drop shows them as a checklist on the drop\'s page, one open at a time, and people can always write their own answer, or add a comment and images next to the option they pick. Each person answers for themselves and sees everyone else\'s answers once they have; read_drop then shows each question by its id with every answer, counted per option and by name (the options picked, any words written, the ids of any images to read with read_file, and the version it was made on). Answers follow the id, so keep an id when you reword its question. Each version declares its own: a version published without decisions has none, so pass them again when they still apply. A Markdown doc asks its questions with ::poll blocks in its body instead, so leave this out for one.',
+    'Questions this version asks people to answer, written as comark-ui ::poll blocks and nothing else, 1 to 10 of them. Each poll needs an #id, its question on the next line, and 2 to 6 options as "- [ ] Option", up to 300 characters each. For long options use short titles that distinguish the choices. Indent a "> detail" line by two spaces for the description (up to 400 characters). For drafts put the exact reply there once, in full, with the title in the reader’s language. Use {recommended} after the one you would pick, multiple when people may pick several, columns=2 to 6 to show the options as a grid of cards, where an option that starts with an image ("- [ ] ![alt](url) Label") is a picture card, note="placeholder" for the box where they write their own answer or a comment, and decide when the poll takes one answer for everyone instead of one per person. When republishing an older clipped option, add a space and {full-title} after its … or ... and keep its full text on the > line to preserve votes; use {full-title recommended} to combine the markers. Example: "::poll{#layout}\\nWhich layout?\\n\\n- [ ] Rows {recommended}\\n  > Scans fastest.\\n- [ ] Cards\\n::". Drop shows them as a checklist on the drop\'s page, one open at a time, and people can always write their own answer, or add a comment and images next to the option they pick. Each person answers for themselves and sees everyone else\'s answers once they have; read_drop then shows each question by its id with every answer, counted per option and by name (the options picked, any words written, the ids of any images to read with read_file, and the version it was made on). Answers follow the id, so keep an id when you reword its question. Each version declares its own: a version published without decisions has none, so pass them again when they still apply. A Markdown doc asks its questions with ::poll blocks in its body instead, so leave this out for one.',
   ),
 )
 
@@ -47,6 +47,7 @@ type PickRow = {
   images: string[] | null
   question: string | null
   by: string | null
+  image: string | null
   revisedAt: number | null
 }
 
@@ -74,6 +75,7 @@ function toPick(row: PickRow | undefined, who: Identity | null, files: Files): D
     version: row.version,
     at: row.at,
     by: who ? row.by : null,
+    ...(who && row.image ? { image: row.image } : {}),
     ...(row.at < (row.revisedAt ?? 0) ? { beforeEdit: true as const } : {}),
     ...(who && row.voter === who.userId ? { mine: true as const } : {}),
   }
@@ -147,6 +149,7 @@ const toMessage = (row: MessageRow, who: Identity | null, files: Files): DropPic
     body: row.body,
     ...(images.length ? { images } : {}),
     by: who ? (agent?.name ?? row.by) : null,
+    ...(agent && who && row.by ? { onBehalfOf: row.by } : {}),
     agent,
     version: row.version,
     at: row.at,
@@ -191,7 +194,12 @@ type ResolutionRow = Pick<typeof dropPickResolutions.$inferSelect, "userId" | "a
 
 function toResolution(row: ResolutionRow, who: Identity | null): DropThreadResolution {
   const agent = agentOf(row.agent ?? undefined, who && row.userId === who.userId ? row.agent?.thread : undefined)
-  return { at: row.at, by: who ? (agent?.name ?? row.by) : null, agent }
+  return {
+    at: row.at,
+    by: who ? (agent?.name ?? row.by) : null,
+    ...(agent && who && row.by ? { onBehalfOf: row.by } : {}),
+    agent,
+  }
 }
 
 const messageColumns = {
@@ -406,6 +414,7 @@ export async function picksOf(ids: string[], who: Identity | null) {
           images: dropPicks.images,
           question: dropPicks.question,
           by: user.name,
+          image: user.image,
           revisedAt,
         })
         .from(dropPicks)

@@ -266,7 +266,7 @@ try {
 
   out.checks.reload = await step("the comment is still there after a reload", async () => {
     await page.reload()
-    const list = ui.getByRole("button", { name: /^Comments, 1 open\b/ })
+    const list = ui.getByRole("button", { name: "Comments, 1", exact: true })
     await list.waitFor()
     return { title: await list.getAttribute("title"), hosts: await ui.count() }
   })
@@ -309,17 +309,14 @@ try {
     30_000,
   )
 
-  out.checks.targetSwitch = await step("switching to My notes sends the next comment to the notes", async () => {
+  out.checks.allComments = await step("All comments opens a single thread without asking where to send", async () => {
     await ownUi.getByRole("button", { name: "More", exact: true }).click()
     await ownUi.locator("[data-item=list]").click()
-    await ownUi.getByRole("combobox", { name: "Where comments go" }).selectOption("notes")
-    await own.waitForTimeout(500)
-    await compose(own, "Note to self")
-    await ownUi.getByRole("button", { name: "Send" }).click()
-    const notes = await until(() => fake.notesDrops.get(ACME), "the notes drop")
-    await until(() => sent(notes).length === 1, "the note")
-    if (sent(REVIEW.id).some((t) => t.body === "Note to self")) throw new Error("the note went to the review")
-    return { notes: sent(notes).map((t) => t.body), review: sent(REVIEW.id).length }
+    const thread = ownUi.getByRole("dialog")
+    await thread.getByText("Taken over").waitFor()
+    await thread.getByRole("textbox", { name: "Reply" }).waitFor()
+    if (await thread.getByRole("combobox").count()) throw new Error("the thread still offers a destination")
+    return { review: sent(REVIEW.id).length }
   })
 } finally {
   await context.close()

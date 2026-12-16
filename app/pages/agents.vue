@@ -21,51 +21,59 @@ const tabsUi = {
 
 const client = ref<McpClient>("claude")
 const { agents, status, disconnect } = useAgents()
+const { data: me } = useMe()
+const description = computed(() => {
+  if (!me.value) return undefined
+  const team = me.value.mode === "team"
+  if (me.value.publicLinkDays === 0)
+    return team
+      ? "New drops start shared with the team. Public links are off."
+      : "New drops start restricted. Public links are off."
+  return team
+    ? "Anyone with the link can read a new top-level drop. Ask your agent to use Team for internal work."
+    : "Anyone with the link can read a new top-level drop. Ask your agent to keep sensitive work restricted."
+})
 </script>
 
 <template>
-  <PageShell
-    id="agents"
-    title="Agents"
-    description="Connect an agent over MCP. It signs in through your browser once, and everything it drops starts private."
-  >
+  <PageShell id="agents" title="Agents" :description="description">
     <section class="rounded-xl bg-default p-5 ring ring-default">
       <h2 class="font-medium text-highlighted">Connect an agent</h2>
-      <div class="mt-4 space-y-3">
-        <div class="flex items-center gap-2 rounded-md border border-default bg-muted py-1 pr-1 pl-3">
+      <div class="mt-4 -mx-1 overflow-x-auto px-1">
+        <UiTabs v-model="client" :items="clients" size="sm" :ui="{ ...tabsUi, root: 'w-max' }" />
+      </div>
+      <AgentsCodeBlock class="mt-3" :code="MCP_SNIPPETS[client]" />
+      <p class="mt-3 text-sm text-pretty text-muted">{{ MCP_HINTS[client] }}</p>
+
+      <div class="mt-4 space-y-3 border-t border-default pt-4">
+        <div
+          v-if="MCP_SNIPPETS[client] !== server"
+          class="flex items-center gap-2 rounded-md border border-default bg-muted py-1 pr-1 pl-3"
+        >
           <span class="label-mono">Server</span>
           <span class="min-w-0 flex-1 truncate font-mono text-xs text-highlighted">{{ server }}</span>
           <DropCopyButton aria-label="Copy server URL" size="xs" :value="server" />
         </div>
-        <div class="-mx-1 overflow-x-auto px-1">
-          <UiTabs v-model="client" :items="clients" size="sm" :ui="{ ...tabsUi, root: 'w-max' }" />
+        <div class="flex flex-wrap items-center justify-between gap-2 text-sm text-muted">
+          <span
+            >The <NuxtLink to="/skills" class="underline underline-offset-4">skills</NuxtLink> come with the
+            server.</span
+          >
+          <UiTooltip text="A starter HTML plan your agent can fill in and drop">
+            <DropCopyButton label="Copy plan template" size="sm" :value="PLAN_TEMPLATE" />
+          </UiTooltip>
         </div>
       </div>
-      <AgentsCodeBlock class="mt-4" :code="MCP_SNIPPETS[client]" />
-
-      <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm text-muted">
-        <span
-          >{{ MCP_HINTS[client] }} The
-          <NuxtLink to="/skills" class="underline underline-offset-4">skills</NuxtLink> come with the server.</span
-        >
-        <UiTooltip text="A starter HTML plan your agent can fill in and drop">
-          <DropCopyButton label="Copy plan template" size="sm" :value="PLAN_TEMPLATE" />
-        </UiTooltip>
-      </div>
-      <p class="mt-3 border-t border-default pt-3 text-sm text-muted">
-        Once it's connected, ask it for something to review, like “Write a one-page plan for what we're building next
-        and drop it for review.” It answers with the link.
-      </p>
     </section>
 
     <section class="mt-8">
       <h2 class="label-mono mb-2">Connected</h2>
       <ul class="divide-y divide-default rounded-lg border border-default">
-        <li v-if="status === 'pending' && !agents.length" class="p-4">
+        <li v-if="status === 'pending' && !agents.length" class="px-4 py-3">
           <UiSkeleton class="h-9 w-full" />
         </li>
         <li v-else-if="!agents.length" class="px-4 py-8 text-center text-sm text-muted">
-          No agents yet. Add Drop's server to one above; it shows up here once you allow it.
+          None yet. An agent shows up here once you allow it.
         </li>
         <li v-for="agent in agents" :key="agent.id" class="flex items-center gap-3 px-4 py-3">
           <span class="grid size-9 shrink-0 place-items-center rounded-lg bg-elevated ring-1 ring-default ring-inset">
@@ -80,6 +88,11 @@ const { agents, status, disconnect } = useAgents()
           <UiButton label="Disconnect" size="sm" variant="ghost" @click="disconnect(agent)" />
         </li>
       </ul>
+      <details v-if="agents.length" class="mt-3 text-sm text-muted">
+        <summary class="cursor-pointer hover:text-highlighted">What to ask first</summary>
+        <AgentsCodeBlock class="mt-2" :code="MCP_FIRST_PROMPT" />
+        <p class="mt-2">It answers with the link.</p>
+      </details>
     </section>
   </PageShell>
 </template>

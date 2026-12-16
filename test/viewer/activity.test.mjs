@@ -136,8 +136,8 @@ test("an agent acting through an account is its own actor, in comments, replies 
   )
   assert.deepEqual(entries.map((entry) => describeBurst(entry)).toSorted(), [
     "Ana commented on v3",
-    "Claude Code commented on v3",
-    "Claude Code resolved a thread on v3",
+    "Claude Code (Ana) commented on v3",
+    "Claude Code (Ana) resolved a thread on v3",
   ])
   const agent = entries.find((entry) => entry.person.name === "Claude Code" && entry.type === "comments")
   const human = entries.find((entry) => entry.person.name === "Ana")
@@ -155,4 +155,24 @@ test("a burst across threads lists every thread it touched, for comments and res
   )
   assert.deepEqual(entries.find((entry) => entry.type === "comments").threads, ["a", "b"])
   assert.deepEqual(entries.find((entry) => entry.type === "resolved").threads, ["a", "b"])
+})
+
+test("two sessions of the same agent in one account stay separate", () => {
+  const entries = buildActivity(
+    [],
+    ["one", "two"].map((id, i) =>
+      comment(id, "Ana", 1, T0 + i, {
+        agent: { name: "Codex", model: "test", thread: "t3-thread://v2/env/" + id },
+      }),
+    ),
+  )
+  assert.equal(entries.length, 2)
+  assert.equal(entries[0].person.agent.thread, "t3-thread://v2/env/two")
+})
+
+test("another reader cannot infer a shared session from redacted links", () => {
+  const comments = ["one", "two"].map((id) => comment(id, "Ana", 1, T0, { agent: { name: "Codex", model: "test" } }))
+  const entries = buildActivity([], comments)
+  assert.equal(entries.length, 2)
+  assert.notEqual(entries[0].key, entries[1].key)
 })

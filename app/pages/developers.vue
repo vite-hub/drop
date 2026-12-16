@@ -62,7 +62,7 @@ watch(
 </script>
 
 <template>
-  <PageShell id="developers" title="Developers" description="Send activity from your docs to servers you run.">
+  <PageShell id="developers" title="Developers">
     <div class="space-y-8">
       <UiAlert
         v-if="reauth"
@@ -75,20 +75,19 @@ watch(
         @update:open="(open) => !open && (reauth = false)"
       />
 
-      <UiAlert
-        color="neutral"
-        icon="i-mingcute-notification-line"
-        title="Only want to hear about comments and approvals?"
-        description="Use your Inbox for notifications. Webhooks are for developers who want to send activity to another server. Only connect a server you can verify and have permission to share data with."
-        :actions="[]"
-      />
-
       <section aria-labelledby="webhooks-title" class="space-y-6">
-        <div>
+        <div class="space-y-1">
           <h2 id="webhooks-title" class="text-sm font-medium text-highlighted">Webhooks</h2>
-          <p class="text-sm text-muted">
-            Drop posts a signed event with IDs only when a comment, approval or decision happens.
-          </p>
+          <template v-if="list?.enabled">
+            <p class="text-sm text-pretty text-muted">
+              Drop posts a signed event with IDs only when a comment, approval or decision happens. Connect only a
+              server you can verify and may share this data with.
+            </p>
+            <p class="text-sm text-muted">
+              Only want to hear about comments and approvals? Use your
+              <NuxtLink class="text-highlighted underline underline-offset-4" to="/inbox">Inbox</NuxtLink>.
+            </p>
+          </template>
         </div>
 
         <div v-if="!list && !error" class="space-y-3">

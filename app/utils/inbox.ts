@@ -17,7 +17,7 @@ const VERBS: Record<InboxItem["kind"], string> = {
   invitation: "invited you",
   comment_request: "asked to comment",
   review: "sent a review",
-  task: "queued a task",
+  task: "",
 }
 
 export const inboxVerb = (item: InboxItem) => VERBS[item.kind]
@@ -88,6 +88,10 @@ export function inboxThread(items: InboxItem[], item: InboxItem) {
   )
 }
 
+export function inboxDoneTargets(items: InboxItem[], done: boolean) {
+  return items.filter((item) => !item.recipientName && Boolean(item.done) !== done)
+}
+
 export type InboxAction = (threadId?: string) =>
   | {
       item: InboxItem
@@ -98,7 +102,10 @@ export type InboxAction = (threadId?: string) =>
 
 export type InboxUndo = { available: boolean; run: () => boolean }
 
-export type InboxView = "messages" | "folders" | "done" | "queue"
+export type InboxNav = { at: number; count: number; hasMore: boolean; back: () => void }
+export type InboxStep = (by: number) => Promise<boolean>
+
+export type InboxView = "messages" | "done"
 
 export function inboxDropTarget(items: InboxItem[], selected: InboxItem | undefined, threadId?: string) {
   if (!threadId) return selected?.threadId ? undefined : selected

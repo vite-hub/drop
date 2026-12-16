@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull, like, ne, or, type SQL, sql } from "drizzle-orm"
+import { and, desc, eq, inArray, isNull, ne, type SQL, sql } from "drizzle-orm"
 import { chunkParameters, db } from "vite-hub/database"
 import { MAX_SLUG } from "#shared/links"
 import { MAX_DEPTH } from "#shared/nodes"
@@ -171,23 +171,28 @@ export const listedNode = sql`("drops"."parent_id" IS NULL OR EXISTS (SELECT 1 F
 
 export async function uniqueSlug(parentId: string | null, slug: string, id?: string | null) {
   if (!parentId || !slug) return slug
-  const siblings = await db
-    .select({ slug: drops.slug })
-    .from(drops)
-    .where(
-      and(
-        eq(drops.parentId, parentId),
-        isNull(drops.trashedAt),
-        id ? ne(drops.id, id) : undefined,
-        or(eq(drops.slug, slug), like(drops.slug, `${slug}-%`)),
-      ),
-    )
-  const taken = new Set(siblings.map((row) => row.slug))
-  if (!taken.has(slug)) return slug
-  for (let n = 2; ; n++) {
-    const suffix = `-${n}`
-    const next = `${slug.slice(0, MAX_SLUG - suffix.length).replace(/-+$/, "")}${suffix}`
-    if (!taken.has(next)) return next
+  const batchSize = 10
+  for (let start = 1; ; start += batchSize) {
+    const candidates = Array.from({ length: batchSize }, (_, i) => {
+      const n = start + i
+      if (n === 1) return slug
+      const suffix = `-${n}`
+      return `${slug.slice(0, MAX_SLUG - suffix.length).replace(/-+$/, "")}${suffix}`
+    })
+    const siblings = await db
+      .select({ slug: drops.slug })
+      .from(drops)
+      .where(
+        and(
+          eq(drops.parentId, parentId),
+          isNull(drops.trashedAt),
+          id ? ne(drops.id, id) : undefined,
+          inArray(drops.slug, candidates),
+        ),
+      )
+    const taken = new Set(siblings.map((row) => row.slug))
+    const available = candidates.find((candidate) => !taken.has(candidate))
+    if (available) return available
   }
 }
 

@@ -1,16 +1,30 @@
 <script setup lang="ts">
 import { RelativeTime } from "vite-hub/ui"
 import { agentLabel } from "#shared/agent"
-import { declaredAgent } from "#shared/agents"
+import { declaredAgent, writtenBy } from "#shared/agents"
 import { dropPath } from "#shared/links"
-import type { DropComment, DropDetail, DropVersion } from "#shared/types"
+import {
+  actionLabels as labels,
+  type DropAction,
+  type DropComment,
+  type DropDetail,
+  type DropVersion,
+} from "#shared/types"
 
 const props = defineProps<{ drop: DropDetail; comments: DropComment[]; selected?: number; focus?: number }>()
 const emit = defineEmits<{ open: [version: DropVersion]; threads: [ids: string[]] }>()
 const origin = useRequestURL().origin
 const versionLink = (version: DropVersion) => `${origin}${dropPath(props.drop, version.version)}`
 
-const entries = computed(() => buildActivity(props.drop.versions, props.comments))
+const {
+  data: actions,
+  error,
+  refresh,
+} = useApi<DropAction[]>(() => `/api/drops/${props.drop.id}/activity`, {
+  key: () => `activity:${props.drop.id}`,
+  server: false,
+})
+const entries = computed(() => buildActivity(props.drop.versions, props.comments, actions.value ?? []))
 const oldest = computed(() => props.drop.versions.at(-1)?.version)
 
 const list = useTemplateRef<HTMLElement>("list")
@@ -25,17 +39,22 @@ watch(
 const writer = (version: DropVersion) =>
   version.agent ? declaredAgent(version.actorName, version.agent.harness) : { label: version.actorName, via: null }
 
+const modelLabel = ({ agent }: DropVersion) =>
+  agent && agentLabel({ model: agent.model, reasoningLevel: agent.reasoningLevel })
+
 const activityId = useId()
 const attributionId = (version: DropVersion) => `${activityId}-attribution-${version.version}`
 const agentId = (version: DropVersion) => `${activityId}-agent-${version.version}`
 const descriptionIds = (version: DropVersion) =>
-  [version.publisher && attributionId(version), agentLabel(version.agent) && agentId(version)]
-    .filter(Boolean)
-    .join(" ") || undefined
+  [version.publisher && attributionId(version), modelLabel(version) && agentId(version)].filter(Boolean).join(" ") ||
+  undefined
 </script>
 
 <template>
   <ol ref="list" class="p-2">
+    <li v-if="error" class="px-3 py-2 text-xs text-muted">
+      Couldn't load recent edits. <button class="underline" type="button" @click="refresh()">Retry</button>
+    </li>
     <li
       v-for="(entry, index) in entries"
       :key="entry.key"
@@ -75,8 +94,7 @@ const descriptionIds = (version: DropVersion) =>
                 kind="agent"
                 :name="writer(entry.version).label" /><span class="min-w-0"
                 ><span :id="entry.version.publisher ? attributionId(entry.version) : undefined"
-                  >{{ entry.version.publisher ? `${entry.version.publisher} with ` : ""
-                  }}{{ writer(entry.version).label
+                  >{{ writer(entry.version).label }}{{ entry.version.publisher ? ` (${entry.version.publisher})` : ""
                   }}<span v-if="writer(entry.version).via" class="text-dimmed">
                     via {{ writer(entry.version).via }}</span
                   >
@@ -84,11 +102,11 @@ const descriptionIds = (version: DropVersion) =>
                 · <RelativeTime format="short" :at="entry.version.createdAt" /></span
             ></span>
             <span
-              v-if="agentLabel(entry.version.agent)"
+              v-if="modelLabel(entry.version)"
               :id="agentId(entry.version)"
               class="block text-xs leading-relaxed wrap-anywhere text-muted"
             >
-              {{ agentLabel(entry.version.agent) }}
+              {{ modelLabel(entry.version) }}
             </span>
           </span>
           <Icon class="mt-1 size-4 shrink-0 text-dimmed group-hover:text-highlighted" name="i-mingcute-right-line" />
@@ -106,22 +124,33 @@ const descriptionIds = (version: DropVersion) =>
           />
         </UiTooltip>
       </template>
-      <button
-        v-else
-        class="group relative flex w-full cursor-pointer gap-3 rounded-md py-2 pr-3 pl-3 text-left text-sm outline-none hover:bg-elevated focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted)"
-        type="button"
-        @click="emit('threads', entry.threads)"
-      >
-        <span
-          class="mt-2 size-2.5 shrink-0 rounded-full bg-(--ui-bg) ring-4 ring-(--ui-bg) group-hover:ring-(--ui-bg-elevated)"
+      <div v-else-if="entry.type === 'action'" class="relative py-2 pr-3 pl-[34px] text-xs text-muted">
+        <span class="text-default"
+          >{{ writtenBy(entry.action) }} {{ labels[entry.action.kind] }} on v{{ entry.action.version }}</span
         >
-          <span class="block size-full rounded-full border border-accented" />
-        </span>
-        <span class="min-w-0 flex-1 text-xs text-muted"
-          ><span class="text-default">{{ describeBurst(entry) }}</span> · <RelativeTime format="short" :at="entry.at"
-        /></span>
-        <Icon class="mt-0.5 size-4 shrink-0 text-dimmed group-hover:text-highlighted" name="i-mingcute-right-line" />
-      </button>
+        · <RelativeTime format="short" :at="entry.at" />
+        <AgentDetails :agent="entry.action.agent" />
+      </div>
+      <template v-else>
+        <button
+          class="group relative flex w-full cursor-pointer gap-3 rounded-md py-2 pr-3 pl-3 text-left text-sm outline-none hover:bg-elevated focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted)"
+          type="button"
+          @click="emit('threads', entry.threads)"
+        >
+          <span
+            class="mt-2 size-2.5 shrink-0 rounded-full bg-(--ui-bg) ring-4 ring-(--ui-bg) group-hover:ring-(--ui-bg-elevated)"
+          >
+            <span class="block size-full rounded-full border border-accented" />
+          </span>
+          <span class="min-w-0 flex-1 text-xs text-muted"
+            ><span class="text-default">{{ describeBurst(entry) }}</span> · <RelativeTime format="short" :at="entry.at"
+          /></span>
+          <Icon class="mt-0.5 size-4 shrink-0 text-dimmed group-hover:text-highlighted" name="i-mingcute-right-line" />
+        </button>
+        <div v-if="entry.person.agent" class="-mt-1 pb-2 pl-[34px] text-xs text-muted">
+          <AgentDetails :agent="entry.person.agent" />
+        </div>
+      </template>
     </li>
   </ol>
 </template>

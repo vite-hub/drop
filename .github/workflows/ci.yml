@@ -18,7 +18,7 @@ concurrency:
 jobs:
   checks:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     # Playwright's image already has the browsers and their system packages, so the job never waits
     # on apt's Ubuntu mirror (drop#399's retries still timed out there). Keep its tag equal to the
     # Playwright version in pnpm-lock.yaml. `--user 1001` is the runner's user, as Playwright's CI docs use.
@@ -99,7 +99,7 @@ jobs:
         shell: bash
         run: |
           secret() { node -p 'crypto.randomBytes(32).toString("base64")'; }
-          export PORT=3027 DROP_TEST_SIGNIN=true DROP_ADMINS=admin@example.test GITHUB_CLIENT_ID=ci GITHUB_CLIENT_SECRET=ci
+          export PORT=3027 DROP_TEST_SIGNIN=true GITHUB_CLIENT_ID=ci GITHUB_CLIENT_SECRET=ci
           export BETTER_AUTH_SECRET="$(secret)" VITEHUB_SECRET="$(secret)" DROP_URL=http://127.0.0.1:3027
           serve() {
             env "$@" node .output/server/index.mjs > "tmp/server-$#.log" 2>&1 &

@@ -68,7 +68,7 @@ const PEOPLE = [
 ]
 
 const AROUND = [
-  { icon: "i-mingcute-lock-line", text: "Private until you share it" },
+  { icon: "i-mingcute-link-line", text: "Choose who can open the link" },
   { icon: "i-mingcute-history-line", text: "Every version with a note and a diff" },
   { icon: "i-mingcute-search-line", text: "⌘K searches names and contents" },
   { icon: "i-mingcute-folder-line", text: "Folders tell agents where things go" },
@@ -98,7 +98,7 @@ const FAQ = [
   },
   {
     q: "Who can see what my agent drops?",
-    a: "New drops start private on a personal Drop and shared with the team on a team Drop. Invite someone to view or comment from Share, or turn on a public link. An invitation leaves link access unchanged.",
+    a: "Anyone with the link can read a new top-level drop by default. On a team Drop, teammates also see it in the Team tab. Choose Team for internal work or Restricted to limit access to you, admins and people you invite.",
   },
   {
     q: "How is this different from a gist or a shared drive?",

@@ -199,6 +199,73 @@ test("a rendered doc's blocks are read with their kind and the keys of their own
   )
 })
 
+test("a poll's results name a few of the people who picked each option, the reader first, with their pictures", async () => {
+  await quizDoc("quiz", { visibility: "public", access: "view" })
+  const add = sql.prepare("INSERT INTO user (id, name, email, image) VALUES (?, ?, ?, ?)")
+  for (const [id, name] of ["ada", "bob", "cy", "dee"].map((id) => [id, id[0].toUpperCase() + id.slice(1)]))
+    add.run(id, name, `${id}@example.com`, id === "bob" ? null : `https://example.com/${id}.png`)
+  let now = 1
+  for (const [id, choice] of [
+    ["ada", ["pizza"]],
+    ["bob", ["pizza", "tacos"]],
+    ["cy", ["pizza"]],
+    ["dee", ["pizza"]],
+  ])
+    await recordAnswer("quiz", id, { id: "lunch", kind: "poll", choice, correct: null }, now++)
+  await recordAnswer("quiz", "ada", { id: "capital", kind: "question", choice: ["paris"], correct: true }, now++)
+
+  state.who = { ...who, userId: "dee", name: "Dee", email: "dee@example.com" }
+  const { results } = (await detail("quiz")).quiz
+  assert.deepEqual(results.lunch, {
+    counts: { pizza: 4, tacos: 1 },
+    total: 4,
+    voters: {
+      pizza: [
+        { name: "You", image: "https://example.com/dee.png" },
+        { name: "Ada", image: "https://example.com/ada.png" },
+        { name: "Bob" },
+      ],
+      tacos: [{ name: "Bob" }],
+    },
+  })
+  state.who = ada
+  assert.deepEqual(
+    (await detail("quiz")).quiz.results.capital,
+    { counts: { paris: 1 }, total: 1 },
+    "no names on a question",
+  )
+})
+
+test("poll faces require a current saved selection, even when a note remains", async () => {
+  await quizDoc("notes", { visibility: "public", access: "view" }, NOTE_HTML)
+  sql
+    .prepare("INSERT INTO user (id, name, email, image) VALUES (?, ?, ?, ?)")
+    .run("ada", "Ada", ada.email, "https://example.com/ada.png")
+  await recordAnswer("notes", "ada", { id: "next", kind: "poll", choice: ["streams"], correct: null })
+
+  state.who = bob
+  const session = crypto.randomUUID()
+  const vote = (sequence, choice, note) => ({ id: "next", kind: "poll", choice, note, order: { session, sequence } })
+  const empty = { choice: [], correct: null, note: "My note" }
+  const aggregate = { counts: { streams: 1 }, total: 1 }
+  const withoutFaces = { answer: empty, results: aggregate }
+  const detailWithoutFaces = { answers: { next: empty }, results: { next: aggregate } }
+
+  assert.deepEqual(await post("notes", vote(1, [], "My note")), withoutFaces, "saving a note does not unlock faces")
+  assert.deepEqual((await detail("notes")).quiz, detailWithoutFaces)
+
+  const { results } = await post("notes", vote(3, ["workers"]))
+  assert.deepEqual(results.voters, {
+    streams: [{ name: "Ada", image: "https://example.com/ada.png" }],
+    workers: [{ name: "You" }],
+  })
+  assert.deepEqual((await post("notes", vote(2, []))).results, results, "an older clear cannot hide faces")
+
+  assert.deepEqual(await post("notes", vote(5, [])), withoutFaces, "clearing the vote hides faces again")
+  assert.deepEqual((await detail("notes")).quiz, detailWithoutFaces)
+  assert.deepEqual(await post("notes", vote(4, ["workers"])), withoutFaces, "an older vote cannot unlock faces")
+})
+
 test("people who aren't signed in get a 401 and nothing is kept, though the doc is public", async () => {
   await quizDoc("quiz", { visibility: "public", access: "view" })
   state.who = null
@@ -222,7 +289,7 @@ test("a signed-in reader's answer is checked against the doc, kept, and comes ba
   state.who = bob
   assert.deepEqual(await post("quiz", { id: "lunch", kind: "poll", choice: ["tacos", "tacos"] }), {
     answer: { choice: ["tacos"], correct: null, note: "" },
-    results: { counts: { tacos: 1 }, total: 1 },
+    results: { counts: { tacos: 1 }, total: 1, voters: { tacos: [{ name: "You" }] } },
   })
   assert.deepEqual(await post("quiz", { id: "photosynthesis", kind: "recall", choice: ["missed"], correct: null }), {
     answer: { choice: ["missed"], correct: null },
@@ -534,7 +601,7 @@ test("a voter's note is kept with their vote, comes back only to them, and an ed
   state.who = ada
   assert.deepEqual(await post("notes", vote(["streams"], "  Streams would fix my uploads\nand my imports\n")), {
     answer: { choice: ["streams"], correct: null, note: "Streams would fix my uploads\nand my imports" },
-    results: { counts: { streams: 1 }, total: 1 },
+    results: { counts: { streams: 1 }, total: 1, voters: { streams: [{ name: "You" }] } },
   })
   assert.deepEqual((await detail("notes")).quiz.answers, {
     next: { choice: ["streams"], correct: null, note: "Streams would fix my uploads\nand my imports" },
@@ -544,7 +611,13 @@ test("a voter's note is kept with their vote, comes back only to them, and an ed
   await post("notes", vote(["workers"], "Workers"))
   assert.deepEqual((await detail("notes")).quiz, {
     answers: { next: { choice: ["workers"], correct: null, note: "Workers" } },
-    results: { next: { counts: { streams: 1, workers: 1 }, total: 2 } },
+    results: {
+      next: {
+        counts: { streams: 1, workers: 1 },
+        total: 2,
+        voters: { streams: [{ name: "Someone" }], workers: [{ name: "You" }] },
+      },
+    },
   })
   assert.doesNotMatch(JSON.stringify(await detail("notes")), /uploads/, "nobody else gets Ada's note")
 

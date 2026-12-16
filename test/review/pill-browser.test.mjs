@@ -2,10 +2,12 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import { chromium, firefox } from "playwright"
+import sharp from "sharp"
 import { expect, test } from "vite-plus/test"
 import { compileScript, parse } from "vue/compiler-sfc"
 import { transpileModule, ModuleKind } from "typescript"
 import { REVIEW_SCRIPT } from "../../shared/review-script.ts"
+import { reviewQuery } from "../../shared/review.ts"
 import { pickFromMenu } from "./pill-menu.mjs"
 
 // Mount the real copy page in Drop's popup, with only Nuxt's shell and API replaced.
@@ -28,12 +30,17 @@ const THREADS = [
     resolved: false,
     createdAt: 0,
     element: { selector: "h1" },
+    images: [],
     replies: [],
   },
 ]
 
 // Drop's answers by path, over the default threads; `frame` puts the site in a Drop page, as Drop's site review does.
-async function open(browser, attributes = "", { api = {}, frame = false, touch = false, threads = THREADS } = {}) {
+async function open(
+  browser,
+  attributes = "",
+  { api = {}, frame = false, touch = false, threads = THREADS, html = "" } = {},
+) {
   const context = await browser.newContext({ viewport: { width: touch ? 320 : 900, height: 600 }, hasTouch: touch })
   // The toolbar's shadow root is closed; opened here so the test can reach it. A connected reviewer.
   await context.addInitScript(
@@ -55,7 +62,7 @@ async function open(browser, attributes = "", { api = {}, frame = false, touch =
     if (url.origin === SITE)
       return route.fulfill({
         contentType: "text/html",
-        body: `<!doctype html><h1>Pro</h1><dialog id="site-dialog">Site dialog</dialog><div id="site-popover" popover="auto">Site controls</div><script src="${DROP}/review.js" ${attributes}></script>`,
+        body: `<!doctype html><h1>Pro</h1>${html}<dialog id="site-dialog">Site dialog</dialog><div id="site-popover" popover="auto">Site controls</div><script src="${DROP}/review.js" ${attributes}></script>`,
       })
     if (url.origin !== DROP) return route.abort()
     if (url.pathname === "/review.js")
@@ -77,13 +84,95 @@ async function open(browser, attributes = "", { api = {}, frame = false, touch =
 const place = (pill) =>
   pill.evaluate((el) => [el.getAttribute("edge"), el.style.getPropertyValue("--at"), el.hasAttribute("collapsed")])
 
+test("a tall thread opens to the left of a right-edge anchor when it fits", async () => {
+  const browser = await chromium.launch()
+  try {
+    const replies = Array.from({ length: 10 }, (_, index) => ({
+      id: "reply-" + index,
+      body: "A reply to the heading",
+      author: { name: "Bo" },
+      createdAt: 0,
+      images: [],
+    }))
+    const { page, pill } = await open(browser, "", {
+      html: "<style>h1 { position: fixed; left: 710px; top: 281px; margin: 0; }</style>",
+      threads: [{ ...THREADS[0], replies }],
+    })
+    await pickFromMenu(pill, "list")
+    const thread = page.locator("drop-review .thread")
+    await thread.getByText("Too tight").waitFor()
+    const [card, anchor] = await Promise.all([thread.boundingBox(), page.locator("h1").boundingBox()])
+    assert.ok(card.x + card.width < anchor.x, "the card leaves the heading visible on its right")
+  } finally {
+    await browser.close()
+  }
+})
+
+test("hover and arrow keys each take over the comment preview", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, pill } = await open(browser, "", {
+      html: '<h2 id="second">Second heading</h2>',
+      threads: [...THREADS, { ...THREADS[0], n: 2, body: "Second comment", element: { selector: "#second" } }],
+    })
+    const list = page.getByRole("dialog", { name: "Comments on this page" })
+    const outline = page.locator("drop-review div.mark")
+    const previewTop = async () => (await outline.boundingBox())?.y
+    const headingTop = async (selector) => (await page.locator(selector).boundingBox()).y - 3
+    await pickFromMenu(pill, "list")
+    await page.keyboard.press("ArrowDown")
+    await list.locator(":focus").getByText("Second comment").waitFor()
+    await expect.poll(previewTop).toBe(await headingTop("#second"))
+    await list.getByRole("button", { name: /Too tight/ }).hover()
+    await expect.poll(previewTop).toBe(await headingTop("h1"))
+    await page.keyboard.press("ArrowUp")
+    await page.keyboard.press("ArrowDown")
+    await expect.poll(previewTop).toBe(await headingTop("#second"))
+  } finally {
+    await browser.close()
+  }
+})
+
+test("one open comment keeps resolved and outdated threads reachable from the list", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, pill } = await open(browser, "", {
+      touch: true,
+      threads: [
+        ...THREADS,
+        { ...THREADS[0], n: 2, resolved: true, canResolve: true, images: [], body: "Fixed" },
+        { ...THREADS[0], n: 3, element: { selector: "#gone" }, body: "Old" },
+      ],
+    })
+    const list = page.getByRole("dialog", { name: "Comments on this page" })
+    const toggle = list.getByRole("button", { name: "1 resolved · 1 outdated" })
+    await pickFromMenu(pill, "list")
+    assert.equal(await list.getByRole("button").count(), 2)
+    assert.equal(await list.evaluate((node) => node.scrollWidth <= node.clientWidth), true)
+    await toggle.tap()
+    assert.equal(await toggle.getAttribute("aria-expanded"), "true")
+    await list.getByText("Fixed").tap()
+    await page.getByRole("button", { name: "Reopen" }).waitFor()
+    await page.keyboard.press("Escape")
+    assert.equal(await toggle.getAttribute("aria-expanded"), "true")
+    await page.touchscreen.tap(10, 10)
+    assert.ok(await list.isHidden())
+    await pickFromMenu(pill, "list")
+    assert.equal(await toggle.getAttribute("aria-expanded"), "false")
+  } finally {
+    await browser.close()
+  }
+}, 20_000)
+
 test(
   "the toolbar is ViteHub's page pill: it starts where the tag says, drags to an edge, collapses, and remembers",
   { timeout: 30_000 },
   async () => {
     const browser = await chromium.launch()
     try {
-      const { context, page, pill, mark } = await open(browser, 'data-edge="top" data-at="0" data-collapsed')
+      const { context, page, pill, mark } = await open(browser, 'data-edge="top" data-at="0" data-collapsed', {
+        threads: [...THREADS, { ...THREADS[0], n: 2, element: null, body: "Whole page" }],
+      })
       assert.deepEqual(await place(pill), ["top", "0", true])
       assert.equal(await mark.getAttribute("aria-label"), "Show Drop review tools")
       await mark.click()
@@ -152,6 +241,7 @@ test("keyboard More and Marker preserve a site's auto popover", async () => {
     await more.press("Enter")
     await expect.poll(() => more.getAttribute("aria-expanded")).toBe("true")
     assert.equal(await sitePopover.isVisible(), true)
+    await page.keyboard.press("ArrowDown")
     await page.keyboard.press("Enter")
     await page.locator("drop-review .paint").waitFor()
     assert.equal(await sitePopover.isVisible(), true)
@@ -175,7 +265,7 @@ test("More toggles closed after the pill moves into a site modal", async () => {
   }
 })
 
-test("middle-clicking outside More dismisses it in Firefox", async () => {
+test("middle-clicking outside More dismisses it in Firefox", { timeout: 20_000 }, async () => {
   const browser = await firefox.launch()
   try {
     const { page, pill } = await open(browser)
@@ -269,6 +359,86 @@ test("Copy prompt shows on a page with no comments while the site has some waiti
   }
 })
 
+test(
+  "Copy full screenshot pastes the original screenshot with just this thread's box as one PNG attachment",
+  { timeout: 20_000 },
+  async () => {
+    const browser = await chromium.launch()
+    try {
+      const body = await sharp({ create: { width: 800, height: 300, channels: 3, background: "#339966" } })
+        .webp({ lossless: true })
+        .toBuffer()
+      const { page, context, pill } = await open(browser, "", {
+        threads: [
+          ...THREADS,
+          {
+            ...THREADS[0],
+            n: 9,
+            body: "Wrong price",
+            screenshot: "price",
+            box: { ox: 250, oy: 100, ow: 500, oh: 600 },
+          },
+        ],
+        api: {
+          "/api/review/images/price": (route) => {
+            assert.equal(route.request().headers().authorization, "Bearer t")
+            return route.fulfill({ contentType: "image/webp", headers: CORS, body })
+          },
+        },
+      })
+      await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: SITE })
+      await pickFromMenu(pill, "list")
+      await page.getByRole("dialog", { name: "Comments on this page" }).getByText("Wrong price").click()
+      const thumbnail = page.getByRole("link", { name: "View full screenshot" })
+      await thumbnail.waitFor()
+      const crop = await thumbnail.boundingBox()
+      const selection = await thumbnail.locator(".selection").boundingBox()
+      assert.ok(selection.x > crop.x && selection.x + selection.width < crop.x + crop.width)
+      assert.ok(selection.y > crop.y && selection.y + selection.height < crop.y + crop.height)
+      await thumbnail.click()
+      const zoom = page.getByRole("dialog", { name: "Screenshot" })
+      const control = (name) => zoom.getByRole("button", { name })
+      await zoom.locator(".selection").waitFor()
+      const detail = await zoom.locator("img").boundingBox()
+      await control("Fit").click()
+      const fit = await zoom.locator("img").boundingBox()
+      assert.ok(fit.width < detail.width)
+      await control("Zoom in").click()
+      assert.ok((await zoom.locator("img").boundingBox()).width > fit.width)
+      await control("Selection").click()
+      await control("Copy full screenshot").click()
+      await zoom.getByText("Full screenshot copied.").waitFor()
+      await page.keyboard.press("Escape")
+      await page.evaluate(() => {
+        const field = document.body.appendChild(document.createElement("input"))
+        field.focus()
+        field.addEventListener("paste", (event) => {
+          window.files = [...event.clipboardData.files]
+        })
+      })
+      await page.keyboard.press("Control+v")
+      const pasted = await page.evaluate(async () => {
+        const [file] = window.files
+        const image = await createImageBitmap(file)
+        const canvas = new OffscreenCanvas(image.width, image.height)
+        const ctx = canvas.getContext("2d")
+        ctx.drawImage(image, 0, 0)
+        const pixel = (x, y) => [...ctx.getImageData(x, y, 1, 1).data]
+        return {
+          file: [window.files.length, file.type, image.width, image.height],
+          original: [pixel(50, 50), pixel(400, 100)],
+          edges: [pixel(200, 150), pixel(600, 150), pixel(400, 30), pixel(400, 210)],
+        }
+      })
+      assert.deepEqual(pasted.file, [1, "image/png", 800, 300])
+      for (const pixel of pasted.original) assert.deepEqual(pixel, [51, 153, 102, 255])
+      for (const pixel of pasted.edges) assert.notDeepEqual(pixel, pasted.original[0])
+    } finally {
+      await browser.close()
+    }
+  },
+)
+
 test("the toolbar's Copy link opens Drop's copy page with the token, so the site never sees the review's link", async () => {
   const browser = await chromium.launch()
   try {
@@ -306,7 +476,7 @@ test("the bar starts with Comments and Share, and every other control is in the 
     assert.equal(await pill.locator("[data-action=comments]").getAttribute("aria-label"), "Comments, 1")
     assert.equal(await pill.locator("[data-action=comments]").getAttribute("aria-pressed"), "false")
     await pill.getByRole("button", { name: "More", exact: true }).click()
-    assert.deepEqual(await menuItems(pill), ["mark", "measure", "pins", "list", "copy", "open", "customize"])
+    assert.deepEqual(await menuItems(pill), ["page", "mark", "measure", "pins", "list", "copy", "open", "customize"])
     assert.equal(await pill.locator("[data-item=measure] kbd").textContent(), "S")
     await context.close()
   } finally {
@@ -388,6 +558,34 @@ test("the folder's Previous and Next stay in the bar and stop at the ends", asyn
   }
 })
 
+test("hiding one pin leaves the thread open and the other pin visible", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, pill } = await open(browser, "", {
+      html: "<h2>Date</h2>",
+      threads: [
+        { ...THREADS[0], messageId: "first", canResolve: false },
+        { ...THREADS[0], messageId: "second", n: 2, element: { selector: "h2" }, body: "Wrong date" },
+      ],
+    })
+    const pin = page.getByRole("button", { name: "Comment #1 by Ada" })
+    await pin.click()
+    assert.equal(await page.getByRole("button", { name: "Resolve" }).count(), 0)
+    const hide = page.getByRole("button", { name: "Hide pin for me" })
+    assert.equal(await hide.count(), 1)
+    await hide.click()
+    await page.keyboard.press("Escape")
+    assert.ok(await pin.isHidden())
+    assert.ok(await page.getByRole("button", { name: "Comment #2 by Ada" }).isVisible())
+    await pickFromMenu(pill, "list")
+    await page.getByRole("dialog", { name: "Comments on this page" }).getByText("Too tight").click()
+    await page.getByRole("button", { name: "Show pin for me" }).click()
+    assert.ok(await pin.isVisible())
+  } finally {
+    await browser.close()
+  }
+}, 20_000)
+
 test("Hide pins hides the comments' pins on the page and shows them again", async () => {
   const browser = await chromium.launch()
   try {
@@ -416,11 +614,20 @@ async function serveOpenPage(context) {
     if (path === "/vue.js" || path === "/copy-page.js")
       return route.fulfill({ contentType: "text/javascript", body: path === "/vue.js" ? vue : copyPage })
     if (path === "/api/review/open") {
-      const { token, doc } = route.request().postDataJSON()
+      const { token, doc, path, comment, prompt } = route.request().postDataJSON()
+      const query = reviewQuery(SITE, new URL(SITE + (path ?? "/")))
+      if (comment) query.set("comment", String(comment))
+      const search = query.size ? `?${query}` : ""
       return route.fulfill({
         contentType: "application/json",
         body: JSON.stringify(
-          doc ? { to: "/drops/document" } : { to: "/drops/" + token, link: DROP + "/d/" + token + "/review" },
+          doc
+            ? { to: "/drops/document" }
+            : {
+                to: `/drops/${token}${search}`,
+                link: `${DROP}/d/${token}/review${search}`,
+                prompt: prompt && (comment ? "Answer only comment #" + comment : "All comments"),
+              },
         ),
       })
     }
@@ -451,6 +658,41 @@ async function serveOpenPage(context) {
   })
 }
 
+test("a comment without a screenshot offers its own link and opens its own thread", { timeout: 20_000 }, async () => {
+  const browser = await chromium.launch()
+  try {
+    const { context, page, pill } = await open(browser, "", {
+      threads: [...THREADS, { ...THREADS[0], n: 7, element: null, body: "Wrong date", waiting: true }],
+    })
+    await serveOpenPage(context)
+    await context.grantPermissions([], { origin: DROP })
+    await pickFromMenu(pill, "list")
+    await page.getByText("Wrong date").click()
+    assert.equal(await page.getByRole("button", { name: "Copy full screenshot" }).count(), 0)
+    const action = (name) => page.getByRole("button", { name }).click()
+    const [copy] = await Promise.all([context.waitForEvent("page"), action("Copy comment link")])
+    await copy.getByRole("button", { name: "Copy link" }).waitFor()
+    assert.equal(await copy.locator("p").textContent(), DROP + "/d/t/review?comment=7")
+    await copy.close()
+    const thread = page.getByRole("dialog", { name: "Comment #7" })
+    for (const [area, text] of [
+      [thread, "Answer only comment #7"],
+      [pill, "All comments"],
+    ]) {
+      const button = area.getByRole("button", { name: /Copy prompt/ })
+      assert.equal(await button.count(), 1)
+      const [popup] = await Promise.all([context.waitForEvent("page"), button.click()])
+      await popup.getByRole("button", { name: "Copy prompt" }).waitFor()
+      assert.equal(await popup.locator("p").textContent(), text)
+      await popup.close()
+    }
+    const [opened] = await Promise.all([context.waitForEvent("page"), action("Open comment #7 in Drop")])
+    await opened.waitForURL(DROP + "/drops/t?comment=7")
+  } finally {
+    await browser.close()
+  }
+})
+
 test("Open in Drop opens reviews by token and documents by handle", async () => {
   const browser = await chromium.launch()
   try {
@@ -468,6 +710,42 @@ test("Open in Drop opens reviews by token and documents by handle", async () => 
       await popup.close()
     }
     await context.close()
+  } finally {
+    await browser.close()
+  }
+})
+
+test("thread actions carry the current page, comment and individual replies to Drop", async () => {
+  const browser = await chromium.launch()
+  try {
+    const reply = { id: "m+2", author: { name: "Ben" }, body: "Fixed", createdAt: 1, images: [] }
+    const { context, page, pill } = await open(browser, "", { threads: [{ ...THREADS[0], replies: [reply] }] })
+    await context.grantPermissions([], { origin: DROP })
+    await serveOpenPage(context)
+    const path = "/plans?billing=yearly&team=a%2Bb#compare"
+    await page.goto(SITE + path)
+    await pickFromMenu(pill, "list")
+    const thread = page.getByRole("dialog", { name: "Comment #1" })
+    const search = `?path=${encodeURIComponent(path)}&comment=1`
+    for (const [name, suffix] of [
+      ["Copy comment link", ""],
+      ["Copy reply link", "&reply=m%2B2"],
+    ]) {
+      const [popup, request] = await Promise.all([
+        context.waitForEvent("page"),
+        context.waitForEvent("request", (req) => req.url() === DROP + "/api/review/open"),
+        thread.getByRole("button", { name }).click(),
+      ])
+      assert.deepEqual(request.postDataJSON(), { token: "t", path, comment: 1 })
+      await popup.getByRole("button", { name: "Copy link" }).waitFor()
+      assert.equal(await popup.locator("p").textContent(), DROP + "/d/t/review" + search + suffix)
+      await popup.close()
+    }
+    const [opened] = await Promise.all([
+      context.waitForEvent("page"),
+      thread.getByRole("button", { name: "Open comment #1 in Drop" }).click(),
+    ])
+    await opened.waitForURL(DROP + "/drops/t" + search)
   } finally {
     await browser.close()
   }

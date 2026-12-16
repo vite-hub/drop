@@ -1,16 +1,23 @@
 import { promiseTimeout } from "@vueuse/core"
 import type { FrameMessage } from "#shared/frame-messages"
 import { MAX_COMMENT_LABEL, type CommentInput } from "#shared/schemas"
-import type { DropDetail } from "#shared/types"
+import type { DropComment, DropDetail } from "#shared/types"
 import type { FrameBox } from "~/composables/useDropFrame"
 
 type PendingComment = Omit<CommentInput, "body" | "mentions">
 type Area = { ox: number; oy: number; ow: number; oh: number }
 type Rect = { left: number; top: number; right: number; bottom: number }
-type Selection = { quote: string; selector: string; label: string; rect: Rect }
+type Selection = {
+  quote: string
+  quoteContext?: CommentInput["quoteContext"]
+  selector: string
+  label: string
+  rect: Rect
+}
 type Lightbox = {
   src: string
   alt: string
+  imageKey?: string
   selector: string
   label: string
   from?: { left: number; top: number; width: number; height: number }
@@ -20,7 +27,7 @@ type Lightbox = {
 }
 export type ViewerPopover = { x: number; y: number } & (
   | { type: "new"; pending: PendingComment; body?: string; error?: string; shot?: number }
-  | { type: "thread"; id: string }
+  | { type: "thread"; id: string; requestId?: string; keepFocus?: boolean }
 )
 export type ViewerTool = "browse" | "comment" | "measure" | "mark"
 export type ViewerOverlays = { rulers: boolean; xray: boolean; pins: boolean }
@@ -52,6 +59,7 @@ type PointerMessage = Extract<
 
 export function useViewerAnnotations(options: {
   drop: Ref<DropDetail>
+  comments?: Ref<readonly DropComment[]>
   editing: Ref<boolean>
   enabled?: Ref<boolean>
   canvas?: Readonly<Ref<boolean>>
@@ -220,6 +228,7 @@ export function useViewerAnnotations(options: {
           ? null
           : {
               quote: message.quote,
+              quoteContext: message.quoteContext,
               selector: message.selector,
               label: message.label,
               rect: {
@@ -237,7 +246,14 @@ export function useViewerAnnotations(options: {
         width: (message.rect.right - message.rect.left) * frame.scale,
         height: (message.rect.bottom - message.rect.top) * frame.scale,
       }
-      lightbox.value = { src: message.src, alt: message.alt, selector: message.selector, label: message.label, from }
+      lightbox.value = {
+        src: message.src,
+        alt: message.alt,
+        imageKey: message.imageKey,
+        selector: message.selector,
+        label: message.label,
+        from,
+      }
     }
     if (message.type === "marks") marks.value = message.count
     if (message.type === "mark-retry") finishing.value = false
@@ -266,13 +282,14 @@ export function useViewerAnnotations(options: {
       const marked = tool.value === "mark"
       if (marked) tool.value = "browse"
       if (commenting.value) {
-        const { kind = "area", areaLayout, selector, label, ox, oy, ow, oh, quote, ink } = message
+        const { kind = "area", areaLayout, imageKey, selector, label, ox, oy, ow, oh, quote, ink } = message
         draftPlace.value = null
         popover.value = {
           type: "new",
           pending: {
             kind,
             areaLayout,
+            imageKey,
             selector,
             label,
             ox,
@@ -304,6 +321,7 @@ export function useViewerAnnotations(options: {
       popover.value = {
         type: "thread",
         id: message.id,
+        requestId: options.comments?.value.find((comment) => comment.id === message.id)?.requestId,
         x: x(message.clientX),
         y: y(message.clientY),
       }
@@ -340,7 +358,7 @@ export function useViewerAnnotations(options: {
 
   function commentOnSelection(suggest = false) {
     if (!commenting.value || !selection.value) return
-    const { selector, quote, label, rect } = selection.value
+    const { selector, quote, quoteContext, label, rect } = selection.value
     popover.value = {
       type: "new",
       pending: {
@@ -351,6 +369,7 @@ export function useViewerAnnotations(options: {
         ow: 0,
         oh: 0,
         quote,
+        quoteContext,
         label,
         ...(suggest ? { suggestion: quote } : {}),
       },
@@ -362,7 +381,7 @@ export function useViewerAnnotations(options: {
 
   function pickImage(area: Area, x: number, y: number) {
     if (!lightbox.value || !commenting.value) return
-    const { selector, alt, label, at, pdfPage, file } = lightbox.value
+    const { selector, imageKey, alt, label, at, pdfPage, file } = lightbox.value
     const shot = file ? capture(file) : undefined
     popover.value = {
       type: "new",
@@ -371,7 +390,7 @@ export function useViewerAnnotations(options: {
           ? { kind: "image", selector, ...area, label, at }
           : pdfPage !== undefined
             ? { kind: "image", selector, ...area, label, pdfPage }
-            : { kind: "image", selector, ...area, label: (alt || "image").slice(0, MAX_COMMENT_LABEL) },
+            : { kind: "image", selector, imageKey, ...area, label: (alt || "image").slice(0, MAX_COMMENT_LABEL) },
       x,
       y,
       ...(shot === undefined ? {} : { shot }),

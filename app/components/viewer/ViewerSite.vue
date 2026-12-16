@@ -1,22 +1,45 @@
 <script setup lang="ts">
-import { isSitePattern, reviewBookmarklet, reviewSnippet, siteCovers, siteHost } from "#shared/review"
+import { isSitePattern, reviewBookmarklet, reviewSnippet, siteCovers, siteHost, sitePageUrl } from "#shared/review"
 import type { DropComment, DropDetail, SiteReviewItem } from "#shared/types"
 
 const props = defineProps<{
   drop: DropDetail
+  address?: string
+  build?: string
   dockTop?: number
   reviewing: boolean
   comments: DropComment[]
   screenshots: Map<string, SiteReviewItem["screenshot"]>
 }>()
-const emit = defineEmits<{ focus: [comment: DropComment]; resolve: [id: string, resolved: boolean] }>()
+const emit = defineEmits<{
+  navigate: [address?: URL, initial?: boolean]
+  commit: [sha: string]
+  comment: []
+  browse: []
+  copyLink: [comment: DropComment]
+  copyPrompt: [comment: DropComment]
+  copyImage: [comment: DropComment, url: string]
+  focus: [comment: DropComment]
+  resolve: [id: string, resolved: boolean]
+}>()
 
+const { data: me } = useMe()
 const origin = useRequestURL().origin
+const here = useHerePath()
 const snippet = reviewSnippet(origin)
 const bookmarklet = reviewBookmarklet(origin)
 const host = computed(() => (props.drop.siteUrl ? siteHost(props.drop.siteUrl) : ""))
 const pattern = computed(() => Boolean(props.drop.siteUrl && isSitePattern(props.drop.siteUrl)))
-const siteLink = computed(() => (props.drop.siteUrl && !pattern.value ? props.drop.siteUrl : null))
+const overview = ref(false)
+const framed = computed(() => !overview.value && props.address)
+const previews = computed(() => {
+  const origins = new Set<string>()
+  for (const comment of props.comments.toSorted((a, b) => b.createdAt - a.createdAt)) {
+    const url = sitePageUrl(props.drop.siteUrl, comment.page)
+    if (url) origins.add(url.origin)
+  }
+  return [...origins].map((url) => new URL(url))
+})
 type Browser = "chrome" | "firefox" | "safari"
 const browser = ref<Browser>("chrome")
 onMounted(() => {
@@ -33,13 +56,12 @@ const afterBar = computed(
     (browser.value === "firefox" ? ", or right-click it and choose Bookmark Link. Then click" : ", then click") +
     ` it on any page of ${host.value}.`,
 )
-const address = ref("")
-watch(siteLink, (link) => (address.value ||= link ?? ""), { immediate: true })
-const addressCovered = computed(() => siteCovers(props.drop.siteUrl, address.value))
+const typed = ref("")
+const addressCovered = computed(() => siteCovers(props.drop.siteUrl, typed.value))
 const addressError = ref("")
-watch(address, () => (addressError.value = ""))
+watch(typed, () => (addressError.value = ""))
 const example = computed(() => props.drop.siteUrl?.replace("*", "pr123") ?? "")
-const framed = ref<string | null>(null)
+
 const siteFrame = useTemplateRef<{
   pending: boolean
   capturing: boolean
@@ -48,31 +70,27 @@ defineExpose({
   capturing: computed(() => siteFrame.value?.capturing ?? false),
   canDraw: computed(() => Boolean(framed.value)),
   pending: computed(() => siteFrame.value?.pending ?? false),
+  showPreview: () => (overview.value = false),
 })
-function pageUrl(comment: DropComment) {
-  const page = comment.page
-  if (!page) return undefined
-  const url = /^https?:\/\//.test(page)
-    ? page
-    : siteLink.value && page.startsWith("/")
-      ? new URL(page, siteLink.value).href
-      : ""
-  return url && siteCovers(props.drop.siteUrl, url) ? url : undefined
+function showOverview() {
+  overview.value = true
+  emit("browse")
 }
-const setupOpen = ref(props.comments.length === 0)
+function navigate(url?: URL, initial?: boolean) {
+  overview.value = false
+  typed.value = ""
+  emit("navigate", url, initial)
+}
 const extension = useExtension()
 const setupParts = computed(() =>
   [extension.prompt.value && "extension", props.drop.isOwner && "script tag", "bookmarklet"].filter(Boolean).join(", "),
 )
-const firstWays = computed(() => extension.prompt.value || props.drop.isOwner)
 function openHere(event: SubmitEvent) {
   if (addressCovered.value) {
-    framed.value = new URL(address.value).href
+    navigate(new URL(typed.value))
     return
   }
-  addressError.value = pattern.value
-    ? `Enter a preview that matches ${props.drop.siteUrl}, like ${example.value}.`
-    : `Enter an address on ${props.drop.siteUrl}.`
+  addressError.value = `Enter a preview that matches ${props.drop.siteUrl}, like ${example.value}.`
   if (event.currentTarget instanceof HTMLFormElement) event.currentTarget.querySelector("input")?.focus()
 }
 </script>
@@ -82,18 +100,45 @@ function openHere(event: SubmitEvent) {
     v-if="framed"
     ref="siteFrame"
     :address="framed"
+    :build="build"
     :dock-top="dockTop"
     :drop="drop"
     :reviewing="reviewing"
-    @close="framed = null"
+    @close="showOverview"
+    @browse="emit('browse')"
+    @commit="emit('commit', $event)"
+    @comment="emit('comment')"
+    @navigate="navigate"
   />
   <div v-else class="min-h-0 flex-1 overflow-y-auto">
     <div class="mx-auto max-w-3xl space-y-8 px-4 pt-10 pb-36 sm:px-6 sm:pb-28">
-      <section class="space-y-3">
-        <form v-if="drop.canComment" class="flex items-center gap-2" novalidate @submit.prevent="openHere">
+      <section v-if="props.address" class="space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="truncate text-base font-medium text-highlighted">{{ build || siteHost(props.address) }}</h2>
+          <UiButton v-if="pattern" label="All previews" variant="ghost" size="sm" @click="navigate()" />
+        </div>
+        <p v-if="build" class="truncate font-mono text-sm text-muted">{{ props.address }}</p>
+        <div class="flex flex-wrap gap-2">
+          <UiButton icon="i-mingcute-arrow-left-line" label="Back to preview" @click="overview = false" />
+          <UiButton
+            external
+            icon="i-mingcute-external-link-line"
+            label="Open page"
+            target="_blank"
+            :to="props.address"
+            variant="outline"
+          />
+        </div>
+      </section>
+      <section v-else class="space-y-3">
+        <h2 class="text-lg font-medium text-highlighted">Choose a preview</h2>
+        <p class="text-sm text-pretty text-muted">
+          Paste a build URL that matches <span class="font-mono text-default">{{ drop.siteUrl }}</span>.
+        </p>
+        <form class="flex flex-wrap items-center gap-2" novalidate @submit.prevent="openHere">
           <UiInput
-            v-model="address"
-            class="min-w-0 flex-1"
+            v-model="typed"
+            class="min-w-0 flex-[1_1_16rem]"
             :highlight="Boolean(addressError)"
             icon="i-mingcute-world-2-line"
             :placeholder="example"
@@ -107,7 +152,7 @@ function openHere(event: SubmitEvent) {
             :aria-invalid="Boolean(addressError) || undefined"
             :aria-describedby="addressError ? 'site-address-error' : undefined"
           />
-          <UiButton label="Review here" size="lg" trailing-icon="i-mingcute-arrow-right-line" type="submit" />
+          <UiButton label="Open preview" size="lg" trailing-icon="i-mingcute-arrow-right-line" type="submit" />
           <UiTooltip v-if="addressCovered" text="Open in a new tab">
             <UiButton
               aria-label="Open in a new tab"
@@ -115,59 +160,39 @@ function openHere(event: SubmitEvent) {
               icon="i-mingcute-external-link-line"
               size="lg"
               target="_blank"
-              :to="address"
+              :to="typed"
               variant="outline"
             />
           </UiTooltip>
         </form>
-        <div v-else class="flex items-center gap-2">
-          <span
-            class="flex min-w-0 flex-1 items-center gap-2 rounded-md bg-elevated px-3 py-2 font-mono text-sm text-highlighted"
-          >
-            <Icon name="i-mingcute-world-2-line" class="size-4 shrink-0 text-muted" />
-            <span class="truncate">{{ drop.siteUrl }}</span>
-          </span>
-          <UiButton
-            v-if="siteLink"
-            external
-            icon="i-mingcute-external-link-line"
-            label="Open site"
-            size="lg"
-            target="_blank"
-            :to="siteLink"
-            variant="outline"
-          />
+        <p v-if="addressError" id="site-address-error" class="text-sm text-pretty text-error" role="alert">
+          {{ addressError }}
+        </p>
+        <div v-if="previews.length" class="space-y-2 pt-2">
+          <h3 class="text-sm font-medium text-highlighted">Previews with comments</h3>
+          <div class="flex flex-wrap gap-2">
+            <UiButton
+              v-for="url in previews"
+              :key="url.origin"
+              class="max-w-full"
+              :label="url.host"
+              size="sm"
+              variant="outline"
+              @click="navigate(url)"
+            />
+          </div>
         </div>
-        <p v-if="addressError" id="site-address-error" class="text-sm text-pretty text-error">{{ addressError }}</p>
-        <p v-else-if="drop.canComment" class="text-sm text-pretty text-muted">
-          <template v-if="pattern">
-            Paste any preview that matches <span class="font-mono text-default">{{ drop.siteUrl }}</span>.
-          </template>
-          Open it here, then drag over anything to comment on it, or press <UiKbd value="R" />. Your browser asks to
-          share the screen only when you mark an area.
-        </p>
-        <p v-else-if="pattern" class="text-sm text-pretty text-muted">
-          Covers every preview that matches <span class="font-mono text-default">{{ drop.siteUrl }}</span>.
-        </p>
       </section>
 
-      <ViewerSiteComments
-        :can-manage="drop.isOwner"
-        :comments="comments"
-        :page-url="pageUrl"
-        :pattern="pattern"
-        :screenshots="screenshots"
-        @focus="emit('focus', $event)"
-        @resolve="(id, resolved) => emit('resolve', id, resolved)"
-        @review="(url) => (framed = url)"
-      />
+      <ViewerCommentRequest v-if="drop.commentRequest" class="-mx-2" />
+      <p v-else-if="!drop.canComment" class="text-sm text-muted">
+        View only.
+        <NuxtLink v-if="!me" class="underline" :to="{ path: '/signin', query: { redirect: here } }"
+          >Sign in to comment</NuxtLink
+        >
+      </p>
 
-      <details
-        v-if="drop.canComment"
-        class="group/setup rounded-lg border border-default"
-        :open="setupOpen"
-        @toggle="setupOpen = ($event.target as HTMLDetailsElement).open"
-      >
+      <details v-if="drop.canComment" class="group/setup rounded-lg border border-default">
         <summary
           class="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-lg px-4 text-sm font-medium text-highlighted transition-colors duration-150 select-none focus-visible:ring-2 focus-visible:ring-inverted focus-visible:outline-none pointer-fine:hover:bg-elevated/50 [&::-webkit-details-marker]:hidden"
         >
@@ -175,7 +200,7 @@ function openHere(event: SubmitEvent) {
             name="i-mingcute-right-line"
             class="size-4 text-muted transition-transform duration-150 ease-(--ease-out) group-open/setup:rotate-90 motion-reduce:transition-none"
           />
-          Comment on the site itself
+          Comment outside Drop
           <span class="ml-auto text-xs font-normal text-muted first-letter:uppercase">{{ setupParts }}</span>
         </summary>
         <ul class="divide-y divide-default border-t border-default px-4">
@@ -212,7 +237,6 @@ function openHere(event: SubmitEvent) {
           </li>
           <li class="flex flex-wrap items-center gap-x-6 gap-y-3 py-4">
             <div class="min-w-0 flex-1 space-y-1">
-              <p v-if="firstWays" class="text-xs text-muted">Other ways</p>
               <h3 class="text-sm font-medium text-highlighted">Bookmarklet</h3>
               <p class="text-sm text-pretty text-muted">
                 Nothing to install; it lasts until you reload. Drag the button to your {{ bar }}
@@ -233,6 +257,21 @@ function openHere(event: SubmitEvent) {
           </li>
         </ul>
       </details>
+
+      <ViewerSiteComments
+        :can-comment="drop.canComment"
+        :comments="comments"
+        :site-url="drop.siteUrl"
+        :pattern="pattern"
+        :screenshots="screenshots"
+        @copy-image="(comment, url) => emit('copyImage', comment, url)"
+        @copy-link="emit('copyLink', $event)"
+        @copy-prompt="emit('copyPrompt', $event)"
+        @focus="emit('focus', $event)"
+        @resolve="(id, resolved) => emit('resolve', id, resolved)"
+      >
+        <InboxFollow v-if="me && !drop.role && !drop.trashedAt" :all-previews="pattern" :drop="drop" />
+      </ViewerSiteComments>
     </div>
   </div>
 </template>

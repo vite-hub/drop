@@ -14,6 +14,6 @@ const web = computed(() => href.value && /^https?:/.test(href.value))
     :rel="web ? 'noopener noreferrer' : undefined"
     :target="web ? '_blank' : undefined"
     title="Open the session this agent wrote from"
-    >Thread</a
+    >{{ thread?.startsWith("t3-thread://") ? "Open in T3 Code" : "Open session" }}</a
   >
 </template>

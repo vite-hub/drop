@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { beforeEach, test } from "vite-plus/test"
 import { H3Event, toResponse } from "vite-hub/server"
 import { createMcpHandler } from "nitro-mcp-toolkit"
-import { event, sql, state, migrate, reset, who } from "../cost/harness.mjs"
+import { event, insertDrop, sql, state, migrate, reset, who } from "../cost/harness.mjs"
 const { default: publish } = await import("../../server/mcp/tools/publish.ts")
 const { default: readDrop } = await import("../../server/mcp/tools/read_drop.ts")
 const { default: addressFeedback } = await import("../../server/mcp/prompts/address_feedback.ts")
@@ -217,4 +217,128 @@ test("changelog is the version's line in the history, at most 200 characters, an
   const read = (await call(readDrop, { id: doc.id })).content[0].text
   assert.match(read, /v2: From a cached tool list/)
   assert.match(read, /v1: First plan/)
+})
+
+test("the advertised publish schema accepts either description field", async () => {
+  const { result } = await requestMcp("tools/list", {})
+  const schema = result.tools.find((tool) => tool.name === "publish").inputSchema
+  assert.deepEqual(schema.anyOf, [{ required: ["note"] }, { required: ["changelog"] }])
+  assert.ok(!schema.required?.some((key) => key === "note" || key === "changelog"))
+  assert.equal(schema.if, undefined)
+
+  const markdown = await call(publish, { markdown: "# Plan", note: "Outline", lifetime: "review" })
+  assert.ok(markdown.structuredContent?.id, markdown.message)
+  const link = await call(publish, {
+    link: { url: "https://example.com/plan" },
+    title: "Plan",
+    changelog: "Outline",
+    lifetime: "review",
+  })
+  assert.equal(link.structuredContent?.note, "Outline", link.message)
+})
+
+test("publish rejects blank history before writing", async () => {
+  for (const input of [{ site: { url: "https://example.com" } }, { link: { url: "https://example.com" } }]) {
+    const missing = await call(publish, { ...input, lifetime: "review" })
+    assert.match(missing.message, /Pass note/)
+  }
+  for (const input of [
+    { markdown: "# Plan", changelog: " " },
+    { file: { name: "plan.md" }, note: "\t" },
+  ]) {
+    const blank = await call(publish, { ...input, lifetime: "review" })
+    assert.match(blank.message, /Pass changelog/)
+  }
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM drops").get().n, 0)
+})
+
+test("a link note can use all 500 Unicode characters advertised by publish", async () => {
+  const note = "x".repeat(499) + "🚀"
+  const input = { link: { url: "https://example.com" }, title: "Example", lifetime: "review" }
+  const link = await call(publish, { ...input, note })
+  assert.equal(link.structuredContent?.note, note, link.message)
+  assert.match((await call(publish, { ...input, note: note + "x" })).message, /Keep note to 500/)
+})
+
+const task = { markdown: "# Pick one", folder: "mine", decisionKey: "app:release:2026-12", changelog: "A decision" }
+
+function queue(id = "mine") {
+  insertDrop(id, { kind: "folder", owner_id: state.who.userId, share: "private", blob_key: null })
+  sql.prepare("INSERT INTO inbox_follows (user_id, folder_id, at, queue) VALUES (?, ?, 1, 1)").run(state.who.userId, id)
+}
+
+test("two simultaneous decisions with the same owner and key produce one queue card", async () => {
+  queue()
+  const responses = await Promise.all([call(publish, task), call(publish, { ...task, markdown: "# Another proposal" })])
+  for (const response of responses) assert.ok(response.structuredContent, response.message)
+  const [first, second] = responses.map((response) => response.structuredContent)
+  assert.equal(first.id, second.id)
+  assert.equal(responses.filter((response) => response.structuredContent.reused).length, 1)
+  assert.deepEqual(versions(first.id), [1, 0])
+  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM drops WHERE parent_id = 'mine'").get().n, 1)
+})
+
+test("decision keys only work on new private Markdown cards in an owned personal queue", async () => {
+  queue()
+  for (const invalid of [
+    { ...task, decisionKey: "has spaces" },
+    { ...task, decisionKey: "a".repeat(161) },
+    { ...task, notify: true },
+    { ...task, images: [{ name: "chart.png" }] },
+    { ...task, share: "public_comment" },
+    { ...task, markdown: undefined, html: "<h1>A plan</h1>" },
+  ])
+    assert.equal((await call(publish, invalid)).isError, true)
+  sql.prepare("UPDATE drops SET share = 'public_comment' WHERE id = 'mine'").run()
+  assert.equal((await call(publish, task)).isError, true)
+  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM drops WHERE parent_id = 'mine'").get().n, 0)
+})
+
+test("the session follows the publisher of each version across ownership changes", async () => {
+  const thread = "t3-thread://v2/env/source"
+  const agent = { harness: "Codex", model: "example", session: { thread } }
+  const doc = (await call(publish, { markdown: "# One", note: "One", lifetime: "review", share: "public", agent }))
+    .structuredContent
+  await call(publish, { previous: doc.id, base: 1, markdown: "# Two", note: "Two", agent })
+  sql.prepare("INSERT INTO user (id, name, email) VALUES (?, ?, ?)").run("new", "New", "new@example.com")
+  sql.prepare("UPDATE drops SET owner_id = ? WHERE id = ?").run("new", doc.id)
+  const versions = async () => (await call(readDrop, { id: doc.id })).structuredContent.versions
+  assert.deepEqual(
+    (await versions()).map((v) => v.agent.session?.thread),
+    [thread, thread],
+  )
+  sql.prepare("UPDATE drops SET publisher_id = NULL WHERE id = ?").run(doc.id)
+  sql.prepare("UPDATE drop_versions SET publisher_id = NULL WHERE drop_id = ?").run(doc.id)
+  assert.deepEqual(
+    (await versions()).map((v) => v.agent.session?.thread),
+    [thread, undefined],
+  )
+  state.who = { ...who, userId: "new", name: "New" }
+  assert.doesNotMatch(JSON.stringify(await versions()), /t3-thread/)
+})
+
+test("read_drop returns the revision publish needs after grouped inline edits", async () => {
+  const id = "3f1c7a520000"
+  insertDrop(id)
+  const save = (base, digest, text) =>
+    createDocDrop(who, {
+      filename: "plan.md",
+      supersedes: id,
+      bytes: new TextEncoder().encode(text),
+      base,
+      live: { documentId: `drafts/${id}/v1.md`, digest, editorCount: 1 },
+    })
+  const first = await save(1, `${id}.md`, "# First")
+  const read = await call(readDrop, { id })
+  const { version, revision } = read.structuredContent
+  assert.equal(revision, first.blobKey)
+  assert.ok(read.content[0].text.includes(revision))
+  await save(version, revision, "# Second")
+  const update = { previous: id, base: version, markdown: "# Agent", note: "Edit" }
+  assert.equal((await call(publish, { ...update, revision })).isError, true)
+  assert.equal((await call(publish, update)).isError, true)
+  const latest = (await call(readDrop, { id })).structuredContent
+  assert.notEqual(latest.revision, revision)
+  const result = await call(publish, { ...update, revision: latest.revision })
+  assert.equal(result.structuredContent.version, 3)
 })

@@ -20,6 +20,13 @@ async function get(path) {
   return discovery(event)
 }
 
+test("OAuth discovery handles preflight requests alongside the skills index", async () => {
+  const url = "https://drop.example/.well-known/oauth-protected-resource"
+  const response = await discovery(new H3Event(new Request(url, { method: "OPTIONS" })))
+  assert.equal(response.status, 204)
+  assert.equal(response.headers.get("access-control-allow-origin"), "*")
+})
+
 // On the 2026-07-28 revision, where the Skills extension lives: every request carries its version and capabilities.
 const server = createMcpHandler(
   { name: "drop-test", version: "1", origin: false, resources: skillResources },
@@ -164,10 +171,12 @@ test("bundled Comark UI skills serve every file and archive through discovery an
       assert.equal(archiveEntry.digest, await sha256(archive))
       const files = await parseTarGzip(archive)
       for (const file of skill.files) {
-        assert.equal(await (await get(`/.well-known/skills/${skill.name}/${file.path}`)).text(), file.text)
-        assert.equal(files.find((item) => item.name === file.path).text, file.text)
+        const path = new URL(`../../node_modules/comark-ui/dist/skills/${skill.name}/${file.path}`, import.meta.url)
+        const text = await readFile(path, "utf8")
+        assert.equal(await (await get(`/.well-known/skills/${skill.name}/${file.path}`)).text(), text)
+        assert.equal(files.find((item) => item.name === file.path).text, text)
         const resource = await mcp("resources/read", { uri: `skill://${skill.name}/${file.path}` })
-        assert.equal(resource.result.contents[0].text, file.text)
+        assert.equal(resource.result.contents[0].text, text)
         if (file.path.endsWith(".yaml")) assert.equal(resource.result.contents[0].mimeType, "application/yaml")
       }
       assert.ok(listed.result.skills.some((item) => item.frontmatter.name === skill.name))

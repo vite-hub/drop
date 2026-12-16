@@ -18,6 +18,13 @@ const DOCUMENT_EXTRA_CSS = `
 :root { --comark-inset-end: var(--drop-inset, 0px); }
 html:root.drop-zen { --comark-rail-width: 0px; }
 :root.drop-zen .cto-rail { display: none !important; }
+/* Zen also drops the properties box above the title (the label, the links, Copy, See more). A PDF keeps it. */
+@media screen {
+  :root.drop-zen article > dl.cfm { display: none; }
+  :root[data-drop-inline] { overflow: clip; }
+  :root[data-drop-inline] article > :not(dl.cfm) { visibility: hidden; }
+  :root[data-drop-inline] :is(drop-comments, .cto-rail) { display: none; }
+}
 body { margin: 0; background: var(--background); color: var(--foreground); transition: padding-right .2s ease-out;
   --drop-right: var(--drop-inset, 0px);
   --drop-shift: clamp(0px, calc(2 * var(--drop-inset, 0px) + var(--drop-column, 52rem) + var(--drop-rail, 0px) - 100vw), max(0px, calc(var(--drop-inset, 0px) - 1.5rem)));

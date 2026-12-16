@@ -13,7 +13,7 @@ description: One Node.js process in Docker, with local SQLite and a Docker volum
 
 You need a server with Docker Compose and a domain pointing at it. SQLite, files, and KV stay on your server.
 
-[Create a GitHub OAuth app](/docs/self-host#github) with callback `https://<your-domain>/api/auth/callback/github`. Put your email in `DROP_ADMINS` and generate `BETTER_AUTH_SECRET` with `openssl rand -base64 32`.
+[Create a GitHub OAuth app](/docs/self-host#github) with callback `https://<your-domain>/api/auth/callback/github`. Generate `BETTER_AUTH_SECRET` with `openssl rand -base64 32`. Once Drop is running, [set up the first admin](/docs/self-host#github).
 
 ## Run Drop {#steps}
 
@@ -148,7 +148,9 @@ Drop checks membership again with the stored token every five minutes, and a fai
 
 If sign-in fails, check the response from `/signin/start`. A 401 means GitHub rejected the token. A 403 asking for organization access means the OAuth grant needs `read:org` or organization SSO authorization. A membership-required 403 means GitHub returned no active membership. A 503 means GitHub was unavailable, returned an invalid response, or rate-limited the request; retry later. The error's `data.code` tells these apart without including credentials.
 
-The [ViteHub Console](/docs/self-host#github) calls `POST /_vitehub/rpc` from its own server with a signature, and Drop refuses any call that its `VITEHUB_CONSOLE_KEY_<NAME>` doesn't verify. Forward the public `Host`, since the signature covers the URL. Drop grants administrative access to the addresses in `DROP_ADMINS`. Other members of the linked team with access to this app can read all page threads and their page paths in **Comments**. Pass `/_vitehub/site` through so they can sign in to the page tools and comment on the site. Comments on individual drops and hosted sites stay under Drop’s sharing rules.
+The [ViteHub Console](/docs/self-host#github) calls `POST /_vitehub/rpc` from its own server with a signature, and Drop refuses any call that its `VITEHUB_CONSOLE_KEY_<NAME>` doesn't verify. Forward the public `Host`, since the signature covers the URL. For admin access, use the same verified email for the Console and an active Drop admin account. Set page permissions for linked team members in **Console → Members → Comments**. **Read** includes every page thread and its path. **Full** also allows posting on the site. Pass `/_vitehub/site` through so members can sign in to the page tools. Comments on individual drops and hosted sites stay under Drop’s sharing rules.
+
+If you self-host the Console too, upgrade it to a build that includes [ViteHub #7022](https://github.com/vite-hub/vitehub/pull/7022) before relying on **Off** or **Read**. Existing site sessions can keep their signed permissions for up to 12 hours. Reopen the site from the upgraded Console to refresh the session.
 
 ## Keep an existing D1 database {#d1}
 

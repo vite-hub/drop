@@ -16,8 +16,9 @@ const deliveries = await import("../../server/utils/webhook-deliveries.ts")
 const { publishActivity } = await import("../../server/utils/activity-events.ts")
 const { authorizeMemberRequest, repairWebhooks } = await import("../../server/utils/webhook-subscriptions.ts")
 const { default: subscriptions } = await import("../../server/plugins/webhook-subscriptions.ts")
-const { addThread } = await import("../../server/utils/comments.ts")
+const { addThread, replyTo } = await import("../../server/utils/comments.ts")
 const { findDrop } = await import("../../server/utils/drops.ts")
+const { addReviewComment } = await import("../../server/utils/review.ts")
 
 // Deliveries, from a person's comment written through the comment store and its database triggers, through Drop's
 // activity events and the member ledger of ViteHub Webhooks (test/webhooks/ledger.mjs stands in for it), to a receiver
@@ -172,6 +173,45 @@ test("a person's comment reaches the matching verified webhook once, signed, wit
       durationMs: null,
     },
   ])
+})
+
+test("a screenshot comment and its reply reach both the preview and folder webhooks with the preview id", async () => {
+  insertDrop("reviews", { kind: "folder", blob_key: null })
+  await active({ scope: { kind: "folder", id: "reviews" }, url: "https://hooks.example/folder" })
+  const origin = "https://preview.example.com"
+  insertDrop("preview", { kind: "site", site_url: origin, parent_id: "reviews", blob_key: null })
+  await active({ scope: { kind: "drop", id: "preview" }, url: "https://hooks.example/preview" })
+  const target = receiver()
+  target.listen()
+
+  const { row } = await addReviewComment(
+    await findDrop("preview"),
+    { who, name: who.name, guest: null },
+    {
+      ...page,
+      kind: "area",
+      page: "/orders",
+      ow: 100,
+      oh: 100,
+      body: "Wrong total",
+      viewport: { width: 800, height: 600 },
+    },
+    { bytes: new Uint8Array([1]), contentType: "image/png" },
+    origin,
+  )
+  assert.notEqual(row.meta.dropId, "preview")
+  await replyTo(row, { id: "mate", name: "Mate" }, "Same here")
+  await wake()
+
+  assert.equal(target.calls.length, 4)
+  for (const url of ["https://hooks.example/folder", "https://hooks.example/preview"]) {
+    const events = target.calls.filter((call) => call.url === url).map((call) => JSON.parse(call.body))
+    assert.deepEqual(
+      events.map((event) => event.drop_id),
+      ["preview", "preview"],
+    )
+    assert.notEqual(events[0].id, events[1].id)
+  }
 })
 
 test("activity from before the webhook was on, or an event that isn't Drop's, queues nothing", async () => {

@@ -19,8 +19,16 @@ export type InboxItem = {
   kind: InboxKind
   createdAt: number
   read: boolean
+  done?: boolean
   doneBy?: string
-  author: { id: string; name: string; image?: string | null; agent?: string | null }
+  author: {
+    id: string
+    name: string
+    image?: string | null
+    agent?: string | null
+    via?: string | null
+    model?: string | null
+  }
   recipientName?: string
   subject: string
   body: string
@@ -30,11 +38,20 @@ export type InboxItem = {
   comment?: number
   conversationId?: string
   link?: string
+  snoozedUntil?: number
 }
+
+export type InboxListView = "pending" | "done" | "queue" | "snoozed"
 
 export type InboxFolder = { queue?: boolean; id: string; title: string; updatedAt: number }
 
-export type InboxPage = { items: InboxItem[]; following: string[]; followedFolders: InboxFolder[]; next?: string }
+export type InboxPage = {
+  items: InboxItem[]
+  following: string[]
+  followedFolders: InboxFolder[]
+  nextWakeIn?: number
+  next?: string
+}
 
 export type InboxSend = {
   to?: string
@@ -50,3 +67,4 @@ export const INBOX_PAGE = 30
 export const INBOX_MAX_IDS = 100
 export const INBOX_MAX_BODY = 8000
 export const INBOX_MAX_SUBJECT = 160
+export const INBOX_MAX_SNOOZE = 8 * 86_400_000

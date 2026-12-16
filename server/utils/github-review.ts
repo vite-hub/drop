@@ -3,6 +3,7 @@ import { type DefaultTreeAdapterTypes, parseFragment } from "parse5"
 import { type H3Event, HTTPError } from "vite-hub/server"
 import * as v from "valibot"
 import { db } from "vite-hub/database"
+import { githubUser, ForgeApiError, type ForgeUserGrant, type GitHubProvider } from "vite-hub/forge"
 import { useServerEnv } from "vite-hub/env"
 import { dropPath } from "#shared/links"
 import { pullRequestOf } from "#shared/resources"
@@ -19,35 +20,6 @@ export const CALLBACK_PATH = "/api/github-review/callback"
 export const REVIEW_EVENTS = ["APPROVE", "REQUEST_CHANGES", "COMMENT"] as const
 export type ReviewEvent = (typeof REVIEW_EVENTS)[number]
 
-// Workaround: vite-hub/vitehub#6139
-
-export interface ForgeUserGrant {
-  token: string
-  expiresAt: Date | undefined
-  refreshToken: string | undefined
-  refreshTokenExpiresAt: Date | undefined
-  login: string
-  id: number
-}
-type ForgeUserErrorCode = "FORGE_USER_AUTH_FAILED" | "FORGE_REQUEST_FAILED"
-type Result<T> =
-  | [error: { code: ForgeUserErrorCode; status?: number; message: string }, value: undefined]
-  | [undefined, T]
-
-const API = "https://api.github.com"
-const HEADERS = {
-  Accept: "application/vnd.github+json",
-  "User-Agent": "vitehub-drop",
-  "X-GitHub-Api-Version": "2022-11-28",
-}
-
-const TokenResponse = v.object({
-  access_token: v.string(),
-  expires_in: v.optional(v.number()),
-  refresh_token: v.optional(v.string()),
-  refresh_token_expires_in: v.optional(v.number()),
-})
-const GitHubUser = v.object({ login: v.string(), id: v.number() })
 const Review = v.object({
   user: v.nullable(v.object({ id: v.number() })),
   submitted_at: v.optional(v.nullable(v.string())),
@@ -60,90 +32,29 @@ const Comparison = v.object({
   files: v.array(v.object({ filename: v.string(), patch: v.optional(v.string()) })),
 })
 
-const inSeconds = (seconds: number | undefined, now: number) => (seconds ? new Date(now + seconds * 1000) : undefined)
-
-async function grantOf(response: Response, signal?: AbortSignal): Promise<Result<ForgeUserGrant>> {
-  const parsed = response.ok ? v.safeParse(TokenResponse, await response.json()) : null
-  if (!parsed?.success)
-    return [
-      { code: "FORGE_USER_AUTH_FAILED", status: response.status, message: "GitHub didn't grant a token." },
-      undefined,
-    ]
-  const now = Date.now()
-  const { access_token: token } = parsed.output
-  const me = await fetch(`${API}/user`, { headers: { ...HEADERS, Authorization: `Bearer ${token}` }, signal })
-  const user = me.ok ? v.safeParse(GitHubUser, await me.json()) : null
-  if (!user?.success)
-    return [{ code: "FORGE_REQUEST_FAILED", status: me.status, message: "GitHub didn't say who signed in." }, undefined]
-  return [
-    undefined,
-    {
-      token,
-      expiresAt: inSeconds(parsed.output.expires_in, now),
-      refreshToken: parsed.output.refresh_token,
-      refreshTokenExpiresAt: inSeconds(parsed.output.refresh_token_expires_in, now),
-      login: user.output.login,
-      id: user.output.id,
-    },
-  ]
-}
-
-function githubUser(event?: H3Event) {
+function reviewClient(event?: H3Event) {
   const env = useServerEnv(event).drop.githubReview
   const clientId = env?.clientId?.unseal()
   const clientSecret = env?.clientSecret?.unseal()
-  if (!clientId || !clientSecret) return undefined
-  const grant = (body: Record<string, string>, signal?: AbortSignal) =>
-    fetch("https://github.com/login/oauth/access_token", {
-      method: "POST",
-      headers: { ...HEADERS, Accept: "application/json", "Content-Type": "application/json" },
-      body: JSON.stringify({ client_id: clientId, client_secret: clientSecret, ...body }),
-      signal,
-    }).then((response) => grantOf(response, signal))
-  return {
-    authorizeUrl({ redirectUri, state }: { redirectUri: string; state: string }) {
-      const url = new URL("https://github.com/login/oauth/authorize")
-      url.search = new URLSearchParams({ client_id: clientId, redirect_uri: redirectUri, state }).toString()
-      return url.href
-    },
-    exchange: ({ code, redirectUri, signal }: { code: string; redirectUri: string; signal?: AbortSignal }) =>
-      grant({ code, redirect_uri: redirectUri }, signal),
-    refresh: ({ refreshToken, signal }: { refreshToken: string; signal?: AbortSignal }) =>
-      grant({ grant_type: "refresh_token", refresh_token: refreshToken }, signal),
-    provider: ({ token }: { token: string }) => pullRequests(token),
-  }
+  if (clientId && clientSecret) return githubUser({ clientId, clientSecret, userAgent: "vitehub-drop" })
 }
 
-function pullRequests(token: string) {
-  const call = (path: string, init?: RequestInit) =>
-    fetch(`${API}${path}`, {
-      ...init,
-      headers: {
-        ...HEADERS,
-        Authorization: `Bearer ${token}`,
-        ...(init?.body ? { "Content-Type": "application/json" } : {}),
-      },
-      signal: AbortSignal.timeout(10_000),
-    })
+function pullRequests(github: GitHubProvider) {
+  const get = async (path: string) => (await github.request("GET", path, { signal: AbortSignal.timeout(10_000) })).data
   return {
     async reviews(repo: string, number: number): Promise<GitHubReview[]> {
       const all: GitHubReview[] = []
       for (let page = 1; page <= 10; page++) {
-        const response = await call(`/repos/${repo}/pulls/${number}/reviews?per_page=100&page=${page}`)
-        if (!response.ok) throw await githubFailure(response)
-        const parsed = v.parse(v.array(Review), await response.json())
+        const data = await get(`/repos/${repo}/pulls/${number}/reviews?per_page=100&page=${page}`).catch(githubFailure)
+        const parsed = v.parse(v.array(Review), data)
         all.push(...parsed)
         if (parsed.length < 100) break
       }
       return all
     },
     async comparison(repo: string, number: number) {
-      const pull = await call(`/repos/${repo}/pulls/${number}`)
-      if (!pull.ok) return
-      const { base, head } = v.parse(PullRevision, await pull.json())
-      const comparison = await call(`/repos/${repo}/compare/${base.sha}...${head.sha}?per_page=1`)
-      if (!comparison.ok) return
-      const { files } = v.parse(Comparison, await comparison.json())
+      const { base, head } = v.parse(PullRevision, await get(`/repos/${repo}/pulls/${number}`))
+      const { files } = v.parse(Comparison, await get(`/repos/${repo}/compare/${base.sha}...${head.sha}?per_page=1`))
       return { head: head.sha, files }
     },
     async review(
@@ -154,13 +65,16 @@ function pullRequests(token: string) {
         | { comments?: never }
       ),
     ) {
-      const response = await call(`/repos/${repo}/pulls/${number}/reviews`, {
-        method: "POST",
-        body: JSON.stringify(input),
-      })
-      if (response.status === 422 && input.comments?.length) return undefined
-      if (!response.ok) throw await githubFailure(response)
-      return v.parse(v.object({ html_url: v.string() }), await response.json()).html_url
+      try {
+        const { data } = await github.request("POST", `/repos/${repo}/pulls/${number}/reviews`, {
+          body: input,
+          signal: AbortSignal.timeout(10_000),
+        })
+        return v.parse(v.object({ html_url: v.string() }), data).html_url
+      } catch (error) {
+        if (error instanceof ForgeApiError && error.status === 422 && input.comments?.length) return undefined
+        return githubFailure(error)
+      }
     },
   }
 }
@@ -170,21 +84,20 @@ const GitHubError = v.object({
   errors: v.optional(v.array(v.union([v.string(), v.object({ message: v.optional(v.string()) })]))),
 })
 
-async function githubFailure(response: Response) {
-  const parsed = v.safeParse(GitHubError, await response.json().catch(() => null))
+function githubFailure(error: unknown): never {
+  if (!(error instanceof ForgeApiError)) throw error
+  const parsed = v.safeParse(v.pipe(v.string(), v.parseJson(), GitHubError), error.body)
   const details = parsed.success
     ? [
         parsed.output.message,
         ...(parsed.output.errors ?? []).map((item) => (typeof item === "string" ? item : item.message)),
       ]
     : []
-  return reviewFailure(response.status, details.filter(Boolean).join(": "))
+  throw reviewFailure(error.status, details.filter(Boolean).join(": "))
 }
 
-const githubReviewEnabled = (event?: H3Event) => githubUser(event) !== undefined
-
 export function requireGitHubReview(event: H3Event) {
-  const user = githubUser(event)
+  const user = reviewClient(event)
   if (!user) throw new HTTPError({ status: 404, statusText: "Not found" })
   return user
 }
@@ -265,7 +178,7 @@ async function accountOf(userId: string) {
 }
 
 export async function githubReviewOf(row: DropRow, who: Identity | null, event?: H3Event) {
-  if (!who || who.actorKind !== "browser" || !githubReviewEnabled(event) || !permissions(row, who).comment) return
+  if (!who || who.actorKind !== "browser" || !reviewClient(event) || !permissions(row, who).comment) return
   const pull = await pullRequestFor(row, who, event)
   if (!pull) return
   const link: GitHubReviewLink = { url: pull.url, repo: pull.repo, number: pull.number, connected: false }
@@ -561,7 +474,7 @@ export async function sendReview(
       data: { targetChanged: true },
     })
   const { token, id } = await tokenFor(event, who.userId)
-  const github = requireGitHubReview(event).provider({ token })
+  const github = pullRequests(requireGitHubReview(event).provider({ token }))
   const [reviews, rows] = await Promise.all([
     github.reviews(pull.repo, pull.number),
     reviewedDrops(event, row, pull, who),

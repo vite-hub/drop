@@ -1,7 +1,4 @@
 <script setup lang="ts">
-import { MarkdownDocument } from "@comark/vue"
-import ReleasePill from "~/components/docs/ReleasePill.vue"
-
 const SHOWN = 12
 
 const releases = useContent("releases")
@@ -11,8 +8,6 @@ const { data } = await useAsyncData("releases", async () => {
     .slice(0, SHOWN)
   return (await Promise.all(newest.map((release) => releases.get(release.path)))).filter((release) => !!release)
 })
-
-const entries = computed(() => data.value?.map((release) => ({ release, ...releaseSections(release.nodes) })))
 
 const { version, markRead } = useReleaseNotice()
 onMounted(() => {
@@ -24,7 +19,7 @@ onMounted(() => {
   <DocsPage title="What's new" lead="What changed in each release of Drop, newest first.">
     <div class="ml-1">
       <section
-        v-for="{ release, lead, more, upgrade } in entries"
+        v-for="release in data"
         :id="`v${release.meta.stem}`"
         :key="release.path"
         class="release relative wrap-anywhere scroll-mt-16 border-l border-default pb-12 pl-5 in-[#drop-panel-docs]:scroll-mt-6 sm:pl-8"
@@ -36,18 +31,7 @@ onMounted(() => {
             >v{{ release.meta.stem }}</a
           >
         </div>
-        <h2 class="mt-2 mb-3 text-xl font-semibold tracking-tight text-balance text-highlighted">
-          {{ release.data.title }}
-        </h2>
-        <MarkdownDocument :value="{ nodes: lead }" class="docs-prose docs-markdown" />
-        <ReleasePill v-if="release.data.demo === 'pill'" />
-        <details v-if="more.length" class="mt-3">
-          <summary class="w-fit cursor-pointer py-2 text-sm font-medium text-muted hover:text-highlighted">
-            More in v{{ release.meta.stem }}
-          </summary>
-          <MarkdownDocument :value="{ nodes: more }" class="docs-prose docs-markdown mt-2" />
-        </details>
-        <MarkdownDocument v-if="upgrade.length" :value="{ nodes: upgrade }" class="docs-prose docs-markdown mt-3" />
+        <DocsReleaseNotes :release="release" />
       </section>
     </div>
     <p class="text-sm text-muted">

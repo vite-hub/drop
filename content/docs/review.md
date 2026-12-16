@@ -125,7 +125,7 @@ Agents read open comments and their threads with `read_drop` or the `address_fee
 
 Ask your agent to **watch this drop** to keep working as you comment. If you say a paragraph is hard to follow, the agent can rewrite it at the same link without waiting for you to ask again. Say **"just notify me"** to get updates without edits, replies or resolutions.
 
-**Copy prompt** in the review toolbar copies the link and the numbers of open threads where a person wrote last. It asks for changes on your threads and answers on other people’s threads. It also flags page errors. Your agent reads the drop through Drop's MCP as you, with `read_drop`.
+**Copy prompt** asks your agent to resolve your comments, answer others or fix page errors at one link. The copied link selects the comments that were waiting when you copied it, so a screenshot handoff doesn't include other previews. Pass the whole link to `read_drop` or `curl` to read the selected comments if you have access. For the document alone, append `.md` to its path.
 
 When an agent replies, resolves a thread, or publishes a version that resolves it, an open page with a live presence connection shows the change without a reload. Live presence needs a Realtime-enabled host and a signed-in reader the review is shared with. Everyone else can refresh the threads by returning focus to the page or reloading it.
 
@@ -133,7 +133,7 @@ To comment on a running website, such as a preview deploy, see [Review a live si
 
 ### Review toolbar {#toolbar}
 
-Docs and apps show a review pill under the page. By default, **Comments** (with the eye to hide comments and **Copy prompt** when open threads wait), **Share**, Inbox, and **More** (⋯, or :kbd[I]) sit on the bar. **More** opens the rest of the actions: Activity, Download original, Copy as Markdown, Pin, Move to folder, Lifetime, Width, Marker, Rulers and guides, Measure, X-ray, Device mode, **Edit** (or **Edit together**), Zen mode, All comments, and **Customize pill…**. Each tool has a shortcut key that also works while the page has focus. In an app, the page keeps its own keys until a tool is on.
+Docs and apps show a review pill under the page. By default, **Comments** (with the eye to hide comments and **Copy prompt** when open threads wait), **Share**, Inbox, and **More** (⋯, or :kbd[I]) sit on the bar. **More** opens the rest of the actions: Activity, Download original, Copy as Markdown, Pin, Move to folder, Lifetime, Width, Marker, Rulers and guides, Measure, X-ray, Device mode, Zen mode, All comments, and **Customize pill…**. Each tool has a shortcut key that also works while the page has focus. In an app, the page keeps its own keys until a tool is on.
 
 Choose **Customize pill…** under **More** (⋯) to pick which actions sit on the bar, toggle text labels with **Aa**, reorder items by dragging or with arrow keys, or reset to the default layout.
 
@@ -149,7 +149,7 @@ Choose **Customize pill…** under **More** (⋯) to pick which actions sit on t
 
 :kbd[Esc] unpicks the measured element, closes an open comment box, then returns to Browse.
 
-**Zen mode** under **More** (⋯), or :kbd[Z], is for reading: a Markdown doc loses its outline, and the toolbar folds to a small handle with Drop's mark, a count of open comments, and a dot for each person here. Press the handle to show the toolbar while you need it. Comments, editing, the Marker, and Share bring it back on their own. Press **Zen mode** or :kbd[Z] again, or :kbd[Esc] once nothing else is open, to leave. Drop remembers it in this browser, for every drop.
+**Zen mode** under **More** (⋯), or :kbd[Z], is for reading: a Markdown doc loses its outline and the box of properties above its title, and the toolbar folds to a small handle with Drop's mark, a count of open comments, and a dot for each person here. Press the handle to show the toolbar while you need it. Comments, editing, the Marker, and Share bring it back on their own. Press **Zen mode** or :kbd[Z] again, or :kbd[Esc] once nothing else is open, to leave. Drop remembers it in this browser, for every drop.
 
 **Export as PDF**, in a Markdown doc's header or the :kbd[⌘K] palette, opens your browser's print dialog for the doc alone, in light colors and without comment pins. It first loads the images, videos, embedded drops, and PDF pages further down the page, so the PDF has them. Your browser's own Print (:kbd[⌘P]) can't wait for them and prints only what has loaded.
 
@@ -187,7 +187,11 @@ The link access setting applies to every version of a drop. Open **Share** in th
 | Public, anyone comments | Anyone with the link, guests included. |
 | Public, anyone edits | Anyone with the link opens and comments, guests included. Signed-in people can publish Markdown versions in the browser when Realtime is enabled. HTML pages, apps, files, and images require an agent or API client. Only the owner changes share, lifetime, or folder. |
 
-Team and Team can edit exist only on team Drops; a personal Drop leaves them out of Share. New drops start Restricted on a personal Drop, like drop.vitehub.dev, and Team on a team Drop. **Shared with me** lists drops you accepted and public links you opened while signed in. On a team Drop, the **Team** tab lists the team's folders, then teammates' drops shared with the team.
+New top-level drops on personal and team hosts start with a **Public link** unless the host disables public links. Anyone you forward the link to can read the drop. Drop asks search engines to skip these pages. Teammates can also find the drop in the **Team** tab. Choose **Team** to close the link to outsiders or **Restricted** to limit access to you, admins and invitees. A new version keeps the current access.
+
+Team folders start with **Team** access. Creating an item inside a folder gives it no public link of its own by default. If the folder has a public link, its contents are public too.
+
+**Shared with me** lists drops you accepted and public links you opened while signed in. On a team Drop, the **Team** tab lists the team's folders, then teammates' drops shared with the team.
 
 A public link closes after 7 days on a team Drop and never on a personal one, unless the operator changes it. The drop then falls back to Team, or to Restricted on a personal Drop. Choose **Renew** next to the remaining time to restart the window. A drop kept for good (lifetime keep) keeps its public link open. A drop in a folder takes the widest share on its path.
 
@@ -204,7 +208,7 @@ Agents and terminal workflows manage the same personal invitations and requests 
 
 ## Inbox {#inbox}
 
-The **Inbox** sits in the Drops list and in the document toolbar. It collects `@` mentions, replies to your comments, new comments in folders you follow, direct messages and agent review notices, release notices, drop share invitations, and requests to comment.
+The **Inbox** sits in the Drops list and in the document toolbar. It collects `@` mentions, replies to your comments, new comments in folders and site reviews you follow, direct messages and agent review notices, release notices, drop share invitations, and requests to comment.
 
 Open an invitation or comment request to see **Accept** and **Ignore** in its details. Accept an invitation to open the drop. When you accept a comment request, just that reader gains permission to comment and gets a confirmation in their Inbox. **Ignore** leaves access unchanged.
 
@@ -220,9 +224,9 @@ The owner, admins, teammates with access and people who accepted an invitation c
 
 ## Edit together {#edit}
 
-Anyone who may edit a Markdown doc opens it with **Edit** (or **Edit together**) under **More** (⋯), or :kbd[E], a Notion-like editor where everyone sees each other's avatars, cursors, and keystrokes as they happen. Type `/` for blocks, `@` to mention someone on this Drop, and `:` for an emoji.
+If you can edit a Markdown doc, click the text and type, or press :kbd[E] to focus the editor. You can see other editors' cursors and keystrokes as they happen. Type `/` for blocks, `@` to mention someone on this Drop, and `:` for an emoji. The review bar stays in place. Choose **Comments** to comment on the latest text.
 
-Edits save as you type, as unpublished edits, until someone presses **Publish**, which makes them the next version. **Save** closes the editor and keeps them: the doc then tells whoever can edit it that there are unpublished edits, with **Keep editing** and **Publish**. If an agent publishes meanwhile, Drop asks before putting your edits on top. Only the latest version can be edited. Components, footnotes and suggested edits stay as they are; a doc the editor couldn't save without changing how it reads stays read-only.
+Drop publishes automatically when you pause. The first change starts a version. Further changes by the same person update it for five minutes. Drop starts a new version when someone else edits, when several people save together, when an agent publishes or when you edit an approved version. Only the latest version can be edited. Components, footnotes and suggested edits stay as they are; a doc the editor couldn't save without changing how it reads stays read-only.
 
 ## Versions {#versions}
 

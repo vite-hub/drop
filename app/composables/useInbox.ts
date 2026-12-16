@@ -1,21 +1,25 @@
 import { INBOX_MAX_IDS, type InboxItem, type InboxPage, type InboxSend } from "#shared/inbox"
 
-export function useInbox(view: "pending" | "done" | "queue" = "pending") {
+export function useInbox(view: "pending" | "done" = "pending", folder?: () => string | undefined) {
   const notify = useNotify()
   const { data: me } = useMe()
-  const query = { includeSent: "1", view }
+  const base = view === "done" ? keys.inboxDone : keys.inbox
+  const key = () => (folder?.() ? `${base}:${folder()}` : base)
+  const query = computed(() => ({ includeSent: "1", view, ...(folder?.() ? { folder: folder() } : {}) }))
   const page = useApi<InboxPage>("/api/inbox", {
-    key: view === "queue" ? keys.inboxQueue : view === "done" ? keys.inboxDone : keys.inbox,
+    key,
     query,
     server: false,
     lazy: true,
     immediate: view === "pending" && Boolean(me.value),
     default: () => ({ items: [], following: [], followedFolders: [] }),
   })
-  const older = useState<{ items: InboxItem[]; next?: string } | null>(
-    `inbox-older:${view}:${me.value?.id}`,
-    () => null,
-  )
+  type Older = { items: InboxItem[]; next?: string } | null
+  const olderPages = useState<Record<string, Older>>(`inbox-older:${me.value?.id}`, () => ({}))
+  const older = computed({
+    get: () => olderPages.value[key()] ?? null,
+    set: (value: Older) => (olderPages.value = { ...olderPages.value, [key()]: value }),
+  })
   const loadingMore = ref(false)
 
   const items = computed(() => {
@@ -28,21 +32,33 @@ export function useInbox(view: "pending" | "done" | "queue" = "pending") {
   const unread = computed(() => inboxGroups(items.value).filter((group) => group.unread).length)
 
   async function refresh() {
+    const requested = key()
     const count = items.value.length
     await page.refresh()
-    if (page.error.value) return
+    if (page.error.value || requested !== key()) return
     older.value = null
-    while (next.value && items.value.length < count && !loadingMore.value) {
+    while (requested === key() && next.value && items.value.length < count && !loadingMore.value) {
       if (!(await more())) break
     }
+  }
+
+  if (import.meta.client) {
+    const refreshLoaded = () => {
+      if (view === "pending" || page.status.value !== "idle") void refresh()
+    }
+    onMounted(() => useLiveInbox(() => me.value?.id, key, refreshLoaded))
   }
 
   async function more() {
     if (!next.value || loadingMore.value) return
     loadingMore.value = true
+    const requested = key()
     try {
-      const result = await $fetch<InboxPage>("/api/inbox", { query: { ...query, cursor: next.value } })
-      older.value = { items: [...(older.value?.items ?? []), ...result.items], next: result.next }
+      const result = await $fetch<InboxPage>("/api/inbox", { query: { ...query.value, cursor: next.value } })
+      olderPages.value[requested] = {
+        items: [...(olderPages.value[requested]?.items ?? []), ...result.items],
+        next: result.next,
+      }
       return true
     } catch (error) {
       notify.fail("Couldn't load more", error)
@@ -57,21 +73,38 @@ export function useInbox(view: "pending" | "done" | "queue" = "pending") {
     if (older.value) older.value = { ...older.value, items: older.value.items.map(mark) }
   }
 
-  const setDone = (item: InboxItem) => changeDone(inboxThread(items.value, item), view !== "done")
+  const setDone = (item: InboxItem) => changeDone(inboxThread(items.value, item), { done: view !== "done" })
 
-  async function changeDone(thread: InboxItem[], done: boolean) {
+  async function changeDone(
+    thread: InboxItem[],
+    action: { done: boolean } | { snoozeUntil: number | null },
+    { keepalive = false }: { keepalive?: boolean } = {},
+  ) {
     const ids = thread.filter((entry) => !entry.recipientName).map((entry) => entry.id)
     try {
       while (ids.length) {
-        await $fetch("/api/inbox/read", { method: "PUT", body: { ids: ids.splice(0, INBOX_MAX_IDS), done } })
+        await $fetch("/api/inbox/read", {
+          method: "PUT",
+          body: { ids: ids.splice(0, INBOX_MAX_IDS), ...action },
+          keepalive,
+        })
       }
     } catch (error) {
       void refresh()
-      notify.fail(done ? "Couldn't mark as done" : "Couldn't move back to Inbox", error)
+      notify.fail(
+        "snoozeUntil" in action
+          ? action.snoozeUntil === null
+            ? "Couldn't undo snooze"
+            : "Couldn't snooze"
+          : action.done
+            ? "Couldn't mark as done"
+            : "Couldn't move back to Inbox",
+        error,
+      )
       return false
     }
     await refresh()
-    if (view !== "pending") void refreshNuxtData(keys.inbox)
+    if (view !== "pending" || folder?.()) void refreshNuxtData(keys.inbox)
     return true
   }
 
@@ -90,20 +123,19 @@ export function useInbox(view: "pending" | "done" | "queue" = "pending") {
         return
       }
     }
-    if (view === "queue") void refreshNuxtData(keys.inbox)
     if (selected.some((item) => item.kind === "comment" || item.kind === "share")) await refresh()
   }
 
-  async function follow(folderId: string, on: boolean) {
+  async function follow(dropId: string, on: boolean) {
     const before = page.data.value
-    const rest = before.following.filter((id) => id !== folderId)
-    page.data.value = { ...before, following: on ? [...rest, folderId] : rest }
+    const rest = before.following.filter((id) => id !== dropId)
+    page.data.value = { ...before, following: on ? [...rest, dropId] : rest }
     try {
-      await $fetch("/api/inbox/follow", { method: "PUT", body: { folderId, follow: on } })
+      await $fetch("/api/inbox/follow", { method: "PUT", body: { dropId, follow: on } })
       await refresh()
     } catch (error) {
       page.data.value = { ...page.data.value, following: before.following }
-      notify.fail(on ? "Couldn't follow the folder" : "Couldn't unfollow the folder", error)
+      notify.fail(on ? "Couldn't follow comments" : "Couldn't stop following comments", error)
     }
   }
 

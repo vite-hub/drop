@@ -56,18 +56,18 @@ const entry = `
   import CommentThread from "ViewerCommentThread"
   import { useKeyboardOpen } from "${root}app/composables/useKeyboardOpen.ts"
   import { usePasteSend } from "${root}app/composables/usePasteSend.ts"
-  import { toggleOption, writeAnswer } from "${root}app/utils/decision-answer.ts"
+  import { pickFrom, toggleOption, writeAnswer } from "${root}app/utils/decision-answer.ts"
   import { messageTime, messageTimeTitle } from "${root}app/utils/format.ts"
   import { toThread } from "${root}app/utils/comment-threads.ts"
-  import { replyKey, withOutbox } from "${root}app/utils/comment-outbox.ts"
-  import { replyMessageId } from "vite-hub/comments/client"
+  import { withOutbox } from "${root}app/utils/comment-outbox.ts"
+  import { replyKey, replyMessageId } from "vite-hub/comments/client"
   Object.assign(window, Vue, VueUse, { useKeyboardOpen, usePasteSend, toggleOption, writeAnswer })
   window.useRelativeNow = () => Vue.ref(Date.now())
   window.useHead = () => {}
   window.useNotify = () => ({ done: () => {} })
   window.useConfirm = () => async () => false
   window.useVersionTo = () => () => ""
-  window.injectDrop = () => ({})
+  window.injectDrop = () => ({ drop: { data: Vue.ref({ kind: "markdown", versions: [] }) } })
   window.sent = []
   const params = new URL(location.href).searchParams
   const at = Date.now() - 6 * 60_000
@@ -75,7 +75,7 @@ const entry = `
   const comment = Vue.ref({
     ...person, id: "c1", messageId: "m1", n: 1, kind: "area", selector: "", ox: 0, oy: 0, ow: 0, oh: 0, quote: null,
     suggestion: null, at: null, pdfPage: null, ink: null, label: null, page: null, body: "The price wraps on a phone.",
-    resolved: false, resolvedAt: null, createdAt: at, version: 1, replies: [], people: [],
+    resolved: false, resolvedAt: null, createdAt: at, updatedAt: at, version: 1, replies: [], people: [],
   })
   // With ?outbox a reply goes as in Drop: useDrop names it with the id the server will store it under, the outbox keeps
   // it, withOutbox shows it as pending, and when the save answers, useDrop's replied puts the server's copy in its place.
@@ -165,12 +165,15 @@ const entry = `
       }
       if (which === "decision") {
         const at = Date.now() - 6 * 60_000
-        const thread = Vue.ref([
+        const pick = Vue.ref(null)
+        const thread = Vue.ref(params.has("poll") ? [] : [
           { id: "a", body: "Which one loads faster on a phone?", by: "Sam", agent: null, version: 1, at, editedAt: null, mine: false },
         ])
         const decisions = [{ id: "approach", question: "Which approach should we take?", options: [{ title: "Static" }, { title: "Server" }] }]
         // As DropViewer's decide does: your message shows at once, and the saved copy replaces it when the server answers.
         const answer = (index, value, onSaved) => {
+          pick.value = pickFrom(decisions[index], value, 1, "Me", pick.value)
+          if (!value.message) return
           const pending = { id: "pending-1", body: value.text, by: "Me", agent: null, version: 1, at: Date.now(), editedAt: null, mine: true }
           thread.value = [...thread.value, pending]
           window.sent.push({ body: value.text, files: value.files?.length ?? 0 })
@@ -187,7 +190,10 @@ const entry = `
           }, 250)
         }
         return () => Vue.h(Dock, { open: false, heading: "none", overlay: true }, {
-          decision: () => Vue.h(Decision, { decisions, picks: [null], threads: [thread.value], onAnswer: answer }),
+          decision: () => Vue.h(Decision, {
+            decisions, picks: [pick.value], threads: [thread.value], onAnswer: answer,
+            votes: params.has("poll") && pick.value ? [[pick.value]] : undefined, version: 1,
+          }),
           toolbar: () => Vue.h("button", null, "Tools"),
         })
       }
@@ -259,7 +265,7 @@ const boxes = {
   },
 }
 const DICTATED =
-  "The second option reads better on a phone, but the button under it wraps onto two lines and the price " +
+  "As noted in ./README.md, the second option reads better on a phone, but the button wraps and the price " +
   "moves below the fold. Could the button keep one line and the price stay next to it?"
 
 async function open(browser, box, flag) {
@@ -364,6 +370,7 @@ test("Chromium: a pasted image sends nothing from any box", { timeout: 60_000 },
       const page = await open(browser, box)
       await page.locator(boxes[box].field).evaluate((field) => {
         const clipboardData = new DataTransfer()
+        clipboardData.setData("text/plain", "Caption")
         clipboardData.items.add(new File(["png"], "shot.png", { type: "image/png" }))
         field.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }))
       })
@@ -383,12 +390,14 @@ test("Chromium: a pasted link stays in every box and sends nothing", { timeout: 
     for (const box of Object.keys(boxes)) {
       const page = await open(browser, box)
       const field = page.locator(boxes[box].field)
-      await field.fill("Write it like ")
-      await page.evaluate(() => navigator.clipboard.writeText("https://paulgraham.com/simply.html"))
-      await field.press("Control+V")
-      await page.waitForTimeout(150)
-      assert.deepEqual(await page.evaluate(() => window.sent), [], `the ${box} box sent on a pasted link`)
-      assert.equal(await field.inputValue(), "Write it like https://paulgraham.com/simply.html")
+      for (const link of ["https://paulgraham.com/simply.html", "example.org/help", "[Example](/guide)"]) {
+        await field.fill("Write it like ")
+        await page.evaluate((link) => navigator.clipboard.writeText(link), link)
+        await field.press("Control+V")
+        await page.waitForTimeout(150)
+        assert.deepEqual(await page.evaluate(() => window.sent), [], `the ${box} box sent on a pasted link`)
+        assert.equal(await field.inputValue(), "Write it like " + link)
+      }
       await page.context().close()
     }
   } finally {
@@ -416,6 +425,63 @@ test(
     }
   },
 )
+
+for (const [method, width] of [
+  ["vote", 1088],
+  ["text", 1088],
+  ["long text", 1088],
+  ["long text", 320],
+]) {
+  test(`a first poll answer by ${method} keeps the question and options in place at ${width}px`, async () => {
+    const browser = await chromium.launch()
+    try {
+      const page = await open(browser, "decision", "poll&holdSave")
+      await page.setViewportSize({ width, height: 680 })
+      const positions = () =>
+        page
+          .locator("[data-decision] :is(h2, .opt, textarea)")
+          .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().top))
+      const before = await positions()
+      const question = await page.getByRole("heading").boundingBox()
+      const field = page.getByRole("textbox")
+      if (method === "vote") {
+        const option = page.getByRole("button", { name: /Static/ })
+        await option.press("Space")
+        await option.getByText("100%").waitFor()
+        assert.equal(await option.getAttribute("aria-pressed"), "true")
+      } else {
+        const reply = method === "text" ? "Use both" : DICTATED
+        await field.fill(reply)
+        assert.deepEqual((await positions()).slice(0, 3), before.slice(0, 3))
+        await field.press("Enter")
+        await page.locator('[data-message="pending-1"]').getByText(reply).waitFor()
+        assert.deepEqual(await positions(), before)
+        await page.evaluate(() => window.finishSave())
+        await page.getByRole("button", { name: "Resolve thread" }).waitFor()
+        assert.equal(await field.inputValue(), "")
+      }
+      const tally = page.getByRole("status")
+      await tally.getByText("1 answer", { exact: true }).waitFor()
+      if (method !== "vote") await tally.getByText("(1 written)").waitFor()
+      const count = await tally.boundingBox()
+      assert.deepEqual(await page.getByRole("heading").boundingBox(), question)
+      assert.ok(count.x >= question.x + question.width)
+      assert.ok(count.y >= question.y && count.y + count.height <= question.y + question.height)
+      assert.deepEqual(await positions(), before)
+      if (method === "long text") {
+        const messages = page.getByRole("list", { name: /Messages on/ })
+        const clipped = () => messages.evaluate((list) => list.scrollHeight > list.parentElement.clientHeight)
+        assert.equal(await clipped(), true)
+        await page.getByRole("button", { name: "Taller" }).press("Enter")
+        assert.equal(await messages.evaluate((list) => getComputedStyle(list.parentElement).overflowY), "visible")
+        await page.getByRole("button", { name: "Edit your message" }).press("Enter")
+        assert.equal(await page.getByRole("textbox", { name: "Edit your message" }).inputValue(), DICTATED)
+      }
+    } finally {
+      await browser.close()
+    }
+  }, 30_000)
+}
 
 test(
   "Chromium: a question's new message animates in once and its saved copy doesn't replay it",

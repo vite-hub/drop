@@ -2,6 +2,7 @@ import { toStandardJsonSchema } from "@valibot/to-json-schema"
 import { HTTPError } from "vite-hub/server"
 import { defineMcpTool } from "nitro-mcp-toolkit"
 import * as v from "valibot"
+import { agentMetadata, WriterAgentInput } from "#shared/agent"
 import { LIFETIMES, MAX_KEEP_REASON } from "#shared/expiry"
 import { MAX_SLUG, slugify } from "#shared/links"
 import { findDrop, toSummary } from "../../utils/drops"
@@ -16,8 +17,10 @@ export default defineMcpTool({
   title: "Create a folder",
   description:
     "Create a personal folder when none in list_folders fits. Sharing, lifetime and Trash apply to its contents. Only admins create team folders in the browser.",
+  annotations: { readOnlyHint: false, destructiveHint: false },
   inputSchema: toStandardJsonSchema(
     v.object({
+      agent: v.optional(WriterAgentInput),
       title: v.pipe(v.string(), v.minLength(1), v.maxLength(160)),
       slug: v.optional(
         v.pipe(
@@ -58,7 +61,7 @@ export default defineMcpTool({
       ),
     }),
   ),
-  handler: async ({ title, slug, folder, lifetime, keepReason, share, description }, event) =>
+  handler: async ({ title, slug, folder, lifetime, keepReason, share, description, agent }, event) =>
     quotaToolResult(async () => {
       const who = await requireIdentity(event)
       if (!title.trim()) throw new HTTPError({ status: 400, message: "Name the folder." })
@@ -72,7 +75,7 @@ export default defineMcpTool({
       const parent = folder ? await requireFolder(folder, who, event, undefined, "folder") : undefined
       const row = await createFolder(
         who,
-        { title, slug, folder: parent, lifetime, keepReason, note: description, share },
+        { title, slug, folder: parent, lifetime, keepReason, note: description, share, agent: agentMetadata(agent) },
         event,
       )
       const drop = mcpDrop(toSummary((await findDrop(row.id, event)) ?? row), event.url.origin)

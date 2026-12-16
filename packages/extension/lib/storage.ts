@@ -27,6 +27,7 @@ export interface SiteIndex {
   drop: string
   etag?: string
   origins: string[]
+  wholePageComments?: true
   at: number
 }
 

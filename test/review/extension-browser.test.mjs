@@ -12,9 +12,9 @@ const html = `<!doctype html><html><body style="margin:0;padding:40px;font:16px 
 </body></html>`
 
 // The content script's side: a host whose send() answers as the extension's background would, and records each message.
-async function open(browser) {
+async function open(browser, { wholePageComments = true } = {}) {
   const context = await browser.newContext({ viewport: { width: 900, height: 600 } })
-  await context.addInitScript(() => {
+  await context.addInitScript((wholePageComments) => {
     const { value: attach } = Object.getOwnPropertyDescriptor(Element.prototype, "attachShadow")
     Element.prototype.attachShadow = function (init) {
       return Reflect.apply(attach, this, [{ ...init, mode: "open" }])
@@ -31,6 +31,7 @@ async function open(browser) {
     window.fakeHost = {
       version: 1,
       drop: "https://drop.example.com",
+      ...(wholePageComments ? { wholePageComments: true } : {}),
       targets: [
         { id: "pr-12", name: "PR 12 review", access: "Team" },
         { id: "notes", name: "My notes", access: "private" },
@@ -45,7 +46,7 @@ async function open(browser) {
             unseen: window.unseen,
           })
         if (message.type === "open") return { opened: true }
-        if (message.type === "call" && message.path === "/api/review/prompt")
+        if (message.type === "call" && message.path.startsWith("/api/review/prompt"))
           return window.promptAnswer || json(200, { prompt: null })
         if (message.type === "presence") return json(404, { message: "No one else sees this review." })
         if (message.type === "capture") return { dataUrl: shot() }
@@ -63,10 +64,11 @@ async function open(browser) {
           author: { name: "Ada", image: null },
           createdAt: Date.now(),
           resolved: false,
+          waiting: true,
           mine: true,
           canResolve: true,
           page: data.page,
-          element: { selector: data.selector, label: data.label },
+          element: data.selector ? { selector: data.selector, label: data.label } : null,
           spot: data.spot,
           box: { ox: data.ox, oy: data.oy, ow: data.ow, oh: data.oh },
           screenshot: null,
@@ -77,7 +79,7 @@ async function open(browser) {
         return json(200, { n: thread.n, thread })
       },
     }
-  })
+  }, wholePageComments)
   // Nothing but the site loads: the toolbar reaches Drop only through send().
   const elsewhere = []
   await context.route("**/*", (route) => {
@@ -106,10 +108,10 @@ async function compose(page, ui, words) {
   await ui.getByRole("textbox", { name: "Comment" }).fill(words)
 }
 
-test("the extension's toolbar sends through its host, to the target it names, and only on a real press", async () => {
+test("the extension can still send area comments to a Drop that doesn't advertise whole-page comments", async () => {
   const browser = await chromium.launch()
   try {
-    const { page, elsewhere, ui } = await open(browser)
+    const { page, elsewhere, ui } = await open(browser, { wholePageComments: false })
     await inject(page)
     await ui.getByRole("button", { name: /^Comments\b/ }).waitFor()
     assert.deepEqual(
@@ -117,9 +119,16 @@ test("the extension's toolbar sends through its host, to the target it names, an
       { v: 1, type: "session", target: "pr-12" },
       "the session is the background's, for the first target",
     )
+    const more = ui.getByRole("button", { name: "More", exact: true })
+    await more.click()
+    await ui.locator("[data-item=mark]").waitFor()
+    assert.equal(await ui.locator("[data-item=page]").count(), 0)
+    await more.click()
 
     await compose(page, ui, "Should be 10 €")
-    assert.equal(await ui.locator(".target").textContent(), "PR 12 review · Team")
+    const draft = ui.locator(".pop")
+    const field = draft.locator(".field")
+    assert.equal((await draft.boundingBox()).height, (await field.boundingBox()).height, "only the comment row")
     // A click or a submit a script makes sends nothing.
     await page.evaluate(() => {
       const root = document.querySelector("drop-review").shadowRoot
@@ -149,22 +158,38 @@ test("the extension's toolbar sends through its host, to the target it names, an
       "shown again",
     )
 
-    // The switch, in the list's head, moves the toolbar to another target with its own session and threads.
+    await page.setViewportSize({ width: 360, height: 600 })
     await pickFromMenu(ui, "list")
-    await ui.getByRole("combobox", { name: "Where comments go" }).selectOption("notes")
-    await page.waitForFunction(() => window.sent.some((m) => m.type === "list" && m.target === "notes"))
-    assert.ok(
-      (await sent(page, "session")).some((m) => m.target === "notes" && m.chosen === true),
-      "a target picked in the list is one the extension remembers",
-    )
-    assert.ok(!(await sent(page, "session")).slice(0, 1)[0].chosen, "the first session is not a choice")
-    await compose(page, ui, "Note to self")
-    // Private notes are the default place, so the box doesn't name them.
-    assert.equal(await ui.locator(".target").isHidden(), true)
+    const list = ui.getByRole("dialog", { name: "Comments on this page" })
+    await ui.locator(".thread").getByText("Should be 10 €").waitFor()
+    const price = await page.locator("#price").boundingBox()
+    const card = await ui.locator(".thread").boundingBox()
+    assert.ok(card.y > price.y + price.height, "the reply card leaves the price visible")
+    assert.equal(await ui.getByRole("button", { name: "Close", exact: true }).count(), 0)
+    assert.ok(await list.isHidden(), "one comment opens directly")
+    await page.keyboard.press("Escape")
+    await page.setViewportSize({ width: 900, height: 600 })
+    await compose(page, ui, "How much per year?")
     await ui.getByRole("button", { name: "Send" }).click()
-    // This waits for the second upload itself.
-    await page.waitForFunction(() => window.sent.filter((m) => m.type === "upload").length === 2)
-    assert.equal((await sent(page, "upload")).at(-1).target, "notes")
+    await ui.getByRole("button", { name: "2 comments here" }).waitFor()
+    await pickFromMenu(ui, "list")
+    await list.getByText("Should be 10 €").waitFor()
+    assert.equal(await list.getByRole("button").count(), 2)
+    assert.equal(await list.getByRole("link").count(), 0)
+    assert.equal(await list.getByRole("combobox").count(), 0)
+    assert.equal(await list.getByRole("button", { name: "Close" }).count(), 0)
+    await page.keyboard.press("ArrowDown")
+    await list.locator(":focus").getByText("How much per year?").waitFor()
+    await page.keyboard.press("Enter")
+    await ui.locator(".thread").getByText("How much per year?").waitFor()
+    await page.keyboard.press("Escape")
+    await list.locator(":focus").getByText("How much per year?").waitFor()
+    await page.keyboard.press("Escape")
+    assert.ok(await list.isHidden())
+    await pickFromMenu(ui, "list")
+    await list.waitFor()
+    await page.mouse.click(10, 10)
+    assert.ok(await list.isHidden())
     assert.deepEqual(elsewhere, [])
   } finally {
     await browser.close()
@@ -188,6 +213,62 @@ test("the extension's Comments names the page's open comments, not what's new on
     await browser.close()
   }
 }, 30_000)
+
+test("a pinned screenshot opens and copies at full size, and the extension passes the comment and reply to Drop", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, ui } = await open(browser)
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: SITE })
+    await page.evaluate(() => {
+      const { send } = window.fakeHost
+      let screenshot
+      window.fakeHost.send = async (message) => {
+        const answer = await send(message)
+        if (message.path === "/api/review/images/shot") return { status: 200, ...screenshot }
+        if (message.type !== "upload" && message.type !== "list") return answer
+        if (message.files) screenshot = message.files[0]
+        const body = JSON.parse(answer.text)
+        const thread = body.thread || body.threads[0]
+        if (thread) {
+          thread.screenshot = "shot"
+          thread.replies = [{ id: "r1", author: { name: "Ben" }, body: "Done", images: [], createdAt: Date.now() }]
+        }
+        return { ...answer, text: JSON.stringify(body) }
+      }
+    })
+    await inject(page)
+    await compose(page, ui, "Keep this price")
+    await ui.getByRole("button", { name: "Send" }).click()
+    await ui.getByRole("button", { name: /^Comment #1 by / }).click()
+    const shot = ui.getByRole("img", { name: "Screenshot" })
+    await ui.getByRole("button", { name: "Copy full screenshot" }).waitFor()
+    await ui.getByRole("link", { name: "View full screenshot" }).click()
+    await ui.locator(".zoom[open]").waitFor()
+    await page.keyboard.press("Escape")
+    await ui.locator(".zoom[open]").waitFor({ state: "detached" })
+    await ui.getByRole("button", { name: "Copy full screenshot" }).click()
+    await ui.getByText("Full screenshot copied.").waitFor()
+    const dimensions = await page.evaluate(async () => {
+      const [item] = await navigator.clipboard.read()
+      const image = await createImageBitmap(await item.getType("image/png"))
+      return [image.width, image.height]
+    })
+    assert.deepEqual(dimensions, await shot.evaluate((img) => [img.naturalWidth, img.naturalHeight]))
+    assert.ok(dimensions[0] > (await ui.locator(".wide").boundingBox()).width)
+    await ui.getByRole("button", { name: "More copy options" }).click()
+    await ui.getByRole("button", { name: "Copy comment link" }).click()
+    await ui.getByRole("button", { name: "Copy reply link" }).click()
+    assert.deepEqual(
+      (await sent(page, "open")).map(({ what, comment, reply }) => [what, comment, reply]),
+      [
+        ["copy-link", 1, undefined],
+        ["copy-link", 1, "r1"],
+      ],
+    )
+  } finally {
+    await browser.close()
+  }
+}, 20_000)
 
 test("a delayed receipt confirms Send without restoring a thread after sign-out", async () => {
   const browser = await chromium.launch()
@@ -214,8 +295,8 @@ test("a delayed receipt confirms Send without restoring a thread after sign-out"
     // Signed out before the receipt, the comment has no pin here: the toast says it went.
     await ui.getByText("Sent as #1.").waitFor()
     assert.equal(await ui.locator(".pin").count(), 0)
-    await pickFromMenu(ui, "list")
-    assert.equal(await ui.getByText("Saved just before disconnect", { exact: true }).count(), 0)
+    await ui.getByRole("button", { name: "More", exact: true }).click()
+    assert.equal(await ui.locator("[data-item=list]").count(), 0)
     assert.equal(await ui.locator(".pop textarea").inputValue(), "")
   } finally {
     await browser.close()
@@ -258,26 +339,20 @@ test("a screenshot retry cannot attach a viewport that scrolled since selection"
   }
 }, 30_000)
 
-test("a remembered target without a session still lets you pick another review", async () => {
+test("clicking outside or pressing Escape dismisses a comment without sending", async () => {
   const browser = await chromium.launch()
   try {
     const { page, ui } = await open(browser)
-    await page.evaluate(() => {
-      const send = window.fakeHost.send
-      window.fakeHost.target = "notes"
-      window.fakeHost.send = async (message) => {
-        if (message.type === "session" && message.target === "notes") return null
-        return send(message)
-      }
-    })
     await inject(page)
-    await pickFromMenu(ui, "list")
-    const picker = ui.getByRole("combobox", { name: "Where comments go" })
-    assert.equal(await picker.inputValue(), "notes")
-    await picker.selectOption("pr-12")
-    await page.waitForFunction(() =>
-      window.sent.some((message) => message.type === "list" && message.target === "pr-12"),
-    )
+    await compose(page, ui, "Draft")
+    const note = ui.getByRole("textbox", { name: "Comment" })
+    await note.click()
+    assert.ok(await note.isVisible())
+    await page.mouse.click(10, 10)
+    assert.ok(await note.isHidden())
+    await compose(page, ui, "Another draft")
+    await page.keyboard.press("Escape")
+    assert.ok(await note.isHidden())
     assert.equal((await sent(page, "upload")).length, 0)
   } finally {
     await browser.close()
@@ -330,7 +405,56 @@ test("Copy prompt in the extension copies in the press, with a window fallback f
   }
 }, 30_000)
 
-test("Copy prompt leaves the new review target alone when a pending request fails", async () => {
+test("the extension copies only the open thread and keeps that selection when the clipboard is blocked", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, ui } = await open(browser)
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: SITE })
+    await inject(page)
+    await compose(page, ui, "Enlarge the button")
+    await ui.getByRole("button", { name: "Send" }).click()
+    await ui.getByRole("button", { name: /^Comment #1 by / }).click()
+    const thread = ui.getByRole("dialog", { name: "Comment #1" })
+    const copy = thread.getByRole("button", { name: /Copy prompt/ })
+    assert.equal(await copy.count(), 1)
+    const draft = thread.getByRole("textbox")
+    await draft.fill("Unsent reply")
+    const setPrompt = (body) =>
+      page.evaluate((text) => {
+        window.promptAnswer = { status: 200, type: "application/json", text }
+      }, JSON.stringify(body))
+    await setPrompt({ comment: 1, prompt: "Resolve only my comment #1" })
+    await copy.click()
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("Resolve only my comment #1")
+    assert.equal((await sent(page, "call")).at(-1).path, "/api/review/prompt?comment=1")
+    await setPrompt({ prompt: "Resolve all comments" })
+    await copy.click()
+    await ui.getByText(/update drop/i).waitFor()
+    await page.evaluate(() => {
+      window.promptAnswer = { status: 404, type: "application/json", text: "{}" }
+    })
+    await copy.click()
+    await ui.getByText(/Couldn't get a prompt/).waitFor()
+    assert.deepEqual(await sent(page, "open"), [])
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "Resolve only my comment #1")
+    await setPrompt({ comment: 1, prompt: "Resolve only my comment #1" })
+    await page.evaluate(() => {
+      navigator.clipboard.writeText = () => Promise.reject(new Error("Blocked"))
+    })
+    await copy.click()
+    await page.waitForFunction(() => window.sent.some((m) => m.type === "open"))
+    assert.deepEqual(
+      (await sent(page, "open")).map(({ what, comment }) => [what, comment]),
+      [["copy-prompt", 1]],
+    )
+    assert.equal(await draft.inputValue(), "Unsent reply")
+    assert.equal((await sent(page, "upload")).length, 1)
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("a failed Copy prompt request opens no window after the extension leaves the page", async () => {
   const browser = await chromium.launch()
   try {
     const { page, ui } = await open(browser)
@@ -343,12 +467,8 @@ test("Copy prompt leaves the new review target alone when a pending request fail
     await inject(page)
     await ui.getByRole("button", { name: "Copy prompt" }).click()
     await page.waitForFunction(() => window.sent.some((message) => message.path === "/api/review/prompt"))
-    await pickFromMenu(ui, "list")
-    await ui.getByRole("combobox", { name: "Where comments go" }).selectOption("notes")
-    await page.waitForFunction(() =>
-      window.sent.some((message) => message.type === "list" && message.target === "notes"),
-    )
     await page.evaluate(async () => {
+      window.stopPill.abort()
       window.finishPrompt()
       await new Promise((resolve) => setTimeout(resolve, 0))
     })
@@ -358,7 +478,7 @@ test("Copy prompt leaves the new review target alone when a pending request fail
   }
 }, 30_000)
 
-test("the extension's folder comes from its host, for the review target only, and approves through it", async () => {
+test("the extension gets the review folder and approves through its host", async () => {
   const browser = await chromium.launch()
   try {
     const { page, elsewhere, ui } = await open(browser)
@@ -366,7 +486,7 @@ test("the extension's folder comes from its host, for the review target only, an
       const item = (title, open, pr) => ({ title, kind: "site", pr, approved: false, open })
       const folder = { folder: { title: "Launch", open: "f" }, at: 0, approval: null, canApprove: true }
       const items = [item("Shop", "h0", true), item("Plan", "h1", false)]
-      window.folders = { "pr-12": { ...folder, items }, notes: { ...folder, items } }
+      window.folders = { "pr-12": { ...folder, items } }
     })
     await inject(page)
     const slot = ui.locator("[slot=folder]")
@@ -401,60 +521,28 @@ test("the extension's folder comes from its host, for the review target only, an
       .poll(() => ui.locator("[data-action=approve]").getAttribute("title"))
       .toBe("Approved by Ada · undo (A)")
 
-    // Someone's own notes are never in a folder: the toolbar doesn't ask, and the slot goes.
-    await pickFromMenu(ui, "list")
-    await ui.getByRole("combobox", { name: "Where comments go" }).selectOption("notes")
-    await page.waitForFunction(() => window.sent.some((m) => m.type === "list" && m.target === "notes"))
-    await slot.waitFor({ state: "hidden" })
-    assert.ok(!(await sent(page, "call")).some((m) => m.path === "/api/review/folder" && m.target === "notes"))
     assert.deepEqual(elsewhere, [])
   } finally {
     await browser.close()
   }
 }, 30_000)
 
-test("two targets with a thread #1 put their pins on different elements", async () => {
+test("a site previously set to private notes still sends privately and skips the review folder", async () => {
   const browser = await chromium.launch()
   try {
     const { page, ui } = await open(browser)
     await page.evaluate(() => {
-      const second = document.createElement("h2")
-      second.id = "other"
-      second.style.marginTop = "200px"
-      second.textContent = "Other heading"
-      document.body.append(second)
-      const send = window.fakeHost.send
-      window.fakeHost.send = async (message) => {
-        if (message.type !== "list") return send(message)
-        const selector = message.target === "notes" ? "#other" : "#price"
-        const thread = {
-          n: 1,
-          author: { name: "Ada" },
-          body: selector,
-          element: { selector },
-          createdAt: Date.now(),
-          replies: [],
-        }
-        return { status: 200, type: "application/json", text: JSON.stringify({ threads: [thread] }) }
-      }
+      window.fakeHost.target = "notes"
     })
     await inject(page)
-    const at = async (selector) => {
-      const box = await page.locator(selector).boundingBox()
-      return `${Math.round(box.x)}px ${Math.round(box.y)}px`
-    }
-    const first = await at("#price")
-    const second = await at("#other")
-    const waitForPin = (translate) =>
-      page.waitForFunction(
-        (expected) =>
-          document.querySelector("drop-review")?.shadowRoot.querySelector(".pin")?.style.translate === expected,
-        translate,
-      )
-    await waitForPin(first)
-    await pickFromMenu(ui, "list")
-    await ui.getByRole("combobox", { name: "Where comments go" }).selectOption("notes")
-    await waitForPin(second)
+    await compose(page, ui, "Note to self")
+    await ui.getByRole("button", { name: "Send" }).click()
+    await ui.getByRole("button", { name: /^Comment #1 by / }).waitFor()
+    assert.deepEqual(
+      (await sent(page, "upload")).map((m) => m.target),
+      ["notes"],
+    )
+    assert.ok(!(await sent(page, "call")).some((m) => m.path === "/api/review/folder"))
   } finally {
     await browser.close()
   }
@@ -540,7 +628,40 @@ test("shown by itself the hand starts folded, and an unlinked extension asks to 
 for (const [name, type] of [
   ["Chromium", chromium],
   ["Firefox", firefox],
-])
+]) {
+  test(`${name}: paste a whole-page comment without selecting a spot or capturing the page`, async () => {
+    const browser = await type.launch({
+      firefoxUserPrefs: { "dom.events.testing.asyncClipboard": true, "dom.events.asyncClipboard.readText": true },
+    })
+    try {
+      const { page, ui } = await open(browser)
+      if (type === chromium) await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
+      await inject(page)
+      await pickFromMenu(ui, "page")
+      const note = ui.getByPlaceholder("Comment on the whole page")
+      await note.waitFor()
+      assert.ok(await note.evaluate((field) => field.matches(":focus")))
+      await page.evaluate(() => navigator.clipboard.writeText("example.org/pricing"))
+      await note.press("ControlOrMeta+V")
+      await expect.poll(() => note.inputValue()).toBe("example.org/pricing")
+      assert.equal((await sent(page, "upload")).length, 0)
+      await note.selectText()
+      await page.evaluate(() => navigator.clipboard.writeText("Update ./README.md with the new setup steps"))
+      await note.press("ControlOrMeta+V")
+      await expect.poll(async () => (await sent(page, "upload")).length).toBe(1)
+      const [upload] = await sent(page, "upload")
+      assert.equal(upload.data.kind, "page")
+      assert.equal(upload.data.page, "/pricing")
+      assert.equal(upload.data.body, "Update ./README.md with the new setup steps")
+      assert.equal(upload.data.selector, undefined)
+      assert.equal((await sent(page, "capture")).length, 0)
+      await pickFromMenu(ui, "list")
+      await ui.locator(".thread").getByText("Update ./README.md with the new setup steps").waitFor()
+    } finally {
+      await browser.close()
+    }
+  }, 30_000)
+
   test(`${name}: in the extension only the reviewer's own paste sends, and only while editable`, async () => {
     const browser = await type.launch({
       firefoxUserPrefs: { "dom.events.testing.asyncClipboard": true, "dom.events.asyncClipboard.readText": true },
@@ -579,6 +700,8 @@ for (const [name, type] of [
       await note.evaluate((field) => field.select())
       await page.keyboard.press("ControlOrMeta+V")
       assert.equal(await note.inputValue(), "Should be 10 €")
+      await page.mouse.click(10, 10)
+      assert.ok(await note.isVisible())
       await page.waitForFunction(() => window.releaseCapture)
       await page.evaluate(() => window.releaseCapture())
       await ui.getByRole("button", { name: /^Comment #1 by / }).waitFor()
@@ -590,3 +713,4 @@ for (const [name, type] of [
       await browser.close()
     }
   }, 30_000)
+}

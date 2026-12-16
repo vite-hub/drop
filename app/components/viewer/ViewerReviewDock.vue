@@ -1,7 +1,7 @@
 <script setup lang="ts">
 defineOptions({ inheritAttrs: false })
 const props = defineProps<{
-  hidden?: boolean
+  editing?: boolean
   open: boolean
   heading: "row" | "none"
   title?: string
@@ -9,11 +9,13 @@ const props = defineProps<{
   settle?: () => Promise<void>
   folded?: boolean
   handleLabel?: string
+  keepFocus?: boolean
 }>()
 const emit = defineEmits<{ close: [] }>()
 const peek = defineModel<boolean>("peek", { default: false })
 useHead({ htmlAttrs: { "data-vitehub-pill": "mark" } })
 const keyboard = useKeyboardOpen()
+const hideTools = computed(() => keyboard.value && (!props.editing || props.open))
 const root = useTemplateRef<HTMLElement>("root")
 const panel = useTemplateRef<HTMLElement>("panel")
 const place = useTemplateRef<HTMLElement>("place")
@@ -29,7 +31,7 @@ function fitCard(card: HTMLElement | undefined) {
   const gap = Number.parseFloat(getComputedStyle(dock).rowGap)
   const tabsHeight = container.offsetHeight - card.offsetHeight - Number.parseFloat(getComputedStyle(card).marginTop)
   const room =
-    dock.offsetTop + dock.offsetHeight - tabsHeight - (keyboard.value ? hiddenAbove : tools.offsetHeight + gap)
+    dock.offsetTop + dock.offsetHeight - tabsHeight - (hideTools.value ? hiddenAbove : tools.offsetHeight + gap)
   container.style.setProperty("--review-card-room", `${room}px`)
 }
 let hiddenAbove = 0
@@ -122,8 +124,7 @@ watch([viewportHeight, keyboard], updateTabJoins, { flush: "post" })
 watchEffect(() => {
   if (import.meta.server) return
   const style = document.documentElement.style
-  if (toolbar.value && !props.hidden)
-    style.setProperty("--vitehub-page-bar", `${Math.max(0, viewportHeight.value - top.value)}px`)
+  if (toolbar.value) style.setProperty("--vitehub-page-bar", `${Math.max(0, viewportHeight.value - top.value)}px`)
   else style.removeProperty("--vitehub-page-bar")
 })
 onBeforeUnmount(() => document.documentElement.style.removeProperty("--vitehub-page-bar"))
@@ -186,7 +187,8 @@ function focusLeft(event: FocusEvent) {
 onClickOutside(place, () => (peek.value = false), { ignore: [POPPER], detectIframe: true })
 function keepFrameFocus(event: MouseEvent) {
   if (
-    document.activeElement instanceof HTMLIFrameElement &&
+    (document.activeElement instanceof HTMLIFrameElement ||
+      (keyboard.value && props.editing && document.activeElement instanceof HTMLTextAreaElement)) &&
     event.target instanceof Element &&
     event.target.closest("button")
   )
@@ -198,7 +200,7 @@ watch(
     if (!open) return
     await nextTick()
     await props.settle?.()
-    if (!props.open) return
+    if (!props.open || props.keepFocus) return
     const target = panel.value?.querySelector<HTMLElement>("[data-comment-editor] textarea") ?? panel.value
     target?.focus({ preventScroll: true })
   },
@@ -212,7 +214,6 @@ watch(
       ref="root"
       :data-comments-open="open || undefined"
       :data-keyboard="keyboard || undefined"
-      :hidden="hidden"
       class="review-dock @container/review-dock pointer-events-none inset-x-2 bottom-(--review-dock-gap) flex max-h-[calc(100%-2rem)] flex-col items-center gap-2 sm:inset-x-4"
       :class="overlay ? 'fixed z-[60]' : 'absolute z-30'"
     >
@@ -256,9 +257,9 @@ watch(
       <div
         ref="place"
         class="review-place relative z-[2] grid max-w-full shrink-0 justify-items-center"
-        :class="{ 'review-away': keyboard }"
+        :class="{ 'review-away': hideTools }"
         :style="foldTo"
-        :inert="keyboard"
+        :inert="hideTools"
         @focusout="focusLeft"
         @mousedown="keepFrameFocus"
         @pointerleave="pointerLeft"
@@ -311,6 +312,27 @@ watch(
 }
 .review-dock[data-comments-open] {
   --review-comments-space: calc(5rem + 0.5rem);
+}
+
+.review-dock[data-inbox] .review-toolbar {
+  background-color: var(--ui-bg);
+  backdrop-filter: none;
+}
+
+.review-dock[data-inbox]:where(:not([data-keyboard]):has(.review-toolbar:not(.folded)))::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset-inline: -0.5rem;
+  bottom: calc(-1 * var(--review-dock-gap));
+  height: calc(5rem + var(--review-dock-gap));
+  background: linear-gradient(transparent, var(--ui-bg) 65%);
+}
+
+@media (width >= 40rem) {
+  .review-dock[data-inbox]::before {
+    inset-inline: -1rem;
+  }
 }
 
 .review-tabs {
@@ -454,6 +476,12 @@ watch(
 
 :root:has(> :is(vitehub-pill, vitehub-tools-off)[edge="bottom"]) .review-place {
   max-width: calc(100% - 6rem);
+}
+
+/* A spacer separates a group from what came before it, so with nothing before it, it would only widen the pill's
+   left padding. */
+.review-toolbar > :deep(span[aria-hidden="true"]:empty:first-child) {
+  display: none;
 }
 
 .review-toolbar :deep(button) {

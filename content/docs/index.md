@@ -6,7 +6,7 @@ description: Drop is where your agents put their plans, docs, and small apps for
 ## How it works {#how-it-works}
 
 1. **Agents drop their work** over MCP: a plan in Markdown, an HTML report, or a small static app made of files.
-2. **Drops start with their owner, or with the team.** On a personal Drop, like drop.vitehub.dev, a new drop starts with **Restricted** access for its owner and admins. On a Drop a team runs for itself, new drops start shared with the Team.
+2. **Share the link.** On drop.vitehub.dev and team hosts, anyone with the link can read a new top-level drop by default. Choose **Team** for internal work or **Restricted** to limit access to you, admins and invitees.
 3. **People review it** full screen. Select text or click a spot in an image to comment. The owner can invite specific people to view or comment, share with the team, who can also edit a Markdown doc together, or share a public link.
 4. **The agent reads the open comments** and drops the next version. Older doc versions stay in history. Apps keep only their latest file set.
 
@@ -64,9 +64,9 @@ Operators set `DROP_QUOTAS=true` to turn quotas on and `DROP_DEFAULT_PLAN` to `f
 
 ## Roles {#roles}
 
-Everyone who signs in joins as a Member. The people whose verified emails the operator lists in `DROP_ADMINS` are Admins, whichever way they sign in. Admins open **Console**, the only admin sidebar link, to manage accounts and sessions in the [ViteHub Console](https://console.vitehub.dev) and to look through what this Drop runs on: the files in Blob, the keys in KV, the database's tables, Env, Schedules, and Rate Limits. Only `DROP_ADMINS` grants the Drop Admin role. **Review shares** and **Reports** are available through Search.
+New accounts start as Members. [Set up the first Admin](/docs/self-host#github) with ViteHub Auth. Admins can read private drops. In **Console → Auth → Users**, they can change roles, ban users, revoke sessions and change plans when quotas are on. **Review shares** and **Reports** are available through Search.
 
-The linked ViteHub team has separate access. Team members with access to this app can use **Site access** to comment on pages. In **Comments**, they can read page threads from every author, including the page paths. **Mine** filters by who started the thread. Members cannot moderate threads in the inbox. Comments on individual drops and hosted sites follow their own sharing rules.
+The linked ViteHub team has separate access. In **Console → Members**, choose **Comments** for this app. **Off** gives no page access, **Read** lets members read page threads, and **Full** lets them post on the site too. Ordinary members can read every author’s page threads and paths in the inbox. **Mine** filters by thread author. Only admins can moderate. Site guests get no page access. Comments on individual drops and hosted sites follow their own sharing rules.
 
 ::roles-table
 ::

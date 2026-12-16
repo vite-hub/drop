@@ -42,21 +42,16 @@ const answer = (status: number, body: unknown): HostReply => ({
   text: JSON.stringify(body),
 })
 
-async function picked(origin: string) {
-  return ((await local.get("picked")) ?? {})[origin]
-}
-
-async function pick(origin: string, target: string) {
-  const all = (await local.get("picked")) ?? {}
-  if (all[origin] !== target) await local.set("picked", { ...all, [origin]: target })
+async function reviewIndex(drop: string, connection: string) {
+  try {
+    return await siteIndex({ expected: connection })
+  } catch {
+    return lastIndex(drop, connection)
+  }
 }
 
 async function reachable(origin: string, drop: string, connection: string) {
-  try {
-    return indexed(await siteIndex({ expected: connection }), origin)
-  } catch {
-    return indexed(await lastIndex(drop, connection), origin)
-  }
+  return indexed(await reviewIndex(drop, connection), origin)
 }
 
 export async function start(origin: string, policy: Policy, { collapsed = false } = {}): Promise<PillStart> {
@@ -69,10 +64,19 @@ async function destination(origin: string, drop: string): Promise<ReviewDestinat
   const link = await linked()
   const connection = link?.drop === drop ? link.id : null
   if (!siteAddress(origin)) return { drop, connection, targets: [], commentError: HTTP_COMMENT_ERROR }
-  if (!connection || !(await reachable(origin, drop, connection))) return { drop, connection, targets: [NOTES_TARGET] }
+  if (!connection) return { drop, connection, targets: [NOTES_TARGET] }
+  const index = await reviewIndex(drop, connection)
+  const capabilities = index?.wholePageComments ? { wholePageComments: true as const } : {}
+  if (!indexed(index, origin)) return { drop, connection, targets: [NOTES_TARGET], ...capabilities }
   const targets = await siteTargets(origin, connection).catch(() => [NOTES_TARGET])
-  const target = await picked(origin)
-  return { drop, connection, targets, ...(target && targets.some((item) => item.id === target) ? { target } : {}) }
+  const target = (await local.get("picked"))?.[origin]
+  return {
+    drop,
+    connection,
+    targets,
+    ...capabilities,
+    ...(target && targets.some((item) => item.id === target) ? { target } : {}),
+  }
 }
 
 const bytes = (base64: string) => Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))
@@ -99,23 +103,23 @@ const DROP_WINDOW = { "copy-link": "copy", "copy-prompt": "prompt" } as const
 
 async function openInDrop(
   origin: string,
-  target: string,
-  what: "copy-link" | "copy-prompt" | "review" | "share",
+  { target, what, path, comment, reply }: Extract<ReviewHostRequest, { type: "open" }>,
   expected: string,
 ) {
   const held = await reviewSession(origin, target, { expected })
   const link = await requireLink(expected)
   if (!held) throw new Error("Connect to Drop first.")
-  const hash = `#${encodeURIComponent(held.token)}`
-  if (what === "review" || what === "share")
-    await browser.tabs.create({ url: `${link.drop}/review/open${what === "share" ? "?share=1" : ""}${hash}` })
-  else
-    await browser.windows.create({
-      url: `${link.drop}/review/open?${DROP_WINDOW[what]}${hash}`,
-      type: "popup",
-      width: 420,
-      height: 360,
-    })
+  const url = new URL("/review/open", link.drop)
+  url.hash = encodeURIComponent(held.token)
+  if (what === "share") url.search = "share=1"
+  if (what === "copy-link" || what === "copy-prompt") url.search = DROP_WINDOW[what]
+  if (what !== "copy-prompt" && path && path !== "/") url.searchParams.set("path", path)
+  if (comment) {
+    url.searchParams.set("comment", String(comment))
+    if (reply) url.searchParams.set("reply", reply)
+  }
+  if (what === "review" || what === "share") await browser.tabs.create({ url: url.href })
+  else await browser.windows.create({ url: url.href, type: "popup", width: 420, height: 360 })
   return { opened: true }
 }
 
@@ -149,12 +153,17 @@ export async function host(request: ReviewHostRequest, from: HostSender, binding
     }
     const held = await reviewSession(origin, target, { create: target === NOTES_TARGET.id, expected: link.id })
     if (!held) throw new Error("Drop didn't connect.")
-    return matches
-      ? held.reply
-      : {
-          destination: { drop: link.drop, connection: link.id, targets: [NOTES_TARGET] },
-          session: held.reply,
-        }
+    if (matches) return held.reply
+    const index = await reviewIndex(link.drop, link.id)
+    return {
+      destination: {
+        drop: link.drop,
+        connection: link.id,
+        targets: [NOTES_TARGET],
+        ...(index?.wholePageComments ? { wholePageComments: true } : {}),
+      },
+      session: held.reply,
+    }
   }
   if (!matches) {
     if (request.type === "session") return null
@@ -184,7 +193,6 @@ async function boundHost(
         await forgetSession(origin, target, undefined, expected)
         return null
       }
-      if (request.chosen) await pick(origin, target)
       if (!(await reachable(origin, drop, expected))) return null
       return (await reviewSession(origin, target, { expected }))?.reply ?? null
     }
@@ -225,6 +233,6 @@ async function boundHost(
       if (target === NOTES_TARGET.id) return answer(404, { message: "Notes are private: nobody else is here." })
       return reviewFetch(origin, target, "/api/review/presence", { method: "POST" }, expected)
     case "open":
-      return openInDrop(origin, target, request.what, expected)
+      return openInDrop(origin, request, expected)
   }
 }

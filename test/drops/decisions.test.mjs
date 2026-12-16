@@ -345,6 +345,35 @@ test("an ellipsis keeps a separate rationale and a detail too long to become a t
   ])
 })
 
+test("a tally names who picked each option, with their picture when they have one", () => {
+  const choices = [{ option: 0, title: "Tabs" }]
+  const decision = { id: "layout", question: "Which layout?", options: [{ title: "Tabs" }, { title: "Sidebar" }] }
+  const votes = [
+    {
+      id: "layout",
+      choices,
+      question: "Which layout?",
+      version: 1,
+      at: 1,
+      by: "Mate",
+      image: "https://example.com/m.png",
+    },
+    { id: "layout", choices, question: "Which layout?", version: 1, at: 2, by: "Ana", mine: true },
+    {
+      id: "layout",
+      choices: [{ option: 1, title: "Sidebar" }],
+      question: "Which layout?",
+      version: 1,
+      at: 3,
+      by: null,
+    },
+  ]
+  assert.deepEqual(tally(decision, votes, 1).voters, [
+    [{ name: "Mate", image: "https://example.com/m.png" }, { name: "You" }],
+    [{ name: "Someone" }],
+  ])
+})
+
 test("republishing an expanded option preserves legacy and new votes even when two labels look alike", async () => {
   const title = "Thanks for sharing..."
   const full = "Thanks for sharing the details."
@@ -357,15 +386,15 @@ test("republishing an expanded option preserves legacy and new votes even when t
     const detail = await dropDetail(await findDrop(made.id), who, "https://drop.example")
     return tally(detail.decisions[0], detail.decisions[0].votes, detail.version)
   }
-  assert.deepEqual((await current()).names, [["You"], []])
+  assert.deepEqual((await current()).voters, [[{ name: "You" }], []])
   assert.equal((await put(made.id, who, { question: "reply", options: [0] })).choices[0].title, full)
   await call(publish, doc({ previous: made.id, decisions: markdown }))
-  assert.deepEqual((await current()).names, [["You"], []])
+  assert.deepEqual((await current()).voters, [[{ name: "You" }], []])
 
   const changed = poll("reply", "What goes out?", [`${title} {full-title}\n  > Thanks for sharing nothing.`, full])
   const republished = await call(publish, doc({ previous: made.id, decisions: changed }))
   assert.ok(republished.structuredContent, republished.message)
-  assert.deepEqual(await current(), { names: [[], []], total: 1, ownWords: 0 })
+  assert.deepEqual(await current(), { voters: [[], []], total: 1, ownWords: 0 })
 })
 
 test("a person picks, changes and clears; the pick follows the drop's versions", async () => {
@@ -499,7 +528,7 @@ test("a pick keeps the question and option it answered when a later version reor
   const missing = await call(readDrop, { id: made.id })
   assert.match(missing.content[0].text, /1 answered\.\n- Your user: 2\. Sidebar/)
   const current = missing.structuredContent.decisions[0]
-  assert.deepEqual(tally(current, current.votes, 3), { names: [[], []], total: 1, ownWords: 0 })
+  assert.deepEqual(tally(current, current.votes, 3), { voters: [[], []], total: 1, ownWords: 0 })
 })
 
 test("switching modes keeps the same id's personal and shared answers and threads separate", async () => {
@@ -582,7 +611,7 @@ test("the checklist shows an answer from an earlier version by the option's titl
   const twins = await dropDetail(await findDrop(made.id), who, "https://drop.example")
   assert.deepEqual(standingPick(twins.decisions[0], twins.version).choices, [{ option: -1, title: "Sidebar" }])
   assert.deepEqual(tally(twins.decisions[0], twins.decisions[0].votes, twins.version), {
-    names: [[], [], []],
+    voters: [[], [], []],
     total: 1,
     ownWords: 0,
   })
@@ -684,7 +713,7 @@ test("a doc's ::poll with columns is a question of picture cards, single or mult
 })
 
 test("only people who can comment pick; no decision, a missing option or the Trash is a 400", async () => {
-  const made = (await call(publish, doc({ decisions: decision }))).structuredContent
+  const made = (await call(publish, doc({ decisions: decision, share: "private" }))).structuredContent
   await assert.rejects(put(made.id, { ...who, actorKind: "agent" }, { question: "layout", options: [0] }), {
     status: 403,
   })

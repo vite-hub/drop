@@ -6,7 +6,8 @@ import UiRadioGroup from "../../../app/components/ui/RadioGroup.vue"
 import { computed, ref, watch } from "vue"
 import { normalizeDrop, type DropCheck, type DropProblem } from "../lib/deployment"
 import { send, type State } from "../lib/messages"
-import { allowOrigin, DEFAULT_DROP, hostOf, releaseOrigin } from "../lib/page"
+import { DEFAULT_DROP, hostOf, releaseOrigin } from "../lib/page"
+import { allowOrigin } from "../lib/permissions"
 
 export interface DropChoice {
   drop: string
@@ -82,6 +83,7 @@ function useHome() {
 }
 
 async function ask(drop: string) {
+  choice.value = undefined
   status.value = { kind: "asking", drop }
   if (await allowOrigin(drop).catch(() => false)) await run(drop)
   else status.value = { kind: "denied", drop }
@@ -95,7 +97,7 @@ async function run(drop: string) {
   }))
   if (result.ok) {
     status.value = { kind: "found", drop: result.drop, name: result.name }
-    choice.value = { drop: result.drop, name: result.name }
+    if (where.value === "own") choice.value = { drop: result.drop, name: result.name }
     return
   }
   await releaseOrigin(drop, props.state)
@@ -107,19 +109,18 @@ async function run(drop: string) {
 </script>
 
 <template>
-  <div class="flex flex-col gap-4">
+  <div class="flex flex-col gap-2">
     <UiRadioGroup
       v-model="where"
-      variant="card"
       legend="Where is your Drop?"
       :ui="{
         legend: 'sr-only',
-        fieldset: 'gap-y-3',
-        item: 'p-4 has-data-[state=checked]:border-inverted has-data-[state=checked]:ring-1 has-data-[state=checked]:ring-inverted',
+        fieldset: 'gap-0 -mx-3',
+        item: 'rounded-md px-3 py-2.5 transition-colors hover:bg-muted active:bg-elevated',
       }"
       :items="[
         { value: 'hosted', label: 'Drop', description: 'drop.vitehub.dev' },
-        { value: 'own', label: 'My own Drop', description: 'One that your team runs at its own address' },
+        { value: 'own', label: 'A team or self-hosted Drop' },
       ]"
     >
       <template #description="{ item }">
@@ -128,14 +129,16 @@ async function run(drop: string) {
     </UiRadioGroup>
 
     <form v-if="where === 'own'" class="flex flex-col gap-2" novalidate @submit.prevent="check">
-      <label for="drop-address" class="text-sm font-medium text-highlighted">Your Drop's address</label>
+      <label for="drop-address" class="text-sm font-medium text-highlighted">Drop address or link</label>
       <div class="flex gap-2">
         <UiInput
           id="drop-address"
           v-model="address"
           class="flex-1"
           :ui="{ base: 'font-mono' }"
-          :highlight="failed"
+          :aria-invalid="failed"
+          aria-describedby="address-status"
+          :readonly="busy"
           placeholder="drop.example.com"
           autocomplete="off"
           spellcheck="false"
@@ -144,9 +147,9 @@ async function run(drop: string) {
         <UiButton type="submit" variant="outline" label="Check" :loading="busy" />
       </div>
 
-      <div aria-live="polite" class="text-sm" data-testid="drop-status">
+      <div id="address-status" aria-live="polite" class="text-sm wrap-anywhere" data-testid="drop-status">
         <p v-if="status.kind === 'idle'" class="text-muted">
-          When you press Check, your browser asks to let Drop talk to this address. Choose Allow.
+          If your browser asks, choose Allow to check this address.
         </p>
         <p v-else-if="status.kind === 'asking'" class="text-muted">Choose Allow in your browser's window.</p>
         <p v-else-if="status.kind === 'checking'" class="text-muted">
@@ -157,10 +160,7 @@ async function run(drop: string) {
           <span>Found <b class="font-medium">{{ status.name }}</b> at <span class="font-mono">{{ host }}</span>.</span>
         </p>
         <div v-else-if="status.kind === 'elsewhere'" class="flex flex-col items-start gap-3 rounded-lg bg-elevated p-3">
-          <p>
-            This Drop lives at <span class="font-mono">{{ hostOf(status.home) }}</span>. Use it? Your browser asks again
-            for that address.
-          </p>
+          <p>This Drop lives at <span class="font-mono">{{ hostOf(status.home) }}</span>.</p>
           <UiButton size="sm" :label="`Use ${hostOf(status.home)}`" @click="useHome" />
         </div>
         <p v-else class="flex gap-2 text-error" role="alert">

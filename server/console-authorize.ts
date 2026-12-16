@@ -1,39 +1,56 @@
-import { H3Event } from "vite-hub/server"
+import { canAppointFirstAdmin } from "vite-hub/auth/server"
 import { defineConsoleAuthorize } from "vite-hub/console/auth"
+import { H3Event } from "vite-hub/server"
 import { contentHost } from "./utils/content-origin"
-import { db } from "vite-hub/database"
-import { and, eq } from "drizzle-orm"
-import { user as users } from "./databases/default/index"
-import { roleOf, syncRole } from "./utils/identity"
 
-const MEMBER = { sections: ["site", "comments:read"], grants: ["comments-read", "comments-write"] } as const
-
-export const consoleReaders = new WeakMap<Request, { id: string; name: string; authorIds?: string[] }>()
+async function isSiteAccessHandoff(request: Request) {
+  if (request.method !== "POST" || !new URL(request.url).pathname.endsWith("/_vitehub/rpc") || !request.body) {
+    return false
+  }
+  const limit = 4096
+  if (Number(request.headers.get("content-length")) > limit) return false
+  const reader = request.clone().body?.getReader()
+  if (!reader) return false
+  try {
+    const bytes = new Uint8Array(limit)
+    let length = 0
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      if (length + value.byteLength > limit) return false
+      bytes.set(value, length)
+      length += value.byteLength
+    }
+    const call: unknown = JSON.parse(new TextDecoder().decode(bytes.subarray(0, length)))
+    return (
+      typeof call === "object" &&
+      call !== null &&
+      "t" in call &&
+      call.t === "q" &&
+      "m" in call &&
+      call.m === "site.access"
+    )
+  } catch {
+    return false
+  } finally {
+    void reader.cancel().catch(() => {})
+  }
+}
 
 export default defineConsoleAuthorize(async (context) => {
   if (contentHost(new H3Event(context.request))) return new Response(null, { status: 404 })
   switch (context.via) {
     case "console": {
-      const email = context.user.email
-      if (!email || roleOf({ email, emailVerified: true }) !== "admin") {
-        const id = `site-access:${context.user.id}`
-        const [person] =
-          email && context.user.emailVerified
-            ? await db
-                .select({ id: users.id })
-                .from(users)
-                .where(and(eq(users.email, email.toLowerCase()), eq(users.emailVerified, true)))
-                .limit(1)
-            : []
-        consoleReaders.set(context.request, {
-          id,
-          name: context.user.name || "Member",
-          ...(person ? { authorIds: [id, person.id] } : {}),
-        })
-        return MEMBER
+      const { consoleAccount } = await import("./utils/console-account")
+      if ((await consoleAccount(context.user))?.role !== "admin") {
+        // Workaround: vite-hub/vitehub#7022
+        if (!context.surface && (await isSiteAccessHandoff(context.request))) {
+          return { sections: ["site", "comments"], grants: ["comments-read", "comments-write"] }
+        }
+        const sections = ["site", "comments:read"]
+        if (await canAppointFirstAdmin(context)) sections.push("auth")
+        return { sections }
       }
-      const [person] = await db.select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1)
-      if (person) await syncRole(person.id)
       return true
     }
     case "cli":

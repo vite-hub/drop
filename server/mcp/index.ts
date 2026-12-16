@@ -12,12 +12,14 @@ import addressFeedback from "./prompts/address_feedback"
 import cleanUpDrops from "./prompts/clean_up_drops"
 import watchPrompt from "./prompts/watch"
 import acceptSuggestion from "./tools/accept_suggestion"
+import comment from "./tools/comment"
 import cleanupReport from "./tools/cleanup_report"
 import createCodeImage from "./tools/create_code_image"
 import createFolder from "./tools/create_folder"
 import draft from "./tools/draft"
 import dropAccess from "./tools/drop_access"
 import editBoard from "./tools/edit_board"
+import getWatchPrompt from "./tools/get_watch_prompt"
 import inboxConversation from "./tools/inbox_conversation"
 import inboxFollow from "./tools/inbox_follow"
 import inboxList from "./tools/inbox_list"
@@ -128,7 +130,9 @@ export function mcpFor(origin: string) {
         publish,
         ...(draftsEnabled ? [draft] : []),
         readDrop,
+        getWatchPrompt,
         readFile,
+        comment,
         reply,
         acceptSuggestion,
         listDrops,
@@ -153,12 +157,13 @@ export function mcpFor(origin: string) {
       onToolCall: ({ name, result, durationMs, event }) => {
         const log = useLogger(event)
         const failed = "isError" in result && Boolean(result.isError)
-        const error = failed
-          ? result.content
-              ?.map((block) => ("text" in block ? block.text : ""))
-              .join(" ")
-              .slice(0, 500)
-          : undefined
+        const error =
+          failed && name !== getWatchPrompt.name
+            ? result.content
+                ?.map((block) => ("text" in block ? block.text : ""))
+                .join(" ")
+                .slice(0, 500)
+            : undefined
         const named = v.safeParse(NamesDrop, "structuredContent" in result ? result.structuredContent : undefined)
         const drop = named.success ? named.output.id : event.context.loggedDrop
         event.context.loggedDrop = undefined

@@ -1,5 +1,4 @@
 import { defineSkill, defineSkills, type Skill } from "vite-hub/skills"
-import comarkUiSkill from "comark-ui/skills/comark-ui/SKILL.md?raw"
 import { skills as comarkSkills } from "comark-ui/skills"
 import prEvidenceMd from "../../skills/pr-evidence/SKILL.md?raw"
 import compressScreenshot from "../../skills/pr-evidence/scripts/compress-screenshot.py?raw"
@@ -11,24 +10,16 @@ const localFiles = import.meta.glob<string>("../../skills/**", {
   eager: true,
 })
 
-const comarkUiReferences = import.meta.glob<string>(
-  "../../node_modules/comark-ui/dist/skills/comark-ui/references/*.md",
-  { query: "?raw", import: "default", eager: true },
-)
+const comarkUi = comarkSkills.find((skill) => skill.name === "comark-ui")!
 const prEvidence = defineSkill({
   "SKILL.md": prEvidenceMd,
   "scripts/compress-screenshot.py": compressScreenshot,
   "references/review.md": prEvidenceReview,
-  "references/annotations.md": comarkUiSkill
-    .replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n+/, "")
-    .replaceAll("](references/", "](comark-ui/references/"),
-  "references/comark-ui/SKILL.md": comarkUiSkill,
-  ...Object.fromEntries(
-    Object.entries(comarkUiReferences).map(([path, text]) => [
-      path.replace("../../node_modules/comark-ui/dist/skills/", "references/"),
-      text,
-    ]),
+  "references/annotations.md": comarkUi.files[0]!.text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n+/, "").replaceAll(
+    "](references/",
+    "](comark-ui/references/",
   ),
+  ...Object.fromEntries(comarkUi.files.map(({ path, text }) => [`references/comark-ui/${path}`, text])),
 })
 
 const localSkills = defineSkills(

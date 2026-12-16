@@ -1,9 +1,11 @@
+import { InkSchema } from "vite-hub/comments/anchor"
 import * as v from "valibot"
+import { WriterAgentInput } from "./agent"
 import { CARD_REASONS } from "./content-unavailable"
 import { LIFETIMES, MAX_KEEP_REASON } from "./expiry"
 import { MAX_SLUG, slugify } from "./links"
 import { MIB } from "./quotas"
-import { MAX_REVIEW_PAGE, SITE_ADDRESS_RULE, siteAddress } from "./review"
+import { MAX_REVIEW_PAGE, REVIEW_COMMIT, REVIEW_PR, SITE_ADDRESS_RULE, siteAddress } from "./review"
 import { SHARES } from "./share"
 import { DROP_KINDS } from "./types"
 import { MAX_USAGE_COUNTS, UI_CONTROLS, UI_MODES, UI_VIAS } from "./ui-usage"
@@ -16,12 +18,29 @@ export const COMMENT_IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "im
 
 export const PublishBaseSchema = v.pipe(v.number(), v.safeInteger(), v.minValue(1))
 
+export const InboxFollowSchema = v.object({
+  dropId: v.optional(v.pipe(v.string(), v.minLength(1), v.maxLength(64), v.description("A site review or folder id."))),
+  folderId: v.optional(
+    v.pipe(
+      v.string(),
+      v.minLength(1),
+      v.maxLength(64),
+      v.description("Folder id from list_folders. Omit when using dropId."),
+    ),
+  ),
+  follow: v.boolean(),
+  queue: v.optional(v.pipe(v.boolean(), v.description("Use a folder you own as an Inbox queue."))),
+})
+
 export const NewDocSchema = v.object({
+  share: v.optional(v.picklist(SHARES)),
+  folder: v.optional(v.pipe(v.string(), v.maxLength(600))),
   filename: v.pipe(v.string(), v.minLength(1), v.maxLength(200)),
   content: v.pipe(v.string(), v.maxLength(MAX_FILE_BYTES, "The file exceeds the 4 MiB limit.")),
   title: v.optional(v.string()),
   supersedes: v.optional(v.string()),
   base: v.optional(PublishBaseSchema),
+  revision: v.optional(v.string()),
 })
 
 export const PositionSchema = v.pipe(
@@ -45,6 +64,7 @@ export const OrderSchema = v.pipe(
 )
 
 export const DropPatchSchema = v.object({
+  agent: v.optional(WriterAgentInput),
   share: v.optional(v.picklist(SHARES)),
   description: v.optional(v.pipe(v.string(), v.maxLength(2000, "Keep the description under 2,000 characters."))),
   url: v.optional(v.pipe(v.string(), v.maxLength(2000))),
@@ -90,52 +110,37 @@ const MentionsSchema = v.optional(v.pipe(v.array(v.pipe(v.string(), v.maxLength(
 
 const thousandths = v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(1000))
 
-export const MAX_INK_STROKES = 60
 export const MAX_COMMENT_LABEL = 200
-export const MAX_INK_POINTS = 6000
-const inkCoordinate = v.pipe(v.number(), v.minValue(-100_000), v.maxValue(100_000))
-
-export const InkSchema = v.pipe(
-  v.object({
-    w: v.pipe(v.number(), v.minValue(1), v.maxValue(100_000)),
-    h: v.pipe(v.number(), v.minValue(1), v.maxValue(100_000)),
-    strokes: v.pipe(
-      v.array(
-        v.object({
-          tool: v.picklist(["marker", "pen", "arrow", "text"]),
-          color: v.pipe(v.string(), v.regex(/^#[0-9a-f]{6}$/i)),
-          width: v.pipe(v.number(), v.minValue(1), v.maxValue(64)),
-          points: v.pipe(v.array(v.tuple([inkCoordinate, inkCoordinate])), v.minLength(1), v.maxLength(MAX_INK_POINTS)),
-          straight: v.optional(v.boolean()),
-          text: v.optional(v.pipe(v.string(), v.maxLength(200))),
-        }),
-      ),
-      v.minLength(1),
-      v.maxLength(MAX_INK_STROKES),
-    ),
-  }),
-  v.check(
-    (ink) => ink.strokes.reduce((sum, stroke) => sum + stroke.points.length, 0) <= MAX_INK_POINTS,
-    `The Marker's strokes hold at most ${MAX_INK_POINTS} points.`,
-  ),
-)
-export type Ink = v.InferOutput<typeof InkSchema>
 
 const RequestIdSchema = v.optional(v.pipe(v.string(), v.uuid()))
 const SenderSchema = v.optional(v.pipe(v.string(), v.minLength(1), v.maxLength(100)))
 
-export const CommentSchema = v.pipe(
+export const ReviewBuildSchema = v.object({
+  pr: v.optional(v.pipe(v.string(), v.regex(REVIEW_PR))),
+  commit: v.optional(v.pipe(v.string(), v.regex(REVIEW_COMMIT))),
+})
+
+export const ImageKeySchema = v.optional(v.pipe(v.string(), v.minLength(1), v.maxLength(64)))
+
+const contextText = v.pipe(v.string(), v.maxLength(32))
+export const QuoteContextSchema = v.optional(v.object({ prefix: contextText, suffix: contextText }))
+
+export const SitePageCommentSchema = v.pipe(
   v.object({
+    agent: v.optional(WriterAgentInput),
     kind: v.picklist(["text", "image", "area", "page"]),
     areaLayout: v.optional(v.literal("plain")),
+    imageKey: ImageKeySchema,
     selector: v.pipe(v.string(), v.maxLength(2000)),
     ox: thousandths,
     oy: thousandths,
     ow: v.optional(thousandths, 0),
     oh: v.optional(thousandths, 0),
     quote: v.optional(v.pipe(v.string(), v.maxLength(2000))),
+    quoteContext: QuoteContextSchema,
     label: v.optional(v.pipe(v.string(), v.maxLength(MAX_COMMENT_LABEL))),
-    page: v.optional(v.pipe(v.string(), v.maxLength(300))),
+    page: v.optional(v.pipe(v.string(), v.maxLength(MAX_REVIEW_PAGE + 300))),
+    build: v.optional(ReviewBuildSchema),
     suggestion: v.optional(v.pipe(v.string(), v.maxLength(2000))),
     at: v.optional(v.pipe(v.number(), v.minValue(0), v.maxValue(86_400))),
     pdfPage: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100_000))),
@@ -174,12 +179,26 @@ export const CommentSchema = v.pipe(
   ),
 )
 
-export const ReviewCommentSchema = v.pipe(
+export const CommentSchema = v.pipe(
+  SitePageCommentSchema,
+  v.check(({ build }) => !build, "Only a site comment can name a build."),
+  v.check(({ page }) => !page || page.length <= 300, "The page must be at most 300 characters."),
+)
+
+const reviewMessage = {
+  agent: v.optional(WriterAgentInput),
+  body: v.pipe(v.string(), v.trim(), v.minLength(1, "Write a comment."), v.maxLength(4000)),
+  requestId: RequestIdSchema,
+  as: SenderSchema,
+  page: v.pipe(v.string(), v.startsWith("/"), v.maxLength(MAX_REVIEW_PAGE)),
+  build: v.optional(ReviewBuildSchema),
+}
+
+const ReviewAreaSchema = v.pipe(
   v.object({
-    body: v.pipe(v.string(), v.trim(), v.minLength(1, "Write a comment."), v.maxLength(4000)),
-    requestId: RequestIdSchema,
-    as: SenderSchema,
-    page: v.pipe(v.string(), v.startsWith("/"), v.maxLength(MAX_REVIEW_PAGE)),
+    ...reviewMessage,
+    kind: v.optional(v.literal("area")),
+    imageKey: ImageKeySchema,
     selector: v.optional(v.pipe(v.string(), v.maxLength(2000)), ""),
     label: v.optional(v.pipe(v.string(), v.maxLength(MAX_COMMENT_LABEL))),
     ox: thousandths,
@@ -195,6 +214,11 @@ export const ReviewCommentSchema = v.pipe(
   v.check((input) => input.ox + input.ow <= 1000 && input.oy + input.oh <= 1000, "The area must stay inside the page."),
   v.check((input) => input.ow > 0 && input.oh > 0, "An area needs a width and a height."),
 )
+
+export const ReviewCommentSchema = v.variant("kind", [
+  v.object({ ...reviewMessage, kind: v.literal("page") }),
+  ReviewAreaSchema,
+])
 
 export const ReviewSitesSchema = v.object({
   origin: v.pipe(v.string(), v.maxLength(300)),
@@ -217,7 +241,12 @@ export const NotesSessionSchema = v.object({
 })
 
 export const ReviewOpenSchema = v.union([
-  v.object({ token: v.pipe(v.string(), v.maxLength(2048)), prompt: v.optional(v.boolean()) }),
+  v.object({
+    token: v.pipe(v.string(), v.maxLength(2048)),
+    prompt: v.optional(v.boolean()),
+    path: v.optional(v.pipe(v.string(), v.startsWith("/"), v.maxLength(MAX_REVIEW_PAGE))),
+    comment: v.optional(v.pipe(v.number(), v.safeInteger(), v.minValue(1))),
+  }),
   v.object({ doc: v.pipe(v.string(), v.maxLength(2048)) }),
 ])
 
@@ -233,9 +262,10 @@ export const SiteSchema = v.object({
   folder: v.optional(v.pipe(v.string(), v.maxLength(600))),
 })
 
-export const CommentPatchSchema = v.object({ resolved: v.boolean() })
+export const CommentPatchSchema = v.object({ resolved: v.boolean(), agent: v.optional(WriterAgentInput) })
 
 export const CommentReplySchema = v.object({
+  agent: v.optional(WriterAgentInput),
   body: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(4000)), ""),
   mentions: MentionsSchema,
   requestId: RequestIdSchema,
@@ -243,6 +273,7 @@ export const CommentReplySchema = v.object({
 })
 
 export const CommentEditSchema = v.object({
+  agent: v.optional(WriterAgentInput),
   body: v.pipe(v.string(), v.trim(), v.minLength(1, "Write a comment."), v.maxLength(4000)),
   mentions: MentionsSchema,
 })
@@ -251,6 +282,7 @@ export const SkillPatchSchema = v.object({ enabled: v.boolean("Say whether the s
 
 export type CodeImageInput = v.InferOutput<typeof CodeImageSchema>
 export type CommentInput = v.InferOutput<typeof CommentSchema>
+export type ReviewBuild = v.InferOutput<typeof ReviewBuildSchema>
 export type ReviewCommentInput = v.InferOutput<typeof ReviewCommentSchema>
 
 export const CodeImageSchema = v.strictObject({

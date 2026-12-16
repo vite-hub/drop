@@ -20,35 +20,33 @@ export default defineMcpTool({
   name: "list_drops",
   title: "List drops",
   description:
-    "List top-level drops or folder contents with links, access and expiry. Without a folder, query or kind searches subfolders. Can list Trash, drops shared with you and plan usage. Owners get a watch URL for the selected folder.",
+    "List top-level drops with access, expiry and plan usage. Choose at most one of folder, trash or sharedWithMe. Use query or kind to search subfolders. Owners get a watch URL for the selected folder.",
   annotations: { readOnlyHint: true },
   inputSchema: toStandardJsonSchema(
-    v.object({
+    v.strictObject({
       query: v.optional(
         v.pipe(
           v.string(),
           v.description(
-            "Words to find in the title, file name, slug, links, version notes, or a doc's text. A PR number like 12 finds a drop linking that PR.",
+            "Search titles, filenames, slugs, notes and saved URLs. For example, #12 finds a link to PR 12. Outside Trash and Shared with me, also search document text, resources and earlier version notes.",
           ),
         ),
       ),
       folder: v.optional(
-        v.pipe(
-          v.string(),
-          v.description("Id or link of a folder: list or search only what's inside it, subfolders included."),
-        ),
+        v.pipe(v.string(), v.description("Folder ID or link. Lists direct children unless query or kind is set.")),
       ),
       kind: v.optional(v.picklist(DROP_KINDS)),
       shared: v.optional(
-        v.pipe(v.boolean(), v.description("true for shared drops only, false for private ones only.")),
+        v.pipe(
+          v.boolean(),
+          v.description("Filter by sharing setting. Use false for private and true for team or public."),
+        ),
       ),
       trash: v.optional(v.pipe(v.boolean(), v.description("List the Trash instead."))),
       sharedWithMe: v.optional(
         v.pipe(
           v.boolean(),
-          v.description(
-            "List what others share instead: on a team Drop the team's folders and teammates' drops, on a personal one the public links the user opened.",
-          ),
+          v.description("List drops shared with you, including invitations, team folders and public links you opened."),
         ),
       ),
       limit: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(200)), 50),
@@ -56,17 +54,20 @@ export default defineMcpTool({
   ),
   handler: async ({ query, folder, kind, shared, trash, sharedWithMe, limit }, event) => {
     const who = await requireIdentity(event)
+    if ([folder, trash, sharedWithMe].filter(Boolean).length > 1)
+      throw new HTTPError({ status: 400, message: "Choose only one of folder, trash or sharedWithMe." })
     const words = searchWords(query)
+    const kinds = kind ? [kind] : undefined
     const inside = folder ? await findDropByRef(folder, event) : null
     if (folder && (!inside || inside.kind !== "folder" || !permissions(inside, who).view))
       throw new HTTPError({ status: 404, message: `No folder with id ${folder}.` })
     const start =
       inside && who.actorKind === "agent" && who.userId === inside.ownerId ? await activityStart() : undefined
     const list = inside
-      ? listFolder(inside, event, { query, who })
+      ? listFolder(inside, event, { query, kinds, who })
       : sharedWithMe
         ? listSharedWithMe(who, event)
-        : listDrops(who, event, trash ? { trash } : { query, kinds: kind ? [kind] : undefined })
+        : listDrops(who, event, trash ? { trash } : { query, kinds })
     const [all, usage, watch] = await Promise.all([
       list,
       getUsage(who.userId),
@@ -76,17 +77,28 @@ export default defineMcpTool({
       (drop) =>
         (!kind || drop.kind === kind) &&
         (shared === undefined || (drop.share !== "private") === shared) &&
-        (inside ||
-          !(trash || sharedWithMe) ||
+        (!(trash || sharedWithMe) ||
           words.every((word) =>
-            `${drop.title} ${drop.filename} ${drop.slug} ${drop.note ?? ""}`.toLowerCase().includes(word),
+            `${drop.title} ${drop.filename} ${drop.slug} ${drop.note ?? ""} ${drop.href ?? ""}`
+              .toLowerCase()
+              .includes(word),
           )),
     )
     const drops = matched.slice(0, limit).map((drop) => mcpDrop(drop, event.url.origin))
     const usageLine = usage.enabled
       ? `Plan ${usage.plan}: ${quota("drops", usage.drops.used, usage.drops.limit)}, ${quota("storage", usage.bytes.used, usage.bytes.limit, mib)}, ${quota("writes this month", usage.writes.used, usage.writes.limit)}.`
       : "No plan limits."
-    const text = `${drops.map(dropLine).join("\n") || (inside ? `Nothing in ${inside.title}${words.length ? " matches" : ""}.` : trash ? "The Trash is empty." : sharedWithMe ? "Nothing is shared with you yet." : "No drops.")}${matched.length > drops.length ? `\n…and ${matched.length - drops.length} more.` : ""}\n${usageLine}${watch ? `\n\n${watchLine(watch)}` : ""}`
+    const empty =
+      words.length || kind || shared !== undefined
+        ? "No drops match these filters."
+        : inside
+          ? `Nothing in ${inside.title}.`
+          : trash
+            ? "The Trash is empty."
+            : sharedWithMe
+              ? "Nothing is shared with you yet."
+              : "No drops."
+    const text = `${drops.map(dropLine).join("\n") || empty}${matched.length > drops.length ? `\n…and ${matched.length - drops.length} more.` : ""}\n${usageLine}${watch ? `\n\n${watchLine(watch)}` : ""}`
     return {
       content: [{ type: "text" as const, text }],
       structuredContent: { drops, total: matched.length, usage, ...(watch ? { watch } : {}) },

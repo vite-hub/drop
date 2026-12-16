@@ -1,3 +1,4 @@
+import { indexCommentsOutbox } from "vite-hub/comments/client"
 import type { CommentDelivery, CommentsOutboxEntry, CommentsTransport, CommentThread } from "vite-hub/comments/client"
 import type { CommentInput } from "#shared/schemas"
 import type { CommentAttachment, CommentReply, DropComment } from "#shared/types"
@@ -7,6 +8,7 @@ export type CommentPlace = Omit<CommentInput, "body" | "mentions">
 
 export interface SiteCommentPlace {
   page: string
+  build?: DropComment["build"]
   ox: number
   oy: number
   ow: number
@@ -279,8 +281,6 @@ export function fileUrls() {
   }
 }
 
-export const replyKey = (threadId: string, requestId: string) => `${threadId}\n${requestId}`
-
 function outboxOf(server: readonly DropComment[], entries: readonly CommentsOutboxEntry[], view: OutboxView) {
   const mine = entries.filter((entry) => dropOf(entry) === view.drop)
   const landed = new Map(view.accepted)
@@ -288,12 +288,7 @@ function outboxOf(server: readonly DropComment[], entries: readonly CommentsOutb
     if (comment.requestId) landed.set(comment.requestId, comment.id)
     for (const reply of comment.replies) if (reply.requestId) landed.set(reply.requestId, comment.id)
   }
-  const creates = new Map(mine.flatMap((entry) => (entry.kind === "create" ? [[entry.id, entry] as const] : [])))
-  const parentOf = (threadId: string) => {
-    const parent = creates.get(threadId)
-    return parent ? (landed.get(parent.requestId) ?? parent.id) : threadId
-  }
-  return { mine, landed, creates, parentOf }
+  return indexCommentsOutbox(mine, { accepted: (entry) => landed.get(entry.requestId), replyIds: view.replyIds })
 }
 
 export function waitingReplies(
@@ -301,34 +296,30 @@ export function waitingReplies(
   entries: readonly CommentsOutboxEntry[],
   view: OutboxView,
 ) {
-  const { mine, landed, parentOf } = outboxOf(server, entries, view)
-  return mine.flatMap((entry) =>
-    entry.kind === "reply" && !landed.has(entry.requestId)
-      ? [[parentOf(entry.input.threadId), entry.requestId] as const]
-      : [],
-  )
+  const { replies } = outboxOf(server, entries, view)
+  return [...replies].flatMap(([thread, waiting]) => waiting.map(({ entry }) => [thread, entry.requestId] as const))
+}
+
+export function landedId(id: string, requestId: string | undefined, listed: readonly DropComment[]) {
+  if (!requestId || listed.some((comment) => comment.id === id)) return undefined
+  return listed.find((comment) => comment.requestId === requestId)?.id
 }
 
 export function withOutbox(server: DropComment[], entries: readonly CommentsOutboxEntry[], view: OutboxView) {
-  const { mine, landed, creates, parentOf } = outboxOf(server, entries, view)
-  if (!mine.length) return server
-  const stored = new Set(server.flatMap((comment) => comment.replies.map((reply) => reply.id)))
-  const replies = new Map<string, CommentReply[]>()
-  for (const entry of mine) {
-    if (entry.kind !== "reply" || landed.has(entry.requestId)) continue
-    const parent = parentOf(entry.input.threadId)
-    const id = view.replyIds?.get(replyKey(parent, entry.requestId))
-    if (id && stored.has(id)) continue
-    replies.set(parent, [...(replies.get(parent) ?? []), pendingReply(entry, view, id)])
-  }
+  const { creates, replies } = outboxOf(server, entries, view)
+  if (!creates.length && !replies.size) return server
   const withReplies = (comment: DropComment) => {
     const waiting = replies.get(comment.id)
-    return waiting ? { ...comment, replies: [...comment.replies, ...waiting] } : comment
+    if (!waiting) return comment
+    const stored = new Set(comment.replies.map((reply) => reply.id))
+    const added = waiting.flatMap(({ entry, messageId }) =>
+      messageId && stored.has(messageId) ? [] : [pendingReply(entry, view, messageId)],
+    )
+    return added.length ? { ...comment, replies: [...comment.replies, ...added] } : comment
   }
-  const pending = [...creates.values()].flatMap((entry) => {
-    const target = entry.kind === "create" ? targetOf(entry.input.metadata) : undefined
-    if (!target || landed.has(entry.requestId)) return []
-    return [withReplies(pendingComment(entry, target, view))]
+  const pending = creates.flatMap((entry) => {
+    const target = targetOf(entry.input.metadata)
+    return target ? [withReplies(pendingComment(entry, target, view))] : []
   })
   return [...server.map(withReplies), ...pending]
 }
@@ -368,7 +359,7 @@ function pendingComment(entry: CommentsOutboxEntry, target: Target, view: Outbox
   }
   if (target.route === "review") {
     const { page, ox, oy, ow, oh } = target.place
-    return { ...base, ...words, kind: "area", ox, oy, ow, oh, page }
+    return { ...base, ...words, kind: "area", ox, oy, ow, oh, page: target.origin + page, build: target.place.build }
   }
   const { place } = target
   return {
@@ -376,18 +367,21 @@ function pendingComment(entry: CommentsOutboxEntry, target: Target, view: Outbox
     ...words,
     kind: place.kind,
     areaLayout: place.areaLayout,
+    imageKey: place.imageKey,
     selector: place.selector,
     ox: place.ox,
     oy: place.oy,
     ow: place.ow,
     oh: place.oh,
     quote: place.quote ?? null,
+    quoteContext: place.quoteContext,
     suggestion: place.suggestion ?? null,
     at: place.at ?? null,
     pdfPage: place.pdfPage ?? null,
     ink: place.ink ?? null,
     label: place.label ?? null,
     page: place.page ?? null,
+    build: place.build,
   }
 }
 

@@ -120,13 +120,13 @@ test("a sent comment's pin shows before its screenshot and Drop's answer, and th
   const browser = await chromium.launch()
   try {
     const { drop, page, ui } = await open(browser)
-    const gets = drop.gets
     await comment(page, ui, "Should be 10 €")
     // The screenshot is still drawing and nothing has reached Drop, yet the pin is there and the composer is gone.
     const sending = ui.getByRole("button", { name: "Sending your comment" })
     await sending.waitFor({ state: "attached" })
     assert.equal(await ui.locator(".pop").isHidden(), true)
     assert.equal(drop.posts.length, 0)
+    await page.mouse.click(10, 10)
     // Nothing else opens while it's on its way: the note stays for a send that fails.
     await ui.getByRole("button", { name: /^Comments\b/ }).click()
     await ui.getByText("Sending your comment…").waitFor()
@@ -134,6 +134,7 @@ test("a sent comment's pin shows before its screenshot and Drop's answer, and th
     await page.evaluate(() => window.finishShot())
     while (!drop.posts.length) await page.waitForTimeout(10)
     const [post] = drop.posts
+    const gets = drop.gets
     post.reply({ status: 200, body: { n: 3, thread: thread(3, post.data) } })
     await ui.getByRole("button", { name: "Comment #3 by Ada" }).waitFor({ state: "attached" })
     await ui.getByRole("button", { name: /^Comment #3 by / }).waitFor()
@@ -170,7 +171,7 @@ test("a sent comment joins an existing pin's group after Drop answers, with both
   }
 }, 20_000)
 
-test("the composer keeps keyboard focus and Send in view and can be canceled by touch", async () => {
+test("the composer keeps keyboard focus and Send in view, survives a swipe, and dismisses on a tap", async () => {
   const browser = await chromium.launch()
   try {
     const { drop, page, ui } = await open(browser, html, { hasTouch: true })
@@ -190,7 +191,23 @@ test("the composer keeps keyboard focus and Send in view and can be canceled by 
     })
     assert.equal(await note.inputValue(), draft)
     assert.ok(await note.evaluate((node) => node.matches(":focus")))
-    await ui.getByRole("button", { name: "Cancel comment" }).tap()
+    assert.equal(await ui.locator(".pop .field").getByRole("button").count(), 2)
+
+    await page.evaluate(() => {
+      document.body.style.height = "3000px"
+      document.addEventListener("scrollend", () => (window.swipeEnded = true), { once: true })
+    })
+    const cdp = await page.context().newCDPSession(page)
+    const touch = (type, y) =>
+      cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: 10, y }] })
+    await touch("touchStart", 450)
+    for (let y = 430; y >= 150; y -= 20) await touch("touchMove", y)
+    await touch("touchEnd")
+    await page.waitForFunction(() => window.swipeEnded && scrollY > 100, null, { timeout: 5000 })
+    assert.ok(await note.isVisible(), "scrolling outside the composer keeps it open")
+    assert.equal(await note.inputValue(), draft)
+
+    await page.touchscreen.tap(10, 10)
     assert.ok(await note.isHidden())
     assert.equal(drop.posts.length, 0)
   } finally {
@@ -198,7 +215,7 @@ test("the composer keeps keyboard focus and Send in view and can be canceled by 
   }
 }, 20_000)
 
-test("a saved pin confirms Send only when visible, and thread actions support arrow keys", async () => {
+test("a saved pin confirms Send only when visible, and thread actions are in the tab order", async () => {
   const browser = await chromium.launch()
   try {
     const { drop, page, ui } = await open(browser)
@@ -215,14 +232,12 @@ test("a saved pin confirms Send only when visible, and thread actions support ar
     await save(1)
     await ui.getByRole("button", { name: /^Comment #1 by / }).click()
     assert.ok(await ui.getByText("Sent as #1.").isHidden())
-    const more = ui.getByRole("button", { name: "More actions" })
-    await more.press("Enter")
-    const openDrop = ui.getByRole("menuitem", { name: "Open in Drop" })
-    await page.keyboard.press("ArrowDown")
-    assert.ok(await openDrop.evaluate((node) => node.matches(":focus")))
+    await ui.getByRole("button", { name: "Open comment #1 in Drop" }).focus()
+    await page.keyboard.press("Tab")
+    assert.ok(await ui.getByRole("button", { name: "Copy comment link" }).evaluate((node) => node.matches(":focus")))
+    assert.ok(await ui.getByRole("button", { name: "Copy full screenshot" }).isHidden())
     await page.keyboard.press("Escape")
-    assert.ok(await more.evaluate((node) => node.matches(":focus")))
-    await ui.locator(".thread").getByRole("button", { name: "Close" }).click()
+    assert.ok(await ui.locator(".thread").isHidden())
     await pickFromMenu(ui, "pins")
     await save(2)
     await ui.getByText("Sent as #2.").waitFor()
@@ -266,8 +281,57 @@ test("a tooltip stays open while writing, and its saved comment stays reachable 
     assert.equal(await tip.isHidden(), true)
     assert.equal(await ui.locator("[data-action=comments]").getAttribute("aria-label"), "Comments, 1")
     await pickFromMenu(ui, "list")
-    await ui.locator(".list .row-item").click()
     await ui.locator(".thread").getByText("Explain the tax rate", { exact: true }).waitFor()
+  } finally {
+    await browser.close()
+  }
+}, 20_000)
+
+test("the page pill keeps rich links and images with a plain text caption in the draft", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { ui, drop } = await open(browser)
+    await pickFromMenu(ui, "page")
+    const note = ui.getByPlaceholder("Comment on the whole page")
+    await note.fill("See ")
+    await note.evaluate((field) => {
+      for (const [type, value] of [
+        ["text/html", '<a href="/pricing">Plans</a>'],
+        ["text/html", '<img src="/pricing.png" alt="Plans">'],
+        ["text/uri-list", "https://example.org/pricing"],
+        ["text/plain", "[Plans](/pricing)"],
+      ]) {
+        const clipboardData = new DataTransfer()
+        clipboardData.setData("text/plain", "Plans")
+        clipboardData.setData(type, value)
+        field.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }))
+      }
+    })
+    assert.equal(await note.inputValue(), "See ")
+    assert.equal(await note.isEditable(), true)
+    assert.equal(drop.posts.length, 0)
+  } finally {
+    await browser.close()
+  }
+}, 20_000)
+
+test("the page pill restores a pasted whole-page comment when Drop refuses it", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { drop, page, ui } = await open(browser)
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
+    await pickFromMenu(ui, "page")
+    const note = ui.getByPlaceholder("Comment on the whole page")
+    await page.evaluate((text) => navigator.clipboard.writeText(text), DICTATED)
+    await note.press("ControlOrMeta+V")
+    while (!drop.posts.length) await page.waitForTimeout(10)
+    const [post] = drop.posts
+    assert.equal(post.data.kind, "page")
+    assert.equal(post.data.body, DICTATED)
+    post.reply({ status: 429, body: { message: "Try again in a minute." } })
+    await ui.getByText("Try again in a minute.").waitFor()
+    assert.equal(await note.inputValue(), DICTATED)
+    assert.equal(await ui.locator(".pin").count(), 0)
   } finally {
     await browser.close()
   }

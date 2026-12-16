@@ -5,8 +5,9 @@ import { expect, test } from "vite-plus/test"
 import { previewSandbox } from "../../app/utils/feedback.ts"
 import { planDocument } from "../../shared/documents.ts"
 import { TYPESET_CSS } from "../../shared/typeset.ts"
+import { screenshot } from "../screenshot.mjs"
 
-const { renderMarkdownCached } = await import("../../server/utils/markdown-document.ts")
+const { renderMarkdownCached, withDocProperties } = await import("../../server/utils/markdown-document.ts")
 const styles = (
   await Promise.all(
     ["typeset.css", "document-shell.css"].map((file) =>
@@ -20,12 +21,7 @@ const filler = Array.from({ length: 30 }, (_, i) => `Line ${i} of the plan.`).jo
 const sections = `## Setup\n\n${filler}\n\n### Keys\n\n${filler}\n\n## Walkthrough\n\n${filler}\n`
 const plain = (await renderMarkdownCached("zen-plain", async () => `# Plan\n\n${sections}`)).html
 // A compare spreads past the text into the room beside it, so the outline keeps a column of its own there.
-const shot = (color) =>
-  "data:image/svg+xml;utf8," +
-  encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="160"><rect width="320" height="160" fill="${color}"/></svg>`,
-  )
-const compare = `::compare\n:::screenshot{src="${shot("#ed2020")}" alt="Before" title="Before"}\n:::\n:::screenshot{src="${shot("#2020ed")}" alt="After" title="After"}\n:::\n::`
+const compare = `::compare\n:::screenshot{src="${await screenshot("#ed2020")}" alt="Before" title="Before"}\n:::\n:::screenshot{src="${await screenshot("#2020ed")}" alt="After" title="After"}\n:::\n::`
 const wide = (await renderMarkdownCached("zen-compare", async () => `# Plan\n\n${compare}\n\n${sections}`)).html
 
 async function open(browser, body, zen = false, width = 1400) {
@@ -67,6 +63,29 @@ test("zen hides a doc's outline, and turning it off brings the outline back", { 
     assert.equal(await outline(frame).isVisible(), false)
     await zen(page, frame, false)
     await outline(frame).waitFor({ state: "visible" })
+  } finally {
+    await browser.close()
+  }
+})
+
+// The box above the title (label, links, Copy, See more) goes too, and a PDF exported from zen still has it.
+test("zen hides a doc's properties box on screen, not in print", { timeout: 30_000 }, async () => {
+  const browser = await chromium.launch()
+  try {
+    const body = await withDocProperties(plain, { resources: [], updatedAt: Date.UTC(2026, 11, 14) })
+    const { page, frame } = await open(browser, body)
+    const box = frame.locator("article > dl.cfm")
+    await box.waitFor({ state: "visible" })
+    const titleTop = () => frame.locator("h1").evaluate((h1) => h1.getBoundingClientRect().top)
+    const below = await titleTop()
+    await zen(page, frame, true)
+    assert.equal(await box.isVisible(), false)
+    assert.ok((await titleTop()) < below, "the title moves up into the box's place")
+    await page.emulateMedia({ media: "print" })
+    assert.equal(await box.isVisible(), true)
+    await page.emulateMedia({ media: "screen" })
+    await zen(page, frame, false)
+    await box.waitFor({ state: "visible" })
   } finally {
     await browser.close()
   }

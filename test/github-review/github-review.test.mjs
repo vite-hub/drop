@@ -215,6 +215,30 @@ test("with the GitHub client unset, the routes answer 404", async () => {
     await assert.rejects(call, (error) => error.status === 404)
 })
 
+test("a GitHub user grant from the callback can submit a review", async () => {
+  insertDrop("doc", { resources: JSON.stringify([{ url: PR }]) })
+  const start = await within(connectGet, request("/api/github-review/connect?drop=doc"))
+  const url = new URL(start.headers.get("location"))
+  assert.equal(url.searchParams.get("client_id"), state.githubClientId)
+  const callback = new URL(url.searchParams.get("redirect_uri"))
+  callback.searchParams.set("state", url.searchParams.get("state"))
+  callback.searchParams.set("code", "one-use-code")
+  vi.stubGlobal("fetch", async (input, init) => {
+    const req = new Request(input, init)
+    if (new URL(req.url).pathname === "/login/oauth/access_token") {
+      assert.equal((await req.formData()).get("code"), "one-use-code")
+      return Response.json({ access_token: "gho_person" })
+    }
+    assert.equal(req.headers.get("authorization"), "Bearer gho_person")
+    return Response.json({ login: "owner", id: 42 })
+  })
+  const done = await within(callbackGet, request(callback.pathname + callback.search))
+  assert.equal(done.status, 302)
+  const history = reviewHistory()
+  await review("doc", { event: "APPROVE" })
+  assert.equal(history.length, 1)
+})
+
 test("a review sends the comments written since that person's last review on the pull request", async () => {
   vi.useFakeTimers({ toFake: ["Date"] })
   insertDrop("doc", { title: "Plan", slug: "plan", resources: JSON.stringify([{ url: PR }]) })
@@ -232,7 +256,7 @@ test("a review sends the comments written since that person's last review on the
   await comment("doc", "New since then")
   const posted = []
   vi.stubGlobal("fetch", async (url, init = {}) => {
-    assert.equal(init.headers.Authorization, "Bearer gho_person")
+    assert.equal(new Headers(init.headers).get("authorization"), "Bearer gho_person")
     if (!init.method || init.method === "GET")
       return Response.json([
         { user: { id: 42 }, submitted_at: "2026-12-02T10:00:00Z" },

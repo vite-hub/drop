@@ -2,6 +2,7 @@ import { toStandardJsonSchema } from "@valibot/to-json-schema"
 import { HTTPError } from "vite-hub/server"
 import { defineMcpTool } from "nitro-mcp-toolkit"
 import * as v from "valibot"
+import { agentMetadata, WriterAgentInput } from "#shared/agent"
 import { boardOutline } from "#shared/board"
 import { findDropByRef, permissions } from "../../utils/drops"
 import { writeBoard } from "../../utils/boards"
@@ -14,8 +15,10 @@ export default defineMcpTool({
   title: "Edit a board",
   description:
     "Add, change or remove items and arrows on a shared board using ids from read_drop. Edit only what the user requested. Preserve other people's drawings.",
+  annotations: { readOnlyHint: false, destructiveHint: true },
   inputSchema: toStandardJsonSchema(
     v.object({
+      agent: v.optional(WriterAgentInput),
       id: v.pipe(v.string(), v.description("The board's drop id, or its link.")),
       add: v.optional(v.pipe(v.array(BoardItemInput), v.maxLength(500))),
       edges: v.optional(v.pipe(v.array(BoardEdgeInput), v.maxLength(500), v.description("Arrows to add."))),
@@ -35,14 +38,14 @@ export default defineMcpTool({
       ),
     }),
   ),
-  handler: async ({ id, ...edit }, event) => {
+  handler: async ({ id, agent, ...edit }, event) => {
     const who = await requireIdentity(event)
     const drop = await findDropByRef(id, event)
     if (!drop || drop.kind !== "board" || !permissions(drop, who).edit)
       throw new HTTPError({ status: 404, message: `No board with id ${id} you can edit.` })
     if (drop.head || drop.expired)
       throw new HTTPError({ status: 409, message: "That's an older version of the board; edit the latest one." })
-    const { board, changed } = await writeBoard(drop, { edit, who })
+    const { board, changed } = await writeBoard(drop, { edit, who }, agentMetadata(agent))
     logDrop(event, drop, { change: "board" })
     return {
       content: [
