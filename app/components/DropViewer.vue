@@ -3158,6 +3158,11 @@ function answerQuestion(event?: MouseEvent) {
   else decisionCollapsed.value = false
 }
 const docQuestions = shallowRef<{ placed: string[]; shown: string[] }>({ placed: [], shown: [] })
+watch(
+  () => drop.value.id,
+  () => (docQuestions.value = { placed: [], shown: [] }),
+  { flush: "sync" },
+)
 const questionsLeft = computed(() =>
   decisions.value && canDecide.value ? decisions.value.filter((_, index) => !currentPicks.value[index]) : [],
 )
