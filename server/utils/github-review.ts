@@ -7,6 +7,8 @@ import { githubUser, ForgeApiError, type ForgeUserGrant, type GitHubProvider } f
 import { useServerEnv } from "vite-hub/env"
 import { dropPath } from "#shared/links"
 import { pullRequestOf } from "#shared/resources"
+import { COMMENT_IMAGE_TYPES } from "#shared/schemas"
+import { isPublic } from "#shared/share"
 import type { GitHubReviewLink } from "#shared/types"
 import { account, drops } from "../databases/default/index"
 import { threadsFor } from "./comments"
@@ -27,7 +29,10 @@ const Review = v.object({
 })
 export type GitHubReview = v.InferOutput<typeof Review>
 const Commit = v.object({ sha: v.pipe(v.string(), v.regex(/^[\da-f]{40}$/i)) })
-const PullRevision = v.object({ base: Commit, head: Commit })
+const PullRevision = v.object({
+  base: v.object({ ...Commit.entries, repo: v.object({ private: v.boolean() }) }),
+  head: Commit,
+})
 const Comparison = v.object({
   files: v.array(v.object({ filename: v.string(), patch: v.optional(v.string()) })),
 })
@@ -52,10 +57,13 @@ function pullRequests(github: GitHubProvider) {
       }
       return all
     },
-    async comparison(repo: string, number: number) {
+    async pull(repo: string, number: number) {
       const { base, head } = v.parse(PullRevision, await get(`/repos/${repo}/pulls/${number}`))
-      const { files } = v.parse(Comparison, await get(`/repos/${repo}/compare/${base.sha}...${head.sha}?per_page=1`))
-      return { head: head.sha, files }
+      return { base: base.sha, head: head.sha, private: base.repo.private }
+    },
+    async comparison(repo: string, pull: { base: string; head: string }) {
+      const { files } = v.parse(Comparison, await get(`/repos/${repo}/compare/${pull.base}...${pull.head}?per_page=1`))
+      return { head: pull.head, files }
     },
     async review(
       repo: string,
@@ -200,6 +208,20 @@ export async function githubReviewOf(row: DropRow, who: Identity | null, event?:
   return link
 }
 
+const ImageTicket = v.object({ d: v.string() })
+export const reviewImageTicket = (event: H3Event, dropId: string) => seal(event, "review-image", { d: dropId })
+export async function openReviewImage(event: H3Event, ticket: string) {
+  const image = await unseal(event, "review-image", ImageTicket, ticket)
+  const row = image && (await findDrop(image.d, event))
+  return row?.kind === "image" &&
+    row.blobKey &&
+    !row.trashedAt &&
+    !row.expired &&
+    COMMENT_IMAGE_TYPES.some((type) => type === row.contentType)
+    ? row
+    : null
+}
+
 const Sealed = v.object({ t: v.string() })
 const sealToken = (event: H3Event, token: string) => seal(event, "github", { t: token })
 const openToken = async (event: H3Event, text: string | null) =>
@@ -262,10 +284,18 @@ interface DiffLine {
 type LineComment = DiffLine & { body: string }
 type DiffAnchor = DiffLine & { change: " " | "+" | "-"; text: string }
 
+interface ReviewComment {
+  n: number
+  url: string
+  text: string[]
+  screenshots: string[]
+  line?: DiffAnchor
+}
+
 export interface ReviewItem {
   title: string
   url: string
-  comments: { n: number; url: string; text: string[]; screenshots: string[]; line?: DiffAnchor }[]
+  comments: ReviewComment[]
 }
 
 type Element = DefaultTreeAdapterTypes.Element
@@ -386,37 +416,42 @@ async function commentsSince(
         written.some(({ thread }) => thread.version === row.version && DIFF_ROW.test(thread.meta.selector))
           ? await renderedLines(row.blobKey, pull, event).catch(() => undefined)
           : undefined
-      const comments = written.map(({ thread, messages }) => {
-        const shots = messages.flatMap((message) =>
-          message.attachments.flatMap((id) => {
-            const file = attachments.get(id)
-            return file ? [new URL(file.url, origin).href] : []
-          }),
-        )
-        const capture = captures?.get(thread.meta.dropId)
-        if (
-          capture?.kind === "image" &&
-          capture.parentId === row.id &&
-          capture.blobKey &&
-          !capture.trashedAt &&
-          !capture.expired &&
-          permissions(capture, who).view
-        )
-          shots.unshift(`${origin}${dropPath(toSummary(capture))}`)
-        const url = new URL(page)
-        url.searchParams.set("comment", String(thread.n))
-        const line = thread.version === row.version ? lineOf?.(thread.meta.selector) : undefined
-        return {
-          n: thread.n,
-          url: url.href,
-          text: messages.map((message) => message.body),
-          screenshots: shots,
-          ...(line ? { line } : {}),
-        }
-      })
+      const imageUrl = async (id: string) => `${origin}/api/review-images/${await reviewImageTicket(event, id)}`
+      const comments = await Promise.all(
+        written.map(async ({ thread, messages }) => {
+          const imageIds = messages.flatMap((message) =>
+            message.attachments.filter((id) => {
+              const type = attachments.get(id)?.contentType
+              return COMMENT_IMAGE_TYPES.some((known) => known === type)
+            }),
+          )
+          const capture = captures?.get(thread.meta.dropId)
+          if (
+            capture?.kind === "image" &&
+            COMMENT_IMAGE_TYPES.some((type) => type === capture.contentType) &&
+            capture.parentId === row.id &&
+            capture.blobKey &&
+            !capture.trashedAt &&
+            !capture.expired &&
+            permissions(capture, who).view
+          )
+            imageIds.unshift(capture.id)
+          const url = new URL(page)
+          url.searchParams.set("comment", String(thread.n))
+          const line = thread.version === row.version ? lineOf?.(thread.meta.selector) : undefined
+          return {
+            n: thread.n,
+            url: url.href,
+            text: messages.map((message) => message.body),
+            screenshots: await Promise.all(imageIds.map(imageUrl)),
+            ...(line ? { line } : {}),
+          }
+        }),
+      )
       return {
         title: row.title,
         url: page,
+        public: isPublic(row.share),
         comments,
         messageIds: written.flatMap(({ messages }) => messages.map(({ id }) => id)),
       }
@@ -437,24 +472,30 @@ const quoted = (text: string) =>
     .map((line) => `> ${line}`.trimEnd())
     .join("\n")
 
-const linksOf = (comment: ReviewItem["comments"][number]) =>
-  [
-    `[comment ${comment.n}](${comment.url})`,
-    ...comment.screenshots.map((url, index) =>
-      comment.screenshots.length > 1 ? `[screenshot ${index + 1} in Drop](${url})` : `[screenshot in Drop](${url})`,
-    ),
-  ].join(" · ")
+const escaped = (text: string) =>
+  text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;")
+
+function withLink(comment: ReviewComment, text: string, quote: boolean) {
+  if (comment.screenshots.length)
+    return `${text}\n\n${comment.screenshots
+      .map((src, index) => {
+        const alt = `Screenshot${comment.screenshots.length > 1 ? ` ${index + 1}` : ""} for comment ${comment.n}`
+        return `<a href="${escaped(comment.url)}"><img src="${escaped(src)}" width="560" alt="${alt}"></a>`
+      })
+      .join("\n\n")}`
+  const arrow = `[↗](${comment.url} "Open in Drop")`
+  return /(?:^|\n)(?:> )?\s*(?:```|~~~)[^\n]*$/.test(text)
+    ? `${text}\n${quote ? "> " : ""}${arrow}`
+    : `${text} ${arrow}`
+}
 
 export function reviewBody(message: string, items: ReviewItem[]) {
   const parts = message.trim() ? [message.trim()] : []
-  if (items.length) {
-    const groups = items.map((item) => {
-      const comments = item.comments.map(
-        (comment) => `${comment.text.map(quoted).join("\n>\n")}\n\n${linksOf(comment)}`,
-      )
-      return `#### [${item.title.replaceAll(/[[\]]/g, "")}](${item.url})\n\n${comments.join("\n\n")}`
-    })
-    parts.push(`### Comments in Drop\n\n${groups.join("\n\n")}`)
+  for (const item of items) {
+    const comments = item.comments.map((comment) => withLink(comment, comment.text.map(quoted).join("\n>\n"), true))
+    parts.push(
+      `${comments.join("\n\n")}\n\n<sub>From <a href="${escaped(item.url)}">${escaped(item.title)}</a> in Drop</sub>`,
+    )
   }
   return parts.join("\n\n")
 }
@@ -493,7 +534,23 @@ export async function sendReview(
     github.reviews(pull.repo, pull.number),
     reviewedDrops(event, row, pull, who),
   ])
-  const items = await commentsSince(rows, who, reviewCoverage(reviews, id), pull, event)
+  const found = await commentsSince(rows, who, reviewCoverage(reviews, id), pull, event)
+  let pulled: ReturnType<typeof github.pull> | undefined
+  const pullOf = () => (pulled ??= github.pull(pull.repo, pull.number))
+  const hidesScreenshots = found.some(
+    (item) => !item.public && item.comments.some((comment) => comment.screenshots.length),
+  )
+  const repoPrivate = hidesScreenshots
+    ? await pullOf().then(
+        (details) => details.private,
+        () => false,
+      )
+    : true
+  const items = repoPrivate
+    ? found
+    : found.map((item) =>
+        item.public ? item : { ...item, comments: item.comments.map((comment) => ({ ...comment, screenshots: [] })) },
+      )
   const body = reviewBody(input.message, items)
   if (!body && input.event !== "APPROVE")
     throw new HTTPError({ status: 400, statusText: "Write a message: you have no new comments in Drop to send." })
@@ -501,7 +558,9 @@ export async function sendReview(
   const marker = `<!-- drop-review:v1:${ids.length ? ` ${ids.join(" ")}` : ""} -->`
   const marked = (text: string) => (text ? `${text}\n\n${marker}` : marker)
   const comparison = items.some((item) => item.comments.some((comment) => comment.line))
-    ? await github.comparison(pull.repo, pull.number).catch(() => undefined)
+    ? await pullOf()
+        .then((details) => github.comparison(pull.repo, details))
+        .catch(() => undefined)
     : undefined
   let inline: string | undefined
   if (comparison) {
@@ -516,7 +575,7 @@ export async function sendReview(
           if (!comment.line) return true
           const { path, side, line, change, text } = comment.line
           if (patches.get(path)?.get(`${change}${line}`) !== text) return true
-          comments.push({ path, side, line, body: `${comment.text.join("\n\n")}\n\n${linksOf(comment)}` })
+          comments.push({ path, side, line, body: withLink(comment, comment.text.join("\n\n"), false) })
           return false
         }),
       }))
