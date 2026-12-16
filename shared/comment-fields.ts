@@ -1,8 +1,7 @@
 import * as v from "valibot"
+import { MAX_COMMENT_FIELDS } from "./comment-field-limits.js"
 
-export const MAX_COMMENT_FIELDS = 8
 const MAX_FIELD_OPTIONS = 50
-export const MAX_FIELD_TEXT = 500
 
 type FieldValue = string | number | boolean
 export type FieldValues = Record<string, FieldValue>

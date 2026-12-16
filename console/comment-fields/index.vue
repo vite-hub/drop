@@ -2,7 +2,7 @@
 // Workaround: vite-hub/vitehub#6995
 import { computed, nextTick, reactive, ref, useTemplateRef } from "vue"
 import { useConsole } from "vite-hub/console/vue"
-import { MAX_COMMENT_FIELDS, MAX_FIELD_TEXT } from "../../shared/comment-fields"
+import { MAX_COMMENT_FIELDS, MAX_FIELD_TEXT } from "../../shared/comment-field-limits.js"
 
 const TYPES = { string: "Text", choice: "Choice", integer: "Whole number", number: "Number", boolean: "Yes/No" }
 
