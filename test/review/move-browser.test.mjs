@@ -110,6 +110,9 @@ test(
       await drag(A, { x: P1.x, y: P1.y + 14 })
       assert.deepEqual(await ids("#col > *"), ["p1", "a", "p2"])
 
+      // The toolbar of the box just dropped covers the first paragraph until that box is deselected.
+      await page.keyboard.press("Escape")
+      await read(() => new Promise(requestAnimationFrame))
       await page.mouse.dblclick(P1.x, P1.y)
       await page.keyboard.press("ControlOrMeta+A")
       await page.keyboard.type("First")
