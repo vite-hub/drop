@@ -137,6 +137,10 @@ test("the migration adds the tables, and deleting a drop, a message or an accoun
   assert.equal(sql.prepare("SELECT count(*) AS n FROM inbox_messages").get().n, 0)
 })
 
+test("an unknown view is refused instead of listing everything", async () => {
+  assert.equal((await asking(listGet, request("/api/inbox?view=sideways"), ada)).status, 400)
+})
+
 test("a mention reaches the person, with the drop and comment to open, and never the author", async () => {
   shared("doc")
   await known("doc", ada)
@@ -463,7 +467,7 @@ test("read ids are checked", async () => {
     400,
   )
   assert.equal((await asking(readPut, request("/api/inbox/read", { method: "PUT", body: {} }), ada)).status, 400)
-  assert.equal((await markRead(ada, [])).status, 200)
+  assert.equal((await markRead(ada, [])).status, 400)
   assert.equal((await markRead(ada, ["c:missing"])).status, 200)
 })
 

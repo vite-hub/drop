@@ -1875,12 +1875,15 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   });
   draw.addEventListener("pointercancel", () => { start = null; box.hidden = true; });
 
+  // Where a point sits in an element's box, in thousandths.
+  const spotIn = (er, at) => ({ x: er.width ? clamp(((at.x - er.left) / er.width) * 1000) : 0, y: er.height ? clamp(((at.y - er.top) / er.height) * 1000) : 0 });
+
   // The note for an area: point is a click's spot, or null for a box or strokes, whose pin goes on its corner.
   function compose(r, target, point, shot, retake, matches, held) {
     const er = held ? held.rect : target.getBoundingClientRect();
     const { selector, imageKey, label } = held || { selector: pathOf(target), imageKey: commentTargets.imageKey(target), label: describe(target) };
     const pinAt = point || { x: r.left, y: r.top };
-    const spot = { x: er.width ? clamp(((pinAt.x - er.left) / er.width) * 1000) : 0, y: er.height ? clamp(((pinAt.y - er.top) / er.height) * 1000) : 0 };
+    const spot = spotIn(er, pinAt);
     const anchor = point ? { left: point.x, right: point.x, top: point.y, bottom: point.y } : r;
     area = { rect: r, anchor, viewport: { width: innerWidth, height: innerHeight }, selector, imageKey, label, spot, shot };
     ${
@@ -2734,6 +2737,15 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const m = e.data;
     if (e.source !== parent || e.origin !== drop || !m || m.__drop !== true) return;
     if (m.type === "scroll-key") keyScroll(m.key, m.shift === true);
+    // Drop's own box over the frame: the element under it, named as a box drawn here would be (see compose).
+    if (m.type === "describe" && inDrop) {
+      const { left, top, right, bottom } = m.rect;
+      const target = anchorFor(left, top, right, bottom, host);
+      parent.postMessage({
+        __drop: true, type: "described", id: m.id, selector: pathOf(target).slice(0, 2000), imageKey: commentTargets.imageKey(target),
+        label: describe(target).slice(0, 200), spot: spotIn(target.getBoundingClientRect(), { x: left, y: top }),
+      }, drop);
+    }
     if (m.type === "hello" && !inDrop) {
       inDrop = true;
       paintFolder();

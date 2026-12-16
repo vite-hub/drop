@@ -20,7 +20,9 @@ const others: Record<string, (path: string) => Response> = {
   "https://acme.example.com": () => json({ drop: DROP, name: "Example Drop", version: "0.1.0" }),
 }
 
-export type Consent = "approve" | "close" | "cancel" | "deny"
+export type Consent = "approve" | "close" | "cancel" | "deny" | "hang" | "busy"
+
+export const SIGN_IN_WINDOW = 77
 
 export async function startBrowser(options: { hand?: "everywhere"; drop?: string; pinned?: boolean } = {}) {
   const page = { id: fakeBrowser.runtime.id, url: fakeBrowser.runtime.getURL("/welcome.html") }
@@ -54,7 +56,19 @@ export async function startBrowser(options: { hand?: "everywhere"; drop?: string
   }
   vi.spyOn(fakeBrowser.action, "getUserSettings").mockResolvedValue({ isOnToolbar: !!options.pinned } as never)
   vi.spyOn(fakeBrowser.identity, "getRedirectURL").mockReturnValue(REDIRECT)
+  const hanging = new Map<number, (error: Error) => void>()
+  const closed = vi.spyOn(fakeBrowser.windows, "remove").mockImplementation(async (id) => {
+    hanging.get(id)?.(new Error("The user did not approve access."))
+    hanging.delete(id)
+  })
   vi.spyOn(fakeBrowser.identity, "launchWebAuthFlow").mockImplementation(async ({ url }) => {
+    if (answers.consent === "busy" || hanging.size) throw new Error("Only one web auth flow is allowed at a time.")
+    if (answers.consent === "hang") {
+      const left = new Promise<never>((_resolve, reject) => hanging.set(SIGN_IN_WINDOW, reject))
+      // SAFETY: the background reads only the tab's url and windowId.
+      await fakeBrowser.tabs.onCreated.trigger({ url, windowId: SIGN_IN_WINDOW } as never)
+      return left
+    }
     if (answers.consent === "close") throw new Error("The user did not approve access.")
     if (answers.consent === "cancel") return undefined as never
     if (answers.consent === "approve") return drop.approve(url)
@@ -84,7 +98,7 @@ export async function startBrowser(options: { hand?: "everywhere"; drop?: string
       new Promise((resolve) => void fakeBrowser.runtime.onMessage.trigger(message, page, resolve)) as never,
   )
 
-  return { drop, granted, asked, answers }
+  return { drop, granted, asked, answers, closed }
 }
 
 export async function render(component: Component) {
