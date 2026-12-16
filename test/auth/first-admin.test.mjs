@@ -19,7 +19,7 @@ beforeEach(() => {
 })
 afterEach(() => vi.unstubAllEnvs())
 
-// Drop's Auth with its real first-admin setting, on the test database and with email sign-up on.
+// Drop's schema and roles with firstUserAdmin on, as server/auth.ts sets it. The CI e2e job checks the real build.
 function auth() {
   return createAuthHandler(
     defineAuth(() => ({
