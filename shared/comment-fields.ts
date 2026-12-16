@@ -2,6 +2,7 @@ import * as v from "valibot"
 
 const MAX_COMMENT_FIELDS = 8
 const MAX_FIELD_OPTIONS = 50
+export const MAX_FIELD_TEXT = 500
 
 type FieldValue = string | number | boolean
 export type FieldValues = Record<string, FieldValue>
