@@ -61,6 +61,8 @@ function createInboxDelivery() {
     },
   })
   const known = new Map<string, Operation>()
+  // Sent changes the lists have not loaded yet: the queue drops an entry before the refreshed list arrives.
+  const settling = shallowRef<Operation[]>([])
   const folder = useRouter().currentRoute
   watch(
     queue.entries,
@@ -69,7 +71,14 @@ function createInboxDelivery() {
     },
     { flush: "sync" },
   )
-  watch(account, () => known.clear(), { flush: "sync" })
+  watch(
+    account,
+    () => {
+      known.clear()
+      settling.value = []
+    },
+    { flush: "sync" },
+  )
   sent.on((id) => {
     const input = known.get(id)
     known.delete(id)
@@ -87,13 +96,17 @@ function createInboxDelivery() {
       const folderId = folder.value.query.folder
       if (typeof folderId === "string") update.push(`${keys.inbox}:${folderId}`, `${keys.inboxDone}:${folderId}`)
     }
-    if (update.length) void app.runWithContext(() => refreshNuxtData(update))
+    if (!update.length) return
+    if (input?.kind === "read") settling.value = [...settling.value, input]
+    void app
+      .runWithContext(() => refreshNuxtData(update))
+      .finally(() => (settling.value = settling.value.filter((applied) => applied !== input)))
   })
   async function dismiss(id: string) {
     await queue.dismiss(id)
     known.delete(id)
   }
-  return { ...queue, dismiss, account, onSent: sent.on }
+  return { ...queue, dismiss, account, settling, onSent: sent.on }
 }
 
 const senders = new WeakMap<object, ReturnType<typeof createInboxDelivery>>()

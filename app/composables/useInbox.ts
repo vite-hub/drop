@@ -30,8 +30,9 @@ export function useInbox(view: "pending" | "done" = "pending", folder?: () => st
     const loaded = [...page.data.value.items, ...(older.value?.items ?? []).filter((item) => !seen.has(item.id))]
     const hidden = new Set<string>()
     const read = new Set<string>()
-    for (const { input, error } of delivery.entries.value) {
-      if (input.kind !== "read" || error) continue
+    const waiting = delivery.entries.value.flatMap(({ input, error }) => (error ? [] : [input]))
+    for (const input of [...delivery.settling.value, ...waiting]) {
+      if (input.kind !== "read") continue
       const { ids, done, snoozeUntil } = input.body
       for (const id of ids) {
         if (done !== undefined || snoozeUntil !== undefined) {
