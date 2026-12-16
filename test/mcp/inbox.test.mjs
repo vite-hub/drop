@@ -154,10 +154,29 @@ test("inbox_list cuts a long body in the text and keeps it whole in the structur
   assert.equal(result.structuredContent.items[0].body, body)
 })
 
-test("inbox_mark_read sends each id once", async () => {
+test("inbox_mark_read sends each id once, and needs at least one", async () => {
   const result = await call(inboxMarkRead, { ids: ["i1", "i2", "i1"] })
   assert.deepEqual(inbox.readInbox.mock.calls[0][2], ["i1", "i2"])
   assert.match(result.content[0].text, /Marked 2 Inbox items read/)
+  assert.equal((await call(inboxMarkRead, { ids: [] })).isError, true)
+  assert.equal(inbox.readInbox.mock.calls.length, 1)
+})
+
+test("inbox_mark_read takes the wake time as an ISO time or as epoch milliseconds", async () => {
+  const at = Date.now() + 3600000
+  await call(inboxMarkRead, { ids: ["i1"], snoozeUntil: at })
+  await call(inboxMarkRead, { ids: ["i1"], snoozeUntil: new Date(at).toISOString() })
+  assert.deepEqual(
+    inbox.readInbox.mock.calls.map((callArgs) => callArgs[4]),
+    [at, at],
+  )
+  assert.equal((await call(inboxMarkRead, { ids: ["i1"], snoozeUntil: Date.now() - 1000 })).isError, true)
+})
+
+test("inbox_list passes includeSent and folder through", async () => {
+  inbox.listInbox.mockResolvedValue({ followedFolders: [], items: [], following: [] })
+  await call(inboxList, { view: "pending", includeSent: true, folder: "dir" })
+  assert.deepEqual(inbox.listInbox.mock.calls[0].slice(2), [undefined, true, "pending", "dir"])
 })
 
 test("inbox_follow follows by default and unfollows on follow: false", async () => {

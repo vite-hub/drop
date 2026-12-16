@@ -1,4 +1,5 @@
 import { defineMcpTool } from "nitro-mcp-toolkit"
+import { toolOf } from "whocalls/mcp"
 import type { H3Event } from "vite-hub/server"
 import { requireIdentity } from "../utils/identity"
 import { callInbox, type inboxRegistry } from "../utils/inbox-operations"
@@ -15,15 +16,13 @@ export function inboxTool<Op extends Operation>(
   op: Op,
   present: (result: Called<Op>, input: Parameters<Op["run"]>[0], origin: string) => Presentation,
 ) {
-  if (!op.mcp || !("tool" in op.mcp)) throw new Error(`${op.name} has no MCP tool.`)
+  const tool = toolOf(op)
+  if (!tool) throw new Error(`${op.name} has no MCP tool.`)
   return defineMcpTool({
-    name: op.mcp.tool,
-    title: op.mcp.title,
-    description: op.description,
-    annotations:
-      op.kind === "read"
-        ? { readOnlyHint: true }
-        : { readOnlyHint: false, destructiveHint: op.additive !== true, idempotentHint: op.idempotent ?? false },
+    name: tool.name,
+    title: tool.title,
+    description: tool.description,
+    annotations: tool.annotations,
     inputSchema: op.input,
     handler: async (input: Parameters<Op["run"]>[0], event: H3Event) => {
       const who = await requireIdentity(event)

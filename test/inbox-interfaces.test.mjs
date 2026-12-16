@@ -28,18 +28,21 @@ const files = (dir, match) =>
     .map((name) => join(dir, name))
 const source = (file) => readFileSync(join(root, file), "utf8")
 
-/** The operation each Inbox route calls, read from the route file. */
-const routes = files("server/api/inbox", /\.(get|put|post)\.ts$/).flatMap((file) => {
+/** The operation each Inbox route calls, read from the route file. A route that calls none fails the test. */
+const routes = files("server/api/inbox", /\.(get|put|post)\.ts$/).map((file) => {
   const [, name, method] = /([^/]+)\.(get|put|post)\.ts$/.exec(file)
   const called = /callInbox\(\s*[^,]+,\s*[^,]+,\s*"http",\s*(\w+)/.exec(source(file))
-  if (!called) return []
   const path = name === "index" ? "/api/inbox" : `/api/inbox/${name}`
-  return [{ method: method.toUpperCase(), path, operation: operations[called[1]] }]
+  return { file, method: method.toUpperCase(), path, operation: called && operations[called[1]] }
 })
 
 test("every Inbox route, tool, command and UI call reaches an operation or says why not", async () => {
+  for (const route of routes) assert.ok(route.operation, `${route.file} calls no inbox operation`)
   const registered = source("server/mcp/index.ts")
-  const toolFiles = files("server/mcp/tools", /^inbox_\w+\.ts$/)
+  // A tool is an Inbox tool when it reaches the Inbox code, whatever its name.
+  const toolFiles = files("server/mcp/tools", /\.ts$/).filter((file) =>
+    /utils\/(inbox|inbox-operations|drop-access)"/.test(source(file)),
+  )
   const mcp = createMcpHandler({
     name: "drop-test",
     version: "1",
@@ -71,6 +74,9 @@ test("every Inbox route, tool, command and UI call reaches an operation or says 
   const body = await (await toResponse(await mcp(request), request)).text()
   const { tools } = JSON.parse(body.startsWith("{") ? body : body.match(/^data: (.+)$/m)[1]).result
   assert.equal(tools.length, toolFiles.length)
+  for (const tool of tools)
+    for (const [property, definition] of Object.entries(tool.inputSchema.properties))
+      assert.ok(definition.description, `${tool.name}.${property} has a description`)
   const scripted = [...source("scripts/inbox.mjs").matchAll(/^ {4}case "(\w+)":/gm)].map((match) => match[1])
   for (const command of scripted) assert.ok(Object.hasOwn(COMMANDS, command), `${command} is in COMMANDS`)
 
@@ -105,7 +111,10 @@ test("every Inbox route, tool, command and UI call reaches an operation or says 
       ),
       ...Object.entries(COMMANDS)
         .filter(([, operation]) => !operation)
-        .map(([command]) => ({ id: command, only: "Not an Inbox operation: it calls the files or access routes." })),
+        .map(([command]) => ({
+          id: command,
+          only: "Not an Inbox operation: it uploads a file through the files route.",
+        })),
     ],
     ui: uiSurface(ui),
   })

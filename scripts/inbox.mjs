@@ -50,13 +50,13 @@ export const COMMANDS = {
   send: "inbox.send",
   reply: "inbox.send",
   publish: null,
-  people: null,
-  invite: null,
-  access: null,
-  revoke: null,
-  request: null,
-  accept: null,
-  ignore: null,
+  people: "inbox.access",
+  invite: "inbox.access",
+  access: "inbox.access",
+  revoke: "inbox.access",
+  request: "inbox.access",
+  accept: "inbox.access",
+  ignore: "inbox.access",
 }
 
 class UsageError extends Error {}

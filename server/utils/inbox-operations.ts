@@ -5,16 +5,19 @@ import {
   OperationError,
   type Operation,
   type OperationDefinition,
+  type OperationOutput,
   type Result,
 } from "whocalls"
 import { type H3Event, HTTPError } from "vite-hub/server"
 import * as v from "valibot"
 import { agentMetadata, WriterAgentInput } from "#shared/agent"
-import { INBOX_MAX_IDS, INBOX_MAX_SNOOZE, type InboxPage } from "#shared/inbox"
+import { INBOX_MAX_IDS, INBOX_MAX_SNOOZE, INBOX_MAX_SUBJECT, type InboxPage } from "#shared/inbox"
 import { InboxFollowSchema } from "#shared/schemas"
 import { INBOX_DATA, PublicLink, Words } from "../mcp/inbox"
+import { AccessInput, dropAccess } from "./drop-access"
 import type { Identity } from "./identity"
 import { followInbox, inboxConversation, listInbox, readInbox, sendInbox } from "./inbox"
+import { publishTask, TaskInput } from "./inbox-task"
 
 export interface InboxApp {
   event: H3Event
@@ -35,7 +38,7 @@ function define<const Name extends string, Input, Output, Accepts = Input>(
       } catch (error) {
         ctx.app.thrown = error
         if (error instanceof HTTPError)
-          throw new OperationError({ code: `INBOX_${error.status}`, why: error.statusText ?? "The Inbox refused it." })
+          throw new OperationError({ code: `INBOX_${error.status}`, why: error.statusText ?? error.message })
         throw error
       }
     },
@@ -111,6 +114,7 @@ export const markReadOperation = define({
     v.object({
       ids: v.pipe(
         v.array(v.pipe(v.string(), v.minLength(1))),
+        v.minLength(1, "Pass at least one id."),
         v.maxLength(INBOX_MAX_IDS, `Mark up to ${INBOX_MAX_IDS} items at a time.`),
         v.description("The ids from inbox_list."),
       ),
@@ -187,7 +191,7 @@ export const sendOperation = define({
   run: (input, { app }) => sendInbox(app.event, app.who, input),
   report: (output) => `Sent ${output.id} in conversation ${output.conversationId}.`,
   exclude: {
-    mcp: "A model writes with notify_user and answers with inbox_reply.",
+    mcp: "A model writes with inbox.notify (notify_user) and answers with inbox.reply (inbox_reply).",
   },
 })
 
@@ -224,13 +228,108 @@ export const replyOperation = define({
   },
 })
 
+export const notifyOperation = define({
+  name: "inbox.notify",
+  kind: "write",
+  description:
+    "Send an explicitly requested in-app message to a user-supplied email. Attach accessible drops by dropId; invite with drop_access. Omit to only for requested review notices in the user’s own Inbox. Read replies with inbox_conversation.",
+  input: toStandardJsonSchema(
+    v.object({
+      to: v.optional(
+        v.pipe(
+          v.string(),
+          v.email(),
+          v.description("Email of the person's Drop account. Leave it out only for kind review to yourself."),
+        ),
+      ),
+      subject: v.optional(v.pipe(v.string(), v.maxLength(INBOX_MAX_SUBJECT), v.description("A short subject line."))),
+      body: v.pipe(Words, v.description("The message, in plain words.")),
+      dropId: v.optional(v.pipe(v.string(), v.minLength(1), v.description("A drop this is about, by id."))),
+      link: v.optional(v.pipe(PublicLink, v.description("A public http or https link to attach."))),
+      kind: v.optional(
+        v.pipe(v.picklist(["message", "share", "review"]), v.description("Default message.")),
+        "message",
+      ),
+      agent: v.optional(WriterAgentInput),
+    }),
+  ),
+  additive: true,
+  run: async ({ to, subject, body, dropId, link, kind, agent }, { app }) => {
+    if (!to && kind !== "review")
+      throw new HTTPError({
+        status: 400,
+        statusText: "Say who it is for: pass to, an email the user gave you. Nothing was sent.",
+      })
+    return sendInbox(
+      app.event,
+      app.who,
+      {
+        ...(to ? { to } : {}),
+        ...(subject ? { subject } : {}),
+        body,
+        ...(dropId ? { dropId } : {}),
+        ...(link ? { link } : {}),
+        kind,
+      },
+      agentMetadata(agent),
+    )
+  },
+  report: (output, { to }) =>
+    `Sent ${to ? `to ${to}` : "to the user's own Inbox"}${output.conversationId ? `. Conversation ${output.conversationId}: read replies with inbox_conversation` : ""}.`,
+  mcp: { tool: "notify_user", title: "Send a message to someone's Inbox" },
+  exclude: {
+    http: "Over HTTP a message is inbox.send.",
+    cli: "The CLI sends through inbox.send.",
+    ui: "The UI sends through inbox.send.",
+  },
+})
+
+export const accessOperation = define({
+  name: "inbox.access",
+  kind: "destructive",
+  description: `Only on request. With dropId, owners search contacts (people), list grants (list), invite by userId or exact email (to, role view/comment), or revoke by userId. Confirm recipient and role. Readers request commenting (request). Accept or ignore with Inbox itemId instead. ${INBOX_DATA}`,
+  input: toStandardJsonSchema(AccessInput),
+  readOnlyWhen: ({ action }) => action === "people" || action === "list",
+  run: (input, { app }) => dropAccess(app.event, app.who, input),
+  report: (output, { action }) => {
+    const people = "people" in output ? output.people : undefined
+    if (people) return `Found ${people.length} ${people.length === 1 ? "person" : "people"} for ${action}.`
+    return `Ran ${action}${"state" in output ? `: ${output.state}` : ""}.`
+  },
+  mcp: { tool: "drop_access", title: "Invite someone or respond to a Drop invitation or comment request" },
+})
+
+export const taskOperation = define({
+  name: "inbox.task",
+  kind: "write",
+  description:
+    "Create a card in a private queue folder, with folder and decisionKey, or revise a pending card, with previous and base. Include revision when the read returned one. A conflict, or a card that was snoozed or finished, answers 409.",
+  input: toStandardJsonSchema(TaskInput),
+  run: (input, { app }) => publishTask(app.event, app.who, input),
+  report: () => "Saved the queue card.",
+  exclude: {
+    mcp: "A model writes queue cards with publish.",
+    cli: "The CLI does not write queue cards.",
+    ui: "The UI does not write queue cards.",
+  },
+})
+
 export const inboxRegistry = createRegistry(
-  [listInboxOperation, conversationOperation, markReadOperation, followOperation, sendOperation, replyOperation],
+  [
+    listInboxOperation,
+    conversationOperation,
+    markReadOperation,
+    followOperation,
+    sendOperation,
+    replyOperation,
+    notifyOperation,
+    accessOperation,
+    taskOperation,
+  ],
   { name: "drop-inbox", version: "1.0.0", callers: ["cli", "mcp", "http", "ui"] },
 )
 
 type Operations = typeof inboxRegistry.operations
-type OutputOf<Op extends Operations[number]> = Awaited<ReturnType<Op["run"]>>
 
 export async function callInbox<Op extends Operations[number]>(
   event: H3Event,
@@ -247,8 +346,8 @@ export async function callInbox<Op extends Operations[number]>(
     ...(who.actorKind === "agent" ? { actor: { id: who.actorName, kind: "agent" as const } } : {}),
   })
   if (!result.ok) throw app.thrown ?? refused(result)
-  // SAFETY: the registry ran this operation and it succeeded, so its output is the one OutputOf describes.
-  return result as Extract<Result<OutputOf<Op>>, { ok: true }>
+  // SAFETY: whocalls 0.0.1 types `registry.call` as `Result<unknown>` for every name, so the output type is asserted here, once.
+  return result as Extract<Result<OperationOutput<typeof inboxRegistry, Op["name"]>>, { ok: true }>
 }
 
 function refused({ failure }: Extract<Result, { ok: false }>) {
