@@ -2776,7 +2776,9 @@ const deliveryCount = computed(() =>
 )
 const recoveryCount = computed(() => delivery.value.unlisted.length + outbox.heldIds.value.length)
 const unlistedHere = computed(() => delivery.value.unlisted.some((entry) => dropOf(entry) === drop.value.id))
+const siteFields = provideSiteCommentFields(() => drop.value)
 provideDropComments({
+  fields: siteFields,
   source: () => panelComments.value,
   scope: () => activityScope.value,
   page: () => (isApp.value ? page.value : site?.page.value),

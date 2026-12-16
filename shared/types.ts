@@ -462,6 +462,7 @@ export interface SiteReviewItem extends DropComment {
   elementImageKey?: string
   requestId?: string
   screenshot: { id: string; link: string; slug: string; url: string } | null
+  markedScreenshot?: string
   spot: { x: number; y: number } | null
 }
 
@@ -489,6 +490,7 @@ export interface ReviewThread {
   spot: { x: number; y: number } | null
   box: { ox: number; oy: number; ow: number; oh: number }
   screenshot: string | null
+  markedScreenshot?: string
   images: { id: string; filename: string }[]
   replies: {
     id: string

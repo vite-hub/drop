@@ -80,6 +80,7 @@ writeFileSync(
   window.injectReviewDraft = injectReviewDraft
   window.useVersionTo = () => () => ""
   window.injectDrop = () => ({})
+  window.injectSiteCommentFields = () => undefined
   window.useConfirm = () => async () => false
   window.useCommentsRecovery = () => ({ open: Vue.ref(false) })
   window.guest = false

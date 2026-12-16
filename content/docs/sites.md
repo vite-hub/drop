@@ -89,7 +89,7 @@ Show the bookmarks bar with :kbd[⌘] :kbd[Shift] :kbd[B] on a Mac or :kbd[Ctrl]
 2. Drag a box over what you mean. :kbd[Esc] cancels.
 3. Write the note and press **Send**.
 
-The comment carries a screenshot of what you saw, sticky headers and fixed buttons included, with the page address and the element under the box.
+The comment carries a screenshot of what you saw, sticky headers and fixed buttons included, with the page address and the element under the box. A box also sends a copy of the screenshot with the box drawn on it, which reads of the comment return as `markedScreenshot`. Drop keeps the viewport, the browser's user agent and the page's `vitehub:build` meta in the thread's context.
 
 The screenshot loads `modern-screenshot` from esm\.sh on the first box. If the page's Content Security Policy blocks it, or blocks <code>[:origin]</code> in `connect-src`, comments go without screenshots, or not at all. Allow both on preview builds.
 
@@ -138,7 +138,7 @@ The schema applies to every site review in the team's folders. It's one object w
 | `integer`, `number` | `minimum`, `maximum` |
 | `boolean` | |
 
-When a person starts a thread, Drop checks the values and refuses the comment if a `required` one is missing. Replies and agents' comments don't have fields. Drop keeps the values in the thread's metadata as `field.<name>` and returns them as `fields` when it reads the thread.
+The fields show under the text of a new comment, on the site and in Drop's preview of it, and the values show under the first message of the thread. When a person starts a thread, Drop checks the values and refuses the comment if a `required` one is missing. Replies and agents' comments don't have fields. Drop keeps the values in the thread's metadata as `field.<name>` and returns them as `fields` when it reads the thread.
 
 An owner's or admin's agent can save the same schema with their API token: `PUT /api/comment-fields/<team id>` with `{ "schema": { … } }`, or `{ "schema": null }` to remove it. `GET` on that path reads it for any member of the team.
 
