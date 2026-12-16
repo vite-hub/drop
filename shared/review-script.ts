@@ -1356,7 +1356,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     if (!at) {
       delete thread.dataset.corner;
       thread.style.left = Math.max(8, innerWidth - width - 16) + "px";
-      thread.style.top = Math.max(8, innerHeight - height - 64) + "px";
+      thread.style.top = Math.max(8, innerHeight - height - Math.max(16, barClear) - 48) + "px";
       return;
     }
     // When the card stacks under the pin, leave the element in view too if both fit.
@@ -1366,7 +1366,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const left = rect.left - gap - width;
     const rail = rect.right + gap + width > innerWidth - edge && left >= edge ? { left, width } : undefined;
     const dock = pill.getBoundingClientRect();
-    const available = pill.getAttribute("edge") === "bottom" && dock.top > height + edge * 2 ? dock.top : innerHeight;
+    const available = pill.getAttribute("edge") === "bottom" && dock.top > height + edge * 2 ? dock.top : innerHeight - barClear;
     const place = placeCard({
       kind: "thread", anchor: { attach: "pin", rect, rail },
       size: { width, height }, viewport: { width: innerWidth, height: available },
@@ -1924,7 +1924,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const place = placeCard({
       kind: "composer", anchor: { attach: "text", rect },
       size: { width: pop.offsetWidth, height: pop.offsetHeight },
-      viewport: { width: innerWidth, height: innerHeight },
+      viewport: { width: innerWidth, height: innerHeight - barClear },
     });
     pop.classList.toggle("above", place.corner.startsWith("bottom"));
     pop.style.left = place.left + "px";

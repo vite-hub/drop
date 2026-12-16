@@ -940,6 +940,41 @@ test("in Drop's review frame the pill and its comment list stay above the bar Dr
   }
 })
 
+test("in Drop's review frame the composer and an open thread stay above the bar too", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, pill } = await open(browser, "", {
+      frame: true,
+      html: '<button id="low" style="position:fixed;left:20px;bottom:40px;width:120px;height:40px">Buy now</button>',
+      threads: [{ ...THREADS[0], element: null, body: "Whole page" }],
+    })
+    await page.evaluate((site) => {
+      const frame = document.querySelector("iframe")
+      Object.assign(frame.style, { width: "360px", height: "500px" })
+      frame.contentWindow.postMessage({ __drop: true, type: "hello", bar: 60 }, site)
+    }, SITE)
+    const bottom = (locator) => locator.evaluate((el) => Math.round(el.getBoundingClientRect().bottom))
+    const top = (locator) => locator.evaluate((el) => Math.round(el.getBoundingClientRect().top))
+    await expect.poll(() => bottom(pill)).toBe(432)
+
+    const frame = page.frameLocator("iframe")
+    await pickFromMenu(pill, "list")
+    const thread = frame.locator("drop-review .thread")
+    await thread.getByText("Whole page").waitFor()
+    assert.ok((await bottom(thread)) <= (await top(pill)), "the thread ends above the lifted pill")
+    await page.keyboard.press("Escape")
+
+    await pill.getByRole("button", { name: /^Comments\b/ }).click()
+    const low = await page.locator("iframe").boundingBox()
+    await page.mouse.click(low.x + 60, low.y + 445)
+    const composer = frame.locator("drop-review .pop")
+    await composer.waitFor()
+    assert.ok((await bottom(composer)) <= 440, "the composer ends above Drop's bar")
+  } finally {
+    await browser.close()
+  }
+})
+
 test("the folder stays hidden outside a folder, while marking, and in Drop's own review frame", async () => {
   const browser = await chromium.launch()
   try {
