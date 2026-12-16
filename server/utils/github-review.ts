@@ -11,7 +11,7 @@ import type { GitHubReviewLink } from "#shared/types"
 import { account, drops } from "../databases/default/index"
 import { threadsFor } from "./comments"
 import { type DropRow, findDrop, findDrops, listFolder, permissions, readText, toSummary } from "./drops"
-import type { Identity } from "./identity"
+import { type Identity, requireIdentity } from "./identity"
 import { resourcesOf } from "./resources"
 import { seal, unseal } from "./review"
 
@@ -102,6 +102,14 @@ export function requireGitHubReview(event: H3Event) {
   return user
 }
 
+// Limited to instance admins while the feature is being tested.
+export async function requireReviewer(event: H3Event) {
+  const github = requireGitHubReview(event)
+  const who = await requireIdentity(event)
+  if (who.role !== "admin") throw new HTTPError({ status: 404, statusText: "Not found" })
+  return { github, who }
+}
+
 export function reviewFailure(status: number, message: string) {
   if (/own pull request/i.test(message))
     return new HTTPError({
@@ -178,7 +186,14 @@ async function accountOf(userId: string) {
 }
 
 export async function githubReviewOf(row: DropRow, who: Identity | null, event?: H3Event) {
-  if (!who || who.actorKind !== "browser" || !reviewClient(event) || !permissions(row, who).comment) return
+  if (
+    !who ||
+    who.role !== "admin" ||
+    who.actorKind !== "browser" ||
+    !reviewClient(event) ||
+    !permissions(row, who).comment
+  )
+    return
   const pull = await pullRequestFor(row, who, event)
   if (!pull) return
   const link: GitHubReviewLink = { url: pull.url, repo: pull.repo, number: pull.number, connected: false }
