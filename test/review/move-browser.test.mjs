@@ -39,11 +39,11 @@ window.tool = (${createMoveTool.toString()})({
 tool.start();
 </script>`
 
-async function withFrame(run) {
+async function withFrame(run, html = PAGE) {
   const browser = await chromium.launch()
   try {
     const context = await browser.newContext({ viewport: { width: 900, height: 600 }, reducedMotion: "reduce" })
-    const doc = PAGE.replace("</body>", `${TOOL}</body>`)
+    const doc = html.replace("</body>", `${TOOL}</body>`)
     await context.route("**/*", (route) =>
       route.fulfill({
         contentType: "text/html; charset=utf-8",
@@ -68,7 +68,7 @@ async function withFrame(run) {
       drag,
       changes: () => frame.evaluate(() => window.tool.changes().map((entry) => entry.change)),
       ids: (selector) => frame.evaluate((s) => Array.from(document.querySelectorAll(s), (el) => el.id), selector),
-      read: (fn) => frame.evaluate(fn),
+      read: (fn, arg) => frame.evaluate(fn, arg),
     })
   } finally {
     await browser.close()
@@ -206,13 +206,9 @@ test(
       assert.ok(!moved.some((line) => line.startsWith("Placed freely")))
       const placed = formatMoveChange(by["#abs"]).split("\n")
       assert.ok(!placed.some((line) => line.startsWith("Moved")))
-      assert.equal(
-        placed[1],
-        "Placed freely: 90px left and 65px up from where it was. This is a position, not a reorder: its place in the document stays the same.",
-      )
       assert.match(
-        placed[2],
-        /^Aligned: its left edge with the right edge of p ".+" `#p2`; its middle with the middle of p ".+" `#p2`\.$/,
+        placed[1],
+        /^Placed freely: aligned its left edge with the right edge of p ".+" `#p2`, and its middle with the middle of p ".+" `#p2`\. At this width that is 90px left and 65px up from where it was\. This is a position, not a reorder: its place in the document stays the same\.$/,
       )
       assert.ok(formatMoveChange(by["#p1"]).includes("Placed freely: 30px right from where it was."))
       // B sits 110px further left since A left the front of the row, so its offset is not from where it was.
@@ -233,3 +229,45 @@ test("Move: a free drop outside its container names what it sits over", { timeou
     assert.match(formatMoveChange(change), /\nNow over: p "One" `#p1`, outside the element that holds it\.\n/)
   })
 })
+
+// Two buttons in a row, and the one that is dragged to the right edge of the row: the case from Maxi's review.
+for (const order of ["first", "last"])
+  test(
+    `Move: the ${order} of two boxes stays at the right edge of its row, and lands beside the other one`,
+    { timeout: 30_000 },
+    async () => {
+      const row = order === "first" ? ["go", "see"] : ["see", "go"]
+      const pair = (ids) => ids.map((id) => `<a id="${id}">${id}</a>`).join("")
+      const page = `<!doctype html><html><head><style>
+body{margin:0;font:14px/20px sans-serif}
+#row{display:flex;gap:10px;margin:20px;width:420px}#row>a{height:36px;background:#ddd}#go{width:92px}#see{width:162px}
+</style></head><body><div id="row">${pair(row)}</div></body></html>`
+      await withFrame(async ({ drag, changes, ids, read }) => {
+        const box = (id) => read((name) => document.getElementById(name).getBoundingClientRect().toJSON(), id)
+        const center = (b) => ({ x: b.left + b.width / 2, y: b.top + b.height / 2 })
+        const from = center(await box("go"))
+        // Ten pixels short of the edge, a little above the middle: the edge of the row still takes it.
+        await drag(from, { x: 440 - 46 - 10, y: from.y - 4 })
+        assert.deepEqual(await ids("#row > a"), row)
+        assert.equal((await box("go")).right, 440)
+        const [change] = await changes()
+        assert.ok(v.safeParse(MoveChangeSchema, change).success)
+        assert.deepEqual(
+          change.shift.aligned.map((guide) => [guide.edge, guide.toEdge, guide.to.selector, guide.holder]),
+          [["right", "right", "#row", true]],
+        )
+        assert.match(
+          formatMoveChange(change),
+          /\nPlaced freely: aligned its right edge with the right edge of the element that holds it, div ".+" `#row`\. At this width that is \d+px right from where it was\./,
+        )
+        await read(() => window.tool.undo())
+        // Over the other one, above its middle or below it, the two change places.
+        const other = await box("see")
+        for (const y of [other.top + 6, other.bottom - 6]) {
+          await drag(from, { x: order === "first" ? other.right - 20 : other.left + 20, y })
+          assert.deepEqual(await ids("#row > a"), row.toReversed())
+          await read(() => window.tool.undo())
+        }
+      }, page)
+    },
+  )

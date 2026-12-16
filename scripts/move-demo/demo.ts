@@ -170,7 +170,7 @@ function summary({ target, move, shift, text, removed }: MoveChange) {
         ? `moved from ${ordinal(move.from.index)} to ${ordinal(move.to.index)} of ${move.to.of}`
         : `moved into ${short(move.to.parent.label, 28)}`),
     shift &&
-      `placed ${Math.abs(shift.dx)}px ${shift.dx < 0 ? "left" : "right"}, ${Math.abs(shift.dy)}px ${shift.dy < 0 ? "up" : "down"}${shift.aligned?.length ? ", aligned" : ""}`,
+      `placed ${Math.abs(shift.dx)}px ${shift.dx < 0 ? "left" : "right"}, ${Math.abs(shift.dy)}px ${shift.dy < 0 ? "up" : "down"}${shift.aligned?.length ? `, aligned ${shift.aligned.map((guide) => guide.edge).join(" and ")}` : ""}`,
     text && `text changed to “${short(text.to, 40)}”`,
   ].filter(Boolean)
   return `${name} ${parts.join(", ")}`

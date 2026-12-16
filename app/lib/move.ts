@@ -44,6 +44,7 @@ export function createMoveTool(env: MoveEnv) {
   const EASE = "cubic-bezier(0.645, 0.045, 0.355, 1)"
   const REACH = 24
   const SNAP = 6
+  const HOLD = 12
   const NEAR = 160
   const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches
   const one = (text: string, max: number) => text.replace(/\s+/g, " ").trim().slice(0, max)
@@ -101,6 +102,7 @@ export function createMoveTool(env: MoveEnv) {
   let scroller = 0
   let rev = 0
   let busy = false
+  let settling = 0
   const done: Op[] = []
   const undone: Op[] = []
   const shifts = new Map<Element, Spot & { base: [number, number]; inline: string }>()
@@ -187,7 +189,7 @@ export function createMoveTool(env: MoveEnv) {
     const beside = (other?: DOMRect) =>
       !!other &&
       Math.min(other.bottom, box.bottom) - Math.max(other.top, box.top) > Math.min(other.height, box.height) / 2
-    const across = beside(prev) || beside(next)
+    const across = beside(prev) || beside(next) || (kids.length === 1 && layoutOf(parent).startsWith("flex row"))
     const mid = (b: DOMRect) => (across ? b.left + b.width / 2 : b.top + b.height / 2)
     const first = (across ? x : y) < mid(box)
     const aligned = (other?: DOMRect) => !!other && (!across || beside(other))
@@ -201,18 +203,18 @@ export function createMoveTool(env: MoveEnv) {
     const at = gap !== null && (first ? gap <= edge : gap >= edge) ? (gap + edge) / 2 : edge + (first ? -4 : 4)
     const later = (other: DOMRect) =>
       other !== box && (other.top >= box.bottom - 1 || (across && beside(other) && other.left >= box.right - 1))
-    const size = el.getBoundingClientRect()
-    const landing = {
-      left: box.left,
-      top: box.top,
-      right: box.right + (across ? size.width : 0),
-      bottom: box.bottom + (across ? 0 : size.height),
-    }
+    const lead = drag
+      ? { x: drag.origin.x + x - drag.startX, y: drag.origin.y + y - drag.startY }
+      : { x: box.right, y: box.bottom }
+    const landing = Math.hypot(
+      across ? Math.max(0, lead.x - box.right) : Math.max(box.left - x, 0, x - box.right),
+      across ? Math.max(box.top - y, 0, y - box.bottom) : Math.max(0, lead.y - box.bottom),
+    )
     return {
       parent,
       before,
       line: across ? { x: at - 1, y: box.top, w: 2, h: box.height } : { x: box.left, y: at - 1, w: box.width, h: 2 },
-      far: far(!first && !boxes.some(later) ? landing : box),
+      far: !first && !boxes.some(later) ? Math.min(far(box), landing) : far(box),
     }
   }
 
@@ -269,6 +271,7 @@ export function createMoveTool(env: MoveEnv) {
       ] as const
     type Lead = Guide & { by: number; apart: number }
     const best: { x: Lead | null; y: Lead | null } = { x: null, y: null }
+    const holder = el.parentElement === doc.body ? null : el.parentElement
     for (const [to, home] of pool) {
       const r = to.getBoundingClientRect()
       const other = { x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height }
@@ -289,7 +292,7 @@ export function createMoveTool(env: MoveEnv) {
             const lead = best[axis]
             const closer = !lead || Math.abs(by) < Math.abs(lead.by) - 0.5
             const nearer = !!lead && Math.abs(Math.abs(by) - Math.abs(lead.by)) <= 0.5 && apart < lead.apart
-            if (Math.abs(by) > SNAP || !(closer || nearer)) continue
+            if (Math.abs(by) > (to === holder ? HOLD : SNAP) || !(closer || nearer)) continue
             const from = across ? Math.min(box.y, other.y) : Math.min(box.x, other.x)
             const till = across
               ? Math.max(box.y + box.h, other.y + other.h)
@@ -321,10 +324,17 @@ export function createMoveTool(env: MoveEnv) {
         dy = was.top - now.top
       if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) continue
       const [x, y] = translateOf(el)
-      el.animate([{ translate: `${x + dx}px ${y + dy}px` }, { translate: `${x}px ${y}px` }], {
+      settling++
+      const glide = el.animate([{ translate: `${x + dx}px ${y + dy}px` }, { translate: `${x}px ${y}px` }], {
         duration: 220,
         easing: EASE,
       })
+      const landed = () => {
+        settling--
+        redraw()
+      }
+      glide.addEventListener("finish", landed)
+      glide.addEventListener("cancel", landed)
     }
   }
   function moveTo(el: Element, slot: { parent: Element; before: Element | null }, animate: boolean, from?: DOMRect) {
@@ -520,6 +530,7 @@ export function createMoveTool(env: MoveEnv) {
       const r = outline(hovered, "mv-hover")
       drawTag(nameOf(hovered), r.left, r.top - 20 < 2 ? r.top + 2 : r.top - 20)
     }
+    if (settling) redraw()
     if (!selected) return
     const r = outline(selected, "mv-sel")
     const parent = selected.parentElement
@@ -877,7 +888,14 @@ export function createMoveTool(env: MoveEnv) {
                 dx: is.dx,
                 dy: is.dy,
                 ...(is.aligned.length
-                  ? { aligned: is.aligned.map(({ edge, toEdge, to }) => ({ edge, toEdge, to: ref(to) })) }
+                  ? {
+                      aligned: is.aligned.map(({ edge, toEdge, to }) => ({
+                        edge,
+                        toEdge,
+                        to: ref(to),
+                        ...(to === is.place.parent ? { holder: true as const } : {}),
+                      })),
+                    }
                   : {}),
                 ...(is.over ? { over: ref(is.over) } : {}),
               },

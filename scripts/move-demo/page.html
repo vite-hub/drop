@@ -8,21 +8,21 @@
     <style>
       :root {
         color-scheme: only light;
-        --bg: oklch(0.985 0.002 90);
-        --card: #fff;
-        --ink: oklch(0.21 0.006 80);
-        --muted: oklch(0.5 0.008 80);
-        --line: oklch(0.91 0.004 80);
-        --accent: oklch(0.47 0.09 160);
-        --accent-soft: oklch(0.95 0.03 160);
+        --fieldnote-bg: oklch(0.985 0.002 90);
+        --fieldnote-card: #fff;
+        --fieldnote-ink: oklch(0.21 0.006 80);
+        --fieldnote-muted: oklch(0.5 0.008 80);
+        --fieldnote-line: oklch(0.91 0.004 80);
+        --fieldnote-accent: oklch(0.47 0.09 160);
+        --fieldnote-accent-soft: oklch(0.95 0.03 160);
       }
       * {
         box-sizing: border-box;
       }
       body {
         margin: 0;
-        background: var(--bg);
-        color: var(--ink);
+        background: var(--fieldnote-bg);
+        color: var(--fieldnote-ink);
         font:
           15px/1.55 ui-sans-serif,
           system-ui,
@@ -66,18 +66,18 @@
         align-items: center;
         height: 36px;
         padding: 0 14px;
-        border: 1px solid var(--line);
+        border: 1px solid var(--fieldnote-line);
         border-radius: 8px;
-        background: var(--card);
+        background: var(--fieldnote-card);
         font: inherit;
         font-weight: 500;
         font-size: 14px;
-        color: var(--ink);
+        color: var(--fieldnote-ink);
         cursor: pointer;
       }
       .btn.primary {
         border-color: transparent;
-        background: var(--ink);
+        background: var(--fieldnote-ink);
         color: #fff;
       }
 
@@ -102,7 +102,7 @@
         display: flex;
         gap: 22px;
         margin-right: auto;
-        color: var(--muted);
+        color: var(--fieldnote-muted);
         font-size: 14px;
       }
       .nav-actions {
@@ -121,8 +121,8 @@
         display: inline-flex;
         padding: 3px 10px;
         border-radius: 99px;
-        background: var(--accent-soft);
-        color: var(--accent);
+        background: var(--fieldnote-accent-soft);
+        color: var(--fieldnote-accent);
         font-size: 12.5px;
         font-weight: 500;
       }
@@ -136,7 +136,7 @@
       .lede {
         max-width: 30em;
         margin-top: 18px;
-        color: var(--muted);
+        color: var(--fieldnote-muted);
         font-size: 17px;
       }
       .hero-actions {
@@ -146,15 +146,15 @@
       }
       .hero-note {
         margin-top: 14px;
-        color: var(--muted);
+        color: var(--fieldnote-muted);
         font-size: 13px;
       }
 
       .report {
         padding: 18px;
-        border: 1px solid var(--line);
+        border: 1px solid var(--fieldnote-line);
         border-radius: 14px;
-        background: var(--card);
+        background: var(--fieldnote-card);
         box-shadow:
           0 1px 2px rgb(0 0 0 / 0.04),
           0 12px 32px rgb(0 0 0 / 0.05);
@@ -164,13 +164,13 @@
         justify-content: space-between;
         align-items: baseline;
         padding-bottom: 12px;
-        border-bottom: 1px solid var(--line);
+        border-bottom: 1px solid var(--fieldnote-line);
       }
       .report-head strong {
         font-size: 14px;
       }
       .report-head span {
-        color: var(--muted);
+        color: var(--fieldnote-muted);
         font-size: 12.5px;
         font-variant-numeric: tabular-nums;
       }
@@ -179,11 +179,11 @@
         justify-content: space-between;
         gap: 16px;
         padding: 10px 0;
-        border-bottom: 1px solid var(--line);
+        border-bottom: 1px solid var(--fieldnote-line);
         font-size: 13.5px;
       }
       .report-rows li span:last-child {
-        color: var(--muted);
+        color: var(--fieldnote-muted);
         font-variant-numeric: tabular-nums;
       }
       .report-foot {
@@ -191,7 +191,7 @@
         align-items: center;
         gap: 8px;
         padding-top: 12px;
-        color: var(--accent);
+        color: var(--fieldnote-accent);
         font-size: 13px;
         font-weight: 500;
       }
@@ -199,7 +199,7 @@
         width: 7px;
         height: 7px;
         border-radius: 50%;
-        background: var(--accent);
+        background: var(--fieldnote-accent);
       }
 
       .stats {
@@ -210,9 +210,9 @@
       .stat {
         flex: 1;
         padding: 18px 20px;
-        border: 1px solid var(--line);
+        border: 1px solid var(--fieldnote-line);
         border-radius: 12px;
-        background: var(--card);
+        background: var(--fieldnote-card);
       }
       .stat b {
         display: block;
@@ -222,7 +222,7 @@
         font-variant-numeric: tabular-nums;
       }
       .stat span {
-        color: var(--muted);
+        color: var(--fieldnote-muted);
         font-size: 13.5px;
       }
 
@@ -240,7 +240,7 @@
       }
       .section-head p {
         margin-top: 8px;
-        color: var(--muted);
+        color: var(--fieldnote-muted);
       }
 
       .features {
@@ -250,14 +250,14 @@
       }
       .feature {
         padding: 20px;
-        border: 1px solid var(--line);
+        border: 1px solid var(--fieldnote-line);
         border-radius: 12px;
-        background: var(--card);
+        background: var(--fieldnote-card);
       }
       .feature svg {
         width: 20px;
         height: 20px;
-        color: var(--accent);
+        color: var(--fieldnote-accent);
       }
       .feature h3 {
         margin-top: 14px;
@@ -266,7 +266,7 @@
       }
       .feature p {
         margin-top: 4px;
-        color: var(--muted);
+        color: var(--fieldnote-muted);
         font-size: 14px;
       }
 
@@ -281,12 +281,12 @@
         display: flex;
         flex-direction: column;
         padding: 22px;
-        border: 1px solid var(--line);
+        border: 1px solid var(--fieldnote-line);
         border-radius: 12px;
-        background: var(--card);
+        background: var(--fieldnote-card);
       }
       .plan.picked {
-        border-color: var(--ink);
+        border-color: var(--fieldnote-ink);
       }
       .badge {
         position: absolute;
@@ -294,7 +294,7 @@
         right: 16px;
         padding: 2px 9px;
         border-radius: 99px;
-        background: var(--ink);
+        background: var(--fieldnote-ink);
         color: #fff;
         font-size: 11.5px;
         font-weight: 500;
@@ -311,7 +311,7 @@
         font-variant-numeric: tabular-nums;
       }
       .price small {
-        color: var(--muted);
+        color: var(--fieldnote-muted);
         font-size: 13.5px;
         font-weight: 400;
         letter-spacing: 0;
@@ -319,7 +319,7 @@
       .plan ul {
         flex: 1;
         margin: 16px 0 20px;
-        color: var(--muted);
+        color: var(--fieldnote-muted);
         font-size: 14px;
       }
       .plan li {
@@ -330,21 +330,21 @@
       }
 
       .faq {
-        border-top: 1px solid var(--line);
+        border-top: 1px solid var(--fieldnote-line);
       }
       .faq li {
         display: grid;
         grid-template-columns: 1fr 1.4fr;
         gap: 32px;
         padding: 18px 0;
-        border-bottom: 1px solid var(--line);
+        border-bottom: 1px solid var(--fieldnote-line);
       }
       .faq h3 {
         font-size: 15px;
         font-weight: 600;
       }
       .faq p {
-        color: var(--muted);
+        color: var(--fieldnote-muted);
         font-size: 14.5px;
       }
 
@@ -353,8 +353,8 @@
         justify-content: space-between;
         gap: 24px;
         padding: 28px 0 44px;
-        border-top: 1px solid var(--line);
-        color: var(--muted);
+        border-top: 1px solid var(--fieldnote-line);
+        color: var(--fieldnote-muted);
         font-size: 13.5px;
       }
       .foot nav {
