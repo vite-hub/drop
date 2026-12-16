@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, test, vi } from "vite-plus/test"
 import { fakeBrowser } from "wxt/testing/fake-browser"
+import { send } from "../../lib/messages"
 import { DEFAULT_DROP } from "../../lib/page"
 import { linkTo } from "../fake-drop"
 import Welcome from "../../entrypoints/welcome/App.vue"
-import { choose, DROP, press, render, settle, startBrowser, type } from "./browser"
+import { choose, DROP, press, render, settle, SIGN_IN_WINDOW, startBrowser, type } from "./browser"
 
 afterEach(() => {
   document.body.innerHTML = ""
@@ -203,6 +204,29 @@ describe("welcome", () => {
     await press(wrapper, "Connect")
     expect(heading(wrapper)).toBe("You're connected")
     expect(browser.asked).toEqual([`${DROP}/*`])
+  })
+
+  test("Connect closes a sign-in window left open and both pages end connected", async () => {
+    const { browser, wrapper } = await atConnect()
+    browser.answers.consent = "hang"
+    await press(wrapper, "Connect")
+    expect(granted(wrapper)).toEqual({ site: true, account: false })
+    browser.answers.consent = "approve"
+    const again = await send("link.start", {})
+    await settle()
+    expect(browser.closed).toHaveBeenCalledExactlyOnceWith(SIGN_IN_WINDOW)
+    expect(again.ok).toBe(true)
+    expect(heading(wrapper)).toBe("You're connected")
+    expect(wrapper.find("[role=alert]").exists()).toBe(false)
+  })
+
+  test("a sign-in window the extension can't find gets its own message", async () => {
+    const { browser, wrapper } = await atConnect()
+    browser.answers.consent = "busy"
+    await press(wrapper, "Connect")
+    expect(browser.closed).not.toHaveBeenCalled()
+    const alert = wrapper.find("[role=alert]").text()
+    expect(alert).toBe("A Drop sign-in window is still open. Close it, then press Connect again.")
   })
 
   test("changing the address clears its grant indicator and any previous consent error", async () => {
