@@ -51,7 +51,8 @@ async function step(name, run) {
   try {
     await run(check)
   } catch (error) {
-    failures.push(`threw: ${error instanceof Error ? error.message.split("\n")[0] : error}`)
+    const line = error instanceof Error && error.stack?.match(/live-versions\.mjs:\d+/g)?.[0]
+    failures.push(`threw: ${error instanceof Error ? error.message.split("\n")[0] : error}${line ? ` (${line})` : ""}`)
   }
   results.push({ name, failures })
   console.log(`${failures.length ? "FAIL" : "PASS"} ${name}${failures.map((line) => `\n  - ${line}`).join("")}`)

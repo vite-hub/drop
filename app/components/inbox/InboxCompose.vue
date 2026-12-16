@@ -70,7 +70,7 @@ async function submit() {
     <p v-if="draft.error.value" role="alert" class="text-sm text-error">
       Couldn’t save your draft. Copy it before leaving.
     </p>
-    <fieldset :disabled="!draft.ready.value || sending" class="contents">
+    <fieldset v-if="draft.ready.value || draft.error.value" :disabled="!draft.ready.value || sending" class="contents">
       <h1 class="text-lg font-semibold text-highlighted">New message</h1>
       <UiFormField label="To" name="to" description="The email of their Drop account.">
         <UiInput
