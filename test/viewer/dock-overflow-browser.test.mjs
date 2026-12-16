@@ -127,6 +127,7 @@ const entry = `
   window.writeAnswer = writeAnswer
   window.useViewerPopoverReturn = useViewerPopoverReturn
   window.useHead = () => {}
+  window.useInboxDelivery = () => ({ account: () => undefined })
   window.canvasViewOn = () => null
   window.sent = []
   window.toasts = []
