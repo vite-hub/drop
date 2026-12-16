@@ -4,14 +4,14 @@ import { WriterAgentInput } from "./agent"
 import { CARD_REASONS } from "./content-unavailable"
 import { LIFETIMES, MAX_KEEP_REASON } from "./expiry"
 import { MAX_SLUG, slugify } from "./links"
-import { MIB } from "./quotas"
+import { MAX_FILE_BYTES } from "./quotas"
 import { FieldValuesSchema } from "./comment-fields"
 import { MAX_REVIEW_PAGE, REVIEW_COMMIT, REVIEW_PR, SITE_ADDRESS_RULE, siteAddress } from "./review"
 import { SHARES } from "./share"
 import { DROP_KINDS } from "./types"
 import { MAX_USAGE_COUNTS, UI_CONTROLS, UI_MODES, UI_VIAS } from "./ui-usage"
 
-export const MAX_FILE_BYTES = 4 * MIB
+export { MAX_FILE_BYTES }
 
 export const MAX_COMMENT_IMAGES = 4
 export const MAX_ANSWER_TEXT = 100_000
