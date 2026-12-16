@@ -460,9 +460,18 @@ type DocumentMeta = Awaited<ReturnType<typeof parseMarkdown>>["meta"]
 const Issues = v.fallback(v.array(v.string()), [])
 const IssueRules = v.fallback(v.record(v.string(), v.string()), {})
 
-function issuesOf(meta: DocumentMeta) {
+// Drop gives a doc's own top-level poll `decide`, which comark-quiz doesn't know; lintMarkdown drops the same warning.
+const DOC_POLL_DECIDE = /^`::poll` \d+ \(`#([^`]+)`\): `decide` isn't a prop/
+
+function issuesOf(meta: DocumentMeta, docPollIds: Set<string>) {
   const rules = v.parse(IssueRules, meta.issueRules)
-  const all = v.parse(Issues, meta.issues).filter((issue) => rules[issue] !== HIGHLIGHT_LIMIT_RULE)
+  const all = v
+    .parse(Issues, meta.issues)
+    .filter(
+      (issue) =>
+        rules[issue] !== HIGHLIGHT_LIMIT_RULE &&
+        !(rules[issue] === "comark/quiz/unknown-prop" && docPollIds.has(DOC_POLL_DECIDE.exec(issue)?.[1] ?? "")),
+    )
   return { all, retry: all.some((issue) => RETRIED_RULE.test(rules[issue] ?? "")) }
 }
 
@@ -569,9 +578,9 @@ export async function renderMarkdownBody(
     const revision = supersedes
       ? `<p class="revision-note">Revision of <a href="${escapeHtml(supersedes)}">a previous document</a>.</p>`
       : ""
-    const { all: issues, retry } = issuesOf(document.meta)
-    const problems = issues.length ? problemsHtml(issues) : ""
     const docPolls = docPollsOf(document.nodes)
+    const { all: issues, retry } = issuesOf(document.meta, new Set([...docPolls.values()].map((poll) => poll.id)))
+    const problems = issues.length ? problemsHtml(issues) : ""
     const renderPoll: NodeHandler = async (node, state) => {
       const html = await preset.components.poll!(node, state)
       const poll = docPolls.get(node)
