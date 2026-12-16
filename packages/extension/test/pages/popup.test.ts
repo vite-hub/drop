@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test, vi } from "vite-plus/test"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import Options from "../../entrypoints/options/App.vue"
 import Popup from "../../entrypoints/popup/App.vue"
+import { dropTitle } from "../../lib/page"
 import { linkTo } from "../fake-drop"
 import { choose, DROP, press, render, settle, startBrowser } from "./browser"
 
@@ -110,7 +111,20 @@ describe("popup", () => {
     await onSite("https://drop.vitehub.dev/")
     const wrapper = await render(Popup)
     expect(wrapper.text()).toContain("This is your Drop.")
+    expect(wrapper.find("[data-testid=site]").text()).toBe("ViteHub Drop")
     expect(wrapper.find("[role=switch]").exists()).toBe(false)
+  })
+
+  test("names a team Drop after its domain on its own pages, and other sites by their host", async () => {
+    await startBrowser()
+    await fakeBrowser.storage.local.set({ drop: DROP })
+    await onSite(`${DROP}/d/abc`)
+    const onDrop = await render(Popup)
+    expect(onDrop.find("[data-testid=site]").text()).toBe("Example Drop")
+    document.body.innerHTML = ""
+    await onSite("https://www.example.org/")
+    const elsewhere = await render(Popup)
+    expect(elsewhere.find("[data-testid=site]").text()).toBe("www.example.org")
   })
 
   test("shows the account and turns the site switch on while the hand is on every page", async () => {
@@ -198,4 +212,16 @@ describe("options", () => {
     const wrapper = await render(Options)
     expect(wrapper.find("[data-testid=beta]").text()).toContain("You're on the beta.")
   })
+})
+
+test.each([
+  ["https://drop.vitehub.dev", "ViteHub Drop"],
+  ["https://drop.acme.dev", "Acme Drop"],
+  ["https://review.acme.co.uk", "Acme Drop"],
+  ["https://acme.dev", "Acme Drop"],
+  ["http://localhost:3000", "Your team's Drop"],
+  ["http://127.0.0.1:3000", "Your team's Drop"],
+  ["http://[::1]:3000", "Your team's Drop"],
+])("calls %s %s", (drop, title) => {
+  expect(dropTitle(drop)).toBe(title)
 })

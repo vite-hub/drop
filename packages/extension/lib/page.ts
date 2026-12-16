@@ -25,6 +25,16 @@ export async function releaseOrigin(origin: string, state: State | undefined) {
 
 export const hostOf = (origin: string) => (URL.canParse(origin) ? new URL(origin).host : origin)
 
+const SECOND_LEVEL = new Set(["ac", "co", "com", "edu", "gov", "net", "org"])
+
+/** What to call a Drop: ViteHub's own, or "Acme Drop" for the one at drop.acme.dev or drop.acme.co.uk. */
+export function dropTitle(drop: string) {
+  if (drop === DEFAULT_DROP) return "ViteHub Drop"
+  const labels = new URL(drop).hostname.split(".")
+  const name = labels.at(labels.length > 2 && SECOND_LEVEL.has(labels.at(-2)!) ? -3 : -2)
+  return name && /^[a-z][a-z\d-]*$/i.test(name) ? `${name[0]!.toUpperCase()}${name.slice(1)} Drop` : "Your team's Drop"
+}
+
 export function useBackground() {
   const state = ref<State>()
   const error = ref<string>()
