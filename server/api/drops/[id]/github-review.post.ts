@@ -7,6 +7,7 @@ import { routeId } from "../../../utils/params"
 
 const Body = v.object({
   target: v.object({ repo: v.string(), number: v.pipe(v.number(), v.safeInteger(), v.minValue(1)) }),
+  preview: v.optional(v.pipe(v.string(), v.maxLength(300))),
   event: v.picklist(REVIEW_EVENTS),
   message: v.optional(v.pipe(v.string(), v.maxLength(10_000)), ""),
 })

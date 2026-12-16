@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
-import { H3Event } from "vite-hub/server"
+import { H3Event, toResponse } from "vite-hub/server"
+import { createMcpHandler } from "nitro-mcp-toolkit"
 import { afterEach, beforeEach, test, vi } from "vite-plus/test"
 import { insertDrop, migrate, objects, reset, sql, state, who } from "../cost/harness.mjs"
 
@@ -9,8 +10,11 @@ const { default: connectGet } = await import("../../server/api/github-review/con
 const { default: callbackGet } = await import("../../server/api/github-review/callback.get.ts")
 const { findDrop } = await import("../../server/utils/drops.ts")
 const { authRequest } = await import("../../server/utils/logs.ts")
-const { lastReviewAt, pullRequestFor, reviewBody, reviewFailure, saveGrant } =
+const { githubReviewOf, lastReviewAt, pullRequestFor, reviewBody, reviewFailure, saveGrant } =
   await import("../../server/utils/github-review.ts")
+const { previewPull, previewPullsProblem } = await import("../../shared/review.ts")
+const { default: publish } = await import("../../server/mcp/tools/publish.ts")
+const { default: updateTool } = await import("../../server/mcp/tools/update_drop.ts")
 
 migrate()
 
@@ -487,4 +491,160 @@ test("when GitHub refuses the line comments, the review sends every comment in i
   assert.equal(history[1].commit_id, undefined)
   for (const text of ["Read it once", "Why 20\\?", "Cap it", "About the whole plan", "On the other pull request"])
     assert.match(history[1].body, new RegExp(`> ${text}`))
+})
+
+const SITE = "https://*.preview.example.com"
+const PULLS = { repo: "acme/app", label: "pr{number}-demo" }
+const PREVIEW = "https://pr12-demo.preview.example.com"
+
+test("a preview's pull request is the number in its label, in the configured repository", () => {
+  assert.deepEqual(previewPull(SITE, PULLS, PREVIEW), {
+    repo: "acme/app",
+    number: 12,
+    url: "https://github.com/acme/app/pull/12",
+  })
+  assert.equal(
+    previewPull(SITE, { repo: "acme/app", label: "{number}" }, "https://1234.preview.example.com").number,
+    1234,
+  )
+  for (const origin of [
+    "https://pr12-demo.other.example.com",
+    "https://pr12-demo.preview.example.com:8443",
+    "https://pr12-demo-x.preview.example.com",
+    "https://xpr12-demo.preview.example.com",
+    "https://pr-demo.preview.example.com",
+    "https://pr012-demo.preview.example.com",
+    "https://pr1234567890123456-demo.preview.example.com",
+    "https://pr1a-demo.preview.example.com",
+    "https://a.pr12-demo.preview.example.com",
+    "http://pr12-demo.preview.example.com",
+  ])
+    assert.equal(previewPull(SITE, PULLS, origin), null, origin)
+  assert.equal(previewPull("https://pr12-demo.preview.example.com", PULLS, PREVIEW), null)
+})
+
+test("a preview label template needs {number} once among label characters, and an owner/name repository", () => {
+  assert.equal(previewPullsProblem(SITE, PULLS), null)
+  assert.equal(previewPullsProblem(SITE, { repo: "acme/app", label: "{number}" }), null)
+  assert.match(previewPullsProblem("https://example.com", PULLS), /pattern/)
+  for (const repo of ["acme", "acme/app/x", "https://github.com/acme/app", "acme/ app"])
+    assert.match(previewPullsProblem(SITE, { ...PULLS, repo }), /owner\/name/, repo)
+  for (const label of ["pr-demo", "pr{number}-{number}", "pr{NUMBER}"])
+    assert.match(previewPullsProblem(SITE, { ...PULLS, label }), /exactly once/, label)
+  for (const label of [
+    "PR{number}",
+    "pr_{number}",
+    "-{number}",
+    "{number}-",
+    "pr.{number}",
+    `${"a".repeat(49)}{number}`,
+  ])
+    assert.match(previewPullsProblem(SITE, { ...PULLS, label }), /host label/, label)
+})
+
+function previewSite(pulls = PULLS) {
+  insertDrop("site", {
+    kind: "site",
+    blob_key: null,
+    site_url: SITE,
+    ...(pulls ? { preview_pulls: JSON.stringify(pulls) } : {}),
+  })
+}
+const pageComment = (page, body) =>
+  within(
+    commentsPost,
+    request("/api/drops/site/comments", {
+      method: "POST",
+      body: { kind: "page", selector: "", ox: 0, oy: 0, page, body },
+      params: { id: "site" },
+    }),
+  )
+
+test("on a pattern site, the review goes to the preview's pull request with only that preview's comments", async () => {
+  previewSite()
+  await connect()
+  await pageComment(`${PREVIEW}/checkout`, "On PR 12")
+  await pageComment("https://pr13-demo.preview.example.com/checkout", "On PR 13")
+  const posted = []
+  vi.stubGlobal("fetch", async (url, init = {}) => {
+    if (init.method !== "POST") return Response.json([])
+    posted.push({ url, body: JSON.parse(init.body).body })
+    return Response.json({ html_url: `${PR}#pullrequestreview-1` })
+  })
+  assert.equal((await review("site", { preview: PREVIEW, event: "COMMENT" })).comments, 1)
+  assert.equal(posted[0].url, "https://api.github.com/repos/acme/app/pulls/12/reviews")
+  assert.match(posted[0].body, /> On PR 12/)
+  assert.doesNotMatch(posted[0].body, /On PR 13/)
+})
+
+test("on a pattern site, a target that isn't the preview's pull request is refused without calling GitHub", async () => {
+  previewSite()
+  await connect()
+  const fetch = vi.fn(async () => Response.json([]))
+  vi.stubGlobal("fetch", fetch)
+  for (const preview of ["https://pr13-demo.preview.example.com", "https://pr12-demo.other.example.com", undefined])
+    await assert.rejects(
+      () => review("site", { preview, event: "COMMENT", message: "hi" }),
+      (error) => error.status === 409 && error.data.targetChanged === true,
+    )
+  assert.equal(fetch.mock.calls.length, 0)
+})
+
+test("a pattern site offers the review only once its previews name their pull requests", async () => {
+  previewSite(null)
+  assert.equal(await githubReviewOf(await findDrop("site"), who), undefined)
+  sql.exec(`UPDATE drops SET preview_pulls = '${JSON.stringify(PULLS)}' WHERE id = 'site'`)
+  await connect()
+  assert.deepEqual(await githubReviewOf(await findDrop("site"), who), { previews: PULLS, connected: true })
+  sql.exec(`UPDATE drops SET resources = '${JSON.stringify([{ url: OTHER_PR }])}' WHERE id = 'site'`)
+  assert.equal((await githubReviewOf(await findDrop("site"), who)).number, 13, "a linked pull request wins")
+})
+
+const mcp = createMcpHandler({ name: "drop-test", version: "1", origin: false, tools: [publish, updateTool] })
+async function call(tool, input) {
+  const event = new H3Event(
+    new Request("https://drop.example/mcp", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+        "mcp-protocol-version": "2025-06-18",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name: tool.name, arguments: input },
+      }),
+    }),
+  )
+  event.context.log = { set() {}, error() {}, warn() {} }
+  const text = await (await toResponse(await mcp(event), event)).text()
+  const { result } = JSON.parse(text.startsWith("{") ? text : text.match(/^data: (.+)$/m)[1])
+  return result.isError ? { error: result.content[0].text } : result.structuredContent
+}
+const previewsOf = async (id) => (await findDrop(id)).previewPulls
+
+test("people who edit a pattern site set and clear its previews' pull requests through publish and update_drop", async () => {
+  state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
+  const site = await call(publish, {
+    site: { url: SITE, previewPulls: { repo: " acme/app ", label: "pr{number}-demo" } },
+    note: "Previews",
+    lifetime: "review",
+  })
+  assert.ok(site.id, site.error)
+  assert.deepEqual(await previewsOf(site.id), PULLS)
+  assert.match(
+    (await call(updateTool, { id: site.id, previewPulls: { repo: "acme/app", label: "pr-demo" } })).error,
+    /exactly once/,
+  )
+  assert.deepEqual(await previewsOf(site.id), PULLS)
+  const exact = await call(publish, { site: { url: PREVIEW }, note: "One preview", lifetime: "review" })
+  assert.match((await call(updateTool, { id: exact.id, previewPulls: PULLS })).error, /pattern/)
+  sql.exec(`UPDATE drops SET share = 'public_comment' WHERE id = '${site.id}'`)
+  state.who = { ...who, userId: "reviewer" }
+  assert.match((await call(updateTool, { id: site.id, previewPulls: null })).error, /No drop/)
+  state.who = who
+  await call(updateTool, { id: site.id, previewPulls: null })
+  assert.equal(await previewsOf(site.id), null)
 })

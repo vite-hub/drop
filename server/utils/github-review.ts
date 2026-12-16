@@ -7,7 +7,8 @@ import { githubUser, ForgeApiError, type ForgeUserGrant, type GitHubProvider } f
 import { useServerEnv } from "vite-hub/env"
 import { dropPath } from "#shared/links"
 import { pullRequestOf } from "#shared/resources"
-import type { GitHubReviewLink } from "#shared/types"
+import { previewPull } from "#shared/review"
+import type { GitHubPull, GitHubReviewLink } from "#shared/types"
 import { account, drops } from "../databases/default/index"
 import { threadsFor } from "./comments"
 import { type DropRow, findDrop, findDrops, listFolder, permissions, readText, toSummary } from "./drops"
@@ -118,8 +119,8 @@ export function reviewFailure(status: number, message: string) {
   return new HTTPError({ status: 502, statusText: `GitHub refused the review${message ? `: ${message}` : "."}` })
 }
 
-type Target = Pick<GitHubReviewLink, "repo" | "number">
-type Pull = Target & { url: string; folderId?: string }
+type Target = Pick<GitHubPull, "repo" | "number">
+type Pull = Target & { url: string; folderId?: string; preview?: string }
 
 const samePull = (left: Target, right: Target) =>
   left.number === right.number && left.repo.toLowerCase() === right.repo.toLowerCase()
@@ -134,9 +135,22 @@ const firstPull = (urls: (string | null | undefined)[]) => {
 
 const explicitPull = (row: DropRow) => firstPull(resourcesOf(row).map((resource) => resource.url))
 
-export async function pullRequestFor(row: DropRow, who: Identity, event?: H3Event): Promise<Pull | null> {
+const previewPullsOf = ({ kind, siteUrl, previewPulls }: DropRow) =>
+  kind === "site" && siteUrl && previewPulls ? { siteUrl, previews: previewPulls } : null
+
+export async function pullRequestFor(
+  row: DropRow,
+  who: Identity,
+  event?: H3Event,
+  preview?: string,
+): Promise<Pull | null> {
   const own = explicitPull(row)
   if (own) return own
+  const site = previewPullsOf(row)
+  if (site) {
+    const pull = preview ? previewPull(site.siteUrl, site.previews, preview) : null
+    return pull && { ...pull, preview }
+  }
   const folders = [...(row.kind === "folder" ? [row] : []), ...(row.ancestors ?? [])].filter(
     (node) => node.kind === "folder",
   )
@@ -180,8 +194,10 @@ async function accountOf(userId: string) {
 export async function githubReviewOf(row: DropRow, who: Identity | null, event?: H3Event) {
   if (!who || who.actorKind !== "browser" || !reviewClient(event) || !permissions(row, who).comment) return
   const pull = await pullRequestFor(row, who, event)
-  if (!pull) return
-  const link: GitHubReviewLink = { url: pull.url, repo: pull.repo, number: pull.number, connected: false }
+  const previews = previewPullsOf(row)?.previews
+  const target = pull ? { url: pull.url, repo: pull.repo, number: pull.number } : previews && { previews }
+  if (!target) return
+  const link: GitHubReviewLink = { ...target, connected: false }
   link.connected = Boolean(await accountOf(who.userId))
   return link
 }
@@ -354,6 +370,7 @@ async function commentsSince(
     rows.map(async (row) => {
       const { threads, attachments } = await threadsFor(row)
       const written = threads
+        .filter((thread) => !pull.preview || thread.meta.page?.startsWith(`${pull.preview}/`))
         .sort((a, b) => a.n - b.n)
         .flatMap((thread) => {
           const messages = thread.messages.filter(
@@ -464,9 +481,9 @@ export async function sendReview(
   event: H3Event,
   row: DropRow,
   who: Identity,
-  input: { target: Target; event: ReviewEvent; message: string },
+  input: { target: Target; preview?: string; event: ReviewEvent; message: string },
 ) {
-  const pull = await pullRequestFor(row, who, event)
+  const pull = await pullRequestFor(row, who, event, input.preview)
   if (!pull || !samePull(pull, input.target))
     throw new HTTPError({
       status: 409,

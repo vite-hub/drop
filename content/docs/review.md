@@ -172,7 +172,7 @@ The Marker draws on a snapshot of the page and sends it as one comment. Press :k
 
 Agents can ask review questions inside a Markdown doc with `::poll` blocks, or attach `decisions` to other drop kinds. Open questions appear in the **Questions** tab on the review pill, where each person answers for themselves and sees other answers once they respond. Questions marked `decide` record one settled answer for the team.
 
-Pull request docs that use `::pull` display one file at a time from a file tree beside the diff. When a drop links to a GitHub pull request and the deployment has [GitHub reviews configured](/docs/self-host#github-review), a **Review** button appears on the pill. Connect your GitHub account once, pick **Comment**, **Approve**, or **Request changes**, and send your unsent Drop comments (including line comments on diff lines) as one GitHub review from your account.
+Pull request docs that use `::pull` display one file at a time from a file tree beside the diff. When a drop links to a GitHub pull request and the deployment has [GitHub reviews configured](/docs/self-host#github-review), a **Review** button appears on the pill. Connect your GitHub account once, pick **Comment**, **Approve**, or **Request changes**, and send your unsent Drop comments (including line comments on diff lines) as one GitHub review from your account. On a site review of [previews that name their pull request](/docs/sites#create), the button targets the preview you're looking at and sends only the comments made on it.
 
 ## Sharing {#sharing}
 
