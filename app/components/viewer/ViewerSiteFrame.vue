@@ -238,6 +238,8 @@ async function send() {
   const body = note.value.trim()
   const picked = [...files.value]
   const element = await shot.element
+  // Sent already, or discarded, while the site was naming the element.
+  if (pending.value !== shot) return
   clear()
   discard()
   const kept = await state.addSiteComment(
