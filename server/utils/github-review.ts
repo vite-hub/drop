@@ -96,7 +96,7 @@ function githubFailure(error: unknown): never {
   throw reviewFailure(error.status, details.filter(Boolean).join(": "))
 }
 
-export function requireGitHubReview(event: H3Event) {
+function requireGitHubReview(event: H3Event) {
   const user = reviewClient(event)
   if (!user) throw new HTTPError({ status: 404, statusText: "Not found" })
   return user
