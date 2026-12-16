@@ -64,7 +64,7 @@ Operators set `DROP_QUOTAS=true` to turn quotas on and `DROP_DEFAULT_PLAN` to `f
 
 ## Roles {#roles}
 
-New accounts start as Members. [Set up the first Admin](/docs/self-host#github) with ViteHub Auth. Admins can read private drops. In **Console → Auth → Users**, they can change roles, ban users, revoke sessions and change plans when quotas are on. **Review shares** and **Reports** are available through Search.
+New accounts start as Members. The first person to sign in to a new Drop is the [Admin](/docs/self-host#github). Admins can read private drops. In **Console → Auth → Users**, they can change roles, ban users, revoke sessions and change plans when quotas are on. **Review shares** and **Reports** are available through Search.
 
 The linked ViteHub team has separate access. In **Console → Members**, choose **Comments** for this app. **Off** gives no page access, **Read** lets members read page threads, and **Full** lets them post on the site too. Ordinary members can read every author’s page threads and paths in the inbox. **Mine** filters by thread author. Only admins can moderate. Site guests get no page access. Comments on individual drops and hosted sites follow their own sharing rules.
 

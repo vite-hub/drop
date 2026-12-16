@@ -67,6 +67,7 @@ export default defineAuth(({ env, requestOrigin }) => {
   const { clientIpHeader } = useRuntimeConfig()
   return {
     appName: "Drop",
+    firstUserAdmin: true,
     baseURL: requestOrigin,
     database: teamLimitAdapter(drizzleAdapter(db, { provider: "sqlite", schema })),
     events: { store: createDatabaseAuthEventStore({ db }) },

@@ -3,7 +3,7 @@ import { createAuthHandler, listAuthEvents } from "@vite-hub/auth/server"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
 import { afterEach, beforeEach, test, vi } from "vite-plus/test"
 import { createDatabaseAuthEventStore, defineAuth } from "vite-hub/auth"
-import { migrate, reset, sql, state } from "../cost/harness.mjs"
+import { migrate, openSignUps, reset, sql, state } from "../cost/harness.mjs"
 
 const { default: schema } = await import("../../server/databases/default/index.ts")
 const { proxyAuth } = await import("../../server/utils/proxy-auth.ts")
@@ -11,6 +11,7 @@ const { proxyAuth } = await import("../../server/utils/proxy-auth.ts")
 migrate()
 beforeEach(() => {
   reset()
+  openSignUps()
   state.authProxy = true
   state.members = "github-org:example"
   vi.stubGlobal(

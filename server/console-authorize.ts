@@ -1,4 +1,3 @@
-import { canAppointFirstAdmin } from "vite-hub/auth/server"
 import { defineConsoleAuthorize } from "vite-hub/console/auth"
 import { H3Event } from "vite-hub/server"
 import { contentHost } from "./utils/content-origin"
@@ -51,7 +50,6 @@ export default defineConsoleAuthorize(async (context) => {
         const sections = ["site", "comments:read"]
         const { editsCommentFields } = await import("./utils/console-comment-fields")
         if (account && (await editsCommentFields(account.id))) sections.push("comment-fields")
-        if (await canAppointFirstAdmin(context)) sections.push("auth")
         return { sections }
       }
       return true
