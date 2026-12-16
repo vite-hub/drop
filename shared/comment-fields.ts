@@ -1,8 +1,7 @@
 import * as v from "valibot"
+import { MAX_COMMENT_FIELDS } from "./comment-field-limits.js"
 
-const MAX_COMMENT_FIELDS = 8
 const MAX_FIELD_OPTIONS = 50
-export const MAX_FIELD_TEXT = 500
 
 type FieldValue = string | number | boolean
 export type FieldValues = Record<string, FieldValue>
@@ -36,7 +35,13 @@ const Property = v.variant(
       },
       extra,
     ),
-    v.strictObject({ type: v.picklist(["integer", "number"]), title, minimum: bound, maximum: bound }, extra),
+    v.pipe(
+      v.strictObject({ type: v.picklist(["integer", "number"]), title, minimum: bound, maximum: bound }, extra),
+      v.check(
+        ({ minimum, maximum }) => minimum === undefined || maximum === undefined || minimum <= maximum,
+        "A field's minimum can't be greater than its maximum.",
+      ),
+    ),
     v.strictObject({ type: v.literal("boolean"), title }, extra),
   ],
   "A field's type is string, integer, number or boolean.",
@@ -61,13 +66,6 @@ export const CommentFieldsSchema = v.pipe(
   v.check(
     ({ properties }) => Object.keys(properties).length <= MAX_COMMENT_FIELDS,
     `A team takes at most ${MAX_COMMENT_FIELDS} fields.`,
-  ),
-  v.check(
-    ({ properties }) =>
-      Object.values(properties).every(
-        (property) => !("minimum" in property) || !("maximum" in property) || property.minimum! <= property.maximum!,
-      ),
-    "A field's minimum can't be greater than its maximum.",
   ),
   v.check(
     ({ required, properties }) => (required ?? []).every((name) => Object.hasOwn(properties, name)),

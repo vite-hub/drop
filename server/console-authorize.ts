@@ -42,12 +42,15 @@ export default defineConsoleAuthorize(async (context) => {
   switch (context.via) {
     case "console": {
       const { consoleAccount } = await import("./utils/console-account")
-      if ((await consoleAccount(context.user))?.role !== "admin") {
+      const account = await consoleAccount(context.user)
+      if (account?.role !== "admin") {
         // Workaround: vite-hub/vitehub#7022
         if (!context.surface && (await isSiteAccessHandoff(context.request))) {
           return { sections: ["site", "comments"], grants: ["comments-read", "comments-write"] }
         }
         const sections = ["site", "comments:read"]
+        const { editsCommentFields } = await import("./utils/console-comment-fields")
+        if (account && (await editsCommentFields(account.id))) sections.push("comment-fields")
         if (await canAppointFirstAdmin(context)) sections.push("auth")
         return { sections }
       }

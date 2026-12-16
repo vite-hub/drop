@@ -3,13 +3,8 @@ import * as v from "valibot"
 import { db } from "vite-hub/database"
 import { checkForm, formFields } from "vite-hub/forms"
 import { type H3Event, HTTPError } from "vite-hub/server"
-import {
-  type CommentFields,
-  CommentFieldsSchema,
-  commentFieldsProblem,
-  type FieldValues,
-  MAX_FIELD_TEXT,
-} from "#shared/comment-fields"
+import { MAX_FIELD_TEXT } from "#shared/comment-field-limits.js"
+import { type CommentFields, CommentFieldsSchema, commentFieldsProblem, type FieldValues } from "#shared/comment-fields"
 import { commentFieldSchemas } from "../databases/default/index"
 import type { DropRow } from "./drops/types"
 import type { Identity } from "./identity"
@@ -47,13 +42,19 @@ export async function readTeamCommentFields(event: H3Event, who: Identity, teamI
 export async function setTeamCommentFields(event: H3Event, who: Identity, teamId: string, input: unknown) {
   if (!teamsEnabled(event) || !runsTeam(teamId, who))
     throw new HTTPError({ status: 403, statusText: "Only the team's owners and admins set its comment fields." })
+  const saved = await storeTeamCommentFields(teamId, who.userId, input)
+  if (saved.issue) throw new HTTPError({ status: 400, statusText: commentFieldsProblem(saved.issue) })
+  return { schema: saved.schema }
+}
+
+export async function storeTeamCommentFields(teamId: string, userId: string, input: unknown) {
   if (input === null) {
     await db.delete(commentFieldSchemas).where(eq(commentFieldSchemas.teamId, teamId))
     return { schema: null }
   }
   const parsed = v.safeParse(CommentFieldsSchema, input, { abortEarly: true })
-  if (!parsed.success) throw new HTTPError({ status: 400, statusText: commentFieldsProblem(parsed.issues[0]) })
-  const values = { schema: parsed.output, updatedBy: who.userId, updatedAt: Date.now() }
+  if (!parsed.success) return { issue: parsed.issues[0] }
+  const values = { schema: parsed.output, updatedBy: userId, updatedAt: Date.now() }
   await db
     .insert(commentFieldSchemas)
     .values({ teamId, ...values })
