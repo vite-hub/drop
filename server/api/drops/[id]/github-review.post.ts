@@ -1,8 +1,7 @@
 import { defineHandler, HTTPError } from "vite-hub/server"
 import * as v from "valibot"
 import { findDrop, permissions } from "../../../utils/drops"
-import { REVIEW_EVENTS, requireGitHubReview, sendReview } from "../../../utils/github-review"
-import { requireIdentity } from "../../../utils/identity"
+import { REVIEW_EVENTS, requireReviewer, sendReview } from "../../../utils/github-review"
 import { routeId } from "../../../utils/params"
 
 const Body = v.object({
@@ -13,8 +12,7 @@ const Body = v.object({
 })
 
 export default defineHandler(async (event) => {
-  requireGitHubReview(event)
-  const who = await requireIdentity(event)
+  const { who } = await requireReviewer(event)
   if (who.actorKind !== "browser") throw new HTTPError({ status: 403, statusText: "Only people review on GitHub." })
   const drop = await findDrop(await routeId(event), event)
   if (!drop || !permissions(drop, who).comment)
