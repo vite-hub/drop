@@ -1,5 +1,6 @@
 import prettyBytes from "pretty-bytes"
 import type { ActorKind, DropKind } from "#shared/types"
+export { KIND_LABELS } from "#shared/drop-kind-labels.js"
 
 export const formatBytes = (bytes: number) => prettyBytes(bytes)
 
@@ -15,18 +16,6 @@ export const KIND_ICONS: Record<DropKind, string> = {
   site: "i-mingcute-world-2-line",
   board: "i-mingcute-drawing-board-line",
   link: "i-mingcute-link-line",
-}
-
-export const KIND_LABELS: Record<DropKind, string> = {
-  markdown: "Markdown",
-  html: "HTML",
-  image: "Image",
-  file: "File",
-  app: "App",
-  folder: "Folder",
-  site: "Site",
-  board: "Board",
-  link: "Link",
 }
 
 export const VIA_LABELS: Record<ActorKind, string> = { agent: "MCP", browser: "the browser" }
