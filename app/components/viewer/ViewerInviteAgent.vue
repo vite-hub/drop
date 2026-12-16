@@ -2,7 +2,7 @@
 import { knownAgent } from "#shared/agents"
 import { invitePrompt } from "#shared/feedback"
 
-defineProps<{ title: string; url: string }>()
+defineProps<{ url: string }>()
 const agents = [
   ["Claude", "-left-2.5 bottom-4"],
   ["Codex", "left-8.5 -bottom-3"],
@@ -31,7 +31,7 @@ const agents = [
         class="min-w-27 shrink-0 justify-center pointer-coarse:h-11"
         label="Copy invite"
         size="sm"
-        :value="invitePrompt(title, url)"
+        :value="invitePrompt(url)"
         variant="outline"
       />
     </div>
