@@ -181,6 +181,7 @@ async function write(index: number) {
     }
     if (draft.text !== typed || props.busy) return
   }
+  if (said && !draft) setDraft(index, "")
   sending.set(index, submitted)
   const form = scroller.value?.querySelector<HTMLElement>(`[data-item="${index}"] form.composer`)
   const top = form?.getBoundingClientRect().top
@@ -198,9 +199,11 @@ async function write(index: number) {
     value && message ? { ...value, message: true } : value,
     (saved) => {
       sending.delete(index)
-      if (!saved) return
+      if (!saved) {
+        if (said && !draft && !draftOf(index)) setDraft(index, typed)
+        return
+      }
       if (draft) editor.clear(draft)
-      else if (draftOf(index) === typed) setDraft(index, "")
       for (const pick of submitted) images.remove(pick)
       if (!images.picks.value.length) images.clear()
       dropped.delete(index)
