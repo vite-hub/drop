@@ -253,7 +253,9 @@ export function served(pathname, method = "GET", path = `/f/${pathname}`) {
   return request
 }
 export function openSignUps() {
-  sql.exec("INSERT OR REPLACE INTO verification (id, identifier, value, expires_at) VALUES ('open-sign-ups', 'vitehub-sign-up-mode', 'open', 253402214400000)")
+  sql.exec(
+    "INSERT OR REPLACE INTO verification (id, identifier, value, expires_at) VALUES ('open-sign-ups', 'vitehub-sign-up-mode', 'open', 253402214400000)",
+  )
 }
 export function reset() {
   sql.exec(

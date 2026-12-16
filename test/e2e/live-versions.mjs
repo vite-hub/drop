@@ -92,7 +92,9 @@ async function signUp(context, name, email) {
 function openSignUps() {
   const database = new DatabaseSync(process.env.DROP_DATABASE_URL.replace(/^file:/, ""))
   database
-    .prepare("INSERT OR REPLACE INTO verification (id, identifier, value, expires_at) VALUES ('open-sign-ups', 'vitehub-sign-up-mode', 'open', 253402214400000)")
+    .prepare(
+      "INSERT OR REPLACE INTO verification (id, identifier, value, expires_at) VALUES ('open-sign-ups', 'vitehub-sign-up-mode', 'open', 253402214400000)",
+    )
     .run()
   database.close()
 }
