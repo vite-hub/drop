@@ -3,13 +3,8 @@ import * as v from "valibot"
 import { db } from "vite-hub/database"
 import { checkForm, formFields } from "vite-hub/forms"
 import { type H3Event, HTTPError } from "vite-hub/server"
-import {
-  type CommentFields,
-  CommentFieldsSchema,
-  commentFieldsProblem,
-  type FieldValues,
-  MAX_FIELD_TEXT,
-} from "#shared/comment-fields"
+import { MAX_FIELD_TEXT } from "#shared/comment-field-limits.js"
+import { type CommentFields, CommentFieldsSchema, commentFieldsProblem, type FieldValues } from "#shared/comment-fields"
 import { commentFieldSchemas } from "../databases/default/index"
 import type { DropRow } from "./drops/types"
 import type { Identity } from "./identity"

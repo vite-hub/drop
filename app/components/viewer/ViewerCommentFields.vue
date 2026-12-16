@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { CommentFields } from "#shared/comment-fields"
-import { MAX_FIELD_TEXT } from "#shared/comment-fields"
+import { MAX_FIELD_TEXT } from "#shared/comment-field-limits.js"
 
 const fields = injectSiteCommentFields()!
 const { schema, values } = fields
