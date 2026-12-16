@@ -37,6 +37,7 @@ export default defineHandler(async (event) => {
   if (path === "/_vitehub/browser-errors") return
   if (REVIEW_SCRIPT.test(path) || PRESENCE_ROOM.test(path) || SEND_PAIR.test(path)) return
   if (/^\/api\/uploads\/(?:images\/)?[^/]+$/.test(path)) return
+  if (/^\/api\/review-images\/[^/]+$/.test(path)) return
   if (/^\/(?:api|[dfi])(?:\/|$)/.test(path) || VITEHUB_DATA.test(path)) {
     event.res.headers.set("Cache-Control", "private, no-store")
     if (event.req.method === "GET" && /^\/api\/drops\/[^/]+\/open$/.test(path)) return

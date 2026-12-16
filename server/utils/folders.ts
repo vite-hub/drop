@@ -161,6 +161,7 @@ export async function createFolder(
       publishToken: null,
       draftImage: false,
       resources: null,
+      previewPulls: null,
       role: input.role ?? null,
       labelKey: null,
       labelNumber: null,

@@ -31,7 +31,7 @@ import { sendInbox } from "./inbox"
 import { existingDecision, requirePrivateQueue } from "./queue-decision"
 import { notifyQueues } from "./inbox-notices"
 import { logError } from "./logs"
-import { createSiteDrop } from "./review"
+import { createSiteDrop, PreviewPullsInput } from "./review"
 import { createLinkDrop } from "./link-items"
 import { DecisionsInput, toDecisions } from "./decisions"
 import { LabelInput, labeler, syncExistingLabel, withLabels } from "./labels"
@@ -139,6 +139,7 @@ export const PublishInput = v.object({
             "The address people review: one origin like https://pr123.preview.example.com, or a pattern like https://*.preview.example.com, where * stands for one label, so one site drop covers every pull request's preview. https, or http on localhost.",
           ),
         ),
+        previewPulls: v.optional(PreviewPullsInput),
       }),
       v.description(
         "A live website to review in place, such as a preview deploy, staging, or a dev server. People comment on its pages with a bookmarklet, or a script tag in preview builds; their comments arrive here with screenshots.",
@@ -412,6 +413,7 @@ async function publishDrop(
       who,
       {
         url: input.site.url,
+        previewPulls: input.site.previewPulls,
         title: input.title,
         slug: input.slug,
         folder,

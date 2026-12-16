@@ -9,6 +9,7 @@ import {
   type DropDecision,
   type DropResource,
   type DropRuntimeError,
+  type PreviewPulls,
   VIEWER_KINDS,
 } from "../../../shared/types.ts"
 
@@ -44,6 +45,7 @@ export const drops = sqliteTable(
     placedAt: integer("placed_at").notNull().default(0),
     lastAccessedAt: integer("last_accessed_at"),
     publicationIntent: text("publication_intent", { enum: PUBLICATION_INTENTS }),
+    publicationActorKind: text("publication_actor_kind", { enum: ACTOR_KINDS }),
     ownerFirstOpenedAt: integer("owner_first_opened_at"),
     ownerLastOpenedAt: integer("owner_last_opened_at"),
     lifetime: text("lifetime", { enum: ["temporary", "review", "keep"] })
@@ -60,6 +62,7 @@ export const drops = sqliteTable(
     publishToken: text("publish_token"),
     teamId: text("team_id"),
     resources: text("resources", { mode: "json" }).$type<DropResource[]>(),
+    previewPulls: text("preview_pulls", { mode: "json" }).$type<PreviewPulls>(),
     role: text("role", { enum: DROP_ROLES }),
     labelKey: text("label_key"),
     labelNumber: integer("label_number"),
