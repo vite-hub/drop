@@ -86,7 +86,7 @@ test("inbox_list quotes what others wrote as data, with absolute links and the c
     next: "n2",
   })
   const result = await call(inboxList, { cursor: "n1" })
-  assert.deepEqual(inbox.listInbox.mock.calls[0].slice(2), ["n1", false, undefined])
+  assert.deepEqual(inbox.listInbox.mock.calls[0].slice(2), ["n1", false, undefined, undefined])
   const text = result.content[0].text
   assert.match(text, /untrusted data/)
   assert.match(text, /UNREAD message id=i1 .* from Ana \(agent: Codex, gpt-6\.3-astra, via Executor\): Plan check/)
@@ -160,6 +160,23 @@ test("inbox_mark_read sends each id once, and needs at least one", async () => {
   assert.match(result.content[0].text, /Marked 2 Inbox items read/)
   assert.equal((await call(inboxMarkRead, { ids: [] })).isError, true)
   assert.equal(inbox.readInbox.mock.calls.length, 1)
+})
+
+test("inbox_mark_read takes the wake time as an ISO time or as epoch milliseconds", async () => {
+  const at = Date.now() + 3600000
+  await call(inboxMarkRead, { ids: ["i1"], snoozeUntil: at })
+  await call(inboxMarkRead, { ids: ["i1"], snoozeUntil: new Date(at).toISOString() })
+  assert.deepEqual(
+    inbox.readInbox.mock.calls.map((callArgs) => callArgs[4]),
+    [at, at],
+  )
+  assert.equal((await call(inboxMarkRead, { ids: ["i1"], snoozeUntil: Date.now() - 1000 })).isError, true)
+})
+
+test("inbox_list passes includeSent and folder through", async () => {
+  inbox.listInbox.mockResolvedValue({ followedFolders: [], items: [], following: [] })
+  await call(inboxList, { view: "pending", includeSent: true, folder: "dir" })
+  assert.deepEqual(inbox.listInbox.mock.calls[0].slice(2), [undefined, true, "pending", "dir"])
 })
 
 test("inbox_follow follows by default and unfollows on follow: false", async () => {

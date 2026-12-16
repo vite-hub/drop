@@ -3,6 +3,7 @@ import { parseBuildMeta } from "@vite-hub/forge/build"
 import { parseReviewScriptMessage } from "#shared/frame-messages"
 import { siteCovers } from "#shared/review"
 import type { DropComment, DropDetail } from "#shared/types"
+import type { SiteCommentPlace } from "../../utils/comment-outbox"
 
 const props = defineProps<{ drop: DropDetail; address: string; build?: string; reviewing: boolean; dockTop?: number }>()
 const emit = defineEmits<{
@@ -69,6 +70,10 @@ useEventListener("message", (event: MessageEvent) => {
   const message = parseReviewScriptMessage(event.data)
   if (message?.type === "review-ready") hello()
   if (message?.type === "key") openPalette()
+  if (message?.type === "described" && asked?.id === message.id) {
+    const { selector, label, imageKey, spot } = message
+    asked.answer({ selector, label, imageKey, spot })
+  }
   if (message?.type === "location") {
     const initial = !followsPage.value
     followsPage.value = true
@@ -80,6 +85,30 @@ useEventListener("message", (event: MessageEvent) => {
     emit("navigate", url, initial)
   }
 })
+
+type Described = Pick<SiteCommentPlace, "selector" | "label" | "imageKey" | "spot">
+let asked: { id: number; answer: (element?: Described) => void } | undefined
+let askedId = 0
+const describeWait = useTimeoutFn(() => asked?.answer(), 400, { immediate: false })
+function describeBox(box: Box): Promise<Described | undefined> {
+  const frame = siteFrame.value?.contentWindow
+  if (!followsPage.value || !frame) return Promise.resolve(undefined)
+  asked?.answer()
+  const id = ++askedId
+  const rect = { left: box.left, top: box.top, right: box.left + box.width, bottom: box.top + box.height }
+  return new Promise((resolve) => {
+    asked = {
+      id,
+      answer(element) {
+        describeWait.stop()
+        asked = undefined
+        resolve(element)
+      },
+    }
+    describeWait.start()
+    frame.postMessage({ __drop: true, type: "describe", id, rect }, new URL(props.address).origin)
+  })
+}
 
 type Box = { left: number; top: number; width: number; height: number }
 const stage = useTemplateRef("stage")
@@ -95,6 +124,7 @@ const pending = ref<{
   page: string
   build?: DropComment["build"]
   origin: string
+  element: Promise<Described | undefined>
 } | null>(null)
 const { body: note, images, clear, scope } = injectReviewDraft()!
 
@@ -143,6 +173,7 @@ async function up() {
     height: Math.max(0, (visible.bottom - visible.top) / scale),
   }
   if (crop.width < 1 || crop.height < 1) return (box.value = null)
+  const element = describeBox(drawn)
   capturing.value = true
   const owner = scope.value
   box.value = null
@@ -174,6 +205,7 @@ async function up() {
       page: (url.pathname + url.search + url.hash).slice(0, 1000),
       build: currentBuild?.(),
       origin: url.origin,
+      element,
     }
   } catch (error) {
     if (!(error instanceof DOMException && error.name === "NotAllowedError"))
@@ -205,6 +237,8 @@ async function send() {
     oy = thousandths(b.top, size.height)
   const body = note.value.trim()
   const picked = [...files.value]
+  const element = await shot.element
+  if (pending.value !== shot) return
   clear()
   discard()
   const kept = await state.addSiteComment(
@@ -217,6 +251,7 @@ async function send() {
       ow: Math.max(1, Math.min(1000 - ox, thousandths(b.width, size.width))),
       oh: Math.max(1, Math.min(1000 - oy, thousandths(b.height, size.height))),
       viewport: size,
+      ...element,
     },
     body,
     [shot.blob, ...picked],

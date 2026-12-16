@@ -48,6 +48,8 @@ Press **Comment** and write your feedback. To include a screenshot, drag a box o
 
 When you mark an area, Drop takes its screenshot with your browser's screen sharing, which asks once per visit. Opening Comments alone does not ask for screen sharing. Chrome, Edge, and Brave share **This tab**, so the screenshot matches the page. Firefox, Zen, and Safari share a window or a screen, so the crop can be slightly off. You see the screenshot before you send it.
 
+On a site with the [review script](#install), the comment also carries the element under the box, so agents get its selector and label, not only the screenshot.
+
 Comments use the address above the page, including its query and fragment. The [review script](#install) keeps it up to date as you browse. On sites without the script, paste the new address above the page and press **Enter** before commenting.
 
 If the preview stays blank, press **Open page** to open it directly. The back arrow opens **Review overview**, where **Comment outside Drop** lists the [extension](/docs/extension), script and bookmarklet options available to you.
@@ -60,23 +62,6 @@ Add this tag to the site's preview builds, never production. Every preview then 
 
 ::review-snippet
 ::
-
-For a Nuxt app, install the `@vite-hub/drop` module instead of writing the tag:
-
-```bash
-pnpm add -D @vite-hub/drop
-```
-
-```ts
-// nuxt.config.ts
-export default defineNuxtConfig({
-  modules: ["@vite-hub/drop/nuxt"],
-})
-```
-
-It loads nothing until a deployment sets `NUXT_PUBLIC_DROP_URL=$ORIGIN`, so one server build can serve staging with the toolbar and production without it. Prerendered pages keep the value from when they were prerendered, so set it at build time for a static site. `NUXT_PUBLIC_DROP_EDGE`, `NUXT_PUBLIC_DROP_AT` and `NUXT_PUBLIC_DROP_COLLAPSED` set the attributes below.
-
-In preview builds, also set `DROP_PREVIEW=1` while the site builds. The page then names the repository and commit it was built from, in `<meta name="vitehub:build">`. A Docker build without `.git` or CI variables needs `VITEHUB_BUILD_REPOSITORY` and `VITEHUB_BUILD_COMMIT` as well; on a pull request, use the head commit, not GitHub's test merge commit.
 
 The tag is the same for every site and carries no key. The button sits in its own shadow root, so your styles and its styles never mix, and until someone presses it, it only asks Drop whether any drop links to the page.
 

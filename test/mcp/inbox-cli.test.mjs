@@ -134,6 +134,7 @@ test("a refusal prints the server's words and never the token", async () => {
     (error) => /^404 No such folder\.$/.test(error.message) && !error.message.includes(TOKEN),
   )
   await assert.rejects(cli(["bogus"]).done, /Unknown command/)
+  await assert.rejects(cli(["bogus"], { vars: {} }).done, /Unknown command/)
 })
 
 test("a sender cannot erase terminal output or introduce a second header", async () => {

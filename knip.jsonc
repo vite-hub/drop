@@ -72,13 +72,6 @@
         "vega-lite",
       ],
     },
-    // @vite-hub/drop, the Nuxt module that sites install.
-    "packages/nuxt": {
-      "entry": ["src/nuxt.ts", "src/runtime/review.client.ts", "test/types/consumer.ts"],
-      "project": ["src/**/*.ts", "test/**/*.ts"],
-      // `nuxt` is an alias of nuxt-nightly for the types of `#app`; `vitest` comes with vite-plus.
-      "ignoreDependencies": ["nuxt", "nuxt-nightly", "vitest"],
-    },
     // @vite-hub/drop-extension, the browser extension. WXT finds entrypoints/ by convention.
     "packages/extension": {
       "entry": ["entrypoints/**/*.{ts,vue}", "harness/*.mjs", "scripts/*.ts", "test/**/*.ts"],
