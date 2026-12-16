@@ -194,7 +194,6 @@ const reviewMessage = {
   build: v.optional(ReviewBuildSchema),
 }
 
-// The element under a site comment's area, as the review script names it.
 export const ReviewElementFields = {
   imageKey: ImageKeySchema,
   selector: v.optional(v.pipe(v.string(), v.maxLength(2000)), ""),

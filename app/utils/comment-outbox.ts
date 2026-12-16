@@ -14,7 +14,6 @@ export interface SiteCommentPlace {
   ow: number
   oh: number
   viewport: { width: number; height: number }
-  // The element under the box, when the framed site's review script names it.
   selector?: string
   label?: string
   imageKey?: string
@@ -364,7 +363,6 @@ function pendingComment(entry: CommentsOutboxEntry, target: Target, view: Outbox
   }
   if (target.route === "review") {
     const { page, ox, oy, ow, oh, selector, label, imageKey } = target.place
-    // As the server stores a script's comment: the selector in `label`, the element's name in `quote`.
     return {
       ...base,
       ...words,

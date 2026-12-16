@@ -70,9 +70,9 @@ useEventListener("message", (event: MessageEvent) => {
   const message = parseReviewScriptMessage(event.data)
   if (message?.type === "review-ready") hello()
   if (message?.type === "key") openPalette()
-  if (message?.type === "described") {
+  if (message?.type === "described" && asked?.id === message.id) {
     const { selector, label, imageKey, spot } = message
-    asked.get(message.id)?.({ selector, label, imageKey, spot })
+    asked.answer({ selector, label, imageKey, spot })
   }
   if (message?.type === "location") {
     const initial = !followsPage.value
@@ -86,24 +86,26 @@ useEventListener("message", (event: MessageEvent) => {
   }
 })
 
-// What the frame's script says is under a drawn box. A site without the script never answers, so the comment goes
-// without the element after a short wait.
 type Described = Pick<SiteCommentPlace, "selector" | "label" | "imageKey" | "spot">
-const asked = new Map<number, (element?: Described) => void>()
+let asked: { id: number; answer: (element?: Described) => void } | undefined
 let askedId = 0
+const describeWait = useTimeoutFn(() => asked?.answer(), 400, { immediate: false })
 function describeBox(box: Box): Promise<Described | undefined> {
   const frame = siteFrame.value?.contentWindow
   if (!followsPage.value || !frame) return Promise.resolve(undefined)
+  asked?.answer()
   const id = ++askedId
   const rect = { left: box.left, top: box.top, right: box.left + box.width, bottom: box.top + box.height }
   return new Promise((resolve) => {
-    const answer = (element?: Described) => {
-      clearTimeout(timer)
-      asked.delete(id)
-      resolve(element)
+    asked = {
+      id,
+      answer(element) {
+        describeWait.stop()
+        asked = undefined
+        resolve(element)
+      },
     }
-    const timer = setTimeout(answer, 400)
-    asked.set(id, answer)
+    describeWait.start()
     frame.postMessage({ __drop: true, type: "describe", id, rect }, new URL(props.address).origin)
   })
 }
@@ -171,8 +173,6 @@ async function up() {
     height: Math.max(0, (visible.bottom - visible.top) / scale),
   }
   if (crop.width < 1 || crop.height < 1) return (box.value = null)
-  // The box is in stage pixels, which are the frame's CSS pixels: the frame fills the stage, and a device preview
-  // scales both together.
   const element = describeBox(drawn)
   capturing.value = true
   const owner = scope.value
