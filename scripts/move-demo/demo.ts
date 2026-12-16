@@ -5,11 +5,6 @@ import { measureColors } from "../../shared/measure"
 import { createMoveTool, MOVE_CSS, type MoveEntry, type MoveState } from "../../app/lib/move"
 import { formatMoveChange, MOVE_GUIDE, MoveChangeSchema, ordinal, type MoveChange } from "../../shared/move-change"
 
-/**
- * The Move spike on a sample page, as one HTML file. The tool is app/lib/move.ts as Drop would embed it. This file
- * stands in for what Drop's viewer would own: the tool switch, the list of changes with their before and after
- * pictures and notes, and the text an agent would read through read_drop.
- */
 const CSS = `
 :host{all:initial;position:fixed;inset:0;z-index:2147483646;pointer-events:none;${measureColors(false)};color:var(--ink);font:13px/18px ui-sans-serif,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
 *{box-sizing:border-box}
@@ -139,7 +134,6 @@ const tool = createMoveTool({
   layer: $(".layer"),
   pathOf: (element) => targets.pathOf(element),
   labelOf: targets.labelOf,
-  // Drop's own overlay shares the page when this file is opened as a drop.
   isPage: (element) => element !== host && !element.closest("drop-comments, drop-bubble, drop-ins, drop-edit"),
   onChange(next) {
     const edited = next.rev !== state.rev
@@ -179,7 +173,6 @@ function summary({ target, move, shift, text, removed }: MoveChange) {
   ].filter(Boolean)
   return `${name} ${parts.join(", ")}`
 }
-/** One comment per change, as read_drop would print them: the lines made from checked fields, then the note. */
 function agentText() {
   const blocks = entries.map(({ change, element }, i) => {
     const note = notes.get(element)?.replace(/\s+/g, " ").trim()
@@ -253,7 +246,6 @@ function render(edited: boolean) {
   if (isOpen()) void shoot()
 }
 
-// ── Before and after pictures ────────────────────────────────────────────────────────────────────────────────────
 const page = () => {
   const box = document.body.getBoundingClientRect()
   return { x: box.left + scrollX, y: box.top + scrollY, w: box.width, h: box.height }
@@ -284,7 +276,6 @@ function crop(from: HTMLCanvasElement, change: MoveChange, which: "before" | "af
   )
   const box = which === "before" ? before : change.box.after
   if (box) {
-    // Sized so the mark is about 2px wide however far the picture is scaled down to fit the card.
     const shown = Math.min(1, 340 / (right - left))
     ctx.lineWidth = (2 / shown) * scale
     ctx.strokeStyle = "oklch(0.62 0.18 255)"
@@ -309,10 +300,6 @@ function paint() {
     slot.replaceChildren(...figures.map(({ figure }) => figure))
   })
 }
-/**
- * The after picture is the page as it stands. For the before picture the edits come off and go back on, behind the
- * after picture laid over the page, so the reviewer never sees it jump.
- */
 async function shoot() {
   if (!entries.length || shots?.rev === state.rev) return
   const run = ++shooting
@@ -337,14 +324,13 @@ async function shoot() {
 
 async function copy(button: HTMLElement) {
   const text = agentText()
-  // A drop's frame may not write to the clipboard, so there Drop's viewer does it.
   await navigator.clipboard.writeText(text).catch(() => parent.postMessage({ __drop: true, type: "copy", text }, "*"))
   button.textContent = "Copied"
   setTimeout(() => (button.textContent = "Copy for the agent"), 1600)
 }
 
 shadow.addEventListener("click", (event) => {
-  const button = (event.target as Element).closest<HTMLElement>("[data-tool], [data-do]")
+  const button = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-tool], [data-do]") : null
   if (!button || button.closest(".mv")) return
   if (button.dataset.tool) return setMoving(button.dataset.tool === "move")
   const act = button.dataset.do

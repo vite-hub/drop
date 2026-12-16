@@ -1,11 +1,5 @@
 import * as v from "valibot"
 
-/**
- * What Move sends: one change per element the reviewer touched, as the difference between the page as published and
- * the page as they left it. Selectors, names and text all describe the published page, so an agent can find them in
- * the source it has. Nothing here is written by the page as a sentence: formatMoveChange() builds every sentence from
- * these fields, and each string from the page is cut to one line, capped and quoted.
- */
 const line = (max: number) => v.pipe(v.string(), v.maxLength(max), v.regex(/^[^\n\r]*$/))
 const px = v.pipe(v.number(), v.integer(), v.minValue(-100_000), v.maxValue(100_000))
 const count = v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(10_000))
@@ -55,8 +49,6 @@ const quote = (text: string, max = 80) => JSON.stringify(text.length > max ? `${
 const code = (selector: string) => `\`${selector.replaceAll("`", "'")}\``
 export const ordinal = (n: number) =>
   `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th")}`
-// A label is a tag and the element's first words in quotes (labelOf). The words are quoted again here, once, so
-// whatever they say stays inside the quotes.
 const name = (label: string, max = 60) => {
   const [, tag, words] = /^([a-z][a-z0-9-]*)(?: "(.*)")?$/.exec(label) ?? []
   return tag ? `${tag}${words === undefined ? "" : ` ${quote(words, max)}`}` : quote(label, max)
@@ -68,7 +60,6 @@ const between = (place: MovePlace) =>
     .join(" and ")
 const signed = (n: number, more: string, less: string) => `${Math.abs(n)}px ${n < 0 ? less : more}`
 
-/** The lines an agent reads for one change, under the comment's element reference and above the reviewer's note. */
 export function formatMoveChange(change: MoveChange): string {
   const { target, move, shift, text, removed, box } = change
   const hints = [
@@ -78,7 +69,6 @@ export function formatMoveChange(change: MoveChange): string {
   ].filter(Boolean)
   const lines = [
     `Element: ${named(target)}${hints.length ? ` (${hints.join(", ")})` : ""}`,
-    // The label holds the first 40 characters.
     ...(target.text && target.text.length > 40 ? [`Its text: ${quote(target.text, 200)}`] : []),
   ]
   if (removed) lines.push("Removed: the reviewer deleted this element.")

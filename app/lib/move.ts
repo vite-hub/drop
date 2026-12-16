@@ -1,34 +1,18 @@
 import type { MoveChange, MovePlace, MoveRef } from "#shared/move-change"
 
-/** `rev` goes up each time what changes() would return may differ. */
 export type MoveState = { rev: number; undo: boolean; redo: boolean; selected: string | null }
 export type MoveEntry = { change: MoveChange; element: Element }
 type MoveEnv = {
-  /** Where the tool draws: an element in the caller's shadow root, over the page. */
   layer: HTMLElement
-  /** The names comments use (createCommentTargets), so a change points at an element the way a comment does. */
   pathOf: (element: Element) => string
   labelOf: (element: Element) => string
-  /** Whether an element is the page's, not the caller's own. */
   isPage: (element: Element) => boolean
   onChange?: (state: MoveState) => void
-  /** Escape with nothing selected. */
   onLeave?: () => void
   say?: (text: string) => void
 }
 
-// The tool is one function that names nothing outside itself, so a frame script can embed it with toString(), the
-// way plan-runtime embeds createCommentTargets. Its helpers stay inside for that. It is under app/ because shared/ is
-// checked without the DOM types, so plan-runtime cannot import it from here yet.
 // oxlint-disable unicorn/consistent-function-scoping
-/**
- * Move, a spike: the reviewer picks an element of the rendered page and moves it to another place among its siblings
- * or into another container, shifts it by pixels, rewrites its text, or deletes it. The page changes only in their
- * tab. changes() reads what they did as one MoveChange per element, against the page as it was published.
- *
- * Written like measureTool (shared/measure.ts): it closes over nothing from this module, draws into the caller's
- * layer and takes the caller's element names, so one piece can serve a drop's frame and review.js.
- */
 export function createMoveTool(env: MoveEnv) {
   type Slot = { parent: Element; before: Element | null; line: { x: number; y: number; w: number; h: number } }
   type Op = { el: Element; kind: "move" | "shift" | "text" | "remove"; undo: () => void; redo: () => void }
@@ -53,7 +37,6 @@ export function createMoveTool(env: MoveEnv) {
   const EASE = "cubic-bezier(0.645, 0.045, 0.355, 1)"
   const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches
   const one = (text: string, max: number) => text.replace(/\s+/g, " ").trim().slice(0, max)
-  // An element's words, with a space where a block ends, so a heading and its paragraph don't run together.
   const wordsOf = (node: Node): string => {
     if (node.nodeType === 3) return node.nodeValue ?? ""
     if (node.nodeType !== 1 || /^(script|style|template)$/i.test(node.nodeName)) return ""
@@ -87,7 +70,6 @@ export function createMoveTool(env: MoveEnv) {
   let drag: {
     el: Element
     free: boolean
-    /** Ctrl or Cmd is held: drop into what is under the pointer. */
     deep: boolean
     origin: DOMRect
     base: [number, number]
@@ -111,6 +93,7 @@ export function createMoveTool(env: MoveEnv) {
   const shifts = new Map<Element, { dx: number; dy: number; base: [number, number]; inline: string }>()
   const removed = new Map<Element, { value: string; priority: string }>()
 
+  // SAFETY: a page's elements are HTML, SVG or MathML elements, and all three carry style.
   const styleOf = (el: Element) => (el as HTMLElement).style
   const ownsText = (el: Element) =>
     Array.from(el.childNodes).some((node) => node.nodeType === 3 && node.nodeValue?.trim())
@@ -140,8 +123,6 @@ export function createMoveTool(env: MoveEnv) {
     return [x, y]
   }
 
-  // The element a click means: the one under the pointer, or the block it is a phrase of, since a word inside a
-  // sentence is not something to move.
   function pick(x: number, y: number, skip?: Element) {
     let el = doc.elementsFromPoint(x, y).find((hit) => env.isPage(hit) && !skip?.contains(hit)) ?? null
     if (!movable(el)) return null
@@ -170,8 +151,6 @@ export function createMoveTool(env: MoveEnv) {
     return !REPLACED.test(into) && parent.children.length > 0 && !ownsText(parent)
   }
 
-  // Where among a container's children a point falls, by their boxes, so rows, columns, wrapped rows, grids and
-  // reversed directions need no cases of their own.
   function among(parent: Element, el: Element, x: number, y: number): Slot {
     const kids = flowChildren(parent, el)
     if (!kids.length) {
@@ -198,7 +177,6 @@ export function createMoveTool(env: MoveEnv) {
     const domBefore = first !== reversed
     let before = domBefore ? kid : kid.nextElementSibling
     if (before === el) before = el.nextElementSibling
-    // The line sits in the middle of the gap to the neighbour on that side, when there is one in the same row or column.
     const side = domBefore ? prev : next
     const edge = across ? (first ? box.left : box.right) : first ? box.top : box.bottom
     const gap = aligned(side) ? (first ? (across ? side!.right : side!.bottom) : across ? side!.left : side!.top) : null
@@ -212,17 +190,11 @@ export function createMoveTool(env: MoveEnv) {
 
   const alike = (parent: Element, el: Element) =>
     Array.from(parent.children).some(
-      // A div says nothing about what it is, so two divs are alike only by a class.
       (kid) =>
         kid !== el &&
         kid.tagName === el.tagName &&
         (!/^(DIV|SPAN)$/.test(el.tagName) || (el.classList.length > 0 && kid.classList[0] === el.classList[0])),
     )
-  /**
-   * Where a drag would land. A drag is a reorder first: over its own container, or one that holds elements like it,
-   * the element goes among them. Anywhere else, and always with Ctrl or Cmd held, it goes into the deepest container
-   * under the pointer: near that container's edge the point means "beside it", further in "inside it".
-   */
   function slotAt(x: number, y: number, el: Element, deep: boolean): Slot | null {
     const chain: Element[] = []
     for (
@@ -246,9 +218,9 @@ export function createMoveTool(env: MoveEnv) {
   const stays = (slot: Slot | null, el: Element) =>
     !slot || (slot.parent === el.parentElement && (slot.before === el || slot.before === el.nextElementSibling))
 
-  // moveBefore() keeps an iframe loaded, a video playing and an animation running across the move.
   function put(el: Element, parent: Node, next: Node | null) {
     const before = next && next.parentNode === parent ? next : null
+    // SAFETY: only an element, a document or a fragment has moveBefore, and each is a ParentNode.
     if ("moveBefore" in parent && el.isConnected && parent.isConnected) (parent as ParentNode).moveBefore(el, before)
     else parent.insertBefore(el, before)
   }
@@ -258,7 +230,6 @@ export function createMoveTool(env: MoveEnv) {
     rev++
     changed()
   }
-  // Slide what a move displaced from where it was to where it is, the moved element from where the pointer left it.
   function settle(before: Map<Element, DOMRect>) {
     if (still()) return
     for (const [el, was] of before) {
@@ -338,18 +309,13 @@ export function createMoveTool(env: MoveEnv) {
     env.say?.(`Deleted ${nameOf(el)}`)
   }
 
-  /**
-   * Text is typed into a field of the tool's own, laid over the words with the element's type, and copied into the
-   * element as it changes. The page's element never takes focus or contenteditable, so a button's text edits like a
-   * paragraph's, and the page's own key and click handlers stay out of it.
-   */
   function editText(el: Element) {
     if (!editable(el) || editing) return
     const before = Array.from(el.childNodes)
     const from = textOf(el)
     const live = doc.createTextNode(from)
     el.replaceChildren(live)
-    const field = make("textarea", "mv-field") as HTMLTextAreaElement
+    const field = Object.assign(doc.createElement("textarea"), { className: "mv-field" })
     field.value = from
     field.rows = 1
     field.spellcheck = false
@@ -415,7 +381,6 @@ export function createMoveTool(env: MoveEnv) {
     redraw()
   }
 
-  // ── Drawing ─────────────────────────────────────────────────────────────────────────────────────────────────────
   function drawBox(className: string, left: number, top: number, width: number, height: number) {
     const el = make("div", className)
     el.style.cssText = `left:${left}px;top:${top}px;width:${Math.max(0, width)}px;height:${Math.max(0, height)}px`
@@ -499,7 +464,6 @@ export function createMoveTool(env: MoveEnv) {
     changed()
   }
 
-  // ── Dragging ────────────────────────────────────────────────────────────────────────────────────────────────────
   function beginDrag(el: Element, free: boolean, x: number, y: number) {
     const style = styleOf(el)
     const kept = ["translate", "transition", "pointer-events", "z-index", "position", "opacity", "will-change"].map(
@@ -535,8 +499,7 @@ export function createMoveTool(env: MoveEnv) {
           if (value) style.setProperty(name, value, priority)
           else style.removeProperty(name)
         }
-        // The page's own transition comes back only once the element is at rest, so it doesn't animate the release.
-        void (el as HTMLElement).offsetWidth
+        el.getBoundingClientRect()
         const [, value, priority] = kept[1]!
         if (value) style.setProperty("transition", value, priority)
         else style.removeProperty("transition")
@@ -581,7 +544,6 @@ export function createMoveTool(env: MoveEnv) {
     changed()
   }
 
-  // ── Pointer and keys ────────────────────────────────────────────────────────────────────────────────────────────
   const within = (el: Element, x: number, y: number) => {
     const r = el.getBoundingClientRect()
     return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom
@@ -589,8 +551,6 @@ export function createMoveTool(env: MoveEnv) {
   surface.addEventListener("pointerdown", (e) => {
     if (e.button !== 0 || busy) return
     if (editing) return editing.finish(true)
-    // The press keeps its default, which gives a frame the focus its keys need.
-    // A drag moves the selection from anywhere inside it; a click selects what is under the pointer.
     const under = pick(e.clientX, e.clientY)
     const el = selected && within(selected, e.clientX, e.clientY) ? selected : under
     press = { x: e.clientX, y: e.clientY, el, under, alt: e.altKey, mouse: e.pointerType !== "touch" }
@@ -647,7 +607,7 @@ export function createMoveTool(env: MoveEnv) {
     remove: (el) => remove(el),
   }
   bar.addEventListener("click", (e) => {
-    const name = (e.target as Element).closest("button")?.dataset.do
+    const name = e.target instanceof Element ? e.target.closest("button")?.dataset.do : undefined
     if (name && selected) acts[name]!(selected)
   })
   function onKey(e: KeyboardEvent) {
@@ -666,10 +626,8 @@ export function createMoveTool(env: MoveEnv) {
     else if (mod && /^[yz]$/i.test(e.key)) redo()
     else if (mod || !selected || drag) used = false
     else if (e.key.startsWith("Arrow")) {
-      const [dx, dy] = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key] as [
-        number,
-        number,
-      ]
+      const dx = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0
+      const dy = e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0
       const by = e.shiftKey ? 10 : 1
       if (e.altKey || outOfFlow(selected)) shiftBy(selected, dx * by, dy * by)
       else step(selected, dx + dy < 0 ? -1 : 1)
@@ -685,7 +643,6 @@ export function createMoveTool(env: MoveEnv) {
     e.stopPropagation()
   }
 
-  // ── History and what gets sent ──────────────────────────────────────────────────────────────────────────────────
   function undo() {
     const op = done.pop()
     if (!op) return
@@ -713,7 +670,6 @@ export function createMoveTool(env: MoveEnv) {
   }
   function placeOf(el: Element) {
     const parent = el.parentElement!
-    // What the reviewer deleted is no longer one of the children.
     const kids = Array.from(parent.children).filter((kid) => env.isPage(kid) && !removed.has(kid))
     const at = kids.indexOf(el)
     return {
@@ -735,11 +691,6 @@ export function createMoveTool(env: MoveEnv) {
       h: Math.round(r.height),
     }
   }
-  /**
-   * What the reviewer did, one change per element, against the page as published. Every selector and name has to
-   * describe that page, since the source is all an agent has, so the edits are taken back, read, and put on again,
-   * in one task: nothing paints in between.
-   */
   function changes(): MoveEntry[] {
     const els = touched()
     if (!els.length) return []
@@ -774,7 +725,6 @@ export function createMoveTool(env: MoveEnv) {
       const was = { place: placeOf(el), box: pageBox(el), text: textOf(el) }
       const is = now.get(el)!
       const did = (kind: Op["kind"]) => done.some((op) => op.el === el && op.kind === kind)
-      // Its own move, not a place it lost to another element's.
       const moved =
         did("move") &&
         !is.gone &&
@@ -811,17 +761,12 @@ export function createMoveTool(env: MoveEnv) {
         box: { before: was.box, ...(is.gone ? {} : { after: is.box }) },
         viewport: { w: innerWidth, h: innerHeight },
       }
-      // An element put back where it was, or retyped to the same words, changed nothing.
       return change.move || change.shift || change.text || change.removed ? [{ change, element: el }] : []
     })
     for (const op of done) op.redo()
     scrollTo(at.x, at.y)
     return entries
   }
-  /**
-   * Run a reading, such as the "before" picture, against the page as published. The edits come off for as long as it
-   * takes, so the caller covers the page meanwhile.
-   */
   async function published<T>(read: () => Promise<T>) {
     editing?.finish(true)
     const at = { x: scrollX, y: scrollY }
@@ -835,7 +780,6 @@ export function createMoveTool(env: MoveEnv) {
       scrollTo(at.x, at.y)
     }
   }
-  /** Take back everything done to one element, leaving the rest. */
   function revert(el: Element) {
     for (const op of done.toReversed()) op.undo()
     const rest = done.filter((op) => op.el !== el)
@@ -882,7 +826,6 @@ export function createMoveTool(env: MoveEnv) {
   return { start, stop, undo, redo, reset, revert, select, changes, published }
 }
 
-/** Styled with Measure's hues (measureColors), so a hover in Move looks like a hover in Measure. */
 export const MOVE_CSS =
   ".mv{position:fixed;inset:0;pointer-events:none;font:500 11px/16px ui-sans-serif,system-ui,sans-serif;-webkit-font-smoothing:antialiased}" +
   ".mv-surface{position:fixed;inset:0;pointer-events:auto;cursor:default;user-select:none;touch-action:pan-x pan-y pinch-zoom}.mv-surface[data-drag]{cursor:grabbing;touch-action:none}" +
