@@ -29,7 +29,6 @@ const SOURCES = [
   ".npmrc",
   ".pnpmfile.cjs",
   "patches",
-  "packages/nuxt/package.json",
 ]
 
 const NODE = "24"

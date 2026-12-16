@@ -1,5 +1,4 @@
 packages:
-  # @vite-hub/drop, the Nuxt module that sites install to load review.js.
   - packages/*
 
 blockExoticSubdeps: false
