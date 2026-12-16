@@ -24,6 +24,7 @@ const deviceBottom = computed(() =>
 const notify = useNotify()
 const state = injectDrop()
 const { currentBuild } = injectDropComments()!
+const fields = injectSiteCommentFields()!
 const capture = useTabCapture()
 
 const typed = ref(props.address)
@@ -75,6 +76,7 @@ useEventListener("message", (event: MessageEvent) => {
     asked.answer({ selector, label, imageKey, spot })
   }
   if (message?.type === "location") {
+    buildMeta = message.build
     const initial = !followsPage.value
     followsPage.value = true
     const build = parseBuildMeta(message.build)
@@ -86,6 +88,7 @@ useEventListener("message", (event: MessageEvent) => {
   }
 })
 
+let buildMeta: string | undefined
 type Described = Pick<SiteCommentPlace, "selector" | "label" | "imageKey" | "spot">
 let asked: { id: number; answer: (element?: Described) => void } | undefined
 let askedId = 0
@@ -123,6 +126,7 @@ const pending = ref<{
   size: { width: number; height: number }
   page: string
   build?: DropComment["build"]
+  buildMeta?: string
   origin: string
   element: Promise<Described | undefined>
 } | null>(null)
@@ -204,6 +208,7 @@ async function up() {
       size: { width: crop.width, height: crop.height },
       page: (url.pathname + url.search + url.hash).slice(0, 1000),
       build: currentBuild?.(),
+      buildMeta,
       origin: url.origin,
       element,
     }
@@ -231,7 +236,7 @@ function pasted(event: ClipboardEvent) {
 }
 async function send() {
   const shot = pending.value
-  if (!shot || !note.value.trim() || !state) return
+  if (!shot || !note.value.trim() || fields.missing.value.length || !state) return
   const { box: b, size } = shot
   const ox = thousandths(b.left, size.width),
     oy = thousandths(b.top, size.height)
@@ -252,6 +257,13 @@ async function send() {
       oh: Math.max(1, Math.min(1000 - oy, thousandths(b.height, size.height))),
       viewport: size,
       ...element,
+      ...fields.take(),
+      environment: {
+        viewport: size,
+        devicePixelRatio,
+        userAgent: navigator.userAgent.slice(0, 512),
+        ...(shot.buildMeta && shot.buildMeta.length <= 512 ? { buildMeta: shot.buildMeta } : {}),
+      },
     },
     body,
     [shot.blob, ...picked],
@@ -405,6 +417,7 @@ defineExpose({ capturing, pending: computed(() => Boolean(pending.value)) })
             @keydown.ctrl.enter="send"
             @paste="pasted"
           />
+          <LazyViewerCommentFields />
           <ViewerImagePicks :picks="picks" @remove="remove" />
           <p v-if="problem" class="text-xs text-error" role="alert">{{ problem }}</p>
           <div class="flex justify-end gap-2">
@@ -423,7 +436,7 @@ defineExpose({ capturing, pending: computed(() => Boolean(pending.value)) })
               variant="ghost"
               @click="discard"
             />
-            <UiButton :disabled="!note.trim()" label="Send" type="submit" />
+            <UiButton :disabled="!note.trim() || fields.missing.value.length > 0" label="Send" type="submit" />
           </div>
         </form>
       </Teleport>

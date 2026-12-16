@@ -18,6 +18,7 @@ const status = defineModel<"open" | "resolved">("status", { required: true })
 const emit = defineEmits<{ focus: [comment: DropComment]; clearScope: [] }>()
 const { comments: state, user, people, upload, attachmentUrl, can } = injectDropComments()!
 const root = useTemplateRef<HTMLElement>("root")
+const siteFields = injectSiteCommentFields()
 defineExpose({
   focusComposer: () => root.value?.querySelector<HTMLElement>("[data-slot='comment-panel-composer'] textarea")?.focus(),
   focusComment: (id: string) =>
@@ -112,6 +113,7 @@ function select(thread: { id: string }) {
       @select="select"
     >
       <template v-if="!user" #mention-empty>Sign in to mention someone.</template>
+      <template v-if="siteFields?.schema.value" #extra><LazyViewerCommentFields /></template>
       <template #list-actions><slot name="actions" /></template>
       <template #group-header="{ group: label, threads }">
         <span v-if="label === NOT_SENT" class="inline-flex items-center gap-1 text-(--warning) tabular-nums">

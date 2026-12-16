@@ -272,6 +272,7 @@ export default defineMcpTool({
             box: { ox: item.ox, oy: item.oy, ow: item.ow, oh: item.oh },
             screenshotId: item.screenshot?.id ?? null,
             fileUrl: item.screenshot?.url ?? null,
+            markedScreenshot: item.markedScreenshot ?? null,
           })),
         },
       }
@@ -526,6 +527,7 @@ const siteLine = (item: SiteReviewItem, origin: string, ownerId: string) =>
     `${item.n}. ${formatSiteElementReference(item).replace(/\n/g, "\n   ")}`,
     `   ${item.body.replaceAll("\n", "\n     ")}${messageAuthorSuffix(item, ownerId)}${item.resolved ? " [resolved]" : ""}${imageLine(item, origin)}${replyLines(item, origin, ownerId)}`,
     ...(item.screenshot ? [`   Screenshot: ${item.screenshot.url} (read_file id: ${item.screenshot.id})`] : []),
+    ...(item.markedScreenshot ? [`   Screenshot with the area marked: ${item.markedScreenshot}`] : []),
   ].join("\n")
 
 function appFiles(files: Record<string, string>, sizes: Record<string, number>) {
