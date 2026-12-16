@@ -5,7 +5,7 @@ import { admin } from "better-auth/plugins"
 import { afterEach, beforeEach, test, vi } from "vite-plus/test"
 import { defineAuth } from "vite-hub/auth"
 import { ac, roles } from "../../server/utils/access.ts"
-import { migrate, reset, sql, state } from "../cost/harness.mjs"
+import { migrate, openSignUps, reset, sql, state } from "../cost/harness.mjs"
 
 const { default: schema } = await import("../../server/databases/default/index.ts")
 
@@ -49,6 +49,7 @@ const roleOf = (email) => sql.prepare("SELECT role FROM user WHERE email = ?").g
 test("the first sign-up is admin and the second is a member", async () => {
   const handle = auth()
   await signUp(handle, "first@example.com")
+  openSignUps()
   await signUp(handle, "second@example.com")
   assert.equal(roleOf("first@example.com"), "admin")
   assert.equal(roleOf("second@example.com"), "member")

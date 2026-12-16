@@ -15,7 +15,8 @@ import { migrate, reset, sql, state } from "../cost/harness.mjs"
 const { default: schema } = await import("../../server/databases/default/index.ts")
 // Load the installed policy itself, rather than the application test stub for checkAuthMember.
 const dist = new URL("../../node_modules/@vite-hub/auth/dist/", import.meta.url)
-const file = (await readdir(dist)).find((name) => /^members-.*\.js$/.test(name))
+const chunks = (await readdir(dist)).filter((name) => name.endsWith(".js"))
+const file = (await Promise.all(chunks.map(async (name) => [name, await readFile(new URL(name, dist), "utf8")]))).find(([, source]) => /\bcreateMembersGate as \w+/.test(source))?.[0]
 const policyModule = await import(/* @vite-ignore */ new URL(file, dist).href)
 // The chunk exports minified letters that change between builds, so read them from its own export list.
 const policySource = await readFile(new URL(file, dist), "utf8")
