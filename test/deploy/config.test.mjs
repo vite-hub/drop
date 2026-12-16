@@ -107,12 +107,12 @@ test.each([
 test.each([
   ["cloudflare", "Cloudflare Queues", "", undefined],
   ["cloudflare", "Cloudflare Queues", "hooks.example.com", true],
-  ["node", "a Node server", "", undefined],
+  ["node", "a Node server", "", { driver: "local", base: ".data/queue" }],
   ["node", "a Node server", "hooks.example.com", true],
   ["vercel", "Vercel", "hooks.example.com", undefined],
   ["netlify", "Netlify", "hooks.example.com", undefined],
   ["deno", "Deno", "hooks.example.com", undefined],
-])("%s turns on the webhooks Queue only for webhook hosts: %s, %j", async (host, _name, hosts, queue) => {
+])("%s turns on webhooks for webhook hosts, and Node always: %s, %j", async (host, _name, hosts, queue) => {
   vi.resetModules()
   vi.stubGlobal("defineNuxtConfig", (config) => config)
   vi.stubEnv("VITEHUB_HOST", host)
@@ -120,9 +120,9 @@ test.each([
   vi.stubEnv("DROP_WEBHOOK_HOSTS", hosts)
   try {
     const { default: config } = await import("../../nuxt.config.ts")
-    assert.equal(config.vitehub.queue, queue)
+    assert.deepEqual(config.vitehub.queue, queue)
     const webhooks = config.vite.plugins.find((plugin) => plugin.name === "drop-webhooks")?.vitehub.webhooks
-    const enabled = hosts && host !== "deno" ? true : undefined
+    const enabled = (hosts && host !== "deno") || host === "node" ? true : undefined
     assert.equal(webhooks?.memberEndpoints, enabled)
     assert.equal(webhooks?.events, enabled)
   } finally {

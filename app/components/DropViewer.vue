@@ -67,6 +67,11 @@ const drop = computed(() => currentDrop)
 const site = drop.value.kind === "site" ? useSitePreview(drop, state.list) : undefined
 const publishedComments = computed(() => site?.scoped(state.comments.data.value) ?? state.comments.data.value)
 const comments = computed(() => site?.scoped(state.list.value) ?? state.list.value)
+const githubReview = computed(() => {
+  if (site) return site.githubReview.value
+  const review = drop.value.githubReview
+  return review && "previews" in review ? undefined : review
+})
 
 const siteReview =
   drop.value.kind === "site"
@@ -2709,7 +2714,9 @@ const deliveryCount = computed(() =>
 )
 const recoveryCount = computed(() => delivery.value.unlisted.length + outbox.heldIds.value.length)
 const unlistedHere = computed(() => delivery.value.unlisted.some((entry) => dropOf(entry) === drop.value.id))
+const siteFields = provideSiteCommentFields(() => drop.value)
 provideDropComments({
+  fields: siteFields,
   source: () => panelComments.value,
   scope: () => activityScope.value,
   page: () => (isApp.value ? page.value : site?.page.value),
@@ -3750,10 +3757,10 @@ watch(
               :resources="drop.resources ?? []"
             />
             <LazyViewerGitHubReview
-              v-if="drop.githubReview && !trashed"
+              v-if="githubReview && !trashed"
               :key="drop.id"
               :drop-id="drop.id"
-              :review="drop.githubReview"
+              :review="githubReview"
               :refresh-target="() => state.drop.refresh()"
             />
             <template v-for="action in barActions" :key="action.id">

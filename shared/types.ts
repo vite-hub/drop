@@ -276,12 +276,18 @@ export interface FolderReview {
   items: FolderReviewItem[]
 }
 
-export interface GitHubReviewLink {
+export interface GitHubPull {
   url: string
   repo: string
   number: number
-  connected: boolean
 }
+
+export interface PreviewPulls {
+  repo: string
+  label: string
+}
+
+export type GitHubReviewLink = { connected: boolean } & (GitHubPull | { previews: PreviewPulls })
 
 export interface DropDetail extends DropSummary {
   revision?: string
@@ -391,6 +397,7 @@ export interface DropComment {
   authorId: string
   authorName: string
   authorImage: string | null
+  authorEmail?: string
   agent: CommentAgent | null
   mentions: string[]
   resolved: boolean
@@ -413,6 +420,7 @@ export interface CommentReply {
   authorId: string
   authorName: string
   authorImage: string | null
+  authorEmail?: string
   agent: CommentAgent | null
   mentions: string[]
   createdAt: number
@@ -454,6 +462,7 @@ export interface SiteReviewItem extends DropComment {
   elementImageKey?: string
   requestId?: string
   screenshot: { id: string; link: string; slug: string; url: string } | null
+  markedScreenshot?: string
   spot: { x: number; y: number } | null
 }
 
@@ -481,6 +490,7 @@ export interface ReviewThread {
   spot: { x: number; y: number } | null
   box: { ox: number; oy: number; ow: number; oh: number }
   screenshot: string | null
+  markedScreenshot?: string
   images: { id: string; filename: string }[]
   replies: {
     id: string

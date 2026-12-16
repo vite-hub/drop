@@ -1,4 +1,12 @@
-import { isSitePattern, previewOrigin, REVIEW_COMMIT, REVIEW_PR, reviewQuery, sitePageUrl } from "#shared/review"
+import {
+  isSitePattern,
+  previewOrigin,
+  previewPull,
+  REVIEW_COMMIT,
+  REVIEW_PR,
+  reviewQuery,
+  sitePageUrl,
+} from "#shared/review"
 import type { DropComment, DropDetail } from "#shared/types"
 
 export function useSitePreview(drop: Ref<DropDetail>, all: Ref<DropComment[]>) {
@@ -47,11 +55,20 @@ export function useSitePreview(drop: Ref<DropDetail>, all: Ref<DropComment[]>) {
     return comments.filter((item) => item.page?.startsWith(prefix))
   }
 
+  const githubReview = computed(() => {
+    const review = drop.value.githubReview
+    const origin = address.value?.origin
+    if (!review || !("previews" in review)) return review
+    const pull = origin ? previewPull(site.value, review.previews, origin) : null
+    return pull ? { ...pull, connected: review.connected, preview: origin } : undefined
+  })
+
   const revision = computed(() => {
     const saved = linked.value?.url.origin === address.value?.origin ? linked.value?.build : undefined
     const pr = textValue(route.query.pr)
     const commit = textValue(route.query.commit)
-    const pull = pattern.value ? undefined : drop.value.githubReview?.number.toString()
+    const review = githubReview.value
+    const pull = review && (!pattern.value || "preview" in review) ? review.number.toString() : undefined
     return {
       pr: saved?.pr ?? (pr && REVIEW_PR.test(pr) ? pr : pull),
       commit: saved?.commit ?? (commit && REVIEW_COMMIT.test(commit) ? commit : undefined),
@@ -100,5 +117,5 @@ export function useSitePreview(drop: Ref<DropDetail>, all: Ref<DropComment[]>) {
     if (comment?.n) url.searchParams.set("comment", String(comment.n))
     return url.href
   }
-  return { address, build, page, scoped, select, followInitialLocation, link, identify, currentBuild }
+  return { address, build, githubReview, page, scoped, select, followInitialLocation, link, identify, currentBuild }
 }

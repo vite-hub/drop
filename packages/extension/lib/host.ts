@@ -84,12 +84,7 @@ const bytes = (base64: string) => Uint8Array.from(atob(base64), (char) => char.c
 function form(data: unknown, files: HostFile[]) {
   const body = new FormData()
   body.append("data", JSON.stringify(data))
-  for (const file of files)
-    body.append(
-      file.field === "image" ? "image" : "screenshot",
-      new Blob([bytes(file.base64)], { type: file.type }),
-      file.name,
-    )
+  for (const file of files) body.append(file.field, new Blob([bytes(file.base64)], { type: file.type }), file.name)
   return body
 }
 

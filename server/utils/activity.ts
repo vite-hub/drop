@@ -1,9 +1,11 @@
 import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, type SQL } from "drizzle-orm"
+import { commentsSchema } from "vite-hub/comments/database"
 import { db } from "vite-hub/database"
 import type { ActivityEvent, WebhookEvent } from "#shared/webhooks"
 import { watchEvents } from "../databases/default/index"
 
 const ACTIVITY_PAGE = 500
+const messages = commentsSchema.vitehubCommentMessages
 
 export async function activityStart() {
   const [last] = await db.select({ seq: watchEvents.seq }).from(watchEvents).orderBy(desc(watchEvents.seq)).limit(1)
@@ -23,12 +25,14 @@ async function readActivity(where: SQL | undefined, limit: number): Promise<Acti
       teamId: watchEvents.teamId,
       folderIds: watchEvents.folderIds,
       messageId: watchEvents.messageId,
+      threadId: messages.threadId,
     })
     .from(watchEvents)
+    .leftJoin(messages, eq(messages.id, watchEvents.messageId))
     .where(and(isNotNull(watchEvents.type), isNotNull(watchEvents.ownerId), where))
     .orderBy(asc(watchEvents.seq))
     .limit(limit)
-  return rows.map(({ type, occurredAt, dropId, version, ownerId, folderIds, messageId, ...row }) => ({
+  return rows.map(({ type, occurredAt, dropId, version, ownerId, folderIds, messageId, threadId, ...row }) => ({
     ...row,
     type: type!,
     occurredAt: occurredAt!,
@@ -37,6 +41,7 @@ async function readActivity(where: SQL | undefined, limit: number): Promise<Acti
     ownerId: ownerId!,
     folderIds: folderIds ?? [],
     ...(messageId ? { messageId } : {}),
+    ...(threadId ? { threadId } : {}),
   }))
 }
 

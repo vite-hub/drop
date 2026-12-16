@@ -187,6 +187,15 @@ export const CommentSchema = v.pipe(
   v.check(({ page }) => !page || page.length <= 300, "The page must be at most 300 characters."),
 )
 
+const dimension = v.pipe(v.number(), v.minValue(0), v.maxValue(100_000))
+
+const ReviewEnvironmentSchema = v.object({
+  viewport: v.object({ width: dimension, height: dimension }),
+  devicePixelRatio: v.pipe(v.number(), v.minValue(0), v.maxValue(16)),
+  userAgent: v.pipe(v.string(), v.maxLength(512)),
+  buildMeta: v.optional(v.pipe(v.string(), v.maxLength(512))),
+})
+
 const reviewMessage = {
   agent: v.optional(WriterAgentInput),
   body: v.pipe(v.string(), v.trim(), v.minLength(1, "Write a comment."), v.maxLength(4000)),
@@ -195,6 +204,7 @@ const reviewMessage = {
   page: v.pipe(v.string(), v.startsWith("/"), v.maxLength(MAX_REVIEW_PAGE)),
   build: v.optional(ReviewBuildSchema),
   fields: v.optional(FieldValuesSchema),
+  environment: v.optional(ReviewEnvironmentSchema),
 }
 
 export const ReviewElementFields = {

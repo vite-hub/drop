@@ -106,6 +106,7 @@ export async function createLinkDrop(
       draftImage: false,
       teamId: null,
       resources: null,
+      previewPulls: null,
       role: null,
       labelKey: null,
       labelNumber: null,

@@ -146,7 +146,17 @@ test("a person's comment reaches the matching verified webhook once, signed, wit
   assert.equal(call.headers["x-hub-signature-256"], signature(hook.secret, call.body))
   assert.equal(call.headers["x-vitehub-event"], "drop.comment.created")
   const body = JSON.parse(call.body)
-  assert.deepEqual(Object.keys(body).sort(), ["drop_id", "id", "occurred_at", "schema", "type"])
+  assert.deepEqual(Object.keys(body).sort(), [
+    "drop_id",
+    "id",
+    "message_id",
+    "occurred_at",
+    "schema",
+    "thread_id",
+    "type",
+  ])
+  const message = sql.prepare("SELECT id, thread_id FROM vitehub_comment_messages").get()
+  assert.deepEqual([body.thread_id, body.message_id], [message.thread_id, message.id])
   assert.deepEqual([body.id, body.type, body.drop_id], [eventOf(activityId), "comment.created", "doc"])
   assert.ok(!call.body.includes("budget") && !call.body.includes("mate"), "no text, no author")
 
