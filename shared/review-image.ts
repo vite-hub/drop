@@ -1,5 +1,11 @@
 import type { ReviewThread } from "./types"
 
+export function imageRejection(file: File, reason: "type" | "size" | "count", maxFiles: number) {
+  if (reason === "type") return "Images must be PNG, JPEG, WebP, or GIF."
+  if (reason === "size") return `${file.name || "An image"} is over 4 MiB.`
+  return `At most ${maxFiles} images.`
+}
+
 export function highlightedScreenshot(image: ImageBitmap, box: ReviewThread["box"]) {
   const { width, height } = image
   const canvas = new OffscreenCanvas(width, height)

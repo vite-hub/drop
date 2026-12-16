@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import geist from "@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url"
-import { provideRelativeNow } from "vite-hub/ui"
 
-provideRelativeNow(useRelativeNow())
 useUiUsageEnabled()
 const { entries: unsent, heldIds: held } = useCommentsOutbox()
 const { docked } = useCommentsRecovery()

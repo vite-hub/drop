@@ -1,37 +1,31 @@
+import { type PendingAttachment, useAgentAttachments } from "vite-hub/ui"
+import { imageRejection } from "#shared/review-image"
 import { COMMENT_IMAGE_TYPES, MAX_COMMENT_IMAGES, MAX_FILE_BYTES } from "#shared/schemas"
 
-export type ImagePick = { file: File; url: string }
-
-const isImage = (file: File) => COMMENT_IMAGE_TYPES.some((type) => type === file.type)
-
 export function useImagePicks() {
-  const picks = shallowRef<ImagePick[]>([])
   const problem = ref<string>()
+  const attachments = useAgentAttachments({
+    accept: COMMENT_IMAGE_TYPES.join(","),
+    maxSize: MAX_FILE_BYTES,
+    maxFiles: MAX_COMMENT_IMAGES,
+    onReject(file, reason) {
+      problem.value = imageRejection(file, reason, MAX_COMMENT_IMAGES)
+    },
+  })
+  const picks = attachments.files
+  const remove = (pick: PendingAttachment) => attachments.remove(pick.id)
 
   function add(files: Iterable<File>) {
     problem.value = undefined
-    const next = [...picks.value]
-    for (const file of files) {
-      if (!isImage(file)) problem.value = "Images must be PNG, JPEG, WebP, or GIF."
-      else if (file.size > MAX_FILE_BYTES) problem.value = `${file.name || "An image"} is over 4 MiB.`
-      else if (next.length >= MAX_COMMENT_IMAGES) problem.value = `At most ${MAX_COMMENT_IMAGES} images.`
-      else next.push({ file, url: URL.createObjectURL(file) })
-    }
-    picks.value = next
-  }
-
-  function remove(pick: ImagePick) {
-    URL.revokeObjectURL(pick.url)
-    picks.value = picks.value.filter((item) => item !== pick)
+    attachments.add(files)
   }
 
   function clear() {
-    for (const pick of picks.value) URL.revokeObjectURL(pick.url)
-    picks.value = []
+    attachments.clear()
     problem.value = undefined
   }
 
-  const dialog = useFileDialog({ accept: COMMENT_IMAGE_TYPES.join(","), multiple: true, reset: true })
+  const dialog = useFileDialog({ ...attachments.inputProps.value, reset: true })
   dialog.onChange((files) => files && add(files))
 
   function paste(event: ClipboardEvent) {
@@ -47,8 +41,6 @@ export function useImagePicks() {
     event.preventDefault()
     add(files)
   }
-
-  onScopeDispose(clear)
 
   return {
     picks,

@@ -1,5 +1,5 @@
-import { indexCommentsOutbox } from "vite-hub/comments/client"
-import type { CommentDelivery, CommentsOutboxEntry, CommentsTransport, CommentThread } from "vite-hub/comments/client"
+import { commentDelivery, indexCommentsOutbox, retryAfterOf } from "vite-hub/comments/client"
+import type { CommentsOutboxEntry, CommentsTransport, CommentThread } from "vite-hub/comments/client"
 import type { CommentInput } from "#shared/schemas"
 import type { CommentAttachment, CommentReply, DropComment } from "#shared/types"
 import * as v from "valibot"
@@ -79,10 +79,11 @@ export function statusOf(error: unknown) {
 
 function refusal(error: unknown) {
   const status = statusOf(error)
-  const seconds = Number(answerOf(error)?.headers.get("retry-after") ?? Number.NaN)
+  const response = answerOf(error)
+  const retryAfter = response && retryAfterOf(response)
   return Object.assign(new Error(errorText(error, "Couldn't send it. It waits and tries again.")), {
     ...(status ? { status } : {}),
-    ...(Number.isFinite(seconds) && seconds >= 0 ? { retryAfter: seconds * 1000 } : {}),
+    ...(retryAfter !== undefined ? { retryAfter } : {}),
     cause: error,
   })
 }
@@ -225,13 +226,6 @@ function emptyComment(id: string): DropComment {
   }
 }
 
-export const entryDelivery = (entry: CommentsOutboxEntry): CommentDelivery => ({
-  status: entry.status === "failed" ? "failed" : "pending",
-  requestId: entry.requestId,
-  files: entry.files,
-  ...(entry.error ? { error: entry.error } : {}),
-})
-
 interface OutboxView {
   drop: string
   author: (account: string) => { name?: string | null; image?: string | null } | undefined
@@ -339,7 +333,7 @@ function pendingReply(entry: CommentsOutboxEntry, view: OutboxView, id = entry.i
     mine: true,
     attachments: localAttachments(entry, view),
     requestId: entry.requestId,
-    delivery: entryDelivery(entry),
+    delivery: commentDelivery(entry),
   }
 }
 
@@ -355,7 +349,7 @@ function pendingComment(entry: CommentsOutboxEntry, target: Target, view: Outbox
     mine: true,
     attachments: localAttachments(entry, view, target.route === "review"),
     requestId: entry.requestId,
-    delivery: entryDelivery(entry),
+    delivery: commentDelivery(entry),
   }
   if (target.route === "review") {
     const { page, ox, oy, ow, oh } = target.place
@@ -383,13 +377,4 @@ function pendingComment(entry: CommentsOutboxEntry, target: Target, view: Outbox
     page: place.page ?? null,
     build: place.build,
   }
-}
-
-export function randomId() {
-  if (globalThis.isSecureContext) return crypto.randomUUID()
-  const bytes = crypto.getRandomValues(new Uint8Array(16))
-  bytes[6] = (bytes[6]! & 0x0f) | 0x40
-  bytes[8] = (bytes[8]! & 0x3f) | 0x80
-  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("")
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
 }

@@ -405,15 +405,8 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   const quoteOptions = { trim: true, rendered: true, skip: "style, script, annotation, mphantom, drop-comments, drop-bubble, drop-ins, drop-edit" };
   function findRange({ selector, quote, quoteContext }) {
     const anchor = { exact: quote, prefix: quoteContext?.prefix || "", suffix: quoteContext?.suffix || "" };
-    const block = query(selector);
-    const match = block && commentText.locate(block, anchor, quoteOptions);
-    // A paragraph split can leave the selector on a different occurrence of the same words.
-    // Skip the page scan when all rendered context already matches locally.
-    const contextLength = (anchor.prefix + anchor.suffix).normalize("NFKC").replace(/\s+/g, "").length;
-    if (block !== document.body && !commentTargets.scoped(selector) && (!match || match.score < contextLength)) {
-      const moved = commentText.locate(document.body, anchor, quoteOptions);
-      if (moved && (!match || moved.score > match.score)) return moved.ambiguous ? null : moved.range;
-    }
+    const fallback = commentTargets.scoped(selector) ? undefined : document.body;
+    const match = commentText.locate(query(selector), anchor, { ...quoteOptions, fallback });
     return match && !match.ambiguous ? match.range : null;
   }
 
@@ -1178,11 +1171,9 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     const text = range ? readQuote(sel, range).trim().replace(/\s+/g, " ") : "";
     if (!text) { if (lastQuote) post({ type: "selection", clear: true }); lastQuote = ""; return; }
     const block = blockOf(range.commonAncestorContainer);
-    lastQuote = text.slice(0, 500);
+    const { exact, prefix, suffix } = commentText.capture(block, range, { ...quoteOptions, selectedText: text, maxLength: 500 });
+    lastQuote = exact;
     lastRange = range.cloneRange();
-    const context = commentText.capture(block, range, quoteOptions);
-    const prefix = context.prefix;
-    const suffix = (text.slice(lastQuote.length) + context.suffix).slice(0, 32);
     post({ type: "selection", quote: lastQuote, quoteContext: { prefix, suffix }, selector: pathOf(block), label: labelOf(block), rect: { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom } });
   }
   let selectionTimer = 0;

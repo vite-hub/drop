@@ -22,6 +22,7 @@ test("the viewer pages scoped threads past 200 even when the boundary shares a t
   const { comments } = provideDropComments({ source: () => rows, scope: () => visible, page: () => undefined })
   const { list } = comments.client.transport
 
+  assert.deepEqual(await list({ status: "resolved" }), [])
   const first = await list({ limit: 200 })
   assert.equal(first.length, 200)
   const next = await list({ before: first.at(-1), limit: 1 })

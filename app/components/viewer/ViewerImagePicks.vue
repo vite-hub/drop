@@ -1,18 +1,18 @@
 <script setup lang="ts">
-import type { ImagePick } from "~/composables/useImagePicks"
+import type { PendingAttachment } from "vite-hub/ui"
 
-defineProps<{ picks: ImagePick[] }>()
-const emit = defineEmits<{ remove: [pick: ImagePick] }>()
+defineProps<{ picks: PendingAttachment[] }>()
+const emit = defineEmits<{ remove: [pick: PendingAttachment] }>()
 </script>
 
 <template>
   <div v-if="picks.length" class="flex flex-wrap gap-1.5">
     <span
       v-for="pick in picks"
-      :key="pick.url"
+      :key="pick.id"
       class="relative size-12 overflow-hidden rounded-md border border-default bg-elevated"
     >
-      <img :alt="pick.file.name" class="size-full object-cover" :src="pick.url" />
+      <img :alt="pick.file.name" class="size-full object-cover" :src="pick.previewUrl" />
       <button
         :aria-label="`Remove ${pick.file.name || 'image'}`"
         class="absolute top-0.5 right-0.5 grid size-4 cursor-pointer place-items-center rounded-full bg-black/60 text-white before:absolute before:-inset-2"

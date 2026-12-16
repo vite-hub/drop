@@ -94,6 +94,7 @@ async function open(browser, { saved = [], hideUntilPost = false } = {}) {
       }
       return route.fulfill({ contentType: "application/json", headers: CORS, body: JSON.stringify({ n }) })
     }
+    if (drop.signedOut) return route.fulfill({ status: 401, headers: CORS, json: {} })
     const visible = hideUntilPost && !drop.posts ? [] : drop.saved
     return route.fulfill({
       contentType: "application/json",
@@ -151,6 +152,7 @@ test("Measure cannot clear the area of a pending comment that needs to be sent a
     await ui.getByText("Sent as #3.").waitFor()
     assert.equal(drop.posts, 2)
     assert.equal(drop.saved[0].body, "Keep this area")
+    assert.equal(drop.requestIds[1], drop.requestIds[0])
   } finally {
     await browser.close()
   }
@@ -186,6 +188,23 @@ test("a comment Drop saved before the answer was lost isn't sent twice", async (
     await ui.getByText("Sent as #3.").waitFor({ timeout: 10_000 })
     assert.equal(drop.posts, 1)
     assert.equal(drop.saved.length, 1)
+  } finally {
+    await browser.close()
+  }
+}, 20_000)
+
+test("a signed-out receipt check stops delivery and keeps the note for reconnecting", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { drop, page, ui } = await open(browser)
+    drop.rejectPost = true
+    drop.onRejectedPost = () => {
+      drop.signedOut = true
+    }
+    await comment(page, ui, "Keep me")
+    await ui.getByText("Your review session ended. Press Send to connect again.").waitFor({ timeout: 10_000 })
+    assert.equal(drop.posts, 1)
+    assert.equal(await ui.getByRole("textbox", { name: "Comment" }).inputValue(), "Keep me")
   } finally {
     await browser.close()
   }

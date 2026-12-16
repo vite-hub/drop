@@ -3,7 +3,14 @@ import { requireRateLimit } from "vite-hub/rate-limit"
 import { agentMetadata } from "#shared/agent"
 import { recordAction } from "../../../../utils/drop-actions"
 import { CommentEditSchema } from "#shared/schemas"
-import { editMessage, findMessage, replyWithSession, TOO_MANY_COMMENTS, wroteMessage } from "../../../../utils/comments"
+import {
+  commentWriter,
+  editMessage,
+  findMessage,
+  replyWithSession,
+  TOO_MANY_COMMENTS,
+  wroteMessage,
+} from "../../../../utils/comments"
 import { findDrop, permissions } from "../../../../utils/drops"
 import { identify } from "../../../../utils/identity"
 import { logDrop } from "../../../../utils/logs"
@@ -27,8 +34,9 @@ export default defineValidatedHandler({
       throw new HTTPError({ status: 404, statusText: "You can't edit this comment." })
     await requireRateLimit(event, "comment", { key: who.userId, limit: 20, window: "1m", message: TOO_MANY_COMMENTS })
     const { body, mentions, agent } = await event.req.json()
-    const edited = await editMessage(found.message, body, mentions)
-    await recordAction(drop, who, "edit", agentMetadata(agent), edited.editedAt)
+    const declared = agentMetadata(agent)
+    const edited = await editMessage(found.message, body, mentions, commentWriter(who, declared))
+    await recordAction(drop, who, "edit", declared, edited.editedAt)
     logDrop(event, drop, { change: "comment-edit" })
     return replyWithSession(edited, who.userId, new Map())
   },

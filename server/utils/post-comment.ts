@@ -7,11 +7,10 @@ import { type CommentInput, CommentSchema, SitePageCommentSchema } from "#shared
 import { clientAddress } from "./client-address"
 import { attachmentsById, imageParent, lists, readCommentBody, requireSender, withImages } from "./comment-images"
 import {
-  actorOf,
+  commentAttribution,
   addThread,
   authorOf,
   commentSessionsFor,
-  saveMessageSession,
   earlierThread,
   mentionedIn,
   readerOf,
@@ -71,14 +70,13 @@ export async function postComment(event: H3Event, drop: DropRow, who: Identity |
         },
         body,
         author,
-        actor: actorOf(who, declared),
+        ...commentAttribution(who, declared),
         mentions,
         attachments: ids,
         ...(requestId ? { requestId } : {}),
       }),
     (added, ids) => (lists(added.messages[0], ids) ? { commentId: added.messages[0]!.id, replyId: null } : null),
   )
-  await saveMessageSession(row.messages[0]!, who, declared)
   logDrop(event, drop, { change: "comment" })
   const files = attachments
     ? new Map(attachments.map((file) => [file.id, file]))

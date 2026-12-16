@@ -14,11 +14,12 @@ const shared = computed(() => props.drop.share !== "private")
 const own = computed<Share>(() => props.drop.ownShare ?? props.drop.share)
 const choices = computed(() => shareItems(me.value, props.drop))
 const now = useRelativeNow()
+const sharedAt = ref(0)
 const forTeam = computed(() => me.value?.mode === "team" || Boolean(props.drop.team))
 
 const expiry = computed(() => {
   if (!isPublic(props.drop.share) || !props.drop.publicUntil) return
-  const left = daysUntil(props.drop.publicUntil, now.value)
+  const left = daysUntil(props.drop.publicUntil, Math.max(now.value, sharedAt.value))
   const after = forTeam.value ? "the team" : "restricted access"
   return `Back to ${after} in ${left} ${left === 1 ? "day" : "days"}.`
 })
@@ -32,7 +33,7 @@ async function pick(next: Share) {
   const done = await setShare(props.drop, next)
   saving.value = false
   if (!done) return
-  now.value = Date.now()
+  sharedAt.value = Date.now()
   if (renew) notify.done("Public link renewed")
 }
 

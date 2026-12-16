@@ -1,15 +1,23 @@
 import LINKIFY from "linkifyjs/dist/linkify.min.js?raw"
 import PAGE_PILL from "vite-hub/page/pill.js?raw"
+import { commentRequestId, createCommentSubmission } from "vite-hub/comments/client"
 import { buildMetaName } from "@vite-hub/forge/build"
-import { commentImageCover, commentPasteText, commentPlaceholder, placeCommentCard } from "vite-hub/ui/headless"
+import {
+  commentImageCover,
+  commentPasteBody,
+  commentPasteText,
+  commentPlaceholder,
+  createAttachmentList,
+  placeCommentCard,
+} from "vite-hub/ui/headless"
 import DROP_MARK from "./drop-mark.svg?raw"
 import { COMMENT_ICON_SVG } from "./comment-icon"
-import { readCommentPaste } from "./comment-paste"
 import { ELEMENT_NAMING, INK, KEY_SCROLL, PALETTE_KEY } from "./plan-runtime"
 import { MEASURE, MEASURE_CSS, measureColors } from "./measure"
 import { REPLY_FACES, replyFacesCss } from "./reply-faces"
 import { MARK_COLORS, MARK_TIPS } from "./utils/marker"
-import { highlightedScreenshot } from "./review-image"
+import { highlightedScreenshot, imageRejection } from "./review-image"
+import { COMMENT_IMAGE_TYPES, MAX_COMMENT_IMAGES, MAX_FILE_BYTES } from "./schemas"
 import { REVIEW_HOST_VERSION } from "./review-host"
 import { CAPTURE, DESCRIBE_PINNED } from "./viewport-capture"
 import { PRESENCE_CURSOR_STYLE, PRESENCE_CURSORS } from "./presence-cursors"
@@ -258,7 +266,7 @@ const COMPOSE = (label: string, placeholder: string, send: string) =>
   `<button class="icon" type="button" data-act="attach" title="Add images (or paste them)" aria-label="Add images">${ICONS.plus}</button>` +
   `<textarea rows="1" aria-label="${label}" maxlength="4000" placeholder="${placeholder}"></textarea>` +
   `<button class="send" type="submit" aria-label="${send}" aria-keyshortcuts="Enter">${ICONS.up}</button>` +
-  `</div><p class="msg" role="alert" hidden></p><input type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden></div>`
+  `</div><p class="msg" role="alert" hidden></p><input type="file" accept="${COMMENT_IMAGE_TYPES.join(",")}" multiple hidden></div>`
 
 const SEPARATOR = `<span class="sep" aria-hidden="true"></span>`
 const TOOLS =
@@ -459,7 +467,9 @@ const EXTENSION_TRANSPORT = String.raw`// One message to the extension's backgro
   const hostList = (page, fresh) => answered(hostSend("list", fresh ? { page, refresh: true } : { page }));
   const hostCall = (path, method, json) => answered(hostSend("call", json === undefined ? { path, method } : { path, method, json }));
   async function hostUpload(path, data, files) {
+    const owner = session, destination = targetId;
     const sent = await Promise.all(files.map(async (file) => ({ field: file.field, name: file.name, type: file.blob.type, base64: await base64Of(file.blob) })));
+    if (signal.aborted || session !== owner || targetId !== destination) throw new Error("The review session changed. Check the destination before sending again.");
     return answered(hostSend("upload", { path, data, files: sent }));
   }
   const hostPresence = () => answered(hostSend("presence", {}));
@@ -607,7 +617,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     window.addEventListener(type, listener, Object.assign(typeof options === "object" ? {} : { capture: Boolean(options) }, options, { signal }));
   const every = (run, ms) => { const id = setInterval(run, ms); signal.addEventListener("abort", () => clearInterval(id)); };
   const api = "/api/review/comments";
-  const MAX_IMAGES = 4, MAX_IMAGE_BYTES = 4 * 1024 * 1024;
+  const MAX_IMAGES = ${MAX_COMMENT_IMAGES}, MAX_IMAGE_BYTES = ${MAX_FILE_BYTES};
 
   ${page ? PAGE_TRANSPORT : EXTENSION_TRANSPORT}
 
@@ -1646,9 +1656,14 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     button.title = text + " (Enter)";
   }
   ${LINKIFY}
-  const readPastedNote = ${readCommentPaste.toString()};
+  const readPastedNote = ${commentPasteBody.toString()};
   const pastedNote = ${commentPasteText.toString()};
+  const uuid = ${commentRequestId.toString()};
+  const submission = ${createCommentSubmission.toString()};
+  const attachmentList = ${createAttachmentList.toString()};
+  const imageProblem = ${imageRejection.toString()};
   function composer(form) {
+    const draft = submission(uuid);
     const note = $("textarea", form), files = $(".files", form), input = $("input[type=file]", form), msg = $(".msg", form);
     const submit = $("[type=submit]", form);
     nameButton(submit, submit.getAttribute("aria-label"));
@@ -1668,29 +1683,28 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     // In the extension only the reviewer's own press or ⌘Enter sends: a click a script makes does nothing.
     let armed = false;
     if (trustedOnly) submit.addEventListener("click", (e) => { if (e.isTrusted) armed = true; else e.preventDefault(); });
-    const picked = [];
     const show = (text) => { msg.textContent = text; msg.hidden = !text; };
+    const attachments = attachmentList({
+      accepts: (file) => input.accept.split(",").includes(file.type),
+      maxSize: MAX_IMAGE_BYTES, maxFiles: MAX_IMAGES,
+      onReject: (file, reason) => show(imageProblem(file, reason, MAX_IMAGES)),
+    });
+    signal.addEventListener("abort", attachments.clear, { once: true });
     function add(incoming) {
-      for (const file of incoming) {
-        if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type)) { show("Images must be PNG, JPEG, WebP, or GIF."); continue; }
-        if (file.size > MAX_IMAGE_BYTES) { show((file.name || "An image") + " is over 4 MiB."); continue; }
-        if (picked.length >= MAX_IMAGES) { show("At most " + MAX_IMAGES + " images."); break; }
-        const url = URL.createObjectURL(file);
-        picked.push({ file, url });
-      }
+      attachments.add(incoming);
       paint();
     }
     function paint() {
       files.textContent = "";
-      picked.forEach((item, index) => {
+      attachments.files.value.forEach((item) => {
         const chip = el("span", "file");
-        const img = el("img"); img.src = item.url; img.alt = item.file.name || "Image";
+        const img = el("img"); img.src = item.previewUrl; img.alt = item.file.name || "Image";
         const view = el("button", "view"); view.type = "button"; view.setAttribute("aria-label", "View " + (item.file.name || "image"));
         view.addEventListener("click", () => zoomIn(img, item.file.name));
         view.appendChild(img);
         const remove = el("button", "remove"); remove.type = "button"; remove.setAttribute("aria-label", "Remove image");
         remove.innerHTML = ${JSON.stringify(ICONS.close)};
-        remove.addEventListener("click", () => { URL.revokeObjectURL(item.url); picked.splice(index, 1); paint(); });
+        remove.addEventListener("click", () => { attachments.remove(item.id); paint(); });
         chip.appendChild(view); chip.appendChild(remove);
         files.appendChild(chip);
       });
@@ -1727,9 +1741,9 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       form.requestSubmit();
     });
     return {
-      note, show,
-      files: () => picked.map((item) => item.file),
-      reset() { picked.splice(0).forEach((item) => URL.revokeObjectURL(item.url)); paint(); note.value = ""; fit(); show(""); },
+      note, show, draft,
+      files: () => attachments.files.value.map((item) => item.file),
+      reset() { draft.reset(); attachments.clear(); paint(); note.value = ""; fit(); show(""); },
       // Whether this submit may send; each press counts once.
       sendable() { const ok = armed || !trustedOnly; armed = false; return ok; },
     };
@@ -1800,9 +1814,6 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   }
   const rectOf = (a, b) => ({ left: Math.min(a.x, b.x), top: Math.min(a.y, b.y), right: Math.max(a.x, b.x), bottom: Math.max(a.y, b.y), width: Math.abs(a.x - b.x), height: Math.abs(a.y - b.y) });
   const clamp = (value) => Math.min(1000, Math.max(0, Math.round(value)));
-  // crypto.randomUUID exists only in secure contexts. An http page, or *.localhost in Firefox, builds the UUID itself.
-  const uuid = () => crypto.randomUUID ? crypto.randomUUID() : "10000000-1000-4000-8000-100000000000".replace(/[018]/g, (c) => (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16));
-
   async function pressComment(wholePage) {
     ${page ? "" : `if (bridge.commentError) return say(bridge.commentError);`}
     ${signInFirst}
@@ -1826,6 +1837,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     draw.hidden = true; box.hidden = true; pop.hidden = true; pill.hidden = bar.hidden = false;
     paint.hidden = true; tools.hidden = true; inked.hidden = true; ink.textContent = "";
     newBox.show("");
+    newBox.draft.reset();
     area = null; start = null; strokes = []; still = null; captureRun++;
     forgetStroke();
     layout();
@@ -2281,8 +2293,11 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     try {
       ${page ? "" : `if (!session) throw new Error("Your review session ended. Reopen the thread before replying.");`}
       await ensureToken();
-      const path = api + "/" + item.n + "/replies", data = { body: body.slice(0, 4000) }, files = replyBox.files().map(imageFile);
-      await checked(files.length ? hostUpload(path, data, files) : hostCall(path, "POST", data));
+      const path = api + "/" + item.n + "/replies", files = replyBox.files();
+      const text = body.slice(0, 4000);
+      const requestId = replyBox.draft.requestId(session, targetId, path, text, ...files);
+      const data = { body: text, requestId };
+      await checked(files.length ? hostUpload(path, data, files.map(imageFile)) : hostCall(path, "POST", data));
       replyBox.reset();
       commented();
       await refresh();
@@ -2295,30 +2310,18 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     }
   });
 
-  // While Drop restarts or moves to another machine, the proxy in front of it answers without CORS headers, so the
-  // browser only sees a failed fetch. That can't tell a comment that never arrived from one Drop saved before the
-  // answer was lost. So before each resend the script looks for its request id among the page's threads. Matching
-  // words could belong to another reviewer or an older comment. It keeps trying for two minutes; the note stays if
-  // it gives up.
-  const RETRY_FOR = 120000;
-  const unreachable = (response) => !response || response.status === 502 || response.status === 503 || response.status === 504;
-  const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-  async function postComment(data, files) {
-    const until = Date.now() + RETRY_FOR;
-    const attempt = () => hostUpload(api, data, files).catch(() => null);
-    let response = await attempt();
-    for (let wait = 2000; unreachable(response); wait = Math.min(wait * 2, 15000)) {
-      if (signal.aborted) throw new Error("");
-      if (Date.now() + wait > until) throw new Error("Couldn't reach Drop. Your comment is still here: press Send to try again.");
-      unsend();
-      newBox.show("Can't reach Drop. Trying again…");
-      await pause(wait);
-      const n = await landed(data.page, data.requestId);
-      if (n) return { n };
-      // undefined: Drop is still out of reach, so wait again. null: Drop answered and the comment isn't there.
-      if (n === null) response = await attempt();
-    }
+  async function postComment(data, files, current) {
+    const response = await newBox.draft.send({
+      signal, current,
+      post: () => hostUpload(api, data, files),
+      lookup: () => landed(data.page, data.requestId),
+      waiting() {
+        unsend();
+        newBox.show("Can't reach Drop. Trying again…");
+      },
+    });
+    if (!response?.ok && !current()) throw new Error("The review session changed. Check the destination before sending again.");
+    if (!response) throw new Error("Couldn't reach Drop. Your comment is still here: press Send to try again.");
     const answer = await response.json().catch(() => ({}));
     if (response.status === 401) { save(null); throw new Error("Your review session ended. Press Send to connect again."); }
     if (!response.ok) throw new Error(answer.message || "Drop didn't take the comment.");
@@ -2328,12 +2331,12 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   async function landed(page, requestId) {
     try {
       const response = await hostList(page, false);
-      // A session that ended goes to the resend, whose 401 says so.
-      if (response.status === 401) return null;
+      if (response.status === 401) return response;
       if (!response.ok) return undefined;
       const answer = await response.json();
-      const found = (Array.isArray(answer.threads) ? answer.threads : []).find((item) => item.requestId === requestId);
-      return found ? found.n : null;
+      if (!Array.isArray(answer.threads)) return undefined;
+      const found = answer.threads.find((item) => item.requestId === requestId);
+      return found ? Response.json({ n: found.n }) : null;
     } catch (e) {
       return undefined;
     }
@@ -2402,16 +2405,18 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       if (area.wholePage && !(${allowsWholePage})) throw new Error("This Drop doesn't support whole-page comments.");
       const data = {
         body: body.slice(0, 4000), page: reviewLocation().path,
-        requestId: uuid(),
         ...(area.wholePage ? { kind: "page" } : areaFields(area)),
       };
       // The screenshot may still be drawing; the pin doesn't wait for it, or for Drop.
       const from = pageKey();
-      const submittedSession = session, submittedTarget = targetId;
+      const submittedSession = session, submittedTarget = targetId, submittedArea = area;
+      const current = () => session === submittedSession && targetId === submittedTarget && area === submittedArea;
+      const attached = newBox.files();
+      data.requestId = newBox.draft.requestId(session, targetId, area, JSON.stringify(data), ...attached);
       showSending(data);
       ${page ? "const shot = await area.shot;" : ""}
-      const files = (shot ? [{ field: "screenshot", blob: shot, name: "screenshot" }] : []).concat(newBox.files().map(imageFile));
-      const answer = await postComment(data, files);
+      const files = (shot ? [{ field: "screenshot", blob: shot, name: "screenshot" }] : []).concat(attached.map(imageFile));
+      const answer = await postComment(data, files, current);
       const sameSession = session && session === submittedSession && targetId === submittedTarget;
       const saved = sameSession && from === pageKey() && answer.thread?.n === answer.n ? answer.thread : null;
       forgetSending();

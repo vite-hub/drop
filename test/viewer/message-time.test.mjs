@@ -1,5 +1,8 @@
 import assert from "node:assert/strict"
 import { test } from "vite-plus/test"
+import { createSSRApp, ref } from "vue"
+import { provideRelativeNow } from "vite-hub/ui"
+import { useRelativeNow } from "../../app/composables/usePreferences.ts"
 import { messageTime } from "../../app/utils/format.ts"
 
 const now = new Date(2026, 11, 3, 14, 30).getTime()
@@ -18,4 +21,14 @@ test("a question thread's message says how long ago for 50 minutes, then the clo
 
 test("a message saved after the last tick of the shared clock still says just now", () => {
   assert.equal(messageTime(now + 20_000, now), "just now")
+})
+
+test("custom timestamps follow the clock that ViteHub provides for this app", () => {
+  const app = createSSRApp({})
+  const clock = ref(now)
+  provideRelativeNow(clock, app)
+  const shared = app.runWithContext(() => useRelativeNow())
+  assert.equal(shared, clock)
+  clock.value += 60_000
+  assert.equal(messageTime(now, shared.value), "1 min. ago")
 })

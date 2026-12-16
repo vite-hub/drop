@@ -1,4 +1,10 @@
-import type { CommentDelivery, CommentDeliveryError, CommentsOutboxEntry } from "vite-hub/comments/client"
+import {
+  commentNeedsAttention,
+  indexCommentDeliveries,
+  type CommentDelivery,
+  type CommentDeliveryClock,
+  type CommentsOutboxEntry,
+} from "vite-hub/comments/client"
 import type { DropComment } from "#shared/types"
 
 export const WAITING_NOTICE_MS = 2000
@@ -34,47 +40,18 @@ export function deliveryLine(delivery: CommentDelivery, since: number, now: numb
   return { state: "waiting", text: "Waiting to send", actions: [] }
 }
 
-export const STUCK_SENDING_MS = 5000
-
-interface Delivery {
-  status: CommentsOutboxEntry["status"]
-  requestId: string
-  error?: CommentDeliveryError
-  held?: boolean
-}
-
-export interface DeliveryClock {
-  now: number
-  online: boolean
-  sendingSince: (requestId: string) => number | undefined
-}
-
-function inTrouble(delivery: Delivery, clock: DeliveryClock) {
-  if (delivery.status === "failed" || delivery.held || delivery.error || !clock.online) return true
-  const since = clock.sendingSince(delivery.requestId)
-  return since !== undefined && clock.now - since > STUCK_SENDING_MS
-}
-
-export const troubleCount = (deliveries: readonly Delivery[], clock: DeliveryClock) =>
-  deliveries.filter((delivery) => inTrouble(delivery, clock)).length
+export const troubleCount = (entries: readonly CommentsOutboxEntry[], clock: CommentDeliveryClock) =>
+  entries.filter((entry) => commentNeedsAttention(entry, clock)).length
 
 export function panelDelivery(
   comments: readonly DropComment[],
   entries: readonly CommentsOutboxEntry[],
-  clock: DeliveryClock,
+  clock: CommentDeliveryClock,
 ) {
-  const reasonByThread = new Map<string, string>()
-  const listed = new Set<string>()
-  for (const comment of comments) {
-    if (comment.resolved) continue
-    let reason: CommentDelivery | undefined
-    for (const { delivery } of [comment, ...comment.replies]) {
-      if (!delivery || !inTrouble(delivery, clock)) continue
-      listed.add(delivery.requestId)
-      if (!reason || (delivery.status === "failed" && reason.status !== "failed")) reason = delivery
-    }
-    if (reason) reasonByThread.set(comment.id, reason.requestId)
-  }
-  const unlisted = entries.filter((entry) => !listed.has(entry.requestId) && inTrouble(entry, clock))
-  return { reasonByThread, unlisted, count: listed.size + unlisted.length }
+  const open = comments.filter((comment) => !comment.resolved)
+  return indexCommentDeliveries(
+    open.map((comment) => ({ id: comment.id, messages: [comment, ...comment.replies] })),
+    entries,
+    clock,
+  )
 }

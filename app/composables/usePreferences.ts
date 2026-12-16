@@ -1,4 +1,5 @@
 import type { DocWidth } from "#shared/documents"
+import { injectRelativeNow } from "vite-hub/ui/headless"
 import type { DeviceFrameSize } from "vite-hub/ui"
 import type { PillLayout } from "~/utils/pill-layout"
 
@@ -66,17 +67,7 @@ export function useSidebarHidden() {
 
 export const useTreeOpen = () => useState<Record<string, boolean>>("drop-tree-open", () => ({}))
 
-const tick = createSharedComposable(() => {
-  const now = useState<number>("now")
-  now.value = Date.now()
-  useIntervalFn(() => (now.value = Date.now()), 30_000)
-})
-
-export function useRelativeNow() {
-  const now = useState("now", () => Date.now())
-  if (import.meta.client) onMounted(tick)
-  return now
-}
+export const useRelativeNow = () => injectRelativeNow()!
 
 export const COPY_MS = 1400
 

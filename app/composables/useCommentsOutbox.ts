@@ -1,6 +1,7 @@
 import {
   createCommentsClient,
   createIndexedDBOutboxStore,
+  type CommentDeliveryClock,
   type CommentsClient,
   type CommentsOutbox,
   type CommentsOutboxEntry,
@@ -9,7 +10,6 @@ import {
   type CommentUser,
 } from "vite-hub/comments/client"
 import type { CommentReply, DropComment } from "#shared/types"
-import type { DeliveryClock } from "~/utils/comment-delivery"
 import { readOutboxAuthor, writeOutboxAuthor } from "../lib/comment-outbox-storage.client"
 
 interface OutboxPage {
@@ -34,40 +34,13 @@ export interface AppCommentsOutbox {
   edit: (id: string, body: string, mentions?: string[]) => Promise<boolean>
   attach: (page: OutboxPage) => void
   clear: (account: string) => Promise<void>
-  clock: (now: number) => DeliveryClock
+  clock: (now: number) => CommentDeliveryClock
 }
 
 interface Holder {
   account: string
   user?: CommentUser
   held: boolean
-}
-
-function quotaRefusal(entry: CommentsOutboxEntry): CommentsOutboxEntry {
-  return entry.held && entry.error?.status === 402 ? { ...entry, status: "failed", held: false } : entry
-}
-
-function normalizeQuota(entries: Map<string, CommentsOutboxEntry>) {
-  for (const [id, entry] of entries) {
-    const next = quotaRefusal(entry)
-    if (next !== entry) entries.set(id, next)
-  }
-}
-
-function withDestinationQuota(store: CommentsOutboxStore): CommentsOutboxStore {
-  return {
-    get persisted() {
-      return store.persisted
-    },
-    list: async (account) => (await store.list(account)).map(quotaRefusal),
-    update: (account, change) =>
-      store.update(account, (entries) => {
-        normalizeQuota(entries)
-        const result = change(entries)
-        normalizeQuota(entries)
-        return result
-      }),
-  }
 }
 
 async function adoptGuests(store: CommentsOutboxStore, account: string) {
@@ -94,7 +67,6 @@ export function createCommentsOutbox(
   const pages = new Set<OutboxPage>()
   const accepted = new Map<string, string>()
   const sentHere = new Set<string>()
-  const sendingSince = new Map<string, number>()
   const online = useOnline()
   const entryId = (key: string) =>
     [...activeEntries.value, ...heldEntries.value].find((entry) => entry.requestId === key)?.id ?? key
@@ -126,12 +98,12 @@ export function createCommentsOutbox(
       onScopeDispose(() => pages.delete(page))
     },
     clear: async () => {},
-    clock: (now) => ({ now, online: online.value, sendingSince: (requestId) => sendingSince.get(requestId) }),
+    clock: (now) => ({ now, online: online.value }),
   }
   if (import.meta.server) return outbox
 
   const { data: me, status } = useMe()
-  const store = withDestinationQuota(options.store ?? createIndexedDBOutboxStore())
+  const store = options.store ?? createIndexedDBOutboxStore()
   const pageOf = (drop: string | undefined) => [...pages].find((page) => page.drop() === drop)
 
   const checked = new WeakSet<Client>()
@@ -290,7 +262,12 @@ export function createCommentsOutbox(
         const next = createCommentsClient({
           transport,
           ...(who.user ? { user: who.user } : {}),
-          outbox: { account: who.account, store, ...(options.environment ? { environment: options.environment } : {}) },
+          outbox: {
+            account: who.account,
+            quotaScope: "entry",
+            store,
+            ...(options.environment ? { environment: options.environment } : {}),
+          },
         })
         client.value = next
         visible.value = next.outbox.entries
@@ -325,15 +302,6 @@ export function createCommentsOutbox(
   }
   connect(holder, active, activeEntries)
   watch(active, (client) => client && void outbox.writable().catch(() => undefined), { immediate: true })
-  watch(
-    activeEntries,
-    (entries) => {
-      const going = new Set(entries.flatMap((entry) => (entry.status === "sending" ? [entry.requestId] : [])))
-      for (const requestId of sendingSince.keys()) if (!going.has(requestId)) sendingSince.delete(requestId)
-      for (const requestId of going) if (!sendingSince.has(requestId)) sendingSince.set(requestId, Date.now())
-    },
-    { immediate: true, flush: "sync" },
-  )
   connect(heldHolder, held, heldEntries)
 
   const guard = (event: Event) => {

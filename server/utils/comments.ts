@@ -2,11 +2,18 @@ import { commentAnchor } from "#shared/comment-anchor"
 import { and, count, desc, eq, gte, inArray, isNull, like, or, type SQL, sql } from "drizzle-orm"
 import { HTTPError } from "vite-hub/server"
 import * as v from "valibot"
-import type { CommentActor, CommentMessage, CommentSubject, CommentThread, CommentUser } from "vite-hub/comments"
+import type {
+  CommentActor,
+  CommentMessage,
+  CommentSubject,
+  CommentThread,
+  CommentUser,
+  CommentWriter,
+} from "vite-hub/comments"
 import { declaredAgent, knownAgent, threadLink } from "#shared/agents"
 import type { AgentMetadata } from "#shared/agent"
 import { decodeInk } from "vite-hub/comments/anchor"
-import { countCommentThreads } from "vite-hub/comments/server"
+import { countCommentThreads, listCommentThreads, resolveCommentThreads } from "vite-hub/comments/server"
 import { ImageKeySchema, ReviewBuildSchema } from "#shared/schemas"
 import { commentsSchema } from "vite-hub/comments/database"
 import { chunkParameters, db } from "vite-hub/database"
@@ -159,10 +166,14 @@ type Attachments = Map<string, CommentAttachment>
 const filesOf = (message: CommentMessage | undefined, attachments: Attachments) =>
   (message?.attachments ?? []).flatMap((id) => attachments.get(id) ?? [])
 
-export async function saveMessageSession(message: CommentMessage, who: Identity | null, declared?: AgentMetadata) {
-  const url = sessionThreadOf(declared)
-  if (!url || who?.actorKind !== "agent" || !message.actor || message.author.id !== who.userId) return
-  await db.insert(commentReplySessions).values({ messageId: message.id, userId: who.userId, url }).onConflictDoNothing()
+export function commentAttribution(who: Identity | null, declared?: AgentMetadata) {
+  const actor = actorOf(who, declared)
+  const thread = actor && declared?.session?.thread
+  return { actor, ...(thread ? { session: { thread } } : {}) }
+}
+
+export function commentWriter(who: Identity | null, declared?: AgentMetadata): CommentWriter {
+  return { by: authorOf(who, who?.name ?? "Guest"), ...commentAttribution(who, declared) }
 }
 
 export async function commentSessionsFor(threads: CommentThread[], reader: Reader) {
@@ -296,25 +307,21 @@ export function toComment(
 export type ThreadSelection = "recent" | "open" | "all" | number
 
 async function threadsOf(list: CommentList, version: number | undefined, selection: Exclude<ThreadSelection, number>) {
-  const all: CommentThread[] = []
-  let before: { updatedAt: number; id: string } | undefined
-  for (let page = 0; ; page++) {
-    const [error, threads] = await comments.list({
-      subject: list.subject,
-      ...(selection === "open" ? { status: selection } : {}),
-      limit: page < 20 ? 500 : 1,
-      ...(version === undefined ? {} : { revision: { lte: version } }),
-      ...(before ? { before } : {}),
-    })
+  const query = {
+    subject: list.subject,
+    ...(selection === "open" ? { status: selection } : {}),
+    ...(version === undefined ? {} : { revision: { lte: version } }),
+  } as const
+  if (selection === "recent") {
+    const [error, threads] = await comments.list({ ...query, limit: 500 })
     if (error) throw commentsFailure(error)
-    if (page === 20 && threads.length) break
-    all.push(...threads)
-    const last = threads.at(-1)
-    if (selection === "recent" || threads.length < 500 || !last)
-      return all.flatMap((thread) => dropThread(thread) ?? [])
-    before = { updatedAt: last.updatedAt, id: last.id }
+    return threads.flatMap((thread) => dropThread(thread) ?? [])
   }
-  throw new HTTPError({ status: 503, statusText: "More than 10,000 comments match; not all could be read" })
+  const [error, result] = await listCommentThreads(comments, query, 10_000)
+  if (error) throw commentsFailure(error)
+  if (result.more)
+    throw new HTTPError({ status: 503, statusText: "More than 10,000 comments match; not all could be read" })
+  return result.threads.flatMap((thread) => dropThread(thread) ?? [])
 }
 
 async function imagesOf(list: CommentList): Promise<Attachments> {
@@ -445,6 +452,7 @@ export async function addThread(
     body: string
     author: CommentUser
     actor?: CommentActor
+    session?: CommentWriter["session"]
     mentions?: string[]
     attachments?: string[]
     requestId?: string
@@ -460,7 +468,8 @@ export async function addThread(
     revision: row.version,
     body: input.body,
     author: input.author,
-    ...(input.actor ? { actor: input.actor } : {}),
+    actor: input.actor,
+    session: input.session,
     ...(input.mentions?.length ? { mentions: input.mentions } : {}),
     ...(input.attachments?.length ? { attachments: input.attachments } : {}),
     ...(input.requestId ? { requestId: input.requestId } : {}),
@@ -545,25 +554,10 @@ export async function resolveComments(
   declared?: AgentMetadata,
 ) {
   const list = await commentList(row)
-  const numbers = new Set(items.map((item) => (typeof item === "number" ? item : item.n)))
-  const requested = await Promise.all(
-    [...numbers].map(async (n) => ({
-      n,
-      thread: await findCommentByNumber(row, n, list),
-    })),
-  )
-  const threads: DropThread[] = []
-  const changed: number[] = []
-  for (const { n, thread } of requested) {
-    if (items.some((item) => typeof item !== "number" && item.n === n && item.updatedAt !== thread?.updatedAt)) {
-      changed.push(n)
-      continue
-    }
-    if (!thread || thread.status === "resolved") continue
-    if (await setResolved(thread, true, who, declared, thread.updatedAt)) threads.push(thread)
-    else changed.push(n)
-  }
-  return { threads: threads.sort((a, b) => a.n - b.n), changed }
+  return resolveCommentThreads(items, {
+    get: (n) => findCommentByNumber(row, n, list),
+    resolve: async (thread, ifUpdatedAt) => Boolean(await setResolved(thread, true, who, declared, ifUpdatedAt)),
+  })
 }
 
 export function changedNotice(changed: number[]) {
@@ -581,23 +575,19 @@ export async function setResolved(
   declared?: AgentMetadata,
   ifUpdatedAt?: number,
 ) {
-  const actor = actorOf(who, declared)
+  const writer = commentWriter(who, declared)
   if (!resolved) {
-    await done(comments.reopen(thread.id))
+    await done(comments.reopen(thread.id, writer))
     return
   }
-  const [error, updated] = await comments.resolve(thread.id, {
-    by: authorOf(who, who?.name ?? "Guest"),
-    ifUpdatedAt,
-    ...(actor ? { actor } : {}),
-  })
+  const [error, updated] = await comments.resolve(thread.id, { ...writer, ifUpdatedAt })
   if (error?.code === "COMMENTS_THREAD_CHANGED" || (ifUpdatedAt !== undefined && error?.code === "COMMENTS_NOT_FOUND"))
     return
   if (error) throw commentsFailure(error)
   const messages = commentsSchema.vitehubCommentMessages
   const affected = await db
     .update(inboxDeliveries)
-    .set({ done: true, doneBy: actor?.name ?? who?.name, snoozedUntil: null })
+    .set({ done: true, doneBy: writer.actor?.name ?? who?.name, snoozedUntil: null })
     .where(
       and(
         inArray(
@@ -609,18 +599,6 @@ export async function setResolved(
     )
     .returning({ userId: inboxDeliveries.userId })
   await notifyInbox(affected.map(({ userId }) => userId))
-  const url = actor && sessionThreadOf(declared)
-  if (url && who && updated.resolvedAt !== undefined) {
-    const values = { userId: who.userId, resolvedAt: updated.resolvedAt, url }
-    await db
-      .insert(commentResolutionSessions)
-      .values({ threadId: thread.id, ...values })
-      .onConflictDoUpdate({
-        target: commentResolutionSessions.threadId,
-        set: values,
-        setWhere: sql`${commentResolutionSessions.resolvedAt} <= ${values.resolvedAt}`,
-      })
-  }
   return updated
 }
 
@@ -628,14 +606,19 @@ export async function replyTo(
   thread: CommentThread,
   author: CommentUser,
   body: string,
-  extra: { actor?: CommentActor; mentions?: string[]; attachments?: string[]; requestId?: string } = {},
+  extra: Pick<CommentWriter, "actor" | "session"> & {
+    mentions?: string[]
+    attachments?: string[]
+    requestId?: string
+  } = {},
 ) {
   const [error, message] = await comments.reply(
     thread.id,
     {
       body,
       author,
-      ...(extra.actor ? { actor: extra.actor } : {}),
+      actor: extra.actor,
+      session: extra.session,
       ...(extra.mentions?.length ? { mentions: extra.mentions } : {}),
       ...(extra.attachments?.length ? { attachments: extra.attachments } : {}),
       ...(extra.requestId ? { requestId: extra.requestId } : {}),
@@ -647,26 +630,29 @@ export async function replyTo(
 }
 
 export async function addReply(thread: CommentThread, who: Identity, body: string, declared?: AgentMetadata) {
-  const actor = actorOf(who, declared)
-  const message = await replyTo(thread, authorOf(who, who.name), body, { actor })
-  await saveMessageSession(message, who, declared)
+  const message = await replyTo(thread, authorOf(who, who.name), body, commentAttribution(who, declared))
   return toReply(message, who.userId, new Map(), sessionThreadOf(declared))
 }
 
-export async function editMessage(message: CommentMessage, body: string, mentions: string[] = []) {
-  const [error, edited] = await editing.run(message.id, () => comments.edit(message.id, { body, mentions }))
+export async function editMessage(
+  message: CommentMessage,
+  body: string,
+  mentions: string[] = [],
+  writer?: CommentWriter,
+) {
+  const [error, edited] = await editing.run(message.id, () => comments.edit(message.id, { body, mentions }, writer))
   if (error) throw commentsFailure(error)
   return edited
 }
 
-export async function removeThread(thread: CommentThread) {
+export async function removeThread(thread: CommentThread, who?: Identity | null) {
   await deleteImages(thread.messages.flatMap((message) => message.attachments))
-  await done(comments.remove(thread.id))
+  await done(comments.remove(thread.id, who ? commentWriter(who) : undefined))
 }
 
-export async function removeReply(reply: CommentMessage) {
+export async function removeReply(reply: CommentMessage, who?: Identity | null) {
   await deleteImages(reply.attachments)
-  await done(comments.removeMessage(reply.id))
+  await done(comments.removeMessage(reply.id, who ? commentWriter(who) : undefined))
 }
 
 export async function commentCleanupFor(row: Commented) {
