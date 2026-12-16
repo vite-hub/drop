@@ -282,6 +282,8 @@ if (import.meta.client && route.query.billing === "done") {
         </div>
       </section>
 
+      <TeamCommentFields :key="id" :runs="runs" :team="id" />
+
       <section v-if="billing" aria-labelledby="team-plan">
         <h2 id="team-plan" class="mb-2 text-sm font-medium text-highlighted">Plan</h2>
         <div class="flex flex-wrap items-center gap-3 rounded-lg border border-default px-4 py-3 text-sm">

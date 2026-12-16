@@ -5,6 +5,7 @@ import { CARD_REASONS } from "./content-unavailable"
 import { LIFETIMES, MAX_KEEP_REASON } from "./expiry"
 import { MAX_SLUG, slugify } from "./links"
 import { MIB } from "./quotas"
+import { FieldValuesSchema } from "./comment-fields"
 import { MAX_REVIEW_PAGE, REVIEW_COMMIT, REVIEW_PR, SITE_ADDRESS_RULE, siteAddress } from "./review"
 import { SHARES } from "./share"
 import { DROP_KINDS } from "./types"
@@ -146,6 +147,7 @@ export const SitePageCommentSchema = v.pipe(
     pdfPage: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100_000))),
     ink: v.optional(InkSchema),
     body: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(4000)), ""),
+    fields: v.optional(FieldValuesSchema),
     mentions: MentionsSchema,
     requestId: RequestIdSchema,
     as: SenderSchema,
@@ -192,6 +194,7 @@ const reviewMessage = {
   as: SenderSchema,
   page: v.pipe(v.string(), v.startsWith("/"), v.maxLength(MAX_REVIEW_PAGE)),
   build: v.optional(ReviewBuildSchema),
+  fields: v.optional(FieldValuesSchema),
 }
 
 export const ReviewElementFields = {

@@ -1,3 +1,4 @@
+import type { FieldValues } from "./comment-fields"
 import type { CommentDelivery } from "vite-hub/comments/client"
 import type { AgentMetadata } from "./agent"
 import type { Lifetime } from "./expiry"
@@ -391,6 +392,7 @@ export interface DropComment {
   label: string | null
   page: string | null
   build?: ReviewBuild
+  fields?: FieldValues
   body: string
   authorId: string
   authorName: string
@@ -475,6 +477,7 @@ export interface ReviewThread {
   messageId: string
   requestId?: string
   body: string
+  fields?: FieldValues
   author: ReviewParticipant
   createdAt: number
   resolved: boolean

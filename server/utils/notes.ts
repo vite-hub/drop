@@ -5,6 +5,7 @@ import { db } from "vite-hub/database"
 import { siteAddress, siteMatches } from "#shared/review"
 import type { ReviewTarget } from "#shared/review-host"
 import { drops, user } from "../databases/default/index"
+import { commentFieldsOfTeams } from "./comment-fields"
 import { siteCoversDrop } from "./content-origin"
 import { findDrop, permissions } from "./drops"
 import { invitations, invited } from "./drops/invitations"
@@ -96,8 +97,17 @@ export async function ensureNotes(who: Identity, origin: string, event: H3Event)
 
 export async function notesTargets(who: Identity, origin: string, event: H3Event): Promise<ReviewTarget[]> {
   const reviews = await sitesFor(origin, who, event)
+  const schemas = await commentFieldsOfTeams(
+    reviews.map(({ site }) => site),
+    event,
+  )
   return [
-    ...reviews.map(({ site }) => ({ id: site.id, name: site.title, access: site.share })),
+    ...reviews.map(({ site }, index) => ({
+      id: site.id,
+      name: site.title,
+      access: site.share,
+      ...(schemas[index] ? { fields: schemas[index] } : {}),
+    })),
     { id: NOTES_TARGET, name: NOTES_NAME, access: "private" },
   ]
 }
