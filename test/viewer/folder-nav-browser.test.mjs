@@ -150,8 +150,26 @@ const entry = `
           onShow: folder.show,
           onStep: folder.step,
         })
+      // The Inbox's top row: the same nav over rows that keep loading, with a count that goes back to the list.
+      const inboxAt = Vue.ref(Number(params.get("at") ?? 0))
+      window.inbox = []
+      const inboxNav = () =>
+        Vue.h(FolderNav, {
+          folder: "Inbox",
+          items: items.slice(0, 3),
+          at: inboxAt.value,
+          to: (item) => "/inbox?item=" + item.id,
+          more: !params.has("last"),
+          listLabel: "Show the Inbox list",
+          onList: () => window.inbox.push("list"),
+          onShow: (index) => (inboxAt.value = index),
+          onStep: (by) => (window.inbox.push(by), (inboxAt.value += by)),
+        })
+      if (params.has("inbox")) return () => [inboxNav(), Vue.h("output", { id: "at" }, String(inboxAt.value))]
+      const docked = params.has("docked")
       return () => [
-        Vue.h(Dock, { open: false, heading: "none", overlay: true, folded: params.has("zen") }, {
+        Vue.h(Dock, { open: false, heading: "none", overlay: true, folded: params.has("zen"), docked, bare: docked }, {
+          ...(docked ? { bar: () => Vue.h("textarea", { placeholder: "Add a comment" }) } : {}),
           ...(folder.shown.value ? { below: nav } : {}),
           ...(params.has("zen") ? { handle: () => "Drop" } : {}),
           toolbar: () => [
@@ -619,3 +637,61 @@ test("an item linked from another folder is marked in the list and opens through
     await browser.close()
   }
 })
+
+test("over the Inbox the dots step past the last loaded row while more can load, and the count goes back to the list", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      reducedMotion: "reduce",
+    })
+    await open(page, "?inbox&at=2")
+    const nav = page.locator("[data-folder-nav]")
+    assert.equal(await nav.getByRole("link").count(), 3, "one dot for each loaded row")
+    assert.equal(await nav.locator('[aria-current="page"]').count(), 1)
+    await nav.getByRole("link", { name: "Notes" }).tap()
+    const next = nav.getByRole("button", { name: "Next" })
+    await next.waitFor()
+    assert.equal(await next.isDisabled(), false, "the last loaded row is not the end while more can load")
+    await nav.getByRole("button", { name: "Show the Inbox list" }).tap()
+    await nav.getByRole("button", { name: "Previous" }).tap()
+    await page.locator("#at", { hasText: "1" }).waitFor()
+    assert.deepEqual(await page.evaluate(() => window.inbox), ["list", -1])
+
+    await open(page, "?inbox&at=2&last")
+    await nav.getByRole("link", { name: "Notes" }).tap()
+    await next.waitFor()
+    assert.equal(await next.isDisabled(), true, "the Done list stops at its last row")
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("on a phone the comment field sits on the bottom edge, and a tap focuses it without opening the comments panel", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      reducedMotion: "reduce",
+    })
+    await open(page, "?docked&outside")
+    const bar = page.locator(".review-bar")
+    const field = bar.getByPlaceholder("Add a comment")
+    await field.waitFor()
+    const box = await bar.boundingBox()
+    assert.deepEqual([box.x, box.width, Math.round(box.y + box.height)], [0, 390, 844], "edge to edge, on the bottom")
+    assert.equal(await page.locator(".review-toolbar").isVisible(), false, "no pill floats over the bar")
+    await field.tap()
+    assert.equal(await field.evaluate((element) => element === document.activeElement), true)
+    assert.equal(await page.locator("#drop-comments").isVisible(), false, "typing opens no panel")
+    assert.equal(await page.getByRole("dialog").count(), 0)
+
+    await open(page, "?outside")
+    await page.locator(".review-toolbar").waitFor()
+    assert.equal(await page.locator(".review-bar").count(), 0, "without the bar the pill is all there is")
+  } finally {
+    await browser.close()
+  }
+}, 30_000)

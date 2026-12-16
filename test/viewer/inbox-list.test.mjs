@@ -4,12 +4,15 @@ import { inboxSnoozeOptions } from "../../app/utils/inbox-snooze.ts"
 import {
   conversationNeedsRefresh,
   followable,
+  inboxDay,
   inboxDropTarget,
   inboxGroups,
   inboxQuery,
-  inboxSites,
+  inboxRowUpdates,
+  inboxRowsWith,
   inboxThread,
   inboxVerb,
+  phoneBar,
 } from "../../app/utils/inbox.ts"
 
 const author = { id: "dani", name: "Dani" }
@@ -57,23 +60,69 @@ test("comments on one drop collect into one entry, placed where the newest one i
   assert.equal(groups[0].unread, 1)
 })
 
-test("a followed folder keeps the comments of its sites in one entry, split by site", () => {
+test("a folder does not group its drops: each drop is a row, in the order of its newest update", () => {
   const folder = { id: "f", title: "Clients" }
   const items = [
-    item({ folder, drop: drop("north", "norte.example.com") }),
-    item({ folder, drop: drop("south", "sur.example.com") }),
-    item({ folder, drop: drop("north", "norte.example.com") }),
+    item({ folder, drop: drop("north") }),
+    item({ folder, drop: drop("south"), read: true }),
+    item({ folder, drop: drop("north"), read: true }),
+    item({ folder, drop: drop("east") }),
   ]
-  const [group, ...rest] = inboxGroups(items)
-  assert.equal(rest.length, 0)
-  assert.equal(group.folder, folder)
+  const rows = inboxGroups(items)
   assert.deepEqual(
-    inboxSites(group).map((site) => [site.title, site.items.length]),
+    rows.map((row) => [row.head.drop.id, row.items.length, row.unread]),
     [
-      ["norte.example.com", 2],
-      ["sur.example.com", 1],
+      ["north", 2, 1],
+      ["south", 1, 0],
+      ["east", 1, 1],
     ],
   )
+  assert.equal("folder" in rows[0], false)
+})
+
+test("an older unread update keeps its row unread behind a read newer one", () => {
+  const [row] = inboxGroups([item({ drop: drop("a"), read: true }), item({ drop: drop("a") })])
+  assert.equal(row.unread, 1)
+  assert.equal(row.items.length, 2)
+})
+
+test("Done or Snooze on a row with several updates covers all of them, read or not", () => {
+  const updates = [item({ drop: drop("a") }), item({ drop: drop("a"), read: true }), item({ drop: drop("a") })]
+  const [row, single] = inboxGroups([...updates, item({ drop: drop("b") })])
+  assert.deepEqual(inboxRowUpdates(row), updates)
+  assert.equal(inboxRowUpdates(single), undefined, "a single update goes through its own thread")
+  const [talk] = inboxGroups([item({ conversationId: "cv" }), item({ conversationId: "cv" })])
+  assert.equal(inboxRowUpdates(talk), undefined, "a conversation is loaded whole before it is finished")
+})
+
+test("the phone comment bar is only for a signed-in reader who can comment, and never over a tool that needs the pill", () => {
+  const reader = { phone: true, canComment: true, signedIn: true, pillOnly: false }
+  assert.equal(phoneBar(reader), true)
+  for (const without of [{ canComment: false }, { signedIn: false }, { phone: false }, { pillOnly: true }])
+    assert.equal(phoneBar({ ...reader, ...without }), false, JSON.stringify(without))
+})
+
+test("an item that leaves the list while it is open keeps its place between its neighbours", () => {
+  const [a, b, c] = ["a", "b", "c"].map((id) => item({ drop: drop(id) }))
+  const held = { row: b, at: 1 }
+  assert.deepEqual(inboxRowsWith([a, c], b.id, held), [a, b, c])
+  assert.deepEqual(inboxRowsWith([a], b.id, { row: b, at: 4 }), [a, b], "a shorter list keeps it at the end")
+  assert.deepEqual(inboxRowsWith([a, c], c.id, held), [a, c], "moving on takes its dot with it")
+  const later = item({ drop: drop("b"), kind: "reply" })
+  assert.deepEqual(
+    inboxRowsWith([a, later, c], b.id, held),
+    [a, b, c],
+    "another update of the same drop is the same row",
+  )
+})
+
+test("rows are headed Today, Yesterday, then the date", () => {
+  const now = new Date(2026, 5, 10, 9)
+  assert.equal(inboxDay(new Date(2026, 5, 10, 0, 1).getTime(), now), "Today")
+  assert.equal(inboxDay(new Date(2026, 5, 9, 23, 59).getTime(), now), "Yesterday")
+  assert.match(inboxDay(new Date(2026, 5, 3, 12).getTime(), now), /3/)
+  assert.doesNotMatch(inboxDay(new Date(2026, 5, 3, 12).getTime(), now), /2026/)
+  assert.match(inboxDay(new Date(2025, 5, 3, 12).getTime(), now), /2025/)
 })
 
 test("messages group by conversation, whatever they attach", () => {
@@ -150,64 +199,12 @@ test("review notifications open the reviewed drop even with a conversation id", 
   assert.deepEqual(inboxQuery(review), { item: review.id, drop: "a" })
 })
 
-test("two portals with the same title show their subdomains, and the older unread one keeps the group unread", () => {
-  const folder = { id: "p", title: "Portals" }
-  const [group] = inboxGroups(
-    ["north", "south"].map((id, i) =>
-      item({ folder, read: i === 0, drop: { ...drop(id, "Home"), label: `${id}.example.org` } }),
-    ),
-  )
-  assert.equal(group.unread, 1)
-  assert.deepEqual(
-    inboxSites(group).map((site) => site.title),
-    ["north.example.org", "south.example.org"],
-  )
-})
-
 test("invitations and requests always open the detail panel, including when the drop is readable", () => {
   for (const kind of ["invitation", "comment_request"]) {
     const notice = item({ kind, conversationId: "cv", drop: drop("a"), access: { actionable: true } })
     assert.equal(inboxVerb(notice), kind === "invitation" ? "invited you" : "asked to comment")
     assert.deepEqual(inboxQuery(notice), { conversation: "cv", item: notice.id })
   }
-})
-
-test("a wildcard drop groups different pages by preview subdomain within its folder", () => {
-  const folder = { id: "f", title: "Previews" }
-  const [group] = inboxGroups(
-    ["north.example.org/orders", "south.example.org/orders", "north.example.org/settings"].map((label) =>
-      item({ folder, drop: { ...drop("wildcard", "Preview"), label } }),
-    ),
-  )
-  assert.deepEqual(
-    inboxSites(group).map((site) => [site.title, site.items.length]),
-    [
-      ["north.example.org", 2],
-      ["south.example.org", 1],
-    ],
-  )
-})
-
-test("overlapping site reviews share a host section but keep their own Drop links", () => {
-  const folder = { id: "f", title: "Previews" }
-  const wildcard = item({ folder, drop: { ...drop("wildcard"), label: "north.example.org/orders" } })
-  const exact = item({ folder, drop: { ...drop("exact"), label: "north.example.org" } })
-  const [group] = inboxGroups([wildcard, exact])
-  const sites = inboxSites(group)
-  assert.deepEqual(
-    sites.map((site) => site.title),
-    ["north.example.org"],
-  )
-  assert.deepEqual(
-    sites[0].items.map((entry) => inboxQuery(entry).drop),
-    ["wildcard", "exact"],
-  )
-})
-
-test("different drops with the same project label stay separate", () => {
-  const folder = { id: "f", title: "Project" }
-  const [group] = inboxGroups(["first", "second"].map((id) => item({ folder, drop: { ...drop(id), label: "PROJ-1" } })))
-  assert.equal(inboxSites(group).length, 2)
 })
 
 test("each queued document has its own row beside comments from the same folder", () => {

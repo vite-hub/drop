@@ -5,7 +5,6 @@ export type InboxGroup = {
   head: InboxItem
   items: InboxItem[]
   unread: number
-  folder?: { id: string; title: string }
 }
 
 const VERBS: Record<InboxItem["kind"], string> = {
@@ -42,11 +41,9 @@ const groupKey = (item: InboxItem) =>
     ? item.id
     : item.kind === "message" || item.conversationId
       ? `conversation:${item.conversationId ?? item.id}`
-      : item.folder
-        ? `folder:${item.folder.id}`
-        : item.drop
-          ? `drop:${item.drop.id}`
-          : `item:${item.id}`
+      : item.drop
+        ? `drop:${item.drop.id}`
+        : `item:${item.id}`
 
 export function inboxGroups(items: InboxItem[]): InboxGroup[] {
   const groups = new Map<string, InboxGroup>()
@@ -56,26 +53,39 @@ export function inboxGroups(items: InboxItem[]): InboxGroup[] {
     if (group) {
       group.items.push(item)
       group.unread += item.read ? 0 : 1
-    } else groups.set(key, { key, head: item, items: [item], unread: item.read ? 0 : 1, folder: item.folder })
+    } else groups.set(key, { key, head: item, items: [item], unread: item.read ? 0 : 1 })
   }
   return [...groups.values()]
 }
 
-export function inboxSites(group: InboxGroup) {
-  const sites = new Map<string, { id: string; title: string; items: InboxItem[] }>()
-  for (const item of group.items) {
-    const label = item.drop?.label?.split(/[/?#]/, 1)[0]
-    const id =
-      label?.includes(".") && !label.startsWith("*.") ? `site:${label}` : `drop:${item.drop?.id ?? ""}:${label ?? ""}`
-    const site = sites.get(id) ?? {
-      id,
-      title: label ?? item.drop?.title ?? group.folder?.title ?? "",
-      items: [],
-    }
-    site.items.push(item)
-    sites.set(id, site)
-  }
-  return [...sites.values()]
+export function inboxRowsWith(rows: InboxItem[], open: string | undefined, held?: { row: InboxItem; at: number }) {
+  if (!held || held.row.id !== open || rows.some((row) => row.id === open)) return rows
+  const key = groupKey(held.row)
+  const same = rows.findIndex((row) => groupKey(row) === key)
+  return same < 0 ? rows.toSpliced(Math.min(held.at, rows.length), 0, held.row) : rows.with(same, held.row)
+}
+
+export const inboxRowUpdates = (group: InboxGroup) =>
+  group.head.conversationId || group.items.length === 1 ? undefined : group.items
+
+export const phoneBar = (reader: { phone: boolean; canComment: boolean; signedIn: boolean; pillOnly: boolean }) =>
+  reader.phone && reader.canComment && reader.signedIn && !reader.pillOnly
+
+export function inboxDay(at: number, now: Date) {
+  const day = new Date(at)
+  const days = Math.round(
+    (new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() -
+      new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime()) /
+      86_400_000,
+  )
+  if (days <= 0) return "Today"
+  if (days === 1) return "Yesterday"
+  return day.toLocaleDateString(undefined, {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    ...(day.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
+  })
 }
 
 export function inboxThread(items: InboxItem[], item: InboxItem) {
@@ -96,13 +106,13 @@ export type InboxAction = (threadId?: string) =>
   | {
       item: InboxItem
       restore: boolean
-      finish: (item: InboxItem) => Promise<boolean>
+      finish: (item: InboxItem, snoozeUntil?: number) => Promise<boolean>
     }
   | undefined
 
 export type InboxUndo = { available: boolean; run: () => boolean }
 
-export type InboxNav = { at: number; count: number; hasMore: boolean; back: () => void }
+export type InboxNav = { at: number; count: number; hasMore: boolean }
 export type InboxStep = (by: number) => Promise<boolean>
 
 export type InboxView = "messages" | "done"

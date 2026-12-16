@@ -85,7 +85,9 @@ watch(
   () => selected.value?.id,
   () => {
     const item = selected.value
-    if (item && !done.value && !conversationId.value) void list.value.markRead(inboxThread(items.value, item))
+    if (!item || done.value || conversationId.value) return
+    const row = groups.value.find((group) => group.items.includes(item))
+    void list.value.markRead(row?.items ?? [item])
   },
   { immediate: true },
 )
@@ -94,24 +96,41 @@ function readAll() {
   void list.value.markRead(items.value)
 }
 
-const expanded = ref(new Set<string>())
-const rows = computed(() =>
-  inboxGroups(items.value).flatMap((group) => {
-    if (!expanded.value.has(group.key)) return [group.items.find((item) => item.id === itemId.value) ?? group.head]
-    return group.folder ? inboxSites(group).flatMap((site) => site.items) : group.items
-  }),
+const groups = computed(() => inboxGroups(items.value))
+const listed = computed(() =>
+  groups.value.map((group) => group.items.find(({ id }) => id === itemId.value) ?? group.head),
 )
+const held = shallowRef<{ row: InboxItem; at: number }>()
+watch(
+  [listed, itemId],
+  () => {
+    const at = listed.value.findIndex((row) => row.id === itemId.value)
+    if (at >= 0) held.value = { row: listed.value[at]!, at }
+    else if (held.value?.row.id !== itemId.value) held.value = undefined
+  },
+  { immediate: true, flush: "sync" },
+)
+const rows = computed(() => inboxRowsWith(listed.value, itemId.value, held.value))
 const rowIndex = computed(() => rows.value.findIndex((row) => row.id === itemId.value))
 const nav = computed<InboxNav | undefined>(() =>
   showList.value
     ? undefined
-    : { at: rowIndex.value, count: rows.value.length, hasMore: Boolean(next.value) || !done.value, back: close },
+    : { at: rowIndex.value, count: rows.value.length, hasMore: Boolean(next.value) || !done.value },
 )
+const router = useRouter()
+const dots = computed(() =>
+  rows.value.map((row) => ({ id: row.id, title: row.drop?.title || row.subject || row.body, row })),
+)
+const dotLink = ({ row }: { row: InboxItem }) =>
+  router.resolve({ path: "/inbox", query: { ...viewQuery.value, ...inboxQuery(row) } }).fullPath
 const messageCard = useTemplateRef("messageCard")
 useCardSwipe({
   card: messageCard,
-  enabled: () => !wide.value && (atEnd.value || (rowIndex.value >= 0 && !done.value)),
-  can: (by) => (by < 0 ? atEnd.value || rowIndex.value > 0 : !atEnd.value),
+  enabled: () => !wide.value && (atEnd.value || rowIndex.value >= 0),
+  can: (by) =>
+    by < 0
+      ? atEnd.value || rowIndex.value > 0
+      : !atEnd.value && (!done.value || rowIndex.value + 1 < rows.value.length || !!next.value),
   step,
   moving: () => false,
 })
@@ -323,7 +342,10 @@ function inboxAction(id: string, shownVersion: number | undefined, threadId?: st
     return {
       item,
       restore: done.value,
-      finish: (target: InboxItem) => (active() ? finish(target) : Promise.resolve(false)),
+      finish: (target: InboxItem, until?: number) => {
+        const row = groups.value.find((group) => group.items.some((entry) => entry.id === target.id))
+        return active() ? finish(target, until, row && inboxRowUpdates(row)) : Promise.resolve(false)
+      },
     }
 }
 
@@ -418,7 +440,6 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? close() : und
             </p>
             <InboxMessages
               v-else
-              v-model:expanded="expanded"
               :restore="done"
               :finish="finish"
               :items="items"
@@ -463,7 +484,21 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? close() : und
       </template>
     </WorkspacePanel>
 
-    <div v-if="showDetail" class="relative flex min-h-0 min-w-0 flex-1">
+    <div v-if="showDetail" class="relative flex min-h-0 min-w-0 flex-1" :class="!showList && 'flex-col'">
+      <ViewerTopNav
+        v-if="!showList"
+        :at="atEnd ? rows.length : rowIndex"
+        :back="backLabel"
+        :items="composing || release ? [] : dots"
+        list-label="Show the Inbox list"
+        :more="!atEnd && (Boolean(next) || !done)"
+        name="Inbox"
+        :to="dotLink"
+        @back="close"
+        @list="close"
+        @show="(index) => open(rows[index]!)"
+        @step="step"
+      />
       <span
         v-if="dropId && loadingDrop"
         aria-hidden="true"
@@ -478,33 +513,10 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? close() : und
           :nav="nav"
           :action="inboxAction"
           :undo="{ available: undoAvailable, run: runUndo }"
-        >
-          <UiTooltip v-if="!showList" :text="backLabel">
-            <UiButton
-              :aria-label="backLabel"
-              class="shrink-0"
-              data-review-primary
-              icon="i-mingcute-arrow-left-line"
-              size="xs"
-              @click="close"
-            />
-          </UiTooltip>
-        </InboxDrop>
+        />
       </Suspense>
       <WorkspacePanel v-else id="inbox-detail" :ui="{ body: 'p-0 sm:p-0 gap-0 overflow-y-auto' }">
         <template #body>
-          <div v-if="detail && !showList" class="flex shrink-0 items-center justify-between p-2">
-            <UiButton icon="i-mingcute-arrow-left-line" :label="backLabel" size="sm" variant="ghost" @click="close" />
-            <UiButton
-              v-if="conversationId && rowIndex >= 0 && !done"
-              class="pointer-coarse:min-h-11"
-              label="Next item"
-              trailing-icon="i-mingcute-arrow-right-line"
-              size="sm"
-              variant="ghost"
-              @click="step(1)"
-            />
-          </div>
           <InboxCompose v-if="composing" @sent="sent" />
           <div
             v-else-if="conversationId || atEnd"

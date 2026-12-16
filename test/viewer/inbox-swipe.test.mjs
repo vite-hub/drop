@@ -140,7 +140,7 @@ test("Done and failed pagination never lead to the end message", async () => {
   }
 })
 
-test("an older page folded into existing groups doesn't hide the next row", async () => {
+test("an older page folded into existing rows doesn't hide the next row", async () => {
   let pages = 0
   const { step, visits } = inboxPage({
     more(rows, next) {
@@ -155,7 +155,7 @@ test("an older page folded into existing groups doesn't hide the next row", asyn
   assert.deepEqual(visits, [{ item: "older" }])
 })
 
-test("older messages in an earlier expanded group keep forward navigation anchored to the current row", async () => {
+test("rows loaded ahead of the current one keep forward navigation anchored to it", async () => {
   for (const hasNextRow of [false, true]) {
     const { step, visits } = inboxPage({
       preceding: [{ id: "a1" }, { id: "a2" }],
