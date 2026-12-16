@@ -76,6 +76,7 @@ const sent = () => close()
 const backLabel = "Back to Inbox"
 
 const markLabel = computed(() => (next.value ? "Mark loaded items as read" : "Mark all as read"))
+const groups = computed(() => inboxGroups(items.value))
 const selected = computed(() => items.value.find((item) => item.id === itemId.value))
 const conversationTarget = computed(() => {
   const id = conversationId.value
@@ -96,7 +97,6 @@ function readAll() {
   void list.value.markRead(items.value)
 }
 
-const groups = computed(() => inboxGroups(items.value))
 const listed = computed(() =>
   groups.value.map(({ key, head, items: updates }) => ({
     key,
