@@ -530,7 +530,11 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? close() : und
       </template>
     </WorkspacePanel>
 
-    <div v-if="showDetail" class="relative flex min-h-0 min-w-0 flex-1 overflow-clip bg-default" :class="!showList && 'flex-col'">
+    <div
+      v-if="showDetail"
+      class="relative flex min-h-0 min-w-0 flex-1 overflow-clip bg-default"
+      :class="!showList && 'flex-col'"
+    >
       <ViewerTopNav
         v-if="!showList"
         :at="atEnd ? rows.length : rowIndex"
