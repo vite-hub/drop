@@ -5,7 +5,7 @@ import type { DecisionAnswer } from "~/utils/decision-answer"
 type Operation =
   | { kind: "message"; body: InboxSend }
   | { kind: "read"; body: { ids: string[]; done?: boolean; snoozeUntil?: number | null } }
-  | { kind: "decision"; dropId: string; v: number; revision?: number; question: string; answer: DecisionAnswer }
+  | { kind: "decision"; dropId: string; v: number; revision?: number; question: string; answer: DecisionAnswer | null }
 
 async function deliver({ id, account, input }: DeliveryEntry<Operation>): Promise<DeliveryResult> {
   const options = { headers: { "idempotency-key": id, "x-drop-account": account }, retry: 0, timeout: 25_000 }
@@ -14,6 +14,12 @@ async function deliver({ id, account, input }: DeliveryEntry<Operation>): Promis
       await $fetch("/api/inbox", { ...options, method: "POST", body: input.body })
     } else if (input.kind === "read") {
       await $fetch("/api/inbox/read", { ...options, method: "PUT", body: input.body })
+    } else if (!input.answer) {
+      await $fetch(`/api/drops/${input.dropId}/decision`, {
+        ...options,
+        method: "DELETE",
+        query: { v: input.v, revision: input.revision, question: input.question },
+      })
     } else {
       const { files = [], ...answer } = input.answer
       const data = { question: input.question, ...answer }
@@ -62,7 +68,7 @@ function createInboxDelivery() {
   })
   const known = new Map<string, Operation>()
   const settling = shallowRef<Operation[]>([])
-  const folder = useRouter().currentRoute
+  const lists = new Map<() => string, () => Promise<void>>()
   watch(
     queue.entries,
     (rows) => {
@@ -82,6 +88,7 @@ function createInboxDelivery() {
     const input = known.get(id)
     known.delete(id)
     const update: string[] = []
+    const loads = new Map<string, () => Promise<void>>()
     if (input?.kind === "decision") {
       invalidatePrefetchedDrop({ id: input.dropId })
       update.push(keys.drop(input.dropId), keys.drop(input.dropId, input.v))
@@ -91,21 +98,19 @@ function createInboxDelivery() {
       update.push(key)
     }
     if (input?.kind !== "read" || input.body.done !== undefined || input.body.snoozeUntil !== undefined) {
-      update.push(keys.inbox, keys.inboxDone)
-      const folderId = folder.value.query.folder
-      if (typeof folderId === "string") update.push(`${keys.inbox}:${folderId}`, `${keys.inboxDone}:${folderId}`)
+      for (const [key, load] of lists) loads.set(key(), load)
     }
-    if (!update.length) return
+    if (!update.length && !loads.size) return
     if (input?.kind === "read") settling.value = [...settling.value, input]
     void app
-      .runWithContext(() => refreshNuxtData(update))
+      .runWithContext(() => Promise.all([refreshNuxtData(update), ...[...loads.values()].map((load) => load())]))
       .finally(() => (settling.value = settling.value.filter((applied) => applied !== input)))
   })
   async function dismiss(id: string) {
     await queue.dismiss(id)
     known.delete(id)
   }
-  return { ...queue, dismiss, account, settling, onSent: sent.on }
+  return { ...queue, dismiss, account, settling, lists, onSent: sent.on }
 }
 
 const senders = new WeakMap<object, ReturnType<typeof createInboxDelivery>>()

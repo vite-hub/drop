@@ -23,13 +23,13 @@ function download(file: File) {
           row.input.kind === "message"
             ? row.input.body.body
             : row.input.kind === "decision"
-              ? row.input.answer.text || row.input.question
+              ? row.input.answer?.text || row.input.question
               : "Inbox update"
         }}
       </p>
       <template v-if="row.input.kind === 'decision'">
         <UiButton
-          v-for="file in row.input.answer.files"
+          v-for="file in row.input.answer?.files"
           :key="file.name"
           :label="file.name"
           variant="link"

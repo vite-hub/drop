@@ -81,9 +81,10 @@ function put(id, person, body, query = "", headers = {}) {
   request.context.log = { set() {}, error() {}, warn() {} }
   return pick(request)
 }
-function del(id, person, query = "") {
+function del(id, person, query = "", headers = {}) {
   state.who = person
   const request = event(`/api/drops/${id}/decision${query}`, "DELETE")
+  for (const [name, value] of Object.entries(headers)) request.req.headers.set(name, value)
   request.context.params = { id }
   return unpick(request)
 }
@@ -1556,4 +1557,17 @@ test("an acknowledged decision can be retried after a version change without add
     status: 409,
   })
   assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_pick_messages WHERE drop_id = ?").get(id).n, 1)
+})
+
+test("a queued clear removes the answer only for the account that saved it, and can be retried", async () => {
+  const { id } = (await call(publish, doc({ decisions: decision }))).structuredContent
+  await put(id, who, { question: "layout", options: [0] })
+  const picks = () => sql.prepare("SELECT count(*) AS n FROM drop_picks WHERE drop_id = ?").get(id).n
+  const headers = { "idempotency-key": crypto.randomUUID(), "x-drop-account": "someone-else" }
+  await assert.rejects(del(id, who, "?v=1&question=layout", headers), { status: 401 })
+  assert.equal(picks(), 1)
+  headers["x-drop-account"] = who.userId
+  assert.equal((await del(id, who, "?v=1&question=layout", headers)).ok, true)
+  assert.equal((await del(id, who, "?v=1&question=layout", headers)).ok, true)
+  assert.equal(picks(), 0)
 })

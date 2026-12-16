@@ -2979,6 +2979,17 @@ async function decide(
               ? { at: made.resolved.at, by: null, agent: null }
               : null,
       })
+      if (draftScope.value) {
+        await inboxDelivery.enqueue(`decision:${current.id}:${made.id}`, {
+          kind: "decision",
+          dropId: current.id,
+          v: current.version,
+          revision,
+          question: made.id,
+          answer: null,
+        })
+        return onSaved?.(true)
+      }
       const { pick, votes, thread, resolved } = await $fetch<SeenAnswer>(`/api/drops/${current.id}/decision`, {
         method: "DELETE",
         query: { ...query, question: made.id },

@@ -62,10 +62,12 @@ export function useInbox(view: "pending" | "done" = "pending", folder?: () => st
   }
 
   if (import.meta.client) {
-    const refreshLoaded = () => {
-      if (view === "pending" || page.status.value !== "idle") void refresh()
+    const refreshLoaded = async () => {
+      if (view === "pending" || page.status.value !== "idle") await refresh()
     }
     onMounted(() => useLiveInbox(() => me.value?.id, key, refreshLoaded))
+    delivery.lists.set(key, refreshLoaded)
+    onScopeDispose(() => delivery.lists.delete(key))
   }
 
   async function more() {
