@@ -2157,7 +2157,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   // Paper is light and takes no pins: a dark doc prints in its light colors, and comments stay on screen. Any print of
   // the frame does this, the reader's own Ctrl+P too.
   const printStyle = document.createElement("style");
-  printStyle.textContent = "@media print{drop-comments,drop-bubble,drop-ins{display:none!important}}";
+  printStyle.textContent = "@media print{drop-comments,drop-bubble,drop-ins{display:none!important}}@media screen{[data-drop-print]{display:none!important}}[data-drop-print] p{white-space:pre-wrap;overflow-wrap:anywhere}";
   document.head.appendChild(printStyle);
   let printedDark = false;
   addEventListener("beforeprint", () => {
@@ -2165,8 +2165,50 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (printedDark) { document.documentElement.classList.remove("dark"); document.documentElement.classList.add("light"); }
   });
   addEventListener("afterprint", () => {
+    removePrintNotes();
     if (printedDark) { document.documentElement.classList.add("dark"); document.documentElement.classList.remove("light"); }
   });
+
+  const removePrintNotes = () => document.querySelectorAll("[data-drop-print]").forEach((node) => node.remove());
+  const addPrintNotes = (notes) => {
+    removePrintNotes();
+    if (!notes.length) return;
+    const el = (tag, ...children) => { const node = document.createElement(tag); node.append(...children); return node; };
+    const files = (list) => list.length ? [el("p", ...list.flatMap((file) => [Object.assign(el("a", file.name), { href: file.href }), " "]))] : [];
+    const said = (message) => [el("p", el("strong", message.by + ": "), message.body), ...files(message.files)];
+    const items = notes.map((note) => {
+      const where = note.quote ? el("blockquote", el("p", note.quote)) : el("p", el("em", note.kind === "page" ? "Whole page" : note.label || "An element"));
+      const suggestion = note.suggestion ? [el("p", el("em", note.suggestion))] : [];
+      const replies = note.replies.length ? [el("ul", ...note.replies.map((reply) => el("li", ...said(reply))))] : [];
+      return Object.assign(el("li", where, ...said(note), ...suggestion, ...replies), { value: note.n });
+    });
+    const places = notes.map((note) => {
+      if (note.kind === "page") return null;
+      if (note.kind === "text") {
+        const range = note.quote && findRange(note);
+        if (!range) return null;
+        const end = range.cloneRange();
+        end.collapse(false);
+        return end;
+      }
+      const target = elementForMarker(note);
+      if (!target) return null;
+      const range = document.createRange();
+      if (/^(img|video|svg|table|iframe|canvas)$/i.test(target.localName)) range.setStartAfter(target);
+      else { range.selectNodeContents(target); range.collapse(false); }
+      return range;
+    });
+    // Last first, so two threads on one passage read in order.
+    for (let i = places.length - 1; i >= 0; i--) {
+      if (!places[i]) continue;
+      const mark = el("sup", "[" + notes[i].n + "]");
+      mark.setAttribute("data-drop-print", "");
+      places[i].insertNode(mark);
+    }
+    const section = el("section", el("h2", "Comments"), el("ol", ...items));
+    section.setAttribute("data-drop-print", "");
+    article.append(section);
+  };
 
   // Export as PDF waits for what a doc loads late, so the PDF has it. A doc script that fills the page only near the
   // screen (DEFERRED_FILES_SCRIPT and EMBEDS_SCRIPT in shared/documents.ts) listens for "drop:print" on document,
@@ -2174,7 +2216,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   // each time a piece of it arrives. Then the images decode and the dialog opens. It opens anyway once nothing has
   // moved for 10 s, or after 2 minutes, with whatever is still missing. The reader's own Ctrl+P can't wait.
   let printing = false;
-  const exportPdf = async (title) => {
+  const exportPdf = async (title, notes = []) => {
     if (printing) return;
     printing = true;
     const started = Date.now();
@@ -2198,6 +2240,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     });
     printing = false;
     if (typeof title === "string" && title) document.title = title;
+    addPrintNotes(notes);
     print();
   };
 
@@ -2275,7 +2318,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     }
     // Export as PDF: the browser's print dialog for this document alone, under the drop's title (the PDF's file name).
     // Only Markdown frames may open it (previewSandbox in app/utils/feedback.ts); elsewhere the browser ignores it.
-    if (m.type === "print") void exportPdf(m.title);
+    if (m.type === "print") void exportPdf(m.title, m.comments);
     // How wide a Markdown doc's text runs (DOC_WIDTHS in shared/documents.ts).
     if (m.type === "width" && typeof m.column === "string") { document.documentElement.style.setProperty("--drop-column", m.column); render(); }
     // A root class hides the outline and the properties box in Zen and tells comark-outline to recalculate its placement.
