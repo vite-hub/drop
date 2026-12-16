@@ -186,12 +186,16 @@ test("rows loaded ahead of the current one keep forward navigation anchored to i
 // Done inside an open item: which updates it finishes, and where the page goes after it.
 const pageScript = readFileSync(new URL("../../app/pages/inbox.vue", import.meta.url), "utf8")
 const doneSetup = transpileModule(
-  ["const groups = computed", "async function finish(", "function inboxAction("]
-    .map((start) => {
+  [
+    ["const groups = computed", "\n"],
+    ["const listed = computed", "const loadingDrop = ref", true],
+    ["async function finish(", "\n}\n"],
+    ["function inboxAction(", "\n}\n"],
+  ]
+    .map(([start, end, before]) => {
       const from = pageScript.indexOf(start)
-      const end = start.startsWith("const groups") ? "const loadingDrop = ref" : "\n}\n"
       const to = pageScript.indexOf(end, from)
-      return pageScript.slice(from, start.startsWith("const groups") ? to : to + end.length)
+      return pageScript.slice(from, before ? to : to + end.length)
     })
     .join("\n"),
   {},
