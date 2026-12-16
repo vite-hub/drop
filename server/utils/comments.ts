@@ -2,7 +2,14 @@ import { commentAnchor } from "#shared/comment-anchor"
 import { and, count, desc, eq, gte, inArray, isNull, like, or, type SQL, sql } from "drizzle-orm"
 import { HTTPError } from "vite-hub/server"
 import * as v from "valibot"
-import type { CommentActor, CommentMessage, CommentSubject, CommentThread, CommentUser } from "vite-hub/comments"
+import type {
+  CommentActor,
+  CommentContext,
+  CommentMessage,
+  CommentSubject,
+  CommentThread,
+  CommentUser,
+} from "vite-hub/comments"
 import { declaredAgent, knownAgent, threadLink } from "#shared/agents"
 import type { AgentMetadata } from "#shared/agent"
 import type { FieldValues } from "#shared/comment-fields"
@@ -497,6 +504,7 @@ export async function addThread(
       quoteContext?: DropComment["quoteContext"]
     }
     values?: Record<`field.${string}`, FieldValues[string]>
+    context?: CommentContext
     body: string
     author: CommentUser
     actor?: CommentActor
@@ -513,6 +521,7 @@ export async function addThread(
     anchor: commentAnchor({ ...meta, imageKey, quoteContext }),
     metadata: { ...meta, ...input.values },
     revision: row.version,
+    ...(input.context ? { context: input.context } : {}),
     body: input.body,
     author: input.author,
     ...(input.actor ? { actor: input.actor } : {}),

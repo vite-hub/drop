@@ -1,13 +1,15 @@
 import { awaitsAgent, commentPrompt, feedbackPrompt, waitingForAnswer } from "#shared/feedback"
 import { agentMetadata, type AgentMetadata } from "#shared/agent"
 import { writtenBy } from "#shared/agents"
-import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or, type SQL, sql } from "drizzle-orm"
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or, type SQL, sql, like } from "drizzle-orm"
 import { defineHandler, type H3Event, HTTPError } from "vite-hub/server"
 import * as v from "valibot"
 import { hex, sha256 } from "#shared/utils/bytes"
 import { textValue } from "#shared/utils/text"
 import { blob, detectContentType } from "vite-hub/blob"
 import { commentsSchema } from "vite-hub/comments/database"
+import type { CommentContext } from "vite-hub/comments"
+import { parseBuildMeta } from "@vite-hub/forge/build"
 import { db } from "vite-hub/database"
 import { useServerEnv } from "vite-hub/env"
 import { seal as sealValue, unseal as unsealValue } from "vite-hub/env/server"
@@ -584,7 +586,8 @@ export async function createSiteDrop(
   })
 }
 
-export type Screenshot = { bytes: Uint8Array; contentType: "image/png" | "image/jpeg" | "image/webp" }
+type ScreenshotImage = { bytes: Uint8Array; contentType: "image/png" | "image/jpeg" | "image/webp" }
+export type Screenshot = ScreenshotImage & { marked?: ScreenshotImage }
 
 const EXTENSIONS = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" } as const
 
@@ -609,6 +612,12 @@ export async function readReviewComment(
   const file = form.get("screenshot")
   if (file === null) return { input, shot: null, images }
   if (input.kind === "page") throw new HTTPError({ status: 400, statusText: "A page comment has no screenshot." })
+  const shot = await screenshotOf(file)
+  const marked = form.get("marked")
+  return { input, shot: marked === null ? shot : { ...shot, marked: await screenshotOf(marked) }, images }
+}
+
+async function screenshotOf(file: FormDataEntryValue): Promise<ScreenshotImage> {
   if (!(file instanceof File)) throw new HTTPError({ status: 400, statusText: "The screenshot must be a file." })
   if (file.size > MAX_FILE_BYTES)
     throw new HTTPError({ status: 413, statusText: "The screenshot exceeds the 4 MiB limit." })
@@ -616,7 +625,7 @@ export async function readReviewComment(
   const contentType = screenshotType(bytes)
   if (!contentType)
     throw new HTTPError({ status: 400, statusText: "The screenshot must be a PNG, JPEG, or WebP image." })
-  return { input, shot: { bytes, contentType }, images }
+  return { bytes, contentType }
 }
 
 export async function addReviewComment(
@@ -688,6 +697,33 @@ async function submittedReview(site: Pick<DropRow, "id">, requestId: string) {
   return thread
 }
 
+const MARKED_SCREENSHOT = "screenshot-marked"
+
+function screenshotDrop(
+  file: ScreenshotImage,
+  key: string,
+  name: string,
+  where: string,
+  { viewport }: Extract<ReviewCommentInput, { viewport: object }>,
+) {
+  return {
+    key,
+    contentType: file.contentType,
+    size: file.bytes.byteLength,
+    filename: `${name}.${EXTENSIONS[file.contentType]}`,
+    title: `Screenshot of ${where}`,
+    note: `${viewport.width}x${viewport.height} viewport`,
+  }
+}
+
+function contextOf(input: ReviewCommentInput, origin: string): CommentContext | undefined {
+  if (!input.environment) return
+  const { buildMeta, ...environment } = input.environment
+  const url = new URL(input.page, origin)
+  const build = parseBuildMeta(buildMeta)
+  return { url: url.origin + url.pathname, environment, ...(build ? { build } : {}) }
+}
+
 async function insertReviewComment(
   site: DropRow,
   author: { who: Identity | null; name: string; guest: string | null },
@@ -702,6 +738,7 @@ async function insertReviewComment(
   const thread = {
     body: input.body,
     values,
+    context: contextOf(input, origin),
     author: authorOf(author.who, author.name, author.guest),
     actor: actorOf(author.who, agentMetadata(input.agent)),
     attachments,
@@ -752,36 +789,30 @@ async function insertReviewComment(
       { ...thread, fields: { ...element, kind: "area", selector: input.selector || "body" } },
       siteCommentList(site),
     )
+  const files = shot.marked ? [shot, shot.marked] : [shot]
   const image = await withDropQuota(
     site.ownerId,
-    { drops: 0, bytes: shot.bytes.byteLength, writes: 1 },
+    { drops: 0, bytes: files.reduce((sum, file) => sum + file.bytes.byteLength, 0), writes: files.length },
     undefined,
     async (quota) => {
-      const key = `${crypto.randomUUID()}.${EXTENSIONS[shot.contentType]}`
-      const [storageError] = await blob.put(key, shot.bytes, { contentType: shot.contentType })
-      if (storageError) throw storageFailure(storageError)
-      const where = site.siteUrl && isSitePattern(site.siteUrl) ? new URL(origin).host + path : path
-      const row = imageDrop(
-        site,
-        {
-          key,
-          contentType: shot.contentType,
-          size: shot.bytes.byteLength,
-          filename: `screenshot.${EXTENSIONS[shot.contentType]}`,
-          title: `Screenshot of ${where}`,
-          note: `${input.viewport.width}x${input.viewport.height} viewport`,
-        },
-        author.name,
-        now,
-      )
+      const keys = files.map((file) => `${crypto.randomUUID()}.${EXTENSIONS[file.contentType]}`)
       try {
-        await quota.commit([db.insert(drops).values(row)])
+        for (const [index, file] of files.entries()) {
+          const [storageError] = await blob.put(keys[index]!, file.bytes, { contentType: file.contentType })
+          if (storageError) throw storageFailure(storageError)
+        }
+        const where = site.siteUrl && isSitePattern(site.siteUrl) ? new URL(origin).host + path : path
+        const row = imageDrop(site, screenshotDrop(shot, keys[0]!, "screenshot", where, input), author.name, now)
+        const marked = shot.marked
+          ? [imageDrop(row, screenshotDrop(shot.marked, keys[1]!, MARKED_SCREENSHOT, where, input), author.name, now)]
+          : []
+        await quota.commit([db.insert(drops).values([row, ...marked])])
+        return row
       } catch (error) {
-        const [cleanupError] = await blob.delete([key])
-        if (cleanupError) background.error({ action: "review-screenshot-cleanup", error: cleanupError.message, key })
+        const [cleanupError] = await blob.delete(keys)
+        if (cleanupError) background.error({ action: "review-screenshot-cleanup", error: cleanupError.message, keys })
         throw error
       }
-      return row
     },
   )
   try {
@@ -802,14 +833,22 @@ export async function siteItems(
   origin: string,
   { selection, page }: { selection?: ThreadSelection; page?: string } = {},
 ): Promise<SiteReviewItem[]> {
-  const [{ threads, attachments }, shots] = await Promise.all([
+  const ofSite = and(eq(drops.parentId, site.id), eq(drops.kind, "image"))
+  const [{ threads, attachments }, shots, marked] = await Promise.all([
     threadsFor(site, selection),
+    db.select({ id: drops.id, slug: drops.slug, blobKey: drops.blobKey }).from(drops).where(ofSite),
     db
-      .select({ id: drops.id, slug: drops.slug, blobKey: drops.blobKey })
+      .select({ parentId: drops.parentId, blobKey: drops.blobKey })
       .from(drops)
-      .where(and(eq(drops.parentId, site.id), eq(drops.kind, "image"))),
+      .where(
+        and(
+          inArray(drops.parentId, db.select({ id: drops.id }).from(drops).where(ofSite)),
+          like(drops.filename, `${MARKED_SCREENSHOT}.%`),
+        ),
+      ),
   ])
   const byId = new Map(shots.map((shot) => [shot.id, shot]))
+  const markedOf = new Map(marked.map((shot) => [shot.parentId, shot.blobKey]))
   const shown = threads
     .filter(({ meta }) => !meta.requestPending)
     .filter(({ meta }) => !page || meta.page === page || Boolean(meta.page?.startsWith(`${page}#`)))
@@ -818,7 +857,9 @@ export async function siteItems(
   return shown.map((thread) => {
     const { meta } = thread
     const shot = byId.get(meta.dropId)
+    const markedKey = markedOf.get(meta.dropId)
     return {
+      ...(markedKey ? { markedScreenshot: new URL(`/f/${markedKey}`, origin).href } : {}),
       ...toComment(thread, reader, attachments, undefined, sessions),
       requestId: meta.requestId,
       elementImageKey: meta.elementImageKey,
@@ -929,6 +970,7 @@ function reviewThread(item: ReviewItem, others: boolean, signedIn: boolean): Rev
     spot: item.spot,
     box: { ox: item.ox, oy: item.oy, ow: item.ow, oh: item.oh },
     screenshot: item.screenshot?.id ?? null,
+    ...(item.markedScreenshot ? { markedScreenshot: item.markedScreenshot } : {}),
     images: reviewImages(item.attachments),
     replies: item.replies.map((reply) => ({
       id: reply.id,

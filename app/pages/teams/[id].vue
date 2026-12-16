@@ -282,7 +282,7 @@ if (import.meta.client && route.query.billing === "done") {
         </div>
       </section>
 
-      <TeamCommentFields :key="id" :runs="runs" :team="id" />
+      <TeamCommentFields :key="id" :runs="runs" :team="id" :url="team.fieldsUrl" />
 
       <section v-if="billing" aria-labelledby="team-plan">
         <h2 id="team-plan" class="mb-2 text-sm font-medium text-highlighted">Plan</h2>

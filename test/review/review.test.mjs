@@ -2354,3 +2354,63 @@ test("a repeated quote keeps its context in the Comments anchor only", async () 
   assert.deepEqual(JSON.parse(stored.anchor), { kind: "text", selector: "#stock", exact: "One", ...quoteContext })
   assert.equal(JSON.parse(stored.metadata).quoteContext, undefined)
 })
+
+test("a box keeps a second screenshot with its area marked, and the comment keeps where it was written", async () => {
+  site()
+  state.who = who
+  const bearer = (await token()).body.token
+  const form = new FormData()
+  form.append(
+    "data",
+    JSON.stringify({
+      body: "Make the button bigger",
+      page: "/pricing?plan=pro",
+      ox: 100,
+      oy: 200,
+      ow: 300,
+      oh: 150,
+      viewport: { width: 1440, height: 900 },
+      environment: {
+        viewport: { width: 1440, height: 900 },
+        devicePixelRatio: 2,
+        userAgent: "Mozilla/5.0",
+        buildMeta: JSON.stringify({ repository: "acme/site", commit: "0123456789abcdef0123456789abcdef01234567" }),
+      },
+    }),
+  )
+  form.append("screenshot", new Blob([PNG]), "screenshot")
+  form.append("marked", new Blob([new Uint8Array([...PNG, 1])]), "marked")
+  const sent = await answer(
+    commentsPost,
+    request("/api/review/comments", {
+      method: "POST",
+      headers: { origin: SITE, authorization: `Bearer ${bearer}` },
+      body: form,
+    }),
+  )
+  assert.equal(sent.status, 200, await sent.clone().text())
+
+  const plain = sql.prepare("SELECT * FROM drops WHERE parent_id = 'site'").get()
+  const marked = sql.prepare("SELECT * FROM drops WHERE parent_id = ?").get(plain.id)
+  assert.equal(marked.filename, "screenshot-marked.png")
+  assert.equal(objects.has(marked.blob_key), true)
+  const url = `https://drop.example/f/${marked.blob_key}`
+  const [item] = await reviewList(request("/api/drops/site/review"))
+  assert.equal(item.screenshot.id, plain.id)
+  assert.equal(item.markedScreenshot, url)
+  const [shown] = (await json(await count(bearer, "/pricing?plan=pro"))).threads
+  assert.equal(shown.markedScreenshot, url)
+  const read = await call(readDrop, { id: "site" })
+  assert.equal(read.structuredContent.comments[0].markedScreenshot, url)
+
+  const [{ context }] = threads()
+  assert.deepEqual(JSON.parse(context), {
+    url: `${SITE}/pricing`,
+    environment: { viewport: { width: 1440, height: 900 }, devicePixelRatio: 2, userAgent: "Mozilla/5.0" },
+    build: { repository: "acme/site", commit: "0123456789abcdef0123456789abcdef01234567" },
+  })
+
+  await deleteDrop(await findDrop("site"))
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM drops WHERE id = ?").get(marked.id).n, 0)
+  assert.equal(objects.has(marked.blob_key), false)
+})

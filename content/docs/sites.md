@@ -89,7 +89,7 @@ Show the bookmarks bar with :kbd[⌘] :kbd[Shift] :kbd[B] on a Mac or :kbd[Ctrl]
 2. Drag a box over what you mean. :kbd[Esc] cancels.
 3. Write the note and press **Send**.
 
-The comment carries a screenshot of what you saw, sticky headers and fixed buttons included, with the page address and the element under the box.
+The comment carries a screenshot of what you saw, sticky headers and fixed buttons included, with the page address and the element under the box. A box also sends a copy of the screenshot with the box drawn on it, which reads of the comment return as `markedScreenshot`. Drop keeps the viewport, the browser's user agent and the page's `vitehub:build` meta in the thread's context.
 
 The screenshot loads `modern-screenshot` from esm\.sh on the first box. If the page's Content Security Policy blocks it, or blocks <code>[:origin]</code> in `connect-src`, comments go without screenshots, or not at all. Allow both on preview builds.
 
@@ -117,7 +117,18 @@ Presence needs a Drop with Realtime rooms, which Cloudflare and a VPS have. It l
 
 ## Ask for more on each comment {#fields}
 
-A team can ask for extra values on comments about its site reviews, such as how important a comment is. An owner or admin opens the team's page and saves a JSON Schema under **Comment fields**:
+A team can ask for extra values on comments about its site reviews, such as how important a comment is. They apply to every site review in the team's folders.
+
+The team's owners and admins build the fields on the **Comment fields** page in the [ViteHub Console](/docs/self-host#github):
+
+1. On the team's page, choose **Edit in Console** under **Comment fields**.
+2. Choose **Add a field**. Give it a label and a type: Text, Choice, Whole number, Number, or Yes/No. A choice takes options, and a number can take a minimum and a maximum.
+3. Check **Required** if nobody should start a thread without it. The preview shows what people will see.
+4. Choose **Save**. To stop asking for anything, choose **Remove all fields**.
+
+The page needs a Drop that's linked to a Console, and a Console account with the same verified email as the Drop account. It opens for owners and admins of at least one team and shows only those teams.
+
+An owner's or admin's agent can save the fields with their API token: `PUT /api/comment-fields/<team id>` with `{ "schema": { … } }`, or `{ "schema": null }` to remove them. `GET` on that path reads them for any member of the team. The schema is a JSON Schema:
 
 ```json
 {
@@ -130,17 +141,16 @@ A team can ask for extra values on comments about its site reviews, such as how 
 }
 ```
 
-The schema applies to every site review in the team's folders. It's one object with up to 8 fields. Each has a `title` and a `type`:
+It's one object with up to 8 fields. Each has a `title` and a `type`:
 
-| `type` | Also takes |
-| --- | --- |
-| `string` | `enum`, with up to 50 options |
-| `integer`, `number` | `minimum`, `maximum` |
-| `boolean` | |
+| `type` | In the Console | Also takes |
+| --- | --- | --- |
+| `string` | Text, or Choice with `enum` | `enum`, with up to 50 options |
+| `integer` | Whole number | `minimum`, `maximum` |
+| `number` | Number | `minimum`, `maximum` |
+| `boolean` | Yes/No | |
 
-When a person starts a thread, Drop checks the values and refuses the comment if a `required` one is missing. Replies and agents' comments don't have fields. Drop keeps the values in the thread's metadata as `field.<name>` and returns them as `fields` when it reads the thread.
-
-An owner's or admin's agent can save the same schema with their API token: `PUT /api/comment-fields/<team id>` with `{ "schema": { … } }`, or `{ "schema": null }` to remove it. `GET` on that path reads it for any member of the team.
+The fields show under the text of a new comment, on the site and in Drop's preview of it, and the values show under the first message of the thread. When a person starts a thread, Drop checks the values and refuses the comment if a `required` one is missing. Replies and agents' comments don't have fields. Drop keeps the values in the thread's metadata as `field.<name>` and returns them as `fields` when it reads the thread.
 
 To build a composer of your own, read the schema with `GET /api/review/fields` and the review token, and send the values as `fields` in the comment's `data`.
 

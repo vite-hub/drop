@@ -1,6 +1,6 @@
 import type { ReviewThread } from "./types"
 
-export function highlightedScreenshot(image: ImageBitmap, box: ReviewThread["box"]) {
+export function highlightedScreenshot(image: ImageBitmap, box: ReviewThread["box"], options?: ImageEncodeOptions) {
   const { width, height } = image
   const canvas = new OffscreenCanvas(width, height)
   const ctx = canvas.getContext("2d")!
@@ -22,5 +22,5 @@ export function highlightedScreenshot(image: ImageBitmap, box: ReviewThread["box
     ctx.strokeStyle = "#0a0a0a"
     ctx.stroke()
   }
-  return canvas.convertToBlob()
+  return canvas.convertToBlob(options)
 }

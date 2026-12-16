@@ -325,6 +325,7 @@ const edit = (messageId: string, text: string, ids: string[]) =>
       </template>
       <template #footer="{ message }">
         <span v-if="message.id === linkedReply" ref="linked" data-linked-reply hidden />
+        <CommentFieldChips v-if="message.id === comment.messageId && comment.fields" :fields="comment.fields" />
         <AgentDetails :agent="agentOf(message.id)" />
         <AgentDetails v-if="message.id === comment.messageId" :agent="comment.resolvedBy?.agent">
           <span>Resolution</span>

@@ -14,7 +14,7 @@ export type ReviewDestination = {
 
 export type HostResponse = { status: number; type?: string; text?: string; base64?: string }
 
-export type HostFile = { field: "screenshot" | "image"; name: string; type: string; base64: string }
+export type HostFile = { field: "screenshot" | "marked" | "image"; name: string; type: string; base64: string }
 
 export type PresenceTicket = {
   room: string
