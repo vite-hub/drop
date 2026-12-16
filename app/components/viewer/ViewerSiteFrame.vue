@@ -88,16 +88,16 @@ useEventListener("message", (event: MessageEvent) => {
 
 // What the frame's script says is under a drawn box. A site without the script never answers, so the comment goes
 // without the element after a short wait.
-type Element = Pick<SiteCommentPlace, "selector" | "label" | "imageKey" | "spot">
-const asked = new Map<number, (element?: Element) => void>()
+type Described = Pick<SiteCommentPlace, "selector" | "label" | "imageKey" | "spot">
+const asked = new Map<number, (element?: Described) => void>()
 let askedId = 0
-function describeBox(box: Box): Promise<Element | undefined> {
+function describeBox(box: Box): Promise<Described | undefined> {
   const frame = siteFrame.value?.contentWindow
   if (!followsPage.value || !frame) return Promise.resolve(undefined)
   const id = ++askedId
   const rect = { left: box.left, top: box.top, right: box.left + box.width, bottom: box.top + box.height }
   return new Promise((resolve) => {
-    const answer = (element?: Element) => {
+    const answer = (element?: Described) => {
       clearTimeout(timer)
       asked.delete(id)
       resolve(element)
@@ -122,7 +122,7 @@ const pending = ref<{
   page: string
   build?: DropComment["build"]
   origin: string
-  element: Promise<Element | undefined>
+  element: Promise<Described | undefined>
 } | null>(null)
 const { body: note, images, clear, scope } = injectReviewDraft()!
 
