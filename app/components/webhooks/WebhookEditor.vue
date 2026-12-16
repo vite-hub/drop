@@ -54,20 +54,11 @@ const candidates = computed<DropSummary[]>(() =>
     trail.value.at(-1)?.children ?? (teamDrop ? [...mine.value, ...shared.value] : team ? shared.value : mine.value)
   ).filter(
     (drop) =>
-      !drop.trashedAt &&
-      !drop.quarantinedAt &&
-      (teamDrop
-        ? trail.value.length > 0 || drop.share !== "private"
-        : team
-          ? drop.team === group.owner.id
-          : !drop.team),
+      !drop.trashedAt && !drop.quarantinedAt && (teamDrop || (team ? drop.team === group.owner.id : !drop.team)),
   ),
 )
-const folders = computed(() =>
-  candidates.value
-    .filter((drop) => drop.kind === "folder")
-    .map((drop) => ({ label: drop.title || drop.filename, value: drop.id })),
-)
+const option = (drop: DropSummary) => ({ label: drop.title || drop.filename, value: drop.id })
+const folders = computed(() => candidates.value.filter((drop) => drop.kind === "folder").map(option))
 function navigate(next: typeof trail.value) {
   trail.value = next
   state.scopeId = undefined
@@ -87,12 +78,10 @@ async function browse(folder: string) {
   }
 }
 const choices = computed(() => {
-  const items =
-    state.scopeKind === "folder"
-      ? [...folders.value]
-      : candidates.value
-          .filter((drop) => drop.kind !== "folder")
-          .map((drop) => ({ label: drop.title || drop.filename, value: drop.id }))
+  const items = candidates.value
+    .filter((drop) => (drop.kind === "folder") === (state.scopeKind === "folder"))
+    .filter((drop) => !teamDrop || drop.share !== "private")
+    .map(option)
   if (
     webhook?.scope.id &&
     webhook.scope.kind === state.scopeKind &&
@@ -107,7 +96,11 @@ const sources = computed(() => [
   {
     value: "all",
     label: team ? "All the team's docs" : "All your docs",
-    description: team ? "Every doc in the team's folders, now and later." : "Every doc you own, now and later.",
+    description: teamDrop
+      ? "Every doc the team can open, now and later."
+      : team
+        ? "Every doc in the team's folders, now and later."
+        : "Every doc you own, now and later.",
   },
 ])
 watch(

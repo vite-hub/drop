@@ -453,6 +453,13 @@ test("on a team Drop its admins set up webhooks, for what the team can open and 
   assert.equal(row(hook.id).paused_reason, "manager_lost")
 })
 
+test("with teams turned off, a doc left in a team folder is out of a personal webhook's reach", async () => {
+  state.teams = false
+  insertDrop("team-folder", { kind: "folder", team_folder: 1, team_id: "acme", blob_key: null })
+  insertDrop("left", { parent_id: "team-folder" })
+  await assert.rejects(draft({ scope: { kind: "drop", id: "left" } }), refused("WEBHOOK_SCOPE_NOT_FOUND"))
+})
+
 test("a team allows five webhooks at most", async () => {
   team("acme", { owner: "owner" })
   as("owner")

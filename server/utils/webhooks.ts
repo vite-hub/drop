@@ -43,7 +43,7 @@ import type { DropRow } from "./drops/types"
 import { type Identity, identityOf, sessionOf } from "./identity"
 import { logAudit } from "./logs"
 import { keyedName, seal, unseal } from "./review"
-import { isTeamDrop, runsTeam, settingsRole, settingsTeam, teamsEnabled } from "./teams"
+import { isTeamDrop, runsTeam, settingsRole, teamOf, teamsEnabled } from "./teams"
 import { installationHosts, openEndpoint, resumeEndpoint, retireEndpoint } from "./webhook-endpoints"
 import { postWebhook, type WebhookResponse } from "./webhook-transport"
 
@@ -131,8 +131,7 @@ const inNotes = (row: DropRow) =>
 const newestSeq = sql`(SELECT coalesce(max(${watchEvents.seq}), 0) FROM ${watchEvents})`
 
 function belongs(row: DropRow, owner: Owner) {
-  const team = settingsTeam(row)
-  // On a team Drop a restricted drop is its owner's alone, so the Drop's webhooks say nothing about it.
+  const team = isTeamDrop() ? TEAM_DROP : teamOf(row)
   if (team === TEAM_DROP && levelOf(row, { teams: {} }) < 0) return false
   return owner.kind === "team" ? team === owner.id : team === null && row.ownerId === owner.id
 }

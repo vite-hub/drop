@@ -316,7 +316,7 @@ function steps({ type, minimum, maximum }) {
               draft.error ? "" : dirty ? "Unsaved changes" : draft.status
             }}</span>
             <template v-if="confirming">
-              <span class="confirm">Remove every field from {{ team.name }}?</span>
+              <span class="confirm">Remove every field from {{ team.name ?? "this Drop" }}?</span>
               <button type="button" class="danger" :disabled="busy" @click="removeAll">Remove all</button>
               <button id="cf-keep" type="button" @click="keep">Keep them</button>
             </template>

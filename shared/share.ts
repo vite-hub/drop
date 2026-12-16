@@ -3,7 +3,6 @@ import type { DropKind } from "./types"
 export type Share = "private" | "team" | "team_edit" | "public" | "public_comment" | "public_edit"
 export type DropMode = "personal" | "team"
 
-// A team Drop is one team itself: its comment fields and webhooks belong to this id, and its admins run them.
 export const TEAM_DROP = "drop"
 
 export const SHARES: Share[] = ["private", "team", "team_edit", "public", "public_comment", "public_edit"]
