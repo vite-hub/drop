@@ -146,7 +146,7 @@ textarea[readonly] { cursor: progress; opacity: .7; }
 .pop .msg { margin: 4px 12px 8px; overflow-wrap: anywhere; }
 .extra { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 6px 10px; padding: 8px 10px 10px; border-top: 1px solid var(--border); font-size: 12px; }
 .extra label, .extra .label { max-width: 112px; color: var(--muted); overflow-wrap: anywhere; }
-.extra i { margin-left: 2px; color: var(--error); font-style: normal; }
+.extra i { margin-left: 2px; font-style: normal; }
 .ctl { display: flex; justify-content: flex-end; min-width: 0; }
 .nums { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 3px; }
 .nums button { min-width: 28px; height: 26px; padding: 0 4px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; font-weight: 500; cursor: pointer; }

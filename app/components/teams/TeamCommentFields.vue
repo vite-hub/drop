@@ -102,7 +102,7 @@ async function save() {
       <dl v-if="rows.length" class="divide-y divide-default rounded-md border border-default text-xs">
         <div v-for="row in rows" :key="row.name" class="flex justify-between gap-3 px-3 py-2">
           <dt class="text-highlighted">
-            {{ row.title }}<span v-if="row.required" class="text-error" title="Required"> *</span>
+            {{ row.title }}<span v-if="row.required" title="Required"> *</span>
           </dt>
           <dd class="text-right text-muted">{{ row.accepts }}</dd>
         </div>

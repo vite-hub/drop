@@ -53,7 +53,7 @@ const control =
         :for="row.steps ? undefined : row.id"
         class="max-w-28 text-muted [overflow-wrap:anywhere]"
       >
-        {{ row.property.title }}<span v-if="row.required" aria-hidden="true" class="ml-0.5 text-error">*</span>
+        {{ row.property.title }}<span v-if="row.required" aria-hidden="true" class="ml-0.5">*</span>
       </component>
       <div class="flex min-w-0 justify-end">
         <div
