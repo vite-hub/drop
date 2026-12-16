@@ -419,21 +419,37 @@ function fades() {
   overflows.value = box.scrollHeight > box.clientHeight + 1
 }
 let atEnd = false
+let lastTop = 0
 const isAtEnd = (box: HTMLElement) => box.scrollTop + box.clientHeight >= box.scrollHeight - 1
+const follows = () =>
+  singlePoll.value && (Boolean(props.picks[0]) || changed(0) || threadOf(0).some((message) => message.mine))
 watch(scroller, (box) => {
-  if (box) atEnd = singlePoll.value && Boolean(props.picks[0] || threadOf(0).some((message) => message.mine))
+  if (!box) return
+  atEnd = follows()
+  lastTop = 0
 })
 function follow() {
   const box = scroller.value
   if (!box) return
-  if (singlePoll.value && atEnd) box.scrollTop = box.scrollHeight
+  if (atEnd && follows()) box.scrollTop = box.scrollHeight
   atEnd = isAtEnd(box)
+  lastTop = box.scrollTop
   fades()
 }
 function scrolled() {
-  if (scroller.value) atEnd = isAtEnd(scroller.value)
+  const box = scroller.value
+  if (!box) return
+  atEnd = isAtEnd(box) || (atEnd && box.scrollTop >= lastTop)
+  lastTop = box.scrollTop
   fades()
 }
+watch(
+  () => threadOf(0),
+  () => {
+    scrolled()
+    void nextTick(follow)
+  },
+)
 function resize() {
   tall.value = (tall.value + 1) % SIZES.length
   void nextTick(fades)
@@ -858,7 +874,7 @@ function nextOpen(from: number) {
                             </li>
                           </ol>
                         </div>
-                        <p v-if="resolutionOf(index)" class="resolution">
+                        <p v-if="threadOf(index).length && resolutionOf(index)" class="resolution">
                           <span class="who">
                             <Icon class="size-3" name="i-mingcute-check-line" />
                             <span

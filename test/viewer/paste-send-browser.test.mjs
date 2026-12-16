@@ -167,7 +167,7 @@ const entry = `
         const at = Date.now() - 6 * 60_000
         const pick = Vue.ref(null)
         // With ?replies you have already taken part in a thread longer than the card.
-        const reply = n => ({ id: "r" + n, body: n + ". " + "The total moves under the fold on a small screen. ".repeat(4), by: "Sam", agent: null, version: 1, at, editedAt: null, mine: n === 2 })
+        const reply = n => ({ id: "r" + n, body: n + ". " + "The total moves under the fold on a small screen. ".repeat(4), by: "Sam", agent: null, version: 1, at, editedAt: null, mine: n === 2 && params.has("replies") })
         const thread = Vue.ref(params.has("replies") ? [1, 2, 3].map(reply) : params.has("poll") ? [] : [
           { id: "a", body: "Which one loads faster on a phone?", by: "Sam", agent: null, version: 1, at, editedAt: null, mine: false },
         ])
@@ -521,10 +521,40 @@ test("a poll you answered opens at its latest reply, scrolls as one, and follows
     await page.evaluate(() => window.receive())
     await page.locator('[data-message="r4"]').waitFor()
     await atEnd()
+    // Only the latest three show, so this one takes an earlier one's place and the card keeps its height.
+    await page.evaluate(() => window.receive())
+    await page.locator('[data-message="r5"]').waitFor()
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+    await atEnd()
+    // A reply that lands between the card's own scroll and its scroll event is followed too.
+    await page.evaluate(() => {
+      window.receive()
+      requestAnimationFrame(() => setTimeout(window.receive))
+    })
+    await page.locator('[data-message="r7"]').waitFor()
+    await atEnd()
     // Once you scroll up to read, a new reply leaves you there.
     await scroller.evaluate((box) => (box.scrollTop = 0))
     await page.evaluate(() => window.receive())
-    await page.locator('[data-message="r5"]').waitFor()
+    await page.locator('[data-message="r8"]').waitFor()
+    assert.equal(await scroller.evaluate((box) => box.scrollTop), 0)
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("replies leave the options in view for a reader who hasn't answered the poll", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await open(browser, "decision", "poll")
+    await page.setViewportSize({ width: 1088, height: 680 })
+    const scroller = page.locator("[data-decision] .scroller")
+    for (const id of ["r1", "r2", "r3"]) {
+      await page.evaluate(() => window.receive())
+      await page.locator(`[data-message="${id}"]`).waitFor()
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+    }
+    assert.ok(await scroller.evaluate((box) => box.scrollHeight > box.clientHeight + 1))
     assert.equal(await scroller.evaluate((box) => box.scrollTop), 0)
   } finally {
     await browser.close()
