@@ -89,13 +89,16 @@ export function publicationFields(
   who: Identity,
   input: LifetimeInput & { taskFolderId?: string },
   previous?: DropRow | null,
-): Pick<DropRow, "publicationIntent" | "ownerFirstOpenedAt" | "ownerLastOpenedAt"> {
+): Pick<DropRow, "publicationIntent" | "publicationActorKind" | "ownerFirstOpenedAt" | "ownerLastOpenedAt"> {
   return {
     publicationIntent: previous
       ? previous.publicationIntent
       : who.actorKind === "browser" && !input.taskFolderId
         ? "explicit"
         : (input.publicationIntent ?? "unknown"),
+    publicationActorKind: previous
+      ? (previous.publicationActorKind ?? (previous.version === 1 ? previous.actorKind : null))
+      : who.actorKind,
     ownerFirstOpenedAt: previous?.ownerFirstOpenedAt ?? null,
     ownerLastOpenedAt: previous?.ownerLastOpenedAt ?? null,
   }
@@ -859,6 +862,7 @@ export async function publishApp(
               size,
               version: next.version,
               actorKind: next.actorKind,
+              publicationActorKind: next.publicationActorKind,
               actorName: next.actorName,
               agent: next.agent,
               sessionPublisherId: next.sessionPublisherId,
