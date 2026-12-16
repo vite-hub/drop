@@ -89,24 +89,13 @@ const focusReturn = useViewerPopoverReturn(() => emit("restoreFocus", returnFocu
             @click="open = false"
           />
         </div>
-        <div v-if="drop.canInvite || people.length" class="space-y-2 border-b border-default pb-3">
-          <ViewerInvitePeople
-            v-if="drop.canInvite"
-            :key="drop.id"
-            v-slot="{ people: access, busy, revoke }"
-            :drop-id="drop.id"
-          >
-            <ViewerSharePeople
-              :access="access"
-              :busy="busy"
-              :here="people"
-              :site="site"
-              @focus="focus"
-              @revoke="revoke"
-            />
-          </ViewerInvitePeople>
-          <ViewerSharePeople v-else :here="people" :site="site" @focus="focus" />
-        </div>
+        <ViewerSharePeople
+          :key="drop.id"
+          :drop-id="drop.canInvite ? drop.id : undefined"
+          :here="people"
+          :site="site"
+          @focus="focus"
+        />
         <ViewerCommentRequest v-if="drop.commentRequest" class="-mx-2 -my-1" />
         <div>
           <div class="flex items-center gap-2">

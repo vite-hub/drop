@@ -62,10 +62,10 @@
   },
   {
     "name": "share",
-    "alt": "Share drop with a name or account email field and Invite above the Team can edit menu and Copy link, then Invite your agent with Copy invite.",
-    "caption": "Invite someone, or your agent",
+    "alt": "Share drop with the Team can edit menu and Copy link, then Invite your agent with Copy invite over a row of agent logos.",
+    "caption": "Choose who can open it, or invite your agent",
     "width": 368,
-    "height": 283,
+    "height": 213,
     "formats": ["webp", "png"]
   },
   {

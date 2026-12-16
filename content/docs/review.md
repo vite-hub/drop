@@ -195,16 +195,12 @@ Team folders start with **Team** access. Creating an item inside a folder gives 
 
 A public link closes after 7 days on a team Drop and never on a personal one, unless the operator changes it. The drop then falls back to Team, or to Restricted on a personal Drop. Choose **Renew** next to the remaining time to restart the window. A drop kept for good (lifetime keep) keeps its public link open. A drop in a folder takes the widest share on its path.
 
-### Invite specific people {#invitations}
+### Give one person access {#invitations}
 
-Open **Share** on a drop you own and start typing a name. Drop suggests teammates, people who commented on the drop and people you've exchanged Inbox messages with. You can also enter the full email address of an existing Drop account.
+Ask your agent to invite one person to a drop you own, or run [`pnpm inbox invite`](/docs/agents#inbox-cli). The agent calls [`drop_access`](/docs/agents#private-invite) with the person's name or the full email address of an existing Drop account, and a role: view or comment. The invitation arrives in the recipient's [Inbox](#inbox). Drop sends no email. The link can stay **Restricted** and the invitation covers only this drop, including its versions and attached images.
 
-Once you select a person or enter their email, choose **Can view** or **Can comment** and press **Invite**. The invitation arrives in the recipient's [Inbox](#inbox). Drop sends no email. The link can stay **Restricted** and the invitation covers only this drop, including its versions and attached images.
-
-- To withdraw an invitation, press **Cancel** next to the name. After the person accepts, **Remove** takes away their personal access. Any access through the team, a folder or a public link still applies.
+- **Share** lists the people you invited. To withdraw an invitation, press **Cancel** next to the name. After the person accepts, **Remove** takes away their personal access. Any access through the team, a folder or a public link still applies.
 - If you can only view a drop, open **Share** or **Comments** and choose **Request to comment**. The owner gets a request in their Inbox. **Request sent** stays visible while you wait.
-
-Agents and terminal workflows manage the same personal invitations and requests with [`drop_access`](/docs/agents#inbox) and [`pnpm inbox`](/docs/agents#inbox-cli).
 
 ## Inbox {#inbox}
 
