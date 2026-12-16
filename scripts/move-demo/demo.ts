@@ -310,7 +310,7 @@ async function shoot() {
   const rev = state.rev
   const { x, y, w, h } = page()
   const scale = Math.min(devicePixelRatio, 2, Math.sqrt(10e6 / (w * h)))
-  const take = () => domToCanvas(document.body, { scale, filter: (node) => node !== host })
+  const take = () => domToCanvas(document.body, { scale, style: { margin: "0" }, filter: (node) => node !== host })
   const after = await take()
   if (run !== shooting || rev !== state.rev) return
   const cover = make("canvas", "cover")
