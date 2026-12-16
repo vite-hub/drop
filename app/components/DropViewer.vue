@@ -10,7 +10,6 @@ import type ViewerReviewDock from "~/components/viewer/ViewerReviewDock.vue"
 import type { VideoFrame } from "~/components/viewer/ViewerVideo.vue"
 import { breakpointsTailwind, promiseTimeout } from "@vueuse/core"
 import type { EditPreviewTarget, ReadEditPoint, ViewerVariants } from "~/composables/useViewerFrame"
-import type { PresencePerson } from "~/composables/usePresence"
 import type { ViewerTool } from "~/composables/useViewerAnnotations"
 import { absoluteFileLinks } from "#shared/embedded-images"
 import { expiryLabel } from "#shared/expiry"
@@ -2200,13 +2199,6 @@ async function showThreads(ids: string[]) {
 }
 defineExpose({ openActivity })
 
-function focusPerson({ typing: target }: PresencePerson) {
-  if (!target) return
-  if ("spot" in target) return send({ type: "focus-draft", selector: target.spot.selector })
-  const comment = comments.value.find((item) => item.n === target.thread)
-  if (comment) void focusComment(comment)
-}
-
 function navigateSite(url?: URL, initial?: boolean) {
   if (initial && url) {
     site?.followInitialLocation(url)
@@ -4035,10 +4027,8 @@ watch(
               v-model:open="shareOpen"
               :url="shareLink"
               :drop="drop"
-              :people="presence.people.value"
               :invoker="shareInvoker"
               :reference="reviewDock?.toolbar ?? undefined"
-              @focus="focusPerson"
               @restore-focus="restoreToolFocus"
             />
             <ViewerToolbar

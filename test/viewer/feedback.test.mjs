@@ -180,11 +180,13 @@ test("the waiting set holds every open thread an agent didn't answer last, the r
   )
 })
 
-test("the invite prompt gives an agent the drop's link, this Drop's MCP server and what to call first", () => {
+test("the invite prompt asks an agent to watch the drop, and names the MCP server until one is connected", () => {
   const url = "https://drop.test/d/abc/plan?comment=2"
-  const prompt = invitePrompt(url)
-  assert.ok(prompt.startsWith(`Join me on this drop: ${url}\n`))
-  assert.match(prompt, /https:\/\/drop\.test\/mcp\. It signs in through my browser, so there is no key\./)
-  assert.match(prompt, /https:\/\/drop\.test\/agents\.md\n/)
-  assert.match(prompt, /Call read_drop with the link above/)
+  const watch = `Watch this Drop through MCP: ${url}`
+  assert.equal(invitePrompt(url, { own: true, connected: true }), watch)
+  assert.equal(
+    invitePrompt(url, { own: true, connected: false }),
+    `${watch}\nConnect to its MCP server first if you haven't: https://drop.test/mcp`,
+  )
+  assert.equal(invitePrompt(url, { own: false, connected: true }), `Read this Drop through MCP: ${url}`)
 })

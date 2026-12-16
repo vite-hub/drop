@@ -26,7 +26,9 @@ export default defineHandler(async (event) => {
     .orderBy(desc(oauthConsent.createdAt))
   return rows.map((row) => ({
     id: row.id,
-    name: isExtension(row.redirects) ? "Browser extension" : row.name || "MCP client",
+    ...(isExtension(row.redirects)
+      ? { name: "Browser extension", extension: true as const }
+      : { name: row.name || "MCP client" }),
     connectedAt: row.createdAt?.getTime() ?? null,
   }))
 })

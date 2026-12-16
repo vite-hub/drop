@@ -2,7 +2,9 @@
 import { knownAgent } from "#shared/agents"
 import { invitePrompt } from "#shared/feedback"
 
-defineProps<{ url: string }>()
+defineProps<{ own: boolean; url: string }>()
+const { data: connections } = useAgentList()
+const connected = computed(() => connections.value.some((agent) => !agent.extension))
 const agents = [
   ["Claude", "-left-2.5 bottom-4"],
   ["Codex", "left-8.5 -bottom-3"],
@@ -31,7 +33,7 @@ const agents = [
         class="min-w-27 shrink-0 justify-center pointer-coarse:h-11"
         label="Copy invite"
         size="sm"
-        :value="invitePrompt(url)"
+        :value="invitePrompt(url, { own, connected })"
         variant="outline"
       />
     </div>

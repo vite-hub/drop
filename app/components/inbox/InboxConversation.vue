@@ -63,7 +63,7 @@ async function decide(item: InboxItem, action: "accept" | "ignore") {
       method: "POST",
       body: { action, itemId: item.id },
     })
-    await refreshNuxtData([keys.sharedWithMe, keys.drop(dropId), keys.access(dropId)])
+    await refreshNuxtData([keys.sharedWithMe, keys.drop(dropId)])
   } catch (error) {
     notify.fail("Couldn't update access", error)
   } finally {
