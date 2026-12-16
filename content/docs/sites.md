@@ -130,6 +130,33 @@ People on the same page see each other's cursors, each with its name, in the col
 
 Presence needs a Drop with Realtime rooms, which Cloudflare and a VPS have. It loads after you connect, from <code>[:origin]/review-presence.js</code>, so the page's Content Security Policy must allow that script, and <code>wss://</code> to Drop in `connect-src`.
 
+## Ask for more on each comment {#fields}
+
+A team can ask for extra values on comments about its site reviews, such as how important a comment is. An owner or admin opens the team's page and saves a JSON Schema under **Comment fields**:
+
+```json
+{
+  "type": "object",
+  "required": ["importance"],
+  "properties": {
+    "importance": { "type": "integer", "title": "Importance", "minimum": 1, "maximum": 5 },
+    "customer": { "type": "string", "title": "Customer" }
+  }
+}
+```
+
+The schema applies to every site review in the team's folders. It's one object with up to 8 fields. Each has a `title` and a `type`:
+
+| `type` | Also takes |
+| --- | --- |
+| `string` | `enum`, with up to 50 options |
+| `integer`, `number` | `minimum`, `maximum` |
+| `boolean` | |
+
+When a person starts a thread, Drop checks the values and refuses the comment if a `required` one is missing. Replies and agents' comments don't have fields. Drop keeps the values in the thread's metadata as `field.<name>` and returns them as `fields` when it reads the thread.
+
+To build a composer of your own, read the schema with `GET /api/review/fields` and the review token, and send the values as `fields` in the comment's `data`.
+
 ## Read and resolve {#read}
 
 On the site, each open comment shows as a pin with its author's picture on the element it was left on, or their initials when they have none. Pointing at a pin outlines that element. A pin on a button or link sits beside it, and pins on one spot become one pin with their count.

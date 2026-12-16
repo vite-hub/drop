@@ -72,6 +72,7 @@
     "@vite-hub/content": "0.14.0",
     "@vite-hub/database": "0.14.0",
     "@vite-hub/forge": "0.14.0",
+    "@vite-hub/forms": "0.14.0",
     "@vite-hub/kv": "0.14.0",
     "@vite-hub/queue": "0.14.0",
     "@vite-hub/rate-limit": "0.14.0",

@@ -1,6 +1,7 @@
+import type { CommentFields } from "./comment-fields"
 export const REVIEW_HOST_VERSION = 1
 
-export type ReviewTarget = { id: string; name: string; access: string }
+export type ReviewTarget = { id: string; name: string; access: string; fields?: CommentFields }
 
 export type ReviewSession = { name: string; expiresAt: number; title?: string }
 export type ReviewDestination = {

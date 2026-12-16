@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm"
 import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core"
+import type { CommentFields } from "../../../shared/comment-fields.ts"
 import { user } from "./index"
 
 const createdAt = () =>
@@ -85,3 +86,12 @@ export const subscription = sqliteTable(
   },
   (table) => [index("subscription_reference_idx").on(table.referenceId)],
 )
+
+export const commentFieldSchemas = sqliteTable("comment_field_schemas", {
+  teamId: text("team_id")
+    .primaryKey()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  schema: text("schema", { mode: "json" }).$type<CommentFields>().notNull(),
+  updatedBy: text("updated_by").notNull(),
+  updatedAt: integer("updated_at").notNull(),
+})

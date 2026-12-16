@@ -5,6 +5,7 @@ import * as v from "valibot"
 import type { CommentActor, CommentMessage, CommentSubject, CommentThread, CommentUser } from "vite-hub/comments"
 import { declaredAgent, knownAgent, threadLink } from "#shared/agents"
 import type { AgentMetadata } from "#shared/agent"
+import type { FieldValues } from "#shared/comment-fields"
 import { decodeInk } from "vite-hub/comments/anchor"
 import { countCommentThreads } from "vite-hub/comments/server"
 import { ImageKeySchema, ReviewBuildSchema } from "#shared/schemas"
@@ -85,12 +86,25 @@ const CommentMeta = v.object({
   requestPending: v.optional(v.boolean()),
 })
 type CommentMeta = v.InferOutput<typeof CommentMeta>
-export type DropThread = CommentThread & { meta: CommentMeta; version: number }
+export type DropThread = CommentThread & { meta: CommentMeta; fields: FieldValues; version: number }
+
+function fieldsOf(metadata: CommentThread["metadata"]): FieldValues {
+  const fields: FieldValues = {}
+  for (const [key, value] of Object.entries(metadata ?? {}))
+    if (
+      key.startsWith("field.") &&
+      (typeof value === "string" || typeof value === "number" || typeof value === "boolean")
+    )
+      fields[key.slice("field.".length)] = value
+  return fields
+}
 
 export function dropThread(thread: CommentThread): DropThread | null {
   if (thread.subject.kind !== "drop" && thread.subject.kind !== "site") return null
   const parsed = v.safeParse(CommentMeta, thread.metadata)
-  return parsed.success ? { ...thread, meta: parsed.output, version: thread.revision ?? 1 } : null
+  return parsed.success
+    ? { ...thread, meta: parsed.output, fields: fieldsOf(thread.metadata), version: thread.revision ?? 1 }
+    : null
 }
 
 function commentsFailure(error: Error & { code: string }) {
@@ -270,6 +284,7 @@ export function toComment(
     label: meta.label,
     page: meta.page,
     build: meta.pr || meta.commit ? { pr: meta.pr, commit: meta.commit } : undefined,
+    ...(Object.keys(thread.fields).length ? { fields: thread.fields } : {}),
     body: first?.body ?? "",
     authorId: thread.author.id,
     authorName: thread.author.name ?? "Guest",
@@ -442,6 +457,7 @@ export async function addThread(
       imageKey?: string
       quoteContext?: DropComment["quoteContext"]
     }
+    values?: Record<`field.${string}`, FieldValues[string]>
     body: string
     author: CommentUser
     actor?: CommentActor
@@ -456,7 +472,7 @@ export async function addThread(
   const [error, thread] = await comments.create({
     subject: (list ?? (await commentList(row))).subject,
     anchor: commentAnchor({ ...meta, imageKey, quoteContext }),
-    metadata: meta,
+    metadata: { ...meta, ...input.values },
     revision: row.version,
     body: input.body,
     author: input.author,
@@ -466,7 +482,7 @@ export async function addThread(
     ...(input.requestId ? { requestId: input.requestId } : {}),
   })
   if (error) throw commentsFailure(error)
-  return { ...thread, meta, version: row.version }
+  return { ...thread, meta, fields: fieldsOf(input.values), version: row.version }
 }
 
 const takenKey = () =>

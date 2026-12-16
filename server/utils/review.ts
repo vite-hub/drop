@@ -30,6 +30,7 @@ import type { CommentAttachment, DropDecision, ReviewThread, SiteReviewItem } fr
 import { labeler, type Labeler } from "./labels"
 import { isPublic, type Share } from "#shared/share"
 import { drops, reviewSubmissions, user } from "../databases/default/index"
+import { checkCommentFields } from "./comment-fields"
 import { type CommentImage, imageDrop, imagesOf, readForm, withImages } from "./comment-images"
 import {
   actorOf,
@@ -595,6 +596,7 @@ export async function addReviewComment(
     const existing = await submittedReview(site, input.requestId)
     if (existing) return { row: existing, attachments: null }
   }
+  const values = actorOf(author.who, agentMetadata(input.agent)) ? {} : await checkCommentFields(site, input.fields)
   let created: Awaited<ReturnType<typeof insertReviewComment>> | undefined
   try {
     const { row, attachments } = await withImages(
@@ -606,6 +608,7 @@ export async function addReviewComment(
           site,
           author,
           input,
+          values,
           shot,
           origin,
           ids,
@@ -654,6 +657,7 @@ async function insertReviewComment(
   site: DropRow,
   author: { who: Identity | null; name: string; guest: string | null },
   input: ReviewCommentInput,
+  values: Awaited<ReturnType<typeof checkCommentFields>>,
   shot: Screenshot | null,
   origin: string,
   attachments: string[],
@@ -662,6 +666,7 @@ async function insertReviewComment(
   const now = Date.now()
   const thread = {
     body: input.body,
+    values,
     author: authorOf(author.who, author.name, author.guest),
     actor: actorOf(author.who, agentMetadata(input.agent)),
     attachments,
@@ -877,6 +882,7 @@ function reviewThread(item: ReviewItem, others: boolean, signedIn: boolean): Rev
     messageId: item.messageId,
     requestId: item.requestId,
     body: item.body,
+    ...(item.fields ? { fields: item.fields } : {}),
     author: reviewAuthor(item, item.messageId),
     createdAt: item.createdAt,
     resolved: item.resolved,
