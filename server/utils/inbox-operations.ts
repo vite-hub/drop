@@ -339,7 +339,6 @@ export async function callInbox<Op extends Operations[number]>(
   input: unknown,
 ) {
   const app: InboxApp = { event, who }
-  // Typed as `string`: a caller passes unparsed input, and the registry validates it.
   const name: string = op.name
   const result = await inboxRegistry.call(name, input, {
     caller,
