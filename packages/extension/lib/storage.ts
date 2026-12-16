@@ -47,6 +47,7 @@ interface Session {
   folded: Record<string, true>
   access: Access
   index: SiteIndex
+  signIn: number
 }
 
 async function get<T extends object, K extends keyof T & string>(
