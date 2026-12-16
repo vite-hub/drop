@@ -35,8 +35,8 @@ const open = defineModel<boolean>("open", { default: false })
         :more="more"
         :to="to"
         @list="emit('list')"
-        @show="(index) => emit('show', index)"
-        @step="(by) => emit('step', by)"
+        @show="(index: number) => emit('show', index)"
+        @step="(by: -1 | 1) => emit('step', by)"
       />
     </div>
   </div>
