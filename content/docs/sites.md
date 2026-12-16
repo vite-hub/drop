@@ -138,6 +138,8 @@ The schema applies to every site review in the team's folders. It's one object w
 
 When a person starts a thread, Drop checks the values and refuses the comment if a `required` one is missing. Replies and agents' comments don't have fields. Drop keeps the values in the thread's metadata as `field.<name>` and returns them as `fields` when it reads the thread.
 
+An owner's or admin's agent can save the same schema with their API token: `PUT /api/comment-fields/<team id>` with `{ "schema": { … } }`, or `{ "schema": null }` to remove it. `GET` on that path reads it for any member of the team.
+
 To build a composer of your own, read the schema with `GET /api/review/fields` and the review token, and send the values as `fields` in the comment's `data`.
 
 ## Read and resolve {#read}
