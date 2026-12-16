@@ -10,7 +10,7 @@ const { default: imageGet } = await import("../../server/api/review-images/[tick
 const { default: callbackGet } = await import("../../server/api/github-review/callback.get.ts")
 const { findDrop } = await import("../../server/utils/drops.ts")
 const { authRequest } = await import("../../server/utils/logs.ts")
-const { lastReviewAt, pullRequestFor, reviewBody, reviewFailure, saveGrant } =
+const { githubReviewOf, lastReviewAt, pullRequestFor, reviewBody, reviewFailure, saveGrant } =
   await import("../../server/utils/github-review.ts")
 
 migrate()
@@ -23,7 +23,7 @@ beforeEach(() => {
   sql.exec("DELETE FROM account")
   state.githubClientId = "Iv1.client"
   state.githubClientSecret = "client-secret"
-  state.who = who
+  state.who = { ...who, role: "admin" }
 })
 
 afterEach(() => {
@@ -222,6 +222,20 @@ test("with the GitHub client unset, the routes answer 404", async () => {
     () => within(callbackGet, request("/api/github-review/callback?code=x&state=y")),
   ])
     await assert.rejects(call, (error) => error.status === 404)
+})
+
+test("only instance admins get the review routes", async () => {
+  state.who = { ...who, role: "member" }
+  insertDrop("doc", { resources: JSON.stringify([{ url: PR }]) })
+  for (const call of [
+    () => review("doc", { event: "COMMENT", message: "hi" }),
+    () => within(connectGet, request("/api/github-review/connect?drop=doc")),
+    () => within(callbackGet, request("/api/github-review/callback?code=x&state=y")),
+  ])
+    await assert.rejects(call, (error) => error.status === 404)
+  assert.equal(await githubReviewOf(await findDrop("doc"), state.who), undefined)
+  state.who = { ...who, role: "admin" }
+  assert.equal((await githubReviewOf(await findDrop("doc"), state.who))?.number, 12)
 })
 
 test("a GitHub user grant from the callback can submit a review", async () => {
