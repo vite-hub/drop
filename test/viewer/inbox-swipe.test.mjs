@@ -189,7 +189,7 @@ const doneSetup = transpileModule(
   ["const groups = computed", "async function finish(", "function inboxAction("]
     .map((start) => {
       const from = pageScript.indexOf(start)
-      const end = start.startsWith("const groups") ? "const nav = computed" : "\n}\n"
+      const end = start.startsWith("const groups") ? "const loadingDrop = ref" : "\n}\n"
       const to = pageScript.indexOf(end, from)
       return pageScript.slice(from, start.startsWith("const groups") ? to : to + end.length)
     })

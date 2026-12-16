@@ -33,7 +33,14 @@ async function swipe(page, cdp, by, title, root = page) {
   await preview.waitFor({ state: "visible", timeout: 5000 })
   const box = await preview.boundingBox()
   assert.ok(box && box.x < 390 && box.x + box.width > 0, "neighbor moves with finger")
-  const frame = await page.screenshot()
+  const top = await page.evaluate(
+    () =>
+      document
+        .querySelector("[data-inbox-track]")
+        ?.parentElement?.querySelector("[data-top-nav]")
+        ?.getBoundingClientRect().bottom ?? 0,
+  )
+  const frame = await page.screenshot({ clip: { x: 0, y: top, width: 390, height: 844 - top } })
   const pixels = await sharp(frame).removeAlpha().raw().toBuffer()
   for (let i = 0; i < pixels.length; i += 3) {
     if (pixels[i] === 255 && pixels[i + 1] === 0 && pixels[i + 2] === 255)
@@ -77,6 +84,65 @@ async function markdown() {
   await swipe(page, cdp, -1, "Bravo", frame)
   assert.equal(await page.evaluate(() => navigator.onLine), false)
   console.log("PASS offline Markdown swipes in both directions")
+}
+
+async function phoneDone() {
+  const { context, email } = await account("Phone reviewer")
+  for (const title of ["Golf", "Foxtrot", "Echo"]) {
+    const drop = await api(context, "/api/drops", {
+      filename: title + ".md",
+      title,
+      content: "# " + title + "\n\nBody.",
+    })
+    await api(context, "/api/inbox", {
+      kind: "review",
+      to: email,
+      dropId: drop.id,
+      subject: title,
+      body: "Review " + title,
+    })
+  }
+  const { items } = await api(context, "/api/inbox")
+  const middle = items.find((row) => row.drop?.title === "Foxtrot")
+  const page = await context.newPage()
+  const frame = page.frameLocator("[data-inbox-track] iframe:not([inert])")
+  const shown = (title) => frame.getByRole("heading", { name: title, exact: true }).waitFor({ timeout: 15000 })
+  const writes = []
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/inbox/read" && request.method() === "PUT") writes.push(request)
+  })
+  await page.goto(new URL(`/inbox?drop=${middle.drop.id}&item=${encodeURIComponent(middle.id)}`, origin).href, {
+    timeout: 90000,
+    waitUntil: "domcontentloaded",
+  })
+  await shown("Foxtrot")
+  await page.waitForLoadState("networkidle")
+  await context.setOffline(true)
+  const sheet = async () => {
+    await page.locator("[data-phone-bar] [data-usage=more]").click()
+    return page.locator("[data-phone-sheet]")
+  }
+  await (await sheet()).getByRole("button", { name: "Done", exact: true }).click()
+  await shown("Golf")
+  await page.getByRole("button", { name: "Undo", exact: true }).click()
+  await shown("Foxtrot")
+  await (await sheet()).getByRole("button", { name: "Snooze", exact: true }).click()
+  await page.getByRole("menuitem").first().click()
+  await shown("Golf")
+  await page.getByRole("button", { name: "Undo", exact: true }).waitFor({ timeout: 8000 })
+  assert.equal(await page.evaluate(() => navigator.onLine), false)
+  const sent = writes.length
+  await context.setOffline(false)
+  const deadline = Date.now() + 30000
+  let pending = []
+  while (Date.now() < deadline) {
+    pending = (await api(context, "/api/inbox")).items.map((row) => row.drop?.title)
+    if (!pending.includes("Foxtrot") && writes.length > sent) break
+    await page.waitForTimeout(500)
+  }
+  assert.deepEqual(pending.sort(), ["Echo", "Golf"], "Foxtrot stays snoozed after delivery")
+  console.log("PASS phone Done, Undo and Snooze offline go through the queue and land once online")
+  await context.close()
 }
 
 try {
@@ -138,6 +204,7 @@ try {
   console.log("PASS offline swipes and J/K, restored draft, offline send and delivery by a second tab")
   await context.close()
   await markdown()
+  await phoneDone()
 } finally {
   await browser.close()
 }
