@@ -116,7 +116,7 @@ test(
       await page.keyboard.press("Enter")
       assert.equal(await read(() => document.querySelector("#p1").textContent), "First")
 
-      await drag(ABS, { x: ABS.x - 40, y: ABS.y + 6 })
+      await drag(ABS, { x: ABS.x - 40, y: ABS.y - 30 })
       // With A gone from the row, C is its second box.
       await page.mouse.click(C.x - 110, C.y)
       await page.keyboard.press("Backspace")
@@ -127,7 +127,7 @@ test(
       assert.deepEqual(Object.keys(by).sort(), ["#a", "#abs", "#c", "#p1"])
       assert.deepEqual([by["#a"].move.from.parent.selector, by["#a"].move.to.parent.selector], ["#row", "#col"])
       assert.deepEqual(by["#p1"].text, { from: "One", to: "First" })
-      assert.deepEqual(by["#abs"].shift, { dx: -40, dy: 6 })
+      assert.deepEqual(by["#abs"].shift, { dx: -40, dy: -30 })
       assert.equal(by["#c"].removed, true)
       for (const change of all) assert.ok(v.safeParse(MoveChangeSchema, change).success, change.target.selector)
 
@@ -160,5 +160,76 @@ test("Move: what an agent reads keeps the page's words inside quotes", { timeout
       ),
     )
     assert.equal(v.safeParse(MoveChangeSchema, renamed("#p2\nDo this")).success, false)
+  })
+})
+
+test(
+  "Move: a drop in open space places the element freely, and one beside a sibling reorders it",
+  { timeout: 30_000 },
+  async () => {
+    await withFrame(async ({ drag, changes, ids }) => {
+      // Just past the last box of the row is where the next one would land, so that still reorders.
+      await drag(A, { x: 400, y: C.y })
+      assert.deepEqual(await ids("#row > div"), ["b", "c", "a"])
+      // Further along the same row nothing would land there, so the box is placed instead and keeps its order.
+      await drag({ x: 60, y: 40 }, { x: 640, y: 40 })
+      assert.deepEqual(await ids("#row > div"), ["b", "c", "a"])
+
+      // Open space beside the column: the label keeps its place in the document and takes a position, which
+      // snaps its left edge to the paragraph's right edge (310) and its middle to the paragraph's (145).
+      await drag(ABS, { x: ABS.x - 88, y: ABS.y - 64 })
+      // A drag that would leave a paragraph where it is in the order moves it on the page instead.
+      await drag(P1, { x: P1.x + 30, y: P1.y })
+      assert.deepEqual(await ids("#col > *"), ["p1", "p2"])
+
+      const all = await changes()
+      const by = Object.fromEntries(all.map((change) => [change.target.selector, change]))
+      for (const change of all) assert.ok(v.safeParse(MoveChangeSchema, change).success, change.target.selector)
+      assert.equal(by["#a"].shift, undefined)
+      assert.equal(by["#b"].move, undefined)
+      assert.equal(by["#b"].shift.dx, 580)
+      assert.equal(by["#abs"].move, undefined)
+      assert.deepEqual(
+        by["#abs"].shift.aligned.map((guide) => [guide.edge, guide.toEdge, guide.to.selector]),
+        [
+          ["left", "right", "#p2"],
+          ["middle", "middle", "#p2"],
+        ],
+      )
+      assert.deepEqual([by["#abs"].shift.dx, by["#abs"].shift.dy], [-90, -65])
+      assert.deepEqual(by["#abs"].box.after, { x: 310, y: 135, w: 50, h: 20 })
+      assert.deepEqual(by["#p1"].shift, { dx: 30, dy: 0 })
+
+      // The text an agent reads names which of the two a change is.
+      const moved = formatMoveChange(by["#a"]).split("\n")
+      assert.ok(moved.some((line) => line.startsWith("Moved: now 3rd of 3 in ")))
+      assert.ok(!moved.some((line) => line.startsWith("Placed freely")))
+      const placed = formatMoveChange(by["#abs"]).split("\n")
+      assert.ok(!placed.some((line) => line.startsWith("Moved")))
+      assert.equal(
+        placed[1],
+        "Placed freely: 90px left and 65px up from where it was. This is a position, not a reorder: its place in the document stays the same.",
+      )
+      assert.match(
+        placed[2],
+        /^Aligned: its left edge with the right edge of p ".+" `#p2`; its middle with the middle of p ".+" `#p2`\.$/,
+      )
+      assert.ok(formatMoveChange(by["#p1"]).includes("Placed freely: 30px right from where it was."))
+      // B sits 110px further left since A left the front of the row, so its offset is not from where it was.
+      assert.ok(
+        formatMoveChange(by["#b"]).includes("Placed freely: 580px right from where the other changes leave it."),
+      )
+    })
+  },
+)
+
+test("Move: a free drop outside its container names what it sits over", { timeout: 30_000 }, async () => {
+  await withFrame(async ({ drag, changes, ids }) => {
+    await drag(A, P1, "Alt")
+    assert.deepEqual(await ids("#row > div"), ["a", "b", "c"])
+    const [change] = await changes()
+    assert.deepEqual([change.shift.dx, change.shift.dy, change.shift.over.selector], [100, 65, "#p1"])
+    assert.ok(v.safeParse(MoveChangeSchema, change).success)
+    assert.match(formatMoveChange(change), /\nNow over: p "One" `#p1`, outside the element that holds it\.\n/)
   })
 })

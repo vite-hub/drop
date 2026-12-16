@@ -65,7 +65,7 @@ const shadow = host.attachShadow({ mode: "open" })
 shadow.innerHTML = `<style>${CSS}${MOVE_CSS}</style>
 <div class="layer"></div>
 <div class="dock">
-  <div class="coach" hidden>Click to select. Drag to move it. Double-click to change its text. <kbd>⌫</kbd> deletes.</div>
+  <div class="coach" hidden>Click to select. Drag onto a line to reorder, or into open space to place it. Double-click to change its text. <kbd>⌫</kbd> deletes.</div>
   <div class="pill" role="toolbar" aria-label="Review tools">
     <button type="button" data-tool="browse" aria-pressed="true">Browse</button>
     <button type="button" data-tool="move" aria-pressed="false">Move <kbd>M</kbd></button>
@@ -83,10 +83,12 @@ shadow.innerHTML = `<style>${CSS}${MOVE_CSS}</style>
       <p>Nothing changed yet. Switch to Move and rearrange the page: it changes only here, and what you did is written up for the agent.</p>
       <dl>
         <dt>Click</dt><dd>Select an element</dd>
-        <dt>Drag</dt><dd>Move it between its siblings or to another container</dd>
+        <dt>Drag to a line</dt><dd>Reorder it among its siblings, or move it to another container</dd>
+        <dt>Drag to open space</dt><dd>Place it there, snapping to the edges and centres around it</dd>
         <dt><kbd>⌘</kbd> drag</dt><dd>Drop it inside what is under the pointer</dd>
         <dt><kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Move it one place</dd>
-        <dt><kbd>⌥</kbd> drag or arrows</dt><dd>Nudge it by pixels</dd>
+        <dt><kbd>⌥</kbd> drag</dt><dd>Always place it, even over a sibling</dd>
+        <dt><kbd>⌥</kbd> arrows</dt><dd>Nudge it by pixels</dd>
         <dt>Double-click</dt><dd>Change its text</dd>
         <dt><kbd>⌫</kbd></dt><dd>Delete it</dd>
         <dt><kbd>⇧</kbd> <kbd>↵</kbd></dt><dd>Select the parent, for a whole group</dd>
@@ -168,7 +170,7 @@ function summary({ target, move, shift, text, removed }: MoveChange) {
         ? `moved from ${ordinal(move.from.index)} to ${ordinal(move.to.index)} of ${move.to.of}`
         : `moved into ${short(move.to.parent.label, 28)}`),
     shift &&
-      `nudged ${Math.abs(shift.dx)}px ${shift.dx < 0 ? "left" : "right"}, ${Math.abs(shift.dy)}px ${shift.dy < 0 ? "up" : "down"}`,
+      `placed ${Math.abs(shift.dx)}px ${shift.dx < 0 ? "left" : "right"}, ${Math.abs(shift.dy)}px ${shift.dy < 0 ? "up" : "down"}${shift.aligned?.length ? ", aligned" : ""}`,
     text && `text changed to “${short(text.to, 40)}”`,
   ].filter(Boolean)
   return `${name} ${parts.join(", ")}`
