@@ -18,7 +18,7 @@ const agents = ["Claude", "Codex", "Cursor", "Gemini", "Copilot"].map((name) => 
       </span>
       <DropCopyButton
         class="min-w-27 shrink-0 justify-center pointer-coarse:h-11"
-        label="Copy prompt"
+        label="Copy invite"
         size="sm"
         :value="invitePrompt(title, url)"
         variant="outline"
