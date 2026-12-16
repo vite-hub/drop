@@ -25,7 +25,7 @@ const open = defineModel<boolean>("open", { default: false })
       @click="emit('back')"
     />
     <div v-if="items.length > 1" class="pointer-events-none absolute inset-x-11 flex justify-center">
-      <ViewerFolderNav
+      <LazyViewerFolderNav
         v-model:open="open"
         :at="at"
         :folder="name"

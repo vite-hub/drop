@@ -44,7 +44,20 @@ test("drop completion follows the active thread rather than the original Inbox r
   assert.equal(inboxDropTarget(loaded, review, "unlisted"), undefined)
 })
 
-test("comments on one drop collect into one entry, placed where the newest one is", () => {
+test("comments on one drop are a row per thread, so opening one never reads or finishes another", () => {
+  const rows = inboxGroups([
+    item({ drop: drop("a"), threadId: "t1" }),
+    item({ drop: drop("a"), threadId: "t2", kind: "mention" }),
+    item({ drop: drop("a"), threadId: "t1", kind: "reply" }),
+    item({ drop: drop("a"), kind: "share" }),
+  ])
+  assert.deepEqual(
+    rows.map((row) => row.items.length),
+    [2, 1, 1],
+  )
+})
+
+test("updates of one drop outside a thread collect into one entry, placed where the newest one is", () => {
   const items = [
     item({ drop: drop("a") }),
     item({ drop: drop("b") }),

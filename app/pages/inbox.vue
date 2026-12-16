@@ -286,8 +286,9 @@ async function finish(item: InboxItem, snoozeUntil?: number, group?: InboxItem[]
     recent.value = { item, thread, snoozeUntil, reopen: thread.some((entry) => entry.id === current) }
     undoTimer.start()
   }
-  if (current === itemId.value && index >= 0 && !selected.value) {
-    leaveTrail([...thread, item])
+  const finished = [...thread, item]
+  leaveTrail(finished)
+  if (current === itemId.value && index >= 0 && !selected.value && finished.some(({ id }) => id === current)) {
     const neighbor = rows.value[index] ?? rows.value.at(-1)
     if (neighbor) await open(neighbor)
     else await close()
@@ -345,7 +346,8 @@ watch(outbox.entries, (entries, before) => {
 function inboxAction(id: string, shownVersion: number | undefined, threadId?: string) {
   const active = () => id === dropId.value && shownVersion === version.value
   if (!active()) return
-  const current = rows.value[rowIndex.value] ?? (saving.value?.id === itemId.value ? saving.value : undefined)
+  const shown = threadId && rows.value.find((row) => row.threadId === threadId)
+  const current = shown || rows.value[rowIndex.value] || (saving.value?.id === itemId.value ? saving.value : undefined)
   const item = current ?? inboxDropTarget(items.value, undefined, threadId)
   if (item && !item.recipientName)
     return {

@@ -241,14 +241,29 @@ function openPage({ items, open, wide = false }) {
 }
 const update = (id, drop, threadId) => ({ id, read: true, kind: "comment", drop: { id: drop }, threadId })
 
-test("an open comment can be marked Done with its thread closed, and Done covers every update of the drop", async () => {
-  const items = [update("a1", "a", "t1"), update("b1", "b", "t2"), update("a2", "a", "t3")]
+test("an open comment can be marked Done with its thread closed, and Done covers only that thread", async () => {
+  const items = [update("a1", "a", "t1"), update("b1", "b", "t2"), update("a2", "a", "t3"), update("a3", "a", "t1")]
   const { inboxAction, finished } = openPage({ items, open: "a1" })
   for (const thread of [undefined, "t1", "not-in-the-inbox"])
     assert.equal(inboxAction("a", undefined, thread)?.item.id, "a1")
   const action = inboxAction("a", undefined)
   await action.finish(action.item)
-  assert.deepEqual(finished, [["a1", "a2"]])
+  assert.deepEqual(finished, [["a1", "a3"]])
+})
+
+test("Done on another thread opened from the comments finishes that one and stays on the open item", async () => {
+  const items = [update("a1", "a", "t1"), update("a2", "a", "t3"), update("b1", "b", "t2")]
+  const { inboxAction, finished, visits, read, rows } = openPage({ items, open: "a1" })
+  read("a1")
+  const action = inboxAction("a", undefined, "t3")
+  assert.equal(action.item.id, "a2")
+  await action.finish(action.item)
+  assert.deepEqual(finished, [["a2"]])
+  assert.deepEqual(visits, [])
+  assert.deepEqual(
+    rows.value.map(({ id }) => id),
+    ["a1", "b1"],
+  )
 })
 
 test("Done on an open item goes to the next one, then the previous, and to the list when none are left", async () => {

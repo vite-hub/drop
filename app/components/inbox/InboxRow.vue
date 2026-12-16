@@ -225,7 +225,7 @@ const label = computed(() =>
       </button>
       <div
         v-if="rowAction"
-        class="inbox-actions relative col-start-2 row-start-1 mt-1.5 mr-1 flex items-center self-start pointer-coarse:mt-0 pointer-coarse:self-center"
+        class="inbox-actions relative col-start-2 row-start-1 mt-1.5 mr-1 flex items-center self-start pointer-fine:absolute pointer-fine:top-0 pointer-fine:right-0 pointer-coarse:mt-0 pointer-coarse:self-center"
       >
         <InboxSnooze
           v-if="!restore"
@@ -234,7 +234,9 @@ const label = computed(() =>
           @hold="holdMenu"
         />
         <InboxDone
+          class="hover:bg-accented"
           :class="{ 'pointer-coarse:hidden': !restore }"
+          :title="restore ? 'Restore' : 'Done'"
           :item="target"
           :restore="restore"
           :finish="rowAction"

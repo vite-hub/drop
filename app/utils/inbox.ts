@@ -41,9 +41,11 @@ const groupKey = (item: InboxItem) =>
     ? item.id
     : item.kind === "message" || item.conversationId
       ? `conversation:${item.conversationId ?? item.id}`
-      : item.drop
-        ? `drop:${item.drop.id}`
-        : `item:${item.id}`
+      : item.threadId
+        ? `thread:${item.threadId}`
+        : item.drop
+          ? `drop:${item.drop.id}`
+          : `item:${item.id}`
 
 export function inboxGroups(items: InboxItem[]): InboxGroup[] {
   const groups = new Map<string, InboxGroup>()

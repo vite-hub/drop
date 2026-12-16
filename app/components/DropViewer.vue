@@ -1745,7 +1745,7 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
   const groups: DropdownMenuItem[][] = []
   if (inInbox.value || docked.value) {
     const review: DropdownMenuItem[] = []
-    if (phone.value && decisions.value && !docked.value)
+    if (phone.value && decisions.value && (!docked.value || answered.value))
       review.push({
         label: answered.value ? "View answer" : "Answer the question",
         icon: answered.value ? "i-mingcute-check-line" : "i-mingcute-question-line",
@@ -1892,7 +1892,6 @@ const docked = computed(() =>
     signedIn: Boolean(me.value),
     pillOnly:
       drop.value.kind === "board" ||
-      editing.value ||
       Boolean(writing.value) ||
       commentMode.value ||
       tool.value === "mark" ||
@@ -1901,8 +1900,17 @@ const docked = computed(() =>
       galleryShown.value,
   }),
 )
+const editTrouble = computed(
+  () =>
+    editing.value &&
+    (Boolean(live.refused.value) ||
+      !live.writable.value ||
+      Boolean(live.saveError.value) ||
+      live.status.value !== "connected"),
+)
 const dockTools = computed(
   () =>
+    editTrouble.value ||
     presence.people.value.length > 0 ||
     Boolean(drop.value.githubReview) ||
     (drop.value.kind !== "markdown" && Boolean(relatesTo.value || drop.value.resources?.length)),
@@ -3734,7 +3742,7 @@ watch(
           </template>
           <template v-if="docked" #bar>
             <ViewerPhoneBar
-              :key="`${drop.id}:${drop.version}`"
+              :key="drop.id"
               :count="openCount"
               :open="sheetOpen"
               :quiet="dockOpen"
