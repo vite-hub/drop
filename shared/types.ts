@@ -275,12 +275,18 @@ export interface FolderReview {
   items: FolderReviewItem[]
 }
 
-export interface GitHubReviewLink {
+export interface GitHubPull {
   url: string
   repo: string
   number: number
-  connected: boolean
 }
+
+export interface PreviewPulls {
+  repo: string
+  label: string
+}
+
+export type GitHubReviewLink = { connected: boolean } & (GitHubPull | { previews: PreviewPulls })
 
 export interface DropDetail extends DropSummary {
   revision?: string
