@@ -61,13 +61,29 @@ function createInboxDelivery() {
   const queue = useDelivery<Operation>({
     name: "drop-inbox-v1",
     account,
-    send: deliver,
+    async send(entry) {
+      const result = await deliver(entry)
+      const { input } = entry
+      if (
+        "sent" in result &&
+        input.kind === "read" &&
+        (input.body.done !== undefined || input.body.snoozeUntil !== undefined)
+      ) {
+        held.set(entry.id, input)
+        settling.value = [...settling.value, input]
+      }
+      return result
+    },
     onSent(id) {
       void sent.trigger(id)
     },
   })
   const known = new Map<string, Operation>()
   const settling = shallowRef<Operation[]>([])
+  const held = new Map<string, Operation>()
+  const release = (input?: Operation) => {
+    if (input) settling.value = settling.value.filter((applied) => applied !== input)
+  }
   const lists = new Map<() => string, () => Promise<void>>()
   watch(
     queue.entries,
@@ -80,6 +96,7 @@ function createInboxDelivery() {
     account,
     () => {
       known.clear()
+      held.clear()
       settling.value = []
     },
     { flush: "sync" },
@@ -87,6 +104,8 @@ function createInboxDelivery() {
   sent.on((id) => {
     const input = known.get(id)
     known.delete(id)
+    let hold = held.get(id)
+    held.delete(id)
     const update: string[] = []
     const loads = new Map<string, () => Promise<void>>()
     if (input?.kind === "decision") {
@@ -100,15 +119,20 @@ function createInboxDelivery() {
     if (input?.kind !== "read" || input.body.done !== undefined || input.body.snoozeUntil !== undefined) {
       for (const [key, load] of lists) loads.set(key(), load)
     }
-    if (!update.length && !loads.size) return
-    if (input?.kind === "read") settling.value = [...settling.value, input]
+    if (!update.length && !loads.size) return release(hold)
+    if (!hold && input?.kind === "read") {
+      hold = input
+      settling.value = [...settling.value, input]
+    }
     void app
       .runWithContext(() => Promise.all([refreshNuxtData(update), ...[...loads.values()].map((load) => load())]))
-      .finally(() => (settling.value = settling.value.filter((applied) => applied !== input)))
+      .finally(() => release(hold))
   })
   async function dismiss(id: string) {
     await queue.dismiss(id)
     known.delete(id)
+    release(held.get(id))
+    held.delete(id)
   }
   return { ...queue, dismiss, account, settling, lists, onSent: sent.on }
 }

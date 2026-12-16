@@ -49,6 +49,24 @@ test("a Done row stays hidden until each open list, with its older pages, has re
   await vi.waitFor(() => assert.deepEqual(delivery.settling.value, []))
 })
 
+test("a sent Done row stays hidden between leaving the queue and the lists reloading", async () => {
+  const { delivery, entries, queue } = setup()
+  let finish
+  delivery.lists.set(
+    () => "inbox",
+    () => new Promise((resolve) => (finish = resolve)),
+  )
+  const input = { kind: "read", body: { ids: ["a"], done: true } }
+  entries.value = [{ id: "1", input }]
+  assert.deepEqual(await queue.send({ id: "1", account: "ada", input }), { sent: true })
+  assert.deepEqual(delivery.settling.value, [input])
+  entries.value = []
+  queue.onSent("1")
+  assert.deepEqual(delivery.settling.value, [input])
+  finish()
+  await vi.waitFor(() => assert.deepEqual(delivery.settling.value, []))
+})
+
 test("marking a row read doesn't reload the lists", async () => {
   const { delivery, entries, queue, refreshNuxtData } = setup()
   const load = vi.fn(async () => {})
