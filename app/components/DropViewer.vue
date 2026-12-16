@@ -1808,16 +1808,27 @@ const customizeRows = computed(() =>
     kbd: item.kbds?.[0]?.toString(),
   })),
 )
+const hereLabel = computed(() => {
+  const people = presence.people.value.map((person) => presenceLabel(person, drop.value.kind === "site"))
+  return people.length ? `Here now: ${people.join(", ")}` : ""
+})
+const shareButton = computed(() => ({
+  "aria-label": ["Share drop", hereLabel.value].filter(Boolean).join(". "),
+  "aria-haspopup": "dialog" as const,
+  "aria-expanded": shareOpen.value,
+  "data-usage": "share",
+}))
 function pillButton({ id, item }: PillAction) {
   const named = pillLayout.value.named.includes(id)
+  const faces = id === "share" && presence.people.value.length > 0
   return {
     "aria-keyshortcuts": item.kbds?.[0]?.toString(),
-    "aria-label": id === "share" ? "Share drop" : item.label,
+    "aria-label": item.label,
     "aria-pressed": item.type === "checkbox" ? Boolean(item.checked) : undefined,
-    ...(id === "share" && { "aria-haspopup": "dialog" as const, "aria-expanded": shareOpen.value }),
+    ...(id === "share" && shareButton.value),
     "data-usage": id,
-    "data-pill-icon": named ? undefined : "",
-    icon: item.icon,
+    "data-pill-icon": named || faces ? undefined : "",
+    icon: faces ? undefined : item.icon,
     label: named ? item.label : undefined,
     loading: item.loading,
   }
@@ -3740,15 +3751,15 @@ watch(
                 <ConnectionStatusLabel />
               </ConnectionStatus>
             </template>
-            <template v-if="presence.people.value.length">
-              <LazyViewerPresence
-                v-model:show-cursors="presence.showCursors.value"
-                :people="presence.people.value"
-                @focus="focusPerson"
-                :site="drop.kind === 'site'"
-              />
-              <span aria-hidden="true" class="w-1 shrink-0" />
-            </template>
+            <UiTooltip
+              v-if="presence.people.value.length && !barActions.some((action) => action.id === 'share')"
+              :content="{ side: 'top', sideOffset: 8 }"
+              :text="hereLabel"
+            >
+              <UiButton v-bind="shareButton" class="shrink-0" size="xs" variant="ghost" @click="openShare">
+                <ViewerPresence :people="presence.people.value" />
+              </UiButton>
+            </UiTooltip>
             <ViewerResources
               v-if="drop.kind !== 'markdown'"
               :related-to="relatesTo"
@@ -3804,7 +3815,7 @@ watch(
                 v-else
                 :content="{ side: 'top', sideOffset: 8 }"
                 :kbds="action.item.kbds"
-                :text="action.item.label"
+                :text="(action.id === 'share' && hereLabel) || action.item.label"
               >
                 <UiButton
                   v-bind="pillButton(action)"
@@ -3812,7 +3823,11 @@ watch(
                   size="xs"
                   variant="ghost"
                   @click="pressPill(action, $event)"
-                />
+                >
+                  <template v-if="action.id === 'share' && presence.people.value.length" #leading>
+                    <ViewerPresence :people="presence.people.value" />
+                  </template>
+                </UiButton>
               </UiTooltip>
             </template>
             <LazyInboxPopover
@@ -3836,8 +3851,10 @@ watch(
               v-model:open="shareOpen"
               :url="shareLink"
               :drop="drop"
+              :people="presence.people.value"
               :invoker="shareInvoker"
               :reference="reviewDock?.toolbar ?? undefined"
+              @focus="focusPerson"
               @restore-focus="restoreToolFocus"
             />
             <ViewerToolbar
