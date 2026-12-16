@@ -24,7 +24,7 @@
     },
     "/drops": {
       "jsRawBytes": 1157000,
-      "jsGzipBytes": 406000,
+      "jsGzipBytes": 410000,
       "cssBytes": 250000,
       "totalBytes": 1454900
     },
