@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { afterEach, test, vi } from "vite-plus/test"
 import { computed, nextTick, ref, shallowRef } from "vue"
-import { until } from "@vueuse/core"
+import { until, useTimeoutFn } from "@vueuse/core"
 import { useInboxCopy } from "../../app/composables/useInboxCopy.ts"
 import { useInboxSwipe } from "../../app/composables/useInboxSwipe.ts"
 import { inboxQuery } from "../../app/utils/inbox.ts"
@@ -61,6 +61,7 @@ test("overlapping Inbox reads keep their original folder and never save across a
   let key = "inbox:folder-a"
   const remember = vi.fn()
   vi.stubGlobal("ref", ref)
+  vi.stubGlobal("useTimeoutFn", useTimeoutFn)
   vi.stubGlobal("useInboxDelivery", () => ({ account: () => owner }))
   vi.stubGlobal("rememberInbox", remember)
   const { options } = useInboxCopy(
@@ -82,6 +83,7 @@ function inboxCopy({ saved = { at: 5, value: "saved" }, key = () => "inbox" } = 
   const show = vi.fn()
   const savedInbox = vi.fn(async (_owner, _key, error) => (error?.status === 401 ? undefined : saved))
   vi.stubGlobal("ref", ref)
+  vi.stubGlobal("useTimeoutFn", useTimeoutFn)
   vi.stubGlobal("useInboxDelivery", () => ({ account: () => "one" }))
   vi.stubGlobal("prefetchedSession", () => () => true)
   vi.stubGlobal("savedInbox", savedInbox)
