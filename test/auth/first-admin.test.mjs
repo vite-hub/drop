@@ -1,0 +1,62 @@
+import assert from "node:assert/strict"
+import { createAuthHandler } from "@vite-hub/auth/server"
+import { drizzleAdapter } from "better-auth/adapters/drizzle"
+import { admin } from "better-auth/plugins"
+import { afterEach, beforeEach, test, vi } from "vite-plus/test"
+import { defineAuth } from "vite-hub/auth"
+import { ac, roles } from "../../server/utils/access.ts"
+import { migrate, reset, sql, state } from "../cost/harness.mjs"
+
+const { default: schema } = await import("../../server/databases/default/index.ts")
+
+const origin = "https://drop.example"
+
+migrate()
+beforeEach(() => {
+  reset()
+  // A fresh Auth database has no users and no first-user marker; reset() seeds one user.
+  sql.exec("DELETE FROM user; DELETE FROM verification")
+})
+afterEach(() => vi.unstubAllEnvs())
+
+// Drop's Auth with its real first-admin setting, on the test database and with email sign-up on.
+function auth() {
+  return createAuthHandler(
+    defineAuth(() => ({
+      baseURL: origin,
+      secret: "test-only-secret-at-least-thirty-two-characters",
+      database: drizzleAdapter(state.db, { provider: "sqlite", schema: schema.schema }),
+      emailAndPassword: { enabled: true },
+      firstUserAdmin: true,
+      plugins: [admin({ ac, roles, defaultRole: "member" })],
+    })),
+  )
+}
+
+async function signUp(handle, email) {
+  const response = await handle(
+    new Request(`${origin}/api/auth/sign-up/email`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin },
+      body: JSON.stringify({ email, name: email, password: "correct-horse-battery" }),
+    }),
+  )
+  assert.equal(response.status, 200)
+}
+
+const roleOf = (email) => sql.prepare("SELECT role FROM user WHERE email = ?").get(email).role
+
+test("the first sign-up is admin and the second is a member", async () => {
+  const handle = auth()
+  await signUp(handle, "first@example.com")
+  await signUp(handle, "second@example.com")
+  assert.equal(roleOf("first@example.com"), "admin")
+  assert.equal(roleOf("second@example.com"), "member")
+})
+
+test("nobody is made admin when VITEHUB_ADMINS names the admins", async () => {
+  vi.stubEnv("VITEHUB_ADMINS", "github:22072217")
+  const handle = auth()
+  await signUp(handle, "first@example.com")
+  assert.equal(roleOf("first@example.com"), "member")
+})

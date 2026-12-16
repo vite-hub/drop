@@ -13,7 +13,7 @@ The button clones Drop, creates a site, and prompts for the variables described 
 1. [Create a D1 database and account API token](/docs/self-host#database). Keep the account id, token, database id, and database name ready.
 2. Choose a site name and [create the GitHub OAuth app](/docs/self-host#github) with callback `https://<site>.netlify.app/api/auth/callback/github`.
 3. Fill the form with those settings and a generated auth secret. If the generated site address differs, update the OAuth callback.
-4. After deploying, [set up the first admin](/docs/self-host#github).
+4. After deploying, [sign in as the first admin](/docs/self-host#github).
 
 ::docs-host-facts{host="netlify"}
 ::

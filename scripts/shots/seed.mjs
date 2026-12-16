@@ -148,7 +148,7 @@ const sam = await person(PEOPLE.sam)
 const ben = await person(PEOPLE.ben)
 const lea = await person(PEOPLE.lea)
 const database = new DatabaseSync(new URL(process.env.DROP_DATABASE_URL))
-database.prepare("UPDATE user SET role = 'admin' WHERE email = ?").run(PEOPLE.lea.email)
+database.prepare("UPDATE user SET role = CASE WHEN email = ? THEN 'admin' ELSE 'member' END").run(PEOPLE.lea.email)
 
 const plans = await lea.api("/api/folders", {
   title: "Plans",

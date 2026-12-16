@@ -10,6 +10,10 @@ const COMMON: Array<[string, string]> = [
     "Limits sign-in and MCP to admins and listed members. Public links still open for guests. List github:<id>, verified emails, @domains or github-org:<org>, separated by commas.",
   ],
   [
+    "VITEHUB_ADMINS",
+    "Optional. Names the admins, and the way back in if you lose the admin account. List github:<numeric id>, separated by commas. While it is set, the first person to sign in is not made admin.",
+  ],
+  [
     "DROP_MODE",
     "Defaults to personal. Set team to let teammates find shared drops in the Team tab. Both modes give new top-level drops a public link by default.",
   ],
