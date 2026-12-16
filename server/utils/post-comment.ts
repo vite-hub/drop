@@ -5,6 +5,7 @@ import { encodeInk } from "vite-hub/comments/anchor"
 import { sitePageUrl } from "#shared/review"
 import { type CommentInput, CommentSchema, SitePageCommentSchema } from "#shared/schemas"
 import { clientAddress } from "./client-address"
+import { checkCommentFields } from "./comment-fields"
 import { attachmentsById, imageParent, lists, readCommentBody, requireSender, withImages } from "./comment-images"
 import {
   actorOf,
@@ -42,8 +43,9 @@ export async function postComment(event: H3Event, drop: DropRow, who: Identity |
   const guest = who ? null : await guestOf(event, { mint: true })
   const author = authorOf(who, who?.name ?? "Guest", guest)
   const reader = readerOf(who, guest)
-  const { agent, body, quote, label, page, build, mentions, ink, requestId, as: _sender, ...anchor } = input
+  const { agent, body, quote, label, page, build, fields, mentions, ink, requestId, as: _sender, ...anchor } = input
   const declared = agentMetadata(agent)
+  const actor = actorOf(who, declared)
   const earlier = requestId ? await earlierThread(drop, requestId, author, guest ?? (await guestOf(event))) : null
   if (earlier)
     return toComment(
@@ -53,6 +55,7 @@ export async function postComment(event: H3Event, drop: DropRow, who: Identity |
       await mentionedIn([earlier]),
       await commentSessionsFor([earlier], reader),
     )
+  const values = site && !actor ? await checkCommentFields(drop, fields, event) : {}
   const { row, attachments } = await withImages(
     images.length ? await imageParent(drop) : null,
     images,
@@ -69,9 +72,10 @@ export async function postComment(event: H3Event, drop: DropRow, who: Identity |
           elementX: null,
           elementY: null,
         },
+        values,
         body,
         author,
-        actor: actorOf(who, declared),
+        actor,
         mentions,
         attachments: ids,
         ...(requestId ? { requestId } : {}),

@@ -9,10 +9,12 @@ const props = withDefaults(
     at: number
     to: (item: T) => string
     variant?: "counter" | "dots"
+    more?: boolean
+    listLabel?: string
   }>(),
   { variant: "dots" },
 )
-const emit = defineEmits<{ show: [index: number]; step: [by: -1 | 1] }>()
+const emit = defineEmits<{ show: [index: number]; step: [by: -1 | 1]; list: [] }>()
 const open = defineModel<boolean>("open", { default: false })
 
 const [DefineList, ReuseList] = createReusableTemplate()
@@ -23,7 +25,7 @@ const first = computed(() => Math.max(0, Math.min(props.at - Math.floor(MOST / 2
 const shown = computed(() =>
   props.items.slice(first.value, first.value + MOST).map((item, offset) => ({ item, index: first.value + offset })),
 )
-const more = (index: number) =>
+const edge = (index: number) =>
   (index === first.value && index > 0) || (index === first.value + MOST - 1 && index < props.items.length - 1)
 
 const coarse = useMediaQuery("(pointer: coarse)")
@@ -50,7 +52,8 @@ function focusCurrent(event: Event) {
 }
 const keys = computed(() => (props.list ? "J K [" : "J K"))
 const meta = (item: FolderReviewItem) => item.where?.title ?? KIND_LABELS[item.kind]
-const label = computed(() => `${props.folder}, ${props.at + 1} of ${props.items.length}`)
+const here = computed(() => props.at >= 0 && props.at < props.items.length)
+const label = computed(() => (here.value ? `${props.folder}, ${props.at + 1} of ${props.items.length}` : props.folder))
 const popover = {
   content: { align: "center", side: "top", sideOffset: 8, collisionPadding: 8, onOpenAutoFocus: focusCurrent },
   ui: {
@@ -98,7 +101,7 @@ const popover = {
         :aria-label="by > 0 ? 'Next' : 'Previous'"
         class="folder-arrow"
         :data-usage="by > 0 ? 'folder-next' : 'folder-previous'"
-        :disabled="by > 0 ? at >= items.length - 1 : at <= 0"
+        :disabled="by > 0 ? at >= items.length - 1 && !more : at <= 0"
         type="button"
         @click="emit('step', by)"
       >
@@ -156,7 +159,19 @@ const popover = {
   >
     <template v-if="expanded">
       <ReuseArrow :by="-1" :sideways="true" />
-      <span v-if="!list" class="folder-count">{{ at + 1 }}<span class="text-muted">/{{ items.length }}</span></span>
+      <button
+        v-if="!list && listLabel"
+        :aria-label="listLabel"
+        class="folder-count"
+        data-usage="folder-list"
+        type="button"
+        @click="emit('list')"
+      >
+        {{ here ? at + 1 : "–" }}<span class="text-muted">/{{ items.length }}</span>
+      </button>
+      <span v-else-if="!list" class="folder-count"
+        >{{ at + 1 }}<span class="text-muted">/{{ items.length }}</span></span
+      >
       <UiPopover v-else v-model:open="open" :content="popover.content" :ui="popover.ui">
         <button
           :aria-label="`${open ? 'Hide' : 'Show'} the folder's items`"
@@ -181,7 +196,7 @@ const popover = {
           :aria-current="index === at ? 'page' : undefined"
           :aria-label="item.title"
           class="folder-dot"
-          :class="{ more: more(index) }"
+          :class="{ more: edge(index) }"
           data-usage="folder-dot"
           :to="to(item)"
           @click="pick($event, index)"
@@ -260,7 +275,7 @@ const popover = {
 }
 
 .folder-dots {
-  height: 16px;
+  height: var(--folder-nav-height, 16px);
 }
 
 /* Only a mouse gets the list icon; a phone opens the list from the count its dots turn into. */
@@ -272,7 +287,7 @@ const popover = {
 .folder-dot {
   display: grid;
   width: 14px;
-  height: 16px;
+  height: 100%;
   place-items: center;
   outline: none;
   touch-action: manipulation;
@@ -316,7 +331,7 @@ const popover = {
 
 /* The grown dots keep their row: no surface and the same height, with wide buttons for a thumb. */
 .folder-steps {
-  height: 16px;
+  height: var(--folder-nav-height, 16px);
   color: var(--ui-text-muted);
   font:
     500 13px/1 ui-sans-serif,
@@ -350,7 +365,10 @@ const popover = {
 
 @media (pointer: coarse) {
   .folder-dots,
-  .folder-steps,
+  .folder-steps {
+    height: var(--folder-nav-height, 24px);
+  }
+
   .folder-counter {
     height: 24px;
   }
@@ -361,7 +379,6 @@ const popover = {
 
   .folder-dot {
     width: 16px;
-    height: 24px;
   }
 
   .folder-dot[aria-current="page"] {

@@ -49,9 +49,15 @@ function go() {
 }
 
 const siteFrame = useTemplateRef<HTMLIFrameElement>("siteFrame")
+const { bottom: frameBottom } = useElementBounding(siteFrame)
+const dockCover = computed(() => (props.dockTop ? Math.max(0, Math.round(frameBottom.value - props.dockTop)) : 0))
 function hello() {
-  siteFrame.value?.contentWindow?.postMessage({ __drop: true, type: "hello" }, new URL(props.address).origin)
+  siteFrame.value?.contentWindow?.postMessage(
+    { __drop: true, type: "hello", bar: dockCover.value },
+    new URL(props.address).origin,
+  )
 }
+watch(dockCover, hello)
 onMounted(() => {
   if (!siteFrame.value?.contentDocument) hello()
 })
