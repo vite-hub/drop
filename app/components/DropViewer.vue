@@ -3741,7 +3741,7 @@ watch(
             </button>
           </template>
           <template v-if="docked" #bar>
-            <ViewerPhoneBar
+            <LazyViewerPhoneBar
               :key="drop.id"
               :count="openCount"
               :open="sheetOpen"

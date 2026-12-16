@@ -363,6 +363,7 @@ watch(
   max-width: calc(100% - 1rem);
 }
 .review-bar {
+  min-height: 4rem;
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
 }
 .review-dock[data-keyboard] .review-bar {
