@@ -1,5 +1,5 @@
 import { highlightedScreenshot } from "#shared/review-image"
-import { MAX_FILE_BYTES } from "#shared/schemas"
+import { MAX_FILE_BYTES } from "#shared/quotas"
 import type { FieldValues } from "#shared/comment-fields"
 import { indexCommentsOutbox } from "vite-hub/comments/client"
 import type { CommentDelivery, CommentsOutboxEntry, CommentsTransport, CommentThread } from "vite-hub/comments/client"

@@ -4,6 +4,7 @@ export const PLANS = ["free", "pro", "unlimited"] as const
 export type Plan = (typeof PLANS)[number]
 export const TIERS = ["free", "pro"] as const
 export const MIB = 1024 * 1024
+export const MAX_FILE_BYTES = 4 * MIB
 export const MAX_APP_FILES = 1000
 export const MAX_APP_BYTES = 25 * MIB
 export const DEFAULT_PRO_LIMITS = { drops: null, bytes: 1024 * MIB, writes: 10_000 } as const
