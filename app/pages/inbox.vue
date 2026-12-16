@@ -265,6 +265,7 @@ async function finish(item: InboxItem, snoozeUntil?: number, group?: InboxItem[]
     try {
       const conversation = await $fetch<{ items: InboxItem[] }>("/api/inbox/conversation", {
         query: { id: item.conversationId },
+        timeout: 3000,
       })
       thread = inboxDoneTargets(conversation.items, complete)
       later.forget(thread.map((entry) => entry.id))

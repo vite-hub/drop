@@ -36,10 +36,10 @@ export function rememberInbox(owner: string | undefined, key: string, response: 
     .catch(() => undefined)
 }
 
-export async function savedInbox(owner: string | undefined, key: string, error: unknown) {
+export async function savedInbox(owner: string | undefined, key: string, error?: unknown) {
   if (!owner) return
   const cache = inboxCache(owner)
-  if (error instanceof Error && "status" in error && error.status) {
+  if (error instanceof Error && "status" in error && error.status && Number(error.status) < 500) {
     if ([401, 403, 404, 410].includes(Number(error.status))) await cache.clear().catch(() => undefined)
     return
   }

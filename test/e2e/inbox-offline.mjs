@@ -25,9 +25,11 @@ void test("offline reload shows only saved text and never replaces an authentica
     ["/seed.js", await bundle("app/utils/inbox-offline.ts", "copies")],
   ])
   let refused = false
+  let hanging
   const server = createServer((request, response) => {
     const asset = assets.get(request.url.split("?")[0])
     if (asset) return response.writeHead(200, { "Content-Type": "application/javascript" }).end(asset)
+    if (hanging) return hanging.push(response)
     if (refused) return response.writeHead(403).end("Access refused")
     return response
       .writeHead(200, { "Content-Type": "text/html", "Cache-Control": "no-store" })
@@ -67,6 +69,21 @@ void test("offline reload shows only saved text and never replaces an authentica
   await page.getByText("Open me").click({ timeout: 5000 })
   assert.equal(await page.getByText("Offline text").isVisible(), true)
   assert.equal(await page.getByText("Private SSR").count(), 0)
+
+  hanging = []
+  await page.evaluate(() => (window.before = true))
+  await context.setOffline(false)
+  await page.waitForFunction(() => !window.before, undefined, { timeout: 10_000 })
+  await page.getByText("Open me").waitFor({ timeout: 10_000 })
+  assert.equal(await page.getByText("Private SSR").count(), 0)
+  const [slow] = hanging
+  hanging = undefined
+  slow.writeHead(200, { "Content-Type": "text/html", "Cache-Control": "no-store" }).end("The late answer")
+  await page.getByText("The late answer").waitFor({ timeout: 5000 })
+
+  await context.setOffline(true)
+  await page.reload()
+  await page.getByText("Open me").waitFor({ timeout: 5000 })
   refused = true
   await context.setOffline(false)
   await page.getByText("Access refused").waitFor({ timeout: 5000 })

@@ -7,7 +7,7 @@ export function useInbox(view: "pending" | "done" = "pending", folder?: () => st
   const base = view === "done" ? keys.inboxDone : keys.inbox
   const key = () => (folder?.() ? `${base}:${folder()}` : base)
   const query = computed(() => ({ includeSent: "1", view, ...(folder?.() ? { folder: folder() } : {}) }))
-  const copy = useInboxCopy(key)
+  const copy = useInboxCopy(key, (saved) => (page.data.value = saved))
   const page = useApi<InboxPage>("/api/inbox", {
     key,
     query,

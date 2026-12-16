@@ -12,7 +12,9 @@ const emit = defineEmits<{
 const { data: me } = useMe()
 const { items: inbox, markRead, refresh } = useInbox()
 const conversationKey = () => keys.conversation(id)
-const copy = useInboxCopy(conversationKey)
+const copy = useInboxCopy(conversationKey, (saved) => {
+  if (!thread.data.value.items.length) thread.data.value = saved
+})
 const prepared = prefetchedOptions(conversationKey, undefined, undefined, true)
 const cache = import.meta.client
   ? { ...prepared, ...copy.options, middleware: [...copy.options.middleware, ...prepared.middleware] }
@@ -25,13 +27,13 @@ const thread = useApi<{ items: InboxItem[] }>("/api/inbox/conversation", {
   ...cache,
   default: () => ({ items: [] }),
 })
+const items = computed(() => thread.data.value.items)
 watchEffect(
   () => {
-    if (thread.status.value === "success" || thread.error.value) emit("painted", id)
+    if (items.value.length || thread.status.value === "success" || thread.error.value) emit("painted", id)
   },
   { flush: "post" },
 )
-const items = computed(() => thread.data.value.items)
 const feed = computed(() => inbox.value.filter((item) => item.conversationId === id))
 watch(
   [items, feed],
