@@ -219,6 +219,7 @@ test.each([
   ["https://drop.acme.dev", "Acme Drop"],
   ["https://review.acme.co.uk", "Acme Drop"],
   ["https://acme.dev", "Acme Drop"],
+  ["https://drop.acme.workers.dev", "Acme Drop"],
   ["http://localhost:3000", "Your team's Drop"],
   ["http://127.0.0.1:3000", "Your team's Drop"],
   ["http://[::1]:3000", "Your team's Drop"],
