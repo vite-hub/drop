@@ -21,15 +21,7 @@ const CODE = [
   "LICENSE",
 ]
 
-const SOURCES = [
-  ...CODE,
-  "package.json",
-  "pnpm-lock.yaml",
-  "pnpm-workspace.yaml",
-  ".npmrc",
-  ".pnpmfile.cjs",
-  "patches",
-]
+const SOURCES = [...CODE, "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", ".npmrc", ".pnpmfile.cjs", "patches"]
 
 const NODE = "24"
 const PNPM = "11.18.0"
