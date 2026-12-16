@@ -941,3 +941,48 @@ test("the folder stays hidden outside a folder, while marking, and in Drop's own
     await browser.close()
   }
 }, 30_000)
+
+test("Drop's frame gets the element under a box it asks the script about, once it has said hello", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page } = await open(browser, "", {
+      frame: true,
+      html: '<button id="buy" style="position:fixed;left:20px;top:60px;width:120px;height:40px">Buy now</button>',
+    })
+    await page.evaluate(() => {
+      window.heard = []
+      addEventListener("message", (e) => e.data?.type === "described" && window.heard.push(e.data))
+    })
+    const describe = (id, rect) =>
+      page.evaluate(
+        ([site, message]) =>
+          document
+            .querySelector("iframe")
+            .contentWindow.postMessage({ __drop: true, type: "describe", ...message }, site),
+        [SITE, { id, rect }],
+      )
+    const over = { left: 40, top: 70, right: 100, bottom: 90 }
+    await describe(1, over)
+    await page.waitForTimeout(300)
+    assert.deepEqual(await page.evaluate(() => window.heard), [], "no answer before hello")
+
+    await page.evaluate((site) => {
+      document.querySelector("iframe").contentWindow.postMessage({ __drop: true, type: "hello" }, site)
+    }, SITE)
+    await describe(2, over)
+    await page.waitForFunction(() => window.heard.length)
+    const [answer] = await page.evaluate(() => window.heard)
+    assert.equal(answer.id, 2)
+    assert.equal(answer.selector, "#buy")
+    assert.match(answer.label, /Buy now/)
+    // The box's top-left is 20px right and 10px down in a 120 x 40 button.
+    assert.deepEqual(answer.spot, { x: 167, y: 250 })
+
+    // The frame's own window is not Drop: its message gets no answer.
+    await page.frames()[1].evaluate((rect) => postMessage({ __drop: true, type: "describe", id: 3, rect }, "*"), over)
+    await page.waitForTimeout(300)
+    assert.equal(await page.evaluate(() => window.heard.length), 1)
+  } finally {
+    await browser.close()
+  }
+}, 30_000)

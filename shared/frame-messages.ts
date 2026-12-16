@@ -2,7 +2,7 @@ import { InkSchema } from "vite-hub/comments/anchor"
 import * as v from "valibot"
 import { DRAFT_ID, DraftAnchor } from "./draft-blocks"
 import { MAX_QUIZ_BLOCKS, QuizAnswerInput, QuizId } from "./quiz"
-import { ImageKeySchema, QuoteContextSchema } from "./schemas"
+import { ImageKeySchema, QuoteContextSchema, ReviewElementFields } from "./schemas"
 
 export const PresenceSelection = v.pipe(
   v.object({
@@ -301,6 +301,12 @@ const ReviewScriptMessage = v.variant("type", [
     build: v.optional(v.string()),
   }),
   v.object({ __drop: v.literal(true), type: v.literal("key"), key: v.literal("meta_k") }),
+  v.object({
+    __drop: v.literal(true),
+    type: v.literal("described"),
+    id: v.pipe(v.number(), v.integer(), v.minValue(1)),
+    ...ReviewElementFields,
+  }),
 ])
 
 export function parseReviewScriptMessage(data: unknown) {
