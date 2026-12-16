@@ -463,13 +463,11 @@ export const PreviewPullsInput = v.pipe(
   v.object({
     repo: v.pipe(
       v.string(),
-      v.trim(),
       v.maxLength(200),
       v.description("The GitHub repository the previews are built from, as owner/name, like acme/app."),
     ),
     label: v.pipe(
       v.string(),
-      v.trim(),
       v.maxLength(63),
       v.description(
         "The preview's label in place of *, with {number} where the pull request number sits, like pr{number}-demo for https://pr1234-demo.preview.example.com.",

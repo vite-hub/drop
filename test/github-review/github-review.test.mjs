@@ -628,7 +628,7 @@ const previewsOf = async (id) => (await findDrop(id)).previewPulls
 test("people who edit a pattern site set and clear its previews' pull requests through publish and update_drop", async () => {
   state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
   const site = await call(publish, {
-    site: { url: SITE, previewPulls: { repo: " acme/app ", label: "pr{number}-demo" } },
+    site: { url: SITE, previewPulls: { repo: "acme/app", label: "pr{number}-demo" } },
     note: "Previews",
     lifetime: "review",
   })
