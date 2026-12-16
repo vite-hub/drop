@@ -24,6 +24,7 @@ const Activity = v.object({
   teamId: v.nullable(v.string()),
   folderIds: v.array(v.string()),
   messageId: v.optional(v.string()),
+  threadId: v.optional(v.string()),
 })
 const Envelope = v.object({ id: v.string(), occurredAt: v.number(), data: Activity })
 

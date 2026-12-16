@@ -252,6 +252,11 @@ export function served(pathname, method = "GET", path = `/f/${pathname}`) {
   request.context.params = { _: pathname }
   return request
 }
+export function openSignUps() {
+  sql.exec(
+    "INSERT OR REPLACE INTO verification (id, identifier, value, expires_at) VALUES ('open-sign-ups', 'vitehub-sign-up-mode', 'open', 253402214400000)",
+  )
+}
 export function reset() {
   sql.exec(
     "DELETE FROM quota_reservations; DELETE FROM abuse_reports; DELETE FROM drop_files; DELETE FROM vitehub_comment_messages; DELETE FROM vitehub_comment_threads; DELETE FROM vitehub_comment_counters; DELETE FROM drop_pins; DELETE FROM drop_seen; DELETE FROM drop_approvals; DELETE FROM drop_picks; DELETE FROM drop_labels; DELETE FROM drops; DELETE FROM drop_views; DELETE FROM drop_viewers; DELETE FROM blob_cleanup; DELETE FROM comment_cleanup; DELETE FROM code_images; DELETE FROM member; DELETE FROM invitation; DELETE FROM subscription; DELETE FROM organization; DELETE FROM user",

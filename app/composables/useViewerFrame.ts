@@ -71,6 +71,7 @@ export function useViewerFrame(options: {
   neighbours?: () => readonly DropDetail[]
   heading?: (id: string, copy: boolean) => void
   question?: (id: string) => void
+  questions?: (placed: string[], shown: string[]) => void
   editable?: Ref<boolean>
   editLayout?: (layout: Extract<FrameMessage, { type: "edit-layout" }>) => void
   editAt?: (point: ReadEditPoint, preview: EditPreviewTarget) => void
@@ -461,6 +462,9 @@ export function useViewerFrame(options: {
         return
       case "question":
         if (drop.value.kind === "markdown") options.question?.(message.id)
+        return
+      case "questions":
+        if (drop.value.kind === "markdown") options.questions?.(message.placed, message.shown)
         return
       case "edit-layout":
         if (drop.value.kind === "markdown") options.editLayout?.(message)

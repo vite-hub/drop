@@ -47,16 +47,6 @@ test("only a verified app admin gets every Console section", async () => {
   assert.deepEqual(await authorize(owner), member)
 })
 
-test("first admin setup opens only Auth in addition to the usual member sections", async () => {
-  const owner = { ...signed(user.email), team: { id: "team", role: "owner" } }
-  for (const context of [owner, { ...owner, surface: "mcp" }]) {
-    state.firstAdminContext = context
-    assert.deepEqual(await authorize(context), { sections: ["site", "comments:read", "auth"] })
-    state.firstAdminContext = undefined
-    assert.deepEqual(await authorize(context), { sections: ["site", "comments:read"] })
-  }
-})
-
 test("only the browser Site access handoff can request page write grants", async () => {
   const body = { t: "q", i: "test", m: "site.access", a: [{}] }
   const signedBody = (payload) => ({

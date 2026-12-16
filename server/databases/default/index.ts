@@ -8,7 +8,7 @@ import { abuseReports } from "./trust"
 import { skillSettings } from "./skills"
 import { uiUsage } from "./usage"
 import { reviewSubmissions } from "./review-submissions"
-import { invitation, member, organization, subscription } from "./teams"
+import { commentFieldSchemas, invitation, member, organization, subscription } from "./teams"
 import { activityCursor, webhookAttempts, webhookAudit, webhookPolicies, webhookSends, webhooks } from "./webhooks"
 import {
   blobCleanup,
@@ -472,6 +472,7 @@ export const rateLimit = sqliteTable("rate_limit", {
 })
 
 export {
+  commentFieldSchemas,
   activityCursor,
   webhookAttempts,
   webhookAudit,
@@ -523,6 +524,7 @@ export default defineDatabase({
     codeImages,
     commentAttachments,
     commentCleanup,
+    commentFieldSchemas,
     dropActions,
     commentReplySessions,
     commentResolutionSessions,

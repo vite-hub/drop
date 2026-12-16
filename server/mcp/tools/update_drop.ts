@@ -7,7 +7,13 @@ import { LIFETIMES, MAX_KEEP_REASON } from "#shared/expiry"
 import { MAX_SLUG, slugify } from "#shared/links"
 import { changedNotice, resolveComments, Resolves } from "../../utils/comments"
 import { permissions, toSummary } from "../../utils/drops"
-import { findDropOrSite, mayResolveSite } from "../../utils/review"
+import {
+  checkedPreviewPulls,
+  findDropOrSite,
+  mayResolveSite,
+  PreviewPullsInput,
+  savePreviewPulls,
+} from "../../utils/review"
 import { OrderSchema, PositionSchema } from "#shared/schemas"
 import { SHARES } from "#shared/share"
 import { type DropChange, updateDrop } from "../../utils/drop-update"
@@ -107,11 +113,19 @@ export default defineMcpTool({
           ),
         ),
       ),
+      previewPulls: v.optional(
+        v.pipe(
+          v.nullable(PreviewPullsInput),
+          v.description(
+            "Pattern sites only: the repository of its previews and where the pull request number sits in a preview's label, so readers can send their comments on a preview to that pull request as a GitHub review. null clears it.",
+          ),
+        ),
+      ),
       resolves: v.optional(Resolves),
       agent: v.optional(WriterAgentInput),
     }),
   ),
-  handler: async ({ id, renew, trash, resolves, resources, agent, note, ...rest }, event) => {
+  handler: async ({ id, renew, trash, resolves, resources, previewPulls, agent, note, ...rest }, event) => {
     const who = await requireIdentity(event)
     if (rest.slug !== undefined && !slugify(rest.slug))
       throw new HTTPError({ status: 400, message: "Use letters or numbers in the slug." })
@@ -129,7 +143,7 @@ export default defineMcpTool({
       ...(renew ? { renew: true } : {}),
       ...(trash !== undefined ? { trashed: trash } : {}),
     }
-    if (!Object.keys(change).length && !resolves?.length && !resources)
+    if (!Object.keys(change).length && !resolves?.length && !resources && previewPulls === undefined)
       throw new HTTPError({ status: 400, message: "Nothing to change." })
     const mayResolve = drop.kind === "site" ? mayResolveSite(drop, who, false) : permissions(drop, who).manage
     if (resolves?.length && (isAttachment(drop) || !mayResolve))
@@ -137,6 +151,9 @@ export default defineMcpTool({
     const links = resources && resourceList(resources)
     if (links && (isAttachment(drop) || !permissions(drop, who).edit))
       throw new HTTPError({ status: 404, message: `No drop with id ${id}.` })
+    if (previewPulls !== undefined && !permissions(drop, who).edit)
+      throw new HTTPError({ status: 404, message: `No drop with id ${id}.` })
+    if (previewPulls) checkedPreviewPulls((drop.kind === "site" && drop.siteUrl) || "", previewPulls)
     if (links && drop.expired && trash !== false)
       throw new HTTPError({ status: 409, message: "This drop is in the Trash. Restore it first." })
     const changed = Object.keys(change).length ? await updateDrop(drop, who, { ...change, agent }, event) : null
@@ -145,6 +162,7 @@ export default defineMcpTool({
       await saveResources(drop, links)
       if (!changed) await recordAction(drop, who, "resources", agentMetadata(agent))
     }
+    if (previewPulls !== undefined) await savePreviewPulls(drop, previewPulls)
     const { threads, changed: skipped } = resolves?.length
       ? await resolveComments(drop, resolves, who, agentMetadata(agent))
       : { threads: [], changed: [] }
@@ -165,7 +183,7 @@ export default defineMcpTool({
       content: [
         {
           type: "text" as const,
-          text: `Updated${links ? `, ${links.length ? `${links.length} ${links.length === 1 ? "link" : "links"}` : "no links"} at the top` : ""}${resolved.length ? `, resolved ${resolved.map((n) => `#${n}`).join(", ")}` : ""}:\n${dropLine(updated)}${embedSection(warnings)}${changedNotice(skipped)}`,
+          text: `Updated${links ? `, ${links.length ? `${links.length} ${links.length === 1 ? "link" : "links"}` : "no links"} at the top` : ""}${previewPulls ? `, previews go to pull requests in ${previewPulls.repo}` : previewPulls === null ? ", previews no longer name pull requests" : ""}${resolved.length ? `, resolved ${resolved.map((n) => `#${n}`).join(", ")}` : ""}:\n${dropLine(updated)}${embedSection(warnings)}${changedNotice(skipped)}`,
         },
       ],
       structuredContent: result,

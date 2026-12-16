@@ -16,6 +16,7 @@
         "server/content.ts",
         // ViteHub's sitemap entries (`seo.sitemap`), found by convention.
         "server/sitemap.ts",
+        "console/**/*.vue",
         // Tags in content/docs/**/*.md (`::roles-table`) render these; knip doesn't read the Markdown.
         "app/components/docs/md/*.vue",
         // Nuxt auto-imports these viewer controls; their references are template/runtime driven.
@@ -44,6 +45,7 @@
       ],
       "project": [
         "app/**/*.{ts,vue,css}",
+        "console/**/*.vue",
         "server/**/*.ts",
         "shared/**/*.ts",
         "scripts/**/*.{ts,mjs}",

@@ -10,6 +10,8 @@ const props = defineProps<{
   folded?: boolean
   handleLabel?: string
   keepFocus?: boolean
+  docked?: boolean
+  bare?: boolean
 }>()
 const emit = defineEmits<{ close: [] }>()
 const peek = defineModel<boolean>("peek", { default: false })
@@ -19,7 +21,9 @@ const hideTools = computed(() => keyboard.value && (!props.editing || props.open
 const root = useTemplateRef<HTMLElement>("root")
 const panel = useTemplateRef<HTMLElement>("panel")
 const place = useTemplateRef<HTMLElement>("place")
-const toolbar = useTemplateRef<HTMLElement>("toolbar")
+const pill = useTemplateRef<HTMLElement>("toolbar")
+const bar = useTemplateRef<HTMLElement>("bar")
+const toolbar = computed(() => (props.docked && props.bare ? bar.value : pill.value))
 const tabs = useTemplateRef<HTMLElement>("tabs")
 const tabChildren = shallowRef<HTMLElement[]>([])
 const OPEN_CARD = '[data-page-tab][data-state="open"], [data-decision]:not([data-collapsed], [data-full])'
@@ -156,7 +160,8 @@ function focusTool(button?: HTMLElement | null) {
   if (collapsed.value) handle.value?.focus({ preventScroll: true })
   else button?.focus({ preventScroll: true })
 }
-defineExpose({ focusTrigger, focusTool, top, toolbar })
+const { height: barHeight } = useElementSize(bar, undefined, { box: "border-box" })
+defineExpose({ focusTrigger, focusTool, top, toolbar, barHeight })
 watch(
   () => props.folded,
   (folded) => !folded && (peek.value = false),
@@ -214,6 +219,7 @@ watch(
       ref="root"
       :data-comments-open="open || undefined"
       :data-keyboard="keyboard || undefined"
+      :data-docked="docked || undefined"
       class="review-dock @container/review-dock pointer-events-none inset-x-2 bottom-(--review-dock-gap) flex max-h-[calc(100%-2rem)] flex-col items-center gap-2 sm:inset-x-4"
       :class="overlay ? 'fixed z-[60]' : 'absolute z-30'"
     >
@@ -256,6 +262,7 @@ watch(
       </div>
       <div
         ref="place"
+        v-show="!docked || !bare"
         class="review-place relative z-[2] grid max-w-full shrink-0 justify-items-center"
         :class="{ 'review-away': hideTools }"
         :style="foldTo"
@@ -301,6 +308,14 @@ watch(
           <slot name="below" />
         </div>
       </div>
+      <slot v-if="docked" name="float" />
+      <div
+        v-if="docked"
+        ref="bar"
+        class="review-bar pointer-events-auto w-full border-t border-default bg-default px-2 pt-2"
+      >
+        <slot name="bar" />
+      </div>
     </div>
   </Teleport>
 </template>
@@ -333,6 +348,25 @@ watch(
   .review-dock[data-inbox]::before {
     inset-inline: -1rem;
   }
+}
+
+/* On a phone the bar is part of the screen's bottom edge, and the keyboard pushes it up. */
+.review-dock[data-docked][data-docked] {
+  --review-dock-gap: 0px;
+  inset-inline: 0;
+  bottom: var(--review-keyboard-inset, 0px);
+}
+.review-dock[data-docked]::before {
+  content: none;
+}
+.review-dock[data-docked] > :not(.review-bar) {
+  max-width: calc(100% - 1rem);
+}
+.review-bar {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+.review-dock[data-keyboard] .review-bar {
+  padding-bottom: 0.5rem;
 }
 
 .review-tabs {

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { mkdir, readFile } from "node:fs/promises"
+import { DatabaseSync } from "node:sqlite"
 import { crc32, deflateSync } from "node:zlib"
 import { chromium } from "playwright"
 
@@ -34,6 +35,15 @@ async function pickMore(page, name) {
     .getByRole("menuitem")
     .filter({ has: page.getByText(name, { exact: true }) })
     .click()
+}
+
+/** On a phone, More opens a sheet from the docked bar. */
+const phoneBar = (page) => page.locator("[data-phone-bar]")
+async function openSheet(page) {
+  await phoneBar(page).getByRole("button", { name: /^More/ }).click({ timeout: WAIT })
+  const sheet = page.locator("[data-phone-sheet]")
+  await sheet.waitFor({ timeout: WAIT })
+  return sheet
 }
 
 const browser = await chromium.launch()
@@ -85,6 +95,18 @@ async function signUp(context, name, email) {
       await new Promise((resolve) => setTimeout(resolve, (error.retryAfter > 0 ? error.retryAfter : 10) * 1000 + 250))
     }
   }
+}
+
+/** Chooses Anyone for sign-ups, as an admin does in the Console. The Console operation needs a Console session, which
+ * a script has not got, so this writes the row that operation stores, in the database of the built server. */
+function openSignUps() {
+  const database = new DatabaseSync(process.env.DROP_DATABASE_URL.replace(/^file:/, ""))
+  database
+    .prepare(
+      "INSERT OR REPLACE INTO verification (id, identifier, value, expires_at) VALUES ('open-sign-ups', 'vitehub-sign-up-mode', 'open', 253402214400000)",
+    )
+    .run()
+  database.close()
 }
 
 /** Publishes a Markdown drop, or its next version with `supersedes`, and shares it on a public link. */
@@ -154,6 +176,7 @@ const newComment = (page) => page.getByRole("region", { name: "New comment" }).g
 // The owner publishes; a guest, in a context of their own, reads the public link.
 const owner = await browser.newContext({ viewport: { width: 1400, height: 900 } })
 await signUp(owner, "Owner", `live-${crypto.randomUUID()}@example.test`)
+openSignUps()
 const guest = await browser.newContext({ viewport: { width: 1400, height: 900 } })
 const errors = []
 const tab = async (context) => {
@@ -576,16 +599,24 @@ await step("5c. Markdown: the review bar stays above the phone keyboard while ty
       await frame.locator("drop-comments .ec").waitFor({ state: "visible" })
       await page.setViewportSize({ width: 390, height: 455 })
       await page.locator(".review-dock[data-keyboard]").waitFor({ timeout: WAIT })
-      const trigger = commentMode(page)
+      const field = page.getByRole("textbox", { name: "Comment on this item" })
       if (typeFirst) {
         await page.keyboard.type("Our ")
         await page.locator(".drop-doc .ProseMirror").getByText("Our First stop.").waitFor({ timeout: WAIT })
       }
-      const box = await trigger.boundingBox()
-      check(box && box.y + box.height <= 455, "the Comments button fits above the keyboard")
+      const box = await field.boundingBox()
+      check(box && box.y + box.height <= 455, "the comment field fits above the keyboard")
       if (typeFirst) await shot(page, "5c-phone")
-      await trigger.tap({ timeout: WAIT })
-      await page.getByRole("textbox", { name: "Comment on this item" }).waitFor({ timeout: WAIT })
+      await field.tap({ timeout: WAIT })
+      check(await until(() => field.evaluate((el) => el === document.activeElement)), "tapping the field types in it")
+      check(await page.locator("#drop-comments").isHidden(), "the field opens no panel")
+      if (typeFirst) {
+        await field.fill("A comment in progress")
+        await page.locator(".drop-doc .ProseMirror").getByText("Our First stop.").tap()
+        await page.keyboard.type("Then ")
+        await page.locator(".drop-doc .ProseMirror").getByText("Then ").waitFor({ timeout: WAIT })
+        check((await field.inputValue()) === "A comment in progress", "editing the document keeps the comment draft")
+      }
       await page.close()
     }
   } finally {
@@ -1644,28 +1675,32 @@ await step("18. The Inbox and What’s new share the release’s read state", as
   const longDoc = await publish(owner, "Long touch plan", "A line to scroll past.\n\n".repeat(80))
   const mobile = await browser.newContext({
     storageState: await owner.storageState(),
-    viewport: { width: 390, height: 844 },
+    viewport: { width: 700, height: 844 },
     isMobile: true,
     hasTouch: true,
   })
   try {
-    const phone = await mobile.newPage()
-    await open(phone, `/drops/${longDoc.id}`)
-    const link = phone.getByRole("link", { name: "Open Inbox" })
-    await inbox(phone).tap()
+    const tablet = await mobile.newPage()
+    await open(tablet, `/drops/${longDoc.id}`)
+    const link = tablet.getByRole("link", { name: "Open Inbox" })
+    await inbox(tablet).tap()
     await link.waitFor({ timeout: WAIT })
-    await phone.touchscreen.tap(4, 200)
+    await tablet.touchscreen.tap(4, 200)
     await link.waitFor({ state: "hidden", timeout: WAIT })
 
-    await inbox(phone).tap()
+    await inbox(tablet).tap()
     await link.waitFor({ timeout: WAIT })
-    const touch = await mobile.newCDPSession(phone)
+    const touch = await mobile.newCDPSession(tablet)
     await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: 4, y: 380 }] })
     for (const y of [340, 300, 260, 220, 180]) {
       await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: 4, y }] })
     }
     await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
     await link.waitFor({ state: "hidden", timeout: WAIT })
+
+    await tablet.setViewportSize({ width: 390, height: 844 })
+    await (await openSheet(tablet)).getByRole("link", { name: "Inbox" }).tap()
+    await tablet.locator("#inbox-list").waitFor({ timeout: WAIT })
   } finally {
     await mobile.close()
   }
@@ -1791,23 +1826,21 @@ await step("19. A shared folder delivers site comments only to followers who can
 })
 
 const layoutPoll = "\n\n::poll{#layout}\nWhich layout?\n\n- [ ] Tabs\n- [ ] Sidebar\n::"
-await step("20. Markdown: Answer leaves comment mode on a phone", async (check) => {
+await step("20. Markdown: answering a question on a phone keeps the comment being written", async (check) => {
   const doc = await publish(owner, "Phone question", V1 + layoutPoll)
   const page = await tab(owner)
   await page.setViewportSize({ width: 375, height: 667 })
   await open(page, `/drops/${doc.id}`)
 
-  await commentMode(page).click({ timeout: WAIT })
   const field = page.getByRole("textbox", { name: "Comment on this item" })
   const draft = "An unsent page comment"
   await field.fill(draft, { timeout: WAIT })
-  const answer = page.getByRole("button", { name: "Answer the question" })
-  await answer.click({ timeout: WAIT })
+  await (await openSheet(page)).getByRole("button", { name: "1 question to answer" }).click({ timeout: WAIT })
   const dialog = page.getByRole("dialog", { name: "Question", exact: true })
   await dialog.getByRole("button", { name: "Close", exact: true }).click({ timeout: WAIT })
   await dialog.waitFor({ state: "hidden", timeout: WAIT })
-  check(await until(() => answer.evaluate((element) => element === document.activeElement)), "focus returns to Answer")
-  await commentMode(page).click({ timeout: WAIT })
+  const more = phoneBar(page).getByRole("button", { name: /^More/ })
+  check(await until(() => more.evaluate((element) => element === document.activeElement)), "focus returns to More")
   check((await field.inputValue({ timeout: WAIT })) === draft, "the page comment draft is retained")
   await page.close()
 })
@@ -1825,14 +1858,14 @@ await step("21. Answered questions keep number shortcuts and open from More in I
 
   await page.setViewportSize({ width: 360, height: 780 })
   await open(page, `/inbox?drop=${doc.id}`)
-  const bar = page.locator(BAR)
-  await commentMode(page).waitFor()
-  assert.equal(await bar.getByRole("button").count(), 2, "Only Comments and More appear in the Inbox toolbar")
-  await pickMore(page, "View answer")
+  const field = page.getByRole("textbox", { name: "Comment on this item" })
+  await field.waitFor({ timeout: WAIT })
+  check(await page.locator(BAR).isHidden(), "the docked bar takes the toolbar's place")
+  await (await openSheet(page)).getByRole("button", { name: "View answer" }).click({ timeout: WAIT })
   const question = page.getByRole("dialog", { name: "Question", exact: true })
   await question.getByRole("button", { name: "Close", exact: true }).click()
   await question.waitFor({ state: "hidden" })
-  await bar.locator('[data-usage="more"]:focus').waitFor()
+  await phoneBar(page).locator('[data-usage="more"]:focus').waitFor({ timeout: WAIT })
   await page.close()
 })
 
@@ -1866,7 +1899,6 @@ await step("22. Open one Inbox thread without reading its neighbour, then switch
   await button(/Table for two/).click()
   const thread = page.locator("[data-comment-editor]")
   await thread.filter({ hasText: "Table for two?" }).waitFor()
-  await button(/Show 2 updates/).click()
   check(await until(async () => (await inbox())[0]), "opening the mention reads it")
   assert.deepEqual(await inbox(), [true, false])
 
@@ -1897,15 +1929,16 @@ await step("22. Open one Inbox thread without reading its neighbour, then switch
   await page.waitForURL(inboxSelection)
   await ticketsThread.waitFor()
   await page.setViewportSize({ width: 390, height: 844 })
-  assert.equal(await page.locator("[data-folder-nav]").count(), 0)
-  await pickMore(page, "Back to Inbox")
-  const collapsed = button(/Show 2 updates/)
-  await collapsed.or(button(/Hide 2 updates/)).waitFor()
-  if (await collapsed.isVisible()) await collapsed.click()
-  await button(/Hide 2 updates/).waitFor()
+  const dots = page.locator("[data-top-nav] .folder-dot")
+  await dots.first().waitFor()
+  assert.equal(await dots.count(), 2, "each thread is an item to move to")
+  await page.locator("[data-top-nav]").getByRole("button", { name: "Back to Inbox" }).click()
   await button(/both tickets/).click()
-  await pickMore(page, "Done")
+  await (await openSheet(page)).getByRole("button", { name: "Done", exact: true }).click()
   await button("Undo").waitFor()
+  await thread.filter({ hasText: "Table for two?" }).waitFor()
+  assert.equal(await dots.count(), 0, "the finished thread took its dot")
+  await page.locator("[data-top-nav]").getByRole("button", { name: "Back to Inbox" }).click()
   await button(/Table for two/).waitFor()
   check(!(await button(/both tickets/).count()), "Done only removes the selected thread")
   await page.getByRole("group", { name: "Inbox view" }).getByRole("button", { name: "Done" }).click()
@@ -1915,7 +1948,8 @@ await step("22. Open one Inbox thread without reading its neighbour, then switch
   await button("Restore").click()
   await page.getByText("Nothing marked as done yet.").waitFor()
   await page.getByRole("group", { name: "Inbox view" }).getByRole("button", { name: "Inbox" }).click()
-  await button(/Hide 2 updates/).waitFor()
+  await button(/both tickets/).waitFor()
+  await button(/Table for two/).waitFor()
   await page.close()
 
   const hotel = await publish(member, "Accommodation", "Book a room.")
@@ -2355,29 +2389,21 @@ await step("27. Invite a reader privately and approve comments in the Inbox deta
   }
   await reader.goto(new URL("/inbox", origin).href)
   await reader.getByRole("button", { name: /Ready to review/ }).waitFor()
+  await api(owner, "/api/inbox/access", { action: "invite", dropId: doc.id, to: email, role: "view" })
   await open(writer, path)
   await share(writer)
   const panel = writer.getByRole("dialog", { name: "Share drop" })
   const access = panel.getByRole("combobox", { name: "Who can open it" })
-  const permission = panel.getByRole("combobox", { name: "Invitation permission" })
   check((await access.innerText()) === "Restricted", "the owner sees the current setting")
-  check(!(await permission.count()), "personal permissions appear after choosing a recipient")
   check(!(await writer.getByRole("option").count()), "opening Share leaves the link setting unobstructed")
   await access.click()
   await writer.getByRole("option", { name: /Public link/ }).waitFor()
   await writer.keyboard.press("Escape")
   await writer.getByRole("listbox").waitFor({ state: "hidden" })
   check(await until(() => access.evaluate((button) => button === document.activeElement)), "Escape refocuses access")
-  const recipient = panel.getByPlaceholder("Name or account email")
-  await recipient.fill("Alex")
-  await writer.getByRole("option", { name: /Alex Reader/ }).click()
-  check((await permission.innerText()) === "Can view", "each invitation starts with view access")
-  await panel.getByRole("button", { name: "Change recipient" }).click()
-  await recipient.fill(email)
-  await recipient.press("Escape")
-  await panel.getByRole("button", { name: "Invite", exact: true }).click()
-  await writer.getByText("Invited Alex Reader", { exact: true }).waitFor()
-  check((await recipient.inputValue()) === "", "sending clears the typed email")
+  const invited = panel.getByRole("list", { name: "People" }).getByRole("listitem")
+  await invited.getByRole("button", { name: "Cancel invitation for Alex Reader" }).waitFor()
+  check((await invited.innerText()).includes("Invited · View"), "Share lists the pending invitation and its role")
   await accept(reader, /invited.*Private brief/i)
   await open(reader, path)
   check(!(await api(member, `/api${path}`)).canComment, "the reader starts with view-only access")

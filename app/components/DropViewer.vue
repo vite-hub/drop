@@ -68,6 +68,11 @@ const drop = computed(() => currentDrop)
 const site = drop.value.kind === "site" ? useSitePreview(drop, state.list) : undefined
 const publishedComments = computed(() => site?.scoped(state.comments.data.value) ?? state.comments.data.value)
 const comments = computed(() => site?.scoped(state.list.value) ?? state.list.value)
+const githubReview = computed(() => {
+  if (site) return site.githubReview.value
+  const review = drop.value.githubReview
+  return review && "previews" in review ? undefined : review
+})
 
 const siteReview =
   drop.value.kind === "site"
@@ -917,6 +922,7 @@ const { docFrames, contentOrigin, frameScheme, pageScheme, ready, send, unplaced
     unreadMessages,
     neighbours: () => inboxNeighbours?.value ?? inFolder.neighbours.value,
     question: (id) => openQuestion(id),
+    questions: (placed, shown) => (docQuestions.value = { placed, shown }),
     editable: clickToEdit,
     editLayout({ top, left, width, blockTop }) {
       headerHeight.value = top
@@ -1732,7 +1738,8 @@ const pillActions = computed(() => {
   return { actions: arrangePill(actions, pillLayout.value.order), danger }
 })
 type PillAction = (typeof pillActions.value.actions)[number]
-const inBar = (action: PillAction) => !MENU_ONLY.includes(action.id) && pillLayout.value.bar.includes(action.id)
+const inBar = (action: PillAction) =>
+  !docked.value && !MENU_ONLY.includes(action.id) && pillLayout.value.bar.includes(action.id)
 const barActions = computed(() =>
   pillActions.value.actions.filter((action) => action.id === "comments" || inBar(action)),
 )
@@ -1752,9 +1759,9 @@ const showPresent = computed(
 const moreItems = computed<DropdownMenuItem[][]>(() => {
   const { actions, danger } = pillActions.value
   const groups: DropdownMenuItem[][] = []
-  if (inInbox.value) {
+  if (inInbox.value || docked.value) {
     const review: DropdownMenuItem[] = []
-    if (phone.value && decisions.value)
+    if (phone.value && decisions.value && (!docked.value || answered.value))
       review.push({
         label: answered.value ? "View answer" : "Answer the question",
         icon: answered.value ? "i-mingcute-check-line" : "i-mingcute-question-line",
@@ -1775,17 +1782,6 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
     if (showPresent.value)
       review.push({ label: "Present", icon: "i-mingcute-presentation-2-line", ...usage.menu("present", present) })
     groups.push(review)
-  }
-  if (inboxNav) {
-    const nav: DropdownMenuItem[] = [
-      { label: "Back to Inbox", icon: "i-mingcute-arrow-left-line", onSelect: inboxNav.back },
-    ]
-    const swipe = inboxSwipe.value
-    if (swipe?.previous)
-      nav.push({ label: "Previous item", icon: "i-mingcute-up-line", kbds: ["K"], onSelect: () => swipe.step(-1) })
-    if (swipe?.next)
-      nav.push({ label: "Next item", icon: "i-mingcute-down-line", kbds: ["J"], onSelect: () => swipe.step(1) })
-    groups.push(nav)
   }
   if (inboxDropPath) groups.push([{ label: "Open drop", icon: "i-mingcute-arrow-right-up-line", to: inboxDropPath }])
   let group = ""
@@ -1814,16 +1810,27 @@ const customizeRows = computed(() =>
     kbd: item.kbds?.[0]?.toString(),
   })),
 )
+const hereLabel = computed(() => {
+  const people = presence.people.value.map((person) => presenceLabel(person, drop.value.kind === "site"))
+  return people.length ? `Here now: ${people.join(", ")}` : ""
+})
+const shareButton = computed(() => ({
+  "aria-label": ["Share drop", hereLabel.value].filter(Boolean).join(". "),
+  "aria-haspopup": "dialog" as const,
+  "aria-expanded": shareOpen.value,
+  "data-usage": "share",
+}))
 function pillButton({ id, item }: PillAction) {
   const named = pillLayout.value.named.includes(id)
+  const faces = id === "share" && presence.people.value.length > 0
   return {
     "aria-keyshortcuts": item.kbds?.[0]?.toString(),
-    "aria-label": id === "share" ? "Share drop" : item.label,
+    "aria-label": item.label,
     "aria-pressed": item.type === "checkbox" ? Boolean(item.checked) : undefined,
-    ...(id === "share" && { "aria-haspopup": "dialog" as const, "aria-expanded": shareOpen.value }),
+    ...(id === "share" && shareButton.value),
     "data-usage": id,
-    "data-pill-icon": named ? undefined : "",
-    icon: item.icon,
+    "data-pill-icon": named || faces ? undefined : "",
+    icon: faces ? undefined : item.icon,
     label: named ? item.label : undefined,
     loading: item.loading,
   }
@@ -1905,6 +1912,65 @@ const canCommentOnPage = computed(
     !lightbox.value,
 )
 watch(canUseCommentMode, (available) => !available && (commentMode.value = false))
+const docked = computed(() =>
+  phoneBar({
+    phone: phone.value,
+    canComment: canCommentOnPage.value,
+    signedIn: Boolean(me.value),
+    pillOnly:
+      drop.value.kind === "board" ||
+      Boolean(writing.value) ||
+      commentMode.value ||
+      tool.value === "mark" ||
+      Boolean(shownVersion.value) ||
+      Boolean(variants.value) ||
+      galleryShown.value,
+  }),
+)
+const editTrouble = computed(
+  () =>
+    editing.value &&
+    (Boolean(live.refused.value) ||
+      !live.writable.value ||
+      Boolean(live.saveError.value) ||
+      live.status.value !== "connected"),
+)
+const hasLinks = computed(
+  () => drop.value.kind !== "markdown" && Boolean(relatesTo.value || drop.value.resources?.length),
+)
+const dockTools = computed(
+  () => editTrouble.value || presence.people.value.length > 0 || Boolean(drop.value.githubReview) || hasLinks.value,
+)
+const sheetOpen = ref(false)
+const sheetItems = computed<DropdownMenuItem[][]>(() => {
+  const inbox: DropdownMenuItem = inboxOrigin.value
+    ? { label: "Back to Inbox", icon: "i-mingcute-arrow-left-line", onSelect: backToInbox }
+    : { label: "Inbox", icon: "i-mingcute-inbox-line", to: "/inbox" }
+  const groups = moreItems.value.map((group) =>
+    group.flatMap((item) => {
+      if (item.action === "done") return []
+      if (item.usageControl !== "comments") return [item]
+      return canUseCommentMode.value ? [{ ...item, label: "Comment on a spot" }] : []
+    }),
+  )
+  const linkRow: DropdownMenuItem = {
+    label: "Copy link",
+    icon: "i-mingcute-link-line",
+    onSelect: () => copyLink("Link copied"),
+  }
+  return [[...(inInbox.value ? [] : [inbox]), linkRow], ...groups].filter((group) => group.length)
+})
+const sheetDone = computed(() => {
+  const target = completion.value
+  return (
+    target && {
+      label: target.restore ? "Restore" : "Done",
+      icon: target.restore ? "i-mingcute-back-line" : "i-mingcute-check-line",
+      restore: target.restore,
+      run: (until?: number) => target.finish(target.item, until),
+    }
+  )
+})
 const inspectable = computed(
   () => framed.value && annotationsEnabled.value && !lightbox.value && ["html", "app"].includes(drop.value.kind),
 )
@@ -2720,7 +2786,9 @@ const deliveryCount = computed(() =>
 )
 const recoveryCount = computed(() => delivery.value.unlisted.length + outbox.heldIds.value.length)
 const unlistedHere = computed(() => delivery.value.unlisted.some((entry) => dropOf(entry) === drop.value.id))
+const siteFields = provideSiteCommentFields(() => drop.value)
 provideDropComments({
+  fields: siteFields,
   source: () => panelComments.value,
   scope: () => activityScope.value,
   page: () => (isApp.value ? page.value : site?.page.value),
@@ -3168,6 +3236,28 @@ function answerQuestion(event?: MouseEvent) {
   if (event && decisionRef.value) decisionRef.value.answerFrom(event)
   else decisionCollapsed.value = false
 }
+const docQuestions = shallowRef<{ placed: string[]; shown: string[] }>({ placed: [], shown: [] })
+watch(
+  () => drop.value.id,
+  () => (docQuestions.value = { placed: [], shown: [] }),
+  { flush: "sync" },
+)
+const questionsLeft = computed(() =>
+  decisions.value && canDecide.value ? decisions.value.filter((_, index) => !currentPicks.value[index]) : [],
+)
+const questionsButton = computed(
+  () =>
+    docked.value &&
+    questionsLeft.value.length > 0 &&
+    decisionCollapsed.value &&
+    !commentsOpen.value &&
+    !questionsLeft.value.some((question) => docQuestions.value.shown.includes(question.id)),
+)
+function nextQuestion() {
+  const next = questionsLeft.value.find((question) => docQuestions.value.placed.includes(question.id))
+  if (next) send({ type: "focus-draft", selector: `[data-question="${CSS.escape(next.id)}"]` })
+  else answerQuestion()
+}
 function openQuestion(id: string) {
   const index = decisions.value?.findIndex((decision) => decision.id === id) ?? -1
   if (index < 0) return
@@ -3387,9 +3477,23 @@ watch(
         <LazyUiSelect v-if="pages.length > 1" v-model="page" class="w-40 font-mono" :items="pages" size="xs" />
       </div>
 
+      <ViewerTopNav
+        v-if="phone && !inInbox && folderShown && drop.folderReview"
+        v-model:open="folderListOpen"
+        :at="folderAt"
+        :back="`Back to ${drop.folderReview.folder.title}`"
+        :items="folderItems"
+        :list="{ to: inFolder.to(drop.folderReview.folder), items: folderItems, link: inFolder.to }"
+        :name="drop.folderReview.folder.title"
+        :to="inFolder.to"
+        @back="navigateTo(inFolder.to(drop.folderReview.folder))"
+        @show="inFolder.show"
+        @step="inFolder.step"
+      />
       <div
         class="relative flex min-h-0 flex-1 flex-col"
         :class="dockClearance && drop.kind !== 'folder' ? 'pb-28 sm:pb-20' : ''"
+        :style="docked ? { paddingBottom: `${reviewDock?.barHeight ?? 0}px` } : undefined"
       >
         <div ref="card" class="relative flex min-h-0 flex-1 flex-col" :class="{ 'overflow-y-auto': editorReady }">
           <textarea
@@ -3574,6 +3678,8 @@ watch(
         <ViewerReviewDock
           ref="reviewDock"
           :data-inbox="inInbox || undefined"
+          :docked="docked"
+          :bare="!dockTools"
           :class="{ invisible: siteRef?.capturing || (variants?.immersive && !variants.canvas && !reviewing) }"
           :editing="editing || !!editPoint"
           :open="dockOpen"
@@ -3610,7 +3716,7 @@ watch(
               v-model:shown="shownQuestion"
               :draft-scope="draftScope"
               :busy="deciding"
-              :hidden="commentMode"
+              :hidden="commentMode || (docked && decisionCollapsed)"
               full-screen-on-phone
               :decisions="decisions"
               :picks="currentPicks"
@@ -3631,7 +3737,7 @@ watch(
               :mode="commentMode"
               :comments="overlays.pins ? wholePage : []"
               :draft-key="isApp ? page : undefined"
-              :visible="pageTabShown && (commentMode ? !commentsOpen && !popover : !inInbox)"
+              :visible="pageTabShown && !docked && (commentMode ? !commentsOpen && !popover : !inInbox)"
               @draft-change="trackPageDraft"
               @expand="expandPageTab"
               @open="focusComment"
@@ -3664,7 +3770,7 @@ watch(
               @command="picker"
             />
           </template>
-          <template v-if="folderShown && drop.folderReview" #below>
+          <template v-if="!phone && folderShown && drop.folderReview" #below>
             <LazyViewerFolderNav
               v-model:open="folderListOpen"
               :at="folderAt"
@@ -3672,7 +3778,7 @@ watch(
               :list="{ to: inFolder.to(drop.folderReview.folder), items: folderItems, link: inFolder.to }"
               :items="folderItems"
               :to="inFolder.to"
-              :variant="phone ? 'dots' : 'counter'"
+              variant="counter"
               @show="inFolder.show"
               @step="inFolder.step"
             />
@@ -3713,8 +3819,38 @@ watch(
               </template>
             </ViewerComments>
           </template>
+          <template v-if="questionsButton" #float>
+            <button
+              class="pointer-events-auto mb-1 inline-flex min-h-9 items-center gap-1 self-center rounded-full border border-default bg-default px-3 text-xs font-medium text-default shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-inverted active:bg-elevated"
+              data-usage="next-question"
+              type="button"
+              @click="nextQuestion"
+            >
+              {{ questionsLeft.length }} {{ questionsLeft.length === 1 ? "question" : "questions" }} to answer
+              <Icon class="size-3.5" name="i-mingcute-down-line" />
+            </button>
+          </template>
+          <template v-if="docked" #bar>
+            <ViewerPhoneBar
+              :key="drop.id"
+              :count="openCount"
+              :open="sheetOpen"
+              :quiet="dockOpen"
+              @draft-change="trackPageDraft"
+              @more="sheetOpen = true"
+            />
+            <LazyViewerPhoneSheet
+              v-model:open="sheetOpen"
+              :comments="openCount"
+              :done="sheetDone"
+              :items="sheetItems"
+              :questions="questionsLeft.length"
+              @comments="showComments"
+              @questions="answerQuestion()"
+            />
+          </template>
           <template #toolbar>
-            <template v-if="!inInbox && phone && decisions">
+            <template v-if="!inInbox && phone && decisions && !docked">
               <UiButton
                 :aria-label="answered ? 'Answered, show the question' : 'Answer the question'"
                 class="shrink-0"
@@ -3766,7 +3902,7 @@ watch(
             </template>
             <UiButton
               size="xs"
-              v-else-if="!inInbox && showPresent"
+              v-else-if="!inInbox && showPresent && !docked"
               data-usage="present"
               icon="i-mingcute-presentation-2-line"
               label="Present"
@@ -3803,25 +3939,21 @@ watch(
                 <ConnectionStatusLabel />
               </ConnectionStatus>
             </template>
-            <template v-if="presence.people.value.length">
-              <LazyViewerPresence
-                v-model:show-cursors="presence.showCursors.value"
-                :people="presence.people.value"
-                @focus="focusPerson"
-                :site="drop.kind === 'site'"
-              />
-              <span aria-hidden="true" class="w-1 shrink-0" />
-            </template>
-            <ViewerResources
-              v-if="drop.kind !== 'markdown'"
-              :related-to="relatesTo"
-              :resources="drop.resources ?? []"
-            />
+            <UiTooltip
+              v-if="presence.people.value.length && !barActions.some((action) => action.id === 'share')"
+              :content="{ side: 'top', sideOffset: 8 }"
+              :text="hereLabel"
+            >
+              <UiButton v-bind="shareButton" class="shrink-0" size="xs" variant="ghost" @click="openShare">
+                <ViewerPresence :people="presence.people.value" />
+              </UiButton>
+            </UiTooltip>
+            <LazyViewerResources v-if="hasLinks" :related-to="relatesTo" :resources="drop.resources ?? []" />
             <LazyViewerGitHubReview
-              v-if="drop.githubReview && !trashed"
+              v-if="githubReview && !trashed"
               :key="drop.id"
               :drop-id="drop.id"
-              :review="drop.githubReview"
+              :review="githubReview"
               :refresh-target="() => state.drop.refresh()"
             />
             <template v-for="action in barActions" :key="action.id">
@@ -3867,7 +3999,7 @@ watch(
                 v-else
                 :content="{ side: 'top', sideOffset: 8 }"
                 :kbds="action.item.kbds"
-                :text="action.item.label"
+                :text="(action.id === 'share' && hereLabel) || action.item.label"
               >
                 <UiButton
                   v-bind="pillButton(action)"
@@ -3875,16 +4007,20 @@ watch(
                   size="xs"
                   variant="ghost"
                   @click="pressPill(action, $event)"
-                />
+                >
+                  <template v-if="action.id === 'share' && presence.people.value.length" #leading>
+                    <ViewerPresence :people="presence.people.value" />
+                  </template>
+                </UiButton>
               </UiTooltip>
             </template>
             <LazyInboxPopover
-              v-if="!inInbox && me && !marking"
+              v-if="!inInbox && me && !marking && !docked"
               :drop-id="drop.id"
               :thread-id="popover?.type === 'thread' ? popover.id : undefined"
               :reference="reviewDock?.toolbar ?? undefined"
             />
-            <UiTooltip v-if="inboxOrigin && !inInbox" text="Back to Inbox">
+            <UiTooltip v-if="inboxOrigin && !inInbox && !docked" text="Back to Inbox">
               <UiButton
                 aria-label="Back to Inbox"
                 class="shrink-0"
@@ -3899,12 +4035,14 @@ watch(
               v-model:open="shareOpen"
               :url="shareLink"
               :drop="drop"
+              :people="presence.people.value"
               :invoker="shareInvoker"
               :reference="reviewDock?.toolbar ?? undefined"
+              @focus="focusPerson"
               @restore-focus="restoreToolFocus"
             />
             <ViewerToolbar
-              v-if="!inInbox && pinnedViews.length"
+              v-if="!inInbox && pinnedViews.length && !docked"
               :overlays="overlays"
               :sizable="false"
               :tool="tool"
@@ -3915,6 +4053,7 @@ watch(
             />
             <ViewerMoreMenu
               ref="moreMenu"
+              :bare="docked"
               v-model:open="moreOpen"
               v-model:pop="detailsPop"
               :active="toolOn"

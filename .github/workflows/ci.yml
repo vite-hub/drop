@@ -109,6 +109,8 @@ jobs:
           serve
           node test/e2e/live-versions.mjs
           kill "$server" && wait "$server" || true
+          # The built server's first sign-in made exactly one admin.
+          node -e 'const { n } = new (require("node:sqlite").DatabaseSync)(".data/database/drop.db").prepare("SELECT count(*) AS n FROM user WHERE role = ?").get("admin"); if (n !== 1) throw new Error(`expected 1 admin after the first run, found ${n}`)'
           serve 'DROP_CONTENT_ORIGIN=http://*-drop.localhost:3027'
           STEPS=12,13,14,15,16 node test/e2e/live-versions.mjs
       - if: failure()

@@ -7,7 +7,7 @@ description: Drop is where your agents put their plans, docs, and small apps for
 
 1. **Agents drop their work** over MCP: a plan in Markdown, an HTML report, or a small static app made of files.
 2. **Share the link.** On drop.vitehub.dev and team hosts, anyone with the link can read a new top-level drop by default. Choose **Team** for internal work or **Restricted** to limit access to you, admins and invitees.
-3. **People review it** full screen. Select text or click a spot in an image to comment. The owner can invite specific people to view or comment, share with the team, who can also edit a Markdown doc together, or share a public link.
+3. **People review it** full screen. Select text or click a spot in an image to comment. The owner can share with the team, who can also edit a Markdown doc together, or share a public link.
 4. **The agent reads the open comments** and drops the next version. Older doc versions stay in history. Apps keep only their latest file set.
 
 ## Get started {#get-started}
@@ -64,7 +64,7 @@ Operators set `DROP_QUOTAS=true` to turn quotas on and `DROP_DEFAULT_PLAN` to `f
 
 ## Roles {#roles}
 
-New accounts start as Members. [Set up the first Admin](/docs/self-host#github) with ViteHub Auth. Admins can read private drops. In **Console → Auth → Users**, they can change roles, ban users, revoke sessions and change plans when quotas are on. **Review shares** and **Reports** are available through Search.
+New accounts start as Members. The first person to sign in to a new Drop is the [Admin](/docs/self-host#github). Admins can read private drops. In **Console → Auth → Users**, they can change roles, ban users, revoke sessions and change plans when quotas are on. **Review shares** and **Reports** are available through Search.
 
 The linked ViteHub team has separate access. In **Console → Members**, choose **Comments** for this app. **Off** gives no page access, **Read** lets members read page threads, and **Full** lets them post on the site too. Ordinary members can read every author’s page threads and paths in the inbox. **Mine** filters by thread author. Only admins can moderate. Site guests get no page access. Comments on individual drops and hosted sites follow their own sharing rules.
 

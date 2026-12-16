@@ -9,6 +9,7 @@ import { ELEMENT_NAMING, INK, KEY_SCROLL, PALETTE_KEY } from "./plan-runtime"
 import { MEASURE, MEASURE_CSS, measureColors } from "./measure"
 import { REPLY_FACES, replyFacesCss } from "./reply-faces"
 import { MARK_COLORS, MARK_TIPS } from "./utils/marker"
+import { MAX_FIELD_TEXT } from "./comment-field-limits.js"
 import { highlightedScreenshot } from "./review-image"
 import { REVIEW_HOST_VERSION } from "./review-host"
 import { CAPTURE, DESCRIBE_PINNED } from "./viewport-capture"
@@ -143,6 +144,22 @@ textarea[readonly] { cursor: progress; opacity: .7; }
 .capture-note button { padding: 0; border: 0; background: none; color: var(--fg); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .msg { margin: 6px 0 0; color: var(--error); font-size: 13px; }
 .pop .msg { margin: 4px 12px 8px; overflow-wrap: anywhere; }
+.extra { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 6px 10px; padding: 8px 10px 10px; border-top: 1px solid var(--border); font-size: 12px; }
+.extra label, .extra .label { max-width: 112px; color: var(--muted); overflow-wrap: anywhere; }
+.extra i { margin-left: 2px; font-style: normal; }
+.ctl { display: flex; justify-content: flex-end; min-width: 0; }
+.nums { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 3px; }
+.nums button { min-width: 28px; height: 26px; padding: 0 4px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; font-weight: 500; cursor: pointer; }
+.nums button:hover { background: var(--soft); }
+.nums button[aria-pressed=true] { border-color: var(--primary); background: var(--primary); color: var(--primary-fg); }
+.pick, .line { height: 26px; min-width: 0; max-width: 100%; padding: 0 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; }
+.line { width: 140px; }
+.check { width: 16px; height: 16px; margin: 0; accent-color: var(--primary); }
+.nums button:focus-visible, .pick:focus-visible, .line:focus-visible, .check:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+.pop textarea:not([readonly]) ~ .send:disabled { cursor: not-allowed; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.chips span { padding: 1px 7px; border: 1px solid var(--border); border-radius: 999px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; min-width: 0; }
+.chips b { color: var(--fg); font-weight: 600; }
 .empty { padding: 16px 12px; color: var(--muted); }
 .row-item, .history { display: flex; gap: 10px; width: 100%; padding: 10px 14px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .row-item + .row-item, .history { border-top: 1px solid var(--border); }
@@ -632,18 +649,28 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
 
   const folderSeg = $(".folder"), folderList = $("#folder-items"), spot = $("[data-act=items]", folderSeg);
 
+  // In Drop's site review, Drop's own bar covers this much of the frame's bottom; the pill and its cards stay above.
+  let barClear = 0, placed;
   // The comment list and the notes open beside the pill, on its edge, at the end of the edge it is nearer to.
   function dockCards(place) {
+    placed = place;
     const side = place.edge === "left" || place.edge === "right";
-    const off = (place.collapsed ? 2 : 16) + place.thickness + 8 + "px";
+    const off = Math.max(place.collapsed ? 2 : 16, place.edge === "bottom" ? barClear : 0) + place.thickness + 8 + "px";
     for (const card of [list, folderList, toast]) {
       const style = card.style;
       style.left = style.right = style.top = style.bottom = style.translate = "";
       style[place.edge] = off;
       const start = side ? "top" : "left", end = side ? "bottom" : "right";
       if (place.at === 50) { style[start] = "50%"; style.translate = side ? "0 -50%" : "-50% 0"; }
-      else style[place.at < 50 ? start : end] = "16px";
+      else if (place.at < 50) style[start] = "16px";
+      else style[end] = Math.max(16, side ? barClear : 0) + "px";
     }
+  }
+  function clearDropBar(covered) {
+    barClear = covered > 0 ? covered + 8 : 0;
+    if (barClear) pill.style.setProperty("--safe-bottom", barClear + "px");
+    else pill.style.removeProperty("--safe-bottom");
+    dockCards(placed);
   }
   // The pill sits in this shadow root with the rest of the toolbar, so the page reaches none of it, screenshots leave
   // it out, and a press on it stays here. The tag's place is where it starts until the reviewer moves it.
@@ -814,6 +841,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       render();
       const opened = threads.find((item) => item.n === openN);
       if (opened && unreadReply(opened)) markSeen(opened);
+      void loadFields();
       void joinPresence();
       void loadFolder();
     } catch (e) {}
@@ -1229,6 +1257,15 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       item.appendChild(el("p", "where", gone + message.element.label));
     }
     item.appendChild(el("p", "text", message.body));
+    if (first && message.fields) {
+      const chips = el("div", "chips");
+      Object.keys(message.fields).forEach((name) => {
+        const value = message.fields[name], chip = el("span", "", newFields.title(name) + " ");
+        chip.appendChild(el("b", "", value === true ? "Yes" : value === false ? "No" : String(value)));
+        chips.appendChild(chip);
+      });
+      item.appendChild(chips);
+    }
     images(message.images, item);
     if (message.screenshot) images([{ id: message.screenshot, filename: "Screenshot" }], item, message);
     return item;
@@ -1346,7 +1383,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     if (!at) {
       delete thread.dataset.corner;
       thread.style.left = Math.max(8, innerWidth - width - 16) + "px";
-      thread.style.top = Math.max(8, innerHeight - height - 64) + "px";
+      thread.style.top = Math.max(8, innerHeight - height - Math.max(16, barClear) - 48) + "px";
       return;
     }
     // When the card stacks under the pin, leave the element in view too if both fit.
@@ -1356,7 +1393,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const left = rect.left - gap - width;
     const rail = rect.right + gap + width > innerWidth - edge && left >= edge ? { left, width } : undefined;
     const dock = pill.getBoundingClientRect();
-    const available = pill.getAttribute("edge") === "bottom" && dock.top > height + edge * 2 ? dock.top : innerHeight;
+    const available = pill.getAttribute("edge") === "bottom" && dock.top > height + edge * 2 ? dock.top : innerHeight - barClear;
     const place = placeCard({
       kind: "thread", anchor: { attach: "pin", rect, rail },
       size: { width, height }, viewport: { width: innerWidth, height: available },
@@ -1720,7 +1757,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     form.addEventListener("drop", (e) => { if (e.dataTransfer && e.dataTransfer.files.length) { e.preventDefault(); add(Array.from(e.dataTransfer.files)); } });
     // Enter sends and Shift+Enter starts a new line, as in Drop.
     form.addEventListener("keydown", (e) => {
-      if (e.key !== "Enter" || e.shiftKey || e.altKey || e.isComposing || e.target !== note) return;
+      if (e.key !== "Enter" || e.shiftKey || e.altKey || e.isComposing || (e.target !== note && !e.target.matches(".line"))) return;
       e.preventDefault(); e.stopPropagation();
       if (trustedOnly && !e.isTrusted) return;
       armed = true;
@@ -1737,6 +1774,104 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   const newBox = composer(pop), replyBox = composer($(".reply", thread));
   const send = $("[type=submit]", pop), replySend = $("[type=submit]", thread);
   const placeDraft = () => { if (area && !pop.hidden) positionComposer(area.anchor); };
+  function fieldRows(form) {
+    const root = el("div", "extra");
+    let schema = null, values = {};
+    const required = (name) => (schema.required || []).includes(name);
+    const missing = () => (schema?.required || []).filter((name) => values[name] === undefined).map((name) => schema.properties[name].title);
+    const paint = () => { if (!busy) send.disabled = missing().length > 0; };
+    function set(name, value) {
+      if (value === undefined || value === "") delete values[name]; else values[name] = value;
+      paint();
+    }
+    function control(name, field, label) {
+      const numeric = field.type === "integer" || field.type === "number";
+      if (field.type === "integer" && field.maximum - field.minimum < 10) {
+        const group = el("div", "nums");
+        group.setAttribute("role", "group");
+        group.setAttribute("aria-labelledby", label.id);
+        const press = () => Array.from(group.children).forEach((button) => button.setAttribute("aria-pressed", String(button.textContent === String(values[name]))));
+        for (let n = Math.ceil(field.minimum); n <= field.maximum; n++) {
+          const button = el("button", "", String(n));
+          button.type = "button";
+          button.addEventListener("click", () => { set(name, values[name] === n && !required(name) ? undefined : n); press(); });
+          group.appendChild(button);
+        }
+        press();
+        return group;
+      }
+      let input;
+      if (field.enum) {
+        input = el("select", "pick");
+        ["", ...field.enum].forEach((option) => {
+          const choice = el("option", "", option || (required(name) ? "Choose" : "Auto"));
+          choice.value = option;
+          input.appendChild(choice);
+        });
+        input.addEventListener("change", () => set(name, input.value));
+      } else if (field.type === "boolean") {
+        input = el("input", "check");
+        input.type = "checkbox";
+        if (required(name)) values[name] = false;
+        input.addEventListener("change", () => set(name, required(name) || input.checked ? input.checked : undefined));
+      } else {
+        input = el("input", "line");
+        input.type = numeric ? "number" : "text";
+        if (numeric) {
+          if (field.minimum !== undefined) input.min = field.minimum;
+          if (field.maximum !== undefined) input.max = field.maximum;
+          input.step = field.type === "integer" ? "1" : "any";
+        } else input.maxLength = ${MAX_FIELD_TEXT};
+        input.addEventListener("input", () => set(name, numeric && input.value !== "" ? Number(input.value) : input.value.trim()));
+      }
+      input.id = "field-" + name;
+      input.required = required(name);
+      label.htmlFor = input.id;
+      return input;
+    }
+    function draw() {
+      values = {};
+      root.textContent = "";
+      if (!schema) { root.remove(); return paint(); }
+      Object.keys(schema.properties).forEach((name) => {
+        const field = schema.properties[name];
+        const buttons = field.type === "integer" && field.maximum - field.minimum < 10;
+        const label = el(buttons ? "span" : "label", buttons ? "label" : "", field.title);
+        label.id = "field-label-" + name;
+        if (required(name)) {
+          const mark = el("i", "", "*");
+          mark.setAttribute("aria-hidden", "true");
+          label.appendChild(mark);
+        }
+        const ctl = el("div", "ctl");
+        ctl.appendChild(control(name, field, label));
+        root.append(label, ctl);
+      });
+      $(".field", form).after(root);
+      paint();
+      placeDraft();
+    }
+    return {
+      missing, paint, reset: draw,
+      load(next) { if (next || schema) { schema = next; draw(); } },
+      values: () => (Object.keys(values).length ? { fields: { ...values } } : {}),
+      title: (name) => schema?.properties[name]?.title || name,
+    };
+  }
+  const newFields = fieldRows(pop);
+  let fieldsSession = null, fieldsTarget = "", fieldsLoading = null;
+  function loadFields() {
+    if (fieldsSession === session && fieldsTarget === targetId) return fieldsLoading;
+    newFields.load(null);
+    fieldsSession = session;
+    fieldsTarget = targetId;
+    fieldsLoading = hostCall("/api/review/fields", "GET").then(async (response) => {
+      if (fieldsSession !== session || fieldsTarget !== targetId) return;
+      if (response.ok) newFields.load((await response.json()).schema || null);
+      else if (response.status !== 404) fieldsSession = null;
+    }, () => { fieldsSession = null; });
+    return fieldsLoading;
+  }
   const draftSize = new ResizeObserver(placeDraft);
   draftSize.observe(pop);
   addEventListener("resize", placeDraft, { passive: true });
@@ -1885,7 +2020,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const pinAt = point || { x: r.left, y: r.top };
     const spot = spotIn(er, pinAt);
     const anchor = point ? { left: point.x, right: point.x, top: point.y, bottom: point.y } : r;
-    area = { rect: r, anchor, viewport: { width: innerWidth, height: innerHeight }, selector, imageKey, label, spot, shot };
+    area = { rect: r, anchor, viewport: { width: innerWidth, height: innerHeight }, selector, imageKey, label, spot, shot, boxed: !point && !held };
     ${
       page
         ? ""
@@ -1914,7 +2049,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const place = placeCard({
       kind: "composer", anchor: { attach: "text", rect },
       size: { width: pop.offsetWidth, height: pop.offsetHeight },
-      viewport: { width: innerWidth, height: innerHeight },
+      viewport: { width: innerWidth, height: innerHeight - barClear },
     });
     pop.classList.toggle("above", place.corner.startsWith("bottom"));
     pop.style.left = place.left + "px";
@@ -2348,7 +2483,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       n: 0, requestId: data.requestId, body: data.body, author: { name: authorName() || "You", image: null },
       createdAt: Date.now(), resolved: false, mine: true, canResolve: false, page: pageKey(),
       element: data.selector ? { selector: data.selector, imageKey: data.imageKey, label: data.label || null } : null, spot: data.spot,
-      box: { ox: data.ox, oy: data.oy, ow: data.ow, oh: data.oh }, screenshot: null, images: [], replies: [],
+      box: { ox: data.ox, oy: data.oy, ow: data.ow, oh: data.oh }, fields: data.fields, screenshot: null, images: [], replies: [],
     };
     elementFor.delete(0);
     sendingBox = !box.hidden;
@@ -2373,6 +2508,22 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     newBox.note.focus({ preventScroll: true });
   }
 
+  function environment() {
+    const buildMeta = document.querySelector('meta[name="${buildMetaName}"]')?.content;
+    return {
+      viewport: { width: innerWidth, height: innerHeight }, devicePixelRatio, userAgent: navigator.userAgent.slice(0, 512),
+      ...(buildMeta && buildMeta.length <= 512 ? { buildMeta } : {}),
+    };
+  }
+  async function markedFiles(shot, box) {
+    try {
+      const blob = await highlightedScreenshot(await createImageBitmap(shot), box, { type: "image/webp", quality: 0.85 });
+      return blob.size <= MAX_IMAGE_BYTES ? [{ field: "marked", blob, name: "screenshot-marked" }] : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
   function areaFields(area) {
     const r = area.rect, w = area.viewport.width, h = area.viewport.height;
     const at = (value, size) => clamp((value / size) * 1000);
@@ -2389,6 +2540,8 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     if (!newBox.sendable()) return;
     const body = newBox.note.value.trim();
     if (!body || busy || !area) return;
+    const unfilled = newFields.missing();
+    if (unfilled.length) return newBox.show("Fill in " + unfilled.join(", ") + ".");
     busy = true; send.disabled = true; newBox.note.readOnly = true; nameButton(send, "Sending…"); newBox.show("");
     try {
       ${
@@ -2402,18 +2555,23 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       }
       // After a session ended, this click opens the popup again and the note is kept.
       await ensureToken(true);
+      await loadFields();
+      if (newFields.missing().length) throw new Error("Fill in " + newFields.missing().join(", ") + ".");
       if (area.wholePage && !(${allowsWholePage})) throw new Error("This Drop doesn't support whole-page comments.");
       const data = {
         body: body.slice(0, 4000), page: reviewLocation().path,
         requestId: uuid(),
+        ...newFields.values(),
+        environment: environment(),
         ...(area.wholePage ? { kind: "page" } : areaFields(area)),
       };
       // The screenshot may still be drawing; the pin doesn't wait for it, or for Drop.
-      const from = pageKey();
+      const from = pageKey(), boxed = area.boxed;
       const submittedSession = session, submittedTarget = targetId;
       showSending(data);
       ${page ? "const shot = await area.shot;" : ""}
-      const files = (shot ? [{ field: "screenshot", blob: shot, name: "screenshot" }] : []).concat(newBox.files().map(imageFile));
+      const shots = shot ? [{ field: "screenshot", blob: shot, name: "screenshot" }, ...(boxed ? await markedFiles(shot, data) : [])] : [];
+      const files = shots.concat(newBox.files().map(imageFile));
       const answer = await postComment(data, files);
       const sameSession = session && session === submittedSession && targetId === submittedTarget;
       const saved = sameSession && from === pageKey() && answer.thread?.n === answer.n ? answer.thread : null;
@@ -2421,6 +2579,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       if (saved) { reads++; threads = [saved].concat(threads.filter((item) => item.n !== saved.n)); }
       commented();
       newBox.reset();
+      newFields.reset();
       cancel();
       // A resend that found the earlier submission answers its number only.
       render();
@@ -2434,7 +2593,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       unsend();
       newBox.show((error && error.message) || "Couldn't reach Drop.");
     } finally {
-      busy = false; send.disabled = false; newBox.note.readOnly = false; nameButton(send, ${page ? '"Send"' : 'area?.noScreenshot ? "Send without screenshot" : "Send"'});
+      busy = false; newBox.note.readOnly = false; newFields.paint(); nameButton(send, ${page ? '"Send"' : 'area?.noScreenshot ? "Send without screenshot" : "Send"'});
     }
   });
 
@@ -2752,6 +2911,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       reportLocation();
       navigation.addEventListener("currententrychange", reportLocation, { signal });
     }
+    if (m.type === "hello") clearDropBar(m.bar);
   });
   if (parent !== window) parent.postMessage({ __drop: true, type: "review-ready" }, drop);
 

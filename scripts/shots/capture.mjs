@@ -195,8 +195,7 @@ const SHOTS = [
       const dialog = page.getByRole("dialog", { name: "Share drop" })
       const access = dialog.getByRole("combobox", { name: "Who can open it" })
       if ((await access.innerText()) !== "Team can edit") return "the Share popover lost its team access setting"
-      if (!(await dialog.getByPlaceholder("Name or account email").isVisible()))
-        return "the invitation field is missing"
+      if (!(await dialog.getByRole("button", { name: "Copy invite" }).isVisible())) return "the agent invite is missing"
       return (await dialog.getByRole("button", { name: "Copy link" }).isVisible()) ? null : "the copy button is missing"
     },
   },

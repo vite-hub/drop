@@ -2,7 +2,6 @@
 import {
   WEBHOOK_EVENT_INFO,
   WEBHOOK_EVENTS,
-  WEBHOOK_PAYLOAD_EXAMPLE,
   WEBHOOK_TEMPLATES,
   type WebhookEditInput,
   type WebhookEstimate,
@@ -10,6 +9,7 @@ import {
   type WebhookGroup,
   type WebhookScope,
   type WebhookView,
+  webhookPayloadExample,
 } from "#shared/webhooks"
 import type { DropSummary } from "#shared/types"
 
@@ -142,9 +142,7 @@ watch(
   { immediate: true },
 )
 
-const sample = computed(() =>
-  JSON.stringify({ ...WEBHOOK_PAYLOAD_EXAMPLE, type: state.events[0] ?? WEBHOOK_PAYLOAD_EXAMPLE.type }, null, 2),
-)
+const sample = computed(() => JSON.stringify(webhookPayloadExample(state.events[0] ?? "approval.granted"), null, 2))
 
 const problem = ref("")
 const saving = ref(false)

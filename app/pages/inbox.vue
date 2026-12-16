@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { breakpointsTailwind } from "@vueuse/core"
 import type { InboxItem } from "#shared/inbox"
-import type { InboxNav, InboxView } from "~/utils/inbox"
+import type { InboxEntry, InboxNav, InboxView } from "~/utils/inbox"
 
 useSeoMeta({ title: "Inbox", robots: "noindex, nofollow" })
 
@@ -85,7 +85,9 @@ watch(
   () => selected.value?.id,
   () => {
     const item = selected.value
-    if (item && !done.value && !conversationId.value) void list.value.markRead(inboxThread(items.value, item))
+    if (!item || done.value || conversationId.value) return
+    const row = groups.value.find((group) => group.items.includes(item))
+    void list.value.markRead(row?.items ?? [item])
   },
   { immediate: true },
 )
@@ -94,13 +96,27 @@ function readAll() {
   void list.value.markRead(items.value)
 }
 
-const expanded = ref(new Set<string>())
-const rows = computed(() =>
-  inboxGroups(items.value).flatMap((group) => {
-    if (!expanded.value.has(group.key)) return [group.items.find((item) => item.id === itemId.value) ?? group.head]
-    return group.folder ? inboxSites(group).flatMap((site) => site.items) : group.items
-  }),
+const groups = computed(() => inboxGroups(items.value))
+const listed = computed(() =>
+  groups.value.map(({ key, head, items: updates }) => ({
+    key,
+    row: updates.find(({ id }) => id === itemId.value) ?? head,
+    items: updates,
+  })),
 )
+const trail = shallowRef<InboxEntry[]>([])
+watch(
+  [listed, itemId, detail, showList],
+  () => {
+    trail.value = detail.value ? inboxTrail(listed.value, trail.value, itemId.value, !showList.value) : listed.value
+  },
+  { immediate: true, flush: "sync" },
+)
+function leaveTrail(finished: InboxItem[]) {
+  const ids = new Set(finished.map(({ id }) => id))
+  trail.value = trail.value.filter(({ row }) => !ids.has(row.id))
+}
+const rows = computed(() => trail.value.map(({ row }) => row))
 const rowIndex = computed(() => rows.value.findIndex((row) => row.id === itemId.value))
 const loadingDrop = ref(false)
 const review = useInboxWindow(rows, itemId, () => composing.value || loadingDrop.value)
@@ -117,8 +133,14 @@ const { previews } = swipe
 const nav = computed<InboxNav | undefined>(() =>
   showList.value
     ? undefined
-    : { swipe, at: rowIndex.value, count: rows.value.length, hasMore: Boolean(next.value) || !done.value, back: close },
+    : { swipe, at: rowIndex.value, count: rows.value.length, hasMore: Boolean(next.value) || !done.value },
 )
+const router = useRouter()
+const dots = computed(() =>
+  rows.value.map((row) => ({ id: row.id, title: row.drop?.title || row.subject || row.body, row })),
+)
+const dotLink = ({ row }: { row: InboxItem }) =>
+  router.resolve({ path: "/inbox", query: { ...viewQuery.value, ...inboxQuery(row) } }).fullPath
 const messageCard = useTemplateRef("messageCard")
 useCardSwipe({
   inbox: () => swipe,
@@ -220,6 +242,7 @@ const recent = shallowRef<{
   snoozeUntil?: number
 }>()
 const undoMs = 8000
+const [DefineUndo, ReuseUndo] = createReusableTemplate()
 const undoTimer = useTimeoutFn(() => (recent.value = undefined), undoMs, { immediate: false })
 watch(view, () => (recent.value = undefined))
 const saving = shallowRef<InboxItem>()
@@ -287,8 +310,10 @@ async function finish(item: InboxItem, snoozeUntil?: number, group?: InboxItem[]
     recent.value = { item, thread, snoozeUntil, reopen: thread.some((entry) => entry.id === current) }
     undoTimer.start()
   }
-  if (current === itemId.value && index >= 0 && !selected.value) {
-    const neighbor = wide.value && (rows.value[index] ?? rows.value.at(-1))
+  const finished = [...thread, item]
+  leaveTrail(finished)
+  if (current === itemId.value && index >= 0 && !selected.value && finished.some(({ id }) => id === current)) {
+    const neighbor = rows.value[index] ?? rows.value.at(-1)
     if (neighbor) await open(neighbor)
     else await close()
   }
@@ -306,6 +331,7 @@ const later = inboxAutoDone({
     if (!thread.length) return
     later.forget(thread.map((entry) => entry.id))
     if (!(await pending.changeDone(thread, { done: true })) || closing) return
+    if (item.id !== itemId.value) leaveTrail(thread)
     if (view.value !== "messages") return
     recent.value = { item, thread, quiet: true, reopen: true }
     undoTimer.start()
@@ -344,13 +370,17 @@ watch(outbox.entries, (entries, before) => {
 function inboxAction(id: string, shownVersion: number | undefined, threadId?: string) {
   const active = () => id === dropId.value && shownVersion === version.value
   if (!active()) return
-  const current = selected.value ?? (saving.value?.id === itemId.value ? saving.value : undefined)
-  const item = inboxDropTarget(items.value, current, threadId)
+  const shown = threadId && rows.value.find((row) => row.threadId === threadId)
+  const current = shown || rows.value[rowIndex.value] || (saving.value?.id === itemId.value ? saving.value : undefined)
+  const item = current ?? inboxDropTarget(items.value, undefined, threadId)
   if (item && !item.recipientName)
     return {
       item,
       restore: done.value,
-      finish: (target: InboxItem) => (active() ? finish(target) : Promise.resolve(false)),
+      finish: (target: InboxItem, until?: number) => {
+        const entry = trail.value.find(({ row }) => row.id === target.id)
+        return active() ? finish(target, until, entry && inboxRowUpdates(entry.items)) : Promise.resolve(false)
+      },
     }
 }
 
@@ -363,6 +393,35 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? close() : und
 
 <template>
   <div class="contents">
+    <DefineUndo>
+      <div
+        v-if="recent && !recent.quiet"
+        :key="recent.item.id"
+        class="flex shrink-0 items-center gap-2 px-4 py-2 text-sm"
+        role="status"
+      >
+        <Icon
+          class="size-4 shrink-0 text-muted"
+          :name="recent.snoozeUntil ? 'i-mingcute-time-line' : 'i-mingcute-check-line'"
+        />
+        <span class="min-w-0 flex-1 truncate">{{
+          recent.snoozeUntil ? `Snoozed until ${reminderTime(recent.snoozeUntil)}` : recent.item.subject
+        }}</span>
+        <UiButton
+          label="Undo"
+          class="pointer-coarse:min-h-11"
+          size="sm"
+          variant="ghost"
+          :disabled="!!saving"
+          @click="undoDone"
+        />
+        <span
+          aria-hidden="true"
+          class="absolute inset-x-0 top-0 h-0.5 origin-left bg-inverted undo-time motion-reduce:hidden"
+          :style="{ '--undo-duration': undoMs + 'ms' }"
+        />
+      </div>
+    </DefineUndo>
     <p
       role="status"
       class="console-target pointer-events-none fixed top-3 left-1/2 z-50 hidden -translate-x-1/2 rounded-full bg-inverted px-3 py-1.5 text-xs font-medium whitespace-nowrap text-inverted shadow-sm"
@@ -453,7 +512,6 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? close() : und
             </p>
             <InboxMessages
               v-else
-              v-model:expanded="expanded"
               :restore="done"
               :finish="finish"
               :items="items"
@@ -467,38 +525,30 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? close() : und
             </div>
           </div>
           <p class="sr-only" role="status">{{ announcement }}</p>
-          <div
-            v-if="recent && !recent.quiet"
-            :key="recent.item.id"
-            class="relative flex shrink-0 items-center gap-2 border-t border-default px-4 py-2 text-sm"
-            role="status"
-          >
-            <Icon
-              class="size-4 shrink-0 text-muted"
-              :name="recent.snoozeUntil ? 'i-mingcute-time-line' : 'i-mingcute-check-line'"
-            />
-            <span class="min-w-0 flex-1 truncate">{{
-              recent.snoozeUntil ? `Snoozed until ${reminderTime(recent.snoozeUntil)}` : recent.item.subject
-            }}</span>
-            <UiButton
-              label="Undo"
-              class="pointer-coarse:min-h-11"
-              size="sm"
-              variant="ghost"
-              :disabled="!!saving"
-              @click="undoDone"
-            />
-            <span
-              aria-hidden="true"
-              class="absolute inset-x-0 top-0 h-0.5 origin-left bg-inverted undo-time motion-reduce:hidden"
-              :style="{ '--undo-duration': undoMs + 'ms' }"
-            />
-          </div>
+          <ReuseUndo v-if="showList" class="relative border-t border-default" />
         </div>
       </template>
     </WorkspacePanel>
 
-    <div v-if="showDetail" class="relative flex min-h-0 min-w-0 flex-1 overflow-clip bg-default">
+    <div v-if="showDetail" class="relative flex min-h-0 min-w-0 flex-1 overflow-clip bg-default" :class="!showList && 'flex-col'">
+      <ViewerTopNav
+        v-if="!showList"
+        :at="atEnd ? rows.length : rowIndex"
+        :back="backLabel"
+        :items="composing || release ? [] : dots"
+        list-label="Show the Inbox list"
+        :more="!atEnd && (Boolean(next) || !done)"
+        name="Inbox"
+        :to="dotLink"
+        @back="close"
+        @list="close"
+        @show="(index) => open(rows[index]!)"
+        @step="step"
+      />
+      <ReuseUndo
+        v-if="!showList"
+        class="absolute inset-x-2 top-12 z-40 overflow-hidden rounded-lg border border-default bg-default shadow-md"
+      />
       <div ref="inboxTrack" data-inbox-track class="relative flex min-h-0 min-w-0 flex-1 bg-default">
         <InboxPreview
           v-if="!wide"
@@ -527,33 +577,10 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? close() : und
             :nav="nav"
             :action="inboxAction"
             :undo="{ available: undoAvailable, run: runUndo }"
-          >
-            <UiTooltip v-if="!showList" :text="backLabel">
-              <UiButton
-                :aria-label="backLabel"
-                class="shrink-0"
-                data-review-primary
-                icon="i-mingcute-arrow-left-line"
-                size="xs"
-                @click="close"
-              />
-            </UiTooltip>
-          </InboxDrop>
+          />
         </Suspense>
         <WorkspacePanel v-else id="inbox-detail" :ui="{ body: 'p-0 sm:p-0 gap-0 overflow-y-auto' }">
           <template #body>
-            <div v-if="detail && !showList" class="flex shrink-0 items-center justify-between p-2">
-              <UiButton icon="i-mingcute-arrow-left-line" :label="backLabel" size="sm" variant="ghost" @click="close" />
-              <UiButton
-                v-if="conversationId && rowIndex >= 0 && !done"
-                class="pointer-coarse:min-h-11"
-                label="Next item"
-                trailing-icon="i-mingcute-arrow-right-line"
-                size="sm"
-                variant="ghost"
-                @click="step(1)"
-              />
-            </div>
             <InboxCompose v-if="composing" @sent="sent" />
             <div
               v-else-if="conversationId || atEnd"

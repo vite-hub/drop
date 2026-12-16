@@ -2,9 +2,17 @@ import { commentAnchor } from "#shared/comment-anchor"
 import { and, count, desc, eq, gte, inArray, isNull, like, or, type SQL, sql } from "drizzle-orm"
 import { HTTPError } from "vite-hub/server"
 import * as v from "valibot"
-import type { CommentActor, CommentMessage, CommentSubject, CommentThread, CommentUser } from "vite-hub/comments"
+import type {
+  CommentActor,
+  CommentContext,
+  CommentMessage,
+  CommentSubject,
+  CommentThread,
+  CommentUser,
+} from "vite-hub/comments"
 import { declaredAgent, knownAgent, threadLink } from "#shared/agents"
 import type { AgentMetadata } from "#shared/agent"
+import type { FieldValues } from "#shared/comment-fields"
 import { decodeInk } from "vite-hub/comments/anchor"
 import { countCommentThreads } from "vite-hub/comments/server"
 import { ImageKeySchema, ReviewBuildSchema } from "#shared/schemas"
@@ -18,9 +26,12 @@ import {
   commentResolutionSessions,
   drops,
   inboxDeliveries,
+  member,
+  user,
 } from "../databases/default/index"
 import { attachmentsUnder, deleteImages, toAttachment } from "./comment-images"
 import type { DropRow } from "./drops"
+import { teamOf } from "./teams"
 import type { Identity } from "./identity"
 import { notifyInbox } from "./inbox-notices"
 import { background } from "./logs"
@@ -85,12 +96,25 @@ const CommentMeta = v.object({
   requestPending: v.optional(v.boolean()),
 })
 type CommentMeta = v.InferOutput<typeof CommentMeta>
-export type DropThread = CommentThread & { meta: CommentMeta; version: number }
+export type DropThread = CommentThread & { meta: CommentMeta; fields: FieldValues; version: number }
+
+function fieldsOf(metadata: CommentThread["metadata"]): FieldValues {
+  const fields: FieldValues = {}
+  for (const [key, value] of Object.entries(metadata ?? {}))
+    if (
+      key.startsWith("field.") &&
+      (typeof value === "string" || typeof value === "number" || typeof value === "boolean")
+    )
+      fields[key.slice("field.".length)] = value
+  return fields
+}
 
 export function dropThread(thread: CommentThread): DropThread | null {
   if (thread.subject.kind !== "drop" && thread.subject.kind !== "site") return null
   const parsed = v.safeParse(CommentMeta, thread.metadata)
-  return parsed.success ? { ...thread, meta: parsed.output, version: thread.revision ?? 1 } : null
+  return parsed.success
+    ? { ...thread, meta: parsed.output, fields: fieldsOf(thread.metadata), version: thread.revision ?? 1 }
+    : null
 }
 
 function commentsFailure(error: Error & { code: string }) {
@@ -270,6 +294,7 @@ export function toComment(
     label: meta.label,
     page: meta.page,
     build: meta.pr || meta.commit ? { pr: meta.pr, commit: meta.commit } : undefined,
+    ...(Object.keys(thread.fields).length ? { fields: thread.fields } : {}),
     body: first?.body ?? "",
     authorId: thread.author.id,
     authorName: thread.author.name ?? "Guest",
@@ -293,9 +318,14 @@ export function toComment(
   }
 }
 
-export type ThreadSelection = "recent" | "open" | "all" | number
+type OneThread = number | { id: string }
+export type ThreadSelection = "recent" | "open" | "all" | OneThread
 
-async function threadsOf(list: CommentList, version: number | undefined, selection: Exclude<ThreadSelection, number>) {
+async function threadsOf(
+  list: CommentList,
+  version: number | undefined,
+  selection: Exclude<ThreadSelection, OneThread>,
+) {
   const all: CommentThread[] = []
   let before: { updatedAt: number; id: string } | undefined
   for (let page = 0; ; page++) {
@@ -324,8 +354,13 @@ async function imagesOf(list: CommentList): Promise<Attachments> {
 export async function threadsFor(row: Commented, selection: ThreadSelection = "recent") {
   const list = await commentList(row)
   const version = list.subject.kind === "drop" ? row.version : undefined
-  if (typeof selection === "number") {
-    const [thread, attachments] = await Promise.all([findCommentByNumber(row, selection, list), imagesOf(list)])
+  if (typeof selection !== "string") {
+    const [thread, attachments] = await Promise.all([
+      typeof selection === "number"
+        ? findCommentByNumber(row, selection, list)
+        : findCommentById(row, selection.id, list),
+      imagesOf(list),
+    ])
     const visible = thread && (version === undefined || (thread.revision != null && thread.revision <= version))
     return { threads: visible ? [thread] : [], attachments }
   }
@@ -414,6 +449,32 @@ export async function listComments(row: Commented, reader: Reader, selection: Th
   return threads.sort((a, b) => a.n - b.n).map((thread) => toComment(thread, reader, attachments, named, sessions))
 }
 
+export async function withAuthorEmails(list: DropComment[], row: DropRow, who: Identity | null) {
+  if (!who?.teams || !list.length) return list
+  const team = teamOf(row)
+  const teams = team && who.teams[team] ? [team] : who.userId === row.ownerId ? Object.keys(who.teams) : []
+  if (!teams.length) return list
+  const authors = JSON.stringify([
+    ...new Set(list.flatMap((thread) => [thread.authorId, ...thread.replies.map((reply) => reply.authorId)])),
+  ])
+  const teammates = await db
+    .selectDistinct({ id: user.id, email: user.email })
+    .from(member)
+    .innerJoin(user, eq(user.id, member.userId))
+    .where(
+      and(
+        inArray(member.organizationId, teams),
+        inArray(member.userId, sql`(SELECT value FROM json_each(${authors}))`),
+      ),
+    )
+  const emails = new Map(teammates.map(({ id, email }) => [id, email]))
+  const named = <T extends DropComment | CommentReply>(message: T): T => {
+    const authorEmail = emails.get(message.authorId)
+    return authorEmail ? { ...message, authorEmail } : message
+  }
+  return list.map((thread) => ({ ...named(thread), replies: thread.replies.map(named) }))
+}
+
 export async function toolbarThreadsOn(dropId: string): Promise<{ page: string; open: number }[]> {
   const threads = commentsSchema.vitehubCommentThreads
   const open = count()
@@ -442,6 +503,8 @@ export async function addThread(
       imageKey?: string
       quoteContext?: DropComment["quoteContext"]
     }
+    values?: Record<`field.${string}`, FieldValues[string]>
+    context?: CommentContext
     body: string
     author: CommentUser
     actor?: CommentActor
@@ -456,8 +519,9 @@ export async function addThread(
   const [error, thread] = await comments.create({
     subject: (list ?? (await commentList(row))).subject,
     anchor: commentAnchor({ ...meta, imageKey, quoteContext }),
-    metadata: meta,
+    metadata: { ...meta, ...input.values },
     revision: row.version,
+    ...(input.context ? { context: input.context } : {}),
     body: input.body,
     author: input.author,
     ...(input.actor ? { actor: input.actor } : {}),
@@ -466,7 +530,7 @@ export async function addThread(
     ...(input.requestId ? { requestId: input.requestId } : {}),
   })
   if (error) throw commentsFailure(error)
-  return { ...thread, meta, version: row.version }
+  return { ...thread, meta, fields: fieldsOf(input.values), version: row.version }
 }
 
 const takenKey = () =>
@@ -525,6 +589,13 @@ export async function findCommentByNumber(row: Commented, n: number, list?: Comm
   if (error && error.code !== "COMMENTS_NOT_FOUND") throw commentsFailure(error)
   const own = thread ? dropThread(thread) : null
   return own && (!where.shot || own.meta.dropId === row.id) ? own : null
+}
+
+async function findCommentById(row: Commented, id: string, list: CommentList) {
+  const thread = await findThread(id)
+  return thread && scopeOf(thread.subject) === scopeOf(list.subject) && (!list.shot || thread.meta.dropId === row.id)
+    ? thread
+    : null
 }
 
 const positiveInteger = v.pipe(v.number(), v.integer(), v.minValue(1))

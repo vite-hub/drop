@@ -53,6 +53,11 @@ export const FrameMessage = v.variant("type", [
   }),
   v.object({ type: v.literal("heading"), id: v.pipe(v.string(), v.maxLength(300)), copy: v.optional(v.boolean()) }),
   v.object({ type: v.literal("question"), id: v.pipe(v.string(), v.maxLength(300)) }),
+  v.object({
+    type: v.literal("questions"),
+    placed: v.pipe(v.array(v.pipe(v.string(), v.maxLength(300))), v.maxLength(200)),
+    shown: v.pipe(v.array(v.pipe(v.string(), v.maxLength(300))), v.maxLength(200)),
+  }),
   v.object({ type: v.literal("edit-at"), id: EditId }),
   v.object({
     type: v.literal("edit-layout"),
