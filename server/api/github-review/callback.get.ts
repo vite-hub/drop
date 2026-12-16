@@ -1,12 +1,10 @@
 import { defineHandler, HTTPError, redirect } from "vite-hub/server"
 import { dropPath } from "#shared/links"
 import { findDrop, permissions, toSummary } from "../../utils/drops"
-import { CALLBACK_PATH, openConnectState, requireGitHubReview, saveGrant } from "../../utils/github-review"
-import { requireIdentity } from "../../utils/identity"
+import { CALLBACK_PATH, openConnectState, requireReviewer, saveGrant } from "../../utils/github-review"
 
 export default defineHandler(async (event) => {
-  const github = requireGitHubReview(event)
-  const who = await requireIdentity(event)
+  const { github, who } = await requireReviewer(event)
   const { searchParams } = event.url
   const dropId = await openConnectState(event, searchParams.get("state") ?? "", who.userId)
   const code = searchParams.get("code")
