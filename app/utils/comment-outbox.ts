@@ -1,3 +1,6 @@
+import { highlightedScreenshot } from "#shared/review-image"
+import { MAX_FILE_BYTES } from "#shared/quotas"
+import type { FieldValues } from "#shared/comment-fields"
 import { commentDelivery, indexCommentsOutbox, retryAfterOf } from "vite-hub/comments/client"
 import type { CommentsOutboxEntry, CommentsTransport, CommentThread } from "vite-hub/comments/client"
 import type { CommentInput } from "#shared/schemas"
@@ -14,6 +17,17 @@ export interface SiteCommentPlace {
   ow: number
   oh: number
   viewport: { width: number; height: number }
+  selector?: string
+  label?: string
+  imageKey?: string
+  spot?: { x: number; y: number }
+  fields?: FieldValues
+  environment?: {
+    viewport: { width: number; height: number }
+    devicePixelRatio: number
+    userAgent: string
+    buildMeta?: string
+  }
 }
 
 type Target =
@@ -128,7 +142,11 @@ export function dropTransport(host: DropTransportHost): CommentsTransport {
         const [screenshot, ...images] = files
         const form = new FormData()
         form.append("data", JSON.stringify({ ...target.place, body: input.body, requestId, ...as }))
-        if (screenshot) form.append("screenshot", screenshot, "screenshot")
+        if (screenshot) {
+          form.append("screenshot", screenshot, "screenshot")
+          const marked = await markedScreenshot(screenshot, target.place)
+          if (marked) form.append("marked", marked, "screenshot-marked")
+        }
         for (const file of images) form.append("image", file, file instanceof File && file.name ? file.name : "image")
         const { n, id } = await send(() =>
           host.fetch<{ n: number; id: string }>(`/api/drops/${target.drop}/review`, {
@@ -185,6 +203,18 @@ export function dropTransport(host: DropTransportHost): CommentsTransport {
     resolve: unused,
     reopen: unused,
     users: async () => [],
+  }
+}
+
+async function markedScreenshot(screenshot: Blob, box: SiteCommentPlace) {
+  try {
+    const marked = await highlightedScreenshot(await createImageBitmap(screenshot), box, {
+      type: "image/webp",
+      quality: 0.85,
+    })
+    return marked.size <= MAX_FILE_BYTES ? marked : null
+  } catch {
+    return null
   }
 }
 
@@ -352,8 +382,22 @@ function pendingComment(entry: CommentsOutboxEntry, target: Target, view: Outbox
     delivery: commentDelivery(entry),
   }
   if (target.route === "review") {
-    const { page, ox, oy, ow, oh } = target.place
-    return { ...base, ...words, kind: "area", ox, oy, ow, oh, page: target.origin + page, build: target.place.build }
+    const { page, ox, oy, ow, oh, selector, label, imageKey } = target.place
+    return {
+      ...base,
+      ...words,
+      kind: "area",
+      ox,
+      oy,
+      ow,
+      oh,
+      page: target.origin + page,
+      build: target.place.build,
+      imageKey,
+      selector: selector ?? base.selector,
+      label: selector || null,
+      quote: label || null,
+    }
   }
   const { place } = target
   return {

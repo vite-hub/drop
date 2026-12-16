@@ -13,7 +13,7 @@ description: One Node.js process in Docker, with local SQLite and a Docker volum
 
 You need a server with Docker Compose and a domain pointing at it. SQLite, files, and KV stay on your server.
 
-[Create a GitHub OAuth app](/docs/self-host#github) with callback `https://<your-domain>/api/auth/callback/github`. Generate `BETTER_AUTH_SECRET` with `openssl rand -base64 32`. Once Drop is running, [set up the first admin](/docs/self-host#github).
+[Create a GitHub OAuth app](/docs/self-host#github) with callback `https://<your-domain>/api/auth/callback/github`. Generate `BETTER_AUTH_SECRET` with `openssl rand -base64 32`. Once Drop is running, [sign in as the first admin](/docs/self-host#github).
 
 ## Run Drop {#steps}
 

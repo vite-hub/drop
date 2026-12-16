@@ -1,3 +1,4 @@
+import type { FieldValues } from "./comment-fields"
 import type { CommentDelivery } from "vite-hub/comments/client"
 import type { AgentMetadata } from "./agent"
 import type { Lifetime } from "./expiry"
@@ -275,12 +276,18 @@ export interface FolderReview {
   items: FolderReviewItem[]
 }
 
-export interface GitHubReviewLink {
+export interface GitHubPull {
   url: string
   repo: string
   number: number
-  connected: boolean
 }
+
+export interface PreviewPulls {
+  repo: string
+  label: string
+}
+
+export type GitHubReviewLink = { connected: boolean } & (GitHubPull | { previews: PreviewPulls })
 
 export interface DropDetail extends DropSummary {
   revision?: string
@@ -385,10 +392,12 @@ export interface DropComment {
   label: string | null
   page: string | null
   build?: ReviewBuild
+  fields?: FieldValues
   body: string
   authorId: string
   authorName: string
   authorImage: string | null
+  authorEmail?: string
   agent: CommentAgent | null
   mentions: string[]
   resolved: boolean
@@ -411,6 +420,7 @@ export interface CommentReply {
   authorId: string
   authorName: string
   authorImage: string | null
+  authorEmail?: string
   agent: CommentAgent | null
   mentions: string[]
   createdAt: number
@@ -452,6 +462,7 @@ export interface SiteReviewItem extends DropComment {
   elementImageKey?: string
   requestId?: string
   screenshot: { id: string; link: string; slug: string; url: string } | null
+  markedScreenshot?: string
   spot: { x: number; y: number } | null
 }
 
@@ -467,6 +478,7 @@ export interface ReviewThread {
   messageId: string
   requestId?: string
   body: string
+  fields?: FieldValues
   author: ReviewParticipant
   createdAt: number
   resolved: boolean
@@ -478,6 +490,7 @@ export interface ReviewThread {
   spot: { x: number; y: number } | null
   box: { ox: number; oy: number; ow: number; oh: number }
   screenshot: string | null
+  markedScreenshot?: string
   images: { id: string; filename: string }[]
   replies: {
     id: string
@@ -518,6 +531,7 @@ export interface Viewer {
 }
 
 interface ViewerTeam {
+  fieldsUrl?: string
   id: string
   name: string
   slug: string

@@ -2,7 +2,7 @@ import { InkSchema } from "vite-hub/comments/anchor"
 import * as v from "valibot"
 import { DRAFT_ID, DraftAnchor } from "./draft-blocks"
 import { MAX_QUIZ_BLOCKS, QuizAnswerInput, QuizId } from "./quiz"
-import { ImageKeySchema, QuoteContextSchema } from "./schemas"
+import { ImageKeySchema, QuoteContextSchema, ReviewElementFields } from "./schemas"
 
 export const PresenceSelection = v.pipe(
   v.object({
@@ -53,6 +53,11 @@ export const FrameMessage = v.variant("type", [
   }),
   v.object({ type: v.literal("heading"), id: v.pipe(v.string(), v.maxLength(300)), copy: v.optional(v.boolean()) }),
   v.object({ type: v.literal("question"), id: v.pipe(v.string(), v.maxLength(300)) }),
+  v.object({
+    type: v.literal("questions"),
+    placed: v.pipe(v.array(v.pipe(v.string(), v.maxLength(300))), v.maxLength(200)),
+    shown: v.pipe(v.array(v.pipe(v.string(), v.maxLength(300))), v.maxLength(200)),
+  }),
   v.object({ type: v.literal("edit-at"), id: EditId }),
   v.object({
     type: v.literal("edit-layout"),
@@ -301,6 +306,12 @@ const ReviewScriptMessage = v.variant("type", [
     build: v.optional(v.string()),
   }),
   v.object({ __drop: v.literal(true), type: v.literal("key"), key: v.literal("meta_k") }),
+  v.object({
+    __drop: v.literal(true),
+    type: v.literal("described"),
+    id: v.pipe(v.number(), v.integer(), v.minValue(1)),
+    ...ReviewElementFields,
+  }),
 ])
 
 export function parseReviewScriptMessage(data: unknown) {

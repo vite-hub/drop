@@ -25,6 +25,8 @@ publish({
 })
 ```
 
+On a pattern, `previewPulls` says which pull request each preview belongs to: the repository, and the label in place of `*` with `{number}` where the pull request number sits. With `previewPulls: { repo: "acme/app", label: "pr{number}-demo" }`, `https://pr1234-demo.preview.example.com` belongs to `acme/app#1234`, and readers on that preview get [Review on GitHub](/docs/review#decisions) for it. Only the number comes from the address. Change or clear it (`null`) with `update_drop`.
+
 `share: "team"` lets everyone signed in to a team Drop comment. `share: "public_comment"` also lets guests comment, on any Drop.
 
 Reviewers comment in one of four ways:
@@ -48,6 +50,8 @@ Press **Comment** and write your feedback. To include a screenshot, drag a box o
 
 When you mark an area, Drop takes its screenshot with your browser's screen sharing, which asks once per visit. Opening Comments alone does not ask for screen sharing. Chrome, Edge, and Brave share **This tab**, so the screenshot matches the page. Firefox, Zen, and Safari share a window or a screen, so the crop can be slightly off. You see the screenshot before you send it.
 
+On a site with the [review script](#install), the comment also carries the element under the box, so agents get its selector and label, not only the screenshot.
+
 Comments use the address above the page, including its query and fragment. The [review script](#install) keeps it up to date as you browse. On sites without the script, paste the new address above the page and press **Enter** before commenting.
 
 If the preview stays blank, press **Open page** to open it directly. The back arrow opens **Review overview**, where **Comment outside Drop** lists the [extension](/docs/extension), script and bookmarklet options available to you.
@@ -60,23 +64,6 @@ Add this tag to the site's preview builds, never production. Every preview then 
 
 ::review-snippet
 ::
-
-For a Nuxt app, install the `@vite-hub/drop` module instead of writing the tag:
-
-```bash
-pnpm add -D @vite-hub/drop
-```
-
-```ts
-// nuxt.config.ts
-export default defineNuxtConfig({
-  modules: ["@vite-hub/drop/nuxt"],
-})
-```
-
-It loads nothing until a deployment sets `NUXT_PUBLIC_DROP_URL=$ORIGIN`, so one server build can serve staging with the toolbar and production without it. Prerendered pages keep the value from when they were prerendered, so set it at build time for a static site. `NUXT_PUBLIC_DROP_EDGE`, `NUXT_PUBLIC_DROP_AT` and `NUXT_PUBLIC_DROP_COLLAPSED` set the attributes below.
-
-In preview builds, also set `DROP_PREVIEW=1` while the site builds. The page then names the repository and commit it was built from, in `<meta name="vitehub:build">`. A Docker build without `.git` or CI variables needs `VITEHUB_BUILD_REPOSITORY` and `VITEHUB_BUILD_COMMIT` as well; on a pull request, use the head commit, not GitHub's test merge commit.
 
 The tag is the same for every site and carries no key. The button sits in its own shadow root, so your styles and its styles never mix, and until someone presses it, it only asks Drop whether any drop links to the page.
 
@@ -102,7 +89,7 @@ Show the bookmarks bar with :kbd[⌘] :kbd[Shift] :kbd[B] on a Mac or :kbd[Ctrl]
 2. Drag a box over what you mean. :kbd[Esc] cancels.
 3. Write the note and press **Send**.
 
-The comment carries a screenshot of what you saw, sticky headers and fixed buttons included, with the page address and the element under the box.
+The comment carries a screenshot of what you saw, sticky headers and fixed buttons included, with the page address and the element under the box. A box also sends a copy of the screenshot with the box drawn on it, which reads of the comment return as `markedScreenshot`. Drop keeps the viewport, the browser's user agent and the page's `vitehub:build` meta in the thread's context.
 
 The screenshot loads `modern-screenshot` from esm\.sh on the first box. If the page's Content Security Policy blocks it, or blocks <code>[:origin]</code> in `connect-src`, comments go without screenshots, or not at all. Allow both on preview builds.
 
@@ -127,6 +114,45 @@ People on the same page see each other's cursors, each with its name, in the col
 | Guests | No. They can comment when the link allows guest comments. |
 
 Presence needs a Drop with Realtime rooms, which Cloudflare and a VPS have. It loads after you connect, from <code>[:origin]/review-presence.js</code>, so the page's Content Security Policy must allow that script, and <code>wss://</code> to Drop in `connect-src`.
+
+## Ask for more on each comment {#fields}
+
+A team can ask for extra values on comments about its site reviews, such as how important a comment is. They apply to every site review in the team's folders.
+
+The team's owners and admins build the fields on the **Comment fields** page in the [ViteHub Console](/docs/self-host#github):
+
+1. On the team's page, choose **Edit in Console** under **Comment fields**.
+2. Choose **Add a field**. Give it a label and a type: Text, Choice, Whole number, Number, or Yes/No. A choice takes options, and a number can take a minimum and a maximum.
+3. Check **Required** if nobody should start a thread without it. The preview shows what people will see.
+4. Choose **Save**. To stop asking for anything, choose **Remove all fields**.
+
+The page needs a Drop that's linked to a Console, and a Console account with the same verified email as the Drop account. It opens for owners and admins of at least one team and shows only those teams.
+
+An owner's or admin's agent can save the fields with their API token: `PUT /api/comment-fields/<team id>` with `{ "schema": { … } }`, or `{ "schema": null }` to remove them. `GET` on that path reads them for any member of the team. The schema is a JSON Schema:
+
+```json
+{
+  "type": "object",
+  "required": ["importance"],
+  "properties": {
+    "importance": { "type": "integer", "title": "Importance", "minimum": 1, "maximum": 5 },
+    "customer": { "type": "string", "title": "Customer" }
+  }
+}
+```
+
+It's one object with up to 8 fields. Each has a `title` and a `type`:
+
+| `type` | In the Console | Also takes |
+| --- | --- | --- |
+| `string` | Text, or Choice with `enum` | `enum`, with up to 50 options |
+| `integer` | Whole number | `minimum`, `maximum` |
+| `number` | Number | `minimum`, `maximum` |
+| `boolean` | Yes/No | |
+
+The fields show under the text of a new comment, on the site and in Drop's preview of it, and the values show under the first message of the thread. When a person starts a thread, Drop checks the values and refuses the comment if a `required` one is missing. Replies and agents' comments don't have fields. Drop keeps the values in the thread's metadata as `field.<name>` and returns them as `fields` when it reads the thread.
+
+To build a composer of your own, read the schema with `GET /api/review/fields` and the review token, and send the values as `fields` in the comment's `data`.
 
 ## Read and resolve {#read}
 

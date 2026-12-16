@@ -26,11 +26,11 @@ Then set these on the deployment:
 
 Drop reads its settings when it runs, so a change needs a restart, not a rebuild. Only the host and database are fixed at build time. Each setting also answers to a `VITEHUB_` name, such as `VITEHUB_DROP_MODE`, which wins when both are set. `VITEHUB_MEMBERS` is owned by ViteHub Auth and only reads that name; `VITEHUB_DROP_MEMBERS` is unsupported. Booleans take `true`, `false`, `1`, or `0`; an invalid value stops Drop with an error naming the setting.
 
-- **Who signs in.** Anyone with a GitHub account, as a Member. `VITEHUB_MEMBERS` limits sign-in, publishing and MCP to listed members and admins. Anyone with a public link can still open it without signing in. Each entry is a GitHub account (`github:22072217`), an email a sign-in method verified, an email domain (`@example.com`), or a GitHub organization (`github-org:your-org`), which makes sign-in ask for `read:org`. Matching any entry is enough. Take someone off, and they can't sign in again and lose their session within five minutes. It's [ViteHub Auth's member list](https://vitehub.dev/docs/auth/configure#choose-who-can-sign-in).
-- **First admin.** Link Drop in [ViteHub Console](https://console.vitehub.dev) and set the `VITEHUB_CONSOLE_KEY_<NAME>` it shows. As a Console team owner with Auth write access, sign in to Drop with the same verified email you use in Console. In **Auth → Users**, choose a verified, active Drop user and confirm **Appoint first admin**. This works once, when Drop has no admins. Admins can read private drops.
-- **Manage roles.** Sign in to Drop as an admin and keep that session active. With the same verified email and Auth write access in Console, open **Auth → Users** to assign `admin` or `member`. Drop saves the role. Console team membership alone grants no Drop admin rights.
-- **Console MCP.** Get the Drop user ID from **Auth → Users**. After confirmation, call `run_destructive_operation` with `auth.set-role`, `confirm: true` and input `{ "userId": "usr_123", "role": "admin", "firstAdmin": true }` for the first appointment. For later changes, omit `firstAdmin` and use the new role. The same account and session requirements apply.
-- **Recovery and older images.** First appointment requires [ViteHub #7072](https://github.com/vite-hub/vitehub/pull/7072) in both Drop and Console. For Drop 0.6.0, an installation without Console, or a lost admin account, use [ViteHub Auth’s one-time code](https://vitehub.dev/docs/auth/configure#claim-the-admin-role-with-a-code). Remove the claim setting after use. The 0.6.0 migration resets cached admins to members, so check admin access after upgrading from an earlier version.
+- **Who signs in.** Sign-ups are invitation only by default. A new person needs a pending invitation for their verified email. An admin can choose **Anyone** under **Auth → Users** in [ViteHub Console](/docs/self-host#github), and then anyone with a GitHub account can sign up, as a Member. People who already have an account sign in either way. Behind oauth2-proxy, choose **Anyone** so new teammates can sign in, and let `github-org:` in `VITEHUB_MEMBERS` bound them. `VITEHUB_MEMBERS` limits sign-in, publishing and MCP to listed members and admins. Anyone with a public link can still open it without signing in. Each entry is a GitHub account (`github:22072217`), an email a sign-in method verified, an email domain (`@example.com`), or a GitHub organization (`github-org:your-org`), which makes sign-in ask for `read:org`. Matching any entry is enough. Take someone off, and they can't sign in again and lose their session within five minutes. It's [ViteHub Auth's member list](https://vitehub.dev/docs/auth/configure#choose-who-can-sign-in).
+- **First admin.** The first person to sign in to a new Drop is the admin, whatever the sign-up mode. After that, new sign-ups need an invitation until an admin chooses **Anyone**. On a public host, set `VITEHUB_MEMBERS` or `VITEHUB_ADMINS` before the first deploy, so a stranger can't sign in first. Admins can read private drops.
+- **Manage roles.** Sign in to Drop as an admin and keep that session active. With the same verified email and Auth write access in Console, open **Auth → Users** to assign `admin` or `member`. Drop saves the role. Console team membership alone grants no Drop admin rights. Drop keeps at least one admin: the last one can't be demoted or deleted.
+- **Console MCP.** Get the Drop user ID from **Auth → Users**. After confirmation, call `run_destructive_operation` with `auth.set-role`, `confirm: true` and input `{ "userId": "usr_123", "role": "admin" }`. The same account and session requirements apply.
+- **Recovery and existing installs.** If nobody is an admin, or you lost the admin account, set `VITEHUB_ADMINS=github:<numeric id>` with your GitHub account ID, restart, and sign in. Then remove the setting. The role stays. While `VITEHUB_ADMINS` is set, nobody becomes admin by signing in first. An install that already has users but no admin needs this once. The 0.6.0 migration resets cached admins to members, so check admin access after upgrading from an earlier version.
 - **Set page permissions in ViteHub.** In **Console → Members**, choose **Comments** for this app or use the ViteHub MCP tool `update_member` with `projectSections`. **Off** gives no page access through the team. **Read** lets members see all page threads and paths, which can include a drop ID and title. **Full** also lets them post on the site. For ordinary members, the inbox and Console MCP stay read-only. **Mine** includes posts from a matching Drop account only when both emails are verified. Site guests get no page access. Drop and hosted-site threads still follow their own sharing rules.
 - **Upgrade a self-hosted Console first.** Before relying on **Off** or **Read**, deploy a Console server that includes [ViteHub #7022](https://github.com/vite-hub/vitehub/pull/7022). Updating Drop alone does not enforce those settings on the site. Existing site sessions can retain their signed permissions for up to 12 hours. Reopen the site from the upgraded Console to refresh the session sooner.
 - **Self-hosted Console.** Set `VITEHUB_CONSOLE_URL` to its origin, such as `https://console.example.com`. This directs `/_vitehub`, the **Console** link and the Comments pill there. On Node/VPS, signed calls also need this Drop's trusted public origin. With the published Docker image, set `VITEHUB_PUBLIC_URL=https://drop.example.com` in the container's runtime environment and restart. In a custom build, `DROP_PUBLIC_URL` compiles the origin in and takes precedence over the runtime setting. The ingress must pass `POST /_vitehub/rpc` and its subpaths, and `/_vitehub/site`, unchanged. A team member who opens `/_vitehub` on the Drop goes through the Console's Site access and comes back with a site cookie for 12 hours, which only ViteHub's page tools read. The cookie grants no access to individual drops. Sending a document comment still needs a signed-in Drop member and permission on the drop. Impersonation is disabled. Admins can find **Review shares** and **Reports** through Search.
@@ -99,7 +99,7 @@ When either variable is unset, the GitHub **Review** button stays hidden.
 
 ## Send activity to webhooks {#webhooks}
 
-Webhooks are off by default. To enable them, set `DROP_WEBHOOK_HOSTS` at build time and at runtime to a comma-separated list of trusted HTTPS hostnames, such as `hooks.example.com, chat.example.com`. Drop checks the exact host and refuses redirects. To stop sending, clear the runtime list.
+Webhooks are off by default. To enable them, set `DROP_WEBHOOK_HOSTS` to a comma-separated list of trusted HTTPS hostnames, such as `hooks.example.com, chat.example.com`. The Docker image and other Node builds read it when the server starts. On Cloudflare, Vercel and Netlify, set it at build time too. Drop checks the exact host and refuses redirects. To stop sending, clear the runtime list.
 
 Set `VITEHUB_WEBHOOKS_KEY` as a server secret. Use the existing key if you have one. Otherwise, generate it once with `openssl rand -base64 32`. Keep it across deployments so ViteHub can open the encrypted URLs and signing secrets.
 
@@ -110,9 +110,31 @@ A write wakes the publisher. It saves its position after publishing events, so i
 Automatic retries use ViteHub Queue. Choose the setup for your host.
 
 - On **Cloudflare**, create the `vitehub-webhooks` queue before deploying with `vitehub provision` or `wrangler queues create vitehub-webhooks`. The build adds the producer and consumer to `wrangler.json`.
-- On **Node**, keep `.vitehub/data/queue` on a persistent volume and run one server process.
+- On **Node**, keep the queue on a persistent volume and run one server process. It's in `.data/queue`, which the Docker image's `/app/.data` volume covers. A build made with `DROP_WEBHOOK_HOSTS` set keeps it in `.vitehub/data/queue`.
 - On **Vercel and Netlify**, replay failed deliveries from the webhook's history. Drop ships without the Vercel and Netlify Queue SDKs. Recovery runs daily on Vercel.
 - On **Deno**, webhooks stay disabled because there is no schedule to recover interrupted Events deliveries.
+
+### What a delivery contains
+
+Each delivery is a JSON object with ids and a timestamp. A new comment or reply names its thread and its message:
+
+```json
+{
+  "schema": 1,
+  "id": "evt_7f2",
+  "type": "comment.created",
+  "occurred_at": "2026-12-12T12:00:00.000Z",
+  "drop_id": "doc_9a1",
+  "thread_id": "thr_3c8",
+  "message_id": "msg_5d1"
+}
+```
+
+`approval.granted` has the approved `version` instead, and `decision.changed` has none of the three. New optional fields can appear under `schema: 1`, so ignore the ones you don't know. A delivery published before you upgraded doesn't have `thread_id` or `message_id`.
+
+To read what was written, call `GET /api/drops/{drop_id}/comments/{thread_id}` with a token of someone who can open the drop, or call the `read_drop` MCP tool with `thread`. The message is the thread itself when `messageId` matches, or one of its `replies` when an `id` does.
+
+The API response includes `authorEmail` only for a teammate of the caller: the caller is a member of the drop's team and so is the author, or the caller owns the drop and shares a team with the author. It's left out for everyone else.
 
 ## Give apps their own domain {#content-origin}
 

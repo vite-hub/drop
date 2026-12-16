@@ -902,6 +902,79 @@ test(
   },
 )
 
+test("in Drop's review frame the pill and its comment list stay above the bar Drop says covers the frame", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, pill } = await open(browser, "", {
+      frame: true,
+      threads: [...THREADS, { ...THREADS[0], n: 2, body: "Second comment" }],
+    })
+    const hello = (bar) =>
+      page.evaluate(
+        ({ site, bar }) => {
+          const frame = document.querySelector("iframe")
+          Object.assign(frame.style, { width: "800px", height: "500px" })
+          frame.contentWindow.postMessage({ __drop: true, type: "hello", bar }, site)
+        },
+        { site: SITE, bar },
+      )
+    const edges = (locator) =>
+      locator.evaluate((el) => {
+        const { top, bottom } = el.getBoundingClientRect()
+        return { top: Math.round(top), fromBottom: Math.round(innerHeight - bottom) }
+      })
+    await hello()
+    await expect.poll(async () => (await edges(pill)).fromBottom).toBe(16)
+
+    await hello(60)
+    await expect.poll(async () => (await edges(pill)).fromBottom).toBe(68)
+    await pickFromMenu(pill, "list")
+    const list = page.frameLocator("iframe").getByRole("dialog", { name: "Comments on this page" })
+    await list.getByText("Too tight").waitFor()
+    assert.equal((await edges(list)).fromBottom, 500 - (await edges(pill)).top + 8, "the list sits on the lifted pill")
+
+    await hello(0)
+    await expect.poll(async () => (await edges(pill)).fromBottom).toBe(16)
+  } finally {
+    await browser.close()
+  }
+})
+
+test("in Drop's review frame the composer and an open thread stay above the bar too", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, pill } = await open(browser, "", {
+      frame: true,
+      html: '<button id="low" style="position:fixed;left:20px;bottom:40px;width:120px;height:40px">Buy now</button>',
+      threads: [{ ...THREADS[0], element: null, body: "Whole page" }],
+    })
+    await page.evaluate((site) => {
+      const frame = document.querySelector("iframe")
+      Object.assign(frame.style, { width: "360px", height: "500px" })
+      frame.contentWindow.postMessage({ __drop: true, type: "hello", bar: 60 }, site)
+    }, SITE)
+    const bottom = (locator) => locator.evaluate((el) => Math.round(el.getBoundingClientRect().bottom))
+    const top = (locator) => locator.evaluate((el) => Math.round(el.getBoundingClientRect().top))
+    await expect.poll(() => bottom(pill)).toBe(432)
+
+    const frame = page.frameLocator("iframe")
+    await pickFromMenu(pill, "list")
+    const thread = frame.locator("drop-review .thread")
+    await thread.getByText("Whole page").waitFor()
+    assert.ok((await bottom(thread)) <= (await top(pill)), "the thread ends above the lifted pill")
+    await page.keyboard.press("Escape")
+
+    await pill.getByRole("button", { name: /^Comments\b/ }).click()
+    const low = await page.locator("iframe").boundingBox()
+    await page.mouse.click(low.x + 60, low.y + 445)
+    const composer = frame.locator("drop-review .pop")
+    await composer.waitFor()
+    assert.ok((await bottom(composer)) <= 440, "the composer ends above Drop's bar")
+  } finally {
+    await browser.close()
+  }
+})
+
 test("the folder stays hidden outside a folder, while marking, and in Drop's own review frame", async () => {
   const browser = await chromium.launch()
   try {
@@ -937,6 +1010,51 @@ test("the folder stays hidden outside a folder, while marking, and in Drop's own
     }, SITE)
     await framed.pill.locator("[slot=folder]").waitFor({ state: "hidden" })
     await framed.context.close()
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("Drop's frame gets the element under a box it asks the script about, once it has said hello", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page } = await open(browser, "", {
+      frame: true,
+      html: '<button id="buy" style="position:fixed;left:20px;top:60px;width:120px;height:40px">Buy now</button>',
+    })
+    await page.evaluate(() => {
+      window.heard = []
+      addEventListener("message", (e) => e.data?.type === "described" && window.heard.push(e.data))
+    })
+    const describe = (id, rect) =>
+      page.evaluate(
+        ([site, message]) =>
+          document
+            .querySelector("iframe")
+            .contentWindow.postMessage({ __drop: true, type: "describe", ...message }, site),
+        [SITE, { id, rect }],
+      )
+    const over = { left: 40, top: 70, right: 100, bottom: 90 }
+    await describe(1, over)
+    await page.waitForTimeout(300)
+    assert.deepEqual(await page.evaluate(() => window.heard), [], "no answer before hello")
+
+    await page.evaluate((site) => {
+      document.querySelector("iframe").contentWindow.postMessage({ __drop: true, type: "hello" }, site)
+    }, SITE)
+    await describe(2, over)
+    await page.waitForFunction(() => window.heard.length)
+    const [answer] = await page.evaluate(() => window.heard)
+    assert.equal(answer.id, 2)
+    assert.equal(answer.selector, "#buy")
+    assert.match(answer.label, /Buy now/)
+    // The box's top-left is 20px right and 10px down in a 120 x 40 button.
+    assert.deepEqual(answer.spot, { x: 167, y: 250 })
+
+    // The frame's own window is not Drop: its message gets no answer.
+    await page.frames()[1].evaluate((rect) => postMessage({ __drop: true, type: "describe", id: 3, rect }, "*"), over)
+    await page.waitForTimeout(300)
+    assert.equal(await page.evaluate(() => window.heard.length), 1)
   } finally {
     await browser.close()
   }

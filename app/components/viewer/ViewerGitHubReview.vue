@@ -1,8 +1,12 @@
 <script setup lang="ts">
 import * as v from "valibot"
-import type { GitHubReviewLink } from "#shared/types"
+import type { GitHubPull } from "#shared/types"
 
-const props = defineProps<{ dropId: string; review: GitHubReviewLink; refreshTarget: () => Promise<unknown> }>()
+const props = defineProps<{
+  dropId: string
+  review: GitHubPull & { connected: boolean; preview?: string }
+  refreshTarget: () => Promise<unknown>
+}>()
 const notify = useNotify()
 const open = ref(false)
 const connected = ref(props.review.connected)
@@ -32,11 +36,11 @@ async function send() {
   if (sending.value) return
   sending.value = true
   problem.value = ""
-  const { repo, number } = props.review
+  const { repo, number, preview } = props.review
   try {
     const sent = await $fetch<{ url: string; comments: number }>(`/api/drops/${props.dropId}/github-review`, {
       method: "POST",
-      body: { target: { repo, number }, event: verdict.value, message: message.value },
+      body: { target: { repo, number }, preview, event: verdict.value, message: message.value },
     })
     open.value = false
     message.value = ""
@@ -105,7 +109,8 @@ async function send() {
             :rows="2"
           />
           <p class="px-1 text-xs text-muted">
-            Your unsent Drop comments since your last review outside Drop on this pull request go in it.
+            Your unsent Drop comments{{ review.preview ? " on this preview" : "" }} since your last review outside Drop
+            on this pull request go in it.
           </p>
           <p v-if="problem" aria-live="polite" class="px-1 text-xs text-error">{{ problem }}</p>
           <UiButton block label="Send review" :loading="sending" size="sm" type="submit" />

@@ -94,13 +94,20 @@ body {
 
 @utility inbox-row {
   @media (pointer: fine) {
-    /* Keep the actions in the tab order while the timestamp is showing. */
+    /* The actions lie over the timestamp, so showing them moves nothing. They stay in the tab order while hidden. */
     &:not(:hover, :has(:focus-visible), [data-menu-open]) > .inbox-actions {
-      position: absolute;
       pointer-events: none;
       opacity: 0;
     }
     &:is(:hover, :has(:focus-visible), [data-menu-open]):has(> .inbox-actions) .inbox-time {
+      visibility: hidden;
+    }
+    /* Two icon buttons fit in the space of the shortest timestamp. */
+    & .inbox-time {
+      min-width: 3rem;
+      text-align: right;
+    }
+    & > .inbox-actions [data-slot="label"] {
       display: none;
     }
   }

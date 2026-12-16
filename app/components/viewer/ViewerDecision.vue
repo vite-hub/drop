@@ -416,15 +416,45 @@ function fades() {
   fadeTop.value = box.scrollTop > 1 && !over(bounds.top, bounds.top + FADE)
   fadeBottom.value =
     box.scrollTop + box.clientHeight < box.scrollHeight - 1 && !over(bounds.bottom - FADE, bounds.bottom)
-  const messages = box.querySelector(".poll .messages")
-  overflows.value =
-    box.scrollHeight > box.clientHeight + 1 || Boolean(messages && messages.scrollHeight > messages.clientHeight + 1)
+  overflows.value = box.scrollHeight > box.clientHeight + 1
 }
+let atEnd = false
+let lastTop = 0
+const isAtEnd = (box: HTMLElement) => box.scrollTop + box.clientHeight >= box.scrollHeight - 1
+const follows = () =>
+  singlePoll.value && (Boolean(props.picks[0]) || changed(0) || threadOf(0).some((message) => message.mine))
+watch(scroller, (box) => {
+  if (!box) return
+  atEnd = follows()
+  lastTop = 0
+})
+function follow() {
+  const box = scroller.value
+  if (!box) return
+  if (atEnd && follows()) box.scrollTop = box.scrollHeight
+  atEnd = isAtEnd(box)
+  lastTop = box.scrollTop
+  fades()
+}
+function scrolled() {
+  const box = scroller.value
+  if (!box) return
+  atEnd = isAtEnd(box) || (atEnd && box.scrollTop >= lastTop)
+  lastTop = box.scrollTop
+  fades()
+}
+watch(
+  () => threadOf(0),
+  () => {
+    scrolled()
+    void nextTick(follow)
+  },
+)
 function resize() {
   tall.value = (tall.value + 1) % SIZES.length
   void nextTick(fades)
 }
-useResizeObserver(() => [scroller.value, rows.value, ...(panelClips.value ?? []), ...(threadsList.value ?? [])], fades)
+useResizeObserver(() => [scroller.value, rows.value, ...(panelClips.value ?? []), ...(threadsList.value ?? [])], follow)
 
 const reduced = usePreferredReducedMotion()
 const DURATION = 280
@@ -650,7 +680,7 @@ function nextOpen(from: number) {
             class="scroller"
             :class="{ 'fade-top': fadeTop, 'fade-bottom': fadeBottom }"
             :data-size="tall || undefined"
-            @scroll.passive="fades"
+            @scroll.passive="scrolled"
           >
             <ul ref="rows" class="rows">
               <li v-for="(decision, index) in decisions" :key="decision.id" :data-item="index">
@@ -755,7 +785,7 @@ function nextOpen(from: number) {
                           >
                         </button>
                       </li>
-                      <li class="own" :class="{ poll: singlePoll && !full && !tall }">
+                      <li class="own" :class="{ poll: singlePoll && !full }">
                         <p v-if="several && results[index]" class="tally">
                           {{ answeredBy(results[index]!.total)
                           }}<template v-if="results[index]!.ownWords">
@@ -844,8 +874,8 @@ function nextOpen(from: number) {
                             </li>
                           </ol>
                         </div>
-                        <p v-if="threadOf(index).length && (!readonly || resolutionOf(index))" class="resolution">
-                          <span v-if="resolutionOf(index)" class="who">
+                        <p v-if="threadOf(index).length && resolutionOf(index)" class="resolution">
+                          <span class="who">
                             <Icon class="size-3" name="i-mingcute-check-line" />
                             <span
                               >Resolved<template v-if="resolutionOf(index)!.by">
@@ -868,15 +898,6 @@ function nextOpen(from: number) {
                               ></span
                             >
                           </span>
-                          <button
-                            v-if="mayResolve(index)"
-                            class="earlier"
-                            :disabled="busy"
-                            type="button"
-                            @click="emit('resolve', index, !resolutionOf(index))"
-                          >
-                            {{ resolutionOf(index) ? "Reopen" : "Resolve thread" }}
-                          </button>
                         </p>
                         <form
                           class="composer"
@@ -949,6 +970,17 @@ function nextOpen(from: number) {
                             </button>
                           </div>
                         </form>
+                        <UiButton
+                          v-if="threadOf(index).length && mayResolve(index)"
+                          :aria-label="resolutionOf(index) ? 'Reopen thread' : 'Resolve thread'"
+                          class="resolve"
+                          :disabled="busy"
+                          :icon="resolutionOf(index) ? 'i-mingcute-back-2-line' : 'i-mingcute-check-line'"
+                          :label="resolutionOf(index) ? 'Reopen' : mounted && phone ? 'Resolve' : 'Resolve thread'"
+                          size="xs"
+                          variant="outline"
+                          @click="emit('resolve', index, !resolutionOf(index))"
+                        />
                         <UiButton
                           v-if="decision.multiple && picks[index] && several"
                           class="done"
@@ -1075,7 +1107,7 @@ function nextOpen(from: number) {
     transparent 100%
   );
 }
-.scroller:where(:has(.panel[data-open] .opts:not(.cards) .d)) {
+.scroller:where(:has(.panel[data-open] :is(.opts:not(.cards) .d, .thread))) {
   max-height: clamp(224px, 38dvh, 360px);
 }
 .scroller[data-size="1"] {
@@ -1485,40 +1517,17 @@ function nextOpen(from: number) {
   align-items: flex-start;
   gap: 6px;
 }
-/* The dock grows upward. Reserve one reply plus the single-line composer, including its
-   border and margins. A longer draft can use the reply space before it is sent. */
+/* The dock grows upward. Reserve one reply plus the single-line composer, including its border and margins, so a
+   vote, a longer draft and a short reply leave the question where it is. A longer thread grows the card, and the
+   card's one scroller takes over from there. */
 .own.poll {
   --reply-room: 60px;
   min-height: calc(var(--reply-room) + 38px);
-  display: grid;
-  grid-template:
-    "action thread" auto
-    "composer composer" max-content / fit-content(40%) minmax(0, 1fr);
-  align-items: center;
+  align-content: flex-end;
   row-gap: 0;
 }
 .messages {
   display: contents;
-}
-/* Start at the latest reply while the list itself stays in reading order. */
-.poll .messages {
-  grid-area: thread;
-  display: flex;
-  flex-direction: column-reverse;
-  max-height: var(--reply-room);
-  overflow-y: auto;
-}
-.poll .thread {
-  flex: none;
-  margin-block: 2px;
-}
-.poll .resolution {
-  grid-area: action;
-  justify-content: flex-start;
-  margin: 0 0 0 27px;
-}
-.poll .composer {
-  grid-area: composer;
 }
 .composer {
   flex: 1;
@@ -1683,10 +1692,24 @@ textarea::placeholder {
   background: var(--ui-bg-elevated);
   color: var(--ui-text-dimmed);
 }
-/* Scoped to the answer box: a bare .done also matched an answered row's circle. */
-.own .done {
+/* Scoped to the answer box: a bare .done also matched an answered row's circle. Both buttons sit beside the box, in
+   line with its first line. */
+.own :is(.done, .resolve) {
   flex: none;
-  margin-top: 7px;
+  margin-top: 5px;
+}
+@media (pointer: coarse) {
+  .own :is(.done, .resolve) {
+    margin-top: 8px;
+  }
+  .resolve {
+    position: relative;
+  }
+  .resolve::after {
+    content: "";
+    position: absolute;
+    inset: -8px;
+  }
 }
 .thread {
   display: flex;
@@ -1700,12 +1723,8 @@ textarea::placeholder {
   flex-basis: 100%;
   align-items: center;
   justify-content: flex-end;
-  gap: 4px;
   min-height: 20px;
   margin: -4px 0 2px;
-}
-.resolution .earlier {
-  line-height: 16px;
 }
 .earlier {
   padding: 2px 4px;

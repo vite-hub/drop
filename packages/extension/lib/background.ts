@@ -18,7 +18,7 @@ import { syncMarker } from "./marker"
 import { link, linked, setDeployment, unlink } from "./oauth"
 import { allowOrigin, hasOrigin, isFirefox } from "./permissions"
 import { listen, type ContentHandlers, type PageHandlers } from "./router"
-import { local, trustedOnly } from "./storage"
+import { local, session, trustedOnly } from "./storage"
 
 const MENU_ID = "drop-comment"
 const ALL_SITES = "<all_urls>"
@@ -99,24 +99,55 @@ async function remember(checked: Extract<DropCheck, { ok: true }>) {
   })
 }
 
-async function connect(): Promise<LinkResult> {
+const replaced = new Set<number>()
+let latest: Promise<LinkResult> | undefined
+
+async function closeSignIn() {
+  const id = await session.get("signIn")
+  if (id === undefined) return
+  await session.remove("signIn")
+  replaced.add(id)
+  await browser.windows.remove(id).catch(() => undefined)
+}
+
+function connect() {
+  latest = signIn()
+  return latest
+}
+
+async function signIn(): Promise<LinkResult> {
   const drop = await currentDrop()
   let ended: LinkProblem | undefined
-  const launch = (url: string) =>
-    browser.identity.launchWebAuthFlow({ url, interactive: true }).then(
-      (returned) => {
-        if (!returned) ended = "closed"
-        else if (new URL(returned).searchParams.get("error") === "access_denied") ended = "denied"
-        return returned
-      },
-      (error: unknown) => {
-        if (error instanceof Error && /did not approve|cancel/i.test(error.message)) ended = "closed"
-        throw error
-      },
-    )
+  let opened: number | undefined
+  const launch = async (url: string) => {
+    const watch = (tab: { url?: string; pendingUrl?: string; windowId?: number }) => {
+      if (tab.windowId === undefined || (tab.url !== url && tab.pendingUrl !== url)) return
+      opened = tab.windowId
+      void session.set("signIn", opened)
+    }
+    const updated = (_id: number, _change: unknown, tab: Parameters<typeof watch>[0]) => watch(tab)
+    browser.tabs.onCreated.addListener(watch)
+    browser.tabs.onUpdated.addListener(updated)
+    try {
+      const returned = await browser.identity.launchWebAuthFlow({ url, interactive: true })
+      if (!returned) ended = "closed"
+      else if (new URL(returned).searchParams.get("error") === "access_denied") ended = "denied"
+      return returned
+    } catch (error) {
+      if (error instanceof Error && /did not approve|cancel/i.test(error.message)) ended = "closed"
+      else if (error instanceof Error && /only one web auth flow/i.test(error.message)) ended = "open"
+      throw error
+    } finally {
+      browser.tabs.onCreated.removeListener(watch)
+      browser.tabs.onUpdated.removeListener(updated)
+      if (opened !== undefined && (await session.get("signIn")) === opened) await session.remove("signIn")
+    }
+  }
   try {
+    await closeSignIn()
     await link(drop, { launch, redirectUri: browser.identity.getRedirectURL() })
   } catch (error) {
+    if (opened !== undefined && replaced.delete(opened) && latest) return latest
     const detail = error instanceof Error ? error.message : String(error)
     return { ok: false, problem: ended ?? "failed", detail, state: await state() }
   }

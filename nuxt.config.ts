@@ -148,7 +148,7 @@ const VITEHUB: Record<Host, NonNullable<NuxtConfig["vitehub"]>> = {
     schedule: { runtime: { driver: "process" } },
     realtime: { driver: "memory" },
     workflow: { sqlite: { path: ".data/workflows.db" } },
-    ...webhookQueue,
+    queue: webhookHosts ? true : { driver: "local", base: ".data/queue" },
   },
 }
 
@@ -263,7 +263,7 @@ export default defineNuxtConfig({
     "#shared/copy-icon.css",
   ],
   vite: {
-    plugins: [tailwindcss(), webhookHosts ? webhookPlugin : false],
+    plugins: [tailwindcss(), webhookHosts || host === "vps" ? webhookPlugin : false],
     resolve: {
       alias: {
         "./typeset.css?raw": fileURLToPath(new URL("./shared/typeset.css", import.meta.url)) + "?inline",

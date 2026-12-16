@@ -14,13 +14,20 @@ import { notifyInbox } from "./inbox-notices"
 
 const accessId = v.pipe(v.string(), v.minLength(1), v.maxLength(128))
 export const AccessInput = v.object({
-  action: v.picklist(["people", "list", "invite", "request", "accept", "ignore", "revoke"]),
-  dropId: v.optional(accessId),
-  itemId: v.optional(v.pipe(accessId, v.regex(/^m:[\w-]+$/))),
-  query: v.optional(v.pipe(v.string(), v.maxLength(80))),
-  to: v.optional(v.pipe(v.string(), v.maxLength(254), v.email())),
-  userId: v.optional(accessId),
-  role: v.optional(v.picklist(["view", "comment"])),
+  action: v.pipe(
+    v.picklist(["people", "list", "invite", "request", "accept", "ignore", "revoke"]),
+    v.description("What to do. people, list, invite and revoke need dropId; accept and ignore need itemId."),
+  ),
+  dropId: v.optional(v.pipe(accessId, v.description("The drop or folder the access is for."))),
+  itemId: v.optional(
+    v.pipe(accessId, v.regex(/^m:[\w-]+$/), v.description("The Inbox item of an invitation or comment request.")),
+  ),
+  query: v.optional(v.pipe(v.string(), v.maxLength(80), v.description("For people: part of a name or email."))),
+  to: v.optional(
+    v.pipe(v.string(), v.maxLength(254), v.email(), v.description("For invite: the exact email of a Drop account.")),
+  ),
+  userId: v.optional(v.pipe(accessId, v.description("For invite or revoke: the person's id, from people or list."))),
+  role: v.optional(v.pipe(v.picklist(["view", "comment"]), v.description("For invite: view or comment."))),
 })
 type Input = v.InferOutput<typeof AccessInput>
 

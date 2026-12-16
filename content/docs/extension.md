@@ -118,7 +118,7 @@ The extension talks only to the Drop you connect it to, and only after you act.
 | Press Drop on a site, once connected | A request for the list of sites where you have notes or reviews. It names no site. |
 | Browse with **On this site** or **On every page** on, once connected | The same list, at most every five minutes as pages open. It names no site. |
 | Open Drop on a site that has your notes or a review | That site's address, to find where comments go. |
-| Press **Send** | Your comment or reply: the text, any images you attach, the page's address, a description of the element you picked, where you clicked, and a screenshot. On a site with no notes and no review, this is when your Drop learns the site's address and makes your notes for it. |
+| Press **Send** | Your comment or reply: the text, any images you attach, the page's address, a description of the element you picked, where you clicked, a screenshot (with a second copy that has your box drawn on it), the window size and your browser's user agent. On a site with no notes and no review, this is when your Drop learns the site's address and makes your notes for it. |
 | Open Drop on a page of a site you've commented on | A request for that page's comments, to show them on the page. |
 | Comment on a shared review | Your face and cursor for the others on the review, as on a [live site](/docs/sites#presence). Notes have no one else to show. |
 

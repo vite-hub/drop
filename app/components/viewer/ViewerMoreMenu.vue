@@ -9,6 +9,7 @@ const props = defineProps<{
   details: boolean
   reference?: HTMLElement
   handoff?: boolean
+  bare?: boolean
 }>()
 const emit = defineEmits<{ restoreFocus: [] }>()
 
@@ -27,6 +28,7 @@ defineExpose({ portal })
     <div ref="portal" class="relative z-[60]" @keydown="ownLetters" />
   </Teleport>
   <UiDropdownMenu
+    v-if="!bare"
     v-model:open="open"
     :content="{ side: 'top', align: 'end', sideOffset: 10, collisionPadding: 8, onCloseAutoFocus: keepFocus }"
     :items="items"

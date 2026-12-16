@@ -10,6 +10,7 @@ import {
 import { type CommentCan, useComments } from "vite-hub/ui/headless"
 import type { DropComment } from "#shared/types"
 import type { Sent } from "~/composables/useDrop"
+import type { CommentPlace } from "~/utils/comment-outbox"
 
 async function settled<T>(sent: Promise<Sent<T>>) {
   const result = await sent
@@ -22,6 +23,7 @@ function useDropComments(options: {
   page: () => string | undefined
   currentBuild?: () => DropComment["build"]
   scope?: () => readonly string[] | null
+  fields?: { missing: Ref<string[]>; take: () => Pick<CommentPlace, "fields"> }
 }) {
   const state = injectDrop()!
   const { data: me } = useMe()
@@ -66,6 +68,7 @@ function useDropComments(options: {
         oh: 0,
         ...(options.page() ? { page: options.page() } : {}),
         build: options.currentBuild?.(),
+        ...options.fields?.take(),
       },
       body,
       attached,
@@ -91,6 +94,8 @@ function useDropComments(options: {
       return found ? toThread(found, subject.value) : null
     },
     async create(input) {
+      const missing = options.fields?.missing.value
+      if (missing?.length) throw new Error(`Fill in ${missing.join(", ")}.`)
       const comment = await settled(addPageComment(input.body, take(input.attachments), input.mentions))
       return toThread(comment, subject.value)
     },

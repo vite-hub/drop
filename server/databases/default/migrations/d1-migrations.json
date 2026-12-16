@@ -64,5 +64,8 @@
   "20261214192000_auth_roles": "0059_auth_roles.sql",
   "20261214203824_inbox_wake_indexes": "0060_inbox_wake_indexes.sql",
   "20261215092617_decision_keys": "0061_decision_keys.sql",
-  "20261215111334_drop_actions": "0062_drop_actions.sql"
+  "20261215111334_drop_actions": "0062_drop_actions.sql",
+  "20261216130000_drop_publication_actor": "0063_drop_publication_actor.sql",
+  "20261216141555_drop_preview_pulls": "0064_drop_preview_pulls.sql",
+  "20261216163044_comment_field_schemas": "0065_comment_field_schemas.sql"
 }

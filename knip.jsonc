@@ -16,6 +16,7 @@
         "server/content.ts",
         // ViteHub's sitemap entries (`seo.sitemap`), found by convention.
         "server/sitemap.ts",
+        "console/**/*.vue",
         // Tags in content/docs/**/*.md (`::roles-table`) render these; knip doesn't read the Markdown.
         "app/components/docs/md/*.vue",
         // Nuxt auto-imports these viewer controls; their references are template/runtime driven.
@@ -42,6 +43,7 @@
       ],
       "project": [
         "app/**/*.{ts,vue,css}",
+        "console/**/*.vue",
         "server/**/*.ts",
         "shared/**/*.ts",
         "scripts/**/*.{ts,mjs}",
@@ -71,13 +73,6 @@
         "vega",
         "vega-lite",
       ],
-    },
-    // @vite-hub/drop, the Nuxt module that sites install.
-    "packages/nuxt": {
-      "entry": ["src/nuxt.ts", "src/runtime/review.client.ts", "test/types/consumer.ts"],
-      "project": ["src/**/*.ts", "test/**/*.ts"],
-      // `nuxt` is an alias of nuxt-nightly for the types of `#app`; `vitest` comes with vite-plus.
-      "ignoreDependencies": ["nuxt", "nuxt-nightly", "vitest"],
     },
     // @vite-hub/drop-extension, the browser extension. WXT finds entrypoints/ by convention.
     "packages/extension": {

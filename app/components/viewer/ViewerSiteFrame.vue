@@ -3,6 +3,7 @@ import { parseBuildMeta } from "@vite-hub/forge/build"
 import { parseReviewScriptMessage } from "#shared/frame-messages"
 import { siteCovers } from "#shared/review"
 import type { DropComment, DropDetail } from "#shared/types"
+import type { SiteCommentPlace } from "../../utils/comment-outbox"
 
 const props = defineProps<{ drop: DropDetail; address: string; build?: string; reviewing: boolean; dockTop?: number }>()
 const emit = defineEmits<{
@@ -23,6 +24,7 @@ const deviceBottom = computed(() =>
 const notify = useNotify()
 const state = injectDrop()
 const { currentBuild } = injectDropComments()!
+const fields = injectSiteCommentFields()!
 const capture = useTabCapture()
 
 const typed = ref(props.address)
@@ -48,9 +50,15 @@ function go() {
 }
 
 const siteFrame = useTemplateRef<HTMLIFrameElement>("siteFrame")
+const { bottom: frameBottom } = useElementBounding(siteFrame)
+const dockCover = computed(() => (props.dockTop ? Math.max(0, Math.round(frameBottom.value - props.dockTop)) : 0))
 function hello() {
-  siteFrame.value?.contentWindow?.postMessage({ __drop: true, type: "hello" }, new URL(props.address).origin)
+  siteFrame.value?.contentWindow?.postMessage(
+    { __drop: true, type: "hello", bar: dockCover.value },
+    new URL(props.address).origin,
+  )
 }
+watch(dockCover, hello)
 onMounted(() => {
   if (!siteFrame.value?.contentDocument) hello()
 })
@@ -69,7 +77,12 @@ useEventListener("message", (event: MessageEvent) => {
   const message = parseReviewScriptMessage(event.data)
   if (message?.type === "review-ready") hello()
   if (message?.type === "key") openPalette()
+  if (message?.type === "described" && asked?.id === message.id) {
+    const { selector, label, imageKey, spot } = message
+    asked.answer({ selector, label, imageKey, spot })
+  }
   if (message?.type === "location") {
+    buildMeta = message.build
     const initial = !followsPage.value
     followsPage.value = true
     const build = parseBuildMeta(message.build)
@@ -80,6 +93,31 @@ useEventListener("message", (event: MessageEvent) => {
     emit("navigate", url, initial)
   }
 })
+
+let buildMeta: string | undefined
+type Described = Pick<SiteCommentPlace, "selector" | "label" | "imageKey" | "spot">
+let asked: { id: number; answer: (element?: Described) => void } | undefined
+let askedId = 0
+const describeWait = useTimeoutFn(() => asked?.answer(), 400, { immediate: false })
+function describeBox(box: Box): Promise<Described | undefined> {
+  const frame = siteFrame.value?.contentWindow
+  if (!followsPage.value || !frame) return Promise.resolve(undefined)
+  asked?.answer()
+  const id = ++askedId
+  const rect = { left: box.left, top: box.top, right: box.left + box.width, bottom: box.top + box.height }
+  return new Promise((resolve) => {
+    asked = {
+      id,
+      answer(element) {
+        describeWait.stop()
+        asked = undefined
+        resolve(element)
+      },
+    }
+    describeWait.start()
+    frame.postMessage({ __drop: true, type: "describe", id, rect }, new URL(props.address).origin)
+  })
+}
 
 type Box = { left: number; top: number; width: number; height: number }
 const stage = useTemplateRef("stage")
@@ -94,7 +132,9 @@ const pending = ref<{
   size: { width: number; height: number }
   page: string
   build?: DropComment["build"]
+  buildMeta?: string
   origin: string
+  element: Promise<Described | undefined>
 } | null>(null)
 const { body: note, images, clear, scope } = injectReviewDraft()!
 
@@ -143,6 +183,7 @@ async function up() {
     height: Math.max(0, (visible.bottom - visible.top) / scale),
   }
   if (crop.width < 1 || crop.height < 1) return (box.value = null)
+  const element = describeBox(drawn)
   capturing.value = true
   const owner = scope.value
   box.value = null
@@ -173,7 +214,9 @@ async function up() {
       size: { width: crop.width, height: crop.height },
       page: (url.pathname + url.search + url.hash).slice(0, 1000),
       build: currentBuild?.(),
+      buildMeta,
       origin: url.origin,
+      element,
     }
   } catch (error) {
     if (!(error instanceof DOMException && error.name === "NotAllowedError"))
@@ -199,12 +242,14 @@ function pasted(event: ClipboardEvent) {
 }
 async function send() {
   const shot = pending.value
-  if (!shot || !note.value.trim() || !state) return
+  if (!shot || !note.value.trim() || fields.missing.value.length || !state) return
   const { box: b, size } = shot
   const ox = thousandths(b.left, size.width),
     oy = thousandths(b.top, size.height)
   const body = note.value.trim()
   const picked = [...files.value]
+  const element = await shot.element
+  if (pending.value !== shot) return
   clear()
   discard()
   const kept = await state.addSiteComment(
@@ -217,6 +262,14 @@ async function send() {
       ow: Math.max(1, Math.min(1000 - ox, thousandths(b.width, size.width))),
       oh: Math.max(1, Math.min(1000 - oy, thousandths(b.height, size.height))),
       viewport: size,
+      ...element,
+      ...fields.take(),
+      environment: {
+        viewport: size,
+        devicePixelRatio,
+        userAgent: navigator.userAgent.slice(0, 512),
+        ...(shot.buildMeta && shot.buildMeta.length <= 512 ? { buildMeta: shot.buildMeta } : {}),
+      },
     },
     body,
     [shot.blob, ...picked],
@@ -370,6 +423,7 @@ defineExpose({ capturing, pending: computed(() => Boolean(pending.value)) })
             @keydown.ctrl.enter="send"
             @paste="pasted"
           />
+          <LazyViewerCommentFields />
           <ViewerImagePicks :picks="picks" @remove="remove" />
           <p v-if="problem" class="text-xs text-error" role="alert">{{ problem }}</p>
           <div class="flex justify-end gap-2">
@@ -388,7 +442,7 @@ defineExpose({ capturing, pending: computed(() => Boolean(pending.value)) })
               variant="ghost"
               @click="discard"
             />
-            <UiButton :disabled="!note.trim()" label="Send" type="submit" />
+            <UiButton :disabled="!note.trim() || fields.missing.value.length > 0" label="Send" type="submit" />
           </div>
         </form>
       </Teleport>

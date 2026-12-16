@@ -1,6 +1,7 @@
+import type { CommentFields } from "./comment-fields"
 export const REVIEW_HOST_VERSION = 1
 
-export type ReviewTarget = { id: string; name: string; access: string }
+export type ReviewTarget = { id: string; name: string; access: string; fields?: CommentFields }
 
 export type ReviewSession = { name: string; expiresAt: number; title?: string }
 export type ReviewDestination = {
@@ -13,7 +14,7 @@ export type ReviewDestination = {
 
 export type HostResponse = { status: number; type?: string; text?: string; base64?: string }
 
-export type HostFile = { field: "screenshot" | "image"; name: string; type: string; base64: string }
+export type HostFile = { field: "screenshot" | "marked" | "image"; name: string; type: string; base64: string }
 
 export type PresenceTicket = {
   room: string
