@@ -99,7 +99,7 @@ When either variable is unset, the GitHub **Review** button stays hidden.
 
 ## Send activity to webhooks {#webhooks}
 
-Webhooks are off by default. To enable them, set `DROP_WEBHOOK_HOSTS` at build time and at runtime to a comma-separated list of trusted HTTPS hostnames, such as `hooks.example.com, chat.example.com`. Drop checks the exact host and refuses redirects. To stop sending, clear the runtime list.
+Webhooks are off by default. To enable them, set `DROP_WEBHOOK_HOSTS` to a comma-separated list of trusted HTTPS hostnames, such as `hooks.example.com, chat.example.com`. The Docker image and other Node builds read it when the server starts. On Cloudflare, Vercel and Netlify, set it at build time too. Drop checks the exact host and refuses redirects. To stop sending, clear the runtime list.
 
 Set `VITEHUB_WEBHOOKS_KEY` as a server secret. Use the existing key if you have one. Otherwise, generate it once with `openssl rand -base64 32`. Keep it across deployments so ViteHub can open the encrypted URLs and signing secrets.
 
@@ -110,9 +110,31 @@ A write wakes the publisher. It saves its position after publishing events, so i
 Automatic retries use ViteHub Queue. Choose the setup for your host.
 
 - On **Cloudflare**, create the `vitehub-webhooks` queue before deploying with `vitehub provision` or `wrangler queues create vitehub-webhooks`. The build adds the producer and consumer to `wrangler.json`.
-- On **Node**, keep `.vitehub/data/queue` on a persistent volume and run one server process.
+- On **Node**, keep the queue on a persistent volume and run one server process. It's in `.data/queue`, which the Docker image's `/app/.data` volume covers. A build made with `DROP_WEBHOOK_HOSTS` set keeps it in `.vitehub/data/queue`.
 - On **Vercel and Netlify**, replay failed deliveries from the webhook's history. Drop ships without the Vercel and Netlify Queue SDKs. Recovery runs daily on Vercel.
 - On **Deno**, webhooks stay disabled because there is no schedule to recover interrupted Events deliveries.
+
+### What a delivery contains
+
+Each delivery is a JSON object with ids and a timestamp. A new comment or reply names its thread and its message:
+
+```json
+{
+  "schema": 1,
+  "id": "evt_7f2",
+  "type": "comment.created",
+  "occurred_at": "2026-12-12T12:00:00.000Z",
+  "drop_id": "doc_9a1",
+  "thread_id": "thr_3c8",
+  "message_id": "msg_5d1"
+}
+```
+
+`approval.granted` has the approved `version` instead, and `decision.changed` has none of the three. New optional fields can appear under `schema: 1`, so ignore the ones you don't know. A delivery published before you upgraded doesn't have `thread_id` or `message_id`.
+
+To read what was written, call `GET /api/drops/{drop_id}/comments/{thread_id}` with a token of someone who can open the drop, or call the `read_drop` MCP tool with `thread`. The message is the thread itself when `messageId` matches, or one of its `replies` when an `id` does.
+
+The API response includes `authorEmail` only for a teammate of the caller: the caller is a member of the drop's team and so is the author, or the caller owns the drop and shares a team with the author. It's left out for everyone else.
 
 ## Give apps their own domain {#content-origin}
 
