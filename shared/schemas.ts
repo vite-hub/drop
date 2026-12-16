@@ -189,7 +189,7 @@ export const CommentSchema = v.pipe(
 
 const dimension = v.pipe(v.number(), v.minValue(0), v.maxValue(100_000))
 
-export const ReviewEnvironmentSchema = v.object({
+const ReviewEnvironmentSchema = v.object({
   viewport: v.object({ width: dimension, height: dimension }),
   devicePixelRatio: v.pipe(v.number(), v.minValue(0), v.maxValue(16)),
   userAgent: v.pipe(v.string(), v.maxLength(512)),
