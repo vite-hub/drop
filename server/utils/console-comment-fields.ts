@@ -1,11 +1,12 @@
 import { asc, inArray, sql } from "drizzle-orm"
 import { db } from "vite-hub/database"
 import type { OperationContext } from "vite-hub/operations"
+import { TEAM_DROP } from "#shared/share"
 import { commentFieldSchemas, organization } from "../databases/default/index"
 import { storeTeamCommentFields } from "./comment-fields"
 import { consoleAccount } from "./console-account"
 import { identityOf } from "./identity"
-import { runsTeam, teamsEnabled } from "./teams"
+import { runsTeam, settingsRole, teamsEnabled } from "./teams"
 
 export async function editsCommentFields(userId: string) {
   const who = await identityOf(userId)
@@ -18,8 +19,9 @@ async function editor(user: OperationContext["user"]) {
 }
 
 async function teamsOfEditor(user: OperationContext["user"]) {
-  const who = teamsEnabled() ? await editor(user) : null
-  if (!who) return { who, teams: [] }
+  const who = await editor(user)
+  if (who && settingsRole(TEAM_DROP, who) === "admin") return { who, teams: [{ id: TEAM_DROP, name: null }] }
+  if (!who || !teamsEnabled()) return { who, teams: [] }
   const runs = Object.keys(who.teams ?? {}).filter((team) => runsTeam(team, who))
   const teams = await db
     .select({ id: organization.id, name: organization.name })

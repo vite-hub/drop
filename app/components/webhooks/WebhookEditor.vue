@@ -11,6 +11,7 @@ import {
   type WebhookView,
   webhookPayloadExample,
 } from "#shared/webhooks"
+import { TEAM_DROP } from "#shared/share"
 import type { DropSummary } from "#shared/types"
 
 const { group, webhook } = defineProps<{ group: WebhookGroup; webhook?: WebhookView }>()
@@ -21,6 +22,7 @@ const confirm = useConfirm()
 const reauth = useWebhookReauth()
 const formId = useId()
 const team = group.owner.kind === "team"
+const teamDrop = group.owner.id === TEAM_DROP
 const owner = team ? { kind: "team" as const, id: group.owner.id } : { kind: "user" as const }
 
 const scopeKind: WebhookScope["kind"] = webhook?.scope.kind ?? "folder"
@@ -48,8 +50,17 @@ const trail = shallowRef<{ title: string; children: DropSummary[] }[]>([])
 const loadingFolder = ref(false)
 const folderError = ref(false)
 const candidates = computed<DropSummary[]>(() =>
-  (trail.value.at(-1)?.children ?? (team ? shared.value : mine.value)).filter(
-    (drop) => !drop.trashedAt && !drop.quarantinedAt && (team ? drop.team === group.owner.id : !drop.team),
+  (
+    trail.value.at(-1)?.children ?? (teamDrop ? [...mine.value, ...shared.value] : team ? shared.value : mine.value)
+  ).filter(
+    (drop) =>
+      !drop.trashedAt &&
+      !drop.quarantinedAt &&
+      (teamDrop
+        ? trail.value.length > 0 || drop.share !== "private"
+        : team
+          ? drop.team === group.owner.id
+          : !drop.team),
   ),
 )
 const folders = computed(() =>

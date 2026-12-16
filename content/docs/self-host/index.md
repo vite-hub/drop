@@ -103,7 +103,7 @@ Webhooks are off by default. To enable them, set `DROP_WEBHOOK_HOSTS` to a comma
 
 Set `VITEHUB_WEBHOOKS_KEY` as a server secret. Use the existing key if you have one. Otherwise, generate it once with `openssl rand -base64 32`. Keep it across deployments so ViteHub can open the encrypted URLs and signing secrets.
 
-Open **Developers** to create a draft, send a verification code to your server and choose which documents and events to include. Drop sends IDs and timestamps. It checks access to the document and the current team policy before each delivery, including replays.
+Open **Developers** to create a draft, send a verification code to your server and choose which documents and events to include. On a team Drop, only admins set up webhooks, and they cover every document the team can open, never a **Restricted** one. Drop sends IDs and timestamps. It checks access to the document and the current team policy before each delivery, including replays.
 
 A write wakes the publisher. It saves its position after publishing events, so it can resume after a restart. The recovery schedule runs every minute on supported hosts. Drop keeps the source activity for 24 hours. An outage longer than that can lose unpublished events.
 

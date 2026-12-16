@@ -1,7 +1,6 @@
 import { and, eq, gt, inArray, isNotNull, lt, ne, or, type SQL, sql } from "drizzle-orm"
 import * as v from "valibot"
 import { db } from "vite-hub/database"
-import { useServerEnv } from "vite-hub/env"
 import { type H3Event, HTTPError } from "vite-hub/server"
 import {
   drops,
@@ -14,6 +13,7 @@ import {
   webhookPolicies,
   webhooks,
 } from "../databases/default/index"
+import { TEAM_DROP } from "#shared/share"
 import { hex } from "#shared/utils/bytes"
 import {
   type ActivityEvent,
@@ -37,18 +37,19 @@ import {
   webhookPayload,
 } from "#shared/webhooks"
 import { ownerActivitySince } from "./activity"
+import { levelOf } from "./drops/access"
 import { findDrop, findDrops } from "./drops/query"
 import type { DropRow } from "./drops/types"
 import { type Identity, identityOf, sessionOf } from "./identity"
 import { logAudit } from "./logs"
 import { keyedName, seal, unseal } from "./review"
-import { runsTeam, teamOf, teamsEnabled } from "./teams"
+import { isTeamDrop, runsTeam, settingsRole, settingsTeam, teamsEnabled } from "./teams"
 import { installationHosts, openEndpoint, resumeEndpoint, retireEndpoint } from "./webhook-endpoints"
 import { postWebhook, type WebhookResponse } from "./webhook-transport"
 
 type Row = typeof webhooks.$inferSelect
 type Owner = { kind: "user" | "team"; id: string }
-type Who = Pick<Identity, "userId" | "actorKind" | "teams">
+type Who = Pick<Identity, "userId" | "actorKind" | "role" | "teams">
 
 const HOUR = 3_600_000
 
@@ -60,7 +61,8 @@ const ownerOf = (row: Pick<Row, "ownerKind" | "ownerId">): Owner => ({ kind: row
 const ownerKey = (owner: Owner) => `${owner.kind}:${owner.id}`
 
 function ownersOpen(owner: Owner, event?: H3Event) {
-  return owner.kind === "user" ? useServerEnv(event).drop.mode !== "team" : teamsEnabled(event)
+  if (isTeamDrop(event)) return owner.kind === "team" && owner.id === TEAM_DROP
+  return owner.kind === "user" || teamsEnabled(event)
 }
 
 async function teamPolicy(teamId: string): Promise<WebhookTeamPolicy> {
@@ -73,7 +75,7 @@ async function teamPolicy(teamId: string): Promise<WebhookTeamPolicy> {
 function mayManage(who: Who, owner: Owner, policy?: WebhookTeamPolicy) {
   if (who.actorKind !== "browser") return false
   if (owner.kind === "user") return owner.id === who.userId
-  const role = who.teams?.[owner.id]
+  const role = settingsRole(owner.id, who)
   if (!role || !policy) return false
   const leads = role === "owner" || role === "admin"
   if (policy.policy === "admins") return leads
@@ -129,7 +131,9 @@ const inNotes = (row: DropRow) =>
 const newestSeq = sql`(SELECT coalesce(max(${watchEvents.seq}), 0) FROM ${watchEvents})`
 
 function belongs(row: DropRow, owner: Owner) {
-  const team = teamOf(row)
+  const team = settingsTeam(row)
+  // On a team Drop a restricted drop is its owner's alone, so the Drop's webhooks say nothing about it.
+  if (team === TEAM_DROP && levelOf(row, { teams: {} }) < 0) return false
   return owner.kind === "team" ? team === owner.id : team === null && row.ownerId === owner.id
 }
 
@@ -266,6 +270,15 @@ export async function listWebhooks(event: H3Event, who: Identity): Promise<Webho
       used: 0,
       hosts,
       limit: WEBHOOK_LIMITS.personal,
+      canManage: true,
+      webhooks: [],
+    })
+  if (isTeamDrop(event) && who.role === "admin")
+    groups.push({
+      owner: { kind: "team", id: TEAM_DROP, name: "This Drop" },
+      used: 0,
+      hosts,
+      limit: WEBHOOK_LIMITS.team,
       canManage: true,
       webhooks: [],
     })
@@ -674,7 +687,9 @@ async function documentsUnder(owner: Owner, folder: string | null) {
   const roots = folder
     ? sql`id = ${folder}`
     : owner.kind === "team"
-      ? sql`team_folder = 1 AND team_id = ${owner.id}`
+      ? owner.id === TEAM_DROP
+        ? sql`share != 'private'`
+        : sql`team_folder = 1 AND team_id = ${owner.id}`
       : sql`parent_id IS NULL AND team_folder = 0 AND owner_id = ${owner.id}`
   const mine = owner.kind === "user" ? sql`AND owner_id = ${owner.id}` : sql``
   const [row] = await db.all<{ documents: number }>(sql`WITH RECURSIVE tree(id) AS (
@@ -688,17 +703,18 @@ async function documentsUnder(owner: Owner, folder: string | null) {
 
 type Sends = Pick<Row, "ownerKind" | "ownerId" | "events" | "scopeKind" | "scopeId">
 
+const activityTeam = (activity: ActivityEvent) => (isTeamDrop() ? TEAM_DROP : activity.teamId)
+
 function sends(row: Sends, activity: ActivityEvent) {
   if (!row.events.includes(activity.type)) return false
-  const owned =
-    row.ownerKind === "team"
-      ? activity.teamId === row.ownerId
-      : activity.teamId === null && activity.ownerId === row.ownerId
+  const team = activityTeam(activity)
+  const owned = row.ownerKind === "team" ? team === row.ownerId : team === null && activity.ownerId === row.ownerId
   if (!owned || row.scopeKind === "all") return owned
   return row.scopeKind === "drop" ? activity.dropId === row.scopeId : activity.folderIds.includes(row.scopeId!)
 }
 
 export async function matchingWebhooks(activity: ActivityEvent) {
+  const team = activityTeam(activity)
   const rows = await db
     .select()
     .from(webhooks)
@@ -706,9 +722,9 @@ export async function matchingWebhooks(activity: ActivityEvent) {
       and(
         eq(webhooks.state, "active"),
         lt(webhooks.cursor, activity.seq),
-        activity.teamId === null
+        team === null
           ? and(eq(webhooks.ownerKind, "user"), eq(webhooks.ownerId, activity.ownerId))
-          : and(eq(webhooks.ownerKind, "team"), eq(webhooks.ownerId, activity.teamId)),
+          : and(eq(webhooks.ownerKind, "team"), eq(webhooks.ownerId, team)),
       ),
     )
   return rows.flatMap((row) => {

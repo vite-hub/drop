@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, type SQL } from "drizzle-orm"
 import { commentsSchema } from "vite-hub/comments/database"
 import { db } from "vite-hub/database"
+import { TEAM_DROP } from "#shared/share"
 import type { ActivityEvent, WebhookEvent } from "#shared/webhooks"
 import { watchEvents } from "../databases/default/index"
 
@@ -58,7 +59,9 @@ export function ownerActivitySince(
   return readActivity(
     and(
       owner.kind === "team"
-        ? eq(watchEvents.teamId, owner.id)
+        ? owner.id === TEAM_DROP
+          ? undefined
+          : eq(watchEvents.teamId, owner.id)
         : and(isNull(watchEvents.teamId), eq(watchEvents.ownerId, owner.id)),
       inArray(watchEvents.type, [...types]),
       gte(watchEvents.occurredAt, since),

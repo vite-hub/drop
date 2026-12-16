@@ -408,6 +408,51 @@ test("a team's policy decides who sets up its webhooks", async () => {
   await assert.rejects(hooks.readTeamPolicy(request(), state.who, "acme"), refused("WEBHOOK_NOT_ALLOWED"))
 })
 
+test("on a team Drop its admins set up webhooks, for what the team can open and nothing restricted", async () => {
+  Object.assign(state, { mode: "team", teams: false })
+  const admin = { ...who, role: "admin" }
+  const person = { ...who, userId: "person", role: "member" }
+  state.identities = { owner: admin, person }
+  insertDrop("shared", { share: "team" })
+  insertDrop("secret", { share: "private" })
+  insertDrop("open-folder", { kind: "folder", team_folder: 1, share: "team", blob_key: null })
+  insertDrop("inside", { share: "private", parent_id: "open-folder" })
+  const owner = { kind: "team", id: "drop" }
+
+  state.who = person
+  assert.deepEqual((await hooks.listWebhooks(request(), person)).groups, [])
+  await assert.rejects(draft({ owner }), refused("WEBHOOK_NOT_ALLOWED"))
+  state.who = admin
+  await assert.rejects(draft(), refused("WEBHOOK_NOT_ALLOWED"))
+  await assert.rejects(draft({ owner: { kind: "team", id: "acme" } }), refused("WEBHOOK_NOT_ALLOWED"))
+  await assert.rejects(draft({ owner, scope: { kind: "drop", id: "secret" } }), refused("WEBHOOK_SCOPE_NOT_FOUND"))
+
+  const hook = await verified({ owner })
+  await hooks.startWebhook(request(), admin, hook.id, "draft")
+  const [group] = (await hooks.listWebhooks(request(), admin)).groups
+  assert.deepEqual([group.owner.id, group.used, group.policy], ["drop", 1, undefined])
+  for (const [drop, goes] of [
+    ["shared", true],
+    ["secret", false],
+    ["inside", true],
+  ]) {
+    const activity = await approved(drop)
+    assert.equal((await hooks.matchingWebhooks(activity)).length, 1)
+    assert.equal(Boolean(await hooks.authorizeDelivery(hook.id, activity)), goes, drop)
+  }
+  const { documents, activity } = await hooks.estimateWebhook(request(), admin, {
+    owner,
+    events: ["approval.granted"],
+    scope: { kind: "all" },
+  })
+  assert.equal(documents, 2)
+  assert.equal(activity.partial, false)
+
+  state.identities.owner = { ...admin, role: "member" }
+  assert.equal(await hooks.authorizeDelivery(hook.id, await approved("shared", { version: 2 })), null)
+  assert.equal(row(hook.id).paused_reason, "manager_lost")
+})
+
 test("a team allows five webhooks at most", async () => {
   team("acme", { owner: "owner" })
   as("owner")
