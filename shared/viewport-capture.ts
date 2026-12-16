@@ -30,6 +30,7 @@ export const CAPTURE = String.raw`const MAX_BYTES = 4 * 1024 * 1024, LOAD_WAIT_M
   function sandbox() {
     if (self.origin === "null") return Promise.resolve(shadowSandbox());
     const frame = document.createElement("iframe");
+    frame.setAttribute("data-drop-capture-sandbox", "");
     frame.width = "0"; frame.height = "0"; frame.style.visibility = "hidden"; frame.style.position = "fixed";
     frame.srcdoc = '<!DOCTYPE html><meta charset="UTF-8"><title></title><body>';
     return new Promise((resolve) => {
@@ -46,6 +47,7 @@ export const CAPTURE = String.raw`const MAX_BYTES = 4 * 1024 * 1024, LOAD_WAIT_M
   // it adds and measures, so it gets a shadow root instead: no style of the page reaches in, and nothing is inherited.
   function shadowSandbox() {
     const host = document.createElement("div");
+    host.setAttribute("data-drop-capture-sandbox", "");
     host.style.cssText = "all:initial;display:block;position:fixed;left:0;top:0;width:0;height:0;overflow:hidden";
     const root = host.attachShadow({ mode: "closed" });
     document.documentElement.appendChild(host);
@@ -54,14 +56,23 @@ export const CAPTURE = String.raw`const MAX_BYTES = 4 * 1024 * 1024, LOAD_WAIT_M
   }
   // modern-screenshot writes each cloned element's computed style inline, about a kilobyte each, and Chromium keeps
   // every SVG image it decodes until the tab closes: 34 MB of SVG and 65 MB of the tab per comment on a 3,000-row
-  // table (drop#163). Rows and cells share their styles, so each distinct HTML style becomes a class instead.
-  // SVG definitions retain authored CSS, whose important ID rules would beat a class but not an important inline
-  // override. Leave SVG styles and definition subtrees inline to keep their original cascade precedence.
+  // table (drop#163). Rows, cells and inline SVG icons share their styles, so each distinct style becomes a class
+  // instead. SVG definitions and SVGs with their own <style> retain authored CSS, whose important ID rules would beat
+  // a class but not an important inline override, so those subtrees stay inline.
   function shareStyles(svg) {
+    const styledSvgs = new Set();
+    for (const style of svg.querySelectorAll("svg style")) {
+      const owner = style.closest("svg");
+      if (owner && owner !== svg) styledSvgs.add(owner);
+    }
     const names = new Map();
     let rules = "";
     for (const node of svg.querySelectorAll("[style]")) {
-      if (node.namespaceURI !== "http://www.w3.org/1999/xhtml" || node.closest("defs, symbol")) continue;
+      if (node.closest("defs, symbol")) continue;
+      if (node.namespaceURI !== "http://www.w3.org/1999/xhtml") {
+        const owner = node.closest("svg");
+        if (!owner || owner === svg || styledSvgs.has(owner)) continue;
+      }
       const text = node.getAttribute("style");
       let name = names.get(text);
       if (name === undefined) {
@@ -84,13 +95,33 @@ export const CAPTURE = String.raw`const MAX_BYTES = 4 * 1024 * 1024, LOAD_WAIT_M
     const sheet = svg.firstElementChild && svg.firstElementChild.localName === "style" ? svg.firstElementChild : svg.insertBefore(document.createElement("style"), svg.firstChild);
     sheet.appendChild(document.createTextNode(rules));
   }
+  // Live captures run one at a time so rapid comments don't compete for memory or scroll position; a stale capture never blocks a new one.
+  let activeCapture = null;
+  function captureViewport(skip, stale) {
+    const prev = activeCapture;
+    const entry = { done: null, stale };
+    const run = (async () => {
+      try {
+        if (prev && !(prev.stale && prev.stale())) await prev.done.catch(() => {});
+        if (stale && stale()) return null;
+        return await captureViewportNow(skip, stale);
+      } finally {
+        if (activeCapture === entry) activeCapture = null;
+      }
+    })();
+    entry.done = run;
+    activeCapture = entry;
+    return run;
+  }
   // stale() says the comment the screenshot was for is gone, and the clone stops there.
-  async function captureViewport(skip, stale) {
+  async function captureViewportNow(skip, stale) {
     const pins = pinsNow(skip);
     const drawn = [scrollX, scrollY];
     try {
       const { createContext, domToCanvas } = await loadScreenshot();
+      if (stale && stale()) return null;
       await painted();
+      if (stale && stale()) return null;
       // If the page scrolled since the box was drawn, the clone is taken where it was drawn, and the page goes back
       // once it's cloned. That clone doesn't pause, so nobody sees the jump.
       const take = async (scale, sliced = true) => {
@@ -98,15 +129,17 @@ export const CAPTURE = String.raw`const MAX_BYTES = 4 * 1024 * 1024, LOAD_WAIT_M
         sliced = Boolean(frame);
         // The elements whose clones are still open, outermost first: the filter sees each one as its clone starts.
         const open = [], parents = [];
-        // A still image needs the computed values, not the motion or scroll rules. SVG symbols can inherit variables through <use>.
+        // A still image needs the computed values, not the motion or scroll rules. Only <use> and definition subtrees
+        // can inherit custom properties across shadow boundaries; ordinary inline SVG icons already have resolved styles.
         const properties = Array.from(getComputedStyle(document.documentElement)).filter((name) => !/^(--|animation-|transition-|view-transition-|scroll-|overscroll-)/.test(name));
+        const keepVars = (node) => node instanceof SVGElement && (node.localName === "use" || Boolean(node.closest("defs, symbol")));
         let cut = false, slice = performance.now();
         const filter = (node) => {
-          // Drop's comment layer (pins, bubbles, suggested insertions) stays out, so a comment's picture shows only the page.
-          if (node === skip || (node.nodeType === 1 && /^drop-(comments|bubble|ins)$/.test(node.localName))) return false;
-          if (pins.empty.has(node.parentElement)) return false;
+          // Drop's comment layer (pins, bubbles, suggested insertions) and our capture sandbox stay out.
+          if (node === skip || (node.nodeType === 1 && (/^drop-(comments|bubble|ins)$/.test(node.localName) || node.hasAttribute("data-drop-capture-sandbox")))) return false;
+          if (pins.skipped.has(node) || pins.empty.has(node.parentElement)) return false;
           if (node.nodeType === 1) {
-            context.includeStyleProperties = node instanceof SVGElement ? null : properties;
+            context.includeStyleProperties = keepVars(node) ? null : properties;
             parents.push(context.currentNodeStyle);
             open.push(node);
           }
@@ -141,6 +174,7 @@ export const CAPTURE = String.raw`const MAX_BYTES = 4 * 1024 * 1024, LOAD_WAIT_M
         if (away) scrollTo(drawn[0], drawn[1]);
         try {
           const canvas = await domToCanvas(context);
+          if (stale && stale()) { canvas.width = canvas.height = 0; return null; }
           if (!cut) return canvas;
           canvas.width = canvas.height = 0;
         } finally {
@@ -153,6 +187,7 @@ export const CAPTURE = String.raw`const MAX_BYTES = 4 * 1024 * 1024, LOAD_WAIT_M
       // Each canvas is emptied once encoded, so its pixels don't wait for garbage collection.
       const encode = (canvas, type, quality) => new Promise((resolve) => canvas.toBlob(resolve, type, quality));
       const canvas = await take(Math.min(window.devicePixelRatio || 1, 2));
+      if (!canvas) return null;
       try {
         let shot = await encode(canvas, "image/webp", 0.85);
         if (!shot || shot.size > MAX_BYTES) {
@@ -184,42 +219,81 @@ export const CAPTURE = String.raw`const MAX_BYTES = 4 * 1024 * 1024, LOAD_WAIT_M
     }
     return null;
   }
-  // Positioned scroll containers clip absolute descendants and prevent margin collapse. A filter can project the clipped pixels outside.
-  function clipped(el, style) {
-    if (!(el instanceof HTMLElement) || el === document.body || style.position !== "relative"
-      || !/^(block|grid|flex)$/.test(style.display) || !/^(auto|hidden|scroll)$/.test(style.overflow)) return false;
-    const r = el.getBoundingClientRect();
-    if (!r.width || !r.height || (r.bottom > -64 && r.right > -64 && r.top < innerHeight + 64 && r.left < innerWidth + 64)) return false;
+  const CLIPS = /^(auto|hidden|scroll|clip)$/;
+  const isOffscreen = (r) => r.bottom <= -64 || r.right <= -64 || r.top >= innerHeight + 64 || r.left >= innerWidth + 64;
+  function hasFilterAncestor(el) {
     for (let box = el; box; box = box.parentElement) {
-      if (getComputedStyle(box).filter !== "none") return false;
+      if (getComputedStyle(box).filter !== "none") return true;
     }
-    return true;
+    return false;
+  }
+  const hasSvgId = (el) => (el instanceof SVGElement && Boolean(el.id)) || Boolean(el.querySelector("svg[id], svg [id]"));
+  // Positioned scroll/clip containers clip absolute descendants and prevent margin collapse.
+  // On Drop's prototype canvas, each off-screen variant is transformed into its own plane box.
+  function clipped(el, style) {
+    if (!(el instanceof HTMLElement) || el === document.body) return false;
+    const canvasItem = el.parentElement === document.body && el.hasAttribute("data-variant") && document.documentElement.dataset.prototypeLayout === "canvas";
+    if (!canvasItem) {
+      if (style.position === "static" || !/^(block|grid|flex|inline-block|inline-grid|inline-flex|flow-root)$/.test(style.display)
+        || !CLIPS.test(style.overflowX) || !CLIPS.test(style.overflowY)) return false;
+    }
+    const r = el.getBoundingClientRect();
+    if (!r.width || !r.height) return false;
+    if (canvasItem && (!CLIPS.test(style.overflowX) || !CLIPS.test(style.overflowY))) {
+      const sx = el.offsetWidth ? r.width / el.offsetWidth : 1;
+      const sy = el.offsetHeight ? r.height / el.offsetHeight : 1;
+      if (!isOffscreen({
+        left: r.left,
+        top: r.top,
+        right: r.left + Math.max(el.offsetWidth, el.scrollWidth) * sx,
+        bottom: r.top + Math.max(el.offsetHeight, el.scrollHeight) * sy,
+      })) return false;
+    } else if (!isOffscreen(r)) return false;
+    return !hasFilterAncestor(el);
   }
   function pinsNow(skip) {
     const attr = "data-drop-pin-" + (++pinRun);
     const found = [];
     const empty = new Set();
-    const walker = document.createTreeWalker(document.documentElement, NodeFilter.SHOW_ELEMENT);
-    for (let el = walker.nextNode(); el; el = walker.nextNode()) {
-      if (el === skip) continue;
+    const skipped = new Set();
+    const pruneHidden = (node) => {
+      if (!hasSvgId(node)) { skipped.add(node); return; }
+      if (node instanceof SVGElement) return;
+      for (let child = node.firstElementChild; child; child = child.nextElementSibling) pruneHidden(child);
+    };
+    const walk = (el, inEmpty) => {
+      if (el === skip || /^drop-(comments|bubble|ins)$/.test(el.localName) || el.hasAttribute("data-drop-capture-sandbox")) return;
       const style = getComputedStyle(el);
+      if (style.display === "none") { pruneHidden(el); return; }
       const pinned = style.position === "fixed" || style.position === "sticky";
-      if (clipped(el, style)) empty.add(el);
-      // Fixed boxes escape the clip. A visible SVG can also reference a definition inside it.
-      if (empty.size && (pinned || el.shadowRoot || (el instanceof SVGElement && el.id)
+      let newlyClipped = false;
+      if (!inEmpty && clipped(el, style)) {
+        // A transformed off-screen prototype item traps fixed descendants too, so only SVG defs can escape it.
+        const trapsFixed = el.parentElement === document.body && el.hasAttribute("data-variant") && style.transform !== "none";
+        if (trapsFixed && !hasSvgId(el)) { empty.add(el); return; }
+        empty.add(el);
+        newlyClipped = true;
+        inEmpty = true;
+      }
+      // Fixed boxes escape a clip; a visible SVG can also reference a definition inside a clipped box.
+      if (inEmpty && !newlyClipped && (pinned || el.shadowRoot || (el instanceof SVGElement && el.id)
         || getComputedStyle(el, "::before").position === "fixed" || getComputedStyle(el, "::after").position === "fixed")) {
         for (let parent = el; parent; parent = parent.parentElement) empty.delete(parent);
+        inEmpty = false;
       }
-      if (!pinned) continue;
-      const r = el.getBoundingClientRect();
-      // A zero-size wrapper can paint outside its box through children, a shadow root, or pseudo-elements. Ranges
-      // miss the latter two, so keep these wrappers even when their own box is outside the viewport.
-      if (style.visibility === "hidden") continue;
-      if (r.width >= 1 && r.height >= 1 && (r.bottom <= 0 || r.right <= 0 || r.top >= innerHeight || r.left >= innerWidth)) continue;
-      // In a scrolled element, the clone moves its siblings with transforms, which paints them over it unless it's raised.
-      const parent = el.parentElement;
-      found.push({ el, sticky: style.position === "sticky", rect: r, raise: style.zIndex === "auto" && Boolean(parent && (parent.scrollTop || parent.scrollLeft)) });
-    }
+      if (pinned && style.visibility !== "hidden") {
+        const r = el.getBoundingClientRect();
+        // A zero-size wrapper can paint outside its box through children, a shadow root, or pseudo-elements. Ranges
+        // miss the latter two, so keep these wrappers even when their own box is outside the viewport.
+        if (!(r.width >= 1 && r.height >= 1 && (r.bottom <= 0 || r.right <= 0 || r.top >= innerHeight || r.left >= innerWidth))) {
+          // In a scrolled element, the clone moves its siblings with transforms, which paints them over it unless it's raised.
+          const parent = el.parentElement;
+          found.push({ el, sticky: style.position === "sticky", rect: r, raise: style.zIndex === "auto" && Boolean(parent && (parent.scrollTop || parent.scrollLeft)) });
+        }
+      }
+      for (let child = el.firstElementChild; child; child = child.nextElementSibling) walk(child, inEmpty);
+    };
+    walk(document.documentElement, false);
     // Where each sticky element would be unstuck: set static, measured, and put back before the browser paints.
     const sticky = found.filter((pin) => pin.sticky);
     const saved = sticky.map((pin) => pin.el.getAttribute("style"));
@@ -261,6 +335,7 @@ export const CAPTURE = String.raw`const MAX_BYTES = 4 * 1024 * 1024, LOAD_WAIT_M
     const paint = (el) => { const color = el ? getComputedStyle(el).backgroundColor : ""; return color && color !== "transparent" && !/^rgba\(.*,\s*0\)$/.test(color) ? color : null; };
     return {
       empty,
+      skipped,
       width: innerWidth,
       height: innerHeight,
       background: paint(document.documentElement) || paint(document.body) || "#ffffff",

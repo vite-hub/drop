@@ -14,7 +14,7 @@ import {
   watch,
   watchEffect,
 } from "vue"
-import { createInjectionState, useFileDialog } from "@vueuse/core"
+import { createEventHook, createInjectionState, useFileDialog } from "@vueuse/core"
 import { useViewerAnnotations } from "../../app/composables/useViewerAnnotations.ts"
 import { useViewerFrame } from "../../app/composables/useViewerFrame.ts"
 import { useImagePicks } from "../../app/composables/useImagePicks.ts"
@@ -29,6 +29,7 @@ for (const [name, value] of Object.entries({
   watchEffect,
   onMounted,
   onScopeDispose,
+  createEventHook,
   createInjectionState,
   useFileDialog,
   useImagePicks,
@@ -453,4 +454,24 @@ test("a text draft keeps the selection context through the frame", () => {
   )
   state.commentOnSelection()
   assert.deepEqual(state.popover.value.pending.quoteContext, quoteContext)
+})
+
+test("dismissing or replacing an unsent area draft cancels its in-flight screenshot, while sending keeps it", () => {
+  const state = viewer("html")
+  const cancelled = []
+  state.onCancelShot((shot) => cancelled.push(shot))
+  state.reviewOpen.value = true
+
+  state.receive({ ...area, shot: 1 }, frame)
+  state.popover.value = null
+  assert.deepEqual(cancelled, [1], "closing without sending cancels the in-flight capture")
+
+  state.receive({ ...area, shot: 2 }, frame)
+  state.receive({ ...area, shot: 3 }, frame)
+  assert.deepEqual(cancelled, [1, 2], "drawing a new area before sending cancels the previous capture")
+
+  // Claiming shot 3 via shotFor (as Send does) keeps it alive after the popover closes.
+  void state.shotFor(state.popover.value.shot, 10_000)
+  state.popover.value = null
+  assert.deepEqual(cancelled, [1, 2])
 })

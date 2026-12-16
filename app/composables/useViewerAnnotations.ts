@@ -38,6 +38,8 @@ interface Capture {
   file: Promise<File | null>
   settle: (file: File | null) => void
   settled: boolean
+  claimed: boolean
+  frameShot?: number
 }
 
 type PointerMessage = Extract<
@@ -97,12 +99,15 @@ export function useViewerAnnotations(options: {
   let lastShot = 0
   const captures = new Map<number, Capture>()
   const framed = new Map<number, number>()
-  function capture(taken?: File) {
+  const cancelShot = createEventHook<number>()
+  function capture(taken?: File, frameShot?: number) {
     const id = ++lastShot
     const { promise, resolve } = Promise.withResolvers<File | null>()
     const entry: Capture = {
       file: promise,
       settled: false,
+      claimed: false,
+      frameShot,
       settle: (file) => {
         entry.settled = true
         resolve(file)
@@ -114,16 +119,29 @@ export function useViewerAnnotations(options: {
     return id
   }
   function forget(id: number) {
-    captures.get(id)?.settle(null)
+    const entry = captures.get(id)
+    if (entry && !entry.settled && !entry.claimed && entry.frameShot !== undefined)
+      void cancelShot.trigger(entry.frameShot)
+    entry?.settle(null)
     captures.delete(id)
     for (const [n, shot] of framed) if (shot === id) framed.delete(n)
   }
   function shotFor(id: number | undefined, cap = SHOT_WAIT): Promise<File | null> {
     const entry = id === undefined ? undefined : captures.get(id)
     if (!entry) return Promise.resolve(null)
+    entry.claimed = true
     if (entry.settled) return entry.file
     return Promise.race([entry.file, promiseTimeout(cap).then(() => null)])
   }
+  watch(
+    () => (popover.value?.type === "new" ? popover.value.shot : undefined),
+    (_next, previous) => {
+      if (previous === undefined) return
+      const entry = captures.get(previous)
+      if (entry && !entry.settled && !entry.claimed) forget(previous)
+    },
+    { flush: "sync" },
+  )
   let shotTaken = false
   function dropShot() {
     if (shotTaken) options.shot?.(null)
@@ -276,7 +294,7 @@ export function useViewerAnnotations(options: {
       if (commenting.value && message.shot !== undefined) {
         const before = framed.get(message.shot)
         if (before !== undefined) forget(before)
-        shot = capture()
+        shot = capture(undefined, message.shot)
         framed.set(message.shot, shot)
       }
       const marked = tool.value === "mark"
@@ -441,5 +459,6 @@ export function useViewerAnnotations(options: {
     commentOnSelection,
     pickImage,
     shotFor,
+    onCancelShot: cancelShot.on,
   }
 }

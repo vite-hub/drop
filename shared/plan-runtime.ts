@@ -1602,6 +1602,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
    */
   const TRANSIENT = "[role=tooltip],[role=menu],[role=listbox],[role=dialog],[role=alertdialog],[popover],dialog,[data-state=open]";
   let shots = 0;
+  const cancelledShots = new Set();
   async function shoot(n, around, left, top, right, bottom) {
     const ROOM = right > left ? 24 : 120;
     const cut = {
@@ -1611,24 +1612,30 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     // Drop waits for it before it sends the comment, so a picture that can't be taken says so.
     let image = null;
     try {
-      const viewport = await captureViewport(host);
-      if (!viewport || cut.right <= cut.left || cut.bottom <= cut.top) return;
+      const viewport = await captureViewport(host, () => cancelledShots.has(n));
+      if (!viewport || cancelledShots.has(n) || cut.right <= cut.left || cut.bottom <= cut.top) return;
       const bitmap = await createImageBitmap(viewport), k = bitmap.width / innerWidth;
       const canvas = document.createElement("canvas");
-      canvas.width = Math.round((cut.right - cut.left) * k); canvas.height = Math.round((cut.bottom - cut.top) * k);
-      const g = canvas.getContext("2d");
-      g.drawImage(bitmap, cut.left * k, cut.top * k, canvas.width, canvas.height, 0, 0, canvas.width, canvas.height);
-      // Dark on a white edge, so the box shows on light and dark pages.
-      if (right > left) for (const [color, width] of [["#fff", 4], ["#171717", 2]]) {
-        g.strokeStyle = color; g.lineWidth = width * k;
-        g.strokeRect((left - cut.left) * k, (top - cut.top) * k, (right - left) * k, (bottom - top) * k);
+      try {
+        canvas.width = Math.round((cut.right - cut.left) * k); canvas.height = Math.round((cut.bottom - cut.top) * k);
+        const g = canvas.getContext("2d");
+        g.drawImage(bitmap, cut.left * k, cut.top * k, canvas.width, canvas.height, 0, 0, canvas.width, canvas.height);
+        // Dark on a white edge, so the box shows on light and dark pages.
+        if (right > left) for (const [color, width] of [["#fff", 4], ["#171717", 2]]) {
+          g.strokeStyle = color; g.lineWidth = width * k;
+          g.strokeRect((left - cut.left) * k, (top - cut.top) * k, (right - left) * k, (bottom - top) * k);
+        }
+        else for (const [color, radius] of [["#fff", 7], ["#171717", 5]]) {
+          g.fillStyle = color; g.beginPath();
+          g.arc((left - cut.left) * k, (top - cut.top) * k, radius * k, 0, 2 * Math.PI); g.fill();
+        }
+        image = await new Promise((resolve) => canvas.toBlob(resolve, "image/webp", 0.9));
+      } finally {
+        bitmap.close();
+        canvas.width = canvas.height = 0;
       }
-      else for (const [color, radius] of [["#fff", 7], ["#171717", 5]]) {
-        g.fillStyle = color; g.beginPath();
-        g.arc((left - cut.left) * k, (top - cut.top) * k, radius * k, 0, 2 * Math.PI); g.fill();
-      }
-      image = await new Promise((resolve) => canvas.toBlob(resolve, "image/webp", 0.9));
     } catch {} finally {
+      cancelledShots.delete(n);
       post({ type: "area-shot", shot: n, image });
     }
   }
@@ -1822,7 +1829,8 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     frozen = null;
   }
   function markLayer() {
-    shot = captureViewport(host).catch(() => null);
+    const session = markSession;
+    shot = captureViewport(host, () => session !== markSession).catch(() => null);
     strokes = [];
     const el = document.createElement("div");
     el.className = "draw mark";
@@ -1941,16 +1949,21 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     };
     const [x0, x1] = grow(box.left, box.right, 640, innerWidth), [y0, y1] = grow(box.top, box.bottom, 360, innerHeight);
     const canvas = document.createElement("canvas");
-    canvas.width = Math.round((x1 - x0) * k); canvas.height = Math.round((y1 - y0) * k);
-    const g = canvas.getContext("2d");
-    g.drawImage(image, -x0 * k, -y0 * k);
-    g.scale(k, k);
-    g.translate(-x0, -y0);
-    inkOn(g, list);
-    const blob = (type, quality) => new Promise((resolve) => canvas.toBlob(resolve, type, quality));
-    let out = await blob("image/webp", 0.9);
-    if (!out || out.size > MAX_BYTES) out = await blob("image/jpeg", 0.8);
-    return out && out.size <= MAX_BYTES ? out : null;
+    try {
+      canvas.width = Math.round((x1 - x0) * k); canvas.height = Math.round((y1 - y0) * k);
+      const g = canvas.getContext("2d");
+      g.drawImage(image, -x0 * k, -y0 * k);
+      g.scale(k, k);
+      g.translate(-x0, -y0);
+      inkOn(g, list);
+      const blob = (type, quality) => new Promise((resolve) => canvas.toBlob(resolve, type, quality));
+      let out = await blob("image/webp", 0.9);
+      if (!out || out.size > MAX_BYTES) out = await blob("image/jpeg", 0.8);
+      return out && out.size <= MAX_BYTES ? out : null;
+    } finally {
+      image.close();
+      canvas.width = canvas.height = 0;
+    }
   }
   async function finishMark() {
     if (tool === "mark") commitLabel();
@@ -2267,6 +2280,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (m.type === "mark" && m.do === "done") finishMark();
     if (m.type === "view") setView(m);
     if (m.type === "clear-area") { draft.innerHTML = ""; setDrawn(null); zoomDraft(); }
+    if (m.type === "cancel-shot" && typeof m.shot === "number") cancelledShots.add(m.shot);
     // How much of the right edge Drop's floating panel covers. Drop's own documents read it to stay clear.
     if (m.type === "inset") {
       document.documentElement.style.setProperty("--drop-inset", (Number(m.right) || 0) + "px");
@@ -2415,7 +2429,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (reshowTimer || !markers.some((m) => m.kind !== "text" || commentTargets.scoped(m.selector))) return;
     reshowTimer = setTimeout(() => { reshowTimer = 0; render(); }, 100);
   };
-  const ours = (el) => el === document.documentElement || Boolean(el.closest && el.closest("drop-comments, drop-bubble, drop-ins"));
+  const ours = (el) => el === document.documentElement || Boolean(el.closest && el.closest("drop-comments, drop-bubble, drop-ins, [data-drop-capture-sandbox]"));
   new MutationObserver((records) => {
     if (records.some((r) => !ours(r.target) && (r.type !== "childList" ||
       [...r.addedNodes, ...r.removedNodes].some((node) => node.nodeType === 1 && !ours(node))))) reshow();
