@@ -4,6 +4,7 @@ import { DOC_HEADER_SCRIPT } from "./doc-header"
 import { DOC_MORPH_SCRIPT } from "./doc-morph"
 import { EMBED_PAGES } from "./frame-messages"
 import { injectRuntime, SWAP_IMAGE_SCRIPT, THEME_CSS } from "./plan-runtime"
+import { QUESTION_CONTEXT_SCRIPT, QUESTION_CSS } from "./question-context"
 import { TALL_IMAGES_SCRIPT } from "./tall-images"
 import { TYPESET_CSS } from "./typeset"
 
@@ -32,26 +33,10 @@ body { margin: 0; background: var(--background); color: var(--foreground); trans
 /* The app's grain (shared/theme.css) on the doc too, so the frame doesn't read as a flat sheet inside the page. The
    root carries it where a short doc's body ends. */
 html, body { background-image: var(--surface-grain); background-size: var(--surface-grain-size); }
-main { width: min(100% - 2rem, var(--drop-column, 52rem) + var(--drop-rail, 0px)); margin: 0 auto; padding: 1.5rem 1.5rem 6rem; }
+main { width: min(100% - 2rem, var(--drop-column, 52rem) + var(--drop-rail, 0px)); margin: 0 auto; padding: 1.5rem 1.5rem calc(6rem + var(--drop-question-room, 0px)); }
 @media (max-width: 36rem) { main { width: min(100% - 1.25rem, var(--drop-column, 52rem)); } }
 .typeset :is(h2, h3) { scroll-margin-top: 1.5rem; }
-/* A question asked in the middle of a doc (server/utils/doc-questions.ts): one row per question, with its words, that
-   opens the questions pill on it. Questions in a row share one box. */
-.typeset .drop-questions { display: flex; flex-direction: column; margin: 1.5rem 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); overflow: hidden; }
-.drop-questions button { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 1rem; align-items: center; width: 100%; margin: 0; padding: .75rem 1rem;
-  border: 0; background: transparent; color: var(--foreground); font: inherit; text-align: left; cursor: pointer; transition: background-color .15s ease-out; }
-.drop-questions button + button { border-top: 1px solid var(--border); }
-.drop-question-n { grid-column: 1; color: var(--muted-foreground); font: 500 .6875rem/1rem var(--font-mono); letter-spacing: .04em; text-transform: uppercase; }
-.drop-question-text { grid-column: 1; margin-top: .125rem; font-size: .9375rem; font-weight: 500; line-height: 1.375rem; text-wrap: pretty; overflow-wrap: anywhere; }
-.drop-question-go { grid-column: 2; grid-row: 1 / span 2; display: inline-flex; align-items: center; gap: .125rem; color: var(--muted-foreground); font-size: .8125rem; font-weight: 500; transition: color .15s ease-out; }
-.drop-question-go svg { transition: translate .15s ease-out; }
-@media (hover: hover) {
-  .drop-questions button:hover { background: var(--muted); }
-  .drop-questions button:hover .drop-question-go { color: var(--foreground); }
-}
-@media (hover: hover) and (prefers-reduced-motion: no-preference) { .drop-questions button:hover .drop-question-go svg { translate: 2px 0; } }
-.drop-questions button:active { background: color-mix(in oklab, var(--muted), var(--foreground) 5%); }
-.drop-questions button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+${QUESTION_CSS}
 /* \`::drop\` (EMBEDS_SCRIPT): another drop's box, a link until the viewer fills it with the drop in a frame. */
 .drop-embed { display: grid; place-items: center; height: var(--drop-embed-height, 480px); margin: 1.5rem 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--muted); overflow: hidden; }
 .drop-embed iframe { display: block; width: 100%; height: 100%; border: 0; background: var(--background); }
@@ -445,8 +430,6 @@ const OUTLINE_HEADING_SCRIPT = String.raw`document.addEventListener("click", (ev
   const link = event.target instanceof Element && event.target.closest(".cto-rail a[href^='#']");
   const id = link && decodeURIComponent(link.getAttribute("href").slice(1));
   if (id && document.getElementById(id)) parent.postMessage({ __drop: true, type: "heading", id }, "*");
-  const question = event.target instanceof Element && event.target.closest(".drop-questions [data-question]");
-  if (question) parent.postMessage({ __drop: true, type: "question", id: question.dataset.question }, "*");
 });
 (() => {
   const placed = [...document.querySelectorAll(".drop-questions [data-question]")];
@@ -526,7 +509,7 @@ export function planDocument(
   }
   const relay = globalThis.location ? ` data-quiz-relay="${escapeHtml(globalThis.location.origin)}"` : ""
   return injectRuntime(
-    `<!doctype html><html lang="en"${relay}${zen ? ' class="drop-zen"' : ""} style="--drop-column: ${DOC_WIDTHS[width]}"><head><meta charset="utf-8"><style>${TYPESET_CSS}${THEME_CSS}${DOCUMENT_EXTRA_CSS}</style></head><body><main><article class="typeset">${html}</article></main><script>${OUTLINE_HEADING_SCRIPT};${FILE_BROWSER_SCRIPT};${TALL_IMAGES_SCRIPT};${DEFERRED_FILES_SCRIPT};${EMBEDS_SCRIPT};${DOC_HEADER_SCRIPT};${DOC_MORPH_SCRIPT}</script></body></html>`,
+    `<!doctype html><html lang="en"${relay}${zen ? ' class="drop-zen"' : ""} style="--drop-column: ${DOC_WIDTHS[width]}"><head><meta charset="utf-8"><style>${TYPESET_CSS}${THEME_CSS}${DOCUMENT_EXTRA_CSS}</style></head><body><main><article class="typeset">${html}</article></main><script>${OUTLINE_HEADING_SCRIPT};${QUESTION_CONTEXT_SCRIPT};${FILE_BROWSER_SCRIPT};${TALL_IMAGES_SCRIPT};${DEFERRED_FILES_SCRIPT};${EMBEDS_SCRIPT};${DOC_HEADER_SCRIPT};${DOC_MORPH_SCRIPT}</script></body></html>`,
     dark,
     inset,
   )

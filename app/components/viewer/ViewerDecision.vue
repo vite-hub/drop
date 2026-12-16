@@ -567,7 +567,7 @@ function focusAfterMorph() {
     if (box && box === document.activeElement) box.querySelector("button")?.focus({ preventScroll: true })
   }
 }
-defineExpose({ open, composing, answerFrom })
+defineExpose({ open, composing, answerFrom, draftOf, setDraft })
 
 let toggled = false
 function toggleRow(index: number) {
@@ -618,7 +618,7 @@ function nextOpen(from: number) {
       ref="root"
       :aria-label="several ? 'Questions' : 'Question'"
       tabindex="-1"
-      class="decision relative isolate flex w-full max-w-2xl flex-col outline-none"
+      class="decision relative isolate flex w-full max-w-4xl flex-col outline-none"
       :class="
         tab
           ? 'decision-tab pointer-events-auto shrink-0 overflow-hidden border border-default bg-default'
@@ -670,7 +670,7 @@ function nextOpen(from: number) {
             <h2 v-if="several" class="min-w-0 flex-1 truncate text-[13px] text-muted">
               <ReuseLabel :strong="true" />
             </h2>
-            <h2 v-else class="min-w-0 flex-1 py-[7px] text-[13px]/5 font-medium text-pretty text-highlighted">
+            <h2 v-else class="min-w-0 flex-1 py-[7px] text-[15px]/5 font-medium text-pretty text-highlighted">
               {{ decisions[0]!.question
               }}<span v-if="decisions[0]!.multiple" class="font-normal text-muted"> · Multiple</span>
             </h2>
@@ -717,8 +717,9 @@ function nextOpen(from: number) {
                   type="button"
                   @click="toggleRow(index)"
                 >
-                  <span class="state" :class="picks[index] && 'done'">
+                  <span class="state" :class="picks[index] && 'done'" aria-hidden="true">
                     <svg v-if="picks[index]" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" /></svg>
+                    <template v-else>?</template>
                   </span>
                   <span class="rtext">
                     <span class="rq">
@@ -1175,7 +1176,7 @@ function nextOpen(from: number) {
   padding: 6px 8px 6px 7px;
   border-radius: 9px;
   text-align: left;
-  font-size: 13px;
+  font-size: 15px;
   line-height: 20px;
   outline: none;
 }
@@ -1194,14 +1195,16 @@ function nextOpen(from: number) {
   height: 16px;
   margin-top: 2px;
   border-radius: 50%;
-  box-shadow: inset 0 0 0 1px var(--ui-border-accented);
-  color: var(--ui-bg);
+  background: light-dark(#fff0ac, #554114);
+  color: light-dark(#814800, #ffda83);
+  font: bold 12px/1 var(--font-sans);
   transition:
     background-color 180ms ease-out,
     box-shadow 180ms ease-out;
 }
 .state.done {
-  background: var(--ui-bg-inverted);
+  background: light-dark(#087654, #66dfb0);
+  color: var(--ui-bg);
   box-shadow: none;
 }
 .rtext {
@@ -1419,7 +1422,7 @@ function nextOpen(from: number) {
   min-width: 0;
   overflow-wrap: anywhere;
   text-wrap: pretty;
-  font-size: 13px;
+  font-size: 15px;
   line-height: 20px;
 }
 .opts:not(.cards) .opt:has(.d) {
@@ -1436,6 +1439,7 @@ function nextOpen(from: number) {
   display: block;
   margin-top: 4px;
   color: var(--ui-text-toned);
+  font-size: 13px;
 }
 .rec {
   display: inline-block;

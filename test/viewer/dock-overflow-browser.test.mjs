@@ -29,7 +29,7 @@ const frameHtml = injectRuntime(
 
 // Mount the real dock, ⋯ menu, whole-page tab and nested preview toolbar with their production CSS.
 const require = createRequire(import.meta.url)
-const root = fileURLToPath(new URL("../../", import.meta.url))
+const root = fileURLToPath(new URL("../../", import.meta.url)).replaceAll("\\", "/")
 const components = new Map()
 const candidates = [
   "w-96",

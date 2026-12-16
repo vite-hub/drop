@@ -70,7 +70,7 @@ export function useViewerFrame(options: {
   unreadMessages?: Ref<Set<string>>
   neighbours?: () => readonly DropDetail[]
   heading?: (id: string, copy: boolean) => void
-  question?: (id: string) => void
+  question?: (message: Extract<FrameMessage, { type: "question" | "question-input" }>) => void
   questions?: (placed: string[], shown: string[]) => void
   editable?: Ref<boolean>
   editLayout?: (layout: Extract<FrameMessage, { type: "edit-layout" }>) => void
@@ -466,7 +466,8 @@ export function useViewerFrame(options: {
         if (drop.value.kind === "markdown") options.heading?.(message.id, message.copy === true)
         return
       case "question":
-        if (drop.value.kind === "markdown") options.question?.(message.id)
+      case "question-input":
+        if (drop.value.kind === "markdown") options.question?.(message)
         return
       case "questions":
         if (drop.value.kind === "markdown") options.questions?.(message.placed, message.shown)
