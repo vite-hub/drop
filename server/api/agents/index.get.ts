@@ -24,11 +24,13 @@ export default defineHandler(async (event) => {
     .leftJoin(oauthClient, eq(oauthClient.clientId, oauthConsent.clientId))
     .where(eq(oauthConsent.userId, who.userId))
     .orderBy(desc(oauthConsent.createdAt))
-  return rows.map((row) => ({
-    id: row.id,
-    ...(isExtension(row.redirects)
-      ? { name: "Browser extension", extension: true as const }
-      : { name: row.name || "MCP client" }),
-    connectedAt: row.createdAt?.getTime() ?? null,
-  }))
+  return rows.map((row) => {
+    const extension = isExtension(row.redirects)
+    return {
+      id: row.id,
+      name: extension ? "Browser extension" : row.name || "MCP client",
+      extension,
+      connectedAt: row.createdAt?.getTime() ?? null,
+    }
+  })
 })
