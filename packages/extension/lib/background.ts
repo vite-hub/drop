@@ -102,8 +102,6 @@ async function remember(checked: Extract<DropCheck, { ok: true }>) {
 const replaced = new Set<number>()
 let latest: Promise<LinkResult> | undefined
 
-// The browser runs one sign-in window per extension, so one left open behind another window fails every later
-// Connect. The window's id lives in session storage because the worker can restart while the window stays open.
 async function closeSignIn() {
   const id = await session.get("signIn")
   if (id === undefined) return
