@@ -110,7 +110,7 @@ const focusReturn = useViewerPopoverReturn(() => emit("restoreFocus", returnFocu
             </div>
             <UiButton
               aria-live="polite"
-              class="min-w-22 shrink-0 justify-center pointer-coarse:h-11"
+              class="min-w-25 shrink-0 justify-center pointer-coarse:h-11"
               :disabled="drop.isOwner && !shared && !drop.canInvite"
               :label="copied() ? 'Copied' : 'Copy link'"
               size="sm"

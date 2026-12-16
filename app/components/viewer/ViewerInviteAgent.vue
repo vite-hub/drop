@@ -3,38 +3,32 @@ import { knownAgent } from "#shared/agents"
 import { invitePrompt } from "#shared/feedback"
 
 defineProps<{ own: boolean; url: string }>()
+const { copy, copied } = useCopy()
 const { data: connections } = useAgentList()
 const connected = computed(() => connections.value.some((agent) => !agent.extension))
-const agents = [
-  ["Claude", "-left-2.5 bottom-4"],
-  ["Codex", "left-8.5 -bottom-3"],
-  ["Cursor", "left-20 -bottom-1.5"],
-  ["Gemini", "left-31.5 -bottom-3"],
-  ["Copilot", "left-43 -bottom-2 max-[24rem]:hidden"],
-].map(([name, at]) => ({ ...knownAgent(name!)!, at }))
+const agents = ["Claude", "Codex", "Cursor", "Gemini", "Copilot"].map((name) => knownAgent(name)!)
 </script>
 
 <template>
-  <section class="relative -mx-4 -mb-4 overflow-hidden border-t border-default bg-elevated/50 px-4 pt-3 pb-4">
-    <h3 class="text-sm font-medium text-highlighted">Invite your agent</h3>
-    <p class="text-xs text-muted">Your agent signs in as you and joins this drop.</p>
-    <span aria-hidden="true" class="pointer-events-none absolute inset-0">
+  <section class="-mb-4">
+    <div class="flex items-center justify-between gap-2">
+      <h3 class="text-sm font-medium text-highlighted">Invite your agent</h3>
+      <UiButton
+        aria-live="polite"
+        class="min-w-25 shrink-0 justify-center pointer-coarse:h-11"
+        :label="copied() ? 'Copied' : 'Copy invite'"
+        size="sm"
+        variant="outline"
+        @click="copy(invitePrompt(url, { own, connected }))"
+      />
+    </div>
+    <div aria-hidden="true" class="mt-3 flex h-8 justify-between overflow-hidden px-px pt-px">
       <img
         v-for="agent in agents"
         :key="agent.key"
         alt=""
-        class="absolute size-9 rounded-full shadow-xs ring-1 ring-default"
-        :class="agent.at"
+        class="size-9 rounded-full ring-1 ring-default odd:mt-2"
         :src="agent.logo"
-      />
-    </span>
-    <div class="relative mt-3 flex justify-end">
-      <DropCopyButton
-        class="min-w-27 shrink-0 justify-center pointer-coarse:h-11"
-        label="Copy invite"
-        size="sm"
-        :value="invitePrompt(url, { own, connected })"
-        variant="outline"
       />
     </div>
   </section>
