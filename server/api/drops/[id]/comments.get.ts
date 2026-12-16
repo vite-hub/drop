@@ -1,5 +1,5 @@
 import { defineHandler, HTTPError } from "vite-hub/server"
-import { listComments, readerOf } from "../../../utils/comments"
+import { listComments, readerOf, withAuthorEmails } from "../../../utils/comments"
 import { findDropAt, permissions } from "../../../utils/drops"
 import { guestOf } from "../../../utils/guests"
 import { identify } from "../../../utils/identity"
@@ -12,5 +12,5 @@ export default defineHandler(async (event) => {
   if (!drop || !permissions(drop, who).view) throw new HTTPError({ status: 404, statusText: "No drop with that id." })
   const guest = who ? null : await guestOf(event, { mint: permissions(drop, null).comment })
   event.res.headers.set("Cache-Control", "private, no-store")
-  return listComments(drop, readerOf(who, guest))
+  return withAuthorEmails(await listComments(drop, readerOf(who, guest)), drop, who)
 })

@@ -1,10 +1,10 @@
 import * as v from "valibot"
 
-export const MAX_COMMENT_FIELDS = 8
-export const MAX_FIELD_OPTIONS = 50
+const MAX_COMMENT_FIELDS = 8
+const MAX_FIELD_OPTIONS = 50
 export const MAX_FIELD_TEXT = 500
 
-export type FieldValue = string | number | boolean
+type FieldValue = string | number | boolean
 export type FieldValues = Record<string, FieldValue>
 
 export const FieldValuesSchema = v.record(v.string(), v.union([v.string(), v.number(), v.boolean()]))

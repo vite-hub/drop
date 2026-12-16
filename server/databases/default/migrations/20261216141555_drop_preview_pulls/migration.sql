@@ -1,0 +1,1 @@
+ALTER TABLE `drops` ADD `preview_pulls` text;

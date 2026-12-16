@@ -1,7 +1,7 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "d7511b27-4fb3-4a93-8a1a-8f54f1f5e4c7",
+  "id": "4907bcd4-bc90-49e9-8e2e-8b7f60e9f503",
   "prevIds": [
     "fdae8f9f-9a49-4bf1-9194-c35ae32a3fc4"
   ],
@@ -36,10 +36,6 @@
     },
     {
       "name": "comment_cleanup",
-      "entityType": "tables"
-    },
-    {
-      "name": "comment_field_schemas",
       "entityType": "tables"
     },
     {
@@ -769,46 +765,6 @@
     {
       "table": "comment_cleanup",
       "name": "created_at",
-      "type": "integer",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "comment_field_schemas",
-      "name": "team_id",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "comment_field_schemas",
-      "name": "schema",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "comment_field_schemas",
-      "name": "updated_by",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "comment_field_schemas",
-      "name": "updated_at",
       "type": "integer",
       "notNull": true,
       "autoincrement": false,
@@ -2269,6 +2225,16 @@
     {
       "table": "drops",
       "name": "resources",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "drops",
+      "name": "preview_pulls",
       "type": "text",
       "notNull": false,
       "autoincrement": false,
@@ -7303,21 +7269,6 @@
       "entityType": "fks"
     },
     {
-      "table": "comment_field_schemas",
-      "name": "fk_comment_field_schemas_team_id_organization_id_fk",
-      "columns": [
-        "team_id"
-      ],
-      "tableTo": "organization",
-      "columnsTo": [
-        "id"
-      ],
-      "onUpdate": "NO ACTION",
-      "onDelete": "CASCADE",
-      "nameExplicit": false,
-      "entityType": "fks"
-    },
-    {
       "table": "comment_reply_sessions",
       "name": "fk_comment_reply_sessions_message_id_vitehub_comment_messages_id_fk",
       "columns": [
@@ -8303,15 +8254,6 @@
       "name": "comment_cleanup_pk",
       "columns": [
         "drop_id"
-      ],
-      "nameExplicit": false,
-      "entityType": "pks"
-    },
-    {
-      "table": "comment_field_schemas",
-      "name": "comment_field_schemas_pk",
-      "columns": [
-        "team_id"
       ],
       "nameExplicit": false,
       "entityType": "pks"

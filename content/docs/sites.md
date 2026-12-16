@@ -25,6 +25,8 @@ publish({
 })
 ```
 
+On a pattern, `previewPulls` says which pull request each preview belongs to: the repository, and the label in place of `*` with `{number}` where the pull request number sits. With `previewPulls: { repo: "acme/app", label: "pr{number}-demo" }`, `https://pr1234-demo.preview.example.com` belongs to `acme/app#1234`, and readers on that preview get [Review on GitHub](/docs/review#decisions) for it. Only the number comes from the address. Change or clear it (`null`) with `update_drop`.
+
 `share: "team"` lets everyone signed in to a team Drop comment. `share: "public_comment"` also lets guests comment, on any Drop.
 
 Reviewers comment in one of four ways:

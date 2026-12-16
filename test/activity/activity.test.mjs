@@ -74,9 +74,10 @@ test("a person's comment and reply carry the drop's owner and folders from when 
       teamId: null,
       folderIds: ["inner", "outer"],
       messageId: thread.messages[0].id,
+      threadId: thread.id,
     },
   )
-  assert.equal(second.messageId, reply.id)
+  assert.deepEqual([second.messageId, second.threadId], [reply.id, thread.id])
   assert.ok(first.seq < second.seq)
   assert.match(first.id, /^[0-9a-f]{24}$/)
   assert.deepEqual(

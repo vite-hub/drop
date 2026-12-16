@@ -19,9 +19,12 @@ import {
   commentResolutionSessions,
   drops,
   inboxDeliveries,
+  member,
+  user,
 } from "../databases/default/index"
 import { attachmentsUnder, deleteImages, toAttachment } from "./comment-images"
 import type { DropRow } from "./drops"
+import { teamOf } from "./teams"
 import type { Identity } from "./identity"
 import { notifyInbox } from "./inbox-notices"
 import { background } from "./logs"
@@ -308,9 +311,14 @@ export function toComment(
   }
 }
 
-export type ThreadSelection = "recent" | "open" | "all" | number
+type OneThread = number | { id: string }
+export type ThreadSelection = "recent" | "open" | "all" | OneThread
 
-async function threadsOf(list: CommentList, version: number | undefined, selection: Exclude<ThreadSelection, number>) {
+async function threadsOf(
+  list: CommentList,
+  version: number | undefined,
+  selection: Exclude<ThreadSelection, OneThread>,
+) {
   const all: CommentThread[] = []
   let before: { updatedAt: number; id: string } | undefined
   for (let page = 0; ; page++) {
@@ -339,8 +347,13 @@ async function imagesOf(list: CommentList): Promise<Attachments> {
 export async function threadsFor(row: Commented, selection: ThreadSelection = "recent") {
   const list = await commentList(row)
   const version = list.subject.kind === "drop" ? row.version : undefined
-  if (typeof selection === "number") {
-    const [thread, attachments] = await Promise.all([findCommentByNumber(row, selection, list), imagesOf(list)])
+  if (typeof selection !== "string") {
+    const [thread, attachments] = await Promise.all([
+      typeof selection === "number"
+        ? findCommentByNumber(row, selection, list)
+        : findCommentById(row, selection.id, list),
+      imagesOf(list),
+    ])
     const visible = thread && (version === undefined || (thread.revision != null && thread.revision <= version))
     return { threads: visible ? [thread] : [], attachments }
   }
@@ -427,6 +440,32 @@ export async function listComments(row: Commented, reader: Reader, selection: Th
   const { threads, attachments } = await threadsFor(row, selection)
   const [named, sessions] = await Promise.all([mentionedIn(threads), commentSessionsFor(threads, reader)])
   return threads.sort((a, b) => a.n - b.n).map((thread) => toComment(thread, reader, attachments, named, sessions))
+}
+
+export async function withAuthorEmails(list: DropComment[], row: DropRow, who: Identity | null) {
+  if (!who?.teams || !list.length) return list
+  const team = teamOf(row)
+  const teams = team && who.teams[team] ? [team] : who.userId === row.ownerId ? Object.keys(who.teams) : []
+  if (!teams.length) return list
+  const authors = JSON.stringify([
+    ...new Set(list.flatMap((thread) => [thread.authorId, ...thread.replies.map((reply) => reply.authorId)])),
+  ])
+  const teammates = await db
+    .selectDistinct({ id: user.id, email: user.email })
+    .from(member)
+    .innerJoin(user, eq(user.id, member.userId))
+    .where(
+      and(
+        inArray(member.organizationId, teams),
+        inArray(member.userId, sql`(SELECT value FROM json_each(${authors}))`),
+      ),
+    )
+  const emails = new Map(teammates.map(({ id, email }) => [id, email]))
+  const named = <T extends DropComment | CommentReply>(message: T): T => {
+    const authorEmail = emails.get(message.authorId)
+    return authorEmail ? { ...message, authorEmail } : message
+  }
+  return list.map((thread) => ({ ...named(thread), replies: thread.replies.map(named) }))
 }
 
 export async function toolbarThreadsOn(dropId: string): Promise<{ page: string; open: number }[]> {
@@ -541,6 +580,13 @@ export async function findCommentByNumber(row: Commented, n: number, list?: Comm
   if (error && error.code !== "COMMENTS_NOT_FOUND") throw commentsFailure(error)
   const own = thread ? dropThread(thread) : null
   return own && (!where.shot || own.meta.dropId === row.id) ? own : null
+}
+
+async function findCommentById(row: Commented, id: string, list: CommentList) {
+  const thread = await findThread(id)
+  return thread && scopeOf(thread.subject) === scopeOf(list.subject) && (!list.shot || thread.meta.dropId === row.id)
+    ? thread
+    : null
 }
 
 const positiveInteger = v.pipe(v.number(), v.integer(), v.minValue(1))

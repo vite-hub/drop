@@ -15,6 +15,7 @@ import { newLink, slugify } from "#shared/links"
 import {
   isSitePattern,
   previewOrigin,
+  previewPullsProblem,
   REVIEW_TOKEN_HOURS,
   reviewQuery,
   SITE_ADDRESS_RULE,
@@ -26,7 +27,7 @@ import {
 } from "#shared/review"
 import { appRole } from "#shared/roles"
 import { MAX_FILE_BYTES, type ReviewCommentInput, ReviewCommentSchema } from "#shared/schemas"
-import type { CommentAttachment, DropDecision, ReviewThread, SiteReviewItem } from "#shared/types"
+import type { CommentAttachment, DropDecision, PreviewPulls, ReviewThread, SiteReviewItem } from "#shared/types"
 import { labeler, type Labeler } from "./labels"
 import { isPublic, type Share } from "#shared/share"
 import { drops, reviewSubmissions, user } from "../databases/default/index"
@@ -460,11 +461,42 @@ async function siteReviewsFolder(who: Identity, event?: H3Event) {
   return folder
 }
 
+export const PreviewPullsInput = v.pipe(
+  v.object({
+    repo: v.pipe(
+      v.string(),
+      v.maxLength(200),
+      v.description("The GitHub repository the previews are built from, as owner/name, like acme/app."),
+    ),
+    label: v.pipe(
+      v.string(),
+      v.maxLength(63),
+      v.description(
+        "The preview's label in place of *, with {number} where the pull request number sits, like pr{number}-demo for https://pr1234-demo.preview.example.com.",
+      ),
+    ),
+  }),
+  v.description(
+    "Pattern sites only: the pull request each preview belongs to, so a reader on a preview can send their comments there to that pull request as a GitHub review. Only the number comes from the address.",
+  ),
+)
+
+export function checkedPreviewPulls(siteUrl: string, input: PreviewPulls) {
+  const problem = previewPullsProblem(siteUrl, input)
+  if (problem) throw new HTTPError({ status: 400, message: problem })
+  return input
+}
+
+export async function savePreviewPulls(site: Pick<DropRow, "id">, previewPulls: PreviewPulls | null) {
+  await db.update(drops).set({ previewPulls }).where(eq(drops.id, site.id))
+}
+
 export async function createSiteDrop(
   who: Identity,
   input: LifetimeInput & {
     agent?: AgentMetadata
     url: string
+    previewPulls?: PreviewPulls
     title?: string
     slug?: string
     share?: Share
@@ -477,6 +509,7 @@ export async function createSiteDrop(
 ) {
   const siteUrl = siteAddress(input.url)
   if (!siteUrl) throw new HTTPError({ status: 400, statusText: `That address can't be reviewed. ${SITE_ADDRESS_RULE}` })
+  const previewPulls = input.previewPulls ? checkedPreviewPulls(siteUrl, input.previewPulls) : null
   if (event && siteCoversDrop(event, siteUrl))
     throw new HTTPError({
       status: 400,
@@ -537,6 +570,7 @@ export async function createSiteDrop(
       draftImage: false,
       teamId: null,
       resources: null,
+      previewPulls,
       role: input.role ?? null,
       labelKey: labelled?.labelKey ?? null,
       labelNumber: labelled?.labelNumber ?? null,
