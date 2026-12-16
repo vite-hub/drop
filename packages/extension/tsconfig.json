@@ -1,4 +1,5 @@
 {
   "extends": "./.wxt/tsconfig.json",
+  "compilerOptions": { "allowJs": true },
   "include": ["../../app/components/DropMark.vue", "../../shared/ui-config.ts", "**/*", ".wxt/wxt.d.ts"]
 }
