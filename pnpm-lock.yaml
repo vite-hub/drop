@@ -381,8 +381,8 @@ importers:
         specifier: 0.1.0
         version: 0.1.0
       whocalls:
-        specifier: ^0.0.1
-        version: 0.0.1
+        specifier: ^0.0.3
+        version: 0.0.3
       yjs:
         specifier: 13.6.33
         version: 13.6.33
@@ -10703,8 +10703,8 @@ packages:
   whoacted@0.1.0:
     resolution: {integrity: sha512-I85lCkGKw8UWkvagBrEKMa/7EvGFtuvFqzpsf84I1d7INTW3O8J0nKfvSi4iKzz0H11qSo9cSVX4++UG5zh+Ww==}
 
-  whocalls@0.0.1:
-    resolution: {integrity: sha512-G7DbYrK/ysHcqTcJ/HlNh63jwzYJms51HZQegjeFTP2VlAo+ak+xqzau13nwoonVWZEZYLL58ablmS790ZQ/6A==}
+  whocalls@0.0.3:
+    resolution: {integrity: sha512-LfcKQmGPLKJARxhe2v1hjiaSIBm1RGlynzQI9ek8vU4qSZX5+pNq+DU7GLZvkOWj5PqnYm5MCIM1j2aX3ZdCHg==}
     engines: {node: '>=22.12.0'}
     hasBin: true
 
@@ -21573,7 +21573,7 @@ snapshots:
 
   whoacted@0.1.0: {}
 
-  whocalls@0.0.1:
+  whocalls@0.0.3:
     dependencies:
       readerly: 0.2.1
 

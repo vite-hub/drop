@@ -339,14 +339,16 @@ export async function callInbox<Op extends Operations[number]>(
   input: unknown,
 ) {
   const app: InboxApp = { event, who }
-  const result = await inboxRegistry.call(op.name, input, {
+  // Typed as `string`: a caller passes unparsed input, and the registry validates it.
+  const name: string = op.name
+  const result = await inboxRegistry.call(name, input, {
     caller,
     app,
     user: { id: who.userId, name: who.name },
     ...(who.actorKind === "agent" ? { actor: { id: who.actorName, kind: "agent" as const } } : {}),
   })
   if (!result.ok) throw app.thrown ?? refused(result)
-  // SAFETY: whocalls 0.0.1 types `registry.call` as `Result<unknown>` for every name, so the output type is asserted here, once.
+  // SAFETY: a call by `string` name has no output type; the output of `Op` is asserted here, once.
   return result as Extract<Result<OperationOutput<typeof inboxRegistry, Op["name"]>>, { ok: true }>
 }
 
