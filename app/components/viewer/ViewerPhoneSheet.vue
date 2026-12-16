@@ -22,10 +22,15 @@ const groups = computed(() =>
     ),
   ),
 )
-async function pick(run: () => unknown) {
+let picked: (() => unknown) | undefined
+function pick(run: () => unknown) {
+  picked = run
   open.value = false
-  await nextTick()
-  run()
+}
+function runAfterFocusReturns() {
+  const run = picked
+  picked = undefined
+  if (run) void nextTick(run)
 }
 const row =
   "flex min-h-11 w-full items-center gap-3 px-4 text-left text-sm text-default outline-none focus-visible:bg-elevated active:bg-elevated disabled:opacity-50"
@@ -35,6 +40,7 @@ const row =
   <UiModal
     v-model:open="open"
     title="More"
+    :content="{ onCloseAutoFocus: runAfterFocusReturns }"
     :ui="{
       overlay: 'z-[65] bg-black/30',
       content:

@@ -9,7 +9,7 @@ import {
   inboxGroups,
   inboxQuery,
   inboxRowUpdates,
-  inboxRowsWith,
+  inboxTrail,
   inboxThread,
   inboxVerb,
   phoneBar,
@@ -88,11 +88,10 @@ test("an older unread update keeps its row unread behind a read newer one", () =
 
 test("Done or Snooze on a row with several updates covers all of them, read or not", () => {
   const updates = [item({ drop: drop("a") }), item({ drop: drop("a"), read: true }), item({ drop: drop("a") })]
-  const [row, single] = inboxGroups([...updates, item({ drop: drop("b") })])
-  assert.deepEqual(inboxRowUpdates(row), updates)
-  assert.equal(inboxRowUpdates(single), undefined, "a single update goes through its own thread")
+  const [row] = inboxGroups([...updates, item({ drop: drop("b") })])
+  assert.deepEqual(inboxRowUpdates(row.items), updates)
   const [talk] = inboxGroups([item({ conversationId: "cv" }), item({ conversationId: "cv" })])
-  assert.equal(inboxRowUpdates(talk), undefined, "a conversation is loaded whole before it is finished")
+  assert.equal(inboxRowUpdates(talk.items), undefined, "a conversation is loaded whole before it is finished")
 })
 
 test("the phone comment bar is only for a signed-in reader who can comment, and never over a tool that needs the pill", () => {
@@ -103,15 +102,21 @@ test("the phone comment bar is only for a signed-in reader who can comment, and 
 })
 
 test("an item that leaves the list while it is open keeps its place between its neighbours", () => {
-  const [a, b, c] = ["a", "b", "c"].map((id) => item({ drop: drop(id) }))
-  const held = { row: b, at: 1 }
-  assert.deepEqual(inboxRowsWith([a, c], b.id, held), [a, b, c])
-  assert.deepEqual(inboxRowsWith([a], b.id, { row: b, at: 4 }), [a, b], "a shorter list keeps it at the end")
-  assert.deepEqual(inboxRowsWith([a, c], c.id, held), [a, c], "moving on takes its dot with it")
-  const later = item({ drop: drop("b"), kind: "reply" })
+  const [a, b, c] = ["a", "b", "c"].map((id) => {
+    const row = item({ drop: drop(id) })
+    return { key: `drop:${id}`, row, items: [row] }
+  })
+  const before = [a, b, c]
+  assert.deepEqual(inboxTrail([a, c], before, b.row.id, false), [a, b, c])
+  assert.deepEqual(inboxTrail([c], before, b.row.id, true), [a, b, c], "a phone keeps the rows passed on the way")
+  assert.deepEqual(inboxTrail([c], before, b.row.id, false), [b, c], "beside the list only the open row stays")
+  assert.deepEqual(inboxTrail([a], [a, b], undefined, false), [a])
+  const newer = { key: "drop:new", row: item({ drop: drop("new") }), items: [] }
+  assert.deepEqual(inboxTrail([newer, a, c], before, b.row.id, true), [newer, a, b, c])
+  const reply = item({ drop: drop("b"), kind: "reply" })
   assert.deepEqual(
-    inboxRowsWith([a, later, c], b.id, held),
-    [a, b, c],
+    inboxTrail([a, { key: b.key, row: reply, items: [reply] }, c], before, b.row.id, true),
+    [a, { ...b, items: [b.row, reply] }, c],
     "another update of the same drop is the same row",
   )
 })

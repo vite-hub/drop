@@ -22,7 +22,7 @@ watch(open, (on) => {
     v-model:open="open"
     :items="options"
     :content="{ align: 'end' }"
-    :ui="{ content: 'min-w-60 pointer-coarse:[&_[role=menuitem]]:min-h-11' }"
+    :ui="{ content: 'z-[70] min-w-60 pointer-coarse:[&_[role=menuitem]]:min-h-11' }"
   >
     <slot>
       <UiButton

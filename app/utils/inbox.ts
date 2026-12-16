@@ -58,15 +58,23 @@ export function inboxGroups(items: InboxItem[]): InboxGroup[] {
   return [...groups.values()]
 }
 
-export function inboxRowsWith(rows: InboxItem[], open: string | undefined, held?: { row: InboxItem; at: number }) {
-  if (!held || held.row.id !== open || rows.some((row) => row.id === open)) return rows
-  const key = groupKey(held.row)
-  const same = rows.findIndex((row) => groupKey(row) === key)
-  return same < 0 ? rows.toSpliced(Math.min(held.at, rows.length), 0, held.row) : rows.with(same, held.row)
+export type InboxEntry = { key: string; row: InboxItem; items: InboxItem[] }
+
+export function inboxTrail(listed: InboxEntry[], before: InboxEntry[], open: string | undefined, keepAll: boolean) {
+  const trail = [...listed]
+  let place = 0
+  for (const was of before) {
+    const at = trail.findIndex((entry) => entry.key === was.key)
+    const entry = trail[at]
+    if (entry) {
+      if (was.row.id === open && entry.row.id !== open) trail[at] = { ...was, items: [was.row, ...entry.items] }
+      place = at + 1
+    } else if (keepAll || was.row.id === open) trail.splice(place++, 0, was)
+  }
+  return trail
 }
 
-export const inboxRowUpdates = (group: InboxGroup) =>
-  group.head.conversationId || group.items.length === 1 ? undefined : group.items
+export const inboxRowUpdates = (items: InboxItem[]) => (items[0]?.conversationId ? undefined : items)
 
 export const phoneBar = (reader: { phone: boolean; canComment: boolean; signedIn: boolean; pillOnly: boolean }) =>
   reader.phone && reader.canComment && reader.signedIn && !reader.pillOnly

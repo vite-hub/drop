@@ -32,7 +32,7 @@ const rows = computed(() => {
   })
 })
 const finishGroup = (group: InboxGroup) => (item: InboxItem, until?: number) =>
-  finish(item, until, inboxRowUpdates(group))
+  finish(item, until, inboxRowUpdates(group.items))
 </script>
 
 <template>

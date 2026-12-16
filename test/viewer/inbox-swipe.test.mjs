@@ -2,6 +2,8 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { ScriptTarget, transpileModule } from "typescript"
 import { test } from "vite-plus/test"
+import { computed, ref, shallowRef, watch } from "vue"
+import { inboxDropTarget, inboxGroups, inboxRowUpdates, inboxThread, inboxTrail } from "../../app/utils/inbox.ts"
 
 // The viewer's swipe setup, run with plain state in place of the page's: which list a sideways swipe steps through.
 const source = readFileSync(new URL("../../app/components/DropViewer.vue", import.meta.url), "utf8")
@@ -172,4 +174,107 @@ test("rows loaded ahead of the current one keep forward navigation anchored to i
     await step(1)
     assert.deepEqual(visits, [hasNextRow ? { item: "older" } : { end: "1" }])
   }
+})
+
+// Done inside an open item: which updates it finishes, and where the page goes after it.
+const pageScript = readFileSync(new URL("../../app/pages/inbox.vue", import.meta.url), "utf8")
+const doneSetup = transpileModule(
+  ["const groups = computed", "async function finish(", "function inboxAction("]
+    .map((start) => {
+      const from = pageScript.indexOf(start)
+      const end = start.startsWith("const groups") ? "const nav = computed" : "\n}\n"
+      const to = pageScript.indexOf(end, from)
+      return pageScript.slice(from, start.startsWith("const groups") ? to : to + end.length)
+    })
+    .join("\n"),
+  {},
+).outputText
+
+function openPage({ items, open, wide = false }) {
+  const finished = []
+  const visits = []
+  const itemId = ref(open)
+  const loaded = shallowRef(items)
+  const list = ref({
+    changeDone: async (thread) => {
+      finished.push(thread.map((entry) => entry.id))
+      loaded.value = loaded.value.filter((entry) => !thread.includes(entry))
+      return true
+    },
+  })
+  const selected = computed(() => loaded.value.find((entry) => entry.id === itemId.value))
+  const visit = (id) => {
+    visits.push(id)
+    itemId.value = id
+  }
+  const bindings = {
+    computed,
+    shallowRef,
+    watch,
+    inboxGroups,
+    inboxTrail,
+    inboxRowUpdates,
+    inboxThread,
+    inboxDropTarget,
+    items: loaded,
+    itemId,
+    detail: computed(() => Boolean(itemId.value)),
+    showList: ref(wide),
+    selected,
+    list,
+    done: ref(false),
+    wide: ref(wide),
+    saving: shallowRef(),
+    recent: shallowRef(),
+    later: { forget() {} },
+    undoTimer: { start() {} },
+    dropId: computed(() => items.find((entry) => entry.id === itemId.value)?.drop.id),
+    version: ref(undefined),
+    open: async (entry) => visit(entry.id),
+    close: async () => visit(undefined),
+  }
+  const page = new Function(...Object.keys(bindings), doneSetup + "\nreturn { inboxAction, recent, rows }")(
+    ...Object.values(bindings),
+  )
+  const read = (...ids) => (loaded.value = loaded.value.filter((entry) => !ids.includes(entry.id)))
+  return { ...page, finished, visits, read, itemId }
+}
+const update = (id, drop, threadId) => ({ id, read: true, kind: "comment", drop: { id: drop }, threadId })
+
+test("an open comment can be marked Done with its thread closed, and Done covers every update of the drop", async () => {
+  const items = [update("a1", "a", "t1"), update("b1", "b", "t2"), update("a2", "a", "t3")]
+  const { inboxAction, finished } = openPage({ items, open: "a1" })
+  for (const thread of [undefined, "t1", "not-in-the-inbox"])
+    assert.equal(inboxAction("a", undefined, thread)?.item.id, "a1")
+  const action = inboxAction("a", undefined)
+  await action.finish(action.item)
+  assert.deepEqual(finished, [["a1", "a2"]])
+})
+
+test("Done on an open item goes to the next one, then the previous, and to the list when none are left", async () => {
+  for (const wide of [false, true]) {
+    const items = [update("a1", "a"), update("b1", "b"), update("c1", "c")]
+    const { inboxAction, visits } = openPage({ items, open: "b1", wide })
+    for (const drop of ["b", "c", "a"]) {
+      const action = inboxAction(drop, undefined)
+      await action.finish(action.item)
+    }
+    assert.deepEqual(visits, ["c1", "a1", undefined], wide ? "desktop" : "phone")
+  }
+})
+
+test("a comment that reading filed under Done keeps its dot, and Done still covers it and moves on", async () => {
+  const items = [update("a1", "a"), update("b1", "b"), update("b2", "b"), update("c1", "c")]
+  const { inboxAction, finished, visits, read, itemId, rows } = openPage({ items, open: "a1" })
+  const dots = () => rows.value.map(({ id }) => id)
+  read("a1")
+  itemId.value = "b1"
+  read("b1", "b2")
+  assert.deepEqual(dots(), ["a1", "b1", "c1"], "the way back stays")
+  const action = inboxAction("b", undefined)
+  assert.equal(action.item.id, "b1")
+  await action.finish(action.item)
+  assert.deepEqual(finished, [["b1", "b2"]])
+  assert.deepEqual(visits, ["c1"])
+  assert.deepEqual(dots(), ["a1", "c1"], "a finished item takes its dot with it")
 })
