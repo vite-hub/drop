@@ -1,9 +1,9 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "cf776e86-4dfb-48b5-b6bb-ec538841b73a",
+  "id": "d7511b27-4fb3-4a93-8a1a-8f54f1f5e4c7",
   "prevIds": [
-    "2dac130c-b9f2-40c0-a60f-455baa49dfe5"
+    "fdae8f9f-9a49-4bf1-9194-c35ae32a3fc4"
   ],
   "ddl": [
     {
@@ -2119,6 +2119,16 @@
     {
       "table": "drops",
       "name": "publication_intent",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "drops",
+      "name": "publication_actor_kind",
       "type": "text",
       "notNull": false,
       "autoincrement": false,

@@ -66,5 +66,5 @@
   "20261215092617_decision_keys": "0061_decision_keys.sql",
   "20261215111334_drop_actions": "0062_drop_actions.sql",
   "20261216130000_drop_publication_actor": "0063_drop_publication_actor.sql",
-  "20261216134127_comment_field_schemas": "0064_comment_field_schemas.sql"
+  "20261216143824_comment_field_schemas": "0064_comment_field_schemas.sql"
 }
