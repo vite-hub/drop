@@ -1,4 +1,4 @@
-import { useAdjacentQueries, type AdjacentQuery } from "vite-hub/sync/vue"
+import type { AdjacentQuery } from "vite-hub/sync/vue"
 import type { InboxItem } from "#shared/inbox"
 import type { DropDetail } from "#shared/types"
 

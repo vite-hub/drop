@@ -1,4 +1,4 @@
-import { useDelivery, type DeliveryEntry, type DeliveryResult } from "vite-hub/sync/vue"
+import type { DeliveryEntry, DeliveryResult } from "vite-hub/sync/vue"
 import type { InboxSend } from "#shared/inbox"
 import type { DecisionAnswer } from "~/utils/decision-answer"
 
@@ -61,7 +61,6 @@ function createInboxDelivery() {
     },
   })
   const known = new Map<string, Operation>()
-  // Sent changes the lists have not loaded yet: the queue drops an entry before the refreshed list arrives.
   const settling = shallowRef<Operation[]>([])
   const folder = useRouter().currentRoute
   watch(

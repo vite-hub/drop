@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { useDraft } from "vite-hub/sync/vue"
 import { RelativeTime } from "vite-hub/ui"
 import { INBOX_MAX_BODY, type InboxItem } from "#shared/inbox"
 

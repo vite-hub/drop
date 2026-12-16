@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { useDraft } from "vite-hub/sync/vue"
 import { INBOX_MAX_BODY, INBOX_MAX_SUBJECT, type InboxSend } from "#shared/inbox"
 
 const emit = defineEmits<{ sent: [] }>()
