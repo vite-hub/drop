@@ -62,10 +62,10 @@
   },
   {
     "name": "share",
-    "alt": "Share drop with a name or account email field and Invite above the Team can edit menu and Copy link.",
-    "caption": "Invite someone to view or comment",
+    "alt": "Share drop with a name or account email field and Invite above the Team can edit menu and Copy link, then Invite your agent with Copy prompt.",
+    "caption": "Invite someone, or your agent",
     "width": 368,
-    "height": 185,
+    "height": 299,
     "formats": ["webp", "png"]
   },
   {

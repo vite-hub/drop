@@ -99,7 +99,7 @@ async function revoke(person: AccessPerson) {
 </script>
 
 <template>
-  <div class="space-y-2 border-b border-default pb-3">
+  <div class="space-y-2">
     <form class="flex flex-wrap items-center justify-between gap-2" @submit.prevent="invite">
       <div v-if="selected" class="flex min-w-0 basis-full items-center gap-2 rounded-md bg-elevated py-1 pr-1 pl-2">
         <UiAvatar :alt="selected.name" :src="selected.image ?? undefined" size="2xs" />
@@ -188,22 +188,6 @@ async function revoke(person: AccessPerson) {
     <p v-if="status === 'error'" class="px-1 text-xs text-error" role="alert">
       Couldn't load invitations. <UiButton label="Try again" size="xs" variant="link" @click="refresh()" />
     </p>
-    <ul v-if="access.people.length" aria-label="Personal access" class="max-h-36 overflow-y-auto">
-      <li v-for="person in access.people" :key="person.id" class="flex items-center gap-2 py-1 pl-1">
-        <UiAvatar :alt="person.name" :src="person.image ?? undefined" size="2xs" />
-        <span class="min-w-0 flex-1 truncate text-sm">{{ person.name }}</span>
-        <span class="text-xs text-muted"
-          >{{ person.pending ? "Invited · " : "" }}{{ person.role === "comment" ? "Comment" : "View" }}</span
-        >
-        <UiButton
-          :aria-label="person.pending ? `Cancel invitation for ${person.name}` : `Remove access for ${person.name}`"
-          :disabled="busy"
-          :label="person.pending ? 'Cancel' : 'Remove'"
-          size="xs"
-          variant="ghost"
-          @click="revoke(person)"
-        />
-      </li>
-    </ul>
+    <slot :people="access.people" :busy="busy" :revoke="revoke" />
   </div>
 </template>

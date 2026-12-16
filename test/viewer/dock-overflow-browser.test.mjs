@@ -386,10 +386,9 @@ const entry = `
             spacer(),
             Vue.h(Comments, { on: false, count: params.has("pins") ? 42 : params.has("unseen") ? 1 : 0, unseen: Number(params.get("unseen")), canUseMode: true, listOpen: false, pins: params.has("pins"), pinsShown: false, onToggle: () => { window.toggles = (window.toggles ?? 0) + 1 } }),
           ] : []),
-          params.has("presence") ? Vue.h(Presence, {
-            site: false, showCursors: true,
+          params.has("presence") ? Vue.h("button", { "aria-label": "Share drop. Here now: Codex" }, Vue.h(Presence, {
             people: [{ id: "agent", name: "Codex", agent: { owner: "Ada" }, typing: { thread: 1 } }],
-          }) : null,
+          })) : null,
           Vue.h(More, {
             open: open.value, "onUpdate:open": value => open.value = value,
             pop: false, details: true, history: true, items: menu,
@@ -509,7 +508,7 @@ test("working dots overlap the avatar even when the toolbar enlarges touch targe
     for (const hasTouch of [false, true]) {
       const page = await browser.newPage({ viewport: { width: hasTouch ? 390 : 1240, height: 933 }, hasTouch })
       await openDock(page, "?presence")
-      const button = page.getByRole("button", { name: /Codex.*Working/ })
+      const button = page.getByRole("button", { name: /Here now: Codex/ })
       const avatar = await button.locator(".avatar").boundingBox()
       const dots = await button.locator(".drop-dots").boundingBox()
       assert.equal(dots.x + dots.width / 2, avatar.x + avatar.width / 2)

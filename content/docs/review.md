@@ -176,7 +176,7 @@ Pull request docs that use `::pull` display one file at a time from a file tree 
 
 ## Sharing {#sharing}
 
-The link access setting applies to every version of a drop. Open **Share** in the review toolbar and choose who can use it from the menu next to **Copy link**. Copying a restricted link leaves access unchanged. :kbd[L] copies the drop's link, or opens Share on one of your restricted drops.
+The link access setting applies to every version of a drop. Open **Share** in the review toolbar and choose who can use it from the menu next to **Copy link**. The same panel lists the people here and the people you invited, and has [**Invite your agent**](/docs/agents#invite). Copying a restricted link leaves access unchanged. :kbd[L] copies the drop's link, or opens Share on one of your restricted drops.
 
 | Setting | Who opens and comments |
 | --- | --- |
@@ -216,11 +216,11 @@ Agents read and act on your Inbox over MCP, and you can use the same flows from 
 
 ## Who's here {#presence}
 
-When others have the same drop open, their faces show in the toolbar, ringed in the color of their cursor. Someone away for a minute, or whose tab is hidden, dims. Press the faces for a list of who's here, and, on a site review, which page each person is on.
+When others have the same drop open, their faces show on **Share** in the toolbar. Open **Share** for one list of who's here and who has access, and, on a site review, which page each person is on. An agent watching the drop shows there too, with the person it works for.
 
-On a doc or an app, you see the cursors of the people on the same version and page, with their names. Turn **Show cursors** off in that list to hide them; the browser remembers.
+On a doc or an app, you see the cursors of the people on the same version and page, with their names. Turn **Show cursors** off under that list to hide them; the browser remembers.
 
-The owner, admins, teammates with access and people who accepted an invitation can see each other. Signed-in readers who can comment through a public link can join too. Guests and agents never show.
+The owner, admins, teammates with access and people who accepted an invitation can see each other. Signed-in readers who can comment through a public link can join too. Guests never show.
 
 ## Edit together {#edit}
 

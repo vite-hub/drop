@@ -2,10 +2,23 @@
 import { daysUntil } from "#shared/expiry"
 import { isPublic, type Share, SHARE_HINTS, SHARE_LABELS } from "#shared/share"
 import type { DropDetail } from "#shared/types"
+import type { PresencePerson } from "~/composables/usePresence"
 
-const props = defineProps<{ drop: DropDetail; url: string; invoker?: HTMLElement; reference?: HTMLElement }>()
-const emit = defineEmits<{ restoreFocus: [invoker?: HTMLElement] }>()
+const props = defineProps<{
+  drop: DropDetail
+  url: string
+  people: PresencePerson[]
+  invoker?: HTMLElement
+  reference?: HTMLElement
+}>()
+const emit = defineEmits<{ restoreFocus: [invoker?: HTMLElement]; focus: [person: PresencePerson] }>()
 const open = defineModel<boolean>("open", { default: false })
+const showCursors = defineModel<boolean>("showCursors", { required: true })
+const site = computed(() => props.drop.kind === "site")
+function focus(person: PresencePerson) {
+  open.value = false
+  emit("focus", person)
+}
 const notify = useNotify()
 const { setShare } = useDropActions()
 const { copy, copied } = useCopy()
@@ -77,7 +90,25 @@ const focusReturn = useViewerPopoverReturn(() => emit("restoreFocus", returnFocu
             @click="open = false"
           />
         </div>
-        <ViewerInvitePeople v-if="drop.canInvite" :key="drop.id" :drop-id="drop.id" />
+        <div v-if="drop.canInvite || people.length" class="space-y-2 border-b border-default pb-3">
+          <ViewerInvitePeople
+            v-if="drop.canInvite"
+            :key="drop.id"
+            v-slot="{ people: access, busy, revoke }"
+            :drop-id="drop.id"
+          >
+            <ViewerSharePeople
+              :access="access"
+              :busy="busy"
+              :here="people"
+              :site="site"
+              @focus="focus"
+              @revoke="revoke"
+            />
+          </ViewerInvitePeople>
+          <ViewerSharePeople v-else :here="people" :site="site" @focus="focus" />
+          <UiSwitch v-if="people.length" v-model="showCursors" class="pl-1" label="Show cursors" size="sm" />
+        </div>
         <ViewerCommentRequest v-if="drop.commentRequest" class="-mx-2 -my-1" />
         <div>
           <div class="flex items-center gap-2">
@@ -144,6 +175,7 @@ const focusReturn = useViewerPopoverReturn(() => emit("restoreFocus", returnFocu
             </p>
           </div>
         </div>
+        <ViewerInviteAgent v-if="me" :title="drop.title" :url="url" />
       </div>
     </template>
   </UiPopover>

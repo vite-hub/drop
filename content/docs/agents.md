@@ -23,6 +23,12 @@ To answer a drop's comments, open the drop and select [**Copy prompt** in the re
 
 Drop is on Executor Explore as [`@vitehub.dev/drop`](https://executor.sh/explore/vitehub.dev/drop). Install it, connect an account and sign in with GitHub to give your Executor agents Drop's tools and skills. Its [source](https://github.com/vite-hub/drop/tree/main/executor-app) is in this repository.
 
+### Invite your agent to a drop {#invite}
+
+Open **Share** on a drop and choose **Copy prompt** under **Invite your agent**. Paste it into Claude, Codex, ChatGPT or any other agent. The prompt has the drop's link, this Drop's MCP address and the first call to make, `read_drop`, which returns the content and the open comments.
+
+The agent signs in through your browser and acts as you, so it opens and comments on what you can. The prompt has no key in it, so you can paste it anywhere.
+
 ## How sign-in works {#sign-in}
 
 Drop is an OAuth 2.1 authorization server for its own MCP endpoint. When a client first connects:

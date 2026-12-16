@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "vite-plus/test"
 import { waitsOnReader } from "../../app/utils/comment-threads.ts"
-import { feedbackMarkdown, feedbackPrompt, feedbackUrl, waitingForAnswer } from "../../shared/feedback.ts"
+import { feedbackMarkdown, feedbackPrompt, feedbackUrl, invitePrompt, waitingForAnswer } from "../../shared/feedback.ts"
 
 test("copied image-only feedback includes fetchable comment and reply images", () => {
   const output = feedbackMarkdown(
@@ -178,4 +178,13 @@ test("the waiting set holds every open thread an agent didn't answer last, the r
     feedbackPrompt(url, waitingForAnswer([thread(4, { ...bob })], { me: "ada" })),
     `Answer the open comments on ${url}?threads=4`,
   )
+})
+
+test("the invite prompt gives an agent the drop's link, this Drop's MCP server and what to call first", () => {
+  const url = "https://drop.test/d/abc/plan?comment=2"
+  const prompt = invitePrompt("Launch plan", url)
+  assert.ok(prompt.startsWith(`Join me on the drop "Launch plan": ${url}\n`))
+  assert.match(prompt, /https:\/\/drop\.test\/mcp\. It signs in through my browser, so there is no key\./)
+  assert.match(prompt, /https:\/\/drop\.test\/agents\.md\n/)
+  assert.match(prompt, /Call read_drop with the link above/)
 })
