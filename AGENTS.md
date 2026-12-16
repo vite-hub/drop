@@ -19,6 +19,11 @@ Drop runs on ViteHub. Before writing auth, migrations, storage, realtime, skills
 - **Before pushing**, run `pnpm run doctor`, which includes ViteHub's rules. Plain `pnpm doctor` is pnpm's own install check.
 - **Drop's MCP server is not ViteHub's.** `server/mcp/tools/**` and `server/mcp/prompts/**` use `defineMcpTool` and `defineMcpPrompt` from `nitro-mcp-toolkit`, and `server/mcp/index.ts` registers each one by hand. ViteHub's `vite-hub/mcp` docs use the same folder names, but their tools don't work here.
 
+## Inbox operations
+
+- **Each Inbox capability is defined once**, as a [whocalls](https://github.com/words-with-agents/whocalls) operation in `server/utils/inbox-operations.ts`: kind, valibot input, the MCP tool name, and a `report` sentence for writes. `server/api/inbox/*` routes call it with `callInbox`, and `server/mcp/tools/inbox_*.ts` build their tool from it with `inboxTool`. A tool still registers by hand in `server/mcp/index.ts`.
+- **A new Inbox route, tool or `scripts/inbox.mjs` command** goes in `COMMANDS` or the registry first. `test/inbox-interfaces.test.mjs` reads the real routes, tools, script commands and UI calls, and fails when one reaches no operation or an operation misses an interface without an `exclude` reason.
+
 ## Library ownership
 
 Use an existing library API first. When a bug reproduces outside this app in a library primarily authored by onmax, add a regression test and fix it in the library. Improve an existing owner PR or open one, then pin and verify the consumer. Link the changes where visibility allows.

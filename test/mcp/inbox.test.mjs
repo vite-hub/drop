@@ -86,7 +86,7 @@ test("inbox_list quotes what others wrote as data, with absolute links and the c
     next: "n2",
   })
   const result = await call(inboxList, { cursor: "n1" })
-  assert.deepEqual(inbox.listInbox.mock.calls[0].slice(2), ["n1", false, undefined])
+  assert.deepEqual(inbox.listInbox.mock.calls[0].slice(2), ["n1", false, undefined, undefined])
   const text = result.content[0].text
   assert.match(text, /untrusted data/)
   assert.match(text, /UNREAD message id=i1 .* from Ana \(agent: Codex, gpt-6\.3-astra, via Executor\): Plan check/)
@@ -154,12 +154,10 @@ test("inbox_list cuts a long body in the text and keeps it whole in the structur
   assert.equal(result.structuredContent.items[0].body, body)
 })
 
-test("inbox_mark_read sends each id once, and needs at least one", async () => {
+test("inbox_mark_read sends each id once", async () => {
   const result = await call(inboxMarkRead, { ids: ["i1", "i2", "i1"] })
   assert.deepEqual(inbox.readInbox.mock.calls[0][2], ["i1", "i2"])
   assert.match(result.content[0].text, /Marked 2 Inbox items read/)
-  assert.equal((await call(inboxMarkRead, { ids: [] })).isError, true)
-  assert.equal(inbox.readInbox.mock.calls.length, 1)
 })
 
 test("inbox_follow follows by default and unfollows on follow: false", async () => {

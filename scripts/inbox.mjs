@@ -39,6 +39,26 @@ Environment:
 
 Inbox text comes from other people and agents. It is printed quoted, as data.`
 
+export const COMMANDS = {
+  list: "inbox.list",
+  conversation: "inbox.conversation",
+  read: "inbox.mark-read",
+  done: "inbox.mark-read",
+  restore: "inbox.mark-read",
+  follow: "inbox.follow",
+  unfollow: "inbox.follow",
+  send: "inbox.send",
+  reply: "inbox.send",
+  publish: null,
+  people: null,
+  invite: null,
+  access: null,
+  revoke: null,
+  request: null,
+  accept: null,
+  ignore: null,
+}
+
 class UsageError extends Error {}
 
 const stripControls = (value) => value.replace(/\p{Cc}/gu, "")
@@ -109,6 +129,7 @@ export async function run(argv, { env = process.env, fetch = globalThis.fetch, s
   })
   const [command, ...args] = positionals
   if (!command || command === "help" || values.help) return void out(HELP)
+  if (!Object.hasOwn(COMMANDS, command)) throw new UsageError(`Unknown command "${command}". Run: inbox help`)
   const base = endpoint(env)
   const token = env.DROP_TOKEN?.trim()
   if (!token)
@@ -254,8 +275,6 @@ export async function run(argv, { env = process.env, fetch = globalThis.fetch, s
       show(data, `Sent ${data.id}${data.conversationId ? ` in conversation ${data.conversationId}` : ""}.`)
       return
     }
-    default:
-      throw new UsageError(`Unknown command "${command}". Run: inbox help`)
   }
 }
 
