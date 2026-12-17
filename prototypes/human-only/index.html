@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Escapada al norte · Human only</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --work: light-dark(#d5a31a, #eac054);
+        --prototype-font: Geist, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+        --prototype-font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+        --prototype-bg: var(--background, light-dark(#fff, #0a0a0a));
+        --prototype-surface: var(--muted, light-dark(#f5f5f5, #262626));
+        --prototype-fg: var(--foreground, light-dark(#0a0a0a, #fafafa));
+        --prototype-muted: color-mix(in srgb, var(--prototype-fg) 65%, var(--prototype-bg));
+        --prototype-line: var(--border, light-dark(#ebebeb, #ffffff24));
+        --prototype-accent: light-dark(#2563eb, #93c5fd);
+        --menu-shadow:
+          0 0 0 1px var(--prototype-line), 0 2px 4px light-dark(rgb(0 0 0 / 6%), transparent),
+          0 8px 24px -6px light-dark(rgb(0 0 0 / 14%), transparent);
+        --prototype-radius: 8px;
+        --prototype-pad: 0;
+      }
+      :root.light {
+        color-scheme: light;
+      }
+      :root:is(.dark, [data-theme="dark"]) {
+        color-scheme: dark;
+      }
+      body > [data-variant] {
+        box-sizing: border-box;
+        padding: var(--prototype-pad);
+        background: var(--prototype-bg);
+        color: var(--prototype-fg);
+        font: 16px/1.5 var(--prototype-font);
+        font-synthesis: none;
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+      }
+      body > [data-variant] * {
+        box-sizing: border-box;
+      }
+      body > [data-variant] :is(h1, h2, h3, h4) {
+        line-height: 1.15;
+        text-wrap: balance;
+      }
+      body > [data-variant] :is(button, input, select, textarea) {
+        font: inherit;
+        color: inherit;
+      }
+    </style>
+    <!--style-->
+  </head>
+  <body>
+    <section
+      id="v-human-only"
+      data-variant="Editor · Human only"
+      data-note="Escribe una idea, pide una propuesta y decide qué incorporar."
+      data-width="1440"
+    ></section>
+    <!--script-->
+  </body>
+</html>
