@@ -9,6 +9,8 @@ const { default: commentsPost } = await import("../../server/api/drops/[id]/comm
 const { default: acceptSuggestion } = await import("../../server/api/comments/[id]/accept.post.ts")
 const { default: undoSuggestion } = await import("../../server/api/comments/[id]/accept.delete.ts")
 const { createDocDrop, deleteDrop, findDrop, readText } = await import("../../server/utils/drops.ts")
+// Load the Markdown renderer before createDocDrop reserves a label in the first timed test.
+await import("../../server/utils/markdown-document.ts")
 
 migrate()
 beforeEach(() => {

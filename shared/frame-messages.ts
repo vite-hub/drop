@@ -1,6 +1,7 @@
 import { InkSchema } from "vite-hub/comments/anchor"
 import * as v from "valibot"
 import { DRAFT_ID, DraftAnchor } from "./draft-blocks"
+import { MAX_PAGE_PROMPT, PageActionId } from "./page-actions"
 import { MAX_QUIZ_BLOCKS, QuizAnswerInput, QuizId } from "./quiz"
 import { ImageKeySchema, QuoteContextSchema, ReviewElementFields } from "./schemas"
 
@@ -133,6 +134,12 @@ export const FrameMessage = v.variant("type", [
     }),
   ]),
   v.object({ type: v.literal("page-click") }),
+  v.strictObject({ __drop: v.literal(true), type: v.literal("agent-action"), id: PageActionId }),
+  v.strictObject({
+    __drop: v.literal(true),
+    type: v.literal("agent-suggest"),
+    text: v.pipe(v.string(), v.minLength(1), v.maxLength(MAX_PAGE_PROMPT)),
+  }),
   v.object({
     type: v.literal("draft-place"),
     rail: v.boolean(),

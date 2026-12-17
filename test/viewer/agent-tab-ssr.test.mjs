@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs"
 import { ModuleKind, transpileModule } from "typescript"
 import { test, vi } from "vite-plus/test"
 import { useIntervalFn } from "@vueuse/core"
-import { isFinalStatus } from "../../app/utils/agent-status.ts"
+import { isFinalStatus, isPendingStart } from "../../app/utils/agent-status.ts"
 import * as comments from "vite-hub/comments/client"
 import * as ui from "vite-hub/ui"
 import * as headless from "vite-hub/ui/headless"
@@ -11,6 +11,7 @@ import * as vue from "vue"
 import { compileScript, parse } from "vue/compiler-sfc"
 import { renderToString } from "vue/server-renderer"
 import * as feedback from "../../shared/feedback.ts"
+import * as linkEmbed from "../../shared/link-embed.ts"
 import * as schemas from "../../shared/schemas.ts"
 import { needsLook, toThread } from "../../app/utils/comment-threads.ts"
 import { COMMENT_ICON } from "../../app/utils/format.ts"
@@ -22,6 +23,7 @@ const modules = {
   "vite-hub/ui/headless": headless,
   "vite-hub/comments/client": comments,
   "#shared/feedback": feedback,
+  "#shared/link-embed": linkEmbed,
   "#shared/schemas": schemas,
 }
 function load(code, bindings) {
@@ -92,6 +94,8 @@ async function render(path, props, { me, ...access }) {
     injectDrop: () => ({ drop: { data: vue.ref(drop) } }),
     useMe: () => ({ data: vue.ref(me) }),
     usePasteSend: () => () => {},
+    useRuntimeConfig: () => ({ public: { everyplaceOrigin: "https://everyplace.test" } }),
+    useEventListener: () => {},
     useConfirm: () => async () => false,
     useVersionTo: () => () => "",
     injectDropComments: () => ({
@@ -137,13 +141,22 @@ test("a folder has no comments, so its panel holds only the agent", async () => 
   assert.doesNotMatch(html, /Comments/)
 })
 
+test("the live view frames Everyplace with the local network features delegated", async () => {
+  const html = await render("components/viewer/ViewerAgentLive.vue", { session: "a b/c" }, READERS["admin owner"])
+  const frame = html.match(/<iframe[^>]*>/)[0]
+  assert.match(frame, / src="https:\/\/everyplace\.test\/link\/embed\?session=a%20b%2Fc"/)
+  assert.match(frame, / allow="local-network-access; local-network; loopback-network"/)
+  assert.match(frame, / title="Live view of the session"/)
+  assert.match(frame, / referrerpolicy="origin"/)
+})
+
 test("the visible Agent tab refreshes empty and replied conversations until hidden", async () => {
   const shown = vue.ref(true)
   const fetch = vi
     .fn()
-    .mockResolvedValueOnce({ statuses: {}, machine: { online: false } })
-    .mockResolvedValueOnce({ statuses: { m: { status: "replied" } }, machine: { online: true } })
-    .mockResolvedValue({ thread: ["reply", "follow-up"] })
+    .mockResolvedValueOnce({ statuses: {}, machine: { online: false }, start: { last: null } })
+    .mockResolvedValueOnce({ statuses: { m: { status: "replied" } }, machine: { online: true }, start: { last: null } })
+    .mockResolvedValue({ thread: ["reply", "follow-up"], statuses: {}, start: { last: null } })
   const { useAgentConversation } = load(read("composables/useAgentConversation.ts"), {
     computed: vue.computed,
     ref: vue.ref,
@@ -152,6 +165,7 @@ test("the visible Agent tab refreshes empty and replied conversations until hidd
     useDocumentVisibility: () => vue.ref("visible"),
     useIntervalFn,
     isFinalStatus,
+    isPendingStart,
     $fetch: fetch,
   })
   const scope = vue.effectScope()
@@ -165,6 +179,56 @@ test("the visible Agent tab refreshes empty and replied conversations until hidd
     shown.value = false
     await vue.nextTick()
     await vi.advanceTimersByTimeAsync(30_000)
+    assert.equal(fetch.mock.calls.length, 3)
+  } finally {
+    scope.stop()
+    vi.useRealTimers()
+  }
+})
+
+// vueuse restarts its timer when the interval changes only where `window` exists.
+function followingInterval(callback, interval) {
+  let timer
+  const resume = () => {
+    clearInterval(timer)
+    timer = setInterval(callback, vue.toValue(interval))
+  }
+  vue.watch(interval, () => timer && resume())
+  return { resume, pause: () => clearInterval(timer) }
+}
+
+test("after a delivered start the panel keeps refreshing, and follows the new session, until it replies", async () => {
+  const startedAt = Date.now()
+  const start = (status) => ({ last: { status, at: startedAt, session: "new-session" } })
+  const reply = { id: "r", agent: { harness: "claude" }, createdAt: startedAt + 1000 }
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce({ thread: [], statuses: {}, start: start("delivered") })
+    .mockResolvedValueOnce({ thread: [], statuses: {}, start: start("delivered") })
+    .mockResolvedValue({ thread: [reply], statuses: {}, start: start("delivered") })
+  const { useAgentConversation } = load(read("composables/useAgentConversation.ts"), {
+    computed: vue.computed,
+    ref: vue.ref,
+    shallowRef: vue.shallowRef,
+    watch: vue.watch,
+    useDocumentVisibility: () => vue.ref("visible"),
+    useIntervalFn: followingInterval,
+    isFinalStatus,
+    isPendingStart,
+    $fetch: fetch,
+  })
+  const scope = vue.effectScope()
+  vi.useFakeTimers({ now: startedAt })
+  try {
+    const { following } = scope.run(() => useAgentConversation("drop", () => true))
+    await vi.advanceTimersByTimeAsync(0)
+    assert.equal(following.value, "new-session")
+    await vi.advanceTimersByTimeAsync(5100)
+    assert.equal(fetch.mock.calls.length, 2)
+    assert.equal(following.value, "new-session")
+    await vi.advanceTimersByTimeAsync(5100)
+    assert.equal(following.value, null)
+    await vi.advanceTimersByTimeAsync(10_000)
     assert.equal(fetch.mock.calls.length, 3)
   } finally {
     scope.stop()

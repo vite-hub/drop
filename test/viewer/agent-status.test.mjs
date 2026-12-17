@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "vite-plus/test"
 import { AGENT_FEED_STATUSES } from "../../shared/agent-feed.ts"
-import { agentStatusLine, isFinalStatus, shortSession } from "../../app/utils/agent-status.ts"
+import { activeMessageSession, agentStatusLine, isFinalStatus, shortSession } from "../../app/utils/agent-status.ts"
 
 const LINES = {
   sent: "Sent",
@@ -32,4 +32,13 @@ test("statuses refresh until nothing more can happen to the message", () => {
 test("a session shows as the start of its own id", () => {
   assert.equal(shortSession("t3-thread://v2/slimbook/96d69c8c-b778-4c85"), "96d69c8c")
   assert.equal(shortSession("ses_01"), "ses_01")
+})
+
+test("the live view stays with working messages across queued and cancelled follow-ups", () => {
+  const working = { status: "working", session: "A" }
+  const queued = { status: "queued", session: "B" }
+  const cancelled = { status: "cancelled", session: "C" }
+  assert.equal(activeMessageSession({ working, queued, cancelled }), "A")
+  assert.equal(activeMessageSession({ queued, cancelled }), "B")
+  assert.equal(activeMessageSession({ cancelled }), undefined)
 })

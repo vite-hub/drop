@@ -34,6 +34,7 @@ import { nextPlacedAt, touchFolder, uniqueSlug, withAncestors } from "../nodes"
 import { modeFor, shareFor } from "../share"
 import { textStatements } from "../search"
 import { docPolls } from "../decision-polls"
+import type { PageAction } from "#shared/page-actions"
 import type { DropDecision, DropKind } from "#shared/types"
 import { labeler, type Labeler } from "../labels"
 import type { DropRow, LifetimeInput } from "./types"
@@ -45,6 +46,7 @@ import { approvalOf, findDrop, findDropByBlob, storageFailure } from "./query"
 
 const Unavailable = v.object({ status: v.literal(503) })
 
+export const ONLY_HTML_ACTIONS = "Only an HTML drop takes actions. Leave them out."
 const LIVE_VERSION_MS = 5 * 60_000
 const TEXT_KINDS = new Set(["markdown", "html"])
 const FILE_LINK = /\/f\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[a-z0-9]{1,16})/gi
@@ -239,6 +241,7 @@ export async function createDocDrop(
     decisionKey?: string
     taskFolderId?: string
     decisions?: DropDecision[]
+    actions?: PageAction[]
     labeler?: Labeler
   },
   event?: H3Event,
@@ -315,6 +318,11 @@ export async function createDocDrop(
   const parentId = attachment?.id ?? previous?.parentId ?? folder?.id ?? null
   const ownerId =
     attachment?.ownerId ?? previous?.ownerId ?? (folder && !folder.teamFolder ? folder.ownerId : who.userId)
+  if (input.actions && kind !== "html") throw new HTTPError({ status: 400, message: ONLY_HTML_ACTIONS })
+  if (input.actions && new Set(input.actions.map(({ id }) => id)).size < input.actions.length)
+    throw new HTTPError({ status: 400, message: "Give each action an id of its own." })
+  if (input.actions && (who.role !== "admin" || who.userId !== ownerId))
+    throw new HTTPError({ status: 403, message: "Only an admin declares actions, on a drop they own." })
   const life = parentId
     ? lifetimeFields(who, {}, attachment ?? own ?? folder, event)
     : lifetimeFields(who, input, own, event)
@@ -431,6 +439,8 @@ export async function createDocDrop(
         labelNumber: own?.labelNumber ?? labelled?.labelNumber ?? null,
         decisions: decisions ?? null,
         decisionsRevisedAt: null,
+        pageActions: input.actions ?? null,
+        agentProject: null,
       }
       const { taskFolderId } = input
       try {
@@ -453,6 +463,7 @@ export async function createDocDrop(
                     agent: drops.agent,
                     publisherId: drops.publisherId,
                     decisions: drops.decisions,
+                    pageActions: drops.pageActions,
                     createdAt: drops.createdAt,
                   })
                   .from(drops)
@@ -846,6 +857,8 @@ export async function publishApp(
           labelNumber: own?.labelNumber ?? labelled?.labelNumber ?? null,
           decisions: input.decisions ?? null,
           decisionsRevisedAt: null,
+          pageActions: null,
+          agentProject: null,
         }
         const fileRows = [
           ...[...kept, ...staged].map((file) => ({

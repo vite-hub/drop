@@ -341,6 +341,7 @@ export interface DropDetail extends DropSummary {
   ancestors: DropCrumb[]
   children?: DropSummary[]
   gallery?: DropGalleryItem[]
+  agentProject?: string
   folderReview?: FolderReview
   approval?: DropApproval | null
   decisions?: (DropDecision & {

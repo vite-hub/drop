@@ -20,6 +20,7 @@ export default defineValidatedHandler({
         supersedes: body.supersedes,
         base: body.base,
         revision: body.revision,
+        actions: body.actions,
       },
       event,
     )

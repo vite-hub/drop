@@ -189,7 +189,12 @@ const siteRef = useTemplateRef<{
   showPreview: () => void
 }>("siteRef")
 const commentsRef = useTemplateRef<{ focusComposer: () => void; focusComment: (id: string) => void }>("commentsRef")
-const agentRef = useTemplateRef<{ focus: () => void; attach: (comment: DropComment) => void }>("agentRef")
+const agentRef = useTemplateRef<{
+  focus: () => void
+  attach: (comment: DropComment) => void
+  ask: (id: string) => Promise<void>
+  suggest: (text: string) => void
+}>("agentRef")
 const reviewDock = useTemplateRef<InstanceType<typeof ViewerReviewDock>>("reviewDock")
 const moreMenu = useTemplateRef<InstanceType<typeof ViewerMoreMenu>>("moreMenu")
 function restoreToolFocus(invoker?: HTMLElement) {
@@ -208,7 +213,7 @@ function showPanel(tab: "comments" | "agent") {
 function showComments() {
   if (hasComments.value) showPanel("comments")
 }
-async function showAgent(comment?: DropComment) {
+async function showAgent(comment?: DropComment, focus = true) {
   if (!(await leaveText())) return
   popover.value = null
   commentMode.value = false
@@ -217,8 +222,15 @@ async function showAgent(comment?: DropComment) {
   const agent = await until(agentRef).toBeTruthy()
   await whenHeld()
   if (comment) agent.attach(comment)
-  agent.focus()
+  if (focus) agent.focus()
+  return agent
 }
+const agentPage = useAgentPage({
+  owner: agentOwner,
+  shown: agentShown,
+  panel: agentRef,
+  open: () => showAgent(undefined, false),
+})
 function toggleAgent() {
   if (agentShown.value) closeComments()
   else void showAgent()
@@ -336,7 +348,7 @@ const annotations = useViewerAnnotations({
   canvas: prototypeCanvas,
   onShortcut: usage.key,
   reviewOpen: computed({
-    get: () => commentMode.value || commentsOpen.value,
+    get: () => commentMode.value || listShown.value,
     set: (value: boolean) => {
       if (value) return
       commentMode.value = false
@@ -1000,6 +1012,8 @@ const { docFrames, contentOrigin, frameScheme, pageScheme, ready, send, unplaced
       if (!ok) reportClientError("copy", new Error(`The doc header's Copy: ${error ?? "refused"}`))
     },
     openDrop: (id) => void router.push(`/drops/${id}`),
+    agentAction: agentPage.action,
+    agentSuggest: agentPage.suggest,
     palette: usePaletteOpener(),
     toggleZen: zenShortcut,
     escape: leaveZen,
