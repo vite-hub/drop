@@ -7,11 +7,14 @@ import { MAX_FIELD_TEXT } from "#shared/comment-field-limits.js"
 import { type CommentFields, CommentFieldsSchema, commentFieldsProblem, type FieldValues } from "#shared/comment-fields"
 import { TEAM_DROP } from "#shared/share"
 import { commentFieldSchemas, organization } from "../databases/default/index"
+import { privateNote } from "./drops/invitations"
 import type { DropRow } from "./drops/types"
 import type { Identity } from "./identity"
 import { settingsRole, settingsTeam } from "./teams"
 
-type Placed = Pick<DropRow, "teamFolder" | "teamId" | "ancestors">
+type Placed = Pick<DropRow, "teamFolder" | "teamId" | "ancestors" | "role">
+
+const fieldsTeam = (row: Placed, event?: H3Event) => (privateNote(row) ? null : settingsTeam(row, event))
 
 async function schemaOf(teamId: string) {
   const [row] = await db.select().from(commentFieldSchemas).where(eq(commentFieldSchemas.teamId, teamId)).limit(1)
@@ -19,12 +22,12 @@ async function schemaOf(teamId: string) {
 }
 
 export async function commentFieldsFor(row: Placed, event?: H3Event) {
-  const team = settingsTeam(row, event)
+  const team = fieldsTeam(row, event)
   return team ? schemaOf(team) : null
 }
 
 export async function commentFieldsOfTeams(rows: Placed[], event?: H3Event) {
-  const teams = rows.map((row) => settingsTeam(row, event))
+  const teams = rows.map((row) => fieldsTeam(row, event))
   const ids = [...new Set(teams.filter((team) => team !== null))]
   if (!ids.length) return teams.map(() => null)
   const found = await db

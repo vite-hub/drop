@@ -109,6 +109,8 @@ test("a team Drop has one schema, set by its admins, for every site review", asy
   assert.deepEqual(await readTeamCommentFields(request("/"), person, "drop"), { schema })
   await assert.rejects(readTeamCommentFields(request("/"), person, "acme"), { status: 404 })
   for (const id of ["site", "loose"]) assert.deepEqual(await commentFieldsFor(await findDrop(id)), schema)
+  insertDrop("notes", { kind: "site", blob_key: null, site_url: SITE, owner_id: "ada", role: "notes" })
+  assert.equal(await commentFieldsFor(await findDrop("notes")), null)
   const refused = await comment({})
   assert.equal(refused.status, 400)
   assert.match(refused.body.message, /importance/)
