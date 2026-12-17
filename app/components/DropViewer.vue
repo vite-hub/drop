@@ -1263,11 +1263,12 @@ function download() {
   if (!drop.value.url) return
   const anchor = document.createElement("a")
   const commented = withComments.value ? clipboardMarkdown.value : null
-  anchor.href =
-    commented === null ? drop.value.url : URL.createObjectURL(new Blob([commented], { type: "text/markdown" }))
+  const blobUrl = commented === null ? null : URL.createObjectURL(new Blob([commented], { type: "text/markdown" }))
+  anchor.href = blobUrl ?? drop.value.url
   anchor.download = drop.value.filename
   anchor.click()
-  if (commented !== null) URL.revokeObjectURL(anchor.href)
+  // Safari drops the download when its URL is revoked in the same task.
+  if (blobUrl) setTimeout(() => URL.revokeObjectURL(blobUrl), 1_000)
 }
 
 const printsPdf = computed(() => drop.value.kind === "markdown" && !editing.value && ready.value)
