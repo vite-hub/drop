@@ -35,7 +35,7 @@ test("analytics counts the first publication in complete UTC days, excluding att
   insertDrop("expired", { kind: "folder", created_at: start, last_accessed_at: null })
   insertDrop("expired-child", { parent_id: "expired", created_at: start, last_accessed_at: null })
 
-  assert.deepEqual(structuredClone(await analytics.run({ days: 7 })), {
+  assert.deepEqual(structuredClone(await analytics.run({ days: 7 }, { app: {} })), {
     until: today,
     rows: [{ day: start, kind: "markdown", source: "implicit", published: 1, eligible: 1, opened: 1 }],
   })
@@ -48,7 +48,7 @@ test("only tracked publications with a full day count towards first-day openings
   insertDrop("never", { ...common, created_at: start + 6000 })
   insertDrop("untracked", { ...common, publication_intent: null })
   insertDrop("recent", { ...common, created_at: today - 1, owner_first_opened_at: today })
-  const { rows } = await analytics.run({ days: 7 })
+  const { rows } = await analytics.run({ days: 7 }, { app: {} })
   assert.deepEqual(
     rows.map((row) => row.day),
     [start, start, today - DAY_MS],
@@ -71,10 +71,10 @@ test("app analytics keeps the first publisher's source after an edit by another 
   )
   sql.prepare("UPDATE drops SET owner_first_opened_at = ? WHERE id = ?").run(start + 2, first.id)
   vi.setSystemTime(today + DAY_MS / 2)
-  const before = await analytics.run({ days: 7 })
+  const before = await analytics.run({ days: 7 }, { app: {} })
   const revised = await publishApp(who, { id: first.id, files: { "index.html": "second" } })
   assert.equal(revised.actorKind, "browser")
-  assert.deepEqual((await analytics.run({ days: 7 })).rows, before.rows)
+  assert.deepEqual((await analytics.run({ days: 7 }, { app: {} })).rows, before.rows)
   assert.deepEqual(structuredClone(before.rows), [
     { day: start, kind: "app", source: "implicit", published: 1, eligible: 1, opened: 1 },
   ])
@@ -83,7 +83,7 @@ test("app analytics keeps the first publisher's source after an edit by another 
 test("revised apps without a recorded first publisher have an unknown source", async () => {
   insertDrop("old-app", { kind: "app", version: 2, blob_key: null, created_at: start, publication_intent: "explicit" })
   await publishApp(who, { id: "old-app", files: { "index.html": "third" } })
-  const { rows } = await analytics.run({ days: 7 })
+  const { rows } = await analytics.run({ days: 7 }, { app: {} })
   assert.deepEqual(structuredClone(rows), [
     { day: start, kind: "app", source: "unknown", published: 1, eligible: 1, opened: 0 },
   ])
@@ -105,7 +105,7 @@ test("storage counts retained files, previous versions and code images once, inc
   sql.exec(
     "INSERT INTO drop_files VALUES ('app', 'index.html', 'index', 100); INSERT INTO code_images VALUES ('image', 'owner', 23, 1000)",
   )
-  const { rows, unopened } = await storage.run({})
+  const { rows, unopened } = await storage.run({}, { app: {} })
   assert.equal(unopened, 1)
   assert.deepEqual(structuredClone(rows), [
     { category: "apps", kind: "app", items: 1, bytes: 100 },

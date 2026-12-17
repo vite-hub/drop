@@ -29,12 +29,14 @@ const people = {
   member: { role: "member", teams: { acme: "member" } },
   outsider: { role: "member", teams: {} },
 }
-const context = (name) => ({ user: { id: "console-user", email: `${name}@fields.example`, emailVerified: true } })
+const context = (name) => ({
+  app: { user: { id: "console-user", email: `${name}@fields.example`, emailVerified: true } },
+})
 const signed = (name) => ({
   via: "console",
   key: "CONSOLE_TEST",
-  request: new Request("https://drop.example/_vitehub/rpc", { method: "POST" }),
-  ...context(name),
+  request: new Request("https://drop.example/_vitehub/rpc/comment-fields.read", { method: "POST" }),
+  ...context(name).app,
 })
 const editable = async (name) => (await read.run({}, context(name))).teams.map((team) => team.id)
 const save = (name, team, input = schema) => write.run({ team, schema: input }, context(name))
@@ -84,7 +86,7 @@ test("read answers with the teams the person runs, and every team for an instanc
   assert.deepEqual(await editable("lead"), ["acme"])
   assert.deepEqual(await editable("member"), [])
   assert.deepEqual(await editable("outsider"), [])
-  assert.deepEqual((await read.run({}, { user: null })).teams, [])
+  assert.deepEqual((await read.run({}, { app: { user: null } })).teams, [])
 })
 
 test("with teams off nobody reads or writes, an instance admin included", async () => {
