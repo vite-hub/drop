@@ -81,21 +81,50 @@ function inlineCss(files: ProjectFiles, path: string, css: string): string {
   })
 }
 
-function bundleModule(files: ProjectFiles, path: string, seen: Set<string>): string {
+const MODULE_SPECIFIER = /(?<![\w$.-])(from\s*|import\s*\(\s*|import\s*)(['"`])([^'"`\n]+)\2/g
+const isPath = (specifier: string) => /^(?:\.{1,2}\/|\/)/.test(specifier)
+
+const FILE_SCHEME = "drop-file://"
+const fileUrl = (path: string) => `${FILE_SCHEME}/${encodeURI(path).replace(/'/g, "%27")}`
+const APP_ORIGIN = `(self.origin==="null"?"":location.origin)`
+const IMPORT_MAP = /<script\b[^>]*\btype=["']?importmap["']?[^>]*>([\s\S]*?)<\/script>/i
+
+const cssModule = (files: ProjectFiles, path: string) =>
+  `data:text/css;charset=utf-8,${encodeURIComponent(`${inlineCss(files, path, files[path]!)}\n/*${path}`)}`
+
+function bundleModule(files: ProjectFiles, path: string, map: Record<string, string>): string {
+  const name = fileUrl(path)
+  if (name in map) return name
+  map[name] = ""
+  map[name] = path.endsWith(".json")
+    ? dataUrl(path, files[path]!)
+    : `data:text/javascript;charset=utf-8,${encodeURIComponent(rewriteImports(files, path, map))}`
+  return name
+}
+
+function rewriteImports(files: ProjectFiles, path: string, map: Record<string, string>): string {
+  const local = (specifier: string) =>
+    isPath(specifier) && !specifier.includes("${") ? resolvePath(path, specifier) : null
   const code = files[path] ?? ""
-  if (seen.has(path)) return code
-  const next = new Set(seen).add(path)
-  const replace = (specifier: string) => {
-    const target = resolvePath(path, specifier)
-    if (!target || files[target] === undefined) return specifier
-    return target.endsWith(".json")
-      ? dataUrl(target, files[target])
-      : `data:text/javascript;charset=utf-8,${encodeURIComponent(bundleModule(files, target, next))}`
+  for (const [, , ref] of code.matchAll(/(['"`])([^'"`\n:]*\.css)\1/g)) {
+    const target = [local(ref!), resolvePath("", `/${ref}`)].find(
+      (candidate) => candidate && files[candidate] !== undefined,
+    )
+    if (target) map[fileUrl(target)] ??= cssModule(files, target)
   }
-  return code.replace(
-    /(\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(['"])(\.{1,2}\/[^'"]+|\/[^'"]+)\2/g,
-    (_match, lead: string, quote: string, specifier: string) => `${lead}${quote}${replace(specifier)}${quote}`,
-  )
+  return code
+    .replace(MODULE_SPECIFIER, (match, lead: string, quote: string, specifier: string) => {
+      const target = local(specifier)
+      return target && files[target] !== undefined
+        ? `${lead}${quote}${bundleModule(files, target, map)}${quote}`
+        : match
+    })
+    .replace(/(?<![\w$.])import\.meta\.(url|resolve)\b/g, (_match, member: string) => {
+      const name = JSON.stringify(fileUrl(path))
+      return member === "url"
+        ? `(${APP_ORIGIN}+${JSON.stringify(fileUrl(path).slice(FILE_SCHEME.length))})`
+        : `((s,o=${APP_ORIGIN},p=o&&s.startsWith(o+"/")?s.slice(o.length):s,n=/^\\.{0,2}\\//.test(p)?new URL(p,${name}).href:s,r=import.meta.resolve(n))=>o&&n!==s&&r===n?o+n.slice(${FILE_SCHEME.length}):r)`
+    })
 }
 
 function pageRuntime(files: ProjectFiles, page: string): string {
@@ -173,6 +202,7 @@ function pageRuntime(files: ProjectFiles, page: string): string {
 }
 
 export function buildProjectDocument(files: ProjectFiles, page: string): string {
+  const modules: Record<string, string> = {}
   const source = files[page]
   if (source === undefined) {
     return `<!doctype html><html><head></head><body style="margin:0;min-height:100vh;display:grid;place-items:center;font-family:var(--font-sans);color:var(--muted-foreground)">${page} isn't in this project.</body></html>`
@@ -191,8 +221,8 @@ export function buildProjectDocument(files: ProjectFiles, page: string): string 
         const target = resolvePath(page, src)
         if (!target || files[target] === undefined) return tag
         const isModule = /type=["']?module/i.test(before + after)
-        const code = isModule ? bundleModule(files, target, new Set()) : files[target]
-        return `<script${isModule ? ' type="module"' : ""} data-file="${target}">${safeScript(code)}</script>`
+        if (!isModule) return `<script data-file="${target}">${safeScript(files[target])}</script>`
+        return `<script type="module" data-file="${target}">import"${bundleModule(files, target, modules)}"</script>`
       },
     )
     .replace(
@@ -204,7 +234,18 @@ export function buildProjectDocument(files: ProjectFiles, page: string): string 
           : match
       },
     )
-  return prependToHead(html, pageRuntime(files, page))
+  if (!Object.keys(modules).length) return prependToHead(html, pageRuntime(files, page))
+  let own: { imports?: Record<string, string> } = {}
+  const rest = html.replace(IMPORT_MAP, (tag, body: string) => {
+    try {
+      own = JSON.parse(body)
+    } catch {
+      return tag
+    }
+    return ""
+  })
+  const importMap = JSON.stringify({ ...own, imports: { ...own.imports, ...modules } })
+  return prependToHead(rest, `${pageRuntime(files, page)}<script type="importmap">${safeScript(importMap)}</script>`)
 }
 
 const PACKAGE = /^(?:@[a-z0-9][\w.~-]*\/)?[a-z0-9][\w.~-]*(?:\/[\w.~@-]+)*$/i
@@ -271,9 +312,9 @@ export function appLinkIssues(sent: ProjectFiles, paths: string[]): string[] {
     } else if (/\.m?js$/.test(path)) scanScript(path, text)
   }
   function scanScript(path: string, code: string) {
-    for (const match of code.matchAll(/(?<![\w$.-])(?:from\s*|import\s*\(\s*|import\s+)(['"])([^'"\n]+)\1/g)) {
-      const specifier = match[2]!
-      if (/^(?:\.{1,2}\/|\/)/.test(specifier)) check(path, specifier, "a module")
+    for (const match of code.matchAll(MODULE_SPECIFIER)) {
+      const specifier = match[3]!
+      if (isPath(specifier)) check(path, specifier, "a module")
       else if (!importMap && PACKAGE.test(specifier))
         issues.add(
           `${path} imports "${specifier}", a bare module name that browsers can't load. Import it from a CDN URL (https://esm.sh/${specifier}) or add an import map.`,
