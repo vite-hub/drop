@@ -446,8 +446,8 @@ test("a D1 that recorded every earlier migration gets Send's tables, and a membe
       "INSERT INTO vitehub_webhook_endpoints (id, owner, address, name, kind, created_at, updated_at) VALUES (?, 'ana', ?, 'T3 Code thread', 'url', 1, 1)",
     )
     endpoint.run("e1", "")
-    endpoint.run("e2", "t3-thread://v2/env/thread-a")
-    assert.throws(() => endpoint.run("e3", "t3-thread://v2/env/thread-a"))
+    endpoint.run("e2", "claude:thread-a")
+    assert.throws(() => endpoint.run("e3", "claude:thread-a"))
     assert.ok(database.prepare("SELECT name FROM sqlite_master WHERE name = 'vitehub_webhook_pairings'").get())
     assert.ok(database.prepare("SELECT name FROM sqlite_master WHERE name = 'vitehub_webhook_deliveries'").get())
     await migrateD1(database)

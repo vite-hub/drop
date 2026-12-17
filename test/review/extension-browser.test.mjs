@@ -737,3 +737,45 @@ for (const [name, type] of [
     }
   }, 30_000)
 }
+
+test("a reviewer can comment on a tour step through the extension without sending the tour key", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, ui, elsewhere } = await open(browser)
+    page.setDefaultTimeout(3000)
+    await page.evaluate(() => {
+      location.hash = "drop-tour=" + crypto.randomUUID() + ".md"
+      const send = window.fakeHost.send
+      window.fakeHost.send = (message) => {
+        if (!message.path?.startsWith("/api/review/tour?")) return send(message)
+        if (message.path.includes("&image=")) return { status: 404 }
+        const steps = [
+          {
+            target: "#price",
+            after: location.origin + "/pricing",
+            before: "https://main.example/pricing",
+            title: "Pricing",
+          },
+        ]
+        return { status: 200, text: JSON.stringify({ steps }) }
+      }
+    })
+    await inject(page)
+    await ui.locator("[data-action=tour]").click()
+    await ui.locator(".tour .ghost").click()
+    const field = ui.getByRole("textbox", { name: "Comment" })
+    await field.fill("Check the amount")
+    await field.press("Control+Enter")
+    await expect.poll(async () => (await sent(page, "upload")).length).toBe(1)
+    const [{ data }] = await sent(page, "upload")
+    assert.equal(data.page, "/pricing")
+    assert.match(data.selector, /price/)
+    await ui.getByRole("button", { name: "Resume Tour" }).click()
+    await ui.locator(".tour").waitFor()
+    await ui.locator(".tour").getByText("Finish").click()
+    assert.ok(await ui.locator(".tour").isHidden())
+    assert.deepEqual(elsewhere, [])
+  } finally {
+    await browser.close()
+  }
+})

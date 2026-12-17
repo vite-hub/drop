@@ -1280,7 +1280,7 @@ test("each send under a question adds to its thread, the agent replies there, an
     /Thread under it, oldest first \(answer with reply and question: "layout" only if someone is waiting on words; add resolve: true once it's settled\):\n- Owner, v1, [^\n]+"Tabs hide the map"\n- Owner, v1, [^\n]+"Sidebar, then"\n- Claude \(agent\), v1, [^\n]+"Noted: tabs, with the map pinned\."/,
   )
   state.who = { ...agent, actorName: "Executor" }
-  const session = "t3-thread://v2/env-1/thread-1"
+  const session = "claude:thread-1"
   await call(reply, {
     id: made.id,
     question: "layout",
@@ -1319,7 +1319,7 @@ test("an answer's thread resolves like a comment's: by reply with resolve, by ha
   sql.prepare("UPDATE drops SET share = 'public' WHERE id = ?").run(made.id)
   await put(made.id, who, { question: "layout", options: [1], text: "Sidebar, but narrow", message: true })
   state.who = agent
-  const session = "t3-thread://v2/env-1/thread-1"
+  const session = "claude:thread-1"
   const replied = await call(reply, {
     id: made.id,
     question: "layout",
