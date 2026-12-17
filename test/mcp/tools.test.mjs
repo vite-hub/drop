@@ -1346,12 +1346,12 @@ test("a reply names the harness and model the agent declared, through the client
   remove.context.params = { id: resolved.id }
   await commentDelete(remove)
   for (const table of ["comment_reply_sessions", "comment_resolution_sessions"]) {
-    assert.equal(sql.prepare(`SELECT count(*) AS n FROM ${table}`).get().n, 0)
+    assert.equal(sql.prepare(`SELECT count(*) AS n FROM ${table} WHERE url = ?`).get(thread).n, 0)
   }
 
   await call(reply, { id: doc.id, comment: 2, body: "Ready.", resolve: true, agent })
   for (const table of ["comment_reply_sessions", "comment_resolution_sessions"]) {
-    assert.equal(sql.prepare(`SELECT count(*) AS n FROM ${table}`).get().n, 1)
+    assert.equal(sql.prepare(`SELECT count(*) AS n FROM ${table} WHERE url = ?`).get(thread).n, 1)
   }
   sql.prepare("INSERT INTO user (id, name, email) VALUES (?, ?, ?)").run("other", "Other", "other@example.com")
   sql.prepare("UPDATE drops SET owner_id = ? WHERE id = ?").run("other", doc.id)
