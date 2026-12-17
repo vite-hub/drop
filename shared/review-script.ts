@@ -25,8 +25,8 @@ import { PRESENCE_CURSOR_STYLE, PRESENCE_CURSORS } from "./presence-cursors"
 
 const STYLE =
   `
-:host { all: initial; --mark: oklch(0.62 0.18 255); --bg: #fff; --fg: #0a0a0a; --muted: #737373; --border: #e5e5e5; --primary: #171717; --primary-fg: #fafafa; --ring: #a3a3a3; --error: #dc2626; --soft: color-mix(in oklab, var(--fg) 6%, var(--bg)); }
-@media (prefers-color-scheme: dark) { :host { --bg: #171717; --fg: #fafafa; --muted: #a3a3a3; --border: rgb(255 255 255 / .12); --primary: #e5e5e5; --primary-fg: #171717; --ring: #737373; --error: #f87171; } }
+:host { all: initial; --mark: oklch(0.62 0.18 255); --bg: #fff; --fg: #0a0a0a; --muted: #737373; --border: #e5e5e5; --shot-border: rgb(0 0 0 / .09); --primary: #171717; --primary-fg: #fafafa; --ring: #a3a3a3; --error: #dc2626; --soft: color-mix(in oklab, var(--fg) 6%, var(--bg)); }
+@media (prefers-color-scheme: dark) { :host { --bg: #171717; --fg: #fafafa; --muted: #a3a3a3; --border: rgb(255 255 255 / .12); --shot-border: rgb(255 255 255 / .12); --primary: #e5e5e5; --primary-fg: #171717; --ring: #737373; --error: #f87171; } }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 .ui { font: 14px/1.4 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--fg); -webkit-font-smoothing: antialiased; }
@@ -60,8 +60,10 @@ const STYLE =
 .thread[data-corner=bottom-right] { border-bottom-right-radius: 6px; }
 .list { width: min(340px, 100dvw - 32px); max-height: min(400px, 100dvh - 96px); border-radius: 16px; }
 .list .title { padding: 10px 14px 0; color: var(--muted); font: 500 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
-.head { display: flex; align-items: center; flex: none; padding: 4px 4px 0 6px; }
-.head .number { display: inline-flex; gap: 4px; width: auto; margin-right: auto; padding: 0 6px; font: 500 12px/1.5 ui-sans-serif, system-ui, sans-serif; }
+.head { display: flex; align-items: center; gap: 2px; flex: none; padding: 6px 6px 4px 8px; }
+.head .number { display: inline-flex; gap: 4px; width: auto; margin-right: auto; padding: 0 6px; font: 500 12px/1.5 ui-sans-serif, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.head [data-act=copy-prompt] { height: 26px; margin-right: 2px; padding: 0 8px; border-radius: 6px; background: var(--soft); font-size: 12px; color: var(--fg); }
+.head [data-act=copy-prompt]:hover { background: color-mix(in oklab, var(--fg) 11%, var(--bg)); }
 .head [data-act=toggle-pin] svg { stroke-width: 1.75; }
 .head .number svg { width: 12px; height: 12px; }
 .items { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
@@ -82,26 +84,33 @@ const STYLE =
 .avatar { display: inline-grid; place-items: center; width: 22px; height: 22px; flex: none; overflow: hidden; border-radius: 11px; background: var(--primary); color: var(--primary-fg); font: 600 10px/1 ui-sans-serif, system-ui, sans-serif; }
 .avatar img { width: 100%; height: 100%; object-fit: cover; }
 .shots { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.shots a { display: block; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; background: var(--soft); cursor: zoom-in; }
+.shots a { display: block; border: 1px solid var(--shot-border); border-radius: 6px; overflow: hidden; background: var(--soft); cursor: zoom-in; }
 .shots img { display: block; max-width: 144px; max-height: 108px; }
-.shots .wide { position: relative; width: 100%; height: 100px; border: 0; border-radius: 8px; }
+.shot-card { width: 100%; border: 1px solid var(--shot-border); border-radius: 8px; overflow: hidden; background: var(--soft); }
+.shots .wide { position: relative; width: 100%; height: 108px; border: 0; border-radius: 0; }
+.shots .wide:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .shots .wide:not([href]) { display: grid; place-items: center; color: var(--muted); font-size: 12px; cursor: default; }
-.shots .wide:not(:has(img)) { height: auto; padding: 6px; }
-.shots .wide[href]::after { content: "Full view"; position: absolute; top: 6px; right: 6px; padding: 3px 7px; color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; font-size: 12px; }
+.shots .wide:not(:has(img)) { height: auto; padding: 8px 10px; }
 .wide .crop { display: flex; direction: ltr; width: 100%; height: 100%; overflow: hidden; }
 .capture { position: relative; flex: none; margin: auto; }
 .capture > img { display: block; width: 100%; max-width: none; max-height: none; }
-.selection { position: absolute; border: 2px solid #0a0a0a; border-radius: 3px; box-shadow: 0 0 0 1px white; pointer-events: none; }
-.shot-actions { width: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px; font-size: 12px; color: var(--muted); }
-.shot-actions .btn, .zoom .btn { font-size: 12px; font-weight: 500; padding: 0 9px; white-space: nowrap; }
-.copy-group { margin-left: auto; display: flex; border-radius: 6px; overflow: hidden; }
-.copy-group .btn { border-radius: 0; }
-.copy-group .options { padding: 0 6px; border-left: 1px solid color-mix(in srgb, var(--primary-fg) 30%, transparent); }
-.copy-group:focus-within { outline: 2px solid var(--ring); outline-offset: 1px; }
-#copy-options { inset: auto; position-area: bottom span-left; position-try-fallbacks: flip-block; margin: 4px 0; padding: 4px; background: var(--bg); border: 1px solid var(--border); border-radius: 9px; box-shadow: 0 4px 16px rgb(0 0 0 / .12); color: var(--fg); }
-.thread:has(.shot-actions) .head [data-act=copy-link] { display: none; }
+.selection { position: absolute; border: 1.5px solid #0a0a0a; border-radius: 3px; box-shadow: 0 0 0 1px rgb(255 255 255 / .92), 0 1px 4px rgb(0 0 0 / .16); pointer-events: none; }
+.shot-actions { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 3px 4px; border-top: 1px solid var(--shot-border); background: color-mix(in oklab, var(--fg) 2.5%, var(--bg)); }
+.shot-actions .shot-btn { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 7px; border: 0; border-radius: 5px; background: none; color: var(--fg); font: 500 12px/1 ui-sans-serif, system-ui, sans-serif; white-space: nowrap; cursor: pointer; transition: background-color 150ms ease-out, color 150ms ease-out; }
+.shot-actions .shot-btn:hover { background: var(--soft); }
+.shot-actions .shot-btn:focus-visible { outline: 2px solid var(--ring); outline-offset: -1px; }
+.shot-actions .shot-btn:active { scale: .98; }
+.shot-actions .shot-btn.muted { color: var(--muted); }
+.shot-actions .shot-btn.muted:hover { color: var(--fg); }
+.shot-actions .shot-btn svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 18; stroke-linecap: round; stroke-linejoin: round; color: var(--muted); }
+.shot-actions .shot-btn:hover svg { color: currentColor; }
+.zoom .btn { font-size: 12px; font-weight: 500; padding: 0 9px; white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) {
+  .shot-actions .shot-btn { transition: none; }
+  .shot-actions .shot-btn:active { scale: none; }
+}
 @media (any-pointer: coarse) {
-  .shot-actions .btn, .zoom .btn, .zoom .icon { min-height: 44px; min-width: 44px; }
+  .shot-actions .shot-btn, .zoom .btn, .zoom .icon { min-height: 44px; min-width: 44px; }
 }
 .reply { flex: none; }
 .reply .field { background: var(--soft); border-color: transparent; }
@@ -270,13 +279,13 @@ const ICONS = {
   copyImage: svg(
     `<rect x="76" y="76" width="148" height="148" rx="20"/><path d="M76 184l42-42 33 33 22-22 51 51M32 172V52a20 20 0 0 1 20-20h120"/><circle cx="173" cy="118" r="9"/>`,
   ),
+  expand: svg(`<path d="M152 48h56v56M208 48l-64 64M104 208H48v-56M48 208l64-64"/>`),
   external: svg(`<path d="M60 196 196 60M68 60h128v128"/>`),
 }
 const COPY_SCREENSHOT = `<button class="btn primary" type="button" data-act="copy-image">${ICONS.copyImage}Copy full screenshot</button>`
 const SHOT_ACTIONS = `<div class="shot-actions">
-  <span></span>
-  <div class="copy-group">${COPY_SCREENSHOT}<button class="btn primary options" type="button" aria-label="More copy options" popovertarget="copy-options"><svg viewBox="0 0 256 256" aria-hidden="true"><path d="m60 96 68 68 68-68"/></svg></button></div>
-  <div id="copy-options" popover><button class="btn ghost" type="button" data-act="copy-link">${ICONS.link}Copy comment link</button></div>
+  <button class="shot-btn muted" type="button" data-act="zoom-image">${ICONS.expand}Full view</button>
+  <button class="shot-btn" type="button" data-act="copy-image">${ICONS.copyImage}Copy full screenshot</button>
 </div>`
 const COMPOSE = (label: string, placeholder: string, send: string) =>
   `<div class="compose"><div class="files"></div><div class="field">` +
@@ -1191,11 +1200,14 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const a = el("a", shot ? "wide" : "");
     a.target = "_blank"; a.rel = "noopener"; a.title = name || "Image";
     const img = el("img"); img.alt = name || "Image";
+    let node = a;
     if (shot) {
       const capture = el("span", "capture");
       capture.appendChild(img);
       a.setAttribute("aria-label", "View full screenshot");
       a.appendChild(el("span", "crop")).appendChild(capture);
+      node = el("div", "shot-card");
+      node.appendChild(a);
     } else a.appendChild(img);
     shownImages.add(id);
     img.onload = () => {
@@ -1210,12 +1222,8 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
         cropResize.observe(crop);
         a.insertAdjacentHTML("afterend", ${JSON.stringify(SHOT_ACTIONS)});
         const actions = a.nextElementSibling;
-        $("span", actions).textContent = area?.ow && area.oh ? "With highlight" : "Screenshot";
+        $("[data-act=zoom-image]", actions).onclick = () => zoomIn(img, name, shot);
         $("[data-act=copy-image]", actions).onclick = () => copyScreenshot(img, area);
-        $("[data-act=copy-link]", actions).onclick = () => {
-          $("#copy-options", actions).hidePopover();
-          copyCommentLink(shot.n);
-        };
       }
       schedule();
     };
@@ -1237,7 +1245,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       imageUrls.set(id, loading);
     }
     loading.then((url) => { img.src = url; }, failed);
-    return a;
+    return node;
   }
   function images(files, into, shot) {
     if (!files.length) return;

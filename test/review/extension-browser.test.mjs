@@ -255,7 +255,6 @@ test("a pinned screenshot opens and copies at full size, and the extension passe
     })
     assert.deepEqual(dimensions, await shot.evaluate((img) => [img.naturalWidth, img.naturalHeight]))
     assert.ok(dimensions[0] > (await ui.locator(".wide").boundingBox()).width)
-    await ui.getByRole("button", { name: "More copy options" }).click()
     await ui.getByRole("button", { name: "Copy comment link" }).click()
     await ui.getByRole("button", { name: "Copy reply link" }).click()
     assert.deepEqual(

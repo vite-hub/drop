@@ -201,17 +201,25 @@ test("a marked screenshot fits on touch and a blocked copy preserves the draft",
     const reply = ui.getByRole("textbox", { name: "Reply" })
     await reply.fill("Still working")
     await ui.locator(".wide[href]").waitFor()
-    const more = ui.getByRole("button", { name: "More copy options" })
-    assert.ok(await more.isVisible())
+    const copyLink = ui.getByRole("button", { name: "Copy comment link" })
+    assert.ok(await copyLink.isVisible())
+    const viewport = page.viewportSize()
+    for (const button of [
+      copyLink,
+      ui.getByRole("button", { name: "Full view" }),
+      ui.getByRole("button", { name: "Copy full screenshot" }),
+    ]) {
+      const bounds = await button.boundingBox()
+      assert.ok(
+        bounds && bounds.x >= 0 && bounds.x + bounds.width <= viewport.width,
+        `${button} should stay inside the touch viewport: ${JSON.stringify(bounds)}`,
+      )
+    }
     const position = await ui.locator(".thread").boundingBox()
-    await more.tap()
-    await ui.getByRole("button", { name: "Copy comment link" }).waitFor()
-    await page.keyboard.press("Escape")
-    await ui.getByRole("link", { name: "View full screenshot" }).tap()
+    await ui.getByRole("button", { name: "Full view" }).tap()
     const zoom = ui.locator(".zoom[open]")
     const close = zoom.getByRole("button", { name: "Close image" })
     await expectSelectionIn(zoom.locator(".zoom-stage"))
-    const viewport = page.viewportSize()
     const targets = [close, zoom.locator(".zoom-stage"), ...(await zoom.locator(".zoom-controls > *").all())]
     for (const target of targets) {
       const bounds = await target.boundingBox()
