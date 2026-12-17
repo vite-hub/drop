@@ -29,7 +29,7 @@ const conversation = async () => (await ask(ada, agentGet, "/api/drops/doc/agent
 const press = (actionId, body = {}, who = ada) =>
   ask(who, actionPost, `/api/drops/doc/agent/actions/${actionId}`, {
     method: "POST",
-    body: { requestId: crypto.randomUUID(), ...body },
+    body: { version: version(), requestId: crypto.randomUUID(), ...body },
     id: "doc",
     actionId,
   })
@@ -64,6 +64,16 @@ test("a press sends the declared prompt, whatever the request carries, as one me
     actionId: "refresh",
     session: null,
   })
+})
+
+test("a republished button requires confirmation of the new version", async () => {
+  await next(agent, { actions: ACTIONS })
+  const reviewed = await conversation()
+  await next(agent, { actions: [{ ...ACTIONS[0], prompt: "Different words" }] })
+  assert.equal((await press("refresh", { version: reviewed.version })).status, 409)
+  assert.deepEqual((await conversation()).thread, [])
+  assert.deepEqual(events(), [])
+  assert.equal((await press("refresh")).body.message.body, "Different words")
 })
 
 test("a pressed button is answered and cancelled like a typed message", async () => {

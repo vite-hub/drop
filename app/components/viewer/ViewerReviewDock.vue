@@ -3,6 +3,7 @@ defineOptions({ inheritAttrs: false })
 const props = defineProps<{
   editing?: boolean
   open: boolean
+  label: string
   heading: "row" | "none"
   title?: string
   overlay?: boolean
@@ -233,7 +234,7 @@ watch(
           v-show="open"
           id="drop-comments"
           ref="panel"
-          aria-label="Comments"
+          :aria-label="label"
           tabindex="-1"
           class="pointer-events-auto relative flex h-[min(28rem,60dvh)] origin-bottom min-h-0 w-full max-w-md flex-col overflow-hidden rounded-[12px] bg-default shadow-md ring ring-default outline-none focus-visible:ring-2 focus-visible:ring-inverted"
           @keydown.esc.stop.prevent="emit('close')"

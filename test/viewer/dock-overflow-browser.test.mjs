@@ -187,7 +187,7 @@ const entry = `
         return () => Vue.h("div", { style: "display:flex;height:100dvh" }, [
           Vue.h("main", { style: "flex:1" }, Vue.h("button", { onClick: () => tab.value = "review" }, "Review")),
           Vue.h(Review, {
-            tab: tab.value, dropId: "doc", review: { connected: true, repo: "owner/repo", number: 12 },
+            tab: tab.value, hasComments: !params.has("folder"), dropId: "doc", review: { connected: true, repo: "owner/repo", number: 12 },
             refreshTarget: async () => {}, onReview: () => tab.value = "review",
             onComments: () => tab.value = "comments", onClose: () => tab.value = null,
           }, () => Vue.h("textarea", { "aria-label": "Comment draft" })),
@@ -294,7 +294,7 @@ const entry = `
         })
         const mobileModal = params.has("mobileModal")
         const collapsed = Vue.ref(mobileModal)
-        return () => Vue.h(Dock, { open: params.has("comments"), heading: "none", overlay: true }, {
+        return () => Vue.h(Dock, { open: params.has("comments"), heading: "none", label: "Comments", overlay: true }, {
           panel: () => Vue.h("p", "An open comment"),
           decision: () => [
             Vue.h(Decision, {
@@ -311,7 +311,7 @@ const entry = `
           ] : mobileModal ? [Vue.h("button", { onClick: event => window.pill.answerFrom(event) }, "Answer"), button("Comments")] : button("Tools"),
         })
       }
-      if (zen) return () => Vue.h(Dock, { open: false, heading: "none", overlay: true, folded: true }, {
+      if (zen) return () => Vue.h(Dock, { open: false, heading: "none", label: "Comments", overlay: true, folded: true }, {
         handle: () => "Tools",
         toolbar: () => Vue.h("button", { onClick: () => frames[0].postMessage({ __drop: true, type: "tool", tool: "comment" }, "*") }, "Comment"),
       })
@@ -326,7 +326,7 @@ const entry = `
           await Vue.nextTick()
           focusReturn.onCloseAutoFocus(new Event("close-auto-focus", { cancelable: true }))
         }
-        return () => Vue.h(Dock, { ref: dock, open: false, heading: "none", overlay: true, folded: !open.value }, {
+        return () => Vue.h(Dock, { ref: dock, open: false, heading: "none", label: "Comments", overlay: true, folded: !open.value }, {
           handle: () => "Tools",
           toolbar: () => Vue.h("button", { ref: tool }, "More"),
         })
@@ -379,7 +379,7 @@ const entry = `
             onOpen: comment => window.opened.push(comment.id),
           })
         : null
-      return () => [Vue.h(Dock, { ref: dock, open: showList.value, onClose: () => { showList.value = false }, heading: "none", overlay: true }, {
+      return () => [Vue.h(Dock, { ref: dock, open: showList.value, onClose: () => { showList.value = false }, heading: "none", label: "Comments", overlay: true }, {
         panel: () => "Comment list",
         decision: pageTab,
         ...(inFolder ? {
@@ -521,6 +521,20 @@ const bundle = await build({
 const script = (Array.isArray(bundle) ? bundle[0] : bundle).output.find(
   (item) => item.type === "chunk" && item.isEntry,
 ).code
+
+test("GitHub review on folders only offers the review form", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage()
+    await openDock(page, "?github&folder")
+    await page.getByRole("button", { name: "Review", exact: true }).click()
+    await page.getByRole("tab", { name: "GitHub Review" }).waitFor()
+    assert.equal(await page.getByRole("tab").count(), 1)
+    assert.equal(await page.getByLabel("Comment draft").count(), 0)
+  } finally {
+    await browser.close()
+  }
+}, 15000)
 
 test("GitHub review pushes the document aside and keeps both drafts across tabs", async () => {
   const browser = await chromium.launch()

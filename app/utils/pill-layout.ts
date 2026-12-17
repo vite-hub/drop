@@ -20,6 +20,7 @@ export const PILL_ACTIONS = [
   "draft",
   "zen",
   "list",
+  "agent",
   "done",
 ]
 export const MENU_ONLY = ["width", "lifetime"]

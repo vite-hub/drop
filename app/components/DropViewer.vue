@@ -162,6 +162,11 @@ onMounted(() => {
   )
 })
 const commentsOpen = ref(false)
+const agentOwner = useAgentOwner()
+const panelTab = ref<"comments" | "agent">("comments")
+const agentOpened = ref(false)
+const listShown = computed(() => commentsOpen.value && panelTab.value === "comments")
+const agentShown = computed(() => commentsOpen.value && panelTab.value === "agent")
 const unseen = ref(drop.value.unseen?.count ?? 0)
 let unseenRequest = 0
 const unreadMessages = ref(new Set(drop.value.unseen?.messages))
@@ -185,6 +190,12 @@ const siteRef = useTemplateRef<{
   showPreview: () => void
 }>("siteRef")
 const commentsRef = useTemplateRef<{ focusComposer: () => void; focusComment: (id: string) => void }>("commentsRef")
+const agentRef = useTemplateRef<{
+  focus: () => void
+  attach: (comment: DropComment) => void
+  ask: (id: string) => Promise<void>
+  suggest: (text: string) => void
+}>("agentRef")
 const reviewDock = useTemplateRef<InstanceType<typeof ViewerReviewDock>>("reviewDock")
 const moreMenu = useTemplateRef<InstanceType<typeof ViewerMoreMenu>>("moreMenu")
 function restoreToolFocus(invoker?: HTMLElement) {
@@ -207,14 +218,40 @@ async function closeReview() {
   await nextTick()
   restoreToolFocus(reviewDock.value?.toolbar?.querySelector<HTMLElement>('[data-usage="github-review"]') ?? undefined)
 }
-function showComments() {
+function showPanel(tab: "comments" | "agent") {
   reviewOpen.value = false
-  if (!hasComments.value) return
   pageTab.value?.close("never")
   shareOpen.value = false
   tool.value = "browse"
+  panelTab.value = tab
+  if (tab === "agent") agentOpened.value = true
   commentsOpen.value = true
   detailsPop.value = false
+}
+function showComments() {
+  if (hasComments.value) showPanel("comments")
+}
+async function showAgent(comment?: DropComment, focus = true) {
+  if (!(await leaveText())) return
+  popover.value = null
+  commentMode.value = false
+  await nextTick()
+  showPanel("agent")
+  const agent = await until(agentRef).toBeTruthy()
+  await whenHeld()
+  if (comment) agent.attach(comment)
+  if (focus) agent.focus()
+  return agent
+}
+const agentPage = useAgentPage({
+  owner: agentOwner,
+  shown: agentShown,
+  panel: agentRef,
+  open: () => showAgent(undefined, false),
+})
+function toggleAgent() {
+  if (agentShown.value) closeComments()
+  else void showAgent()
 }
 function hideComments() {
   if (popover.value?.type === "thread") popover.value = null
@@ -225,10 +262,13 @@ function hideComments() {
 }
 function closeComments() {
   hideComments()
-  void nextTick(() => reviewDock.value?.focusTrigger())
+  void nextTick(() => {
+    if (hasComments.value) reviewDock.value?.focusTrigger()
+    else restoreToolFocus()
+  })
 }
 function toggleComments() {
-  if (commentsOpen.value) closeComments()
+  if (listShown.value) closeComments()
   else showComments()
 }
 const commentMode = ref(false)
@@ -328,7 +368,7 @@ const annotations = useViewerAnnotations({
   canvas: prototypeCanvas,
   onShortcut: usage.key,
   reviewOpen: computed({
-    get: () => commentMode.value || commentsOpen.value,
+    get: () => commentMode.value || listShown.value,
     set: (value: boolean) => {
       if (value) return
       commentMode.value = false
@@ -992,6 +1032,8 @@ const { docFrames, contentOrigin, frameScheme, pageScheme, ready, send, unplaced
       if (!ok) reportClientError("copy", new Error(`The doc header's Copy: ${error ?? "refused"}`))
     },
     openDrop: (id) => void router.push(`/drops/${id}`),
+    agentAction: agentPage.action,
+    agentSuggest: agentPage.suggest,
     palette: usePaletteOpener(),
     toggleZen: zenShortcut,
     escape: leaveZen,
@@ -1744,11 +1786,19 @@ const pillActions = computed(() => {
             type: "checkbox" as const,
             label: "All comments",
             icon: "i-mingcute-list-check-line",
-            checked: commentsOpen.value && !popover.value,
+            checked: listShown.value && !popover.value,
             ...pick("list", toggleAllComments),
           },
         ]
       : []
+  if (agentOwner.value)
+    review.push({
+      type: "checkbox",
+      label: "Agent",
+      icon: "i-mingcute-ai-line",
+      checked: agentShown.value,
+      ...pick("agent", toggleAgent),
+    })
   const danger: DropdownMenuItem[] = [
     ...(visitor.value
       ? [
@@ -2188,7 +2238,7 @@ const { submit } = usePinSubmit({
 async function keepFocus() {
   await nextTick()
   if (document.activeElement && document.activeElement !== document.body) return
-  if (commentsOpen.value) commentsRef.value?.focusComposer()
+  if (listShown.value) commentsRef.value?.focusComposer()
   else reviewDock.value?.focusTrigger()
 }
 
@@ -2453,7 +2503,7 @@ function dropPalette() {
   ]
 
   const reviewing = hasComments.value && !marking.value
-  const listOpen = commentsOpen.value && !popover.value
+  const listOpen = listShown.value && !popover.value
   const commenting: CommandPaletteItem[] = reviewing
     ? [
         ...(canUseCommentMode.value
@@ -2504,6 +2554,17 @@ function dropPalette() {
               },
             ]
           : []),
+      ]
+    : []
+
+  const agent: CommandPaletteItem[] = agentOwner.value
+    ? [
+        {
+          label: "Message your agent",
+          icon: "i-mingcute-ai-line",
+          active: agentShown.value,
+          onSelect: usage.palette("agent", toggleAgent),
+        },
       ]
     : []
 
@@ -2744,7 +2805,7 @@ function dropPalette() {
   return {
     groups: [
       { id: "actions", label: title, items: actions },
-      { id: "comments", label: "Comments", items: commenting },
+      { id: "comments", label: "Comments", items: [...commenting, ...agent] },
       { id: "marker", label: "Marker", items: marker },
       { id: "view", label: "View", items: views },
       { id: "lifetime", label: "Lifetime", items: lifetimes },
@@ -2810,7 +2871,7 @@ const seenList = computed(() => {
   const selected = popover.value?.type === "thread" ? popover.value.id : null
   if (lightbox.value) {
     if (!selected || !pinThread.value || !imageComments.value.some((comment) => comment.id === selected)) return null
-  } else if (!commentsOpen.value) return null
+  } else if (!listShown.value) return null
   return publishedComments.value.flatMap((comment) => {
     if (selected ? comment.id !== selected : activityScope.value && !activityScope.value.includes(comment.id)) return []
     if (!selected && comment.resolved !== (commentsStatus.value === "resolved")) return []
@@ -2913,7 +2974,7 @@ const sideReview = computed(() => !trashed.value && !lightbox.value && githubRev
 const reviewTab = computed(() => {
   if (!sideReview.value) return null
   if (reviewOpen.value) return "review"
-  return dockOpen.value && !popover.value && !siteRef.value?.pending ? "comments" : null
+  return listShown.value && dockOpen.value && !popover.value && !siteRef.value?.pending ? "comments" : null
 })
 watch(sideReview, (available) => {
   if (!available) reviewOpen.value = false
@@ -3403,7 +3464,9 @@ watch(
     annotations.finishing.value = false
     popover.value = selection.value = lightbox.value = null
     tool.value = "browse"
-    commentsOpen.value = commentMode.value = false
+    commentsOpen.value = commentMode.value = agentOpened.value = false
+    reviewOpen.value = false
+    panelTab.value = "comments"
     commentsStatus.value = "open"
     moreOpen.value = detailsPop.value = shareOpen.value = editNoteOpen.value = peek.value = false
     shareInvoker.value = undefined
@@ -3458,7 +3521,9 @@ watch(
   <DefineList>
     <ViewerComments
       v-if="!popover && !siteRef?.pending"
+      v-show="panelTab === 'comments'"
       ref="commentsRef"
+      :class="agentOwner && !sideReview && '[&_[data-slot=comment-panel-title]]:sr-only'"
       v-model:status="commentsStatus"
       :can-comment="canCommentOnPage"
       :comments="panelComments"
@@ -3476,7 +3541,15 @@ watch(
           <DropCopyButton aria-label="Copy feedback for your agent" size="sm" :value="feedback" />
         </UiTooltip>
         <UiButton
-          v-if="!sideReview"
+          v-if="sideReview && agentOwner"
+          aria-label="Message your agent"
+          icon="i-mingcute-ai-line"
+          size="sm"
+          variant="ghost"
+          @click="toggleAgent"
+        />
+        <UiButton
+          v-if="!sideReview && !agentOwner"
           aria-label="Collapse comments"
           icon="i-mingcute-down-line"
           size="sm"
@@ -3510,6 +3583,7 @@ watch(
       @copy-image="copyCommentImage"
       @copy-link="copyCommentLink"
       @copy-prompt="copyCommentPrompt"
+      @send-to-agent="showAgent"
       @delete="removeComment"
       @delete-reply="(id, replyId) => state.removeReply(id, replyId)"
       @resolve="resolve"
@@ -3653,7 +3727,7 @@ watch(
             :comments="comments"
             :dock-top="reviewDock?.top"
             :drop="drop"
-            :reviewing="commentsOpen && !threadComment && canCommentOnPage"
+            :reviewing="listShown && !threadComment && canCommentOnPage"
             :screenshots="screenshots"
             @copy-image="copyCommentImage"
             @browse="hideComments"
@@ -3662,6 +3736,7 @@ watch(
             @navigate="navigateSite"
             @copy-link="copyCommentLink"
             @copy-prompt="copyCommentPrompt"
+            @send-to-agent="showAgent"
             @focus="focusComment"
             @resolve="resolve"
           />
@@ -3817,7 +3892,8 @@ watch(
           :class="{ invisible: siteRef?.capturing || (variants?.immersive && !variants.canvas && !reviewing) }"
           :editing="editing || !!editPoint"
           :open="dockOpen && !reviewTab"
-          :keep-focus="keepThreadFocus"
+          :label="panelTab === 'agent' ? 'Agent' : 'Comments'"
+          :keep-focus="keepThreadFocus || panelTab === 'agent'"
           :overlay="Boolean(lightbox)"
           :settle="whenHeld"
           :heading="popover?.type === 'new' || siteRef?.pending ? 'row' : 'none'"
@@ -3920,6 +3996,23 @@ watch(
           <template #panel>
             <ReuseCommentTarget v-if="!popover || popover.type === 'thread'" />
             <ReuseComposer v-if="!floating" />
+            <LazyViewerPanelTabs
+              v-if="agentOwner && !popover && !siteRef?.pending"
+              :comments="hasComments ? openCount : undefined"
+              :tab="panelTab"
+              @close="closeComments"
+              @update:tab="showPanel"
+            />
+            <LazyViewerAgent
+              v-if="agentOpened"
+              v-show="panelTab === 'agent'"
+              :key="drop.id"
+              ref="agentRef"
+              :comments="comments"
+              :drop="drop.id"
+              :shown="agentShown"
+              @open-comment="focusComment"
+            />
             <ReuseList v-if="!sideReview" />
           </template>
           <template v-if="questionsButton" #float>
@@ -4075,7 +4168,7 @@ watch(
                 :unseen="visibleUnseen"
                 :waiting="recovery.docked.value ? deliveryCount : 0"
                 :reference="reviewDock?.toolbar ?? undefined"
-                :list-open="commentsOpen && !popover"
+                :list-open="listShown && !popover"
                 :list-id="sideReview ? 'drop-review' : 'drop-comments'"
                 :pins="!inInbox && showPinToggle"
                 :pins-shown="overlays.pins"
@@ -4197,16 +4290,18 @@ watch(
     </template>
   </WorkspacePanel>
   <ViewerGitHubReview
-    v-if="sideReview"
+    v-if="githubReview && !trashed"
+    :key="drop.id"
+    :has-comments="hasComments"
     :tab="reviewTab"
     :drop-id="drop.id"
-    :review="sideReview"
+    :review="githubReview"
     :refresh-target="() => state.drop.refresh()"
     @review="showReview"
     @comments="showComments"
     @close="closeReview"
   >
-    <ReuseList />
+    <ReuseList v-if="sideReview" />
   </ViewerGitHubReview>
 
   <Teleport to="body">

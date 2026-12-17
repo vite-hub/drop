@@ -41,6 +41,6 @@ test("the review dock renders on the server without a DOM", async () => {
     component,
     ...Object.values(bindings),
   )
-  const app = vue.createSSRApp(component.default, { open: false, heading: "none" })
+  const app = vue.createSSRApp(component.default, { open: false, heading: "none", label: "Comments" })
   assert.match(await renderToString(app), /aria-label="Document tools"/)
 })

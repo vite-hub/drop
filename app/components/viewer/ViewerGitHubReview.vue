@@ -5,6 +5,7 @@ import type { GitHubPull } from "#shared/types"
 
 const props = defineProps<{
   tab: "review" | "comments" | null
+  hasComments: boolean
   dropId: string
   review: GitHubPull & { connected: boolean; preview?: string }
   refreshTarget: () => Promise<unknown>
@@ -90,7 +91,7 @@ async function send() {
       <div class="flex h-11 shrink-0 items-center justify-between border-b border-default px-2">
         <TabsList aria-label="Review tools" class="flex h-full gap-1">
           <TabsTab
-            v-for="item in ['review', 'comments']"
+            v-for="item in hasComments ? ['review', 'comments'] : ['review']"
             :key="item"
             :value="item"
             class="inline-flex items-center gap-1.5 border-b-2 border-transparent px-2 text-sm font-medium whitespace-nowrap text-muted hover:text-default max-sm:text-xs aria-selected:border-inverted aria-selected:text-highlighted"
@@ -145,7 +146,7 @@ async function send() {
           </template>
         </form>
       </TabsPanel>
-      <TabsPanel value="comments" keep-mounted class="flex min-h-0 flex-1 flex-col overflow-y-auto">
+      <TabsPanel v-if="hasComments" value="comments" keep-mounted class="flex min-h-0 flex-1 flex-col overflow-y-auto">
         <slot />
       </TabsPanel>
     </Tabs>
