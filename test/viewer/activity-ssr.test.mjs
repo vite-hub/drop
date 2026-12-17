@@ -69,9 +69,12 @@ test("the version button describes the publisher and agent metadata without chan
 test("an agent's session shows one Open session link to Everyplace", async () => {
   const source = readFileSync(new URL("../../app/components/AgentThreadLink.vue", import.meta.url), "utf8")
   const { descriptor } = parse(source)
-  const { outputText } = transpileModule(compileScript(descriptor, { id: "thread-link", inlineTemplate: true }).content, {
-    compilerOptions: { module: ModuleKind.CommonJS },
-  })
+  const { outputText } = transpileModule(
+    compileScript(descriptor, { id: "thread-link", inlineTemplate: true }).content,
+    {
+      compilerOptions: { module: ModuleKind.CommonJS },
+    },
+  )
   const bindings = {
     computed: vue.computed,
     useRuntimeConfig: () => ({ public: { everyplaceOrigin: "https://everyplace.dev" } }),

@@ -13,7 +13,12 @@ const identifier = (max: number) =>
 const AgentSessionSchema = v.object({
   harness: v.optional(v.pipe(identifier(160), v.description("Host app, e.g. Claude Code."))),
   thread: v.optional(
-    v.pipe(identifier(320), v.description("Everyplace session id, as the agent's Everyplace session list shows it, e.g. claude:<session id>.")),
+    v.pipe(
+      identifier(320),
+      v.description(
+        "Everyplace session id, as the agent's Everyplace session list shows it, e.g. claude:<session id>.",
+      ),
+    ),
   ),
   project: v.optional(v.pipe(identifier(160), v.description("Project name or id."))),
   repository: v.optional(

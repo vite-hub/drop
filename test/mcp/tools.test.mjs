@@ -1311,7 +1311,11 @@ test("a reply names the harness and model the agent declared, through the client
     body: "Still me.",
     agent: { harness: "Claude Code", session: { thread: "claude:abc" } },
   })
-  assert.deepEqual(other.structuredContent.reply.agent, { ...claude, thread: "claude:abc" }, "a declared session id is kept as sent")
+  assert.deepEqual(
+    other.structuredContent.reply.agent,
+    { ...claude, thread: "claude:abc" },
+    "a declared session id is kept as sent",
+  )
   assert.match((await call(readDrop, { id: doc.id })).content[0].text, /↳ \[agent\] Claude Code \(Owner\): Friday\./)
 
   state.who = { ...who, actorKind: "browser", actorName: who.name }
@@ -1360,6 +1364,14 @@ test("a reply names the harness and model the agent declared, through the client
   for (const table of ["comment_reply_sessions", "comment_resolution_sessions"]) {
     assert.equal(sql.prepare(`SELECT count(*) AS n FROM ${table}`).get().n, 0, `${table} survives account deletion`)
   }
+})
+
+test("legacy web sessions open directly without forwarding private URLs to Everyplace", () => {
+  const origin = "https://everyplace.dev"
+  for (const url of ["https://internal.example/conversations/123?key=private", "http://localhost/session"])
+    assert.equal(sessionLink(origin, url), url)
+  assert.equal(sessionLink(origin, "https://user:password@example.com/session"), null)
+  assert.equal(sessionLink(origin, "claude:\uD800"), null)
 })
 
 test("a session id becomes one Everyplace link with the id as a single query value", () => {

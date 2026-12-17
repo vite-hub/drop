@@ -76,7 +76,9 @@ export const LabelInput = v.pipe(
     name: v.optional(
       v.pipe(
         LabelFields.name,
-        v.description("The project's display name, as the agent's host app shows it. Updates the label's name on every publish."),
+        v.description(
+          "The project's display name, as the agent's host app shows it. Updates the label's name on every publish.",
+        ),
       ),
     ),
     color: v.optional(

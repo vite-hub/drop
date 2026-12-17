@@ -1,4 +1,4 @@
-import { agentIdentity, formatAuthor } from "whoacted"
+import { agentIdentity, formatAuthor, sessionLink as legacySessionLink } from "whoacted"
 
 export interface KnownAgent {
   key: string
@@ -88,5 +88,9 @@ export function declaredAgent(client: string, harness: string | null | undefined
   return { label: name, logo: shown?.logo ?? null, via }
 }
 
-/** The Everyplace page that opens a session by the id its session list shows, e.g. `claude:<id>`. */
-export const sessionLink = (origin: string, session: string) => `${origin}/link?session=${encodeURIComponent(session)}`
+export function sessionLink(origin: string, session: string) {
+  if (!session.isWellFormed()) return null
+  // Older agents stored conversation URLs. Keep their query strings on the original host.
+  if (/^\s*https?:/i.test(session)) return legacySessionLink(session)
+  return `${origin}/link?session=${encodeURIComponent(session)}`
+}
