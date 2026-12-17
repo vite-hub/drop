@@ -110,6 +110,8 @@ export async function createLinkDrop(
       labelNumber: null,
       decisions: input.decisions ?? null,
       decisionsRevisedAt: null,
+      pageActions: null,
+      agentProject: null,
     }
     await quota.commit([db.insert(drops).values(row), ...(folder ? [touchFolder(folder.id, now)] : [])])
     await notifyQueues(event, row.parentId)
