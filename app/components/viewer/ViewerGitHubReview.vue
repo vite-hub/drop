@@ -14,9 +14,9 @@ const notify = useNotify()
 const emit = defineEmits<{ close: []; review: []; comments: [] }>()
 const panel = useTemplateRef<HTMLElement>("panel")
 watch(
-  () => props.tab,
-  (tab, previous) => {
-    if (tab && !previous) panel.value?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus()
+  () => props.tab && panel.value,
+  (element) => {
+    element?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus()
   },
   { flush: "post" },
 )

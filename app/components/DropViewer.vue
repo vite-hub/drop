@@ -4289,7 +4289,7 @@ watch(
       </div>
     </template>
   </WorkspacePanel>
-  <ViewerGitHubReview
+  <LazyViewerGitHubReview
     v-if="githubReview && !trashed"
     :key="drop.id"
     :has-comments="hasComments"
@@ -4302,7 +4302,7 @@ watch(
     @close="closeReview"
   >
     <ReuseList v-if="sideReview" />
-  </ViewerGitHubReview>
+  </LazyViewerGitHubReview>
 
   <Teleport to="body">
     <section

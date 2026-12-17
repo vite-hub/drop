@@ -183,7 +183,7 @@ const entry = `
       const params = new URL(location.href).searchParams
       if (params.has("github")) {
         window.useNotify = () => ({ say() {} })
-        const tab = Vue.ref(null)
+        const tab = Vue.ref(params.has("opened") ? "review" : null)
         return () => Vue.h("div", { style: "display:flex;height:100dvh" }, [
           Vue.h("main", { style: "flex:1" }, Vue.h("button", { onClick: () => tab.value = "review" }, "Review")),
           Vue.h(Review, {
@@ -526,9 +526,11 @@ test("GitHub review on folders only offers the review form", async () => {
   const browser = await chromium.launch()
   try {
     const page = await browser.newPage()
-    await openDock(page, "?github&folder")
-    await page.getByRole("button", { name: "Review", exact: true }).click()
-    await page.getByRole("tab", { name: "GitHub Review" }).waitFor()
+    // The lazy panel can mount after the user has already opened Review.
+    await openDock(page, "?github&folder&opened")
+    const review = page.getByRole("tab", { name: "GitHub Review" })
+    await review.waitFor()
+    assert.equal(await review.evaluate((el) => el === document.activeElement), true)
     assert.equal(await page.getByRole("tab").count(), 1)
     assert.equal(await page.getByLabel("Comment draft").count(), 0)
   } finally {
