@@ -2,7 +2,7 @@ import { and, eq, isNull } from "drizzle-orm"
 import { db } from "vite-hub/database"
 import { defineHandler, type H3Event, HTTPError, redirect, requireContentType } from "vite-hub/server"
 import { slugify } from "#shared/links"
-import { resourceUrl } from "#shared/resources"
+import { MAX_RESOURCE_URL, resourceUrl } from "#shared/resources"
 import { textValue } from "#shared/utils/text"
 import { drops } from "../databases/default/index"
 import { createDocDrop, dropPageUrl, findDrop, MAX_FILE_BYTES } from "../utils/drops"
@@ -29,7 +29,11 @@ export default defineHandler(async (event) => {
   }
   requireContentType(event, "multipart/form-data")
   const form = await readFormWithin(event, MAX_SHARED_FILES * MAX_FILE_BYTES + 64 * 1024)
-  const files = form.getAll("files").filter((file): file is File => file instanceof File && file.size > 0)
+  const files = form
+    .getAll("files")
+    .filter((file): file is File => file instanceof File && (file.size > 0 || file.name !== ""))
+  if (files.some((file) => file.size === 0))
+    throw new HTTPError({ status: 400, statusText: "Remove empty files and share again." })
   if (files.length > MAX_SHARED_FILES)
     throw new HTTPError({ status: 400, statusText: `Share ${MAX_SHARED_FILES} files at most at a time.` })
   if (files.some((file) => file.size > MAX_FILE_BYTES))
@@ -53,7 +57,7 @@ export default defineHandler(async (event) => {
   if (text) {
     const url = /\s/.test(text) ? null : resourceUrl(text)
     saved.push(
-      url
+      url && url.length <= MAX_RESOURCE_URL
         ? await createLinkDrop(who, { url, title, ...destination }, event)
         : await createDocDrop(
             who,

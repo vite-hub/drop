@@ -4,6 +4,7 @@ import { event, insertDrop, migrate, reset, sql, state, who } from "../cost/harn
 
 const { default: readLink } = await import("../../server/api/links/[id].get.ts")
 const { createDocDrop } = await import("../../server/utils/drops.ts")
+await import("../../server/utils/markdown-document.ts")
 const teammate = { ...who, userId: "teammate", email: "teammate@example.com" }
 
 migrate()

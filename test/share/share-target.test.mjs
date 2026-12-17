@@ -129,6 +129,27 @@ test("a signed-out share saves nothing and goes to sign-in, which says so", asyn
   assert.equal(rows().length, 0)
 })
 
+test("a named empty file rejects the entire share before saving", async () => {
+  const shared = await share([
+    ["files", new File([PNG], "photo.png", { type: "image/png" })],
+    ["files", new File([], "empty.txt")],
+  ])
+  assert.equal(shared.status, 400)
+  assert.equal(rows().length, 0)
+})
+
+test("a URL over the link limit after normalization is saved as Markdown alongside files", async () => {
+  const url = `https://example.com/${"é".repeat(400)}`
+  const shared = await share([
+    ["files", new File([PNG], "photo.png", { type: "image/png" })],
+    ["url", url],
+  ])
+  assert.equal(shared.status, 303, shared.message)
+  const doc = rows().find((row) => row.kind === "markdown")
+  assert.equal(await state.objects.get(doc.blob_key).body.text(), url)
+  assert.ok(rows().some((row) => row.kind === "image"))
+})
+
 test("a file over the size limit is refused and nothing from that share is saved", async () => {
   const shared = await share([
     ["files", new File([PNG], "photo.png", { type: "image/png" })],
