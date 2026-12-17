@@ -44,7 +44,7 @@ Clients that discover the issuer directly find it at `/.well-known/oauth-authori
 
 Drop's MCP server instructions already tell agents how to publish, read feedback and write documents people can review. Drop's skills come with the server through the MCP Skills extension (`skills/list` and `skill://` resources), so connected clients that support skills load them on their own:
 
-- `before-after-evidence` shows reviewers what changed with a live preview tour, a pair of screenshots, a recording or a code diff. It includes Drop’s publishing instructions. Existing `pr-evidence` links still work.
+- `before-after-evidence` shows reviewers what changed with a live preview tour, a pair of screenshots, a recording or a code diff. It includes Drop’s publishing instructions. Existing `pr-evidence` links still work. Links to `references/annotations.md` and files under `references/comark-ui/` require the `comark-ui` skill to be enabled.
 - `prototype` builds a UI several genuinely different ways on one page that opens as a canvas: every version side by side at its real size, live, with deployed previews as items beside the sketches, and a flow as rows of screens with arrows from the button you press. People open one full size, comment on the one they mean, and pick one; each round of feedback becomes the next version.
 - `data-explorer` turns a dataset, such as a CSV, an export, or what your agent pulls from PostHog or another tool, into one interactive page: findings, charts, matrices and tables behind tabs, and a sidebar where a click on any name filters the whole page. Publish it to Drop and a rebuild on new data becomes the next version at the same link.
 
