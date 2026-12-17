@@ -7,7 +7,6 @@ import type { reviewScript } from "../../shared/review-script"
 import { packageVersion } from "./scripts/package-version"
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url))
-// Use WXT’s config for shared sources while Nuxt is still generating the root project references.
 const tsconfig = fileURLToPath(new URL("./tsconfig.json", import.meta.url))
 const LICENSE = fileURLToPath(new URL("../../LICENSE", import.meta.url))
 const REVIEW_SCRIPT = fileURLToPath(new URL("../../shared/review-script.ts", import.meta.url))
