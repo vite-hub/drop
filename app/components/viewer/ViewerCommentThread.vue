@@ -186,13 +186,15 @@ const edit = (messageId: string, text: string, ids: string[]) =>
     <template v-if="pending">
       <div class="mb-3 hidden items-center justify-between gap-2 in-[#drop-comments]:flex">
         <span class="text-sm text-muted">{{
-          pending.quote
-            ? pending.kind === "area"
-              ? "Marked"
-              : "Selected text"
-            : pending.kind === "image"
-              ? "Selected image area"
-              : "Selected area"
+          pending.changes
+            ? "Moved"
+            : pending.quote
+              ? pending.kind === "area"
+                ? "Marked"
+                : "Selected text"
+              : pending.kind === "image"
+                ? "Selected image area"
+                : "Selected area"
         }}</span>
         <UiButton label="Remove selection" size="sm" variant="ghost" @click="emit('cancel')" />
       </div>
@@ -202,6 +204,7 @@ const edit = (messageId: string, text: string, ids: string[]) =>
       >
         {{ pending.quote }}
       </p>
+      <ViewerMoveChanges v-if="pending.changes" class="mb-2 px-1" :changes="pending.changes" />
       <CommentComposer
         v-model="body"
         v-model:files="files"
@@ -327,6 +330,7 @@ const edit = (messageId: string, text: string, ids: string[]) =>
           <p v-if="comment.kind === 'page'" class="flex items-center gap-1.5 text-xs text-muted">
             <Icon :name="COMMENT_ICON" class="size-3.5" />Page
           </p>
+          <ViewerMoveChanges v-else-if="comment.changes?.length" :changes="comment.changes" />
           <ViewerSuggestion
             v-else-if="comment.quote && comment.suggestion !== null"
             :quote="comment.quote"

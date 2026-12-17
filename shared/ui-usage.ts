@@ -14,6 +14,7 @@ export const UI_CONTROLS = [
   "copy-prompt",
   "mark",
   "measure",
+  "rearrange",
   "rulers",
   "xray",
   "device",

@@ -593,6 +593,8 @@ export function useViewerFrame(options: {
       case "marker":
       case "marks":
       case "mark-retry":
+      case "moves":
+      case "move-over":
       case "draft-place":
       case "page-click":
         annotations.receive(message, box)
@@ -769,6 +771,10 @@ export function useViewerFrame(options: {
     send({ type: "swap-image", src: imageSource(data) })
   })
   watch(annotations.draftingArea, (now, before) => before && !now && send({ type: "clear-area" }))
+  watch(
+    () => annotations.popover.value?.type === "new" && Boolean(annotations.popover.value.pending.changes),
+    (now, before) => before && !now && send({ type: "move", do: "reset" }),
+  )
   annotations.onCancelShot((shot) => ready.value && send({ type: "cancel-shot", shot }))
   watch(
     () => ready.value && (options.swipe?.value ?? false),

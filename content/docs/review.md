@@ -137,7 +137,7 @@ To comment on a running website, such as a preview deploy, see [Review a live si
 
 ### Review toolbar {#toolbar}
 
-Docs and apps show a review pill under the page. By default, **Comments** (with the eye to hide comments and **Copy prompt** when open threads wait), **Share**, Inbox, and **More** (⋯, or :kbd[I]) sit on the bar. **More** opens the rest of the actions: Activity, Download original, Copy as Markdown, Pin, Move to folder, Lifetime, Width, Marker, Rulers and guides, Measure, X-ray, Device mode, Zen mode, All comments, and **Customize pill…**. Each tool has a shortcut key that also works while the page has focus. In an app, the page keeps its own keys until a tool is on.
+Docs and apps show a review pill under the page. By default, **Comments** (with the eye to hide comments and **Copy prompt** when open threads wait), **Share**, Inbox, and **More** (⋯, or :kbd[I]) sit on the bar. **More** opens the rest of the actions: Activity, Download original, Copy as Markdown, Pin, Move to folder, Lifetime, Width, Marker, Rulers and guides, Measure, Move elements, X-ray, Device mode, Zen mode, All comments, and **Customize pill…**. Each tool has a shortcut key that also works while the page has focus. In an app, the page keeps its own keys until a tool is on.
 
 Choose **Customize pill…** under **More** (⋯) to pick which actions sit on the bar, toggle text labels with **Aa**, reorder items by dragging or with arrow keys, or reset to the default layout.
 
@@ -147,6 +147,7 @@ Choose **Customize pill…** under **More** (⋯) to pick which actions sit on t
 | Comment | :kbd[R] | Highlights the element under the pointer. Click to pin a comment, drag for an area. |
 | Marker | :kbd[B] | Freezes the page and lets you draw on it. See [Marker](#marker). |
 | Measure | :kbd[S] | Shows an element's size, padding, and margin, with its font, colors, gap, and corners. Click one to pick it, then point at another to see the distance between them. |
+| Move elements | :kbd[M] | On an HTML doc or an app, drag things where you want them and send that as a comment. See [Move elements](#move). On a Markdown doc, :kbd[M] copies it as Markdown. |
 | Rulers and guides | :kbd[U] | Pixel rulers along the top and left, on images and Markdown docs too. Drag a guide out of a ruler. Drag it back, or double-click it, to remove it. |
 | X-ray | :kbd[X] | Outlines every element without moving anything. |
 | Hide comments | | The eye beside **Comments**. Hides the pins and highlights while you look at the page. |
@@ -173,6 +174,14 @@ The Marker draws on a snapshot of the page and sends it as one comment. Press :k
 | Undo | :kbd[⌘Z] | Takes back the last stroke or label. |
 
 **Done** (:kbd[Enter], or :kbd[⌘Enter] while you type a label) opens the comment with the snapshot and your strokes attached, and the words under them quoted. The note is optional. The comment points at the part of the page you marked, and your strokes stay drawn there for everyone who opens the page. Agents read the marked words and the image with `read_drop`. :kbd[Esc] or **Cancel** throws the snapshot away.
+
+### Move elements {#move}
+
+Move elements shows an agent a layout change instead of describing it. On an HTML doc or an app, choose **Move elements** under **More** (⋯) or press :kbd[M], then drag a heading, a text or a button to where it should sit. To move a whole card or section, click it first, then drag it. Drop it on a line between its neighbours to reorder it or to put it in another container, or in open space to place it there. Double-click a text to reword it, and press :kbd[Backspace] on a picked element to remove it. :kbd[⌘Z] and :kbd[⌘⇧Z] undo and redo.
+
+**Done** (:kbd[⌘Enter]) opens a comment with a before and after picture and the list of what you changed, up to 20 elements at a time. The note is optional, and :kbd[Enter] sends it. The page stays as you left it while you write, then goes back: nothing is saved to the drop. :kbd[Esc] or **Cancel** also puts everything back.
+
+Agents read each change with `read_drop`: the element, where it was and where it went, with its old and new place in the page. They treat it as what you want to see, and write the markup and styles that get there. A page whose framework redraws itself can put an element back while you move it.
 
 ### Questions and pull requests {#decisions}
 

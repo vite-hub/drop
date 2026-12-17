@@ -537,6 +537,7 @@ watch(
 
 .review-toolbar :deep([aria-label="Preview tools"] button),
 .review-toolbar :deep([data-marker] button[data-icon]),
+.review-toolbar :deep([data-move-tools] button[data-icon]),
 .review-toolbar :deep(button[data-pill-icon]) {
   width: 28px;
   padding: 0;
