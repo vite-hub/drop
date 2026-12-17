@@ -15,7 +15,7 @@ export default defineValidatedHandler({
     const until = Date.now() + wait * 1000
     for (;;) {
       const switches = await machineSwitches(ownerId, machine)
-      const events = switches?.enabled ? await takeAgentFeed(ownerId, after, switches.allowStart) : []
+      const events = switches?.enabled ? await takeAgentFeed(ownerId, after, switches.mayStart) : []
       if (events.length) return { events, cursor: Math.max(after, events.at(-1)!.seq) }
       const left = until - Date.now()
       if (left <= 0) return new Response(null, { status: 204 })

@@ -81,10 +81,10 @@ const ownMachine = (ownerId: string, machine: string) =>
 
 export async function machineSwitches(ownerId: string, machine: string) {
   const [row] = await db
-    .select({ enabled: agentMachines.enabled, allowStart: agentMachines.allowStart })
+    .select({ enabled: agentMachines.enabled, allowStart: agentMachines.allowStart, starts: agentMachines.starts })
     .from(agentMachines)
     .where(ownMachine(ownerId, machine))
-  return row
+  return row && { enabled: row.enabled, mayStart: row.allowStart && row.starts !== false }
 }
 
 export async function listAgentMachines(ownerId: string): Promise<AgentMachine[]> {

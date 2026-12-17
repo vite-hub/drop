@@ -479,6 +479,14 @@ test("a start event goes only to a machine allowed to start sessions", async () 
   )
 })
 
+test("a start event skips a computer that reports it may not start, and waits for one that may", async () => {
+  await poll({ machine: "laptop", starts: "0" })
+  await poll({ machine: "desktop", starts: "1" })
+  await startEvent()
+  assert.equal((await poll({ machine: "laptop", starts: "0" })).status, 204)
+  assert.equal((await poll({ machine: "desktop", starts: "1" })).body.events[0].kind, "start")
+})
+
 test("the machines route lists only the admin's own computers, and a member gets 403", async () => {
   role(bob, "admin")
   await poll()
