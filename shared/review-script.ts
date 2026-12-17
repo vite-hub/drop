@@ -19,11 +19,13 @@ import { MARK_COLORS, MARK_TIPS } from "./utils/marker"
 import { MAX_FIELD_TEXT } from "./comment-field-limits.js"
 import { highlightedScreenshot, imageRejection } from "./review-image"
 import { COMMENT_IMAGE_TYPES, MAX_COMMENT_IMAGES, MAX_FILE_BYTES } from "./schemas"
+import { TOUR, TOUR_HTML, TOUR_STYLE } from "./review-tour"
 import { REVIEW_HOST_VERSION } from "./review-host"
 import { CAPTURE, DESCRIBE_PINNED } from "./viewport-capture"
 import { PRESENCE_CURSOR_STYLE, PRESENCE_CURSORS } from "./presence-cursors"
 
 const STYLE =
+  TOUR_STYLE +
   `
 :host { all: initial; --mark: oklch(0.62 0.18 255); --bg: #fff; --fg: #0a0a0a; --muted: #737373; --border: #e5e5e5; --shot-border: rgb(0 0 0 / .09); --shot-shadow: 0 0 0 1px var(--shot-border), 0 1px 3px rgb(0 0 0 / .08), 0 4px 10px -4px rgb(0 0 0 / .1); --primary: #171717; --primary-fg: #fafafa; --ring: #a3a3a3; --error: #dc2626; --soft: color-mix(in oklab, var(--fg) 6%, var(--bg)); }
 @media (prefers-color-scheme: dark) { :host { --bg: #171717; --fg: #fafafa; --muted: #a3a3a3; --border: rgb(255 255 255 / .12); --shot-border: rgb(255 255 255 / .12); --shot-shadow: 0 0 0 1px var(--shot-border); --primary: #e5e5e5; --primary-fg: #171717; --ring: #737373; --error: #f87171; } }
@@ -32,7 +34,7 @@ const STYLE =
 .ui { font: 14px/1.4 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--fg); -webkit-font-smoothing: antialiased; }
 .btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; font-weight: 500; cursor: pointer; }
 .btn:hover, .icon:hover { background: var(--soft); }
-.btn:focus-visible, .icon:focus-visible, textarea:focus-visible, .pin:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+.btn:focus-visible, .icon:focus-visible, textarea:focus-visible, .pin:focus-visible, .tour-pin:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 .btn.primary { border-color: var(--primary); background: var(--primary); color: var(--primary-fg); }
 .btn.primary:hover { opacity: .9; }
 .btn:disabled, .icon:disabled { opacity: .6; cursor: default; }
@@ -194,7 +196,7 @@ textarea[readonly] { cursor: progress; opacity: .7; }
 .history::after { content: ""; width: 6px; height: 6px; margin-right: 3px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); }
 .history[aria-expanded=true]::after { transform: translateY(2px) rotate(225deg); }
 .pins { position: fixed; inset: 0; pointer-events: none; }
-.pin { position: fixed; left: 0; top: 0; display: grid; place-items: center; width: 28px; height: 28px; margin: -28px 0 0 0; padding: 0; overflow: hidden; border: 0; border-radius: 14px 14px 14px 3px; background: var(--primary); color: var(--primary-fg); font: 600 11px/1 ui-sans-serif, system-ui, sans-serif; cursor: pointer; pointer-events: auto; box-shadow: 0 1px 4px rgb(0 0 0 / .3), 0 0 0 2px var(--bg); transition: scale 120ms; transform-origin: bottom left; }
+.pin, .tour-pin { position: fixed; left: 0; top: 0; display: grid; place-items: center; width: 28px; height: 28px; margin: -28px 0 0 0; padding: 0; overflow: hidden; border: 0; border-radius: 14px 14px 14px 3px; background: var(--primary); color: var(--primary-fg); font: 600 11px/1 ui-sans-serif, system-ui, sans-serif; cursor: pointer; pointer-events: auto; box-shadow: 0 1px 4px rgb(0 0 0 / .3), 0 0 0 2px var(--bg); transition: scale 120ms; transform-origin: bottom left; }
 .pin:has(.drop-dots, .drop-unread) { overflow: visible; }
 .pin > img { border-radius: inherit; }
 .pin img { width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
@@ -337,6 +339,7 @@ ${TOOLS}
   </div>
   <div class="items"></div><form class="reply">${COMPOSE("Reply", "Reply", "Reply")}</form>
 </div>
+${TOUR_HTML}
 <div class="card list" role="dialog" aria-label="Comments on this page" hidden><div class="title" hidden></div><div class="items"></div><button class="history" type="button" aria-expanded="false" hidden></button></div>
 <nav class="links" id="folder-items" aria-label="Items in this folder" hidden></nav>
 <div class="toast" role="status" hidden></div>
@@ -735,6 +738,10 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       ] : []),
     ];
   };
+  let pausedStep = -1;
+  const tourLink = new URLSearchParams(location.hash.slice(1));
+  const tourKey = tourLink.get("drop-tour");
+  const hasTour = /^[\da-f-]{36}\.(?:md|markdown)$/i.test(tourKey);
   const actions = ViteHubPagePill.mountViteHubPageActions({
     bar: actionsBar,
     menu: moreBar,
@@ -743,6 +750,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     signal,
     actions: () => [
       ...folderActions(),
+      ...(hasTour ? [{ id: "tour", label: pausedStep < 0 ? "Start Tour" : "Resume Tour", icon: "M6 4l14 8-14 8z", group: "Comments", bar: true, named: true, press: () => void startTour(pausedStep) }] : []),
       { id: "comments", label: "Comments", icon: ICON.comment, group: "Comments", bar: true, named: true, pressed: !draw.hidden || !pop.hidden, count: openCount, title: commentsTitle, press: () => pressComment(false) },
       ...(${allowsWholePage} ? [
         { id: "page", label: "Comment on the whole page", icon: ICON.comment, group: "Comments", press: () => pressComment(true) },
@@ -783,7 +791,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   function save(value) {
     session = value || null;
     store(session);
-    if (!session) { threads = []; waitingAll = 0; forgetFolder(); leavePresence(); render(); }
+    if (!session) { closeTour(); threads = []; waitingAll = 0; forgetFolder(); leavePresence(); render(); }
   }
 
   function say(text, link) {
@@ -817,7 +825,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   // ---- Threads on the page ----
 
   const pageKey = () => location.pathname + location.search;
-  const reviewLocation = () => ({ path: (pageKey() + location.hash).slice(0, 1000), comment: openN > 0 ? openN : undefined });
+  const reviewLocation = () => ({ path: (pageKey() + (location.hash.startsWith("#drop-tour=") ? "" : location.hash)).slice(0, 1000), comment: openN > 0 ? openN : undefined });
 
   // Each read takes a number, and only the latest one may draw: a read that started before a sent comment was saved
   // would erase its pin.
@@ -1025,7 +1033,8 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const item = focusN !== null && threads.find((t) => t.n === focusN);
     const focused = item && placed.find(([shown]) => shown === item);
     const at = focused ? focused[1] : item && pointOf(item, now);
-    pinLayer.hidden = !pinsShown || !draw.hidden || !paint.hidden || !gauge.hidden;
+    placeTour();
+    pinLayer.hidden = step >= 0 || !pinsShown || !draw.hidden || !paint.hidden || !gauge.hidden;
     if (!inked.hidden) inked.style.translate = inkAt.x - scrollX + "px " + (inkAt.y - scrollY) + "px";
     const groups = [];
     for (const [shown, at] of placed) {
@@ -1366,6 +1375,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   }
 
   const placeCard = ${placeCommentCard.toString()};
+  ${TOUR}
   function placeThread(at) {
     const width = thread.offsetWidth, height = thread.offsetHeight;
     if (!at) {
@@ -1931,6 +1941,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     ${page ? "" : `if (bridge.commentError) return say(bridge.commentError);`}
     ${signInFirst}
     if (sending) return say("Sending your comment…");
+    if (step >= 0) closeTour();
     cancel();
     closeThread();
     list.hidden = true;
@@ -1989,6 +2000,9 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     }
     box.hidden = Boolean(point);
     place(box, r);
+    composeSelection(r, target, point);
+  });
+  function composeSelection(r, target, point) {
     // The screenshot is of this moment, so it still matches the box if the reviewer scrolls while writing.
     ${
       page
@@ -1997,7 +2011,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const matches = sameView(target);
     compose(r, target, point, captureInView(matches, capture), capture, matches);`
     }
-  });
+  }
   draw.addEventListener("pointercancel", () => { start = null; box.hidden = true; });
 
   // Where a point sits in an element's box, in thousandths.
@@ -2076,6 +2090,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
 
   function startMarking() {
     if (sending) return say("Sending your comment…");
+    if (step >= 0) closeTour();
     cancel();
     closeThread();
     list.hidden = true;
@@ -2218,6 +2233,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     if (e.key !== "Escape" || busy || e.isComposing || $("#copy-options:popover-open")) return;
     if (!gauge.hidden) { e.preventDefault(); e.stopPropagation(); unpickOrStop(); }
     else if (!draw.hidden || !pop.hidden) { e.preventDefault(); e.stopPropagation(); cancel(); }
+    else if (step >= 0) { e.preventDefault(); e.stopPropagation(); finishTour(); }
     else if (!thread.hidden) {
       e.stopPropagation();
       if (fromList) openList(listOnly, openN);
@@ -2829,7 +2845,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   addEventListener("scroll", schedule, { capture: true, passive: true });
   addEventListener("resize", schedule, { passive: true });
   const observer = new MutationObserver((records) => {
-    if (!threads.length && !sending) return;
+    if (!threads.length && !sending && step < 0) return;
     const changes = records.filter((record) => host !== record.target && !host.contains(record.target));
     if (!changes.length) return;
     const labels = changes.filter((record) => record.type !== "attributes" || record.attributeName === "alt");
@@ -2927,7 +2943,12 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   });
   ${page ? `addEventListener("drop-review:yield", () => life.abort());` : `bridge.signal.addEventListener("abort", () => life.abort(), { once: true });`}
   document.documentElement.appendChild(host);
-  ${page ? "void refresh();" : "render(); void resume().then(refresh);"}
+  function beginReview() {
+    void refresh();
+    const index = tourLink.get("step");
+    if (hasTour && session && /^\d+$/.test(index)) void startTour(Number(index));
+  }
+  ${page ? "beginReview();" : "render(); void resume().then(beginReview);"}
 })();`
 }
 

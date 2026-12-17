@@ -39,7 +39,7 @@ const THREADS = [
 async function open(
   browser,
   attributes = "",
-  { api = {}, frame = false, touch = false, threads = THREADS, html = "" } = {},
+  { api = {}, frame = false, touch = false, threads = THREADS, html = "", path = "/" } = {},
 ) {
   const context = await browser.newContext({ viewport: { width: touch ? 320 : 900, height: 600 }, hasTouch: touch })
   // The toolbar's shadow root is closed; opened here so the test can reach it. A connected reviewer.
@@ -74,7 +74,7 @@ async function open(
     return route.fulfill({ contentType: "application/json", headers: CORS, body: JSON.stringify({ threads }) })
   })
   const page = await context.newPage()
-  await page.goto(frame ? DROP + "/frame" : SITE + "/")
+  await page.goto(frame ? DROP + "/frame" : SITE + path)
   const pill = (frame ? page.frameLocator("iframe") : page).locator("drop-review drop-review-pill")
   // The mark shows in either state; a collapsed pill hides its buttons.
   await pill.locator("button.mark").waitFor()
@@ -1021,3 +1021,68 @@ test("Drop's frame gets the element under a box it asks the script about, once i
     await browser.close()
   }
 }, 30_000)
+
+test("the preview tour follows the live element, crosses pages and can be closed or restarted", async () => {
+  const browser = await chromium.launch()
+  try {
+    const key = crypto.randomUUID() + ".md"
+    const image = await sharp({ create: { width: 180, height: 48, channels: 3, background: "#dedede" } })
+      .png()
+      .toBuffer()
+    const steps = ["/", "/billing?plan=pro", "/billing?plan=pro"].map((path, i) => ({
+      after: SITE + path,
+      before: "https://main.example" + path,
+      title: "Step " + i,
+      target: i === 2 ? "#late" : "h1",
+      alt: "Before",
+    }))
+    const { page } = await open(browser, "", {
+      path: "/#drop-tour=" + key,
+      api: {
+        "/api/review/tour": (route) =>
+          new URL(route.request().url()).searchParams.has("image")
+            ? route.fulfill({ contentType: "image/png", headers: CORS, body: image })
+            : route.fulfill({ headers: CORS, json: { steps } }),
+      },
+    })
+    page.setDefaultTimeout(3000)
+    const ui = page.locator("drop-review")
+    const tour = ui.locator(".tour")
+    const start = ui.locator("[data-action=tour]")
+    await start.click()
+    await tour.locator("img").waitFor()
+    assert.equal(await tour.locator("strong").innerText(), "Step 0")
+    const heading = await page.locator("h1").boundingBox()
+    assert.ok((await tour.boundingBox()).y > heading.y + heading.height)
+    await ui.locator(".tour-pin").click()
+    assert.ok(await tour.isHidden())
+    await ui.locator(".tour-pin").click()
+    await tour.getByText("Next").click()
+    await tour.getByText("Step 1").waitFor()
+    assert.equal(new URL(page.url()).search, "?plan=pro")
+    await tour.getByText("Next").click()
+    await tour.getByText("Element not visible", { exact: false }).waitFor()
+    await page.evaluate(() => {
+      document.querySelector("h1").id = "late"
+    })
+    await ui.locator(".tour-ring").waitFor()
+    await tour.getByText("Back").click()
+    await page.keyboard.press("Escape")
+    assert.ok(await tour.isHidden())
+    assert.ok(await ui.locator(".tour-pin").isHidden())
+    await start.click()
+    await tour.getByText("Step 0").waitFor()
+    await page.setViewportSize({ width: 320, height: 560 })
+    await tour.locator("img").waitFor()
+    await expect
+      .poll(async () => {
+        const card = await tour.boundingBox()
+        return card.x >= 0 && card.x + card.width <= 320
+      })
+      .toBe(true)
+    await tour.getByLabel("Close tour").click()
+    assert.ok(await tour.isHidden())
+  } finally {
+    await browser.close()
+  }
+})

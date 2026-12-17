@@ -58,6 +58,14 @@ If the preview stays blank, press **Open page** to open it directly. The back ar
 
 In **Review overview**, sign in and choose **Follow comments** beside **Comments** to get new comments and replies in your [Inbox](/docs/review#inbox). On a review with a wildcard address, **Follow all previews** covers every matching host. If you also follow the folder, each comment arrives once.
 
+## Walk through changes {#tours}
+
+A Drop doc with `::before-after` comparisons has an **Open preview tour** link. Follow it and choose **Start Tour** in the comments bar. Connect to the site review if asked. The preview needs to be running with [the script](#install) or the [extension](/docs/extension).
+
+**Next** and **Back** follow the changes across pages. The numbered marker hides or reveals the earlier screenshot. **Before** opens the original page. **Comment** pins a note to the live element. Choose **Resume Tour** to return to the same change. Close the tour with **Escape** or **Finish**.
+
+Ask the agent writing the doc to use one `::before-after` per change, attach both screenshots and put the most important changes first. The earlier deployment can go offline after capture. Its screenshot stays with the doc.
+
 ## Add the script to preview builds {#install}
 
 Add this tag to the site's preview builds, never production. Every preview then shows a **Comments** button to everyone, and with a pattern address, comments from every preview land on the same site review.
