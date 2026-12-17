@@ -1025,7 +1025,7 @@ test("Drop's frame gets the element under a box it asks the script about, once i
 test("the preview tour follows the live element, crosses pages and can be closed or restarted", async () => {
   const browser = await chromium.launch()
   try {
-    const key = crypto.randomUUID() + ".txt"
+    const key = crypto.randomUUID()
     const image = await sharp({ create: { width: 640, height: 240, channels: 3, background: "#dedede" } })
       .png()
       .toBuffer()
@@ -1066,8 +1066,25 @@ test("the preview tour follows the live element, crosses pages and can be closed
     assert.equal(await nav.evaluate((el) => getComputedStyle(el).filter), "none")
     assert.equal(
       await nav.evaluate((el) => getComputedStyle(el).color),
-      await page.locator("body").evaluate((el) => getComputedStyle(el).color),
+      await tour.locator(".card").evaluate((el) => getComputedStyle(el).color),
     )
+    await page.locator("#site-dialog").evaluate((dialog) => dialog.showModal())
+    await page.keyboard.press("Escape")
+    await page.locator("#site-dialog").waitFor({ state: "hidden" })
+    assert.ok(await tour.isVisible())
+    await pickFromMenu(ui, "list")
+    await ui.locator(".thread").waitFor()
+    assert.ok(await tour.isHidden())
+    await page.keyboard.press("Escape")
+    const resume = ui.getByRole("button", { name: "Resume Tour" })
+    await resume.click()
+    await tour.locator("img").waitFor()
+    await page.keyboard.press("s")
+    await ui.locator(".gauge").waitFor()
+    assert.ok(await tour.isHidden())
+    await resume.click()
+    await tour.locator("img").waitFor()
+    assert.ok(await ui.locator(".gauge").isHidden())
     const heading = await page.locator("h1").boundingBox()
     assert.ok((await tour.boundingBox()).y > heading.y + heading.height)
     await ui.locator(".tour-pin").click()
@@ -1092,6 +1109,11 @@ test("the preview tour follows the live element, crosses pages and can be closed
       .toBeGreaterThan(page.viewportSize().height)
     await ui.locator(".tour-pin").click()
     await tour.getByText("Step 2").waitFor()
+    await tour.locator("img").waitFor()
+    await page.locator("#late").evaluate((el) => {
+      el.style.width = "100vw"
+    })
+    await expect.poll(async () => (await tour.boundingBox()).height).toBeGreaterThan(180)
     await ui.locator(".tour-pin").click()
     await page.locator("#late").evaluate((el) => {
       el.removeAttribute("style")
@@ -1119,6 +1141,83 @@ test("the preview tour follows the live element, crosses pages and can be closed
       .toBe(true)
     await tour.getByLabel("Close tour").click()
     assert.ok(await tour.isHidden())
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("a tour keeps the redirected path and the page's filter when a base element is present", async () => {
+  const browser = await chromium.launch()
+  try {
+    const key = crypto.randomUUID()
+    const plan = { after: SITE + "/billing", title: "Plan", target: "h1", before: "https://main.example/billing" }
+    const steps = [
+      plan,
+      { ...plan, title: "Price" },
+      { ...plan, title: "History", after: SITE + "/billing?tab=history" },
+    ]
+    const { page, pill } = await open(browser, "", {
+      path: "/billing/?plan=pro#drop-tour=" + key,
+      html: '<base href="/app/">',
+      api: {
+        "/api/review/tour": (route) =>
+          new URL(route.request().url()).searchParams.has("image")
+            ? route.fulfill({ status: 404, headers: CORS })
+            : route.fulfill({ headers: CORS, json: { steps } }),
+      },
+    })
+    const tour = page.locator("drop-review .tour")
+    await pill.getByRole("button", { name: "Start Tour" }).click()
+    await tour.getByText("Plan").waitFor()
+    assert.equal(new URL(page.url()).search, "?plan=pro")
+    await page.evaluate(() => {
+      history.replaceState(null, "", "/billing/?plan=free" + location.hash)
+      document.querySelector("h1").textContent = "Free"
+    })
+    await page.keyboard.press("s")
+    await pill.getByRole("button", { name: "Resume Tour" }).click()
+    await tour.getByText("Plan").waitFor()
+    await tour.getByLabel("Next").click()
+    await tour.getByText("Price").waitFor()
+    assert.equal(await page.locator("h1").innerText(), "Free")
+    await page.keyboard.press("Escape")
+    assert.equal(page.url(), SITE + "/billing/?plan=free#drop-tour=" + key)
+    await pill.getByRole("button", { name: "Start Tour" }).click()
+    await tour.getByLabel("Next").click()
+    await tour.getByText("Price").waitFor()
+    await tour.getByLabel("Next").click()
+    await tour.getByText("History").waitFor()
+    assert.equal(new URL(page.url()).search, "?tab=history")
+    await tour.getByLabel("Close tour").click()
+    await pill.getByRole("button", { name: "Start Tour" }).click()
+    await tour.getByText("Plan").waitFor()
+    assert.equal(new URL(page.url()).search, "")
+  } finally {
+    await browser.close()
+  }
+}, 15_000)
+
+test("a reply typed while the tour loads stays in the thread", async () => {
+  const browser = await chromium.launch()
+  try {
+    const pending = Promise.withResolvers()
+    const { page, pill } = await open(browser, "", {
+      path: "/#drop-tour=" + crypto.randomUUID(),
+      api: { "/api/review/tour": (route) => pending.resolve(route) },
+    })
+    const ui = page.locator("drop-review")
+    await pickFromMenu(pill, "list")
+    const reply = ui.locator(".thread textarea")
+    await reply.waitFor()
+    await pill.getByRole("button", { name: "Start Tour" }).click()
+    const route = await pending.promise
+    await reply.fill("Keep this reply")
+    const steps = [{ after: SITE + "/", title: "Plan", target: "h1", before: "https://main.example/" }]
+    await route.fulfill({ headers: CORS, json: { steps } })
+    await ui.getByText("Finish your reply before starting the tour.").waitFor()
+    assert.ok(await reply.isVisible())
+    assert.equal(await reply.inputValue(), "Keep this reply")
+    assert.ok(await ui.locator(".tour").isHidden())
   } finally {
     await browser.close()
   }

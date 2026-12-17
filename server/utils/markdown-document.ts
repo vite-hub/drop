@@ -1,7 +1,8 @@
 import { type H3Event, HTTPError } from "vite-hub/server"
 import { draftRanges } from "#shared/draft-blocks"
 import { splitFrontmatter } from "#shared/frontmatter"
-import type { Node } from "@comark/html/parse"
+import type { ComarkPlugin, Node } from "@comark/html/parse"
+import { visit } from "@comark/html/utils"
 import type { NodeHandler } from "@comark/html/render"
 import { renderHtmlFromDocument } from "@comark/html"
 import { createMarkdownParser } from "@comark/html/parse"
@@ -491,29 +492,42 @@ const LINT_COMPONENTS = [...ALLOWED_TAGS, ...preset.blocks]
 const DECIDE_WARNING = /^`::poll`.*`decide` isn't a prop/
 const TOP_LEVEL_POLL = /^::poll\{/
 
+const checkTours: ComarkPlugin<{ issues?: string[] }> = {
+  name: "drop-before-after",
+  post({ tree }) {
+    const roots = new Set(rootsOf(tree.nodes))
+    let index = 0
+    visit(
+      tree,
+      (node) => Array.isArray(node) && node[0] === "before-after",
+      (node) => {
+        if (!Array.isArray(node)) return
+        index++
+        if (!roots.has(node) || !tourStep(node)) {
+          const issues = (tree.meta.issues ??= [])
+          issues.push(
+            `\`::before-after\` ${index} needs a top-level block, a target selector and two screenshots with different page hrefs. Use a numeric priority and leave the after page’s fragment free for the tour.`,
+          )
+        }
+        const [, { title }, ...shots] = node
+        return ["compare", { title }, ...shots]
+      },
+    )
+  },
+}
+
 export async function lintMarkdown(markdown: string, event?: H3Event): Promise<MarkdownProblem[]> {
   const source = renameLegacyProps(markdown)
-  const found = await lint(source, { plugins: renderPlugins, components: LINT_COMPONENTS })
-  if (source.includes("::before-after")) {
-    const { nodes } = await parseMarkdown(source)
-    if (nodes.some((node) => Array.isArray(node) && node[0] === "before-after" && !tourStep(node)))
-      return [
-        {
-          rule: "drop/before-after",
-          severity: "error",
-          line: 1,
-          fix: "Use one top-level ::before-after for each change.",
-          message:
-            "Give ::before-after a target selector, an optional numeric priority and two screenshots with different page hrefs. Leave the after page’s fragment free for the tour.",
-        },
-      ]
-  }
+  const plugins = source.includes("::before-after") ? [checkTours, ...renderPlugins] : renderPlugins
+  const found = await lint(source, { plugins, components: LINT_COMPONENTS })
   const lines = source.split("\n")
   return found.flatMap(({ rule, severity, line, column, message, fix, cause }): MarkdownProblem[] => {
     if (cause !== undefined && !(rule === "comark/invalid-frontmatter" || message.startsWith("Comark could not"))) {
       logError(event, cause, { action: "markdown_lint", rule, message })
       return []
     }
+    if (rule === "comark/plugin-issue" && message.startsWith("`::before-after` "))
+      return [{ rule: "drop/before-after", severity: "error", line, message, fix }]
     if (rule === HIGHLIGHT_LIMIT_RULE) return []
     if (
       rule === "comark/quiz/unknown-prop" &&
@@ -606,21 +620,29 @@ export async function renderMarkdownBody(
       )
     }
     const changes = new Map<Node, TourStep>()
-    for (const node of document.nodes) {
+    for (const node of rootsOf(document.nodes)) {
       const step = tourStep(node)
       if (step) changes.set(node, step)
     }
     const tour = [...changes.values()].sort((a, b) => b.priority - a.priority)
+    const links = new Map<string, string>()
+    if (tour.length && /^[\da-f-]{36}\.(?:md|markdown|txt)$/i.test(blobKey)) {
+      const { seal } = await import("./review")
+      for (const step of tour) {
+        const link = new URL(step.after)
+        if (links.has(link.origin)) continue
+        link.hash = "drop-tour=" + (await seal(event, "tour", { key: blobKey, origin: link.origin }))
+        links.set(link.origin, link.href)
+      }
+    }
     const renderBeforeAfter: NodeHandler = async (node, state) => {
       const [, { title }, ...shots] = node
       const compare = await preset.components.compare!(["compare", { title }, ...shots], state)
       const step = changes.get(node)
-      if (!step) return compare
-      const link = new URL(step.after)
-      link.hash = new URLSearchParams({ "drop-tour": blobKey }).toString()
+      const link = step && links.get(new URL(step.after).origin)
+      if (!link) return compare
       return (
-        compare +
-        `<p><a href="${escapeHtml(link.href)}" target="_blank" rel="noopener noreferrer">Open preview tour</a></p>`
+        compare + `<p><a href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">Open preview tour</a></p>`
       )
     }
     const content = await renderHtmlFromDocument(document, {
