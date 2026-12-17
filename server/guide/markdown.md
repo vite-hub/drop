@@ -135,6 +135,21 @@ Save sits below the fold on a laptop screen.
 
 `::screenshot` marks areas of an image, and `::compare` puts two screenshots side by side as before and after. `src` takes an `https://` URL or the `fileUrl` of an image published with `file`. Before you write marks or a comparison, read the full syntax in [the annotation reference](https://drop.vitehub.dev/.well-known/skills/pr-evidence/references/annotations.md). When the syntax is wrong, `publish` fails and lists every problem. [comark-annotate](https://comark-ui.onmax.me/annotate/)
 
+## Preview tours
+
+Use one top-level `::before-after` per change. It renders a comparison and links to a tour on the live after preview. Publish both captures as doc `images`. Take the first on the base deployment and the second on the new preview. Give each its actual page URL in `href`. Leave the after URL's fragment free for Drop.
+
+```md
+::before-after{title="Filter by status" target="#status-filter" priority=10}
+:::screenshot{src="./before.png" alt="Order list with search" href="https://main.preview.example.com/orders"}
+:::
+:::screenshot{src="./after.png" alt="Order list with a status filter" href="https://pr12.preview.example.com/orders"}
+:::
+::
+```
+
+`target` is a stable CSS selector for one visible element on the after page. Drop measures it each time. `title` defaults to the after screenshot's alt text. Higher `priority` comes first, with document order breaking ties and a default of 0. Keep one preview origin across pages. Anyone who can open the doc and connect to that preview through `review.js` or the extension can take the tour. Only use trusted previews, since the preview receives these steps and their before images.
+
 ## Drafts
 
 A draft is a person's notes for a part of the doc that isn't written yet. It shows tinted and in italics, with a Draft label and a **Copy prompt** button that copies `Address draft #d1 in <the doc's link>`. The person pastes that line into a chat with any agent.
