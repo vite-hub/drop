@@ -1,7 +1,9 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { ModuleKind, transpileModule } from "typescript"
-import { test } from "vite-plus/test"
+import { test, vi } from "vite-plus/test"
+import { useIntervalFn } from "@vueuse/core"
+import { isFinalStatus } from "../../app/utils/agent-status.ts"
 import * as comments from "vite-hub/comments/client"
 import * as ui from "vite-hub/ui"
 import * as headless from "vite-hub/ui/headless"
@@ -146,4 +148,39 @@ test("the live view frames Everyplace with the local network features delegated"
   assert.match(frame, / allow="local-network-access; local-network; loopback-network"/)
   assert.match(frame, / title="Live view of the session"/)
   assert.match(frame, / referrerpolicy="origin"/)
+})
+
+test("the visible Agent tab refreshes empty and replied conversations until hidden", async () => {
+  const shown = vue.ref(true)
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce({ statuses: {}, machine: { online: false } })
+    .mockResolvedValueOnce({ statuses: { m: { status: "replied" } }, machine: { online: true } })
+    .mockResolvedValue({ thread: ["reply", "follow-up"] })
+  const { useAgentConversation } = load(read("composables/useAgentConversation.ts"), {
+    computed: vue.computed,
+    ref: vue.ref,
+    shallowRef: vue.shallowRef,
+    watch: vue.watch,
+    useDocumentVisibility: () => vue.ref("visible"),
+    useIntervalFn,
+    isFinalStatus,
+    $fetch: fetch,
+  })
+  const scope = vue.effectScope()
+  vi.useFakeTimers()
+  try {
+    const { conversation } = scope.run(() => useAgentConversation("drop", () => shown.value))
+    await vi.advanceTimersByTimeAsync(30_000)
+    assert.equal(conversation.value.machine.online, true)
+    await vi.advanceTimersByTimeAsync(30_000)
+    assert.equal(conversation.value.thread.at(-1), "follow-up")
+    shown.value = false
+    await vue.nextTick()
+    await vi.advanceTimersByTimeAsync(30_000)
+    assert.equal(fetch.mock.calls.length, 3)
+  } finally {
+    scope.stop()
+    vi.useRealTimers()
+  }
 })
