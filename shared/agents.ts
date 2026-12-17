@@ -1,5 +1,4 @@
 import { agentIdentity, formatAuthor } from "whoacted"
-export { sessionLink as threadLink } from "whoacted"
 
 export interface KnownAgent {
   key: string
@@ -88,3 +87,6 @@ export function declaredAgent(client: string, harness: string | null | undefined
   const { name, via } = agentIdentity(client, named, shown !== null && shown === knownAgent(client))
   return { label: name, logo: shown?.logo ?? null, via }
 }
+
+/** The Everyplace page that opens a session by the id its session list shows, e.g. `claude:<id>`. */
+export const sessionLink = (origin: string, session: string) => `${origin}/link?session=${encodeURIComponent(session)}`

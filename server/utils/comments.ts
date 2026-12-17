@@ -11,7 +11,7 @@ import type {
   CommentUser,
   CommentWriter,
 } from "vite-hub/comments"
-import { declaredAgent, knownAgent, threadLink } from "#shared/agents"
+import { declaredAgent, knownAgent } from "#shared/agents"
 import type { AgentMetadata } from "#shared/agent"
 import type { FieldValues } from "#shared/comment-fields"
 import { decodeInk } from "vite-hub/comments/anchor"
@@ -138,8 +138,7 @@ export function authorOf(who: Identity | null, name: string, guest: string | nul
 export const TOO_MANY_COMMENTS = "Too many comments in a minute. Wait a moment and send again."
 
 export function sessionThreadOf(declared?: AgentMetadata) {
-  const thread = declared?.session?.thread
-  return threadLink(thread) ? thread : undefined
+  return declared?.session?.thread
 }
 
 export function actorOf(who: Identity | null, declared?: AgentMetadata): CommentActor | undefined {
