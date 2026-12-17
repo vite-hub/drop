@@ -258,7 +258,8 @@ drop-review-pill:is([edge=left], [edge=right]) .seg .sep { width: 16px; height: 
 .seg .people [data-act=people]:hover { background: var(--vitehub-pill-hover); }
 .people[data-cursors-hidden] .face:not(.agent) { box-shadow: 0 0 0 1.5px var(--vitehub-pill-line); }
 @media (prefers-reduced-motion: reduce) { .people .face { transition: none; } }
-:is(.folder, .pill-actions):has(~ .bar[hidden]) { display: none !important; }
+.pill-actions:has(~ .bar[hidden]) { display: none !important; }
+.folder button:disabled { opacity: .35; cursor: default; }
 .folder .spot { padding: 0 6px; min-width: 5ch; color: var(--vitehub-pill-strong); font-variant-numeric: tabular-nums; }
 .folder .spot .of { margin-left: 3px; color: var(--vitehub-pill-muted); }
 .folder .spot[aria-expanded=true] { background: var(--vitehub-pill-hover); color: var(--vitehub-pill-strong); box-shadow: inset 0 0 0 1px var(--vitehub-pill-line); }
@@ -333,6 +334,8 @@ const TOOLS =
 const FOLDER =
   `<div class="seg folder" slot="folder" role="group" aria-label="Folder" hidden>` +
   `<button type="button" class="spot" data-act="items" aria-haspopup="true" aria-expanded="false" aria-controls="folder-items" aria-keyshortcuts="["></button>` +
+  `<button type="button" class="icon" data-action="prev" aria-label="Previous" aria-keyshortcuts="K" title="Previous (K)">${svg('<path d="M64 160l64-64 64 64"/>')}</button>` +
+  `<button type="button" class="icon" data-action="next" aria-label="Next" aria-keyshortcuts="J" title="Next (J)">${svg('<path d="M64 96l64 64 64-64"/>')}</button>` +
   `</div>`
 
 const MARKUP = `<div class="ui">
@@ -721,6 +724,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   const gauge = $(".gauge");
 
   const folderSeg = $(".folder"), folderList = $("#folder-items"), spot = $("[data-act=items]", folderSeg);
+  const folderPrev = $("[data-action=prev]", folderSeg), folderNext = $("[data-action=next]", folderSeg);
 
   // In Drop's site review, Drop's own bar covers this much of the frame's bottom; the pill and its cards stay above.
   let barClear = 0, placed;
@@ -753,7 +757,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     name: "drop-review-pill",
     label: "Drop review tools",
     mark: document.importNode(dropMark, true),
-    slots: ["folder", "actions", "review", "highlight"],
+    slots: ["actions", "review", "highlight"],
     storage: { collapsed: ${JSON.stringify(page ? "drop-review-collapsed" : "drop-review-extension-collapsed")}, dock: "drop-review-dock" },
     initial: {
       dock: ViteHubPagePill.readViteHubPageDock(startDock),
@@ -764,7 +768,10 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     signal,
   });
   const actionsBar = $(".pill-actions");
-  pill.append(folderSeg, actionsBar, bar, tools);
+  const folderSlot = document.createElement("slot");
+  folderSlot.name = folderSeg.slot;
+  actionsBar.append(folderSeg);
+  pill.append(actionsBar, bar, tools);
   ${page ? "" : EXTENSION_UNFOLD}
   let area = null, start = null, busy = false, toastTimer = 0;
   // The comment on its way to Drop. Its pin shows at once while the composer waits hidden, so a failed send can open
@@ -781,11 +788,9 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     commenting: { fill: ${JSON.stringify(commentIconPath(true))} },
     prompt: "M9 2h6a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2",
     share: "M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8M16 6l-4-4-4 4M12 2v13",
-    up: "m18 15-6-6-6 6",
-    down: "m6 9 6 6 6-6",
     check: "M20 6 9 17l-5-5",
   };
-  // Site reviews can step through a folder. The extension stays on the current site and keeps PR approval.
+  // The counter and both arrows move together. Approval is independent of navigation.
   const approvalTitle = (item) => {
     const by = item.approved && folder.approval && folder.approval.by ? " by " + folder.approval.by : "";
     return folder.canApprove === true ? (item.approved ? "Approved" + by + " · undo (A)" : "Approve (A)") : "Approved" + by;
@@ -796,10 +801,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     if (!item) return [];
     const can = folder.canApprove === true;
     return [
-      ...(${page} ? [
-        { id: "prev", label: "Previous", icon: ICON.up, keys: "K", group: "Folder review", bar: true, disabled: folder.at <= 0, press: () => stepFolder(-1) },
-        { id: "next", label: "Next", icon: ICON.down, keys: "J", group: "Folder review", bar: true, disabled: folder.at >= folder.items.length - 1, press: () => stepFolder(1) },
-      ] : []),
+      { id: "folder", label: "Folder navigation", slot: folderSlot, press: toggleFolderList },
       ...(item.pr && (can || item.approved) ? [
         { id: "approve", label: "Approve", icon: ICON.check, keys: "A", group: "Folder review", bar: true, named: true, pressed: Boolean(item.approved), disabled: !can, title: approvalTitle(item), press: () => void approveItem() },
       ] : []),
@@ -818,14 +820,14 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     actions: () => [
       ...folderActions(),
       ...(hasTour && step < 0 ? [{ id: "tour", label: pausedStep < 0 ? "Start Tour" : "Resume Tour", icon: "M6 4l14 8-14 8z", group: "Comments", bar: true, named: true, press: () => void startTour(pausedStep) }] : []),
-      { id: "comments", label: step >= 0 ? "Select area" : "Comments", icon: step >= 0 ? "M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6" : !draw.hidden || !pop.hidden ? ICON.commenting : ICON.comment, group: "Comments", bar: true, named: true, pressed: !draw.hidden || !pop.hidden, count: openCount, title: commentsTitle, press: () => pressComment(false) },
-      ...(${allowsWholePage} ? [
-        { id: "page", label: step >= 0 ? "General comment" : "Comment on the whole page", icon: ICON.comment, group: "Comments", bar: step >= 0, named: step >= 0, press: () => pressComment(true) },
-      ] : []),
       ...(waitingAll || threads.some((item) => item.waiting) ? [
         // Copy prompt shows while a thread anywhere on the site waits for an answer, as Drop's prompt counts them, not
         // only this page's: an agent's reply ends the wait.
-        { id: "prompt", label: "Copy prompt", icon: ICON.prompt, group: "Comments", bar: true, named: true, title: "Copy a prompt for all comments waiting for an answer", press: () => copyPrompt() },
+        { id: "prompt", label: "Copy prompt", icon: ICON.prompt, group: "Comments", bar: ${page}, title: "Copy a prompt for all comments waiting for an answer", press: () => copyPrompt() },
+      ] : []),
+      { id: "comments", label: step >= 0 ? "Select area" : "Comments", icon: step >= 0 ? "M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6" : !draw.hidden || !pop.hidden ? ICON.commenting : ICON.comment, group: "Comments", bar: true, named: true, pressed: !draw.hidden || !pop.hidden, count: openCount, title: commentsTitle, press: () => pressComment(false) },
+      ...(${allowsWholePage} ? [
+        { id: "page", label: step >= 0 ? "General comment" : "Comment on the whole page", icon: ICON.comment, group: "Comments", bar: step >= 0, named: step >= 0, press: () => pressComment(true) },
       ] : []),
       ...(session ? [{ id: "share", label: "Share", icon: ICON.share, bar: ${page}, named: true, title: "Share this review in Drop", press: shareReview }] : []),
       { id: "mark", label: "Marker", icon: "m9 11-6 6v3h9l3-3M22 12l-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4", press: () => void markFromMenu() },
@@ -1606,6 +1608,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
 
   // ---- Folder: a review that sits in a folder is one of its items, in the folder page's order ----
 
+  const focusFolder = () => (folderSlot.isConnected ? spot : moreButton).focus({ preventScroll: true });
   const itemUrl = (item) => drop + "/review/open#doc=" + encodeURIComponent(item.open);
   // fresh reads the primary: after a notice, a replica may still hold the old approval.
   async function loadFolder(fresh) {
@@ -1636,9 +1639,11 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     paintFolder();
   }
   function paintFolder() {
-    folderSeg.hidden = !${page} || !folderItem();
+    folderSeg.hidden = !folderItem();
     if (folderSeg.hidden) { actions.update(); return closeFolderList(); }
     const at = folder.at, total = folder.items.length, shown = !folderList.hidden;
+    folderPrev.disabled = at === 0;
+    folderNext.disabled = at === total - 1;
     spot.replaceChildren(String(at + 1), el("span", "of", "/ " + total));
     spot.title = folder.folder.title + " · " + (at + 1) + " of " + total + " · " + (shown ? "Hide" : "Show") + " the list ([)";
     spot.setAttribute("aria-label", folder.folder.title + ", " + (at + 1) + " of " + total + ". " + (shown ? "Hide" : "Show") + " the list");
@@ -1661,7 +1666,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     if (index === folder.at) {
       anchor.setAttribute("aria-current", "page");
       anchor.setAttribute("role", "button");
-      const close = (e) => { e.preventDefault(); closeFolderList(); spot.focus(); };
+      const close = (e) => { e.preventDefault(); closeFolderList(); focusFolder(); };
       anchor.addEventListener("click", close);
       anchor.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") close(e); });
     }
@@ -1691,7 +1696,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     if (current) { current.scrollIntoView({ block: "nearest" }); current.focus({ preventScroll: true }); }
   }
   function stepFolder(by) {
-    const item = folder && !folderSeg.hidden && folder.items[folder.at + by];
+    const item = folder && folderSlot.isConnected && folder.items[folder.at + by];
     if (item) void leaveFor(itemUrl(item));
   }
   // A step waits for the approval in flight: leaving the page could cancel its request.
@@ -1723,6 +1728,8 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       }
     }
   }
+  folderPrev.addEventListener("click", () => stepFolder(-1));
+  folderNext.addEventListener("click", () => stepFolder(1));
   spot.addEventListener("click", toggleFolderList);
   // J and K step, [ opens the list, A approves, L copies the review's link: on the bare page or in the toolbar, never
   // while typing or drawing, and after the page had its chance at the key.
@@ -1731,7 +1738,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     if (!folderItem() || event.defaultPrevented || event.isComposing || event.repeat || event.metaKey || event.ctrlKey) return;
     if (!paint.hidden || !draw.hidden || !pop.hidden) return;
     const key = event.key === "[" ? "[" : event.altKey || event.shiftKey ? "" : event.key.toLowerCase();
-    if (folderSeg.hidden && key !== "a" && key !== "l") return;
+    if (!folderSlot.isConnected && key !== "a" && key !== "l") return;
     const run = Object.hasOwn(FOLDER_KEYS, key) ? FOLDER_KEYS[key] : null;
     if (!run || (key === "a" && trustedOnly && !event.isTrusted)) return;
     if (event.currentTarget === host) {
@@ -2406,7 +2413,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     else if (!list.hidden) { e.stopPropagation(); list.hidden = true; focusComments(); }
     else if (!folderList.hidden) {
       e.stopPropagation();
-      if (root.activeElement && folderList.contains(root.activeElement)) spot.focus({ preventScroll: true });
+      if (root.activeElement && folderList.contains(root.activeElement)) focusFolder();
       closeFolderList();
     }
   }, true);

@@ -61,7 +61,7 @@ test("Escape leaves Draft mode when the framed page has focus", () => {
 
 test("Share starts on the pill, named, while Draft waits in ⋯", async () => {
   const { PILL_DEFAULT } = await import("../../app/utils/pill-layout.ts")
-  assert.deepEqual(PILL_DEFAULT.bar, ["comments", "share", "done"])
+  assert.deepEqual(PILL_DEFAULT.bar, ["copy-prompt", "comments", "share", "done"])
   assert.deepEqual(PILL_DEFAULT.named, ["comments", "share", "done"])
   assert.match(source, /label: "Share", icon: SHARE_ICONS\[d\.share\], \.\.\.pick\("share"/)
   assert.match(source, /id === "share" \? openShare\(event\)/)
@@ -76,6 +76,7 @@ test("each ⋯ action counts under its own usage id and shows its shortcut", asy
     [
       "agent",
       "comments",
+      "copy-prompt",
       "details",
       "device",
       "download",

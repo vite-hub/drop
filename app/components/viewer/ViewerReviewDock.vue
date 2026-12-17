@@ -655,6 +655,15 @@ watch(
   }
 }
 
+/* When the ViteHub mark takes a strip of the dock, keep the prompt, comment count and pins on two rows. */
+@media (width < 26rem) {
+  :root:has(> :is(vitehub-pill, vitehub-tools-off)[edge="bottom"])
+    .review-toolbar:has(:deep([data-usage="copy-prompt"]))
+    :deep([data-comment-trigger] [data-slot="label"]) {
+    display: none;
+  }
+}
+
 @media (width < 23rem) {
   .review-toolbar:has(:deep([aria-label="Hide comments"])) :deep([data-review-hand]) {
     display: none;
