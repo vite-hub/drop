@@ -216,7 +216,7 @@ test("an owner's message reads back as sent, and gives one feed event with ids o
   assert.deepEqual(read.thread[0].comments, [n])
   assert.deepEqual(read.statuses, { [body.message.id]: body.status })
   assert.deepEqual(read.pageActions, [])
-  assert.deepEqual(read.machine, { label: null, online: false })
+  assert.deepEqual(read.machine, { label: null, online: false, canStart: true })
   assert.equal(events().length, 1)
   assert.ok(!JSON.stringify(events()).includes(SECRET))
   const [{ seq, id, createdAt, ...event }] = await feed()
@@ -306,15 +306,15 @@ test("working messages keep their delivery session after the owner picks another
 test("the machine's ack shows in statuses, and the machine's name and state in machine", async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: Date.now() })
   const { message } = (await send()).body
-  await recordPoll("ada", "laptop")
+  await recordPoll("ada", "laptop", { clientId: "machine" })
   const [event] = await feed()
   vi.setSystemTime(Date.now() + 1_000)
   await ackAgentFeed("ada", { id: event.id, status: "delivered", via: "cli" })
   const read = (await conversation()).body
   assert.deepEqual(read.statuses[message.id], { status: "delivered", via: "cli", at: Date.now() })
-  assert.deepEqual(read.machine, { label: "laptop", online: true })
+  assert.deepEqual(read.machine, { label: "laptop", online: true, canStart: true })
   vi.setSystemTime(Date.now() + 120_000)
-  assert.deepEqual((await conversation()).body.machine, { label: "laptop", online: false })
+  assert.deepEqual((await conversation()).body.machine, { label: "laptop", online: false, canStart: true })
 })
 
 test("the owner's agent reads one message by id and answers it", async () => {

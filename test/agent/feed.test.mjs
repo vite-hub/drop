@@ -19,7 +19,10 @@ const { default: replyPost } = await import("../../server/api/comments/[id]/repl
 const { default: decisionDelete } = await import("../../server/api/drops/[id]/decision.delete.ts")
 const { default: decisionPut } = await import("../../server/api/drops/[id]/decision.put.ts")
 const { default: membersOnly } = await import("../../server/middleware/0.2.members-only.ts")
-const { addAgentFeedEvent, machineOnline } = await import("../../server/utils/agent-feed.ts")
+const { default: machinesGet } = await import("../../server/api/agent/machines/index.get.ts")
+const { default: machinesPatch } = await import("../../server/api/agent/machines/index.patch.ts")
+const { default: machinesDelete } = await import("../../server/api/agent/machines/index.delete.ts")
+const { addAgentFeedEvent, agentMachine } = await import("../../server/utils/agent-feed.ts")
 
 const DROP = "https://drop.example"
 const FEED = `${DROP}/api/agent/feed`
@@ -167,8 +170,13 @@ async function reply(handler, event) {
   const text = await response.text()
   return { status: response.status, text, body: text ? JSON.parse(text) : null }
 }
-const poll = ({ token = adaToken, after = 0, wait = 0, machine = "laptop" } = {}) =>
-  reply(feedGet, request(`/api/agent/feed?after=${after}&wait=${wait}&machine=${machine}`, { token }))
+const poll = ({ token = adaToken, after = 0, wait = 0, machine = "laptop", starts } = {}) =>
+  reply(
+    feedGet,
+    request(`/api/agent/feed?after=${after}&wait=${wait}&machine=${machine}${starts ? `&starts=${starts}` : ""}`, {
+      token,
+    }),
+  )
 const ack = (body, token = adaToken) => reply(ackPost, request("/api/agent/feed/ack", { method: "POST", token, body }))
 
 const commentOn = (id, person, version) => {
@@ -396,7 +404,7 @@ test("a waiting poll answers with an event that arrives meanwhile", async () => 
 
 test("an empty feed is 204, and every call records when the machine polled", async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: Date.now() })
-  assert.equal(await machineOnline(ada.who.userId), false)
+  assert.equal((await agentMachine(ada.who.userId)).online, false)
   assert.equal((await poll()).status, 204)
   vi.setSystemTime(Date.now() + 5_000)
   assert.equal((await poll()).status, 204)
@@ -405,9 +413,114 @@ test("an empty feed is 204, and every call records when the machine polled", asy
     machines.map((row) => ({ ...row })),
     [{ owner_id: ada.who.userId, machine: "laptop", last_poll_at: Date.now() }],
   )
-  assert.equal(await machineOnline(ada.who.userId), true)
-  assert.equal(await machineOnline(bob.who.userId), false)
+  assert.equal((await agentMachine(ada.who.userId)).online, true)
+  assert.equal((await agentMachine(bob.who.userId)).online, false)
   vi.setSystemTime(Date.now() + 91_000)
-  assert.equal(await machineOnline(ada.who.userId), false)
+  assert.equal((await agentMachine(ada.who.userId)).online, false)
   assert.equal((await poll({ machine: "x".repeat(81) })).status, 400)
+})
+
+const machineRow = (machine = "laptop") => ({
+  ...sql.prepare("SELECT * FROM agent_machines WHERE machine = ?").get(machine),
+})
+const browse = (who, handler, { method = "GET", machine, body } = {}) => {
+  state.who = who.who
+  return reply(handler, request(`/api/agent/machines${machine ? `?machine=${machine}` : ""}`, { method, body }))
+}
+const switchMachine = (body, machine = "laptop") => browse(ada, machinesPatch, { method: "PATCH", machine, body })
+const startEvent = () =>
+  addAgentFeedEvent({ ownerId: ada.who.userId, kind: "start", dropId: "card", version: 3, session: null, project: "x" })
+
+test("a poll stores what the computer reports about starting, and an older one leaves it unknown", async () => {
+  await poll()
+  assert.equal(machineRow().starts, null)
+  await poll({ starts: "0" })
+  assert.equal(machineRow().starts, 0)
+  await poll()
+  assert.equal(machineRow().starts, 0)
+  await poll({ starts: "1" })
+  assert.equal(machineRow().starts, 1)
+  assert.equal(machineRow().client_id, clientId)
+  assert.equal((await poll({ starts: "yes" })).status, 400)
+})
+
+test("a disabled machine records its poll, gets nothing and waits, and the events go out once it is enabled", async () => {
+  await poll()
+  await switchMachine({ enabled: false })
+  await commentOn("card", ada)
+  const before = machineRow().last_poll_at
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  assert.equal((await poll()).status, 204)
+  assert.ok(machineRow().last_poll_at > before)
+  assert.equal(sql.prepare("SELECT returned_at FROM agent_feed_events").get().returned_at, null)
+  assert.deepEqual(await agentMachine(ada.who.userId), { label: null, online: false, canStart: false })
+  const waiting = poll({ wait: 10 })
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  await switchMachine({ enabled: true })
+  assert.equal((await waiting).body.events.length, 1)
+  assert.equal((await agentMachine(ada.who.userId)).online, true)
+})
+
+test("a start event goes only to a machine allowed to start sessions", async () => {
+  await poll()
+  await switchMachine({ allowStart: false })
+  await startEvent()
+  await commentOn("card", ada)
+  const first = (await poll()).body
+  assert.deepEqual(
+    first.events.map((event) => event.kind),
+    ["comment"],
+  )
+  await switchMachine({ allowStart: true })
+  const later = (await poll({ after: first.cursor })).body
+  assert.deepEqual(
+    later.events.map((event) => event.kind),
+    ["start"],
+  )
+})
+
+test("the machines route lists only the admin's own computers, and a member gets 403", async () => {
+  role(bob, "admin")
+  await poll()
+  await poll({ token: bobToken, machine: "bob-pc" })
+  const mine = await browse(ada, machinesGet)
+  assert.deepEqual(
+    mine.body.map(({ machine, online, enabled, allowStart, starts }) => ({
+      machine,
+      online,
+      enabled,
+      allowStart,
+      starts,
+    })),
+    [{ machine: "laptop", online: true, enabled: true, allowStart: true, starts: null }],
+  )
+  assert.equal((await switchMachine({})).status, 400)
+  const foreign = { machine: "bob-pc", body: { enabled: false } }
+  assert.equal((await browse(ada, machinesPatch, { method: "PATCH", ...foreign })).status, 404)
+  assert.equal((await browse(ada, machinesDelete, { method: "DELETE", machine: "bob-pc" })).status, 404)
+  assert.equal(machineRow("bob-pc").enabled, 1)
+  role(bob, "member")
+  for (const [handler, method] of [
+    [machinesGet, "GET"],
+    [machinesPatch, "PATCH"],
+    [machinesDelete, "DELETE"],
+  ])
+    assert.equal(
+      (
+        await browse(bob, handler, {
+          method,
+          machine: "bob-pc",
+          body: method === "PATCH" ? { enabled: false } : undefined,
+        })
+      ).status,
+      403,
+    )
+})
+
+// Last: it revokes ada's consent for the test client, so her tokens stop working.
+test("disconnecting a computer removes it and its next poll is refused", async () => {
+  await poll()
+  assert.equal((await browse(ada, machinesDelete, { method: "DELETE", machine: "laptop" })).status, 200)
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM agent_machines").get().n, 0)
+  assert.equal((await poll()).status, 401)
 })

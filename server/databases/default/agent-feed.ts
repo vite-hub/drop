@@ -49,6 +49,10 @@ export const agentMachines = sqliteTable(
       .references(() => user.id, { onDelete: "cascade" }),
     machine: text("machine").notNull(),
     lastPollAt: integer("last_poll_at").notNull(),
+    enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
+    allowStart: integer("allow_start", { mode: "boolean" }).notNull().default(true),
+    starts: integer("starts", { mode: "boolean" }),
+    clientId: text("client_id"),
   },
   (table) => [primaryKey({ columns: [table.ownerId, table.machine] })],
 )

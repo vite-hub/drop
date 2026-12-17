@@ -233,6 +233,12 @@ To retrieve only a file's bytes, call `read_file` with its drop id or `/d/` link
 
 File reads use the same access checks as opening the drop. They require no browser session or share change. Private files stay private, links to a drop in the Trash stop working, and owners can still read their own Trash until it is permanently deleted. Whether an agent can display an image, parse a PDF, or inspect a video depends on its client's format support.
 
+## Your computers {#computers}
+
+An admin can connect the computer that runs their agent sessions, so messages and answers left in Drop reach the session that made them. On the Agents page, under **Your computers**, choose **Connect with Everyplace** and allow it. Drop only learns the session's id, never what the session is doing.
+
+Each computer has a switch to turn it off, which pauses its messages until you turn it on again, and a switch for **Can start new sessions**. Drop can only turn starting off. A computer that has turned it off itself keeps it off. While no computer may start sessions, a drop's Agent panel says so instead of offering **Start a session**. **Disconnect** removes the computer and revokes its access, so it has to be connected again.
+
 ## Private messages to your agent {#private-messages}
 
 An admin can write privately to the agent session responsible for a drop they own. Nobody else sees the messages, the replies or that they exist.
