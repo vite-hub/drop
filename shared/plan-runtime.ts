@@ -2722,8 +2722,8 @@ export function serverAppRuntime(): string {
     .replace("__DARK__", 'matchMedia("(prefers-color-scheme: dark)").matches')
   return String.raw`(() => {
   if (parent === window || parent.parent === parent) return;
-  const base = (location.pathname.match(/^\/preview\/\d+/) || [""])[0];
-  const report = () => parent.postMessage({ __drop: true, type: "location", path: (location.pathname.slice(base.length) || "/") + location.search + location.hash }, location.origin);
+  // A router's first replaceState drops the /preview/<port> prefix from the address, so each report strips it only when it is there.
+  const report = () => parent.postMessage({ __drop: true, type: "location", path: (location.pathname.replace(/^\/preview\/\d+(?=\/|$)/, "") || "/") + location.search + location.hash }, location.origin);
   for (const method of ["pushState", "replaceState"]) {
     const original = history[method];
     history[method] = function (...args) {
