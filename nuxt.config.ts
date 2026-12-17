@@ -22,6 +22,7 @@ import {
 import { cloudflareTemplate } from "./scripts/cloudflare-template.ts"
 import { deployment, type Host } from "./scripts/deployment.ts"
 import { legacyViteHubRoutes } from "./scripts/legacy-vitehub-routes.ts"
+import { serverAppRuntime } from "./scripts/server-app-runtime.ts"
 import { evlogOptions } from "./scripts/logging.ts"
 import { parseNotes } from "./scripts/release-notes.mjs"
 
@@ -412,10 +413,12 @@ export default defineNuxtConfig({
         options.errorHandler = [uploadErrorHandler, ...[options.errorHandler ?? []].flat()]
       },
       legacyViteHubRoutes,
+      serverAppRuntime,
     ],
     cloudflare: {
       wrangler: {
         name: cloudflareTemplate.name,
+        assets: { run_worker_first: ["/__drop/*"] },
         observability: { enabled: true, head_sampling_rate: 0.1, logs: { enabled: true, invocation_logs: false } },
         placement:
           process.env.CLOUDFLARE_D1_DATABASE_ID === HOSTED_D1 ? { region: "gcp:europe-west8" } : { mode: "smart" },

@@ -147,6 +147,8 @@ Set `DROP_CONTENT_ORIGIN` to a wildcard such as `https://*.drop-usercontent.exam
 - **No sign-in.** These hostnames serve a blank page that the viewer fills, so private drops never pass through them. Keep them outside oauth2-proxy or any other login wall.
 - **A plain hostname** such as `https://drop-usercontent.example.com` also works, but every drop then shares that origin, and its storage.
 
+An app with a built Node server runs in each reader's browser on its own `server-<hash>` hostname under the wildcard, so it needs the wildcard form. Drop serves the browser runtime for it, about 9 MB, from `/__drop/` on those hostnames. On Cloudflare and a VPS that works as deployed; Vercel, Netlify, and Deno Deploy don't give Drop's server those files, so server apps say they can't start there.
+
 ## Expiry {#expiry}
 
 Drops go to the Trash 30 days after their last visit (14 for temporary ones), stay restorable for 15 days, and are then deleted by the hourly cleanup job. [Review and share](/docs/review#expiry) explains what counts as a visit.
@@ -319,6 +321,7 @@ When upgrading, replace `DROP_HOST` with `VITEHUB_HOST` in your build environmen
 | Rate limits | Cloudflare's rate limiting binding. | Counted in memory per server instance, so looser on serverless hosts. |
 | Cleanup | Hourly. | Hourly on a VPS and Netlify, daily on Vercel so it works on Hobby. Deno Deploy has none: trashed drops and expired images stop being served but stay in the bucket. |
 | Caching | Rendered Markdown and the file count in Workers KV. | In memory. |
+| Server apps | Run in the reader's browser. | Same on a VPS. Vercel, Netlify, and Deno Deploy can't serve the browser runtime, so server apps don't start. |
 
 The cleanup job moves expired drops to the Trash, deletes what has been there 15 days, and removes expired code images and OAuth clients unused for a day.
 
