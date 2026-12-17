@@ -19,7 +19,9 @@ function allowEverywhere() {
 
 export async function releaseOrigin(origin: string, state: State | undefined) {
   const pattern = originPattern(origin)
-  const used = [state?.drop ?? DEFAULT_DROP, ...(state?.kept ?? [])].some((item) => originPattern(item) === pattern)
+  const used = [...(state?.drops.map(({ drop }) => drop) ?? [DEFAULT_DROP]), ...(state?.kept ?? [])].some(
+    (item) => originPattern(item) === pattern,
+  )
   if (!used) await browser.permissions.remove({ origins: [pattern] }).catch(() => false)
 }
 
@@ -110,7 +112,7 @@ export function useConnect(state: Ref<State | undefined>) {
         return false
       }
       if (state.value?.account) return true
-      const result = await send("link.start", {})
+      const result = await send("link.start", { drop })
       state.value = result.state
       if (result.ok) return true
       problem.value = result.problem

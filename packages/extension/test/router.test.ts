@@ -124,3 +124,49 @@ describe("router", () => {
     expect(reply).toEqual({ ok: false, error: "Refused: the answer held a token." })
   })
 })
+
+test("site and page rules isolate two sign-ins and reject stale toolbars after navigation or disconnect", async () => {
+  const { ask } = await background()
+  const team = createFakeDrop("https://team.example.org")
+  vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : String(input))
+    return (url.origin === team.drop ? team : drop).fetch(input, init)
+  })
+  vi.spyOn(fakeBrowser.tabs, "query").mockResolvedValue([] as never)
+  expect(await ask({ type: "deployment.add", drop: team.drop }, page)).toMatchObject({ ok: true })
+  const second = await linkTo(team)
+  const rule = { type: "rule.set", address: site, drop: team.drop }
+  expect(await ask(rule, content)).toMatchObject({ ok: false })
+  expect(await ask(rule, page)).toMatchObject({ ok: true, value: { drop: DROP } })
+  expect(await ask({ ...rule, address: site + "/mine", drop: DROP }, page)).toMatchObject({ ok: true })
+  drop.requests.length = team.requests.length = 0
+
+  const binding = { drop: team.drop, connection: second.id }
+  const teamRequest = (request: object) => ({ ...hostRequest(request), binding })
+  const upload = {
+    type: "upload",
+    path: "/api/review/comments",
+    data: { body: "Team only", page: "/pricing" },
+    files: [],
+  }
+  expect(await ask({ type: "notes.targets" }, content)).toMatchObject({
+    value: { ...binding, pages: { only: false, paths: ["/mine"] } },
+  })
+  expect(await ask(teamRequest({ type: "connect" }), content)).toMatchObject({ ok: true })
+  expect(await ask(teamRequest(upload), content)).toMatchObject({ value: { status: 200 } })
+  expect(team.threads.get(team.notesDrops.get(site)!)).toMatchObject([{ body: "Team only" }])
+  expect(await ask(hostRequest(upload), content)).toMatchObject({ value: { status: 401 } })
+  expect(drop.requests).toEqual([])
+
+  const mine = { ...content, tab: { ...content.tab, url: site + "/mine?filters=all" } }
+  const gone = { ...content, tab: { ...content.tab, url: "https://another.example.org" } }
+  expect(await ask({ type: "notes.targets" }, gone)).toMatchObject({ ok: false })
+  expect(await ask({ type: "notes.targets" }, mine)).toMatchObject({ value: { drop: DROP, connection } })
+  expect(await ask(teamRequest(upload), mine)).toMatchObject({ value: { status: 401 } })
+  expect(await ask(hostRequest({ type: "connect" }), mine)).toMatchObject({ ok: true })
+  expect(await ask({ type: "link.remove", drop: team.drop }, page)).toMatchObject({ ok: true })
+  expect(await ask({ type: "notes.targets" }, content)).toMatchObject({ value: { drop: team.drop, connection: null } })
+  expect(await ask(teamRequest(upload), content)).toMatchObject({ value: { status: 401 } })
+  expect(await ask(hostRequest({ type: "session" }), mine)).toMatchObject({ value: { name: "Example Reviewer" } })
+  expect(drop.threads.size).toBe(0)
+})

@@ -1,12 +1,7 @@
 import { browser, type Browser } from "wxt/browser"
+import type { HostSender } from "./host"
 import type { ContentRequests, Message, PageRequests } from "./messages"
 import { leaks } from "./secrets"
-
-interface ContentSender {
-  origin: string
-  tabId: number
-  windowId: number
-}
 
 type Payload<T, K extends keyof T> = T[K] extends [infer P, unknown] ? P : never
 type Result<T, K extends keyof T> = T[K] extends [unknown, infer R] ? R : never
@@ -17,17 +12,18 @@ export type PageHandlers = {
 export type ContentHandlers = {
   [K in keyof ContentRequests]: (
     payload: Payload<ContentRequests, K>,
-    sender: ContentSender,
+    sender: HostSender,
   ) => Promise<Result<ContentRequests, K>>
 }
 
 type Sender = Browser.runtime.MessageSender
 
-function contentSender(sender: Sender): ContentSender | undefined {
+function contentSender(sender: Sender): HostSender | undefined {
   if (sender.tab?.id === undefined || sender.frameId !== 0 || !sender.url) return undefined
-  const url = new URL(sender.url)
+  const url = new URL(sender.tab.url ?? sender.url)
+  if (url.origin !== new URL(sender.url).origin) return undefined
   if (url.protocol !== "https:" && url.protocol !== "http:") return undefined
-  return { origin: url.origin, tabId: sender.tab.id, windowId: sender.tab.windowId }
+  return { url, origin: url.origin, tabId: sender.tab.id, windowId: sender.tab.windowId }
 }
 
 type AnyReply = { ok: true; value: unknown } | { ok: false; error: string }
@@ -54,7 +50,7 @@ export async function route(
       // SAFETY: `type` is a content message, and its handler takes that message's payload.
       const handler = handlers.content[type as keyof ContentHandlers] as (
         payload: unknown,
-        sender: ContentSender,
+        sender: HostSender,
       ) => Promise<unknown>
       run = () => handler(payload, from)
     }

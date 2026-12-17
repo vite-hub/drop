@@ -31,13 +31,22 @@ export interface SiteIndex {
   at: number
 }
 
+export interface Deployment {
+  drop: string
+  name?: string
+  content?: string
+}
+
 interface Local {
   drop: string
-  hello: { drop: string; name: string; content?: string }
+  hello: Deployment
+  drops: Deployment[]
+  links: Record<string, Link>
   clients: Record<string, Client>
   link: Link
   hand: Hand
   kept: string[]
+  rules: Record<string, string>
   welcomed: boolean
   picked: Record<string, string>
 }
@@ -45,8 +54,8 @@ interface Local {
 interface Session {
   open: Record<string, string>
   folded: Record<string, true>
-  access: Access
-  index: SiteIndex
+  [access: `access:${string}`]: Access
+  [index: `index:${string}`]: SiteIndex
   signIn: number
 }
 
@@ -68,7 +77,7 @@ export const local = {
 export const session = {
   get: <K extends keyof Session>(key: K) => get<Session, K>("session", key),
   set: <K extends keyof Session>(key: K, value: Session[K]) => browser.storage.session.set({ [key]: value }),
-  remove: (key: keyof Session) => browser.storage.session.remove(key),
+  remove: (key: keyof Session) => browser.storage.session.remove<Session>(key),
 }
 
 export async function trustedOnly() {
