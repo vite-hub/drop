@@ -7,6 +7,7 @@ import type { reviewScript } from "../../shared/review-script"
 import { packageVersion } from "./scripts/package-version"
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url))
+const tsconfig = fileURLToPath(new URL("./tsconfig.json", import.meta.url))
 const LICENSE = fileURLToPath(new URL("../../LICENSE", import.meta.url))
 const REVIEW_SCRIPT = fileURLToPath(new URL("../../shared/review-script.ts", import.meta.url))
 const REVIEW_MODULE = "virtual:drop-review"
@@ -25,6 +26,7 @@ function dropReview(): Plugin {
       if (id !== resolved) return undefined
       const { module, dependencies } = await runnerImport<{ reviewScript: typeof reviewScript }>(REVIEW_SCRIPT, {
         configFile: false,
+        tsconfig,
         root: ROOT,
         logLevel: "error",
       })
@@ -90,6 +92,7 @@ export default defineConfig({
     },
   },
   vite: () => ({
+    tsconfig,
     define: iconBundle,
     plugins: [dropReview(), tailwindcss()],
   }),

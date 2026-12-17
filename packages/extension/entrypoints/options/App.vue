@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiInput from "../../../../app/components/ui/Input.vue"
 import UiButton from "../../../../app/components/ui/Button.vue"
 
 import { computed, onMounted, ref, watch } from "vue"
@@ -6,11 +7,13 @@ import { browser } from "wxt/browser"
 import DropMark from "../../../../app/components/DropMark.vue"
 import AccountLink from "../../components/AccountLink.vue"
 import DropAddress, { type DropChoice } from "../../components/DropAddress.vue"
+import DropSelect from "../../components/DropSelect.vue"
 import HandChoice from "../../components/HandChoice.vue"
 import KeptSites from "../../components/KeptSites.vue"
 import type { Hand } from "../../lib/messages"
 import SetupDetails from "../../components/SetupDetails.vue"
-import { DEFAULT_DROP, isBeta, releaseOrigin, setHand, useBackground } from "../../lib/page"
+import { ruleAddress } from "../../lib/destinations"
+import { isBeta, releaseOrigin, setHand, useBackground } from "../../lib/page"
 
 const { state, error, busy, act } = useBackground()
 const choice = ref<DropChoice>()
@@ -30,12 +33,39 @@ watch(hand, (next) => {
   if (next === "everywhere") handDenied.value = false
 })
 
-const moved = computed(() => !!choice.value && !!state.value && choice.value.drop !== state.value.drop)
+const newAddress = ref("")
+const newDrop = ref("")
+const key = computed(() => ruleAddress(newAddress.value))
+const wholeSite = computed(() => key.value && key.value === new URL(key.value).origin)
+const rules = computed(() => Object.entries(state.value?.rules ?? {}))
+const known = computed(() => state.value?.drops.some(({ drop }) => drop === choice.value?.drop))
+const ruleError = ref("")
 
-function useDrop() {
+watch(
+  () => state.value?.drops,
+  (drops) => {
+    if (drops && !drops.some(({ drop }) => drop === newDrop.value)) newDrop.value = drops[1]?.drop ?? ""
+  },
+)
+
+async function addDrop() {
   const drop = choice.value?.drop
-  if (!drop) return
-  return drop === DEFAULT_DROP ? act("deployment.reset", {}) : act("deployment.set", { drop })
+  if (drop && (await act("deployment.add", { drop }))) {
+    choice.value = undefined
+    newDrop.value = drop
+  }
+}
+
+async function removeDrop(drop: string) {
+  if (await act("deployment.remove", { drop })) await releaseOrigin(drop, state.value)
+}
+
+async function saveRule() {
+  if (!key.value) {
+    ruleError.value = "Enter an HTTPS site or page, or a domain like *.example.org."
+    return
+  }
+  if (await act("rule.set", { address: key.value, drop: newDrop.value })) newAddress.value = ""
 }
 
 async function saveHand() {
@@ -60,25 +90,105 @@ async function removeSite(origin: string) {
 
     <template v-if="state">
       <section class="flex flex-col gap-3" aria-labelledby="account-heading">
-        <h2 id="account-heading" class="label-mono">Account</h2>
-        <AccountLink
-          :state="state"
-          unlink
-          :busy="busy === 'link.remove'"
-          @state="(next) => (state = next)"
-          @unlink="act('link.remove', {})"
-        />
-        <SetupDetails label="Change Drop address">
-          <DropAddress v-model:choice="choice" :state="state" />
-          <div v-if="moved" class="mt-3 flex flex-wrap items-center gap-3 rounded-lg bg-muted p-3 text-sm">
-            <span class="flex-1">Changing your Drop disconnects this browser.</span>
-            <UiButton
-              label="Use this Drop"
-              :loading="busy === 'deployment.set' || busy === 'deployment.reset'"
-              @click="useDrop"
-            />
+        <h2 id="account-heading" class="label-mono">Drops</h2>
+        <div v-for="(item, index) in state.drops" :key="item.drop" class="flex flex-col gap-2">
+          <AccountLink
+            :state="{ ...state, ...item, account: item.account }"
+            unlink
+            :busy="busy === 'link.remove'"
+            @state="(next) => (state = next)"
+            @unlink="act('link.remove', { drop: item.drop })"
+          />
+          <div v-if="state.drops.length > 1" class="flex items-center gap-2 pl-11">
+            <span v-if="index === 0" class="text-xs text-muted">Default for sites without a rule</span>
+            <template v-else>
+              <UiButton
+                variant="link"
+                size="sm"
+                label="Make default"
+                @click="act('deployment.set', { drop: item.drop })"
+              />
+              <UiButton
+                v-if="!item.account && !rules.some(([, drop]) => drop === item.drop)"
+                variant="ghost"
+                size="sm"
+                label="Remove"
+                @click="removeDrop(item.drop)"
+              />
+            </template>
           </div>
+        </div>
+        <SetupDetails :key="state.drops.length" label="Add another Drop">
+          <DropAddress v-model:choice="choice" :state="state" adding />
+          <p v-if="known" class="mt-2 text-muted">This Drop is already in your list.</p>
+          <UiButton
+            v-else-if="choice"
+            class="mt-3"
+            label="Add Drop"
+            :loading="busy === 'deployment.add'"
+            @click="addDrop"
+          />
         </SetupDetails>
+      </section>
+
+      <section class="flex flex-col gap-3 border-t border-default pt-6" aria-labelledby="rules-heading">
+        <h2 id="rules-heading" class="label-mono">Where comments go</h2>
+        <p v-if="state.drops.length === 1" class="text-muted">
+          Add another Drop to choose where comments go for a site or page.
+        </p>
+        <template v-else>
+          <p class="text-muted">
+            A page rule takes priority over its site. You can also choose a Drop from the toolbar button.
+          </p>
+          <ul v-if="rules.length" class="divide-y divide-default">
+            <li v-for="[address, drop] in rules" :key="address" class="flex items-center gap-2 py-2">
+              <span class="min-w-0 flex-1 font-mono text-xs wrap-anywhere">{{
+                address.replace(/^https:\/\//, "")
+              }}</span>
+              <DropSelect
+                class="max-w-1/2"
+                :aria-label="`Drop for ${address}`"
+                :drops="state.drops"
+                :model-value="drop"
+                @update:model-value="(next) => act('rule.set', { address, drop: next })"
+              />
+              <UiButton
+                variant="ghost"
+                icon="i-mingcute-delete-2-line"
+                :aria-label="`Remove rule for ${address}`"
+                @click="act('rule.set', { address })"
+              />
+            </li>
+          </ul>
+          <form class="flex flex-col gap-2" @submit.prevent="saveRule">
+            <label for="rule-address" class="font-medium text-highlighted">Domain or page URL</label>
+            <div class="flex flex-wrap gap-2">
+              <UiInput
+                id="rule-address"
+                v-model="newAddress"
+                class="min-w-44 flex-1"
+                placeholder="tickets.example.org"
+                spellcheck="false"
+                autocomplete="off"
+                required
+                aria-describedby="rule-hint"
+                :aria-invalid="!!ruleError"
+                @update:model-value="ruleError = ''"
+              />
+              <DropSelect v-model="newDrop" class="max-w-48" aria-label="Send comments to" :drops="state.drops" />
+              <UiButton
+                type="submit"
+                :label="key && state.rules[key] ? 'Update rule' : 'Add rule'"
+                :loading="busy === 'rule.set'"
+              />
+            </div>
+            <div id="rule-hint" class="text-xs text-muted wrap-anywhere" aria-live="polite">
+              <span v-if="ruleError" class="text-error" role="alert">{{ ruleError }}</span>
+              <span v-else-if="key">{{ wholeSite ? "Whole site" : "Only this page" }} · {{ key }}</span>
+              <span v-else>Use a domain for the whole site, *.example.org for subdomains or a path for one page.</span>
+            </div>
+          </form>
+        </template>
       </section>
 
       <section class="flex flex-col gap-2 border-t border-default pt-6" aria-labelledby="hand-heading">

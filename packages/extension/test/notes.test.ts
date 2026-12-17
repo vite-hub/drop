@@ -3,12 +3,13 @@ import { fakeBrowser } from "wxt/testing/fake-browser"
 import { createFakeDrop, DROP, linkTo, type FakeDrop } from "./fake-drop"
 
 let drop: FakeDrop
+let connection: string
 
 beforeEach(async () => {
   drop = createFakeDrop()
   vi.stubGlobal("fetch", drop.fetch)
   await fakeBrowser.storage.local.set({ drop: DROP })
-  await linkTo(drop)
+  connection = (await linkTo(drop)).id
 })
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -105,7 +106,7 @@ describe("review API proxy", () => {
     vi.stubGlobal("fetch", drop.fetch)
     drop.revokeAll()
     drop.reviewTokens.clear()
-    await fakeBrowser.storage.session.remove("access")
+    await fakeBrowser.storage.session.remove(`access:${connection}`)
     await expect(notes.reviewFetch(site, "notes", "/api/review/comments", { method: "GET" })).resolves.toMatchObject({
       status: 401,
     })
@@ -141,7 +142,7 @@ describe("notes API", () => {
     expect(first).toMatchObject({ origins: [site], etag: expect.any(String) })
     expect(await notes.siteIndex()).toEqual(first)
     expect(drop.counts.index).toBe(1)
-    expect(await fakeBrowser.storage.session.get("index")).toEqual({ index: first })
+    expect(await fakeBrowser.storage.session.get(`index:${connection}`)).toEqual({ [`index:${connection}`]: first })
 
     await notes.siteIndex({ fresh: true })
     expect(drop.requests.findLast((r) => r.url.endsWith("/index"))).toBeDefined()

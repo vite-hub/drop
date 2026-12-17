@@ -1,6 +1,7 @@
 import { eq, inArray, sql } from "drizzle-orm"
 import * as v from "valibot"
 import { db } from "vite-hub/database"
+import { useServerEnv } from "vite-hub/env"
 import { checkForm, formFields } from "vite-hub/forms"
 import { type H3Event, HTTPError } from "vite-hub/server"
 import { MAX_FIELD_TEXT } from "#shared/comment-field-limits.js"
@@ -12,22 +13,33 @@ import type { DropRow } from "./drops/types"
 import type { Identity } from "./identity"
 import { settingsRole, settingsTeam } from "./teams"
 
-type Placed = Pick<DropRow, "teamFolder" | "teamId" | "ancestors" | "role">
+type Placed = Pick<DropRow, "id" | "siteUrl" | "teamFolder" | "teamId" | "ancestors" | "role">
 
-const fieldsTeam = (row: Placed, event?: H3Event) => (privateNote(row) ? null : settingsTeam(row, event))
+function fieldsTeam(row: Placed, event?: H3Event, origin?: string) {
+  if (privateNote(row)) return null
+  const team = settingsTeam(row, event)
+  if (team !== TEAM_DROP) return team
+  const scope = useServerEnv(event)
+    .drop.commentFieldScope.split(/,(?!\d*\})|[\r\n]/)
+    .map((item) => item.trim())
+    .filter(Boolean)
+  if (!scope.length || scope.includes(row.id) || row.ancestors?.some((folder) => scope.includes(folder.id))) return team
+  const address = origin ?? row.siteUrl
+  return address && scope.some((item) => item.includes("://") && new URLPattern(item).test(address)) ? team : null
+}
 
 async function schemaOf(teamId: string) {
   const [row] = await db.select().from(commentFieldSchemas).where(eq(commentFieldSchemas.teamId, teamId)).limit(1)
   return row?.schema ?? null
 }
 
-export async function commentFieldsFor(row: Placed, event?: H3Event) {
-  const team = fieldsTeam(row, event)
+export async function commentFieldsFor(row: Placed, event?: H3Event, origin?: string) {
+  const team = fieldsTeam(row, event, origin)
   return team ? schemaOf(team) : null
 }
 
-export async function commentFieldsOfTeams(rows: Placed[], event?: H3Event) {
-  const teams = rows.map((row) => fieldsTeam(row, event))
+export async function commentFieldsOfTeams(rows: Placed[], event?: H3Event, origin?: string) {
+  const teams = rows.map((row) => fieldsTeam(row, event, origin))
   const ids = [...new Set(teams.filter((team) => team !== null))]
   if (!ids.length) return teams.map(() => null)
   const found = await db
@@ -100,8 +112,13 @@ function formSchema(schema: CommentFields) {
   )
 }
 
-export async function checkCommentFields(site: Placed, values: FieldValues | undefined, event?: H3Event) {
-  const schema = await commentFieldsFor(site, event)
+export async function checkCommentFields(
+  site: Placed,
+  values: FieldValues | undefined,
+  origin?: string,
+  event?: H3Event,
+) {
+  const schema = await commentFieldsFor(site, event, origin)
   if (!schema) return {}
   const form = formSchema(schema)
   const [error, checked] = await checkForm(form, values ?? {})

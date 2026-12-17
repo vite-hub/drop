@@ -517,6 +517,7 @@ const EXTENSION_TRANSPORT = String.raw`// One message to the extension's backgro
     if (found.destination) {
       const next = found.destination;
       drop = bridge.drop = next.drop;
+      bridge.connection = next.connection;
       bridge.targets = next.targets;
       bridge.wholePageComments = next.wholePageComments === true;
       targetId = next.target || next.targets[0].id;
@@ -609,7 +610,42 @@ const EXTENSION_CAPTURE = String.raw`${DESCRIBE_PINNED}
     }
   }`
 
-const EXTENSION_UNFOLD = String.raw`// The toolbar button on a folded hand opens it, as a press on the hand does.
+const EXTENSION_UNFOLD = String.raw`// The content script keeps drafts only for this document. On SPA navigation location
+  // already points at the next page, while presencePage still identifies the composer.
+  const draftKey = (at) => JSON.stringify([drop, bridge.connection, targetId, at]);
+  bridge.keepDraft = () => {
+    if (signal.aborted) return;
+    const box = area ? newBox : replyBox;
+    const files = box.files();
+    if (!area && (openN === null || (!box.note.value && !files.length))) return;
+    const selection = area && { ...area, retake: undefined, sameView: undefined };
+    bridge.drafts?.set(draftKey(presencePage), {
+      text: box.note.value, files, draft: box.draft, area: selection, thread: openN, fields: area?.savedFields || newFields.values().fields,
+    });
+  };
+  function restoreDraft() {
+    const key = draftKey(herePage());
+    const saved = bridge.drafts?.get(key);
+    if (!saved || signal.aborted || area || openN !== null || busy) return;
+    if (saved.area) {
+      area = saved.area;
+      area.savedFields = saved.fields;
+      pill.hidden = true;
+      if (area.boxed) { place(box, area.rect); box.hidden = false; }
+      showComposer();
+      if (!area.wholePage) {
+        area.sameView = () => false;
+        trackScreenshot(area, area.shot);
+      }
+      newBox.restore(saved);
+    } else {
+      if (!session || listedSession !== session || listedPage !== pageKey() || !threads.some((item) => item.n === saved.thread)) return;
+      openThread(saved.thread);
+      replyBox.restore(saved);
+    }
+    bridge.drafts.delete(key);
+  }
+  // The toolbar button on a folded hand opens it, as a press on the hand does.
   bridge.unfold = () => {
     if (!pill.hasAttribute("collapsed")) return false;
     pill.shadowRoot.querySelector("button.mark").click();
@@ -853,6 +889,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       if (sending && sending.page === here && !threads.some((item) => item.requestId === sending.requestId)) threads.unshift(sending);
       if (presence) onPresence();
       render();
+      ${page ? "" : "restoreDraft();"}
       const opened = threads.find((item) => item.n === openN);
       if (opened && unreadReply(opened)) markSeen(opened);
       void loadFields();
@@ -1691,7 +1728,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   const attachmentList = ${createAttachmentList.toString()};
   const imageProblem = ${imageRejection.toString()};
   function composer(form) {
-    const draft = submission(uuid);
+    let draft = submission(uuid);
     const note = $("textarea", form), files = $(".files", form), input = $("input[type=file]", form), msg = $(".msg", form);
     const submit = $("[type=submit]", form);
     nameButton(submit, submit.getAttribute("aria-label"));
@@ -1769,7 +1806,8 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       form.requestSubmit();
     });
     return {
-      note, show, draft,
+      note, show, get draft() { return draft; },
+      ${page ? "" : "restore(saved) { draft = saved.draft; note.value = saved.text; fit(); add(saved.files); },"}
       files: () => attachments.files.value.map((item) => item.file),
       reset() { draft.reset(); attachments.clear(); paint(); note.value = ""; fit(); show(""); },
       // Whether this submit may send; each press counts once.
@@ -1817,7 +1855,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       } else if (field.type === "boolean") {
         input = el("input", "check");
         input.type = "checkbox";
-        if (required(name)) values[name] = false;
+        if (required(name)) values[name] ??= false;
         input.addEventListener("change", () => set(name, required(name) || input.checked ? input.checked : undefined));
       } else {
         input = el("input", "line");
@@ -1828,6 +1866,10 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
           input.step = field.type === "integer" ? "1" : "any";
         } else input.maxLength = ${MAX_FIELD_TEXT};
         input.addEventListener("input", () => set(name, numeric && input.value !== "" ? Number(input.value) : input.value.trim()));
+      }
+      if (values[name] !== undefined) {
+        if (field.type === "boolean") input.checked = values[name];
+        else input.value = values[name];
       }
       input.id = "field-" + name;
       input.required = required(name);
@@ -1840,6 +1882,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       if (!schema) { root.remove(); return paint(); }
       Object.keys(schema.properties).forEach((name) => {
         const field = schema.properties[name];
+        if (area?.savedFields && Object.hasOwn(area.savedFields, name)) values[name] = area.savedFields[name];
         const buttons = field.type === "integer" && field.maximum - field.minimum < 10;
         const label = el(buttons ? "span" : "label", buttons ? "label" : "", field.title);
         label.id = "field-label-" + name;
@@ -1852,6 +1895,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
         ctl.appendChild(control(name, field, label));
         root.append(label, ctl);
       });
+      if (area) delete area.savedFields;
       $(".field", form).after(root);
       paint();
       placeDraft();
@@ -2430,7 +2474,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       await ensureToken();
       const path = api + "/" + item.n + "/replies", files = replyBox.files();
       const text = body.slice(0, 4000);
-      const requestId = replyBox.draft.requestId(session, targetId, path, text, ...files);
+      const requestId = replyBox.draft.requestId(${page ? "session" : "drop, bridge.connection"}, targetId, path, text, ...files);
       const data = { body: text, requestId };
       await checked(files.length ? hostUpload(path, data, files.map(imageFile)) : hostCall(path, "POST", data));
       replyBox.reset();
@@ -2568,7 +2612,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       const submittedSession = session, submittedTarget = targetId, submittedArea = area;
       const current = () => session === submittedSession && targetId === submittedTarget && area === submittedArea;
       const attached = newBox.files();
-      data.requestId = newBox.draft.requestId(session, targetId, area, JSON.stringify(data), ...attached);
+      data.requestId = newBox.draft.requestId(${page ? "session, targetId, area" : "drop, bridge.connection, targetId, area.rect"}, JSON.stringify(data), ...attached);
       data.environment = environment();
       showSending(data);
       ${page ? "const shot = await area.shot;" : ""}
@@ -2644,6 +2688,12 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   function syncPresencePage() {
     const at = herePage();
     if (presencePage === at) return;
+    ${
+      page
+        ? ""
+        : `bridge.pageChanged?.();
+    if (signal.aborted) return;`
+    }
     presencePage = at;
     stopTyping();
     selected = null;
@@ -2669,6 +2719,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       const client = await presenceClient();
       if (!session || presence || signal.aborted) return;
       syncPresencePage();
+      if (signal.aborted) return;
       const room = client.connectRealtimeRoom("presence", answer.room, { origin: drop, params: { ticket: answer.ticket }, identity: answer.you });
       room.setLocal("active", active);
       room.setLocal("at", herePage());
@@ -2951,7 +3002,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const index = tourLink.get("step");
     if (hasTour && session && /^\d+$/.test(index)) void startTour(Number(index));
   }
-  ${page ? "beginReview();" : "render(); void resume().then(beginReview);"}
+  ${page ? "beginReview();" : "render(); restoreDraft(); void resume().then(beginReview);"}
 })();`
 }
 
