@@ -16,14 +16,51 @@ function images(
   return screenshot + (files.length ? `\n${indent}Images: ${files.join(" ")}` : "")
 }
 
+const commentBody = (comment: DropComment) =>
+  comment.body || (comment.suggestion == null ? "(no words, only the image)" : "(no note)")
+
+export const openComments = (comments: DropComment[]) =>
+  comments.filter((comment) => !comment.resolved).sort((a, b) => a.n - b.n)
+
 export const commentList = (comments: DropComment[], url: string, version: number, kind?: DropDetail["kind"]) => {
   const reference = kind === "site" ? formatSiteElementReference : formatElementReference
   return comments
     .map(
       (comment) =>
-        `${comment.n}. ${reference(comment).replace(/\n/g, "\n   ")}${suggestionLine(comment.suggestion)}\n   ${(comment.body || (comment.suggestion == null ? "(no words, only the image)" : "(no note)")).replace(/\n/g, "\n   ")} (${writtenBy(comment)}${comment.version < version ? `, on v${comment.version}` : ""})${comment.resolved ? " [resolved]" : ""}${images(comment, url)}${comment.replies.map((reply) => `\n   ↳ ${writtenBy(reply)}: ${reply.body.replace(/\n/g, "\n     ")}${images(reply, url, "     ")}`).join("")}`,
+        `${comment.n}. ${reference(comment).replace(/\n/g, "\n   ")}${suggestionLine(comment.suggestion)}\n   ${commentBody(comment).replace(/\n/g, "\n   ")} (${writtenBy(comment)}${comment.version < version ? `, on v${comment.version}` : ""})${comment.resolved ? " [resolved]" : ""}${images(comment, url)}${comment.replies.map((reply) => `\n   ↳ ${writtenBy(reply)}: ${reply.body.replace(/\n/g, "\n     ")}${images(reply, url, "     ")}`).join("")}`,
     )
     .join("\n")
+}
+
+export const markdownWithComments = (markdown: string, comments: DropComment[], url: string, version: number) =>
+  `${markdown}\n\n## Open comments\n\n${commentList(comments, url, version)}`
+
+export function printNotes(comments: DropComment[], url: string, version: number) {
+  const message = (item: DropComment | DropComment["replies"][number]) => ({
+    by: writtenBy(item),
+    body: item.body,
+    files: item.attachments.map((file) => ({ name: file.filename, href: new URL(file.url, url).href })),
+  })
+  return comments.map((comment) => {
+    const { n, kind, areaLayout, imageKey, selector, quote, quoteContext, label } = comment
+    const earlier = comment.version < version
+    return {
+      n,
+      kind,
+      areaLayout,
+      imageKey,
+      selector,
+      quote,
+      quoteContext,
+      label,
+      earlier,
+      ...message(comment),
+      by: `${writtenBy(comment)}${earlier ? `, on v${comment.version}` : ""}`,
+      body: commentBody(comment),
+      suggestion: suggestionLine(comment.suggestion, "").trim(),
+      replies: comment.replies.map(message),
+    }
+  })
 }
 
 export function feedbackMarkdown(
@@ -34,7 +71,7 @@ export function feedbackMarkdown(
   kind?: DropDetail["kind"],
   errors: DropRuntimeError[] = [],
 ) {
-  const open = comments.filter((comment) => !comment.resolved).sort((a, b) => a.n - b.n)
+  const open = openComments(comments)
   const thrown = errors.length ? `\n\n${errorsSection(version, errors)}` : ""
   return `## Feedback on "${title}"\n\n${url}\n\n${commentList(open, url, version, kind) || "No open comments."}${thrown}\n\nDrop a new version that addresses these.`
 }

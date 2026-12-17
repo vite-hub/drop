@@ -81,7 +81,7 @@ export function useViewerFrame(options: {
   draftMove?: (place: DraftPlace) => void
   draftAct?: (act: Extract<FrameMessage, { type: "draft-act" }>["act"], id: string) => void
   draftTools?: Ref<boolean>
-  docAction?: (action: "markdown" | "download" | "pdf") => void
+  docAction?: (action: "markdown" | "download" | "pdf" | "comments") => void
   docIntent?: (what: "markdown" | "folder") => void
   docCopied?: (ok: boolean, error?: string) => void
   openDrop?: (id: string) => void
