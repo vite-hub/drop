@@ -2397,7 +2397,7 @@ test("a tour only discloses steps for the exact preview and images belonging to 
   const {
     body: { token: bearer },
   } = await token()
-  const key = crypto.randomUUID() + ".md"
+  const key = crypto.randomUUID() + ".txt"
   const read = (suffix = "") =>
     answer(
       tour,

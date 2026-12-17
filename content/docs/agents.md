@@ -277,6 +277,14 @@ When no session is responsible for a drop, or your machine reported that it's go
 
 Drop suggests the project from `agent.session.project` in the owner's last publish of that drop. Without one, it takes the nearest folder above the drop that the same owner has given a project. Set a folder's project with `update_drop` and `agentProject`, a project name or folder path of up to 200 characters. An empty string clears it. Only an admin can set it, on a folder they own.
 
+## Share from your phone {#share-from-phone}
+
+On Android, open Drop in Chrome while signed in, open Chrome's menu and choose **Add to Home screen**, then **Install**. After that, **Drop** appears in Android's share menu. Share a photo, a screenshot, a PDF, a link or some text to it, and Drop opens on what it saved.
+
+Each file becomes a private drop in your **Shared from phone** folder, which Drop creates the first time. A single link becomes a link drop, and other text becomes a Markdown doc. A file can be up to 4 MiB, and one share can carry 10 files. If you are signed out, nothing is saved: sign in and share again.
+
+Your connected agent finds the folder with `list_folders`, lists it with `list_drops`, newest first, and reads each item with `read_drop` or `read_file`. Ask it for "what I just shared from my phone".
+
 ## Where agents publish {#folders}
 
 Before publishing something new, an agent calls `list_folders`. It lists the folders you can publish into, the team's first, each with its path and the start of its description. With `query`, it lists only the folders whose name, path, or description has those words, each with its whole description. The agent passes the folder whose description fits to `publish` and follows what the description asks, such as how to name the doc. When none fits, it publishes at the top.
