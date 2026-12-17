@@ -7,7 +7,8 @@ import { teamOf, teamsEnabled } from "./teams"
 
 export function sharePolicy(event?: H3Event): { mode: DropMode; publicLinks: boolean } {
   const { mode, publicLinks, publicLinkDays } = useServerEnv(event).drop
-  return { mode: mode === "team" ? "team" : "personal", publicLinks: publicLinks && publicLinkDays.trim() !== "0" }
+  const days = publicLinkDays.trim()
+  return { mode: mode === "team" ? "team" : "personal", publicLinks: publicLinks && !(days && Number(days) === 0) }
 }
 
 export function modeFor(

@@ -216,12 +216,14 @@ test("a public link stays open until someone changes it, and the operator can tu
   state.publicLinks = false
   assert.match(await refused(), /Public links are off/)
   state.publicLinks = true
-  state.publicLinkDays = "0"
-  assert.match(
-    await refused(),
-    /Public links are off/,
-    "DROP_PUBLIC_LINK_DAYS=0 from an older setup still turns them off",
-  )
+  for (const zero of ["0", " 00 ", "0.0"]) {
+    state.publicLinkDays = zero
+    assert.match(
+      await refused(),
+      /Public links are off/,
+      `DROP_PUBLIC_LINK_DAYS=${zero} from an older setup still turns them off`,
+    )
+  }
 })
 
 test("the stay-open migration closes links whose window had ended and clears every deadline", async () => {
@@ -236,8 +238,18 @@ test("the stay-open migration closes links whose window had ended and clears eve
   sql.exec(migrations().find(({ name }) => name === "0069_public_links_stay_open.sql").sql)
   const read = (id) => ({ ...sql.prepare("SELECT share, public_until FROM drops WHERE id = ?").get(id) })
   assert.deepEqual(read(open.id), { share: "public_comment", public_until: null }, "an open link stays open for good")
-  assert.deepEqual(read(ended.id), { share: "private", public_until: null })
   assert.deepEqual(read(launch.id), { share: "team", public_until: null }, "a team folder still reaches the team")
+  assert.equal(read(ended.id).public_until, null)
+
+  const reach = async (id) => {
+    const drop = await findDrop(id)
+    return [permissions(drop, who).view, permissions(drop, null).view]
+  }
+  assert.deepEqual(await reach(ended.id), [true, false], "on a team Drop an ended link falls back to the team")
+  assert.deepEqual(await reach(open.id), [true, true])
+  state.mode = "personal"
+  assert.deepEqual(await reach(ended.id), [false, false], "on a personal Drop an ended link reaches nobody")
+  assert.equal(permissions(await findDrop(ended.id), mate).view, true, "its owner still opens it")
 })
 
 test("a folder edit link lets signed-in people publish versions inside it until the owner revokes it", async () => {
