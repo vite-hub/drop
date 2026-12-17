@@ -5,6 +5,7 @@ import * as v from "valibot"
 import { blob } from "vite-hub/blob"
 import { db } from "vite-hub/database"
 import { appPageFor, contentTypeOf, isTextFile } from "#shared/project-bundle"
+import { APP_ARCHIVE_PATH } from "#shared/types"
 import { dropFiles } from "../databases/default/index"
 import { canOpenApp } from "./quotas"
 import { type AppMode, contentOrigin, onOwnOrigin, standaloneOrigins } from "./content-origin"
@@ -85,6 +86,7 @@ async function lookUpAppFiles(
   if (!drop || drop.kind !== "app" || drop.trashedAt !== null || drop.expired || !permissions(drop, who).view)
     return null
   if (standalone && !(await canOpenApp(drop.ownerId))) return null
+  if (drop.server && drop.blobKey) return new Map([[APP_ARCHIVE_PATH, drop.blobKey]])
   const rows = await db
     .select({ path: dropFiles.path, blobKey: dropFiles.blobKey })
     .from(dropFiles)

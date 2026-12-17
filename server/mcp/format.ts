@@ -34,6 +34,7 @@ export function mcpDrop(drop: DropSummary, origin: string, row?: Pick<DropRow, "
     ...(drop.snippet ? { match: drop.snippet } : {}),
     ...(drop.items !== undefined ? { items: drop.items } : {}),
     ...(drop.href ? { href: drop.href } : {}),
+    ...(drop.server ? { server: drop.server } : {}),
     share: drop.share,
     ...(drop.publicUntil ? { publicUntil: new Date(drop.publicUntil).toISOString() } : {}),
     ...(drop.teamFolder ? { teamFolder: true } : {}),

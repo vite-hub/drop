@@ -3630,6 +3630,13 @@ watch(
               />
             </div>
           </div>
+          <div v-else-if="drop.server" :key="drop.id" class="grid flex-1 place-items-center p-10 text-center">
+            <div>
+              <Icon name="i-mingcute-server-line" class="size-8 text-dimmed" />
+              <p class="mt-3 text-sm text-muted">This app runs its own server, which Drop can't start here yet.</p>
+              <p class="mt-1 font-mono text-sm">{{ drop.server.command.join(" ") }}</p>
+            </div>
+          </div>
           <ViewerDevice
             v-else-if="contentOrigin || docFrames.shown.value !== undefined"
             :style="editorReady ? { flex: '0 0 ' + headerHeight + 'px' } : undefined"

@@ -573,6 +573,7 @@ export async function createSiteDrop(
       teamId: null,
       resources: null,
       previewPulls,
+      server: null,
       role: input.role ?? null,
       labelKey: labelled?.labelKey ?? null,
       labelNumber: labelled?.labelNumber ?? null,
