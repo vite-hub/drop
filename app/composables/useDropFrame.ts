@@ -13,7 +13,6 @@ export function useDropFrame(
   function receive(message: FrameMessage) {
     if (!frame.value) return
     if (message.type === "ready") {
-      // A new page in the same frame, as a server app's frame shows after a link: send it everything again.
       if (ready.value) {
         ready.value = false
         return void nextTick(() => receive(message))

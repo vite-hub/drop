@@ -41,7 +41,6 @@ function show(state: "failed" | "idle" | "refused", message: string, output?: st
 
 const framed = parent !== window
 
-// The page the app shows first, until the viewer asks for another, and its address once the app's server answers.
 let opening = location.pathname + location.search + location.hash
 let preview: string | undefined
 function open(path: string) {
@@ -50,7 +49,6 @@ function open(path: string) {
   if (url) frame.src = url
 }
 
-/** Passes messages between the viewer at `viewer` and the app's frame, and opens the pages the viewer asks for. */
 function listen(viewer: string) {
   addEventListener("message", (event) => {
     const relayed = relay(event, { viewer: parent, viewerOrigin: viewer, app: frame.contentWindow, appOrigin: origin })
@@ -78,7 +76,6 @@ async function start(grant: string) {
       files: await unpackArchive(archive),
       runtime: vivari({ base: SERVER_APP_BASE, documentIsolationPolicy: "isolate-and-require-corp" }),
       coep: "require-corp",
-      // Every runner of this origin shares it, and it does nothing outside the viewer, as in a tab of the app's own.
       previewScript: serverAppRuntime(),
     })
     const env = { DROP_APP_URL: location.origin, ...server.env }

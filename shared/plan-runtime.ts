@@ -2714,11 +2714,6 @@ export function embedDocument(html: string, dark: boolean): string {
   )
 }
 
-/**
- * The comment runtime for the pages of a server app, which its runner passes to Vivari to run first in each of them. A
- * page runs it only in the runner's app frame while the runner is framed by the viewer, where it reports the page's path
- * inside the app and then runs what `injectRuntime` gives an app's pages. In a tab of its own, the app gets none of it.
- */
 export function serverAppRuntime(): string {
   const annotator = ANNOTATOR_SCRIPT.replace("__COMMENTS_CSS__", () => JSON.stringify(COMMENTS_CSS))
     .replace("__MARKS_CSS__", () => JSON.stringify(MARKS_CSS))

@@ -7,7 +7,6 @@ export function useAppFiles(drop: Ref<DropDetail>) {
   const files = computed(() => drop.value.files ?? {})
   const pages = computed(() => appPages(drop.value.paths ?? Object.keys(files.value)))
   const location = ref("/")
-  // A server app's page is its path inside the app, as its server answers it; a static app's is the file it shows.
   const page = computed({
     get: () => (drop.value.server ? location.value.replace(/#.*$/s, "") : appPageFor(pages.value, location.value)),
     set: (value) => {

@@ -13,7 +13,6 @@ import { identityOf, type Identity } from "./identity"
 import { seal, unseal } from "./review"
 
 const GRANT_MS = 12 * 3_600_000
-// `o` is Drop's origin that gave the grant: a server app's runner talks only to a viewer there.
 const Grant = v.object({ l: v.string(), u: v.nullable(v.string()), e: v.number(), o: v.optional(v.string()) })
 
 export const appFilesGrant = (event: H3Event, link: string, who: Identity | null, now = Date.now()) =>

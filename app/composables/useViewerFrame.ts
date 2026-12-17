@@ -393,7 +393,6 @@ export function useViewerFrame(options: {
       clip: { top: shown?.top ?? 0, bottom: shown?.bottom ?? 0 },
     }
   }
-  // A server app's runner passes the messages of the app's pages, which ask for no documents and no grant.
   const serverApp = computed(() => Boolean(drop.value.serverOrigin))
   const frameOrigin = computed(() => drop.value.serverOrigin ?? contentOrigin.value)
   const { ready, send } = useDropFrame(frame, frameOrigin, docFrames.spareElements, (message, box) => {
@@ -621,7 +620,6 @@ export function useViewerFrame(options: {
   watch(
     [srcdoc, () => isApp.value && location.value, contentOrigin, () => drop.value.id],
     ([value, at, origin, id], [before, , oldOrigin, oldId]) => {
-      // The runner opens a page the app isn't on in its frame, without starting the app again.
       if (serverApp.value) {
         if (at === false || at === frameLocation) return
         if (!at.includes("#") || at.replace(/#.*$/s, "") !== frameLocation.replace(/#.*$/s, "")) ready.value = false

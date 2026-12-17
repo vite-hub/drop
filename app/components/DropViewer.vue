@@ -267,7 +267,6 @@ const app = useAppFiles(drop)
 const { pages, page, location: appAt } = app
 useServerAppIsolation(() => Boolean(drop.value.serverOrigin))
 const serverRuns = ref(0)
-// The runner starts the app on the page the viewer is on; after that it opens pages in the app's frame (useViewerFrame).
 const serverStart = ref(appAt.value)
 watch([() => drop.value.id, () => drop.value.version, serverRuns], () => (serverStart.value = appAt.value))
 const serverFrame = computed(
@@ -2271,7 +2270,6 @@ async function focusComment(comment: DropComment, { keepFocus: preserveFocus = f
   if (isApp.value && comment.page && comment.page !== page.value) {
     page.value = comment.page
     await nextTick()
-    // The thread waits for its pin from when the page it's on loads, as a server app's page takes a while to.
     spotWait.stop()
     await until(ready)
       .toBe(true, { timeout: 5000 })
