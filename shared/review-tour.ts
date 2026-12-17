@@ -70,15 +70,19 @@ export const TOUR = String.raw`
     ($("[data-action=tour]", actionsBar.shadowRoot) || moreButton).focus({ preventScroll: true });
   }
   async function startTour(resumeStep = -1, landed = false) {
-    if (busy || sending || !pop.hidden || !paint.hidden || !draw.hidden) return;
-    if (trustedOnly && !session) return say("Open this preview with an existing Drop review to start the tour.");
-    if (!thread.hidden && (replyBox.note.value || replyBox.files().length)) return say("Finish your reply before starting the tour.");
+    function canStart() {
+      if (busy || sending || !pop.hidden || !paint.hidden || !draw.hidden) return;
+      if (trustedOnly && !session) return say("Open this preview with an existing Drop review to start the tour.");
+      if (!thread.hidden && (replyBox.note.value || replyBox.files().length)) return say("Finish your reply before starting the tour.");
+      return true;
+    }
+    if (!canStart()) return;
     const read = ++tourRead;
     try {
       await ensureToken();
       if (read !== tourRead || signal.aborted) return;
       const { steps: found } = await (await checked(hostCall(tourApi, "GET"))).json();
-      if (read !== tourRead || signal.aborted) return;
+      if (read !== tourRead || signal.aborted || !canStart()) return;
       pausedStep = -1;
       steps = found;
       if (resumeStep >= 0 && !found[resumeStep]) {

@@ -1,5 +1,8 @@
 const SCREENSHOT_MODULE = "https://esm.sh/modern-screenshot@4.7.0"
 
+export const COMMENT_UI =
+  'drop-review, drop-comments, drop-bubble, drop-ins, [data-comments-ui], [data-slot="comment-layer-popover"]'
+
 export const DESCRIBE_PINNED = String.raw`const PINNED_NAMES = { header: "header", nav: "navigation", footer: "footer", aside: "sidebar", button: "button", a: "link", dialog: "dialog" };
   // The element under a box, and the sticky or fixed one it's on with the CSS that pins it, so whoever fixes the page
   // finds the rule: like div "Combo 12,400 On hand" in a sticky element (its parent: top: 48px; z-index: 20; height: 0).
@@ -130,7 +133,7 @@ export const CAPTURE = String.raw`const MAX_BYTES = 4 * 1024 * 1024, LOAD_WAIT_M
       let cut = false, slice = performance.now();
       const filter = (node) => {
         // Drop's comment layer (pins, bubbles, suggested insertions) and our capture sandbox stay out.
-        if (node === skip || (node.nodeType === 1 && (/^drop-(comments|bubble|ins)$/.test(node.localName) || node.hasAttribute("data-drop-capture-sandbox")))) return false;
+        if (node === skip || (node.nodeType === 1 && node.matches('${COMMENT_UI}, [data-drop-capture-sandbox]'))) return false;
         if (pins.skipped.has(node) || pins.empty.has(node.parentElement)) return false;
         if (node.nodeType === 1) {
           context.includeStyleProperties = keepVars(node) ? null : properties;
@@ -253,7 +256,7 @@ export const CAPTURE = String.raw`const MAX_BYTES = 4 * 1024 * 1024, LOAD_WAIT_M
       for (let child = node.firstElementChild; child; child = child.nextElementSibling) pruneHidden(child);
     };
     const walk = (el, inEmpty) => {
-      if (el === skip || /^drop-(comments|bubble|ins)$/.test(el.localName) || el.hasAttribute("data-drop-capture-sandbox")) return;
+      if (el === skip || el.matches('${COMMENT_UI}, [data-drop-capture-sandbox]')) return;
       const style = getComputedStyle(el);
       if (style.display === "none") { pruneHidden(el); return; }
       const pinned = style.position === "fixed" || style.position === "sticky";

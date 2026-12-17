@@ -127,8 +127,14 @@ test("the extension can still send area comments to a Drop that doesn't advertis
 
     await compose(page, ui, "Should be 10 €")
     const draft = ui.locator(".pop")
-    const field = draft.locator(".field")
-    assert.equal((await draft.boundingBox()).height, (await field.boundingBox()).height, "only the comment row")
+    const preview = draft.getByRole("button", { name: "View and draw on screenshot" })
+    await expect.poll(() => preview.isEnabled()).toBe(true)
+    const before = await preview.boundingBox()
+    const note = draft.getByRole("textbox", { name: "Comment" })
+    await note.fill("A longer comment that spans several lines. ".repeat(10))
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    assert.deepEqual(await preview.boundingBox(), before)
+    await note.fill("Should be 10 €")
     // A click or a submit a script makes sends nothing.
     await page.evaluate(() => {
       const root = document.querySelector("drop-review").shadowRoot
@@ -191,6 +197,72 @@ test("the extension can still send area comments to a Drop that doesn't advertis
     await page.mouse.click(10, 10)
     assert.ok(await list.isHidden())
     assert.deepEqual(elsewhere, [])
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("the draft shows the clean capture, allows more ink, and sends the edited pixels without recapturing", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, ui } = await open(browser)
+    await page.evaluate(() => {
+      document.body.insertAdjacentHTML("beforeend", "<drop-comments></drop-comments><div data-comments-ui></div>")
+      const { send } = window.fakeHost
+      window.fakeHost.send = (message) => {
+        if (message.type === "capture") {
+          window.opacities = [...document.querySelectorAll("drop-review, drop-comments, [data-comments-ui]")].map(
+            (el) => getComputedStyle(el).opacity,
+          )
+        }
+        return send(message)
+      }
+    })
+    await inject(page)
+    await compose(page, ui, "Keep my note")
+    const preview = ui.getByRole("button", { name: "View and draw on screenshot" })
+    const img = preview.locator("img")
+    await preview.click()
+    assert.deepEqual(await page.evaluate(() => window.opacities), ["0", "0", "0"])
+    assert.equal(await page.locator("drop-comments").evaluate((el) => getComputedStyle(el).opacity), "1")
+    const original = await img.getAttribute("src")
+    const dialog = ui.getByRole("dialog", { name: "Draw on screenshot" })
+    await dialog.waitFor()
+    for (const key of ["Enter", "Space"]) {
+      await page.mouse.move(260, 100)
+      await page.mouse.down()
+      await page.mouse.move(300, 180, { steps: 4 })
+      await page.mouse.up()
+      await dialog.getByRole("button", { name: "Cancel" }).press(key)
+      assert.equal(await dialog.isVisible(), false)
+      await expect.poll(() => preview.isEnabled()).toBe(true)
+      assert.equal(await img.getAttribute("src"), original)
+      await preview.click()
+    }
+    await dialog.locator('[data-tip="pen"]').click()
+    await page.mouse.move(350, 240)
+    await page.mouse.down()
+    await page.mouse.move(550, 240, { steps: 10 })
+    await page.mouse.up()
+    await dialog.getByRole("button", { name: "Done" }).click()
+    await expect.poll(() => img.getAttribute("src")).not.toBe(original)
+    await preview.click()
+    await page.keyboard.press("Escape")
+    assert.equal(await preview.evaluate((button) => button.matches(":focus")), true)
+    const edited = await img.evaluate(async (el) => {
+      const blob = await (await fetch(el.src)).blob()
+      const pixels = await createImageBitmap(blob)
+      const ctx = new OffscreenCanvas(pixels.width, pixels.height).getContext("2d")
+      ctx.drawImage(pixels, 0, 0)
+      if (ctx.getImageData(450, 240, 1, 1).data[0] < 40) throw new Error("Missing stroke")
+      return btoa(String.fromCharCode(...new Uint8Array(await blob.arrayBuffer())))
+    })
+    await ui.getByRole("button", { name: "Send" }).click()
+    await ui.getByRole("button", { name: /^Comment #1 by / }).waitFor()
+    const [upload] = await sent(page, "upload")
+    assert.equal(upload.data.body, "Keep my note")
+    assert.equal(upload.files[0].base64, edited)
+    assert.equal((await sent(page, "capture")).length, 1)
   } finally {
     await browser.close()
   }

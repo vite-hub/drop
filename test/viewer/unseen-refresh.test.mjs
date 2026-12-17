@@ -20,7 +20,7 @@ const build = new Function(
     `
     const drop = computed(() => state.drop.data.value)
     const publishedComments = computed(() => state.comments.data.value)
-    const commentsOpen = ref(false), commentsStatus = ref("open"), lightbox = ref(null)
+    const commentsOpen = ref(false), listShown = commentsOpen, commentsStatus = ref("open"), lightbox = ref(null)
     const activityScope = ref(null), popover = ref(null)
     const pinThread = computed(() => Boolean(popover.value?.x))
     const imageComments = computed(() => publishedComments.value.filter((comment) => lightbox.value?.includes(comment.id)))

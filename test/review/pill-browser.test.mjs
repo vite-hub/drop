@@ -1151,7 +1151,11 @@ test("a tour keeps the redirected path and the page's filter when a base element
   try {
     const key = crypto.randomUUID()
     const plan = { after: SITE + "/billing", title: "Plan", target: "h1", before: "https://main.example/billing" }
-    const steps = [plan, { ...plan, title: "Price" }, { ...plan, title: "History", after: SITE + "/billing?tab=history" }]
+    const steps = [
+      plan,
+      { ...plan, title: "Price" },
+      { ...plan, title: "History", after: SITE + "/billing?tab=history" },
+    ]
     const { page, pill } = await open(browser, "", {
       path: "/billing/?plan=pro#drop-tour=" + key,
       html: '<base href="/app/">',
@@ -1192,3 +1196,29 @@ test("a tour keeps the redirected path and the page's filter when a base element
     await browser.close()
   }
 }, 15_000)
+
+test("a reply typed while the tour loads stays in the thread", async () => {
+  const browser = await chromium.launch()
+  try {
+    const pending = Promise.withResolvers()
+    const { page, pill } = await open(browser, "", {
+      path: "/#drop-tour=" + crypto.randomUUID(),
+      api: { "/api/review/tour": (route) => pending.resolve(route) },
+    })
+    const ui = page.locator("drop-review")
+    await pickFromMenu(pill, "list")
+    const reply = ui.locator(".thread textarea")
+    await reply.waitFor()
+    await pill.getByRole("button", { name: "Start Tour" }).click()
+    const route = await pending.promise
+    await reply.fill("Keep this reply")
+    const steps = [{ after: SITE + "/", title: "Plan", target: "h1", before: "https://main.example/" }]
+    await route.fulfill({ headers: CORS, json: { steps } })
+    await ui.getByText("Finish your reply before starting the tour.").waitFor()
+    assert.ok(await reply.isVisible())
+    assert.equal(await reply.inputValue(), "Keep this reply")
+    assert.ok(await ui.locator(".tour").isHidden())
+  } finally {
+    await browser.close()
+  }
+})
