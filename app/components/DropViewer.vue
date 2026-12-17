@@ -3650,17 +3650,20 @@ watch(
               />
             </div>
           </div>
-          <ViewerDevice v-else-if="serverFrame" :on="sizable" :bottom="dockClearance ? 16 : undefined">
-            <iframe
-              :key="`${drop.version}-${serverRuns}`"
-              ref="serverFrameRef"
-              class="block min-h-0 w-full flex-1 bg-default"
-              :src="serverFrame"
-              allow="cross-origin-isolated; fullscreen; clipboard-write"
-              :sandbox="CONTENT_SANDBOX"
-              :title="drop.title"
-            />
-          </ViewerDevice>
+          <template v-else-if="serverFrame">
+            <ViewerConnections />
+            <ViewerDevice :on="sizable" :bottom="dockClearance ? 16 : undefined">
+              <iframe
+                :key="`${drop.version}-${serverRuns}`"
+                ref="serverFrameRef"
+                class="block min-h-0 w-full flex-1 bg-default"
+                :src="serverFrame"
+                allow="cross-origin-isolated; fullscreen; clipboard-write"
+                :sandbox="CONTENT_SANDBOX"
+                :title="drop.title"
+              />
+            </ViewerDevice>
+          </template>
           <div v-else-if="drop.server" :key="drop.id" class="grid flex-1 place-items-center p-10 text-center">
             <div class="max-w-sm">
               <Icon name="i-mingcute-server-line" class="size-8 text-dimmed" />

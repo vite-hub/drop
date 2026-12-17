@@ -4,9 +4,10 @@ import type { H3Event } from "vite-hub/server"
 import * as v from "valibot"
 import { blob } from "vite-hub/blob"
 import { runtimeDir } from "#drop/server-app-runtime"
-import { SERVER_APP_BASE } from "#shared/server-app"
+import { GATEWAY_BASE, SERVER_APP_BASE } from "#shared/server-app"
 import { APP_ARCHIVE_PATH } from "#shared/types"
 import { grantedServerApp } from "./app-files"
+import { gatewayCookies, serveGateway } from "./connections"
 
 const noindex = { "X-Robots-Tag": "noindex, nofollow" }
 const notFound = () =>
@@ -17,15 +18,22 @@ const notFound = () =>
 
 export async function serveServerAppHost(event: H3Event): Promise<Response> {
   const { pathname } = event.url
+  if (pathname === GATEWAY_BASE || pathname.startsWith(`${GATEWAY_BASE}/`)) return serveGateway(event)
   if (event.req.method !== "GET" && event.req.method !== "HEAD") return notFound()
   if (pathname === `/${APP_ARCHIVE_PATH}` || pathname === `${SERVER_APP_BASE}server.json`) {
     const app = await grantedServerApp(event)
     if (!app) return notFound()
-    if (pathname.endsWith(".json"))
-      return Response.json(
-        { ...app.server, viewer: app.viewer },
-        { headers: { "Cache-Control": "private, no-store", ...noindex } },
-      )
+    if (pathname.endsWith(".json")) {
+      const headers = new Headers({ "Cache-Control": "private, no-store", ...noindex })
+      if (app.server.connections)
+        for (const cookie of await gatewayCookies(event, {
+          l: app.drop.id,
+          u: app.grant.u,
+          e: app.grant.e,
+        }))
+          headers.append("Set-Cookie", cookie)
+      return Response.json({ ...app.server, viewer: app.grant.o }, { headers })
+    }
     return blob.serve(event.req, app.blobKey, { cacheControl: "private, no-store", headers: noindex })
   }
   if (pathname.startsWith(SERVER_APP_BASE)) return (await runtimeFile(event, pathname)) ?? notFound()

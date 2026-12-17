@@ -76,6 +76,7 @@ extra:
   - ["DROP_AUTH_PROXY", "Set true to reuse GitHub oauth2-proxy; requires a github-org:<org> entry in VITEHUB_MEMBERS."]
   - ["DROP_AUTH_PROXY_COOKIE", "Optional proxy cookie name to clear on logout. Secure, host-only, Path=/."]
   - ["DROP_CONTENT_ORIGIN", "Optional wildcard origin for apps and HTML docs, one subdomain per drop, proxied to the same port. Needs VITEHUB_SECRET."]
+  - ["DROP_CONNECTIONS", "Optional JSON of the APIs that server apps may call once an admin approves them. See Let server apps reach your APIs."]
 ---
 ::
 

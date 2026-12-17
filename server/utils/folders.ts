@@ -163,6 +163,7 @@ export async function createFolder(
       resources: null,
       previewPulls: null,
       server: null,
+      connectionApproval: null,
       role: input.role ?? null,
       labelKey: null,
       labelNumber: null,

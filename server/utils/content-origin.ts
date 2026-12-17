@@ -2,6 +2,7 @@ import type { H3Event } from "vite-hub/server"
 import { deriveSecret, useServerEnv } from "vite-hub/env"
 import { siteMatches } from "#shared/review"
 import { escapeRegExp } from "#shared/utils/text"
+import type { DropRow } from "./drops/types"
 export { SERVER_APP_BASE } from "#shared/server-app"
 
 interface ContentConfig {
@@ -90,6 +91,11 @@ async function hostFor(event: H3Event, config: ContentConfig, dropId: string, mo
     : config.host
   return `${name}${config.port ? `:${config.port}` : ""}`
 }
+
+export const serverHostId = (drop: Pick<DropRow, "id" | "version" | "server">) =>
+  drop.server?.connections ? `${drop.id}@${drop.version}` : drop.id
+
+export const ownOrigin = (event: H3Event) => `${configured(event)!.protocol}//${requested(event).host}`
 
 export async function onOwnOrigin(event: H3Event, dropId: string, mode?: AppMode | "server"): Promise<boolean> {
   const config = configured(event)

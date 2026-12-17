@@ -285,6 +285,24 @@ export interface GitHubPull {
 export interface AppServer {
   command: string[]
   env?: Record<string, string>
+  connections?: Record<string, string>
+}
+
+export interface ConnectionApproval {
+  version: number
+  names: string[]
+  by: string
+  byName: string
+  at: number
+}
+
+export interface AppConnections {
+  names: string[]
+  unknown?: string[]
+  approved: boolean
+  approval?: Pick<ConnectionApproval, "byName" | "at">
+  canApprove: boolean
+  public: boolean
 }
 
 export const APP_ARCHIVE_PATH = "__drop/archive"
@@ -317,6 +335,7 @@ export interface DropDetail extends DropSummary {
   contentOrigin?: string
   contentGrant?: string
   serverOrigin?: string
+  connections?: AppConnections
   standaloneApp?: boolean
   versions: DropVersion[]
   attachments?: DropAttachment[]

@@ -1,0 +1,1 @@
+ALTER TABLE `drops` ADD `connection_approval` text;

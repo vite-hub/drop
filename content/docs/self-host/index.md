@@ -149,6 +149,18 @@ Set `DROP_CONTENT_ORIGIN` to a wildcard such as `https://*.drop-usercontent.exam
 
 An app with a built Node server runs in each reader's browser on its own `server-<hash>` hostname under the wildcard, so it needs the wildcard form. Drop serves the browser runtime for it, about 9 MB, from `/__drop/` on those hostnames. On Cloudflare and a VPS that works as deployed; Vercel, Netlify, and Deno Deploy don't give Drop's server those files, so server apps say they can't start there.
 
+### Let server apps reach your APIs {#connections}
+
+A server app runs in the reader's browser, so it can't hold a key to your API. Name your APIs in `DROP_CONNECTIONS` instead, and the app calls them through Drop, which adds the credentials on the way. Set it to JSON, such as `{"crm":{"type":"http","url":"https://crm.internal.example.com/api","headers":{"authorization":"Bearer <token>"}}}`. Each name is lowercase letters, digits, `-` or `_`. The URL and headers stay on Drop's server: no reader, app or log sees them, and an invalid value stops only the connections, with an error that names the problem, never the value.
+
+When people sign in to the app with their own account on that API, add `"forwardAuthorization": true`: the API then gets the `Authorization` header that the app's server sends, unless `headers` sets one.
+
+An app asks for a connection by name when it's published, and it gets an address on its own origin, `/_gateway/<name>`, that forwards to the URL. Its calls get 403 until a Drop admin approves them in the viewer. Approval covers one version, ends when a new version is published, and can be taken back; a response that is already streaming then finishes. An app with connections gets a new hostname with each version, so what it stored in the browser starts empty again. Connections stay off while the app has a public link, and only readers who can open the drop get through. They carry HTTP requests, not WebSockets.
+
+| Variable | What it does |
+| --- | --- |
+| [DROP_CONNECTIONS]{.font-mono .text-xs} | Optional. JSON of the APIs that server apps may ask for, by name: `{ "<name>": { "type": "http", "url": "…", "headers": { … }, "forwardAuthorization": true } }`, where the last two are optional. Needs a wildcard `DROP_CONTENT_ORIGIN`. |
+
 ## Expiry {#expiry}
 
 Drops go to the Trash 30 days after their last visit (14 for temporary ones), stay restorable for 15 days, and are then deleted by the hourly cleanup job. [Review and share](/docs/review#expiry) explains what counts as a visit.

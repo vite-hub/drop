@@ -1,7 +1,7 @@
 import { bootWebContainer, unpackArchive } from "vite-hub/web-container"
 import { vivari } from "@vite-hub/web-container/vivari"
 import { serverAppRuntime } from "../../shared/plan-runtime"
-import { SERVER_APP_BASE } from "../../shared/server-app"
+import { GATEWAY_BASE, SERVER_APP_BASE } from "../../shared/server-app"
 import { APP_ARCHIVE_PATH, type AppServer } from "../../shared/types"
 import { appUrl, relay } from "./relay"
 
@@ -74,11 +74,19 @@ async function start(grant: string) {
     if (framed && server.viewer) listen(server.viewer)
     const container = await bootWebContainer({
       files: await unpackArchive(archive),
-      runtime: vivari({ base: SERVER_APP_BASE, documentIsolationPolicy: "isolate-and-require-corp" }),
+      runtime: vivari({
+        base: SERVER_APP_BASE,
+        documentIsolationPolicy: "isolate-and-require-corp",
+        localhostSubdomains: "host",
+      }),
       coep: "require-corp",
       previewScript: serverAppRuntime(),
     })
-    const env = { DROP_APP_URL: location.origin, ...server.env }
+    const connections = Object.entries(server.connections ?? {}).map(([name, connection]) => [
+      name,
+      `${location.origin}${GATEWAY_BASE}/${connection}`,
+    ])
+    const env = { DROP_APP_URL: location.origin, ...server.env, ...Object.fromEntries(connections) }
     // SAFETY: publish requires at least one argument in a server's command.
     const run = await container.run(server.command as [string, ...string[]], { preview: true, env })
     void run.output.pipeTo(

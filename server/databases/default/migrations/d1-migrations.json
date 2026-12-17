@@ -69,5 +69,6 @@
   "20261216141555_drop_preview_pulls": "0064_drop_preview_pulls.sql",
   "20261216163044_comment_field_schemas": "0065_comment_field_schemas.sql",
   "20261216210344_drop_app_server": "0066_drop_app_server.sql",
-  "20261217115514_remove_drop_invitations": "0067_remove_drop_invitations.sql"
+  "20261217115514_remove_drop_invitations": "0067_remove_drop_invitations.sql",
+  "20261217122923_drop_connection_approval": "0068_drop_connection_approval.sql"
 }
