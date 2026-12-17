@@ -393,7 +393,10 @@ export function useViewerFrame(options: {
       clip: { top: shown?.top ?? 0, bottom: shown?.bottom ?? 0 },
     }
   }
-  const { ready, send } = useDropFrame(frame, contentOrigin, docFrames.spareElements, (message, box) => {
+  // A server app's runner passes the messages of the app's pages, which ask for no documents and no grant.
+  const serverApp = computed(() => Boolean(drop.value.serverOrigin))
+  const frameOrigin = computed(() => drop.value.serverOrigin ?? contentOrigin.value)
+  const { ready, send } = useDropFrame(frame, frameOrigin, docFrames.spareElements, (message, box) => {
     switch (message.type) {
       case "download-png":
         return void offerPng(message)
@@ -422,6 +425,7 @@ export function useViewerFrame(options: {
         }
         return
       case "host":
+        if (serverApp.value) return
         asked = true
         followFrame(message.path)
         if (isApp.value && unread(page.value))
@@ -429,7 +433,7 @@ export function useViewerFrame(options: {
         frameDocument = srcdoc.value
         return send({ type: "document", html: frameDocument, grant: drop.value.contentGrant })
       case "page": {
-        if (!isApp.value || !unread(message.page)) return
+        if (!isApp.value || serverApp.value || !unread(message.page)) return
         readPages.value = new Map(readPages.value).set(message.page, message.html ?? null)
         const ids = reading.get(message.page)
         reading.delete(message.page)
@@ -439,7 +443,7 @@ export function useViewerFrame(options: {
         return send({ type: "document", html: frameDocument })
       }
       case "frame-request": {
-        if (!isApp.value) return
+        if (!isApp.value || serverApp.value) return
         const target = appPageFor(pages.value, message.path)
         if (!unread(target)) return void answerFrames(target, [message.id])
         reading.set(target, [...(reading.get(target) ?? []), message.id])
@@ -617,6 +621,14 @@ export function useViewerFrame(options: {
   watch(
     [srcdoc, () => isApp.value && location.value, contentOrigin, () => drop.value.id],
     ([value, at, origin, id], [before, , oldOrigin, oldId]) => {
+      // The runner opens a page the app isn't on in its frame, without starting the app again.
+      if (serverApp.value) {
+        if (at === false || at === frameLocation) return
+        frameLocation = at
+        ready.value = false
+        send({ type: "open", path: at })
+        return
+      }
       if (id === oldId && origin === oldOrigin) {
         if (!origin && value === before) return
         if (

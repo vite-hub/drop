@@ -856,7 +856,11 @@ test("a server app runs on an origin of its own, whose archive and command answe
     assert.equal(own.status, 200)
     assert.equal(own.headers.get("cache-control"), "private, no-store")
     assert.equal(await own.text(), "# Source")
-    assert.deepEqual(await (await load(detail.serverOrigin, detail.contentGrant, "/__drop/server.json")).json(), server)
+    assert.deepEqual(
+      await (await load(detail.serverOrigin, detail.contentGrant, "/__drop/server.json")).json(),
+      { ...server, viewer: "https://drop.example" },
+      "the runner talks only to a viewer on the Drop that gave the grant",
+    )
     assert.equal((await load(detail.serverOrigin, undefined)).status, 404, "the grant goes in a header, never a cookie")
     assert.equal((await load(detail.contentOrigin, detail.contentGrant)).status, 404)
     assert.equal((await load(await contentOrigin(detailEvent, "other", "server"), detail.contentGrant)).status, 404)

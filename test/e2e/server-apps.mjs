@@ -14,7 +14,9 @@ import { chromium, firefox, webkit } from "playwright"
 // for VPS (`DROP_HOST=vps nuxt build`), started with `DROP_TEST_SIGNIN=true`, that `DROP_URL` and
 // `DROP_CONTENT_ORIGIN=http://*-drop.localhost:48731`, so each server app gets its own origin. Playwright's Firefox
 // can't reach into a frame of another site inside an isolated page, so in Firefox the viewer steps check the documents
-// the app served there, and the own tab checks the app from inside.
+// the app served there, and the own tab checks the app from inside. Nor can it click into that frame, so in Firefox the
+// comment step places its comment through Drop's API, and then checks the viewer, the thread and the pages the app
+// served as it opens the comment, but not the pin, which the app's page draws.
 //
 // It publishes a real Nitro build, then a plain Node server as its next version, and a server that crashes at start.
 // ENGINES=firefox runs one engine; PLAYWRIGHT_<ENGINE>_PATH picks a browser binary. Screenshots go to
@@ -163,8 +165,15 @@ async function nitroBuild() {
     `\`<!doctype html><html><head><meta charset="utf-8"><title>${name}</title></head><body data-app="${name}">${body}</body></html>\``
   const html = (body) => `new Response(${body}, { headers: { "content-type": "text/html" } })`
   const routes = {
-    "index.ts": html(page("home", '<p>Nitro home</p><a id="link" href="/about">About</a>')),
-    "about.ts": html(page("about", '<p>About Nitro</p><a id="link" href="/">Home</a>')),
+    "index.ts": html(
+      page("home", '<p>Nitro home</p><a id="link" href="/about" style="position:fixed;left:120px;top:120px">About</a>'),
+    ),
+    "about.ts": html(
+      page(
+        "about",
+        '<p>About Nitro</p><a id="link" href="/">Home</a><button id="target" type="button" style="position:fixed;left:120px;top:200px;width:240px;height:60px">Comment here</button>',
+      ),
+    ),
     "echo.post.ts": "new Response(`POST ${await event.req.text()}`)",
     "set-cookie.ts": 'new Response("set", { headers: { "set-cookie": "server=1; Path=/" } })',
     "cookies.ts": 'new Response(event.req.headers.get("cookie") ?? "")',
@@ -243,6 +252,28 @@ const appPage = (page, name, timeout = BOOT, text = "") =>
     return page.served?.some((html) => html.includes(`data-app="${name}"`) && html.includes(text))
   }, timeout)
 const runnerState = (page) => runnerOf(page)?.evaluate(() => document.querySelector("#status")?.dataset.state)
+const hydrated = (page) =>
+  page.waitForFunction(() => document.querySelector("#__nuxt")?.__vue_app__?.$nuxt?.isHydrating === false, null, {
+    timeout: WAIT,
+  })
+/** Whether comment `n`'s pin, which Drop's runtime draws at the corner of what it's on, sits on the fixture's button. */
+const pinOn = (frame, n) =>
+  frame.evaluate((n) => {
+    const target = document.querySelector("#target")?.getBoundingClientRect()
+    const pins = document.querySelector("drop-comments")?.shadowRoot?.querySelectorAll('[data-slot="comment-mark-pin"]')
+    return [...(pins ?? [])].some((pin) => {
+      const box = pin.getBoundingClientRect()
+      const x = box.left + box.width / 2,
+        y = box.top + box.height / 2
+      return (
+        pin.title.endsWith(`#${n}`) &&
+        x >= target.left - 16 &&
+        x <= target.right + 16 &&
+        y >= target.top - 16 &&
+        y <= target.bottom + 16
+      )
+    })
+  }, n)
 
 /** A POST, a public file, cookies, a link and a reload, from the app's `name` page to its `next` one. */
 async function useApp(check, page, frame, next) {
@@ -326,7 +357,11 @@ for (const engine of (process.env.ENGINES ?? "chromium,firefox,webkit").split(",
     page.on("pageerror", (error) => errors.push(error.message))
     if (!reachesFrames) {
       page.served = []
-      page.on("framenavigated", (frame) => frame === page.mainFrame() && page.served.splice(0))
+      // A new viewer page forgets them; the viewer's own address changes, as it follows the app, keep them.
+      page.on(
+        "request",
+        (request) => request.frame() === page.mainFrame() && request.isNavigationRequest() && page.served.splice(0),
+      )
       page.on("response", async (response) => {
         if (response.request().resourceType() === "document" && response.url().includes("/preview/"))
           page.served.push(await response.text().catch(() => ""))
@@ -353,6 +388,115 @@ for (const engine of (process.env.ENGINES ?? "chromium,firefox,webkit").split(",
     await page.screenshot({ path: `${shots}${engine}-running.png` })
     await page.close()
   })
+
+  await step(`${engine}: a comment on the app's second page reopens there, on its element`, async (check) => {
+    // A new comment waits for its screenshot in IndexedDB, which takes no Blob in Playwright's ephemeral WebKit context.
+    const profile = engine === "webkit" && (await mkdtemp(join(shots, "webkit-profile-")))
+    const context = profile
+      ? await webkit.launchPersistentContext(profile, { executablePath, viewport: { width: 1280, height: 800 } })
+      : owner
+    if (profile) await context.addCookies(ownerState.cookies)
+    try {
+      await commentOnAbout(check, await tab(context))
+    } finally {
+      if (profile) {
+        await context.close()
+        await rm(profile, { recursive: true, force: true })
+      }
+    }
+  })
+
+  async function commentOnAbout(check, page) {
+    const body = `Server app comment in ${engine}`
+    let stored
+    if (reachesFrames) {
+      await page.goto(new URL(`/drops/${app.id}`, origin).href)
+      if (!check(await appPage(page, "home"), `the app's home page loads (runner: ${await runnerState(page)})`)) return
+      await hydrated(page)
+      // Real clicks at the spots the fixture's pages fix their elements at.
+      const at = async (x, y) => {
+        const box = await page.locator(`iframe[src^="${origin.protocol}//server-"]`).boundingBox()
+        return [box.x + x, box.y + y]
+      }
+      // The app's page may show a moment after the runner gets it.
+      const linked = await until(async () => {
+        await page.mouse.click(...(await at(130, 128)))
+        return appPage(page, "about", 3000)
+      }, WAIT)
+      check(linked, "a link in the app opens its about page")
+      check(
+        await until(() => new URL(page.url()).searchParams.get("path") === "/about"),
+        `the viewer follows the app to /about (${page.url()})`,
+      )
+      await page
+        .getByRole("button", { name: /^Comments/ })
+        .first()
+        .click()
+      await page.mouse.click(...(await at(240, 230)))
+      const field = page.getByRole("region", { name: "New comment" }).getByRole("textbox", { name: "Comment" })
+      const opened = await field.waitFor({ timeout: WAIT }).then(
+        () => true,
+        () => false,
+      )
+      if (!check(opened, "a click on the button opens a new comment")) return
+      await field.fill(body)
+      await field.press("Enter")
+      stored = await until(async () =>
+        (await api(owner, `/api/drops/${app.id}/comments`)).find((comment) => comment.body === body),
+      )
+      if (!check(stored, "the comment is stored")) return
+      check(stored.page === "/about", `the comment is on the app's /about page (${stored.page})`)
+      check(stored.selector?.includes("target"), `the comment points at the button (${stored.selector})`)
+      const about = await appPage(page, "about", WAIT)
+      check(about && (await pinOn(about, stored.n)), "its pin shows on the button")
+      await page.screenshot({ path: `${shots}${engine}-comment-placed.png` })
+    } else {
+      // Playwright's Firefox can't click into the app's frame here, so the comment that Chromium and WebKit place with
+      // the mouse goes in through Drop's API.
+      stored = await api(owner, `/api/drops/${app.id}/comments`, {
+        kind: "area",
+        selector: "#target",
+        ox: 0,
+        oy: 0,
+        ow: 1000,
+        oh: 1000,
+        page: "/about",
+        body,
+      })
+    }
+
+    await page.goto(new URL(`/drops/${app.id}`, origin).href)
+    if (!check(await appPage(page, "home"), "the drop opens at the app's home page")) return
+    await hydrated(page)
+    await page.getByRole("button", { name: "More", exact: true }).click()
+    await page.getByRole("menuitemcheckbox", { name: /^All comments/ }).click()
+    await page.locator("[data-slot='comment-panel-items']").getByRole("listitem").filter({ hasText: body }).click()
+    check(
+      await until(() => new URL(page.url()).searchParams.get("path") === "/about"),
+      `opening it takes the viewer to /about (${page.url()})`,
+    )
+    // In Firefox, an about page served since the drop opened at home can only come from opening the comment.
+    const about = await appPage(page, "about", WAIT)
+    check(about, "the app shows its about page")
+    const thread = await page
+      .getByRole("dialog", { name: "Comment thread" })
+      .getByText(body)
+      .first()
+      .waitFor({ timeout: WAIT })
+      .then(
+        () => true,
+        () => false,
+      )
+    check(thread, "its thread opens")
+    if (reachesFrames) check(await until(() => pinOn(about, stored.n)), "its pin shows on the button again")
+    await page.waitForTimeout(1000)
+    check(
+      await page.getByRole("dialog", { name: "Comment thread" }).isVisible(),
+      "its thread stays open by its pin, not docked in the list",
+    )
+    await page.screenshot({ path: `${shots}${engine}-comment-reopened.png` })
+    await page.close()
+  }
 
   await step(`${engine}: a client navigation into the viewer starts the app`, async (check) => {
     const page = await tab()
@@ -381,6 +525,12 @@ for (const engine of (process.env.ENGINES ?? "chromium,firefox,webkit").split(",
     )
     const about = await appPage(page, "about")
     if (!check(about, `the about page loads (runner: ${await runnerState(page)})`)) return
+    check(
+      await about.evaluate(
+        () => !document.querySelector("drop-comments") && history.pushState.toString().includes("[native code]"),
+      ),
+      "Drop's comment runtime stays out of the app's own tab",
+    )
     await useApp(check, page, about, "home")
     await page.reload()
     check(await appPage(page, "about"), "the app starts again at its address after a reload of the tab")

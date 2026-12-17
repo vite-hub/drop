@@ -2714,6 +2714,40 @@ export function embedDocument(html: string, dark: boolean): string {
   )
 }
 
+/**
+ * The comment runtime for the pages of a server app, which its runner passes to Vivari to run first in each of them. A
+ * page runs it only in the runner's app frame while the runner is framed by the viewer, where it reports the page's path
+ * inside the app and then runs what `injectRuntime` gives an app's pages. In a tab of its own, the app gets none of it.
+ */
+export function serverAppRuntime(): string {
+  const annotator = ANNOTATOR_SCRIPT.replace("__COMMENTS_CSS__", () => JSON.stringify(COMMENTS_CSS))
+    .replace("__MARKS_CSS__", () => JSON.stringify(MARKS_CSS))
+    .replace("__AUTHORED__", "true")
+    .replace("__THEMED__", "false")
+    .replace("__DARK__", 'matchMedia("(prefers-color-scheme: dark)").matches')
+  return String.raw`(() => {
+  if (parent === window || parent.parent === parent) return;
+  const base = (location.pathname.match(/^\/preview\/\d+/) || [""])[0];
+  const report = () => parent.postMessage({ __drop: true, type: "location", path: (location.pathname.slice(base.length) || "/") + location.search + location.hash }, location.origin);
+  for (const method of ["pushState", "replaceState"]) {
+    const original = history[method];
+    history[method] = function (...args) {
+      const result = original.apply(this, args);
+      report();
+      return result;
+    };
+  }
+  addEventListener("popstate", report);
+  addEventListener("hashchange", report);
+  report();
+  ${ERROR_REPORTER}
+  ${EVENT_HOLD}
+  const annotate = () => ${annotator};
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", annotate, { once: true });
+  else annotate();
+})();`
+}
+
 export function injectRuntime(html: string, dark: boolean, inset = 0, authored = false, viewerOrigin?: string): string {
   const theme =
     authored && !usesDropTheme(html)

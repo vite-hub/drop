@@ -13,10 +13,16 @@ import { identityOf, type Identity } from "./identity"
 import { seal, unseal } from "./review"
 
 const GRANT_MS = 12 * 3_600_000
-const Grant = v.object({ l: v.string(), u: v.nullable(v.string()), e: v.number() })
+// `o` is Drop's origin that gave the grant: a server app's runner talks only to a viewer there.
+const Grant = v.object({ l: v.string(), u: v.nullable(v.string()), e: v.number(), o: v.optional(v.string()) })
 
 export const appFilesGrant = (event: H3Event, link: string, who: Identity | null, now = Date.now()) =>
-  seal(event, "app-files", { l: link, u: who?.userId ?? null, e: now + GRANT_MS } satisfies v.InferOutput<typeof Grant>)
+  seal(event, "app-files", {
+    l: link,
+    u: who?.userId ?? null,
+    e: now + GRANT_MS,
+    o: event.url.origin,
+  } satisfies v.InferOutput<typeof Grant>)
 
 const standaloneCookie = (event: H3Event) => (event.url.protocol === "https:" ? "__Host-drop_grant" : "drop_app_grant")
 
@@ -88,7 +94,7 @@ export async function grantedServerApp(event: H3Event) {
   const grant = sealed ? await unseal(event, "app-files", Grant, sealed, 768) : null
   if (!grant || grant.e <= Date.now() || !(await onOwnOrigin(event, grant.l, "server"))) return null
   const drop = await viewableApp(event, grant)
-  return drop?.server && drop.blobKey ? { server: drop.server, blobKey: drop.blobKey } : null
+  return drop?.server && drop.blobKey ? { server: drop.server, blobKey: drop.blobKey, viewer: grant.o } : null
 }
 
 async function lookUpAppFiles(

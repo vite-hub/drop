@@ -267,11 +267,15 @@ const app = useAppFiles(drop)
 const { pages, page, location: appAt } = app
 useServerAppIsolation(() => Boolean(drop.value.serverOrigin))
 const serverRuns = ref(0)
+// The runner starts the app on the page the viewer is on; after that it opens pages in the app's frame (useViewerFrame).
+const serverStart = ref(appAt.value)
+watch([() => drop.value.id, () => drop.value.version, serverRuns], () => (serverStart.value = appAt.value))
 const serverFrame = computed(
   () =>
     drop.value.serverOrigin &&
-    `${drop.value.serverOrigin}${appAt.value}#${new URLSearchParams({ grant: drop.value.contentGrant ?? "" })}`,
+    `${drop.value.serverOrigin}${serverStart.value}#${new URLSearchParams({ grant: drop.value.contentGrant ?? "" })}`,
 )
+const serverFrameRef = useTemplateRef<HTMLIFrameElement>("serverFrameRef")
 
 const live = useLiveEditor(drop, { publicView, refreshDetail: () => state.drop.refresh() })
 const editing = live.editing
@@ -900,7 +904,7 @@ const inboxNeighbours = inject(inboxNeighboursKey, undefined)
 const { docFrames, contentOrigin, frameScheme, pageScheme, ready, send, unplaced, openPath, picker, whenHeld } =
   useViewerFrame({
     drop: shownDrop,
-    frame: shallowRef(null),
+    frame: serverFrameRef,
     app,
     pinned,
     inset: ref(0),
@@ -2267,9 +2271,12 @@ async function focusComment(comment: DropComment, { keepFocus: preserveFocus = f
   if (isApp.value && comment.page && comment.page !== page.value) {
     page.value = comment.page
     await nextTick()
+    // The thread waits for its pin from when the page it's on loads, as a server app's page takes a while to.
+    spotWait.stop()
     await until(ready)
       .toBe(true, { timeout: 5000 })
       .catch(() => {})
+    if (awaitingSpot.value) spotWait.start()
   }
   if (comment.kind === "page") return
   if (comment.at !== null && video.value) {
@@ -3648,6 +3655,7 @@ watch(
           <ViewerDevice v-else-if="serverFrame" :on="sizable" :bottom="dockClearance ? 16 : undefined">
             <iframe
               :key="`${drop.version}-${serverRuns}`"
+              ref="serverFrameRef"
               class="block min-h-0 w-full flex-1 bg-default"
               :src="serverFrame"
               allow="cross-origin-isolated; fullscreen; clipboard-write"
