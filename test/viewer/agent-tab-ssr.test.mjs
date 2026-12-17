@@ -1,0 +1,136 @@
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { ModuleKind, transpileModule } from "typescript"
+import { test } from "vite-plus/test"
+import * as comments from "vite-hub/comments/client"
+import * as ui from "vite-hub/ui"
+import * as headless from "vite-hub/ui/headless"
+import * as vue from "vue"
+import { compileScript, parse } from "vue/compiler-sfc"
+import { renderToString } from "vue/server-renderer"
+import * as feedback from "../../shared/feedback.ts"
+import * as schemas from "../../shared/schemas.ts"
+import { needsLook, toThread } from "../../app/utils/comment-threads.ts"
+import { COMMENT_ICON } from "../../app/utils/format.ts"
+
+const read = (path) => readFileSync(new URL(`../../app/${path}`, import.meta.url), "utf8")
+const modules = {
+  vue,
+  "vite-hub/ui": ui,
+  "vite-hub/ui/headless": headless,
+  "vite-hub/comments/client": comments,
+  "#shared/feedback": feedback,
+  "#shared/schemas": schemas,
+}
+function load(code, bindings) {
+  const { outputText } = transpileModule(code, { compilerOptions: { module: ModuleKind.CommonJS } })
+  const exports = {}
+  new Function("require", "exports", ...Object.keys(bindings), outputText)(
+    (id) => modules[id],
+    exports,
+    ...Object.values(bindings),
+  )
+  return exports
+}
+const compile = (path) =>
+  compileScript(parse(read(path)).descriptor, { id: path, inlineTemplate: true, templateOptions: { ssr: false } })
+    .content
+
+const COMMENT = {
+  id: "comment-1",
+  messageId: "message-1",
+  n: 1,
+  kind: "page",
+  body: "Make this bigger.",
+  quote: null,
+  suggestion: null,
+  fields: null,
+  version: 1,
+  resolved: false,
+  agent: null,
+  mine: true,
+  authorId: "maxi",
+  authorName: "Maxi",
+  authorImage: null,
+  mentions: [],
+  attachments: [],
+  replies: [],
+  people: [],
+  createdAt: 1,
+  editedAt: null,
+}
+
+// The server sends `isOwner` to everyone who may manage the drop, which every admin may, and `mine` to its owner.
+const READERS = {
+  "admin owner": { me: { id: "maxi", role: "admin" }, isOwner: true, mine: true },
+  "member who owns it": { me: { id: "maxi", role: "member" }, isOwner: true, mine: true },
+  "admin who does not own it": { me: { id: "ana", role: "admin" }, isOwner: true },
+  guest: { me: null, isOwner: false },
+}
+
+async function render(path, props, { me, ...access }) {
+  const drop = {
+    id: "drop",
+    kind: "html",
+    ...access,
+    trashedAt: null,
+    versions: [],
+    ancestors: [],
+    siteScreenshot: null,
+  }
+  const { computed, onMounted, ref, useTemplateRef, watch } = vue
+  const auto = {
+    computed,
+    onMounted,
+    ref,
+    useTemplateRef,
+    watch,
+    needsLook,
+    COMMENT_ICON,
+    injectDrop: () => ({ drop: { data: vue.ref(drop) } }),
+    useMe: () => ({ data: vue.ref(me) }),
+    usePasteSend: () => () => {},
+    useConfirm: () => async () => false,
+    useVersionTo: () => () => "",
+    injectDropComments: () => ({
+      user: vue.ref(undefined),
+      people: vue.ref([]),
+      attachmentUrl: () => undefined,
+      can: () => false,
+      users: async () => [],
+      thread: (comment) => toThread(comment, { kind: "drop", id: "drop" }),
+    }),
+  }
+  const { useAgentOwner } = load(read("composables/useAgentOwner.ts"), auto)
+  const app = vue.createSSRApp(load(compile(path), { ...auto, useAgentOwner }).default, props)
+  app.component("UiTabs", (attrs) => vue.h("div", attrs.items.map((item) => item.label).join(" ")))
+  app.component("UiDropdownMenu", (attrs) =>
+    vue.h(
+      "ul",
+      attrs.items.flat().map((item) => vue.h("li", item.label)),
+    ),
+  )
+  for (const name of ["UiButton", "UiTooltip", "Icon", "AgentDetails"]) app.component(name, () => null)
+  return renderToString(app)
+}
+
+for (const [name, reader] of Object.entries(READERS)) {
+  const allowed = name === "admin owner"
+
+  test(`${name} ${allowed ? "sees" : "does not see"} the Agent tab`, async () => {
+    const html = await render("components/viewer/ViewerPanelTabs.vue", { tab: "comments", comments: 2 }, reader)
+    assert.equal(/Agent/.test(html), allowed)
+  })
+
+  test(`${name} ${allowed ? "can" : "cannot"} send a comment to the agent`, async () => {
+    const html = await render("components/viewer/ViewerCommentThread.vue", { comment: COMMENT }, reader)
+    assert.match(html, /<li>Copy prompt<\/li>/)
+    assert.equal(/<li>Send to agent<\/li>/.test(html), allowed)
+  })
+}
+
+test("a folder has no comments, so its panel holds only the agent", async () => {
+  const html = await render("components/viewer/ViewerPanelTabs.vue", { tab: "agent" }, READERS["admin owner"])
+  assert.match(html, /Agent/)
+  assert.doesNotMatch(html, /Comments/)
+})

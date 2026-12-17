@@ -1,0 +1,193 @@
+<script setup lang="ts">
+import { CommentReply } from "vite-hub/ui"
+import { knownAgent } from "#shared/agents"
+import type { DropComment } from "#shared/types"
+
+const { drop, comments, shown } = defineProps<{ drop: string; comments: DropComment[]; shown: boolean }>()
+const emit = defineEmits<{ openComment: [comment: DropComment] }>()
+const { user, people } = injectDropComments()!
+const notify = useNotify()
+const now = useRelativeNow()
+const { conversation, problem, refresh, send, cancel, pick } = useAgentConversation(drop, () => shown)
+const composer = useTemplateRef<{ focus: () => void; attach: (comment: DropComment) => void }>("composer")
+defineExpose({
+  focus: () => composer.value?.focus(),
+  attach: (comment: DropComment) => composer.value?.attach(comment),
+})
+
+const toolOf = (harness?: string) => (harness && (knownAgent(harness)?.label ?? harness)) || "Agent session"
+const responsible = computed(() => conversation.value?.responsible)
+const machine = computed(() => conversation.value?.machine)
+const pickedBy = computed(
+  () =>
+    ({ owner: "Picked by you", agent: "Picked by the agent", publish: "" })[responsible.value?.pickedBy ?? "publish"],
+)
+const sessions = computed(() => {
+  const listed = (conversation.value?.sessions ?? []).map((item) => ({
+    value: item.session,
+    label: `${toolOf(item.harness)} ${shortSession(item.session)}`,
+    description: `Published ${timeAgo(item.lastPublishedAt, now.value)}`,
+  }))
+  const current = responsible.value
+  if (!current || listed.some(({ value }) => value === current.session)) return listed
+  return [
+    { value: current.session, label: `${toolOf(current.harness)} ${shortSession(current.session)}`, description: "" },
+    ...listed,
+  ]
+})
+async function choose(session: string) {
+  try {
+    await pick(session)
+  } catch (error) {
+    notify.alert("Couldn’t change the session", errorText(error))
+  }
+}
+
+const numbered = computed(() => new Map(comments.map((comment) => [comment.n, comment])))
+const rows = computed(() =>
+  (conversation.value?.thread ?? []).map((item) => {
+    const status = conversation.value!.statuses[item.id]?.status
+    return {
+      ...item,
+      message: toMessage(`agent:${drop}`, item, item.id),
+      status,
+      line: status && agentStatusLine(status, machine.value!.online),
+    }
+  }),
+)
+const files = computed(() => new Map(rows.value.flatMap((row) => row.attachments.map((file) => [file.id, file]))))
+const attachmentUrl = (key: string) => {
+  const file = files.value.get(key)
+  return file && { url: file.url, name: file.filename, type: file.contentType }
+}
+
+const announced = ref("")
+watch(
+  () => new Map(rows.value.flatMap(({ id, line }) => (line ? [[id, line]] : []))),
+  (lines, before) => {
+    const changed = [...lines].filter(([id, line]) => before.size && before.get(id) !== line)
+    if (changed.length) announced.value = changed.at(-1)![1]
+  },
+)
+
+const list = useTemplateRef<HTMLElement>("list")
+async function sendMessage(...message: Parameters<typeof send>) {
+  await send(...message)
+  list.value?.scrollTo({ top: 0 })
+}
+async function cancelMessage(id: string) {
+  composer.value?.focus()
+  try {
+    await cancel(id)
+  } catch (error) {
+    notify.alert("Couldn’t cancel the message", errorText(error))
+  }
+}
+</script>
+
+<template>
+  <div class="flex min-h-0 flex-1 flex-col">
+    <header
+      class="flex min-h-15 shrink-0 items-center gap-2 border-b border-default px-3 py-2 text-xs pointer-coarse:min-h-19"
+    >
+      <template v-if="conversation">
+        <AgentIcon v-if="responsible" class="size-5" kind="agent" :name="responsible.harness ?? ''" />
+        <div class="min-w-0 flex-1">
+          <UiSelect
+            v-if="sessions.length > 1 || (!responsible && sessions.length)"
+            aria-label="Responsible session"
+            class="-ml-2 max-w-full px-2 pe-7 font-medium text-highlighted pointer-coarse:h-11"
+            :items="sessions"
+            :model-value="responsible?.session ?? ''"
+            size="xs"
+            variant="ghost"
+            @update:model-value="choose"
+            >{{ sessions.find(({ value }) => value === responsible?.session)?.label ?? "Pick a session" }}</UiSelect
+          >
+          <p v-else class="truncate font-medium text-highlighted">{{ sessions[0]?.label ?? "No session" }}</p>
+          <p class="flex items-center gap-1.5 text-muted">
+            <span
+              aria-hidden="true"
+              class="size-1.5 shrink-0 rounded-full"
+              :class="machine!.online ? 'bg-success' : 'bg-accented'"
+            />
+            <span class="truncate"
+              >{{ machine!.label ?? "Your computer" }} is {{ machine!.online ? "online" : "offline"
+              }}{{ pickedBy && ` · ${pickedBy}` }}</span
+            >
+          </p>
+        </div>
+        <AgentThreadLink class="shrink-0 text-muted pointer-coarse:py-3.5" :thread="responsible?.session" />
+      </template>
+    </header>
+    <p class="sr-only" role="status">{{ announced }}</p>
+    <div
+      ref="list"
+      class="flex min-h-0 flex-1 flex-col-reverse overflow-y-auto overscroll-contain wrap-anywhere"
+    >
+      <p v-if="problem" class="flex shrink-0 items-center gap-1 px-3 py-1 text-xs text-error" role="alert">
+        {{ problem }}
+        <UiButton class="pointer-coarse:h-11" label="Try again" size="xs" variant="ghost" @click="refresh" />
+      </p>
+      <p v-if="conversation && !rows.length" class="m-auto max-w-xs p-6 text-center text-sm text-balance text-muted">
+        {{
+          responsible
+            ? "No messages yet. Only you and your agent can read what you write here."
+            : "This drop was not published by an agent session, so messages wait until one is picked."
+        }}
+      </p>
+      <ol v-else-if="conversation" aria-label="Messages with your agent" class="mb-auto py-1">
+        <li v-for="row in rows" :key="row.id">
+          <CommentReply
+            :attachment-url="attachmentUrl"
+            :editable="false"
+            :message="row.message"
+            :people="people"
+            size="sm"
+            :user="user"
+          >
+            <template #footer>
+              <p v-if="row.comments" class="flex flex-wrap gap-x-2 text-xs text-muted pointer-coarse:gap-x-4">
+                <template v-for="n in row.comments" :key="n">
+                  <button
+                    v-if="numbered.has(n)"
+                    :aria-label="`Open comment #${n}`"
+                    class="rounded-sm tabular-nums underline hover:text-highlighted focus-visible:outline-2 focus-visible:outline-inverted pointer-coarse:-mx-2 pointer-coarse:px-2 pointer-coarse:py-3"
+                    type="button"
+                    @click="emit('openComment', numbered.get(n)!)"
+                  >
+                    #{{ n }}
+                  </button>
+                  <span v-else class="tabular-nums">#{{ n }}</span>
+                </template>
+              </p>
+              <AgentDetails :agent="row.agent" />
+              <p
+                v-if="row.line"
+                class="flex items-center gap-1.5 text-xs"
+                :class="row.status === 'failed' || row.status === 'gone' ? 'text-error' : 'text-muted'"
+              >
+                {{ row.line }}
+                <UiButton
+                  v-if="row.status === 'sent'"
+                  class="pointer-coarse:h-11"
+                  label="Cancel"
+                  size="xs"
+                  variant="ghost"
+                  @click="cancelMessage(row.id)"
+                />
+              </p>
+            </template>
+          </CommentReply>
+        </li>
+      </ol>
+    </div>
+    <p
+      v-if="rows.length && !responsible"
+      class="shrink-0 border-t border-default px-3 py-2 text-xs text-pretty text-muted"
+    >
+      This drop was not published by an agent session, so messages wait until one is picked.
+    </p>
+    <ViewerAgentComposer ref="composer" :comments="comments" :send="sendMessage" />
+  </div>
+</template>

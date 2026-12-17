@@ -25,10 +25,10 @@ export function commentSubject(drop: Pick<DropDetail, "id" | "kind" | "ancestors
     : { kind: "drop", id: drop.id }
 }
 
-function message(thread: DropComment, item: DropComment | CommentReply, id: string): CommentMessage {
+export function toMessage(threadId: string, item: DropComment | CommentReply, id: string): CommentMessage {
   return {
     id,
-    threadId: thread.id,
+    threadId,
     body: item.body,
     author: person(item.authorId, item.authorName, item.authorImage),
     ...(item.agent ? { actor: actor(item.agent) } : {}),
@@ -42,8 +42,8 @@ function message(thread: DropComment, item: DropComment | CommentReply, id: stri
 
 export function toThread(comment: DropComment, subject: CommentSubject): CommentThread {
   const messages = [
-    message(comment, comment, comment.messageId),
-    ...comment.replies.map((reply) => message(comment, reply, reply.id)),
+    toMessage(comment.id, comment, comment.messageId),
+    ...comment.replies.map((reply) => toMessage(comment.id, reply, reply.id)),
   ]
   return {
     id: comment.id,
