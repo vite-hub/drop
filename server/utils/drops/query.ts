@@ -1031,6 +1031,7 @@ export async function dropDetail(
   if (gallery) detail.gallery = gallery
   if (owner) detail.owner = owner
   if (pinned) detail.pinned = true
+  if (row.agentProject && can.owner) detail.agentProject = row.agentProject
   const label = labels.get(row.id)
   if (label) detail.label = label
   if (decisions?.decisions) detail.decisions = decisions.decisions

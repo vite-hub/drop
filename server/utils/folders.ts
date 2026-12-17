@@ -163,6 +163,8 @@ export async function createFolder(
       labelNumber: null,
       decisions: null,
       decisionsRevisedAt: null,
+      pageActions: null,
+      agentProject: null,
     }
     await quota.commit([db.insert(drops).values(row), ...(parent ? [touchFolder(parent.id, now)] : [])])
     logDrop(event, row, { change: "create" })

@@ -1,5 +1,6 @@
 import { PUBLICATION_INTENTS } from "../../../shared/expiry.ts"
 import type { AgentMetadata } from "../../../shared/agent.ts"
+import type { PageAction } from "../../../shared/page-actions.ts"
 import { sql } from "drizzle-orm"
 import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core"
 import {
@@ -72,6 +73,8 @@ export const drops = sqliteTable(
     labelNumber: integer("label_number"),
     decisions: text("decisions", { mode: "json" }).$type<DropDecision[]>(),
     decisionsRevisedAt: integer("decisions_revised_at"),
+    pageActions: text("page_actions", { mode: "json" }).$type<PageAction[]>(),
+    agentProject: text("agent_project"),
   },
   (table) => [
     index("drops_owner_idx").on(table.ownerId, table.updatedAt),
@@ -130,6 +133,7 @@ export const dropVersions = sqliteTable(
     agent: text("agent", { mode: "json" }).$type<AgentMetadata>(),
     publisherId: text("publisher_id"),
     decisions: text("decisions", { mode: "json" }).$type<DropDecision[]>(),
+    pageActions: text("page_actions", { mode: "json" }).$type<PageAction[]>(),
     createdAt: integer("created_at").notNull(),
   },
   (table) => [

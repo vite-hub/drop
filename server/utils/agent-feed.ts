@@ -130,13 +130,16 @@ export async function takeAgentFeed(ownerId: string, after: number) {
   return rows.map(toEvent).sort((a, b) => a.seq - b.seq)
 }
 
+export const pendingStart = inArray(agentFeedEvents.status, ["sent", "queued", "working"])
 const closed = inArray(agentFeedEvents.status, ["replied", "cancelled"])
 
 export async function ackAgentFeed(
   ownerId: string,
   { id, status, via, session }: v.InferOutput<typeof AgentFeedAckSchema>,
 ) {
-  const recorded = await db
+  const owned = and(eq(agentFeedEvents.id, id), eq(agentFeedEvents.ownerId, ownerId))
+  const missingSession = status === "delivered" && !session
+  const [recorded] = await db
     .update(agentFeedEvents)
     .set({
       status: sql`CASE WHEN ${closed} THEN ${agentFeedEvents.status} ELSE ${status} END`,
@@ -144,9 +147,13 @@ export async function ackAgentFeed(
       session,
       ackedAt: sql`CASE WHEN ${closed} THEN ${agentFeedEvents.ackedAt} ELSE ${Date.now()} END`,
     })
-    .where(and(eq(agentFeedEvents.id, id), eq(agentFeedEvents.ownerId, ownerId)))
+    .where(and(owned, or(ne(agentFeedEvents.kind, "start"), missingSession ? undefined : pendingStart)))
     .returning({ id: agentFeedEvents.id })
-  if (!recorded.length) throw new HTTPError({ status: 404, statusText: "No event like that." })
+  if (!recorded) {
+    const [existing] = await db.select({ id: agentFeedEvents.id }).from(agentFeedEvents).where(owned)
+    if (!existing) throw new HTTPError({ status: 404, statusText: "No event like that." })
+    if (missingSession) throw new HTTPError({ status: 400, statusText: "A delivered start needs a session." })
+  }
   return { recorded: true }
 }
 

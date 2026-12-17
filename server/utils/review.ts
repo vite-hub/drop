@@ -572,6 +572,8 @@ export async function createSiteDrop(
       labelNumber: labelled?.labelNumber ?? null,
       decisions: input.decisions ?? null,
       decisionsRevisedAt: null,
+      pageActions: null,
+      agentProject: null,
     }
     await quota.commit([db.insert(drops).values(row), ...(folder ? [touchFolder(folder.id, now)] : [])])
     if (!row.role) await notifyQueues(event, row.parentId)
@@ -634,7 +636,9 @@ export async function addReviewComment(
     const existing = await submittedReview(site, input.requestId)
     if (existing) return { row: existing, attachments: null }
   }
-  const values = actorOf(author.who, agentMetadata(input.agent)) ? {} : await checkCommentFields(site, input.fields)
+  const values = actorOf(author.who, agentMetadata(input.agent))
+    ? {}
+    : await checkCommentFields(site, input.fields, origin)
   let created: Awaited<ReturnType<typeof insertReviewComment>> | undefined
   try {
     const { row, attachments } = await withImages(

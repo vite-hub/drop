@@ -1,0 +1,200 @@
+// "Start a session": the owner asks their machine for a new session, which then answers for the drop.
+import assert from "node:assert/strict"
+import { afterEach, beforeEach, test } from "vite-plus/test"
+import { insertDrop, insertVersion, migrate, settle, sql } from "../cost/harness.mjs"
+import { ada, agent, ask, boss, events, guest, mate, mcp, seed } from "./people.mjs"
+
+const { default: agentGet } = await import("../../server/api/drops/[id]/agent/index.get.ts")
+const { default: startPost } = await import("../../server/api/drops/[id]/agent/start.post.ts")
+const { default: sessionPut } = await import("../../server/api/drops/[id]/agent/session.put.ts")
+const { default: messagePost } = await import("../../server/api/drops/[id]/agent/messages/index.post.ts")
+const { default: dropGet } = await import("../../server/api/drops/[id].get.ts")
+const { default: dropPatch } = await import("../../server/api/drops/[id].patch.ts")
+const { default: updateDrop } = await import("../../server/mcp/tools/update_drop.ts")
+const { ackAgentFeed, takeAgentFeed } = await import("../../server/utils/agent-feed.ts")
+
+migrate()
+beforeEach(() => {
+  seed()
+  insertDrop("top", { kind: "folder", blob_key: null, owner_id: "ada", share: "team" })
+  insertDrop("near", { kind: "folder", blob_key: null, owner_id: "ada", parent_id: "top" })
+})
+afterEach(settle)
+
+const call = mcp([updateDrop])
+const conversation = async (id = "doc") => (await ask(ada, agentGet, `/api/drops/${id}/agent`, { id })).body
+const start = (body = {}, who = ada, id = "doc") =>
+  ask(who, startPost, `/api/drops/${id}/agent/start`, {
+    method: "POST",
+    body: { project: "reports", requestId: crypto.randomUUID(), ...body },
+    id,
+  })
+const patch = (id, body, who = ada) => ask(who, dropPatch, `/api/drops/${id}`, { method: "PATCH", body, id })
+const pick = (session) =>
+  ask(ada, sessionPut, "/api/drops/doc/agent/session", { method: "PUT", body: { session }, id: "doc" })
+const send = () =>
+  ask(ada, messagePost, "/api/drops/doc/agent/messages", {
+    method: "POST",
+    body: { body: "Hello", requestId: crypto.randomUUID() },
+    id: "doc",
+  })
+const ack = (event, status, session) => ackAgentFeed("ada", { id: event.id, status, session })
+const agentOf = (project) => JSON.stringify({ harness: "Codex", session: { thread: "old", project } })
+
+test("the suggested project is the last one the owner published from, then the nearest folder's, then none", async () => {
+  assert.deepEqual((await conversation()).start, { project: null, last: null })
+  sql.exec("UPDATE drops SET parent_id = 'near' WHERE id = 'doc'")
+  assert.equal((await patch("top", { agentProject: "top-project" })).status, 200)
+  assert.equal((await conversation()).start.project, "top-project")
+  assert.ok(!(await call(agent, updateDrop, { id: "near", agentProject: "/work/near" })).isError)
+  assert.equal((await conversation()).start.project, "/work/near")
+  sql.prepare("UPDATE drops SET agent = ? WHERE id = 'doc'").run(agentOf("own"))
+  assert.equal((await conversation()).start.project, "own")
+  // Someone else's later version doesn't choose where the owner's session starts.
+  insertVersion("doc", 1, { agent: agentOf("own"), publisher_id: "ada" })
+  sql.prepare("UPDATE drops SET agent = ?, publisher_id = 'mate', version = 2 WHERE id = 'doc'").run(agentOf("theirs"))
+  assert.equal((await conversation()).start.project, "own")
+})
+
+test("only its admin owner gives a folder a project, and reads it back", async () => {
+  assert.equal((await patch("top", { agentProject: "  reports  " })).status, 200)
+  assert.equal((await ask(ada, dropGet, "/api/drops/top", { id: "top" })).body.agentProject, "reports")
+  assert.ok(!(await ask(mate, dropGet, "/api/drops/top", { id: "top" })).text.includes("reports"))
+  for (const who of [mate, boss])
+    assert.ok([403, 404].includes((await patch("top", { agentProject: "x" }, who)).status))
+  insertDrop("mates", { kind: "folder", blob_key: null, owner_id: "mate" })
+  assert.equal((await patch("mates", { agentProject: "x" }, mate)).status, 403)
+  assert.equal((await patch("doc", { agentProject: "x" })).status, 400)
+  assert.equal((await patch("top", { agentProject: "x".repeat(201) })).status, 400)
+  assert.equal((await patch("top", { agentProject: "" })).status, 200)
+  assert.equal(sql.prepare("SELECT agent_project FROM drops WHERE id = 'top'").get().agent_project, null)
+})
+
+test("only the admin who owns the drop starts a session", async () => {
+  for (const who of [mate, boss, guest]) assert.ok([401, 403, 404].includes((await start({}, who)).status))
+  assert.equal((await start({ project: "" })).status, 400)
+  assert.equal((await start({ project: "x".repeat(201) })).status, 400)
+  sql.exec("UPDATE drops SET trashed_at = 1 WHERE id = 'doc'")
+  assert.equal((await start()).status, 409)
+  assert.deepEqual(events(), [])
+})
+
+test("a start gives one event with the project, and a second one waits for the first", async () => {
+  const requestId = crypto.randomUUID()
+  const first = await start({ requestId })
+  assert.equal(first.status, 200)
+  assert.equal(first.body.project, "reports")
+  assert.equal(first.body.last.status, "sent")
+  assert.deepEqual((await start({ project: "other" })).body, first.body)
+  assert.equal((await conversation()).start.last.status, "sent")
+  const [event, ...more] = await takeAgentFeed("ada", 0)
+  assert.equal(more.length, 0)
+  const { seq, id, createdAt, ...rest } = event
+  assert.ok(seq && id && createdAt)
+  assert.deepEqual(rest, { kind: "start", dropId: "doc", version: 1, session: null, project: "reports" })
+  await ack(event, "delivered", "new-session")
+  assert.equal((await start({ requestId })).body.last.status, "delivered", "a retry after the ack starts nothing")
+  assert.equal(events().length, 1)
+})
+
+test("two starts at once give one event", async () => {
+  const [one, two] = await Promise.all([start(), start({ project: "other" })])
+  assert.deepEqual(one.body, two.body)
+  assert.equal(events().length, 1)
+})
+
+test("a start waits until the responsible session is gone, then the new session gets the messages", async () => {
+  await pick("old-session")
+  const refused = await start()
+  assert.equal(refused.status, 409)
+  assert.match(refused.text, /session/)
+  await send()
+  const [message] = await takeAgentFeed("ada", 0)
+  assert.equal(message.session, "old-session")
+  await ack(message, "queued")
+  assert.equal((await start()).status, 409)
+  await ack(message, "gone")
+  assert.equal((await start()).status, 200)
+  const [event] = await takeAgentFeed("ada", message.seq)
+  await ack(event, "delivered", "new-session")
+  const { responsible, start: shown } = await conversation()
+  assert.equal(responsible.session, "new-session")
+  assert.equal(responsible.pickedBy, "owner")
+  assert.equal(shown.last.status, "delivered")
+  assert.equal(shown.last.session, "new-session")
+  await send()
+  assert.equal(events().at(-1).session, "new-session")
+  assert.equal((await start()).status, 409)
+})
+
+test("a start that failed can be tried again, and leaves the old session in place", async () => {
+  await pick("old-session")
+  await send()
+  const [message] = await takeAgentFeed("ada", 0)
+  await ack(message, "gone")
+  await start()
+  const [event] = await takeAgentFeed("ada", message.seq)
+  await ack(event, "failed", "half-started")
+  assert.equal((await conversation()).responsible.session, "old-session")
+  assert.equal((await start()).status, 200)
+  assert.equal(events().filter(({ kind }) => kind === "start").length, 2)
+})
+
+test("only a start's acknowledgement changes the responsible session", async () => {
+  await pick("old-session")
+  await send()
+  const [message] = await takeAgentFeed("ada", 0)
+  await ack(message, "delivered", "other-session")
+  assert.equal((await conversation()).responsible.session, "old-session")
+})
+
+test("a team folder does not suggest its owner's project to another admin", async () => {
+  sql.exec("UPDATE drops SET team_folder = 1, team_id = 'acme' WHERE id = 'top'")
+  assert.equal((await patch("top", { agentProject: "/work/private-client" })).status, 200)
+  insertDrop("child", { owner_id: "boss", publisher_id: "boss", parent_id: "top" })
+  const result = await ask(boss, agentGet, "/api/drops/child/agent", { id: "child" })
+  assert.equal(result.body.start.project, null)
+})
+
+test("a gone report applies only to the session and assignment that received the event", async () => {
+  await pick("A")
+  await send()
+  const [message] = await takeAgentFeed("ada", 0)
+  await ack(message, "gone")
+  await pick("B")
+  assert.equal((await start()).status, 409)
+  await pick("A")
+  sql.exec("UPDATE agent_feed_events SET created_at = 1")
+  await ack(message, "gone")
+  assert.equal((await start()).status, 409)
+})
+
+test("queued and working starts still reserve the drop", async () => {
+  await start()
+  const [event] = await takeAgentFeed("ada", 0)
+  for (const status of ["queued", "working"]) {
+    await ack(event, status)
+    assert.equal((await start({ project: "other" })).body.last.status, status)
+    assert.equal(events().length, 1)
+  }
+  await ack(event, "delivered", "A")
+  assert.equal((await conversation()).responsible.session, "A")
+})
+
+test("replaying a delivered start preserves the owner's later pick", async () => {
+  await start()
+  const [event] = await takeAgentFeed("ada", 0)
+  await ack(event, "delivered", "A")
+  await pick("B")
+  await ack(event, "delivered", "A")
+  await send()
+  assert.equal(events().at(-1).session, "B")
+})
+
+test("delivery without a session leaves a start pending", async () => {
+  await start()
+  const [event] = await takeAgentFeed("ada", 0)
+  await assert.rejects(ack(event, "delivered"), { status: 400 })
+  assert.equal((await start()).body.last.status, "sent")
+  assert.equal(events().length, 1)
+})

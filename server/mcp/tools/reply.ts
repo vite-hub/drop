@@ -45,7 +45,9 @@ export default defineMcpTool({
         v.pipe(
           v.string(),
           v.maxLength(64),
-          v.description("The messageId from a private-message event. For comment events use the comment number."),
+          v.description(
+            "The messageId from a private-message or action event, or from read_drop's privateMessages. For comment events use the comment number.",
+          ),
         ),
       ),
       body: v.pipe(v.string(), v.minLength(1), v.maxLength(4000), v.description("The reply, in plain words.")),
