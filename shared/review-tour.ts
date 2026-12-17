@@ -99,7 +99,11 @@ export const TOUR = String.raw`
       closeTour();
       return say("This preview redirected to a different page.");
     }
-    const keepFilters = resume || (step < 0 ? !url.search : new URL(steps[step].after).search === url.search);
+    const previous = steps[step] ?? steps.find(({ after }) => {
+      const page = new URL(after);
+      return tourRoute(page) === tourRoute(location) && page.search === location.search;
+    });
+    const keepFilters = resume || (previous ? new URL(previous.after).search : "") === url.search;
     if (!samePath || (!keepFilters && url.search !== location.search)) {
       url.hash = hash;
       location.assign(url.href);

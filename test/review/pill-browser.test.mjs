@@ -1184,6 +1184,10 @@ test("a tour keeps the redirected path and the page's filter when a base element
     await tour.getByLabel("Next").click()
     await tour.getByText("History").waitFor()
     assert.equal(new URL(page.url()).search, "?tab=history")
+    await tour.getByLabel("Close tour").click()
+    await pill.getByRole("button", { name: "Start Tour" }).click()
+    await tour.getByText("Plan").waitFor()
+    assert.equal(new URL(page.url()).search, "")
   } finally {
     await browser.close()
   }
