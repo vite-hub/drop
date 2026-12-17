@@ -124,6 +124,7 @@ type SealPurpose =
   | "upload"
   | "image"
   | "app-files"
+  | "gateway"
   | "presence"
   | "watch"
   | "github"
@@ -568,6 +569,7 @@ export async function createSiteDrop(
       resources: null,
       previewPulls,
       server: null,
+      connectionApproval: null,
       role: input.role ?? null,
       labelKey: labelled?.labelKey ?? null,
       labelNumber: labelled?.labelNumber ?? null,

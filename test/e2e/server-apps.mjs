@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process"
 import { createHash, randomBytes } from "node:crypto"
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
 import { join, relative } from "node:path"
+import { createServer } from "node:http"
 import { DatabaseSync } from "node:sqlite"
 import { fileURLToPath } from "node:url"
 import { gzipSync } from "node:zlib"
@@ -19,8 +20,10 @@ import { chromium, firefox, webkit } from "playwright"
 // served as it opens the comment, but not the pin, which the app's page draws.
 //
 // It publishes a real Nitro build, then a plain Node server as its next version, and a server that crashes at start.
-// ENGINES=firefox runs one engine; PLAYWRIGHT_<ENGINE>_PATH picks a browser binary. Screenshots go to
-// tmp/server-apps/. Exit 1 when any step failed.
+// A last app calls an API through a connection: start Drop with the same `DROP_CONNECTIONS` as this script, by default
+// `{"crm":{"type":"http","url":"http://127.0.0.1:<DROP_URL port + 1>/api","headers":{"authorization":"Bearer e2e-connection-secret"}}}`,
+// and the script serves that API itself. ENGINES=firefox runs one engine; PLAYWRIGHT_<ENGINE>_PATH picks a browser
+// binary. Screenshots go to tmp/server-apps/. Exit 1 when any step failed.
 const origin = new URL(process.env.DROP_URL ?? "http://localhost:48731")
 const root = fileURLToPath(new URL("../../", import.meta.url))
 const shots = join(root, "tmp/server-apps/")
@@ -29,6 +32,25 @@ const WAIT = 30_000
 // Booting Vivari and starting a server in the browser takes several seconds, more on a busy machine.
 const BOOT = 120_000
 const REDIRECT = "http://localhost/callback"
+const connections = JSON.parse(
+  process.env.DROP_CONNECTIONS ??
+    JSON.stringify({
+      crm: {
+        type: "http",
+        url: `http://127.0.0.1:${Number(origin.port) + 1}/api`,
+        headers: { authorization: "Bearer e2e-connection-secret" },
+      },
+    }),
+)
+const crm = new URL(connections.crm.url)
+const secret = connections.crm.headers.authorization
+/** The authorization header of each request that reached the API. */
+const reachedApi = []
+const crmServer = createServer((request, response) => {
+  reachedApi.push(request.headers.authorization)
+  response.setHeader("content-type", "application/json")
+  response.end(JSON.stringify({ greeting: "hello from the API", path: request.url }))
+}).listen(Number(crm.port), crm.hostname)
 
 async function api(context, path, body, method = body ? "POST" : "GET") {
   const response = await context.request.fetch(new URL(path, origin).href, {
@@ -49,18 +71,19 @@ const signUp = (context, name) =>
     password: "server-apps-password",
   })
 
-/** Lets anyone sign up, as an admin does in the Console, by writing the row that the Console stores. */
-function openSignUps() {
+/** Writes to Drop's database, as an admin does in the Console. */
+function inDatabase(sql, ...values) {
   const database = new DatabaseSync(
     (process.env.DROP_DATABASE_URL ?? "file:.data/database/drop.db").replace(/^file:/, ""),
   )
-  database
-    .prepare(
-      "INSERT OR REPLACE INTO verification (id, identifier, value, expires_at) VALUES ('open-sign-ups', 'vitehub-sign-up-mode', 'open', 253402214400000)",
-    )
-    .run()
+  database.prepare(sql).run(...values)
   database.close()
 }
+/** Lets anyone sign up, by writing the row that the Console stores. */
+const openSignUps = () =>
+  inDatabase(
+    "INSERT OR REPLACE INTO verification (id, identifier, value, expires_at) VALUES ('open-sign-ups', 'vitehub-sign-up-mode', 'open', 253402214400000)",
+  )
 
 /** An MCP access token for the person signed in to `context`, as an agent gets one: DCR, then a code with PKCE. */
 async function mcpToken(context) {
@@ -216,6 +239,17 @@ createServer((request, response) => {
 }).listen(process.env.PORT, () => console.log("listening on " + process.env.PORT))
 `,
 })
+/** A server whose page shows what its `crm` connection answers to the server and to the page. */
+const connected = {
+  "package.json": JSON.stringify({ name: "connected", private: true, type: "module" }),
+  "server.mjs": `import { createServer } from "node:http"
+createServer(async (request, response) => {
+  const answer = await fetch(process.env.API_URL + "/hello").then(async (answer) => "status " + answer.status + " " + (await answer.text()), (error) => "threw " + error.message)
+  response.setHeader("content-type", "text/html")
+  response.end('<!doctype html><html><head><meta charset="utf-8"><title>connected</title></head><body data-app="connected"><p>' + answer.replace(/</g, "&lt;") + '</p><p id="page"></p><script>fetch("' + process.env.API_URL + '/hello").then((answer) => answer.text()).then((text) => { document.querySelector("#page").textContent = "page: " + text })</scr' + 'ipt></body></html>')
+}).listen(process.env.PORT)
+`,
+}
 const crashing = { "crash.mjs": 'import "node:http"\nthrow new Error("crashed on purpose")\n' }
 
 /** Polls `condition` until it answers or `timeout` passes; a poll that throws counts as "not yet". */
@@ -335,6 +369,13 @@ const token = await mcpToken(setup)
 const strangerSetup = await signInContext.newContext()
 await signUp(strangerSetup, "Stranger")
 const strangerState = await strangerSetup.storageState()
+const adminSetup = await signInContext.newContext()
+await signUp(adminSetup, "Admin")
+// The first account on a new Drop is its admin. Here the Owner publishes as a member and the Admin approves.
+inDatabase(
+  "UPDATE user SET role = CASE name WHEN 'Admin' THEN 'admin' ELSE 'member' END WHERE name IN ('Owner', 'Admin')",
+)
+const adminState = await adminSetup.storageState()
 await signInContext.close()
 
 const nitro = await nitroBuild()
@@ -343,6 +384,10 @@ assert.deepEqual(app.server.command, ["node", ".output/server/index.mjs"])
 const crash = await publishServer(token, crashing, { server: { command: ["node", "crash.mjs"] } })
 const hidden = await publishServer(token, plainServer("Private"), {
   server: { command: ["node", "server.mjs"] },
+  share: "private",
+})
+const linked = await publishServer(token, connected, {
+  server: { command: ["node", "server.mjs"], connections: { API_URL: "crm" } },
   share: "private",
 })
 
@@ -370,8 +415,8 @@ for (const engine of (process.env.ENGINES ?? "chromium,firefox,webkit").split(",
     return page
   }
   /** The app's own tab, where every engine reaches its frames. */
-  const ownTab = async (drop, path) => {
-    const page = await tab()
+  const ownTab = async (drop, path, context = owner) => {
+    const page = await tab(context)
     await page.goto(new URL(`/api/drops/${drop.id}/open?mode=server&path=${path}`, origin).href)
     return page
   }
@@ -590,10 +635,79 @@ for (const engine of (process.env.ENGINES ?? "chromium,firefox,webkit").split(",
     await page.close()
   })
 
+  await step(`${engine}: an app calls an API through a connection once an admin approves it`, async (check) => {
+    const admin = await browser.newContext({ storageState: adminState, viewport: { width: 1280, height: 800 } })
+    const received = []
+    for (const context of [owner, admin])
+      context.on("response", async (response) => {
+        const headers = JSON.stringify(await response.allHeaders())
+        received.push(headers + (await response.text().catch(() => "")))
+      })
+    await api(admin, `/api/drops/${linked.id}/connections`, undefined, "DELETE")
+    reachedApi.length = 0
+    const bar = (page) => page.locator("[data-connections]")
+
+    const waiting = await tab()
+    await waiting.goto(new URL(`/drops/${linked.id}`, origin).href)
+    check(
+      await until(() => bar(waiting).getByText("wait for an admin").isVisible()),
+      "a member sees that the connections wait for an admin",
+    )
+    // WebKit keeps no cookie for the app's frame in the viewer, so its calls there have no grant at all (401).
+    check(
+      await appPage(waiting, "connected", BOOT, engine === "webkit" ? "status 401" : "status 403"),
+      "the app runs, and its call is refused",
+    )
+    await waiting.screenshot({ path: `${shots}${engine}-connections-waiting.png` })
+    await waiting.close()
+
+    const page = await tab(admin)
+    await page.goto(new URL(`/drops/${linked.id}`, origin).href)
+    const approve = bar(page).getByRole("button", { name: "Approve" })
+    check(await until(() => approve.isVisible()), "an admin sees the connections the app asks for, with Approve")
+    check((await bar(page).innerText()).includes("crm"), "it names crm")
+    await appPage(page, "connected", BOOT, "status")
+    await page.screenshot({ path: `${shots}${engine}-connections-asked.png` })
+    await approve.click()
+    check(await until(() => bar(page).getByText("Approved by Admin").isVisible()), "the bar says who approved it")
+    check(await bar(page).getByRole("button", { name: "Take back" }).isVisible(), "a Take back button shows")
+
+    const tabPage = await ownTab(linked, "/", admin)
+    check(await appPage(tabPage, "connected", BOOT, "hello from the API"), "the app's own tab shows the API's data")
+    check(
+      await appPage(tabPage, "connected", BOOT, 'page: {"greeting":"hello from the API"'),
+      "its page reaches the API too",
+    )
+    await tabPage.close()
+    let approved = page
+    if (engine !== "webkit") {
+      approved = await tab(admin)
+      await approved.goto(new URL(`/drops/${linked.id}`, origin).href)
+      check(await appPage(approved, "connected", BOOT, "hello from the API"), "the viewer shows the API's data")
+      if (reachesFrames)
+        check(
+          await appPage(approved, "connected", BOOT, 'page: {"greeting":"hello from the API"'),
+          "its page reaches the API too",
+        )
+    }
+    await approved.screenshot({ path: `${shots}${engine}-connections-approved.png` })
+    await Promise.all([page.close(), approved.close()])
+
+    check(reachedApi.length > 0 && reachedApi.every((header) => header === secret), "the API got the operator's header")
+    check(
+      received.some((text) => text.includes("hello from the API")),
+      "the scan below sees the responses that carried the API's data",
+    )
+    const leaks = received.filter((text) => text.includes(secret) || text.includes(crm.host))
+    check(!leaks.length, `the API's address and header reach no browser (${leaks.length} responses)`)
+    await admin.close()
+  })
+
   for (const message of errors) console.log(`[${engine} page error] ${message}`)
   await browser.close()
 }
 
 const failed = results.filter((result) => result.failures.length)
 console.log(`\n${results.length - failed.length} passed, ${failed.length} failed`)
+crmServer.close()
 process.exit(failed.length ? 1 : 0)

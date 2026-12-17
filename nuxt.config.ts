@@ -210,6 +210,7 @@ export default defineNuxtConfig({
           expiryDays: env.number({ source: env.source("DROP_EXPIRY_DAYS"), default: DEFAULT_EXPIRY_DAYS }),
           customExpiry: env.boolean({ source: env.source("DROP_CUSTOM_EXPIRY"), default: true }),
           contentOrigin: env({ source: env.source("DROP_CONTENT_ORIGIN"), default: "" }),
+          connections: env({ secret: true, optional: true, source: env.source("DROP_CONNECTIONS") }),
           githubReview: {
             clientId: env({
               secret: true,

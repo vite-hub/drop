@@ -123,6 +123,18 @@ export const PublishInput = v.object({
                   ),
                 ),
               ),
+              connections: v.optional(
+                v.pipe(
+                  v.record(
+                    v.pipe(v.string(), v.regex(/^[A-Za-z_][A-Za-z0-9_]*$/)),
+                    v.pipe(v.string(), v.regex(/^[a-z0-9][a-z0-9_-]{0,63}$/)),
+                  ),
+                  v.maxEntries(16),
+                  v.description(
+                    "Backend connections that this Drop's operator defined, by name, such as { \"API_URL\": \"crm\" }. The server gets each variable set to the connection's address on the app's own origin, which its pages can call too. Drop adds the operator's credentials; the app never sees them. They work once a Drop admin approves this version, and never while the app has a public link.",
+                  ),
+                ),
+              ),
             }),
             v.description(
               "A built Node server instead of a static app, such as a Nitro or Nuxt .output folder. It runs in each reader's browser, never on Drop, listens on PORT, and keeps its data only in that browser tab. Needs per-drop app origins.",

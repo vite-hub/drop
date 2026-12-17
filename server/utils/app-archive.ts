@@ -138,7 +138,9 @@ function serverArchive({ paths, bytes, contentType }: Scan, server?: Partial<App
         : 'The archive has neither an index.html nor a server/index.mjs at its top, so pack a static build with its index.html at the top, or pass archive.server.command, the command that starts your server, such as ["node", "server.js"].',
     })
   const env = server?.env && Object.keys(server.env).length ? { env: server.env } : {}
-  return { server: { command, ...env }, files: paths.size, bytes, contentType }
+  const connections =
+    server?.connections && Object.keys(server.connections).length ? { connections: server.connections } : {}
+  return { server: { command, ...env, ...connections }, files: paths.size, bytes, contentType }
 }
 
 export async function readAppArchive(

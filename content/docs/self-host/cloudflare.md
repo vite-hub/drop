@@ -81,6 +81,7 @@ extra:
   - ["DROP_PRODUCTION_BRANCH", "Optional build-time opt-in for D1 migrations. Set only in Workers Builds Production settings to the exact production branch; no default."]
   - ["CLOUDFLARE_D1_DATABASE_NAME", "The D1 database name, vitehub-drop by default."]
   - ["DROP_CONTENT_ORIGIN", "Optional. Where apps and HTML docs run, one subdomain per drop on the same Worker, such as https://*-drop.example.com. Needs VITEHUB_SECRET."]
+  - ["DROP_CONNECTIONS", "Optional JSON of the APIs that server apps may call once an admin approves them. See Let server apps reach your APIs."]
 ---
 ::
 

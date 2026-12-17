@@ -2,7 +2,7 @@ import { mkdir, writeFile } from "node:fs/promises"
 import { dirname, join, relative } from "node:path"
 import { fileURLToPath } from "node:url"
 import type { NitroModule } from "nitro/types"
-import { SERVER_APP_BASE } from "../shared/server-app.ts"
+import { GATEWAY_BASE, SERVER_APP_BASE } from "../shared/server-app.ts"
 
 const runner = fileURLToPath(new URL("../app/server-app/runner.client.ts", import.meta.url))
 const script = { "content-type": "text/javascript; charset=utf-8", "cross-origin-resource-policy": "same-origin" }
@@ -12,7 +12,10 @@ async function runtimeFiles() {
     import("@vite-hub/web-container/vivari-assets"),
     import("vite-plus"),
   ])
-  const { files } = await prepareVivariAssets({ base: SERVER_APP_BASE, networkPaths: [SERVER_APP_BASE] })
+  const { files } = await prepareVivariAssets({
+    base: SERVER_APP_BASE,
+    networkPaths: [SERVER_APP_BASE, `${GATEWAY_BASE}/`],
+  })
   const bundles = await build({
     configFile: false,
     logLevel: "warn",

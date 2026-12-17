@@ -157,6 +157,7 @@ export function imageDrop(
     resources: null,
     previewPulls: null,
     server: null,
+    connectionApproval: null,
     role: null,
     labelKey: null,
     labelNumber: null,

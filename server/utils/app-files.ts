@@ -7,7 +7,7 @@ import { db } from "vite-hub/database"
 import { appPageFor, contentTypeOf, isTextFile } from "#shared/project-bundle"
 import { dropFiles } from "../databases/default/index"
 import { canOpenApp } from "./quotas"
-import { type AppMode, contentOrigin, onOwnOrigin, standaloneOrigins } from "./content-origin"
+import { type AppMode, contentOrigin, onOwnOrigin, serverHostId, standaloneOrigins } from "./content-origin"
 import { findDrop, permissions } from "./drops"
 import { identityOf, type Identity } from "./identity"
 import { seal, unseal } from "./review"
@@ -91,9 +91,10 @@ async function viewableApp(event: H3Event, grant: v.InferOutput<typeof Grant>) {
 export async function grantedServerApp(event: H3Event) {
   const sealed = event.req.headers.get("x-drop-grant")
   const grant = sealed ? await unseal(event, "app-files", Grant, sealed, 768) : null
-  if (!grant || grant.e <= Date.now() || !(await onOwnOrigin(event, grant.l, "server"))) return null
+  if (!grant || grant.e <= Date.now()) return null
   const drop = await viewableApp(event, grant)
-  return drop?.server && drop.blobKey ? { server: drop.server, blobKey: drop.blobKey, viewer: grant.o } : null
+  if (!drop || !(await onOwnOrigin(event, serverHostId(drop), "server"))) return null
+  return drop.server && drop.blobKey ? { server: drop.server, blobKey: drop.blobKey, drop, grant } : null
 }
 
 async function lookUpAppFiles(

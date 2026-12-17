@@ -1,6 +1,6 @@
 import { defineHandler, HTTPError } from "vite-hub/server"
 import { appFilesGrant } from "../../../utils/app-files"
-import { contentOrigin, perDropOrigins, standaloneOrigins } from "../../../utils/content-origin"
+import { contentOrigin, perDropOrigins, serverHostId, standaloneOrigins } from "../../../utils/content-origin"
 import { findDrop, permissions } from "../../../utils/drops"
 import { identify } from "../../../utils/identity"
 import { routeId } from "../../../utils/params"
@@ -27,7 +27,9 @@ export default defineHandler(async (event) => {
   )
     throw new HTTPError({ status: 404, statusText: "Standalone app is unavailable" })
 
-  const origin = await contentOrigin(event, drop.id, mode === "server" ? "server" : "launch")
+  const origin = await (mode === "server"
+    ? contentOrigin(event, serverHostId(drop), "server")
+    : contentOrigin(event, drop.id, "launch"))
   if (!origin) throw new HTTPError({ status: 404, statusText: "Standalone app is unavailable" })
   const grant = await appFilesGrant(event, drop.id, who)
   return new Response(null, {

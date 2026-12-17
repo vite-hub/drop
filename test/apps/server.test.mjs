@@ -102,3 +102,18 @@ test("a new version turns a static app into a server and back, deleting what it 
   )
   assert.equal(objects.has(secondKey), false, "the server's archive is deleted")
 })
+
+test("a new version drops the approval of the connections that the earlier one had", async () => {
+  const server = createTar([{ name: "server.js", data: "listen()" }])
+  const asks = { archive: { server: { command: ["node", "server.js"], connections: { API_URL: "crm" } } } }
+  const app = await publish(server, asks)
+  assert.deepEqual(app.server.connections, { API_URL: "crm" })
+  const approval = () => sql.prepare("SELECT connection_approval FROM drops WHERE id = ?").get(app.id)
+  sql
+    .prepare("UPDATE drops SET connection_approval = ? WHERE id = ?")
+    .run(JSON.stringify({ version: 1, names: ["crm"], by: "admin", byName: "Admin", at: 1 }), app.id)
+
+  const v2 = await publish(server, { previous: app.id, ...asks })
+  assert.equal(v2.version, 2)
+  assert.equal(approval().connection_approval, null)
+})
