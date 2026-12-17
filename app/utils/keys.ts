@@ -15,7 +15,6 @@ export const keys = {
   webhooks: "webhooks",
   search: "search",
   dropSearch: "drop-search",
-  access: (id: string) => `drop-access:${id}`,
   people: (id: string) => `people:${id}`,
   agents: "agents",
   skills: "skills",

@@ -550,6 +550,7 @@ test("Connected agents names the extension, and disconnecting it ends its notes 
   const listed = await agentsList(request("/api/agents"))
   const extension = listed.find((row) => row.name === "Browser extension")
   assert.ok(extension, JSON.stringify(listed))
+  assert.equal(extension.extension, true)
   assert.equal((await listTargets(SITE)).status, 200)
   review("site")
   const { token } = (await openSession({ origin: SITE, target: "site" })).body

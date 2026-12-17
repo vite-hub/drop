@@ -1,6 +1,6 @@
 import type { PresencePerson } from "~/composables/usePresence"
 
-export function presenceWhere(person: PresencePerson, site: boolean) {
+function presenceWhere(person: PresencePerson, site: boolean) {
   if (person.agent)
     return [person.agent.via && "via " + person.agent.via, person.agent.owner].filter(Boolean).join(" · ")
   if (!site) return ""
@@ -9,7 +9,7 @@ export function presenceWhere(person: PresencePerson, site: boolean) {
   return url ? url.pathname + url.search : person.at
 }
 
-export function presenceStatus(person: PresencePerson) {
+function presenceStatus(person: PresencePerson) {
   if (!person.typing) return person.agent ? "Watching" : ""
   const action = person.agent ? "Working" : "Typing"
   return "thread" in person.typing ? action + " on #" + person.typing.thread : action

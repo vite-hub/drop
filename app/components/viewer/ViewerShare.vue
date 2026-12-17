@@ -1,23 +1,16 @@
 <script setup lang="ts">
 import { daysUntil } from "#shared/expiry"
-import { isPublic, type Share, SHARE_HINTS, SHARE_LABELS } from "#shared/share"
+import { isPublic, type Share, SHARE_LABELS } from "#shared/share"
 import type { DropDetail } from "#shared/types"
-import type { PresencePerson } from "~/composables/usePresence"
 
 const props = defineProps<{
   drop: DropDetail
   url: string
-  people: PresencePerson[]
   invoker?: HTMLElement
   reference?: HTMLElement
 }>()
-const emit = defineEmits<{ restoreFocus: [invoker?: HTMLElement]; focus: [person: PresencePerson] }>()
+const emit = defineEmits<{ restoreFocus: [invoker?: HTMLElement] }>()
 const open = defineModel<boolean>("open", { default: false })
-const site = computed(() => props.drop.kind === "site")
-function focus(person: PresencePerson) {
-  open.value = false
-  emit("focus", person)
-}
 const notify = useNotify()
 const { setShare } = useDropActions()
 const { copy, copied } = useCopy()
@@ -90,17 +83,10 @@ const focusReturn = useViewerPopoverReturn(() => emit("restoreFocus", returnFocu
             @click="open = false"
           />
         </div>
-        <ViewerSharePeople
-          :key="drop.id"
-          :drop-id="drop.canInvite ? drop.id : undefined"
-          :here="people"
-          :site="site"
-          @focus="focus"
-        />
         <ViewerCommentRequest v-if="drop.commentRequest" class="-mx-2 -my-1" />
         <div>
           <div class="flex items-center gap-2">
-            <div class="flex min-w-0 flex-1 flex-col items-start">
+            <div class="flex min-w-0 flex-1">
               <UiSelect
                 v-if="drop.isOwner"
                 aria-label="Who can open it"
@@ -121,13 +107,10 @@ const focusReturn = useViewerPopoverReturn(() => emit("restoreFocus", returnFocu
                 @update:model-value="pick"
               />
               <span v-else class="text-sm font-medium text-highlighted">{{ SHARE_LABELS[drop.share] }}</span>
-              <p v-if="!drop.sharedFrom" class="text-xs text-muted">
-                {{ shared ? SHARE_HINTS[drop.share] : "Sharing this link doesn’t grant access." }}
-              </p>
             </div>
             <UiButton
               aria-live="polite"
-              class="min-w-22 shrink-0 justify-center pointer-coarse:h-11"
+              class="min-w-25 shrink-0 justify-center pointer-coarse:h-11"
               :disabled="drop.isOwner && !shared && !drop.canInvite"
               :label="copied() ? 'Copied' : 'Copy link'"
               size="sm"
@@ -163,7 +146,7 @@ const focusReturn = useViewerPopoverReturn(() => emit("restoreFocus", returnFocu
             </p>
           </div>
         </div>
-        <ViewerInviteAgent v-if="me" :url="url" />
+        <ViewerInviteAgent v-if="me" :own="Boolean(drop.canInvite)" :url="url" />
       </div>
     </template>
   </UiPopover>
