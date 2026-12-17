@@ -28,7 +28,6 @@ export function useAgentConversation(drop: string, shown: () => boolean) {
     const last = conversation.value?.start.last
     return Boolean(last && isPendingStart(last.status))
   })
-  // The session the owner just started, until it replies or an hour has passed.
   const following = computed(() => {
     const { last } = conversation.value?.start ?? {}
     if (!last?.session || Date.now() - last.at > FOLLOW_MS) return null
