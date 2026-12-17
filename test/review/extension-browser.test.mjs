@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { chromium, firefox } from "playwright"
 import { expect, test } from "vite-plus/test"
+import { commentIconPath } from "vite-hub/ui"
 import { reviewScript } from "../../shared/review-script.ts"
 import { pickFromMenu } from "./pill-menu.mjs"
 
@@ -573,7 +574,7 @@ test("a failed Copy prompt request opens no window after the extension leaves th
   }
 }, 30_000)
 
-test("the extension gets the review folder and approves through its host", async () => {
+test("the extension keeps approval without folder navigation and puts Share in More", async () => {
   const browser = await chromium.launch()
   try {
     const { page, elsewhere, ui } = await open(browser)
@@ -584,10 +585,20 @@ test("the extension gets the review folder and approves through its host", async
       window.folders = { "pr-12": { ...folder, items } }
     })
     await inject(page)
-    const slot = ui.locator("[slot=folder]")
-    await slot.waitFor()
-    assert.equal(await slot.locator("[data-act=items]").textContent(), "1/ 2")
-    assert.equal(await ui.locator("[data-action=prev]").isDisabled(), true)
+    await ui.getByRole("button", { name: "Approve" }).waitFor()
+    assert.equal(await ui.locator("[slot=folder]").isVisible(), false)
+    assert.equal(await ui.locator("[data-action=prev], [data-action=next], [data-action=share]").count(), 0)
+    await page.keyboard.press("[")
+    assert.equal(await ui.locator("#folder-items").isVisible(), false)
+    const more = ui.getByRole("button", { name: "More", exact: true })
+    await more.press("Enter")
+    const share = ui.locator("[data-item=share]")
+    await share.waitFor()
+    await share.press("Escape")
+    assert.equal(await share.isVisible(), false)
+    assert.equal(await more.evaluate((button) => button.matches(":focus")), true)
+    await pickFromMenu(ui, "share")
+    assert.equal((await sent(page, "open"))[0].what, "share")
 
     // A click or an A the page's script makes approves nothing.
     await page.evaluate(() => {
@@ -622,13 +633,53 @@ test("the extension gets the review folder and approves through its host", async
   }
 }, 30_000)
 
+const importance = {
+  type: "object",
+  required: ["importance"],
+  properties: { importance: { type: "integer", title: "Importance", minimum: 1, maximum: 5 } },
+}
+
+test("an area comment uses the review's fields even while the comment list is loading", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, ui } = await open(browser)
+    await page.evaluate((fields) => {
+      window.fakeHost.targets[0].fields = fields
+      const send = window.fakeHost.send
+      window.fakeHost.send = (message) => (message.type === "list" ? new Promise(() => {}) : send(message))
+    }, importance)
+    await inject(page)
+    const comments = ui.locator("[data-action=comments]")
+    const icon = comments.locator("svg path")
+    assert.equal(await icon.getAttribute("d"), commentIconPath())
+    await comments.click()
+    assert.equal(await icon.getAttribute("d"), commentIconPath(true))
+    await page.mouse.move(70, 50)
+    await page.mouse.down()
+    await page.mouse.move(270, 180, { steps: 5 })
+    await page.mouse.up()
+    await ui.getByRole("textbox", { name: "Comment" }).fill("Check this chart")
+    const send = ui.getByRole("button", { name: "Send", exact: true })
+    assert.equal(await send.isDisabled(), true)
+    const rating = ui.getByRole("group", { name: "Importance" })
+    assert.deepEqual(await rating.getByRole("button").allTextContents(), ["1", "2", "3", "4", "5"])
+    await rating.getByRole("button", { name: "3" }).click()
+    await send.click()
+    await expect.poll(async () => (await sent(page, "upload"))[0]?.data.fields).toEqual({ importance: 3 })
+    assert.ok(!(await sent(page, "call")).some((m) => m.path === "/api/review/fields"))
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
 test("a site previously set to private notes still sends privately and skips the review folder", async () => {
   const browser = await chromium.launch()
   try {
     const { page, ui } = await open(browser)
-    await page.evaluate(() => {
+    await page.evaluate((fields) => {
+      window.fakeHost.targets[0].fields = fields
       window.fakeHost.target = "notes"
-    })
+    }, importance)
     await inject(page)
     await compose(page, ui, "Note to self")
     await ui.getByRole("button", { name: "Send" }).click()

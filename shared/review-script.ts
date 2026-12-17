@@ -1,5 +1,6 @@
 import LINKIFY from "linkifyjs/dist/linkify.min.js?raw"
 import PAGE_PILL from "vite-hub/page/pill.js?raw"
+import { commentIconPath } from "vite-hub/ui"
 import { commentRequestId, createCommentSubmission } from "vite-hub/comments/client"
 import { buildMetaName } from "@vite-hub/forge/build"
 import {
@@ -543,6 +544,7 @@ const EXTENSION_TRANSPORT = String.raw`// One message to the extension's backgro
       bridge.targets = next.targets;
       bridge.wholePageComments = next.wholePageComments === true;
       targetId = next.target || next.targets[0].id;
+      newFields.load(selectedTarget()?.fields);
       resumes++; reads++;
       if (!found.session) {
         save(null);
@@ -554,8 +556,9 @@ const EXTENSION_TRANSPORT = String.raw`// One message to the extension's backgro
     }
     save(found);
   }
+  const selectedTarget = () => targets().find((target) => target.id === targetId);
   const targetName = () => {
-    const found = targets().find((target) => target.id === targetId);
+    const found = selectedTarget();
     return found ? found.name + " · " + found.access : "";
   };
   // Drop's windows open from the background, which holds the review's link.
@@ -772,31 +775,31 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   let listPointer = false;
   let strokes = [], forgetStroke = () => {}, still = null, inkAt = { x: 0, y: 0 };
   const pinFor = new Map(), elementFor = new Map(), imageUrls = new Map(), shownImages = new Set();
-  // The tools past the comments are in the More menu, as in Drop's viewer. Its icons are Lucide's, in a 24 box.
   const moreBar = $(".more", bar);
-  // Lucide's icons, in a 24 box.
   const ICON = {
-    comment: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z",
+    comment: { fill: ${JSON.stringify(commentIconPath())} },
+    commenting: { fill: ${JSON.stringify(commentIconPath(true))} },
     prompt: "M9 2h6a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2",
     share: "M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8M16 6l-4-4-4 4M12 2v13",
     up: "m18 15-6-6-6 6",
     down: "m6 9 6 6 6-6",
     check: "M20 6 9 17l-5-5",
   };
-  // Every control of the pill is an action, so the reviewer picks which show in the bar and in what order: Comments with
-  // Copy prompt, Share and the folder's steps start in the bar, the tools in the More menu. Customize pill… is in that menu.
+  // Site reviews can step through a folder. The extension stays on the current site and keeps PR approval.
   const approvalTitle = (item) => {
     const by = item.approved && folder.approval && folder.approval.by ? " by " + folder.approval.by : "";
     return folder.canApprove === true ? (item.approved ? "Approved" + by + " · undo (A)" : "Approve (A)") : "Approved" + by;
   };
-  // The folder's steps are in the bar while the folder spot shows; Approve only on a pull request that can be approved.
+  const folderItem = () => folder && session && !inDrop && folder.items[folder.at];
   const folderActions = () => {
-    const item = folderSeg.hidden ? null : folder.items[folder.at];
+    const item = folderItem();
     if (!item) return [];
     const can = folder.canApprove === true;
     return [
-      { id: "prev", label: "Previous", icon: ICON.up, keys: "K", group: "Folder review", bar: true, disabled: folder.at <= 0, press: () => stepFolder(-1) },
-      { id: "next", label: "Next", icon: ICON.down, keys: "J", group: "Folder review", bar: true, disabled: folder.at >= folder.items.length - 1, press: () => stepFolder(1) },
+      ...(${page} ? [
+        { id: "prev", label: "Previous", icon: ICON.up, keys: "K", group: "Folder review", bar: true, disabled: folder.at <= 0, press: () => stepFolder(-1) },
+        { id: "next", label: "Next", icon: ICON.down, keys: "J", group: "Folder review", bar: true, disabled: folder.at >= folder.items.length - 1, press: () => stepFolder(1) },
+      ] : []),
       ...(item.pr && (can || item.approved) ? [
         { id: "approve", label: "Approve", icon: ICON.check, keys: "A", group: "Folder review", bar: true, named: true, pressed: Boolean(item.approved), disabled: !can, title: approvalTitle(item), press: () => void approveItem() },
       ] : []),
@@ -815,7 +818,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     actions: () => [
       ...folderActions(),
       ...(hasTour && step < 0 ? [{ id: "tour", label: pausedStep < 0 ? "Start Tour" : "Resume Tour", icon: "M6 4l14 8-14 8z", group: "Comments", bar: true, named: true, press: () => void startTour(pausedStep) }] : []),
-      { id: "comments", label: step >= 0 ? "Select area" : "Comments", icon: step >= 0 ? "M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6" : ICON.comment, group: "Comments", bar: true, named: true, pressed: !draw.hidden || !pop.hidden, count: openCount, title: commentsTitle, press: () => pressComment(false) },
+      { id: "comments", label: step >= 0 ? "Select area" : "Comments", icon: step >= 0 ? "M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6" : !draw.hidden || !pop.hidden ? ICON.commenting : ICON.comment, group: "Comments", bar: true, named: true, pressed: !draw.hidden || !pop.hidden, count: openCount, title: commentsTitle, press: () => pressComment(false) },
       ...(${allowsWholePage} ? [
         { id: "page", label: step >= 0 ? "General comment" : "Comment on the whole page", icon: ICON.comment, group: "Comments", bar: step >= 0, named: step >= 0, press: () => pressComment(true) },
       ] : []),
@@ -824,7 +827,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
         // only this page's: an agent's reply ends the wait.
         { id: "prompt", label: "Copy prompt", icon: ICON.prompt, group: "Comments", bar: true, named: true, title: "Copy a prompt for all comments waiting for an answer", press: () => copyPrompt() },
       ] : []),
-      ...(session ? [{ id: "share", label: "Share", icon: ICON.share, bar: true, named: true, title: "Share this review in Drop", press: shareReview }] : []),
+      ...(session ? [{ id: "share", label: "Share", icon: ICON.share, bar: ${page}, named: true, title: "Share this review in Drop", press: shareReview }] : []),
       { id: "mark", label: "Marker", icon: "m9 11-6 6v3h9l3-3M22 12l-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4", press: () => void markFromMenu() },
       { id: "measure", label: "Measure", icon: "M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0ZM14.5 12.5l2-2M11.5 9.5l2-2M8.5 6.5l2-2M17.5 15.5l2-2", keys: "S", pressed: !gauge.hidden, press: () => measure(gauge.hidden) },
       ...(threads.length ? [
@@ -920,7 +923,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       ${page ? "" : "restoreDraft();"}
       const opened = threads.find((item) => item.n === openN);
       if (opened && unreadReply(opened)) markSeen(opened);
-      void loadFields();
+      ${page ? "void loadFields();" : ""}
       void joinPresence();
       void loadFolder();
     } catch (e) {}
@@ -1633,8 +1636,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     paintFolder();
   }
   function paintFolder() {
-    const item = folder && folder.items[folder.at];
-    folderSeg.hidden = !item || !session || inDrop;
+    folderSeg.hidden = !${page} || !folderItem();
     if (folderSeg.hidden) { actions.update(); return closeFolderList(); }
     const at = folder.at, total = folder.items.length, shown = !folderList.hidden;
     spot.replaceChildren(String(at + 1), el("span", "of", "/ " + total));
@@ -1698,8 +1700,8 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     location.assign(url);
   }
   async function approveItem() {
-    const current = folder, item = current && current.items[current.at];
-    if (!item || !item.pr || current.canApprove !== true || approving || folderSeg.hidden) return;
+    const current = folder, item = folderItem();
+    if (!item || !item.pr || current.canApprove !== true || approving) return;
     const next = !item.approved;
     let done;
     approving = new Promise((resolve) => (done = resolve));
@@ -1726,9 +1728,10 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   // while typing or drawing, and after the page had its chance at the key.
   const FOLDER_KEYS = { j: () => stepFolder(1), k: () => stepFolder(-1), "[": toggleFolderList, a: () => void approveItem(), l: () => copyReviewLink() };
   function folderKey(event) {
-    if (folderSeg.hidden || event.defaultPrevented || event.isComposing || event.repeat || event.metaKey || event.ctrlKey) return;
+    if (!folderItem() || event.defaultPrevented || event.isComposing || event.repeat || event.metaKey || event.ctrlKey) return;
     if (!paint.hidden || !draw.hidden || !pop.hidden) return;
     const key = event.key === "[" ? "[" : event.altKey || event.shiftKey ? "" : event.key.toLowerCase();
+    if (folderSeg.hidden && key !== "a" && key !== "l") return;
     const run = Object.hasOwn(FOLDER_KEYS, key) ? FOLDER_KEYS[key] : null;
     if (!run || (key === "a" && trustedOnly && !event.isTrusted)) return;
     if (event.currentTarget === host) {
@@ -1737,7 +1740,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       return run();
     }
     if (typingIn(event) || (event.target !== document.documentElement && (event.target !== document.body || document.body.matches(":focus-within")))) return;
-    setTimeout(() => { if (!event.defaultPrevented && !folderSeg.hidden && !zoom.open) run(); }, 0);
+    setTimeout(() => { if (!event.defaultPrevented && folderItem() && !zoom.open) run(); }, 0);
   }
   addEventListener("keydown", folderKey);
   host.addEventListener("keydown", folderKey);
@@ -1962,18 +1965,21 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     };
   }
   const newFields = fieldRows(pop);
-  let fieldsSession = null, fieldsTarget = "", fieldsLoading = null;
+  ${
+    page
+      ? String.raw`let fieldsSession = null, fieldsLoading = null;
   function loadFields() {
-    if (fieldsSession === session && fieldsTarget === targetId) return fieldsLoading;
+    if (fieldsSession === session) return fieldsLoading;
     newFields.load(null);
     fieldsSession = session;
-    fieldsTarget = targetId;
     fieldsLoading = hostCall("/api/review/fields", "GET").then(async (response) => {
-      if (fieldsSession !== session || fieldsTarget !== targetId) return;
+      if (fieldsSession !== session) return;
       if (response.ok) newFields.load((await response.json()).schema || null);
       else if (response.status !== 404) fieldsSession = null;
     }, () => { fieldsSession = null; });
     return fieldsLoading;
+  }`
+      : ""
   }
   const draftSize = new ResizeObserver(() => { placeDraft(); framePreview(); });
   draftSize.observe(pop);
@@ -2361,7 +2367,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       return;
     }
     if (e.key === "Escape" && !e.isComposing && moreOpen()) {
-      e.preventDefault(); e.stopPropagation(); moreMenu.hidePopover(); return;
+      e.preventDefault(); e.stopPropagation(); moreMenu.hidePopover(); moreButton.focus({ preventScroll: true }); return;
     }
     // While someone draws, the tips' keys, [ and ] for the size, Undo, Enter, and Esc are Highlight's, not the page's.
     if (!paint.hidden) {
@@ -2710,7 +2716,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       }
       // After a session ended, this click opens the popup again and the note is kept.
       await ensureToken(true);
-      await loadFields();
+      ${page ? "await loadFields();" : ""}
       if (newFields.missing().length) throw new Error("Fill in " + newFields.missing().join(", ") + ".");
       if (area.wholePage && !(${allowsWholePage})) throw new Error("This Drop doesn't support whole-page comments.");
       const data = {
@@ -3113,7 +3119,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const index = tourLink.get("step");
     if (hasTour && session && /^\d+$/.test(index)) void startTour(Number(index), true);
   }
-  ${page ? "beginReview();" : "render(); restoreDraft(); void resume().then(beginReview);"}
+  ${page ? "beginReview();" : "render(); restoreDraft(); newFields.load(selectedTarget()?.fields); void resume().then(beginReview);"}
 })();`
 }
 
