@@ -41,13 +41,13 @@ Drop reads its settings when it runs, so a change needs a restart, not a rebuild
 
 ## Team mode {#team-mode}
 
-A Drop is **personal** by default, like drop.vitehub.dev. On both personal and team hosts, new top-level drops start with a **Public link**. Anyone with the link can read them. Set `DROP_PUBLIC_LINK_DAYS=0` to disable new public links. New drops then default to **Restricted** on personal hosts and **Team** on team hosts. Owners can also choose **Restricted** and [invite individual people](/docs/review#invitations). `DROP_MODE=team` makes it a Drop one team runs for itself, usually behind `VITEHUB_MEMBERS` or [oauth2-proxy](/docs/self-host/vps#auth-proxy). Everyone signed in is then a teammate:
+A Drop is **personal** by default, like drop.vitehub.dev. On both personal and team hosts, new top-level drops start with a **Public link**. Anyone with the link can read them. Set `DROP_PUBLIC_LINK_DAYS=0` to disable new public links. New drops then default to **Restricted** on personal hosts and **Team** on team hosts. Owners can also choose **Restricted**. `DROP_MODE=team` makes it a Drop one team runs for itself, usually behind `VITEHUB_MEMBERS` or [oauth2-proxy](/docs/self-host/vps#auth-proxy). Everyone signed in is then a teammate:
 
 - Choose **Team** for internal work. Team folders start with **Team** access.
 - The sidebar leads with the **Team** tab: the team's folders, then teammates' drops shared with the team.
 - Admins create team folders, with **New › Folder** and the team's folder switch, or **New team folder** on an empty Team tab, and write their descriptions. Everyone adds drops to them. [Team folders](/docs/review#folders) has the rules.
 
-`DROP_PUBLIC_LINK_DAYS` sets how many days a public link stays open. Left empty, it's 7 on a team Drop and no limit on a personal one. Set `0` to turn public links off. A closed link falls back to Team, or to Restricted on a personal Drop. Personal invitations stay in effect. Drops with lifetime `keep` have no public-link deadline. Changing a drop from `keep` starts the configured window.
+`DROP_PUBLIC_LINK_DAYS` sets how many days a public link stays open. Left empty, it's 7 on a team Drop and no limit on a personal one. Set `0` to turn public links off. A closed link falls back to Team, or to Restricted on a personal Drop. Drops with lifetime `keep` have no public-link deadline. Changing a drop from `keep` starts the configured window.
 
 ```sh
 DROP_MODE=team

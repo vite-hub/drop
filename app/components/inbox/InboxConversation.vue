@@ -10,7 +10,7 @@ const emit = defineEmits<{
 }>()
 
 const { data: me } = useMe()
-const { items: inbox, markRead, refresh } = useInbox()
+const { items: inbox, markRead } = useInbox()
 const conversationKey = () => keys.conversation(id)
 const copy = useInboxCopy(conversationKey, (saved) => {
   if (!thread.data.value.items.length) thread.data.value = saved
@@ -52,25 +52,6 @@ const writer = (author: InboxItem["author"]) => (author.id === me.value?.id ? "Y
 const agentLine = ({ agent, model, via }: InboxItem["author"]) =>
   agent ? [agent, model, via ? `via ${via}` : ""].filter(Boolean).join(" · ") : ""
 const other = computed(() => items.value.find((item) => item.author.id !== me.value?.id)?.author.name)
-
-const deciding = ref<"accept" | "ignore">()
-const notify = useNotify()
-async function decide(item: InboxItem, action: "accept" | "ignore") {
-  if (deciding.value || !item.access?.actionable) return
-  deciding.value = action
-  try {
-    const { dropId } = await $fetch<{ dropId: string }>("/api/inbox/access", {
-      method: "POST",
-      body: { action, itemId: item.id },
-    })
-    await refreshNuxtData([keys.sharedWithMe, keys.drop(dropId)])
-  } catch (error) {
-    notify.fail("Couldn't update access", error)
-  } finally {
-    await Promise.all([thread.refresh(), refresh()])
-    deciding.value = undefined
-  }
-}
 
 const delivery = useInboxDelivery()
 const draft = useDraft(delivery.account, () => `reply:${id}`)
@@ -137,28 +118,6 @@ async function submit() {
           <RelativeTime class="tabular-nums" format="short" :at="item.createdAt" />
         </p>
         <p class="text-sm break-words whitespace-pre-wrap text-default">{{ item.body }}</p>
-        <div v-if="item.access?.actionable" class="flex items-center gap-2 py-1">
-          <UiButton
-            :disabled="!!deciding"
-            label="Accept"
-            :loading="deciding === 'accept'"
-            @click="decide(item, 'accept')"
-          />
-          <UiButton
-            :disabled="!!deciding"
-            label="Ignore"
-            :loading="deciding === 'ignore'"
-            variant="outline"
-            @click="decide(item, 'ignore')"
-          />
-        </div>
-        <p v-else-if="item.access" class="text-xs text-muted" role="status">
-          {{
-            { pending: "Waiting for a response", accepted: "Accepted", ignored: "Ignored", revoked: "Access removed" }[
-              item.access.state
-            ]
-          }}
-        </p>
         <button
           v-if="item.drop"
           class="flex w-fit max-w-full cursor-pointer items-center gap-1.5 rounded-md border border-default px-2 py-1 text-xs text-toned outline-none hover:bg-elevated focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted)"

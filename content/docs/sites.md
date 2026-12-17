@@ -109,7 +109,7 @@ People on the same page see each other's cursors, each with its name, in the col
 
 | Who | Sees who's here |
 |---|---|
-| The review's owner, admins, teammates with access and people who accepted an invitation | Yes, and shows up for the others. |
+| The review's owner, admins and teammates with access | Yes, and shows up for the others. |
 | Signed-in readers who can comment through a public link | Yes. |
 | Guests | No. They can comment when the link allows guest comments. |
 

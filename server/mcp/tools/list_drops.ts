@@ -46,7 +46,7 @@ export default defineMcpTool({
       sharedWithMe: v.optional(
         v.pipe(
           v.boolean(),
-          v.description("List drops shared with you, including invitations, team folders and public links you opened."),
+          v.description("List drops shared with you, including team folders and public links you opened."),
         ),
       ),
       limit: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(200)), 50),

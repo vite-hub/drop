@@ -1,7 +1,6 @@
 import { and, eq, inArray, isNotNull, isNull, type SQL, sql } from "drizzle-orm"
 import { blob } from "vite-hub/blob"
 import { db } from "vite-hub/database"
-import { invitations } from "./drops/invitations"
 import { drops, dropTexts, dropVersions } from "../databases/default/index"
 import { boardText, parseBoard } from "#shared/board"
 import { splitFrontmatter } from "#shared/frontmatter"
@@ -126,7 +125,6 @@ export async function searchDrops(where: SQL | undefined, words: string[], limit
   const rows = await db
     .select({
       drop: drops,
-      invitations,
       snippet: snippetOf(words),
       named: namedMatch(words).mapWith(Number).as("named_match"),
     })
@@ -136,7 +134,7 @@ export async function searchDrops(where: SQL | undefined, words: string[], limit
     .orderBy(sql`named_match DESC`, sql`${drops.updatedAt} DESC`)
     .limit(limit)
   return rows.map((row) => ({
-    drop: { ...row.drop, invitations: row.invitations },
+    drop: row.drop,
     snippet: cleanSnippet(row.snippet),
   }))
 }

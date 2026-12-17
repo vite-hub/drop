@@ -11,7 +11,6 @@ import {
   inboxRowUpdates,
   inboxTrail,
   inboxThread,
-  inboxVerb,
   phoneBar,
 } from "../../app/utils/inbox.ts"
 
@@ -155,16 +154,12 @@ test("messages group by conversation, whatever they attach", () => {
   )
 })
 
-test("an access decision refreshes the conversation even with a newer reply", () => {
-  const invite = item({ kind: "invitation", access: { role: "view", state: "pending", actionable: false } })
+test("a conversation refreshes when the feed holds a message it has not loaded", () => {
+  const first = item({ kind: "message" })
   const reply = item({ kind: "message" })
-  const loaded = [invite, reply]
-  assert.equal(conversationNeedsRefresh(loaded, [reply, { ...invite, read: true }]), false)
-  assert.equal(
-    conversationNeedsRefresh(loaded, [reply, { ...invite, access: { ...invite.access, state: "accepted" } }]),
-    true,
-  )
-  assert.equal(conversationNeedsRefresh(loaded, [item({ kind: "message" }), reply, invite]), true)
+  const loaded = [first, reply]
+  assert.equal(conversationNeedsRefresh(loaded, [reply, { ...first, read: true }]), false)
+  assert.equal(conversationNeedsRefresh(loaded, [item({ kind: "message" }), reply, first]), true)
 })
 
 test("opening an item reads its thread and conversation, and nothing else", () => {
@@ -215,14 +210,6 @@ test("only shared, live folders can be followed", () => {
 test("review notifications open the reviewed drop even with a conversation id", () => {
   const review = item({ kind: "review", conversationId: "self", drop: drop("a") })
   assert.deepEqual(inboxQuery(review), { item: review.id, drop: "a" })
-})
-
-test("invitations and requests always open the detail panel, including when the drop is readable", () => {
-  for (const kind of ["invitation", "comment_request"]) {
-    const notice = item({ kind, conversationId: "cv", drop: drop("a"), access: { actionable: true } })
-    assert.equal(inboxVerb(notice), kind === "invitation" ? "invited you" : "asked to comment")
-    assert.deepEqual(inboxQuery(notice), { conversation: "cv", item: notice.id })
-  }
 })
 
 test("each queued document has its own row beside comments from the same folder", () => {

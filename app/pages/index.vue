@@ -98,7 +98,7 @@ const FAQ = [
   },
   {
     q: "Who can see what my agent drops?",
-    a: "Anyone with the link can read a new top-level drop by default. On a team Drop, teammates also see it in the Team tab. Choose Team for internal work or Restricted to limit access to you, admins and people you invite.",
+    a: "Anyone with the link can read a new top-level drop by default. On a team Drop, teammates also see it in the Team tab. Choose Team for internal work or Restricted to limit access to you and admins.",
   },
   {
     q: "How is this different from a gist or a shared drive?",

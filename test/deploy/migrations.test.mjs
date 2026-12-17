@@ -669,6 +669,56 @@ test("a D1 that recorded every earlier migration gets the Inbox's tables, and ke
   }
 })
 
+test("removing invitations deletes them with their notices and keeps what people wrote", () => {
+  const db = new DatabaseSync(":memory:")
+  try {
+    const all = dropMigrations()
+    const index = all.findIndex(({ name }) => name === "0067_remove_drop_invitations.sql")
+    assert.ok(index > 0)
+    for (const migration of all.slice(0, index)) db.exec(migration.sql)
+    db.exec(`INSERT INTO user (id, name, email) VALUES
+      ('owner', 'Owner', 'owner@example.com'), ('ada', 'Ada', 'ada@example.com')`)
+    const write = db.prepare(`INSERT INTO inbox_messages
+      (id, conversation_id, sender_id, recipient_id, kind, access_role, access_state, subject, body, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 'Brief', ?, 1)`)
+    const granted = "You can now comment on “Brief”."
+    write.run(
+      "invite",
+      "cv_invite",
+      "owner",
+      "ada",
+      "invitation",
+      "view",
+      "accepted",
+      "Owner invited you to view “Brief”.",
+    )
+    write.run("thanks", "cv_invite", "ada", "owner", "message", null, null, "Thanks")
+    write.run(
+      "request",
+      "cv_request",
+      "ada",
+      "owner",
+      "comment_request",
+      "comment",
+      "accepted",
+      "Ada asked to comment.",
+    )
+    write.run("granted", "cv_request", "owner", "ada", "share", null, null, granted)
+    write.run("quoted", "cv_other", "owner", "ada", "share", null, null, granted)
+    db.exec(all[index].sql)
+    assert.deepEqual(
+      db
+        .prepare("SELECT id FROM inbox_messages ORDER BY id")
+        .all()
+        .map((row) => row.id),
+      ["quoted", "thanks"],
+    )
+    assert.equal(db.prepare("SELECT name FROM sqlite_master WHERE name = 'inbox_messages_access_idx'").get(), undefined)
+  } finally {
+    db.close()
+  }
+})
+
 test("only human follow-ups reopen Drop and site threads, including replies saved before migration", () => {
   const db = new DatabaseSync(":memory:")
   try {

@@ -1,7 +1,6 @@
 import type { drops } from "../../databases/default/index"
 import type { Lifetime } from "#shared/expiry"
 import type { Grant } from "../nodes"
-import type { Invitations } from "./invitations"
 
 export type DropRow = typeof drops.$inferSelect & {
   head?: typeof drops.$inferSelect
@@ -11,7 +10,6 @@ export type DropRow = typeof drops.$inferSelect & {
   raw?: typeof drops.$inferSelect
   ancestors?: (typeof drops.$inferSelect)[]
   grants?: Grant[]
-  invitations?: Invitations
   sharedFrom?: { id: string; title: string }
 }
 

@@ -244,9 +244,9 @@ export const inboxMessages = sqliteTable(
     recipientId: text("recipient_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
-    kind: text("kind", { enum: ["message", "share", "review", "invitation", "comment_request"] }).notNull(),
-    accessRole: text("access_role", { enum: ["view", "comment"] }),
-    accessState: text("access_state", { enum: ["pending", "accepted", "ignored", "revoked"] }),
+    kind: text("kind", { enum: ["message", "share", "review"] }).notNull(),
+    accessRole: text("access_role"),
+    accessState: text("access_state"),
     subject: text("subject").notNull(),
     body: text("body").notNull(),
     dropId: text("drop_id").references(() => drops.id, { onDelete: "set null" }),
@@ -267,9 +267,6 @@ export const inboxMessages = sqliteTable(
     index("inbox_messages_conversation_idx").on(table.conversationId, table.createdAt),
     index("inbox_messages_sender_idx").on(table.senderId),
     index("inbox_messages_drop_idx").on(table.dropId),
-    uniqueIndex("inbox_messages_access_idx")
-      .on(table.dropId, table.senderId, table.recipientId)
-      .where(sql`${table.accessState} IN ('pending', 'accepted')`),
   ],
 )
 

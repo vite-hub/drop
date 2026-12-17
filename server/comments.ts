@@ -52,14 +52,9 @@ interface Circle {
   onTeam: SQL | null
 }
 
-export async function circleOf(
-  subject: CommentSubject | undefined,
-  writer: Identity | null,
-  ownerId?: string,
-): Promise<Circle | null> {
+async function circleOf(subject: CommentSubject | undefined, writer: Identity | null): Promise<Circle | null> {
   if (sharePolicy().mode === "team" || (subject && subject.kind !== "drop" && subject.kind !== "site")) return null
-  const owner =
-    ownerId ?? (subject ? (await import("./utils/drops").then(({ findDrop }) => findDrop(subject.id)))?.ownerId : null)
+  const owner = subject ? (await import("./utils/drops").then(({ findDrop }) => findDrop(subject.id)))?.ownerId : null
   const onDrop =
     (subject &&
       owner &&
@@ -92,7 +87,7 @@ async function inCircle(circle: Circle | null, id: string) {
   return Boolean(found)
 }
 
-export async function searchPeople(query: string, limit: number, scope?: SQL) {
+async function searchPeople(query: string, limit: number, scope?: SQL) {
   const everyone = db
     .select({ id: users.id, name: users.name, image: users.image })
     .from(users)
