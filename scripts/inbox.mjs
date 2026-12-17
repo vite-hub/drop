@@ -9,14 +9,7 @@ const HELP = `Usage: node scripts/inbox.mjs <command> [options]
 
 Commands:
   list [--view pending|done|queue] [--unread] [--cursor <next>]
-  publish <file>                           Create a private drop without sending an invitation
-  people <drop-id> [--query <text>]       Find people you can invite
-  invite <drop-id> --to <email> [--role view|comment]
-                                          Invite one account. Use --user <id> instead of --to for a contact.
-  access <drop-id>                         List pending invitations and personal access
-  revoke <drop-id> --user <id>             Remove personal access
-  request <drop-id>                        Ask the owner for comment access
-  accept <item-id> | ignore <item-id>      Answer an invitation or comment request
+  publish <file>                          Create a private drop
   conversation <id>                       A message thread, oldest first
   read <item-id...>                       Mark Inbox items read
   done <item-id...>                       Finish personal Inbox items
@@ -50,13 +43,6 @@ export const COMMANDS = {
   send: "inbox.send",
   reply: "inbox.send",
   publish: null,
-  people: "inbox.access",
-  invite: "inbox.access",
-  access: "inbox.access",
-  revoke: "inbox.access",
-  request: "inbox.access",
-  accept: "inbox.access",
-  ignore: "inbox.access",
 }
 
 class UsageError extends Error {}
@@ -80,9 +66,6 @@ function formatItems(items, origin) {
         item.doneBy ? `done by ${item.doneBy}` : "",
         item.comment ? `comment=#${item.comment}` : "",
         item.conversationId ? `conversation=${item.conversationId}` : "",
-        item.access
-          ? `role=${item.access.role} state=${item.access.state}${item.access.actionable ? " (accept or ignore)" : ""}`
-          : "",
         item.link ? `link=${item.link}` : "",
       ].filter(Boolean)
       const head = `${item.read ? " " : "*"} ${item.kind} ${item.id}  ${new Date(item.createdAt).toISOString()}  ${author}: ${item.subject}`
@@ -116,9 +99,6 @@ export async function run(argv, { env = process.env, fetch = globalThis.fetch, s
       unread: { type: "boolean" },
       cursor: { type: "string" },
       to: { type: "string" },
-      query: { type: "string" },
-      user: { type: "string" },
-      role: { type: "string" },
       subject: { type: "string" },
       body: { type: "string" },
       drop: { type: "string" },
@@ -189,45 +169,6 @@ export async function run(argv, { env = process.env, fetch = globalThis.fetch, s
       body.set("file", await openAsBlob(file), basename(file))
       const drop = await api("/api/files/private", { method: "POST", body })
       show(drop, field(`Published · ${drop.id} · ${drop.share} · ${drop.page}`))
-      return
-    }
-    case "people":
-    case "access":
-    case "invite":
-    case "revoke":
-    case "request":
-    case "accept":
-    case "ignore": {
-      const decision = command === "accept" || command === "ignore"
-      const input = decision ? { itemId: one("item-id") } : { dropId: one("drop-id") }
-      if (command === "invite") {
-        if (Boolean(values.to) === Boolean(values.user)) throw new UsageError("Pass one --to <email> or --user <id>.")
-        if (values.role && !["view", "comment"].includes(values.role))
-          throw new UsageError("Use --role view or comment.")
-        Object.assign(input, { to: values.to, userId: values.user, role: values.role })
-      }
-      if (command === "people") input.query = values.query
-      if (command === "revoke") {
-        if (!values.user) throw new UsageError("Pass --user <id>.")
-        input.userId = values.user
-      }
-      const result = await api("/api/inbox/access", {
-        method: "POST",
-        body: JSON.stringify({ action: command === "access" ? "list" : command, ...input }),
-      })
-      if (result.people) {
-        const people = result.people.map((person) =>
-          field([person.id, person.name, person.role, person.pending ? "pending" : ""].filter(Boolean).join("  ")),
-        )
-        show(result, people.join("\n") || "No people found.")
-      } else if (result.recipient) {
-        show(
-          result,
-          field(
-            `${result.delivered ? "Delivered" : "Already sent"} to ${result.recipient.name} (${result.recipient.id}) · ${result.title} (${result.dropId}) · ${result.role} · ${result.state} · ${result.itemId}`,
-          ),
-        )
-      } else show(result, field(`${result.state} · ${result.dropId}`))
       return
     }
     case "conversation": {

@@ -21,7 +21,7 @@ Drop runs on ViteHub. Before writing auth, migrations, storage, realtime, skills
 
 ## Inbox operations
 
-- **Each Inbox capability is defined once**, as a [whocalls](https://github.com/words-with-agents/whocalls) operation in `server/utils/inbox-operations.ts`: kind, valibot input, the MCP tool name, and a `report` sentence for writes. `server/api/inbox/*` routes call it with `callInbox`, and `server/mcp/tools/*.ts` (`inbox_*`, `notify_user`, `drop_access`) build their tool from it with `inboxTool`. A tool still registers by hand in `server/mcp/index.ts`.
+- **Each Inbox capability is defined once**, as a [whocalls](https://github.com/words-with-agents/whocalls) operation in `server/utils/inbox-operations.ts`: kind, valibot input, the MCP tool name, and a `report` sentence for writes. `server/api/inbox/*` routes call it with `callInbox`, and `server/mcp/tools/*.ts` (`inbox_*`, `notify_user`) build their tool from it with `inboxTool`. A tool still registers by hand in `server/mcp/index.ts`.
 - **A new Inbox route, tool or `scripts/inbox.mjs` command** goes in `COMMANDS` or the registry first. `test/inbox-interfaces.test.mjs` reads every `server/api/inbox` route, every tool that reaches the Inbox code, every script command and the UI calls, and fails when one reaches no operation or an operation misses an interface without an `exclude` reason.
 
 ## Library ownership
@@ -31,6 +31,7 @@ Use an existing library API first. When a bug reproduces outside this app in a l
 ## Migrations
 
 - **A migration that copies rows into another table carries the source row's author** (`user_id`, `owner_id`, `author_id`, `created_by`, `agent`), never a literal `NULL`. Its test seeds a row with an author and asserts the copy has it. Applied migrations are never edited.
+- **`inbox_messages.access_role` and `access_state` are unused** since personal invitations were removed. `DROP COLUMN` counts as data loss in ViteHub's migration check, which refuses the migration on every existing database until someone approves it, so the columns stay in the schema.
 
 ## Releases
 

@@ -155,46 +155,7 @@ test("the executable runs from a shell: help needs no token", async () => {
   )
 })
 
-test("access commands distinguish an existing delivery from a new invitation", async () => {
-  const result = {
-    itemId: "m:abc",
-    state: "pending",
-    delivered: false,
-    role: "view",
-    recipient: { id: "a", name: "Ana" },
-    dropId: "d",
-    title: "Brief",
-  }
-  const invite = cli(["invite", "d", "--to", "ana@example.com", "--role", "view"], { reply: { body: result } })
-  await invite.done
-  assert.match(invite.lines[0], /Already sent to Ana.*Brief.*view.*pending/)
-  assert.equal(invite.requests[0].url, "https://drop.example/api/inbox/access")
-  assert.deepEqual(JSON.parse(invite.requests[0].init.body), {
-    action: "invite",
-    dropId: "d",
-    to: "ana@example.com",
-    role: "view",
-  })
-  for (const [args, expected] of [
-    [["people", "d", "--query", "ana"], { action: "people", dropId: "d", query: "ana" }],
-    [["invite", "d", "--user", "a"], { action: "invite", dropId: "d", userId: "a" }],
-    [["access", "d"], { action: "list", dropId: "d" }],
-    [["revoke", "d", "--user", "a"], { action: "revoke", dropId: "d", userId: "a" }],
-    [["request", "d"], { action: "request", dropId: "d" }],
-    [["accept", "m:abc"], { action: "accept", itemId: "m:abc" }],
-    [["ignore", "m:abc"], { action: "ignore", itemId: "m:abc" }],
-  ]) {
-    const invoked = cli([...args, "--json"], { reply: { body: result } })
-    await invoked.done
-    assert.deepEqual(JSON.parse(invoked.requests[0].init.body), expected)
-    assert.deepEqual(JSON.parse(invoked.lines[0]), result)
-  }
-  const ambiguous = cli(["invite", "d", "--user", "a", "--to", "another@example.com"])
-  await assert.rejects(ambiguous.done, /Pass one/)
-  assert.equal(ambiguous.requests.length, 0)
-})
-
-test("CLI publication and invitation have separate outcomes and a retry reuses the drop id", async () => {
+test("publish uploads one file as a private drop", async () => {
   const published = { id: "brief", share: "private", page: "https://drop.example/d/brief" }
   const upload = cli(["publish", "README.md", "--json"], { reply: { body: published } })
   await upload.done
@@ -202,26 +163,7 @@ test("CLI publication and invitation have separate outcomes and a retry reuses t
   assert.equal(upload.requests[0].url, "https://drop.example/api/files/private")
   assert.equal(upload.requests[0].init.body.get("file").name, "README.md")
   assert.equal(upload.requests[0].init.headers["content-type"], undefined)
-  const { id } = JSON.parse(upload.lines[0])
-  const args = ["invite", id, "--user", "a", "--role", "view"]
-  const failed = cli(args, { reply: { status: 404, body: { message: "Unknown account" } } })
-  await assert.rejects(failed.done, /Unknown account/)
-  const retry = cli(args, {
-    reply: {
-      body: {
-        dropId: id,
-        title: "Brief",
-        role: "view",
-        state: "pending",
-        recipient: { id: "a", name: "Alex" },
-        itemId: "m:1",
-        delivered: false,
-      },
-    },
-  })
-  await retry.done
-  assert.equal(retry.requests.length, 1)
-  assert.match(retry.lines[0], /Already sent to Alex .*Brief .*view .*pending/)
+  assert.deepEqual(JSON.parse(upload.lines[0]), published)
 })
 
 test("queue, done and restore keep reading separate from completion", async () => {

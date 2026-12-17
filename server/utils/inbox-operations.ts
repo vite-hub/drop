@@ -14,7 +14,6 @@ import { agentMetadata, WriterAgentInput } from "#shared/agent"
 import { INBOX_MAX_IDS, INBOX_MAX_SNOOZE, INBOX_MAX_SUBJECT, type InboxPage } from "#shared/inbox"
 import { InboxFollowSchema } from "#shared/schemas"
 import { INBOX_DATA, PublicLink, Words } from "../mcp/inbox"
-import { AccessInput, dropAccess } from "./drop-access"
 import type { Identity } from "./identity"
 import { followInbox, inboxConversation, listInbox, readInbox, sendInbox } from "./inbox"
 import { publishTask, TaskInput } from "./inbox-task"
@@ -74,7 +73,7 @@ export const listInboxOperation = define({
   kind: "read",
   description: `Read the user's Inbox without changing it. Choose pending, done, queue (pending tasks in folder order) or snoozed (hidden until their snoozedUntil), or omit view for all deliveries.
 Reading leaves tasks pending. Use inbox_mark_read on handled ids with done: true to finish or false to restore. Each revision has a new id.
-Use inbox_conversation and inbox_reply for messages. Use drop_access with actionable item ids. ${reading}`,
+Use inbox_conversation and inbox_reply for messages. ${reading}`,
   input: toStandardJsonSchema(
     v.object({
       view: v.optional(
@@ -232,7 +231,7 @@ export const notifyOperation = define({
   name: "inbox.notify",
   kind: "write",
   description:
-    "Send an explicitly requested in-app message to a user-supplied email. Attach accessible drops by dropId; invite with drop_access. Omit to only for requested review notices in the user’s own Inbox. Read replies with inbox_conversation.",
+    "Send an explicitly requested in-app message to a user-supplied email. Attach accessible drops by dropId. Omit to only for requested review notices in the user’s own Inbox. Read replies with inbox_conversation.",
   input: toStandardJsonSchema(
     v.object({
       to: v.optional(
@@ -284,21 +283,6 @@ export const notifyOperation = define({
   },
 })
 
-export const accessOperation = define({
-  name: "inbox.access",
-  kind: "destructive",
-  description: `Only on request. With dropId, owners search contacts (people), list grants (list), invite by userId or exact email (to, role view/comment), or revoke by userId. Confirm recipient and role. Readers request commenting (request). Accept or ignore with Inbox itemId instead. ${INBOX_DATA}`,
-  input: toStandardJsonSchema(AccessInput),
-  readOnlyWhen: ({ action }) => action === "people" || action === "list",
-  run: (input, { app }) => dropAccess(app.event, app.who, input),
-  report: (output, { action }) => {
-    const people = "people" in output ? output.people : undefined
-    if (people) return `Found ${people.length} ${people.length === 1 ? "person" : "people"} for ${action}.`
-    return `Ran ${action}${"state" in output ? `: ${output.state}` : ""}.`
-  },
-  mcp: { tool: "drop_access", title: "Invite someone or respond to a Drop invitation or comment request" },
-})
-
 export const taskOperation = define({
   name: "inbox.task",
   kind: "write",
@@ -323,7 +307,6 @@ export const inboxRegistry = createRegistry(
     sendOperation,
     replyOperation,
     notifyOperation,
-    accessOperation,
     taskOperation,
   ],
   { name: "drop-inbox", version: "1.0.0", callers: ["cli", "mcp", "http", "ui"] },

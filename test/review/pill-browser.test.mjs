@@ -558,34 +558,6 @@ test("the folder's Previous and Next stay in the bar and stop at the ends", asyn
   }
 })
 
-test("hiding one pin leaves the thread open and the other pin visible", async () => {
-  const browser = await chromium.launch()
-  try {
-    const { page, pill } = await open(browser, "", {
-      html: "<h2>Date</h2>",
-      threads: [
-        { ...THREADS[0], messageId: "first", canResolve: false },
-        { ...THREADS[0], messageId: "second", n: 2, element: { selector: "h2" }, body: "Wrong date" },
-      ],
-    })
-    const pin = page.getByRole("button", { name: "Comment #1 by Ada" })
-    await pin.click()
-    assert.equal(await page.getByRole("button", { name: "Resolve" }).count(), 0)
-    const hide = page.getByRole("button", { name: "Hide pin for me" })
-    assert.equal(await hide.count(), 1)
-    await hide.click()
-    await page.keyboard.press("Escape")
-    assert.ok(await pin.isHidden())
-    assert.ok(await page.getByRole("button", { name: "Comment #2 by Ada" }).isVisible())
-    await pickFromMenu(pill, "list")
-    await page.getByRole("dialog", { name: "Comments on this page" }).getByText("Too tight").click()
-    await page.getByRole("button", { name: "Show pin for me" }).click()
-    assert.ok(await pin.isVisible())
-  } finally {
-    await browser.close()
-  }
-}, 20_000)
-
 test("Hide pins hides the comments' pins on the page and shows them again", async () => {
   const browser = await chromium.launch()
   try {
@@ -658,7 +630,7 @@ async function serveOpenPage(context) {
   })
 }
 
-test("a comment without a screenshot offers its own link and opens its own thread", { timeout: 20_000 }, async () => {
+test("a comment without a screenshot offers its own link", { timeout: 20_000 }, async () => {
   const browser = await chromium.launch()
   try {
     const { context, page, pill } = await open(browser, "", {
@@ -675,19 +647,14 @@ test("a comment without a screenshot offers its own link and opens its own threa
     assert.equal(await copy.locator("p").textContent(), DROP + "/d/t/review?comment=7")
     await copy.close()
     const thread = page.getByRole("dialog", { name: "Comment #7" })
-    for (const [area, text] of [
-      [thread, "Answer only comment #7"],
-      [pill, "All comments"],
-    ]) {
-      const button = area.getByRole("button", { name: /Copy prompt/ })
-      assert.equal(await button.count(), 1)
-      const [popup] = await Promise.all([context.waitForEvent("page"), button.click()])
-      await popup.getByRole("button", { name: "Copy prompt" }).waitFor()
-      assert.equal(await popup.locator("p").textContent(), text)
-      await popup.close()
-    }
-    const [opened] = await Promise.all([context.waitForEvent("page"), action("Open comment #7 in Drop")])
-    await opened.waitForURL(DROP + "/drops/t?comment=7")
+    assert.equal(await thread.getByRole("button", { name: /Copy prompt/ }).count(), 0)
+    const button = pill.getByRole("button", { name: /Copy prompt/ })
+    assert.equal(await button.count(), 1)
+    const [popup] = await Promise.all([context.waitForEvent("page"), button.click()])
+    await popup.getByRole("button", { name: "Copy prompt" }).waitFor()
+    assert.equal(await popup.locator("p").textContent(), "All comments")
+    await popup.close()
+    assert.equal(await thread.getByRole("button", { name: /Open comment/ }).count(), 0)
   } finally {
     await browser.close()
   }
@@ -741,11 +708,6 @@ test("thread actions carry the current page, comment and individual replies to D
       assert.equal(await popup.locator("p").textContent(), DROP + "/d/t/review" + search + suffix)
       await popup.close()
     }
-    const [opened] = await Promise.all([
-      context.waitForEvent("page"),
-      thread.getByRole("button", { name: "Open comment #1 in Drop" }).click(),
-    ])
-    await opened.waitForURL(DROP + "/drops/t" + search)
   } finally {
     await browser.close()
   }

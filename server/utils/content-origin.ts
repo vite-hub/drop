@@ -2,6 +2,8 @@ import type { H3Event } from "vite-hub/server"
 import { deriveSecret, useServerEnv } from "vite-hub/env"
 import { siteMatches } from "#shared/review"
 import { escapeRegExp } from "#shared/utils/text"
+import type { DropRow } from "./drops/types"
+export { SERVER_APP_BASE } from "#shared/server-app"
 
 interface ContentConfig {
   protocol: string
@@ -74,7 +76,7 @@ export function contentOriginPattern(event: H3Event) {
 }
 
 export type AppMode = "app" | "isolated"
-type ContentMode = AppMode | "launch"
+type ContentMode = AppMode | "launch" | "server"
 
 export async function contentOrigin(event: H3Event, dropId: string, mode?: ContentMode): Promise<string | null> {
   const config = configured(event)
@@ -90,7 +92,12 @@ async function hostFor(event: H3Event, config: ContentConfig, dropId: string, mo
   return `${name}${config.port ? `:${config.port}` : ""}`
 }
 
-export async function onOwnOrigin(event: H3Event, dropId: string, mode?: AppMode): Promise<boolean> {
+export const serverHostId = (drop: Pick<DropRow, "id" | "version" | "server">) =>
+  drop.server?.connections ? `${drop.id}@${drop.version}` : drop.id
+
+export const ownOrigin = (event: H3Event) => `${configured(event)!.protocol}//${requested(event).host}`
+
+export async function onOwnOrigin(event: H3Event, dropId: string, mode?: AppMode | "server"): Promise<boolean> {
   const config = configured(event)
   return !!config?.perDrop && (await hostFor(event, config, dropId, mode)) === requested(event).host
 }
@@ -103,11 +110,11 @@ export function contentHost(event: H3Event): "content" | ContentMode | "stray" |
   if (!config.perDrop) return hostname === config.host && "content"
   const { prefix, suffix } = config.perDrop
   const match = hostname.match(
-    new RegExp(`^${escapeRegExp(prefix)}(?:(app|isolated|launch)-)?${LABEL}${escapeRegExp(suffix)}$`),
+    new RegExp(`^${escapeRegExp(prefix)}(?:(app|isolated|launch|server)-)?${LABEL}${escapeRegExp(suffix)}$`),
   )
   if (match) {
     const mode = match[1]
-    return mode === "app" || mode === "isolated" || mode === "launch" ? mode : "content"
+    return mode === "app" || mode === "isolated" || mode === "launch" || mode === "server" ? mode : "content"
   }
   if (!prefix && suffix.startsWith(".")) return false
   return (

@@ -173,7 +173,6 @@ for (const name of [
   "list_drops",
   "update_drop",
   "create_code_image",
-  "drop_access",
   "inbox_list",
   "inbox_conversation",
   "inbox_follow",

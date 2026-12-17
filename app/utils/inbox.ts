@@ -14,8 +14,6 @@ const VERBS: Record<InboxItem["kind"], string> = {
   comment: "commented",
   message: "wrote to you",
   share: "shared a drop",
-  invitation: "invited you",
-  comment_request: "asked to comment",
   review: "sent a review",
   task: "",
 }
@@ -24,17 +22,7 @@ export const inboxVerb = (item: InboxItem) => VERBS[item.kind]
 
 export function conversationNeedsRefresh(items: InboxItem[], feed: InboxItem[]) {
   if (!items.length || !feed.length) return false
-  const loaded = new Map(items.map((item) => [item.id, item]))
-  if (!loaded.has(feed[0]!.id)) return true
-  return feed.some(({ id, access }) => {
-    const previous = loaded.get(id)
-    return (
-      previous &&
-      (access?.state !== previous.access?.state ||
-        access?.role !== previous.access?.role ||
-        access?.actionable !== previous.access?.actionable)
-    )
-  })
+  return !items.some((item) => item.id === feed[0]!.id)
 }
 
 const groupKey = (item: InboxItem) =>

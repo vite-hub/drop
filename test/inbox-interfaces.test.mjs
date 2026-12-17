@@ -41,7 +41,7 @@ test("every Inbox route, tool, command and UI call reaches an operation or says 
   const registered = source("server/mcp/index.ts")
   // A tool is an Inbox tool when it reaches the Inbox code, whatever its name.
   const toolFiles = files("server/mcp/tools", /\.ts$/).filter((file) =>
-    /utils\/(inbox|inbox-operations|drop-access)"/.test(source(file)),
+    /utils\/(inbox|inbox-operations)"/.test(source(file)),
   )
   const mcp = createMcpHandler({
     name: "drop-test",

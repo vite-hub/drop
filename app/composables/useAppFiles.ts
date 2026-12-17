@@ -8,9 +8,11 @@ export function useAppFiles(drop: Ref<DropDetail>) {
   const pages = computed(() => appPages(drop.value.paths ?? Object.keys(files.value)))
   const location = ref("/")
   const page = computed({
-    get: () => appPageFor(pages.value, location.value),
+    get: () => (drop.value.server ? location.value.replace(/#.*$/s, "") : appPageFor(pages.value, location.value)),
     set: (value) => {
-      if (value !== page.value) location.value = pageUrl(value)
+      if (value === page.value) return
+      const at = drop.value.server ? appLocation(value) : pageUrl(value)
+      if (at) location.value = at
     },
   })
 

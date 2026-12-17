@@ -54,11 +54,10 @@ void test("offline reload shows only saved text and never replaces an authentica
           body: "Offline text",
           author: { id: "2", name: "Reader", image: "signed" },
           link: "signed",
-          access: { actionable: true },
         },
       ],
     })
-    if (JSON.stringify(page).includes("signed") || page.items[0].access) throw new Error("Stored sensitive fields")
+    if (JSON.stringify(page).includes("signed")) throw new Error("Stored sensitive fields")
     await window.storage.inboxCache(account).put("inbox", page)
     await navigator.serviceWorker.register("/inbox-sw.js?reader=/_drop-ui/reader.js", { scope: "/inbox" })
     await navigator.serviceWorker.ready

@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises"
 import { resolve } from "node:path"
+import { createTar } from "nanotar"
 import { afterEach, beforeEach, test, vi } from "vite-plus/test"
 import { blob } from "@vite-hub/blob"
 import { setBlobRuntimeConfig, setBlobRuntimeStorage } from "@vite-hub/blob/runtime/state"
@@ -10,12 +11,13 @@ import { migrate, reset, sql, state, who } from "../cost/harness.mjs"
 import { uploadApp } from "../../public/upload-app.mjs"
 
 // The harness stores objects in memory; multipart needs a real driver, so the fs one takes the calls.
-for (const method of ["put", "head", "delete", "createMultipartUpload", "resumeMultipartUpload"])
+for (const method of ["get", "put", "head", "delete", "createMultipartUpload", "resumeMultipartUpload"])
   state.blob[method] = (...args) => blob[method](...args)
 state.blob.capabilities = { createOnly: true, multipart: true }
 const { publishInput } = await import("../../server/utils/publish.ts")
 const { default: put } = await import("../../server/api/uploads/[ticket].put.ts")
 const { cleanupAppUploads } = await import("../../server/utils/app-upload.ts")
+const { readBytes } = await import("../../server/utils/drops.ts")
 migrate()
 const part = 10 * 1024 * 1024
 let dir
@@ -149,4 +151,33 @@ test("cleanup aborts an unfinished multipart object and releases the reservation
   assert.equal((await blob.head(files[0].blobKey))[1], null)
   assert.ok((await blob.resumeMultipartUpload(files[1].blobKey, row.upload_id))[0])
   assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM app_uploads").get().n, 0)
+})
+
+test("a built server goes up in parts as one archive and is kept as it was sent", async () => {
+  const archive = createTar([
+    { name: "server/index.mjs", data: "listen()" },
+    { name: "server/data.bin", data: Buffer.alloc(part, 7) },
+  ])
+  const file = resolve(dir, "server.tar")
+  await writeFile(file, archive)
+  vi.stubGlobal("fetch", async (url, init) => Response.json(await put(event(url, init))))
+  const { result } = await publishInput(
+    who,
+    { archive: { multipart: true, server: {} }, note: "Build", lifetime: "temporary" },
+    event("https://drop.example/mcp"),
+  )
+  const folder = resolve(dir, "folder")
+  await mkdir(folder)
+  await writeFile(resolve(folder, "index.html"), "hi")
+  await assert.rejects(uploadApp(folder, result.uploadUrl), /goes up as one \.tar\.gz/, "never a static app instead")
+  const app = await uploadApp(file, result.uploadUrl)
+  assert.deepEqual(app.server, { command: ["node", "server/index.mjs"] })
+  const row = sql.prepare("SELECT blob_key, size FROM drops WHERE id = ?").get(app.id)
+  assert.equal(row.size, archive.byteLength)
+  assert.deepEqual(keys(), {})
+  assert.deepEqual(await readBytes(row.blob_key), new Uint8Array(archive))
+
+  await writeFile(file, createTar([{ name: "index.html", data: "hi" }]))
+  await assert.rejects(uploadApp(file, await ticket(app.id)), /static app: run upload-app\.mjs on its folder/)
+  assert.deepEqual(await readBytes(row.blob_key), new Uint8Array(archive), "the live archive stays")
 })

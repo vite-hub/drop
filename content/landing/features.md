@@ -43,7 +43,7 @@ Based on: the docs in `content/docs/` (features, agents, review, sites, extensio
 
 ## Limits
 
-- Drop hosts no server code: an app with API routes, sign-in or a database is reviewed as a site, not uploaded (`content/docs/review.md#apps`)
+- Drop runs no server code itself: an app with a built Node server runs in each reader's browser, with its data in that tab, and needs a wildcard content origin on Cloudflare or a VPS. It reaches outside APIs only through connections that the operator defines and an admin approves; an app that needs a hosted database is reviewed as a site (`content/docs/review.md#apps`)
 - Live editing works on Markdown docs only and requires Drop to run on Cloudflare or a VPS (`content/docs/features.md#edit`, `nuxt.config.ts`). Teams can still leave comments on Vercel, Netlify and Deno Deploy.
 - Free plan: 50 drops, 100 MiB, 1,000 writes a month, 10 kept forever at once; Pro: any number of drops, 1 GiB, 10,000 writes (`content/docs/index.md#plans`, `shared/quotas.ts`). A new account on drop.vitehub.dev gets Free (the live `/agents.md` lists Free's limits, 2026-11-30); Pro is set by hand.
 - Public links on a team Drop close after 7 days by default (memory: sharing model)

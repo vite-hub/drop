@@ -10,8 +10,10 @@ import { type Grant, inTeamFolder } from "../nodes"
 import { expiryPolicy } from "../expiry"
 import { shareNow, sharePolicy } from "../share"
 import { onTeam, runsTeam, teamOf } from "../teams"
-import { invitationFor } from "./invitations"
 import type { DropRow } from "./types"
+export const privateNote = (drop: Pick<DropRow, "role" | "ancestors">) =>
+  [drop, ...(drop.ancestors ?? [])].some((node) => node.role === "notes" || node.role === "notes-folder")
+
 export function permissions(drop: DropRow, who: Identity | null, action?: "live-draft") {
   const admin = Boolean(who && who.role === "admin")
   if (drop.quarantinedAt)
@@ -27,7 +29,6 @@ export function permissions(drop: DropRow, who: Identity | null, action?: "live-
   const team = teamOf(drop)
   const grants = grantsOf(drop)
   const level = levelOf(drop, who, grants)
-  const personal = who && invitationFor(drop, who.userId)
   const available = !drop.ownerBanned
   const live = available && !drop.expired
   if (drop.draftImage)
@@ -49,8 +50,8 @@ export function permissions(drop: DropRow, who: Identity | null, action?: "live-
   const agentsEdit = editGrants.some((grant) => grant.share === "public_edit" && levelFor(grant, drop, who) >= 2)
   return {
     owner,
-    view: available && (owner || admin || level >= 0 || Boolean(personal)),
-    comment: live && (owner || admin || level >= 1 || personal?.role === "comment"),
+    view: available && (owner || admin || level >= 0),
+    comment: live && (owner || admin || level >= 1),
     edit: live && (owner || admin || (editLevel >= 2 && (who?.actorKind === "browser" || agentsEdit))),
     manage,
     trash: manage || (live && who?.actorKind === "browser" && !drop.teamFolder && inTeamFolder(drop) && level >= 0),
@@ -76,7 +77,6 @@ function levelFor(grant: Grant, drop: DropRow, who: Reader) {
 }
 
 export const reaches = (drop: DropRow, who: Identity | null) =>
-  Boolean(who && invitationFor(drop, who.userId)) ||
   (drop.grants ?? [{ share: drop.share }]).some((grant: Grant) => levelFor(grant, drop, who) >= 0)
 
 export const expiredLink = (drop: DropRow | null, who: Identity | null) =>
@@ -140,6 +140,7 @@ export function toSummary(row: DropRow, paths?: string[], days = expiryPolicy().
     trashReason: row.trashReason ?? (row.expired ? "expired" : null),
     ...(row.kind === "folder" && row.teamFolder ? { teamFolder: true } : {}),
     ...(row.kind === "link" && row.siteUrl ? { href: row.siteUrl } : {}),
+    ...(row.kind === "app" && row.server ? { server: row.server } : {}),
     ...(row.role ? { role: row.role } : {}),
     ...(row.role === "notes" && row.siteUrl ? { domain: siteDomain(row.siteUrl) } : {}),
     ...(teamOf(row) ? { team: teamOf(row)! } : {}),

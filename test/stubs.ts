@@ -29,6 +29,8 @@ const key = key => key.replace(/^\\/cache:/, "").replaceAll("/", ":")
 const storage = () => ({ get: k => globalThis.dropTest.storage.getItem(key(k)), set: (k, value, options) => globalThis.dropTest.storage.setItem(key(k), value, options?.ttl ? { ttl: options.ttl } : undefined) })
 export const defineCachedFunction = (fn, options) => define(fn, { storage, group: "nitro/functions", ...options })`,
   "nitro/storage": "export const useStorage = () => globalThis.dropTest.storage",
+  // The folder that the build writes the runner and Vivari's files to.
+  "#drop/server-app-runtime": "export const runtimeDir = () => globalThis.dropTest.serverAppRuntimeDir",
   // Like ViteHub's: a 429 says Retry-After only when the limiter knows it. `burstRetryAfter: undefined` is
   // Cloudflare's binding, which doesn't.
   "vite-hub/rate-limit": `import { HTTPError } from "vite-hub/server"
@@ -134,7 +136,7 @@ export const useRealtime = definition => ({
     export const useServerEnv = () => {
       const t = globalThis.dropTest;
       const billing = t.billing === true ? { stripeSecretKey: 'sk_test', stripeWebhookSecret: 'whsec_test', priceId: 'price_team' } : t.billing || {};
-      return { drop: { shareApproval: t.shareApproval, contentOrigin: t.contentOrigin ?? '', githubReview: { clientId: optionalSecret(t.githubClientId), clientSecret: optionalSecret(t.githubClientSecret) }, expiryDays: t.expiryDays, customExpiry: t.customExpiry, mode: t.mode ?? 'personal', publicLinkDays: t.publicLinkDays ?? '', authProxy: t.authProxy ?? false, authProxyCookie: t.authProxyCookie ?? '', testSignin: false, members: optionalSecret(t.members), quotas: { enabled: t.quotasEnabled, multipart: t.multipart ?? false, appBytes: t.appBytes ?? 26214400, appFiles: t.appFiles ?? 1000, plan: 'free', proDrops: undefined, proBytes: 1073741824, proWrites: 10000, freeKept: t.freeKept ?? 10 }, teams: t.teams ?? false, usageCounts: t.usageCounts ?? true, webhookHosts: t.webhookHosts ?? '', billing: { stripeSecretKey: optionalSecret(billing.stripeSecretKey), stripeWebhookSecret: optionalSecret(billing.stripeWebhookSecret), priceId: billing.priceId ?? '', annualPriceId: '', freeMembers: 3, managedPayments: true } }, ...(t.authSecret ? { auth: { secret: { unseal: () => t.authSecret } } } : {}) };
+      return { drop: { shareApproval: t.shareApproval, contentOrigin: t.contentOrigin ?? '', githubReview: { clientId: optionalSecret(t.githubClientId), clientSecret: optionalSecret(t.githubClientSecret) }, expiryDays: t.expiryDays, customExpiry: t.customExpiry, mode: t.mode ?? 'personal', publicLinkDays: t.publicLinkDays ?? '', authProxy: t.authProxy ?? false, authProxyCookie: t.authProxyCookie ?? '', testSignin: false, members: optionalSecret(t.members), connections: optionalSecret(t.connections), quotas: { enabled: t.quotasEnabled, multipart: t.multipart ?? false, appBytes: t.appBytes ?? 26214400, appFiles: t.appFiles ?? 1000, plan: 'free', proDrops: undefined, proBytes: 1073741824, proWrites: 10000, freeKept: t.freeKept ?? 10 }, teams: t.teams ?? false, usageCounts: t.usageCounts ?? true, webhookHosts: t.webhookHosts ?? '', billing: { stripeSecretKey: optionalSecret(billing.stripeSecretKey), stripeWebhookSecret: optionalSecret(billing.stripeWebhookSecret), priceId: billing.priceId ?? '', annualPriceId: '', freeMembers: 3, managedPayments: true } }, ...(t.authSecret ? { auth: { secret: { unseal: () => t.authSecret } } } : {}) };
     };`,
 }
 // The client and viewer IP headers nuxt.config sets for the host, VPS unless a test sets `dropTest.clientIpHeader` or

@@ -41,13 +41,13 @@ Drop reads its settings when it runs, so a change needs a restart, not a rebuild
 
 ## Team mode {#team-mode}
 
-A Drop is **personal** by default, like drop.vitehub.dev. On both personal and team hosts, new top-level drops start with a **Public link**. Anyone with the link can read them. Set `DROP_PUBLIC_LINK_DAYS=0` to disable new public links. New drops then default to **Restricted** on personal hosts and **Team** on team hosts. Owners can also choose **Restricted** and [invite individual people](/docs/review#invitations). `DROP_MODE=team` makes it a Drop one team runs for itself, usually behind `VITEHUB_MEMBERS` or [oauth2-proxy](/docs/self-host/vps#auth-proxy). Everyone signed in is then a teammate:
+A Drop is **personal** by default, like drop.vitehub.dev. On both personal and team hosts, new top-level drops start with a **Public link**. Anyone with the link can read them. Set `DROP_PUBLIC_LINK_DAYS=0` to disable new public links. New drops then default to **Restricted** on personal hosts and **Team** on team hosts. Owners can also choose **Restricted**. `DROP_MODE=team` makes it a Drop one team runs for itself, usually behind `VITEHUB_MEMBERS` or [oauth2-proxy](/docs/self-host/vps#auth-proxy). Everyone signed in is then a teammate:
 
 - Choose **Team** for internal work. Team folders start with **Team** access.
 - The sidebar leads with the **Team** tab: the team's folders, then teammates' drops shared with the team.
 - Admins create team folders, with **New › Folder** and the team's folder switch, or **New team folder** on an empty Team tab, and write their descriptions. Everyone adds drops to them. [Team folders](/docs/review#folders) has the rules.
 
-`DROP_PUBLIC_LINK_DAYS` sets how many days a public link stays open. Left empty, it's 7 on a team Drop and no limit on a personal one. Set `0` to turn public links off. A closed link falls back to Team, or to Restricted on a personal Drop. Personal invitations stay in effect. Drops with lifetime `keep` have no public-link deadline. Changing a drop from `keep` starts the configured window.
+`DROP_PUBLIC_LINK_DAYS` sets how many days a public link stays open. Left empty, it's 7 on a team Drop and no limit on a personal one. Set `0` to turn public links off. A closed link falls back to Team, or to Restricted on a personal Drop. Drops with lifetime `keep` have no public-link deadline. Changing a drop from `keep` starts the configured window.
 
 ```sh
 DROP_MODE=team
@@ -146,6 +146,20 @@ Set `DROP_CONTENT_ORIGIN` to a wildcard such as `https://*.drop-usercontent.exam
 - **DNS and certificate.** The wildcard needs a wildcard DNS record and a certificate that covers it. Cloudflare's free certificate covers one level under the zone, so `*.drop-usercontent.example.com` needs a paid one. To stay free on your own domain, put the `*` inside the first label: `https://*-drop.example.com` runs each drop at `<hash>-drop.example.com`.
 - **No sign-in.** These hostnames serve a blank page that the viewer fills, so private drops never pass through them. Keep them outside oauth2-proxy or any other login wall.
 - **A plain hostname** such as `https://drop-usercontent.example.com` also works, but every drop then shares that origin, and its storage.
+
+An app with a built Node server runs in each reader's browser on its own `server-<hash>` hostname under the wildcard, so it needs the wildcard form. Drop serves the browser runtime for it, about 9 MB, from `/__drop/` on those hostnames. On Cloudflare and a VPS that works as deployed; Vercel, Netlify, and Deno Deploy don't give Drop's server those files, so server apps say they can't start there.
+
+### Let server apps reach your APIs {#connections}
+
+A server app runs in the reader's browser, so it can't hold a key to your API. Name your APIs in `DROP_CONNECTIONS` instead, and the app calls them through Drop, which adds the credentials on the way. Set it to JSON, such as `{"crm":{"type":"http","url":"https://crm.internal.example.com/api","headers":{"authorization":"Bearer <token>"}}}`. Each name is lowercase letters, digits, `-` or `_`. The URL and headers stay on Drop's server: no reader, app or log sees them, and an invalid value stops only the connections, with an error that names the problem, never the value.
+
+When people sign in to the app with their own account on that API, add `"forwardAuthorization": true`: the API then gets the `Authorization` header that the app's server sends, unless `headers` sets one.
+
+An app asks for a connection by name when it's published, and it gets an address on its own origin, `/_gateway/<name>`, that forwards to the URL. Its calls get 403 until a Drop admin approves them in the viewer. Approval covers one version, ends when a new version is published, and can be taken back; a response that is already streaming then finishes. An app with connections gets a new hostname with each version, so what it stored in the browser starts empty again. Connections stay off while the app has a public link, and only readers who can open the drop get through. They carry HTTP requests, not WebSockets.
+
+| Variable | What it does |
+| --- | --- |
+| [DROP_CONNECTIONS]{.font-mono .text-xs} | Optional. JSON of the APIs that server apps may ask for, by name: `{ "<name>": { "type": "http", "url": "…", "headers": { … }, "forwardAuthorization": true } }`, where the last two are optional. Needs a wildcard `DROP_CONTENT_ORIGIN`. |
 
 ## Expiry {#expiry}
 
@@ -319,6 +333,7 @@ When upgrading, replace `DROP_HOST` with `VITEHUB_HOST` in your build environmen
 | Rate limits | Cloudflare's rate limiting binding. | Counted in memory per server instance, so looser on serverless hosts. |
 | Cleanup | Hourly. | Hourly on a VPS and Netlify, daily on Vercel so it works on Hobby. Deno Deploy has none: trashed drops and expired images stop being served but stay in the bucket. |
 | Caching | Rendered Markdown and the file count in Workers KV. | In memory. |
+| Server apps | Run in the reader's browser. | Same on a VPS. Vercel, Netlify, and Deno Deploy can't serve the browser runtime, so server apps don't start. |
 
 The cleanup job moves expired drops to the Trash, deletes what has been there 15 days, and removes expired code images and OAuth clients unused for a day.
 

@@ -1,6 +1,7 @@
 import { type H3Event, HTTPError } from "vite-hub/server"
 import * as v from "valibot"
 import { WriterAgentInput, agentMetadata } from "#shared/agent"
+import type { AppServer } from "#shared/types"
 import { LIFETIMES, MAX_KEEP_REASON, PUBLICATION_INTENTS } from "#shared/expiry"
 import { MAX_SLUG, slugify } from "#shared/links"
 import { appLinkIssues, appPageLinks, MAX_LISTED_PAGES } from "#shared/project-bundle"
@@ -20,6 +21,7 @@ import {
   MAX_FILE_BYTES,
   permissions,
   publishApp,
+  readBytes,
   requirePublishBase,
   toSummary,
 } from "./drops"
@@ -35,8 +37,8 @@ import { createSiteDrop, PreviewPullsInput } from "./review"
 import { createLinkDrop } from "./link-items"
 import { DecisionsInput, toDecisions } from "./decisions"
 import { LabelInput, labeler, syncExistingLabel, withLabels } from "./labels"
-import { requireMultipart, type StagedApp } from "./app-upload"
-import { unpackApp } from "./app-archive"
+import { requireMultipart, stagedArchive, type StagedApp } from "./app-upload"
+import { readAppArchive, readServerArchive } from "./app-archive"
 import { perDropOrigins } from "./content-origin"
 import { addedResources, frontmatterResources, resourceList, ResourcesInput, saveResources } from "./resources"
 import { MAX_RESOURCE_URL } from "#shared/resources"
@@ -94,9 +96,54 @@ export const PublishInput = v.object({
   ),
   archive: v.optional(
     v.pipe(
-      v.object({ multipart: v.optional(v.boolean()) }),
+      v.object({
+        multipart: v.optional(v.boolean()),
+        server: v.optional(
+          v.pipe(
+            v.object({
+              command: v.optional(
+                v.pipe(
+                  v.array(v.pipe(v.string(), v.minLength(1), v.maxLength(1024))),
+                  v.minLength(1),
+                  v.maxLength(64),
+                  v.description(
+                    'The command that starts the server from the top of the archive, as arguments, such as ["node", "server.js"]. Leave it out for a Nitro build (.output), which starts with node server/index.mjs.',
+                  ),
+                ),
+              ),
+              env: v.optional(
+                v.pipe(
+                  v.record(
+                    v.pipe(v.string(), v.regex(/^[A-Za-z_][A-Za-z0-9_]*$/)),
+                    v.pipe(v.string(), v.maxLength(4096)),
+                  ),
+                  v.maxEntries(64),
+                  v.description(
+                    "Public environment values for the server. Anyone who can open the app can read them. DROP_APP_URL is already set to the app's own origin.",
+                  ),
+                ),
+              ),
+              connections: v.optional(
+                v.pipe(
+                  v.record(
+                    v.pipe(v.string(), v.regex(/^[A-Za-z_][A-Za-z0-9_]*$/)),
+                    v.pipe(v.string(), v.regex(/^[a-z0-9][a-z0-9_-]{0,63}$/)),
+                  ),
+                  v.maxEntries(16),
+                  v.description(
+                    "Backend connections that this Drop's operator defined, by name, such as { \"API_URL\": \"crm\" }. The server gets each variable set to the connection's address on the app's own origin, which its pages can call too. Drop adds the operator's credentials; the app never sees them. They work once a Drop admin approves this version, and never while the app has a public link.",
+                  ),
+                ),
+              ),
+            }),
+            v.description(
+              "A built Node server instead of a static app, such as a Nitro or Nuxt .output folder. It runs in each reader's browser, never on Drop, listens on PORT, and keeps its data only in that browser tab. Needs per-drop app origins.",
+            ),
+          ),
+        ),
+      }),
       v.description(
-        "A built static app, such as a dist/ folder with its index.html at the top, binary files (fonts, images, wasm) included. Pass {} and you get an uploadUrl: upload the folder with `tar -czf - -C <folder> . | curl --fail-with-body -T - '<uploadUrl>'`, which publishes it and prints the drop. It replaces every file of the app, so with previous upload the whole folder again. On self-hosted instances with Multipart enabled, pass { multipart: true } for a resumable build upload that skips unchanged files.",
+        "A built app: a static one, such as a dist/ folder with its index.html at the top, binary files (fonts, images, wasm) included, or a built Node server with server. Pass {} and you get an uploadUrl: upload the folder with `tar -czf - -C <folder> . | curl --fail-with-body -T - '<uploadUrl>'`, which publishes it and prints the drop. It replaces every file of the app, so with previous upload the whole folder again. On self-hosted instances with Multipart enabled, pass { multipart: true } for a resumable build upload that skips unchanged files.",
       ),
     ),
   ),
@@ -518,7 +565,7 @@ async function publishDrop(
       const { url, expiresAt } = await signUpload(event, who, pinned)
       const clientUrl = new URL("/upload-app.mjs", event.url.origin).href
       return {
-        text: `Download ${clientUrl} and run node upload-app.mjs <built-folder> '${url}' within one hour. Repeat the same command to resume, or pass --abort instead of the folder to cancel. The manifest replaces the entire app.`,
+        text: `Download ${clientUrl} and run node upload-app.mjs <built-folder> '${url}' within one hour. For an app with a server, pack the folder first with tar -czf app.tar.gz -C <built-folder> . and pass app.tar.gz instead. Repeat the same command to resume, or pass --abort instead of the folder to cancel. The manifest replaces the entire app.`,
         result: { uploadUrl: url, clientUrl, method: "PUT" as const, expiresAt: new Date(expiresAt).toISOString() },
       }
     }
@@ -529,14 +576,16 @@ async function publishDrop(
         result: { uploadUrl: url, method: "PUT" as const, expiresAt: new Date(expiresAt).toISOString() },
       }
     }
+    const archive = await uploadedApp(upload, input.archive?.server)
     row = await publishApp(
       who,
       {
         id: previous?.id,
         name: input.title,
         slug: input.slug,
-        files: upload instanceof Uint8Array ? await unpackApp(upload) : (input.files ?? {}),
+        files: archive?.files ?? input.files ?? {},
         staged: upload instanceof Uint8Array ? undefined : upload,
+        archive: archive?.server,
         removes: input.removes,
         replace: !!input.archive,
         folder,
@@ -692,6 +741,17 @@ async function publishDrop(
     text: `Published${drop.version > 1 ? ` v${drop.version}` : ""}${resolved.length ? `, resolved ${resolved.map((n) => `#${n}`).join(", ")}` : ""}:\n${dropLine(drop)}${folderLife(drop, input.lifetime)}${pages.length > 1 ? `\n\n${pagesSection(pages)}` : ""}${images.length ? `\n\n${imagesSection(images)}` : ""}${check}${changedNotice(changed)}`,
     result,
   }
+}
+
+async function uploadedApp(upload: Uint8Array | StagedApp | undefined, server: Partial<AppServer> | undefined) {
+  if (upload instanceof Uint8Array) {
+    const read = await readAppArchive(upload, server)
+    return "server" in read ? { server: { ...read, body: upload } } : { files: read.files }
+  }
+  const staged = upload && stagedArchive(upload)
+  if (!staged) return undefined
+  const read = await readServerArchive(await readBytes(staged.blobKey), server)
+  return { server: { ...read, key: staged.blobKey, size: staged.size } }
 }
 
 function imagesSection(images: { name: string; uploadUrl: string }[]) {

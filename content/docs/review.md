@@ -61,7 +61,11 @@ For apps owned by Pro users and on self-hosted instances with quotas off, choose
 
 Each mode has its own browser storage and service workers. Go back to the viewer to comment or share the Drop link. The app tab uses your existing access for up to 12 hours. Reopen it from Drop when that expires.
 
-An app with server code, like API routes, sign-in, or a database, isn't a drop. Deploy it to a preview and review it as a [site](/docs/sites).
+An app with a built Node server, such as a Nitro or Nuxt `.output` folder or any server that listens on `PORT`, is a drop too. The agent calls `publish` with `archive: { server: {} }` and uploads the build folder the same way. Drop starts a Nitro build with `node server/index.mjs`; for another server, pass its command, such as `server: { command: ["node", "server.js"] }`, and any public `env` values. The server finds the app's own address in `DROP_APP_URL`, for absolute links and sign-in callbacks. The server never runs on Drop: each reader's browser starts it on the app's own origin, so API routes, form posts, and cookies work, while the data stays in that reader's tab and starts fresh on each visit. Starting takes a few seconds. If the server stops or fails to start, the viewer shows its output and a **Restart** button; on a phone it waits for **Start**. **Restart server** in the command palette starts it again, and **Open app in new tab** runs it outside the viewer. Only the latest version runs, and a new version starts the new build.
+
+Server apps need [a wildcard content origin](/docs/self-host#content-origin) and a recent Chrome, Edge, Firefox, or Safari. In Firefox and Safari the drop's page loads with cross-origin isolation, so images it embeds from other sites must allow it. A server app can call the APIs that the Drop's operator [set up as connections](/docs/self-host#connections). The agent passes `server: { connections: { API_URL: "crm" } }`, and the server reads `process.env.API_URL`, an address on the app's own origin that the app's pages can call too. Drop adds the API's credentials on the way, so the app never holds them. A bar above the app lists the connections it asks for. Until a Drop admin presses **Approve**, the app runs and its calls to them get 403; members see that it waits for an admin. Approval covers that version only, and an admin can **Take back** it. Connections stay off while the app has a public link. In Safari the viewer can't keep the connection's cookie, so open the app in its own tab there.
+
+An app that needs a hosted database or other services still belongs on a preview, reviewed as a [site](/docs/sites).
 
 ## Folders {#folders}
 
@@ -182,33 +186,24 @@ The link access setting applies to every version of a drop. Open **Share** in th
 
 | Setting | Who opens and comments |
 | --- | --- |
-| Restricted | The owner and admins can open and comment. People who accept an invitation can view or comment according to their role. |
+| Restricted | The owner and admins can open and comment. |
 | Team | Everyone signed in to this Drop. |
 | Team can edit | The team, who also edit a Markdown doc, or the Markdown in a folder, together. Agents never edit through it. |
 | Public link | Anyone with the link opens it, no sign-in needed. Signed-in people comment. |
 | Public, anyone comments | Anyone with the link, guests included. |
 | Public, anyone edits | Anyone with the link opens and comments, guests included. Signed-in people can publish Markdown versions in the browser when Realtime is enabled. HTML pages, apps, files, and images require an agent or API client. Only the owner changes share, lifetime, or folder. |
 
-New top-level drops on personal and team hosts start with a **Public link** unless the host disables public links. Anyone you forward the link to can read the drop. Drop asks search engines to skip these pages. Teammates can also find the drop in the **Team** tab. Choose **Team** to close the link to outsiders or **Restricted** to limit access to you, admins and invitees. A new version keeps the current access.
+New top-level drops on personal and team hosts start with a **Public link** unless the host disables public links. Anyone you forward the link to can read the drop. Drop asks search engines to skip these pages. Teammates can also find the drop in the **Team** tab. Choose **Team** to close the link to outsiders or **Restricted** to limit access to you and admins. A new version keeps the current access.
 
 Team folders start with **Team** access. Creating an item inside a folder gives it no public link of its own by default. If the folder has a public link, its contents are public too.
 
-**Shared with me** lists drops you accepted and public links you opened while signed in. On a team Drop, the **Team** tab lists the team's folders, then teammates' drops shared with the team.
+**Shared with me** lists public links you opened while signed in. On a team Drop, the **Team** tab lists the team's folders, then teammates' drops shared with the team.
 
 A public link closes after 7 days on a team Drop and never on a personal one, unless the operator changes it. The drop then falls back to Team, or to Restricted on a personal Drop. Choose **Renew** next to the remaining time to restart the window. A drop kept for good (lifetime keep) keeps its public link open. A drop in a folder takes the widest share on its path.
 
-### Give one person access {#invitations}
-
-Ask your agent to invite one person to a drop you own, or run [`pnpm inbox invite`](/docs/agents#inbox-cli). The agent calls [`drop_access`](/docs/agents#private-invite) with the person's name or the full email address of an existing Drop account, and a role: view or comment. The invitation arrives in the recipient's [Inbox](#inbox). Drop sends no email. The link can stay **Restricted** and the invitation covers only this drop, including its versions and attached images.
-
-- To withdraw an invitation or take away someone's personal access, ask your agent or run `pnpm inbox revoke`. Any access through the team, a folder or a public link still applies.
-- If you can only view a drop, open **Share** or **Comments** and choose **Request to comment**. The owner gets a request in their Inbox. **Request sent** stays visible while you wait.
-
 ## Inbox {#inbox}
 
-The **Inbox** sits in the Drops list and in the document toolbar. It collects `@` mentions, replies to your comments, new comments in folders and site reviews you follow, direct messages and agent review notices, release notices, drop share invitations, and requests to comment.
-
-Open an invitation or comment request to see **Accept** and **Ignore** in its details. Accept an invitation to open the drop. When you accept a comment request, just that reader gains permission to comment and gets a confirmation in their Inbox. **Ignore** leaves access unchanged.
+The **Inbox** sits in the Drops list and in the document toolbar. It collects `@` mentions, replies to your comments, new comments in folders and site reviews you follow, direct messages, agent review notices and release notices.
 
 Agents read and act on your Inbox over MCP, and you can use the same flows from a terminal with `pnpm inbox`. See [The Inbox](/docs/agents#inbox).
 
@@ -218,7 +213,7 @@ When others have the same drop open, their faces show on **Share** in the toolba
 
 On a doc or an app, you see the cursors of the people on the same version and page, with their names. Turn **Show cursors** off in the command palette (**⌘K** or **Ctrl+K**) to hide them; the browser remembers.
 
-The owner, admins, teammates with access and people who accepted an invitation can see each other. Signed-in readers who can comment through a public link can join too. Guests never show.
+The owner, admins and teammates with access can see each other. Signed-in readers who can comment through a public link can join too. Guests never show.
 
 ## Edit together {#edit}
 

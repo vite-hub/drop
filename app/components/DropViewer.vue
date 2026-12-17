@@ -265,6 +265,16 @@ async function backToComments() {
 }
 const app = useAppFiles(drop)
 const { pages, page, location: appAt } = app
+useServerAppIsolation(() => Boolean(drop.value.serverOrigin))
+const serverRuns = ref(0)
+const serverStart = ref(appAt.value)
+watch([() => drop.value.id, () => drop.value.version, serverRuns], () => (serverStart.value = appAt.value))
+const serverFrame = computed(
+  () =>
+    drop.value.serverOrigin &&
+    `${drop.value.serverOrigin}${serverStart.value}#${new URLSearchParams({ grant: drop.value.contentGrant ?? "" })}`,
+)
+const serverFrameRef = useTemplateRef<HTMLIFrameElement>("serverFrameRef")
 
 const live = useLiveEditor(drop, { publicView, refreshDetail: () => state.drop.refresh() })
 const editing = live.editing
@@ -893,7 +903,7 @@ const inboxNeighbours = inject(inboxNeighboursKey, undefined)
 const { docFrames, contentOrigin, frameScheme, pageScheme, ready, send, unplaced, openPath, picker, whenHeld } =
   useViewerFrame({
     drop: shownDrop,
-    frame: shallowRef(null),
+    frame: serverFrameRef,
     app,
     pinned,
     inset: ref(0),
@@ -1082,13 +1092,21 @@ function closeChanges() {
   void setQuery({ changes: undefined })
 }
 
-const presents = computed(() => isApp.value || drop.value.kind === "html")
+const presents = computed(() => (isApp.value && !drop.value.server) || drop.value.kind === "html")
 const appLaunchActions = computed(() => {
-  if (!drop.value.standaloneApp || older.value || trashed.value) return []
-  const launch = (mode: "app" | "isolated") => {
+  if (older.value || trashed.value) return []
+  const launch = (mode: "app" | "isolated" | "server") => {
     const params = new URLSearchParams({ mode, path: appAt.value })
     window.open(`/api/drops/${encodeURIComponent(drop.value.link)}/open?${params}`, "_blank", "noopener,noreferrer")
   }
+  if (drop.value.serverOrigin)
+    return [
+      ...(drop.value.standaloneApp
+        ? [{ label: "Open app in new tab", icon: "i-mingcute-external-link-line", onSelect: () => launch("server") }]
+        : []),
+      { label: "Restart server", icon: "i-mingcute-refresh-2-line", onSelect: () => serverRuns.value++ },
+    ]
+  if (!drop.value.standaloneApp || drop.value.server) return []
   return [
     {
       label: "Open app in new tab",
@@ -2252,9 +2270,11 @@ async function focusComment(comment: DropComment, { keepFocus: preserveFocus = f
   if (isApp.value && comment.page && comment.page !== page.value) {
     page.value = comment.page
     await nextTick()
+    spotWait.stop()
     await until(ready)
       .toBe(true, { timeout: 5000 })
       .catch(() => {})
+    if (awaitingSpot.value) spotWait.start()
   }
   if (comment.kind === "page") return
   if (comment.at !== null && video.value) {
@@ -3630,6 +3650,31 @@ watch(
               />
             </div>
           </div>
+          <template v-else-if="serverFrame">
+            <ViewerConnections />
+            <ViewerDevice :on="sizable" :bottom="dockClearance ? 16 : undefined">
+              <iframe
+                :key="`${drop.version}-${serverRuns}`"
+                ref="serverFrameRef"
+                class="block min-h-0 w-full flex-1 bg-default"
+                :src="serverFrame"
+                allow="cross-origin-isolated; fullscreen; clipboard-write"
+                :sandbox="CONTENT_SANDBOX"
+                :title="drop.title"
+              />
+            </ViewerDevice>
+          </template>
+          <div v-else-if="drop.server" :key="drop.id" class="grid flex-1 place-items-center p-10 text-center">
+            <div class="max-w-sm">
+              <Icon name="i-mingcute-server-line" class="size-8 text-dimmed" />
+              <p v-if="older" class="mt-3 text-sm text-muted">Only the latest version of this app runs.</p>
+              <p v-else class="mt-3 text-sm text-muted">
+                This app runs its server in your browser, on an origin of its own. This Drop needs
+                <NuxtLink class="text-highlighted underline" to="/docs/self-host#content-origin">app origins</NuxtLink>
+                for that.
+              </p>
+            </div>
+          </div>
           <ViewerDevice
             v-else-if="contentOrigin || docFrames.shown.value !== undefined"
             :style="editorReady ? { flex: '0 0 ' + headerHeight + 'px' } : undefined"
@@ -3808,7 +3853,6 @@ watch(
           <template #panel>
             <ReuseCommentTarget v-if="!popover || popover.type === 'thread'" />
             <ReuseComposer v-if="!floating" />
-            <ViewerCommentRequest v-if="drop.commentRequest && !popover" />
             <ViewerComments
               v-if="!popover && !siteRef?.pending"
               ref="commentsRef"

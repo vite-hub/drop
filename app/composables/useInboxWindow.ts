@@ -119,13 +119,7 @@ export function useInboxWindow(rows: Ref<InboxItem[]>, selected: Ref<string | un
     const conversations = new Map(before.filter((row) => row.conversationId).map((row) => [row.conversationId, row]))
     for (const row of after) {
       const was = previous.get(row.id) ?? (row.conversationId && conversations.get(row.conversationId))
-      if (
-        !was ||
-        (was.createdAt === row.createdAt &&
-          was.body === row.body &&
-          was.access?.state === row.access?.state &&
-          was.drop?.url === row.drop?.url)
-      )
+      if (!was || (was.createdAt === row.createdAt && was.body === row.body && was.drop?.url === row.drop?.url))
         continue
       const { conversation, drop, v } = inboxQuery(row)
       if (conversation) changed.add(keys.conversation(conversation))

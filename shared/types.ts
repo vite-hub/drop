@@ -43,6 +43,7 @@ export interface DropSummary {
   updatedAt: number
   placedAt: number
   paths?: string[]
+  server?: AppServer
   expiresAt: number | null
   lifetime: Lifetime
   keepReason: string | null
@@ -54,7 +55,6 @@ export interface DropSummary {
   ownShare?: Share
   teamFolder?: boolean
   team?: string
-  personallyShared?: boolean
   items?: number
   href?: string
   thumbnail?: string
@@ -282,6 +282,31 @@ export interface GitHubPull {
   number: number
 }
 
+export interface AppServer {
+  command: string[]
+  env?: Record<string, string>
+  connections?: Record<string, string>
+}
+
+export interface ConnectionApproval {
+  version: number
+  names: string[]
+  by: string
+  byName: string
+  at: number
+}
+
+export interface AppConnections {
+  names: string[]
+  unknown?: string[]
+  approved: boolean
+  approval?: Pick<ConnectionApproval, "byName" | "at">
+  canApprove: boolean
+  public: boolean
+}
+
+export const APP_ARCHIVE_PATH = "__drop/archive"
+
 export interface PreviewPulls {
   repo: string
   label: string
@@ -296,8 +321,7 @@ export interface DropDetail extends DropSummary {
   isOwner: boolean
   canTrash: boolean
   canComment: boolean
-  canInvite?: boolean
-  commentRequest?: "available" | "pending"
+  mine?: boolean
   canEdit: boolean
   liveDocumentId?: string
   unpublishedEdits?: true
@@ -310,6 +334,8 @@ export interface DropDetail extends DropSummary {
   sizes?: Record<string, number>
   contentOrigin?: string
   contentGrant?: string
+  serverOrigin?: string
+  connections?: AppConnections
   standaloneApp?: boolean
   versions: DropVersion[]
   attachments?: DropAttachment[]

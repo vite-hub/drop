@@ -18,6 +18,7 @@ import { BOARD_CONTENT_TYPE, BOARD_EXTENSION, emptyBoard, parseBoard, serializeB
 import { kindFromFilename, titleFromSource, videoType } from "#shared/plans"
 import { refreshLatest } from "../live-drafts"
 import { consumeUpload, type StagedApp } from "../app-upload"
+import type { ServerArchive } from "../app-archive"
 import { clearAgentDraft } from "../agent-drafts"
 import { deleteMarkdownCache } from "../markdown-cache"
 import { appLinkIssues, contentTypeOf } from "#shared/project-bundle"
@@ -423,6 +424,8 @@ export async function createDocDrop(
         siteUrl: null,
         resources: own?.resources ?? null,
         previewPulls: null,
+        server: null,
+        connectionApproval: null,
         role: own?.role ?? null,
         labelKey: own?.labelKey ?? labelled?.labelKey ?? null,
         labelNumber: own?.labelNumber ?? labelled?.labelNumber ?? null,
@@ -658,6 +661,7 @@ export async function publishApp(
     slug?: string
     files: Record<string, string | Uint8Array>
     staged?: StagedApp
+    archive?: ServerArchive & ({ body: Uint8Array } | { key: string; size: number })
     removes?: string[]
     replace?: boolean
     share?: Share
@@ -683,12 +687,14 @@ export async function publishApp(
   const encoded = entries.map(
     ([path, content]) => [path, typeof content === "string" ? encoder.encode(content) : content] as const,
   )
-  const staged = input.staged?.files ?? []
+  const archive = input.archive
+  const staged = archive ? [] : (input.staged?.files ?? [])
   const sentSize =
     encoded.reduce((total, [, bytes]) => total + bytes.byteLength, 0) +
     staged.reduce((total, file) => total + file.size, 0)
-  checkAppSize(entries.length + staged.length, sentSize)
-  if (input.id && !staged.length && !entries.length && !removes.length)
+  if (archive) checkAppSize(archive.files, archive.bytes)
+  else checkAppSize(entries.length + staged.length, sentSize)
+  if (input.id && !archive && !staged.length && !entries.length && !removes.length)
     throw new HTTPError({ status: 400, statusText: "Send the files that changed, or name files in removes." })
 
   await drainBlobCleanup()
@@ -728,6 +734,7 @@ export async function publishApp(
 
   const id = row?.id ?? newLink()
   const prefix = `apps/${id}/${crypto.randomUUID()}`
+  const archiveKey = archive && ("key" in archive ? archive.key : `${prefix}/archive`)
   const token = crypto.randomUUID()
   const old = row
     ? await db
@@ -742,24 +749,29 @@ export async function publishApp(
       message: `removes names ${stale.join(", ")}, which ${stale.length === 1 ? "isn't" : "aren't"} in ${row ? `v${row.version}` : "a new app"}. Nothing was published.`,
     })
   const sent = new Set(entries.map(([path]) => path))
-  const kept = input.replace ? [] : old.filter((file) => !removes.includes(file.path) && !sent.has(file.path))
+  const kept =
+    input.replace || archive ? [] : old.filter((file) => !removes.includes(file.path) && !sent.has(file.path))
   const paths = [...kept.map((file) => file.path), ...entries.map(([path]) => path), ...staged.map((file) => file.path)]
-  if (!paths.includes("index.html"))
+  if (!archive && !paths.includes("index.html"))
     throw new HTTPError({
       status: 400,
       statusText: row ? "That would leave the app without an index.html." : "An app needs an index.html.",
     })
-  const size = kept.reduce((total, file) => total + file.size, sentSize)
+  const size = archive
+    ? "key" in archive
+      ? archive.size
+      : archive.body.byteLength
+    : kept.reduce((total, file) => total + file.size, sentSize)
   if (kept.length) checkAppSize(paths.length, size)
-  const oldSize = old.reduce((total, file) => total + file.size, 0)
+  const oldSize = row?.blobKey ? row.size : old.reduce((total, file) => total + file.size, 0)
   return withDropQuota(
     ownerId,
     {
       drops: row ? 0 : 1,
       bytes: Math.max(0, size - oldSize),
-      writes: entries.length + staged.filter((file) => !file.reused).length,
+      writes: archive ? 1 : entries.length + staged.filter((file) => !file.reused).length,
       targetId: row?.id,
-      app: { files: paths.length, bytes: size },
+      app: archive ? { files: archive.files, bytes: archive.bytes } : { files: paths.length, bytes: size },
     },
     event,
     async (quota) => {
@@ -785,6 +797,11 @@ export async function publishApp(
         const puts = await Promise.allSettled(Array.from({ length: Math.min(6, queue.length) }, put))
         const rejected = puts.find((result) => result.status === "rejected")
         if (rejected) throw rejected.reason
+        if (archiveKey && "body" in archive) {
+          stagedKeys.push(archiveKey)
+          const [error] = await blob.put(archiveKey, archive.body, { contentType: archive.contentType })
+          if (error) throw storageFailure(error)
+        }
 
         const name = input.name?.trim() || row?.title || "Untitled app"
         const named = (input.slug && slugify(input.slug)) || row?.slug || slugify(name)
@@ -795,8 +812,8 @@ export async function publishApp(
           kind: "app",
           title: name.slice(0, 160),
           filename: row?.filename ?? `${slug || "app"}/`,
-          blobKey: null,
-          contentType: null,
+          blobKey: archiveKey ?? null,
+          contentType: archive?.contentType ?? null,
           size,
           version: (row?.version ?? 0) + 1,
           slug,
@@ -826,6 +843,8 @@ export async function publishApp(
           siteUrl: null,
           resources: own?.resources ?? null,
           previewPulls: null,
+          server: archive?.server ?? null,
+          connectionApproval: null,
           role: own?.role ?? null,
           labelKey: own?.labelKey ?? labelled?.labelKey ?? null,
           labelNumber: own?.labelNumber ?? labelled?.labelNumber ?? null,
@@ -861,6 +880,10 @@ export async function publishApp(
             .set({
               title: next.title,
               slug,
+              blobKey: next.blobKey,
+              contentType: next.contentType,
+              server: next.server,
+              connectionApproval: null,
               size,
               version: next.version,
               actorKind: next.actorKind,
@@ -903,7 +926,10 @@ export async function publishApp(
           )
           committedPublish = true
           const live = new Set(fileRows.map((file) => file.blobKey))
-          await deleteBlobKeys(old.filter((file) => !live.has(file.blobKey)).map((file) => file.blobKey))
+          await deleteBlobKeys([
+            ...old.filter((file) => !live.has(file.blobKey)).map((file) => file.blobKey),
+            ...(row.blobKey && row.blobKey !== archiveKey ? [row.blobKey] : []),
+          ])
           await refreshLatest(next.id)
         }
         await notifyQueues(event, next.parentId)

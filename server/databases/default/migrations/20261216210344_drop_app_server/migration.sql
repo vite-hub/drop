@@ -1,0 +1,1 @@
+ALTER TABLE `drops` ADD `server` text;

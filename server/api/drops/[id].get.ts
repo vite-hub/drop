@@ -1,6 +1,7 @@
 import { defineHandler, HTTPError } from "vite-hub/server"
 import { appFilesGrant } from "../../utils/app-files"
-import { contentOrigin, perDropOrigins, standaloneOrigins } from "../../utils/content-origin"
+import { appConnections } from "../../utils/connections"
+import { contentOrigin, perDropOrigins, serverHostId, standaloneOrigins } from "../../utils/content-origin"
 import {
   dropDetail,
   expiredLink,
@@ -61,11 +62,17 @@ export default defineHandler(async (event) => {
   if (install) detail.install = install
   if (errors?.length) detail.errors = errors
   if (!frameOrigin) return detail
-  if (served && !version && (await standaloneOrigins(event)) && (await canOpenApp(drop.ownerId)))
+  if (served && !version && (drop.server || (await standaloneOrigins(event))) && (await canOpenApp(drop.ownerId)))
     detail.standaloneApp = true
   return {
     ...detail,
     contentOrigin: frameOrigin,
     ...(served ? { contentGrant: await appFilesGrant(event, drop.id, who) } : {}),
+    ...(served && drop.server && !version
+      ? {
+          serverOrigin: await contentOrigin(event, serverHostId(drop), "server"),
+          connections: appConnections(drop, who, event),
+        }
+      : {}),
   }
 })

@@ -1,10 +1,15 @@
 import assert from "node:assert/strict"
 import { gzipSync } from "node:zlib"
+import { packTar } from "modern-tar"
 import { createTar, createTarGzip } from "nanotar"
 import { test } from "vite-plus/test"
-const { MAX_ARCHIVE_BYTES, unpackApp } = await import("../../server/utils/app-archive.ts")
+import { state } from "../cost/harness.mjs"
+const { maxArchiveBytes, readAppArchive, readServerArchive } = await import("../../server/utils/app-archive.ts")
 
 const text = (bytes) => new TextDecoder().decode(bytes)
+const unpackApp = async (archive) => (await readAppArchive(archive)).files
+const file = (name, body = "x") => ({ header: { name, size: new TextEncoder().encode(body).byteLength }, body })
+const symlink = (name, linkname) => ({ header: { name, type: "symlink", linkname, size: 0 } })
 
 test("an archive unpacks to its regular files, from gzip or plain tar", async () => {
   const entries = [
@@ -24,7 +29,7 @@ test("an archive unpacks to its regular files, from gzip or plain tar", async ()
   }
 })
 
-test("a lone top folder with the index.html comes off; other layouts stay as they are", async () => {
+test("a lone top folder with the index.html comes off; without an index.html or a server it says what to send", async () => {
   const wrapped = await unpackApp(
     createTar([
       { name: "dist/index.html", data: "a" },
@@ -32,25 +37,98 @@ test("a lone top folder with the index.html comes off; other layouts stay as the
     ]),
   )
   assert.deepEqual(Object.keys(wrapped).sort(), ["app.js", "index.html"])
-  const nested = await unpackApp(createTar([{ name: "docs/guide.html", data: "a" }]))
-  assert.deepEqual(Object.keys(nested), ["docs/guide.html"], "no index.html below it: publishApp says what's missing")
-})
-
-test("paths can't climb out of the app", async () => {
-  const files = await unpackApp(
-    createTar([
-      { name: "../../etc/passwd", data: "x" },
-      { name: "/abs.html", data: "y" },
-    ]),
+  await assert.rejects(
+    readAppArchive(createTar([{ name: "docs/guide.html", data: "a" }])),
+    (error) =>
+      error.status === 400 &&
+      /neither an index\.html nor a server\/index\.mjs.*archive\.server\.command/.test(error.message),
   )
-  assert.deepEqual(Object.keys(files).sort(), ["abs.html", "etc/passwd"])
 })
 
-test("unpacking stops past the largest app, and broken archives say so", async () => {
-  const bomb = gzipSync(new Uint8Array(MAX_ARCHIVE_BYTES + 1))
+test("a Nitro build runs its server/index.mjs, at the top or under one folder such as .output", async () => {
+  const nitro = [
+    { name: "server/index.mjs", data: "listen()" },
+    { name: "server/chunks/app.mjs", data: "1" },
+    { name: "public/index.html", data: "<p>hi</p>" },
+    { name: "nitro.json", data: "{}" },
+  ]
+  const top = await readAppArchive(await createTarGzip(nitro))
+  assert.deepEqual(top, {
+    server: { command: ["node", "server/index.mjs"] },
+    files: 4,
+    bytes: 20,
+    contentType: "application/gzip",
+  })
+  const output = await readAppArchive(createTar(nitro.map((entry) => ({ ...entry, name: `.output/${entry.name}` }))))
+  assert.deepEqual(output.server, { command: ["node", ".output/server/index.mjs"] })
+  assert.equal(output.contentType, "application/x-tar")
+})
+
+test("any other server passes its command and public env; a server without one says what to send", async () => {
+  const archive = createTar([
+    { name: "server.js", data: "listen(process.env.PORT)" },
+    { name: "package.json", data: "{}" },
+  ])
+  const read = await readAppArchive(archive, { command: ["node", "server.js"], env: { MODE: "demo" } })
+  assert.deepEqual(read.server, { command: ["node", "server.js"], env: { MODE: "demo" } })
+  assert.deepEqual((await readAppArchive(archive, { command: ["node", "server.js"], env: {} })).server, {
+    command: ["node", "server.js"],
+  })
+  await assert.rejects(readAppArchive(archive, {}), /has no server\/index\.mjs, so pass archive\.server\.command/)
+  const withIndex = createTar([
+    { name: "index.html", data: "a" },
+    { name: "server/index.mjs", data: "b" },
+  ])
+  assert.deepEqual((await readAppArchive(withIndex, {})).server, { command: ["node", "server/index.mjs"] })
+  assert.ok("files" in (await readAppArchive(withIndex)), "a root index.html with no server stays a static app")
+  await assert.rejects(readServerArchive(withIndex), /static app: run upload-app\.mjs on its folder/)
+})
+
+test("symlinks inside the archive are kept; names and links that leave it are refused", async () => {
+  const kept = await packTar([
+    file("server/index.mjs"),
+    symlink("node_modules/.bin/x", "../x/cli.js"),
+    file("node_modules/x/cli.js"),
+  ])
+  assert.equal((await readAppArchive(kept)).files, 3, "the link counts as an entry")
+  for (const entries of [
+    [file("index.html"), file("../../etc/passwd")],
+    [file("index.html"), file("/abs.html")],
+    [file("server/index.mjs"), symlink("server/up", "../../etc")],
+    [file("server/index.mjs"), symlink("server/root", "/etc/passwd")],
+    [file("server/index.mjs"), { header: { name: "server/hard", type: "link", linkname: "../outside", size: 0 } }],
+    [file("server/index.mjs"), symlink("d/a", ".."), symlink("d/a/b", ".."), file("d/a/b/evil")],
+    [file("server/index.mjs"), file("d/a/b"), symlink("d/a", "..")],
+    [file("server/index.mjs"), symlink("d/a", ".."), symlink("up", "d/a/..")],
+  ])
+    await assert.rejects(
+      readAppArchive(await packTar(entries)),
+      (error) => error.status === 400 && /points outside its folder/.test(error.message),
+    )
+})
+
+test("limits count the unpacked files and bytes, and unpacking stops past the largest app", async () => {
+  state.appFiles = 2
+  try {
+    await assert.rejects(
+      readAppArchive(createTar(["server/index.mjs", "a", "b"].map((name) => ({ name, data: "x" })))),
+      (error) => error.status === 413 && /at most 2 files/.test(error.message),
+    )
+  } finally {
+    state.appFiles = undefined
+  }
+  state.appBytes = 1024 * 1024
+  try {
+    const big = gzipSync(createTar([{ name: "server/index.mjs", data: new Uint8Array(1024 * 1024 + 1) }]))
+    assert.ok(big.byteLength < 10_000, "the archive itself is small")
+    await assert.rejects(readAppArchive(big), (error) => error.status === 413 && /at most 1 MiB/.test(error.message))
+  } finally {
+    state.appBytes = undefined
+  }
+  const bomb = gzipSync(new Uint8Array(maxArchiveBytes() + 1))
   assert.ok(bomb.byteLength < 100_000, "the bomb itself is small")
   await assert.rejects(unpackApp(bomb), (error) => error.status === 413 && /larger than any app/.test(error.message))
-  await assert.rejects(unpackApp(new Uint8Array([0x1f, 0x8b, 1, 2, 3])), /isn't valid gzip/)
+  await assert.rejects(unpackApp(new Uint8Array([0x1f, 0x8b, 1, 2, 3])), /isn't a valid \.tar\.gz/)
   await assert.rejects(unpackApp(createTar([{ name: "dir/" }])), /holds no files/)
 })
 

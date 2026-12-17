@@ -8,7 +8,6 @@ import { drops, user } from "../databases/default/index"
 import { commentFieldsOfTeams } from "./comment-fields"
 import { siteCoversDrop } from "./content-origin"
 import { findDrop, permissions } from "./drops"
-import { invitations, invited } from "./drops/invitations"
 import { expiryPolicy } from "./expiry"
 import { createFolder } from "./folders"
 import { authFor, type Identity, identityOf } from "./identity"
@@ -129,11 +128,11 @@ async function commentableReviews(who: Identity) {
   const reach =
     who.role === "admin"
       ? undefined
-      : or(eq(drops.ownerId, who.userId), invited(who.userId), ne(drops.share, "private"), isNotNull(drops.parentId))
+      : or(eq(drops.ownerId, who.userId), ne(drops.share, "private"), isNotNull(drops.parentId))
   const origins: string[] = []
   for (let after = ""; ;) {
     const rows = await db
-      .select({ drop: drops, invitations })
+      .select({ drop: drops })
       .from(drops)
       .innerJoin(user, eq(user.id, drops.ownerId))
       .where(
@@ -150,10 +149,7 @@ async function commentableReviews(who: Identity) {
       .orderBy(drops.id)
       .limit(INDEX_PAGE)
     const ancestors = await ancestorsOf(rows.map(({ drop }) => drop))
-    const sites = rows.map(({ drop, invitations: personal }) => ({
-      ...resolveNode(drop, ancestors.get(drop.id) ?? [], days),
-      invitations: personal,
-    }))
+    const sites = rows.map(({ drop }) => resolveNode(drop, ancestors.get(drop.id) ?? [], days))
     for (const site of await discoverableReviews(sites, who))
       if (site.siteUrl && permissions(site, who).comment) origins.push(site.siteUrl)
     if (rows.length < INDEX_PAGE) return origins
