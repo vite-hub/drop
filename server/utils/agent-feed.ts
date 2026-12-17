@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm"
+import { and, asc, desc, eq, gt, inArray, isNull, lte, ne, or, sql } from "drizzle-orm"
 import { verifyMcpRequest } from "vite-hub/auth/mcp"
 import { db } from "vite-hub/database"
 import { type H3Event, HTTPError } from "vite-hub/server"
@@ -176,6 +176,18 @@ export async function cancelAgentMessage(messageId: string) {
     .where(and(eq(agentFeedEvents.messageId, messageId), eq(agentFeedEvents.status, "sent")))
     .returning({ id: agentFeedEvents.id })
   return cancelled.length > 0
+}
+
+export async function claimAgentMessage(messageId: string) {
+  const claimed = await db
+    .update(agentFeedEvents)
+    .set({
+      status: sql`CASE WHEN status = 'sent' THEN 'working' ELSE status END`,
+      ackedAt: sql`coalesce(acked_at, ${Date.now()})`,
+    })
+    .where(and(eq(agentFeedEvents.messageId, messageId), ne(agentFeedEvents.status, "cancelled")))
+    .returning({ id: agentFeedEvents.id })
+  return claimed.length > 0
 }
 
 export async function messageReplied(messageId: string) {

@@ -1,6 +1,6 @@
 import * as v from "valibot"
 
-export const AGENT_FEED_KINDS = ["comment", "decision", "action", "start"] as const
+export const AGENT_FEED_KINDS = ["comment", "private-message", "decision", "action", "start"] as const
 const AGENT_FEED_ACKS = ["delivered", "queued", "working", "failed", "gone"] as const
 export const AGENT_FEED_STATUSES = ["sent", ...AGENT_FEED_ACKS, "replied", "cancelled"] as const
 

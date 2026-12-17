@@ -222,7 +222,7 @@ test("an owner's message reads back as sent, and gives one feed event with ids o
   const [{ seq, id, createdAt, ...event }] = await feed()
   assert.ok(seq && id && createdAt)
   assert.deepEqual(event, {
-    kind: "comment",
+    kind: "private-message",
     dropId: "doc",
     version: 2,
     messageId: body.message.id,
@@ -258,6 +258,21 @@ test("a waiting message can be cancelled, and the machine never gets it", async 
   const [event] = await feed()
   await ackAgentFeed("ada", { id: event.id, status: "delivered", via: "cli" })
   assert.equal((await cancel(later.id)).status, 409)
+})
+
+test("a reply claims a waiting message before writing to the thread", async () => {
+  const { message } = (await send()).body
+  sql.exec(`CREATE TEMP TRIGGER check_claim BEFORE INSERT ON vitehub_comment_messages
+    WHEN EXISTS (SELECT 1 FROM agent_feed_events WHERE status = 'sent')
+    BEGIN SELECT RAISE(ABORT, 'message still cancellable'); END`)
+  try {
+    const answer = await call(agent, replyTool, { id: "doc", message: message.id, body: "Done" })
+    assert.ok(!answer.isError, JSON.stringify(answer))
+    assert.equal((await cancel(message.id)).status, 409)
+    assert.equal(events()[0].status, "replied")
+  } finally {
+    sql.exec("DROP TRIGGER check_claim")
+  }
 })
 
 test("a message cancelled after the machine took it stays cancelled, and its session can't read it", async () => {

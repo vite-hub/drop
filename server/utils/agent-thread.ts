@@ -11,7 +11,14 @@ import {
   StoredCommentNumbers,
 } from "#shared/agent-thread"
 import comments, { AGENT_THREAD } from "../comments"
-import { addAgentFeedEvent, agentMachine, cancelAgentMessage, messageReplied, messageStatuses } from "./agent-feed"
+import {
+  addAgentFeedEvent,
+  agentMachine,
+  cancelAgentMessage,
+  claimAgentMessage,
+  messageReplied,
+  messageStatuses,
+} from "./agent-feed"
 import { agentSessions, responsibleSession } from "./agent-sessions"
 import { authError } from "./auth-errors"
 import { attachmentsById, imageParent, lists, readCommentBody, withImages } from "./comment-images"
@@ -92,7 +99,7 @@ export async function sendToAgent(event: H3Event, drop: DropRow, who: Identity) 
   const { id: messageId } = thread.messages[0]!
   await addAgentFeedEvent({
     ownerId: drop.ownerId,
-    kind: "comment",
+    kind: "private-message",
     dropId: drop.id,
     version: drop.version,
     messageId,
@@ -167,7 +174,9 @@ export async function answerAgentMessage(
   body: string,
   declared?: AgentMetadata,
 ) {
-  const { thread } = await openMessage(drop, messageId)
+  const thread = await findAgentMessage(drop, messageId)
+  if (!(await claimAgentMessage(messageId)))
+    throw new HTTPError({ status: 409, message: "The owner cancelled this message. There is nothing to do." })
   const reply = await replyTo(thread, authorOf(who, who.name), body, commentAttribution(who, declared))
   await messageReplied(messageId)
   return replyWithSession(reply, who.userId, new Map())

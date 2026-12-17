@@ -172,7 +172,7 @@ export default defineMcpTool({
         v.pipe(
           v.string(),
           v.maxLength(64),
-          v.description("Read only this private message from your user to you, by the messageId you were woken with."),
+          v.description("Read a private message by its private-message event's messageId. Omit for comment events."),
         ),
       ),
     }),
