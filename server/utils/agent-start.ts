@@ -1,0 +1,94 @@
+import { and, desc, eq, gte, ne, notInArray, or } from "drizzle-orm"
+import { type H3Event, HTTPError, readValidatedBody } from "vite-hub/server"
+import { db } from "vite-hub/database"
+import { type AgentStart, AgentStartSchema, type ResponsibleSession } from "#shared/agent-thread"
+import { agentFeedEvents, dropVersions } from "../databases/default/index"
+import { pendingStart } from "./agent-feed"
+import { responsibleSession } from "./agent-sessions"
+import type { DropRow } from "./drops"
+import { logDrop } from "./logs"
+
+type StartRow = typeof agentFeedEvents.$inferSelect
+
+const startsOf = (drop: DropRow) => and(eq(agentFeedEvents.dropId, drop.id), eq(agentFeedEvents.kind, "start"))
+
+const toLast = (row: StartRow): NonNullable<AgentStart["last"]> => ({
+  status: row.status,
+  at: row.ackedAt ?? row.createdAt,
+  ...(row.session ? { session: row.session } : {}),
+})
+
+async function ownersLastAgent(drop: DropRow) {
+  if (drop.publisherId === drop.ownerId) return drop.agent
+  const [version] = await db
+    .select({ agent: dropVersions.agent })
+    .from(dropVersions)
+    .where(and(eq(dropVersions.dropId, drop.id), eq(dropVersions.publisherId, drop.ownerId)))
+    .orderBy(desc(dropVersions.version))
+    .limit(1)
+  return version?.agent
+}
+
+export async function agentStart(drop: DropRow): Promise<AgentStart> {
+  const [agent, [last]] = await Promise.all([
+    ownersLastAgent(drop),
+    db.select().from(agentFeedEvents).where(startsOf(drop)).orderBy(desc(agentFeedEvents.seq)).limit(1),
+  ])
+  const folder = drop.ancestors?.find((node) => node.ownerId === drop.ownerId && node.agentProject)
+  return {
+    project: agent?.session?.project ?? folder?.agentProject ?? null,
+    last: last ? toLast(last) : null,
+  }
+}
+
+async function sessionGone(drop: DropRow, responsible: ResponsibleSession) {
+  const [latest] = await db
+    .select({ status: agentFeedEvents.status })
+    .from(agentFeedEvents)
+    .where(
+      and(
+        eq(agentFeedEvents.dropId, drop.id),
+        notInArray(agentFeedEvents.status, ["sent", "cancelled"]),
+        eq(agentFeedEvents.ownerId, drop.ownerId),
+        eq(agentFeedEvents.session, responsible.session),
+        gte(agentFeedEvents.createdAt, responsible.at),
+        ne(agentFeedEvents.kind, "start"),
+      ),
+    )
+    .orderBy(desc(agentFeedEvents.ackedAt), desc(agentFeedEvents.seq))
+    .limit(1)
+  return latest?.status === "gone"
+}
+
+export async function startSession(event: H3Event, drop: DropRow): Promise<AgentStart> {
+  const { project, requestId } = await readValidatedBody(event, AgentStartSchema)
+  const id = `${drop.id}:${requestId}`
+  const asked = async () => {
+    const [row] = await db
+      .select()
+      .from(agentFeedEvents)
+      .where(and(startsOf(drop), or(eq(agentFeedEvents.id, id), pendingStart)))
+      .orderBy(desc(eq(agentFeedEvents.id, id)))
+      .limit(1)
+    return row && { project: row.project, last: toLast(row) }
+  }
+  const earlier = await asked()
+  if (earlier) return earlier
+  const responsible = await responsibleSession(drop)
+  if (responsible && !(await sessionGone(drop, responsible)))
+    throw new HTTPError({ status: 409, statusText: "A session already answers for this drop. Send it a message." })
+  await db
+    .insert(agentFeedEvents)
+    .values({
+      id,
+      ownerId: drop.ownerId,
+      kind: "start",
+      dropId: drop.id,
+      version: drop.version,
+      project,
+      createdAt: Date.now(),
+    })
+    .onConflictDoNothing()
+  logDrop(event, drop, { change: "agent-start" })
+  return (await asked())!
+}

@@ -233,6 +233,50 @@ To retrieve only a file's bytes, call `read_file` with its drop id or `/d/` link
 
 File reads use the same access checks as opening the drop. They require no browser session or share change. Private files stay private, links to a drop in the Trash stop working, and owners can still read their own Trash until it is permanently deleted. Whether an agent can display an image, parse a PDF, or inspect a video depends on its client's format support.
 
+## Private messages to your agent {#private-messages}
+
+An admin can write privately to the agent session responsible for a drop they own. Nobody else sees the messages, the replies or that they exist.
+
+An agent finds them with a plain `read_drop`. When your user owns the drop as an admin, the result lists every private message that nobody has answered and your user hasn't cancelled, under `privateMessages`, each with its `messageId` and when it was sent. Read one with `read_drop` and `message` set to that id. Answer it with `reply`, using the drop's `id` and the same `message`.
+
+### Buttons on a page {#page-actions}
+
+An HTML drop can offer its owner buttons that send work to the agent. Declare them in `actions` when you publish, with the MCP `publish` tool or `POST /api/drops`:
+
+```json
+{
+  "actions": [
+    {
+      "id": "refresh",
+      "label": "Refresh the numbers",
+      "prompt": "Rebuild the report with this week's numbers and publish the next version."
+    }
+  ]
+}
+```
+
+A version takes up to 12 actions. An `id` is lowercase words and dashes, up to 40 characters and unique in the list. A `label` has up to 60 characters and a `prompt` up to 2000. Only an admin can declare them, on a drop they own. Each version declares its own, so a version published without `actions` has none.
+
+A press sends the declared `prompt` as a private message and records which button it came from. The agent gets it, answers it and the owner can cancel it like a message they typed. The page never supplies those words. It posts only the id:
+
+```js
+parent.postMessage({ __drop: true, type: "agent-action", id: "refresh" }, "*")
+```
+
+A page can also suggest words of its own, up to 2000 characters. They go into the owner's message box as a draft marked as suggested by the page, and nothing is sent until the owner sends it:
+
+```js
+parent.postMessage({ __drop: true, type: "agent-suggest", text: "Make the title shorter" }, "*")
+```
+
+Drop ignores either message when it carries any other field.
+
+### Start a session {#start-session}
+
+When no session is responsible for a drop, or your machine reported that it's gone, its admin owner can ask their machine to start a new one in a project. The new session then gets the drop's later messages. A drop has one pending start at a time.
+
+Drop suggests the project from `agent.session.project` in the owner's last publish of that drop. Without one, it takes the nearest folder above the drop that the same owner has given a project. Set a folder's project with `update_drop` and `agentProject`, a project name or folder path of up to 200 characters. An empty string clears it. Only an admin can set it, on a folder they own.
+
 ## Share from your phone {#share-from-phone}
 
 On Android, open Drop in Chrome while signed in, open Chrome's menu and choose **Add to Home screen**, then **Install**. After that, **Drop** appears in Android's share menu. Share a photo, a screenshot, a PDF, a link or some text to it, and Drop opens on what it saved.

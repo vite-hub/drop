@@ -571,6 +571,8 @@ export async function createSiteDrop(
       labelNumber: labelled?.labelNumber ?? null,
       decisions: input.decisions ?? null,
       decisionsRevisedAt: null,
+      pageActions: null,
+      agentProject: null,
     }
     await quota.commit([db.insert(drops).values(row), ...(folder ? [touchFolder(folder.id, now)] : [])])
     if (!row.role) await notifyQueues(event, row.parentId)

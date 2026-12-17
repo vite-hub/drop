@@ -811,3 +811,38 @@ test("sessions that already published a drop are recorded under its owner, and n
     db.close()
   }
 })
+
+test("page buttons and folder projects start empty on existing drops, and a drop holds one pending start", () => {
+  const all = dropMigrations()
+  const index = all.findIndex(({ name }) => name === "0072_page_actions_and_start.sql")
+  assert.notEqual(index, -1)
+  const db = new DatabaseSync(":memory:")
+  try {
+    for (const migration of all.slice(0, index)) db.exec(migration.sql)
+    db.exec(`INSERT INTO user (id, name, email) VALUES ('ada', 'Ada', 'ada@example.com');
+      INSERT INTO drops (id, owner_id, kind, title, filename, actor_kind, actor_name, created_at, updated_at)
+        VALUES ('doc', 'ada', 'html', 'Doc', 'doc.html', 'browser', 'Ada', 1, 1);
+      INSERT INTO drop_versions (drop_id, version, kind, title, filename, actor_kind, actor_name, publisher_id, created_at)
+        VALUES ('doc', 1, 'html', 'Doc', 'doc.html', 'browser', 'Ada', 'ada', 1);
+      INSERT INTO agent_feed_events (owner_id, kind, drop_id, version, created_at)
+        VALUES ('ada', 'comment', 'doc', 1, 1), ('ada', 'comment', 'doc', 1, 2)`)
+    db.exec(all[index].sql)
+    const drop = db.prepare("SELECT owner_id, page_actions, agent_project FROM drops").get()
+    assert.deepEqual({ ...drop }, { owner_id: "ada", page_actions: null, agent_project: null })
+    const version = db.prepare("SELECT publisher_id, page_actions FROM drop_versions").get()
+    assert.deepEqual({ ...version }, { publisher_id: "ada", page_actions: null })
+    assert.equal(db.prepare("SELECT count(*) AS n FROM agent_feed_events").get().n, 2)
+    const start = db.prepare(
+      "INSERT INTO agent_feed_events (owner_id, kind, drop_id, version, created_at) VALUES ('ada', 'start', 'doc', 1, 3)",
+    )
+    start.run()
+    for (const status of ["sent", "queued", "working"]) {
+      db.prepare("UPDATE agent_feed_events SET status = ? WHERE kind = 'start'").run(status)
+      assert.throws(() => start.run(), /UNIQUE/)
+    }
+    db.exec("UPDATE agent_feed_events SET status = 'failed' WHERE kind = 'start'")
+    start.run()
+  } finally {
+    db.close()
+  }
+})

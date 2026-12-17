@@ -164,6 +164,8 @@ export function imageDrop(
     labelNumber: null,
     decisions: null,
     decisionsRevisedAt: null,
+    pageActions: null,
+    agentProject: null,
   }
 }
 
