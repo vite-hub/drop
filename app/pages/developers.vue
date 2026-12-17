@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { TEAM_DROP } from "#shared/share"
 import type { WebhookGroup } from "#shared/webhooks"
 import WebhookCard from "~/components/webhooks/WebhookCard.vue"
 import WebhookTeamPolicy, { type PolicyMember } from "~/components/webhooks/WebhookTeamPolicy.vue"
@@ -17,7 +18,12 @@ const signInAgain = computed(() => `/signin?redirect=${encodeURIComponent(route.
 const groups = computed(() => list.value?.groups ?? [])
 const anchor = (group: WebhookGroup) => `webhooks-${group.owner.kind === "user" ? "personal" : group.owner.id}`
 
-const teamIds = computed(() => groups.value.filter((group) => group.owner.kind === "team").map((g) => g.owner.id))
+const teamIds = computed(() =>
+  groups.value
+    .map(({ owner }) => owner)
+    .filter((owner) => owner.kind === "team" && owner.id !== TEAM_DROP)
+    .map(({ id }) => id),
+)
 const { data: rosters } = useAsyncData(
   "webhook-rosters",
   async () => {
@@ -122,7 +128,9 @@ watch(
                   {{
                     group.owner.kind === "user"
                       ? "Activity from docs you own outside teams. Never team docs."
-                      : `Activity from ${group.owner.name}'s docs.`
+                      : group.owner.id === TEAM_DROP
+                        ? "Activity from every doc the team can open. Never restricted docs."
+                        : `Activity from ${group.owner.name}'s docs.`
                   }}
                   <span class="ms-1 whitespace-nowrap">{{ quotaText(group) }}.</span>
                 </p>

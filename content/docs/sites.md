@@ -117,7 +117,7 @@ Presence needs a Drop with Realtime rooms, which Cloudflare and a VPS have. It l
 
 ## Ask for more on each comment {#fields}
 
-A team can ask for extra values on comments about its site reviews, such as how important a comment is. They apply to every site review in the team's folders.
+A team can ask for extra values on comments about its site reviews, such as how important a comment is. They apply to every site review in the team's folders. On a [team Drop](/docs/self-host), its admins set one form for every site review on the Drop.
 
 The team's owners and admins build the fields on the **Comment fields** page in the [ViteHub Console](/docs/self-host#github):
 
@@ -126,9 +126,9 @@ The team's owners and admins build the fields on the **Comment fields** page in 
 3. Check **Required** if nobody should start a thread without it. The preview shows what people will see.
 4. Choose **Save**. To stop asking for anything, choose **Remove all fields**.
 
-The page needs a Drop that's linked to a Console, and a Console account with the same verified email as the Drop account. It opens for owners and admins of at least one team and shows only those teams.
+The page needs a Drop that's linked to a Console, and a Console account with the same verified email as the Drop account. It opens for owners and admins of at least one team and shows only those teams. On a team Drop, an admin opens **Comment fields** from the Console's sidebar.
 
-An owner's or admin's agent can save the fields with their API token: `PUT /api/comment-fields/<team id>` with `{ "schema": { … } }`, or `{ "schema": null }` to remove them. `GET` on that path reads them for any member of the team. The schema is a JSON Schema:
+An owner's or admin's agent can save the fields with their API token: `PUT /api/comment-fields/<team id>` with `{ "schema": { … } }`, or `{ "schema": null }` to remove them. `GET` on that path reads them for any member of the team. On a team Drop, the path is `/api/comment-fields/drop`. The schema is a JSON Schema:
 
 ```json
 {

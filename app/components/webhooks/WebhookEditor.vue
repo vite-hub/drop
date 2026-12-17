@@ -11,6 +11,7 @@ import {
   type WebhookView,
   webhookPayloadExample,
 } from "#shared/webhooks"
+import { TEAM_DROP } from "#shared/share"
 import type { DropSummary } from "#shared/types"
 
 const { group, webhook } = defineProps<{ group: WebhookGroup; webhook?: WebhookView }>()
@@ -21,6 +22,7 @@ const confirm = useConfirm()
 const reauth = useWebhookReauth()
 const formId = useId()
 const team = group.owner.kind === "team"
+const teamDrop = group.owner.id === TEAM_DROP
 const owner = team ? { kind: "team" as const, id: group.owner.id } : { kind: "user" as const }
 
 const scopeKind: WebhookScope["kind"] = webhook?.scope.kind ?? "folder"
@@ -48,15 +50,15 @@ const trail = shallowRef<{ title: string; children: DropSummary[] }[]>([])
 const loadingFolder = ref(false)
 const folderError = ref(false)
 const candidates = computed<DropSummary[]>(() =>
-  (trail.value.at(-1)?.children ?? (team ? shared.value : mine.value)).filter(
-    (drop) => !drop.trashedAt && !drop.quarantinedAt && (team ? drop.team === group.owner.id : !drop.team),
+  (
+    trail.value.at(-1)?.children ?? (teamDrop ? [...mine.value, ...shared.value] : team ? shared.value : mine.value)
+  ).filter(
+    (drop) =>
+      !drop.trashedAt && !drop.quarantinedAt && (teamDrop || (team ? drop.team === group.owner.id : !drop.team)),
   ),
 )
-const folders = computed(() =>
-  candidates.value
-    .filter((drop) => drop.kind === "folder")
-    .map((drop) => ({ label: drop.title || drop.filename, value: drop.id })),
-)
+const option = (drop: DropSummary) => ({ label: drop.title || drop.filename, value: drop.id })
+const folders = computed(() => candidates.value.filter((drop) => drop.kind === "folder").map(option))
 function navigate(next: typeof trail.value) {
   trail.value = next
   state.scopeId = undefined
@@ -76,12 +78,10 @@ async function browse(folder: string) {
   }
 }
 const choices = computed(() => {
-  const items =
-    state.scopeKind === "folder"
-      ? [...folders.value]
-      : candidates.value
-          .filter((drop) => drop.kind !== "folder")
-          .map((drop) => ({ label: drop.title || drop.filename, value: drop.id }))
+  const items = candidates.value
+    .filter((drop) => (drop.kind === "folder") === (state.scopeKind === "folder"))
+    .filter((drop) => !teamDrop || drop.share !== "private")
+    .map(option)
   if (
     webhook?.scope.id &&
     webhook.scope.kind === state.scopeKind &&
@@ -96,7 +96,11 @@ const sources = computed(() => [
   {
     value: "all",
     label: team ? "All the team's docs" : "All your docs",
-    description: team ? "Every doc in the team's folders, now and later." : "Every doc you own, now and later.",
+    description: teamDrop
+      ? "Every doc the team can open, now and later."
+      : team
+        ? "Every doc in the team's folders, now and later."
+        : "Every doc you own, now and later.",
   },
 ])
 watch(

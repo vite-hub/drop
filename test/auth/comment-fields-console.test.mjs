@@ -95,6 +95,20 @@ test("with teams off nobody reads or writes, an instance admin included", async 
   }
 })
 
+test("on a team Drop its admins edit one form, and nobody else gets the page", async () => {
+  Object.assign(state, { mode: "team", teams: false })
+  assert.equal(await authorize(signed("root")), true)
+  assert.deepEqual((await read.run({}, context("root"))).teams, [{ id: "drop", name: null, schema: null }])
+  assert.deepEqual(await save("root", "drop"), { schema })
+  assert.deepEqual((await read.run({}, context("root"))).teams, [{ id: "drop", name: null, schema }])
+  await assert.rejects(save("root", "acme"), { status: 403 })
+  for (const name of ["boss", "lead", "member", "outsider"]) {
+    assert.deepEqual(await authorize(signed(name)), { sections: ["site", "comments:read"] })
+    assert.deepEqual(await editable(name), [])
+    await assert.rejects(save(name, "drop"), { status: 403 })
+  }
+})
+
 test("write is checked per team on every call", async () => {
   for (const [name, team] of [
     ["member", "acme"],
