@@ -139,7 +139,6 @@ export async function ackAgentFeed(
 ) {
   const owned = and(eq(agentFeedEvents.id, id), eq(agentFeedEvents.ownerId, ownerId))
   const missingSession = status === "delivered" && !session
-  // The delivery trigger picks the session atomically. Never reopen a finished start on replay.
   const [recorded] = await db
     .update(agentFeedEvents)
     .set({

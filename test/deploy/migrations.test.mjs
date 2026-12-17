@@ -126,6 +126,7 @@ test.each(["fresh database", "existing Wrangler ledger", "ledger with pins"])(
     const liveKeyMigration = "0020_comment_sends_live_key.sql"
     // Reads drops.session_publisher_id, which 0017_comment_sends adds.
     const sessionsMigration = "0071_drop_agent_sessions.sql"
+    const sessionTriggerMigration = "0072_page_actions_and_start.sql"
     const applied =
       scenario === "fresh database"
         ? []
@@ -134,6 +135,7 @@ test.each(["fresh database", "existing Wrangler ledger", "ledger with pins"])(
               name !== cascadeMigration &&
               name !== liveKeyMigration &&
               name !== sessionsMigration &&
+              name !== sessionTriggerMigration &&
               name !== (scenario === "ledger with pins" ? "0017_comment_sends.sql" : pinsMigration),
           )
     const expected = entries.filter((entry) => !applied.includes(entry))
