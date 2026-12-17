@@ -1,19 +1,21 @@
 import type { CommentFields, FieldValues } from "#shared/comment-fields"
 
-function useSiteCommentFields(drop: () => { id: string; kind: string }) {
+function useSiteCommentFields(drop: () => { id: string; kind: string }, origin: () => string | undefined) {
   const site = computed(() => (drop().kind === "site" ? drop().id : null))
-  const key = computed(() => `drop-comment-fields:${site.value}`)
+  const key = computed(() => `drop-comment-fields:${site.value}:${origin() ?? ""}`)
   const { data } = useAsyncData(
     key,
     () =>
       site.value
-        ? $fetch<{ schema: CommentFields | null }>(`/api/drops/${encodeURIComponent(site.value)}/comment-fields`)
+        ? $fetch<{ schema: CommentFields | null }>(`/api/drops/${encodeURIComponent(site.value)}/comment-fields`, {
+            query: { origin: origin() },
+          })
         : Promise.resolve({ schema: null }),
     { server: false },
   )
   const schema = computed(() => data.value?.schema ?? null)
   const chosen = ref<FieldValues>({})
-  watch(site, () => (chosen.value = {}))
+  watch(key, () => (chosen.value = {}))
   const required = (name: string) => schema.value?.required?.includes(name) ?? false
   const values = computed(() => {
     const given: FieldValues = {}

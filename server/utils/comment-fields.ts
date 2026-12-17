@@ -13,16 +13,16 @@ import type { DropRow } from "./drops/types"
 import type { Identity } from "./identity"
 import { settingsRole, settingsTeam } from "./teams"
 
-type Placed = Pick<DropRow, "id" | "teamFolder" | "teamId" | "ancestors" | "role">
+type Placed = Pick<DropRow, "id" | "siteUrl" | "teamFolder" | "teamId" | "ancestors" | "role">
 
-function fieldsTeam(row: Placed, event?: H3Event) {
+function fieldsTeam(row: Placed, event?: H3Event, origin?: string) {
   if (privateNote(row)) return null
   const team = settingsTeam(row, event)
   if (team !== TEAM_DROP) return team
   const scope = useServerEnv(event).drop.commentFieldScope
-  return !scope.length || scope.includes(row.id) || row.ancestors?.some((folder) => scope.includes(folder.id))
-    ? team
-    : null
+  if (!scope.length || scope.includes(row.id) || row.ancestors?.some((folder) => scope.includes(folder.id))) return team
+  const address = origin ?? row.siteUrl
+  return address && scope.some((item) => item.includes("://") && new URLPattern(item).test(address)) ? team : null
 }
 
 async function schemaOf(teamId: string) {
@@ -30,13 +30,13 @@ async function schemaOf(teamId: string) {
   return row?.schema ?? null
 }
 
-export async function commentFieldsFor(row: Placed, event?: H3Event) {
-  const team = fieldsTeam(row, event)
+export async function commentFieldsFor(row: Placed, event?: H3Event, origin?: string) {
+  const team = fieldsTeam(row, event, origin)
   return team ? schemaOf(team) : null
 }
 
-export async function commentFieldsOfTeams(rows: Placed[], event?: H3Event) {
-  const teams = rows.map((row) => fieldsTeam(row, event))
+export async function commentFieldsOfTeams(rows: Placed[], event?: H3Event, origin?: string) {
+  const teams = rows.map((row) => fieldsTeam(row, event, origin))
   const ids = [...new Set(teams.filter((team) => team !== null))]
   if (!ids.length) return teams.map(() => null)
   const found = await db
@@ -109,8 +109,13 @@ function formSchema(schema: CommentFields) {
   )
 }
 
-export async function checkCommentFields(site: Placed, values: FieldValues | undefined, event?: H3Event) {
-  const schema = await commentFieldsFor(site, event)
+export async function checkCommentFields(
+  site: Placed,
+  values: FieldValues | undefined,
+  origin?: string,
+  event?: H3Event,
+) {
+  const schema = await commentFieldsFor(site, event, origin)
   if (!schema) return {}
   const form = formSchema(schema)
   const [error, checked] = await checkForm(form, values ?? {})
