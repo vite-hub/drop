@@ -1,5 +1,4 @@
-import { daysUntil } from "#shared/expiry"
-import { isPublic, type Share, SHARE_HINTS, SHARE_ICONS, SHARE_LABELS, SHARES, shareBlock } from "#shared/share"
+import { type Share, SHARE_HINTS, SHARE_ICONS, SHARE_LABELS, SHARES, shareBlock } from "#shared/share"
 import type { DropSummary, Viewer } from "#shared/types"
 
 export function shareItems(viewer: Viewer | null | undefined, drop: Pick<DropSummary, "kind" | "teamFolder" | "team">) {
@@ -8,7 +7,7 @@ export function shareItems(viewer: Viewer | null | undefined, drop: Pick<DropSum
   const shares =
     mode === "personal" && !teams ? SHARES.filter((value) => value !== "team" && value !== "team_edit") : SHARES
   return shares.map((value) => {
-    const blocked = shareBlock(value, mode, viewer?.publicLinkDays ?? null, drop, teams)
+    const blocked = shareBlock(value, mode, viewer?.publicLinks ?? true, drop, teams)
     const hint =
       value === "public_edit" && drop.kind === "folder"
         ? "Anyone can comment. Sign in to publish new versions of docs, HTML pages, apps and files inside."
@@ -23,15 +22,10 @@ export function shareItems(viewer: Viewer | null | undefined, drop: Pick<DropSum
   })
 }
 
-export function shareStatus(
-  drop: Pick<DropSummary, "share" | "publicUntil" | "shareReview" | "quarantinedAt">,
-  now = Date.now(),
-) {
+export function shareStatus(drop: Pick<DropSummary, "share" | "shareReview" | "quarantinedAt">) {
   if (drop.quarantinedAt) return "Quarantined"
   if (drop.shareReview === "pending") return "Pending review"
   if (drop.shareReview === "rejected") return "Share rejected"
-  if (isPublic(drop.share) && drop.publicUntil)
-    return `${SHARE_LABELS[drop.share]} · ${daysUntil(drop.publicUntil, now)}d left`
   return SHARE_LABELS[drop.share]
 }
 

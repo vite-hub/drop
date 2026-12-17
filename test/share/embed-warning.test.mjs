@@ -110,11 +110,7 @@ test("no warning when the doc's readers can open what it embeds, or the doc isn'
   assert.deepEqual(embedWarnings(await doc(quoted, { share: "public" })), [], "an embed shown as code isn't one")
 })
 
-test("what readers will see decides: a closed public link warns, a pending share review doesn't", async () => {
-  const closed = await target("Closed demo", { share: "public" })
-  sql.prepare("UPDATE drops SET public_until = ? WHERE id = ?").run(Date.now() - 1, closed.id)
-  assert.equal(embedWarnings(await doc(embedding(closed.id), { share: "public" })).length, 1)
-
+test("what readers will see decides: a pending share review doesn't warn", async () => {
   state.shareApproval = true
   const held = await target("Held demo", { share: "public" })
   assert.deepEqual(

@@ -91,8 +91,6 @@ npx skills add <folder link> --skill release-notes
 
 A new version published to the hub reaches `npx skills update` within about a minute. The CLI doesn't sign in, so a private or team hub installs through your agent instead: it downloads the skill over MCP and runs the CLI on the copy. Installing doesn't count as a [visit](/docs/review#expiry), so set the hub's lifetime to Never delete.
 
-If this Drop closes public links after some days (`DROP_PUBLIC_LINK_DAYS`, 7 by default on a team Drop), the hub stops installing when its link closes. Share it public again to reopen it.
-
 ## Tools and prompts {#tools}
 
 What the server offers, read from the server itself:
@@ -126,7 +124,7 @@ Send `agent` on every write that accepts it, including each draft, comment, repl
 
 ### Publishing a revision
 
-Pass `previous` and `base`, the version you read. When `read_drop` returns a `revision`, pass it alongside `base`. Inline Markdown edits can change the text within a version. If you get a conflict, read the drop again and incorporate the latest edits. A stale `base` fails instead of overwriting a newer version. Omit `share` to keep access unchanged on a new version. New top-level drops default to `public` on both personal and team hosts. Anyone with the link can read the drop. Teammates also find it in the Team tab. For internal work on a team host, use `share: "team"` outside public folders. Use `share: "private"` outside shared folders for sensitive work. Check the returned `share`, `waitingForReview` and `publicUntil` before sending the link.
+Pass `previous` and `base`, the version you read. When `read_drop` returns a `revision`, pass it alongside `base`. Inline Markdown edits can change the text within a version. If you get a conflict, read the drop again and incorporate the latest edits. A stale `base` fails instead of overwriting a newer version. Omit `share` to keep access unchanged on a new version. New top-level drops default to `public` on both personal and team hosts. Anyone with the link can read the drop. Teammates also find it in the Team tab. For internal work on a team host, use `share: "team"` outside public folders. Use `share: "private"` outside shared folders for sensitive work. Check the returned `share` and `waitingForReview` before sending the link.
 
 ## The Inbox {#inbox}
 
@@ -233,7 +231,7 @@ For a PDF, video, or any other binary file, `read_drop` includes an embedded bas
 
 To retrieve only a file's bytes, call `read_file` with its drop id or `/d/` link. For one file inside an app, also pass its exact `path` from `read_drop`. `format: "resource"` requests an embedded blob resource for an image too, so a client can save it. Clients may need to refresh their tool catalogue to discover `read_file`.
 
-File reads use the same access checks as opening the drop. They require no browser session or share change. Private files stay private, expired shares stop working, and owners can still read their own Trash until it is permanently deleted. Whether an agent can display an image, parse a PDF, or inspect a video depends on its client's format support.
+File reads use the same access checks as opening the drop. They require no browser session or share change. Private files stay private, links to a drop in the Trash stop working, and owners can still read their own Trash until it is permanently deleted. Whether an agent can display an image, parse a PDF, or inspect a video depends on its client's format support.
 
 ## Share from your phone {#share-from-phone}
 

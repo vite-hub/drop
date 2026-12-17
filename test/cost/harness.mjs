@@ -280,6 +280,7 @@ export function reset() {
   state.teams = false
   state.billing = false
   state.freeKept = 10
+  state.publicLinks = true
   state.publicLinkDays = ""
   state.failDelete = false
   state.failServe = false

@@ -18,8 +18,8 @@ const COMMON: Array<[string, string]> = [
     "Defaults to personal. Set team to let teammates find shared drops in the Team tab. Both modes give new top-level drops a public link by default.",
   ],
   [
-    "DROP_PUBLIC_LINK_DAYS",
-    "Optional. Days a public link stays open. Empty: 7 on a team Drop, no limit on a personal one. 0 turns public links off.",
+    "DROP_PUBLIC_LINKS",
+    "Optional. Set false to turn public links off. A public link stays open until someone changes the share.",
   ],
 ]
 const rows = computed(() => [...COMMON, ...extra])

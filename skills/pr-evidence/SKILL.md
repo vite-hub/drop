@@ -98,4 +98,4 @@ A `::diff` shows one file's lines before and after, the way a review shows a sug
 
    Read its description and comments first. If the link is already there, as after an earlier version, leave it: it always opens the latest version. If the repository's pull request rules say where evidence goes, such as the description, put it there instead. Post with `gh pr comment <pull request URL> --body '<snippet>'` or the GitHub tool you have; if you can't post, give the user the snippet. Tell the user where it went.
 
-Check the returned access for the doc and screenshots before posting. Report who can open the link. On some Drops public links close after a few days (`publicUntil` says when); tell the user the date if there is one.
+Check the returned access for the doc and screenshots before posting. Report who can open the link.

@@ -19,7 +19,7 @@ import type { Identity } from "./identity"
 import { logDrop } from "./logs"
 import { depthOf, heightOf, nextPlacedAt, touchFolder, uniqueSlug } from "./nodes"
 import { requireKeepSlot, withDropQuota } from "./quotas"
-import { modeFor, publicUntilAfterLifetime, shareFields, sharePolicy } from "./share"
+import { modeFor, shareFor, sharePolicy } from "./share"
 import { shareReviewFor } from "./trust"
 import { runsTeam, teamOf, teamsEnabled } from "./teams"
 
@@ -106,17 +106,11 @@ export async function createFolder(
       ? { lifetime: "keep" as const, keepReason: null }
       : lifetimeFields(who, input, null, event)
   await requireKeepSlot(ownerId, life, false, !parent && !team && !input.role)
-  const { share, publicUntil } = input.role
-    ? { share: "private" as const, publicUntil: null }
-    : shareFields(
+  const share = input.role
+    ? "private"
+    : shareFor(
         input.share,
-        {
-          kind: "folder",
-          teamFolder: team,
-          lifetime: life.lifetime,
-          nested: !!parent,
-          team: team || modeFor(parent, event) === "team",
-        },
+        { kind: "folder", teamFolder: team, nested: !!parent, team: team || modeFor(parent, event) === "team" },
         event,
       )
   const agent = who.actorKind === "agent" ? input.agent : null
@@ -136,7 +130,7 @@ export async function createFolder(
       version: 1,
       slug,
       share,
-      publicUntil,
+      publicUntil: null,
       teamFolder: team,
       teamId,
       shareReview: isPublic(share) ? await shareReviewFor(ownerId, event) : null,
@@ -176,21 +170,15 @@ export async function createFolder(
   })
 }
 
-export async function moveNode(drop: DropRow, target: DropRow | null, event?: H3Event) {
+export async function moveNode(drop: DropRow, target: DropRow | null) {
   if ((target?.id ?? null) === drop.parentId) return
   const now = Date.now()
   const own = drop.raw ?? drop
   const slug = await uniqueSlug(target?.id ?? null, own.slug ?? slugify(own.title), own.id)
   const life = target ? {} : { lifetime: drop.lifetime, keepReason: drop.keepReason, lastAccessedAt: now }
-  const publicUntil = publicUntilAfterLifetime(
-    { ...own, lifetime: drop.lifetime },
-    target?.lifetime ?? drop.lifetime,
-    event,
-    now,
-  )
   await db
     .update(drops)
-    .set({ parentId: target?.id ?? null, slug, placedAt: await nextPlacedAt(target?.id, now), ...life, publicUntil })
+    .set({ parentId: target?.id ?? null, slug, placedAt: await nextPlacedAt(target?.id, now), ...life })
     .where(eq(drops.id, drop.id))
   if (target) await touchFolder(target.id, now)
 }

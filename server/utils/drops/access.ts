@@ -8,7 +8,7 @@ import { isPublic, type Share, shareLevel } from "#shared/share"
 import type { Identity } from "../identity"
 import { type Grant, inTeamFolder } from "../nodes"
 import { expiryPolicy } from "../expiry"
-import { shareNow, sharePolicy } from "../share"
+import { sharePolicy } from "../share"
 import { onTeam, runsTeam, teamOf } from "../teams"
 import type { DropRow } from "./types"
 export const privateNote = (drop: Pick<DropRow, "role" | "ancestors">) =>
@@ -123,7 +123,6 @@ export function toSummary(row: DropRow, paths?: string[], days = expiryPolicy().
     shareReview: row.shareReview,
     quarantinedAt: row.quarantinedAt,
     share: row.share,
-    publicUntil: openUntil(row.raw ?? row),
     actorKind: row.actorKind,
     actorName: row.actorName,
     ...harnessOf(row),
@@ -147,9 +146,6 @@ export function toSummary(row: DropRow, paths?: string[], days = expiryPolicy().
     ...(row.sharedFrom && row.raw ? { sharedFrom: row.sharedFrom, ownShare: row.raw.share } : {}),
   }
 }
-
-const openUntil = (own: typeof drops.$inferSelect) =>
-  isPublic(own.share) && isPublic(shareNow(own)) ? own.publicUntil : null
 
 export const toCrumb = (row: typeof drops.$inferSelect): DropCrumb => ({
   id: row.id,

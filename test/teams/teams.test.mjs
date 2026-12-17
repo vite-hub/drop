@@ -6,7 +6,6 @@ import { sql, state, migrate, reset, who } from "../cost/harness.mjs"
 const { dropDetail, findDrop, listFolders, listSharedWithMe, permissions } = await import("../../server/utils/drops.ts")
 const { updateDrop } = await import("../../server/utils/drop-update.ts")
 const { createFolder: makeFolder, requireFolder } = await import("../../server/utils/folders.ts")
-const { closePublicLinks } = await import("../../server/utils/share.ts")
 const { getUsage } = await import("../../server/utils/quotas.ts")
 const { memberLimit } = await import("../../server/utils/teams.ts")
 const { default: publish } = await import("../../server/mcp/tools/publish.ts")
@@ -151,7 +150,7 @@ test("team shares work only inside a team's folders", async () => {
   assert.equal(permissions(await findDrop(inside.id), owner).view, false)
 })
 
-test("a team folder stays with its team, and a closed public link goes back to it", async () => {
+test("a team folder stays with its team", async () => {
   const folder = await acmeFolder()
   const theirs = await makeFolder({ ...stranger, teams: { other: "owner" } }, { title: "Other", teamId: "other" })
   await assert.rejects(
@@ -163,9 +162,6 @@ test("a team folder stays with its team, and a closed public link goes back to i
     ),
     (error) => error.status === 400,
   )
-  sql.prepare("UPDATE drops SET share = 'public', public_until = ? WHERE id = ?").run(Date.now() - 1000, folder.id)
-  await closePublicLinks(new Date())
-  assert.equal(sql.prepare("SELECT share FROM drops WHERE id = ?").get(folder.id).share, "team")
 })
 
 test("the Free plan keeps a few drops forever; new versions of a kept one don't count again", async () => {
