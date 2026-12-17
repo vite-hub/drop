@@ -16,12 +16,10 @@ export default defineDoctorConfig({
     vitehub,
     // The skills and guides are the Markdown agents read and copy into drops, so they get the checks Drop runs when one publishes
     // (server/utils/markdown-document.ts lintMarkdown). content/docs is the docs site, made of Vue components a drop
-    // can't use. Drop's skills endpoint adds pr-evidence's references/annotations.md and references/comark-ui/ from
-    // comark-ui's own skill (server/utils/skills.ts), so links to them resolve only once served.
+    // can't use.
     comark({
       include: ["skills/**/*.md", "server/guide/**/*.md"],
       exclude: ["**/node_modules/**"],
-      links: { skip: [/^references\/(?:annotations\.md|comark-ui\/)/] },
     }),
   ],
   rules: {

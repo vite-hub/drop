@@ -12,7 +12,7 @@ Drop renders only the syntax on this page and the [blocks](blocks.md) it links. 
 | Progress on a list of steps | a task list: `- [x] done`, `- [ ] next` |
 | A screenshot with marks, or a before and after | [an annotated screenshot](#annotated-screenshots) |
 | Something interactive: a demo, an animated figure, a small widget | [another drop shown in the doc](#interactive-drops) |
-| A review of copy or a doc, each change or question with its reason | `:suggestion` and `:comment` from [comark-comments](https://comark-ui.onmax.me/comments/). Read [their syntax](https://drop.vitehub.dev/.well-known/skills/pr-evidence/references/comark-ui/references/comments.md) first |
+| A review of copy or a doc, each change or question with its reason | `:suggestion` and `:comment` from [comark-comments](https://comark-ui.onmax.me/comments/). Read [their syntax](https://drop.vitehub.dev/.well-known/skills/comark-ui/references/comments.md) first |
 | Steps, tabs, cards, a diff, metrics, a data table, a chart, test results, and more | [a block](blocks.md) |
 
 Headings, lists, tables, links, `~~strikethrough~~`, and `![alt](https://…)` images work as in GitHub. A bare `https://` URL becomes a link, and every web link shows as a chip with its site's icon ([links](blocks.md#links)). `#1719` in the text links to that pull request or issue when the doc links to it, or to the doc's only GitHub repository, so link the repository once.
@@ -62,7 +62,7 @@ const limit = Number(getQuery(event).limit ?? 20)
 ::
 ````
 
-`::diff` shows one file's lines before and after, with the file, line numbers, and the changed words marked. Copy real lines from the change. The full syntax is in [the annotation reference](https://drop.vitehub.dev/.well-known/skills/pr-evidence/references/annotations.md#diff).
+`::diff` shows one file's lines before and after, with the file, line numbers, and the changed words marked. Copy real lines from the change. The full syntax is in [the diff reference](https://drop.vitehub.dev/.well-known/skills/comark-ui/references/diff.md).
 
 ## A whole pull request
 
@@ -133,7 +133,7 @@ Save sits below the fold on a laptop screen.
 ::
 ```
 
-`::screenshot` marks areas of an image, and `::compare` puts two screenshots side by side as before and after. `src` takes an `https://` URL or the `fileUrl` of an image published with `file`. Before you write marks or a comparison, read the full syntax in [the annotation reference](https://drop.vitehub.dev/.well-known/skills/pr-evidence/references/annotations.md). When the syntax is wrong, `publish` fails and lists every problem. [comark-annotate](https://comark-ui.onmax.me/annotate/)
+`::screenshot` marks areas of an image, and `::compare` puts two screenshots side by side as before and after. `src` takes an `https://` URL or the `fileUrl` of an image published with `file`. Before you write marks or a comparison, read the full syntax in [the annotation reference](https://drop.vitehub.dev/.well-known/skills/comark-ui/references/annotate.md). When the syntax is wrong, `publish` fails and lists every problem. [comark-annotate](https://comark-ui.onmax.me/annotate/)
 
 ## Preview tours
 

@@ -114,39 +114,46 @@ test("MCP Skills extension: skills/list names every file with its digest and siz
   assert.equal(missing.error.code, -32602)
 })
 
-test("pr-evidence serves bundled comark-ui references through discovery and MCP", async () => {
-  const path = "references/comark-ui/references/annotate.md"
-  const expected = await readFile(
-    new URL("../../node_modules/comark-ui/dist/skills/comark-ui/references/annotate.md", import.meta.url),
-    "utf8",
-  )
-  assert.equal(await (await get(`/.well-known/skills/pr-evidence/${path}`)).text(), expected)
-  const response = await mcp("resources/read", { uri: `skill://pr-evidence/${path}` })
-  assert.equal(response.result.contents[0].text, expected)
-})
-
-test("pr-evidence's Git plugin references work even when the served skill is disabled", async () => {
+test("only before-after-evidence is listed and old links follow its switch", async () => {
   const { default: settings } = await import("../../server/skills.ts")
-  const skillRoot = new URL("pr-evidence/", root)
-  const skill = await readFile(new URL("SKILL.md", skillRoot), "utf8")
-  const links = [...skill.matchAll(/\]\((references\/[^)#]+)(?:#([^)]+))?\)/g)]
-  assert.equal(links.length, 3)
-  try {
-    await settings.set("pr-evidence", false)
-    const index = await (await get("/.well-known/skills/index.json")).json()
-    assert.ok(!index.skills.some((item) => item.name === "pr-evidence"))
-    assert.equal((await mcp("skills/get", { uri: "skill://pr-evidence/SKILL.md" })).error.code, -32602)
-    for (const [, path, section] of links) {
-      assert.equal((await get(`/.well-known/skills/pr-evidence/${path}`)).status, 404)
-      const reference = await readFile(new URL(path, skillRoot), "utf8")
-      assert.ok(reference.split("\n").some((line) => line.toLowerCase() === `## ${section}`))
-    }
-  } finally {
-    await settings.set("pr-evidence", true)
+  const name = "before-after-evidence"
+  const index = await (await get("/.well-known/skills/index.json")).json()
+  const listed = await mcp("skills/list")
+  for (const names of [
+    index.skills.map((item) => item.name),
+    listed.result.skills.map((item) => item.frontmatter.name),
+  ]) {
+    assert.deepEqual(
+      names.filter((item) => item.endsWith("-evidence")),
+      [name],
+    )
   }
-  for (const path of new Set(links.map((link) => link[1]))) {
-    const reference = await readFile(new URL(path, skillRoot), "utf8")
-    assert.equal(await (await get(`/.well-known/skills/pr-evidence/${path}`)).text(), reference)
+  const old = "skill://pr-evidence/SKILL.md"
+  assert.equal((await mcp("skills/get", { uri: old })).result.skill.uri, `skill://${name}/SKILL.md`)
+  assert.equal((await mcp("skills/get", { uri: "skill://pr-evidence" })).result.skill.uri, `skill://${name}/SKILL.md`)
+  for (const [path, target] of [
+    ["SKILL.md", `${name}/SKILL.md`],
+    ["scripts/compress-screenshot.py", `${name}/scripts/compress-screenshot.py`],
+    ["references/review.md", `${name}/references/blocks.md`],
+    ["references/annotations.md", "comark-ui/SKILL.md"],
+    ["references/comark-ui/references/annotate.md", "comark-ui/references/annotate.md"],
+  ]) {
+    const response = await get(`/.well-known/skills/pr-evidence/${path}`)
+    assert.equal(response.status, 308)
+    assert.equal(response.headers.get("location"), `https://drop.example/.well-known/skills/${target}`)
+    const read = await mcp("resources/read", { uri: `skill://pr-evidence/${path}` })
+    assert.equal(read.result.contents[0].text, await (await get(`/.well-known/skills/${target}`)).text())
+  }
+  const archive = await get("/.well-known/agent-skills/pr-evidence.tar.gz")
+  assert.equal(archive.headers.get("location"), `https://drop.example/.well-known/agent-skills/${name}.tar.gz`)
+  try {
+    await settings.set(name, false)
+    assert.equal((await mcp("skills/get", { uri: old })).error.code, -32602)
+    assert.equal((await get("/.well-known/skills/pr-evidence/SKILL.md")).status, 404)
+    const uri = "skill://pr-evidence/references/comark-ui/references/annotate.md"
+    assert.equal((await mcp("resources/read", { uri })).error.code, -32602)
+  } finally {
+    await settings.set(name, true)
   }
 })
 
@@ -162,22 +169,22 @@ test("bundled Comark UI skills serve every file and archive through discovery an
     assert.equal(listed.error, undefined, listed.error?.message)
     for (const skill of bundledComarkSkills) {
       const entry = v1.skills.find((item) => item.name === skill.name)
-      assert.deepEqual(
-        entry.files,
-        skill.files.map((file) => file.path),
-      )
+      const paths = skill.files.map((file) => file.path)
+      if (skill.name === "before-after-evidence") paths.push("references/drop.md", "scripts/compress-screenshot.py")
+      assert.deepEqual(entry.files.toSorted(), paths.toSorted())
       const archiveEntry = v2.skills.find((item) => item.name === skill.name)
       const archive = new Uint8Array(await (await get(archiveEntry.url)).arrayBuffer())
       assert.equal(archiveEntry.digest, await sha256(archive))
       const files = await parseTarGzip(archive)
-      for (const file of skill.files) {
-        const path = new URL(`../../node_modules/comark-ui/dist/skills/${skill.name}/${file.path}`, import.meta.url)
-        const text = await readFile(path, "utf8")
-        assert.equal(await (await get(`/.well-known/skills/${skill.name}/${file.path}`)).text(), text)
-        assert.equal(files.find((item) => item.name === file.path).text, text)
-        const resource = await mcp("resources/read", { uri: `skill://${skill.name}/${file.path}` })
+      for (const path of paths) {
+        const text =
+          skill.files.find((file) => file.path === path)?.text ??
+          (await readFile(new URL(`${skill.name}/${path}`, root), "utf8"))
+        assert.equal(await (await get(`/.well-known/skills/${skill.name}/${path}`)).text(), text)
+        assert.equal(files.find((item) => item.name === path).text, text)
+        const resource = await mcp("resources/read", { uri: `skill://${skill.name}/${path}` })
         assert.equal(resource.result.contents[0].text, text)
-        if (file.path.endsWith(".yaml")) assert.equal(resource.result.contents[0].mimeType, "application/yaml")
+        if (path.endsWith(".yaml")) assert.equal(resource.result.contents[0].mimeType, "application/yaml")
       }
       assert.ok(listed.result.skills.some((item) => item.frontmatter.name === skill.name))
     }

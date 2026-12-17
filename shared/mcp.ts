@@ -8,7 +8,7 @@ export const MCP_INSTRUCTIONS = `Publish once, read feedback with read_drop and 
 
 Before publishing:
 - Read drop://guide/documents, drop://guide/markdown and drop://guide/blocks for docs, or drop://guide/board for boards. Also at /agents.md?guide=<name>.
-- Find skills via skills/list or skill:// resources: pr-evidence for PRs (::compare before ::diff), prototype for UI alternatives, data-explorer for dashboards, comark-ui for document blocks.
+- Find skills via skills/list or skill:// resources: before-after-evidence for PR evidence and live preview tours, prototype for UI alternatives, data-explorer for dashboards, comark-ui for document blocks.
 - Call list_folders. Follow the matching folder's description. Otherwise set lifetime to temporary (one-off), review (feedback) or keep (requires keepReason).
 - New drops require publicationIntent: explicit for requested publication or scheduled delivery, implicit for agent-chosen publication, unknown if unsure.
 - Group related tasks or PRs by folder, one drop each. Anyone with the link can read new top-level drops by default. Use share: "team" for internal work or "private" outside shared folders.

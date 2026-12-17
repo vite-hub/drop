@@ -44,11 +44,11 @@ Clients that discover the issuer directly find it at `/.well-known/oauth-authori
 
 Drop's MCP server instructions already tell agents how to publish, read feedback and write documents people can review. Drop's skills come with the server through the MCP Skills extension (`skills/list` and `skill://` resources), so connected clients that support skills load them on their own:
 
-- `pr-evidence` builds the before and after for a pull request that changes something visible: screenshots with hand-drawn marks and notes, dropped in Drop, and a comment on the pull request that links to it.
+- `before-after-evidence` shows reviewers what changed with a live preview tour, a pair of screenshots, a recording or a code diff. It includes Drop’s publishing instructions. Existing `pr-evidence` links still work.
 - `prototype` builds a UI several genuinely different ways on one page that opens as a canvas: every version side by side at its real size, live, with deployed previews as items beside the sketches, and a flow as rows of screens with arrows from the button you press. People open one full size, comment on the one they mean, and pick one; each round of feedback becomes the next version.
 - `data-explorer` turns a dataset, such as a CSV, an export, or what your agent pulls from PostHog or another tool, into one interactive page: findings, charts, matrices and tables behind tabs, and a sidebar where a click on any name filters the whole page. Publish it to Drop and a rebuild on new data becomes the next version at the same link.
 
-The **Skills** page lists the skills this Drop serves, each with its source on GitHub. An admin can switch a skill off there so this Drop instance no longer serves it. The same switches are in the ViteHub Console under **Served skills**, and in `vitehub served-skills`. Other server instances see a change within a minute. This does not change the skills bundled in the Git plugin.
+The **Skills** page lists the skills this Drop serves, each with a link to its source. An admin can switch a skill off there so this Drop instance no longer serves it. The same switches are in the ViteHub Console under **Served skills**, and in `vitehub served-skills`. Other server instances see a change within a minute. This does not change the skills bundled in the Git plugin.
 
 To install them into agents that don't load skills over MCP, run the [skills CLI](https://github.com/vercel-labs/skills) with this Drop's address. It asks which skills and which agents, and copies each skill where those agents read it:
 
@@ -56,7 +56,7 @@ To install them into agents that don't load skills over MCP, run the [skills CLI
 npx skills add $ORIGIN
 ```
 
-Add `--skill <name>` to install one, such as `--skill pr-evidence`. `npx skills update` brings installed skills up to date.
+Add `--skill <name>` to install one, such as `--skill before-after-evidence`. `npx skills update` brings installed skills up to date.
 
 Agents that discover skills over HTTP find them at `/.well-known/agent-skills/index.json`, which follows [Agent Skills Discovery](https://github.com/cloudflare/agent-skills-discovery-rfc) v0.2.0, and at the older `/.well-known/skills/`. Fetching Drop's home page with `Accept: text/markdown` returns the agent start guide.
 
