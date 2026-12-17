@@ -171,7 +171,8 @@ async function screens(scheme) {
     const options = await open(context, `chrome-extension://${id}/options.html`)
     await options.getByText("Connected as Ada Example").waitFor()
     await shot(options, tag("options"), { fullPage: true })
-    await options.getByText("Change Drop address").click()
+    await options.getByText("Add another Drop", { exact: true }).click()
+    await options.getByText("A team or self-hosted Drop").click()
     await options.locator("#drop-address").waitFor()
     await shot(options, tag("options-address"), { fullPage: true })
 

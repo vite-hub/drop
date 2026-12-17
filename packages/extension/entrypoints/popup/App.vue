@@ -6,6 +6,7 @@ import UiSwitch from "../../../../app/components/ui/Switch.vue"
 
 import { computed, onMounted, ref } from "vue"
 import { browser } from "wxt/browser"
+import DropSelect from "../../components/DropSelect.vue"
 import { send, type InjectResult } from "../../lib/messages"
 import { dropTitle, hostOf, useBackground, useSiteAccess } from "../../lib/page"
 import { allowOrigin, isFirefox } from "../../lib/permissions"
@@ -51,6 +52,10 @@ async function setKept(on: boolean) {
   return act("site.keep", { origin, keep: on, ...(tabId.value === undefined ? {} : { tabId: tabId.value }) })
 }
 
+function setRule(address: string, drop: string) {
+  return act("rule.set", { address, drop, tabId: tabId.value })
+}
+
 const openOptions = () => browser.runtime.openOptionsPage()
 </script>
 
@@ -72,6 +77,32 @@ const openOptions = () => browser.runtime.openOptionsPage()
       <div v-else-if="!state.account" class="border-b border-default p-4">
         <UiButton block label="Connect to Drop" @click="connect" />
       </div>
+
+      <fieldset
+        v-if="site && !site.blocked && state.drops.length > 1"
+        :disabled="busy === 'rule.set'"
+        class="border-b border-default p-4"
+      >
+        <legend class="float-left mb-3 w-full label-mono">Send comments to</legend>
+        <div class="clear-both grid grid-cols-[auto_1fr] items-center gap-2">
+          <label for="site-drop">This site</label>
+          <DropSelect
+            id="site-drop"
+            :drops="state.drops"
+            :inherit="site.pattern ? `Use ${hostOf(site.pattern)}` : 'Use default'"
+            :model-value="state.rules[site.origin] ?? ''"
+            @update:model-value="setRule(site.origin, $event)"
+          />
+          <label for="page-drop">This page</label>
+          <DropSelect
+            id="page-drop"
+            :drops="state.drops"
+            inherit="Use site setting"
+            :model-value="state.rules[site.page] ?? ''"
+            @update:model-value="setRule(site.page, $event)"
+          />
+        </div>
+      </fieldset>
 
       <UiSwitch
         v-if="site && !site.blocked"

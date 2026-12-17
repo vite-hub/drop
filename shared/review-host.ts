@@ -75,5 +75,7 @@ export type ReviewHost = {
   collapsed?: boolean
   commentError?: string
   unfold?: () => boolean
+  keepDraft?: () => boolean
+  pageChanged?: () => void
   realtime?: ReviewRealtime
 }

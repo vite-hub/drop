@@ -609,6 +609,13 @@ const EXTENSION_CAPTURE = String.raw`${DESCRIBE_PINNED}
   }`
 
 const EXTENSION_UNFOLD = String.raw`// The toolbar button on a folded hand opens it, as a press on the hand does.
+  bridge.keepDraft = () => {
+    if (!area && !busy && !replyBox.note.value) return false;
+    resumes++; reads++;
+    save(null);
+    say("Your Drop changed. Check the destination before sending.");
+    return true;
+  };
   bridge.unfold = () => {
     if (!pill.hasAttribute("collapsed")) return false;
     pill.shadowRoot.querySelector("button.mark").click();
@@ -2641,6 +2648,12 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   function syncPresencePage() {
     const at = herePage();
     if (presencePage === at) return;
+    ${
+      page
+        ? ""
+        : `bridge.pageChanged?.();
+    if (signal.aborted) return;`
+    }
     presencePage = at;
     stopTyping();
     selected = null;

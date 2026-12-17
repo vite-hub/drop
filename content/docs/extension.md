@@ -38,17 +38,17 @@ The extension never sees your password. It gets a sign-in that only works for sa
 
 ## Use your own Drop {#own-drop}
 
-The extension uses **drop.vitehub.dev** unless you pick another Drop. If your team runs its own, choose **A team or self-hosted Drop** on the welcome page or under **Account** → **Change Drop address** in the extension's settings, paste its address or a Drop link, and press **Check**. If your browser asks for site access, choose **Allow**. If you decline, press **Check** again to retry.
+The extension uses **drop.vitehub.dev** unless you pick another Drop. If your team runs its own, choose **A team or self-hosted Drop** on the welcome page or **Add another Drop** in Settings. Paste its address or a Drop link and press **Check**. If your browser asks for site access, choose **Allow**. If you decline, press **Check** again to retry.
 
 | What the check says | What it means |
 | --- | --- |
-| Found *name* at *address* | It's a Drop. Press **Continue** or **Use this Drop**. |
+| Found *name* at *address* | It's a Drop. Press **Continue** or **Add Drop**. |
 | That address answered, but it isn't a Drop. | Check the address for typos. |
 | That Drop lives at another address. | Your Drop moved. The page offers its real address. |
 | This Drop needs an update before the extension works. | Ask whoever runs it to update Drop. |
 | Couldn't reach that address. | The address is wrong, or the Drop is down. |
 
-Addresses must start with `https://`. Only a Drop on your own computer (`localhost`) may use `http://`. Changing your Drop disconnects this browser, so connect again afterwards.
+Addresses must start with `https://`. Only a Drop on your own computer (`localhost`) may use `http://`. Press **Connect** next to each Drop you want to use. You can stay signed in to all of them.
 
 **Behind a sign-in proxy.** The extension sends no cookies, so a proxy that guards the whole host, rather than only `/signin/start` as in [Reuse GitHub oauth2-proxy](/docs/self-host/vps#auth-proxy), must let these paths through to Drop. Drop still checks the extension's token wherever it reads or saves comments.
 
@@ -85,7 +85,26 @@ In Settings, **Saved sites** lists the sites where the hand appears automaticall
 
 ## Where comments go {#comments}
 
-By default, comments go to a [site review](/docs/sites) you can comment on. Everyone with access to that review can see them. If no review is available, comments go to your private notes.
+### Choose a Drop for a site or page
+
+To send work comments to your team and keep your personal Drop as the default:
+
+1. In **Settings**, choose **Add another Drop**, check your team's address, press **Add Drop** and **Connect**.
+2. Open your work site and press **Drop** next to the address bar. Choose your team's Drop under **This site**. For an exception, choose a different Drop under **This page**.
+3. Check the address at the bottom of the window. It shows where comments on this page go.
+
+You can also add, change or remove rules in **Settings** under **Where comments go**. The first matching rule wins, in this order.
+
+1. An exact page, such as `tickets.example.org/42`. The path includes a trailing slash if present. A rule for `tickets.example.org/` covers only the homepage. Rules ignore query strings and fragments.
+2. An exact site, such as `tickets.example.org`, including its port if specified.
+3. A pattern like `*.example.org`. It matches one level of subdomains, such as `tickets.example.org` and `docs.example.org`.
+4. Your default Drop. Choose **Make default** to change it.
+
+Rules are local to this browser. They don't turn on the hand or grant access to any site. If the chosen Drop is disconnected, reconnect it to send a comment. Your other Drops won't receive it.
+
+### Who can see a comment
+
+Within the chosen Drop, comments go to a [site review](/docs/sites) you can comment on. Everyone with access to that review can see them. If no review is available, comments go to your private notes.
 
 If you chose where to send comments in an earlier version, Drop keeps using that choice while it's available.
 
@@ -110,7 +129,7 @@ When you turn on **On every page**, your browser warns that Drop can "read and c
 
 ## What's sent, and when {#data}
 
-The extension talks only to the Drop you connect it to, and only after you act.
+The extension talks only to Drops you choose. It sends a page's comments and screenshots to the Drop selected for that page.
 
 | You | The extension sends to your Drop |
 | --- | --- |
@@ -137,7 +156,7 @@ To leave the beta, remove it and install Drop from your browser's store. Your no
 
 ## Disconnect {#disconnect}
 
-To disconnect a browser, open the extension's settings and press **Disconnect** under **Account**. The extension forgets your sign-in and asks your Drop to cancel it.
+To disconnect a browser, open the extension's settings and press **Disconnect** next to the Drop you want to disconnect. The extension forgets that sign-in and asks the Drop to cancel it. Rules for that Drop stay in place until you change or remove them.
 
 To cut off a browser you no longer have, open **Agents** in Drop. The extension shows up there as **Browser extension**. Press **Disconnect**, and it can't read or save comments from that moment.
 
@@ -147,7 +166,7 @@ Removing the extension from your browser deletes what it kept there. Your notes 
 
 This section is the privacy policy of the Drop browser extension.
 
-**Who gets your data.** The extension sends data only to the Drop you connect it to: drop.vitehub.dev, unless you choose another. Whoever runs that Drop holds what you send, under that Drop's [terms](/terms). The extension sends nothing anywhere else: it has no analytics, no ads, and no tracking. Its makers run drop.vitehub.dev, so they hold your data only if that is your Drop.
+**Who gets your data.** The extension sends page data only to the Drop selected for that page. It uses drop.vitehub.dev by default. You can connect other Drops and set rules for sites and pages. Whoever runs that Drop holds what you send, under that Drop's [terms](/terms). The extension sends nothing anywhere else: it has no analytics, no ads, and no tracking. Its makers run drop.vitehub.dev, so they hold your data only if that is your Drop.
 
 **What it sends, and when.** Nothing on a site until you press Drop there or turn on **On this site** or **On every page**. With them on, it sends only what [What's sent, and when](#data) lists. On a site where you have no notes and no review, Drop learns the site's address only when you send a comment there.
 
@@ -155,7 +174,7 @@ This section is the privacy policy of the Drop browser extension.
 
 **Screenshots.** A screenshot is taken only when you mark something for a comment, and leaves your browser only when you press **Send**. It shows the visible part of the tab, without Drop's toolbar.
 
-**What it keeps in your browser.** The extension keeps your Drop's address, the tokens your Drop issues when you sign in, and your account name and email. It also keeps your toolbar settings and any site choices saved by earlier versions. Until you close the browser, it keeps the list of sites where you have notes or reviews. The extension never sees your password, and your sign-in never reaches the websites you visit.
+**What it keeps in your browser.** The extension keeps each Drop's address, sign-in tokens, account name and email. It also keeps your toolbar settings, site and page rules, and any site choices saved by earlier versions. Until you close the browser, it keeps the list of sites where you have notes or reviews. The extension never sees your password, and your sign-in never reaches the websites you visit.
 
 **Your notes.** Notes are private to you in your Drop's Browser notes folder. A review's comments and replies are seen, with your name, by the people that review is shared with. They also see your face and cursor while you have the toolbar open there.
 
