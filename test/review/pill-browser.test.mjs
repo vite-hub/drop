@@ -1067,7 +1067,19 @@ test("the preview tour follows the live element, crosses pages and can be closed
     })
     await ui.locator(".tour-ring").waitFor()
     await ui.locator(".tour-pin").click()
-    await page.locator("#late").evaluate((el) => el.removeAttribute("id"))
+    await page.locator("#late").evaluate((el) => {
+      el.style.cssText = "position:fixed;top:0;height:150vh;margin:0"
+    })
+    await expect
+      .poll(async () => (await ui.locator(".tour-ring").boundingBox()).height)
+      .toBeGreaterThan(page.viewportSize().height)
+    await ui.locator(".tour-pin").click()
+    await tour.getByText("Step 2").waitFor()
+    await ui.locator(".tour-pin").click()
+    await page.locator("#late").evaluate((el) => {
+      el.removeAttribute("style")
+      el.removeAttribute("id")
+    })
     await tour.getByText("Element not visible", { exact: false }).waitFor()
     await tour.getByLabel("Back").click()
     await ui.getByRole("button", { name: "General comment" }).click()

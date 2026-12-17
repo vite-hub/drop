@@ -130,14 +130,16 @@ export const TOUR = String.raw`
     const visible = rect && rect.width && rect.height && rect.bottom > 0 && rect.top < innerHeight && rect.right > 0 && rect.left < innerWidth;
     tourPin.hidden = ring.hidden = comment.disabled = !visible;
     $("small", tour).hidden = !!visible;
+    const height = innerHeight - barClear - 68;
     if (visible) {
       place(ring, { left: rect.left - 3, top: rect.top - 3, width: rect.width + 6, height: rect.height + 6 });
       tourPin.style.left = Math.max(4, Math.min(innerWidth - 32, rect.right - 4)) + "px";
-      tourPin.style.top = (rect.top >= 36 ? rect.top - 6 : rect.bottom + 34) + "px";
+      const pinBottom = rect.top >= 36 ? rect.top - 6 : rect.bottom + 34;
+      tourPin.style.top = Math.max(32, Math.min(height - 4, pinBottom)) + "px";
     }
     if (!visible) tour.hidden = false;
     if (tour.hidden) return;
-    const height = innerHeight - barClear - 68, width = tour.offsetWidth;
+    const width = tour.offsetWidth;
     const anchor = visible ? {
       top: rect.top >= 36 ? rect.top - 34 : rect.top,
       bottom: rect.top >= 36 ? rect.bottom : rect.bottom + 34,
