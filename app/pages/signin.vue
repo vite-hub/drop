@@ -9,6 +9,7 @@ const { signOut } = useUserSession()
 const pending = ref(false)
 const error = ref("")
 const dev = import.meta.dev
+const shareUnsaved = useRoute().query.share === "unsaved"
 const leave = (url: string) => navigateTo(url, { external: true })
 
 async function connect() {
@@ -65,6 +66,9 @@ async function connect() {
         </h1>
         <p v-if="me" class="mt-2 text-sm text-muted">
           Signed in as <span class="font-medium text-highlighted">{{ me.email }}</span>.
+        </p>
+        <p v-if="shareUnsaved" class="mt-2 text-sm text-pretty text-error" role="alert">
+          What you shared wasn't saved because you were signed out. Sign in, then share it again.
         </p>
         <p class="mt-2 text-sm text-pretty text-muted">
           Use the account your agent connects with. Private drops belong to it.
