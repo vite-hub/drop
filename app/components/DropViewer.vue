@@ -1266,8 +1266,7 @@ function download() {
   anchor.href = blobUrl ?? drop.value.url
   anchor.download = drop.value.filename
   anchor.click()
-  // Safari drops the download when its URL is revoked in the same task.
-  if (blobUrl) setTimeout(() => URL.revokeObjectURL(blobUrl), 1_000)
+  if (blobUrl) void promiseTimeout(1_000).then(() => URL.revokeObjectURL(blobUrl))
 }
 
 const printsPdf = computed(() => drop.value.kind === "markdown" && !editing.value && ready.value)
