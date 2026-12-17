@@ -1294,7 +1294,7 @@ test("each send under a question adds to its thread, the agent replies there, an
     thread: session,
   })
   state.who = agent
-  assert.match((await call(reply, { id: made.id, body: "Which?" })).message, /either comment or question/)
+  assert.match((await call(reply, { id: made.id, body: "Which?" })).message, /one of comment, question or message/)
   assert.match((await call(reply, { id: made.id, question: "missing", body: "Hm" })).message, /no question #missing/)
 })
 

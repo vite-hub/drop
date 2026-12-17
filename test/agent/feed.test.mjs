@@ -13,6 +13,8 @@ const { dropOAuth, notesResource } = await import("../../server/utils/oauth-reso
 const { default: feedGet } = await import("../../server/api/agent/feed/index.get.ts")
 const { default: ackPost } = await import("../../server/api/agent/feed/ack.post.ts")
 const { default: commentsPost } = await import("../../server/api/drops/[id]/comments.post.ts")
+const { default: messagePost } = await import("../../server/api/drops/[id]/agent/messages/index.post.ts")
+const { default: sessionPut } = await import("../../server/api/drops/[id]/agent/session.put.ts")
 const { default: replyPost } = await import("../../server/api/comments/[id]/replies.post.ts")
 const { default: decisionDelete } = await import("../../server/api/drops/[id]/decision.delete.ts")
 const { default: decisionPut } = await import("../../server/api/drops/[id]/decision.put.ts")
@@ -211,6 +213,23 @@ test("a members-only Drop lets both routes check their own token", async () => {
   state.members = "ada@example.com"
   for (const path of ["/api/agent/feed", "/api/agent/feed/ack"])
     assert.equal(await membersOnly(request(path)), undefined)
+})
+
+test("poll distinguishes an ordinary comment and a private message for the same session", async () => {
+  const comment = await commentOn("card", ada)
+  const id = "card"
+  await sessionPut(request("/api/drops/card/agent/session", { method: "PUT", id, body: { session: "session-1" } }))
+  const body = { body: SECRET, requestId: crypto.randomUUID() }
+  const { message } = await messagePost(request("/api/drops/card/agent/messages", { method: "POST", id, body }))
+  const result = await poll()
+  assert.deepEqual(
+    result.body.events.map(({ kind, messageId, session }) => [kind, messageId, session]),
+    [
+      ["comment", comment.messageId, "session-1"],
+      ["private-message", message.id, "session-1"],
+    ],
+  )
+  assert.ok(!result.text.includes(SECRET))
 })
 
 test("an owner's comment on an Inbox drop gives one event, with ids and no text", async () => {

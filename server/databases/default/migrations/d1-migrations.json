@@ -72,5 +72,6 @@
   "20261217115514_remove_drop_invitations": "0067_remove_drop_invitations.sql",
   "20261217122923_drop_connection_approval": "0068_drop_connection_approval.sql",
   "20261217130158_public_links_stay_open": "0069_public_links_stay_open.sql",
-  "20261217145620_agent_feed": "0070_agent_feed.sql"
+  "20261217145620_agent_feed": "0070_agent_feed.sql",
+  "20261217150919_drop_agent_sessions": "0071_drop_agent_sessions.sql"
 }

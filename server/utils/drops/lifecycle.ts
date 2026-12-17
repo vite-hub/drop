@@ -37,7 +37,8 @@ async function roleTaken(row: DropRow) {
 }
 
 export async function restoreDrop(row: DropRow, now = Date.now()) {
-  if (row.role && (await roleTaken(row))) throw new HTTPError({ status: 409, statusText: ROLE_TAKEN[row.role] })
+  if (row.role && row.role !== "agent-image" && (await roleTaken(row)))
+    throw new HTTPError({ status: 409, statusText: ROLE_TAKEN[row.role] })
   await db.update(drops).set({ trashedAt: null, trashReason: null, lastAccessedAt: now }).where(eq(drops.id, row.id))
 }
 

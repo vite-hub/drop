@@ -108,6 +108,7 @@ export function imageDrop(
   image: { key: string; contentType: string; size: number; filename: string; title: string; note?: string | null },
   actorName: string,
   now = Date.now(),
+  role: DropRow["role"] = null,
 ): DropRow {
   return {
     id: newLink(),
@@ -158,7 +159,7 @@ export function imageDrop(
     previewPulls: null,
     server: null,
     connectionApproval: null,
-    role: null,
+    role,
     labelKey: null,
     labelNumber: null,
     decisions: null,
@@ -175,7 +176,12 @@ export async function imageParent(drop: DropRow) {
   return drop
 }
 
-export async function storeImages(parent: DropRow, images: CommentImage[], actorName: string): Promise<DropRow[]> {
+export async function storeImages(
+  parent: DropRow,
+  images: CommentImage[],
+  actorName: string,
+  role: DropRow["role"] = null,
+): Promise<DropRow[]> {
   if (!images.length) return []
   const bytes = images.reduce((sum, image) => sum + image.bytes.byteLength, 0)
   return withDropQuota(parent.ownerId, { drops: 0, bytes, writes: 1 }, undefined, async (quota) => {
@@ -192,6 +198,7 @@ export async function storeImages(parent: DropRow, images: CommentImage[], actor
         },
         actorName,
         now,
+        role,
       ),
     )
     const stored: string[] = []
@@ -241,8 +248,9 @@ export async function withImages<T extends { id: string }>(
   actorName: string,
   write: (attachments: string[]) => Promise<T>,
   owner: (row: T, attachments: string[]) => { commentId: string; replyId: string | null } | null,
+  role: DropRow["role"] = null,
 ): Promise<{ row: T; attachments: CommentAttachment[] | null }> {
-  const stored = parent ? await storeImages(parent, images, actorName) : []
+  const stored = parent ? await storeImages(parent, images, actorName, role) : []
   const ids = stored.map((row) => row.id)
   let row: T
   try {
