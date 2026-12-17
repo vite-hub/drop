@@ -103,6 +103,7 @@ const { remove, restore, setPinned } = useDropActions()
 const [DefineDetails, ReuseDetails] = createReusableTemplate()
 const [DefineActivity, ReuseActivity] = createReusableTemplate()
 const [DefineCommentTarget, ReuseCommentTarget] = createReusableTemplate()
+const [DefineList, ReuseList] = createReusableTemplate()
 const [DefineComposer, ReuseComposer] = createReusableTemplate()
 const { width: windowWidth, height: windowHeight } = useWindowSize()
 
@@ -190,7 +191,24 @@ function restoreToolFocus(invoker?: HTMLElement) {
   const dock = reviewDock.value
   dock?.focusTool(invoker?.isConnected ? invoker : dock.toolbar?.querySelector<HTMLElement>('[data-usage="more"]'))
 }
+const reviewOpen = ref(false)
+async function showReview() {
+  if (!(await leaveText())) return
+  if (popover.value) await dismissPopover()
+  if (commentsOpen.value) hideComments()
+  pageTab.value?.close("never")
+  shareOpen.value = false
+  detailsPop.value = false
+  reviewOpen.value = true
+}
+async function closeReview() {
+  if (!reviewOpen.value) return closeComments()
+  reviewOpen.value = false
+  await nextTick()
+  restoreToolFocus(reviewDock.value?.toolbar?.querySelector<HTMLElement>('[data-usage="github-review"]') ?? undefined)
+}
 function showComments() {
+  reviewOpen.value = false
   if (!hasComments.value) return
   pageTab.value?.close("never")
   shareOpen.value = false
@@ -207,7 +225,7 @@ function hideComments() {
 }
 function closeComments() {
   hideComments()
-  reviewDock.value?.focusTrigger()
+  void nextTick(() => reviewDock.value?.focusTrigger())
 }
 function toggleComments() {
   if (commentsOpen.value) closeComments()
@@ -1266,6 +1284,7 @@ onKeyStroke("Escape", (event) => {
   if (!inLayer(event) && leaveZen()) return
   closeChanges()
   if (popover.value) void dismissPopover()
+  else if (reviewOpen.value) void closeReview()
   else if (commentsOpen.value) closeComments()
   else if (commentMode.value) commentMode.value = false
   else if (draftNotes.value) discardDraftNotes()
@@ -2873,6 +2892,7 @@ const reviewing = computed(
     editing.value ||
     tool.value !== "browse" ||
     commentMode.value ||
+    reviewOpen.value ||
     commentsOpen.value ||
     Boolean(popover.value) ||
     awaitingSpot.value ||
@@ -2886,6 +2906,15 @@ const reviewing = computed(
     Boolean(lightbox.value),
 )
 const dockOpen = computed(() => commentsOpen.value && !trashed.value && !floating.value && !awaitingSpot.value)
+const sideReview = computed(() => !trashed.value && !lightbox.value && githubReview.value)
+const reviewTab = computed(() => {
+  if (!sideReview.value) return null
+  if (reviewOpen.value) return "review"
+  return dockOpen.value && !popover.value && !siteRef.value?.pending ? "comments" : null
+})
+watch(sideReview, (available) => {
+  if (!available) reviewOpen.value = false
+})
 const wholePage = computed(() => pageComments.value.filter((comment) => comment.kind === "page" && needsLook(comment)))
 const pageTabShown = computed(
   () =>
@@ -3423,6 +3452,37 @@ watch(
       <span class="truncate">{{ drop.title }}</span>
     </p>
   </DefineCommentTarget>
+  <DefineList>
+    <ViewerComments
+      v-if="!popover && !siteRef?.pending"
+      ref="commentsRef"
+      v-model:status="commentsStatus"
+      :can-comment="canCommentOnPage"
+      :comments="panelComments"
+      :outdated="outdated"
+      :screenshots="screenshots"
+      :unsent="delivery.reasonByThread"
+      :recovery-count="recoveryCount"
+      :scope-count="activityScope?.length"
+      :unlisted-here="unlistedHere"
+      @clear-scope="activityScope = null"
+      @focus="focusComment"
+    >
+      <template #actions>
+        <UiTooltip v-if="(comments.length || pageErrors.length) && !popover" text="Copy feedback for your agent">
+          <DropCopyButton aria-label="Copy feedback for your agent" size="sm" :value="feedback" />
+        </UiTooltip>
+        <UiButton
+          v-if="!sideReview"
+          aria-label="Collapse comments"
+          icon="i-mingcute-down-line"
+          size="sm"
+          variant="ghost"
+          @click="closeComments"
+        />
+      </template>
+    </ViewerComments>
+  </DefineList>
   <DefineComposer>
     <div id="drop-site-composer" v-show="siteRef?.pending" class="flex min-h-0 flex-1 flex-col" />
     <LazyViewerCommentThread
@@ -3455,7 +3515,11 @@ watch(
     />
   </DefineComposer>
 
-  <WorkspacePanel id="drop-main" :ui="{ body: 'p-0 sm:p-0 gap-0 sm:gap-0 overflow-hidden' }">
+  <WorkspacePanel
+    id="drop-main"
+    :inert="phone && !!reviewTab"
+    :ui="{ body: 'p-0 sm:p-0 gap-0 sm:gap-0 overflow-hidden' }"
+  >
     <template #body>
       <UiAlert
         v-if="owner && trashed"
@@ -3749,7 +3813,7 @@ watch(
           :bare="!dockTools"
           :class="{ invisible: siteRef?.capturing || (variants?.immersive && !variants.canvas && !reviewing) }"
           :editing="editing || !!editPoint"
-          :open="dockOpen"
+          :open="dockOpen && !reviewTab"
           :keep-focus="keepThreadFocus"
           :overlay="Boolean(lightbox)"
           :settle="whenHeld"
@@ -3853,37 +3917,7 @@ watch(
           <template #panel>
             <ReuseCommentTarget v-if="!popover || popover.type === 'thread'" />
             <ReuseComposer v-if="!floating" />
-            <ViewerComments
-              v-if="!popover && !siteRef?.pending"
-              ref="commentsRef"
-              v-model:status="commentsStatus"
-              :can-comment="canCommentOnPage"
-              :comments="panelComments"
-              :outdated="outdated"
-              :screenshots="screenshots"
-              :unsent="delivery.reasonByThread"
-              :recovery-count="recoveryCount"
-              :scope-count="activityScope?.length"
-              :unlisted-here="unlistedHere"
-              @clear-scope="activityScope = null"
-              @focus="focusComment"
-            >
-              <template #actions>
-                <UiTooltip
-                  v-if="(comments.length || pageErrors.length) && !popover"
-                  text="Copy feedback for your agent"
-                >
-                  <DropCopyButton aria-label="Copy feedback for your agent" size="sm" :value="feedback" />
-                </UiTooltip>
-                <UiButton
-                  aria-label="Collapse comments"
-                  icon="i-mingcute-down-line"
-                  size="sm"
-                  variant="ghost"
-                  @click="closeComments"
-                />
-              </template>
-            </ViewerComments>
+            <ReuseList v-if="!sideReview" />
           </template>
           <template v-if="questionsButton" #float>
             <button
@@ -4015,12 +4049,16 @@ watch(
               </UiButton>
             </UiTooltip>
             <LazyViewerResources v-if="hasLinks" :related-to="relatesTo" :resources="drop.resources ?? []" />
-            <LazyViewerGitHubReview
-              v-if="githubReview && !trashed"
-              :key="drop.id"
-              :drop-id="drop.id"
-              :review="githubReview"
-              :refresh-target="() => state.drop.refresh()"
+            <UiButton
+              v-if="sideReview"
+              aria-controls="drop-review"
+              :aria-expanded="reviewOpen"
+              data-usage="github-review"
+              icon="i-mingcute-github-line"
+              label="Review"
+              size="xs"
+              variant="ghost"
+              @click="reviewOpen ? closeReview() : showReview()"
             />
             <template v-for="action in barActions" :key="action.id">
               <ViewerCommentsSegment
@@ -4035,6 +4073,7 @@ watch(
                 :waiting="recovery.docked.value ? deliveryCount : 0"
                 :reference="reviewDock?.toolbar ?? undefined"
                 :list-open="commentsOpen && !popover"
+                :list-id="sideReview ? 'drop-review' : 'drop-comments'"
                 :pins="!inInbox && showPinToggle"
                 :pins-shown="overlays.pins"
                 @toggle="toggleCommentMode"
@@ -4154,6 +4193,18 @@ watch(
       </div>
     </template>
   </WorkspacePanel>
+  <ViewerGitHubReview
+    v-if="sideReview"
+    :tab="reviewTab"
+    :drop-id="drop.id"
+    :review="sideReview"
+    :refresh-target="() => state.drop.refresh()"
+    @review="showReview"
+    @comments="showComments"
+    @close="closeReview"
+  >
+    <ReuseList />
+  </ViewerGitHubReview>
 
   <Teleport to="body">
     <section
