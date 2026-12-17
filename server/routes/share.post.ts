@@ -40,23 +40,28 @@ export default defineHandler(async (event) => {
   if (!files.length && !text) throw new HTTPError({ status: 400, statusText: "Nothing was shared." })
 
   const folder = await sharedFolder(who, event)
+  const destination = { folder, share: "private" } as const
   const saved = []
   for (const file of files)
     saved.push(
-      await createDocDrop(who, { filename: file.name, bytes: new Uint8Array(await file.arrayBuffer()), folder }, event),
+      await createDocDrop(
+        who,
+        { filename: file.name, bytes: new Uint8Array(await file.arrayBuffer()), ...destination },
+        event,
+      ),
     )
   if (text) {
     const url = /\s/.test(text) ? null : resourceUrl(text)
     saved.push(
       url
-        ? await createLinkDrop(who, { url, title, folder }, event)
+        ? await createLinkDrop(who, { url, title, ...destination }, event)
         : await createDocDrop(
             who,
             {
               filename: `${slugify(title ?? "") || "shared"}.md`,
               bytes: new TextEncoder().encode(text),
               title,
-              folder,
+              ...destination,
             },
             event,
           ),
@@ -74,6 +79,8 @@ async function sharedFolder(who: Identity, event: H3Event) {
         eq(drops.ownerId, who.userId),
         eq(drops.kind, "folder"),
         eq(drops.title, SHARED_FOLDER.title),
+        eq(drops.share, "private"),
+        eq(drops.teamFolder, false),
         isNull(drops.parentId),
         isNull(drops.trashedAt),
       ),

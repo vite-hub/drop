@@ -63,6 +63,33 @@ test("shared files become private drops of their kind in the Shared from phone f
   }
 })
 
+test("team defaults do not expose phone shares", async () => {
+  state.mode = "team"
+  await share([
+    ["files", new File([PNG], "photo.png", { type: "image/png" })],
+    ["text", "private notes"],
+  ])
+  await share([["url", "https://example.com/"]])
+  assert.deepEqual(
+    rows()
+      .map((row) => row.kind)
+      .sort(),
+    ["folder", "image", "link", "markdown"],
+  )
+  for (const row of rows()) assert.equal(row.share, "private")
+})
+
+test("new shares do not inherit access from a previously shared folder", async () => {
+  await share([["text", "first"]])
+  const original = folderRow()
+  sql.prepare("UPDATE drops SET share = 'public' WHERE id = ?").run(original.id)
+  const shared = await share([["text", "second"]])
+  assert.equal(shared.status, 303, shared.message)
+  const replacement = rows().find((row) => row.kind === "folder" && row.id !== original.id)
+  assert.equal(replacement?.share, "private")
+  assert.equal(rows().filter((row) => row.parent_id === replacement.id).length, 1)
+})
+
 test("one shared file opens its own page, and the next share reuses the folder", async () => {
   const first = await share([["files", new File([PNG], "photo.png", { type: "image/png" })]])
   const image = rows().find((row) => row.kind === "image")
