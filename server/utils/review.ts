@@ -73,7 +73,7 @@ import { background, logDrop } from "./logs"
 import { isMember, membersOnly } from "./members"
 import { teamsOf } from "./teams"
 import { DropQuotaError, requireKeepSlot, withDropQuota } from "./quotas"
-import { modeFor, shareFields } from "./share"
+import { modeFor, shareFor } from "./share"
 import { shareReviewFor } from "./trust"
 import { nextPlacedAt, resolveNode, touchFolder, uniqueSlug, walkUp, withAncestors } from "./nodes"
 import { liveNotesGrant, NOTES_TOKEN_SECONDS } from "./oauth-resources"
@@ -519,13 +519,9 @@ export async function createSiteDrop(
   await requireKeepSlot(ownerId, life, false, !folder)
   const labelled = input.role ? undefined : await (input.labeler ?? labeler(undefined))(ownerId)
   const mode = modeFor(folder, event)
-  const { share, publicUntil } = input.role
-    ? { share: "private" as const, publicUntil: null }
-    : shareFields(
-        input.share,
-        { kind: "site", team: mode === "team", nested: !!input.folder, lifetime: life.lifetime },
-        event,
-      )
+  const share = input.role
+    ? "private"
+    : shareFor(input.share, { kind: "site", team: mode === "team", nested: !!input.folder }, event)
   return withDropQuota(ownerId, { drops: 1, bytes: 0, writes: 0 }, event, async (quota) => {
     const now = Date.now()
     const host = siteHost(siteUrl)
@@ -542,7 +538,7 @@ export async function createSiteDrop(
       version: 1,
       slug: await uniqueSlug(folder?.id ?? null, (input.slug && slugify(input.slug)) || slugify(title)),
       share,
-      publicUntil,
+      publicUntil: null,
       teamFolder: false,
       shareReview: isPublic(share) ? await shareReviewFor(ownerId, event) : null,
       quarantinedAt: null,

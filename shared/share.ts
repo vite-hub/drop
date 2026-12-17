@@ -54,25 +54,22 @@ export function shareLevel(share: Share, signedIn: boolean): -1 | 0 | 1 | 2 {
   return share === "team_edit" ? 2 : 1
 }
 
-export function liveShare(share: Share, publicUntil: number | null, mode: DropMode, now = Date.now()): Share {
-  if (isPublic(share) && publicUntil !== null && publicUntil <= now) return mode === "team" ? "team" : "private"
-  if (mode === "personal" && (share === "team" || share === "team_edit")) return "private"
-  return share
-}
+export const liveShare = (share: Share, mode: DropMode): Share =>
+  mode === "personal" && (share === "team" || share === "team_edit") ? "private" : share
 
-export const defaultShare = (mode: DropMode, publicLinkDays: number | null, nested = false): Share =>
-  nested || publicLinkDays === 0 ? (mode === "team" ? "team" : "private") : "public"
+export const defaultShare = (mode: DropMode, publicLinks: boolean, nested = false): Share =>
+  nested || !publicLinks ? (mode === "team" ? "team" : "private") : "public"
 
 export function shareBlock(
   share: Share,
   mode: DropMode,
-  publicLinkDays: number | null,
+  publicLinks: boolean,
   drop: { kind: DropKind; teamFolder?: boolean },
   teams = false,
 ): string | null {
   if (share === "private") return drop.teamFolder ? "A team folder always reaches the team." : null
   if (isPublic(share)) {
-    if (publicLinkDays === 0) return "Public links are off on this Drop."
+    if (!publicLinks) return "Public links are off on this Drop."
     if (share === "public_edit" && !LINK_EDITABLE.has(drop.kind))
       return "Boards, site reviews, and links can only be shared publicly for viewing or commenting."
     return null
@@ -83,6 +80,3 @@ export function shareBlock(
     return "Only Markdown docs and folders can be edited together."
   return null
 }
-
-export const publicUntilFrom = (publicLinkDays: number | null, lifetime: string, now = Date.now()) =>
-  publicLinkDays && lifetime !== "keep" ? now + publicLinkDays * 86_400_000 : null

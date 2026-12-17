@@ -23,7 +23,7 @@ function consoleUrl(request: Request, path: string) {
 export default defineHandler(async (event): Promise<Viewer | null> => {
   const who = await identify(event)
   if (!who) return null
-  const { mode, publicLinkDays } = sharePolicy(event)
+  const { mode, publicLinks } = sharePolicy(event)
   const ids = Object.keys(who.teams ?? {})
   const billing = billingConfig(event)
   const [rows, skills, { paid, pastDue }] = await Promise.all([
@@ -56,7 +56,7 @@ export default defineHandler(async (event): Promise<Viewer | null> => {
     role: who.role,
     expiry: expiryPolicy(event),
     mode,
-    publicLinkDays,
+    publicLinks,
     skills,
     ...(consoleUsers ? { consoleUsers } : {}),
     ...(teamsEnabled(event) ? { teams } : {}),

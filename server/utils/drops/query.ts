@@ -680,16 +680,16 @@ function teamFolderSql(node: string, who: Identity, event?: H3Event) {
   )}))`
 }
 
-function reachableSql(node: string, who: Identity, now: number, event?: H3Event) {
+function reachableSql(node: string, who: Identity, event?: H3Event) {
   const at = sql.raw(node)
   if (sharePolicy(event).mode === "team") return sql`(${at}.share != 'private')`
-  return sql`(${at}.share IN ('public', 'public_comment', 'public_edit') AND ${at}.share_review IS NULL AND (${at}.public_until IS NULL OR ${at}.public_until > ${now})
+  return sql`(${at}.share IN ('public', 'public_comment', 'public_edit') AND ${at}.share_review IS NULL
     AND EXISTS (SELECT 1 FROM drop_visits v WHERE v.user_id = ${who.userId} AND v.drop_id = ${at}.id))`
 }
 
 export async function listSharedWithMe(who: Identity, event?: H3Event): Promise<DropSummary[]> {
   const now = Date.now()
-  const others = and(ne(drops.ownerId, who.userId), reachableSql(`"drops"`, who, now, event))
+  const others = and(ne(drops.ownerId, who.userId), reachableSql(`"drops"`, who, event))
   const rows = await db
     .select({ drop: drops, ownerName: user.name, ownerImage: user.image })
     .from(drops)
@@ -717,8 +717,7 @@ export async function listSharedWithMe(who: Identity, event?: H3Event): Promise<
         !node.quarantinedAt &&
         permissions(node, who).view &&
         !node.ancestors!.some(
-          (above) =>
-            listed.has(above.id) || (modeFor(node, event) === "team" && shareNow(above, now, "team") !== "private"),
+          (above) => listed.has(above.id) || (modeFor(node, event) === "team" && shareNow(above, "team") !== "private"),
         ),
     )
     .sort((a, b) => Number(b.teamFolder) - Number(a.teamFolder))
@@ -794,9 +793,8 @@ async function searchShared(
   limit: number,
   event?: H3Event,
 ): Promise<DropSummary[]> {
-  const now = Date.now()
   const team = sharePolicy(event).mode === "team"
-  const reachable = (node: string) => reachableSql(node, who, now, event)
+  const reachable = (node: string) => reachableSql(node, who, event)
   const openFolders = sql`(
     WITH RECURSIVE open(id, depth) AS (
       SELECT d.id, 0 FROM drops d WHERE d.kind = 'folder' AND ((d.owner_id != ${who.userId} AND ${reachable("d")}) OR ${teamFolderSql("d", who, event)})

@@ -114,7 +114,7 @@ export default defineMcpTool({
           CASE WHEN ${days} > 0 THEN deadline END AS expiresAt,
           CASE
             WHEN lifetime = 'keep' THEN 'kept'
-            WHEN share != 'private' OR team_id IS NOT NULL OR public_until IS NOT NULL OR share_review IS NOT NULL THEN 'shared'
+            WHEN share != 'private' OR team_id IS NOT NULL OR share_review IS NOT NULL THEN 'shared'
             WHEN kind NOT IN ('markdown','html','app','file','image') OR role IS NOT NULL OR draft_image
               OR EXISTS (SELECT 1 FROM drops WHERE parent_id = d.id) THEN 'grouped'
             WHEN owner_first_opened_at IS NOT NULL THEN 'opened'

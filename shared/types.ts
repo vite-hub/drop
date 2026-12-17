@@ -35,7 +35,6 @@ export interface DropSummary {
   shareReview: "pending" | "rejected" | null
   quarantinedAt: number | null
   share: Share
-  publicUntil: number | null
   actorKind: ActorKind
   actorName: string
   harness?: string
@@ -549,7 +548,7 @@ export interface Viewer {
   role: Role
   expiry: { days: number; custom: boolean }
   mode: DropMode
-  publicLinkDays: number | null
+  publicLinks: boolean
   skills: number
   consoleUsers?: string
   teams?: ViewerTeam[]

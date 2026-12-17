@@ -275,7 +275,7 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 **Price:** "Free for 1 or 2 people, then $9 per member a month from 3 members"
 **Body:** "Run Drop in your account. Licenses by email."
 - Cloudflare, Vercel, Netlify, Deno Deploy, VPS
-- Member allowlist; new public links expire after 7 days by default in team mode
+- Member allowlist
 - Team folders; static apps, 1,000 files, 25 MiB
 - Source-available under BUSL
 
@@ -308,7 +308,7 @@ Yes. Drop works with Claude Code, Codex, Cursor, ChatGPT and any MCP client. Add
 A repo file works when only engineers read it. Drop gives non-engineers rendered Mermaid diagrams, math, version diffs and pinned threads your agent reads over MCP.
 
 ### Do my links expire or get deleted?
-Yes, drops nobody opens expire after 14 or 30 days, then wait 15 days in Trash. Keep up to 10 forever at once on Free, or self-host. On a team Drop, new public links expire after 7 days by default.
+Yes, drops nobody opens expire after 14 or 30 days, then wait 15 days in Trash. Keep up to 10 forever at once on Free, or self-host.
 
 ### Can my team edit docs together?
 Only on Markdown docs, on Cloudflare or a VPS. 'Team can edit' adds live cursors. Other hosts, HTML docs, apps and site reviews are comment-only.

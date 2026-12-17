@@ -3,7 +3,6 @@ import type { DropSummary } from "#shared/types"
 import { dropPath } from "#shared/links"
 
 export function useDropItem(drop: () => DropSummary, options: { inTeam?: () => boolean; trash: () => void }) {
-  const now = useRelativeNow()
   const { copy } = useCopy()
   const { setShare, setPinned } = useDropActions()
   const pinned = useDropPin(drop)
@@ -13,7 +12,7 @@ export function useDropItem(drop: () => DropSummary, options: { inTeam?: () => b
   const theirs = computed(() => Boolean(drop().owner))
   const changeable = computed(() => !theirs.value && (!drop().teamFolder || me.value?.role === "admin"))
   const choices = computed(() => shareItems(me.value, drop()))
-  const status = computed(() => shareStatus(drop(), now.value))
+  const status = computed(() => shareStatus(drop()))
   const link = useShareUrl(drop)
 
   const pick = (next: Share) => next === drop().share || setShare(drop(), next)

@@ -238,7 +238,7 @@ test("publishing a new version of a SKILL doc changes that skill's digest, and o
   assert.equal(files[0].text, skillMd("release-notes", "Do it better."))
 })
 
-test("a hub stops serving once its public link goes: unshared, in the Trash, or the link closes", async () => {
+test("a hub stops serving once its public link goes: unshared or in the Trash", async () => {
   const { root } = await hub()
   const path = `/d/${root.id}/skill-hub/.well-known/skills/index.json`
   const names = async () => (await (await get(path)).json()).skills.map((skill) => skill.name)
@@ -247,12 +247,6 @@ test("a hub stops serving once its public link goes: unshared, in the Trash, or 
   assert.deepEqual(await names(), [])
   await call(updateTool, { id: root.id, share: "public_comment" })
   assert.deepEqual(await names(), ["handoff", "release-notes"])
-  state.publicLinkDays = "7"
-  await call(updateTool, { id: root.id, share: "public" })
-  // Past the date the link closed on.
-  sql.prepare("UPDATE drops SET public_until = ? WHERE id = ?").run(Date.now() - 1, root.id)
-  assert.deepEqual(await names(), [])
-  sql.prepare("UPDATE drops SET public_until = NULL WHERE id = ?").run(root.id)
   await call(updateTool, { id: root.id, trash: true })
   assert.deepEqual(await names(), [])
 })

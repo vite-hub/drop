@@ -8,7 +8,7 @@ import { dropPageUrl, type DropRow } from "../utils/drops"
 import { writtenBy } from "#shared/agents"
 
 export const SHARE_INPUT =
-  "private for the owner and admins; team for comments by signed-in users on team Drops or members in team folders; team_edit also allows collaborative Markdown in the browser. public lets anyone read and signed-in people comment. public_comment adds guests. public_edit lets signed-in readers and their agents publish doc, HTML, app, file or image revisions, including in shared folders and their subfolders. New top-level drops default to public (unlisted) on personal and team hosts. On team hosts, links revert to team after 7 days by default unless kept. With public links disabled, defaults are private on personal hosts and team on team hosts. Team folders start team-only. A folder sets minimum access. Use private outside shared folders for sensitive content. Omit share on revisions to keep access."
+  "private for the owner and admins; team for comments by signed-in users on team Drops or members in team folders; team_edit also allows collaborative Markdown in the browser. public lets anyone read and signed-in people comment. public_comment adds guests. public_edit lets signed-in readers and their agents publish doc, HTML, app, file or image revisions, including in shared folders and their subfolders. New top-level drops default to public (unlisted) on personal and team hosts. With public links disabled, defaults are private on personal hosts and team on team hosts. Team folders start team-only. A folder sets minimum access. Use private outside shared folders for sensitive content. Omit share on revisions to keep access."
 
 const mcpLabel = ({ id, definitionId, key, number, name, color, description }: DropLabel) => ({
   id,
@@ -36,7 +36,6 @@ export function mcpDrop(drop: DropSummary, origin: string, row?: Pick<DropRow, "
     ...(drop.href ? { href: drop.href } : {}),
     ...(drop.server ? { server: drop.server } : {}),
     share: drop.share,
-    ...(drop.publicUntil ? { publicUntil: new Date(drop.publicUntil).toISOString() } : {}),
     ...(drop.teamFolder ? { teamFolder: true } : {}),
     ...(drop.sharedFrom ? { sharedThrough: drop.sharedFrom.title } : {}),
     ...(drop.owner ? { owner: drop.owner.name } : {}),
@@ -72,7 +71,7 @@ export const withLabelId = (drop: Pick<McpDrop, "title" | "label">) =>
   drop.label ? `${drop.label.id} ${drop.title}` : drop.title
 
 export const dropLine = (drop: McpDrop) =>
-  `- ${withLabelId(drop)} (${drop.kind === "folder" ? `folder, ${drop.items ?? 0} ${drop.items === 1 ? "item" : "items"}` : drop.href ? `link to ${drop.href}` : `${drop.kind} v${drop.version}`}${drop.teamFolder ? ", the team's" : ""}${drop.folder ? ` in ${drop.folder}` : ""}, ${drop.share}${drop.publicUntil ? ` until ${drop.publicUntil.slice(0, 10)}` : ""}${drop.sharedThrough ? ` through ${drop.sharedThrough}` : ""}${drop.owner ? `, by ${drop.owner}` : ""}${drop.waitingForReview ? " waiting for review" : ""}, ${drop.lifetime}, ${drop.status.toLowerCase()}) id=${drop.id} ${drop.url}${drop.fileUrl ? ` file=${drop.fileUrl}` : ""}`
+  `- ${withLabelId(drop)} (${drop.kind === "folder" ? `folder, ${drop.items ?? 0} ${drop.items === 1 ? "item" : "items"}` : drop.href ? `link to ${drop.href}` : `${drop.kind} v${drop.version}`}${drop.teamFolder ? ", the team's" : ""}${drop.folder ? ` in ${drop.folder}` : ""}, ${drop.share}${drop.sharedThrough ? ` through ${drop.sharedThrough}` : ""}${drop.owner ? `, by ${drop.owner}` : ""}${drop.waitingForReview ? " waiting for review" : ""}, ${drop.lifetime}, ${drop.status.toLowerCase()}) id=${drop.id} ${drop.url}${drop.fileUrl ? ` file=${drop.fileUrl}` : ""}`
 
 type Message = Pick<DropComment, "authorId" | "authorName" | "agent">
 

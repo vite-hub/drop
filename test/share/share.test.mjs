@@ -5,14 +5,13 @@ import { createMcpHandler } from "nitro-mcp-toolkit"
 import { migrations } from "../../scripts/migrations.mjs"
 import { sql, state, migrate, reset, who, insertDrop, event } from "../cost/harness.mjs"
 state.liveEditing = true
-const { createDocDrop, findDrop, listDrops, listFolders, listSharedWithMe, permissions, publishApp, toSummary } =
+const { createDocDrop, findDrop, listDrops, listFolders, listSharedWithMe, permissions, publishApp } =
   await import("../../server/utils/drops.ts")
 const { updateDrop } = await import("../../server/utils/drop-update.ts")
 const { createFolder: makeFolder, requireFolder } = await import("../../server/utils/folders.ts")
-const { closePublicLinks } = await import("../../server/utils/share.ts")
 const { liveShare, shareBlock, SHARES } = await import("../../shared/share.ts")
 // The states someone may pick for a drop: every one `shareBlock` lets through.
-const sharesFor = (mode, days, drop) => SHARES.filter((share) => !shareBlock(share, mode, days, drop))
+const sharesFor = (mode, publicLinks, drop) => SHARES.filter((share) => !shareBlock(share, mode, publicLinks, drop))
 const { default: publish } = await import("../../server/mcp/tools/publish.ts")
 const { default: listFoldersTool } = await import("../../server/mcp/tools/list_folders.ts")
 const { default: updateTool } = await import("../../server/mcp/tools/update_drop.ts")
@@ -81,49 +80,41 @@ const doc = async (markdown, extra = {}) => {
 const teamFolder = (title, description, parent) =>
   makeFolder(admin, { title, note: description, team: true, folder: parent })
 
-test("one share state resolves what it lets people do, and a closed public link falls back", () => {
-  const now = Date.now()
-  assert.equal(liveShare("public", now - 1, "team", now), "team", "a closed link is Team again on a team Drop")
-  assert.equal(liveShare("public_comment", now - 1, "personal", now), "private", "and Only me on a personal one")
-  assert.equal(liveShare("public", now + DAY_MS, "team", now), "public")
-  assert.equal(liveShare("public", null, "personal", now), "public", "no date: open until changed")
-  assert.equal(
-    liveShare("team_edit", null, "personal", now),
-    "private",
-    "a team share reaches nobody on a personal Drop",
-  )
+test("one share state resolves what it lets people do", () => {
+  assert.equal(liveShare("public", "personal"), "public")
+  assert.equal(liveShare("team_edit", "personal"), "private", "a team share reaches nobody on a personal Drop")
 
-  assert.deepEqual(sharesFor("personal", null, { kind: "markdown" }), [
+  assert.deepEqual(sharesFor("personal", true, { kind: "markdown" }), [
     "private",
     "public",
     "public_comment",
     "public_edit",
   ])
   assert.deepEqual(
-    sharesFor("team", 7, { kind: "html" }),
+    sharesFor("team", true, { kind: "html" }),
     ["private", "team", "public", "public_comment", "public_edit"],
     "editing together is for Markdown",
   )
   assert.deepEqual(
-    sharesFor("team", 0, { kind: "folder", teamFolder: true }),
+    sharesFor("team", false, { kind: "folder", teamFolder: true }),
     ["team", "team_edit"],
-    "a team folder is never private; 0 days turns public links off",
+    "a team folder is never private, and public links can be off",
   )
   // The share dialog greys out every state the list leaves out and shows why.
-  assert.equal(shareBlock("team", "personal", null, { kind: "markdown" }), "This Drop is personal, so it has no team.")
+  assert.equal(shareBlock("team", "personal", true, { kind: "markdown" }), "This Drop is personal, so it has no team.")
   assert.equal(
-    shareBlock("team", "personal", null, { kind: "markdown" }, true),
+    shareBlock("team", "personal", true, { kind: "markdown" }, true),
     "Only drops in a team's folders share with a team.",
   )
   assert.equal(
-    shareBlock("team_edit", "team", 7, { kind: "html" }),
+    shareBlock("team_edit", "team", true, { kind: "html" }),
     "Only Markdown docs and folders can be edited together.",
   )
   assert.equal(
-    shareBlock("private", "team", 0, { kind: "folder", teamFolder: true }),
+    shareBlock("private", "team", false, { kind: "folder", teamFolder: true }),
     "A team folder always reaches the team.",
   )
-  assert.equal(shareBlock("public", "team", 0, { kind: "markdown" }), "Public links are off on this Drop.")
+  assert.equal(shareBlock("public", "team", false, { kind: "markdown" }), "Public links are off on this Drop.")
 
   const drop = (share) => ({ ownerId: "owner", share, shareReview: null, quarantinedAt: null })
   assert.deepEqual([permissions(drop("public"), null).view, permissions(drop("public"), null).comment], [true, false])
@@ -140,8 +131,8 @@ test("one share state resolves what it lets people do, and a closed public link 
     "guests only comment on public_edit",
   )
   assert.equal(permissions(drop("public_edit"), mateAgent).edit, true, "signed in, people and their agents publish")
-  assert.equal(shareBlock("public_edit", "team", 7, { kind: "folder" }), null)
-  for (const kind of ["board", "site", "link"]) assert.ok(shareBlock("public_edit", "personal", null, { kind }))
+  assert.equal(shareBlock("public_edit", "team", true, { kind: "folder" }), null)
+  for (const kind of ["board", "site", "link"]) assert.ok(shareBlock("public_edit", "personal", true, { kind }))
   assert.equal(
     permissions({ ...drop("public"), shareReview: "pending" }, mate).view,
     true,
@@ -171,7 +162,7 @@ test("a team drop opens by link and stays in the Team tab when the owner closes 
   await updateDrop(await findDrop(next.id), mate, { share: "private" })
   assert.equal(permissions(await findDrop(next.id), who).view, false)
   assert.deepEqual(await listSharedWithMe(who), [])
-  state.publicLinkDays = "0"
+  state.publicLinks = false
   assert.equal((await doc("# Internal")).share, "team")
 })
 
@@ -187,10 +178,7 @@ test("a personal drop opens by link and stays out of strangers' lists", async ()
   const diary = await doc("# Diary", { share: "private" })
   const next = await doc("# Diary v2", { previous: diary.id, base: 1 })
   assert.equal(next.share, "private")
-  state.publicLinkDays = "2"
-  const timed = await doc("# Preview")
-  assert.ok(Math.abs(Date.parse(timed.publicUntil) - Date.now() - 2 * DAY_MS) < 60_000)
-  state.publicLinkDays = "0"
+  state.publicLinks = false
   assert.equal((await doc("# No public links")).share, "private")
   const refused = await call(publish, { markdown: "# x", note: "x", lifetime: "review", share: "team" })
   assert.match(refused.message, /personal/)
@@ -215,132 +203,53 @@ test.each(["personal", "team"])("%s apps, links and files follow link approval o
   assert.equal((await findDrop(app.id)).share, "private")
 })
 
-test("a public link on a team Drop closes after its days and the drop is Team again", async () => {
+test("a public link stays open until someone changes it, and the operator can turn public links off", async () => {
   const shared = await doc("# Launch post")
-  const until = Date.parse(shared.publicUntil)
-  assert.ok(Math.abs(until - (Date.now() + 7 * DAY_MS)) < 60_000, "7 days by default on a team Drop")
+  assert.equal(shared.publicUntil, undefined)
   sql.prepare("UPDATE drops SET public_until = ? WHERE id = ?").run(Date.now() - 1, shared.id)
-  const closed = await findDrop(shared.id)
-  assert.equal(closed.share, "team")
-  assert.equal(permissions(closed, null).view, false)
-  assert.equal(toSummary(closed).publicUntil, null)
-  await closePublicLinks(new Date())
-  assert.deepEqual(
-    { ...sql.prepare("SELECT share, public_until FROM drops WHERE id = ?").get(shared.id) },
-    { share: "team", public_until: null },
-  )
+  assert.equal(permissions(await findDrop(shared.id), null).view, true, "a deadline from an older Drop closes nothing")
+  await updateDrop(await findDrop(shared.id), mate, { share: "team" })
+  assert.equal(permissions(await findDrop(shared.id), null).view, false)
 
-  state.publicLinkDays = "0"
-  assert.match(
-    (await call(publish, { markdown: "# x", note: "x", lifetime: "review", share: "public" })).message,
-    /Public links are off/,
-  )
+  const refused = async () =>
+    (await call(publish, { markdown: "# x", note: "x", lifetime: "review", share: "public" })).message
+  state.publicLinks = false
+  assert.match(await refused(), /Public links are off/)
+  state.publicLinks = true
+  for (const zero of ["0", " 00 ", "0.0"]) {
+    state.publicLinkDays = zero
+    assert.match(
+      await refused(),
+      /Public links are off/,
+      `DROP_PUBLIC_LINK_DAYS=${zero} from an older setup still turns them off`,
+    )
+  }
+})
+
+test("the stay-open migration closes links whose window had ended and clears every deadline", async () => {
+  const launch = await teamFolder("Launch")
+  const open = await doc("# Open", { share: "public_comment" })
+  const ended = await doc("# Ended", { share: "public" })
+  const update = sql.prepare("UPDATE drops SET share = ?, public_until = ? WHERE id = ?")
+  update.run("public_comment", Date.now() + DAY_MS, open.id)
+  update.run("public", Date.now() - 1, ended.id)
+  update.run("public", Date.now() - 1, launch.id)
+
+  sql.exec(migrations().find(({ name }) => name === "0069_public_links_stay_open.sql").sql)
+  const read = (id) => ({ ...sql.prepare("SELECT share, public_until FROM drops WHERE id = ?").get(id) })
+  assert.deepEqual(read(open.id), { share: "public_comment", public_until: null }, "an open link stays open for good")
+  assert.deepEqual(read(launch.id), { share: "team", public_until: null }, "a team folder still reaches the team")
+  assert.equal(read(ended.id).public_until, null)
+
+  const reach = async (id) => {
+    const drop = await findDrop(id)
+    return [permissions(drop, who).view, permissions(drop, null).view]
+  }
+  assert.deepEqual(await reach(ended.id), [true, false], "on a team Drop an ended link falls back to the team")
+  assert.deepEqual(await reach(open.id), [true, true])
   state.mode = "personal"
-  state.publicLinkDays = ""
-  assert.equal(
-    (await doc("# Open", { share: "public" })).publicUntil,
-    undefined,
-    "a personal Drop keeps links open until changed",
-  )
-})
-
-test("a public link on a kept drop stays open, and follows the drop when its lifetime changes", async () => {
-  const days = (row) => Math.round((row.public_until - Date.now()) / DAY_MS)
-  const read = (id) => sql.prepare("SELECT share, public_until FROM drops WHERE id = ?").get(id)
-  const kept = await doc("# Pull request screenshots", { share: "public", lifetime: "keep", keepReason: "PR 1" })
-  assert.equal(kept.publicUntil, undefined)
-  assert.equal(read(kept.id).public_until, null)
-
-  await updateDrop(await findDrop(kept.id), state.who, { lifetime: "review" })
-  assert.equal(days(read(kept.id)), 7, "leaving keep starts the window now")
-  await updateDrop(await findDrop(kept.id), state.who, { lifetime: "keep", keepReason: "PR 1" })
-  assert.equal(read(kept.id).public_until, null, "becoming kept clears it")
-})
-
-test("explicitly sharing an app or file during publish uses the folder's current lifetime", async () => {
-  const folder = await makeFolder(mate, { title: "Evidence", lifetime: "keep" })
-  const files = { "index.html": "<!doctype html><title>Evidence</title>" }
-  const upload = { filename: "evidence.csv", bytes: new TextEncoder().encode("name,value\nsize,1") }
-  const app = await publishApp(mate, { files, folder, share: "public" })
-  const file = await createDocDrop(mate, { ...upload, folder, share: "public" })
-  const read = (id) => sql.prepare("SELECT public_until FROM drops WHERE id = ?").get(id).public_until
-
-  await updateDrop(await findDrop(folder.id), mate, { lifetime: "review" })
-  assert.equal(read(app.id), null, "changing a folder does not rewrite child links")
-  assert.equal(read(file.id), null)
-  await publishApp(mate, { id: app.id, files })
-  assert.equal(read(app.id), null, "publishing without a share change preserves the deadline")
-
-  await publishApp(mate, { id: app.id, files, share: "public" })
-  await createDocDrop(mate, { ...upload, supersedes: file.id, share: "public" })
-  for (const id of [app.id, file.id]) assert.equal(Math.round((read(id) - Date.now()) / DAY_MS), 7)
-})
-
-test("moving a public drop across the keep boundary updates its own deadline", async () => {
-  const folder = await makeFolder(mate, { title: "Review", lifetime: "review" })
-  const kept = await makeFolder(mate, { title: "Evidence", lifetime: "keep" })
-  const nested = await makeFolder(mate, { title: "Nested", folder: kept })
-  const shared = await doc("# Pull request screenshots", { share: "public", lifetime: "keep", keepReason: "PR 1" })
-  const read = () => sql.prepare("SELECT public_until FROM drops WHERE id = ?").get(shared.id).public_until
-  const move = async (target) => updateDrop(await findDrop(shared.id), mate, { folder: target })
-
-  await move(folder.id)
-  const deadline = read()
-  assert.equal(Math.round((deadline - Date.now()) / DAY_MS), 7, "moving into review starts the window")
-  await move(null)
-  assert.equal(read(), deadline, "moving out preserves the inherited lifetime and deadline")
-  await move(nested.id)
-  assert.equal(read(), null, "moving into a nested kept folder clears the deadline")
-})
-
-test("moving a drop preserves its expired public grant even when the source folder still grants access", async () => {
-  const source = await makeFolder(mate, { title: "Review", lifetime: "review", share: "public" })
-  const target = await makeFolder(mate, { title: "Evidence", lifetime: "keep", share: "private" })
-  const shared = await doc("# Draft", { folder: source.id, share: "public" })
-  const deadline = Date.now() - 1
-  sql.prepare("UPDATE drops SET public_until = ? WHERE id = ?").run(deadline, shared.id)
-  const before = await findDrop(shared.id)
-  assert.equal(permissions(before, null).view, true, "only the source folder grants guest access")
-
-  await updateDrop(before, mate, { folder: target.id })
-  const moved = await findDrop(shared.id)
-  assert.equal(moved.raw.publicUntil, deadline)
-  assert.equal(permissions(moved, null).view, false)
-  await updateDrop(moved, mate, { share: "public" })
-  assert.equal(permissions(await findDrop(shared.id), null).view, true, "explicit sharing opens a new link")
-})
-
-test("changing a drop to keep without sharing leaves an expired public grant closed", async () => {
-  const shared = await doc("# Draft", { share: "public" })
-  const deadline = Date.now() - 1
-  sql.prepare("UPDATE drops SET public_until = ? WHERE id = ?").run(deadline, shared.id)
-  await updateDrop(await findDrop(shared.id), mate, { lifetime: "keep", keepReason: "PR evidence" })
-  const kept = await findDrop(shared.id)
-  assert.equal(kept.raw.publicUntil, deadline)
-  assert.equal(permissions(kept, null).view, false)
-})
-
-test("the keep migration removes active deadlines without reopening closed links", async () => {
-  const keptFolder = await makeFolder(mate, { title: "Evidence", lifetime: "review" })
-  const reviewFolder = await makeFolder(mate, { title: "Review", lifetime: "keep" })
-  const active = await doc("# Active", { folder: keptFolder.id, share: "public" })
-  const review = await doc("# Review", { folder: reviewFolder.id, share: "public" })
-  const closed = await doc("# Closed", { lifetime: "keep", keepReason: "PR evidence", share: "public" })
-  await updateDrop(await findDrop(keptFolder.id), mate, { lifetime: "keep", keepReason: "PR evidence" })
-  await updateDrop(await findDrop(reviewFolder.id), mate, { lifetime: "review" })
-  const update = sql.prepare("UPDATE drops SET public_until = ? WHERE id = ?")
-  const deadline = Date.now() - 1
-  const future = Date.now() + DAY_MS
-  update.run(future, active.id)
-  update.run(future, review.id)
-  update.run(deadline, closed.id)
-
-  sql.exec(migrations().find(({ name }) => name === "0043_keep_public_links.sql").sql)
-  assert.equal((await findDrop(active.id)).raw.publicUntil, null)
-  assert.equal((await findDrop(review.id)).raw.publicUntil, future, "current folder lifetime controls the backfill")
-  const kept = await findDrop(closed.id)
-  assert.equal(kept.raw.publicUntil, deadline)
-  assert.equal(permissions(kept, null).view, false)
+  assert.deepEqual(await reach(ended.id), [false, false], "on a personal Drop an ended link reaches nobody")
+  assert.equal(permissions(await findDrop(ended.id), mate).view, true, "its owner still opens it")
 })
 
 test("a folder edit link lets signed-in people publish versions inside it until the owner revokes it", async () => {

@@ -199,7 +199,7 @@ Team folders start with **Team** access. Creating an item inside a folder gives 
 
 **Shared with me** lists public links you opened while signed in. On a team Drop, the **Team** tab lists the team's folders, then teammates' drops shared with the team.
 
-A public link closes after 7 days on a team Drop and never on a personal one, unless the operator changes it. The drop then falls back to Team, or to Restricted on a personal Drop. Choose **Renew** next to the remaining time to restart the window. A drop kept for good (lifetime keep) keeps its public link open. A drop in a folder takes the widest share on its path.
+A share stays as you set it until you, an admin or an agent changes it. A public link doesn't close by itself. A drop in a folder takes the widest share on its path.
 
 ## Inbox {#inbox}
 

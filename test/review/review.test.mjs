@@ -1149,34 +1149,29 @@ test("related drops go two links deep, never through a drop the person can't fin
   assert.equal((await answer(dropRelated, request("/api/drops/plan/related", { id: "plan" }))).status, 404)
 })
 
-for (const [name, change] of [
-  ["made private", "share = 'private'"],
-  ["closed", "public_until = 1"],
-]) {
-  test(`a visited folder ${name} no longer discovers independently public children`, async () => {
-    site("site", { owner_id: "ada" })
-    insertDrop("folder", { kind: "folder", blob_key: null, share: "public" })
-    const child = (id, share = "public") =>
-      insertDrop(id, { parent_id: "folder", share, resources: JSON.stringify([{ url: `${SITE}/` }]) })
-    child("child")
-    child("inherited", "private")
-    sql.prepare("INSERT INTO drop_visits (user_id, drop_id, at) VALUES ('ada', 'folder', 1)").run()
-    state.who = ada
-    const inDrop = async () => dropRelated(request("/api/drops/site/related"))
-    const titles = (groups) => groups.map((group) => group.title).sort()
-    assert.deepEqual(titles(await inDrop()), ["child", "inherited"])
+test("a visited folder made private no longer discovers independently public children", async () => {
+  site("site", { owner_id: "ada" })
+  insertDrop("folder", { kind: "folder", blob_key: null, share: "public" })
+  const child = (id, share = "public") =>
+    insertDrop(id, { parent_id: "folder", share, resources: JSON.stringify([{ url: `${SITE}/` }]) })
+  child("child")
+  child("inherited", "private")
+  sql.prepare("INSERT INTO drop_visits (user_id, drop_id, at) VALUES ('ada', 'folder', 1)").run()
+  state.who = ada
+  const inDrop = async () => dropRelated(request("/api/drops/site/related"))
+  const titles = (groups) => groups.map((group) => group.title).sort()
+  assert.deepEqual(titles(await inDrop()), ["child", "inherited"])
 
-    sql.prepare(`UPDATE drops SET ${change} WHERE id = 'folder'`).run()
-    child("new-child")
-    assert.deepEqual(await inDrop(), [], "a historical folder visit cannot reveal a new public link")
+  sql.prepare("UPDATE drops SET share = 'private' WHERE id = 'folder'").run()
+  child("new-child")
+  assert.deepEqual(await inDrop(), [], "a historical folder visit cannot reveal a new public link")
 
-    sql.prepare("INSERT INTO drop_visits (user_id, drop_id, at) VALUES ('ada', 'child', 1)").run()
-    assert.deepEqual(titles(await inDrop()), ["child"], "an independently visited child still shows")
+  sql.prepare("INSERT INTO drop_visits (user_id, drop_id, at) VALUES ('ada', 'child', 1)").run()
+  assert.deepEqual(titles(await inDrop()), ["child"], "an independently visited child still shows")
 
-    sql.prepare("UPDATE drops SET share = 'public', public_until = NULL WHERE id = 'folder'").run()
-    assert.deepEqual(titles(await inDrop()), ["child", "inherited", "new-child"])
-  })
-}
+  sql.prepare("UPDATE drops SET share = 'public' WHERE id = 'folder'").run()
+  assert.deepEqual(titles(await inDrop()), ["child", "inherited", "new-child"])
+})
 
 for (const source of ["document", "folder"]) {
   for (const policy of ["approval disabled", "owner promoted"]) {

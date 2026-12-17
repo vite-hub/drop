@@ -25,7 +25,7 @@ const { data: me } = useMe()
 const description = computed(() => {
   if (!me.value) return undefined
   const team = me.value.mode === "team"
-  if (me.value.publicLinkDays === 0)
+  if (!me.value.publicLinks)
     return team
       ? "New drops start shared with the team. Public links are off."
       : "New drops start restricted. Public links are off."
