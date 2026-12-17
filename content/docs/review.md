@@ -153,6 +153,8 @@ Choose **Customize pill…** under **More** (⋯) to pick which actions sit on t
 
 **Export as PDF**, in a Markdown doc's header or the :kbd[⌘K] palette, opens your browser's print dialog for the doc alone, in light colors and without comment pins. It first loads the images, videos, embedded drops, and PDF pages further down the page, so the PDF has them. Your browser's own Print (:kbd[⌘P]) can't wait for them and prints only what has loaded.
 
+When a Markdown doc has open comments, the menu beside **Copy** has **Include comments**. Turn it on and Copy as Markdown, the download, and Export as PDF take the open threads and their replies with the doc. The Markdown lists them at the end, and the PDF numbers each passage and lists the notes at the end. Resolved threads stay out. The switch is off each time you open a doc.
+
 ### Marker {#marker}
 
 The Marker draws on a snapshot of the page and sends it as one comment. Press :kbd[B] while you point at what you want to mark: the page freezes as it is, an open tooltip or menu included, and the toolbar turns into the Marker's tools.

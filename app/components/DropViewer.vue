@@ -19,7 +19,16 @@ import { highlightedScreenshot } from "#shared/review-image"
 import { clock, startTime } from "#shared/video-time"
 import type { DocHeader, DocHeaderFact, DocHeaderFolder, DocHeaderKindIcon, DocHeaderWho } from "#shared/doc-header"
 import { knownAgent } from "#shared/agents"
-import { commentPrompt, feedbackMarkdown, feedbackPrompt, feedbackUrl, waitingForAnswer } from "#shared/feedback"
+import {
+  commentPrompt,
+  feedbackMarkdown,
+  feedbackPrompt,
+  feedbackUrl,
+  markdownWithComments,
+  openComments,
+  printNotes,
+  waitingForAnswer,
+} from "#shared/feedback"
 import { describeTime } from "comark-time"
 import { sitePageUrl } from "#shared/review"
 import { resourceLabel } from "#shared/resources"
@@ -947,6 +956,7 @@ const { docFrames, contentOrigin, frameScheme, pageScheme, ready, send, unplaced
     docAction: (action) => {
       if (action === "markdown") void copyMarkdown()
       else if (action === "download") download()
+      else if (action === "comments") includeComments.value = !includeComments.value
       else if (printsPdf.value) exportPdf()
     },
     docIntent: (what) => (what === "markdown" ? sendMarkdown() : void sendFolder()),
@@ -1251,15 +1261,31 @@ onKeyStroke("Escape", (event) => {
 function download() {
   if (!drop.value.url) return
   const anchor = document.createElement("a")
-  anchor.href = drop.value.url
+  const commented = withComments.value ? clipboardMarkdown.value : null
+  const blobUrl = commented === null ? null : URL.createObjectURL(new Blob([commented], { type: "text/markdown" }))
+  anchor.href = blobUrl ?? drop.value.url
   anchor.download = drop.value.filename
   anchor.click()
+  if (blobUrl) void promiseTimeout(1_000).then(() => URL.revokeObjectURL(blobUrl))
 }
 
 const printsPdf = computed(() => drop.value.kind === "markdown" && !editing.value && ready.value)
-const exportPdf = () => send({ type: "print", title: drop.value.title })
+const exportPdf = () =>
+  send({
+    type: "print",
+    title: drop.value.title,
+    comments: withComments.value ? printNotes(exportedComments.value, markdownOrigin, drop.value.version) : [],
+  })
 
 const copiesMarkdown = computed(() => drop.value.kind === "markdown")
+
+const includeComments = ref(false)
+watch(
+  () => drop.value.id,
+  () => (includeComments.value = false),
+)
+const exportedComments = computed(() => (copiesMarkdown.value ? openComments(publishedComments.value) : []))
+const withComments = computed(() => includeComments.value && exportedComments.value.length > 0)
 
 const relatesTo = computed(() =>
   drop.value.kind === "site" || drop.value.resources?.length ? drop.value.id : undefined,
@@ -1385,6 +1411,7 @@ const docHeader = computed<DocHeader | null>(() => {
   ]
   const origin = import.meta.client ? location.origin : ""
   return {
+    ...(exportedComments.value.length ? { includeComments: includeComments.value } : {}),
     actions: [
       ...(copiesMarkdown.value ? [{ id: "markdown" as const, label: "Copy as Markdown", kbd: "M" }] : []),
       ...(d.url ? [{ id: "download" as const, label: "Download original", kbd: "Shift+D" }] : []),
@@ -1836,8 +1863,10 @@ function pillButton({ id, item }: PillAction) {
 }
 const pressPill = ({ id, item }: PillAction, event: MouseEvent) => (id === "share" ? openShare(event) : item.run?.())
 const clipboardMarkdown = computed(() => {
-  const { kind, content } = drop.value
-  return kind === "markdown" && content !== undefined ? absoluteFileLinks(content, markdownOrigin) : null
+  const { kind, content, version } = drop.value
+  if (kind !== "markdown" || content === undefined) return null
+  const source = absoluteFileLinks(content, markdownOrigin)
+  return withComments.value ? markdownWithComments(source, exportedComments.value, markdownOrigin, version) : source
 })
 const sendMarkdown = () => send({ type: "doc-markdown", text: clipboardMarkdown.value })
 const copyMarkdown = (announce?: string) => {
@@ -1849,6 +1878,7 @@ watch(
   () => copied("markdown"),
   (on) => on && docHeader.value && send({ type: "doc-copied" }),
 )
+watch([withComments, exportedComments], () => ready.value && docHeader.value && sendMarkdown())
 const feedbackBase = useShareUrl(drop, () =>
   pageErrors.value.length && drop.value.kind === "html" ? drop.value.version : undefined,
 )
@@ -2332,7 +2362,7 @@ function dropPalette() {
     ...(drop.value.url
       ? [
           {
-            label: "Download original",
+            label: withComments.value ? "Download Markdown" : "Download original",
             icon: "i-mingcute-download-2-line",
             kbds: ["Shift+D"],
             onSelect: usage.palette("download", download),
