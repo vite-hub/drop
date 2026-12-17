@@ -62,9 +62,13 @@ In **Review overview**, sign in and choose **Follow comments** beside **Comments
 
 A Drop doc with `::before-after` comparisons has an **Open preview tour** link. Follow it and choose **Start Tour** in the comments bar. Connect to the site review if asked. The preview needs to be running with [the script](#install) or the [extension](/docs/extension).
 
-**Next** and **Back** follow the changes across pages. The numbered marker hides or reveals the earlier screenshot. **Before** opens the original page. **Comment** pins a note to the live element. Choose **Resume Tour** to return to the same change. Close the tour with **Escape** or **Finish**.
+Use the arrows beside the step count to move between changes, even across pages. The numbered marker hides or reveals the earlier screenshot. **Before** opens the original page. Close the tour with **Escape** or the check mark on the last step.
 
-Ask the agent writing the doc to use one `::before-after` per change, attach both screenshots and put the most important changes first. The earlier deployment can go offline after capture. Its screenshot stays with the doc.
+**Comment on change** pins a note to the live element. For a note without a screenshot, choose **General comment** in the toolbar. You can attach images, select an area with **Select area** or draw with **Marker**. Choose **Resume Tour** to return to the same change.
+
+To send your notes to a linked pull request, choose **Open in Drop** from the toolbar menu, then [**Review**](/docs/review#decisions). This requires a preview mapped to a pull request and a Drop admin account with GitHub reviews configured.
+
+Ask the agent writing the doc to use one `::before-after` per change, show the same surrounding section in both screenshots and put the most important changes first. The earlier deployment can go offline after capture. Its screenshot stays with the doc.
 
 ## Add the script to preview builds {#install}
 
