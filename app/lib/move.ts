@@ -47,7 +47,11 @@ export function createMoveTool(env: MoveEnv) {
   const HOLD = 12
   const NEAR = 160
   const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches
-  const one = (text: string, max: number) => text.replace(/\s+/g, " ").trim().slice(0, max)
+  const one = (text: string, max: number) =>
+    text
+      .replace(/[\s\p{Cc}]+/gu, " ")
+      .trim()
+      .slice(0, max)
   const wordsOf = (node: Node): string => {
     if (node.nodeType === 3) return node.nodeValue ?? ""
     if (node.nodeType !== 1 || /^(script|style|template)$/i.test(node.nodeName)) return ""
@@ -103,6 +107,7 @@ export function createMoveTool(env: MoveEnv) {
   let rev = 0
   let busy = false
   let settling = 0
+  const glides = new Set<Animation>()
   const done: Op[] = []
   const undone: Op[] = []
   const shifts = new Map<Element, Spot & { base: [number, number]; inline: string }>()
@@ -329,13 +334,18 @@ export function createMoveTool(env: MoveEnv) {
         duration: 220,
         easing: EASE,
       })
+      glides.add(glide)
       const landed = () => {
+        glides.delete(glide)
         settling--
         redraw()
       }
       glide.addEventListener("finish", landed)
       glide.addEventListener("cancel", landed)
     }
+  }
+  function land() {
+    for (const glide of Array.from(glides)) glide.finish()
   }
   function moveTo(el: Element, slot: { parent: Element; before: Element | null }, animate: boolean, from?: DOMRect) {
     const origin = { parent: el.parentNode!, next: el.nextSibling }
@@ -817,9 +827,10 @@ export function createMoveTool(env: MoveEnv) {
     }
   }
   function changes(): MoveEntry[] {
+    editing?.finish(true)
     const els = touched()
     if (!els.length) return []
-    editing?.finish(true)
+    land()
     const at = { x: scrollX, y: scrollY }
     const now = new Map(
       els.map((el) => [
@@ -914,6 +925,7 @@ export function createMoveTool(env: MoveEnv) {
   }
   async function published<T>(read: () => Promise<T>) {
     editing?.finish(true)
+    land()
     const at = { x: scrollX, y: scrollY }
     busy = true
     for (const op of done.toReversed()) op.undo()
