@@ -160,9 +160,11 @@ describe("notes API", () => {
   })
 
   test("targets send the site's origin with the access token, and always end with the notes", async () => {
-    drop.reviews.set(site, [review])
+    const fields = { type: "object", properties: { details: { type: "string", title: "Details" } } }
+    const target = { ...review, fields }
+    drop.reviews.set(site, [target])
     const notes = await import("../lib/notes")
-    expect(await notes.siteTargets(site)).toEqual([review, notes.NOTES_TARGET])
+    expect(await notes.siteTargets(site)).toEqual([target, notes.NOTES_TARGET])
     const request = drop.requests.findLast((r) => r.url.endsWith("/targets"))!
     expect(JSON.parse(request.body!)).toEqual({ origin: site })
     expect(request.authorization).toMatch(/^Bearer access-/)
