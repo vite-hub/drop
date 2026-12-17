@@ -781,7 +781,7 @@ test("a reviewer can comment on a tour step through the extension without sendin
     assert.equal(note.data.page, "/pricing")
     assert.deepEqual(note.files, [])
     await ui.getByRole("button", { name: "Resume Tour" }).click()
-    await ui.locator(".tour").getByLabel("Finish").click()
+    await ui.locator(".tour").getByLabel("Close tour").click()
     assert.ok(await ui.locator(".tour").isHidden())
     assert.deepEqual(elsewhere, [])
   } finally {
