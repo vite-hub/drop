@@ -102,6 +102,8 @@ You can also add, change or remove rules in **Settings** under **Where comments 
 
 Rules are local to this browser. They don't turn on the hand or grant access to any site. If the chosen Drop is disconnected, reconnect it to send a comment. Your other Drops won't receive it.
 
+If you switch Drops while writing, return to the original page and Drop in the same tab to recover the draft and its attachments. Replies stay with their original thread. Reloading or closing the page clears these drafts.
+
 ### Who can see a comment
 
 Within the chosen Drop, comments go to a [site review](/docs/sites) you can comment on. Everyone with access to that review can see them. If no review is available, comments go to your private notes.

@@ -16,6 +16,7 @@ const YIELD = "drop-review:yield"
 interface Pill {
   host?: Element
   stop?: AbortController
+  drafts: Map<string, unknown>
   mounting: boolean
   pages?: Requests["destination.get"][1]["pages"]
   changed?: boolean
@@ -77,6 +78,8 @@ async function mount(pill: Pill) {
     globalThis.__dropReviewHost = {
       version: REVIEW_HOST_VERSION,
       drop: start.drop,
+      drafts: pill.drafts,
+      connection: start.connection,
       targets: start.targets,
       ...(start.wholePageComments ? { wholePageComments: true } : {}),
       ...(start.target ? { target: start.target } : {}),
@@ -104,6 +107,7 @@ async function mount(pill: Pill) {
 }
 
 function reload(pill: Pill) {
+  globalThis.__dropReviewHost?.keepDraft?.()
   pill.stop?.abort()
   return mount(pill)
 }
@@ -117,7 +121,7 @@ async function rulesChanged(pill: Pill) {
   const destination = await send("destination.get", {})
   const review = globalThis.__dropReviewHost
   pill.pages = destination.pages
-  if (review && destination.drop !== review.drop && !review.keepDraft?.()) await reload(pill)
+  if (review && destination.drop !== review.drop) await reload(pill)
 }
 
 function close(pill: Pill) {
@@ -138,7 +142,7 @@ export default defineContentScript({
       else void mount(globalThis.__dropExtension)
       return
     }
-    const pill: Pill = { mounting: false }
+    const pill: Pill = { mounting: false, drafts: new Map() }
     globalThis.__dropExtension = pill
     browser.runtime.onMessage.addListener((message: unknown, _sender, reply: (shown: boolean) => void) => {
       if (typeof message !== "object" || message === null || !("type" in message)) return undefined
