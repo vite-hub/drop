@@ -1,7 +1,6 @@
 import { sql } from "drizzle-orm"
 import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core"
-import { AGENT_FEED_KINDS, AGENT_FEED_STATUSES } from "../../../shared/agent-feed.ts"
-import { AGENT_PICKERS } from "../../../shared/agent-thread.ts"
+import { AGENT_FEED_KINDS, AGENT_FEED_STATUSES, AGENT_PICKERS } from "../../../shared/agent-feed.ts"
 import { drops } from "./drops"
 import { user } from "./index"
 

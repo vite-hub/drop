@@ -1,9 +1,7 @@
 import * as v from "valibot"
-import type { AGENT_FEED_STATUSES } from "./agent-feed"
+import type { AGENT_FEED_STATUSES, AGENT_PICKERS } from "./agent-feed"
 import type { PageAction } from "./page-actions"
 import type { CommentReply } from "./types"
-
-export const AGENT_PICKERS = ["owner", "agent"] as const
 
 const commentNumber = v.pipe(v.number(), v.integer(), v.minValue(1))
 const CommentNumbers = v.pipe(v.array(commentNumber), v.maxLength(50))
