@@ -103,6 +103,7 @@ const { remove, restore, setPinned } = useDropActions()
 const [DefineDetails, ReuseDetails] = createReusableTemplate()
 const [DefineActivity, ReuseActivity] = createReusableTemplate()
 const [DefineCommentTarget, ReuseCommentTarget] = createReusableTemplate()
+const [DefineViewer, ReuseViewer] = createReusableTemplate()
 const [DefineList, ReuseList] = createReusableTemplate()
 const [DefineComposer, ReuseComposer] = createReusableTemplate()
 const { width: windowWidth, height: windowHeight } = useWindowSize()
@@ -3592,717 +3593,736 @@ watch(
     />
   </DefineComposer>
 
-  <WorkspacePanel
-    id="drop-main"
-    :inert="phone && !!reviewTab"
-    :ui="{ body: 'p-0 sm:p-0 gap-0 sm:gap-0 overflow-hidden' }"
-  >
-    <template #body>
-      <UiAlert
-        v-if="owner && trashed"
-        :actions="[
-          {
-            label: 'Restore',
-            color: 'error',
-            variant: 'outline',
-            size: 'sm',
-            loading: restoring,
-            onClick: restoreDrop,
-          },
-        ]"
-        class="rounded-none border-0 border-b border-default"
-        color="error"
-        :description="
-          drop.trashReason === 'expired'
-            ? 'Nobody opened it for a while, so its link stopped working. Only you and admins can see it until you restore it.'
-            : 'Its link stopped working. Only you and admins can see it until you restore it.'
-        "
-        icon="i-mingcute-delete-2-line"
-        :title="expiryLabel(drop, now)"
-      />
-      <UiAlert
-        v-else-if="older"
-        :actions="[
-          { label: `Open v${latest.version}`, color: 'neutral', variant: 'outline', size: 'sm', to: latestTo },
-        ]"
-        class="rounded-none border-0 border-b border-default"
-        color="neutral"
-        :description="`v${latest.version} is the latest version.`"
-        icon="i-mingcute-history-line"
-        :title="`You're reading v${drop.version}`"
-      />
-      <UiAlert
-        v-else-if="sentVersion && sentNotice"
-        :actions="[
-          {
-            label: `View v${sentVersion}`,
-            color: 'neutral',
-            variant: 'outline',
-            size: 'sm',
-            to: dropPath(drop, sentVersion),
-          },
-        ]"
-        class="rounded-none border-0 border-b border-default"
-        close
-        color="neutral"
-        :description="`The link you opened pointed at v${sentVersion}. This is v${drop.version}, the latest.`"
-        icon="i-mingcute-arrow-right-up-line"
-        title="Updated since this link was shared"
-        @update:open="sentNotice = $event"
-      />
-      <div v-if="isApp" class="flex h-9 shrink-0 items-center gap-2 border-b border-default px-3">
-        <span
-          class="flex min-w-0 flex-1 items-center gap-2 rounded-md bg-elevated px-2.5 py-1 font-mono text-xs text-muted"
-        >
-          <Icon :name="SHARE_ICONS[drop.share]" class="size-3 shrink-0" />
-          <span class="truncate">{{ drop.slug || drop.link }}{{ appAt }}</span>
-        </span>
-        <LazyUiSelect v-if="pages.length > 1" v-model="page" class="w-40 font-mono" :items="pages" size="xs" />
-      </div>
-
-      <ViewerTopNav
-        v-if="phone && !inInbox && folderShown && drop.folderReview"
-        v-model:open="folderListOpen"
-        :at="folderAt"
-        :back="`Back to ${drop.folderReview.folder.title}`"
-        :items="folderItems"
-        :list="{ to: inFolder.to(drop.folderReview.folder), items: folderItems, link: inFolder.to }"
-        :name="drop.folderReview.folder.title"
-        :to="inFolder.to"
-        @back="navigateTo(inFolder.to(drop.folderReview.folder))"
-        @show="inFolder.show"
-        @step="inFolder.step"
-      />
-      <div
-        class="relative flex min-h-0 flex-1 flex-col"
-        :class="dockClearance && drop.kind !== 'folder' ? 'pb-28 sm:pb-20' : ''"
-        :style="docked ? { paddingBottom: `${reviewDock?.barHeight ?? 0}px` } : undefined"
-      >
-        <div ref="card" class="relative flex min-h-0 flex-1 flex-col" :class="{ 'overflow-y-auto': editorReady }">
-          <textarea
-            v-if="editPoint"
-            ref="firstKeys"
-            class="sr-only"
-            tabindex="-1"
-            aria-label="Document text"
-            @focus="syncEditPreview"
-            @blur="cancelEditAt"
-            @keydown="onFirstKey"
-            @input="onFirstKeysInput"
-            @compositionstart="composingKeys = true"
-            @compositionend="onFirstKeysInput"
-            @selectionchange="syncEditPreview"
-          />
-          <LazyViewerEditor
-            v-if="editing"
-            v-show="editorReady"
-            class="order-last"
-            :drop-id="drop.id"
-            :editor="live.editor.value"
-            :point="editPoint"
-            :source="clickedSource"
-            :first-keys="firstKeys"
-            :commands="handoff.commands"
-            @reveal="showEditor"
-            @focused="onEditorFocused"
-            @escape="live.leave"
-            :refused="live.refused.value !== undefined"
-            :synced="live.synced.value && !composingKeys"
-            :column="editorColumn"
-          />
-          <LazyViewerFolder
-            v-if="drop.kind === 'folder'"
-            :key="drop.id"
-            :dock-clearance="dockClearance"
-            :drop="drop"
-            :public-view="publicView"
-            :show-description="showDescription"
-          />
-          <LazyViewerSite
-            v-else-if="drop.kind === 'site'"
-            :key="drop.id"
-            ref="siteRef"
-            :address="site?.address.value?.href"
-            :build="site?.build.value"
-            :comments="comments"
-            :dock-top="reviewDock?.top"
-            :drop="drop"
-            :reviewing="listShown && !threadComment && canCommentOnPage"
-            :screenshots="screenshots"
-            @copy-image="copyCommentImage"
-            @browse="hideComments"
-            @commit="site?.identify($event)"
-            @comment="commentOnPage"
-            @navigate="navigateSite"
-            @copy-link="copyCommentLink"
-            @copy-prompt="copyCommentPrompt"
-            @send-to-agent="showAgent"
-            @focus="focusComment"
-            @resolve="resolve"
-          />
-          <LazyViewerBoard
-            v-else-if="drop.kind === 'board'"
-            :key="drop.id"
-            :drop="drop"
-            @revision="applyBoardRevision"
-          />
-          <LazyViewerLink v-else-if="drop.kind === 'link'" :key="drop.id" :drop="drop" />
-          <LazyViewerVideo
-            v-else-if="video && drop.url"
-            :key="drop.id"
-            ref="videoRef"
-            :can-comment="drop.canComment && annotationsEnabled && !trashed"
-            :comments="frameComments"
-            :link="link"
-            :src="drop.url"
-            :resume="drop.id"
-            :start="startTime(textValue(route.query.t))"
-            :title="drop.title"
-            :type="video"
-            @frame="showFrame"
-            @open="focusComment"
-          />
-          <LazyViewerPdf
-            v-else-if="pdf && drop.url"
-            :key="drop.id"
-            ref="pdfRef"
-            :can-comment="drop.canComment && annotationsEnabled && !trashed"
-            :comments="pdfComments"
-            :src="drop.url"
-            :title="drop.title"
-            @open="focusComment"
-            @page="showPage"
-          />
-          <div
-            v-else-if="drop.kind === 'file' && !drop.html"
-            :key="drop.id"
-            class="grid flex-1 place-items-center p-10 text-center"
+  <DefineViewer>
+    <WorkspacePanel
+      id="drop-main"
+      :inert="phone && !!reviewTab"
+      :ui="{ body: 'p-0 sm:p-0 gap-0 sm:gap-0 overflow-hidden' }"
+    >
+      <template #body>
+        <UiAlert
+          v-if="owner && trashed"
+          :actions="[
+            {
+              label: 'Restore',
+              color: 'error',
+              variant: 'outline',
+              size: 'sm',
+              loading: restoring,
+              onClick: restoreDrop,
+            },
+          ]"
+          class="rounded-none border-0 border-b border-default"
+          color="error"
+          :description="
+            drop.trashReason === 'expired'
+              ? 'Nobody opened it for a while, so its link stopped working. Only you and admins can see it until you restore it.'
+              : 'Its link stopped working. Only you and admins can see it until you restore it.'
+          "
+          icon="i-mingcute-delete-2-line"
+          :title="expiryLabel(drop, now)"
+        />
+        <UiAlert
+          v-else-if="older"
+          :actions="[
+            { label: `Open v${latest.version}`, color: 'neutral', variant: 'outline', size: 'sm', to: latestTo },
+          ]"
+          class="rounded-none border-0 border-b border-default"
+          color="neutral"
+          :description="`v${latest.version} is the latest version.`"
+          icon="i-mingcute-history-line"
+          :title="`You're reading v${drop.version}`"
+        />
+        <UiAlert
+          v-else-if="sentVersion && sentNotice"
+          :actions="[
+            {
+              label: `View v${sentVersion}`,
+              color: 'neutral',
+              variant: 'outline',
+              size: 'sm',
+              to: dropPath(drop, sentVersion),
+            },
+          ]"
+          class="rounded-none border-0 border-b border-default"
+          close
+          color="neutral"
+          :description="`The link you opened pointed at v${sentVersion}. This is v${drop.version}, the latest.`"
+          icon="i-mingcute-arrow-right-up-line"
+          title="Updated since this link was shared"
+          @update:open="sentNotice = $event"
+        />
+        <div v-if="isApp" class="flex h-9 shrink-0 items-center gap-2 border-b border-default px-3">
+          <span
+            class="flex min-w-0 flex-1 items-center gap-2 rounded-md bg-elevated px-2.5 py-1 font-mono text-xs text-muted"
           >
-            <div>
-              <Icon name="i-mingcute-file-line" class="size-8 text-dimmed" />
-              <p class="mt-3 font-mono text-sm">{{ drop.filename }}</p>
-              <p class="mt-1 text-sm text-muted">No preview for this file type.</p>
-              <UiButton
-                v-if="drop.url"
-                class="mt-4"
-                icon="i-mingcute-download-2-line"
-                label="Download"
-                variant="outline"
-                @click="download"
-              />
-            </div>
-          </div>
-          <template v-else-if="serverFrame">
-            <ViewerConnections />
-            <ViewerDevice :on="sizable" :bottom="dockClearance ? 16 : undefined">
-              <iframe
-                :key="`${drop.version}-${serverRuns}`"
-                ref="serverFrameRef"
-                class="block min-h-0 w-full flex-1 bg-default"
-                :src="serverFrame"
-                allow="cross-origin-isolated; fullscreen; clipboard-write"
-                :sandbox="CONTENT_SANDBOX"
-                :title="drop.title"
-              />
-            </ViewerDevice>
-          </template>
-          <div v-else-if="drop.server" :key="drop.id" class="grid flex-1 place-items-center p-10 text-center">
-            <div class="max-w-sm">
-              <Icon name="i-mingcute-server-line" class="size-8 text-dimmed" />
-              <p v-if="older" class="mt-3 text-sm text-muted">Only the latest version of this app runs.</p>
-              <p v-else class="mt-3 text-sm text-muted">
-                This app runs its server in your browser, on an origin of its own. This Drop needs
-                <NuxtLink class="text-highlighted underline" to="/docs/self-host#content-origin">app origins</NuxtLink>
-                for that.
-              </p>
-            </div>
-          </div>
-          <ViewerDevice
-            v-else-if="contentOrigin || docFrames.shown.value !== undefined"
-            :style="editorReady ? { flex: '0 0 ' + headerHeight + 'px' } : undefined"
-            :on="sizable"
-            :bottom="dockClearance ? 16 : undefined"
-          >
-            <div class="relative flex min-h-0 w-full flex-1 flex-col">
-              <iframe
-                v-for="doc in docFrames.frames.value"
-                :key="doc.key"
-                :ref="(element) => docFrames.bind(doc.key, element)"
-                class="block min-h-0 w-full flex-1 bg-default transition-opacity duration-150 motion-reduce:transition-none"
-                :class="[
-                  doc.key === docFrames.shown.value ? 'relative' : 'absolute inset-0 h-full',
-                  { 'pointer-events-none opacity-0': doc.key === docFrames.fading.value },
-                ]"
-                :style="{
-                  colorScheme:
-                    doc.key === docFrames.shown.value
-                      ? frameScheme
-                      : doc.key === docFrames.top.value
-                        ? pageScheme
-                        : undefined,
-                  zIndex: doc.key === docFrames.top.value ? 1 : undefined,
-                }"
-                data-allow-mismatch="attribute"
-                :inert="doc.key !== docFrames.shown.value || doc.key !== docFrames.top.value"
-                :allow="frameAllow(drop.kind)"
-                :sandbox="doc.src ? CONTENT_SANDBOX : previewSandbox(drop.kind)"
-                v-bind="doc.src ? { src: doc.src } : { srcdoc: doc.srcdoc }"
-                :title="drop.title"
-              />
-            </div>
-          </ViewerDevice>
-
-          <template v-if="galleryShown">
-            <UiTooltip v-if="prevImage" :kbds="['←']" :text="prevImage.title">
-              <UiButton
-                aria-label="Previous image"
-                data-gallery
-                class="absolute top-1/2 left-3 z-10 -translate-y-1/2 rounded-full shadow-sm pointer-coarse:size-11 pointer-coarse:justify-center"
-                icon="i-mingcute-left-line"
-                variant="outline"
-                @click="gallery.step(-1)"
-              />
-            </UiTooltip>
-            <UiTooltip v-if="nextImage" :kbds="['→']" :text="nextImage.title">
-              <UiButton
-                aria-label="Next image"
-                data-gallery
-                class="absolute top-1/2 right-3 z-10 -translate-y-1/2 rounded-full shadow-sm pointer-coarse:size-11 pointer-coarse:justify-center"
-                icon="i-mingcute-right-line"
-                variant="outline"
-                @click="gallery.step(1)"
-              />
-            </UiTooltip>
-          </template>
-
-          <LazyViewerDiff
-            v-if="shownVersion && !editing"
-            :key="shownVersion.version"
-            :previous="previousVersion"
-            :link="changesLink(shownVersion)"
-            :version="shownVersion"
-            @close="closeChanges"
-          />
+            <Icon :name="SHARE_ICONS[drop.share]" class="size-3 shrink-0" />
+            <span class="truncate">{{ drop.slug || drop.link }}{{ appAt }}</span>
+          </span>
+          <LazyUiSelect v-if="pages.length > 1" v-model="page" class="w-40 font-mono" :items="pages" size="xs" />
         </div>
-        <ViewerReviewDock
-          ref="reviewDock"
-          :data-inbox="inInbox || undefined"
-          :docked="docked"
-          :bare="!dockTools"
-          :class="{ invisible: siteRef?.capturing || (variants?.immersive && !variants.canvas && !reviewing) }"
-          :editing="editing || !!editPoint"
-          :open="dockOpen && !reviewTab"
-          :label="panelTab === 'agent' ? 'Agent' : 'Comments'"
-          :keep-focus="keepThreadFocus || panelTab === 'agent'"
-          :overlay="Boolean(lightbox)"
-          :settle="whenHeld"
-          :heading="popover?.type === 'new' || siteRef?.pending ? 'row' : 'none'"
-          v-model:peek="peek"
-          :folded="pillFolded"
-          :handle-label="handleLabel"
-          :title="inInbox ? `Comment on drop · ${drop.title}` : 'New comment'"
-          @close="closeComments"
+
+        <ViewerTopNav
+          v-if="phone && !inInbox && folderShown && drop.folderReview"
+          v-model:open="folderListOpen"
+          :at="folderAt"
+          :back="`Back to ${drop.folderReview.folder.title}`"
+          :items="folderItems"
+          :list="{ to: inFolder.to(drop.folderReview.folder), items: folderItems, link: inFolder.to }"
+          :name="drop.folderReview.folder.title"
+          :to="inFolder.to"
+          @back="navigateTo(inFolder.to(drop.folderReview.folder))"
+          @show="inFolder.show"
+          @step="inFolder.step"
+        />
+        <div
+          class="relative flex min-h-0 flex-1 flex-col"
+          :class="dockClearance && drop.kind !== 'folder' ? 'pb-28 sm:pb-20' : ''"
+          :style="docked ? { paddingBottom: `${reviewDock?.barHeight ?? 0}px` } : undefined"
         >
-          <template #handle>
-            <DropMark class="h-3.5 w-5" />
-            <span v-if="openCount" aria-hidden="true" class="inline-flex items-center gap-0.5">
-              <Icon :name="COMMENT_ICON" class="size-3" />{{ openCount }}
-            </span>
-            <span v-if="presence.people.value.length" aria-hidden="true" class="flex -space-x-0.5">
-              <span
-                v-for="person in presence.people.value.slice(0, 3)"
-                :key="person.id"
-                class="size-1.5 rounded-full ring-1 ring-(--ui-bg)"
-                :style="{ backgroundColor: person.color }"
-              />
-            </span>
-          </template>
-          <template #decision>
-            <LazyViewerDecision
-              v-if="decisions"
-              :key="`${drop.id}:${drop.version}:${decisionsRevision ?? 0}`"
-              ref="decisionRef"
-              v-model:collapsed="decisionCollapsed"
-              v-model:shown="shownQuestion"
-              :draft-scope="draftScope"
-              :busy="deciding"
-              :hidden="commentMode || (docked && decisionCollapsed)"
-              full-screen-on-phone
-              :decisions="decisions"
-              :picks="currentPicks"
-              :readonly="!canDecide"
-              :manage="drop.isOwner"
-              :resolutions="currentResolutions"
-              :threads="currentThreads"
-              :version="drop.version"
-              :votes="currentVotes"
-              @answer="decide"
-              @edit="editAnswerMessage"
-              @resolve="resolveQuestionThread"
+          <div ref="card" class="relative flex min-h-0 flex-1 flex-col" :class="{ 'overflow-y-auto': editorReady }">
+            <textarea
+              v-if="editPoint"
+              ref="firstKeys"
+              class="sr-only"
+              tabindex="-1"
+              aria-label="Document text"
+              @focus="syncEditPreview"
+              @blur="cancelEditAt"
+              @keydown="onFirstKey"
+              @input="onFirstKeysInput"
+              @compositionstart="composingKeys = true"
+              @compositionend="onFirstKeysInput"
+              @selectionchange="syncEditPreview"
             />
-            <ViewerPageTab
-              ref="pageTab"
-              :key="`${drop.id}:${drop.version}`"
-              :can-comment="canCommentOnPage && !marking && (!canUseCommentMode || commentMode)"
-              :mode="commentMode"
-              :comments="overlays.pins ? wholePage : []"
-              :draft-key="isApp ? page : undefined"
-              :visible="pageTabShown && !docked && (commentMode ? !commentsOpen && !popover : !inInbox)"
-              @draft-change="trackPageDraft"
-              @expand="expandPageTab"
-              @open="focusComment"
-            >
-              <ReuseCommentTarget />
-            </ViewerPageTab>
-            <Teleport v-if="draftNotes" to="body">
-              <LazyViewerDraftNotes
-                ref="draftNotesEditor"
-                :key="draftNotes.key"
-                :source="draftNotes.source"
-                :place="draftNotes.place"
-                :storage-key="draftNotes.key"
-                :saving="draftNotes.saving"
-                :part="draftNotes.write.op === 'reply' ? 'reply' : 'notes'"
-                @commit="commitDraftNotes"
-                @discard="discardDraftNotes"
-                @size="(height) => send({ type: 'draft-size', height })"
-              />
-            </Teleport>
-            <LazyViewerDraftTab v-if="writing" :draft="writing" @back="agentDraft.leave" />
-            <LazyViewerUnpublishedTab
-              v-else-if="drop.unpublishedEdits && drop.canEdit && !editing && !shownVersion"
-              :opening="live.opening.value"
-              @edit="startEdit()"
+            <LazyViewerEditor
+              v-if="editing"
+              v-show="editorReady"
+              class="order-last"
+              :drop-id="drop.id"
+              :editor="live.editor.value"
+              :point="editPoint"
+              :source="clickedSource"
+              :first-keys="firstKeys"
+              :commands="handoff.commands"
+              @reveal="showEditor"
+              @focused="onEditorFocused"
+              @escape="live.leave"
+              :refused="live.refused.value !== undefined"
+              :synced="live.synced.value && !composingKeys"
+              :column="editorColumn"
             />
-            <LazyViewerItemsTab
-              v-if="variants && !variants.canvas && !editing && !lightbox && !shownVersion"
-              :state="variants"
-              @command="picker"
-            />
-          </template>
-          <template v-if="!phone && folderShown && drop.folderReview" #below>
-            <LazyViewerFolderNav
-              v-model:open="folderListOpen"
-              :at="folderAt"
-              :folder="drop.folderReview.folder.title"
-              :list="{ to: inFolder.to(drop.folderReview.folder), items: folderItems, link: inFolder.to }"
-              :items="folderItems"
-              :to="inFolder.to"
-              variant="counter"
-              @show="inFolder.show"
-              @step="inFolder.step"
-            />
-          </template>
-          <template #panel>
-            <ReuseCommentTarget v-if="!popover || popover.type === 'thread'" />
-            <ReuseComposer v-if="!floating" />
-            <LazyViewerPanelTabs
-              v-if="agentOwner && !popover && !siteRef?.pending"
-              :comments="hasComments ? openCount : undefined"
-              :tab="panelTab"
-              @close="closeComments"
-              @update:tab="showPanel"
-            />
-            <LazyViewerAgent
-              v-if="agentOpened"
-              v-show="panelTab === 'agent'"
+            <LazyViewerFolder
+              v-if="drop.kind === 'folder'"
               :key="drop.id"
-              ref="agentRef"
+              :dock-clearance="dockClearance"
+              :drop="drop"
+              :public-view="publicView"
+              :show-description="showDescription"
+            />
+            <LazyViewerSite
+              v-else-if="drop.kind === 'site'"
+              :key="drop.id"
+              ref="siteRef"
+              :address="site?.address.value?.href"
+              :build="site?.build.value"
               :comments="comments"
-              :drop="drop.id"
-              :shown="agentShown"
-              @open-comment="focusComment"
+              :dock-top="reviewDock?.top"
+              :drop="drop"
+              :reviewing="listShown && !threadComment && canCommentOnPage"
+              :screenshots="screenshots"
+              @copy-image="copyCommentImage"
+              @browse="hideComments"
+              @commit="site?.identify($event)"
+              @comment="commentOnPage"
+              @navigate="navigateSite"
+              @copy-link="copyCommentLink"
+              @copy-prompt="copyCommentPrompt"
+              @send-to-agent="showAgent"
+              @focus="focusComment"
+              @resolve="resolve"
             />
-            <ReuseList v-if="!sideReview" />
-          </template>
-          <template v-if="questionsButton" #float>
-            <button
-              class="pointer-events-auto mb-1 inline-flex min-h-9 items-center gap-1 self-center rounded-full border border-default bg-default px-3 text-xs font-medium text-default shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-inverted active:bg-elevated"
-              data-usage="next-question"
-              type="button"
-              @click="nextQuestion"
-            >
-              {{ questionsLeft.length }} {{ questionsLeft.length === 1 ? "question" : "questions" }} to answer
-              <Icon class="size-3.5" name="i-mingcute-down-line" />
-            </button>
-          </template>
-          <template v-if="docked" #bar>
-            <ViewerPhoneBar
+            <LazyViewerBoard
+              v-else-if="drop.kind === 'board'"
               :key="drop.id"
-              :count="openCount"
-              :open="sheetOpen"
-              :quiet="dockOpen"
-              @draft-change="trackPageDraft"
-              @more="sheetOpen = true"
+              :drop="drop"
+              @revision="applyBoardRevision"
             />
-            <LazyViewerPhoneSheet
-              v-model:open="sheetOpen"
-              :comments="openCount"
-              :done="sheetDone"
-              :items="sheetItems"
-              :questions="questionsLeft.length"
-              @comments="showComments"
-              @questions="answerQuestion()"
+            <LazyViewerLink v-else-if="drop.kind === 'link'" :key="drop.id" :drop="drop" />
+            <LazyViewerVideo
+              v-else-if="video && drop.url"
+              :key="drop.id"
+              ref="videoRef"
+              :can-comment="drop.canComment && annotationsEnabled && !trashed"
+              :comments="frameComments"
+              :link="link"
+              :src="drop.url"
+              :resume="drop.id"
+              :start="startTime(textValue(route.query.t))"
+              :title="drop.title"
+              :type="video"
+              @frame="showFrame"
+              @open="focusComment"
             />
-          </template>
-          <template #toolbar>
-            <template v-if="!inInbox && phone && decisions && !docked">
-              <UiButton
-                :aria-label="answered ? 'Answered, show the question' : 'Answer the question'"
-                class="shrink-0"
-                :data-review-primary="!answered || undefined"
-                data-usage="answer"
-                :icon="answered ? 'i-mingcute-check-line' : 'i-mingcute-question-line'"
-                :label="answered ? 'Answered' : 'Answer'"
-                size="xs"
-                variant="ghost"
-                aria-haspopup="dialog"
-                @click="answerQuestion"
-              />
-              <span aria-hidden="true" class="w-1 shrink-0" />
-            </template>
-            <template v-if="galleryShown">
-              <LazyViewerGallery
-                :at="galleryAt"
-                :items="galleryItems"
-                :to="gallery.to"
-                @show="gallery.show"
-                @step="gallery.step"
-              />
-              <span aria-hidden="true" class="w-1 shrink-0" />
-            </template>
-            <template v-if="variants && !editing && !lightbox && !shownVersion">
-              <LazyViewerVariants
-                :state="variants"
-                :version="drop.version"
-                @command="
-                  (command, index) =>
-                    command === 'move' || command === 'hand' ? canvasTool(command) : picker(command, index)
-                "
-                @view="(hash) => send({ type: 'picker', do: 'view', hash })"
-              />
-              <span v-if="prototypeCanvas" aria-hidden="true" class="w-1 shrink-0 max-sm:hidden" />
-            </template>
-            <template v-if="hasComments && !trashed && marking">
-              <LazyViewerMarkTools
-                :finishing="annotations.finishing.value"
-                :marks="annotations.marks.value"
-                :pen="pen"
-                @cancel="setTool('browse')"
-                @color="colorMark"
-                @done="finishMark"
-                @size="sizeMark"
-                @tip="annotations.mark($event)"
-                @undo="undoMark"
-              />
-            </template>
-            <UiButton
-              size="xs"
-              v-else-if="!inInbox && showPresent && !docked"
-              data-usage="present"
-              icon="i-mingcute-presentation-2-line"
-              label="Present"
-              variant="ghost"
-              @click="present"
+            <LazyViewerPdf
+              v-else-if="pdf && drop.url"
+              :key="drop.id"
+              ref="pdfRef"
+              :can-comment="drop.canComment && annotationsEnabled && !trashed"
+              :comments="pdfComments"
+              :src="drop.url"
+              :title="drop.title"
+              @open="focusComment"
+              @page="showPage"
             />
-            <span
-              v-if="hasComments && !trashed"
-              aria-hidden="true"
-              class="w-1 shrink-0"
-              :class="prototypeCanvas && 'max-sm:hidden'"
-            />
-            <template v-if="editing">
-              <UiButton
-                v-if="live.refused.value"
-                size="xs"
-                :label="`Open v${live.refused.value}`"
-                @click="live.openRefused()"
-              />
-              <UiButton v-else-if="!live.writable.value" label="Close" size="xs" variant="ghost" @click="live.leave" />
-              <UiButton
-                v-else-if="live.saveError.value"
-                label="Not saved · Retry"
-                size="xs"
-                :loading="live.saving.value"
-                variant="ghost"
-                @click="live.save"
-              />
-              <ConnectionStatus
-                v-else-if="live.status.value !== 'connected'"
-                class="px-2 text-xs text-muted data-[status=reconnecting]:text-error"
-                :status="live.status.value"
-              >
-                <ConnectionStatusLabel />
-              </ConnectionStatus>
-            </template>
-            <UiTooltip
-              v-if="presence.people.value.length && !barActions.some((action) => action.id === 'share')"
-              :content="{ side: 'top', sideOffset: 8 }"
-              :text="hereLabel"
+            <div
+              v-else-if="drop.kind === 'file' && !drop.html"
+              :key="drop.id"
+              class="grid flex-1 place-items-center p-10 text-center"
             >
-              <UiButton v-bind="shareButton" class="shrink-0" size="xs" variant="ghost" @click="openShare">
-                <ViewerPresence :people="presence.people.value" />
-              </UiButton>
-            </UiTooltip>
-            <LazyViewerResources v-if="hasLinks" :related-to="relatesTo" :resources="drop.resources ?? []" />
-            <UiButton
-              v-if="sideReview"
-              aria-controls="drop-review"
-              :aria-expanded="reviewOpen"
-              data-usage="github-review"
-              icon="i-mingcute-github-line"
-              label="Review"
-              size="xs"
-              variant="ghost"
-              @click="reviewOpen ? closeReview() : showReview()"
-            />
-            <template v-for="action in barActions" :key="action.id">
-              <ViewerCommentsSegment
-                v-if="action.id === 'comments'"
-                :hide-trigger="!inBar(action)"
-                :icon-only="!pillLayout.named.includes('comments')"
-                :shortcut="action.item.kbds?.[0]?.toString()"
-                v-model:on="commentMode"
-                :can-use-mode="canUseCommentMode"
-                :count="openCount"
-                :unseen="visibleUnseen"
-                :waiting="recovery.docked.value ? deliveryCount : 0"
-                :reference="reviewDock?.toolbar ?? undefined"
-                :list-open="listShown && !popover"
-                :list-id="sideReview ? 'drop-review' : 'drop-comments'"
-                :pins="!inInbox && showPinToggle"
-                :pins-shown="overlays.pins"
-                @toggle="toggleCommentMode"
-                @pins="toggleOverlay('pins')"
-              >
-                <template #tools>
-                  <Transition
-                    enter-active-class="motion-safe:[animation:col-in_240ms_var(--ease-out)] *:overflow-hidden"
-                    leave-active-class="motion-safe:[animation:col-in_180ms_var(--ease-out)_reverse] *:overflow-hidden"
-                    @before-leave="(element) => element.setAttribute('inert', '')"
-                  >
-                    <ViewerCopyPrompt
-                      v-if="!inInbox && showCopyPrompt"
-                      :count="waiting.length"
-                      :errors="pageErrors.length"
-                      :value="prompt"
-                    />
-                  </Transition>
-                </template>
-              </ViewerCommentsSegment>
-              <InboxDone
-                v-else-if="action.id === 'done' && completion"
-                v-bind="completion"
-                :icon-only="!pillLayout.named.includes('done')"
-                :aria-keyshortcuts="action.item.kbds?.[0]?.toString()"
-              />
-              <UiTooltip
-                v-else
-                :content="{ side: 'top', sideOffset: 8 }"
-                :kbds="action.item.kbds"
-                :text="(action.id === 'share' && hereLabel) || action.item.label"
-              >
+              <div>
+                <Icon name="i-mingcute-file-line" class="size-8 text-dimmed" />
+                <p class="mt-3 font-mono text-sm">{{ drop.filename }}</p>
+                <p class="mt-1 text-sm text-muted">No preview for this file type.</p>
                 <UiButton
-                  v-bind="pillButton(action)"
-                  class="shrink-0"
-                  size="xs"
-                  variant="ghost"
-                  @click="pressPill(action, $event)"
-                >
-                  <template v-if="action.id === 'share' && presence.people.value.length" #leading>
-                    <ViewerPresence :people="presence.people.value" />
-                  </template>
-                </UiButton>
+                  v-if="drop.url"
+                  class="mt-4"
+                  icon="i-mingcute-download-2-line"
+                  label="Download"
+                  variant="outline"
+                  @click="download"
+                />
+              </div>
+            </div>
+            <template v-else-if="serverFrame">
+              <ViewerConnections />
+              <ViewerDevice :on="sizable" :bottom="dockClearance ? 16 : undefined">
+                <iframe
+                  :key="`${drop.version}-${serverRuns}`"
+                  ref="serverFrameRef"
+                  class="block min-h-0 w-full flex-1 bg-default"
+                  :src="serverFrame"
+                  allow="cross-origin-isolated; fullscreen; clipboard-write"
+                  :sandbox="CONTENT_SANDBOX"
+                  :title="drop.title"
+                />
+              </ViewerDevice>
+            </template>
+            <div v-else-if="drop.server" :key="drop.id" class="grid flex-1 place-items-center p-10 text-center">
+              <div class="max-w-sm">
+                <Icon name="i-mingcute-server-line" class="size-8 text-dimmed" />
+                <p v-if="older" class="mt-3 text-sm text-muted">Only the latest version of this app runs.</p>
+                <p v-else class="mt-3 text-sm text-muted">
+                  This app runs its server in your browser, on an origin of its own. This Drop needs
+                  <NuxtLink class="text-highlighted underline" to="/docs/self-host#content-origin"
+                    >app origins</NuxtLink
+                  >
+                  for that.
+                </p>
+              </div>
+            </div>
+            <ViewerDevice
+              v-else-if="contentOrigin || docFrames.shown.value !== undefined"
+              :style="editorReady ? { flex: '0 0 ' + headerHeight + 'px' } : undefined"
+              :on="sizable"
+              :bottom="dockClearance ? 16 : undefined"
+            >
+              <div class="relative flex min-h-0 w-full flex-1 flex-col">
+                <iframe
+                  v-for="doc in docFrames.frames.value"
+                  :key="doc.key"
+                  :ref="(element) => docFrames.bind(doc.key, element)"
+                  class="block min-h-0 w-full flex-1 bg-default transition-opacity duration-150 motion-reduce:transition-none"
+                  :class="[
+                    doc.key === docFrames.shown.value ? 'relative' : 'absolute inset-0 h-full',
+                    { 'pointer-events-none opacity-0': doc.key === docFrames.fading.value },
+                  ]"
+                  :style="{
+                    colorScheme:
+                      doc.key === docFrames.shown.value
+                        ? frameScheme
+                        : doc.key === docFrames.top.value
+                          ? pageScheme
+                          : undefined,
+                    zIndex: doc.key === docFrames.top.value ? 1 : undefined,
+                  }"
+                  data-allow-mismatch="attribute"
+                  :inert="doc.key !== docFrames.shown.value || doc.key !== docFrames.top.value"
+                  :allow="frameAllow(drop.kind)"
+                  :sandbox="doc.src ? CONTENT_SANDBOX : previewSandbox(drop.kind)"
+                  v-bind="doc.src ? { src: doc.src } : { srcdoc: doc.srcdoc }"
+                  :title="drop.title"
+                />
+              </div>
+            </ViewerDevice>
+
+            <template v-if="galleryShown">
+              <UiTooltip v-if="prevImage" :kbds="['←']" :text="prevImage.title">
+                <UiButton
+                  aria-label="Previous image"
+                  data-gallery
+                  class="absolute top-1/2 left-3 z-10 -translate-y-1/2 rounded-full shadow-sm pointer-coarse:size-11 pointer-coarse:justify-center"
+                  icon="i-mingcute-left-line"
+                  variant="outline"
+                  @click="gallery.step(-1)"
+                />
+              </UiTooltip>
+              <UiTooltip v-if="nextImage" :kbds="['→']" :text="nextImage.title">
+                <UiButton
+                  aria-label="Next image"
+                  data-gallery
+                  class="absolute top-1/2 right-3 z-10 -translate-y-1/2 rounded-full shadow-sm pointer-coarse:size-11 pointer-coarse:justify-center"
+                  icon="i-mingcute-right-line"
+                  variant="outline"
+                  @click="gallery.step(1)"
+                />
               </UiTooltip>
             </template>
-            <LazyInboxPopover
-              v-if="!inInbox && me && !marking && !docked"
-              :drop-id="drop.id"
-              :thread-id="popover?.type === 'thread' ? popover.id : undefined"
-              :reference="reviewDock?.toolbar ?? undefined"
+
+            <LazyViewerDiff
+              v-if="shownVersion && !editing"
+              :key="shownVersion.version"
+              :previous="previousVersion"
+              :link="changesLink(shownVersion)"
+              :version="shownVersion"
+              @close="closeChanges"
             />
-            <UiTooltip v-if="inboxOrigin && !inInbox && !docked" text="Back to Inbox">
-              <UiButton
-                aria-label="Back to Inbox"
-                class="shrink-0"
-                data-review-primary
-                icon="i-mingcute-arrow-left-line"
-                size="xs"
-                @click="backToInbox"
+          </div>
+          <ViewerReviewDock
+            ref="reviewDock"
+            :data-inbox="inInbox || undefined"
+            :docked="docked"
+            :bare="!dockTools"
+            :class="{ invisible: siteRef?.capturing || (variants?.immersive && !variants.canvas && !reviewing) }"
+            :editing="editing || !!editPoint"
+            :open="dockOpen && !reviewTab"
+            :label="panelTab === 'agent' ? 'Agent' : 'Comments'"
+            :keep-focus="keepThreadFocus || panelTab === 'agent'"
+            :overlay="Boolean(lightbox)"
+            :settle="whenHeld"
+            :heading="popover?.type === 'new' || siteRef?.pending ? 'row' : 'none'"
+            v-model:peek="peek"
+            :folded="pillFolded"
+            :handle-label="handleLabel"
+            :title="inInbox ? `Comment on drop · ${drop.title}` : 'New comment'"
+            @close="closeComments"
+          >
+            <template #handle>
+              <DropMark class="h-3.5 w-5" />
+              <span v-if="openCount" aria-hidden="true" class="inline-flex items-center gap-0.5">
+                <Icon :name="COMMENT_ICON" class="size-3" />{{ openCount }}
+              </span>
+              <span v-if="presence.people.value.length" aria-hidden="true" class="flex -space-x-0.5">
+                <span
+                  v-for="person in presence.people.value.slice(0, 3)"
+                  :key="person.id"
+                  class="size-1.5 rounded-full ring-1 ring-(--ui-bg)"
+                  :style="{ backgroundColor: person.color }"
+                />
+              </span>
+            </template>
+            <template #decision>
+              <LazyViewerDecision
+                v-if="decisions"
+                :key="`${drop.id}:${drop.version}:${decisionsRevision ?? 0}`"
+                ref="decisionRef"
+                v-model:collapsed="decisionCollapsed"
+                v-model:shown="shownQuestion"
+                :draft-scope="draftScope"
+                :busy="deciding"
+                :hidden="commentMode || (docked && decisionCollapsed)"
+                full-screen-on-phone
+                :decisions="decisions"
+                :picks="currentPicks"
+                :readonly="!canDecide"
+                :manage="drop.isOwner"
+                :resolutions="currentResolutions"
+                :threads="currentThreads"
+                :version="drop.version"
+                :votes="currentVotes"
+                @answer="decide"
+                @edit="editAnswerMessage"
+                @resolve="resolveQuestionThread"
               />
-            </UiTooltip>
-            <LazyViewerShare
-              v-if="shareLoaded"
-              v-model:open="shareOpen"
-              :url="shareLink"
-              :drop="drop"
-              :invoker="shareInvoker"
-              :reference="reviewDock?.toolbar ?? undefined"
-              @restore-focus="restoreToolFocus"
-            />
-            <ViewerToolbar
-              v-if="!inInbox && pinnedViews.length && !docked"
-              :overlays="overlays"
-              :sizable="false"
-              :tool="tool"
-              :tools="[]"
-              :views="pinnedViews"
-              @toggle="toggleOverlay"
-              @tool="setTool"
-            />
-            <ViewerMoreMenu
-              ref="moreMenu"
-              :bare="docked"
-              v-model:open="moreOpen"
-              v-model:pop="detailsPop"
-              :active="toolOn"
-              :details="drop.kind !== 'markdown'"
-              :handoff="shareOpen || detailsPop || editNoteOpen || customizeOpen"
-              :items="moreItems"
-              :reference="reviewDock?.toolbar ?? undefined"
-              @restore-focus="restoreToolFocus()"
-            >
-              <template #details><ReuseDetails /></template>
-              <template #activity><ReuseActivity /></template>
-            </ViewerMoreMenu>
-            <LazyViewerPillCustomize
-              v-if="customizeRequested"
-              v-model:layout="pillLayout"
-              v-model:open="customizeOpen"
-              :actions="customizeRows"
-              :defaults="pillDefaults"
-              :reserved="Object.keys(viewerShortcuts)"
-              :reference="reviewDock?.toolbar ?? undefined"
-              @restore-focus="restoreToolFocus()"
-            />
-            <LazyViewerEditNote
-              v-if="drop.editNote && !drop.canEdit"
-              v-model:open="editNoteOpen"
-              :can-comment="drop.canComment"
-              :note="drop.editNote"
-              :reference="reviewDock?.toolbar ?? undefined"
-              @restore-focus="restoreToolFocus()"
-              @copy="copyMarkdown('Markdown copied')"
-            />
-          </template>
-        </ViewerReviewDock>
-      </div>
-    </template>
-  </WorkspacePanel>
-  <LazyViewerGitHubReview
-    v-if="githubReview && !trashed"
+              <ViewerPageTab
+                ref="pageTab"
+                :key="`${drop.id}:${drop.version}`"
+                :can-comment="canCommentOnPage && !marking && (!canUseCommentMode || commentMode)"
+                :mode="commentMode"
+                :comments="overlays.pins ? wholePage : []"
+                :draft-key="isApp ? page : undefined"
+                :visible="pageTabShown && !docked && (commentMode ? !commentsOpen && !popover : !inInbox)"
+                @draft-change="trackPageDraft"
+                @expand="expandPageTab"
+                @open="focusComment"
+              >
+                <ReuseCommentTarget />
+              </ViewerPageTab>
+              <Teleport v-if="draftNotes" to="body">
+                <LazyViewerDraftNotes
+                  ref="draftNotesEditor"
+                  :key="draftNotes.key"
+                  :source="draftNotes.source"
+                  :place="draftNotes.place"
+                  :storage-key="draftNotes.key"
+                  :saving="draftNotes.saving"
+                  :part="draftNotes.write.op === 'reply' ? 'reply' : 'notes'"
+                  @commit="commitDraftNotes"
+                  @discard="discardDraftNotes"
+                  @size="(height) => send({ type: 'draft-size', height })"
+                />
+              </Teleport>
+              <LazyViewerDraftTab v-if="writing" :draft="writing" @back="agentDraft.leave" />
+              <LazyViewerUnpublishedTab
+                v-else-if="drop.unpublishedEdits && drop.canEdit && !editing && !shownVersion"
+                :opening="live.opening.value"
+                @edit="startEdit()"
+              />
+              <LazyViewerItemsTab
+                v-if="variants && !variants.canvas && !editing && !lightbox && !shownVersion"
+                :state="variants"
+                @command="picker"
+              />
+            </template>
+            <template v-if="!phone && folderShown && drop.folderReview" #below>
+              <LazyViewerFolderNav
+                v-model:open="folderListOpen"
+                :at="folderAt"
+                :folder="drop.folderReview.folder.title"
+                :list="{ to: inFolder.to(drop.folderReview.folder), items: folderItems, link: inFolder.to }"
+                :items="folderItems"
+                :to="inFolder.to"
+                variant="counter"
+                @show="inFolder.show"
+                @step="inFolder.step"
+              />
+            </template>
+            <template #panel>
+              <ReuseCommentTarget v-if="!popover || popover.type === 'thread'" />
+              <ReuseComposer v-if="!floating" />
+              <LazyViewerPanelTabs
+                v-if="agentOwner && !popover && !siteRef?.pending"
+                :comments="hasComments ? openCount : undefined"
+                :tab="panelTab"
+                @close="closeComments"
+                @update:tab="showPanel"
+              />
+              <LazyViewerAgent
+                v-if="agentOpened"
+                v-show="panelTab === 'agent'"
+                :key="drop.id"
+                ref="agentRef"
+                :comments="comments"
+                :drop="drop.id"
+                :shown="agentShown"
+                @open-comment="focusComment"
+              />
+              <ReuseList v-if="!sideReview" />
+            </template>
+            <template v-if="questionsButton" #float>
+              <button
+                class="pointer-events-auto mb-1 inline-flex min-h-9 items-center gap-1 self-center rounded-full border border-default bg-default px-3 text-xs font-medium text-default shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-inverted active:bg-elevated"
+                data-usage="next-question"
+                type="button"
+                @click="nextQuestion"
+              >
+                {{ questionsLeft.length }} {{ questionsLeft.length === 1 ? "question" : "questions" }} to answer
+                <Icon class="size-3.5" name="i-mingcute-down-line" />
+              </button>
+            </template>
+            <template v-if="docked" #bar>
+              <ViewerPhoneBar
+                :key="drop.id"
+                :count="openCount"
+                :open="sheetOpen"
+                :quiet="dockOpen"
+                @draft-change="trackPageDraft"
+                @more="sheetOpen = true"
+              />
+              <LazyViewerPhoneSheet
+                v-model:open="sheetOpen"
+                :comments="openCount"
+                :done="sheetDone"
+                :items="sheetItems"
+                :questions="questionsLeft.length"
+                @comments="showComments"
+                @questions="answerQuestion()"
+              />
+            </template>
+            <template #toolbar>
+              <template v-if="!inInbox && phone && decisions && !docked">
+                <UiButton
+                  :aria-label="answered ? 'Answered, show the question' : 'Answer the question'"
+                  class="shrink-0"
+                  :data-review-primary="!answered || undefined"
+                  data-usage="answer"
+                  :icon="answered ? 'i-mingcute-check-line' : 'i-mingcute-question-line'"
+                  :label="answered ? 'Answered' : 'Answer'"
+                  size="xs"
+                  variant="ghost"
+                  aria-haspopup="dialog"
+                  @click="answerQuestion"
+                />
+                <span aria-hidden="true" class="w-1 shrink-0" />
+              </template>
+              <template v-if="galleryShown">
+                <LazyViewerGallery
+                  :at="galleryAt"
+                  :items="galleryItems"
+                  :to="gallery.to"
+                  @show="gallery.show"
+                  @step="gallery.step"
+                />
+                <span aria-hidden="true" class="w-1 shrink-0" />
+              </template>
+              <template v-if="variants && !editing && !lightbox && !shownVersion">
+                <LazyViewerVariants
+                  :state="variants"
+                  :version="drop.version"
+                  @command="
+                    (command, index) =>
+                      command === 'move' || command === 'hand' ? canvasTool(command) : picker(command, index)
+                  "
+                  @view="(hash) => send({ type: 'picker', do: 'view', hash })"
+                />
+                <span v-if="prototypeCanvas" aria-hidden="true" class="w-1 shrink-0 max-sm:hidden" />
+              </template>
+              <template v-if="hasComments && !trashed && marking">
+                <LazyViewerMarkTools
+                  :finishing="annotations.finishing.value"
+                  :marks="annotations.marks.value"
+                  :pen="pen"
+                  @cancel="setTool('browse')"
+                  @color="colorMark"
+                  @done="finishMark"
+                  @size="sizeMark"
+                  @tip="annotations.mark($event)"
+                  @undo="undoMark"
+                />
+              </template>
+              <UiButton
+                size="xs"
+                v-else-if="!inInbox && showPresent && !docked"
+                data-usage="present"
+                icon="i-mingcute-presentation-2-line"
+                label="Present"
+                variant="ghost"
+                @click="present"
+              />
+              <span
+                v-if="hasComments && !trashed"
+                aria-hidden="true"
+                class="w-1 shrink-0"
+                :class="prototypeCanvas && 'max-sm:hidden'"
+              />
+              <template v-if="editing">
+                <UiButton
+                  v-if="live.refused.value"
+                  size="xs"
+                  :label="`Open v${live.refused.value}`"
+                  @click="live.openRefused()"
+                />
+                <UiButton
+                  v-else-if="!live.writable.value"
+                  label="Close"
+                  size="xs"
+                  variant="ghost"
+                  @click="live.leave"
+                />
+                <UiButton
+                  v-else-if="live.saveError.value"
+                  label="Not saved · Retry"
+                  size="xs"
+                  :loading="live.saving.value"
+                  variant="ghost"
+                  @click="live.save"
+                />
+                <ConnectionStatus
+                  v-else-if="live.status.value !== 'connected'"
+                  class="px-2 text-xs text-muted data-[status=reconnecting]:text-error"
+                  :status="live.status.value"
+                >
+                  <ConnectionStatusLabel />
+                </ConnectionStatus>
+              </template>
+              <UiTooltip
+                v-if="presence.people.value.length && !barActions.some((action) => action.id === 'share')"
+                :content="{ side: 'top', sideOffset: 8 }"
+                :text="hereLabel"
+              >
+                <UiButton v-bind="shareButton" class="shrink-0" size="xs" variant="ghost" @click="openShare">
+                  <ViewerPresence :people="presence.people.value" />
+                </UiButton>
+              </UiTooltip>
+              <LazyViewerResources v-if="hasLinks" :related-to="relatesTo" :resources="drop.resources ?? []" />
+              <UiButton
+                v-if="sideReview"
+                aria-controls="drop-review"
+                :aria-expanded="reviewOpen"
+                data-usage="github-review"
+                icon="i-mingcute-github-line"
+                label="Review"
+                size="xs"
+                variant="ghost"
+                @click="reviewOpen ? closeReview() : showReview()"
+              />
+              <template v-for="action in barActions" :key="action.id">
+                <ViewerCommentsSegment
+                  v-if="action.id === 'comments'"
+                  :hide-trigger="!inBar(action)"
+                  :icon-only="!pillLayout.named.includes('comments')"
+                  :shortcut="action.item.kbds?.[0]?.toString()"
+                  v-model:on="commentMode"
+                  :can-use-mode="canUseCommentMode"
+                  :count="openCount"
+                  :unseen="visibleUnseen"
+                  :waiting="recovery.docked.value ? deliveryCount : 0"
+                  :reference="reviewDock?.toolbar ?? undefined"
+                  :list-open="listShown && !popover"
+                  :list-id="sideReview ? 'drop-review' : 'drop-comments'"
+                  :pins="!inInbox && showPinToggle"
+                  :pins-shown="overlays.pins"
+                  @toggle="toggleCommentMode"
+                  @pins="toggleOverlay('pins')"
+                >
+                  <template #tools>
+                    <Transition
+                      enter-active-class="motion-safe:[animation:col-in_240ms_var(--ease-out)] *:overflow-hidden"
+                      leave-active-class="motion-safe:[animation:col-in_180ms_var(--ease-out)_reverse] *:overflow-hidden"
+                      @before-leave="(element) => element.setAttribute('inert', '')"
+                    >
+                      <ViewerCopyPrompt
+                        v-if="!inInbox && showCopyPrompt"
+                        :count="waiting.length"
+                        :errors="pageErrors.length"
+                        :value="prompt"
+                      />
+                    </Transition>
+                  </template>
+                </ViewerCommentsSegment>
+                <InboxDone
+                  v-else-if="action.id === 'done' && completion"
+                  v-bind="completion"
+                  :icon-only="!pillLayout.named.includes('done')"
+                  :aria-keyshortcuts="action.item.kbds?.[0]?.toString()"
+                />
+                <UiTooltip
+                  v-else
+                  :content="{ side: 'top', sideOffset: 8 }"
+                  :kbds="action.item.kbds"
+                  :text="(action.id === 'share' && hereLabel) || action.item.label"
+                >
+                  <UiButton
+                    v-bind="pillButton(action)"
+                    class="shrink-0"
+                    size="xs"
+                    variant="ghost"
+                    @click="pressPill(action, $event)"
+                  >
+                    <template v-if="action.id === 'share' && presence.people.value.length" #leading>
+                      <ViewerPresence :people="presence.people.value" />
+                    </template>
+                  </UiButton>
+                </UiTooltip>
+              </template>
+              <LazyInboxPopover
+                v-if="!inInbox && me && !marking && !docked"
+                :drop-id="drop.id"
+                :thread-id="popover?.type === 'thread' ? popover.id : undefined"
+                :reference="reviewDock?.toolbar ?? undefined"
+              />
+              <UiTooltip v-if="inboxOrigin && !inInbox && !docked" text="Back to Inbox">
+                <UiButton
+                  aria-label="Back to Inbox"
+                  class="shrink-0"
+                  data-review-primary
+                  icon="i-mingcute-arrow-left-line"
+                  size="xs"
+                  @click="backToInbox"
+                />
+              </UiTooltip>
+              <LazyViewerShare
+                v-if="shareLoaded"
+                v-model:open="shareOpen"
+                :url="shareLink"
+                :drop="drop"
+                :invoker="shareInvoker"
+                :reference="reviewDock?.toolbar ?? undefined"
+                @restore-focus="restoreToolFocus"
+              />
+              <ViewerToolbar
+                v-if="!inInbox && pinnedViews.length && !docked"
+                :overlays="overlays"
+                :sizable="false"
+                :tool="tool"
+                :tools="[]"
+                :views="pinnedViews"
+                @toggle="toggleOverlay"
+                @tool="setTool"
+              />
+              <ViewerMoreMenu
+                ref="moreMenu"
+                :bare="docked"
+                v-model:open="moreOpen"
+                v-model:pop="detailsPop"
+                :active="toolOn"
+                :details="drop.kind !== 'markdown'"
+                :handoff="shareOpen || detailsPop || editNoteOpen || customizeOpen"
+                :items="moreItems"
+                :reference="reviewDock?.toolbar ?? undefined"
+                @restore-focus="restoreToolFocus()"
+              >
+                <template #details><ReuseDetails /></template>
+                <template #activity><ReuseActivity /></template>
+              </ViewerMoreMenu>
+              <LazyViewerPillCustomize
+                v-if="customizeRequested"
+                v-model:layout="pillLayout"
+                v-model:open="customizeOpen"
+                :actions="customizeRows"
+                :defaults="pillDefaults"
+                :reserved="Object.keys(viewerShortcuts)"
+                :reference="reviewDock?.toolbar ?? undefined"
+                @restore-focus="restoreToolFocus()"
+              />
+              <LazyViewerEditNote
+                v-if="drop.editNote && !drop.canEdit"
+                v-model:open="editNoteOpen"
+                :can-comment="drop.canComment"
+                :note="drop.editNote"
+                :reference="reviewDock?.toolbar ?? undefined"
+                @restore-focus="restoreToolFocus()"
+                @copy="copyMarkdown('Markdown copied')"
+              />
+            </template>
+          </ViewerReviewDock>
+        </div>
+      </template>
+    </WorkspacePanel>
+  </DefineViewer>
+  <ViewerReviewLayout
+    v-if="drop.githubReview"
     :key="drop.id"
-    :has-comments="hasComments"
     :tab="reviewTab"
-    :drop-id="drop.id"
-    :review="githubReview"
-    :refresh-target="() => state.drop.refresh()"
+    :available="!!sideReview"
+    :has-comments="hasComments"
     @review="showReview"
     @comments="showComments"
     @close="closeReview"
   >
-    <ReuseList v-if="sideReview" />
-  </LazyViewerGitHubReview>
+    <ReuseViewer />
+    <template #review>
+      <LazyViewerGitHubReview
+        v-if="githubReview && !trashed"
+        :drop-id="drop.id"
+        :review="githubReview"
+        :refresh-target="() => state.drop.refresh()"
+        @sent="reviewOpen && closeReview()"
+      />
+    </template>
+    <template #comments><ReuseList v-if="sideReview" /></template>
+  </ViewerReviewLayout>
+  <ReuseViewer v-else />
 
   <Teleport to="body">
     <section
