@@ -16,6 +16,8 @@ type DropCommentsUser = CommentsUser & { identity?: Identity; consoleReader?: bo
 
 const identityIn = (user: DropCommentsUser | null): Identity | null => (user?.guest ? null : (user?.identity ?? null))
 
+export const AGENT_THREAD = "agent"
+
 export const editing = new AsyncLocalStorage<string>()
 
 const dropLink = (kind: string) =>
@@ -25,6 +27,12 @@ const dropLink = (kind: string) =>
     emptyBody: ({ metadata }) => (metadata?.suggestion ?? null) !== null,
     link: (thread) => `/drops/${thread.subject.id}?comment=${thread.n}`,
   })
+
+async function readsAgentThread(dropId: string, who: Identity | null) {
+  const { findDrop, permissions } = await import("./utils/drops")
+  const drop = await findDrop(dropId)
+  return who?.role === "admin" && drop !== null && permissions(drop, who).owner
+}
 
 async function allowed(subject: CommentSubject | undefined, who: Identity | null) {
   if (!subject || (subject.kind !== "drop" && subject.kind !== "site")) {
@@ -113,7 +121,11 @@ export async function peopleByIds(ids: readonly string[]): Promise<CommentUser[]
 }
 
 export default defineComments({
-  subjects: [dropLink("drop"), dropLink("site")],
+  subjects: [
+    dropLink("drop"),
+    dropLink("site"),
+    defineCommentSubject({ kind: AGENT_THREAD, scope: (id) => `${AGENT_THREAD}:${id}` }),
+  ],
   pageToolsSessionHandoff: true,
 
   siteAccess: "members",
@@ -142,6 +154,7 @@ export default defineComments({
       return who?.role === "admin"
     }
     if (admitted) return false
+    if (on?.kind === AGENT_THREAD) return action === "read" && readsAgentThread(on.id, who)
     const can = await allowed(on, who)
     if (action === "read") return can.view
     if (action === "write") return can.comment

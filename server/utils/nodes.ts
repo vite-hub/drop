@@ -79,7 +79,7 @@ export function walkUp(
 export function resolveNode(row: Row, ancestors: Row[], days: number, now = Date.now()): DropRow {
   const path = [row, ...ancestors]
   const notesFolderAt = path.findIndex((node) => node.role === "notes-folder")
-  const privateNotes = path.some((node) => node.role === "notes")
+  const privateNotes = path.some((node) => node.role === "notes" || node.role === "agent-image")
   const mode =
     sharePolicy().mode === "team" || path.some((node) => node.teamFolder && node.teamId) ? "team" : "personal"
   const folderEntry = ancestors.every((node) => node.kind === "folder")

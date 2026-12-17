@@ -13,6 +13,7 @@ import { appPageLinks, MAX_LISTED_PAGES } from "#shared/project-bundle"
 import { answersOf, pollNotes, quizBlocks, quizResults } from "../../utils/answers"
 import { readBoard } from "../../utils/boards"
 import { agentFile } from "../../utils/agent-file"
+import { readAgentMessage, requireAgentOwner } from "../../utils/agent-thread"
 import { listComments, toolbarThreadsOn } from "../../utils/comments"
 import { type ChildReview, type DropRow, childReviews, dropDetail, permissions } from "../../utils/drops"
 import { type Identity, requireIdentity } from "../../utils/identity"
@@ -167,9 +168,16 @@ export default defineMcpTool({
           v.description("Read only the comment thread with this id, such as thread_id from a comment.created webhook."),
         ),
       ),
+      message: v.optional(
+        v.pipe(
+          v.string(),
+          v.maxLength(64),
+          v.description("Read only this private message from your user to you, by the messageId you were woken with."),
+        ),
+      ),
     }),
   ),
-  handler: async ({ id, resolved, thread, harness, workingOn, activity }, event) => {
+  handler: async ({ id, resolved, thread, message, harness, workingOn, activity }, event) => {
     event.res.headers.set("Cache-Control", "private, no-store")
     const who = await requireIdentity(event)
     const { drop, page } = await findDropOrSite(id, who, event)
@@ -178,6 +186,7 @@ export default defineMcpTool({
         status: 404,
         message: `No drop found or access denied. Check the link and sign in with the account it was shared with. If needed, ask the owner for access.`,
       })
+    if (message) return privateMessage(requireAgentOwner(drop, who), who, message, event.url.origin)
     const [watch] = await Promise.all([
       ownWatch(event, drop, who, undefined, harness),
       countView(event, drop, who, "beacon"),
@@ -395,6 +404,34 @@ export default defineMcpTool({
     }
   },
 })
+
+async function privateMessage(drop: DropRow, who: Identity, messageId: string, origin: string) {
+  const { message, replies, status } = await readAgentMessage(drop, who, messageId)
+  const numbers = (message.comments ?? []).map((n) => `#${n}`).join(", ")
+  const images = imageList(message.attachments, origin)
+  const text = [
+    `## Private message on ${drop.title} (${drop.kind} v${drop.version}) id=${drop.id}\n${message.body || "No text."}`,
+    ...(numbers ? [`It is about comments ${numbers}. Call read_drop without message to read them.`] : []),
+    ...(images ? [`Images, to read with read_file by id: ${images}`] : []),
+    ...(replies.length
+      ? [
+          `Replies so far:\n${replies.map((reply) => `- ${reply.agent?.name ?? reply.authorName}: ${reply.body}`).join("\n")}`,
+        ]
+      : []),
+    `Answer with reply, id "${drop.id}" and message "${messageId}". Only your user sees it.`,
+  ]
+  return {
+    content: [{ type: "text" as const, text: text.join("\n\n") }],
+    structuredContent: {
+      messageId,
+      body: message.body,
+      comments: message.comments ?? [],
+      images: message.attachments.map(({ id, filename }) => ({ id, filename })),
+      replies: replies.map(({ id, body }) => ({ messageId: id, body })),
+      status: status.status,
+    },
+  }
+}
 
 function reviewSteps(drop: DropRow, who: Identity, comments: DropComment[], errors = 0, applied?: Set<string>) {
   const { kind, id, version, head } = drop

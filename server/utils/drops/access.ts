@@ -15,7 +15,7 @@ export const privateNote = (drop: Pick<DropRow, "role" | "ancestors">) =>
   [drop, ...(drop.ancestors ?? [])].some((node) => node.role === "notes" || node.role === "notes-folder")
 
 export function permissions(drop: DropRow, who: Identity | null, action?: "live-draft") {
-  const admin = Boolean(who && who.role === "admin")
+  const admin = Boolean(who && who.role === "admin" && drop.role !== "agent-image")
   if (drop.quarantinedAt)
     return {
       owner: false,

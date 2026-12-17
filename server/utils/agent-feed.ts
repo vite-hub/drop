@@ -1,10 +1,12 @@
-import { and, asc, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm"
+import { and, asc, desc, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm"
 import { verifyMcpRequest } from "vite-hub/auth/mcp"
 import { db } from "vite-hub/database"
 import { type H3Event, HTTPError } from "vite-hub/server"
 import type * as v from "valibot"
 import type { AgentFeedAckSchema, AgentFeedEvent } from "#shared/agent-feed"
+import type { AgentMessageStatus } from "#shared/agent-thread"
 import { agentFeedEvents, agentMachines } from "../databases/default/index"
+import { responsibleSession } from "./agent-sessions"
 import { authError } from "./auth-errors"
 import { authFor, identityOf } from "./identity"
 import { queueCards } from "./inbox"
@@ -30,7 +32,10 @@ export async function agentFeedOwner(event: H3Event) {
 type NewEvent = { ownerId: string } & Omit<AgentFeedEvent, "seq" | "id" | "createdAt">
 
 export async function addAgentFeedEvent(event: NewEvent) {
-  await db.insert(agentFeedEvents).values({ ...event, createdAt: Date.now() })
+  await db
+    .insert(agentFeedEvents)
+    .values({ ...event, createdAt: Date.now() })
+    .onConflictDoNothing({ target: agentFeedEvents.messageId })
 }
 
 export async function tellCardSession(
@@ -49,7 +54,11 @@ export async function tellCardSession(
     ) END AS session
     ${queueCards(authorId)} AND d.id = ${dropId} AND d.owner_id = f.user_id
       AND EXISTS (SELECT 1 FROM user WHERE id = f.user_id AND role = 'admin')`)
-  if (card) await addAgentFeedEvent({ ownerId: authorId, dropId, version, ...card, ...about })
+  if (!card) return
+  const responsible = await responsibleSession({ id: dropId, ownerId: authorId })
+  const picked = responsible && responsible.pickedBy !== "publish"
+  const session = picked ? responsible.session : card.session
+  await addAgentFeedEvent({ ownerId: authorId, dropId, version, session, ...about })
 }
 
 export async function recordPoll(ownerId: string, machine: string) {
@@ -67,6 +76,19 @@ export async function machineOnline(ownerId: string) {
     .where(and(eq(agentMachines.ownerId, ownerId), gt(agentMachines.lastPollAt, Date.now() - ONLINE_MS)))
     .limit(1)
   return Boolean(row)
+}
+
+export async function agentMachine(ownerId: string) {
+  const [[latest], online] = await Promise.all([
+    db
+      .select({ label: agentMachines.machine })
+      .from(agentMachines)
+      .where(eq(agentMachines.ownerId, ownerId))
+      .orderBy(desc(agentMachines.lastPollAt))
+      .limit(1),
+    machineOnline(ownerId),
+  ])
+  return { label: latest?.label ?? null, online }
 }
 
 const toEvent = (row: typeof agentFeedEvents.$inferSelect): AgentFeedEvent => ({
@@ -108,15 +130,57 @@ export async function takeAgentFeed(ownerId: string, after: number) {
   return rows.map(toEvent).sort((a, b) => a.seq - b.seq)
 }
 
+const closed = inArray(agentFeedEvents.status, ["replied", "cancelled"])
+
 export async function ackAgentFeed(
   ownerId: string,
   { id, status, via, session }: v.InferOutput<typeof AgentFeedAckSchema>,
 ) {
   const recorded = await db
     .update(agentFeedEvents)
-    .set({ status, via, session, ackedAt: Date.now() })
+    .set({
+      status: sql`CASE WHEN ${closed} THEN ${agentFeedEvents.status} ELSE ${status} END`,
+      via,
+      session,
+      ackedAt: sql`CASE WHEN ${closed} THEN ${agentFeedEvents.ackedAt} ELSE ${Date.now()} END`,
+    })
     .where(and(eq(agentFeedEvents.id, id), eq(agentFeedEvents.ownerId, ownerId)))
     .returning({ id: agentFeedEvents.id })
   if (!recorded.length) throw new HTTPError({ status: 404, statusText: "No event like that." })
   return { recorded: true }
+}
+
+export async function messageStatuses(dropId: string, messageId?: string): Promise<Map<string, AgentMessageStatus>> {
+  const rows = await db
+    .select()
+    .from(agentFeedEvents)
+    .where(and(eq(agentFeedEvents.dropId, dropId), messageId ? eq(agentFeedEvents.messageId, messageId) : undefined))
+  return new Map(
+    rows.flatMap((row) =>
+      row.messageId
+        ? [
+            [
+              row.messageId,
+              { status: row.status, ...(row.via ? { via: row.via } : {}), at: row.ackedAt ?? row.createdAt },
+            ],
+          ]
+        : [],
+    ),
+  )
+}
+
+export async function cancelAgentMessage(messageId: string) {
+  const cancelled = await db
+    .update(agentFeedEvents)
+    .set({ status: "cancelled", ackedAt: Date.now() })
+    .where(and(eq(agentFeedEvents.messageId, messageId), eq(agentFeedEvents.status, "sent")))
+    .returning({ id: agentFeedEvents.id })
+  return cancelled.length > 0
+}
+
+export async function messageReplied(messageId: string) {
+  await db
+    .update(agentFeedEvents)
+    .set({ status: "replied", ackedAt: Date.now() })
+    .where(eq(agentFeedEvents.messageId, messageId))
 }

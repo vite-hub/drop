@@ -3,8 +3,11 @@ import { HTTPError } from "vite-hub/server"
 import { defineMcpTool } from "nitro-mcp-toolkit"
 import * as v from "valibot"
 import { agentMetadata, WriterAgentInput } from "#shared/agent"
+import { AgentSessionId } from "#shared/agent-thread"
 import { LIFETIMES, MAX_KEEP_REASON } from "#shared/expiry"
 import { MAX_SLUG, slugify } from "#shared/links"
+import { pickAgentSession } from "../../utils/agent-sessions"
+import { requireAgentOwner } from "../../utils/agent-thread"
 import { changedNotice, resolveComments, Resolves } from "../../utils/comments"
 import { permissions, toSummary } from "../../utils/drops"
 import {
@@ -122,10 +125,21 @@ export default defineMcpTool({
         ),
       ),
       resolves: v.optional(Resolves),
+      agentSession: v.optional(
+        v.pipe(
+          AgentSessionId,
+          v.description(
+            "Admins, on a drop they own: the session that gets its comments and private messages from now on, such as your own. Later publishes don't change it.",
+          ),
+        ),
+      ),
       agent: v.optional(WriterAgentInput),
     }),
   ),
-  handler: async ({ id, renew, trash, resolves, resources, previewPulls, agent, note, ...rest }, event) => {
+  handler: async (
+    { id, renew, trash, resolves, resources, previewPulls, agentSession, agent, note, ...rest },
+    event,
+  ) => {
     const who = await requireIdentity(event)
     if (rest.slug !== undefined && !slugify(rest.slug))
       throw new HTTPError({ status: 400, message: "Use letters or numbers in the slug." })
@@ -143,7 +157,7 @@ export default defineMcpTool({
       ...(renew ? { renew: true } : {}),
       ...(trash !== undefined ? { trashed: trash } : {}),
     }
-    if (!Object.keys(change).length && !resolves?.length && !resources && previewPulls === undefined)
+    if (!Object.keys(change).length && !resolves?.length && !resources && previewPulls === undefined && !agentSession)
       throw new HTTPError({ status: 400, message: "Nothing to change." })
     const mayResolve = drop.kind === "site" ? mayResolveSite(drop, who, false) : permissions(drop, who).manage
     if (resolves?.length && (isAttachment(drop) || !mayResolve))
@@ -156,6 +170,7 @@ export default defineMcpTool({
     if (previewPulls) checkedPreviewPulls((drop.kind === "site" && drop.siteUrl) || "", previewPulls)
     if (links && drop.expired && trash !== false)
       throw new HTTPError({ status: 409, message: "This drop is in the Trash. Restore it first." })
+    if (agentSession) requireAgentOwner(drop, who)
     const changed = Object.keys(change).length ? await updateDrop(drop, who, { ...change, agent }, event) : null
     const updated = mcpDrop(changed ?? toSummary(drop), event.url.origin, drop)
     if (links) {
@@ -163,6 +178,7 @@ export default defineMcpTool({
       if (!changed) await recordAction(drop, who, "resources", agentMetadata(agent))
     }
     if (previewPulls !== undefined) await savePreviewPulls(drop, previewPulls)
+    if (agentSession) await pickAgentSession(drop, who, agentSession)
     const { threads, changed: skipped } = resolves?.length
       ? await resolveComments(drop, resolves, who, agentMetadata(agent))
       : { threads: [], changed: [] }

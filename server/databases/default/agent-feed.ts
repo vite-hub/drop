@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm"
-import { index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core"
+import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core"
 import { AGENT_FEED_KINDS, AGENT_FEED_STATUSES } from "../../../shared/agent-feed.ts"
+import { AGENT_PICKERS } from "../../../shared/agent-thread.ts"
 import { drops } from "./drops"
 import { user } from "./index"
 
@@ -34,6 +35,7 @@ export const agentFeedEvents = sqliteTable(
   (table) => [
     index("agent_feed_events_owner").on(table.ownerId, table.status, table.seq),
     index("agent_feed_events_drop").on(table.dropId),
+    uniqueIndex("agent_feed_events_message").on(table.messageId),
   ],
 )
 
@@ -47,4 +49,22 @@ export const agentMachines = sqliteTable(
     lastPollAt: integer("last_poll_at").notNull(),
   },
   (table) => [primaryKey({ columns: [table.ownerId, table.machine] })],
+)
+
+export const dropAgentSessions = sqliteTable(
+  "drop_agent_sessions",
+  {
+    dropId: text("drop_id")
+      .notNull()
+      .references(() => drops.id, { onDelete: "cascade" }),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    session: text("session").notNull(),
+    harness: text("harness"),
+    lastPublishedAt: integer("last_published_at"),
+    pickedBy: text("picked_by", { enum: AGENT_PICKERS }),
+    pickedAt: integer("picked_at"),
+  },
+  (table) => [primaryKey({ columns: [table.dropId, table.session] })],
 )

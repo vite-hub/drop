@@ -20,7 +20,7 @@ import { ImageKeySchema, ReviewBuildSchema } from "#shared/schemas"
 import { commentsSchema } from "vite-hub/comments/database"
 import { chunkParameters, db } from "vite-hub/database"
 import type { CommentAgent, CommentAttachment, CommentReply, DropComment } from "#shared/types"
-import comments, { editing, peopleByIds } from "../comments"
+import comments, { AGENT_THREAD, editing, peopleByIds } from "../comments"
 import {
   commentCleanup,
   commentReplySessions,
@@ -118,7 +118,7 @@ export function dropThread(thread: CommentThread): DropThread | null {
     : null
 }
 
-function commentsFailure(error: Error & { code: string }) {
+export function commentsFailure(error: Error & { code: string }) {
   if (error.code === "COMMENTS_INVALID_INPUT")
     return new HTTPError({ status: 400, statusText: error.message, cause: error })
   return new HTTPError({ status: 503, statusText: "Comments are temporarily unavailable.", cause: error })
@@ -236,7 +236,12 @@ async function messageSessionsFor(messages: CommentMessage[], reader: Reader) {
   return sessions
 }
 
-const toReply = (message: CommentMessage, reader: Reader, attachments: Attachments, thread?: string): CommentReply => ({
+export const toReply = (
+  message: CommentMessage,
+  reader: Reader,
+  attachments: Attachments,
+  thread?: string,
+): CommentReply => ({
   id: message.id,
   body: message.body,
   authorId: message.author.id,
@@ -726,6 +731,7 @@ export async function commentCleanupFor(row: Commented) {
 }
 
 async function removeQueuedComments(pending: typeof commentCleanup.$inferSelect) {
+  await done(comments.removeScope(`${AGENT_THREAD}:${pending.dropId}`))
   if (!pending.shot) {
     await done(comments.removeScope(pending.scope))
     return
