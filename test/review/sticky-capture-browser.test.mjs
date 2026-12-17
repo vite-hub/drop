@@ -83,6 +83,10 @@ test("a box on a zero-height sticky bar gets the bar in its screenshot, and name
     await ui.getByRole("button", { name: /^Comments\b/ }).waitFor()
     await page.evaluate(() => {
       document.querySelector(".scroll").scrollTop = 600
+      document.body.insertAdjacentHTML(
+        "beforeend",
+        '<div data-comments-ui style="position:fixed;left:36%;top:90px;width:100px;height:80px;background:red">Another comment</div>',
+      )
     })
     const bar = await page.locator(".product-bar").boundingBox()
     assert.equal(Math.round(bar.y), 48, "the bar sticks under the top")
@@ -126,7 +130,11 @@ test("a box on a zero-height sticky bar gets the bar in its screenshot, and name
       ],
     )
     assert.deepEqual(sent.size, [1200, 700])
-    const [onBar] = sent.under
+    const [onBar, underComment] = sent.under
+    assert.ok(
+      underComment[2] > 220 && underComment[0] < 30,
+      "the design under the comment is visible in the screenshot",
+    )
     assert.ok(onBar[0] > 200 && onBar[1] < 80 && onBar[2] > 120, `the bar is where the reviewer saw it, got ${onBar}`)
     assert.equal(sent.marked, true, `the comment names the bar, not the page around it: ${sent.data.selector}`)
     assert.equal(

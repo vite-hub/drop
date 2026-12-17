@@ -60,6 +60,9 @@ async function sessionGone(drop: DropRow, responsible: ResponsibleSession) {
   return latest?.status === "gone"
 }
 
+export const startAllowed = async (drop: DropRow, responsible: ResponsibleSession | null) =>
+  !responsible || (await sessionGone(drop, responsible))
+
 export async function startSession(event: H3Event, drop: DropRow): Promise<AgentStart> {
   const { project, requestId } = await readValidatedBody(event, AgentStartSchema)
   const id = `${drop.id}:${requestId}`
@@ -74,8 +77,7 @@ export async function startSession(event: H3Event, drop: DropRow): Promise<Agent
   }
   const earlier = await asked()
   if (earlier) return earlier
-  const responsible = await responsibleSession(drop)
-  if (responsible && !(await sessionGone(drop, responsible)))
+  if (!(await startAllowed(drop, await responsibleSession(drop))))
     throw new HTTPError({ status: 409, statusText: "A session already answers for this drop. Send it a message." })
   await db
     .insert(agentFeedEvents)
