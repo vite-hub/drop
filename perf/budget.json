@@ -17,14 +17,14 @@
       "totalBytes": 1123300
     },
     "/": {
-      "jsRawBytes": 1048000,
+      "jsRawBytes": 1049000,
       "jsGzipBytes": 373000,
       "cssBytes": 250000,
       "totalBytes": 1294000
     },
     "/drops": {
       "jsRawBytes": 1157000,
-      "jsGzipBytes": 408000,
+      "jsGzipBytes": 409000,
       "cssBytes": 250000,
       "totalBytes": 1454900
     },

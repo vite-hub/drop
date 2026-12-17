@@ -3902,8 +3902,8 @@ watch(
           <template #panel>
             <ReuseCommentTarget v-if="!popover || popover.type === 'thread'" />
             <ReuseComposer v-if="!floating" />
-            <ViewerPanelTabs
-              v-if="!popover && !siteRef?.pending"
+            <LazyViewerPanelTabs
+              v-if="agentOwner && !popover && !siteRef?.pending"
               :comments="hasComments ? openCount : undefined"
               :tab="panelTab"
               @close="closeComments"
