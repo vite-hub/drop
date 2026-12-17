@@ -1025,7 +1025,7 @@ test("Drop's frame gets the element under a box it asks the script about, once i
 test("the preview tour follows the live element, crosses pages and can be closed or restarted", async () => {
   const browser = await chromium.launch()
   try {
-    const key = crypto.randomUUID() + ".md"
+    const key = crypto.randomUUID() + ".txt"
     const image = await sharp({ create: { width: 180, height: 48, channels: 3, background: "#dedede" } })
       .png()
       .toBuffer()
@@ -1057,16 +1057,24 @@ test("the preview tour follows the live element, crosses pages and can be closed
     await ui.locator(".tour-pin").click()
     assert.ok(await tour.isHidden())
     await ui.locator(".tour-pin").click()
-    await tour.getByText("Next").click()
+    await tour.getByLabel("Next").click()
     await tour.getByText("Step 1").waitFor()
     assert.equal(new URL(page.url()).search, "?plan=pro")
-    await tour.getByText("Next").click()
+    await tour.getByLabel("Next").click()
     await tour.getByText("Element not visible", { exact: false }).waitFor()
     await page.evaluate(() => {
       document.querySelector("h1").id = "late"
     })
     await ui.locator(".tour-ring").waitFor()
-    await tour.getByText("Back").click()
+    await ui.locator(".tour-pin").click()
+    await page.locator("#late").evaluate((el) => el.removeAttribute("id"))
+    await tour.getByText("Element not visible", { exact: false }).waitFor()
+    await tour.getByLabel("Back").click()
+    await ui.getByRole("button", { name: "General comment" }).click()
+    await ui.getByPlaceholder("Comment on the whole page").waitFor()
+    await page.keyboard.press("Escape")
+    await ui.getByRole("button", { name: "Resume Tour" }).click()
+    await tour.getByText("Step 1").waitFor()
     await page.keyboard.press("Escape")
     assert.ok(await tour.isHidden())
     assert.ok(await ui.locator(".tour-pin").isHidden())

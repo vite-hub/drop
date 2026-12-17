@@ -1,12 +1,15 @@
 export const TOUR_STYLE = `
-.card.tour { width: min(292px, 100dvw - 24px); padding: 10px 12px 12px; gap: 8px; overflow: auto; }
-.tour header, .tour footer { display: flex; align-items: center; gap: 4px; }
-.tour header, .tour small { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-.tour strong { font-weight: 600; overflow-wrap: anywhere; }
-.tour span, .tour .ghost { margin-right: auto; }
+.tour { position: fixed; display: flex; flex-direction: column; width: min(328px, 100dvw - 24px); gap: 4px; }
+.tour .card { position: static; padding: 12px; gap: 10px; overflow: auto; }
+.tour header, .tour footer, .tour nav { display: flex; align-items: center; gap: 6px; }
+.tour header, .tour footer { justify-content: space-between; }
+.tour footer, .tour small { color: var(--muted); font-size: 12px; }
+.tour strong { outline-offset: 3px; font-weight: 600; overflow-wrap: anywhere; }
 .tour a { color: inherit; text-underline-offset: 3px; }
-.tour img { display: block; width: 100%; max-height: min(20dvh, 132px); object-fit: contain; border-radius: 6px; box-shadow: var(--shot-shadow); }
-.tour .btn { padding-inline: 9px; }
+.tour img { display: block; width: 100%; min-height: 64px; max-height: min(26dvh, 174px); object-fit: contain; border-radius: 6px; box-shadow: var(--shot-shadow); }
+.tour nav { align-self: flex-start; font-size: 13px; font-variant-numeric: tabular-nums; filter: drop-shadow(0 0 2px var(--bg)) drop-shadow(0 0 3px var(--bg)); }
+.tour nav .icon { width: 32px; height: 32px; color: inherit; }
+.tour nav svg { stroke-width: 2; }
 .tour-ring { position: fixed; border-radius: 6px; box-shadow: 0 0 0 2px var(--mark); pointer-events: none; }
 .ui .tour-pin { background: var(--mark); color: white; }
 @media (pointer: coarse) { .tour :is(button, a) { min-height: 44px; min-width: 44px; align-content: center; } }
@@ -15,25 +18,36 @@ export const TOUR_STYLE = `
 export const TOUR_HTML = `
 <div class="tour-ring" hidden></div>
 <button class="tour-pin" hidden></button>
-<section class="card tour" role="dialog" aria-label="Preview tour" hidden>
-  <header><span></span><a target="_blank" rel="noopener noreferrer">Before ↗</a><button class="icon" aria-label="Close tour">✕</button></header>
-  <strong tabindex="-1"></strong>
-  <small role="status" hidden>Element not visible on this page.</small>
-  <img hidden>
-  <footer><button class="btn ghost">Comment</button><button class="btn back">Back</button><button class="btn primary">Next</button></footer>
+<section class="tour" role="dialog" aria-label="Preview tour" hidden>
+  <nav aria-label="Tour steps">
+    <button class="icon back" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button>
+    <span aria-live="polite"></span>
+    <button class="icon next"><svg viewBox="0 0 24 24"><path/></svg></button>
+  </nav>
+  <div class="card">
+    <header><strong tabindex="-1"></strong><button class="icon" aria-label="Close tour">✕</button></header>
+    <small role="status" hidden>Element not visible on this page.</small>
+    <img hidden>
+    <footer><a target="_blank" rel="noopener noreferrer">Before</a><button class="btn ghost">Comment on change</button></footer>
+  </div>
 </section>`
 
 export const TOUR = String.raw`
   const tour = $(".tour"), tourPin = $(".tour-pin"), ring = $(".tour-ring");
-  const shot = $("img", tour), next = $(".primary", tour), back = $(".back", tour), comment = $(".ghost", tour);
+  const shot = $("img", tour), next = $(".next", tour), back = $(".back", tour), comment = $(".ghost", tour);
   const tourApi = "/api/review/tour?key=" + encodeURIComponent(tourKey);
-  let steps = [], step = -1, focusedTarget = null, tourRead = 0;
+  let steps = [], focusedTarget = null, tourRead = 0;
   function clearShot() {
     if (shot.src) URL.revokeObjectURL(shot.src);
     shot.removeAttribute("src");
     shot.hidden = true;
   }
   signal.addEventListener("abort", clearShot);
+  function pauseTour() {
+    if (step < 0) return;
+    pausedStep = step;
+    closeTour();
+  }
   function closeTour() {
     tourRead++;
     tour.hidden = ring.hidden = tourPin.hidden = true;
@@ -41,6 +55,7 @@ export const TOUR = String.raw`
     focusedTarget = null;
     step = -1;
     steps = [];
+    if (hasTour) actions.update();
     if (hasTour && location.hash.startsWith("#drop-tour=")) history.replaceState(history.state, "", "#drop-tour=" + tourKey);
   }
   function finishTour() {
@@ -61,7 +76,6 @@ export const TOUR = String.raw`
         return say("Open Start Tour to return to the first change.");
       }
       pausedStep = -1;
-      actions.update();
       steps = found;
       showStep(resumeStep < 0 ? 0 : resumeStep);
     } catch (error) {
@@ -80,14 +94,17 @@ export const TOUR = String.raw`
     list.hidden = true;
     closeThread();
     step = index;
+    actions.update();
     focusedTarget = null;
     clearShot();
     tour.hidden = false;
-    $("span", tour).textContent = "Change " + (step + 1) + " of " + steps.length;
+    $("span", tour).textContent = (step + 1) + " of " + steps.length;
     $("strong", tour).textContent = change.title;
     $("a", tour).href = change.before;
     back.disabled = !step;
-    next.textContent = step === steps.length - 1 ? "Finish" : "Next";
+    const last = step === steps.length - 1;
+    next.setAttribute("aria-label", last ? "Finish" : "Next");
+    $("path", next).setAttribute("d", last ? ICON.check : "M4 12h16m-7-7 7 7-7 7");
     tourPin.textContent = String(step + 1);
     tourPin.setAttribute("aria-label", "Change " + (step + 1) + ": " + change.title);
     shot.alt = change.alt;
@@ -118,6 +135,7 @@ export const TOUR = String.raw`
       tourPin.style.left = Math.max(4, Math.min(innerWidth - 32, rect.right - 4)) + "px";
       tourPin.style.top = (rect.top >= 36 ? rect.top - 6 : rect.bottom + 34) + "px";
     }
+    if (!visible) tour.hidden = false;
     if (tour.hidden) return;
     const height = innerHeight - barClear - 68, width = tour.offsetWidth;
     const anchor = visible ? {
@@ -139,15 +157,14 @@ export const TOUR = String.raw`
     placeTour();
     if (!tour.hidden) $("strong", tour).focus({ preventScroll: true });
   };
-  $(".icon", tour).onclick = finishTour;
+  $("header .icon", tour).onclick = finishTour;
   back.onclick = () => showStep(step - 1);
   next.onclick = () => step === steps.length - 1 ? finishTour() : showStep(step + 1);
   comment.onclick = () => {
     const target = query(steps[step].target);
     if (!target || busy || sending) return;
     const rect = target.getBoundingClientRect();
-    pausedStep = step;
-    closeTour();
+    pauseTour();
     pill.hidden = true;
     composeSelection(rect, target, null);
   };
