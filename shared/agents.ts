@@ -90,7 +90,6 @@ export function declaredAgent(client: string, harness: string | null | undefined
 
 export function sessionLink(origin: string, session: string) {
   if (!session.isWellFormed()) return null
-  // Older agents stored conversation URLs. Keep their query strings on the original host.
   if (/^\s*https?:/i.test(session)) return legacySessionLink(session)
   return `${origin}/link?session=${encodeURIComponent(session)}`
 }
