@@ -8,11 +8,35 @@ const emit = defineEmits<{ openComment: [comment: DropComment] }>()
 const { user, people } = injectDropComments()!
 const notify = useNotify()
 const now = useRelativeNow()
-const { conversation, problem, refresh, send, cancel, pick } = useAgentConversation(drop, () => shown)
-const composer = useTemplateRef<{ focus: () => void; attach: (comment: DropComment) => void }>("composer")
+const { conversation, problem, refresh, send, press, start, cancel, pick } = useAgentConversation(drop, () => shown)
+const composer = useTemplateRef<{
+  focus: () => void
+  attach: (comment: DropComment) => void
+  suggest: (text: string) => void
+}>("composer")
+const confirmBox = useTemplateRef<HTMLElement>("confirmBox")
+const { action, error: actionError, pressing, ask, confirm, dismiss } = useAgentAction(conversation, refresh, press)
+watch(
+  () => action.value?.id,
+  (id) => id && void nextTick(() => confirmBox.value?.focus()),
+)
+async function confirmAction() {
+  if (!(await confirm())) return
+  list.value?.scrollTo({ top: 0 })
+  composer.value?.focus()
+}
+function cancelAction() {
+  dismiss()
+  composer.value?.focus()
+}
 defineExpose({
   focus: () => composer.value?.focus(),
   attach: (comment: DropComment) => composer.value?.attach(comment),
+  ask,
+  suggest(text: string) {
+    composer.value?.suggest(text)
+    announced.value = "The page suggested a message"
+  },
 })
 
 const toolOf = (harness?: string) => (harness && (knownAgent(harness)?.label ?? harness)) || "Agent session"
@@ -70,9 +94,26 @@ watch(
   },
 )
 
+const live = computed(() => {
+  const latest = rows.value.findLast((row) => row.status)?.status
+  return shown && latest && ["delivered", "queued", "working"].includes(latest)
+    ? (responsible.value?.session ?? null)
+    : null
+})
+const startedHere = ref(false)
+watch(
+  () => conversation.value?.start.last?.status,
+  (status, before) => {
+    if (before && isPendingStart(before) && status === "delivered") {
+      startedHere.value = true
+      announced.value = "Session started"
+    }
+  },
+)
 const list = useTemplateRef<HTMLElement>("list")
 async function sendMessage(...message: Parameters<typeof send>) {
   await send(...message)
+  startedHere.value = false
   list.value?.scrollTo({ top: 0 })
 }
 async function cancelMessage(id: string) {
@@ -121,10 +162,7 @@ async function cancelMessage(id: string) {
       </template>
     </header>
     <p class="sr-only" role="status">{{ announced }}</p>
-    <div
-      ref="list"
-      class="flex min-h-0 flex-1 flex-col-reverse overflow-y-auto overscroll-contain wrap-anywhere"
-    >
+    <div ref="list" class="flex min-h-0 flex-1 flex-col-reverse overflow-y-auto overscroll-contain wrap-anywhere">
       <p v-if="problem" class="flex shrink-0 items-center gap-1 px-3 py-1 text-xs text-error" role="alert">
         {{ problem }}
         <UiButton class="pointer-coarse:h-11" label="Try again" size="xs" variant="ghost" @click="refresh" />
@@ -133,7 +171,7 @@ async function cancelMessage(id: string) {
         {{
           responsible
             ? "No messages yet. Only you and your agent can read what you write here."
-            : "This drop was not published by an agent session, so messages wait until one is picked."
+            : "No session answers for this drop yet, so messages wait until one does."
         }}
       </p>
       <ol v-else-if="conversation" aria-label="Messages with your agent" class="mb-auto py-1">
@@ -161,6 +199,7 @@ async function cancelMessage(id: string) {
                   <span v-else class="tabular-nums">#{{ n }}</span>
                 </template>
               </p>
+              <p v-if="row.action" class="text-xs text-muted">From the button “{{ row.action.label }}”</p>
               <AgentDetails :agent="row.agent" />
               <p
                 v-if="row.line"
@@ -182,12 +221,42 @@ async function cancelMessage(id: string) {
         </li>
       </ol>
     </div>
-    <p
-      v-if="rows.length && !responsible"
-      class="shrink-0 border-t border-default px-3 py-2 text-xs text-pretty text-muted"
+    <section
+      v-if="action"
+      ref="confirmBox"
+      aria-labelledby="agent-action-title"
+      class="flex max-h-[60%] shrink-0 flex-col gap-2 border-t border-default px-3 py-2 text-xs outline-none"
+      role="group"
+      tabindex="-1"
     >
-      This drop was not published by an agent session, so messages wait until one is picked.
-    </p>
+      <p class="text-muted">This page asks to send your agent a message.</p>
+      <p id="agent-action-title" class="font-medium text-highlighted">{{ action.label }}</p>
+      <p
+        class="min-h-0 overflow-y-auto overscroll-contain rounded-md bg-elevated px-2 py-1.5 text-sm whitespace-pre-wrap"
+      >
+        {{ action.prompt }}
+      </p>
+      <p v-if="actionError" class="text-error" role="alert">{{ actionError }}</p>
+      <div class="flex justify-end gap-1.5">
+        <UiButton class="pointer-coarse:h-11" label="Cancel" size="sm" variant="ghost" @click="cancelAction" />
+        <UiButton
+          class="pointer-coarse:h-11"
+          label="Send to agent"
+          :loading="pressing"
+          size="sm"
+          @click="confirmAction"
+        />
+      </div>
+    </section>
+    <ViewerAgentStart
+      v-if="conversation && !action"
+      :online="machine!.online"
+      :since="responsible?.at ?? 0"
+      :start="conversation.start"
+      :started="startedHere"
+      :submit="start"
+    />
+    <ViewerAgentLive v-if="live" :key="live" :session="live" @gone="refresh" />
     <ViewerAgentComposer ref="composer" :comments="comments" :send="sendMessage" />
   </div>
 </template>

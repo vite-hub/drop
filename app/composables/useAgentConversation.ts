@@ -22,8 +22,13 @@ export function useAgentConversation(drop: string, shown: () => boolean) {
 
   const visibility = useDocumentVisibility()
   const watching = computed(() => shown() && visibility.value === "visible")
-  const moving = computed(() =>
-    Object.values(conversation.value?.statuses ?? {}).some(({ status }) => !isFinalStatus(status)),
+  const starting = computed(() => {
+    const last = conversation.value?.start.last
+    return Boolean(last && isPendingStart(last.status))
+  })
+  const moving = computed(
+    () =>
+      starting.value || Object.values(conversation.value?.statuses ?? {}).some(({ status }) => !isFinalStatus(status)),
   )
   const { pause, resume } = useIntervalFn(refresh, REFRESH, { immediate: false })
   watch(watching, (on) => on && refresh(), { immediate: true })
@@ -40,6 +45,19 @@ export function useAgentConversation(drop: string, shown: () => boolean) {
     await refresh()
   }
 
+  async function press(id: string, requestId: string) {
+    await $fetch(`${url}/actions/${id}`, { method: "POST", body: { requestId } })
+    await refresh()
+  }
+
+  async function start(project: string, requestId: string) {
+    try {
+      await $fetch(`${url}/start`, { method: "POST", body: { project, requestId } })
+    } finally {
+      await refresh()
+    }
+  }
+
   async function cancel(id: string) {
     try {
       await $fetch(`${url}/messages/${id}`, { method: "DELETE" })
@@ -53,5 +71,5 @@ export function useAgentConversation(drop: string, shown: () => boolean) {
     await refresh()
   }
 
-  return { conversation, problem, refresh, send, cancel, pick }
+  return { conversation, problem, refresh, send, press, start, cancel, pick }
 }

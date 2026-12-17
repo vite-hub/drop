@@ -42,7 +42,7 @@ const ack = (event, status, session) => ackAgentFeed("ada", { id: event.id, stat
 const agentOf = (project) => JSON.stringify({ harness: "Codex", session: { thread: "old", project } })
 
 test("the suggested project is the last one the owner published from, then the nearest folder's, then none", async () => {
-  assert.deepEqual((await conversation()).start, { project: null, last: null })
+  assert.deepEqual((await conversation()).start, { project: null, last: null, allowed: true })
   sql.exec("UPDATE drops SET parent_id = 'near' WHERE id = 'doc'")
   assert.equal((await patch("top", { agentProject: "top-project" })).status, 200)
   assert.equal((await conversation()).start.project, "top-project")
@@ -105,6 +105,7 @@ test("two starts at once give one event", async () => {
 
 test("a start waits until the responsible session is gone, then the new session gets the messages", async () => {
   await pick("old-session")
+  assert.equal((await conversation()).start.allowed, false)
   const refused = await start()
   assert.equal(refused.status, 409)
   assert.match(refused.text, /session/)
@@ -112,8 +113,10 @@ test("a start waits until the responsible session is gone, then the new session 
   const [message] = await takeAgentFeed("ada", 0)
   assert.equal(message.session, "old-session")
   await ack(message, "queued")
+  assert.equal((await conversation()).start.allowed, false)
   assert.equal((await start()).status, 409)
   await ack(message, "gone")
+  assert.equal((await conversation()).start.allowed, true)
   assert.equal((await start()).status, 200)
   const [event] = await takeAgentFeed("ada", message.seq)
   await ack(event, "delivered", "new-session")
@@ -122,6 +125,7 @@ test("a start waits until the responsible session is gone, then the new session 
   assert.equal(responsible.pickedBy, "owner")
   assert.equal(shown.last.status, "delivered")
   assert.equal(shown.last.session, "new-session")
+  assert.equal(shown.allowed, false)
   await send()
   assert.equal(events().at(-1).session, "new-session")
   assert.equal((await start()).status, 409)

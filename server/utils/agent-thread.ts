@@ -21,7 +21,7 @@ import {
   messageStatuses,
 } from "./agent-feed"
 import { agentSessions, responsibleSession } from "./agent-sessions"
-import { agentStart } from "./agent-start"
+import { agentStart, startAllowed } from "./agent-start"
 import { authError } from "./auth-errors"
 import { attachmentsById, imageParent, lists, readCommentBody, withImages } from "./comment-images"
 import {
@@ -112,7 +112,7 @@ export async function agentConversation(drop: DropRow, who: Identity): Promise<A
     sessions,
     machine,
     pageActions: drop.pageActions ?? [],
-    start,
+    start: { ...start, allowed: await startAllowed(drop, responsible) },
   }
 }
 

@@ -9,6 +9,7 @@ import * as vue from "vue"
 import { compileScript, parse } from "vue/compiler-sfc"
 import { renderToString } from "vue/server-renderer"
 import * as feedback from "../../shared/feedback.ts"
+import * as linkEmbed from "../../shared/link-embed.ts"
 import * as schemas from "../../shared/schemas.ts"
 import { needsLook, toThread } from "../../app/utils/comment-threads.ts"
 import { COMMENT_ICON } from "../../app/utils/format.ts"
@@ -20,6 +21,7 @@ const modules = {
   "vite-hub/ui/headless": headless,
   "vite-hub/comments/client": comments,
   "#shared/feedback": feedback,
+  "#shared/link-embed": linkEmbed,
   "#shared/schemas": schemas,
 }
 function load(code, bindings) {
@@ -90,6 +92,8 @@ async function render(path, props, { me, ...access }) {
     injectDrop: () => ({ drop: { data: vue.ref(drop) } }),
     useMe: () => ({ data: vue.ref(me) }),
     usePasteSend: () => () => {},
+    useRuntimeConfig: () => ({ public: { everyplaceOrigin: "https://everyplace.test" } }),
+    useEventListener: () => {},
     useConfirm: () => async () => false,
     useVersionTo: () => () => "",
     injectDropComments: () => ({
@@ -133,4 +137,13 @@ test("a folder has no comments, so its panel holds only the agent", async () => 
   const html = await render("components/viewer/ViewerPanelTabs.vue", { tab: "agent" }, READERS["admin owner"])
   assert.match(html, /Agent/)
   assert.doesNotMatch(html, /Comments/)
+})
+
+test("the live view frames Everyplace with the local network features delegated", async () => {
+  const html = await render("components/viewer/ViewerAgentLive.vue", { session: "a b/c" }, READERS["admin owner"])
+  const frame = html.match(/<iframe[^>]*>/)[0]
+  assert.match(frame, / src="https:\/\/everyplace\.test\/link\/embed\?session=a%20b%2Fc"/)
+  assert.match(frame, / allow="local-network-access; local-network; loopback-network"/)
+  assert.match(frame, / title="Live view of the session"/)
+  assert.match(frame, / referrerpolicy="origin"/)
 })

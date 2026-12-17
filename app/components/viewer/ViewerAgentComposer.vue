@@ -24,6 +24,8 @@ const rows = computed(() =>
   ),
 )
 const numbers = computed(() => rows.value.filter(({ id }) => ticked.value.includes(id)).map(({ n }) => n))
+const suggested = ref("")
+const fromPage = computed(() => Boolean(suggested.value) && body.value === suggested.value)
 const empty = computed(() => !body.value.trim() && !images.picks.value.length)
 
 let requestId: string | undefined
@@ -56,11 +58,14 @@ function enter(event: KeyboardEvent) {
   void submit()
 }
 const focus = () => field.value?.focus({ preventScroll: true })
+function suggest(text: string) {
+  if (canSuggest(body.value, suggested.value)) body.value = suggested.value = text
+}
 function attach(comment: DropComment) {
   attached.value = [...attached.value, comment.id]
   tick(comment.id, true)
 }
-defineExpose({ focus, attach })
+defineExpose({ focus, attach, suggest })
 </script>
 
 <template>
@@ -89,6 +94,7 @@ defineExpose({ focus, attach })
     <p v-if="error || images.problem.value" class="px-3 pt-2 text-xs text-error" role="alert">
       {{ error || images.problem.value }}
     </p>
+    <p v-if="fromPage" class="px-3 pt-2 text-xs text-muted">Suggested by this page</p>
     <div class="flex items-end gap-1 p-[7px]">
       <UiTooltip text="Image, or paste one" :content="{ side: 'top', sideOffset: 8 }">
         <UiButton

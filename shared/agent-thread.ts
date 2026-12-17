@@ -54,5 +54,5 @@ export interface AgentConversation {
   sessions: { session: string; harness?: string; lastPublishedAt: number }[]
   machine: { label: string | null; online: boolean }
   pageActions: PageAction[]
-  start: AgentStart
+  start: AgentStart & { allowed: boolean }
 }

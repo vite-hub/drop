@@ -1,0 +1,87 @@
+<script setup lang="ts">
+import type { AgentConversation } from "#shared/agent-thread"
+
+const { start, online, since, started, submit } = defineProps<{
+  start: AgentConversation["start"]
+  online: boolean
+  since: number
+  started: boolean
+  submit: (project: string, requestId: string) => Promise<void>
+}>()
+const typed = ref<string>()
+const project = computed({
+  get: () => typed.value ?? start.project ?? "",
+  set: (value) => (typed.value = value),
+})
+const error = ref<string>()
+const sending = ref(false)
+const id = useId()
+let requestId: string | undefined
+
+const pending = computed(() => (start.last && isPendingStart(start.last.status) ? start.last.status : null))
+const failed = computed(
+  () =>
+    start.last &&
+    ["failed", "gone"].includes(start.last.status) &&
+    start.last.at > since &&
+    "Your computer couldn’t start a session.",
+)
+const waiting = computed(() =>
+  pending.value === "sent" && !online
+    ? "Waiting for your computer to start a session"
+    : "Starting a session on your computer",
+)
+
+async function go() {
+  const value = project.value.trim()
+  if (!value || sending.value) return
+  requestId ??= crypto.randomUUID()
+  sending.value = true
+  error.value = undefined
+  try {
+    await submit(value, requestId)
+    requestId = undefined
+  } catch (cause) {
+    error.value = errorText(cause, "Couldn’t start a session. Try again.")
+  } finally {
+    sending.value = false
+  }
+}
+</script>
+
+<template>
+  <section
+    v-if="started || pending || start.allowed"
+    aria-label="Start a session"
+    class="shrink-0 border-t border-default px-3 py-2 text-xs"
+  >
+    <p v-if="started" class="text-muted" role="status">Session started. It answers for this drop now.</p>
+    <p v-else-if="pending" class="flex items-center gap-1.5 text-muted" role="status">
+      <Icon aria-hidden="true" class="size-3.5 shrink-0 motion-safe:animate-spin" name="i-mingcute-loading-line" />
+      {{ waiting }}
+    </p>
+    <form v-else class="flex flex-col gap-1.5" @submit.prevent="go">
+      <p v-if="failed || error" class="text-error" role="alert">{{ error || failed }}</p>
+      <label class="font-medium text-highlighted" :for="id">Start a session</label>
+      <p class="text-pretty text-muted">Your computer starts an agent session in this project.</p>
+      <div class="flex items-center gap-1.5">
+        <UiInput
+          :id="id"
+          v-model="project"
+          autocomplete="off"
+          class="flex-1 pointer-coarse:h-11"
+          placeholder="Project folder"
+          size="sm"
+        />
+        <UiButton
+          class="pointer-coarse:h-11"
+          :disabled="!project.trim()"
+          label="Start"
+          :loading="sending"
+          size="sm"
+          type="submit"
+        />
+      </div>
+    </form>
+  </section>
+</template>
