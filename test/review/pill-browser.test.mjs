@@ -630,7 +630,7 @@ async function serveOpenPage(context) {
   })
 }
 
-test("a comment without a screenshot offers its own link and opens its own thread", { timeout: 20_000 }, async () => {
+test("a comment without a screenshot offers its own link", { timeout: 20_000 }, async () => {
   const browser = await chromium.launch()
   try {
     const { context, page, pill } = await open(browser, "", {
@@ -654,8 +654,7 @@ test("a comment without a screenshot offers its own link and opens its own threa
     await popup.getByRole("button", { name: "Copy prompt" }).waitFor()
     assert.equal(await popup.locator("p").textContent(), "All comments")
     await popup.close()
-    const [opened] = await Promise.all([context.waitForEvent("page"), action("Open comment #7 in Drop")])
-    await opened.waitForURL(DROP + "/drops/t?comment=7")
+    assert.equal(await thread.getByRole("button", { name: /Open comment/ }).count(), 0)
   } finally {
     await browser.close()
   }
@@ -709,11 +708,6 @@ test("thread actions carry the current page, comment and individual replies to D
       assert.equal(await popup.locator("p").textContent(), DROP + "/d/t/review" + search + suffix)
       await popup.close()
     }
-    const [opened] = await Promise.all([
-      context.waitForEvent("page"),
-      thread.getByRole("button", { name: "Open comment #1 in Drop" }).click(),
-    ])
-    await opened.waitForURL(DROP + "/drops/t" + search)
   } finally {
     await browser.close()
   }

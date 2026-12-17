@@ -61,8 +61,7 @@ const STYLE =
 .list { width: min(340px, 100dvw - 32px); max-height: min(400px, 100dvh - 96px); border-radius: 16px; }
 .list .title { padding: 10px 14px 0; color: var(--muted); font: 500 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
 .head { display: flex; align-items: center; gap: 2px; flex: none; padding: 6px 6px 4px 8px; }
-.head .number { display: inline-flex; gap: 4px; width: auto; margin-right: auto; padding: 0 6px; font: 500 12px/1.5 ui-sans-serif, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
-.head .number svg { width: 12px; height: 12px; }
+.head .number { margin-right: auto; padding: 0 4px; color: var(--muted); font: 500 12px/1.5 ui-sans-serif, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
 .items { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .item { padding: 8px 12px; }
 .item + .item { border-top: 1px solid var(--border); }
@@ -278,7 +277,6 @@ const ICONS = {
   copyImage: svg(
     `<rect x="76" y="76" width="148" height="148" rx="20"/><path d="M76 184l42-42 33 33 22-22 51 51M32 172V52a20 20 0 0 1 20-20h120"/><circle cx="173" cy="118" r="9"/>`,
   ),
-  external: svg(`<path d="M60 196 196 60M68 60h128v128"/>`),
 }
 const COPY_SCREENSHOT = `<button class="btn primary" type="button" data-act="copy-image">${ICONS.copyImage}Copy full screenshot</button>`
 const SHOT_COPY = `<button class="shot-copy" type="button" data-act="copy-image" aria-label="Copy full screenshot" title="Copy full screenshot">${ICONS.copy}</button>`
@@ -333,7 +331,7 @@ ${TOOLS}
 <form class="card pop" hidden>${COMPOSE("Comment", commentPlaceholder({ pin: true }), "Send")}</form>
 <div class="card thread" role="dialog" hidden>
   <div class="head">
-    <button class="icon number" type="button" data-act="open-drop" title="Open in Drop"><span></span>${ICONS.external}</button>
+    <span class="number"></span>
     <button class="icon" type="button" data-act="copy-link" aria-label="Copy comment link" title="Copy comment link">${ICONS.link}</button>
     <button class="icon" type="button" data-act="resolve"></button>
   </div>
@@ -439,7 +437,6 @@ const PAGE_TRANSPORT = String.raw`// Every request to Drop: the token, never coo
     if (!window.open(reviewUrl(action, comment, reply), "_blank", "popup,width=420,height=360")) say(blocked);
   }
   const copyReviewLink = () => dropWindow("copy", "Allow pop-ups from this page to copy the review's link.");
-  const openComment = (n) => window.open(reviewUrl(undefined, n), "_blank", "noopener");
   const copyCommentLink = (n, reply) => dropWindow("copy", "Allow pop-ups from this page to copy the link.", n, reply);
   const copyPrompt = () => dropWindow("prompt", "Allow pop-ups from this page to copy the prompt.");`
 
@@ -545,7 +542,6 @@ const EXTENSION_TRANSPORT = String.raw`// One message to the extension's backgro
   const openReview = () => openInDrop("review");
   const shareReview = () => openInDrop("share");
   const copyReviewLink = () => openInDrop("copy-link");
-  const openComment = (n) => openInDrop("review", n);
   const copyCommentLink = (n, reply) => openInDrop("copy-link", n, reply);
   async function copyPrompt() {
     const target = targetId, origin = drop;
@@ -1298,7 +1294,6 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       loading.then((url) => URL.revokeObjectURL(url), () => {});
     });
   }
-  $("[data-act=open-drop]", thread).onclick = () => openComment(openN);
   $("[data-act=copy-link]", thread).onclick = () => copyCommentLink(openN);
   const highlightedScreenshot = ${highlightedScreenshot.toString()};
   function frameScreenshot(img, area, mode) {
@@ -1352,8 +1347,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   function renderThread(item) {
     const title = "#" + item.n + (item.resolved ? " · Resolved" : "");
     thread.setAttribute("aria-label", "Comment " + title);
-    $(".number span", thread).textContent = title;
-    $(".number", thread).setAttribute("aria-label", "Open comment #" + item.n + " in Drop");
+    $(".number", thread).textContent = title;
     const resolve = $("[data-act=resolve]", thread);
     resolve.hidden = !item.canResolve;
     resolve.innerHTML = item.resolved ? ${JSON.stringify(ICONS.reopen)} : ${JSON.stringify(ICONS.check)};
