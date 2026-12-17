@@ -703,7 +703,7 @@ export async function publishApp(
   const sentSize =
     encoded.reduce((total, [, bytes]) => total + bytes.byteLength, 0) +
     staged.reduce((total, file) => total + file.size, 0)
-  if (archive) checkAppSize(archive.files, archive.bytes)
+  if (archive) checkAppSize(archive.files, archive.bytes, true)
   else checkAppSize(entries.length + staged.length, sentSize)
   if (input.id && !archive && !staged.length && !entries.length && !removes.length)
     throw new HTTPError({ status: 400, statusText: "Send the files that changed, or name files in removes." })
@@ -777,7 +777,9 @@ export async function publishApp(
       bytes: Math.max(0, size - oldSize),
       writes: archive ? 1 : entries.length + staged.filter((file) => !file.reused).length,
       targetId: row?.id,
-      app: archive ? { files: archive.files, bytes: archive.bytes } : { files: paths.length, bytes: size },
+      app: archive
+        ? { files: archive.files, bytes: archive.bytes, server: true }
+        : { files: paths.length, bytes: size },
     },
     event,
     async (quota) => {
