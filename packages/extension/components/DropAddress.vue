@@ -14,7 +14,7 @@ export interface DropChoice {
   name?: string
 }
 
-const props = defineProps<{ state?: State }>()
+const props = defineProps<{ state?: State; adding?: boolean }>()
 const choice = defineModel<DropChoice | undefined>("choice")
 
 type Status =
@@ -25,7 +25,8 @@ type Status =
   | { kind: "denied"; drop: string }
   | { kind: "problem"; drop: string; problem: DropProblem | "insecure" }
 
-const where = ref<"hosted" | "own">("hosted")
+const customOnly = props.adding && props.state?.drops.some(({ drop }) => drop === DEFAULT_DROP)
+const where = ref<"hosted" | "own">(customOnly ? "own" : "hosted")
 const address = ref("")
 const status = ref<Status>({ kind: "idle" })
 
@@ -33,6 +34,10 @@ let restored = false
 watch(
   () => (choice.value ? [choice.value.drop, choice.value.name] : [props.state?.drop, props.state?.dropName]),
   ([drop, name]) => {
+    if (props.adding) {
+      if (!customOnly && where.value === "hosted" && !choice.value) choice.value = { drop: DEFAULT_DROP }
+      return
+    }
     if (!drop || restored) return
     restored = true
     if (drop === DEFAULT_DROP) {
@@ -111,6 +116,7 @@ async function run(drop: string) {
 <template>
   <div class="flex flex-col gap-2">
     <UiRadioGroup
+      v-if="!customOnly"
       v-model="where"
       legend="Where is your Drop?"
       :ui="{

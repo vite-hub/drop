@@ -67,9 +67,9 @@ describe("link", () => {
     const { access, ...kept } = link
     expect(kept).toMatchObject({ drop: DROP, name: "Example Reviewer", email: "reviewer@example.com" })
     expect(access.expiresAt).toBeGreaterThan(Date.now() + 250_000)
-    expect(await storage.local.get("link")).toEqual(kept)
+    expect(await oauth.linked()).toEqual(kept)
     expect(JSON.stringify(await fakeBrowser.storage.local.get(null))).not.toContain(access.token)
-    expect(await storage.session.get("access")).toEqual(access)
+    expect(await storage.session.get(`access:${link.id}`)).toEqual(access)
   })
 
   test("reuses the registered client for the same Drop and redirect URI", async () => {
@@ -81,13 +81,13 @@ describe("link", () => {
   })
 
   test("refuses a redirect that comes back with another state", async () => {
-    const { oauth, storage } = await load()
+    const { oauth } = await load()
     const linking = oauth.link(DROP, {
       redirectUri: REDIRECT,
       launch: async (url) => drop.approve(url).replace(/state=[^&]*/, "state=forged"),
     })
     await expect(linking).rejects.toThrow(oauth.LinkError)
-    expect(await storage.local.get("link")).toBeUndefined()
+    expect(await oauth.linked()).toBeUndefined()
   })
 
   test("a pending sign-in cannot restore a deployment after the address changes", async () => {
@@ -125,8 +125,8 @@ describe("refresh", () => {
     expect(drop.counts.refresh).toBe(1)
     expect(new Set(tokens).size).toBe(1)
     expect(tokens[0]).not.toBe(link.access.token)
-    expect((await storage.session.get("access"))!.token).toBe(tokens[0])
-    const renewed = (await storage.local.get("link"))!
+    expect((await storage.session.get(`access:${link.id}`))!.token).toBe(tokens[0])
+    const renewed = (await oauth.linked())!
     expect(renewed.refreshToken).not.toBe(link.refreshToken)
     expect(renewed.name).toBe("Example Reviewer")
 
@@ -147,8 +147,8 @@ describe("refresh", () => {
     open()
 
     await expect(refreshing).rejects.toThrow(oauth.Unlinked)
-    expect(await storage.local.get("link")).toBeUndefined()
-    expect(await storage.session.get("access")).toBeUndefined()
+    expect(await oauth.linked()).toBeUndefined()
+    expect(await storage.session.get(`access:${link.id}`)).toBeUndefined()
   })
 
   test("a fresh access token is returned without a refresh", async () => {
@@ -167,14 +167,14 @@ describe("refresh", () => {
     oauth.onUnlink(unlinked)
 
     await expect(oauth.accessToken()).rejects.toThrow(oauth.Unlinked)
-    expect(await storage.local.get("link")).toBeUndefined()
-    expect(await storage.session.get("access")).toBeUndefined()
+    expect(await oauth.linked()).toBeUndefined()
+    expect(await storage.session.get(`access:${link.id}`)).toBeUndefined()
     expect(unlinked).toHaveBeenCalledOnce()
     await expect(oauth.accessToken()).rejects.toThrow(oauth.Unlinked)
   })
 
   test("a Drop that's down (503) keeps the link", async () => {
-    const { oauth, storage } = await load()
+    const { oauth } = await load()
     const { link } = await linkOnce(oauth)
     vi.useFakeTimers({ now: link.access.expiresAt, toFake: ["Date"] })
     drop.options.refreshStatus = 503
@@ -183,6 +183,32 @@ describe("refresh", () => {
     expect(error).toBeInstanceOf(oauth.LinkError)
     expect(error).not.toBeInstanceOf(oauth.Unlinked)
     const { access: _access, ...kept } = link
-    expect(await storage.local.get("link")).toEqual(kept)
+    expect(await oauth.linked()).toEqual(kept)
   })
+})
+
+test("an existing sign-in survives adding a second Drop, independent refreshes and a default change", async () => {
+  const { oauth, storage } = await load()
+  const { link } = await linkOnce(oauth)
+  const { access, ...legacy } = link
+  const team = createFakeDrop("https://team.example.org")
+  await fakeBrowser.storage.local.remove("links")
+  await fakeBrowser.storage.local.set({ link: legacy, drops: [{ drop: DROP }, { drop: team.drop }] })
+  await fakeBrowser.storage.session.set({ access })
+  vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : String(input))
+    return (url.origin === team.drop ? team : drop).fetch(input, init)
+  })
+  const other = await oauth.link(team.drop, { redirectUri: REDIRECT, launch: async (url) => team.approve(url) })
+  expect(await storage.local.get("link")).toBeUndefined()
+  expect(await oauth.linked()).toEqual(legacy)
+  await Promise.all([oauth.refresh(link.id), oauth.refresh(other.id)])
+  expect(drop.counts.refresh).toBe(1)
+  expect(team.counts.refresh).toBe(1)
+  await oauth.setDeployment(team.drop)
+  expect((await oauth.linked())?.id).toBe(other.id)
+  await oauth.unlink()
+  expect(await oauth.linked()).toBeUndefined()
+  expect(await oauth.accessToken(link.id)).not.toBe(access.token)
+  expect(drop.requests.some((r) => r.url.endsWith("/revoke"))).toBe(false)
 })

@@ -2,9 +2,9 @@ import { afterEach, describe, expect, test, vi } from "vite-plus/test"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import Options from "../../entrypoints/options/App.vue"
 import Popup from "../../entrypoints/popup/App.vue"
-import { dropTitle } from "../../lib/page"
+import { DEFAULT_DROP, dropTitle } from "../../lib/page"
 import { linkTo } from "../fake-drop"
-import { choose, DROP, press, render, settle, startBrowser } from "./browser"
+import { choose, DROP, press, render, settle, startBrowser, type } from "./browser"
 
 afterEach(() => {
   document.body.innerHTML = ""
@@ -169,20 +169,64 @@ describe("options", () => {
     expect(await fakeBrowser.storage.local.get("hand")).toEqual({})
   })
 
-  test("changes the Drop only after Use this Drop, and says that disconnects", async () => {
+  test("adds a Drop, picks it for a site, and keeps both when changing the default", async () => {
     const browser = await startBrowser()
     await fakeBrowser.storage.local.set({ drop: DROP })
     await linkTo(browser.drop)
     const wrapper = await render(Options)
     expect(wrapper.find("[data-testid=account]").text()).toBe("Connected as Example Reviewer")
-    expect(wrapper.find<HTMLInputElement>("#drop-address").element.value).toBe("drop.example.com")
-
-    await choose(wrapper, "drop.vitehub.dev")
-    expect(wrapper.text()).toContain("Changing your Drop disconnects this browser.")
-    await press(wrapper, "Use this Drop")
-    expect(await fakeBrowser.storage.local.get("drop")).toEqual({})
+    await press(wrapper, "Add Drop")
     expect(wrapper.text()).toContain("Not connected")
-    expect(wrapper.text()).not.toContain("Changing your Drop")
+    expect(wrapper.text()).toContain("Default for sites without a rule")
+    await type(wrapper, "#rule-address", "tickets.example.org")
+    await press(wrapper, "Add rule")
+    const address = "https://tickets.example.org"
+    expect(await fakeBrowser.storage.local.get("rules")).toEqual({ rules: { [address]: DEFAULT_DROP } })
+    await press(wrapper, "Make default")
+    expect(wrapper.find("[data-testid=account]").text()).toBe("Connected as Example Reviewer")
+    expect(await fakeBrowser.storage.local.get("drop")).toEqual({ drop: DEFAULT_DROP })
+    await press(wrapper, `Remove rule for ${address}`)
+    expect(await fakeBrowser.storage.local.get("rules")).toEqual({ rules: {} })
+  })
+
+  test("checks and connects an extra Drop without changing the default", async () => {
+    await startBrowser()
+    const wrapper = await render(Options)
+    await type(wrapper, "#drop-address", "drop.example.com")
+    await press(wrapper, "Check")
+    await press(wrapper, "Add Drop")
+    await wrapper
+      .findAll("button")
+      .filter((item) => item.text() === "Connect")[1]!
+      .trigger("click")
+    await settle()
+    expect(wrapper.get("[data-testid=account]").text()).toContain("Example Reviewer")
+    expect(await fakeBrowser.storage.local.get("drop")).toEqual({})
+    await type(wrapper, "#rule-address", "user:secret@example.org")
+    await press(wrapper, "Add rule")
+    expect(wrapper.get("[role=alert]").text()).toContain("Enter an HTTPS site")
+    expect(await fakeBrowser.storage.local.get("rules")).toEqual({})
+  })
+
+  test("the popup routes the whole site or only this page independently of the hand", async () => {
+    const browser = await startBrowser({ hand: "everywhere" })
+    const site = "https://tickets.example.org"
+    await fakeBrowser.storage.local.set({ drops: [{ drop: DROP }] })
+    await linkTo(browser.drop)
+    await onSite(site + "/issues/42?token=secret#note")
+    vi.spyOn(fakeBrowser.tabs, "sendMessage").mockResolvedValue(undefined)
+    const wrapper = await render(Popup)
+    await type(wrapper, "#site-drop", DROP)
+    expect(wrapper.get("[data-testid=account]").text()).toBe("Example Reviewer")
+    await type(wrapper, "#page-drop", DEFAULT_DROP)
+    expect(wrapper.text()).toContain("Not connected")
+    expect(await fakeBrowser.storage.local.get("rules")).toEqual({
+      rules: { [site]: DROP, [site + "/issues/42"]: DEFAULT_DROP },
+    })
+    await type(wrapper, "#page-drop", "")
+    expect(wrapper.get("[data-testid=account]").text()).toBe("Example Reviewer")
+    expect(await fakeBrowser.storage.local.get("rules")).toEqual({ rules: { [site]: DROP } })
+    expect(browser.asked).toEqual([])
   })
 
   test("disconnects, saves the hand, and removes kept sites", async () => {
@@ -193,7 +237,7 @@ describe("options", () => {
     const wrapper = await render(Options)
 
     await press(wrapper, "Disconnect")
-    expect(await fakeBrowser.storage.local.get("link")).toEqual({})
+    expect(await fakeBrowser.storage.local.get("links")).toEqual({ links: {} })
 
     expect(wrapper.findAll("button").some((button) => button.text() === "Save")).toBe(false)
     await choose(wrapper, "On every page")

@@ -40,8 +40,8 @@ beforeEach(() => {
   vi.spyOn(fakeBrowser.permissions, "contains").mockImplementation((async ({ origins }: { origins: string[] }) =>
     origins.every((origin) => granted.has(origin))) as never)
   // SAFETY: the stub answers with the only tab field the marker reads.
-  vi.spyOn(fakeBrowser.tabs, "query").mockImplementation((async ({ url }: { url: string }) =>
-    url === "https://drop.example.com/*" ? [{ id: 7 }, { id: 8 }] : []) as never)
+  vi.spyOn(fakeBrowser.tabs, "query").mockImplementation((async ({ url }: { url: string[] }) =>
+    url.includes("https://drop.example.com/*") ? [{ id: 7 }, { id: 8 }] : []) as never)
 })
 
 describe("the installed marker", () => {
@@ -52,7 +52,7 @@ describe("the installed marker", () => {
     expect(registry.size).toBe(0)
 
     granted.add("https://drop.example.com/*")
-    expect(await syncMarker()).toBe("https://drop.example.com/*")
+    expect(await syncMarker()).toEqual(["https://drop.example.com/*"])
     expect([...registry.values()]).toEqual([
       {
         id: MARKER_ID,

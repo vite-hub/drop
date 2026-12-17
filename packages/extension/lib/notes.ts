@@ -76,14 +76,14 @@ async function loadIndex(base: string, id: string, cached: SiteIndex | undefined
           }
         })
   await requireLink(id)
-  await stored.set("index", next)
+  await stored.set(`index:${id}`, next)
   return next
 }
 
 export async function siteIndex({ fresh = false, expected }: { fresh?: boolean; expected?: string } = {}) {
   const link = expected === undefined ? await linked() : await requireLink(expected)
   if (!link) return undefined
-  const cached = await stored.get("index")
+  const cached = await stored.get(`index:${link.id}`)
   const pending = indexing.get(link.id)
   if (pending) return pending
   const usable = cached?.connection === link.id ? cached : undefined
@@ -94,17 +94,17 @@ export async function siteIndex({ fresh = false, expected }: { fresh?: boolean; 
 }
 
 export async function lastIndex(from: string, expected?: string) {
-  const cached = await stored.get("index")
-  return cached?.drop === from && cached.connection === (expected ?? (await linked())?.id) ? cached : undefined
+  const id = expected ?? (await linked(from))?.id
+  return id ? stored.get(`index:${id}`) : undefined
 }
 
 export const indexed = (index: SiteIndex | undefined, origin: string) =>
   !!index && index.origins.some((address) => siteMatches(address, origin))
 
 async function remember(origin: string, id: string) {
-  const index = await stored.get("index")
+  const index = await stored.get(`index:${id}`)
   if (index?.connection !== id || indexed(index, origin)) return
-  await stored.set("index", { ...index, origins: [...index.origins, origin] })
+  await stored.set(`index:${id}`, { ...index, origins: [...index.origins, origin] })
 }
 
 function targetsOf(body: unknown) {
@@ -130,11 +130,12 @@ interface Held {
 const sessions = new Map<string, Held>()
 const opening = new Map<string, Promise<Held | null>>()
 
-onUnlink(() => {
-  for (const { token } of sessions.values()) release(token)
-  sessions.clear()
-  opening.clear()
-  void stored.remove("index")
+onUnlink((id) => {
+  for (const [key, { token }] of sessions) {
+    if (!key.startsWith(`${id}\n`)) continue
+    release(token)
+    sessions.delete(key)
+  }
 })
 
 const sessionKey = (base: string, origin: string, target: string) => `${base}\n${origin}\n${target}`
@@ -194,9 +195,9 @@ async function open(key: string, origin: string, target: string, create: boolean
 }
 
 export async function forgetSession(origin: string, target: string, token?: string, expected?: string) {
-  const link = await linked()
-  if (!link || (expected !== undefined && link.id !== expected)) return
-  const key = sessionKey(link.id, origin, target)
+  const id = expected ?? (await linked())?.id
+  if (!id) return
+  const key = sessionKey(id, origin, target)
   const held = sessions.get(key)
   if (!held || (token && held.token !== token)) return
   sessions.delete(key)
