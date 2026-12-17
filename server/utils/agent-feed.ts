@@ -76,7 +76,6 @@ export async function recordPoll(
     })
 }
 
-// A row from before client_id can't revoke its access, so it stays hidden until the computer's next poll.
 const ownMachines = (ownerId: string) => and(eq(agentMachines.ownerId, ownerId), isNotNull(agentMachines.clientId))
 const ownMachine = (ownerId: string, machine: string) => and(ownMachines(ownerId), eq(agentMachines.machine, machine))
 
