@@ -6,7 +6,7 @@ import type * as v from "valibot"
 import type { AgentFeedAckSchema, AgentFeedEvent } from "#shared/agent-feed"
 import type { AgentMessageStatus } from "#shared/agent-thread"
 import { agentFeedEvents, agentMachines } from "../databases/default/index"
-import { pickAgentSession, responsibleSession } from "./agent-sessions"
+import { responsibleSession } from "./agent-sessions"
 import { authError } from "./auth-errors"
 import { authFor, identityOf } from "./identity"
 import { queueCards } from "./inbox"
@@ -130,12 +130,16 @@ export async function takeAgentFeed(ownerId: string, after: number) {
   return rows.map(toEvent).sort((a, b) => a.seq - b.seq)
 }
 
+export const pendingStart = inArray(agentFeedEvents.status, ["sent", "queued", "working"])
 const closed = inArray(agentFeedEvents.status, ["replied", "cancelled"])
 
 export async function ackAgentFeed(
   ownerId: string,
   { id, status, via, session }: v.InferOutput<typeof AgentFeedAckSchema>,
 ) {
+  const owned = and(eq(agentFeedEvents.id, id), eq(agentFeedEvents.ownerId, ownerId))
+  const missingSession = status === "delivered" && !session
+  // The delivery trigger picks the session atomically. Never reopen a finished start on replay.
   const [recorded] = await db
     .update(agentFeedEvents)
     .set({
@@ -144,11 +148,13 @@ export async function ackAgentFeed(
       session,
       ackedAt: sql`CASE WHEN ${closed} THEN ${agentFeedEvents.ackedAt} ELSE ${Date.now()} END`,
     })
-    .where(and(eq(agentFeedEvents.id, id), eq(agentFeedEvents.ownerId, ownerId)))
-    .returning({ kind: agentFeedEvents.kind, dropId: agentFeedEvents.dropId })
-  if (!recorded) throw new HTTPError({ status: 404, statusText: "No event like that." })
-  if (recorded.kind === "start" && status === "delivered" && session)
-    await pickAgentSession({ id: recorded.dropId, ownerId }, { actorKind: "browser" }, session)
+    .where(and(owned, or(ne(agentFeedEvents.kind, "start"), missingSession ? undefined : pendingStart)))
+    .returning({ id: agentFeedEvents.id })
+  if (!recorded) {
+    const [existing] = await db.select({ id: agentFeedEvents.id }).from(agentFeedEvents).where(owned)
+    if (!existing) throw new HTTPError({ status: 404, statusText: "No event like that." })
+    if (missingSession) throw new HTTPError({ status: 400, statusText: "A delivered start needs a session." })
+  }
   return { recorded: true }
 }
 

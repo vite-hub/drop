@@ -6342,7 +6342,7 @@
         }
       ],
       "isUnique": true,
-      "where": "\"agent_feed_events\".\"kind\" = 'start' and \"agent_feed_events\".\"status\" = 'sent'",
+      "where": "\"agent_feed_events\".\"kind\" = 'start' and \"agent_feed_events\".\"status\" in ('sent', 'queued', 'working')",
       "origin": "manual",
       "entityType": "indexes"
     },

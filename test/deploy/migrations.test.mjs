@@ -836,7 +836,10 @@ test("page buttons and folder projects start empty on existing drops, and a drop
       "INSERT INTO agent_feed_events (owner_id, kind, drop_id, version, created_at) VALUES ('ada', 'start', 'doc', 1, 3)",
     )
     start.run()
-    assert.throws(() => start.run(), /UNIQUE/)
+    for (const status of ["sent", "queued", "working"]) {
+      db.prepare("UPDATE agent_feed_events SET status = ? WHERE kind = 'start'").run(status)
+      assert.throws(() => start.run(), /UNIQUE/)
+    }
     db.exec("UPDATE agent_feed_events SET status = 'failed' WHERE kind = 'start'")
     start.run()
   } finally {

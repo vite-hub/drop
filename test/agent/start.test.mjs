@@ -147,3 +147,54 @@ test("only a start's acknowledgement changes the responsible session", async () 
   await ack(message, "delivered", "other-session")
   assert.equal((await conversation()).responsible.session, "old-session")
 })
+
+test("a team folder does not suggest its owner's project to another admin", async () => {
+  sql.exec("UPDATE drops SET team_folder = 1, team_id = 'acme' WHERE id = 'top'")
+  assert.equal((await patch("top", { agentProject: "/work/private-client" })).status, 200)
+  insertDrop("child", { owner_id: "boss", publisher_id: "boss", parent_id: "top" })
+  const result = await ask(boss, agentGet, "/api/drops/child/agent", { id: "child" })
+  assert.equal(result.body.start.project, null)
+})
+
+test("a gone report applies only to the session and assignment that received the event", async () => {
+  await pick("A")
+  await send()
+  const [message] = await takeAgentFeed("ada", 0)
+  await ack(message, "gone")
+  await pick("B")
+  assert.equal((await start()).status, 409)
+  await pick("A")
+  sql.exec("UPDATE agent_feed_events SET created_at = 1")
+  await ack(message, "gone")
+  assert.equal((await start()).status, 409)
+})
+
+test("queued and working starts still reserve the drop", async () => {
+  await start()
+  const [event] = await takeAgentFeed("ada", 0)
+  for (const status of ["queued", "working"]) {
+    await ack(event, status)
+    assert.equal((await start({ project: "other" })).body.last.status, status)
+    assert.equal(events().length, 1)
+  }
+  await ack(event, "delivered", "A")
+  assert.equal((await conversation()).responsible.session, "A")
+})
+
+test("replaying a delivered start preserves the owner's later pick", async () => {
+  await start()
+  const [event] = await takeAgentFeed("ada", 0)
+  await ack(event, "delivered", "A")
+  await pick("B")
+  await ack(event, "delivered", "A")
+  await send()
+  assert.equal(events().at(-1).session, "B")
+})
+
+test("delivery without a session leaves a start pending", async () => {
+  await start()
+  const [event] = await takeAgentFeed("ada", 0)
+  await assert.rejects(ack(event, "delivered"), { status: 400 })
+  assert.equal((await start()).body.last.status, "sent")
+  assert.equal(events().length, 1)
+})

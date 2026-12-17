@@ -1,8 +1,9 @@
-import { and, desc, eq, notInArray, or, sql } from "drizzle-orm"
+import { and, desc, eq, gte, ne, notInArray, or } from "drizzle-orm"
 import { type H3Event, HTTPError, readValidatedBody } from "vite-hub/server"
 import { db } from "vite-hub/database"
-import { type AgentStart, AgentStartSchema } from "#shared/agent-thread"
+import { type AgentStart, AgentStartSchema, type ResponsibleSession } from "#shared/agent-thread"
 import { agentFeedEvents, dropVersions } from "../databases/default/index"
+import { pendingStart } from "./agent-feed"
 import { responsibleSession } from "./agent-sessions"
 import type { DropRow } from "./drops"
 import { logDrop } from "./logs"
@@ -33,14 +34,14 @@ export async function agentStart(drop: DropRow): Promise<AgentStart> {
     ownersLastAgent(drop),
     db.select().from(agentFeedEvents).where(startsOf(drop)).orderBy(desc(agentFeedEvents.seq)).limit(1),
   ])
-  const folder = drop.ancestors?.find((node) => node.agentProject)
+  const folder = drop.ancestors?.find((node) => node.ownerId === drop.ownerId && node.agentProject)
   return {
     project: agent?.session?.project ?? folder?.agentProject ?? null,
     last: last ? toLast(last) : null,
   }
 }
 
-async function sessionGone(drop: DropRow) {
+async function sessionGone(drop: DropRow, responsible: ResponsibleSession) {
   const [latest] = await db
     .select({ status: agentFeedEvents.status })
     .from(agentFeedEvents)
@@ -48,7 +49,10 @@ async function sessionGone(drop: DropRow) {
       and(
         eq(agentFeedEvents.dropId, drop.id),
         notInArray(agentFeedEvents.status, ["sent", "cancelled"]),
-        sql`NOT (${agentFeedEvents.kind} = 'start' AND ${agentFeedEvents.status} = 'failed')`,
+        eq(agentFeedEvents.ownerId, drop.ownerId),
+        eq(agentFeedEvents.session, responsible.session),
+        gte(agentFeedEvents.createdAt, responsible.at),
+        ne(agentFeedEvents.kind, "start"),
       ),
     )
     .orderBy(desc(agentFeedEvents.ackedAt), desc(agentFeedEvents.seq))
@@ -63,14 +67,15 @@ export async function startSession(event: H3Event, drop: DropRow): Promise<Agent
     const [row] = await db
       .select()
       .from(agentFeedEvents)
-      .where(and(startsOf(drop), or(eq(agentFeedEvents.id, id), eq(agentFeedEvents.status, "sent"))))
+      .where(and(startsOf(drop), or(eq(agentFeedEvents.id, id), pendingStart)))
       .orderBy(desc(eq(agentFeedEvents.id, id)))
       .limit(1)
     return row && { project: row.project, last: toLast(row) }
   }
   const earlier = await asked()
   if (earlier) return earlier
-  if ((await responsibleSession(drop)) && !(await sessionGone(drop)))
+  const responsible = await responsibleSession(drop)
+  if (responsible && !(await sessionGone(drop, responsible)))
     throw new HTTPError({ status: 409, statusText: "A session already answers for this drop. Send it a message." })
   await db
     .insert(agentFeedEvents)
