@@ -62,7 +62,7 @@ In **Review overview**, sign in and choose **Follow comments** beside **Comments
 
 A Drop doc with `::before-after` comparisons has an **Open preview tour** link. Follow it and choose **Start Tour** in the comments bar. Connect to the site review if asked. The preview needs to be running with [the script](#install) or the [extension](/docs/extension).
 
-Use the arrows beside the step count to move between changes, even across pages. The numbered marker hides or reveals the earlier screenshot. **Before** opens the original page. Close the tour with **Escape** or the check mark on the last step.
+Use the chevrons beside the step count to move between changes, even across pages. The numbered marker hides or reveals the earlier screenshot. Click the screenshot to enlarge it. Press **Escape** to return to the same step. **Before** opens the original page. Close the tour with **Escape** or the **×** on the card.
 
 **Comment** pins a note to the live element. For a note without a screenshot, choose **General comment** in the toolbar. You can attach images, select an area with **Select area** or draw with **Marker**. Choose **Resume Tour** to return to the same change.
 
@@ -129,7 +129,9 @@ Presence needs a Drop with Realtime rooms, which Cloudflare and a VPS have. It l
 
 ## Ask for more on each comment {#fields}
 
-A team can ask for extra values on comments about its site reviews, such as how important a comment is. They apply to every site review in the team's folders. On a [team Drop](/docs/self-host), its admins set one form for every site review on the Drop.
+A team can ask for extra values on comments about its site reviews, such as how important a comment is. They apply to every site review in the team's folders. On a [team Drop](/docs/self-host), its admins set one form for all site reviews by default.
+
+To ask for those fields only on specific reviews, set `DROP_COMMENT_FIELD_SCOPE` on the team Drop to a comma-separated list of site review IDs, folder IDs or [URL patterns](https://developer.mozilla.org/en-US/docs/Web/API/URLPattern). For example, `https://pr([0-9]{1,3})-:name.example.com` selects `pr42-shop.example.com` and skips `api-pr42-shop.example.com` even when both belong to the same wildcard review. A folder includes reviews in its subfolders and any reviews added later. Reviews outside that list still accept plain comments. Browser notes stay private and never ask for these fields.
 
 The team's owners and admins build the fields on the **Comment fields** page in the [ViteHub Console](/docs/self-host#github):
 

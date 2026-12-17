@@ -1,5 +1,14 @@
 import { browser } from "wxt/browser"
-import { checkDrop, currentDrop, originPattern, type DropCheck } from "./deployment"
+import {
+  checkDrop,
+  currentDrop,
+  DEFAULT_DROP,
+  deployments,
+  originPattern,
+  remember,
+  type DropCheck,
+} from "./deployment"
+import { destination, dropFor, ruleAddress, toolbarDestination } from "./destinations"
 import {
   blocked,
   folded,
@@ -15,7 +24,7 @@ import type { Hand, LinkProblem, LinkResult, SiteState, State } from "./messages
 import { host, start } from "./host"
 import { siteIndex } from "./notes"
 import { syncMarker } from "./marker"
-import { link, linked, setDeployment, unlink } from "./oauth"
+import { link, linked, links, setDeployment, unlink } from "./oauth"
 import { allowOrigin, hasOrigin, isFirefox } from "./permissions"
 import { listen, type ContentHandlers, type PageHandlers } from "./router"
 import { local, session, trustedOnly } from "./storage"
@@ -24,9 +33,8 @@ const MENU_ID = "drop-comment"
 const ALL_SITES = "<all_urls>"
 
 async function policy(): Promise<Policy> {
-  const drop = await currentDrop()
-  const hello = await local.get("hello")
-  return { drop, ...(hello?.drop === drop && hello.content ? { content: hello.content } : {}) }
+  const [home, ...others] = await deployments()
+  return { ...home!, others }
 }
 
 async function settings() {
@@ -48,36 +56,37 @@ async function siteState(tabId: number, kept: string[]): Promise<SiteState | und
   const tab = await browser.tabs.get(tabId).catch(() => undefined)
   const url = tab?.url ?? (await probe(tabId))
   if (!url) return undefined
-  let origin: string
-  try {
-    origin = new URL(url).origin
-  } catch {
-    return undefined
-  }
+  const parsed = URL.parse(url)
+  if (!parsed) return undefined
+  const { origin, pathname } = parsed
   const reason = blocked(url, await policy()) ?? ((await hasOwnComments(tabId)) ? "own" : undefined)
-  return { origin, kept: kept.includes(origin), ...(reason ? { blocked: reason } : {}) }
+  return { origin, page: origin + pathname, kept: kept.includes(origin), ...(reason ? { blocked: reason } : {}) }
 }
 
-async function state(tabId?: number): Promise<State> {
-  const drop = await currentDrop()
-  const hello = await local.get("hello")
-  const current = await linked()
+async function state(tabId?: number, selected?: string): Promise<State> {
   const { hand, kept } = await settings()
   const site = tabId === undefined ? undefined : await siteState(tabId, kept)
-  return {
-    drop,
-    hand,
-    kept,
-    ...(hello?.drop === drop ? { dropName: hello.name } : {}),
-    ...(current?.drop === drop
-      ? {
-          account: {
-            ...(current.name ? { name: current.name } : {}),
-            ...(current.email ? { email: current.email } : {}),
-          },
-        }
-      : {}),
-    ...(site ? { site } : {}),
+  const rules = (await local.get("rules")) ?? {}
+  const accounts = await links()
+  const drops = (await deployments()).map(({ drop, name }) => {
+    const account = accounts[drop]
+    return { drop, dropName: name, account: account && { name: account.name, email: account.email } }
+  })
+  const home = drops[0]!
+  if (site && !site.blocked) {
+    const resolved = destination(new URL(site.page), rules, home.drop)
+    selected = resolved.drop
+    if (resolved.match !== site.origin) site.pattern = resolved.match
+  }
+  const active = drops.find(({ drop }) => drop === selected) ?? home
+  return { ...active, drops, rules, hand, kept, site }
+}
+
+async function notifyTabs() {
+  const tabs = await browser.tabs.query({})
+  for (const { id } of tabs) {
+    if (id !== undefined)
+      void browser.tabs.sendMessage(id, { type: "pill.rules" }, { frameId: 0 }).catch(() => undefined)
   }
 }
 
@@ -91,16 +100,14 @@ const CHECK_ERRORS: Record<Extract<DropCheck, { ok: false }>["error"], string> =
   "server-error": "That Drop has a problem right now. Try again later.",
 }
 
-async function remember(checked: Extract<DropCheck, { ok: true }>) {
-  await local.set("hello", {
-    drop: checked.drop,
-    name: checked.name,
-    ...(checked.content ? { content: checked.content } : {}),
-  })
+async function checkedDrop(drop: string) {
+  const checked = await checkDrop(drop)
+  if (!checked.ok) throw new Error(CHECK_ERRORS[checked.error])
+  return checked
 }
 
 const replaced = new Set<number>()
-let latest: Promise<LinkResult> | undefined
+let latest: { drop: string; result: Promise<LinkResult> } | undefined
 
 async function closeSignIn() {
   const id = await session.get("signIn")
@@ -110,13 +117,13 @@ async function closeSignIn() {
   await browser.windows.remove(id).catch(() => undefined)
 }
 
-function connect() {
-  latest = signIn()
-  return latest
+async function connect({ drop: address }: { drop?: string }) {
+  const drop = address ?? (await currentDrop())
+  latest = { drop, result: signIn(drop) }
+  return latest.result
 }
 
-async function signIn(): Promise<LinkResult> {
-  const drop = await currentDrop()
+async function signIn(drop: string): Promise<LinkResult> {
   let ended: LinkProblem | undefined
   let opened: number | undefined
   const launch = async (url: string) => {
@@ -147,38 +154,73 @@ async function signIn(): Promise<LinkResult> {
     await closeSignIn()
     await link(drop, { launch, redirectUri: browser.identity.getRedirectURL() })
   } catch (error) {
-    if (opened !== undefined && replaced.delete(opened) && latest) return latest
+    if (opened !== undefined && replaced.delete(opened) && latest?.drop === drop) return latest.result
     const detail = error instanceof Error ? error.message : String(error)
-    return { ok: false, problem: ended ?? "failed", detail, state: await state() }
+    return { ok: false, problem: ended ?? "failed", detail, state: await state(undefined, drop) }
   }
-  if ((await local.get("hello"))?.drop !== drop) {
+  if (!(await deployments()).some((item) => item.drop === drop && item.name)) {
     const checked = await checkDrop(drop)
-    if (checked.ok && (await currentDrop()) === drop) await remember(checked)
+    if (checked.ok && (await linked(drop))) await remember(checked)
   }
-  void refreshIndex()
+  void refreshIndex(drop)
   await syncMarker()
-  return { ok: true, state: await state() }
+  return { ok: true, state: await state(undefined, drop) }
 }
 
 const pageHandlers: PageHandlers = {
-  "state.get": ({ tabId }) => state(tabId),
+  async "state.get"({ tabId }) {
+    const current = await state(tabId)
+    if (current.site && !current.site.blocked) void refreshIndex(current.drop)
+    return current
+  },
   "deployment.check": ({ drop }) => checkDrop(drop),
-  async "deployment.set"({ drop }) {
-    const checked = await checkDrop(drop)
-    if (!checked.ok) throw new Error(CHECK_ERRORS[checked.error])
-    await setDeployment(checked.drop)
-    await remember(checked)
+  async "deployment.add"({ drop }) {
+    if (drop === DEFAULT_DROP) await remember({ drop })
+    else await remember(await checkedDrop(drop))
     await syncMarker()
+    return state()
+  },
+  async "deployment.set"({ drop }) {
+    const known = (await deployments()).some((item) => item.drop === drop)
+    const checked = known ? undefined : await checkedDrop(drop)
+    await setDeployment(checked?.drop ?? drop)
+    if (checked) await remember(checked)
+    await syncMarker()
+    await notifyTabs()
     return state()
   },
   async "deployment.reset"() {
     await setDeployment()
     await syncMarker()
+    await notifyTabs()
     return state()
   },
+  async "deployment.remove"({ drop }) {
+    if (drop === (await currentDrop()) || (await linked(drop))) throw new Error("Disconnect this Drop first.")
+    if (Object.values((await local.get("rules")) ?? {}).includes(drop))
+      throw new Error("Remove this Drop’s rules first.")
+    await local.set(
+      "drops",
+      (await deployments()).filter((item) => item.drop !== drop),
+    )
+    await syncMarker()
+    return state()
+  },
+  async "rule.set"({ address, drop, tabId }) {
+    const key = ruleAddress(address)
+    if (!key) throw new Error("Enter an HTTPS site or page, or a domain like *.example.org.")
+    const rules = (await local.get("rules")) ?? {}
+    if (drop) {
+      if (!(await deployments()).some((item) => item.drop === drop)) throw new Error("Add this Drop first.")
+      rules[key] = drop
+    } else delete rules[key]
+    await local.set("rules", rules)
+    await notifyTabs()
+    return state(tabId)
+  },
   "link.start": connect,
-  async "link.remove"() {
-    await unlink()
+  async "link.remove"({ drop }) {
+    await unlink({ drop })
     await syncMarker()
     return state()
   },
@@ -206,12 +248,12 @@ const pageHandlers: PageHandlers = {
     await local.set("kept", rest)
     const pattern = originPattern(origin)
     const needed =
-      rest.some((item) => originPattern(item) === pattern) || originPattern(await currentDrop()) === pattern
+      rest.some((item) => originPattern(item) === pattern) ||
+      (await deployments()).some(({ drop }) => originPattern(drop) === pattern)
     if (!needed) await browser.permissions.remove({ origins: [pattern] })
     return state(tabId)
   },
   async "tab.inject"({ tabId }) {
-    void refreshIndex()
     return inject(tabId, await policy(), false)
   },
 }
@@ -221,20 +263,25 @@ const contentHandlers: ContentHandlers = {
     await markClosed(tabId)
     return null
   },
-  "notes.targets": async (_payload, { origin, tabId }) =>
-    start(origin, await policy(), { collapsed: await folded(tabId) }),
+  "destination.get": (_payload, { url }) => toolbarDestination(url),
+  async "notes.targets"(_payload, { origin, url, tabId }) {
+    const { drop, pages } = await toolbarDestination(url)
+    const result = await start(origin, await policy(), { drop, collapsed: await folded(tabId) })
+    return { ...result, pages }
+  },
   "review.host": ({ request, binding }, from) => host(request, from, binding),
 }
 
-function refreshIndex() {
-  return siteIndex({ fresh: true }).catch(() => undefined)
+async function refreshIndex(drop?: string) {
+  const account = await linked(drop)
+  if (account) await siteIndex({ fresh: true, expected: account.id }).catch(() => undefined)
 }
 
 async function press(tabId: number) {
-  void refreshIndex()
   const url = await probe(tabId)
   const rules = await policy()
   if (!url || blocked(url, rules) || (await hasOwnComments(tabId))) return
+  void refreshIndex(await dropFor(new URL(url)))
   const shown = await browser.tabs.sendMessage(tabId, { type: "pill.toggle" }, { frameId: 0 }).catch(() => undefined)
   if (shown !== undefined) {
     if (shown) await markOpen(tabId, new URL(url).origin)

@@ -54,7 +54,7 @@ const pageGone = ref(false)
 const tried = ref<string>()
 
 onMounted(async () => {
-  await act("state.get", {})
+  await act("state.get", { tabId: back })
   keys.value = await shortcutKeys()
 })
 
@@ -242,7 +242,7 @@ function tryIt(url: string) {
     <p v-if="error" class="text-sm text-error" role="alert">{{ error }}</p>
     <footer class="flex flex-wrap items-center justify-between gap-2">
       <UiButton
-        v-if="step > 1 && !finished"
+        v-if="step > 1 && !finished && (back === undefined || state?.drop === state?.drops[0]?.drop)"
         variant="ghost"
         icon="i-mingcute-left-line"
         :label="step === STEPS ? 'Change address' : 'Back'"

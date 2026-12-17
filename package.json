@@ -137,7 +137,7 @@
     "vite-hub": "https://pkg.pr.new/vite-hub/vitehub/vite-hub@d1d61ee0af7ea4c3f36a1c3c2d6b8a5801f687e5",
     "vue": "3.5.46",
     "vue-router": "5.5.1",
-    "whoacted": "https://pkg.pr.new/whoacted@304ecb1",
+    "whoacted": "0.1.1",
     "whocalls": "^0.0.3",
     "yjs": "13.6.33"
   },

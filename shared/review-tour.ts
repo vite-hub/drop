@@ -1,14 +1,17 @@
+import { COMMENT_ICON_FILLED_SVG } from "./comment-icon"
+
 export const TOUR_STYLE = `
-.tour { position: fixed; display: flex; flex-direction: column; width: min(328px, 100dvw - 24px); gap: 4px; }
+.tour { position: fixed; display: flex; flex-direction: column; width: min(328px, 100dvw - 24px); }
 .tour .card { position: static; padding: 12px; gap: 10px; overflow: auto; }
 .tour header, .tour footer, .tour nav { display: flex; align-items: center; gap: 6px; }
 .tour header, .tour footer { justify-content: space-between; }
 .tour footer, .tour small { color: var(--muted); font-size: 12px; }
 .tour strong { outline-offset: 3px; font-weight: 600; overflow-wrap: anywhere; }
 .tour a { color: inherit; text-underline-offset: 3px; }
-.tour img { display: block; width: 100%; min-height: 64px; max-height: min(26dvh, 174px); object-fit: contain; border-radius: 6px; box-shadow: var(--shot-shadow); }
-.tour nav { font-size: 13px; font-variant-numeric: tabular-nums; }
-.tour nav .icon { width: 32px; height: 32px; color: inherit; background: transparent; }
+.tour .preview { display: grid; grid-template-rows: minmax(0, 1fr); min-height: 64px; max-height: min(26dvh, 174px); padding: 0; border: 0; border-radius: 6px; background: none; box-shadow: var(--shot-shadow); cursor: zoom-in; }
+.tour img { display: block; width: 100%; height: 100%; object-fit: contain; border-radius: inherit; }
+.tour nav { gap: 2px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.tour nav .icon { width: 26px; height: 26px; color: inherit; background: transparent; }
 .tour nav .icon:enabled:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
 .tour nav svg { stroke-width: 2; }
 .tour-ring { position: fixed; border-radius: 6px; box-shadow: 0 0 0 2px var(--mark); pointer-events: none; }
@@ -21,27 +24,28 @@ export const TOUR_HTML = `
 <button class="tour-pin" hidden></button>
 <section class="tour" role="dialog" aria-label="Preview tour" hidden>
   <nav aria-label="Tour steps">
-    <button class="icon back" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button>
+    <button class="icon back" aria-label="Back"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button>
     <span aria-live="polite"></span>
-    <button class="icon next"><svg viewBox="0 0 24 24"><path/></svg></button>
+    <button class="icon next" aria-label="Next"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
   </nav>
   <div class="card">
     <header><strong tabindex="-1"></strong><button class="icon" aria-label="Close tour">✕</button></header>
     <small role="status" hidden>Element not visible on this page.</small>
-    <img hidden>
-    <footer><a target="_blank" rel="noopener noreferrer">Before</a><button class="btn ghost">Comment</button></footer>
+    <button class="preview" aria-label="Zoom in on before screenshot" hidden><img></button>
+    <footer><a target="_blank" rel="noopener noreferrer">Before</a><button class="btn ghost">${COMMENT_ICON_FILLED_SVG}Comment</button></footer>
   </div>
 </section>`
 
 export const TOUR = String.raw`
   const tour = $(".tour"), tourPin = $(".tour-pin"), ring = $(".tour-ring");
-  const nav = $("nav", tour), shot = $("img", tour), next = $(".next", tour), back = $(".back", tour), comment = $(".ghost", tour);
+  const preview = $(".preview", tour), shot = $("img", preview);
+  const nav = $("nav", tour), next = $(".next", tour), back = $(".back", tour), comment = $(".ghost", tour);
   const tourApi = "/api/review/tour?key=" + encodeURIComponent(tourKey);
   let steps = [], focusedTarget = null, tourRead = 0;
   function clearShot() {
     if (shot.src) URL.revokeObjectURL(shot.src);
     shot.removeAttribute("src");
-    shot.hidden = true;
+    preview.hidden = true;
   }
   signal.addEventListener("abort", clearShot);
   function pauseTour() {
@@ -103,10 +107,8 @@ export const TOUR = String.raw`
     $("span", tour).textContent = (step + 1) + " of " + steps.length;
     $("strong", tour).textContent = change.title;
     $("a", tour).href = change.before;
-    back.disabled = !step;
-    const last = step === steps.length - 1;
-    next.setAttribute("aria-label", last ? "Finish" : "Next");
-    $("path", next).setAttribute("d", last ? ICON.check : "M4 12h16m-7-7 7 7-7 7");
+    back.hidden = step === 0;
+    next.hidden = step === steps.length - 1;
     tourPin.textContent = String(step + 1);
     tourPin.setAttribute("aria-label", "Change " + (step + 1) + ": " + change.title);
     shot.alt = change.alt;
@@ -117,7 +119,8 @@ export const TOUR = String.raw`
       if (read === tourRead && !signal.aborted) shot.src = URL.createObjectURL(blob);
     }).catch(() => { if (read === tourRead) say("Screenshot unavailable. Open Before to see the original page."); });
   }
-  shot.onload = () => { shot.hidden = false; schedule(); };
+  preview.onclick = () => zoomIn(shot, shot.alt);
+  shot.onload = () => { preview.hidden = false; schedule(); };
   shot.onerror = () => { if (shot.src) say("Couldn't display the before screenshot."); };
   function placeTour() {
     const change = steps[step];
@@ -164,7 +167,7 @@ export const TOUR = String.raw`
   };
   $("header .icon", tour).onclick = finishTour;
   back.onclick = () => showStep(step - 1);
-  next.onclick = () => step === steps.length - 1 ? finishTour() : showStep(step + 1);
+  next.onclick = () => showStep(step + 1);
   comment.onclick = () => {
     const target = query(steps[step].target);
     if (!target || busy || sending) return;

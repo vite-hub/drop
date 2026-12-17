@@ -1,5 +1,6 @@
 import { browser } from "wxt/browser"
 import type { ReviewHostRequest } from "../../../shared/review-host"
+import type { toolbarDestination } from "./destinations"
 import type { DropCheck } from "./deployment"
 import type { Binding, PillStart } from "./host"
 
@@ -10,10 +11,15 @@ interface Account {
   email?: string
 }
 
-export interface State {
+export interface DropState {
   drop: string
   dropName?: string
   account?: Account
+}
+
+export interface State extends DropState {
+  drops: DropState[]
+  rules: Record<string, string>
   hand: Hand
   kept: string[]
   site?: SiteState
@@ -21,6 +27,8 @@ export interface State {
 
 export interface SiteState {
   origin: string
+  page: string
+  pattern?: string
   blocked?: "drop" | "own" | "unsupported"
   kept: boolean
 }
@@ -38,8 +46,11 @@ export interface PageRequests {
   "deployment.check": [{ drop: string }, DropCheck]
   "deployment.set": [{ drop: string }, State]
   "deployment.reset": [Record<string, never>, State]
-  "link.start": [Record<string, never>, LinkResult]
-  "link.remove": [Record<string, never>, State]
+  "deployment.add": [{ drop: string }, State]
+  "deployment.remove": [{ drop: string }, State]
+  "rule.set": [{ address: string; drop?: string; tabId?: number }, State]
+  "link.start": [{ drop?: string }, LinkResult]
+  "link.remove": [{ drop?: string }, State]
   "hand.set": [{ hand: Hand; tabId?: number }, State]
   "site.keep": [{ origin: string; keep: boolean; tabId?: number }, State]
   "tab.inject": [{ tabId: number }, InjectResult]
@@ -47,6 +58,7 @@ export interface PageRequests {
 
 export interface ContentRequests {
   "pill.closed": [Record<string, never>, null]
+  "destination.get": [Record<string, never>, Awaited<ReturnType<typeof toolbarDestination>>]
   "notes.targets": [Record<string, never>, PillStart]
   "review.host": [{ request: ReviewHostRequest; binding: Binding }, unknown]
 }

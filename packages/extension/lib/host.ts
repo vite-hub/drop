@@ -7,6 +7,7 @@ import {
   type ReviewDestination,
 } from "../../../shared/review-host"
 import { siteAddress } from "../../../shared/review"
+import { dropFor } from "./destinations"
 import { blocked, type Policy } from "./injection"
 import {
   ENDED,
@@ -25,12 +26,15 @@ import { linked, requireLink } from "./oauth"
 import { local } from "./storage"
 
 export interface HostSender {
+  url: URL
   origin: string
   tabId: number
   windowId: number
 }
 
-export type PillStart = (ReviewDestination & { collapsed?: true; commentError?: string }) | { blocked: true }
+export type PillStart =
+  | (ReviewDestination & { collapsed?: true; commentError?: string; pages?: { only: boolean; paths: string[] } })
+  | { blocked: true }
 export type Binding = Pick<ReviewDestination, "drop" | "connection">
 const HTTP_COMMENT_ERROR = "Comments need HTTPS, or HTTP on localhost. You can still measure and highlight here."
 
@@ -54,15 +58,19 @@ async function reachable(origin: string, drop: string, connection: string) {
   return indexed(await reviewIndex(drop, connection), origin)
 }
 
-export async function start(origin: string, policy: Policy, { collapsed = false } = {}): Promise<PillStart> {
+export async function start(
+  origin: string,
+  policy: Policy,
+  { collapsed = false, drop = policy.drop } = {},
+): Promise<PillStart> {
   if (blocked(origin, policy)) return { blocked: true }
   const folded = collapsed ? { collapsed: true as const } : {}
-  return { ...(await destination(origin, policy.drop)), ...folded }
+  return { ...(await destination(origin, drop)), ...folded }
 }
 
 async function destination(origin: string, drop: string): Promise<ReviewDestination & { commentError?: string }> {
-  const link = await linked()
-  const connection = link?.drop === drop ? link.id : null
+  const link = await linked(drop)
+  const connection = link?.id ?? null
   if (!siteAddress(origin)) return { drop, connection, targets: [], commentError: HTTP_COMMENT_ERROR }
   if (!connection) return { drop, connection, targets: [NOTES_TARGET] }
   const index = await reviewIndex(drop, connection)
@@ -133,7 +141,7 @@ export async function host(request: ReviewHostRequest, from: HostSender, binding
   const { target } = request
   if (request.type === "capture") return capture(from)
   if (!siteAddress(origin)) throw new Error(HTTP_COMMENT_ERROR)
-  const link = await linked()
+  const link = await linked(await dropFor(from.url))
   const matches = link && link.id === binding.connection && link.drop === binding.drop
   if (request.type === "connect") {
     if (!link) {
