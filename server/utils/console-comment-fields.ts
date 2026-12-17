@@ -1,6 +1,6 @@
 import { asc, inArray, sql } from "drizzle-orm"
 import { db } from "vite-hub/database"
-import type { OperationContext } from "vite-hub/operations"
+import type { OperationApp } from "vite-hub/operations"
 import { TEAM_DROP } from "#shared/share"
 import { commentFieldSchemas, organization } from "../databases/default/index"
 import { storeTeamCommentFields } from "./comment-fields"
@@ -13,12 +13,12 @@ export async function editsCommentFields(userId: string) {
   return Object.keys(who?.teams ?? {}).some((team) => runsTeam(team, who))
 }
 
-async function editor(user: OperationContext["user"]) {
+async function editor(user: OperationApp["user"]) {
   const account = user && (await consoleAccount(user))
   return account ? identityOf(account.id) : null
 }
 
-async function teamsOfEditor(user: OperationContext["user"]) {
+async function teamsOfEditor(user: OperationApp["user"]) {
   const who = await editor(user)
   if (who && settingsRole(TEAM_DROP, who) === "admin") return { who, teams: [{ id: TEAM_DROP, name: null }] }
   if (!who || !teamsEnabled()) return { who, teams: [] }
@@ -35,7 +35,7 @@ async function teamsOfEditor(user: OperationContext["user"]) {
   return { who, teams }
 }
 
-export async function readEditableCommentFields(user: OperationContext["user"]) {
+export async function readEditableCommentFields(user: OperationApp["user"]) {
   const { teams } = await teamsOfEditor(user)
   const saved = teams.length
     ? await db
@@ -52,7 +52,7 @@ export async function readEditableCommentFields(user: OperationContext["user"]) 
   return { teams: teams.map((team) => ({ ...team, schema: schemas.get(team.id) ?? null })) }
 }
 
-export async function writeCommentFields(user: OperationContext["user"], teamId: string, input: unknown) {
+export async function writeCommentFields(user: OperationApp["user"], teamId: string, input: unknown) {
   const { who, teams } = await teamsOfEditor(user)
   if (!who || !teams.some((team) => team.id === teamId))
     throw Object.assign(new Error("Only the team's owners and admins set its comment fields."), {

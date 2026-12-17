@@ -2643,7 +2643,7 @@ test("a Console call, admitted to Comments without a Drop session, reads Drop's 
     const op = commentsOperations.find((candidate) => candidate.name === name)
     const parsed = await op.input["~standard"].validate(value)
     assert.equal(parsed.issues, undefined)
-    return op.run(parsed.value, { access: { mode: "auth", sections: "all" }, surface: "console", user: null })
+    return op.run(parsed.value, { app: { access: { mode: "auth", sections: "all" }, surface: "console", user: null } })
   }
   const doc = (await call(publish, { markdown: "# Plan", note: "v1", lifetime: "review", share: "private" }))
     .structuredContent
