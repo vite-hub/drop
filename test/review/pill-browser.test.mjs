@@ -1025,7 +1025,7 @@ test("Drop's frame gets the element under a box it asks the script about, once i
 test("the preview tour follows the live element, crosses pages and can be closed or restarted", async () => {
   const browser = await chromium.launch()
   try {
-    const key = crypto.randomUUID() + ".md"
+    const key = crypto.randomUUID() + ".txt"
     const image = await sharp({ create: { width: 180, height: 48, channels: 3, background: "#dedede" } })
       .png()
       .toBuffer()
@@ -1048,25 +1048,53 @@ test("the preview tour follows the live element, crosses pages and can be closed
     page.setDefaultTimeout(3000)
     const ui = page.locator("drop-review")
     const tour = ui.locator(".tour")
-    const start = ui.locator("[data-action=tour]")
+    await page.emulateMedia({ colorScheme: "dark" })
+    const start = ui.locator("drop-review-pill").getByRole("button", { name: "Start Tour" })
     await start.click()
     await tour.locator("img").waitFor()
     assert.equal(await tour.locator("strong").innerText(), "Step 0")
+    await tour.getByRole("button", { name: "Comment", exact: true }).waitFor()
+    const nav = tour.getByRole("navigation")
+    assert.equal(await nav.evaluate((el) => getComputedStyle(el).filter), "none")
+    assert.equal(
+      await nav.evaluate((el) => getComputedStyle(el).color),
+      await page.locator("body").evaluate((el) => getComputedStyle(el).color),
+    )
     const heading = await page.locator("h1").boundingBox()
     assert.ok((await tour.boundingBox()).y > heading.y + heading.height)
     await ui.locator(".tour-pin").click()
     assert.ok(await tour.isHidden())
     await ui.locator(".tour-pin").click()
-    await tour.getByText("Next").click()
+    await tour.getByLabel("Next").click()
     await tour.getByText("Step 1").waitFor()
     assert.equal(new URL(page.url()).search, "?plan=pro")
-    await tour.getByText("Next").click()
+    await tour.getByLabel("Next").click()
     await tour.getByText("Element not visible", { exact: false }).waitFor()
     await page.evaluate(() => {
       document.querySelector("h1").id = "late"
     })
     await ui.locator(".tour-ring").waitFor()
-    await tour.getByText("Back").click()
+    await ui.locator(".tour-pin").click()
+    await page.locator("#late").evaluate((el) => {
+      el.style.cssText = "position:fixed;top:0;height:150vh;margin:0"
+    })
+    await expect
+      .poll(async () => (await ui.locator(".tour-ring").boundingBox()).height)
+      .toBeGreaterThan(page.viewportSize().height)
+    await ui.locator(".tour-pin").click()
+    await tour.getByText("Step 2").waitFor()
+    await ui.locator(".tour-pin").click()
+    await page.locator("#late").evaluate((el) => {
+      el.removeAttribute("style")
+      el.removeAttribute("id")
+    })
+    await tour.getByText("Element not visible", { exact: false }).waitFor()
+    await tour.getByLabel("Back").click()
+    await ui.getByRole("button", { name: "General comment" }).click()
+    await ui.getByPlaceholder("Comment on the whole page").waitFor()
+    await page.keyboard.press("Escape")
+    await ui.getByRole("button", { name: "Resume Tour" }).click()
+    await tour.getByText("Step 1").waitFor()
     await page.keyboard.press("Escape")
     assert.ok(await tour.isHidden())
     assert.ok(await ui.locator(".tour-pin").isHidden())

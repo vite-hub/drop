@@ -48,6 +48,8 @@ When the change is to copy or a doc, mark it in the text with `:suggestion` and 
 
 When the after preview is running and has a Drop site review with `review.js` or the extension, use `::before-after{target="#status-filter" title="Filter by status" priority=10}` in place of the outer `::compare` below. Keep the two screenshots and their page hrefs. Use doc `images` with relative srcs for both captures. Only use a trusted preview allowed to see the before image and the step text.
 
+Frame the section that explains the change. Include a shared landmark such as the heading, nearby filters or the row label in both captures. A lone button or value leaves the reader guessing where it belongs. Check the before image at 300 CSS pixels wide. If the reader cannot tell what changed, adjust both crops together and name the difference in the title, for example "Filter orders by status beside search".
+
 Use one top-level block per change. Verify that its CSS selector finds one visible element on the after page on a fresh visit. Prefer a stable id or data attribute. Drop measures the live target itself. Give the most important changes the highest numeric priority, then group equal priorities by page in reading order. Keep the after origin the same and leave its URL fragment free. For states that need setup or lack a stable target, keep the static comparison.
 
 ### Marks and notes

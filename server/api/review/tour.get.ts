@@ -1,4 +1,5 @@
 import { HTTPError } from "vite-hub/server"
+import { TOUR_KEY } from "../../../shared/review"
 import { findDropByBlob, permissions, readBytes, readText } from "../../utils/drops"
 import { reviewApi, reviewSession } from "../../utils/review"
 
@@ -7,7 +8,7 @@ const missing = () => new HTTPError({ status: 404, statusText: "Tour unavailable
 export default reviewApi(async (event) => {
   const { claims, who } = await reviewSession(event)
   const key = event.url.searchParams.get("key")
-  if (!key || !/^[\da-f-]{36}\.(?:md|markdown)$/i.test(key)) throw missing()
+  if (!key || !TOUR_KEY.test(key)) throw missing()
   const doc = await findDropByBlob(key, event)
   if (doc?.kind !== "markdown" || !permissions(doc, who).view) throw missing()
 
