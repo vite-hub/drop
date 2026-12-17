@@ -3,7 +3,6 @@ import type { AGENT_FEED_STATUSES } from "./agent-feed"
 import type { CommentReply } from "./types"
 
 export const AGENT_PICKERS = ["owner", "agent"] as const
-export const AgentSessionId = v.pipe(v.string(), v.minLength(1), v.maxLength(320))
 
 const commentNumber = v.pipe(v.number(), v.integer(), v.minValue(1))
 const CommentNumbers = v.pipe(v.array(commentNumber), v.maxLength(50))

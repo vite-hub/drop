@@ -372,6 +372,8 @@ test("a publish makes its session responsible, and a pick holds until the next p
   assert.equal((await conversation()).body.responsible.pickedBy, "agent")
 
   assert.equal((await pick("x".repeat(321))).status, 400)
+  assert.equal((await pick("   ")).status, 400)
+  assert.ok((await call(agent, updateDrop, { id: "doc", agentSession: "   " })).isError)
   assert.ok((await call({ ...boss, actorKind: "agent" }, updateDrop, { id: "doc", agentSession: "stolen" })).isError)
   assert.equal((await conversation()).body.responsible.session, "session-3")
 })
