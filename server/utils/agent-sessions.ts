@@ -38,7 +38,7 @@ export async function responsibleSession(drop: Owned): Promise<ResponsibleSessio
   }
 }
 
-export async function pickAgentSession(drop: Owned, who: Identity, session: string) {
+export async function pickAgentSession(drop: Owned, who: Pick<Identity, "actorKind">, session: string) {
   const pick = { pickedBy: who.actorKind === "agent" ? ("agent" as const) : ("owner" as const), pickedAt: Date.now() }
   await db.batch([
     db.update(dropAgentSessions).set({ pickedBy: null, pickedAt: null }).where(ofOwner(drop)),

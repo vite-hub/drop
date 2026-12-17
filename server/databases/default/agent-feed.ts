@@ -1,7 +1,6 @@
 import { sql } from "drizzle-orm"
 import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core"
-import { AGENT_FEED_KINDS, AGENT_FEED_STATUSES } from "../../../shared/agent-feed.ts"
-import { AGENT_PICKERS } from "../../../shared/agent-thread.ts"
+import { AGENT_FEED_KINDS, AGENT_FEED_STATUSES, AGENT_PICKERS } from "../../../shared/agent-feed.ts"
 import { drops } from "./drops"
 import { user } from "./index"
 
@@ -36,6 +35,9 @@ export const agentFeedEvents = sqliteTable(
     index("agent_feed_events_owner").on(table.ownerId, table.status, table.seq),
     index("agent_feed_events_drop").on(table.dropId),
     uniqueIndex("agent_feed_events_message").on(table.messageId),
+    uniqueIndex("agent_feed_events_pending_start")
+      .on(table.dropId)
+      .where(sql`${table.kind} = 'start' and ${table.status} in ('sent', 'queued', 'working')`),
   ],
 )
 

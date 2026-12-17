@@ -375,7 +375,7 @@ test("an ack takes the event off the feed, can repeat, and never reaches another
 
 test("at most 20 events come at once, oldest first", async () => {
   for (let version = 1; version <= 21; version++)
-    await addAgentFeedEvent({ ownerId: ada.who.userId, kind: "start", dropId: "card", version, session: null })
+    await addAgentFeedEvent({ ownerId: ada.who.userId, kind: "decision", dropId: "card", version, session: null })
   const first = (await poll()).body
   assert.deepEqual(
     first.events.map((event) => event.version),
