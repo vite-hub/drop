@@ -1,12 +1,16 @@
 import { HTTPError } from "vite-hub/server"
 import { createTarDecoder } from "modern-tar"
-import { MIB } from "#shared/quotas"
+import { MIB, SERVER_APP_UNPACKED } from "#shared/quotas"
 import type { AppServer } from "#shared/types"
 import { checkAppSize, quotaConfig } from "./quotas"
 
+/** The largest tar of an app: its files, their headers and padding, and the end blocks. */
+const tarBytes = (files: number, bytes: number) => bytes + files * 4096 + MIB
+
+/** The most one upload may carry. A server app's .tar.gz stays under it too, whatever it unpacks to. */
 export function maxArchiveBytes() {
   const { app } = quotaConfig()
-  return app.bytes + app.files * 4096 + MIB
+  return tarBytes(app.files, app.bytes)
 }
 
 const tooLarge = (limit: number) =>
@@ -37,9 +41,10 @@ function linkStaysInside(path: string, target: string) {
   return true
 }
 
-async function scan(upload: Uint8Array, keep: boolean) {
+async function scan(upload: Uint8Array, server: boolean) {
   const gzip = upload[0] === 0x1f && upload[1] === 0x8b
-  const limit = maxArchiveBytes()
+  const { app } = quotaConfig()
+  const limit = tarBytes(app.files, app.bytes * (server ? SERVER_APP_UNPACKED : 1))
   if (!gzip && upload.byteLength > limit) throw tooLarge(limit)
   let read = 0
   // SAFETY: Drop's bytes come from request bodies and blob reads, which are ArrayBuffer-backed, never shared memory.
@@ -86,8 +91,8 @@ async function scan(upload: Uint8Array, keep: boolean) {
       if (type === "symlink") links.add(path)
       paths.add(path)
       bytes += size
-      checkAppSize(paths.size, bytes)
-      if (keep && type === "file") files.set(path, new Uint8Array(await new Response(entry.body).arrayBuffer()))
+      checkAppSize(paths.size, bytes, server)
+      if (!server && type === "file") files.set(path, new Uint8Array(await new Response(entry.body).arrayBuffer()))
       else await entry.body.cancel()
     }
   } catch (error) {
@@ -147,14 +152,14 @@ export async function readAppArchive(
   upload: Uint8Array,
   server?: Partial<AppServer>,
 ): Promise<{ files: Record<string, Uint8Array> } | ServerArchive> {
-  const scanned = await scan(upload, !server)
+  const scanned = await scan(upload, Boolean(server))
   const root = server ? undefined : staticRoot(scanned.paths)
   if (root === undefined) return serverArchive(scanned, server)
   return { files: Object.fromEntries([...scanned.files].map(([path, data]) => [path.slice(root.length), data])) }
 }
 
 export async function readServerArchive(upload: Uint8Array, server?: Partial<AppServer>): Promise<ServerArchive> {
-  const scanned = await scan(upload, false)
+  const scanned = await scan(upload, true)
   if (!server && staticRoot(scanned.paths) !== undefined)
     throw new HTTPError({
       status: 400,

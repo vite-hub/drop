@@ -1,5 +1,6 @@
 import { defineHandler, HTTPError } from "vite-hub/server"
-import { planLimits } from "#shared/quotas"
+import { planLimits, SERVER_APP_UNPACKED } from "#shared/quotas"
+import { maxArchiveBytes } from "../utils/app-archive"
 import { quotaConfig } from "../utils/quotas"
 import { MCP_INSTRUCTIONS } from "#shared/mcp"
 import { guideText, isGuide } from "../utils/agent-guide"
@@ -41,6 +42,7 @@ The first call opens Drop in the user's browser to sign in; there is no key to a
 
 - An app is static files only, hand-written or a built \`dist/\` folder sent as one archive, fonts, images and wasm included. There is no server code or database: deploy an app that needs them to a preview and publish its address as a site.
 - An app holds at most ${app.files} files and ${Math.round((app.bytes / MIB) * 10) / 10} MiB. A doc or file holds at most 4 MiB.
+- An app with a server may unpack to ${Math.round(((app.bytes * SERVER_APP_UNPACKED) / MIB) * 10) / 10} MiB, in a \`.tar.gz\` of at most ${Math.floor(maxArchiveBytes() / MIB)} MiB.
 ${owner}
 - At most 30 publishes a minute. That limit is the only one worth waiting out: the error says how many seconds.
 - Drops expire according to their lifetime unless it is \`keep\`.

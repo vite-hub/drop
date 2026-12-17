@@ -8,6 +8,7 @@ import { PUBLISH_BURST, publishBurst } from "./publish-burst"
 import {
   MAX_APP_BYTES,
   MAX_APP_FILES,
+  SERVER_APP_UNPACKED,
   MIB,
   planLimits,
   quotaFailure,
@@ -44,10 +45,15 @@ export function quotaConfig() {
   }
 }
 
-export function checkAppSize(files: number, bytes: number) {
+export function checkAppSize(files: number, bytes: number, server = false) {
   const { app } = quotaConfig()
   if (files > app.files) throw new HTTPError({ status: 413, statusText: `An app can have at most ${app.files} files.` })
-  if (bytes > app.bytes)
+  if (server && bytes > app.bytes * SERVER_APP_UNPACKED)
+    throw new HTTPError({
+      status: 413,
+      statusText: `An app with a server can unpack to at most ${(app.bytes * SERVER_APP_UNPACKED) / MIB} MiB.`,
+    })
+  if (!server && bytes > app.bytes)
     throw new HTTPError({ status: 413, statusText: `An app can be at most ${app.bytes / MIB} MiB.` })
 }
 
@@ -146,7 +152,7 @@ interface Cost {
   writes: number
   targetId?: string
   docImage?: boolean
-  app?: { files: number; bytes: number }
+  app?: { files: number; bytes: number; server?: boolean }
 }
 
 export async function withDropQuota<T>(
@@ -172,8 +178,8 @@ export async function withDropQuota<T>(
   if (cost.app) {
     if (cost.app.files > usage.app.files)
       throw new DropQuotaError(quotaFailure("appFiles", cost.app.files, usage.app.files))
-    if (cost.app.bytes > usage.app.bytes)
-      throw new DropQuotaError(quotaFailure("appBytes", cost.app.bytes, usage.app.bytes))
+    const bytes = usage.app.bytes * (cost.app.server ? SERVER_APP_UNPACKED : 1)
+    if (cost.app.bytes > bytes) throw new DropQuotaError(quotaFailure("appBytes", cost.app.bytes, bytes))
   }
   if (event && !useServerEnv().drop.testSignin) {
     const retryAfter = await publishBurst(event, ownerId, cost.docImage)
