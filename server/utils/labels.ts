@@ -76,7 +76,9 @@ export const LabelInput = v.pipe(
     name: v.optional(
       v.pipe(
         LabelFields.name,
-        v.description("The project's display name, as T3 Code shows it. Updates the label's name on every publish."),
+        v.description(
+          "The project's display name, as the agent's host app shows it. Updates the label's name on every publish.",
+        ),
       ),
     ),
     color: v.optional(
@@ -86,7 +88,7 @@ export const LabelInput = v.pipe(
       v.pipe(
         LabelFields.icon,
         v.description(
-          "The project's logo: its SVG (markup or a data:image/svg+xml URL, at most 8 KB, or 3 KB when requesting a file or archive upload URL), or an https image URL. In T3 Code it's the file at the project's faviconPath. Without one, a GitHub repository's label shows its owner's avatar and any other label the name's first letter. Updates the label's icon.",
+          "The project's logo: its SVG (markup or a data:image/svg+xml URL, at most 8 KB, or 3 KB when requesting a file or archive upload URL), or an https image URL. Without one, a GitHub repository's label shows its owner's avatar and any other label the name's first letter. Updates the label's icon.",
         ),
       ),
     ),
@@ -98,7 +100,7 @@ export const LabelInput = v.pipe(
     ),
   }),
   v.description(
-    "The code project this drop belongs to, which gives it an ID like VHUB-58: a four-letter label for the project and a number that is never reused. The project is agent.session.repository, the git repository of the T3 Code project; a drop from a project with no repository (planning, trips, a queue) or from no project takes the general label, PERS (Personal). The first publish from a project creates its label (key from label.key, else derived from the project's name; color, name, icon and description from here, else defaults). Later publishes update name, color, icon and description so they follow the project; the key never changes. New versions of a drop keep its ID. Links to other drops and folders take no ID.",
+    "The code project this drop belongs to, which gives it an ID like VHUB-58: a four-letter label for the project and a number that is never reused. The project is agent.session.repository, the project's git repository; a drop from a project with no repository (planning, trips, a queue) or from no project takes the general label, PERS (Personal). The first publish from a project creates its label (key from label.key, else derived from the project's name; color, name, icon and description from here, else defaults). Later publishes update name, color, icon and description so they follow the project; the key never changes. New versions of a drop keep its ID. Links to other drops and folders take no ID.",
   ),
 )
 export type LabelInput = v.InferOutput<typeof LabelInput>

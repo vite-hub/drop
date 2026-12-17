@@ -283,7 +283,7 @@ export default defineNuxtConfig({
     seoIndex: false,
     clientIpHeader: CLIENT_IP_HEADERS[host] ?? "",
     viewerIpHeader: VIEWER_IP_HEADERS[host] ?? "",
-    public: { realtime: liveEditing, version, releaseTitle },
+    public: { realtime: liveEditing, version, releaseTitle, everyplaceOrigin: "https://everyplace.dev" },
   },
 
   security: {

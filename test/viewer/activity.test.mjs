@@ -162,12 +162,12 @@ test("two sessions of the same agent in one account stay separate", () => {
     [],
     ["one", "two"].map((id, i) =>
       comment(id, "Ana", 1, T0 + i, {
-        agent: { name: "Codex", model: "test", thread: "t3-thread://v2/env/" + id },
+        agent: { name: "Codex", model: "test", thread: "claude:" + id },
       }),
     ),
   )
   assert.equal(entries.length, 2)
-  assert.equal(entries[0].person.agent.thread, "t3-thread://v2/env/two")
+  assert.equal(entries[0].person.agent.thread, "claude:two")
 })
 
 test("another reader cannot infer a shared session from redacted links", () => {
