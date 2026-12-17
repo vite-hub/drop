@@ -193,15 +193,16 @@ function steps({ type, minimum, maximum }) {
 <template>
   <div ref="root" class="cf">
     <p v-if="!team">
-      There are no comment fields for you to edit. A team's owners and admins edit them, on a Drop with teams.
+      There are no comment fields for you to edit. A team's owners and admins edit them, on a Drop with teams. On a team
+      Drop, its admins do.
     </p>
     <template v-else>
       <header>
         <div>
           <h2>Comment fields</h2>
           <p>
-            Rows that show under the comment box on {{ team.name }}'s drops, for example how important a comment is. Up
-            to {{ MAX_COMMENT_FIELDS }}.
+            Rows that show under the comment box on {{ team.name ? `${team.name}'s drops` : "every site review" }}, for
+            example how important a comment is. Up to {{ MAX_COMMENT_FIELDS }}.
           </p>
         </div>
         <label v-if="teams.length > 1" class="team">
@@ -315,7 +316,7 @@ function steps({ type, minimum, maximum }) {
               draft.error ? "" : dirty ? "Unsaved changes" : draft.status
             }}</span>
             <template v-if="confirming">
-              <span class="confirm">Remove every field from {{ team.name }}?</span>
+              <span class="confirm">Remove every field from {{ team.name ?? "this Drop" }}?</span>
               <button type="button" class="danger" :disabled="busy" @click="removeAll">Remove all</button>
               <button id="cf-keep" type="button" @click="keep">Keep them</button>
             </template>

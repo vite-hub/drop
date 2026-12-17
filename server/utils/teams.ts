@@ -9,6 +9,7 @@ import type Stripe from "stripe"
 import { db } from "vite-hub/database"
 import { useServerEnv } from "vite-hub/env"
 import { drops, member, organization, subscription } from "../databases/default/index"
+import { TEAM_DROP } from "#shared/share"
 import type { DropRow } from "./drops/types"
 import { authRequest, logAudit, requestLog } from "./logs"
 
@@ -20,6 +21,22 @@ const PAYING = ["active", "trialing"] as const
 export function teamsEnabled(event?: H3Event) {
   const { mode, teams } = useServerEnv(event).drop
   return mode !== "team" && teams
+}
+
+export const isTeamDrop = (event?: H3Event) => useServerEnv(event).drop.mode === "team"
+
+export function settingsTeam(node: Parameters<typeof teamOf>[0], event?: H3Event) {
+  if (isTeamDrop(event)) return TEAM_DROP
+  return teamsEnabled(event) ? teamOf(node) : null
+}
+
+export function settingsRole(
+  team: string,
+  who: { role: string; teams?: Record<string, TeamRole> },
+  event?: H3Event,
+): TeamRole | undefined {
+  if (isTeamDrop(event)) return team === TEAM_DROP ? (who.role === "admin" ? "admin" : "member") : undefined
+  return teamsEnabled(event) ? who.teams?.[team] : undefined
 }
 
 export function billingConfig(event?: H3Event) {

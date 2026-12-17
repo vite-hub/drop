@@ -5,12 +5,16 @@ import { checkForm, formFields } from "vite-hub/forms"
 import { type H3Event, HTTPError } from "vite-hub/server"
 import { MAX_FIELD_TEXT } from "#shared/comment-field-limits.js"
 import { type CommentFields, CommentFieldsSchema, commentFieldsProblem, type FieldValues } from "#shared/comment-fields"
-import { commentFieldSchemas } from "../databases/default/index"
+import { TEAM_DROP } from "#shared/share"
+import { commentFieldSchemas, organization } from "../databases/default/index"
+import { privateNote } from "./drops/invitations"
 import type { DropRow } from "./drops/types"
 import type { Identity } from "./identity"
-import { runsTeam, teamOf, teamsEnabled } from "./teams"
+import { settingsRole, settingsTeam } from "./teams"
 
-type Placed = Pick<DropRow, "teamFolder" | "teamId" | "ancestors">
+type Placed = Pick<DropRow, "teamFolder" | "teamId" | "ancestors" | "role">
+
+const fieldsTeam = (row: Placed, event?: H3Event) => (privateNote(row) ? null : settingsTeam(row, event))
 
 async function schemaOf(teamId: string) {
   const [row] = await db.select().from(commentFieldSchemas).where(eq(commentFieldSchemas.teamId, teamId)).limit(1)
@@ -18,14 +22,14 @@ async function schemaOf(teamId: string) {
 }
 
 export async function commentFieldsFor(row: Placed, event?: H3Event) {
-  const team = teamOf(row)
-  return team && teamsEnabled(event) ? schemaOf(team) : null
+  const team = fieldsTeam(row, event)
+  return team ? schemaOf(team) : null
 }
 
 export async function commentFieldsOfTeams(rows: Placed[], event?: H3Event) {
-  const teams = rows.map((row) => teamOf(row))
+  const teams = rows.map((row) => fieldsTeam(row, event))
   const ids = [...new Set(teams.filter((team) => team !== null))]
-  if (!ids.length || !teamsEnabled(event)) return teams.map(() => null)
+  if (!ids.length) return teams.map(() => null)
   const found = await db
     .select()
     .from(commentFieldSchemas)
@@ -35,13 +39,19 @@ export async function commentFieldsOfTeams(rows: Placed[], event?: H3Event) {
 }
 
 export async function readTeamCommentFields(event: H3Event, who: Identity, teamId: string) {
-  if (!teamsEnabled(event) || !who.teams?.[teamId]) throw new HTTPError({ status: 404, statusText: "No such team." })
+  if (!settingsRole(teamId, who, event)) throw new HTTPError({ status: 404, statusText: "No such team." })
   return { schema: await schemaOf(teamId) }
 }
 
 export async function setTeamCommentFields(event: H3Event, who: Identity, teamId: string, input: unknown) {
-  if (!teamsEnabled(event) || !runsTeam(teamId, who))
-    throw new HTTPError({ status: 403, statusText: "Only the team's owners and admins set its comment fields." })
+  if ((settingsRole(teamId, who, event) ?? "member") === "member")
+    throw new HTTPError({
+      status: 403,
+      statusText:
+        teamId === TEAM_DROP
+          ? "Only this Drop's admins set its comment fields."
+          : "Only the team's owners and admins set its comment fields.",
+    })
   const saved = await storeTeamCommentFields(teamId, who.userId, input)
   if (saved.issue) throw new HTTPError({ status: 400, statusText: commentFieldsProblem(saved.issue) })
   return { schema: saved.schema }
@@ -54,6 +64,8 @@ export async function storeTeamCommentFields(teamId: string, userId: string, inp
   }
   const parsed = v.safeParse(CommentFieldsSchema, input, { abortEarly: true })
   if (!parsed.success) return { issue: parsed.issues[0] }
+  if (teamId === TEAM_DROP)
+    await db.insert(organization).values({ id: TEAM_DROP, name: "This Drop", slug: "_drop" }).onConflictDoNothing()
   const values = { schema: parsed.output, updatedBy: userId, updatedAt: Date.now() }
   await db
     .insert(commentFieldSchemas)

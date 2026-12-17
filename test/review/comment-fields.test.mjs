@@ -96,6 +96,29 @@ test("owners and admins set the schema, members read it, and nobody outside the 
   assert.equal(sql.prepare("SELECT count(*) AS n FROM comment_field_schemas").get().n, 0)
 })
 
+test("a team Drop has one schema, set by its admins, for every site review", async () => {
+  Object.assign(state, { mode: "team", teams: false })
+  sql.prepare("UPDATE drops SET team_id = NULL WHERE id = 'team'").run()
+  insertDrop("loose", { kind: "site", blob_key: null, site_url: SITE, owner_id: "ada" })
+  const admin = { ...ada, role: "admin", teams: {} }
+  const person = { ...ada, role: "member", teams: {} }
+  const set = (who, team = "drop", input = schema) => setTeamCommentFields(request("/"), who, team, input)
+  await assert.rejects(set(person), { status: 403 })
+  await assert.rejects(set(admin, "acme"), { status: 403 })
+  assert.deepEqual(await set({ ...admin, actorKind: "agent", actorName: "Claude Code" }), { schema })
+  assert.deepEqual(await readTeamCommentFields(request("/"), person, "drop"), { schema })
+  await assert.rejects(readTeamCommentFields(request("/"), person, "acme"), { status: 404 })
+  for (const id of ["site", "loose"]) assert.deepEqual(await commentFieldsFor(await findDrop(id)), schema)
+  insertDrop("notes", { kind: "site", blob_key: null, site_url: SITE, owner_id: "ada", role: "notes" })
+  assert.equal(await commentFieldsFor(await findDrop("notes")), null)
+  const refused = await comment({})
+  assert.equal(refused.status, 400)
+  assert.match(refused.body.message, /importance/)
+  assert.equal((await comment({ fields: { importance: 4 } })).status, 200)
+  assert.deepEqual(await set(admin, "drop", null), { schema: null })
+  assert.equal((await comment({})).status, 200)
+})
+
 test("only a flat schema of the supported fields is stored", async () => {
   const one = (property, rest = {}) => ({ type: "object", properties: { field: property }, ...rest })
   const many = (count) => ({
