@@ -1885,23 +1885,6 @@ test("the page shows its threads where they were left: element, spot, replies, i
   assert.deepEqual(await json(missing), { message: "The image is missing." })
 })
 
-test("a reader without access to a drop gets none of its comments, which is all a copy or PDF can include", async () => {
-  insertDrop("doc", { visibility: "private" })
-  state.who = who
-  await dropCommentsPost(
-    request("/api/drops/doc/comments", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ kind: "page", selector: "", ox: 0, oy: 0, body: "Keep this between us" }),
-      id: "doc",
-    }),
-  )
-  state.who = ada
-  const response = await answer(dropComments, request("/api/drops/doc/comments", { id: "doc" }))
-  assert.equal(response.status, 404)
-  assert.doesNotMatch(await response.text(), /between us/)
-})
-
 test("comments and replies in Drop take images, which belong to the drop and go with the comment", async () => {
   insertDrop("doc", { visibility: "private" })
   state.who = who

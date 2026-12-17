@@ -27,7 +27,6 @@ type DocHeaderLabel = {
 }
 export type DocHeader = {
   actions: DocHeaderAction[]
-  includeComments?: boolean
   label?: DocHeaderLabel | null
   facts: DocHeaderFact[]
   related: { id: string; title: string; href: string; icon: string }[]
@@ -53,7 +52,6 @@ const ICONS = {
   markdown: '<rect width="20" height="16" x="2" y="4" rx="2"/><path d="M6 15V9l2.5 3L11 9v6m5-6v6m-2-2l2 2l2-2"/>',
   download: '<path d="M12 15V3m9 12v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10l5 5l5-5"/>',
   pdf: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M10 13H8m8 4H8m8-8H8"/>',
-  comments: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
   link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
   views:
     '<path d="M2.062 12.348a1 1 0 0 1 0-.696a10.75 10.75 0 0 1 19.876 0a1 1 0 0 1 0 .696a10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
@@ -110,16 +108,12 @@ drop-doc-actions[hidden], drop-doc-more[hidden], drop-doc-facts[hidden] { displa
 .drop-pop button { display: flex; width: 100%; align-items: center; gap: .5rem; height: 2rem; padding: 0 .5rem; border: 0; border-radius: calc(var(--radius) - 4px); background: none; color: inherit; font: 400 .8125rem/1 var(--font-sans); text-align: left; cursor: pointer; }
 .drop-pop button:hover, .drop-pop button:focus-visible { background: var(--accent); outline: none; }
 .drop-pop svg { flex: none; width: 1rem; height: 1rem; color: var(--muted-foreground); }
-.drop-pop hr { margin: .25rem -.25rem; border: 0; border-top: 1px solid var(--border); }
-.drop-switch { display: flex; flex: none; width: 1.75rem; height: 1rem; margin-left: auto; padding: .125rem; border-radius: 1rem; background: var(--border); transition: background-color .14s; }
-.drop-switch::before { content: ""; width: .75rem; height: .75rem; border-radius: 50%; background: var(--background); transition: transform .14s cubic-bezier(.23,1,.32,1); }
-[aria-checked="true"] > .drop-switch { background: var(--foreground); }
-[aria-checked="true"] > .drop-switch::before { transform: translateX(.75rem); }
 .drop-pop kbd { margin-left: auto; padding: 0 .3rem; border: 1px solid var(--border); border-radius: .25rem; color: var(--muted-foreground); font: 400 .6875rem/1.125rem var(--font-sans); }
 drop-folder-menu { position-anchor: --drop-folder; position-area: bottom span-right; margin-top: .25rem; position-try-fallbacks: flip-block, flip-inline; transform-origin: top left; width: min(22rem, calc(100vw - 2rem)); }
 drop-folder-menu button > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 drop-folder-menu button > time { flex: none; color: var(--muted-foreground); font-size: .75rem; font-variant-numeric: tabular-nums; }
 drop-folder-menu button[aria-current] > span { font-weight: 600; }
+drop-folder-menu hr { margin: .25rem -.25rem; border: 0; border-top: 1px solid var(--border); }
 drop-folder-menu p { margin: 0; padding: .5rem; color: var(--muted-foreground); font: 400 .8125rem/1.25 var(--font-sans); }
 .drop-folder { display: inline-flex; align-items: center; gap: .25rem; max-width: 100%; margin: 0 -.375rem; padding: 0 .375rem; line-height: inherit; border: 0; border-radius: calc(var(--radius) - 4px); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; anchor-name: --drop-folder; }
 .drop-folder:hover, .drop-folder[aria-expanded="true"] { background: var(--accent); }
@@ -166,7 +160,7 @@ drop-doc-label dd { display: flex; align-items: center; margin: 0; }
 .drop-links-toggle:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .drop-links-toggle svg { width: .875rem; height: .875rem; transition: transform .24s cubic-bezier(.23,1,.32,1); }
 .drop-links-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
-@media (prefers-reduced-motion: reduce) { drop-doc-facts, .drop-more svg, .drop-pop, .drop-links-toggle svg, .drop-switch, .drop-switch::before { transition: none; } .drop-more-word > span { transition: opacity .15s ease; filter: none !important; transform: none !important; } }
+@media (prefers-reduced-motion: reduce) { drop-doc-facts, .drop-more svg, .drop-pop, .drop-links-toggle svg { transition: none; } .drop-more-word > span { transition: opacity .15s ease; filter: none !important; transform: none !important; } }
 @media print { drop-doc-actions, drop-doc-more, drop-doc-facts, .drop-pop, .drop-links-toggle { display: none !important; } .drop-head .cp.drop-folded { display: inline-flex; } .drop-head.drop-acts > div:first-of-type > dd { padding-right: 0; } }
 ${COPY_ICON_CSS}
 `
@@ -337,7 +331,7 @@ export const DOC_HEADER_SCRIPT = String.raw`(() => {
 
   // The buttons are built again only when the actions change, so a press is never lost to a rebuild and focus stays.
   const ACTION_ICONS = { markdown: "markdown", download: "download", pdf: "pdf" };
-  let shownActions = "", includeRule = null, includeItem = null, downloadText = null;
+  let shownActions = "";
   function act(id) { if (id === "markdown") copy(); else post({ type: "doc-action", action: id }); }
   function renderActions(list) {
     const key = JSON.stringify(list);
@@ -345,7 +339,7 @@ export const DOC_HEADER_SCRIPT = String.raw`(() => {
     shownActions = key;
     actions.replaceChildren();
     clearTimeout(copiedTimer);
-    copyButton = copyText = includeRule = includeItem = downloadText = null;
+    copyButton = copyText = null;
     actions.hidden = !list.length;
     box.classList.toggle("drop-acts", list.length > 0);
     if (!list.length) return;
@@ -384,19 +378,13 @@ export const DOC_HEADER_SCRIPT = String.raw`(() => {
     arrow.setAttribute("aria-expanded", "false");
     arrow.popoverTargetElement = menu;
     for (const action of list) {
-      const text = document.createTextNode(action.label);
-      if (action.id === "download") downloadText = text;
-      const item = el("button", { type: "button" }, icon(ACTION_ICONS[action.id]), text);
+      const item = el("button", { type: "button" }, icon(ACTION_ICONS[action.id]), action.label);
       item.setAttribute("role", "menuitem");
       if (action.kbd) item.append(el("kbd", {}, action.kbd));
       if (action.id === "markdown") { item.addEventListener("pointerenter", intent); item.addEventListener("focus", intent); }
       item.addEventListener("click", () => { menu.hidePopover(); arrow.focus(); act(action.id); });
       menu.append(item);
     }
-    includeRule = el("hr", {});
-    includeItem = el("button", { type: "button" }, icon("comments"), "Include comments", el("span", { className: "drop-switch" }));
-    includeItem.setAttribute("role", "menuitemcheckbox");
-    includeItem.addEventListener("click", () => post({ type: "doc-action", action: "comments" }));
     menu.addEventListener("toggle", (e) => {
       arrow.setAttribute("aria-expanded", String(e.newState === "open"));
       if (e.newState === "open") menu.querySelector("button").focus({ preventScroll: true });
@@ -404,16 +392,6 @@ export const DOC_HEADER_SCRIPT = String.raw`(() => {
     arrowKeys(menu);
     split.append(arrow);
     actions.append(menu);
-  }
-
-  function renderInclude(on, list) {
-    if (!includeItem) return;
-    if (typeof on !== "boolean") { includeRule.remove(); includeItem.remove(); }
-    else {
-      if (!includeItem.isConnected) actions.querySelector(".drop-menu").append(includeRule, includeItem);
-      includeItem.setAttribute("aria-checked", String(on));
-    }
-    if (downloadText) downloadText.data = on ? "Download Markdown" : list.find((action) => action.id === "download").label;
   }
 
   // See more sits at the right of the box's last row, beside the buttons when that row is also the first, and moves
@@ -628,9 +606,7 @@ export const DOC_HEADER_SCRIPT = String.raw`(() => {
       return renderFolder();
     }
     if (m.type !== "doc-header") return;
-    const list = Array.isArray(m.actions) ? m.actions.filter((a) => ACTION_ICONS[a.id]) : [];
-    renderActions(list);
-    renderInclude(m.includeComments, list);
+    renderActions(Array.isArray(m.actions) ? m.actions.filter((a) => ACTION_ICONS[a.id]) : []);
     const related = JSON.stringify(m.related);
     if (related !== shownRelated) {
       shownRelated = related;

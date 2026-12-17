@@ -3,7 +3,6 @@ import { chromium, firefox } from "playwright"
 import { test } from "vite-plus/test"
 import { frameAllow, previewSandbox } from "../../app/utils/feedback.ts"
 import { planDocument } from "../../shared/documents.ts"
-import { parseFrameMessage } from "../../shared/frame-messages.ts"
 
 const { withDocProperties, renderMarkdownCached } = await import("../../server/utils/markdown-document.ts")
 const { absoluteFavicons } = await import("../../server/utils/favicons.ts")
@@ -655,43 +654,6 @@ test("Copy says so in the frame when the Markdown doesn't load", { timeout: 3000
     await browser.close()
   }
 })
-
-test(
-  "the save menu has an Include comments switch only when the doc has open comments",
-  { timeout: 30000 },
-  async () => {
-    const browser = await chromium.launch()
-    try {
-      const { page, frame } = await open(browser)
-      await page.evaluate((header) => window.tell(header), HEADER)
-      const arrow = frame.getByRole("button", { name: "More ways to save this doc" })
-      const include = frame.getByRole("menuitemcheckbox", { name: "Include comments" })
-      await arrow.click()
-      assert.equal(await include.count(), 0)
-
-      await page.evaluate((header) => window.tell({ ...header, includeComments: false }), HEADER)
-      await include.waitFor()
-      assert.equal(await include.getAttribute("aria-checked"), "false")
-      await frame.getByRole("menuitem", { name: "Export as PDF" }).focus()
-      await page.keyboard.press("ArrowDown")
-      await page.keyboard.press("Space")
-      await page.waitForFunction(() => window.posts.some((m) => m.type === "doc-action" && m.action === "comments"))
-      const asked = await page.evaluate(() => window.posts.find((m) => m.action === "comments"))
-      assert.deepEqual(parseFrameMessage(asked), { type: "doc-action", action: "comments" })
-
-      await page.evaluate((header) => window.tell({ ...header, includeComments: true }), HEADER)
-      await frame.locator('[role="menuitemcheckbox"][aria-checked="true"]').waitFor()
-      assert.equal(await include.isVisible(), true, "the menu stays open")
-      assert.equal(await frame.getByRole("menuitem", { name: "Download Markdown" }).count(), 1)
-
-      await page.evaluate((header) => window.tell(header), HEADER)
-      await include.waitFor({ state: "detached" })
-      assert.equal(await frame.getByRole("menuitem", { name: "Download original" }).count(), 1)
-    } finally {
-      await browser.close()
-    }
-  },
-)
 
 // Firefox 159 failed to copy in production (Drop comment #12): the frame writes in Firefox too, and says when it can't.
 test("Copy writes from the frame in Firefox", { timeout: 30000 }, async () => {

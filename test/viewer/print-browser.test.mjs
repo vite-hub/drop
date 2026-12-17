@@ -5,7 +5,6 @@ import { test } from "vite-plus/test"
 import { PREVIEW_SANDBOX, previewSandbox } from "../../app/utils/feedback.ts"
 import { planDocument } from "../../shared/documents.ts"
 import { deferImages } from "../../shared/embedded-images.ts"
-import { printNotes } from "../../shared/feedback.ts"
 import { parseFrameMessage } from "../../shared/frame-messages.ts"
 
 // A dark Markdown doc in the viewer's frame, the way DropViewer renders one without a content origin.
@@ -58,63 +57,6 @@ test("Export as PDF prints a Markdown doc light, under the drop's title, without
     await browser.close()
   }
 })
-
-test(
-  "Export as PDF with comments numbers each passage and lists its thread after the doc",
-  { timeout: 30000 },
-  async () => {
-    const thread = (n, extra) => ({
-      n,
-      kind: "text",
-      selector: "p",
-      quote: "November 18",
-      suggestion: null,
-      body: "Too early",
-      authorName: "Ada",
-      version: 1,
-      attachments: [],
-      replies: [],
-      ...extra,
-    })
-    const notes = printNotes(
-      [
-        thread(1, {
-          replies: [{ authorName: "Bob", body: "<b>Agreed</b>", attachments: [{ url: "/i", filename: "c.png" }] }],
-        }),
-        thread(2, { suggestion: "November 25" }),
-        thread(4, { kind: "page", selector: "", quote: null, body: "Add an owner" }),
-      ],
-      "https://drop.test",
-      1,
-    )
-    const browser = await chromium.launch()
-    try {
-      const { page, frame } = await open(browser, previewSandbox("markdown"))
-      await frame.evaluate(() => {
-        addEventListener("beforeprint", () => (window.paper = document.querySelector("article").innerText))
-        addEventListener("afterprint", () => (window.done = true))
-      })
-      await page.emulateMedia({ media: "print" })
-      await page.evaluate((comments) => window.tell({ type: "print", title: "Plan", comments }), notes)
-      await frame.waitForFunction(() => window.done)
-      const paper = await frame.evaluate(() => window.paper)
-      assert.match(paper, /Launch on November 18\[1\]\[2\]\./)
-      assert.match(paper, /Comments[\s\S]*November 18[\s\S]*Ada: Too early[\s\S]*Bob: <b>Agreed<\/b>[\s\S]*c\.png/)
-      assert.match(paper, /Suggests replacing it with: November 25[\s\S]*Whole page[\s\S]*Ada: Add an owner/)
-      assert.equal(await frame.evaluate(() => document.querySelector("[data-drop-print]")), null)
-      const bare = await open(browser, previewSandbox("markdown"))
-      await bare.frame.evaluate(() => {
-        addEventListener("beforeprint", () => (window.paper = document.querySelector("article").innerText))
-        addEventListener("afterprint", () => (window.done = true))
-      })
-      await bare.page.evaluate(() => window.tell({ type: "print", title: "Plan", comments: [] }))
-      await bare.frame.waitForFunction(() => window.done)
-      assert.doesNotMatch(await bare.frame.evaluate(() => window.paper), /Comments|\[1\]/)
-    } finally {
-      await browser.close()
-    }
-  },
-)
 
 // A doc script's own wait on Export as PDF: `steps` are [ms, "progress" | "settle"] from the moment it starts.
 async function waitOn(frame, steps) {

@@ -152,7 +152,6 @@ function viewer(kind, fetch = async () => ({ kind: "html", content: PRIVATE_HTML
         overlays: {},
         draftingArea: ref(null),
         popover: ref(null),
-        onCancelShot: () => {},
       },
       errors,
     }),

@@ -81,7 +81,7 @@ export function useViewerFrame(options: {
   draftMove?: (place: DraftPlace) => void
   draftAct?: (act: Extract<FrameMessage, { type: "draft-act" }>["act"], id: string) => void
   draftTools?: Ref<boolean>
-  docAction?: (action: "markdown" | "download" | "pdf" | "comments") => void
+  docAction?: (action: "markdown" | "download" | "pdf") => void
   docIntent?: (what: "markdown" | "folder") => void
   docCopied?: (ok: boolean, error?: string) => void
   openDrop?: (id: string) => void
@@ -751,7 +751,6 @@ export function useViewerFrame(options: {
     send({ type: "swap-image", src: imageSource(data) })
   })
   watch(annotations.draftingArea, (now, before) => before && !now && send({ type: "clear-area" }))
-  annotations.onCancelShot((shot) => ready.value && send({ type: "cancel-shot", shot }))
   watch(
     () => ready.value && (options.swipe?.value ?? false),
     (on) => ready.value && send({ type: "swipe", on }),
