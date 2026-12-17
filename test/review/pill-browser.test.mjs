@@ -1026,7 +1026,7 @@ test("the preview tour follows the live element, crosses pages and can be closed
   const browser = await chromium.launch()
   try {
     const key = crypto.randomUUID() + ".txt"
-    const image = await sharp({ create: { width: 180, height: 48, channels: 3, background: "#dedede" } })
+    const image = await sharp({ create: { width: 640, height: 240, channels: 3, background: "#dedede" } })
       .png()
       .toBuffer()
     const steps = ["/", "/billing?plan=pro", "/billing?plan=pro"].map((path, i) => ({
@@ -1053,7 +1053,15 @@ test("the preview tour follows the live element, crosses pages and can be closed
     await start.click()
     await tour.locator("img").waitFor()
     assert.equal(await tour.locator("strong").innerText(), "Step 0")
-    await tour.getByRole("button", { name: "Comment", exact: true }).waitFor()
+    await tour.getByRole("button", { name: "Comment", exact: true }).locator("svg").waitFor()
+    const preview = tour.getByRole("button", { name: "Zoom in on before screenshot" })
+    const zoom = ui.getByRole("dialog", { name: "Before" })
+    await preview.click()
+    await zoom.locator("img").waitFor()
+    await expect.poll(async () => (await zoom.locator("img").boundingBox()).width).toBeGreaterThan(400)
+    await page.keyboard.press("Escape")
+    await zoom.waitFor({ state: "hidden" })
+    assert.equal(await tour.locator("strong").innerText(), "Step 0")
     const nav = tour.getByRole("navigation")
     assert.equal(await nav.evaluate((el) => getComputedStyle(el).filter), "none")
     assert.equal(
@@ -1070,6 +1078,7 @@ test("the preview tour follows the live element, crosses pages and can be closed
     assert.equal(new URL(page.url()).search, "?plan=pro")
     await tour.getByLabel("Next").click()
     await tour.getByText("Element not visible", { exact: false }).waitFor()
+    assert.deepEqual(await nav.getByRole("button").evaluateAll((buttons) => buttons.map((b) => b.ariaLabel)), ["Back"])
     await page.evaluate(() => {
       document.querySelector("h1").id = "late"
     })
