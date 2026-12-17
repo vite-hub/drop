@@ -2398,10 +2398,10 @@ test("a tour only discloses steps for the exact preview and images belonging to 
     body: { token: bearer },
   } = await token()
   const key = crypto.randomUUID() + ".txt"
-  const read = (suffix = "") =>
+  const read = (suffix = "", ticket = handle) =>
     answer(
       tour,
-      request("/api/review/tour?key=" + key + suffix, {
+      request("/api/review/tour?key=" + ticket + suffix, {
         headers: { origin: SITE, authorization: "Bearer " + bearer },
       }),
     )
@@ -2420,8 +2420,14 @@ test("a tour only discloses steps for the exact preview and images belonging to 
     ]),
     uploadedAt: new Date(),
   })
+  const { renderMarkdownCached } = await import("../../server/utils/markdown-document.ts")
+  const { html } = await renderMarkdownCached(key, () => objects.get(key).body.text())
+  const [handle, other] = new Set([...html.matchAll(/#drop-tour=([\w-]+)/g)].map((match) => match[1]))
+  assert.ok(handle && other)
   assert.equal((await read()).status, 404)
   sql.prepare("UPDATE drops SET owner_id='ada' WHERE id IN ('doc','shot')").run()
+  assert.equal((await read("", key)).status, 404)
+  assert.equal((await read("", other)).status, 404)
   const { steps } = await json(await read())
   assert.deepEqual(
     steps.map((step) => step.after),

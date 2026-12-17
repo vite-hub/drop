@@ -10,12 +10,12 @@ export const TOUR_STYLE = `
 .tour a { color: inherit; text-underline-offset: 3px; }
 .tour .preview { display: grid; grid-template-rows: minmax(0, 1fr); min-height: 64px; max-height: min(26dvh, 174px); padding: 0; border: 0; border-radius: 6px; background: none; box-shadow: var(--shot-shadow); cursor: zoom-in; }
 .tour img { display: block; width: 100%; height: 100%; object-fit: contain; border-radius: inherit; }
-.tour nav { gap: 2px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.tour nav { gap: 2px; padding: 2px 4px; background: var(--bg); color: var(--fg); border: 1px solid var(--border); border-radius: 999px; font-size: 13px; font-variant-numeric: tabular-nums; }
 .tour nav .icon { width: 26px; height: 26px; color: inherit; background: transparent; }
 .tour nav .icon:enabled:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
 .tour nav svg { stroke-width: 2; }
 .tour-ring { position: fixed; border-radius: 6px; box-shadow: 0 0 0 2px var(--mark); pointer-events: none; }
-.ui .tour-pin { background: var(--mark); color: white; }
+.ui .tour-pin { z-index: 1; background: var(--mark); color: white; }
 @media (pointer: coarse) { .tour :is(button, a) { min-height: 44px; min-width: 44px; align-content: center; } }
 `
 
@@ -41,7 +41,8 @@ export const TOUR = String.raw`
   const preview = $(".preview", tour), shot = $("img", preview);
   const nav = $("nav", tour), next = $(".next", tour), back = $(".back", tour), comment = $(".ghost", tour);
   const tourApi = "/api/review/tour?key=" + encodeURIComponent(tourKey);
-  let steps = [], focusedTarget = null, tourRead = 0;
+  const tourRoute = (url) => url.pathname.replace(/\/$/, "");
+  let steps = [], scrolled = false, tourPath = "", tourRead = 0;
   function clearShot() {
     if (shot.src) URL.revokeObjectURL(shot.src);
     shot.removeAttribute("src");
@@ -49,61 +50,72 @@ export const TOUR = String.raw`
   }
   signal.addEventListener("abort", clearShot);
   function pauseTour() {
-    if (step < 0) return;
+    if (step < 0) { tourRead++; return; }
     pausedStep = step;
     closeTour();
   }
   function closeTour() {
     tourRead++;
     tour.hidden = ring.hidden = tourPin.hidden = true;
+    if (zoomedFrom === shot) void zoomOut();
     clearShot();
-    focusedTarget = null;
     step = -1;
     steps = [];
     if (hasTour) actions.update();
-    if (hasTour && location.hash.startsWith("#drop-tour=")) history.replaceState(history.state, "", "#drop-tour=" + tourKey);
+    if (hasTour && location.hash.startsWith("#drop-tour=")) history.replaceState(history.state, "", location.origin + pageKey() + "#drop-tour=" + tourKey);
   }
   function finishTour() {
     closeTour();
     layout();
     ($("[data-action=tour]", actionsBar.shadowRoot) || moreButton).focus({ preventScroll: true });
   }
-  async function startTour(resumeStep = -1) {
-    if (busy || sending || !pop.hidden) return;
+  async function startTour(resumeStep = -1, landed = false) {
+    if (busy || sending || !pop.hidden || !paint.hidden || !draw.hidden) return;
+    if (trustedOnly && !session) return say("Open this preview with an existing Drop review to start the tour.");
+    if (!thread.hidden && (replyBox.note.value || replyBox.files().length)) return say("Finish your reply before starting the tour.");
+    const read = ++tourRead;
     try {
       await ensureToken();
-      const read = ++tourRead;
+      if (read !== tourRead || signal.aborted) return;
       const { steps: found } = await (await checked(hostCall(tourApi, "GET"))).json();
-      if (read !== tourRead || signal.aborted || !pop.hidden) return;
-      if (resumeStep >= 0 && found[resumeStep]?.after !== location.origin + pageKey()) {
-        pausedStep = -1;
-        actions.update();
-        return say("Open Start Tour to return to the first change.");
-      }
+      if (read !== tourRead || signal.aborted) return;
       pausedStep = -1;
       steps = found;
-      showStep(resumeStep < 0 ? 0 : resumeStep);
+      if (resumeStep >= 0 && !found[resumeStep]) {
+        closeTour();
+        return say("This step is unavailable. Start the tour again.");
+      }
+      showStep(Math.max(0, resumeStep), { landed, resume: resumeStep >= 0 });
     } catch (error) {
-      say(error.message || "Couldn't open this tour.");
+      if (read === tourRead || !session) say(error.message || "Couldn't open this tour.");
     }
   }
-  function showStep(index) {
+  function showStep(index, { landed = false, resume = false } = {}) {
     const change = steps[index], url = new URL(change.after);
     if (url.origin !== location.origin) return;
-    url.hash = "drop-tour=" + tourKey + "&step=" + index;
-    if (url.pathname + url.search !== pageKey()) {
+    const hash = "#drop-tour=" + tourKey + "&step=" + index;
+    const samePath = tourRoute(url) === tourRoute(location);
+    if (landed && !samePath) {
+      closeTour();
+      return say("This preview redirected to a different page.");
+    }
+    const keepFilters = resume || (step < 0 ? !url.search : new URL(steps[step].after).search === url.search);
+    if (!samePath || (!keepFilters && url.search !== location.search)) {
+      url.hash = hash;
       location.assign(url.href);
       return;
     }
-    history.replaceState(history.state, "", url.href);
+    history.replaceState(history.state, "", location.origin + pageKey() + hash);
+    tourPath = tourRoute(location);
+    if (!gauge.hidden) measure(false);
+    closeFolderList();
     list.hidden = true;
     closeThread();
     step = index;
     actions.update();
-    focusedTarget = null;
+    scrolled = false;
     clearShot();
     tour.hidden = false;
-    nav.style.color = getComputedStyle(document.body).color;
     $("span", tour).textContent = (step + 1) + " of " + steps.length;
     $("strong", tour).textContent = change.title;
     $("a", tour).href = change.before;
@@ -125,10 +137,10 @@ export const TOUR = String.raw`
   function placeTour() {
     const change = steps[step];
     if (!change) return;
-    if (change.after !== location.origin + pageKey()) return closeTour();
+    if (tourRoute(location) !== tourPath) return pauseTour();
     const target = query(change.target);
-    if (target && target !== focusedTarget && target.getClientRects().length) {
-      focusedTarget = target;
+    if (!scrolled && target?.getClientRects().length) {
+      scrolled = true;
       target.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
     }
     const rect = target?.getBoundingClientRect();
@@ -143,6 +155,7 @@ export const TOUR = String.raw`
       tourPin.style.top = Math.max(32, Math.min(height - 4, pinBottom)) + "px";
     }
     if (!visible) tour.hidden = false;
+    tourPin.setAttribute("aria-expanded", String(!tour.hidden));
     if (tour.hidden) return;
     const width = tour.offsetWidth;
     const anchor = visible ? {
@@ -154,11 +167,16 @@ export const TOUR = String.raw`
     const rail = !beside && anchor.left >= width + 16 ? { left: anchor.left - width - 8, width } : undefined;
     nav.style.alignSelf = rail ? "flex-end" : "flex-start";
     const space = Math.max(anchor.top, height - anchor.bottom) - 16;
-    tour.style.maxHeight = Math.max(100, beside || rail ? height - 16 : space) + "px";
+    const overlay = !beside && !rail && space < 240;
+    tour.style.maxHeight = Math.max(100, beside || rail || overlay ? height - 16 : space) + "px";
     const pos = placeCard({ kind: "thread", anchor: { attach: "pin", rect: anchor, rail },
       size: { width, height: tour.offsetHeight }, viewport: { width: innerWidth, height } });
     tour.style.left = pos.left + "px";
     tour.style.top = pos.top + "px";
+    if (visible && overlay) {
+      tourPin.style.left = (pos.left + width - 32) + "px";
+      tourPin.style.top = (pos.top + 30) + "px";
+    }
   }
   tourPin.onclick = () => {
     tour.hidden = !tour.hidden;

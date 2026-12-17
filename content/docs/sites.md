@@ -62,6 +62,8 @@ In **Review overview**, sign in and choose **Follow comments** beside **Comments
 
 A Drop doc with `::before-after` comparisons has an **Open preview tour** link. Follow it and choose **Start Tour** in the comments bar. Connect to the site review if asked. The preview needs to be running with [the script](#install) or the [extension](/docs/extension).
 
+Each link starts with the highest-priority change on that preview. The extension needs an existing review or notes for that site. Starting a tour never creates private notes. If **Start Tour** is missing, update the extension. On a site with the script installed, you can also turn off the extension for that site and reload. In Firefox, enable **On this site** to keep the toolbar across pages.
+
 Use the chevrons beside the step count to move between changes, even across pages. The numbered marker hides or reveals the earlier screenshot. Click the screenshot to enlarge it. Press **Escape** to return to the same step. **Before** opens the original page. Close the tour with **Escape** or the **×** on the card.
 
 **Comment** pins a note to the live element. For a note without a screenshot, choose **General comment** in the toolbar. You can attach images, select an area with **Select area** or draw with **Marker**. Choose **Resume Tour** to return to the same change.

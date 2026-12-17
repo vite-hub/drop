@@ -744,7 +744,7 @@ test("a reviewer can comment on a tour step through the extension without sendin
     const { page, ui, elsewhere } = await open(browser)
     page.setDefaultTimeout(3000)
     await page.evaluate(() => {
-      location.hash = "drop-tour=" + crypto.randomUUID() + ".md"
+      location.hash = "drop-tour=" + crypto.randomUUID()
       const send = window.fakeHost.send
       window.fakeHost.send = (message) => {
         if (!message.path?.startsWith("/api/review/tour?")) return send(message)
@@ -784,6 +784,30 @@ test("a reviewer can comment on a tour step through the extension without sendin
     await ui.locator(".tour").getByLabel("Close tour").click()
     assert.ok(await ui.locator(".tour").isHidden())
     assert.deepEqual(elsewhere, [])
+  } finally {
+    await browser.close()
+  }
+})
+
+test("starting a tour without a review never creates private notes", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, ui } = await open(browser)
+    await page.evaluate(() => {
+      location.hash = "drop-tour=" + crypto.randomUUID()
+      window.fakeHost.targets = [window.fakeHost.targets[1]]
+      window.fakeHost.send = (message) => {
+        window.sent.push(message)
+        return null
+      }
+    })
+    await inject(page)
+    await ui.locator("[data-action=tour]").click()
+    await ui.getByText(/existing Drop review/).waitFor()
+    assert.deepEqual(
+      (await sent(page)).map((message) => message.type),
+      ["session"],
+    )
   } finally {
     await browser.close()
   }

@@ -4,7 +4,6 @@ import type { GitHubPull, PreviewPulls } from "./types"
 export const REVIEW_TOKEN_HOURS = 12
 
 export const MAX_REVIEW_PAGE = 1000
-export const TOUR_KEY = /^[\da-f-]{36}\.(?:md|markdown|txt)$/i
 export const REVIEW_PR = /^[1-9]\d{0,14}$/
 export const REVIEW_COMMIT = /^[\da-f]{7,64}$/i
 

@@ -19,7 +19,6 @@ import { MARK_COLORS, MARK_TIPS } from "./utils/marker"
 import { MAX_FIELD_TEXT } from "./comment-field-limits.js"
 import { highlightedScreenshot, imageRejection } from "./review-image"
 import { COMMENT_IMAGE_TYPES, MAX_COMMENT_IMAGES, MAX_FILE_BYTES } from "./schemas"
-import { TOUR_KEY } from "./review"
 import { TOUR, TOUR_HTML, TOUR_STYLE } from "./review-tour"
 import { REVIEW_HOST_VERSION } from "./review-host"
 import { CAPTURE, DESCRIBE_PINNED } from "./viewport-capture"
@@ -778,7 +777,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   let step = -1, pausedStep = -1;
   const tourLink = new URLSearchParams(location.hash.slice(1));
   const tourKey = tourLink.get("drop-tour");
-  const hasTour = ${TOUR_KEY}.test(tourKey);
+  const hasTour = location.hash.startsWith("#drop-tour=") && !!tourKey && /^[a-zA-Z0-9_-]{1,3072}$/.test(tourKey);
   const actions = ViteHubPagePill.mountViteHubPageActions({
     bar: actionsBar,
     menu: moreBar,
@@ -790,7 +789,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       ...(hasTour && step < 0 ? [{ id: "tour", label: pausedStep < 0 ? "Start Tour" : "Resume Tour", icon: "M6 4l14 8-14 8z", group: "Comments", bar: true, named: true, press: () => void startTour(pausedStep) }] : []),
       { id: "comments", label: step >= 0 ? "Select area" : "Comments", icon: step >= 0 ? "M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6" : ICON.comment, group: "Comments", bar: true, named: true, pressed: !draw.hidden || !pop.hidden, count: openCount, title: commentsTitle, press: () => pressComment(false) },
       ...(${allowsWholePage} ? [
-        { id: "page", label: step >= 0 ? "General comment" : "Comment on the whole page", icon: ICON.comment, group: "Comments", bar: step >= 0, named: true, press: () => pressComment(true) },
+        { id: "page", label: step >= 0 ? "General comment" : "Comment on the whole page", icon: ICON.comment, group: "Comments", bar: step >= 0, named: step >= 0, press: () => pressComment(true) },
       ] : []),
       ...(waitingAll || threads.some((item) => item.waiting) ? [
         // Copy prompt shows while a thread anywhere on the site waits for an answer, as Drop's prompt counts them, not
@@ -864,7 +863,8 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   // ---- Threads on the page ----
 
   const pageKey = () => location.pathname + location.search;
-  const reviewLocation = () => ({ path: (pageKey() + (location.hash.startsWith("#drop-tour=") ? "" : location.hash)).slice(0, 1000), comment: openN > 0 ? openN : undefined });
+  const reviewPath = () => pageKey() + (location.hash.startsWith("#drop-tour=") ? "" : location.hash);
+  const reviewLocation = () => ({ path: reviewPath().slice(0, 1000), comment: openN > 0 ? openN : undefined });
 
   // Each read takes a number, and only the latest one may draw: a read that started before a sent comment was saved
   // would erase its pin.
@@ -1473,6 +1473,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   // Keep the new-comment dots for this visit, even after the list marks the previews seen.
   let newInList;
   function openList(only, backTo) {
+    pauseTour();
     closeThread();
     listPointer = false;
     listOnly = only || null;
@@ -1988,7 +1989,6 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     ${page ? "" : `if (bridge.commentError) return say(bridge.commentError);`}
     ${signInFirst}
     if (sending) return say("Sending your comment…");
-    pauseTour();
     cancel();
     closeThread();
     list.hidden = true;
@@ -2003,6 +2003,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     layout();
   }
   function cancel(restoreFocus = true) {
+    pauseTour();
     if (!gauge.hidden) measure(false);
     const wasOpen = !draw.hidden || !pop.hidden;
     draw.hidden = true; box.hidden = true; pop.hidden = true; pill.hidden = bar.hidden = false;
@@ -2137,7 +2138,6 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
 
   function startMarking() {
     if (sending) return say("Sending your comment…");
-    pauseTour();
     cancel();
     closeThread();
     list.hidden = true;
@@ -2280,7 +2280,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     if (e.key !== "Escape" || busy || e.isComposing || $("#copy-options:popover-open")) return;
     if (!gauge.hidden) { e.preventDefault(); e.stopPropagation(); unpickOrStop(); }
     else if (!draw.hidden || !pop.hidden) { e.preventDefault(); e.stopPropagation(); cancel(); }
-    else if (step >= 0) { e.preventDefault(); e.stopPropagation(); finishTour(); }
+    else if (step >= 0 && (e.target === host || e.target === document.body) && !siteInTopLayer()) { e.preventDefault(); e.stopPropagation(); finishTour(); }
     else if (!thread.hidden) {
       e.stopPropagation();
       if (fromList) openList(listOnly, openN);
@@ -2933,7 +2933,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   let inDrop = false;
   function reportLocation() {
     const build = document.querySelector('meta[name="${buildMetaName}"]')?.content;
-    parent.postMessage({ __drop: true, type: "location", path: pageKey() + location.hash, build }, drop);
+    parent.postMessage({ __drop: true, type: "location", path: reviewPath(), build }, drop);
   }
   function paletteToDrop(e) {
     if (!inDrop || !paletteKey(e)) return false;
@@ -3000,7 +3000,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   function beginReview() {
     void refresh();
     const index = tourLink.get("step");
-    if (hasTour && session && /^\d+$/.test(index)) void startTour(Number(index));
+    if (hasTour && session && /^\d+$/.test(index)) void startTour(Number(index), true);
   }
   ${page ? "beginReview();" : "render(); restoreDraft(); void resume().then(beginReview);"}
 })();`
