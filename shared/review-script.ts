@@ -598,18 +598,19 @@ const EXTENSION_CAPTURE = String.raw`${DESCRIBE_PINNED}
   async function captureViewport(stale) {
     const width = innerWidth, height = innerHeight;
     // Cover other reviewers' overlays too, including pins added while the browser is taking the shot.
-    const hide = new CSSStyleSheet();
-    hide.replaceSync('${COMMENT_UI} { opacity: 0 !important; transition: none !important }' +
+    const hide = document.createElement("style");
+    hide.textContent = '${COMMENT_UI} { opacity: 0 !important; transition: none !important }' +
       'drop-bubble, drop-ins { display: none !important }' +
-      '::highlight(vh-comment), ::highlight(vh-comment-active), ::highlight(vh-comment-resolved), ::highlight(vh-comment-draft), ::highlight(drop-margin), ::highlight(drop-margin-active), ::highlight(drop-del) { background: transparent !important; color: currentColor !important; text-decoration: none !important }');
-    document.adoptedStyleSheets.push(hide);
+      '::highlight(vh-comment), ::highlight(vh-comment-active), ::highlight(vh-comment-resolved), ::highlight(vh-comment-draft), ::highlight(drop-margin), ::highlight(drop-margin-active), ::highlight(drop-del) { background: transparent !important; color: currentColor !important; text-decoration: none !important }';
+    document.documentElement.appendChild(hide);
     let taken;
     try {
       await painted();
       await painted();
+      if (getComputedStyle(host).opacity !== "0") throw new Error("Couldn't hide comments for the screenshot.");
       taken = (await hostSend("capture", {})).dataUrl;
     } finally {
-      document.adoptedStyleSheets = document.adoptedStyleSheets.filter(sheet => sheet !== hide);
+      hide.remove();
     }
     if (stale && stale()) return null;
     const type = (/^data:([^;,]+)/.exec(taken) || [])[1] || "image/png";
@@ -2369,6 +2370,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
         if (paletteToDrop(e)) return e.stopPropagation();
         return labelKey(e, finishMark);
       }
+      if (editor.open && (e.key === "Enter" || e.key === " ") && tools.contains(root.activeElement)) return;
       // The screenshot and strokes use viewport coordinates, so native scroll keys must also stay here.
       if (/^( |ArrowUp|ArrowDown|ArrowLeft|ArrowRight|PageUp|PageDown|Home|End)$/.test(e.key)) {
         e.preventDefault(); e.stopPropagation(); return;

@@ -228,6 +228,17 @@ test("the draft shows the clean capture, allows more ink, and sends the edited p
     const original = await img.getAttribute("src")
     const dialog = ui.getByRole("dialog", { name: "Draw on screenshot" })
     await dialog.waitFor()
+    for (const key of ["Enter", "Space"]) {
+      await page.mouse.move(260, 100)
+      await page.mouse.down()
+      await page.mouse.move(300, 180, { steps: 4 })
+      await page.mouse.up()
+      await dialog.getByRole("button", { name: "Cancel" }).press(key)
+      assert.equal(await dialog.isVisible(), false)
+      await expect.poll(() => preview.isEnabled()).toBe(true)
+      assert.equal(await img.getAttribute("src"), original)
+      await preview.click()
+    }
     await dialog.locator('[data-tip="pen"]').click()
     await page.mouse.move(350, 240)
     await page.mouse.down()
