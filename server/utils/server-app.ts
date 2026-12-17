@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises"
 import { join } from "node:path"
 import type { H3Event } from "vite-hub/server"
+import * as v from "valibot"
 import { blob } from "vite-hub/blob"
 import { runtimeDir } from "#drop/server-app-runtime"
 import { SERVER_APP_BASE } from "#shared/server-app"
@@ -14,11 +15,6 @@ const notFound = () =>
     headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", ...noindex },
   })
 
-/**
- * Answers a request on a server app's own origin (`server-<label>`). Any page there is the runner, which boots the app
- * in the reader's browser; its script, Vivari's files and the app itself are under `/__drop/`. The archive and start
- * command answer only to the grant that the viewer or the launch link put in the runner's address.
- */
 export async function serveServerAppHost(event: H3Event): Promise<Response> {
   const { pathname } = event.url
   if (event.req.method !== "GET" && event.req.method !== "HEAD") return notFound()
@@ -36,11 +32,9 @@ export async function serveServerAppHost(event: H3Event): Promise<Response> {
     headers: {
       "Content-Type": "text/html; charset=utf-8",
       "Cache-Control": "no-store",
-      // Top level in every browser, and framed in Firefox and Safari, whose viewer is isolated itself.
       "Cross-Origin-Opener-Policy": "same-origin",
       "Cross-Origin-Embedder-Policy": "require-corp",
       "Cross-Origin-Resource-Policy": "cross-origin",
-      // Framed in Chromium, whose viewer stays as it is.
       "Document-Isolation-Policy": "isolate-and-require-corp",
       "Referrer-Policy": "no-referrer",
       ...noindex,
@@ -48,14 +42,15 @@ export async function serveServerAppHost(event: H3Event): Promise<Response> {
   })
 }
 
-type RuntimeHeaders = Record<string, Record<string, string>>
+const RuntimeHeaders = v.record(v.string(), v.record(v.string(), v.string()))
+type RuntimeHeaders = v.InferOutput<typeof RuntimeHeaders>
 let headersRead: Promise<RuntimeHeaders | null> | undefined
 
-/** The runner's script and Vivari's files, written at build time beside the public files with their headers. */
 async function runtimeFile(event: H3Event, pathname: string): Promise<Response | null> {
   const dir = runtimeDir
   if (!dir) return null
   const read = (path: string) => {
+    // SAFETY: the ASSETS binding of a Cloudflare deploy is an asset fetcher.
     const assets = event.req.runtime?.cloudflare?.env?.ASSETS as { fetch: typeof fetch } | undefined
     if (!assets) return readFile(join(dir(), path)).catch(() => null)
     return assets
@@ -64,7 +59,7 @@ async function runtimeFile(event: H3Event, pathname: string): Promise<Response |
       .then((body) => body && new Uint8Array(body))
   }
   headersRead ??= read(`${SERVER_APP_BASE}headers.json`).then((body) =>
-    body ? (JSON.parse(new TextDecoder().decode(body)) as RuntimeHeaders) : null,
+    body ? v.parse(RuntimeHeaders, JSON.parse(new TextDecoder().decode(body))) : null,
   )
   const headers = (await headersRead)?.[pathname]
   const body = headers && (await read(pathname))

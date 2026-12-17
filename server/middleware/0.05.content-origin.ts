@@ -4,7 +4,6 @@ export default defineHandler(async (event) => {
   const { appLaunchPage, FRAME_HOST_HTML, SERVER_APP_BASE, contentHost } = await import("../utils/content-origin")
   const host = contentHost(event)
   if (!host) {
-    // The runner and Vivari's files are built beside the public files but belong to server apps' origins.
     if (event.url.pathname.startsWith(SERVER_APP_BASE)) return new Response("Not found", { status: 404 })
     return
   }

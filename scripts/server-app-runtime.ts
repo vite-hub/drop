@@ -7,7 +7,6 @@ import { SERVER_APP_BASE } from "../shared/server-app.ts"
 const runner = fileURLToPath(new URL("../app/server-app/runner.ts", import.meta.url))
 const script = { "content-type": "text/javascript; charset=utf-8", "cross-origin-resource-policy": "same-origin" }
 
-/** Builds the runner page's script and returns it with Vivari's files, each with its response headers. */
 async function runtimeFiles() {
   const [{ prepareVivariAssets }, { build }] = await Promise.all([
     import("@vite-hub/web-container/vivari-assets"),
@@ -27,6 +26,7 @@ async function runtimeFiles() {
       },
     },
   })
+  // SAFETY: a build with write: false returns its outputs, one or several.
   for (const { output } of [bundles].flat() as { output: { fileName: string; code?: string }[] }[])
     for (const chunk of output)
       if (chunk.code !== undefined)
@@ -52,12 +52,6 @@ async function writeRuntime(dir: string) {
   await writeFile(join(dir, SERVER_APP_BASE, "headers.json"), JSON.stringify(headers))
 }
 
-/**
- * Writes the files that a server app's origin serves under `/__drop/` (the runner's script and Vivari's files) beside
- * the public files, after Nitro lists those, so only Drop's handler serves them, and only on a server app's origin.
- * `#drop/server-app-runtime` names their folder, which in dev is in the build folder. Serverless hosts other than
- * Cloudflare don't give the server its public files, so there it names none and server apps don't start.
- */
 export const serverAppRuntime: NitroModule["setup"] = (nitro) => {
   if (!nitro.options.dev && !/^(node|cloudflare)/.test(nitro.options.preset)) {
     nitro.options.virtual["#drop/server-app-runtime"] = "export const runtimeDir = null"

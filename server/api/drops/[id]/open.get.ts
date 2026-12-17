@@ -27,7 +27,6 @@ export default defineHandler(async (event) => {
   )
     throw new HTTPError({ status: 404, statusText: "Standalone app is unavailable" })
 
-  // A server app's runner takes the grant itself; a static app's files take it through the launch page.
   const origin = await contentOrigin(event, drop.id, mode === "server" ? "server" : "launch")
   if (!origin) throw new HTTPError({ status: 404, statusText: "Standalone app is unavailable" })
   const grant = await appFilesGrant(event, drop.id, who)

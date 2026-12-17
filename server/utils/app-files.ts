@@ -83,7 +83,6 @@ async function viewableApp(event: H3Event, grant: v.InferOutput<typeof Grant>) {
     : null
 }
 
-/** The server app that a grant in the request opens on this server origin: its archive and start command. */
 export async function grantedServerApp(event: H3Event) {
   const sealed = event.req.headers.get("x-drop-grant")
   const grant = sealed ? await unseal(event, "app-files", Grant, sealed, 768) : null

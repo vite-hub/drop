@@ -418,7 +418,6 @@ export default defineNuxtConfig({
     cloudflare: {
       wrangler: {
         name: cloudflareTemplate.name,
-        // A server app's origin serves the runner and Vivari's files under /__drop/ with its own headers.
         assets: { run_worker_first: ["/__drop/*"] },
         observability: { enabled: true, head_sampling_rate: 0.1, logs: { enabled: true, invocation_logs: false } },
         placement:

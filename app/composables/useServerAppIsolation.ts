@@ -2,10 +2,6 @@ import { ISOLATED_VIEWER_HEADERS, viewerIsolates } from "#shared/server-app"
 
 const RELOADED = "drop-isolation-reload"
 
-/**
- * Firefox and Safari run a server app only inside a cross-origin isolated viewer, so the server sends that viewer with
- * COOP and COEP. A client navigation into it, or from it to another page, loads the whole page to change that.
- */
 export function useServerAppIsolation(runs: () => boolean) {
   if (import.meta.server) {
     const event = useRequestEvent()
@@ -29,7 +25,7 @@ export function useServerAppIsolation(runs: () => boolean) {
   onScopeDispose(
     useRouter().beforeEach((to, from) => {
       if (!crossOriginIsolated || to.path === from.path) return
-      location.assign(to.fullPath)
+      void navigateTo(to.fullPath, { external: true })
       return false
     }),
   )

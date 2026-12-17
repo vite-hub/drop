@@ -1,4 +1,4 @@
-import { bootWebContainer, unpackArchive } from "@vite-hub/web-container"
+import { bootWebContainer, unpackArchive } from "vite-hub/web-container"
 import { vivari } from "@vite-hub/web-container/vivari"
 import { SERVER_APP_BASE } from "../../shared/server-app"
 import { APP_ARCHIVE_PATH, type AppServer } from "../../shared/types"
@@ -10,8 +10,6 @@ const OUTPUT_LIMIT = 20_000
 const status = document.querySelector<HTMLElement>("#status")!
 const frame = document.querySelector<HTMLIFrameElement>("#app")!
 
-// The grant comes in the address once, from the viewer or the launch link, and stays for reloads of this tab. It
-// follows the app's own fragment, as in `/docs#pricing#grant=...`.
 const [, fragment, linked] = /^(.*)#grant=([^#]+)$/.exec(location.hash) ?? []
 if (linked) {
   sessionStorage.setItem(GRANT, decodeURIComponent(linked))
@@ -53,12 +51,11 @@ async function start(grant: string) {
     const server: AppServer = await config.json()
     const container = await bootWebContainer({
       files: await unpackArchive(archive),
-      // The runner page sends this policy in every engine; declaring it spares Vivari a probe of the page.
       runtime: vivari({ base: SERVER_APP_BASE, documentIsolationPolicy: "isolate-and-require-corp" }),
       coep: "require-corp",
     })
-    // The server sees each request as one to 127.0.0.1, so an app that builds absolute links needs its real address.
     const env = { DROP_APP_URL: location.origin, ...server.env }
+    // SAFETY: publish requires at least one argument in a server's command.
     const run = await container.run(server.command as [string, ...string[]], { preview: true, env })
     void run.output.pipeTo(
       new WritableStream({

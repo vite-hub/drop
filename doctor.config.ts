@@ -40,6 +40,14 @@ export default defineDoctorConfig({
   },
   overrides: [
     {
+      files: ["app/server-app/**"],
+      rules: {
+        "nuxt/hydration/no-browser-global-in-universal-code": "off",
+        "nuxt/hydration/no-browser-side-effects-in-setup": "off",
+        "nuxt/hydration/prefer-usecookie-for-initial-client-state": "off",
+      },
+    },
+    {
       files: ["app/components/ui/{Avatar,Button,Input,Kbd,RadioGroup,Switch}.vue"],
       rules: { "nuxt/imports/no-explicit-auto-import": "off" },
     },
