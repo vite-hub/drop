@@ -22,7 +22,7 @@ import { COMMENT_IMAGE_TYPES, MAX_COMMENT_IMAGES, MAX_FILE_BYTES } from "./schem
 import { TOUR_KEY } from "./review"
 import { TOUR, TOUR_HTML, TOUR_STYLE } from "./review-tour"
 import { REVIEW_HOST_VERSION } from "./review-host"
-import { CAPTURE, DESCRIBE_PINNED } from "./viewport-capture"
+import { CAPTURE, COMMENT_UI, DESCRIBE_PINNED } from "./viewport-capture"
 import { PRESENCE_CURSOR_STYLE, PRESENCE_CURSORS } from "./presence-cursors"
 
 const STYLE =
@@ -90,7 +90,7 @@ const STYLE =
 .shots .wide:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .shots .wide:not([href]) { display: grid; place-items: center; color: var(--muted); font-size: 12px; cursor: default; }
 .shots .wide:not(:has(img)) { height: auto; padding: 8px 10px; }
-.wide .crop { display: flex; direction: ltr; width: 100%; height: 100%; overflow: hidden; }
+.crop { display: flex; direction: ltr; width: 100%; height: 100%; overflow: hidden; }
 .capture { position: relative; flex: none; margin: auto; }
 .capture > img { display: block; width: 100%; max-width: none; max-height: none; }
 .selection { position: absolute; border: 1.5px solid #0a0a0a; border-radius: 3px; box-shadow: 0 0 0 1px rgb(255 255 255 / .92), 0 1px 4px rgb(0 0 0 / .16); pointer-events: none; }
@@ -116,7 +116,13 @@ const STYLE =
 .compose { flex: none; padding: 8px; border-top: 1px solid var(--border); }
 .pop .compose { padding: 0; border: 0; }
 /* One rounded row, as Drop's comment box: images, the note, and a round send button. */
-.field { display: flex; align-items: flex-end; gap: 2px; padding: 3px; border: 1px solid var(--border); border-radius: 18px; background: var(--bg); }
+.field { display: flex; align-items: flex-end; gap: 7px; padding: 7px; border: 1px solid var(--border); border-radius: 18px; background: var(--bg); }
+.field :is(.icon, .send) { position: relative; touch-action: manipulation; }
+.field :is(.icon, .send)::after { content: ""; position: absolute; inset: -6px; }
+@media (any-pointer: coarse) {
+  .field { gap: 8px; padding: 8px; }
+  .field :is(.icon, .send)::after { inset: -8px; }
+}
 .field:focus-within { border-color: var(--ring); }
 .field textarea:focus-visible { outline: none; }
 @media (forced-colors: active) {
@@ -133,12 +139,22 @@ textarea[readonly] { cursor: progress; opacity: .7; }
 .field:has(textarea:placeholder-shown) .send:not(:disabled) { background: var(--soft); color: var(--muted); }
 .files { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
 .pop .files { margin: 8px 8px 2px; }
+.draft-shot { position: relative; display: block; width: calc(100% - 16px); height: clamp(64px, 16dvh, 108px); padding: 0; margin: 8px 8px 0; border: 1px solid var(--shot-border); border-radius: 6px 12px 6px 6px; overflow: hidden; background: var(--soft); cursor: zoom-in; }
+.draft-shot:disabled { cursor: progress; }
+.draft-shot:disabled .crop, .draft-shot:disabled .shot-copy { visibility: hidden; }
+.draft-shot:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+.draft-shot .shot-copy { pointer-events: none; }
+.pop:has(.draft-shot:not([hidden])) textarea { height: 46px; }
 .files:empty { display: none; }
 .file { position: relative; width: 52px; height: 52px; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; background: var(--soft); }
 .file img { width: 100%; height: 100%; object-fit: cover; }
 .file .view { display: block; width: 100%; height: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
 .file .view:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-.zoom { position: fixed; inset: 0; width: auto; height: auto; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: none; color: var(--fg); overflow: hidden; cursor: zoom-out; }
+.editor, .zoom { position: fixed; inset: 0; width: auto; height: auto; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: none; color: var(--fg); overflow: hidden; cursor: zoom-out; }
+.editor { background: var(--bg); cursor: auto; }
+.editor > img { position: absolute; pointer-events: none; }
+.editor .paint { clip-path: inset(0); }
+.editor .hint { display: none; }
 .zoom[open] { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
 .zoom::backdrop { background: none; }
 .zoom-bg { position: absolute; inset: 0; background: color-mix(in srgb, var(--bg) 96%, transparent); }
@@ -331,7 +347,13 @@ ${FOLDER}
 <div class="box" hidden></div>
 <div class="paint" hidden><div class="hint">Draw on what should change. Shift draws straight, Enter when done, Esc cancels.</div></div>
 ${TOOLS}
-<form class="card pop" hidden>${COMPOSE("Comment", commentPlaceholder({ pin: true }), "Send")}</form>
+<form class="card pop" hidden>
+  <button type="button" class="draft-shot" aria-label="View and draw on screenshot" title="View and draw on screenshot" hidden disabled>
+    <span class="crop"><span class="capture"><img alt=""></span></span>
+    <span class="shot-copy">${ICONS.pen}</span>
+  </button>
+  ${COMPOSE("Comment", commentPlaceholder({ pin: true }), "Send")}
+</form>
 <div class="card thread" role="dialog" hidden>
   <div class="head">
     <span class="number"></span>
@@ -344,6 +366,7 @@ ${TOUR_HTML}
 <div class="card list" role="dialog" aria-label="Comments on this page" hidden><div class="title" hidden></div><div class="items"></div><button class="history" type="button" aria-expanded="false" hidden></button></div>
 <nav class="links" id="folder-items" aria-label="Items in this folder" hidden></nav>
 <div class="toast" role="status" hidden></div>
+<dialog class="editor" aria-label="Draw on screenshot"><img alt="Screenshot"><span class="selection"></span></dialog>
 <dialog class="zoom" aria-label="Image">
   <div class="zoom-bg"></div>
   <div class="zoom-head"><span></span><button class="icon" type="button" aria-label="Close image">${ICONS.close}</button></div>
@@ -572,18 +595,21 @@ const EXTENSION_CAPTURE = String.raw`${DESCRIBE_PINNED}
   const warmCapture = () => {};
   // The background takes the visible tab while the toolbar hides, and the shot is cut to the viewport and scaled here
   // as a page's is: at most two pixels per CSS pixel as WebP, or one as JPEG when that's too big.
-  let hiding = 0, shownOpacity = "";
-  async function captureViewport(skip, stale) {
+  async function captureViewport(stale) {
     const width = innerWidth, height = innerHeight;
-    if (!hiding++) shownOpacity = skip.style.opacity;
-    skip.style.setProperty("opacity", "0", "important");
+    // Cover other reviewers' overlays too, including pins added while the browser is taking the shot.
+    const hide = new CSSStyleSheet();
+    hide.replaceSync('${COMMENT_UI} { opacity: 0 !important; transition: none !important }' +
+      'drop-bubble, drop-ins { display: none !important }' +
+      '::highlight(vh-comment), ::highlight(vh-comment-active), ::highlight(vh-comment-resolved), ::highlight(vh-comment-draft), ::highlight(drop-margin), ::highlight(drop-margin-active), ::highlight(drop-del) { background: transparent !important; color: currentColor !important; text-decoration: none !important }');
+    document.adoptedStyleSheets.push(hide);
     let taken;
     try {
       await painted();
       await painted();
       taken = (await hostSend("capture", {})).dataUrl;
     } finally {
-      if (!--hiding) skip.style.setProperty("opacity", shownOpacity);
+      document.adoptedStyleSheets = document.adoptedStyleSheets.filter(sheet => sheet !== hide);
     }
     if (stale && stale()) return null;
     const type = (/^data:([^;,]+)/.exec(taken) || [])[1] || "image/png";
@@ -688,6 +714,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   const peopleGroup = $(".people", bar), peopleButton = $("[data-act=people]", peopleGroup);
   const historyToggle = $(".history", list);
   const tools = $(".tools"), paint = $(".paint"), inked = $(".inked"), ink = $(".ink", inked);
+  const editor = $(".editor"), frozen = $("img", editor);
   const gauge = $(".gauge");
 
   const folderSeg = $(".folder"), folderList = $("#folder-items"), spot = $("[data-act=items]", folderSeg);
@@ -1075,7 +1102,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const at = focused ? focused[1] : item && pointOf(item, now);
     placeTour();
     pinLayer.hidden = step >= 0 || !pinsShown || !draw.hidden || !paint.hidden || !gauge.hidden;
-    if (!inked.hidden) inked.style.translate = inkAt.x - scrollX + "px " + (inkAt.y - scrollY) + "px";
+    if (!inked.hidden && !editor.open) inked.style.translate = inkAt.x - scrollX + "px " + (inkAt.y - scrollY) + "px";
     const groups = [];
     for (const [shown, at] of placed) {
       const inView = at && at.x >= -4 && at.y >= 0 && at.x <= innerWidth + 4 && at.y <= innerHeight + 28;
@@ -1735,6 +1762,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     // The box grows with the note, up to its max-height; Firefox has no field-sizing yet.
     const fit = () => {
       note.style.height = "";
+      if (form === pop && !draftPreview.hidden) return;
       if (note.value && note.scrollHeight > note.clientHeight) note.style.height = note.scrollHeight + "px";
     };
     note.addEventListener("input", fit);
@@ -1817,6 +1845,30 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   const newBox = composer(pop), replyBox = composer($(".reply", thread));
   const send = $("[type=submit]", pop), replySend = $("[type=submit]", thread);
   const placeDraft = () => { if (area && !pop.hidden) positionComposer(area.anchor); };
+  const draftPreview = $(".draft-shot"), thumb = $("img", draftPreview);
+  function clearPreview() {
+    if (thumb.src) URL.revokeObjectURL(thumb.src);
+    thumb.removeAttribute("src");
+    draftPreview.hidden = draftPreview.disabled = true;
+  }
+  signal.addEventListener("abort", clearPreview);
+  function previewShot(draft, shot) {
+    draftPreview.hidden = false;
+    draftPreview.disabled = true;
+    draft.shot = shot;
+    shot.then((taken) => {
+      if (signal.aborted || draft !== area || draft.shot !== shot) return;
+      clearPreview();
+      if (!taken) return;
+      draftPreview.hidden = false;
+      thumb.src = URL.createObjectURL(taken);
+    });
+  }
+  const framePreview = () => {
+    if (area && !draftPreview.disabled) frameScreenshot(thumb, areaFields(area), "selection");
+  };
+  thumb.onload = () => { draftPreview.disabled = false; framePreview(); };
+  thumb.onerror = clearPreview;
   function fieldRows(form) {
     const root = el("div", "extra");
     let schema = null, values = {};
@@ -1921,8 +1973,9 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     }, () => { fieldsSession = null; });
     return fieldsLoading;
   }
-  const draftSize = new ResizeObserver(placeDraft);
+  const draftSize = new ResizeObserver(() => { placeDraft(); framePreview(); });
   draftSize.observe(pop);
+  draftSize.observe(draftPreview);
   addEventListener("resize", placeDraft, { passive: true });
   ${
     page
@@ -1961,7 +2014,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   function trackScreenshot(draft, shot) {
     retryCapture.disabled = true;
     draft.noScreenshot = false;
-    draft.shot = shot.catch(() => null).then((taken) => {
+    previewShot(draft, shot.catch(() => null).then((taken) => {
       if (draft === area) {
         draft.noScreenshot = !taken;
         captureNote.hidden = !!taken;
@@ -1975,7 +2028,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
         if (!pop.hidden) positionComposer(draft.anchor);
       }
       return taken;
-    });
+    }));
   }`
   }
 
@@ -2003,12 +2056,14 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     layout();
   }
   function cancel(restoreFocus = true) {
+    if (editor.open) closeEditor();
     if (!gauge.hidden) measure(false);
     const wasOpen = !draw.hidden || !pop.hidden;
     draw.hidden = true; box.hidden = true; pop.hidden = true; pill.hidden = bar.hidden = false;
     paint.hidden = true; tools.hidden = true; inked.hidden = true; ink.textContent = "";
     newBox.show("");
     newBox.draft.reset();
+    clearPreview();
     area = null; start = null; strokes = []; still = null; captureRun++;
     forgetStroke();
     layout();
@@ -2071,10 +2126,10 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const pinAt = point || { x: r.left, y: r.top };
     const spot = spotIn(er, pinAt);
     const anchor = point ? { left: point.x, right: point.x, top: point.y, bottom: point.y } : r;
-    area = { rect: r, anchor, viewport: { width: innerWidth, height: innerHeight }, selector, imageKey, label, spot, shot, boxed: !point && !held };
+    area = { rect: r, anchor, viewport: { width: innerWidth, height: innerHeight }, selector, imageKey, label, spot, boxed: !point && !held };
     ${
       page
-        ? ""
+        ? "previewShot(area, shot);"
         : String.raw`
     area.retake = retake;
     area.sameView = matches;
@@ -2114,6 +2169,45 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   const tip = { name: "marker", color: "pink", sizes: { marker: 1, pen: 1, arrow: 1, text: 1 } };
   const penNow = () => ({ tool: tip.name, color: COLORS[tip.color], width: TIPS[tip.name].sizes[tip.sizes[tip.name]] });
   tools.querySelectorAll("[data-color]").forEach((button) => { button.firstChild.style.background = COLORS[button.dataset.color]; });
+
+  // Use the same pens on the captured pixels. Neither scrolling the site nor editing changes the pin's target.
+  draftPreview.onclick = () => {
+    if (busy) return;
+    const scale = Math.min(innerWidth / thumb.naturalWidth, innerHeight / thumb.naturalHeight);
+    const width = thumb.naturalWidth * scale, height = thumb.naturalHeight * scale;
+    const left = (innerWidth - width) / 2, top = (innerHeight - height) / 2;
+    frozen.src = thumb.src;
+    place(frozen, { left, top, width, height });
+    const { ox, oy, ow, oh } = areaFields(area);
+    place($(".selection", editor), { left: left + ox * width / 1000, top: top + oy * height / 1000, width: ow * width / 1000, height: oh * height / 1000 });
+    // Marks from Highlight are already baked into the screenshot. Only new strokes belong to this edit.
+    strokes = [];
+    ink.replaceChildren();
+    inked.style.translate = "";
+    paint.appendChild(inked);
+    editor.append(paint, pill);
+    place(paint, { left, top, width, height });
+    bar.hidden = true;
+    tools.hidden = paint.hidden = inked.hidden = pill.hidden = false;
+    paintTools();
+    editor.showModal();
+    $("[data-tip][aria-pressed=true]", tools).focus();
+  };
+  function closeEditor() {
+    editor.close();
+    forgetStroke();
+    frozen.removeAttribute("src");
+    paint.removeAttribute("style");
+    paint.hidden = inked.hidden = tools.hidden = pill.hidden = true;
+    bar.hidden = false;
+    ink.replaceChildren();
+    strokes = [];
+    box.before(inked);
+    box.after(paint);
+    $(".ui").appendChild(pill);
+    draftPreview.focus({ preventScroll: true });
+  }
+  editor.oncancel = (e) => { e.preventDefault(); closeEditor(); };
 
   function paintTools() {
     const sizes = TIPS[tip.name].sizes;
@@ -2157,6 +2251,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   }
 
   forgetStroke = takeStrokes(paint, ink, ({ clientX: x, clientY: y }) => {
+    if (editor.open) return penNow();
     const el = anchorFor(x, y, x, y, host);
     return { ...penNow(), target: strokeTarget(el, el, null, describe) };
   }, (s) => {
@@ -2180,14 +2275,15 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   }
 
   // The screenshot with the strokes on it, as the reviewer saw them.
-  async function withInk(picture, list) {
-    const image = await createImageBitmap(picture), k = image.width / innerWidth;
+  async function withInk(picture, list, bounds) {
+    const image = await createImageBitmap(picture), k = image.width / (bounds ? bounds.width : innerWidth);
     const canvas = document.createElement("canvas");
     canvas.width = image.width; canvas.height = image.height;
     const g = canvas.getContext("2d");
     g.drawImage(image, 0, 0);
     image.close();
     g.scale(k, k);
+    if (bounds) g.translate(-bounds.left, -bounds.top);
     inkOn(g, list);
     const blob = (type, quality) => new Promise((resolve) => canvas.toBlob(resolve, type, quality));
     try {
@@ -2202,6 +2298,19 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   function finishMark() {
     commitLabel();
     if (!strokes.length) return;
+    if (editor.open) {
+      const bounds = frozen.getBoundingClientRect(), edits = strokes, original = area.shot;
+      closeEditor();
+      newBox.draft.reset();
+      const draft = area;
+      previewShot(draft, original.then(async (taken) => {
+        const marked = await withInk(taken, edits, bounds).catch(() => taken);
+        if (marked === taken && draft === area) newBox.show("Couldn't save the drawing. The previous screenshot is still attached.");
+        return marked;
+      }));
+      newBox.note.focus({ preventScroll: true });
+      return;
+    }
     ${page ? "" : `if (bridge.commentError) return say(bridge.commentError);`}
     const list = strokes.slice(), picture = still;
     let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
@@ -2240,7 +2349,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     else if (button.dataset.size) { tip.sizes[tip.name] = Number(button.dataset.size); paintTools(); restyleLabel({ tool: tip.name, width: penNow().width }); }
     else if (button.dataset.color) { tip.color = button.dataset.color; paintTools(); restyleLabel({ tool: tip.name, color: penNow().color }); }
     else if (button.dataset.act === "undo") undoMark();
-    else if (button.dataset.act === "cancel") cancel();
+    else if (button.dataset.act === "cancel") editor.open ? closeEditor() : cancel();
     else if (button.dataset.act === "done") finishMark();
   });
 
@@ -2266,7 +2375,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       }
       const key = e.key.toLowerCase(), command = e.metaKey || e.ctrlKey;
       const named = Object.keys(TIPS).find((name) => TIPS[name].key.toLowerCase() === key);
-      if (e.key === "Escape") cancel();
+      if (e.key === "Escape") editor.open ? closeEditor() : cancel();
       else if (e.key === "Enter") finishMark();
       else if (command && key === "z") undoMark();
       else if (command || e.altKey) return;
@@ -2409,7 +2518,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   ${page ? PAGE_CAPTURE : EXTENSION_CAPTURE}
   // Each comment's screenshot; cancel() stops the one still being drawn for a comment that's gone.
   let captureRun = 0;
-  const capture = () => { const run = ++captureRun; return captureViewport(host, () => run !== captureRun); };
+  const capture = () => { const run = ++captureRun; return captureViewport(${page ? "host, " : ""}() => run !== captureRun); };
 
   async function ensureToken(changeDestination) {
     if (session) return;
