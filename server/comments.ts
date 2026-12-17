@@ -198,15 +198,22 @@ export default defineComments({
   },
 
   async onComment({ thread, message, waitUntil }) {
-    const [{ dropThread }, { noticeComments }, { deliverComment }] = await Promise.all([
+    const [{ dropThread }, { noticeComments }, { deliverComment }, { tellCardSession }] = await Promise.all([
       import("./utils/comments"),
       import("./utils/presence"),
       import("./utils/inbox"),
+      import("./utils/agent-feed"),
     ])
     const written = dropThread(thread)
     if (!written) return
     waitUntil(deliverComment(thread, message))
-    await noticeComments(undefined, { id: written.subject.id }, [written])
+    const dropId = written.subject.id
+    await Promise.all([
+      noticeComments(undefined, { id: dropId }, [written]),
+      message.actor
+        ? undefined
+        : tellCardSession(message.author.id, dropId, { kind: "comment", messageId: message.id }),
+    ])
   },
 
   async storeAttachment(file, { user, subject }) {

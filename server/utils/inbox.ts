@@ -204,7 +204,7 @@ const messageKey = sql`CASE WHEN i.kind = 'review' THEN i.id || '_' || i.created
 
 const taskKey = sql`d.id || '_' || d.version`
 const taskDropId = (id: string) => id.slice(2, id.lastIndexOf("_"))
-const queueCards = (userId: string) => sql`
+export const queueCards = (userId: string) => sql`
   FROM inbox_follows f
   JOIN drops folder ON folder.id = f.folder_id AND folder.owner_id = f.user_id AND folder.trashed_at IS NULL
   JOIN drops d ON d.parent_id = folder.id AND (folder.team_folder = 1 OR d.owner_id = f.user_id)

@@ -1,0 +1,50 @@
+import { sql } from "drizzle-orm"
+import { index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core"
+import { AGENT_FEED_KINDS, AGENT_FEED_STATUSES } from "../../../shared/agent-feed.ts"
+import { drops } from "./drops"
+import { user } from "./index"
+
+export const agentFeedEvents = sqliteTable(
+  "agent_feed_events",
+  {
+    seq: integer("seq").primaryKey({ autoIncrement: true }),
+    id: text("id")
+      .notNull()
+      .unique()
+      .default(sql`(lower(hex(randomblob(12))))`),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: AGENT_FEED_KINDS }).notNull(),
+    dropId: text("drop_id")
+      .notNull()
+      .references(() => drops.id, { onDelete: "cascade" }),
+    version: integer("version").notNull(),
+    messageId: text("message_id"),
+    questionId: text("question_id"),
+    actionId: text("action_id"),
+    session: text("session"),
+    project: text("project"),
+    createdAt: integer("created_at").notNull(),
+    status: text("status", { enum: AGENT_FEED_STATUSES }).notNull().default("sent"),
+    via: text("via"),
+    returnedAt: integer("returned_at"),
+    ackedAt: integer("acked_at"),
+  },
+  (table) => [
+    index("agent_feed_events_owner").on(table.ownerId, table.status, table.seq),
+    index("agent_feed_events_drop").on(table.dropId),
+  ],
+)
+
+export const agentMachines = sqliteTable(
+  "agent_machines",
+  {
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    machine: text("machine").notNull(),
+    lastPollAt: integer("last_poll_at").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.ownerId, table.machine] })],
+)
