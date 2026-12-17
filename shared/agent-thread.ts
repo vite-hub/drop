@@ -20,7 +20,7 @@ export const AgentStartSchema = v.object({
   project: v.pipe(AgentProject, v.trim(), v.minLength(1)),
   requestId: RequestId,
 })
-export const AgentActionSchema = v.object({ requestId: RequestId })
+export const AgentActionSchema = v.object({ requestId: RequestId, version: v.pipe(v.number(), v.integer()) })
 
 export interface AgentMessage extends CommentReply {
   comments?: number[]
@@ -29,6 +29,7 @@ export interface AgentMessage extends CommentReply {
 
 export interface AgentMessageStatus {
   status: (typeof AGENT_FEED_STATUSES)[number]
+  session?: string
   via?: string
   at: number
 }
@@ -51,6 +52,7 @@ export interface AgentConversation {
   responsible: ResponsibleSession | null
   sessions: { session: string; harness?: string; lastPublishedAt: number }[]
   machine: { label: string | null; online: boolean }
+  version: number
   pageActions: PageAction[]
-  start: AgentStart
+  start: AgentStart & { allowed: boolean }
 }

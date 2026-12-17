@@ -292,6 +292,17 @@ test("a message cancelled after the machine took it stays cancelled, and its ses
   }
 })
 
+test("working messages keep their delivery session after the owner picks another", async () => {
+  await pick("session-1")
+  const { message } = (await send()).body
+  const [event] = await feed()
+  await ackAgentFeed("ada", { id: event.id, status: "working" })
+  await pick("session-2")
+  const read = (await conversation()).body
+  assert.equal(read.responsible.session, "session-2")
+  assert.equal(read.statuses[message.id].session, "session-1")
+})
+
 test("the machine's ack shows in statuses, and the machine's name and state in machine", async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: Date.now() })
   const { message } = (await send()).body

@@ -168,7 +168,12 @@ export async function messageStatuses(dropId: string, messageId?: string): Promi
         ? [
             [
               row.messageId,
-              { status: row.status, ...(row.via ? { via: row.via } : {}), at: row.ackedAt ?? row.createdAt },
+              {
+                status: row.status,
+                ...(row.session ? { session: row.session } : {}),
+                ...(row.via ? { via: row.via } : {}),
+                at: row.ackedAt ?? row.createdAt,
+              },
             ],
           ]
         : [],

@@ -35,6 +35,7 @@ export function useSignInMethod() {
 
 const text = v.fallback(v.optional(v.string()), undefined)
 const ApiError = v.object({
+  name: text,
   message: text,
   statusText: text,
   data: v.fallback(
@@ -63,7 +64,7 @@ export function errorText(error: unknown, fallback = "Something went wrong. Try 
     value.data?.statusText ??
     value.statusText ??
     value.data?.message ??
-    value.message ??
+    (value.name === "FetchError" ? undefined : value.message) ??
     fallback
   )
 }

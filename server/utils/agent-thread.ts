@@ -21,7 +21,7 @@ import {
   messageStatuses,
 } from "./agent-feed"
 import { agentSessions, responsibleSession } from "./agent-sessions"
-import { agentStart } from "./agent-start"
+import { agentStart, startAllowed } from "./agent-start"
 import { authError } from "./auth-errors"
 import { attachmentsById, imageParent, lists, readCommentBody, withImages } from "./comment-images"
 import {
@@ -111,8 +111,9 @@ export async function agentConversation(drop: DropRow, who: Identity): Promise<A
     responsible,
     sessions,
     machine,
+    version: drop.version,
     pageActions: drop.pageActions ?? [],
-    start,
+    start: { ...start, allowed: await startAllowed(drop, responsible) },
   }
 }
 
@@ -148,7 +149,9 @@ export async function sendToAgent(event: H3Event, drop: DropRow, who: Identity) 
 
 export async function pressAction(event: H3Event, drop: DropRow, who: Identity, actionId: string) {
   await limitMessages(event, who)
-  const { requestId } = await readValidatedBody(event, AgentActionSchema)
+  const { requestId, version } = await readValidatedBody(event, AgentActionSchema)
+  if (version !== drop.version)
+    throw new HTTPError({ status: 409, statusText: "The page changed. Review the button again." })
   const action = drop.pageActions?.find(({ id }) => id === actionId)
   if (!action) throw new HTTPError({ status: 404, statusText: "This version of the drop has no button with that id." })
   const { id, label, prompt } = action

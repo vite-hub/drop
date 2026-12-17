@@ -74,6 +74,7 @@ test("each ⋯ action counts under its own usage id and shows its shortcut", asy
   assert.deepEqual(
     ids.toSorted(),
     [
+      "agent",
       "comments",
       "details",
       "device",
