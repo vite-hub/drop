@@ -96,9 +96,11 @@ test("every comark-ui package Drop renders has a section in the Markdown referen
   // documents. magic-move's animation needs its script, which /f/ pages block, so blocks.md (a stopgap that doesn't grow)
   // leaves it out. Drop turns time off, since a cached render would keep "2 days ago" for weeks, so markdown.md lists it under what Drop doesn't render.
   // motion has no syntax to write, and Drop turns it off. Chat renders AI SDK messages in apps and has no Markdown block.
+  // comark-blocks defines components for editors and agents. It has no block of its own.
   const packages = Object.keys(preset.dependencies).filter(
     (name) =>
       ![
+        "comark-blocks",
         "comark-chat",
         "comark-include",
         "comark-magic-move",

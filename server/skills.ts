@@ -1,9 +1,9 @@
-import { and, eq } from "drizzle-orm"
+import { and, eq, inArray } from "drizzle-orm"
 import { db } from "vite-hub/database"
 import { defineErrors, type ResultError } from "vite-hub/runtime"
 import { skillSettings, type SkillSettingsStore } from "vite-hub/skills"
 import { skillSettings as switches } from "./databases/default/index"
-import { SKILLS } from "./utils/skills"
+import { EVIDENCE, LEGACY_EVIDENCE, SKILLS } from "./utils/skills"
 
 const errors = defineErrors({
   docs: "https://github.com/vite-hub/drop/blob/main/server/skills.ts",
@@ -20,7 +20,7 @@ const failed = (cause: unknown): [ResultError, undefined] => [errors.DROP_SKILL_
 const get: SkillSettingsStore["get"] = async () => {
   try {
     const rows = await db.select({ name: switches.name }).from(switches).where(eq(switches.enabled, false))
-    return [undefined, rows.map((row) => row.name)]
+    return [undefined, rows.map(({ name }) => (name === LEGACY_EVIDENCE ? EVIDENCE : name))]
   } catch (cause) {
     return failed(cause)
   }
@@ -33,7 +33,12 @@ async function writeSwitch(name: string, enabled: boolean): ReturnType<SkillSett
       await db
         .update(switches)
         .set(values)
-        .where(and(eq(switches.name, name), eq(switches.enabled, false)))
+        .where(
+          and(
+            inArray(switches.name, name === EVIDENCE ? [EVIDENCE, LEGACY_EVIDENCE] : [name]),
+            eq(switches.enabled, false),
+          ),
+        )
     } else {
       await db
         .insert(switches)
@@ -63,4 +68,13 @@ export default {
     if (!result[0]) reader = createReader()
     return result
   },
+}
+
+export async function resolveSkillPath(path: string) {
+  const match = /^(skill:\/\/|\/\.well-known\/(?:agent-)?skills\/)pr-evidence(\/.*|\.tar\.gz)?$/.exec(path)
+  if (!match || !(await reader.enabled()).some((skill) => skill.name === EVIDENCE)) return path
+  const [, prefix, suffix = ""] = match
+  if (suffix === "/references/annotations.md") return `${prefix}comark-ui/SKILL.md`
+  if (suffix.startsWith("/references/comark-ui/")) return prefix + suffix.slice("/references/".length)
+  return `${prefix}${EVIDENCE}${suffix === "/references/review.md" ? "/references/blocks.md" : suffix}`
 }

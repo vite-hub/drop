@@ -2,9 +2,10 @@ import assert from "node:assert/strict"
 import { readdir, readFile } from "node:fs/promises"
 import { test } from "vite-plus/test"
 import { parseYAML } from "confbox/yaml"
-import { migrate } from "../cost/harness.mjs"
+import { migrate, reset } from "../cost/harness.mjs"
 
 migrate()
+reset()
 
 const root = new URL("../../skills/", import.meta.url)
 const names = (await readdir(root, { withFileTypes: true }))
@@ -12,7 +13,7 @@ const names = (await readdir(root, { withFileTypes: true }))
   .map((entry) => entry.name)
 
 test("ships the built-in skills", () => {
-  assert.deepEqual(names.sort(), ["data-explorer", "pr-evidence", "prototype"])
+  assert.deepEqual(names.sort(), ["before-after-evidence", "data-explorer", "prototype"])
 })
 
 for (const name of names) {
@@ -26,27 +27,31 @@ for (const name of names) {
   })
 }
 
-test("pr-evidence serves the renderer's comark-ui skill and all its references", async () => {
+test("the Git plugin points to Comark UI and ships the Drop publishing files", async () => {
+  const name = "before-after-evidence"
   const { findSkill } = await import("../../server/utils/skills.ts")
-  const files = findSkill("pr-evidence").files
-  const script = "scripts/compress-screenshot.py"
-  assert.ok(files.some((item) => item.path === script))
-  const upstream = new URL("../../node_modules/comark-ui/dist/skills/comark-ui/", import.meta.url)
-  const skill = await readFile(new URL("SKILL.md", upstream), "utf8")
-  assert.equal(files.find((item) => item.path === "references/comark-ui/SKILL.md").text, skill)
-  const reference = files.find((item) => item.path === "references/annotations.md").text
-  assert.match(reference, /^# comark-ui/)
-  assert.match(reference, /::compare/)
-  for (const name of await readdir(new URL("references/", upstream))) {
+  const files = findSkill(name).files
+  const plugin = await readFile(new URL(`${name}/SKILL.md`, root), "utf8")
+  assert.ok(plugin.includes(`https://comark-ui.onmax.me/.well-known/skills/${name}/SKILL.md`))
+  for (const path of ["references/drop.md", "scripts/compress-screenshot.py"]) {
     assert.equal(
-      files.find((item) => item.path === `references/comark-ui/references/${name}`).text,
-      await readFile(new URL(`references/${name}`, upstream), "utf8"),
+      files.find((file) => file.path === path).text,
+      await readFile(new URL(`${name}/${path}`, root), "utf8"),
     )
   }
-  for (const [, target] of reference.matchAll(/\]\((comark-ui\/[^)#]+)(?:#[^)]*)?\)/g)) {
-    assert.ok(
-      files.some((item) => item.path === `references/${target}`),
-      `missing ${target}`,
-    )
-  }
+})
+
+test("the published evidence skill's live example opens a tour of the after preview", async () => {
+  const { lintMarkdown, renderMarkdownCached } = await import("../../server/utils/markdown-document.ts")
+  const { findSkill } = await import("../../server/utils/skills.ts")
+  const files = findSkill("before-after-evidence").files
+  const blocks = files.find((file) => file.path === "references/blocks.md").text
+  const example = blocks.match(/^```md\n(::before-after.*?)\n```/ms)?.[1]
+  assert.ok(example)
+  assert.deepEqual(await lintMarkdown(example), [])
+  const { html, tour } = await renderMarkdownCached("90afe145-94f4-4ba3-bccd-33767107255f.md", async () => example)
+  assert.equal(tour.length, 1)
+  assert.equal(tour[0].target, "#status-filter")
+  assert.equal(tour[0].after, "https://pr.example/orders")
+  assert.match(html, /Open preview tour/)
 })

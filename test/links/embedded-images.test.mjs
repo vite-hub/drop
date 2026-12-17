@@ -14,7 +14,7 @@ const b = "22222222-2222-4222-8222-222222222222"
 const c = "33333333-3333-4333-8333-333333333333"
 
 test("a doc's linked screenshots are inlined, not only its attachments", () => {
-  // A pr-evidence doc: screenshots published as their own drops, embedded by their absolute fileUrl.
+  // An evidence doc: screenshots published as their own drops, embedded by their absolute fileUrl.
   const content = `![Before](https://drop.quiver.dk/f/${a}.png)\n![After](/f/${b}.webp?raw)`
   const html = `<img src="https://drop.quiver.dk/f/${a}.png"><img src="/f/${b}.webp?raw">`
   assert.deepEqual(embeddedImagePaths({ content, html }, "drop.quiver.dk", [`/f/${c}.png`]), [

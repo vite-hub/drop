@@ -8,7 +8,7 @@ import {
 } from "h3-mcp"
 import { defineMcpResource } from "nitro-mcp-toolkit"
 import { skillsMcp } from "vite-hub/skills"
-import settings from "../skills"
+import settings, { resolveSkillPath } from "../skills"
 
 const skills = skillsMcp(settings.enabled)
 
@@ -21,7 +21,7 @@ export function mcpSkills(): ExtensionPlugin {
       "skills/get": (req, event) =>
         mcpMethod(ctx, req, event, async () => {
           const uri = requireParamString(parseParams(req.params), "uri")
-          const [error, result] = await skills.get(uri)
+          const [error, result] = await skills.get(await resolveSkillPath(uri))
           if (error) throw invalidParamsError(error.why)
           return result
         }),
@@ -30,7 +30,7 @@ export function mcpSkills(): ExtensionPlugin {
 }
 
 async function read(uri: string) {
-  const [error, result] = await skills.read(uri)
+  const [error, result] = await skills.read(await resolveSkillPath(uri))
   if (error) throw new McpJsonRpcError(-32602, error.why, { status: 404, data: { uri } })
   return result
 }

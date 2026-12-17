@@ -49,9 +49,9 @@ test("migration 0019 keeps every skill_settings row and lets updated_by be empty
     { name: "pr-evidence", enabled: 0, updated_by: "admin-1" },
     { name: "prototype", enabled: 1, updated_by: "admin-2" },
   ])
-  assert.deepEqual(await offNames(), ["pr-evidence"])
+  assert.deepEqual(await offNames(), ["before-after-evidence"])
   assert.equal(
-    (await settings.enabled()).some((skill) => skill.name === "pr-evidence"),
+    (await settings.enabled()).some((skill) => skill.name === "before-after-evidence"),
     false,
   )
   assert.equal(
@@ -71,9 +71,9 @@ test("turning skills off and on writes the table, and a later read finds the sam
   ])
   await settings.set("data-explorer", false)
   later()
-  assert.deepEqual(await offNames(), ["data-explorer", "pr-evidence", "prototype"])
+  assert.deepEqual(await offNames(), ["data-explorer", "prototype", "before-after-evidence"])
 
-  await settings.set("pr-evidence", true)
+  await settings.set("before-after-evidence", true)
   await settings.set("prototype", true)
   assert.deepEqual(rows(), [
     { name: "data-explorer", enabled: 0, updated_by: null },
