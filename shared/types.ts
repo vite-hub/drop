@@ -511,6 +511,7 @@ export interface SkillSummary {
 export interface ConnectedAgent {
   id: string
   name: string
+  extension: boolean
   connectedAt: number | null
 }
 

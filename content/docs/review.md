@@ -178,7 +178,7 @@ Pull request docs that use `::pull` display one file at a time from a file tree 
 
 ## Sharing {#sharing}
 
-The link access setting applies to every version of a drop. Open **Share** in the review toolbar and choose who can use it from the menu next to **Copy link**. The same panel lists the people here and the people you invited, and has [**Invite your agent**](/docs/agents#invite). Copying a restricted link leaves access unchanged. :kbd[L] copies the drop's link, or opens Share on one of your restricted drops.
+The link access setting applies to every version of a drop. Open **Share** in the review toolbar and choose who can use it from the menu next to **Copy link**. The same panel has [**Invite your agent**](/docs/agents#invite). Copying a restricted link leaves access unchanged. :kbd[L] copies the drop's link, or opens Share on one of your restricted drops.
 
 | Setting | Who opens and comments |
 | --- | --- |
@@ -201,7 +201,7 @@ A public link closes after 7 days on a team Drop and never on a personal one, un
 
 Ask your agent to invite one person to a drop you own, or run [`pnpm inbox invite`](/docs/agents#inbox-cli). The agent calls [`drop_access`](/docs/agents#private-invite) with the person's name or the full email address of an existing Drop account, and a role: view or comment. The invitation arrives in the recipient's [Inbox](#inbox). Drop sends no email. The link can stay **Restricted** and the invitation covers only this drop, including its versions and attached images.
 
-- **Share** lists the people you invited. To withdraw an invitation, press **Cancel** next to the name. After the person accepts, **Remove** takes away their personal access. Any access through the team, a folder or a public link still applies.
+- To withdraw an invitation or take away someone's personal access, ask your agent or run `pnpm inbox revoke`. Any access through the team, a folder or a public link still applies.
 - If you can only view a drop, open **Share** or **Comments** and choose **Request to comment**. The owner gets a request in their Inbox. **Request sent** stays visible while you wait.
 
 ## Inbox {#inbox}
@@ -214,7 +214,7 @@ Agents read and act on your Inbox over MCP, and you can use the same flows from 
 
 ## Who's here {#presence}
 
-When others have the same drop open, their faces show on **Share** in the toolbar. Open **Share** for one list of who's here and who has access, and, on a site review, which page each person is on. An agent watching the drop shows there too, with the person it works for.
+When others have the same drop open, their faces show on **Share** in the toolbar. Hover the button to read their names and, on a site review, which page each person is on. An agent watching the drop shows there too, with the person it works for.
 
 On a doc or an app, you see the cursors of the people on the same version and page, with their names. Turn **Show cursors** off in the command palette (**⌘K** or **Ctrl+K**) to hide them; the browser remembers.
 
