@@ -34,7 +34,8 @@ export async function postComment(event: H3Event, drop: DropRow, who: Identity |
   const { input, images } = supplied
     ? { input: supplied, images: [] }
     : await readCommentBody(event, site ? SitePageCommentSchema : CommentSchema)
-  if (site && input.page && !sitePageUrl(drop.siteUrl, input.page))
+  const address = site && input.page ? sitePageUrl(drop.siteUrl, input.page) : undefined
+  if (site && input.page && !address)
     throw new HTTPError({ status: 400, statusText: "That address isn't part of this site." })
   requireSender(who, input.as)
   if (!input.body && !images.length && input.suggestion === undefined)
@@ -54,7 +55,7 @@ export async function postComment(event: H3Event, drop: DropRow, who: Identity |
       await mentionedIn([earlier]),
       await commentSessionsFor([earlier], reader),
     )
-  const values = site && !attribution.actor ? await checkCommentFields(drop, fields, event) : {}
+  const values = site && !attribution.actor ? await checkCommentFields(drop, fields, address?.origin, event) : {}
   const { row, attachments } = await withImages(
     images.length ? await imageParent(drop) : null,
     images,

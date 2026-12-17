@@ -2,13 +2,14 @@ import { browser, type Browser } from "wxt/browser"
 import { OWN_COMMENTS } from "../../../shared/extension"
 import { matchesContentOrigin } from "./deployment"
 import type { Hand, InjectResult } from "./messages"
-import { session } from "./storage"
+import { session, type Deployment } from "./storage"
 
 export const REVIEW_SCRIPT = "/content-scripts/review.js"
 
 export interface Policy {
   drop: string
   content?: string
+  others?: Deployment[]
 }
 
 export function blocked(url: string, policy: Policy): "drop" | "unsupported" | undefined {
@@ -19,7 +20,12 @@ export function blocked(url: string, policy: Policy): "drop" | "unsupported" | u
     return "unsupported"
   }
   if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return "unsupported"
-  if (parsed.origin === policy.drop || matchesContentOrigin(parsed.origin, policy.content)) return "drop"
+  if (
+    [policy, ...(policy.others ?? [])].some(
+      ({ drop, content }) => parsed.origin === drop || matchesContentOrigin(parsed.origin, content),
+    )
+  )
+    return "drop"
   return undefined
 }
 

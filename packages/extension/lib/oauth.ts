@@ -1,5 +1,5 @@
 import { browser } from "wxt/browser"
-import { currentDrop, DEFAULT_DROP } from "./deployment"
+import { currentDrop, DEFAULT_DROP, deployments } from "./deployment"
 import { hold, release } from "./secrets"
 import { local, session, type Access, type Link } from "./storage"
 
@@ -25,8 +25,8 @@ interface TokenResponse {
   id_token?: string
 }
 
-const unlinkListeners = new Set<() => void>()
-export function onUnlink(listener: () => void) {
+const unlinkListeners = new Set<(id: string) => void>()
+export function onUnlink(listener: (id: string) => void) {
   unlinkListeners.add(listener)
 }
 
@@ -116,9 +116,36 @@ function serial<T>(task: () => Promise<T>): Promise<T> {
   return run
 }
 
-let generation = 0
+const generations = new Map<string, number>()
+const generation = (drop: string) => generations.get(drop) ?? 0
 
-async function save(drop: string, clientId: string, tokens: TokenResponse, started: number, previous?: Link) {
+export async function links(): Promise<Record<string, Link>> {
+  const saved = await local.get("links")
+  if (saved) return saved
+  const previous = await local.get("link")
+  return previous?.id ? { [previous.drop]: previous } : {}
+}
+
+async function replace(drop: string, saved?: Link) {
+  const { [drop]: old, ...others } = await links()
+  if (saved) others[drop] = saved
+  await local.set("links", others)
+  if (await local.get("link")) {
+    await local.remove("link")
+    await browser.storage.session.remove(["access", "index"])
+  }
+  if (old?.id === saved?.id && saved) return
+  generations.set(drop, generation(drop) + 1)
+  if (!old) return
+  const access = await session.get(`access:${old.id}`)
+  release(access?.token, old.refreshToken)
+  await session.remove(`access:${old.id}`)
+  await session.remove(`index:${old.id}`)
+  for (const listener of unlinkListeners) listener(old.id)
+}
+
+async function save(drop: string, clientId: string, tokens: TokenResponse, started: number | Link) {
+  const previous = typeof started === "number" ? undefined : started
   const refreshToken = tokens.refresh_token ?? previous?.refreshToken
   if (!tokens.access_token || !refreshToken)
     throw new LinkError("This Drop didn't return a token the extension can keep.")
@@ -138,16 +165,11 @@ async function save(drop: string, clientId: string, tokens: TokenResponse, start
     expiresAt: Date.now() + tokens.expires_in * 1000,
   }
   return serial(async () => {
-    const current = await local.get("link")
-    if (started !== generation || drop !== (await currentDrop()) || (previous && current?.id !== previous.id))
-      throw new Unlinked("The link changed.")
-    if (!previous) {
-      generation++
-      for (const listener of unlinkListeners) listener()
-    }
+    const changed = previous ? (await linked(drop))?.id !== previous.id : started !== generation(drop)
+    if (changed || !(await deployments()).some((item) => item.drop === drop)) throw new Unlinked("The link changed.")
     hold(access.token, saved.refreshToken)
-    await local.set("link", saved)
-    await session.set("access", access)
+    await replace(drop, saved)
+    await session.set(`access:${saved.id}`, access)
     return { ...saved, access }
   })
 }
@@ -163,8 +185,8 @@ const browserLink = (): LinkDeps => ({
 })
 
 export async function link(drop: string, deps: LinkDeps = browserLink()) {
-  const started = generation
-  if (drop !== (await currentDrop())) throw new Unlinked("The Drop address changed.")
+  const started = generation(drop)
+  if (!(await deployments()).some((item) => item.drop === drop)) throw new Unlinked("The Drop address changed.")
   const discovery = await discover(drop)
   const clientId = await client(drop, discovery, deps.redirectUri)
   const { verifier, challenge } = await pkce()
@@ -217,12 +239,12 @@ export async function refresh(expected?: string): Promise<Saved> {
   const current = await requireLink(expected)
   const pending = refreshing.get(current.id)
   if (pending) return pending
-  const task = renew(current, generation).finally(() => refreshing.delete(current.id))
+  const task = renew(current).finally(() => refreshing.delete(current.id))
   refreshing.set(current.id, task)
   return task
 }
 
-async function renew(current: Link, started: number) {
+async function renew(current: Link) {
   const discovery = await discover(current.drop)
   const response = await postToken(discovery.token_endpoint, {
     grant_type: "refresh_token",
@@ -236,18 +258,18 @@ async function renew(current: Link, started: number) {
     const body: unknown = await response.json().catch(() => undefined)
     const error = body && typeof body === "object" && "error" in body ? body.error : undefined
     if (response.status < 429 && (error === "invalid_grant" || error === "invalid_client")) {
-      await unlink({ revoke: false, expected: current.id })
+      await unlink({ drop: current.drop, revoke: false, expected: current.id })
       throw new Unlinked("The Drop ended this link. Connect again.")
     }
     throw new LinkError(`The Drop answered ${response.status}. The link is kept; try again later.`)
   }
   // SAFETY: an OAuth token response.
-  return save(current.drop, current.clientId, (await response.json()) as TokenResponse, started, current)
+  return save(current.drop, current.clientId, (await response.json()) as TokenResponse, current)
 }
 
 export async function accessToken(expected?: string): Promise<string> {
   const current = await requireLink(expected)
-  const access = await session.get("access")
+  const access = await session.get(`access:${current.id}`)
   if (access?.connection === current.id && access.expiresAt - EARLY > Date.now()) {
     hold(access.token, current.refreshToken)
     return access.token
@@ -255,52 +277,45 @@ export async function accessToken(expected?: string): Promise<string> {
   return (await refresh(current.id)).access.token
 }
 
-export async function linked() {
-  const current = await local.get("link")
-  return current?.id && current.drop === (await currentDrop()) ? current : undefined
+export async function linked(drop?: string) {
+  return (await links())[drop ?? (await currentDrop())]
 }
 
 export async function requireLink(expected?: string) {
-  const current = await linked()
-  if (!current || (expected !== undefined && current.id !== expected)) throw new Unlinked("The link changed.")
+  const current =
+    expected === undefined ? await linked() : Object.values(await links()).find(({ id }) => id === expected)
+  if (!current) throw new Unlinked("The link changed.")
   return current
 }
 
 export async function setDeployment(drop?: string) {
-  await unlink({ deployment: { drop } })
+  await serial(async () => {
+    const current = await currentDrop()
+    if (current === (drop ?? DEFAULT_DROP)) return
+    if (!(await local.get("drops")) && (await linked(current))) await local.set("drops", await deployments())
+    generations.set(current, generation(current) + 1)
+    if (drop) await local.set("drop", drop)
+    else await local.remove("drop")
+  })
 }
 
 export async function unlink({
+  drop,
   revoke = true,
   expected,
-  deployment,
 }: {
+  drop?: string
   revoke?: boolean
   expected?: string
-  deployment?: { drop?: string }
 } = {}) {
-  const removed = await serial(async () => {
-    const stored = { current: await local.get("link"), access: await session.get("access") }
-    if (expected !== undefined && stored.current?.id !== expected) return undefined
-    const changing = deployment !== undefined && (deployment.drop ?? DEFAULT_DROP) !== (await currentDrop())
-    if (!deployment || changing) {
-      generation++
-      await local.remove("link")
-      await session.remove("access")
-      for (const listener of unlinkListeners) listener()
-    }
-    if (deployment) {
-      if (deployment.drop) await local.set("drop", deployment.drop)
-      else await local.remove("drop")
-    }
-    if (deployment && !changing) return undefined
+  const current = await serial(async () => {
+    const address = drop ?? (await currentDrop())
+    const stored = await linked(address)
+    if (expected !== undefined && stored?.id !== expected) return
+    await replace(address)
     return stored
   })
-  if (!removed) return
-  const { current, access } = removed
-  if (!current) return
-  release(access?.token, current.refreshToken)
-  if (!revoke) return
+  if (!current || !revoke) return
   try {
     const { revocation_endpoint: endpoint } = await discover(current.drop)
     if (endpoint)

@@ -84,6 +84,7 @@ export async function startBrowser(options: { hand?: "everywhere"; drop?: string
   vi.spyOn(fakeBrowser.contextMenus.onClicked, "addListener").mockImplementation(() => undefined)
   vi.spyOn(fakeBrowser.commands.onCommand, "addListener").mockImplementation(() => undefined)
   vi.spyOn(fakeBrowser.runtime, "openOptionsPage").mockResolvedValue(undefined)
+  vi.spyOn(fakeBrowser.tabs, "query").mockResolvedValue([] as never)
   vi.spyOn(fakeBrowser.runtime, "getManifest").mockReturnValue({ manifest_version: 3, name: "Drop", version: "0.1.0" })
 
   if (options.hand) {

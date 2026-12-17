@@ -15,7 +15,7 @@ afterEach(() => vi.unstubAllGlobals())
 
 const site = "https://example.com"
 const review = { id: "review-1", name: "Acme launch", access: "Team" }
-const from = { origin: site, tabId: 7, windowId: 1 }
+const from = { url: new URL(site), origin: site, tabId: 7, windowId: 1 }
 
 type Fields<T> = T extends unknown ? Omit<T, "v" | "target"> & { target?: string } : never
 
@@ -136,9 +136,8 @@ describe("linked", () => {
 
   test("when the index can't be reached, a site it didn't list asks Drop nothing more", async () => {
     const { siteIndex } = await import("../lib/notes")
-    await siteIndex({ fresh: true })
-    const { index } = await fakeBrowser.storage.session.get<{ index: object }>("index")
-    await fakeBrowser.storage.session.set({ index: { ...index, at: 0 } })
+    const index = await siteIndex({ fresh: true })
+    await fakeBrowser.storage.session.set({ [`index:${index!.connection}`]: { ...index, at: 0 } })
     const offline = vi.fn(() => Promise.reject(new TypeError("offline")))
     vi.stubGlobal("fetch", offline)
     expect(await ask({ type: "session" })).toBeNull()
@@ -288,9 +287,9 @@ describe("linked", () => {
     const state = await start(origin, { drop: DROP })
     expect(state).toMatchObject({ targets: [], commentError: expect.stringContaining("HTTPS") })
     if ("blocked" in state) throw new Error("Local tools should be available")
-    await expect(host({ v: 1, type: "connect", target: "notes", origin }, { ...from, origin }, state)).rejects.toThrow(
-      "HTTPS",
-    )
+    await expect(
+      host({ v: 1, type: "connect", target: "notes", origin }, { ...from, origin, url: new URL(origin) }, state),
+    ).rejects.toThrow("HTTPS")
     expect(sent()).toBe(0)
     expect(await start("http://localhost:8080", { drop: DROP })).toMatchObject({ targets: [{ id: "notes" }] })
   })

@@ -1,4 +1,4 @@
-import { local } from "./storage"
+import { local, type Deployment } from "./storage"
 
 export const DEFAULT_DROP = "https://drop.vitehub.dev"
 
@@ -11,16 +11,15 @@ export type DropCheck =
   | { ok: false; error: DropProblem; status?: number }
   | { ok: false; error: "elsewhere"; drop: string }
 
-export function normalizeDrop(input: string): string | undefined {
+export function parseAddress(input: string) {
   const text = input.trim()
-  if (!text) return undefined
-  let url: URL
-  try {
-    url = new URL(/^[a-z][a-z\d+.-]*:\/\//i.test(text) ? text : `https://${text}`)
-  } catch {
-    return undefined
-  }
-  if (url.username || url.password) return undefined
+  const url = URL.parse(/^[a-z][a-z\d+.-]*:\/\//i.test(text) ? text : `https://${text}`)
+  if (url && !url.username && !url.password) return url
+}
+
+export function normalizeDrop(input: string): string | undefined {
+  const url = parseAddress(input)
+  if (!url) return undefined
   if (url.protocol === "https:") return url.origin
   if (url.protocol === "http:" && LOOPBACK.has(url.hostname)) return url.origin
   return undefined
@@ -42,6 +41,18 @@ export function matchesContentOrigin(origin: string, pattern: string | undefined
 
 export async function currentDrop() {
   return (await local.get("drop")) ?? DEFAULT_DROP
+}
+
+export async function deployments(): Promise<Deployment[]> {
+  const drop = await currentDrop()
+  const saved = await local.get("drops")
+  const home = saved?.find((item) => item.drop === drop) ?? (await local.get("hello"))
+  return [home?.drop === drop ? home : { drop }, ...(saved ?? []).filter((item) => item.drop !== drop)]
+}
+
+export async function remember({ drop, name, content }: Deployment) {
+  const others = (await deployments()).filter((item) => item.drop !== drop)
+  await local.set("drops", [...others, { drop, name, content }])
 }
 
 export async function checkDrop(input: string, fetcher: typeof fetch = fetch): Promise<DropCheck> {

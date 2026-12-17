@@ -92,8 +92,10 @@ export async function chromiumBrowser() {
     },
     tokens: () =>
       welcome.evaluate(async () => {
-        const { access } = await chrome.storage.session.get("access")
-        const { link } = await chrome.storage.local.get("link")
+        const { links, drop } = await chrome.storage.local.get(["links", "drop"])
+        const link = links[drop]
+        const key = `access:${link.id}`
+        const access = (await chrome.storage.session.get(key))[key]
         return {
           access: access?.token,
           expiresAt: access?.expiresAt,
@@ -222,8 +224,10 @@ export async function firefoxBrowser({ binary, localDomains }) {
     },
     tokens: () =>
       run(welcome, async () => {
-        const { access } = await browser.storage.session.get("access")
-        const { link } = await browser.storage.local.get("link")
+        const { links, drop } = await browser.storage.local.get(["links", "drop"])
+        const link = links[drop]
+        const key = `access:${link.id}`
+        const access = (await browser.storage.session.get(key))[key]
         return {
           access: access?.token,
           expiresAt: access?.expiresAt,

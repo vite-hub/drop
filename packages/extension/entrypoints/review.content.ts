@@ -8,7 +8,7 @@ import {
   type ReviewHostSend,
 } from "../../../shared/review-host"
 import { OWN_COMMENTS } from "../../../shared/extension"
-import { send } from "../lib/messages"
+import { send, type Requests } from "../lib/messages"
 
 const TAG = "drop-review"
 const YIELD = "drop-review:yield"
@@ -16,7 +16,10 @@ const YIELD = "drop-review:yield"
 interface Pill {
   host?: Element
   stop?: AbortController
+  drafts: Map<string, unknown>
   mounting: boolean
+  pages?: Requests["destination.get"][1]["pages"]
+  changed?: boolean
 }
 
 declare global {
@@ -45,8 +48,14 @@ async function mount(pill: Pill) {
   if (pill.host?.isConnected || pill.mounting || ownComments()) return
   pill.mounting = true
   try {
+    const path = location.pathname
     const start = await send("notes.targets", {})
     if ("blocked" in start || ownComments()) return
+    if (path !== location.pathname) {
+      pill.changed = true
+      return
+    }
+    pill.pages = start.pages
     if (document.querySelector(TAG)) {
       if (!ownScript(start.drop)) return
       window.dispatchEvent(new CustomEvent(YIELD))
@@ -69,6 +78,8 @@ async function mount(pill: Pill) {
     globalThis.__dropReviewHost = {
       version: REVIEW_HOST_VERSION,
       drop: start.drop,
+      drafts: pill.drafts,
+      connection: start.connection,
       targets: start.targets,
       ...(start.wholePageComments ? { wholePageComments: true } : {}),
       ...(start.target ? { target: start.target } : {}),
@@ -76,6 +87,10 @@ async function mount(pill: Pill) {
       ...(start.commentError ? { commentError: start.commentError } : {}),
       send: hostSend,
       signal: pill.stop.signal,
+      pageChanged() {
+        const pages = pill.pages
+        if (pages && pages.paths.includes(location.pathname) !== pages.only) void reload(pill)
+      },
       realtime: { connectRealtimeRoom },
     }
     const before = new Set(document.querySelectorAll(TAG))
@@ -84,7 +99,29 @@ async function mount(pill: Pill) {
     if (pill.host) yieldToOwnComments(pill, pill.stop.signal)
   } finally {
     pill.mounting = false
+    if (pill.changed) {
+      pill.changed = false
+      void reload(pill)
+    }
   }
+}
+
+function reload(pill: Pill) {
+  globalThis.__dropReviewHost?.keepDraft?.()
+  pill.stop?.abort()
+  return mount(pill)
+}
+
+async function rulesChanged(pill: Pill) {
+  if (pill.mounting) {
+    pill.changed = true
+    return
+  }
+  if (!pill.host?.isConnected) return
+  const destination = await send("destination.get", {})
+  const review = globalThis.__dropReviewHost
+  pill.pages = destination.pages
+  if (review && destination.drop !== review.drop) await reload(pill)
 }
 
 function close(pill: Pill) {
@@ -105,11 +142,12 @@ export default defineContentScript({
       else void mount(globalThis.__dropExtension)
       return
     }
-    const pill: Pill = { mounting: false }
+    const pill: Pill = { mounting: false, drafts: new Map() }
     globalThis.__dropExtension = pill
     browser.runtime.onMessage.addListener((message: unknown, _sender, reply: (shown: boolean) => void) => {
-      if (typeof message !== "object" || message === null || !("type" in message) || message.type !== "pill.toggle")
-        return undefined
+      if (typeof message !== "object" || message === null || !("type" in message)) return undefined
+      if (message.type === "pill.rules") void rulesChanged(pill)
+      if (message.type !== "pill.toggle") return undefined
       if (pill.host?.isConnected) {
         if (globalThis.__dropReviewHost?.unfold?.()) {
           reply(true)

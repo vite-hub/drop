@@ -210,8 +210,8 @@ try {
   const page = (await wiki.page.screenshot()).toString("base64")
   await worker.evaluate(
     async ([drop, reader]) => {
-      const { link } = await chrome.storage.local.get("link")
-      await chrome.storage.local.set({ drop, link: { ...link, drop, ...reader } })
+      const { links, drop: previous } = await chrome.storage.local.get(["links", "drop"])
+      await chrome.storage.local.set({ drop, links: { [drop]: { ...links[previous], drop, ...reader } } })
     },
     [STORE_DROP, READER],
   )
