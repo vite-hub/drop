@@ -1,6 +1,7 @@
 import type { AgentConversation, AgentMessage, AgentMessageStatus } from "#shared/agent-thread"
 
 const REFRESH = 5000
+const IDLE_REFRESH = 30_000
 
 export function useAgentConversation(drop: string, shown: () => boolean) {
   const url = `/api/drops/${drop}/agent`
@@ -25,11 +26,16 @@ export function useAgentConversation(drop: string, shown: () => boolean) {
   const moving = computed(() =>
     Object.values(conversation.value?.statuses ?? {}).some(({ status }) => !isFinalStatus(status)),
   )
-  const { pause, resume } = useIntervalFn(refresh, REFRESH, { immediate: false })
-  watch(watching, (on) => on && refresh(), { immediate: true })
+  const interval = computed(() => (moving.value ? REFRESH : IDLE_REFRESH))
+  const { pause, resume } = useIntervalFn(refresh, interval, { immediate: false })
   watch(
-    () => watching.value && moving.value,
-    (on) => (on ? resume() : pause()),
+    watching,
+    (on) => {
+      if (!on) return pause()
+      resume()
+      void refresh()
+    },
+    { immediate: true },
   )
 
   async function send(data: { body: string; comments: number[]; requestId: string }, files: File[]) {

@@ -121,10 +121,7 @@ async function cancelMessage(id: string) {
       </template>
     </header>
     <p class="sr-only" role="status">{{ announced }}</p>
-    <div
-      ref="list"
-      class="flex min-h-0 flex-1 flex-col-reverse overflow-y-auto overscroll-contain wrap-anywhere"
-    >
+    <div ref="list" class="flex min-h-0 flex-1 flex-col-reverse overflow-y-auto overscroll-contain wrap-anywhere">
       <p v-if="problem" class="flex shrink-0 items-center gap-1 px-3 py-1 text-xs text-error" role="alert">
         {{ problem }}
         <UiButton class="pointer-coarse:h-11" label="Try again" size="xs" variant="ghost" @click="refresh" />
