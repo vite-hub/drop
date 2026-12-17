@@ -25,7 +25,7 @@ Drop is on Executor Explore as [`@vitehub.dev/drop`](https://executor.sh/explore
 
 ### Invite your agent to a drop {#invite}
 
-Open **Share** on a drop and choose **Copy invite** next to **Invite your agent**. Paste it into Claude, Codex, ChatGPT or any other agent. The prompt is one line that asks the agent to watch the drop, or to read it when the drop is someone else's. If you have no agent connected yet, a second line gives this Drop's MCP address.
+Open **Share** on a drop and choose **Copy prompt** next to **Invite your agent**. Paste it into Claude, Codex, ChatGPT or any other agent. The prompt is one line that asks the agent to watch the drop, or to read it when the drop is someone else's. If you have no agent connected yet, a second line gives this Drop's MCP address.
 
 The agent signs in through your browser and acts as you, so it opens and comments on what you can. The prompt has no key in it, so you can paste it anywhere.
 

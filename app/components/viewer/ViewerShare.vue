@@ -73,7 +73,7 @@ const focusReturn = useViewerPopoverReturn(() => emit("restoreFocus", returnFocu
     <template #content>
       <div class="flex flex-col gap-3 p-4">
         <div class="flex items-center justify-between gap-2">
-          <h2 :id="headingId" class="text-sm font-medium text-highlighted">Share drop</h2>
+          <h2 :id="headingId" class="text-sm text-muted">Share drop</h2>
           <UiButton
             aria-label="Close sharing"
             class="-mr-1 hover:bg-inverted/8 active:bg-inverted/12"
