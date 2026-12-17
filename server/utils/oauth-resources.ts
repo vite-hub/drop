@@ -9,6 +9,8 @@ export const NOTES_TOKEN_SECONDS = 300
 
 export const notesResource = (origin: string) => `${origin}${NOTES_PATH}`
 
+export const agentFeedResource = (origin: string) => `${origin}/api/agent/feed`
+
 export async function liveNotesGrant(
   event: H3Event,
   userId: string,
@@ -43,13 +45,14 @@ export async function liveNotesGrant(
 export function dropOAuth(origin: string): McpOAuthOptions {
   const mcp = `${origin}/mcp`
   const notes = notesResource(origin)
+  const feed = agentFeedResource(origin)
   return {
-    resource: [mcp, notes],
+    resource: [mcp, notes, feed],
     loginPage: "/oauth",
     provider: {
       codeExpiresIn: 30 * 60,
       enforcePerClientResources: false,
-      resources: [mcp, { identifier: notes, accessTokenTtl: NOTES_TOKEN_SECONDS }],
+      resources: [mcp, { identifier: notes, accessTokenTtl: NOTES_TOKEN_SECONDS }, feed],
       customIdTokenClaims: ({ user, scopes }) => ({
         ...(scopes.includes("profile") ? { name: user.name } : {}),
         ...(scopes.includes("email") ? { email: user.email } : {}),

@@ -1,0 +1,413 @@
+// The owner feed a program on the owner's machine polls, with Drop's real OAuth provider on the test database.
+import assert from "node:assert/strict"
+import { createHash, randomBytes } from "node:crypto"
+import { betterAuth } from "better-auth"
+import { drizzleAdapter } from "better-auth/adapters/drizzle"
+import { H3Event, toResponse } from "vite-hub/server"
+import { mcpOAuth, verifyMcpRequest } from "@vite-hub/auth/mcp"
+import { afterEach, beforeEach, test, vi } from "vite-plus/test"
+import { insertDrop, insertVersion, migrate, reset, sql, state } from "../cost/harness.mjs"
+
+const { default: schema } = await import("../../server/databases/default/index.ts")
+const { dropOAuth, notesResource } = await import("../../server/utils/oauth-resources.ts")
+const { default: feedGet } = await import("../../server/api/agent/feed/index.get.ts")
+const { default: ackPost } = await import("../../server/api/agent/feed/ack.post.ts")
+const { default: commentsPost } = await import("../../server/api/drops/[id]/comments.post.ts")
+const { default: messagePost } = await import("../../server/api/drops/[id]/agent/messages/index.post.ts")
+const { default: sessionPut } = await import("../../server/api/drops/[id]/agent/session.put.ts")
+const { default: replyPost } = await import("../../server/api/comments/[id]/replies.post.ts")
+const { default: decisionDelete } = await import("../../server/api/drops/[id]/decision.delete.ts")
+const { default: decisionPut } = await import("../../server/api/drops/[id]/decision.put.ts")
+const { default: membersOnly } = await import("../../server/middleware/0.2.members-only.ts")
+const { addAgentFeedEvent, machineOnline } = await import("../../server/utils/agent-feed.ts")
+
+const DROP = "https://drop.example"
+const FEED = `${DROP}/api/agent/feed`
+const redirect = "http://127.0.0.1:4100/callback"
+const SECRET = "Ship the purple one"
+
+migrate()
+reset()
+
+const auth = betterAuth({
+  baseURL: DROP,
+  secret: "test-only-secret-at-least-thirty-two-characters",
+  database: drizzleAdapter(state.db, { provider: "sqlite", schema: schema.schema }),
+  emailAndPassword: { enabled: true },
+  plugins: [...mcpOAuth(dropOAuth(DROP))],
+})
+state.auth = auth
+
+const call = (path, { body, form, cookie } = {}) =>
+  auth.handler(
+    new Request(`${DROP}/api/auth${path}`, {
+      method: body || form ? "POST" : "GET",
+      headers: {
+        origin: DROP,
+        ...(cookie ? { cookie } : {}),
+        ...(body ? { "content-type": "application/json" } : {}),
+        ...(form ? { "content-type": "application/x-www-form-urlencoded" } : {}),
+      },
+      body: body ? JSON.stringify(body) : form ? new URLSearchParams(form) : undefined,
+    }),
+  )
+
+async function signUp(name) {
+  const email = `${name.toLowerCase()}@example.com`
+  const response = await call("/sign-up/email", { body: { name, email, password: "a-long-local-password" } })
+  assert.equal(response.status, 200, await response.clone().text())
+  const cookie = response.headers
+    .getSetCookie()
+    .map((value) => value.split(";")[0])
+    .join("; ")
+  const { id } = (await response.json()).user
+  return { cookie, who: { userId: id, name, email, image: null, actorKind: "browser", actorName: name, teams: {} } }
+}
+const ada = await signUp("Ada")
+const bob = await signUp("Bob")
+
+const registered = await call("/oauth2/register", {
+  body: {
+    client_name: "Machine",
+    redirect_uris: [redirect],
+    token_endpoint_auth_method: "none",
+    grant_types: ["authorization_code", "refresh_token"],
+    response_types: ["code"],
+  },
+})
+assert.equal(registered.status, 201, await registered.clone().text())
+const clientId = (await registered.json()).client_id
+
+async function link({ cookie }, resource) {
+  const verifier = randomBytes(32).toString("base64url")
+  const query = new URLSearchParams({
+    response_type: "code",
+    client_id: clientId,
+    redirect_uri: redirect,
+    scope: "openid profile email offline_access",
+    state: "feed",
+    code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+    code_challenge_method: "S256",
+    resource,
+  })
+  let back = new URL((await call(`/oauth2/authorize?${query}`, { cookie })).headers.get("location"), DROP)
+  if (back.pathname === "/oauth") {
+    const consent = await call("/oauth2/consent", { cookie, body: { accept: true, oauth_query: back.search.slice(1) } })
+    back = new URL((await consent.json()).url)
+  }
+  const issued = await call("/oauth2/token", {
+    form: {
+      grant_type: "authorization_code",
+      client_id: clientId,
+      code: back.searchParams.get("code"),
+      code_verifier: verifier,
+      redirect_uri: redirect,
+      resource,
+    },
+  })
+  const body = await issued.json()
+  assert.equal(issued.status, 200, JSON.stringify(body))
+  return body.access_token
+}
+const adaToken = await link(ada, FEED)
+const bobToken = await link(bob, FEED)
+const mcpToken = await link(ada, `${DROP}/mcp`)
+
+const role = (person, name) => {
+  person.who = { ...person.who, role: name }
+  state.identities = { ...state.identities, [person.who.userId]: person.who }
+  sql.prepare("UPDATE user SET role = ? WHERE id = ?").run(name, person.who.userId)
+}
+
+beforeEach(() => {
+  sql.exec("DELETE FROM agent_feed_events; DELETE FROM agent_machines; DELETE FROM drops")
+  role(ada, "admin")
+  role(bob, "member")
+  state.who = null
+  state.members = ""
+  insertDrop("inbox", { kind: "folder", blob_key: null, owner_id: ada.who.userId, visibility: "private" })
+  sql.prepare("INSERT INTO inbox_follows (user_id, folder_id, at, queue) VALUES (?, 'inbox', 1, 1)").run(ada.who.userId)
+  card("card", { parent_id: "inbox" })
+})
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+const card = (id, overrides = {}) =>
+  insertDrop(id, {
+    owner_id: ada.who.userId,
+    visibility: "private",
+    version: 3,
+    publisher_id: ada.who.userId,
+    agent: JSON.stringify({ harness: "Agent", session: { thread: "session-1" } }),
+    decisions: JSON.stringify([{ id: "color", question: "Which color?", options: [{ title: "Red" }] }]),
+    ...overrides,
+  })
+
+function request(path, { method = "GET", token, body, id } = {}) {
+  const event = new H3Event(
+    new Request(`${DROP}${path}`, {
+      method,
+      headers: {
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+        ...(body ? { "content-type": "application/json" } : {}),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    }),
+  )
+  event.context.log = { set() {}, error() {}, warn() {} }
+  event.context.params = { id }
+  return event
+}
+async function reply(handler, event) {
+  const value = await Promise.resolve()
+    .then(() => handler(event))
+    .catch((error) => error)
+  const response = await toResponse(value, event)
+  const text = await response.text()
+  return { status: response.status, text, body: text ? JSON.parse(text) : null }
+}
+const poll = ({ token = adaToken, after = 0, wait = 0, machine = "laptop" } = {}) =>
+  reply(feedGet, request(`/api/agent/feed?after=${after}&wait=${wait}&machine=${machine}`, { token }))
+const ack = (body, token = adaToken) => reply(ackPost, request("/api/agent/feed/ack", { method: "POST", token, body }))
+
+const commentOn = (id, person, version) => {
+  state.who = person.who
+  const body = { kind: "page", selector: "", ox: 0, oy: 0, body: SECRET }
+  return commentsPost(
+    request(`/api/drops/${id}/comments${version ? `?v=${version}` : ""}`, { method: "POST", body, id }),
+  )
+}
+const answer = (id, person) => {
+  state.who = person.who
+  const body = { question: "color", options: [0], text: SECRET, message: true }
+  return decisionPut(request(`/api/drops/${id}/decision`, { method: "PUT", body, id }))
+}
+
+test("a member's token gets 403, no token or another resource's token gets 401", async () => {
+  const member = await poll({ token: bobToken })
+  assert.equal(member.status, 403)
+  assert.equal(member.body.data.code, "ADMIN_REQUIRED")
+  const body = { id: "x", status: "working" }
+  assert.equal((await ack(body, bobToken)).status, 403)
+  for (const token of ["", mcpToken]) {
+    assert.equal((await poll({ token })).status, 401)
+    assert.equal((await ack(body, token)).status, 401)
+  }
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM agent_machines").get().n, 0)
+})
+
+test("a feed token opens neither MCP nor the notes", async () => {
+  const headers = { authorization: `Bearer ${adaToken}` }
+  const opens = async (resource) => {
+    const [error] = await verifyMcpRequest(new Request(resource, { headers }), { auth, resource })
+    return !error
+  }
+  assert.deepEqual(
+    [await opens(FEED), await opens(`${DROP}/mcp`), await opens(notesResource(DROP))],
+    [true, false, false],
+  )
+})
+
+test("a members-only Drop lets both routes check their own token", async () => {
+  state.members = "ada@example.com"
+  for (const path of ["/api/agent/feed", "/api/agent/feed/ack"])
+    assert.equal(await membersOnly(request(path)), undefined)
+})
+
+test("poll distinguishes an ordinary comment and a private message for the same session", async () => {
+  const comment = await commentOn("card", ada)
+  const id = "card"
+  await sessionPut(request("/api/drops/card/agent/session", { method: "PUT", id, body: { session: "session-1" } }))
+  const body = { body: SECRET, requestId: crypto.randomUUID() }
+  const { message } = await messagePost(request("/api/drops/card/agent/messages", { method: "POST", id, body }))
+  const result = await poll()
+  assert.deepEqual(
+    result.body.events.map(({ kind, messageId, session }) => [kind, messageId, session]),
+    [
+      ["comment", comment.messageId, "session-1"],
+      ["private-message", message.id, "session-1"],
+    ],
+  )
+  assert.ok(!result.text.includes(SECRET))
+})
+
+test("an owner's comment on an Inbox drop gives one event, with ids and no text", async () => {
+  const comment = await commentOn("card", ada)
+  const { status, body, text } = await poll()
+  assert.equal(status, 200)
+  assert.equal(body.events.length, 1)
+  const [event] = body.events
+  assert.deepEqual(event, {
+    seq: event.seq,
+    id: event.id,
+    kind: "comment",
+    dropId: "card",
+    version: 3,
+    messageId: comment.messageId,
+    session: "session-1",
+    createdAt: new Date(event.createdAt).toISOString(),
+  })
+  assert.equal(body.cursor, event.seq)
+  assert.ok(!text.includes(SECRET))
+  assert.ok(!JSON.stringify(sql.prepare("SELECT * FROM agent_feed_events").all()).includes(SECRET))
+})
+
+test("comments on archived versions only expose the owner's session from that version", async () => {
+  for (const [version, publisher] of [
+    [1, bob],
+    [2, ada],
+  ]) {
+    insertVersion("card", version, {
+      publisher_id: publisher.who.userId,
+      agent: JSON.stringify({ harness: "Agent", session: { thread: `archived-${version}` } }),
+    })
+    await commentOn("card", ada, version)
+  }
+  const { events } = (await poll()).body
+  assert.deepEqual(
+    events.map(({ version, session }) => ({ version, session })),
+    [
+      { version: 1, session: null },
+      { version: 2, session: "archived-2" },
+    ],
+  )
+})
+
+test("an owner's reply gives its own event, an agent's reply in the owner's name gives none", async () => {
+  const thread = await commentOn("card", ada)
+  const send = () =>
+    replyPost(request(`/api/comments/${thread.id}/replies`, { method: "POST", body: { body: SECRET }, id: thread.id }))
+  const answered = await send()
+  state.who = { ...ada.who, actorKind: "agent", actorName: "Claude Code" }
+  await send()
+  const { events } = (await poll()).body
+  assert.deepEqual(
+    events.map((event) => event.messageId),
+    [thread.messageId, answered.id],
+  )
+})
+
+test("an owner's answer on an Inbox drop gives one event with its question", async () => {
+  await answer("card", ada)
+  const { body, text } = await poll()
+  assert.equal(body.events.length, 1)
+  const [{ kind, dropId, questionId, session }] = body.events
+  assert.deepEqual(
+    { kind, dropId, questionId, session },
+    { kind: "decision", dropId: "card", questionId: "color", session: "session-1" },
+  )
+  assert.ok(!text.includes(SECRET))
+})
+
+test("withdrawing an answer only notifies the session when a pick was removed", async () => {
+  await answer("card", ada)
+  const { cursor } = (await poll()).body
+  const clear = () =>
+    decisionDelete(request("/api/drops/card/decision?v=3&question=color", { method: "DELETE", id: "card" }))
+  await clear()
+  await clear()
+  const { events } = (await poll({ after: cursor })).body
+  assert.deepEqual(
+    events.map(({ kind, version, questionId }) => ({ kind, version, questionId })),
+    [{ kind: "decision", version: 3, questionId: "color" }],
+  )
+})
+
+test("a session someone else declared, or none, is null", async () => {
+  card("plain", { parent_id: "inbox", agent: null })
+  card("theirs", { parent_id: "inbox", publisher_id: bob.who.userId })
+  await commentOn("plain", ada)
+  await commentOn("theirs", ada)
+  const { events } = (await poll()).body
+  assert.deepEqual(
+    events.map(({ dropId, session }) => ({ dropId, session })),
+    [
+      { dropId: "plain", session: null },
+      { dropId: "theirs", session: null },
+    ],
+  )
+})
+
+test("another author, a drop outside the Inbox and an owner who isn't an admin give none", async () => {
+  sql.exec("UPDATE drops SET share = 'public_comment' WHERE id = 'card'")
+  await commentOn("card", bob)
+  await answer("card", bob)
+  card("outside")
+  await commentOn("outside", ada)
+  await answer("outside", ada)
+  role(ada, "member")
+  await commentOn("card", ada)
+  await answer("card", ada)
+  role(ada, "admin")
+  assert.equal((await poll()).status, 204)
+})
+
+test("an event nobody acknowledged comes back after 60 s and not before", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() })
+  await commentOn("card", ada)
+  const first = (await poll()).body
+  const again = () => poll({ after: first.cursor })
+  assert.equal((await again()).status, 204)
+  assert.equal((await poll()).status, 204)
+  vi.setSystemTime(Date.now() + 59_000)
+  assert.equal((await again()).status, 204)
+  vi.setSystemTime(Date.now() + 1_000)
+  const later = await again()
+  assert.deepEqual(later.body, first)
+})
+
+test("an ack takes the event off the feed, can repeat, and never reaches another owner's event", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() })
+  await commentOn("card", ada)
+  const [{ id }] = (await poll()).body.events
+  const body = { id, status: "delivered", via: "cli", session: "session-2" }
+  role(bob, "admin")
+  assert.equal((await ack(body, bobToken)).status, 404)
+  assert.deepEqual((await ack(body)).body, { recorded: true })
+  assert.equal((await ack(body)).status, 200)
+  assert.equal((await ack({ id, status: "sent" })).status, 400)
+  const row = sql.prepare("SELECT status, via, session FROM agent_feed_events").get()
+  assert.deepEqual({ ...row }, { status: "delivered", via: "cli", session: "session-2" })
+  vi.setSystemTime(Date.now() + 61_000)
+  assert.equal((await poll()).status, 204)
+})
+
+test("at most 20 events come at once, oldest first", async () => {
+  for (let version = 1; version <= 21; version++)
+    await addAgentFeedEvent({ ownerId: ada.who.userId, kind: "start", dropId: "card", version, session: null })
+  const first = (await poll()).body
+  assert.deepEqual(
+    first.events.map((event) => event.version),
+    Array.from({ length: 20 }, (_, index) => index + 1),
+  )
+  const rest = (await poll({ after: first.cursor })).body
+  assert.deepEqual(
+    rest.events.map((event) => event.version),
+    [21],
+  )
+})
+
+test("a waiting poll answers with an event that arrives meanwhile", async () => {
+  const waiting = poll({ wait: 10 })
+  await commentOn("card", ada)
+  assert.equal((await waiting).body.events.length, 1)
+})
+
+test("an empty feed is 204, and every call records when the machine polled", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() })
+  assert.equal(await machineOnline(ada.who.userId), false)
+  assert.equal((await poll()).status, 204)
+  vi.setSystemTime(Date.now() + 5_000)
+  assert.equal((await poll()).status, 204)
+  const machines = sql.prepare("SELECT owner_id, machine, last_poll_at FROM agent_machines").all()
+  assert.deepEqual(
+    machines.map((row) => ({ ...row })),
+    [{ owner_id: ada.who.userId, machine: "laptop", last_poll_at: Date.now() }],
+  )
+  assert.equal(await machineOnline(ada.who.userId), true)
+  assert.equal(await machineOnline(bob.who.userId), false)
+  vi.setSystemTime(Date.now() + 91_000)
+  assert.equal(await machineOnline(ada.who.userId), false)
+  assert.equal((await poll({ machine: "x".repeat(81) })).status, 400)
+})

@@ -23,6 +23,8 @@ const OPEN = {
   "POST /api/drops/x/comments": "checks the drop's share",
   "POST /api/drops/x/visit": "checks the drop's share",
   "GET /api/watch": "checks its sealed watch key",
+  "GET /api/agent/feed": "owner feed: checks its feed OAuth token and the admin role",
+  "POST /api/agent/feed/ack": "owner feed: checks its feed OAuth token and the admin role",
   "POST /api/comments/x/replies": "checks the comment's drop and its share",
   "GET /api/review/comments": "review.js: checks its review token",
   "POST /api/review/comments": "review.js: checks its review token",

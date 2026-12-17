@@ -10,11 +10,13 @@ const identifier = (max: number) =>
     v.regex(new RegExp(`^(?!\\s{1,${max}}$)[^\\u0000-\\u001f\\u007f\\u2028\\u2029]{1,${max}}$`)),
   )
 
+export const AgentSessionId = identifier(320)
+
 const AgentSessionSchema = v.object({
   harness: v.optional(v.pipe(identifier(160), v.description("Host app, e.g. Claude Code."))),
   thread: v.optional(
     v.pipe(
-      identifier(320),
+      AgentSessionId,
       v.description(
         "Everyplace session id, as the agent's Everyplace session list shows it, e.g. claude:<session id>.",
       ),
