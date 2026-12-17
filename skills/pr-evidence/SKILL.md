@@ -44,6 +44,12 @@ Split the change into boards, one per thing a reviewer should notice. Each board
 
 When the change is to copy or a doc, mark it in the text with `:suggestion` and `:comment`, each with its reason as a note, as [the comments reference](references/review.md#comments) shows.
 
+### Live preview tour
+
+When the after preview is running and has a Drop site review with `review.js` or the extension, use `::before-after{target="#status-filter" title="Filter by status" priority=10}` in place of the outer `::compare` below. Keep the two screenshots and their page hrefs. Use doc `images` with relative srcs for both captures. Only use a trusted preview allowed to see the before image and the step text.
+
+Use one top-level block per change. Verify that its CSS selector finds one visible element on the after page on a fresh visit. Prefer a stable id or data attribute. Drop measures the live target itself. Give the most important changes the highest numeric priority, then group equal priorities by page in reading order. Keep the after origin the same and leave its URL fragment free. For states that need setup or lack a stable target, keep the static comparison.
+
 ### Marks and notes
 
 A board gets at most one mark, on the after screenshot, around the spot that changed. Mark it only when the change is small or easy to miss next to its before; a change that fills the clip, or that the heading names, needs no mark. Mark the before only when its problem is an absence the eye can't find, such as a missing value.

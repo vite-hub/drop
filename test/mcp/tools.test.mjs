@@ -8,7 +8,7 @@ import { commentActions, commentsRuntime } from "vite-hub/comments/server"
 import { feedbackMarkdown, waitingForAnswer } from "../../shared/feedback.ts"
 import { needsLook } from "../../app/utils/comment-threads.ts"
 import { MCP_INSTRUCTIONS } from "../../shared/mcp.ts"
-import { threadLink } from "../../shared/agents.ts"
+import { sessionLink } from "../../shared/agents.ts"
 import { objects, sql, state, migrate, reset, who, calls, insertDrop, threads, event } from "../cost/harness.mjs"
 const { default: publish } = await import("../../server/mcp/tools/publish.ts")
 const { default: readDrop } = await import("../../server/mcp/tools/read_drop.ts")
@@ -1297,7 +1297,7 @@ test("a reply names the harness and model the agent declared, through the client
 
   // Claude Code signs in through Executor's OAuth client.
   state.who = { ...who, actorKind: "agent", actorName: "Executor" }
-  const thread = "t3-thread://v2/env-1/mcp:launch:abc"
+  const thread = "claude:mcp:launch:abc"
   const agent = { model: "claude-opus-5-5", harness: "Claude Code", session: { harness: "T3 Code", thread } }
   const answered = await call(reply, { id: doc.id, comment: 1, body: "Friday.", agent })
   const claude = { name: "Claude Code", image: "/agents/claude.svg", via: "Executor" }
@@ -1309,9 +1309,13 @@ test("a reply names the harness and model the agent declared, through the client
     id: doc.id,
     comment: 2,
     body: "Still me.",
-    agent: { harness: "Claude Code", session: { thread: "javascript:alert(1)" } },
+    agent: { harness: "Claude Code", session: { thread: "claude:abc" } },
   })
-  assert.deepEqual(other.structuredContent.reply.agent, claude, "a thread that isn't http(s) or t3-thread is dropped")
+  assert.deepEqual(
+    other.structuredContent.reply.agent,
+    { ...claude, thread: "claude:abc" },
+    "a declared session id is kept as sent",
+  )
   assert.match((await call(readDrop, { id: doc.id })).content[0].text, /↳ \[agent\] Claude Code \(Owner\): Friday\./)
 
   state.who = { ...who, actorKind: "browser", actorName: who.name }
@@ -1346,12 +1350,12 @@ test("a reply names the harness and model the agent declared, through the client
   remove.context.params = { id: resolved.id }
   await commentDelete(remove)
   for (const table of ["comment_reply_sessions", "comment_resolution_sessions"]) {
-    assert.equal(sql.prepare(`SELECT count(*) AS n FROM ${table}`).get().n, 0)
+    assert.equal(sql.prepare(`SELECT count(*) AS n FROM ${table} WHERE url = ?`).get(thread).n, 0)
   }
 
   await call(reply, { id: doc.id, comment: 2, body: "Ready.", resolve: true, agent })
   for (const table of ["comment_reply_sessions", "comment_resolution_sessions"]) {
-    assert.equal(sql.prepare(`SELECT count(*) AS n FROM ${table}`).get().n, 1)
+    assert.equal(sql.prepare(`SELECT count(*) AS n FROM ${table} WHERE url = ?`).get(thread).n, 1)
   }
   sql.prepare("INSERT INTO user (id, name, email) VALUES (?, ?, ?)").run("other", "Other", "other@example.com")
   sql.prepare("UPDATE drops SET owner_id = ? WHERE id = ?").run("other", doc.id)
@@ -1362,22 +1366,17 @@ test("a reply names the harness and model the agent declared, through the client
   }
 })
 
-test("a T3 thread link opens the hosted route and encodes each identifier as one segment", () => {
-  assert.equal(threadLink("t3-thread://v2/env-1/thread-1"), "https://app.t3.codes/threads/env-1/thread-1")
-  const environment = "env:1"
-  const id = "thread:delegated-task:mcp%3A1/subtask"
-  const web = new URL(threadLink(`t3-thread://v2/${environment}/${id}`))
-  assert.equal(web.origin, "https://app.t3.codes")
-  assert.deepEqual(web.pathname.split("/").slice(1).map(decodeURIComponent), ["threads", environment, id])
+test("legacy web sessions open directly without forwarding private URLs to Everyplace", () => {
+  const origin = "https://everyplace.dev"
+  for (const url of ["https://internal.example/conversations/123?key=private", "http://localhost/session"])
+    assert.equal(sessionLink(origin, url), url)
+  assert.equal(sessionLink(origin, "https://user:password@example.com/session"), null)
+  assert.equal(sessionLink(origin, "claude:\uD800"), null)
 })
 
-test("session links preserve web URLs and fall back to the app for T3 dot segments", () => {
-  assert.equal(threadLink("https://example.com/session"), "https://example.com/session")
-  assert.equal(threadLink("t3-thread://v2/../id"), "t3-thread://v2/../id")
-  assert.equal(threadLink("t3-thread://v2/env/."), "t3-thread://v2/env/.")
-  assert.equal(threadLink("https://user:password@example.com/session"), null)
-  for (const bad of ["t3-thread://v2/env", "t3-thread://v2//id", "t3-thread://v2/env/", "file:///etc/passwd"])
-    assert.equal(threadLink(bad), null, bad)
+test("a session id becomes one Everyplace link with the id as a single query value", () => {
+  assert.equal(sessionLink("https://everyplace.dev", "claude:abc"), "https://everyplace.dev/link?session=claude%3Aabc")
+  assert.equal(sessionLink("https://everyplace.dev", "t3:a/b&c"), "https://everyplace.dev/link?session=t3%3Aa%2Fb%26c")
 })
 
 test("deleting a doc for good deletes the comments on every version", async () => {
@@ -2768,7 +2767,7 @@ test("publish lints Markdown as Drop renders it: errors with their line stop it,
 })
 
 test("multipart uploads keep the agent's session only when authenticated as an agent", async () => {
-  const agent = { harness: "Codex", model: "model-a", session: { thread: "t3-thread://v2/env/upload" } }
+  const agent = { harness: "Codex", model: "model-a", session: { thread: "claude:upload" } }
   for (const actorKind of ["agent", "browser"]) {
     state.who = { ...who, actorKind }
     const form = new FormData()
@@ -3054,7 +3053,7 @@ test("the first suggestion and its resolution each keep their own writer and pri
     return request
   }
   state.who = { ...who, actorKind: "agent", actorName: "Executor" }
-  const thread = "t3-thread://v2/env/start"
+  const thread = "claude:start"
   const agent = { harness: "Codex", model: "model-a", session: { thread } }
   const input = {
     kind: "text",
@@ -3068,7 +3067,7 @@ test("the first suggestion and its resolution each keep their own writer and pri
   }
   const first = await commentsPost(route(input))
   assert.equal(first.agent.thread, thread)
-  const finish = "t3-thread://v2/env/finish"
+  const finish = "claude:finish"
   await call(publish, {
     previous: doc.id,
     base: 1,
@@ -3086,13 +3085,13 @@ test("the first suggestion and its resolution each keep their own writer and pri
   assert.equal(shared.agent.model, "model-a")
   assert.equal(shared.agent.name, "Codex")
   assert.equal(shared.resolvedBy.agent.name, "Claude Code")
-  assert.doesNotMatch(JSON.stringify(shared), /t3-thread/)
+  assert.doesNotMatch(JSON.stringify(shared), /claude:/)
   state.who = { ...who, actorKind: "browser", actorName: who.name }
   assert.equal((await commentsPost(route(input))).agent, null)
 })
 
 test("updating a title attributes the change without taking credit for the version", async () => {
-  const agent = { harness: "Codex", model: "model-a", session: { thread: "t3-thread://v2/env/edit" } }
+  const agent = { harness: "Codex", model: "model-a", session: { thread: "claude:edit" } }
   const doc = (await call(publish, { markdown: "# Plan", note: "Plan", lifetime: "review", share: "public" }))
     .structuredContent
   const change = await call(updateDrop, { id: doc.id, title: "Next steps", agent })
@@ -3110,7 +3109,7 @@ test("updating a title attributes the change without taking credit for the versi
 
 test("an agent starts a review from its own session and a retry keeps the original author", async () => {
   const doc = (await call(publish, { markdown: "# Plan", note: "Plan", lifetime: "review" })).structuredContent
-  const agent = { harness: "Codex", model: "model-a", session: { thread: "t3-thread://v2/env/start" } }
+  const agent = { harness: "Codex", model: "model-a", session: { thread: "claude:start" } }
   const input = {
     id: doc.id,
     base: 1,

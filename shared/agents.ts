@@ -1,5 +1,4 @@
-import { agentIdentity, formatAuthor } from "whoacted"
-export { sessionLink as threadLink } from "whoacted"
+import { agentIdentity, formatAuthor, sessionLink as legacySessionLink } from "whoacted"
 
 export interface KnownAgent {
   key: string
@@ -87,4 +86,10 @@ export function declaredAgent(client: string, harness: string | null | undefined
   const shown = knownAgent(named || client)
   const { name, via } = agentIdentity(client, named, shown !== null && shown === knownAgent(client))
   return { label: name, logo: shown?.logo ?? null, via }
+}
+
+export function sessionLink(origin: string, session: string) {
+  if (!session.isWellFormed()) return null
+  if (/^\s*https?:/i.test(session)) return legacySessionLink(session)
+  return `${origin}/link?session=${encodeURIComponent(session)}`
 }

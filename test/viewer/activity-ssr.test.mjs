@@ -8,7 +8,7 @@ import { renderToString } from "vue/server-renderer"
 import { buildActivity } from "../../app/utils/activity.ts"
 import { actionLabels } from "../../shared/types.ts"
 import { agentLabel } from "../../shared/agent.ts"
-import { declaredAgent, writtenBy } from "../../shared/agents.ts"
+import { declaredAgent, sessionLink, writtenBy } from "../../shared/agents.ts"
 
 test("the version button describes the publisher and agent metadata without changing its action label", async () => {
   const source = readFileSync(new URL("../../app/components/viewer/ViewerActivity.vue", import.meta.url), "utf8")
@@ -64,4 +64,28 @@ test("the version button describes the publisher and agent metadata without chan
   const ownerDescriptions = descriptionsOf(1)
   assert.equal(ownerDescriptions?.length, 1)
   assert.match(html, new RegExp(`id="${ownerDescriptions[0]}"[^>]*>Opus<`))
+})
+
+test("an agent's session shows one Open session link to Everyplace", async () => {
+  const source = readFileSync(new URL("../../app/components/AgentThreadLink.vue", import.meta.url), "utf8")
+  const { descriptor } = parse(source)
+  const { outputText } = transpileModule(
+    compileScript(descriptor, { id: "thread-link", inlineTemplate: true }).content,
+    {
+      compilerOptions: { module: ModuleKind.CommonJS },
+    },
+  )
+  const bindings = {
+    computed: vue.computed,
+    useRuntimeConfig: () => ({ public: { everyplaceOrigin: "https://everyplace.dev" } }),
+  }
+  const component = {}
+  new Function("require", "exports", ...Object.keys(bindings), outputText)(
+    (id) => ({ vue, "#shared/agents": { sessionLink } })[id],
+    component,
+    ...Object.values(bindings),
+  )
+  const html = await renderToString(vue.createSSRApp(component.default, { thread: "claude:abc" }))
+  assert.match(html, /href="https:\/\/everyplace\.dev\/link\?session=claude%3Aabc"/)
+  assert.match(html, />Open session</)
 })

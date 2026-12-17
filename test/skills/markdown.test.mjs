@@ -516,3 +516,23 @@ test("a draft whose notes hold a code block can still be edited in place", async
   assert.match(html, /data-draft-source="Try:\n\n```md\n#reply\n::\n```"/)
   assert.doesNotMatch(html, /drop-draft-reply/)
 })
+
+test("before-after keeps the comparison and links a versioned preview tour in priority order", async () => {
+  const change = (target, priority) => `::before-after{target="${target}" priority=${priority}}
+:::screenshot{src="https://drop.example/f/before.png" alt="Old" href="https://main.example/orders"}
+:::
+:::screenshot{src="https://drop.example/f/after.png" alt="New" href="https://pr.example/orders?q=a&x=b"}
+:::
+::`
+  const source = [change("#save", 2), change("#search", 5)].join("\n\n")
+  assert.deepEqual(await lintMarkdown(source), [])
+  const { html, tour } = await renderMarkdownCached("changes.md", async () => source)
+  assert.deepEqual(
+    tour.map((step) => step.target),
+    ["#search", "#save"],
+  )
+  assert.match(html, /href="https:\/\/pr.example\/orders\?q=a&amp;x=b#drop-tour=changes.md"/)
+  assert.match(html, /before\.png/)
+  assert.match(html, /after\.png/)
+  assert.equal((await lintMarkdown(change("", 1)))[0].severity, "error")
+})

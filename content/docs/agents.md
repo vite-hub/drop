@@ -110,8 +110,8 @@ Send `agent` on every write that accepts it, including each draft, comment, repl
     "harness": "Codex",
     "model": "<exact model id>",
     "session": {
-      "harness": "T3 Code",
-      "thread": "t3-thread://v2/<environment>/<thread>"
+      "harness": "Claude Code",
+      "thread": "claude:<session id>"
     }
   }
 }
@@ -119,8 +119,8 @@ Send `agent` on every write that accepts it, including each draft, comment, repl
 
 - Drop gets the account, connected client and time from the server. The agent reports its harness and model. Omit unknown fields. Never borrow the publisher's identity or copy the previous session.
 - For multipart file uploads, encode the same `agent` object as JSON in the `agent` form field. Browser uploads use the signed-in person.
-- In T3 Code, read `T3CODE_THREAD_ID` with `t3_thread_read` and copy its full link. For another host, use its stable conversation URL when available. Keep tokens, signed links and transcript text out of these fields.
-- Readers can see the attribution. Only the account behind each action can open its session link through Drop. The host still controls access. Use `read_drop` with `activity: true` to see recent draft and edit events alongside the version and thread history.
+- `thread` is the Everyplace session id: the id your Everyplace session list shows for the current session, such as `claude:<session id>`. Readers get an "Open session" link to Everyplace. Keep tokens, signed links and transcript text out of these fields.
+- Readers can see the attribution. Only the account behind each action can open its session link through Drop. The host still controls access. Use `read_drop` with `activity: true` to see recent draft and edit events alongside the version and session history.
 
 ### Publishing a revision
 

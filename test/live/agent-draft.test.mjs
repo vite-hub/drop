@@ -271,7 +271,7 @@ test("a Drop without Realtime refuses drafts, since nobody could watch them", as
 })
 
 test("only the agent's own person sees its session link on the draft", async () => {
-  const thread = "t3-thread://v2/env/thread"
+  const thread = "claude:thread"
   await call(draftTool, {
     previous: ID,
     base: 2,
@@ -283,18 +283,18 @@ test("only the agent's own person sees its session link on the draft", async () 
     previous: ID,
     base: 2,
     markdown: "# Plan revised",
-    agent: { harness: "Codex", model: "model-a", session: { thread: "t3-thread://v2/env/later" } },
+    agent: { harness: "Codex", model: "model-a", session: { thread: "claude:later" } },
   })
   const { recentActions } = await import("../../server/utils/drop-actions.ts")
   const history = await recentActions(ID, who.userId)
   assert.deepEqual(
     history.map(({ kind, agent }) => [kind, agent.thread]),
     [
-      ["draft", "t3-thread://v2/env/later"],
+      ["draft", "claude:later"],
       ["start-draft", thread],
     ],
   )
-  assert.doesNotMatch(JSON.stringify(await recentActions(ID, reader.userId)), /t3-thread|Plan revised/)
+  assert.doesNotMatch(JSON.stringify(await recentActions(ID, reader.userId)), /claude:|Plan revised/)
 
   for (const viewer of [reader, null]) {
     state.who = viewer

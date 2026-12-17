@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { threadLink } from "#shared/agents"
+import { sessionLink } from "#shared/agents"
 
 const props = defineProps<{ thread?: string | null }>()
-const href = computed(() => threadLink(props.thread))
-const web = computed(() => href.value && /^https?:/.test(href.value))
+const { everyplaceOrigin } = useRuntimeConfig().public
+const href = computed(() => (props.thread ? sessionLink(everyplaceOrigin, props.thread) : null))
 </script>
 
 <template>
@@ -11,9 +11,9 @@ const web = computed(() => href.value && /^https?:/.test(href.value))
     v-if="href"
     class="hover:text-highlighted hover:underline"
     :href="href"
-    :rel="web ? 'noopener noreferrer' : undefined"
-    :target="web ? '_blank' : undefined"
+    rel="noopener noreferrer"
+    target="_blank"
     title="Open the session this agent wrote from"
-    >{{ thread?.startsWith("t3-thread://") ? "Open in T3 Code" : "Open session" }}</a
+    >Open session</a
   >
 </template>
