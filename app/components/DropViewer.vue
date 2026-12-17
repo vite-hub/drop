@@ -50,8 +50,16 @@ import type {
   RelatedDrop,
   SiteReviewItem,
 } from "#shared/types"
-import { CommentSelectionBar, ConnectionStatus, ConnectionStatusLabel, createCommentVisibility } from "vite-hub/ui"
+import {
+  CommentSelectionBar,
+  ConnectionStatus,
+  ConnectionStatusLabel,
+  createCommentVisibility,
+  Workbench,
+} from "vite-hub/ui"
+import "vite-hub/ui/styles/core.css"
 import "vite-hub/ui/styles/review.css"
+import { Icon } from "#components"
 
 const {
   drop: currentDrop,
@@ -2973,13 +2981,20 @@ const reviewing = computed(
 const dockOpen = computed(() => commentsOpen.value && !trashed.value && !floating.value && !awaitingSpot.value)
 const sideReview = computed(() => !trashed.value && !lightbox.value && githubReview.value)
 const sidePanel = computed(() => Boolean(sideReview.value) || (agentOwner.value && !lightbox.value))
-const sideTabs = computed(() => [
-  ...(githubReview.value ? [{ value: "review" as const, label: "GitHub Review", icon: "i-mingcute-github-line" }] : []),
-  ...(hasComments.value
-    ? [{ value: "comments" as const, label: "Comments", icon: COMMENT_ICON, badge: openCount.value }]
-    : []),
-  ...(agentOwner.value ? [{ value: "agent" as const, label: "Agent", icon: "i-mingcute-ai-line" }] : []),
-])
+const surfaceIcon = (name: string) => (attrs: Record<string, unknown>) => h(Icon, { ...attrs, name })
+const SURFACES = {
+  review: { id: "review", label: "GitHub Review", icon: surfaceIcon("i-mingcute-github-line"), pinned: true },
+  comments: { id: "comments", label: "Comments", icon: surfaceIcon(COMMENT_ICON), pinned: true },
+  agent: { id: "agent", label: "Agent", icon: surfaceIcon("i-mingcute-ai-line"), pinned: true },
+}
+const surfaces = computed(() => {
+  if (trashed.value || !(githubReview.value || agentOwner.value)) return []
+  return [
+    ...(githubReview.value ? [SURFACES.review] : []),
+    ...(hasComments.value ? [SURFACES.comments] : []),
+    ...(agentOwner.value ? [SURFACES.agent] : []),
+  ]
+})
 const sideTab = computed(() => {
   if (!sidePanel.value) return null
   if (reviewOpen.value) return "review"
@@ -3605,12 +3620,19 @@ watch(
     />
   </DefineComposer>
 
-  <WorkspacePanel
+  <Workbench
     id="drop-main"
-    :inert="phone && !!sideTab"
-    :ui="{ body: 'p-0 sm:p-0 gap-0 sm:gap-0 overflow-hidden' }"
+    :default-width="384"
+    keep-mounted
+    :panel-open="!!sideTab"
+    panel-label="Review panel"
+    storage-key="drop-viewer-panel"
+    :surface="reviewOpen ? 'review' : panelTab"
+    :surfaces="surfaces"
+    @update:panel-open="closeReview"
+    @update:surface="$event === 'comments' || $event === 'agent' ? showPanel($event) : showReview()"
   >
-    <template #body>
+    <template #default>
       <UiAlert
         v-if="owner && trashed"
         :actions="[
@@ -4175,7 +4197,7 @@ watch(
                 :waiting="recovery.docked.value ? deliveryCount : 0"
                 :reference="reviewDock?.toolbar ?? undefined"
                 :list-open="listShown && !popover"
-                :list-id="sidePanel ? 'drop-review' : 'drop-comments'"
+                :list-id="sidePanel ? 'drop-side-comments' : 'drop-comments'"
                 :pins="!inInbox && showPinToggle"
                 :pins-shown="overlays.pins"
                 @toggle="toggleCommentMode"
@@ -4294,26 +4316,21 @@ watch(
         </ViewerReviewDock>
       </div>
     </template>
-  </WorkspacePanel>
-  <LazyViewerSidePanel
-    v-if="(githubReview || agentOwner) && !trashed"
-    :key="drop.id"
-    :items="sideTabs"
-    :tab="sideTab"
-    @update:tab="$event === 'review' ? showReview() : showPanel($event)"
-    @close="closeReview"
-  >
-    <template v-if="githubReview" #review>
-      <LazyViewerGitHubReview
-        :drop-id="drop.id"
-        :review="githubReview"
-        :refresh-target="() => state.drop.refresh()"
-        @sent="reviewOpen && closeReview()"
-      />
+    <template v-if="githubReview" #surface-review>
+      <div id="drop-review" class="min-h-0 flex-1 overflow-y-auto">
+        <LazyViewerGitHubReview
+          :drop-id="drop.id"
+          :review="githubReview"
+          :refresh-target="() => state.drop.refresh()"
+          @sent="reviewOpen && closeReview()"
+        />
+      </div>
     </template>
-    <template v-if="sidePanel" #comments><ReuseList /></template>
-    <template v-if="sidePanel" #agent><ReuseAgent /></template>
-  </LazyViewerSidePanel>
+    <template v-if="sidePanel" #surface-comments>
+      <div id="drop-side-comments" class="flex min-h-0 flex-1 flex-col overflow-y-auto"><ReuseList /></div>
+    </template>
+    <template v-if="sidePanel" #surface-agent><ReuseAgent /></template>
+  </Workbench>
 
   <Teleport to="body">
     <section
