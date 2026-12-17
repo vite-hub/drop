@@ -143,7 +143,9 @@ The extension talks only to Drops you choose. It sends a page's comments and scr
 | Open Drop on a page of a site you've commented on | A request for that page's comments, to show them on the page. |
 | Comment on a shared review | Your face and cursor for the others on the review, as on a [live site](/docs/sites#presence). Notes have no one else to show. |
 
-The **screenshot** is of the part of the page you see, without Drop's toolbar. It's taken when you mark something and sent only when you press **Send**. If the browser hasn't granted screenshot access, press Drop in the browser toolbar, then choose **Retry screenshot** in the same draft. You can also choose **Send without screenshot**.
+The **screenshot** captures the visible page when you mark something. Drop leaves its toolbar and other comments out. Click the preview above your note to see the full screenshot and draw on it. Choose **Done** to keep your marks or **Cancel** to return to the note without them. The screenshot leaves your browser when you press **Send**.
+
+If the browser hasn't granted screenshot access, press Drop in the browser toolbar, then choose **Retry screenshot** in the same draft. You can also choose **Send without screenshot**.
 
 ## Beta {#beta}
 
