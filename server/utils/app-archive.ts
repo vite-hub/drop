@@ -27,11 +27,12 @@ const climbs = (path: string) => path.startsWith("/") || path.split("/").include
 
 function linkStaysInside(path: string, target: string) {
   if (target.startsWith("/")) return false
-  let depth = 0
-  for (const segment of [...path.split("/").slice(0, -1), ...target.split("/")]) {
-    if (segment === "..") depth--
-    else if (segment !== "." && segment !== "") depth++
-    if (depth < 0) return false
+  let depth = path.split("/").length - 1
+  let down = false
+  for (const segment of target.split("/")) {
+    if (segment === "..") {
+      if (down || --depth < 0) return false
+    } else if (segment !== "." && segment !== "") down = true
   }
   return true
 }
@@ -57,6 +58,8 @@ async function scan(upload: Uint8Array, keep: boolean) {
     .getReader()
   const files = new Map<string, Uint8Array>()
   const paths = new Set<string>()
+  const folders = new Set<string>()
+  const links = new Set<string>()
   let bytes = 0
   try {
     for (;;) {
@@ -74,6 +77,13 @@ async function scan(upload: Uint8Array, keep: boolean) {
       }
       if (type === "symlink" ? !linkStaysInside(path, linkname) : type === "link" && climbs(linkname))
         throw outside(`${path} -> ${linkname}`)
+      const above = path
+        .split("/")
+        .slice(0, -1)
+        .map((_, depth, parts) => parts.slice(0, depth + 1).join("/"))
+      if (above.some((folder) => links.has(folder)) || (type === "symlink" && folders.has(path))) throw outside(path)
+      for (const folder of above) folders.add(folder)
+      if (type === "symlink") links.add(path)
       paths.add(path)
       bytes += size
       checkAppSize(paths.size, bytes)

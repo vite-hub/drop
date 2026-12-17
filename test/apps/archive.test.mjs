@@ -97,6 +97,9 @@ test("symlinks inside the archive are kept; names and links that leave it are re
     [file("server/index.mjs"), symlink("server/up", "../../etc")],
     [file("server/index.mjs"), symlink("server/root", "/etc/passwd")],
     [file("server/index.mjs"), { header: { name: "server/hard", type: "link", linkname: "../outside", size: 0 } }],
+    [file("server/index.mjs"), symlink("d/a", ".."), symlink("d/a/b", ".."), file("d/a/b/evil")],
+    [file("server/index.mjs"), file("d/a/b"), symlink("d/a", "..")],
+    [file("server/index.mjs"), symlink("d/a", ".."), symlink("up", "d/a/..")],
   ])
     await assert.rejects(
       readAppArchive(await packTar(entries)),
