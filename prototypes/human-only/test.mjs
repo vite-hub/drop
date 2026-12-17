@@ -173,7 +173,7 @@ try {
   assert.equal(await page.locator(".human textarea, .human details").count(), 0)
   assert.equal(await page.locator(".proposal").count(), 0)
   assert.ok(prompt.includes(url + "#" + (await page.locator(".human").getAttribute("id"))))
-  assert.match(prompt, /Llegaremos tarde/)
+  assert.ok(prompt.includes("dentro.\n```\nLlegaremos tarde\n```\n\nSi no tienes acceso"))
   await propose(page, "Llegaremos de noche.")
   assert.equal(await page.locator(".notes").innerText(), "Llegaremos tarde")
   await page.getByText("Descartar propuesta").click()
