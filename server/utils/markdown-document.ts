@@ -21,6 +21,7 @@ import { TYPESET_CSS } from "#shared/typeset"
 import { textValue } from "#shared/utils/text"
 import { loadHighlighter } from "#shared/highlighter"
 import { logError } from "./logs"
+import { tourStep, type TourStep } from "./before-after"
 import { cachedMarkdown } from "./markdown-cache"
 import { FAVICON_PATH, faviconUrl, linkText } from "#shared/resources"
 import { TALL_IMAGES_SCRIPT } from "#shared/tall-images"
@@ -65,7 +66,7 @@ function scriptsOf(html: string): string[] {
 }
 
 export const COMPONENT_TAGS =
-  "alert annotation callout caution compare draft important info note screenshot tip warning".split(" ")
+  "alert annotation before-after callout caution compare draft important info note screenshot tip warning".split(" ")
 const LEGACY_TAGS = ["drop", "template"]
 const ALLOWED_TAGS = [...preset.tags, ...Object.keys(preset.components), ...COMPONENT_TAGS, ...LEGACY_TAGS]
 
@@ -493,6 +494,20 @@ const TOP_LEVEL_POLL = /^::poll\{/
 export async function lintMarkdown(markdown: string, event?: H3Event): Promise<MarkdownProblem[]> {
   const source = renameLegacyProps(markdown)
   const found = await lint(source, { plugins: renderPlugins, components: LINT_COMPONENTS })
+  if (source.includes("::before-after")) {
+    const { nodes } = await parseMarkdown(source)
+    if (nodes.some((node) => Array.isArray(node) && node[0] === "before-after" && !tourStep(node)))
+      return [
+        {
+          rule: "drop/before-after",
+          severity: "error",
+          line: 1,
+          fix: "Use one top-level ::before-after for each change.",
+          message:
+            "Give ::before-after a target selector, an optional numeric priority and two screenshots with different page hrefs. Leave the after page’s fragment free for the tour.",
+        },
+      ]
+  }
   const lines = source.split("\n")
   return found.flatMap(({ rule, severity, line, column, message, fix, cause }): MarkdownProblem[] => {
     if (cause !== undefined && !(rule === "comark/invalid-frontmatter" || message.startsWith("Comark could not"))) {
@@ -565,7 +580,7 @@ export async function renderMarkdownBody(
   markdown: string,
   blobKey: string,
   event?: H3Event,
-): Promise<{ title: string; html: string; retry?: true; failed?: true }> {
+): Promise<{ title: string; html: string; tour?: TourStep[]; retry?: true; failed?: true }> {
   try {
     const document = await parseForReaders(renameLegacyProps(markdown))
     boxLonePdfs(document.nodes)
@@ -590,9 +605,28 @@ export async function renderMarkdownBody(
         `${at < 0 ? html : html.slice(0, at)}</div><!--/drop-doc-poll-->${at < 0 ? "" : html.slice(at)}`
       )
     }
+    const changes = new Map<Node, TourStep>()
+    for (const node of document.nodes) {
+      const step = tourStep(node)
+      if (step) changes.set(node, step)
+    }
+    const tour = [...changes.values()].sort((a, b) => b.priority - a.priority)
+    const renderBeforeAfter: NodeHandler = async (node, state) => {
+      const [, { title }, ...shots] = node
+      const compare = await preset.components.compare!(["compare", { title }, ...shots], state)
+      const step = changes.get(node)
+      if (!step) return compare
+      const link = new URL(step.after)
+      link.hash = new URLSearchParams({ "drop-tour": blobKey }).toString()
+      return (
+        compare +
+        `<p><a href="${escapeHtml(link.href)}" target="_blank" rel="noopener noreferrer">Open preview tour</a></p>`
+      )
+    }
     const content = await renderHtmlFromDocument(document, {
       components: {
         ...preset.components,
+        "before-after": renderBeforeAfter,
         poll: renderPoll,
         pull: renderPull,
         files: renderFiles,
@@ -612,6 +646,7 @@ export async function renderMarkdownBody(
     })
     return {
       title: documentTitle(document),
+      ...(tour.length && { tour }),
       html: revision + problems + (content || '<p class="empty-document">This document is empty.</p>'),
       ...(retry && { retry: true as const }),
     }

@@ -295,7 +295,7 @@ test("decision keys only work on new private Markdown cards in an owned personal
 })
 
 test("the session follows the publisher of each version across ownership changes", async () => {
-  const thread = "t3-thread://v2/env/source"
+  const thread = "claude:source"
   const agent = { harness: "Codex", model: "example", session: { thread } }
   const doc = (await call(publish, { markdown: "# One", note: "One", lifetime: "review", share: "public", agent }))
     .structuredContent
@@ -314,7 +314,7 @@ test("the session follows the publisher of each version across ownership changes
     [thread, undefined],
   )
   state.who = { ...who, userId: "new", name: "New" }
-  assert.doesNotMatch(JSON.stringify(await versions()), /t3-thread/)
+  assert.doesNotMatch(JSON.stringify(await versions()), /claude:/)
 })
 
 test("read_drop returns the revision publish needs after grouped inline edits", async () => {

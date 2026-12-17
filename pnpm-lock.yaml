@@ -57,6 +57,7 @@ overrides:
   better-auth: 1.7.30
   '@better-auth/oauth-provider': 1.7.30
   vite@*: npm:@voidzero-dev/vite-plus-core@8.3.8001
+  whoacted: https://pkg.pr.new/whoacted@304ecb1
 
 pnpmfileChecksum: sha256-8nGb6beLH6d2nsxD8QO9rz+ZxKMtdjGwf9yIYJVcy0c=
 
@@ -387,8 +388,8 @@ importers:
         specifier: 5.5.1
         version: 5.5.1(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@26.6.10)(@volar/typescript@2.4.30(typescript@6.0.3))(@vue/language-core@3.3.14)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.3.14(typescript@6.0.3))(yaml@2.9.1))(@vue/compiler-sfc@3.5.46)(esbuild@0.28.2)(rolldown@1.2.19)(vue@3.5.46(typescript@6.0.3))
       whoacted:
-        specifier: 0.1.0
-        version: 0.1.0
+        specifier: https://pkg.pr.new/whoacted@304ecb1
+        version: https://pkg.pr.new/whoacted@304ecb1
       whocalls:
         specifier: ^0.0.3
         version: 0.0.3
@@ -10759,8 +10760,9 @@ packages:
     engines: {node: ^16.13.0 || >=18.0.0}
     hasBin: true
 
-  whoacted@0.1.0:
-    resolution: {integrity: sha512-I85lCkGKw8UWkvagBrEKMa/7EvGFtuvFqzpsf84I1d7INTW3O8J0nKfvSi4iKzz0H11qSo9cSVX4++UG5zh+Ww==}
+  whoacted@https://pkg.pr.new/whoacted@304ecb1:
+    resolution: {integrity: sha512-fg9JheqbgoEhAohUA3LaOYYiTmWeIbum6rZ34fqVlDFROmr96WvR8rYDTB8A1yk6oZtleRL4JKfYa+kVeQyiFg==, tarball: https://pkg.pr.new/whoacted@304ecb1}
+    version: 0.1.0
 
   whocalls@0.0.3:
     resolution: {integrity: sha512-LfcKQmGPLKJARxhe2v1hjiaSIBm1RGlynzQI9ek8vU4qSZX5+pNq+DU7GLZvkOWj5PqnYm5MCIM1j2aX3ZdCHg==}
@@ -14849,7 +14851,7 @@ snapshots:
       nitro: 3.0.261103-rc
       nostics: 1.4.0
       valibot: 1.6.0(typescript@6.0.3)
-      whoacted: 0.1.0
+      whoacted: https://pkg.pr.new/whoacted@304ecb1
     optionalDependencies:
       vite: '@voidzero-dev/vite-plus-core@8.3.8001(@types/node@26.6.10)(@volar/typescript@2.4.30(typescript@6.0.3))(@vue/language-core@3.3.14)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.3.14(typescript@6.0.3))(yaml@2.9.1)'
     transitivePeerDependencies:
@@ -21671,7 +21673,7 @@ snapshots:
     dependencies:
       isexe: 3.1.5
 
-  whoacted@0.1.0: {}
+  whoacted@https://pkg.pr.new/whoacted@304ecb1: {}
 
   whocalls@0.0.3:
     dependencies:

@@ -1,3 +1,4 @@
+import type { TourStep } from "./before-after"
 import type { H3Event } from "vite-hub/server"
 import { defineCachedFunction } from "nitro/cache"
 import { useStorage } from "nitro/storage"
@@ -11,10 +12,11 @@ interface MarkdownRender {
   title: string
   html: string
   source: string
+  tour?: TourStep[]
   retry?: true
   failed?: true
 }
-type Render = (text: string) => Promise<{ title: string; html: string; retry?: true; failed?: true }>
+type Render = (text: string) => Promise<Omit<MarkdownRender, "source">>
 
 const cached = defineCachedFunction(
   async (
@@ -30,7 +32,7 @@ const cached = defineCachedFunction(
     name: "markdown",
     maxAge: MARKDOWN_CACHE_TTL,
     swr: false,
-    integrity: `${comarkUiVersion}+drop.63`,
+    integrity: `${comarkUiVersion}+drop.64`,
     validate: (entry: { value?: MarkdownRender }) => entry.value !== undefined && !entry.value.retry,
     getMaxAge: (entry: { value?: MarkdownRender }) => (entry.value?.failed ? FAILED_RENDER_TTL : MARKDOWN_CACHE_TTL),
     getKey: (_event: H3Event | undefined, key: string) => key,

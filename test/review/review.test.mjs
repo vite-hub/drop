@@ -2389,3 +2389,48 @@ test("a box keeps a second screenshot with its area marked, and the comment keep
   assert.equal(sql.prepare("SELECT count(*) AS n FROM drops WHERE id = ?").get(marked.id).n, 0)
   assert.equal(objects.has(marked.blob_key), false)
 })
+
+test("a tour only discloses steps for the exact preview and images belonging to the readable doc", async () => {
+  const { default: tour } = await import("../../server/api/review/tour.get.ts")
+  site("site", { site_url: PATTERN, owner_id: "ada" })
+  state.who = ada
+  const {
+    body: { token: bearer },
+  } = await token()
+  const key = crypto.randomUUID() + ".md"
+  const read = (suffix = "") =>
+    answer(
+      tour,
+      request("/api/review/tour?key=" + key + suffix, {
+        headers: { origin: SITE, authorization: "Bearer " + bearer },
+      }),
+    )
+  insertDrop("doc", { blob_key: key, share: "private" })
+  insertDrop("shot", { kind: "image", parent_id: "doc", blob_key: "shot.png", content_type: "image/png" })
+  insertDrop("other", { kind: "image", blob_key: "other.png" })
+  const change = (origin, image) => `::before-after{target="#save"}
+:::screenshot{src="https://drop.example/f/${image}.png" href="https://main.example/" alt="Save"}
+:::
+:::screenshot{src="https://drop.example/f/after.png" href="${origin}/billing" alt="Pay"}
+:::
+::`
+  objects.set(key, {
+    body: new Blob([
+      [change(SITE, "shot"), change(SITE, "other"), change("https://other.preview.example.com", "shot")].join("\n\n"),
+    ]),
+    uploadedAt: new Date(),
+  })
+  assert.equal((await read()).status, 404)
+  sql.prepare("UPDATE drops SET owner_id='ada' WHERE id IN ('doc','shot')").run()
+  const { steps } = await json(await read())
+  assert.deepEqual(
+    steps.map((step) => step.after),
+    [SITE + "/billing", SITE + "/billing"],
+  )
+  const image = await read("&image=0")
+  assert.equal(image.headers.get("access-control-allow-origin"), SITE)
+  assert.equal(image.headers.get("cache-control"), "no-store")
+  assert.equal(await image.text(), "# Source")
+  assert.equal((await read("&image=1")).status, 404)
+  assert.equal((await read("&image=2")).status, 404)
+})
