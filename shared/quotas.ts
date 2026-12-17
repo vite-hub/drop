@@ -7,7 +7,6 @@ export const MIB = 1024 * 1024
 export const MAX_FILE_BYTES = 4 * MIB
 export const MAX_APP_FILES = 1000
 export const MAX_APP_BYTES = 25 * MIB
-/** Drop stores a server app as its archive and only the reader's browser unpacks it, so it may unpack to this many times the app size. */
 export const SERVER_APP_UNPACKED = 4
 export const DEFAULT_PRO_LIMITS = { drops: null, bytes: 1024 * MIB, writes: 10_000 } as const
 export const DEFAULT_FREE_KEPT = 10

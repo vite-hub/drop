@@ -4,10 +4,8 @@ import { MIB, SERVER_APP_UNPACKED } from "#shared/quotas"
 import type { AppServer } from "#shared/types"
 import { checkAppSize, quotaConfig } from "./quotas"
 
-/** The largest tar of an app: its files, their headers and padding, and the end blocks. */
 const tarBytes = (files: number, bytes: number) => bytes + files * 4096 + MIB
 
-/** The most one upload may carry. A server app's .tar.gz stays under it too, whatever it unpacks to. */
 export function maxArchiveBytes() {
   const { app } = quotaConfig()
   return tarBytes(app.files, app.bytes)
