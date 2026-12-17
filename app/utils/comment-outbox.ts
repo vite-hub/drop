@@ -69,7 +69,7 @@ function targetOf(metadata: Record<string, unknown> | undefined): Target | undef
 export const dropOf = (entry: CommentsOutboxEntry) =>
   entry.kind === "create" ? targetOf(entry.input.metadata)?.drop : entry.subject?.id
 
-function withImages(data: Record<string, unknown>, files: readonly Blob[]) {
+export function withImages(data: Record<string, unknown>, files: readonly Blob[]) {
   if (!files.length) return data
   const form = new FormData()
   form.append("data", JSON.stringify(data))

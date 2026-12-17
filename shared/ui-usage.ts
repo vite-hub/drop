@@ -7,6 +7,7 @@ export const UI_CONTROLS = [
   "approve",
   "comments",
   "list",
+  "agent",
   "pins",
   "page",
   "area",

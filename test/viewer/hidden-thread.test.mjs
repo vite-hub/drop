@@ -9,7 +9,10 @@ import { transpileModule } from "typescript"
 const source = readFileSync(new URL("../../app/components/DropViewer.vue", import.meta.url), "utf8")
 const hide = source.match(/function hideComments\(\) \{[\s\S]*?\n\}/)[0]
 const close = source.match(/function closeComments\(\) \{[\s\S]*?\n\}/)[0]
-const show = source.match(/function showComments\(\) \{[\s\S]*?\n\}/)[0]
+const show = ["showPanel", "showComments"]
+  .map((name) => source.match(new RegExp(`function ${name}\\([\\s\\S]*?\\n\\}`))[0])
+  .join("\n")
+  .replace('tab: "comments" | "agent"', "tab")
 const toggleArea = source.match(/function toggleCommentArea\(\) \{[\s\S]*?\n\}/)[0]
 const annotationSource = readFileSync(new URL("../../app/composables/useViewerAnnotations.ts", import.meta.url), "utf8")
 const select = annotationSource.match(/function commentOnSelection\(suggest = false\) \{[\s\S]*?\n  \}/)[0]
@@ -28,7 +31,7 @@ const build = new Function(
   `
   const commentsOpen = ref(true), popover = ref({ type: 'thread', id: 'area' })
   const overlays = reactive({ pins: false }), tool = ref('comment'), selection = ref(null)
-  const commenting = ref(true)
+  const commenting = ref(true), panelTab = ref('comments'), agentOpened = ref(false)
   const annotations = { beginFocus() {} }, reviewDock = ref(null), pageTab = ref(null)
   const hasComments = ref(true), editing = ref(false), shareOpen = ref(false), detailsPop = ref(null)
   const canMarkArea = ref(true), canUseCommentMode = ref(false), trashed = ref(false), commentMode = ref(false)
@@ -116,7 +119,7 @@ test("a sent pin comment leaves focus alone, so Comments' tooltip doesn't open o
       "focused",
       `
       const commentsOpen = ref(true), popover = ref({ type: 'new' }), floating = ref(true), tool = ref('comment')
-      const selection = ref(null), annotations = { beginFocus() {} }
+      const selection = ref(null), annotations = { beginFocus() {} }, hasComments = ref(true)
       const reviewDock = ref({ focusTrigger: () => focused.push('Comments') })
       let listBefore = false
       ${hide}
