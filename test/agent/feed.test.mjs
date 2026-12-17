@@ -6,7 +6,7 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle"
 import { H3Event, toResponse } from "vite-hub/server"
 import { mcpOAuth, verifyMcpRequest } from "@vite-hub/auth/mcp"
 import { afterEach, beforeEach, test, vi } from "vite-plus/test"
-import { insertDrop, migrate, reset, sql, state } from "../cost/harness.mjs"
+import { insertDrop, insertVersion, migrate, reset, sql, state } from "../cost/harness.mjs"
 
 const { default: schema } = await import("../../server/databases/default/index.ts")
 const { dropOAuth, notesResource } = await import("../../server/utils/oauth-resources.ts")
@@ -14,6 +14,7 @@ const { default: feedGet } = await import("../../server/api/agent/feed/index.get
 const { default: ackPost } = await import("../../server/api/agent/feed/ack.post.ts")
 const { default: commentsPost } = await import("../../server/api/drops/[id]/comments.post.ts")
 const { default: replyPost } = await import("../../server/api/comments/[id]/replies.post.ts")
+const { default: decisionDelete } = await import("../../server/api/drops/[id]/decision.delete.ts")
 const { default: decisionPut } = await import("../../server/api/drops/[id]/decision.put.ts")
 const { default: membersOnly } = await import("../../server/middleware/0.2.members-only.ts")
 const { addAgentFeedEvent, machineOnline } = await import("../../server/utils/agent-feed.ts")
@@ -168,10 +169,12 @@ const poll = ({ token = adaToken, after = 0, wait = 0, machine = "laptop" } = {}
   reply(feedGet, request(`/api/agent/feed?after=${after}&wait=${wait}&machine=${machine}`, { token }))
 const ack = (body, token = adaToken) => reply(ackPost, request("/api/agent/feed/ack", { method: "POST", token, body }))
 
-const commentOn = (id, person, extra = {}) => {
-  state.who = { ...person.who, ...extra }
+const commentOn = (id, person, version) => {
+  state.who = person.who
   const body = { kind: "page", selector: "", ox: 0, oy: 0, body: SECRET }
-  return commentsPost(request(`/api/drops/${id}/comments`, { method: "POST", body, id }))
+  return commentsPost(
+    request(`/api/drops/${id}/comments${version ? `?v=${version}` : ""}`, { method: "POST", body, id }),
+  )
 }
 const answer = (id, person) => {
   state.who = person.who
@@ -231,6 +234,27 @@ test("an owner's comment on an Inbox drop gives one event, with ids and no text"
   assert.ok(!JSON.stringify(sql.prepare("SELECT * FROM agent_feed_events").all()).includes(SECRET))
 })
 
+test("comments on archived versions only expose the owner's session from that version", async () => {
+  for (const [version, publisher] of [
+    [1, bob],
+    [2, ada],
+  ]) {
+    insertVersion("card", version, {
+      publisher_id: publisher.who.userId,
+      agent: JSON.stringify({ harness: "Agent", session: { thread: `archived-${version}` } }),
+    })
+    await commentOn("card", ada, version)
+  }
+  const { events } = (await poll()).body
+  assert.deepEqual(
+    events.map(({ version, session }) => ({ version, session })),
+    [
+      { version: 1, session: null },
+      { version: 2, session: "archived-2" },
+    ],
+  )
+})
+
 test("an owner's reply gives its own event, an agent's reply in the owner's name gives none", async () => {
   const thread = await commentOn("card", ada)
   const send = () =>
@@ -255,6 +279,20 @@ test("an owner's answer on an Inbox drop gives one event with its question", asy
     { kind: "decision", dropId: "card", questionId: "color", session: "session-1" },
   )
   assert.ok(!text.includes(SECRET))
+})
+
+test("withdrawing an answer only notifies the session when a pick was removed", async () => {
+  await answer("card", ada)
+  const { cursor } = (await poll()).body
+  const clear = () =>
+    decisionDelete(request("/api/drops/card/decision?v=3&question=color", { method: "DELETE", id: "card" }))
+  await clear()
+  await clear()
+  const { events } = (await poll({ after: cursor })).body
+  assert.deepEqual(
+    events.map(({ kind, version, questionId }) => ({ kind, version, questionId })),
+    [{ kind: "decision", version: 3, questionId: "color" }],
+  )
 })
 
 test("a session someone else declared, or none, is null", async () => {

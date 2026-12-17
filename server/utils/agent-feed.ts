@@ -36,14 +36,20 @@ export async function addAgentFeedEvent(event: NewEvent) {
 export async function tellCardSession(
   authorId: string,
   dropId: string,
+  version: number,
   about: { kind: "comment"; messageId: string } | { kind: "decision"; questionId: string },
 ) {
-  const [card] = await db.all<{ version: number; session: string | null }>(sql`
-    SELECT d.version, CASE WHEN coalesce(d.publisher_id, d.session_publisher_id) = d.owner_id
-      THEN json_extract(d.agent, '$.session.thread') END AS session
+  const [card] = await db.all<{ session: string | null }>(sql`
+    SELECT CASE WHEN d.version = ${version} THEN
+      CASE WHEN coalesce(d.publisher_id, d.session_publisher_id) = d.owner_id
+        THEN json_extract(d.agent, '$.session.thread') END
+    ELSE (
+      SELECT json_extract(v.agent, '$.session.thread') FROM drop_versions v
+      WHERE v.drop_id = d.id AND v.version = ${version} AND v.publisher_id = d.owner_id
+    ) END AS session
     ${queueCards(authorId)} AND d.id = ${dropId} AND d.owner_id = f.user_id
       AND EXISTS (SELECT 1 FROM user WHERE id = f.user_id AND role = 'admin')`)
-  if (card) await addAgentFeedEvent({ ownerId: authorId, dropId, ...card, ...about })
+  if (card) await addAgentFeedEvent({ ownerId: authorId, dropId, version, ...card, ...about })
 }
 
 export async function recordPoll(ownerId: string, machine: string) {

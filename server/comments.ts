@@ -212,7 +212,7 @@ export default defineComments({
       noticeComments(undefined, { id: dropId }, [written]),
       message.actor
         ? undefined
-        : tellCardSession(message.author.id, dropId, { kind: "comment", messageId: message.id }),
+        : tellCardSession(message.author.id, dropId, written.version, { kind: "comment", messageId: message.id }),
     ])
   },
 

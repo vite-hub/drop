@@ -511,6 +511,7 @@ export async function changePick(
   if (!decision) throw new HTTPError({ status: 400, statusText: "This drop has no such question." })
   const voter = voterFor(Boolean(decision.decide), who)
   const current = and(eq(drops.id, drop.id), eq(drops.version, version), eq(revisedAt, revision))!
+  const notifySession = () => tellCardSession(who.userId, drop.id, version, { kind: "decision", questionId: id })
   if (answer === null) {
     const [matched, removed] = await db.batch([
       db.select({ id: drops.id }).from(drops).where(current),
@@ -529,6 +530,7 @@ export async function changePick(
     ])
     if (!matched.length) throw stale()
     await deleteImages(removed.flatMap((row) => row.images ?? []))
+    if (removed.length) await notifySession()
     await noticeApproval(event, drop)
     return { ok: true as const, ...(await answerState(drop, who, decision)) }
   }
@@ -562,7 +564,7 @@ export async function changePick(
       throw stale()
     }
     const message = await addMessage(drop, who, decision, "", { at, images: added, requestId })
-    await tellCardSession(who.userId, drop.id, { kind: "decision", questionId: id })
+    await notifySession()
     await noticeApproval(event, drop)
     return { message, ...(await answerState(drop, who, decision)) }
   }
@@ -607,7 +609,7 @@ export async function changePick(
     answer.message && (said || added.length)
       ? await addMessage(drop, who, decision, said ?? "", { at, images: added, requestId })
       : undefined
-  await tellCardSession(who.userId, drop.id, { kind: "decision", questionId: id })
+  await notifySession()
   await noticeApproval(event, drop)
   const attached = await answerImagesById(images)
   const shown = images.flatMap((image) => attached.get(image) ?? [])
