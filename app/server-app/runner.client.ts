@@ -1,7 +1,9 @@
 import { bootWebContainer, unpackArchive } from "vite-hub/web-container"
 import { vivari } from "@vite-hub/web-container/vivari"
+import { serverAppRuntime } from "../../shared/plan-runtime"
 import { SERVER_APP_BASE } from "../../shared/server-app"
 import { APP_ARCHIVE_PATH, type AppServer } from "../../shared/types"
+import { appUrl, relay } from "./relay"
 
 const GRANT = "drop-grant"
 const STARTED = "drop-started"
@@ -37,6 +39,26 @@ function show(state: "failed" | "idle" | "refused", message: string, output?: st
   status.replaceChildren(...parts)
 }
 
+const framed = parent !== window
+
+let opening = location.pathname + location.search + location.hash
+let preview: string | undefined
+function open(path: string) {
+  opening = path
+  const url = preview && appUrl(path, preview)
+  if (url) frame.src = url
+}
+
+function listen(viewer: string) {
+  addEventListener("message", (event) => {
+    const relayed = relay(event, { viewer: parent, viewerOrigin: viewer, app: frame.contentWindow, appOrigin: origin })
+    if (!relayed) return
+    if ("open" in relayed) open(relayed.open)
+    else if (relayed.to === "app") frame.contentWindow?.postMessage(relayed.message, origin)
+    else parent.postMessage(relayed.message, viewer)
+  })
+}
+
 async function start(grant: string) {
   const headers = { "x-drop-grant": grant }
   let output = ""
@@ -48,11 +70,13 @@ async function start(grant: string) {
     ])
     if (config.status === 404 || archive.status === 404) return show("refused", "Open this app from Drop to run it.")
     if (!config.ok || !archive.ok) throw new Error(`Drop answered ${config.ok ? archive.status : config.status}.`)
-    const server: AppServer = await config.json()
+    const server: AppServer & { viewer?: string } = await config.json()
+    if (framed && server.viewer) listen(server.viewer)
     const container = await bootWebContainer({
       files: await unpackArchive(archive),
       runtime: vivari({ base: SERVER_APP_BASE, documentIsolationPolicy: "isolate-and-require-corp" }),
       coep: "require-corp",
+      previewScript: serverAppRuntime(),
     })
     const env = { DROP_APP_URL: location.origin, ...server.env }
     // SAFETY: publish requires at least one argument in a server's command.
@@ -64,8 +88,8 @@ async function start(grant: string) {
         },
       }),
     )
-    const preview = await run.previewReady!
-    frame.src = new URL(location.pathname.slice(1) + location.search + location.hash, preview.url).href
+    preview = (await run.previewReady!).url
+    open(opening)
     frame.hidden = false
     status.hidden = true
     status.dataset.state = "running"

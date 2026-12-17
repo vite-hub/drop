@@ -12,7 +12,13 @@ export function useDropFrame(
   const held = new WeakMap<Window, FrameMessage[]>()
   function receive(message: FrameMessage) {
     if (!frame.value) return
-    if (message.type === "ready") ready.value = true
+    if (message.type === "ready") {
+      if (ready.value) {
+        ready.value = false
+        return void nextTick(() => receive(message))
+      }
+      ready.value = true
+    }
     const rect = frame.value.getBoundingClientRect()
     onMessage(message, { left: rect.left, top: rect.top, scale: rect.width / (frame.value.offsetWidth || rect.width) })
   }

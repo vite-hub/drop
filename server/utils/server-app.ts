@@ -22,7 +22,10 @@ export async function serveServerAppHost(event: H3Event): Promise<Response> {
     const app = await grantedServerApp(event)
     if (!app) return notFound()
     if (pathname.endsWith(".json"))
-      return Response.json(app.server, { headers: { "Cache-Control": "private, no-store", ...noindex } })
+      return Response.json(
+        { ...app.server, viewer: app.viewer },
+        { headers: { "Cache-Control": "private, no-store", ...noindex } },
+      )
     return blob.serve(event.req, app.blobKey, { cacheControl: "private, no-store", headers: noindex })
   }
   if (pathname.startsWith(SERVER_APP_BASE)) return (await runtimeFile(event, pathname)) ?? notFound()
