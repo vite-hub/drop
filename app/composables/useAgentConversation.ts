@@ -2,6 +2,7 @@ import type { AgentConversation, AgentMessage, AgentMessageStatus } from "#share
 
 const REFRESH = 5000
 const IDLE_REFRESH = 30_000
+const FOLLOW_MS = 3_600_000
 
 export function useAgentConversation(drop: string, shown: () => boolean) {
   const url = `/api/drops/${drop}/agent`
@@ -27,9 +28,18 @@ export function useAgentConversation(drop: string, shown: () => boolean) {
     const last = conversation.value?.start.last
     return Boolean(last && isPendingStart(last.status))
   })
+  // The session the owner just started, until it replies or an hour has passed.
+  const following = computed(() => {
+    const { last } = conversation.value?.start ?? {}
+    if (!last?.session || Date.now() - last.at > FOLLOW_MS) return null
+    if (!(isPendingStart(last.status) || ["delivered", "failed"].includes(last.status))) return null
+    return conversation.value!.thread.some(({ agent, createdAt }) => agent && createdAt > last.at) ? null : last.session
+  })
   const moving = computed(
     () =>
-      starting.value || Object.values(conversation.value?.statuses ?? {}).some(({ status }) => !isFinalStatus(status)),
+      starting.value ||
+      Boolean(following.value) ||
+      Object.values(conversation.value?.statuses ?? {}).some(({ status }) => !isFinalStatus(status)),
   )
   const interval = computed(() => (moving.value ? REFRESH : IDLE_REFRESH))
   const { pause, resume } = useIntervalFn(refresh, interval, { immediate: false })
@@ -77,5 +87,5 @@ export function useAgentConversation(drop: string, shown: () => boolean) {
     await refresh()
   }
 
-  return { conversation, problem, refresh, send, press, start, cancel, pick }
+  return { conversation, following, problem, refresh, send, press, start, cancel, pick }
 }

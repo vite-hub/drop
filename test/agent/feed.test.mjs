@@ -144,7 +144,7 @@ const card = (id, overrides = {}) =>
     ...overrides,
   })
 
-function request(path, { method = "GET", token, body, id } = {}) {
+function request(path, { method = "GET", token, body, id, signal } = {}) {
   const event = new H3Event(
     new Request(`${DROP}${path}`, {
       method,
@@ -153,6 +153,7 @@ function request(path, { method = "GET", token, body, id } = {}) {
         ...(body ? { "content-type": "application/json" } : {}),
       },
       body: body ? JSON.stringify(body) : undefined,
+      signal,
     }),
   )
   event.context.log = { set() {}, error() {}, warn() {} }
@@ -392,6 +393,30 @@ test("a waiting poll answers with an event that arrives meanwhile", async () => 
   const waiting = poll({ wait: 10 })
   await commentOn("card", ada)
   assert.equal((await waiting).body.events.length, 1)
+})
+
+test("a machine that hangs up its waiting poll is offline at once, unless it already polled again", async () => {
+  const hangUp = new AbortController()
+  const waiting = reply(
+    feedGet,
+    request("/api/agent/feed?wait=10&machine=laptop", { token: adaToken, signal: hangUp.signal }),
+  )
+  await vi.waitFor(async () => assert.equal(await machineOnline(ada.who.userId), true))
+  hangUp.abort()
+  await waiting
+  assert.equal(await machineOnline(ada.who.userId), false)
+
+  const again = new AbortController()
+  const first = reply(
+    feedGet,
+    request("/api/agent/feed?wait=10&machine=laptop", { token: adaToken, signal: again.signal }),
+  )
+  await vi.waitFor(async () => assert.equal(await machineOnline(ada.who.userId), true))
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  await poll()
+  again.abort()
+  await first
+  assert.equal(await machineOnline(ada.who.userId), true)
 })
 
 test("an empty feed is 204, and every call records when the machine polled", async () => {

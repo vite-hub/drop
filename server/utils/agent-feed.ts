@@ -67,6 +67,21 @@ export async function recordPoll(ownerId: string, machine: string) {
     .insert(agentMachines)
     .values({ ownerId, machine, lastPollAt })
     .onConflictDoUpdate({ target: [agentMachines.ownerId, agentMachines.machine], set: { lastPollAt } })
+  return lastPollAt
+}
+
+// A poll the machine hung up on means it is offline now, unless a newer poll has already recorded it again.
+export async function recordHangup(ownerId: string, machine: string, lastPollAt: number) {
+  await db
+    .update(agentMachines)
+    .set({ lastPollAt: 0 })
+    .where(
+      and(
+        eq(agentMachines.ownerId, ownerId),
+        eq(agentMachines.machine, machine),
+        eq(agentMachines.lastPollAt, lastPollAt),
+      ),
+    )
 }
 
 export async function machineOnline(ownerId: string) {

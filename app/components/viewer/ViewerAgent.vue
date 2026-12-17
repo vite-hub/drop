@@ -8,7 +8,10 @@ const emit = defineEmits<{ openComment: [comment: DropComment] }>()
 const { user, people } = injectDropComments()!
 const notify = useNotify()
 const now = useRelativeNow()
-const { conversation, problem, refresh, send, press, start, cancel, pick } = useAgentConversation(drop, () => shown)
+const { conversation, following, problem, refresh, send, press, start, cancel, pick } = useAgentConversation(
+  drop,
+  () => shown,
+)
 const composer = useTemplateRef<{
   focus: () => void
   attach: (comment: DropComment) => void
@@ -95,6 +98,7 @@ watch(
 )
 
 const live = computed(() => {
+  if (shown && following.value) return following.value
   const latest = rows.value.findLast((row) => row.status)?.status
   return shown && latest && ["delivered", "queued", "working"].includes(latest)
     ? (responsible.value?.session ?? null)
