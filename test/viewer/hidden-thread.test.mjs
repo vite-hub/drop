@@ -26,10 +26,11 @@ const build = new Function(
   "computed",
   "shallowRef",
   "watch",
+  "nextTick",
   "onScopeDispose",
   "createCommentVisibility",
   `
-  const commentsOpen = ref(true), popover = ref({ type: 'thread', id: 'area' })
+  const commentsOpen = ref(true), reviewOpen = ref(false), popover = ref({ type: 'thread', id: 'area' })
   const overlays = reactive({ pins: false }), tool = ref('comment'), selection = ref(null)
   const commenting = ref(true), panelTab = ref('comments'), agentOpened = ref(false)
   const annotations = { beginFocus() {} }, reviewDock = ref(null), pageTab = ref(null)
@@ -41,16 +42,20 @@ const build = new Function(
   ${toggleArea}
   ${select}
   ${shown}
-  return { commentsOpen, popover, showSent, overlays, shownWhileHidden, closeComments, showComments, selection, commentOnSelection, toggleCommentArea }
+  return { commentsOpen, reviewOpen, popover, showSent, overlays, shownWhileHidden, closeComments, showComments, selection, commentOnSelection, toggleCommentArea }
 `,
 )
 const setup = () =>
-  effectScope().run(() => build(ref, reactive, computed, shallowRef, watch, onScopeDispose, createCommentVisibility))
+  effectScope().run(() =>
+    build(ref, reactive, computed, shallowRef, watch, nextTick, onScopeDispose, createCommentVisibility),
+  )
 
 test("the live-site area shortcut reports success only when it opens comments", () => {
   const state = setup()
   state.closeComments()
+  state.reviewOpen.value = true
   assert.equal(state.toggleCommentArea(), true)
+  assert.equal(state.reviewOpen.value, false)
   assert.equal(state.commentsOpen.value, true)
   assert.ok(!state.toggleCommentArea())
   state.closeComments()
@@ -116,6 +121,7 @@ test("a sent pin comment leaves focus alone, so Comments' tooltip doesn't open o
     new Function(
       "ref",
       "watch",
+      "nextTick",
       "focused",
       `
       const commentsOpen = ref(true), popover = ref({ type: 'new' }), floating = ref(true), tool = ref('comment')
@@ -127,11 +133,12 @@ test("a sent pin comment leaves focus alone, so Comments' tooltip doesn't open o
       ${watcher}
       return { commentsOpen, popover, floating }
     `,
-    )(ref, watch, focused),
+    )(ref, watch, nextTick, focused),
   )
   state.popover.value = null
   state.floating.value = false
   await nextTick()
+  await nextTick() // Flush any focus callback scheduled by the watcher.
   assert.equal(state.commentsOpen.value, false)
   assert.deepEqual(focused, [])
 })

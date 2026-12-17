@@ -32,6 +32,9 @@ const require = createRequire(import.meta.url)
 const root = fileURLToPath(new URL("../../", import.meta.url))
 const components = new Map()
 const candidates = [
+  "w-96",
+  "max-sm:w-full",
+  "w-0",
   "grid-cols-[1fr]",
   "grid-cols-[0fr]",
   "max-sm:hidden",
@@ -52,6 +55,7 @@ for (const name of [
   "ViewerTyping",
   "ViewerReviewDock",
   "ViewerDecision",
+  "ViewerGitHubReview",
   "ViewerMoreMenu",
   "ViewerPageComposer",
   "ViewerPageTab",
@@ -106,6 +110,7 @@ const entry = `
   import Decision from "ViewerDecision"
   import { DialogRoot, DialogPortal, DialogContent, DialogTitle, DialogDescription } from "reka-ui"
   import Comments from "ViewerCommentsSegment"
+  import Review from "ViewerGitHubReview"
   import More from "ViewerMoreMenu"
   import Composer from "ViewerPageComposer"
   import PageTab from "ViewerPageTab"
@@ -176,6 +181,18 @@ const entry = `
     setup() {
       const open = Vue.ref(false)
       const params = new URL(location.href).searchParams
+      if (params.has("github")) {
+        window.useNotify = () => ({ say() {} })
+        const tab = Vue.ref(params.has("opened") ? "review" : null)
+        return () => Vue.h("div", { style: "display:flex;height:100dvh" }, [
+          Vue.h("main", { style: "flex:1" }, Vue.h("button", { onClick: () => tab.value = "review" }, "Review")),
+          Vue.h(Review, {
+            tab: tab.value, hasComments: !params.has("folder"), dropId: "doc", review: { connected: true, repo: "owner/repo", number: 12 },
+            refreshTarget: async () => {}, onReview: () => tab.value = "review",
+            onComments: () => tab.value = "comments", onClose: () => tab.value = null,
+          }, () => Vue.h("textarea", { "aria-label": "Comment draft" })),
+        ])
+      }
       const withPrompt = params.has("prompt")
       const commenting = Vue.ref(!withPrompt && !params.has("idle"))
       const zen = params.has("zen")
@@ -447,6 +464,8 @@ const entry = `
       ]
     },
   })
+  app.component("UiRadioGroup", { render: () => null })
+  app.component("UiTextarea", { setup: () => () => Vue.h("textarea") })
   app.component("UiKbd", { props: { value: String }, setup: props => () => Vue.h("kbd", null, props.value) })
   app.component("UiModal", {
     props: { open: Boolean, title: String, content: Object },
@@ -502,6 +521,54 @@ const bundle = await build({
 const script = (Array.isArray(bundle) ? bundle[0] : bundle).output.find(
   (item) => item.type === "chunk" && item.isEntry,
 ).code
+
+test("GitHub review on folders only offers the review form", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage()
+    // The lazy panel can mount after the user has already opened Review.
+    await openDock(page, "?github&folder&opened")
+    const review = page.getByRole("tab", { name: "GitHub Review" })
+    await review.waitFor()
+    assert.equal(await review.evaluate((el) => el === document.activeElement), true)
+    assert.equal(await page.getByRole("tab").count(), 1)
+    assert.equal(await page.getByLabel("Comment draft").count(), 0)
+  } finally {
+    await browser.close()
+  }
+}, 15000)
+
+test("GitHub review pushes the document aside and keeps both drafts across tabs", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 1200, height: 800 }, reducedMotion: "reduce" })
+    await openDock(page, "?github")
+    const width = () => page.locator("main").evaluate((el) => el.clientWidth)
+    assert.equal(await width(), 1200)
+    await page.getByRole("button", { name: "Review", exact: true }).click()
+    const review = page.getByRole("tab", { name: "GitHub Review" })
+    await review.waitFor()
+    assert.equal(await width(), 1200 - 384)
+    assert.equal(await review.evaluate((el) => el === document.activeElement), true)
+    await page.getByLabel("Message").fill("Ready")
+    await page.getByRole("tab", { name: "All comments" }).click()
+    await page.getByLabel("Comment draft").fill("Check this")
+    await review.click()
+    assert.equal(await page.getByLabel("Message").inputValue(), "Ready")
+    await page.keyboard.press("ArrowRight")
+    assert.equal(await page.getByRole("textbox", { name: "Comment draft" }).inputValue(), "Check this")
+    await page.keyboard.press("Escape")
+    assert.equal(await width(), 1200)
+    await page.setViewportSize({ width: 320, height: 640 })
+    await page.getByRole("button", { name: "Review", exact: true }).click()
+    assert.equal(
+      await page.locator("#drop-review").evaluate((el) => el.clientWidth === 320 && el.scrollWidth === 320),
+      true,
+    )
+  } finally {
+    await browser.close()
+  }
+}, 15000)
 
 test("working dots overlap the avatar even when the toolbar enlarges touch targets", async () => {
   const browser = await chromium.launch()

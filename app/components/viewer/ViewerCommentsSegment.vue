@@ -11,6 +11,7 @@ defineProps<{
   waiting?: number
   reference?: HTMLElement
   listOpen: boolean
+  listId?: string
   canUseMode: boolean
   pins?: boolean
   pinsShown?: boolean
@@ -34,7 +35,7 @@ const emit = defineEmits<{ toggle: []; pins: [] }>()
         :active="canUseMode ? on : listOpen"
         :count="count"
         :unseen="unseen"
-        :aria-controls="canUseMode ? undefined : 'drop-comments'"
+        :aria-controls="canUseMode ? undefined : listId"
         :aria-expanded="canUseMode ? undefined : listOpen"
         :aria-keyshortcuts="shortcut"
         :icon-only="iconOnly"
