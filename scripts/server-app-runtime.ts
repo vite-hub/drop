@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url"
 import type { NitroModule } from "nitro/types"
 import { SERVER_APP_BASE } from "../shared/server-app.ts"
 
-const runner = fileURLToPath(new URL("../app/server-app/runner.ts", import.meta.url))
+const runner = fileURLToPath(new URL("../app/server-app/runner.client.ts", import.meta.url))
 const script = { "content-type": "text/javascript; charset=utf-8", "cross-origin-resource-policy": "same-origin" }
 
 async function runtimeFiles() {
