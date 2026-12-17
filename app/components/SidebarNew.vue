@@ -33,7 +33,7 @@ async function newFolder() {
   if (folder) await navigateTo(`/drops/${folder.id}`)
 }
 
-const access = computed(() => me.value && SHARE_LABELS[defaultShare(me.value.mode, me.value.publicLinkDays)])
+const access = computed(() => me.value && SHARE_LABELS[defaultShare(me.value.mode, me.value.publicLinks)])
 const items = computed<DropdownMenuItem[][]>(() => [
   [
     ...(access.value ? [{ type: "label" as const, label: `New drops · ${access.value}` }] : []),

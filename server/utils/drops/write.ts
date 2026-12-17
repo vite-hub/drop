@@ -31,7 +31,7 @@ import { background, logDrop } from "../logs"
 import { checkAppSize, requireKeepSlot, withDropQuota } from "../quotas"
 import { expiryPolicy } from "../expiry"
 import { nextPlacedAt, touchFolder, uniqueSlug, withAncestors } from "../nodes"
-import { modeFor, publicUntilAfterLifetime, shareFields } from "../share"
+import { modeFor, shareFor } from "../share"
 import { textStatements } from "../search"
 import { docPolls } from "../decision-polls"
 import type { DropDecision, DropKind } from "#shared/types"
@@ -321,12 +321,11 @@ export async function createDocDrop(
   await requireKeepSlot(ownerId, life, own?.lifetime === "keep", !parentId)
   const labelled = previous || attachment ? undefined : await (input.labeler ?? labeler(undefined))(ownerId)
   const mode = modeFor(previous ?? folder, event)
-  const shareLifetime = previous?.parentId ? previous.lifetime : life.lifetime
-  const share = attachment
-    ? { share: "private" as const, publicUntil: null }
+  const share: Share = attachment
+    ? "private"
     : own && input.share === undefined
-      ? { share: own.share, publicUntil: publicUntilAfterLifetime(own, life.lifetime, event) }
-      : shareFields(input.share, { kind, team: mode === "team", nested: !!folder, lifetime: shareLifetime }, event)
+      ? own.share
+      : shareFor(input.share, { kind, team: mode === "team", nested: !!folder }, event)
 
   const markdown = kind === "markdown" && text !== undefined ? await import("../markdown-document") : undefined
   const warnings = markdown && text !== undefined ? await markdown.requirePublishableMarkdown(text, event) : []
@@ -398,7 +397,8 @@ export async function createDocDrop(
         size: input.bytes.byteLength,
         version: squash?.version ?? (previous?.version ?? 0) + 1,
         slug,
-        ...share,
+        share,
+        publicUntil: null,
         teamFolder: false,
         actorKind: who.actorKind,
         actorName: who.actorName,
@@ -417,7 +417,7 @@ export async function createDocDrop(
         parentId,
         parentVersion: previous?.parentVersion ?? null,
         draftImage: Boolean(attachment),
-        shareReview: isPublic(share.share) ? await shareReviewFor(ownerId, event) : null,
+        shareReview: isPublic(share) ? await shareReviewFor(ownerId, event) : null,
         quarantinedAt: own?.quarantinedAt ?? null,
         publishToken: input.live ? liveToken(input.live.documentId, Boolean(squash)) : null,
         teamId: null,
@@ -717,16 +717,11 @@ export async function publishApp(
   const labelled = row ? undefined : await (input.labeler ?? labeler(undefined))(ownerId)
   const note = input.note?.trim() || null
   const mode = modeFor(row ?? folder, event)
-  const shareLifetime = row?.parentId ? row.lifetime : life.lifetime
   const share =
     own && input.share === undefined
-      ? { share: own.share, publicUntil: publicUntilAfterLifetime(own, life.lifetime, event) }
-      : shareFields(
-          input.share,
-          { kind: "app", team: mode === "team", nested: !!folder, lifetime: shareLifetime },
-          event,
-        )
-  const shareReview = !isPublic(share.share)
+      ? own.share
+      : shareFor(input.share, { kind: "app", team: mode === "team", nested: !!folder }, event)
+  const shareReview = !isPublic(share)
     ? null
     : own && isPublic(own.share) && input.share === undefined
       ? (own.shareReview ?? null)
@@ -819,7 +814,8 @@ export async function publishApp(
           slug,
           shareReview,
           quarantinedAt: own?.quarantinedAt ?? null,
-          ...share,
+          share,
+          publicUntil: null,
           teamFolder: false,
           actorKind: who.actorKind,
           actorName: who.actorName,
@@ -899,7 +895,7 @@ export async function publishApp(
               note,
               decisions: next.decisions,
               decisionsRevisedAt: null,
-              ...share,
+              share,
               shareReview,
             })
             .where(and(eq(drops.id, id), eq(drops.version, row.version)))

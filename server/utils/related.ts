@@ -148,13 +148,9 @@ export async function relatedDrops(
   return groups.slice(0, MAX_GROUPS)
 }
 
-const publicPathOf = (drop: DropRow, now: number) =>
+const publicPathOf = (drop: DropRow) =>
   [drop.raw ?? drop, ...(drop.ancestors ?? [])].flatMap((node) =>
-    isPublic(node.share) &&
-    (!node.shareReview || !drop.shareReview) &&
-    (node.publicUntil === null || node.publicUntil > now)
-      ? [node.id]
-      : [],
+    isPublic(node.share) && (!node.shareReview || !drop.shareReview) ? [node.id] : [],
   )
 const grantsOf = (drop: DropRow) => drop.grants ?? [{ share: drop.share }]
 
@@ -171,9 +167,8 @@ export async function findableBy(who: Identity, found: DropRow[], event?: H3Even
     viewable.filter((drop) => !shared.has(drop) && grantsOf(drop).some((grant) => isPublic(grant.share))),
   )
   if (sharePolicy(event).mode === "team") return viewable.filter((drop) => shared.has(drop) || linked.has(drop))
-  const now = Date.now()
   const visited = new Set<string>()
-  for (const ids of chunkParameters([...new Set([...linked].flatMap((drop) => publicPathOf(drop, now)))], {
+  for (const ids of chunkParameters([...new Set([...linked].flatMap(publicPathOf))], {
     reserved: 10,
   }))
     for (const row of await db
@@ -182,6 +177,6 @@ export async function findableBy(who: Identity, found: DropRow[], event?: H3Even
       .where(and(eq(dropVisits.userId, who.userId), inArray(dropVisits.dropId, ids))))
       visited.add(row.id)
   return viewable.filter(
-    (drop) => shared.has(drop) || (linked.has(drop) && publicPathOf(drop, now).some((id) => visited.has(id))),
+    (drop) => shared.has(drop) || (linked.has(drop) && publicPathOf(drop).some((id) => visited.has(id))),
   )
 }

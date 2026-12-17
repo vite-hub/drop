@@ -13,7 +13,7 @@ import { notifyQueues } from "./inbox-notices"
 import { logDrop } from "./logs"
 import { nextPlacedAt, touchFolder, uniqueSlug } from "./nodes"
 import { requireKeepSlot, withDropQuota } from "./quotas"
-import { modeFor, shareFields } from "./share"
+import { modeFor, shareFor } from "./share"
 import { shareReviewFor } from "./trust"
 
 export function linkAddress(url: string) {
@@ -61,11 +61,7 @@ export async function createLinkDrop(
   const life = folder ? lifetimeFields(who, {}, folder, event) : lifetimeFields(who, input, null, event)
   await requireKeepSlot(ownerId, life, false, !folder)
   const mode = modeFor(folder, event)
-  const { share, publicUntil } = shareFields(
-    input.share,
-    { kind: "link", team: mode === "team", nested: !!folder, lifetime: life.lifetime },
-    event,
-  )
+  const share = shareFor(input.share, { kind: "link", team: mode === "team", nested: !!folder }, event)
   const title = await linkTitle(href, input.title)
   return withDropQuota(ownerId, { drops: 1, bytes: 0, writes: 0 }, event, async (quota) => {
     const now = Date.now()
@@ -81,7 +77,7 @@ export async function createLinkDrop(
       version: 1,
       slug: await uniqueSlug(folder?.id ?? null, (input.slug && slugify(input.slug)) || slugify(title)),
       share,
-      publicUntil,
+      publicUntil: null,
       teamFolder: false,
       shareReview: isPublic(share) ? await shareReviewFor(ownerId, event) : null,
       quarantinedAt: null,

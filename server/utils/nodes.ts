@@ -85,7 +85,7 @@ export function resolveNode(row: Row, ancestors: Row[], days: number, now = Date
   const folderEntry = ancestors.every((node) => node.kind === "folder")
   const shareAt = (node: Row, index: number): Share => {
     if (privateNotes || (notesFolderAt !== -1 && index >= notesFolderAt)) return "private"
-    const share = shareNow(node, now, mode)
+    const share = shareNow(node, mode)
     const draftImageOfDocument = row.draftImage && index === 1 && node.kind === "markdown"
     return share === "public_edit" &&
       (!LINK_EDITABLE.has(row.kind) || (index > 0 && !folderEntry && !draftImageOfDocument))

@@ -32,6 +32,7 @@ Use an existing library API first. When a bug reproduces outside this app in a l
 
 - **A migration that copies rows into another table carries the source row's author** (`user_id`, `owner_id`, `author_id`, `created_by`, `agent`), never a literal `NULL`. Its test seeds a row with an author and asserts the copy has it. Applied migrations are never edited.
 - **`inbox_messages.access_role` and `access_state` are unused** since personal invitations were removed. `DROP COLUMN` counts as data loss in ViteHub's migration check, which refuses the migration on every existing database until someone approves it, so the columns stay in the schema.
+- **`drops.public_until` is unused** since public links stopped closing by themselves. `DROP COLUMN` counts as data loss in ViteHub's migration check, which refuses the migration on every existing database until someone approves it, so the column stays in the schema and new rows set it to `null`.
 
 ## Releases
 

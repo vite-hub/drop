@@ -16,7 +16,6 @@ const STEPS = {
   codeImages: cleanupCodeImages,
   drops: async (at, note) =>
     (await import("../utils/drops")).deleteExpiredDrops(at, undefined, (deleted) => note({ deleted: [deleted] })),
-  publicLinks: async (at) => (await import("../utils/share")).closePublicLinks(at),
   mcpClients: async () => {
     const [error, result] = await deleteUnusedMcpClients()
     if (error) throw error
