@@ -1871,7 +1871,7 @@ const showPinToggle = computed(
       pinned.value.length > 0 &&
       (commentMode.value || commentsOpen.value || !overlays.pins)),
 )
-const showCopyPrompt = computed(() => (pageErrors.value.length || waiting.value.length) && !lightbox.value)
+const showCopyPrompt = computed(() => waiting.value.length && !lightbox.value)
 const showPresent = computed(
   () => commentTrack.value && slidev.value && contentOrigin.value && !lightbox.value && !shownVersion.value,
 )

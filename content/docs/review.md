@@ -137,7 +137,7 @@ To comment on a running website, such as a preview deploy, see [Review a live si
 
 ### Review toolbar {#toolbar}
 
-Docs and apps show a review pill under the page. The bar starts with **Comments**, **Share**, Inbox and **More** (⋯, or :kbd[I]). The eye beside **Comments** hides pins. When comments need an answer or the page has errors, the **Copy prompt** icon appears to the left of **Comments**. **More** opens the rest of the actions: Activity, Download original, Copy as Markdown, Pin, Move to folder, Lifetime, Width, Marker, Rulers and guides, Measure, X-ray, Device mode, Zen mode, All comments, and **Customize pill…**. Each tool has a shortcut key that also works while the page has focus. In an app, the page keeps its own keys until a tool is on.
+Docs and apps show a review pill under the page. The bar starts with **Comments**, **Share**, Inbox and **More** (⋯, or :kbd[I]). The eye beside **Comments** hides pins. When at least one unresolved comment needs an answer, the **Copy prompt** icon appears to the left of **Comments**. **More** opens the rest of the actions: Activity, Download original, Copy as Markdown, Pin, Move to folder, Lifetime, Width, Marker, Rulers and guides, Measure, X-ray, Device mode, Zen mode, All comments, and **Customize pill…**. Each tool has a shortcut key that also works while the page has focus. In an app, the page keeps its own keys until a tool is on.
 
 Choose **Customize pill…** under **More** (⋯) to pick which actions sit on the bar, toggle text labels with **Aa**, reorder items by dragging or with arrow keys, or reset to the default layout.
 
