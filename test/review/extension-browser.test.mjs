@@ -241,12 +241,14 @@ test("a pinned screenshot opens and copies at full size, and the extension passe
     await ui.getByRole("button", { name: "Send" }).click()
     await ui.getByRole("button", { name: /^Comment #1 by / }).click()
     const shot = ui.getByRole("img", { name: "Screenshot" })
-    await ui.getByRole("button", { name: "Copy full screenshot" }).waitFor()
+    const copyShot = ui.getByRole("button", { name: "Copy full screenshot" })
+    await copyShot.waitFor()
     await ui.getByRole("link", { name: "View full screenshot" }).click()
     await ui.locator(".zoom[open]").waitFor()
     await page.keyboard.press("Escape")
     await ui.locator(".zoom[open]").waitFor({ state: "detached" })
-    await ui.getByRole("button", { name: "Copy full screenshot" }).click()
+    await ui.locator(".shot-card").hover()
+    await copyShot.click()
     await ui.getByText("Full screenshot copied.").waitFor()
     const dimensions = await page.evaluate(async () => {
       const [item] = await navigator.clipboard.read()
@@ -470,55 +472,6 @@ test("retrying a reply after a lost answer reuses its key until the save succeed
     assert.match(first.requestId, /^[0-9a-f-]{36}$/)
     assert.deepEqual(retry, first)
     assert.notEqual(next.requestId, first.requestId)
-  } finally {
-    await browser.close()
-  }
-}, 30_000)
-
-test("the extension copies only the open thread and keeps that selection when the clipboard is blocked", async () => {
-  const browser = await chromium.launch()
-  try {
-    const { page, ui } = await open(browser)
-    await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: SITE })
-    await inject(page)
-    await compose(page, ui, "Enlarge the button")
-    await ui.getByRole("button", { name: "Send" }).click()
-    await ui.getByRole("button", { name: /^Comment #1 by / }).click()
-    const thread = ui.getByRole("dialog", { name: "Comment #1" })
-    const copy = thread.getByRole("button", { name: /Copy prompt/ })
-    assert.equal(await copy.count(), 1)
-    const draft = thread.getByRole("textbox")
-    await draft.fill("Unsent reply")
-    const setPrompt = (body) =>
-      page.evaluate((text) => {
-        window.promptAnswer = { status: 200, type: "application/json", text }
-      }, JSON.stringify(body))
-    await setPrompt({ comment: 1, prompt: "Resolve only my comment #1" })
-    await copy.click()
-    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("Resolve only my comment #1")
-    assert.equal((await sent(page, "call")).at(-1).path, "/api/review/prompt?comment=1")
-    await setPrompt({ prompt: "Resolve all comments" })
-    await copy.click()
-    await ui.getByText(/update drop/i).waitFor()
-    await page.evaluate(() => {
-      window.promptAnswer = { status: 404, type: "application/json", text: "{}" }
-    })
-    await copy.click()
-    await ui.getByText(/Couldn't get a prompt/).waitFor()
-    assert.deepEqual(await sent(page, "open"), [])
-    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "Resolve only my comment #1")
-    await setPrompt({ comment: 1, prompt: "Resolve only my comment #1" })
-    await page.evaluate(() => {
-      navigator.clipboard.writeText = () => Promise.reject(new Error("Blocked"))
-    })
-    await copy.click()
-    await page.waitForFunction(() => window.sent.some((m) => m.type === "open"))
-    assert.deepEqual(
-      (await sent(page, "open")).map(({ what, comment }) => [what, comment]),
-      [["copy-prompt", 1]],
-    )
-    assert.equal(await draft.inputValue(), "Unsent reply")
-    assert.equal((await sent(page, "upload")).length, 1)
   } finally {
     await browser.close()
   }

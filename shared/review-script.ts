@@ -25,8 +25,8 @@ import { PRESENCE_CURSOR_STYLE, PRESENCE_CURSORS } from "./presence-cursors"
 
 const STYLE =
   `
-:host { all: initial; --mark: oklch(0.62 0.18 255); --bg: #fff; --fg: #0a0a0a; --muted: #737373; --border: #e5e5e5; --shot-border: rgb(0 0 0 / .09); --primary: #171717; --primary-fg: #fafafa; --ring: #a3a3a3; --error: #dc2626; --soft: color-mix(in oklab, var(--fg) 6%, var(--bg)); }
-@media (prefers-color-scheme: dark) { :host { --bg: #171717; --fg: #fafafa; --muted: #a3a3a3; --border: rgb(255 255 255 / .12); --shot-border: rgb(255 255 255 / .12); --primary: #e5e5e5; --primary-fg: #171717; --ring: #737373; --error: #f87171; } }
+:host { all: initial; --mark: oklch(0.62 0.18 255); --bg: #fff; --fg: #0a0a0a; --muted: #737373; --border: #e5e5e5; --shot-border: rgb(0 0 0 / .09); --shot-shadow: 0 0 0 1px var(--shot-border), 0 1px 3px rgb(0 0 0 / .08), 0 4px 10px -4px rgb(0 0 0 / .1); --primary: #171717; --primary-fg: #fafafa; --ring: #a3a3a3; --error: #dc2626; --soft: color-mix(in oklab, var(--fg) 6%, var(--bg)); }
+@media (prefers-color-scheme: dark) { :host { --bg: #171717; --fg: #fafafa; --muted: #a3a3a3; --border: rgb(255 255 255 / .12); --shot-border: rgb(255 255 255 / .12); --shot-shadow: 0 0 0 1px var(--shot-border); --primary: #e5e5e5; --primary-fg: #171717; --ring: #737373; --error: #f87171; } }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 .ui { font: 14px/1.4 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--fg); -webkit-font-smoothing: antialiased; }
@@ -62,9 +62,6 @@ const STYLE =
 .list .title { padding: 10px 14px 0; color: var(--muted); font: 500 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
 .head { display: flex; align-items: center; gap: 2px; flex: none; padding: 6px 6px 4px 8px; }
 .head .number { display: inline-flex; gap: 4px; width: auto; margin-right: auto; padding: 0 6px; font: 500 12px/1.5 ui-sans-serif, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
-.head [data-act=copy-prompt] { height: 26px; margin-right: 2px; padding: 0 8px; border-radius: 6px; background: var(--soft); font-size: 12px; color: var(--fg); }
-.head [data-act=copy-prompt]:hover { background: color-mix(in oklab, var(--fg) 11%, var(--bg)); }
-.head [data-act=toggle-pin] svg { stroke-width: 1.75; }
 .head .number svg { width: 12px; height: 12px; }
 .items { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .item { padding: 8px 12px; }
@@ -86,8 +83,8 @@ const STYLE =
 .shots { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .shots a { display: block; border: 1px solid var(--shot-border); border-radius: 6px; overflow: hidden; background: var(--soft); cursor: zoom-in; }
 .shots img { display: block; max-width: 144px; max-height: 108px; }
-.shot-card { width: 100%; border: 1px solid var(--shot-border); border-radius: 8px; overflow: hidden; background: var(--soft); }
-.shots .wide { position: relative; width: 100%; height: 108px; border: 0; border-radius: 0; }
+.shot-card { position: relative; width: 100%; border: 1px solid var(--shot-border); border-radius: 8px; overflow: hidden; background: var(--soft); }
+.shots .wide { position: relative; width: 100%; height: 112px; border: 0; border-radius: 0; cursor: pointer; }
 .shots .wide:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .shots .wide:not([href]) { display: grid; place-items: center; color: var(--muted); font-size: 12px; cursor: default; }
 .shots .wide:not(:has(img)) { height: auto; padding: 8px 10px; }
@@ -95,22 +92,21 @@ const STYLE =
 .capture { position: relative; flex: none; margin: auto; }
 .capture > img { display: block; width: 100%; max-width: none; max-height: none; }
 .selection { position: absolute; border: 1.5px solid #0a0a0a; border-radius: 3px; box-shadow: 0 0 0 1px rgb(255 255 255 / .92), 0 1px 4px rgb(0 0 0 / .16); pointer-events: none; }
-.shot-actions { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 3px 4px; border-top: 1px solid var(--shot-border); background: color-mix(in oklab, var(--fg) 2.5%, var(--bg)); }
-.shot-actions .shot-btn { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 7px; border: 0; border-radius: 5px; background: none; color: var(--fg); font: 500 12px/1 ui-sans-serif, system-ui, sans-serif; white-space: nowrap; cursor: pointer; transition: background-color 150ms ease-out, color 150ms ease-out; }
-.shot-actions .shot-btn:hover { background: var(--soft); }
-.shot-actions .shot-btn:focus-visible { outline: 2px solid var(--ring); outline-offset: -1px; }
-.shot-actions .shot-btn:active { scale: .98; }
-.shot-actions .shot-btn.muted { color: var(--muted); }
-.shot-actions .shot-btn.muted:hover { color: var(--fg); }
-.shot-actions .shot-btn svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 18; stroke-linecap: round; stroke-linejoin: round; color: var(--muted); }
-.shot-actions .shot-btn:hover svg { color: currentColor; }
+.shot-copy { position: absolute; top: 6px; right: 6px; z-index: 1; display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 7px; background: var(--bg); color: var(--muted); box-shadow: var(--shot-shadow); cursor: pointer; transition: opacity 150ms ease-out, background-color 150ms ease-out, color 150ms ease-out; }
+.shot-copy:hover { background: var(--soft); color: var(--fg); }
+.shot-copy:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+.shot-copy:active { scale: .96; }
+.shot-copy svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 18; stroke-linecap: round; stroke-linejoin: round; }
+@media (hover: hover) and (pointer: fine) {
+  .shot-card:not(:hover, :focus-within) .shot-copy { opacity: 0; }
+}
 .zoom .btn { font-size: 12px; font-weight: 500; padding: 0 9px; white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) {
-  .shot-actions .shot-btn { transition: none; }
-  .shot-actions .shot-btn:active { scale: none; }
+  .shot-copy { transition: none; }
+  .shot-copy:active { scale: none; }
 }
 @media (any-pointer: coarse) {
-  .shot-actions .shot-btn, .zoom .btn, .zoom .icon { min-height: 44px; min-width: 44px; }
+  .shot-copy, .zoom .btn, .zoom .icon { min-height: 44px; min-width: 44px; }
 }
 .reply { flex: none; }
 .reply .field { background: var(--soft); border-color: transparent; }
@@ -276,17 +272,16 @@ const ICONS = {
   link: svg(
     `<path d="M104 152a48 48 0 0 0 68 0l44-44a48 48 0 0 0-68-68l-20 20M152 104a48 48 0 0 0-68 0l-44 44a48 48 0 0 0 68 68l20-20"/>`,
   ),
+  copy: svg(
+    `<rect x="88" y="88" width="128" height="128" rx="20"/><path d="M56 168H48a20 20 0 0 1-20-20V48a20 20 0 0 1 20-20h100a20 20 0 0 1 20 20v8"/>`,
+  ),
   copyImage: svg(
     `<rect x="76" y="76" width="148" height="148" rx="20"/><path d="M76 184l42-42 33 33 22-22 51 51M32 172V52a20 20 0 0 1 20-20h120"/><circle cx="173" cy="118" r="9"/>`,
   ),
-  expand: svg(`<path d="M152 48h56v56M208 48l-64 64M104 208H48v-56M48 208l64-64"/>`),
   external: svg(`<path d="M60 196 196 60M68 60h128v128"/>`),
 }
 const COPY_SCREENSHOT = `<button class="btn primary" type="button" data-act="copy-image">${ICONS.copyImage}Copy full screenshot</button>`
-const SHOT_ACTIONS = `<div class="shot-actions">
-  <button class="shot-btn muted" type="button" data-act="zoom-image">${ICONS.expand}Full view</button>
-  <button class="shot-btn" type="button" data-act="copy-image">${ICONS.copyImage}Copy full screenshot</button>
-</div>`
+const SHOT_COPY = `<button class="shot-copy" type="button" data-act="copy-image" aria-label="Copy full screenshot" title="Copy full screenshot">${ICONS.copy}</button>`
 const COMPOSE = (label: string, placeholder: string, send: string) =>
   `<div class="compose"><div class="files"></div><div class="field">` +
   `<button class="icon" type="button" data-act="attach" title="Add images (or paste them)" aria-label="Add images">${ICONS.plus}</button>` +
@@ -339,9 +334,7 @@ ${TOOLS}
 <div class="card thread" role="dialog" hidden>
   <div class="head">
     <button class="icon number" type="button" data-act="open-drop" title="Open in Drop"><span></span>${ICONS.external}</button>
-    <button class="btn ghost" type="button" data-act="copy-prompt" title="Copy a prompt for this comment only">Copy prompt</button>
     <button class="icon" type="button" data-act="copy-link" aria-label="Copy comment link" title="Copy comment link">${ICONS.link}</button>
-    <button class="icon" type="button" data-act="toggle-pin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg></button>
     <button class="icon" type="button" data-act="resolve"></button>
   </div>
   <div class="items"></div><form class="reply">${COMPOSE("Reply", "Reply", "Reply")}</form>
@@ -448,7 +441,7 @@ const PAGE_TRANSPORT = String.raw`// Every request to Drop: the token, never coo
   const copyReviewLink = () => dropWindow("copy", "Allow pop-ups from this page to copy the review's link.");
   const openComment = (n) => window.open(reviewUrl(undefined, n), "_blank", "noopener");
   const copyCommentLink = (n, reply) => dropWindow("copy", "Allow pop-ups from this page to copy the link.", n, reply);
-  const copyPrompt = (n) => dropWindow("prompt", "Allow pop-ups from this page to copy the prompt.", n);`
+  const copyPrompt = () => dropWindow("prompt", "Allow pop-ups from this page to copy the prompt.");`
 
 const PAGE_CAPTURE = String.raw`${CAPTURE}
   // Loaded when someone presses Comment, so the box's screenshot can start the moment it's drawn.
@@ -554,27 +547,22 @@ const EXTENSION_TRANSPORT = String.raw`// One message to the extension's backgro
   const copyReviewLink = () => openInDrop("copy-link");
   const openComment = (n) => openInDrop("review", n);
   const copyCommentLink = (n, reply) => openInDrop("copy-link", n, reply);
-  // Older Drops ignore the selection. Only use their window for the whole review.
-  async function copyPrompt(n) {
+  async function copyPrompt() {
     const target = targetId, origin = drop;
     const current = () => !signal.aborted && targetId === target && drop === origin;
-    let canOpen = !n;
     try {
-      const response = await hostCall("/api/review/prompt" + (n ? "?comment=" + n : ""), "GET");
+      const response = await hostCall("/api/review/prompt", "GET");
       if (response.ok) {
-        const { prompt, comment } = await response.json();
+        const { prompt } = await response.json();
         if (!current()) return;
-        if (n && comment !== n) return say("Update Drop to copy a prompt for one comment.");
-        if (!prompt) return say(n ? "This comment isn't waiting for an answer." : "No comment is waiting for an answer.");
-        canOpen = true;
+        if (!prompt) return say("No comment is waiting for an answer.");
         await navigator.clipboard.writeText(prompt);
         if (current()) say("Prompt copied.");
         return;
       }
     } catch (e) {}
     if (!current()) return;
-    if (!canOpen) return say("Couldn't get a prompt for this comment.");
-    void openInDrop("copy-prompt", n);
+    void openInDrop("copy-prompt");
   }`
 
 const EXTENSION_CAPTURE = String.raw`${DESCRIBE_PINNED}
@@ -1029,7 +1017,6 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   const schedule = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; layout(); }); };
   // Pins closer than this to each other become one pin with their count, so none hides another or what's under it.
   const NEAR = 24;
-  const hiddenPins = new Set();
   function layout() {
     const now = performance.now();
     // Every element is measured before any pin moves: a move between two measurements made the browser recompute
@@ -1047,7 +1034,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const groups = [];
     for (const [shown, at] of placed) {
       const inView = at && at.x >= -4 && at.y >= 0 && at.x <= innerWidth + 4 && at.y <= innerHeight + 28;
-      if (!inView || hiddenPins.has(shown.messageId)) { pinFor.get(shown.n).hidden = true; continue; }
+      if (!inView) { pinFor.get(shown.n).hidden = true; continue; }
       const answered = repliers(shown), width = answered.length ? stackWidth(answered.length) : 28;
       const near = groups.find((group) => {
         const dx = at.x - group.at.x, dy = Math.abs(group.at.y - at.y);
@@ -1220,10 +1207,9 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
         reframe();
         cropFrames.set(crop, reframe);
         cropResize.observe(crop);
-        a.insertAdjacentHTML("afterend", ${JSON.stringify(SHOT_ACTIONS)});
-        const actions = a.nextElementSibling;
-        $("[data-act=zoom-image]", actions).onclick = () => zoomIn(img, name, shot);
-        $("[data-act=copy-image]", actions).onclick = () => copyScreenshot(img, area);
+        a.insertAdjacentHTML("afterend", ${JSON.stringify(SHOT_COPY)});
+        const copy = a.nextElementSibling;
+        copy.onclick = () => copyScreenshot(img, area, copy);
       }
       schedule();
     };
@@ -1314,21 +1300,6 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   }
   $("[data-act=open-drop]", thread).onclick = () => openComment(openN);
   $("[data-act=copy-link]", thread).onclick = () => copyCommentLink(openN);
-  const promptButton = $("[data-act=copy-prompt]", thread);
-  promptButton.onclick = () => copyPrompt(openN);
-  const togglePin = $("[data-act=toggle-pin]", thread);
-  function updatePinButton(item) {
-    togglePin.hidden = !pinsShown || item.resolved || !pointOf(item);
-    togglePin.title = hiddenPins.has(item.messageId) ? "Show pin for me" : "Hide pin for me";
-    togglePin.setAttribute("aria-label", togglePin.title);
-  }
-  togglePin.onclick = () => {
-    const item = threads.find((t) => t.n === openN);
-    if (!item) return;
-    if (!hiddenPins.delete(item.messageId)) hiddenPins.add(item.messageId);
-    updatePinButton(item);
-    layout();
-  };
   const highlightedScreenshot = ${highlightedScreenshot.toString()};
   function frameScreenshot(img, area, mode) {
     const frame = img.parentElement, view = frame.parentElement;
@@ -1352,10 +1323,18 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     return { fit, scale };
   }
 
-  async function copyScreenshot(img, area) {
+  const copyTimers = new WeakMap();
+  async function copyScreenshot(img, area, button) {
     try {
       const png = createImageBitmap(img).then((image) => highlightedScreenshot(image, area));
       await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
+      if (button) {
+        clearTimeout(copyTimers.get(button));
+        button.innerHTML = ${JSON.stringify(ICONS.check)};
+        copyTimers.set(button, setTimeout(() => {
+          if (button.isConnected) button.innerHTML = ${JSON.stringify(ICONS.copy)};
+        }, 1500));
+      }
       say("Full screenshot copied.");
     } catch {
       say("Couldn’t copy the screenshot. Choose Open in Drop and try there.");
@@ -1375,9 +1354,6 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     thread.setAttribute("aria-label", "Comment " + title);
     $(".number span", thread).textContent = title;
     $(".number", thread).setAttribute("aria-label", "Open comment #" + item.n + " in Drop");
-    promptButton.hidden = !item.waiting;
-    promptButton.setAttribute("aria-label", "Copy prompt for comment #" + item.n);
-    updatePinButton(item);
     const resolve = $("[data-act=resolve]", thread);
     resolve.hidden = !item.canResolve;
     resolve.innerHTML = item.resolved ? ${JSON.stringify(ICONS.reopen)} : ${JSON.stringify(ICONS.check)};
