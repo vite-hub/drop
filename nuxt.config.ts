@@ -234,6 +234,7 @@ export default defineNuxtConfig({
           },
           teams: env.boolean({ source: env.source("DROP_TEAMS"), default: false }),
           usageCounts: env.boolean({ source: env.source("DROP_USAGE_COUNTS"), default: true }),
+          commentFieldScope: env.list({ source: env.source("DROP_COMMENT_FIELD_SCOPE"), default: [] }),
           webhookHosts: env({ source: env.source("DROP_WEBHOOK_HOSTS"), default: "" }),
           billing: {
             stripeSecretKey: env({ secret: true, optional: true, source: env.source("STRIPE_SECRET_KEY") }),

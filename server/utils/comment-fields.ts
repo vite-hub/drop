@@ -1,6 +1,7 @@
 import { eq, inArray, sql } from "drizzle-orm"
 import * as v from "valibot"
 import { db } from "vite-hub/database"
+import { useServerEnv } from "vite-hub/env"
 import { checkForm, formFields } from "vite-hub/forms"
 import { type H3Event, HTTPError } from "vite-hub/server"
 import { MAX_FIELD_TEXT } from "#shared/comment-field-limits.js"
@@ -12,9 +13,17 @@ import type { DropRow } from "./drops/types"
 import type { Identity } from "./identity"
 import { settingsRole, settingsTeam } from "./teams"
 
-type Placed = Pick<DropRow, "teamFolder" | "teamId" | "ancestors" | "role">
+type Placed = Pick<DropRow, "id" | "teamFolder" | "teamId" | "ancestors" | "role">
 
-const fieldsTeam = (row: Placed, event?: H3Event) => (privateNote(row) ? null : settingsTeam(row, event))
+function fieldsTeam(row: Placed, event?: H3Event) {
+  if (privateNote(row)) return null
+  const team = settingsTeam(row, event)
+  if (team !== TEAM_DROP) return team
+  const scope = useServerEnv(event).drop.commentFieldScope
+  return !scope.length || scope.includes(row.id) || row.ancestors?.some((folder) => scope.includes(folder.id))
+    ? team
+    : null
+}
 
 async function schemaOf(teamId: string) {
   const [row] = await db.select().from(commentFieldSchemas).where(eq(commentFieldSchemas.teamId, teamId)).limit(1)
