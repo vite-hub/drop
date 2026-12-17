@@ -56,6 +56,7 @@ for (const name of [
   "ViewerReviewDock",
   "ViewerDecision",
   "ViewerGitHubReview",
+  "ViewerSidePanel",
   "ViewerMoreMenu",
   "ViewerPageComposer",
   "ViewerPageTab",
@@ -111,6 +112,7 @@ const entry = `
   import { DialogRoot, DialogPortal, DialogContent, DialogTitle, DialogDescription } from "reka-ui"
   import Comments from "ViewerCommentsSegment"
   import Review from "ViewerGitHubReview"
+  import SidePanel from "ViewerSidePanel"
   import More from "ViewerMoreMenu"
   import Composer from "ViewerPageComposer"
   import PageTab from "ViewerPageTab"
@@ -186,11 +188,19 @@ const entry = `
         const tab = Vue.ref(params.has("opened") ? "review" : null)
         return () => Vue.h("div", { style: "display:flex;height:100dvh" }, [
           Vue.h("main", { style: "flex:1" }, Vue.h("button", { onClick: () => tab.value = "review" }, "Review")),
-          Vue.h(Review, {
-            tab: tab.value, hasComments: !params.has("folder"), dropId: "doc", review: { connected: true, repo: "owner/repo", number: 12 },
-            refreshTarget: async () => {}, onReview: () => tab.value = "review",
-            onComments: () => tab.value = "comments", onClose: () => tab.value = null,
-          }, () => Vue.h("textarea", { "aria-label": "Comment draft" })),
+          Vue.h(SidePanel, {
+            tab: tab.value,
+            items: [
+              { value: "review", label: "GitHub Review", icon: "github" },
+              ...(params.has("folder") ? [] : [{ value: "comments", label: "Comments", icon: "chat", badge: 2 }]),
+              ...(params.has("agent") ? [{ value: "agent", label: "Agent", icon: "ai" }] : []),
+            ],
+            "onUpdate:tab": value => tab.value = value, onClose: () => tab.value = null,
+          }, {
+            review: () => Vue.h(Review, { dropId: "doc", review: { connected: true, repo: "owner/repo", number: 12 }, refreshTarget: async () => {} }),
+            comments: () => Vue.h("textarea", { "aria-label": "Comment draft" }),
+            agent: () => Vue.h("textarea", { "aria-label": "Agent draft" }),
+          }),
         ])
       }
       const withPrompt = params.has("prompt")
@@ -538,11 +548,11 @@ test("GitHub review on folders only offers the review form", async () => {
   }
 }, 15000)
 
-test("GitHub review pushes the document aside and keeps both drafts across tabs", async () => {
+test("the side panel pushes the document aside and keeps each tab's draft", async () => {
   const browser = await chromium.launch()
   try {
     const page = await browser.newPage({ viewport: { width: 1200, height: 800 }, reducedMotion: "reduce" })
-    await openDock(page, "?github")
+    await openDock(page, "?github&agent")
     const width = () => page.locator("main").evaluate((el) => el.clientWidth)
     assert.equal(await width(), 1200)
     await page.getByRole("button", { name: "Review", exact: true }).click()
@@ -551,8 +561,13 @@ test("GitHub review pushes the document aside and keeps both drafts across tabs"
     assert.equal(await width(), 1200 - 384)
     assert.equal(await review.evaluate((el) => el === document.activeElement), true)
     await page.getByLabel("Message").fill("Ready")
-    await page.getByRole("tab", { name: "All comments" }).click()
+    const comments = page.getByRole("tab", { name: "Comments" })
+    assert.match(await comments.innerText(), /Comments\s*2/)
+    await comments.click()
     await page.getByLabel("Comment draft").fill("Check this")
+    await page.getByRole("tab", { name: "Agent" }).click()
+    await page.getByLabel("Agent draft").fill("Fix it")
+    assert.equal(await page.getByLabel("Comment draft").isVisible(), false)
     await review.click()
     assert.equal(await page.getByLabel("Message").inputValue(), "Ready")
     await page.keyboard.press("ArrowRight")

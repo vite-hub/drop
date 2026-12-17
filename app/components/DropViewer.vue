@@ -104,6 +104,7 @@ const [DefineDetails, ReuseDetails] = createReusableTemplate()
 const [DefineActivity, ReuseActivity] = createReusableTemplate()
 const [DefineCommentTarget, ReuseCommentTarget] = createReusableTemplate()
 const [DefineList, ReuseList] = createReusableTemplate()
+const [DefineAgent, ReuseAgent] = createReusableTemplate()
 const [DefineComposer, ReuseComposer] = createReusableTemplate()
 const { width: windowWidth, height: windowHeight } = useWindowSize()
 
@@ -2971,10 +2972,18 @@ const reviewing = computed(
 )
 const dockOpen = computed(() => commentsOpen.value && !trashed.value && !floating.value && !awaitingSpot.value)
 const sideReview = computed(() => !trashed.value && !lightbox.value && githubReview.value)
-const reviewTab = computed(() => {
-  if (!sideReview.value) return null
+const sidePanel = computed(() => Boolean(sideReview.value) || (agentOwner.value && !lightbox.value))
+const sideTabs = computed(() => [
+  ...(githubReview.value ? [{ value: "review" as const, label: "GitHub Review", icon: "i-mingcute-github-line" }] : []),
+  ...(hasComments.value
+    ? [{ value: "comments" as const, label: "Comments", icon: COMMENT_ICON, badge: openCount.value }]
+    : []),
+  ...(agentOwner.value ? [{ value: "agent" as const, label: "Agent", icon: "i-mingcute-ai-line" }] : []),
+])
+const sideTab = computed(() => {
+  if (!sidePanel.value) return null
   if (reviewOpen.value) return "review"
-  return listShown.value && dockOpen.value && !popover.value && !siteRef.value?.pending ? "comments" : null
+  return dockOpen.value && !popover.value && !siteRef.value?.pending ? panelTab.value : null
 })
 watch(sideReview, (available) => {
   if (!available) reviewOpen.value = false
@@ -3523,7 +3532,7 @@ watch(
       v-if="!popover && !siteRef?.pending"
       v-show="panelTab === 'comments'"
       ref="commentsRef"
-      :class="agentOwner && !sideReview && '[&_[data-slot=comment-panel-title]]:sr-only'"
+      :class="(agentOwner || sideReview) && '[&_[data-slot=comment-panel-title]]:sr-only'"
       v-model:status="commentsStatus"
       :can-comment="canCommentOnPage"
       :comments="panelComments"
@@ -3541,14 +3550,6 @@ watch(
           <DropCopyButton aria-label="Copy feedback for your agent" size="sm" :value="feedback" />
         </UiTooltip>
         <UiButton
-          v-if="sideReview && agentOwner"
-          aria-label="Message your agent"
-          icon="i-mingcute-ai-line"
-          size="sm"
-          variant="ghost"
-          @click="toggleAgent"
-        />
-        <UiButton
           v-if="!sideReview && !agentOwner"
           aria-label="Collapse comments"
           icon="i-mingcute-down-line"
@@ -3559,6 +3560,18 @@ watch(
       </template>
     </ViewerComments>
   </DefineList>
+  <DefineAgent>
+    <LazyViewerAgent
+      v-if="agentOpened"
+      v-show="panelTab === 'agent'"
+      :key="drop.id"
+      ref="agentRef"
+      :comments="comments"
+      :drop="drop.id"
+      :shown="agentShown"
+      @open-comment="focusComment"
+    />
+  </DefineAgent>
   <DefineComposer>
     <div id="drop-site-composer" v-show="siteRef?.pending" class="flex min-h-0 flex-1 flex-col" />
     <LazyViewerCommentThread
@@ -3594,7 +3607,7 @@ watch(
 
   <WorkspacePanel
     id="drop-main"
-    :inert="phone && !!reviewTab"
+    :inert="phone && !!sideTab"
     :ui="{ body: 'p-0 sm:p-0 gap-0 sm:gap-0 overflow-hidden' }"
   >
     <template #body>
@@ -3891,7 +3904,7 @@ watch(
           :bare="!dockTools"
           :class="{ invisible: siteRef?.capturing || (variants?.immersive && !variants.canvas && !reviewing) }"
           :editing="editing || !!editPoint"
-          :open="dockOpen && !reviewTab"
+          :open="dockOpen && !sideTab"
           :label="panelTab === 'agent' ? 'Agent' : 'Comments'"
           :keep-focus="keepThreadFocus || panelTab === 'agent'"
           :overlay="Boolean(lightbox)"
@@ -4003,17 +4016,10 @@ watch(
               @close="closeComments"
               @update:tab="showPanel"
             />
-            <LazyViewerAgent
-              v-if="agentOpened"
-              v-show="panelTab === 'agent'"
-              :key="drop.id"
-              ref="agentRef"
-              :comments="comments"
-              :drop="drop.id"
-              :shown="agentShown"
-              @open-comment="focusComment"
-            />
-            <ReuseList v-if="!sideReview" />
+            <template v-if="!sidePanel">
+              <ReuseAgent />
+              <ReuseList />
+            </template>
           </template>
           <template v-if="questionsButton" #float>
             <button
@@ -4169,7 +4175,7 @@ watch(
                 :waiting="recovery.docked.value ? deliveryCount : 0"
                 :reference="reviewDock?.toolbar ?? undefined"
                 :list-open="listShown && !popover"
-                :list-id="sideReview ? 'drop-review' : 'drop-comments'"
+                :list-id="sidePanel ? 'drop-review' : 'drop-comments'"
                 :pins="!inInbox && showPinToggle"
                 :pins-shown="overlays.pins"
                 @toggle="toggleCommentMode"
@@ -4289,20 +4295,25 @@ watch(
       </div>
     </template>
   </WorkspacePanel>
-  <LazyViewerGitHubReview
-    v-if="githubReview && !trashed"
+  <LazyViewerSidePanel
+    v-if="(githubReview || agentOwner) && !trashed"
     :key="drop.id"
-    :has-comments="hasComments"
-    :tab="reviewTab"
-    :drop-id="drop.id"
-    :review="githubReview"
-    :refresh-target="() => state.drop.refresh()"
-    @review="showReview"
-    @comments="showComments"
+    :items="sideTabs"
+    :tab="sideTab"
+    @update:tab="$event === 'review' ? showReview() : showPanel($event)"
     @close="closeReview"
   >
-    <ReuseList v-if="sideReview" />
-  </LazyViewerGitHubReview>
+    <template v-if="githubReview" #review>
+      <LazyViewerGitHubReview
+        :drop-id="drop.id"
+        :review="githubReview"
+        :refresh-target="() => state.drop.refresh()"
+        @sent="reviewOpen && closeReview()"
+      />
+    </template>
+    <template v-if="sidePanel" #comments><ReuseList /></template>
+    <template v-if="sidePanel" #agent><ReuseAgent /></template>
+  </LazyViewerSidePanel>
 
   <Teleport to="body">
     <section
