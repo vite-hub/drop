@@ -2808,7 +2808,7 @@ const deliveryCount = computed(() =>
 )
 const recoveryCount = computed(() => delivery.value.unlisted.length + outbox.heldIds.value.length)
 const unlistedHere = computed(() => delivery.value.unlisted.some((entry) => dropOf(entry) === drop.value.id))
-const siteFields = provideSiteCommentFields(() => drop.value)
+const siteFields = provideSiteCommentFields(() => drop.value, () => site?.address.value?.origin)
 provideDropComments({
   fields: siteFields,
   source: () => panelComments.value,

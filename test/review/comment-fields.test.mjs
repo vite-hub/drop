@@ -134,6 +134,27 @@ test("a team Drop can ask for fields only on the chosen reviews and folders", as
   assert.deepEqual(await commentFieldsFor(await findDrop("site")), schema)
 })
 
+test("a wildcard review only asks for fields on matching preview origins", async () => {
+  Object.assign(state, { mode: "team", teams: false, commentFieldScope: ["https://pr([0-9]+)-:name.example.com"] })
+  await setTeamCommentFields(request("/"), { ...ada, role: "admin" }, "drop", schema)
+  sql.prepare("UPDATE drops SET site_url = 'https://*.example.com', team_id = NULL WHERE id = 'site'").run()
+  for (const [label, expected] of [
+    ["pr42-shop", schema],
+    ["api-pr42-shop", null],
+    ["docs", null],
+  ]) {
+    const origin = `https://${label}.example.com`
+    const { token } = await signReviewToken(request("/"), { d: "site", u: "ada", n: "Ada", o: origin })
+    const headers = { origin, authorization: `Bearer ${token}` }
+    assert.equal(Boolean((await notesTargets(ada, origin, request("/")))[0].fields), Boolean(expected))
+    assert.deepEqual((await answer(fieldsGet, request("/api/review/fields", { headers }))).body.schema, expected)
+    const form = new FormData()
+    form.append("data", JSON.stringify({ kind: "page", page: "/pricing", body: "Wrong total" }))
+    const result = await answer(commentsPost, request("/api/review/comments", { method: "POST", headers, body: form }))
+    assert.equal(result.status, expected ? 400 : 200)
+  }
+})
+
 test("only a flat schema of the supported fields is stored", async () => {
   const one = (property, rest = {}) => ({ type: "object", properties: { field: property }, ...rest })
   const many = (count) => ({

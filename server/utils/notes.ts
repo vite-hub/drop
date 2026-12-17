@@ -100,6 +100,7 @@ export async function notesTargets(who: Identity, origin: string, event: H3Event
   const schemas = await commentFieldsOfTeams(
     reviews.map(({ site }) => site),
     event,
+    origin,
   )
   return [
     ...reviews.map(({ site }, index) => ({

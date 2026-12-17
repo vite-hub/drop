@@ -640,7 +640,9 @@ export async function addReviewComment(
     const existing = await submittedReview(site, input.requestId)
     if (existing) return { row: existing, attachments: null }
   }
-  const values = actorOf(author.who, agentMetadata(input.agent)) ? {} : await checkCommentFields(site, input.fields)
+  const values = actorOf(author.who, agentMetadata(input.agent))
+    ? {}
+    : await checkCommentFields(site, input.fields, origin)
   let created: Awaited<ReturnType<typeof insertReviewComment>> | undefined
   try {
     const { row, attachments } = await withImages(
