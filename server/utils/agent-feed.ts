@@ -6,7 +6,7 @@ import type * as v from "valibot"
 import type { AgentFeedAckSchema, AgentFeedEvent } from "#shared/agent-feed"
 import type { AgentMessageStatus } from "#shared/agent-thread"
 import { agentFeedEvents, agentMachines } from "../databases/default/index"
-import { responsibleSession } from "./agent-sessions"
+import { pickAgentSession, responsibleSession } from "./agent-sessions"
 import { authError } from "./auth-errors"
 import { authFor, identityOf } from "./identity"
 import { queueCards } from "./inbox"
@@ -136,7 +136,7 @@ export async function ackAgentFeed(
   ownerId: string,
   { id, status, via, session }: v.InferOutput<typeof AgentFeedAckSchema>,
 ) {
-  const recorded = await db
+  const [recorded] = await db
     .update(agentFeedEvents)
     .set({
       status: sql`CASE WHEN ${closed} THEN ${agentFeedEvents.status} ELSE ${status} END`,
@@ -145,8 +145,10 @@ export async function ackAgentFeed(
       ackedAt: sql`CASE WHEN ${closed} THEN ${agentFeedEvents.ackedAt} ELSE ${Date.now()} END`,
     })
     .where(and(eq(agentFeedEvents.id, id), eq(agentFeedEvents.ownerId, ownerId)))
-    .returning({ id: agentFeedEvents.id })
-  if (!recorded.length) throw new HTTPError({ status: 404, statusText: "No event like that." })
+    .returning({ kind: agentFeedEvents.kind, dropId: agentFeedEvents.dropId })
+  if (!recorded) throw new HTTPError({ status: 404, statusText: "No event like that." })
+  if (recorded.kind === "start" && status === "delivered" && session)
+    await pickAgentSession({ id: recorded.dropId, ownerId }, { actorKind: "browser" }, session)
   return { recorded: true }
 }
 

@@ -1,9 +1,11 @@
 import { InkSchema } from "vite-hub/comments/anchor"
 import * as v from "valibot"
 import { WriterAgentInput } from "./agent"
+import { AgentProject } from "./agent-thread"
 import { CARD_REASONS } from "./content-unavailable"
 import { LIFETIMES, MAX_KEEP_REASON } from "./expiry"
 import { MAX_SLUG, slugify } from "./links"
+import { PageActionsInput } from "./page-actions"
 import { MAX_FILE_BYTES } from "./quotas"
 import { FieldValuesSchema } from "./comment-fields"
 import { MAX_REVIEW_PAGE, REVIEW_COMMIT, REVIEW_PR, SITE_ADDRESS_RULE, siteAddress } from "./review"
@@ -42,6 +44,7 @@ export const NewDocSchema = v.object({
   supersedes: v.optional(v.string()),
   base: v.optional(PublishBaseSchema),
   revision: v.optional(v.string()),
+  actions: v.optional(PageActionsInput),
 })
 
 export const PositionSchema = v.pipe(
@@ -68,6 +71,7 @@ export const DropPatchSchema = v.object({
   agent: v.optional(WriterAgentInput),
   share: v.optional(v.picklist(SHARES)),
   description: v.optional(v.pipe(v.string(), v.maxLength(2000, "Keep the description under 2,000 characters."))),
+  agentProject: v.optional(AgentProject),
   url: v.optional(v.pipe(v.string(), v.maxLength(2000))),
   title: v.optional(v.pipe(v.string(), v.minLength(1), v.maxLength(160))),
   slug: v.optional(

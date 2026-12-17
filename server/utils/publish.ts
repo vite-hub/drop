@@ -6,6 +6,7 @@ import { LIFETIMES, MAX_KEEP_REASON, PUBLICATION_INTENTS } from "#shared/expiry"
 import { MAX_SLUG, slugify } from "#shared/links"
 import { appLinkIssues, appPageLinks, MAX_LISTED_PAGES } from "#shared/project-bundle"
 import { isSitePattern, reviewBookmarklet, reviewQuery, reviewSnippet } from "#shared/review"
+import { PageActionsInput } from "#shared/page-actions"
 import { PositionSchema } from "#shared/schemas"
 import { SHARE_LABELS, SHARES } from "#shared/share"
 import { BoardInput } from "../mcp/board"
@@ -19,6 +20,7 @@ import {
   findDropByRef,
   lifetimeFields,
   MAX_FILE_BYTES,
+  ONLY_HTML_ACTIONS,
   permissions,
   publishApp,
   readBytes,
@@ -287,6 +289,7 @@ export const PublishInput = v.object({
   ),
   label: v.optional(LabelInput),
   decisions: v.optional(DecisionsInput),
+  actions: v.optional(PageActionsInput),
   folder: v.optional(
     v.pipe(
       v.string(),
@@ -401,6 +404,8 @@ async function publishDrop(
     const existing = await existingDecision(who, input.decisionKey, event)
     if (existing) return existing
   }
+  if (input.actions && input.html === undefined && !input.file)
+    throw new HTTPError({ status: 400, message: ONLY_HTML_ACTIONS })
   const decisions = await toDecisions(input.decisions)
   const newLabel = input.previous ? undefined : labeler(agent?.session, input.label)
   if (input.slug !== undefined && !slugify(input.slug))
@@ -673,6 +678,7 @@ async function publishDrop(
         taskFolderId: input.decisionKey ? folder?.id : input.taskFolderId,
         folder,
         decisions,
+        actions: input.actions,
         labeler: newLabel,
         ...share,
         ...life,

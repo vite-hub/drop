@@ -3,7 +3,7 @@ import { HTTPError } from "vite-hub/server"
 import { defineMcpTool } from "nitro-mcp-toolkit"
 import * as v from "valibot"
 import { agentMetadata, WriterAgentInput } from "#shared/agent"
-import { AgentSessionId } from "#shared/agent-thread"
+import { AgentProject, AgentSessionId } from "#shared/agent-thread"
 import { LIFETIMES, MAX_KEEP_REASON } from "#shared/expiry"
 import { MAX_SLUG, slugify } from "#shared/links"
 import { pickAgentSession } from "../../utils/agent-sessions"
@@ -130,6 +130,14 @@ export default defineMcpTool({
           AgentSessionId,
           v.description(
             "Admins, on a drop they own: the session that gets its comments and private messages from now on, such as your own. Later publishes don't change it.",
+          ),
+        ),
+      ),
+      agentProject: v.optional(
+        v.pipe(
+          AgentProject,
+          v.description(
+            "Admins, on a folder they own: the project name or folder path where a new session for a drop inside starts, unless the drop was published from a project. Empty clears it.",
           ),
         ),
       ),
