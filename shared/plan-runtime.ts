@@ -1602,8 +1602,10 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
    */
   const TRANSIENT = "[role=tooltip],[role=menu],[role=listbox],[role=dialog],[role=alertdialog],[popover],dialog,[data-state=open]";
   let shots = 0;
-  const cancelledShots = new Set();
+  // The shots still being taken. Drop cancels one by number, and a number from before a reload isn't one of these.
+  const liveShots = new Set();
   async function shoot(n, around, left, top, right, bottom) {
+    liveShots.add(n);
     const ROOM = right > left ? 24 : 120;
     const cut = {
       left: Math.max(0, Math.min(left, around.left) - ROOM), top: Math.max(0, Math.min(top, around.top) - ROOM),
@@ -1612,8 +1614,8 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     // Drop waits for it before it sends the comment, so a picture that can't be taken says so.
     let image = null;
     try {
-      const viewport = await captureViewport(host, () => cancelledShots.has(n));
-      if (!viewport || cancelledShots.has(n) || cut.right <= cut.left || cut.bottom <= cut.top) return;
+      const viewport = await captureViewport(host, () => !liveShots.has(n));
+      if (!viewport || !liveShots.has(n) || cut.right <= cut.left || cut.bottom <= cut.top) return;
       const bitmap = await createImageBitmap(viewport), k = bitmap.width / innerWidth;
       const canvas = document.createElement("canvas");
       try {
@@ -1635,7 +1637,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
         canvas.width = canvas.height = 0;
       }
     } catch {} finally {
-      cancelledShots.delete(n);
+      liveShots.delete(n);
       post({ type: "area-shot", shot: n, image });
     }
   }
@@ -2280,7 +2282,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (m.type === "mark" && m.do === "done") finishMark();
     if (m.type === "view") setView(m);
     if (m.type === "clear-area") { draft.innerHTML = ""; setDrawn(null); zoomDraft(); }
-    if (m.type === "cancel-shot" && typeof m.shot === "number") cancelledShots.add(m.shot);
+    if (m.type === "cancel-shot" && typeof m.shot === "number") liveShots.delete(m.shot);
     // How much of the right edge Drop's floating panel covers. Drop's own documents read it to stay clear.
     if (m.type === "inset") {
       document.documentElement.style.setProperty("--drop-inset", (Number(m.right) || 0) + "px");

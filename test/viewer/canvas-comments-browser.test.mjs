@@ -331,11 +331,23 @@ test("comment screenshots on a multi-page prototype skip off-screen and hidden i
     await page.evaluate(() => send({ type: "picker", do: "view", hash: "@v-page-0,640,350,100z" }))
     await page.evaluate(() => send({ type: "tool", tool: "comment", clickComments: true }))
     await frame.waitForFunction(() => document.querySelector("drop-comments").shadowRoot.querySelector(".draw"))
+    // A cancel left over from before a reload names a shot this frame hasn't taken, and must not stop its first one.
+    await frame.evaluate(() =>
+      addEventListener("message", (event) => {
+        if (event.data?.type === "cancel-shot") window.cancelSeen = true
+      }),
+    )
+    await page.evaluate(() => send({ type: "cancel-shot", shot: 1 }))
+    await frame.waitForFunction(() => window.cancelSeen)
     await page.mouse.click(300, 200)
     const first = await page.waitForFunction(() => posts.find((m) => m.type === "area")).then((h) => h.jsonValue())
-    await page.waitForFunction((n) => posts.some((m) => m.type === "area-shot" && m.shot === n), first.shot, {
-      timeout: 15_000,
-    })
+    const taken = await page
+      .waitForFunction((n) => posts.find((m) => m.type === "area-shot" && m.shot === n), first.shot, {
+        timeout: 15_000,
+      })
+      .then((h) => h.evaluate((m) => Boolean(m.image)))
+    assert.equal(first.shot, 1)
+    assert.ok(taken, "the first shot is taken")
     const canvasSvg = await frame.evaluate(() => window.svgs.at(-1))
     assert.ok(canvasSvg && canvasSvg < 1_000_000, `canvas SVG stayed small, got ${(canvasSvg / 1e6).toFixed(2)} MB`)
 
