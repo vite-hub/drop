@@ -84,7 +84,13 @@ function inlineCss(files: ProjectFiles, path: string, css: string): string {
 const MODULE_SPECIFIER = /(?<![\w$.-])(from\s*|import\s*\(\s*|import\s*)(['"`])([^'"`\n]+)\2/g
 const isPath = (specifier: string) => /^(?:\.{1,2}\/|\/)/.test(specifier)
 
-const fileUrl = (path: string) => `drop-file:///${encodeURI(path).replace(/'/g, "%27")}`
+const FILE_SCHEME = "drop-file://"
+const fileUrl = (path: string) => `${FILE_SCHEME}/${encodeURI(path).replace(/'/g, "%27")}`
+// On the app's origin a file reads its own address there, as it did before it was bundled, so an image or a worker it
+// names with `new URL(…, import.meta.url)` still loads. `import.meta.resolve` looks the address up as a bundled file
+// first and leaves a package name to the app's import map. A sandboxed document has no origin to load from.
+const APP_ORIGIN = `(self.origin==="null"?"":location.origin)`
+const IMPORT_MAP = /<script\b[^>]*\btype=["']?importmap["']?[^>]*>([\s\S]*?)<\/script>/i
 
 const cssModule = (files: ProjectFiles, path: string) =>
   `data:text/css;charset=utf-8,${encodeURIComponent(`${inlineCss(files, path, files[path]!)}\n/*${path}`)}`
@@ -116,11 +122,12 @@ function rewriteImports(files: ProjectFiles, path: string, map: Record<string, s
         ? `${lead}${quote}${bundleModule(files, target, map)}${quote}`
         : match
     })
-    .replace(/(?<![\w$.])import\.meta\.(url|resolve)\b/g, (_match, member: string) =>
-      member === "url"
-        ? JSON.stringify(fileUrl(path))
-        : `(s=>import.meta.resolve(new URL(s,${JSON.stringify(fileUrl(path))}).href))`,
-    )
+    .replace(/(?<![\w$.])import\.meta\.(url|resolve)\b/g, (_match, member: string) => {
+      const name = JSON.stringify(fileUrl(path))
+      return member === "url"
+        ? `(${APP_ORIGIN}+${JSON.stringify(fileUrl(path).slice(FILE_SCHEME.length))})`
+        : `((s,o=${APP_ORIGIN},p=o&&s.startsWith(o+"/")?s.slice(o.length):s,n=/^\\.{0,2}\\//.test(p)?new URL(p,${name}).href:s,r=import.meta.resolve(n))=>o&&n!==s&&r===n?o+n.slice(${FILE_SCHEME.length}):r)`
+    })
 }
 
 function pageRuntime(files: ProjectFiles, page: string): string {
@@ -230,10 +237,19 @@ export function buildProjectDocument(files: ProjectFiles, page: string): string 
           : match
       },
     )
-  const importMap = Object.keys(modules).length
-    ? `<script type="importmap">${safeScript(JSON.stringify({ imports: modules }))}</script>`
-    : ""
-  return prependToHead(html, pageRuntime(files, page) + importMap)
+  if (!Object.keys(modules).length) return prependToHead(html, pageRuntime(files, page))
+  // Firefox reads only the first import map of a page, so the app's own map and the bundled files share one.
+  let own: { imports?: Record<string, string> } = {}
+  const rest = html.replace(IMPORT_MAP, (tag, body: string) => {
+    try {
+      own = JSON.parse(body)
+    } catch {
+      return tag
+    }
+    return ""
+  })
+  const importMap = JSON.stringify({ ...own, imports: { ...own.imports, ...modules } })
+  return prependToHead(rest, `${pageRuntime(files, page)}<script type="importmap">${safeScript(importMap)}</script>`)
 }
 
 const PACKAGE = /^(?:@[a-z0-9][\w.~-]*\/)?[a-z0-9][\w.~-]*(?:\/[\w.~@-]+)*$/i
