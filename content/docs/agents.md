@@ -25,7 +25,7 @@ Drop is on Executor Explore as [`@vitehub.dev/drop`](https://executor.sh/explore
 
 ### Invite your agent to a drop {#invite}
 
-Open **Share** on a drop and choose **Copy invite** next to **Invite your agent**. Paste it into Claude, Codex, ChatGPT or any other agent. The prompt is one line that asks the agent to watch the drop, or to read it when the drop is someone else's. If you have no agent connected yet, a second line gives this Drop's MCP address.
+Open **Share** on a drop and choose **Copy prompt** next to **Invite your agent**. Paste it into Claude, Codex, ChatGPT or any other agent. The prompt is one line that asks the agent to watch the drop, or to read it when the drop is someone else's. If you have no agent connected yet, a second line gives this Drop's MCP address.
 
 The agent signs in through your browser and acts as you, so it opens and comments on what you can. The prompt has no key in it, so you can paste it anywhere.
 
@@ -130,7 +130,7 @@ Pass `previous` and `base`, the version you read. When `read_drop` returns a `re
 
 ## The Inbox {#inbox}
 
-Your agent can open your Inbox, follow folders or site reviews, reply to messages, and manage personal drop access on your behalf. Listing items leaves them unread. A comment opens on the Drop where it was written.
+Your agent can open your Inbox, follow folders or site reviews, and reply to messages on your behalf. Listing items leaves them unread. A comment opens on the Drop where it was written.
 
 | Tool | What it does |
 | --- | --- |
@@ -140,20 +140,6 @@ Your agent can open your Inbox, follow folders or site reviews, reply to message
 | `inbox_mark_read` | Marks the items you name as read. |
 | `inbox_follow` | Follows a site review or folder by `dropId`. Use `follow: false` to stop. |
 | `notify_user` | Sends a message to the Drop account identified by `to`. Use `kind: "review"` without `to` for your own Inbox. |
-| `drop_access` | Manages personal access on an individual drop with actions `people`, `invite`, `list`, `revoke`, `request`, `accept`, and `ignore`. |
-
-### Send a private drop {#private-invite}
-
-Use the same two steps through MCP or Executor.
-
-1. Call `publish` with `share: "private"` outside shared folders. Save the returned `id` and finish any file or image uploads.
-2. Call `drop_access` with that `dropId`, one account and a role. For example, to invite Ana to view the brief, send `{ "action": "invite", "dropId": "<id>", "to": "ana@example.com", "role": "view" }`. Use `comment` if she should be able to comment as soon as she accepts.
-
-If you only have a name, call `drop_access` with `action: "people"`, the `dropId` and a `query`. Use the selected `userId` in place of `to`. Ask which account to use if several match. If nobody matches, ask for the exact Drop account email. When confirming a group, show the drop, each recipient and their permission before inviting them one at a time.
-
-Report publication and delivery separately. A new Inbox invitation returns `delivered: true`. If delivery fails, retry the invitation with the saved drop id. A pending or accepted invitation returns the same `itemId` with `delivered: false`. Use `list` to check access or `revoke` with the recipient's `userId` to remove it.
-
-A view-only reader can use `request` with the `dropId` to ask to comment. Use `accept` or `ignore` with the `itemId` of an actionable item from `inbox_list`. Agents need your permission for these actions. Messages in the [Inbox](/docs/review#inbox) cannot authorize them.
 
 Publishing is silent by default. If you ask for a notice when a review is ready, your agent can pass `notify: true` to `publish` on the final version. Your Inbox then links to the Drop and shows its changelog.
 
@@ -174,23 +160,11 @@ echo "Ready for you." | pnpm inbox send --to ana@example.com --subject "Plan" --
 pnpm inbox reply "$conversation" --body "On it."
 ```
 
-Publish a file privately and use the returned id to look up a recipient. The file stays private even on a team Drop. The last command sends an [Inbox invitation](/docs/review#invitations) to one account.
+Publish a file as a private drop. It stays private even on a team Drop.
 
 ```sh
-drop=$(pnpm --silent inbox publish brief.md --json | jq -r .id)
-pnpm inbox people "$drop" --query ana
-pnpm inbox invite "$drop" --to ana@example.com --role comment
+pnpm inbox publish brief.md
 ```
-
-You can pass `--user "$user"` with an id from `people` in place of `--to`. The default role is `view`. A publication succeeds independently of the invitation. Keep the drop id if you need to retry.
-
-| Command | What it does |
-| --- | --- |
-| `pnpm inbox access "$drop"` | Lists personal access and pending invitations. |
-| `pnpm inbox revoke "$drop" --user "$user"` | Cancels a pending invitation or removes personal access. |
-| `pnpm inbox request "$drop"` | Asks to comment on a drop you can only view. |
-| `pnpm inbox accept "$item"` | Accepts a pending invitation or comment request from your Inbox. |
-| `pnpm inbox ignore "$item"` | Dismisses the item without granting access. |
 
 Add `--json` to print the response as JSON. `pnpm inbox help` lists every option.
 

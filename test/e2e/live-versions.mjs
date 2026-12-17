@@ -2354,71 +2354,37 @@ await step("26. Markdown: an answered draft is edited, used as text, or deleted,
   await page.close()
 })
 
-await step("27. Invite a reader privately and approve comments in the Inbox detail", async (check) => {
-  const member = await browser.newContext({ viewport: { width: 390, height: 844 } })
-  const email = `reader-${crypto.randomUUID()}@example.test`
-  await signUp(member, "Alex Reader", email)
-  const doc = await api(owner, "/api/drops", {
-    filename: "brief.md",
-    title: "Private brief",
-    content: "# Private brief\n\nFor review.",
-  })
-  await api(owner, `/api/drops/${doc.id}`, { share: "private" }, "PATCH")
-  await api(owner, "/api/inbox", { to: email, body: "Ready to review?" })
-  const writer = await tab(owner)
-  const reader = await tab(member)
-  const path = `/drops/${doc.id}`
-  const share = (page) => page.locator(BAR).getByRole("button", { name: "Share drop" }).click()
-  const accept = async (page, match) => {
-    const row = page.getByRole("button", { name: match })
-    await row.waitFor({ timeout: 10_000 })
-    assert.equal(await row.locator("button").count(), 0)
-    assert.equal(await page.getByRole("button", { name: "Accept", exact: true }).count(), 0)
-    let reads = 0
-    const record = (request) => {
-      if (request.url().endsWith("/api/inbox/read")) reads++
-    }
-    page.on("request", record)
-    await row.click()
-    const detail = page.getByRole("list", { name: "Messages" })
-    await detail.getByRole("button", { name: "Ignore" }).waitFor()
-    await detail.getByRole("button", { name: "Accept" }).click()
-    await detail.getByText("Accepted", { exact: true }).waitFor()
-    page.off("request", record)
-    check(reads === 1, "opening a conversation marks its invitation or request read once")
-  }
-  await reader.goto(new URL("/inbox", origin).href)
-  await reader.getByRole("button", { name: /Ready to review/ }).waitFor()
-  await api(owner, "/api/inbox/access", { action: "invite", dropId: doc.id, to: email, role: "view" })
-  await open(writer, path)
-  await share(writer)
-  const panel = writer.getByRole("dialog", { name: "Share drop" })
-  const access = panel.getByRole("combobox", { name: "Who can open it" })
-  check((await access.innerText()) === "Restricted", "the owner sees the current setting")
-  check(!(await writer.getByRole("option").count()), "opening Share leaves the link setting unobstructed")
-  await access.click()
-  await writer.getByRole("option", { name: /Public link/ }).waitFor()
-  await writer.keyboard.press("Escape")
-  await writer.getByRole("listbox").waitFor({ state: "hidden" })
-  check(await until(() => access.evaluate((button) => button === document.activeElement)), "Escape refocuses access")
-  await accept(reader, /invited.*Private brief/i)
-  await open(reader, path)
-  check(!(await api(member, `/api${path}`)).canComment, "the reader starts with view-only access")
-  await writer.goto(new URL("/inbox", origin).href)
-  await writer
-    .getByRole("button", { name: /Private brief/ })
-    .first()
-    .waitFor()
-  await share(reader)
-  check(!(await reader.getByRole("combobox", { name: "Who can open it" }).count()), "readers see no access picker")
-  await reader.getByRole("button", { name: "Request to comment" }).click()
-  await reader.getByRole("dialog", { name: "Share drop" }).getByText("Request sent", { exact: true }).waitFor()
-  await accept(writer, /asked to comment.*Private brief/i)
-  const approved = await api(member, `/api${path}`)
-  check(approved.canComment && !approved.canEdit && approved.share === "private", "only comments were granted")
-  await writer.close()
-  await member.close()
-})
+await step(
+  "27. A restricted drop stays closed to other accounts and keeps its link setting in reach",
+  async (check) => {
+    const member = await browser.newContext({ viewport: { width: 390, height: 844 } })
+    await signUp(member, "Alex Reader", `reader-${crypto.randomUUID()}@example.test`)
+    const doc = await api(owner, "/api/drops", {
+      filename: "brief.md",
+      title: "Private brief",
+      content: "# Private brief\n\nFor review.",
+    })
+    await api(owner, `/api/drops/${doc.id}`, { share: "private" }, "PATCH")
+    const path = `/drops/${doc.id}`
+    const closed = await member.request.get(new URL(`/api${path}`, origin).href)
+    check(!closed.ok(), "another account cannot open the restricted drop")
+    const writer = await tab(owner)
+    await open(writer, path)
+    await writer.locator(BAR).getByRole("button", { name: "Share drop" }).click()
+    const panel = writer.getByRole("dialog", { name: "Share drop" })
+    const access = panel.getByRole("combobox", { name: "Who can open it" })
+    check((await access.innerText()) === "Restricted", "the owner sees the current setting")
+    check(await panel.getByRole("button", { name: "Copy link" }).isEnabled(), "the owner can copy the restricted link")
+    check(!(await writer.getByRole("option").count()), "opening Share leaves the link setting unobstructed")
+    await access.click()
+    await writer.getByRole("option", { name: /Public link/ }).waitFor()
+    await writer.keyboard.press("Escape")
+    await writer.getByRole("listbox").waitFor({ state: "hidden" })
+    check(await until(() => access.evaluate((button) => button === document.activeElement)), "Escape refocuses access")
+    await writer.close()
+    await member.close()
+  },
+)
 
 await step("28. Open the account and creation menus and validate a folder name", async (check) => {
   const page = await tab(owner)

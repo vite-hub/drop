@@ -1705,12 +1705,9 @@ test("the viewer checks site access before resolving a screenshot thread", async
     )
   state.who = null
   assert.equal((await resolve()).status, 404)
-  sql.exec(`INSERT INTO inbox_messages (id, conversation_id, sender_id, recipient_id, kind, access_role,
-    access_state, subject, body, drop_id, created_at)
-    VALUES ('invite', 'invite', 'owner', 'ada', 'invitation', 'view', 'accepted', '', '', 'site', 1)`)
   state.who = ada
   assert.equal((await resolve()).status, 404)
-  sql.exec("UPDATE inbox_messages SET access_role = 'comment' WHERE id = 'invite'")
+  state.who = who
   assert.equal((await resolve()).status, 200)
   assert.equal(threads()[0].status, "resolved")
 })
@@ -2211,40 +2208,6 @@ test("read_drop reports site approval in text and structured results by ID and p
     assert.match(read.content[0].text, /Approved at v1 by Ada/)
     assert.equal(read.structuredContent.approval.by, "Ada")
   }
-})
-
-test("a private site view invitation resolves the preview URL without opening a review session", async () => {
-  site("site", { share: "private", site_url: PATTERN })
-  const preview = `${SITE}/pricing`
-  sql.exec(`INSERT INTO inbox_messages (id, conversation_id, sender_id, recipient_id, kind, access_role,
-    access_state, subject, body, drop_id, created_at)
-    VALUES ('invite', 'invite', 'owner', 'ada', 'invitation', 'view', 'pending', '', '', 'site', 1)`)
-  state.who = ada
-  assert.equal((await call(readDrop, { id: preview })).isError, true)
-  sql.exec("UPDATE inbox_messages SET access_state = 'accepted' WHERE id = 'invite'")
-  assert.equal((await call(readDrop, { id: "site" })).structuredContent.siteUrl, PATTERN)
-  assert.equal((await call(readDrop, { id: preview })).structuredContent.page, preview)
-  assert.equal((await sites()).body.sites.length, 0)
-  sql.exec("UPDATE inbox_messages SET access_state = 'revoked' WHERE id = 'invite'")
-  assert.equal((await call(readDrop, { id: preview })).isError, true)
-})
-
-test("preview writes never fall back to an older commentable review", async () => {
-  site("older", { site_url: PATTERN, updated_at: 1 })
-  state.who = who
-  const bearer = (await token()).body.token
-  await comment(bearer, { body: "Older review comment" })
-  site("newer", { share: "private", title: "Newer review", updated_at: 2 })
-  sql.exec(`INSERT INTO inbox_messages (id, conversation_id, sender_id, recipient_id, kind, access_role,
-    access_state, subject, body, drop_id, created_at)
-    VALUES ('invite', 'invite', 'owner', 'ada', 'invitation', 'view', 'accepted', '', '', 'newer', 1)`)
-  state.who = ada
-  const id = `${SITE}/pricing`
-  const read = await call(readDrop, { id })
-  assert.equal(read.structuredContent.title, "Newer review")
-  assert.equal((await call(replyTool, { id, comment: 1, body: "Wrong review" })).isError, true)
-  assert.equal((await call(updateDrop, { id, resolves: [1] })).isError, true)
-  assert.equal((await call(readDrop, { id: "older" })).structuredContent.comments.length, 1)
 })
 
 test("a review outside a folder, and someone's own notes, have no folder in the toolbar", async () => {

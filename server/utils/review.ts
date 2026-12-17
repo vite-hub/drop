@@ -75,7 +75,6 @@ import { teamsOf } from "./teams"
 import { DropQuotaError, requireKeepSlot, withDropQuota } from "./quotas"
 import { modeFor, shareFields } from "./share"
 import { shareReviewFor } from "./trust"
-import { invitations, invited } from "./drops/invitations"
 import { nextPlacedAt, resolveNode, touchFolder, uniqueSlug, walkUp, withAncestors } from "./nodes"
 import { liveNotesGrant, NOTES_TOKEN_SECONDS } from "./oauth-resources"
 import { findableBy } from "./related"
@@ -215,11 +214,7 @@ export async function sitesFor(
   const reach =
     who?.role === "admin"
       ? undefined
-      : or(
-          who ? or(eq(drops.ownerId, who.userId), invited(who.userId)) : undefined,
-          ne(drops.share, "private"),
-          isNotNull(drops.parentId),
-        )
+      : or(who ? eq(drops.ownerId, who.userId) : undefined, ne(drops.share, "private"), isNotNull(drops.parentId))
   let after: { id: string; updatedAt: number } | undefined
   while (found.length < limit) {
     const cursor: SQL | undefined = after
@@ -235,7 +230,7 @@ export async function sitesFor(
     )
     const rows = await db
       .with(page)
-      .select({ drop: drops, owner: user, invitations, candidateId: page.id })
+      .select({ drop: drops, owner: user, candidateId: page.id })
       .from(drops)
       .leftJoin(page, eq(page.id, drops.id))
       .leftJoin(user, eq(user.id, drops.ownerId))
@@ -247,12 +242,11 @@ export async function sitesFor(
       new Map(rows.map(({ drop }) => [drop.id, drop])),
     )
     const reviews: DropRow[] = []
-    for (const { drop, owner, invitations: personal } of candidates) {
+    for (const { drop, owner } of candidates) {
       if (!drop.siteUrl || !siteMatches(drop.siteUrl, origin)) continue
       const site = await currentReview(
         {
           ...resolveNode(drop, ancestors.get(drop.id) ?? [], days),
-          invitations: personal,
           ownerBanned: !owner || Boolean(owner.banned),
           ...(owner ? { ownerProfile: { name: owner.name, image: owner.image } } : {}),
         },

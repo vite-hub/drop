@@ -184,8 +184,7 @@ function openHere(event: SubmitEvent) {
         </div>
       </section>
 
-      <ViewerCommentRequest v-if="drop.commentRequest" class="-mx-2" />
-      <p v-else-if="!drop.canComment" class="text-sm text-muted">
+      <p v-if="!drop.canComment" class="text-sm text-muted">
         View only.
         <NuxtLink v-if="!me" class="underline" :to="{ path: '/signin', query: { redirect: here } }"
           >Sign in to comment</NuxtLink

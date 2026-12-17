@@ -73,7 +73,7 @@ const focusReturn = useViewerPopoverReturn(() => emit("restoreFocus", returnFocu
     <template #content>
       <div class="flex flex-col gap-3 p-4">
         <div class="flex items-center justify-between gap-2">
-          <h2 :id="headingId" class="text-sm font-medium text-highlighted">Share drop</h2>
+          <h2 :id="headingId" class="text-sm text-muted">Share drop</h2>
           <UiButton
             aria-label="Close sharing"
             class="-mr-1 hover:bg-inverted/8 active:bg-inverted/12"
@@ -83,7 +83,6 @@ const focusReturn = useViewerPopoverReturn(() => emit("restoreFocus", returnFocu
             @click="open = false"
           />
         </div>
-        <ViewerCommentRequest v-if="drop.commentRequest" class="-mx-2 -my-1" />
         <div>
           <div class="flex items-center gap-2">
             <div class="flex min-w-0 flex-1">
@@ -111,7 +110,6 @@ const focusReturn = useViewerPopoverReturn(() => emit("restoreFocus", returnFocu
             <UiButton
               aria-live="polite"
               class="min-w-25 shrink-0 justify-center pointer-coarse:h-11"
-              :disabled="drop.isOwner && !shared && !drop.canInvite"
               :label="copied() ? 'Copied' : 'Copy link'"
               size="sm"
               variant="outline"
@@ -146,7 +144,7 @@ const focusReturn = useViewerPopoverReturn(() => emit("restoreFocus", returnFocu
             </p>
           </div>
         </div>
-        <ViewerInviteAgent v-if="me" :own="Boolean(drop.canInvite)" :url="url" />
+        <ViewerInviteAgent v-if="me" :own="Boolean(drop.mine)" :url="url" />
       </div>
     </template>
   </UiPopover>

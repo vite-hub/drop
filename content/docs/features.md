@@ -23,7 +23,7 @@ More in [Comments](/docs/review#comments).
 
 ## Who can open a link? {#sharing}
 
-New top-level drops start with a **Public link** on both personal and team hosts by default. Anyone with the link can read them. Choose **Team** on a team host for internal work. Choose **Restricted** to limit access to the owner, admins and invited people. Open **Share** to let the team open or edit the drop, share a public link, or invite your agent. Your agent can also invite one person to a restricted drop. Invitations and requests to comment land in the [Inbox](/docs/review#inbox).
+New top-level drops start with a **Public link** on both personal and team hosts by default. Anyone with the link can read them. Choose **Team** on a team host for internal work. Choose **Restricted** to limit access to the owner and admins. Open **Share** to let the team open or edit the drop, share a public link, or invite your agent.
 
 ::docs-figure{name="share" .mx-auto .max-w-sm}
 ::
@@ -43,7 +43,7 @@ More in [Edit together](/docs/review#edit).
 
 ## See who's here {#presence}
 
-People who accept an invitation can see who else is there. Faces in the toolbar dim while someone is away. Cursors show where people are on the doc, the app or the reviewed site. More in [Who's here](/docs/review#presence) and, for sites, [See who's here](/docs/sites#presence).
+People signed in on the same drop can see who else is there. Faces in the toolbar dim while someone is away. Cursors show where people are on the doc, the app or the reviewed site. More in [Who's here](/docs/review#presence) and, for sites, [See who's here](/docs/sites#presence).
 
 ## Activity {#versions}
 
@@ -100,7 +100,7 @@ On Windows and Linux, use :kbd[Ctrl] for :kbd[⌘].
 
 ### Inbox {#inbox}
 
-The **Inbox** collects mentions, replies to your comments, new comments from folders and site reviews you follow, direct messages, release notices, drop invitations, and requests to comment. Invitations and comment requests stay inside Drop with **Accept** and **Ignore** actions in their details. Agents and terminal scripts reach the same Inbox over MCP and `pnpm inbox`.
+The **Inbox** collects mentions, replies to your comments, new comments from folders and site reviews you follow, direct messages and release notices. Agents and terminal scripts reach the same Inbox over MCP and `pnpm inbox`.
 
 More in [Inbox](/docs/review#inbox) and [The Inbox for agents](/docs/agents#inbox).
 

@@ -9,8 +9,6 @@ import {
   INBOX_MAX_IDS,
   INBOX_MAX_SUBJECT,
   INBOX_PAGE,
-  type AccessRole,
-  type AccessState,
   type InboxItem,
   type InboxKind,
   type InboxPage,
@@ -24,10 +22,9 @@ import { dropPath } from "#shared/links"
 import { isSitePattern, siteCovers, siteHost } from "#shared/review"
 import { dropSeen, inboxDeliveries, inboxFollows, inboxMessages, user as users } from "../databases/default/index"
 import { actorOf, dropThread } from "./comments"
-import { type DropRow, findDrop, findDrops, permissions, toSummary } from "./drops"
+import { type DropRow, findDrop, findDrops, permissions, privateNote, toSummary } from "./drops"
 import { type Identity, identityOf } from "./identity"
 import { appRole } from "#shared/roles"
-import { canInvite, privateNote } from "./drops/invitations"
 import { nextInboxWake, notifyInbox, scheduleInboxWake } from "./inbox-notices"
 import { deliveryHash, deliveryKey } from "./delivery"
 import { labelId } from "./labels"
@@ -176,9 +173,6 @@ type Row = {
   conversation_id: string | null
   done_by?: string | null
   conversation_done?: number | null
-  recipient_id: string
-  access_role: AccessRole | null
-  access_state: AccessState | null
   recipient_name?: string | null
   version?: number
   snoozed_until?: number | null
@@ -294,7 +288,6 @@ function newest(
         i.body AS body, i.sender_id AS author_id, u.name AS author_name,
         u.image AS author_image, ${messageAgent}, i.subject AS subject, NULL AS thread_id, NULL AS n,
         i.link AS link, i.conversation_id AS conversation_id, NULL AS folder_id, NULL AS page,
-        i.access_role, i.access_state, i.recipient_id,
         CASE WHEN i.recipient_id <> ${userId} THEN coalesce(nullif(trim(recipient.name), ''), 'Guest') END AS recipient_name
       FROM inbox_messages i JOIN user u ON u.id = i.sender_id
       LEFT JOIN user recipient ON recipient.id = i.recipient_id AND i.sender_id = ${userId}
@@ -355,21 +348,6 @@ function toItem(
     ...(row.done_by ? { doneBy: row.done_by } : {}),
     ...(row.recipient_name ? { recipientName: row.recipient_name } : {}),
     ...(row.snoozed_until != null && row.snoozed_until > now ? { snoozedUntil: row.snoozed_until } : {}),
-  }
-  if (row.access_role && row.access_state) {
-    const owner = row.kind === "invitation" ? row.author_id : row.recipient_id
-    if (!drop || !canInvite(drop) || owner !== drop.ownerId) return null
-    return {
-      ...base,
-      subject: row.subject!,
-      conversationId: row.conversation_id!,
-      access: {
-        role: row.access_role,
-        state: row.access_state,
-        actionable: row.access_state === "pending" && row.recipient_id === who.userId,
-      },
-      ...(visible ? { drop: dropOf(visible) } : {}),
-    }
   }
   if (row.id.startsWith("m:"))
     return {
@@ -660,7 +638,7 @@ const SendSchema = v.object({
 
 const TOO_MANY_MESSAGES = "Too many messages in a minute. Wait a moment and send again."
 
-export function limitInbox(event: H3Event, who: Identity, recipient?: Identity) {
+function limitInbox(event: H3Event, who: Identity, recipient?: Identity) {
   if (!recipient)
     return requireRateLimit(event, "inbox-send", {
       key: who.userId,
@@ -803,7 +781,7 @@ export async function inboxConversation(event: H3Event, who: Identity, id: strin
       (i.sender_id = ${who.userId} OR (i.snoozed_until IS NULL AND i.read_at IS NOT NULL)) AS read, i.body AS body, i.sender_id AS author_id,
       CASE WHEN i.recipient_id = ${who.userId} THEN coalesce(i.done, i.kind = 'share' AND i.snoozed_until IS NULL AND i.read_at IS NOT NULL) END AS conversation_done,
       u.name AS author_name, u.image AS author_image, ${messageAgent}, i.subject AS subject, NULL AS thread_id,
-      NULL AS n, i.link AS link, i.conversation_id AS conversation_id, NULL AS folder_id, i.access_role, i.access_state, i.recipient_id,
+      NULL AS n, i.link AS link, i.conversation_id AS conversation_id, NULL AS folder_id,
       CASE WHEN i.recipient_id <> ${who.userId} THEN coalesce(nullif(trim(recipient.name), ''), 'Guest') END AS recipient_name
     FROM inbox_messages i JOIN user u ON u.id = i.sender_id
     LEFT JOIN user recipient ON recipient.id = i.recipient_id

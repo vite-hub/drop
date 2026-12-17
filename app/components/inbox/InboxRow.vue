@@ -27,12 +27,12 @@ const emit = defineEmits<{ open: []; hold: [on: boolean] }>()
 
 const target = computed(() => finishItem ?? item)
 const rowAction = computed(() => (target.value.recipientName ? undefined : finish))
-const where = computed(() => (item.access ? undefined : (item.folder?.title ?? item.drop?.title)))
+const where = computed(() => item.folder?.title ?? item.drop?.title)
 const compactFolder = computed(() => compact && item.folder)
-const title = computed(() => subject.value || (compact || item.access ? "" : (item.drop?.title ?? "")))
+const title = computed(() => subject.value || (compact ? "" : (item.drop?.title ?? "")))
 const rowWhere = computed(() => {
   if (compactFolder.value) return
-  return compact ? where.value : item.access ? undefined : (item.folder?.title ?? item.drop?.label ?? undefined)
+  return compact ? where.value : (item.folder?.title ?? item.drop?.label ?? undefined)
 })
 const menuOpen = ref(false)
 const snoozing = ref(false)
@@ -72,7 +72,7 @@ function holdMenu(open: boolean) {
 }
 
 const senderOrRecipient = computed(() => (item.recipientName ? `To ${item.recipientName}` : item.author.name))
-const subject = computed(() => (!item.access && item.conversationId && item.subject !== item.body ? item.subject : ""))
+const subject = computed(() => (item.conversationId && item.subject !== item.body ? item.subject : ""))
 const isUnread = computed(() => unread || !item.read)
 const { data: me } = useMe()
 const mention = computed(() => {

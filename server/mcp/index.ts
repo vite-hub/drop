@@ -17,7 +17,6 @@ import cleanupReport from "./tools/cleanup_report"
 import createCodeImage from "./tools/create_code_image"
 import createFolder from "./tools/create_folder"
 import draft from "./tools/draft"
-import dropAccess from "./tools/drop_access"
 import editBoard from "./tools/edit_board"
 import getWatchPrompt from "./tools/get_watch_prompt"
 import inboxConversation from "./tools/inbox_conversation"
@@ -141,7 +140,6 @@ export function mcpFor(origin: string) {
         updateDrop,
         createFolder,
         createCodeImage,
-        dropAccess,
         inboxList,
         inboxConversation,
         inboxMarkRead,

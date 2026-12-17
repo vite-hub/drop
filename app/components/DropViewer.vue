@@ -3844,7 +3844,6 @@ watch(
           <template #panel>
             <ReuseCommentTarget v-if="!popover || popover.type === 'thread'" />
             <ReuseComposer v-if="!floating" />
-            <ViewerCommentRequest v-if="drop.commentRequest && !popover" />
             <ViewerComments
               v-if="!popover && !siteRef?.pending"
               ref="commentsRef"
