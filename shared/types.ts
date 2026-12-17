@@ -318,6 +318,8 @@ export interface DropDetail extends DropSummary {
   sizes?: Record<string, number>
   contentOrigin?: string
   contentGrant?: string
+  /** A server app's own origin, where its runner starts it. */
+  serverOrigin?: string
   standaloneApp?: boolean
   versions: DropVersion[]
   attachments?: DropAttachment[]

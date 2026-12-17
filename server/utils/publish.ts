@@ -118,18 +118,20 @@ export const PublishInput = v.object({
                     v.pipe(v.string(), v.maxLength(4096)),
                   ),
                   v.maxEntries(64),
-                  v.description("Public environment values for the server. Anyone who can open the app can read them."),
+                  v.description(
+                    "Public environment values for the server. Anyone who can open the app can read them. DROP_APP_URL is already set to the app's own origin.",
+                  ),
                 ),
               ),
             }),
             v.description(
-              "A built Node server instead of a static app. It runs in each reader's browser, never on Drop, and listens on PORT.",
+              "A built Node server instead of a static app, such as a Nitro or Nuxt .output folder. It runs in each reader's browser, never on Drop, listens on PORT, and keeps its data only in that browser tab. Needs per-drop app origins.",
             ),
           ),
         ),
       }),
       v.description(
-        "A built static app, such as a dist/ folder with its index.html at the top, binary files (fonts, images, wasm) included. Pass {} and you get an uploadUrl: upload the folder with `tar -czf - -C <folder> . | curl --fail-with-body -T - '<uploadUrl>'`, which publishes it and prints the drop. It replaces every file of the app, so with previous upload the whole folder again. On self-hosted instances with Multipart enabled, pass { multipart: true } for a resumable build upload that skips unchanged files.",
+        "A built app: a static one, such as a dist/ folder with its index.html at the top, binary files (fonts, images, wasm) included, or a built Node server with server. Pass {} and you get an uploadUrl: upload the folder with `tar -czf - -C <folder> . | curl --fail-with-body -T - '<uploadUrl>'`, which publishes it and prints the drop. It replaces every file of the app, so with previous upload the whole folder again. On self-hosted instances with Multipart enabled, pass { multipart: true } for a resumable build upload that skips unchanged files.",
       ),
     ),
   ),

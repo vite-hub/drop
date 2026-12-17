@@ -265,6 +265,13 @@ async function backToComments() {
 }
 const app = useAppFiles(drop)
 const { pages, page, location: appAt } = app
+useServerAppIsolation(() => Boolean(drop.value.serverOrigin))
+const serverRuns = ref(0)
+const serverFrame = computed(
+  () =>
+    drop.value.serverOrigin &&
+    `${drop.value.serverOrigin}${appAt.value}#${new URLSearchParams({ grant: drop.value.contentGrant ?? "" })}`,
+)
 
 const live = useLiveEditor(drop, { publicView, refreshDetail: () => state.drop.refresh() })
 const editing = live.editing
@@ -1082,13 +1089,21 @@ function closeChanges() {
   void setQuery({ changes: undefined })
 }
 
-const presents = computed(() => isApp.value || drop.value.kind === "html")
+const presents = computed(() => (isApp.value && !drop.value.server) || drop.value.kind === "html")
 const appLaunchActions = computed(() => {
-  if (!drop.value.standaloneApp || older.value || trashed.value) return []
-  const launch = (mode: "app" | "isolated") => {
+  if (older.value || trashed.value) return []
+  const launch = (mode: "app" | "isolated" | "server") => {
     const params = new URLSearchParams({ mode, path: appAt.value })
     window.open(`/api/drops/${encodeURIComponent(drop.value.link)}/open?${params}`, "_blank", "noopener,noreferrer")
   }
+  if (drop.value.serverOrigin)
+    return [
+      ...(drop.value.standaloneApp
+        ? [{ label: "Open app in new tab", icon: "i-mingcute-external-link-line", onSelect: () => launch("server") }]
+        : []),
+      { label: "Restart server", icon: "i-mingcute-refresh-2-line", onSelect: () => serverRuns.value++ },
+    ]
+  if (!drop.value.standaloneApp || drop.value.server) return []
   return [
     {
       label: "Open app in new tab",
@@ -3630,11 +3645,25 @@ watch(
               />
             </div>
           </div>
+          <ViewerDevice v-else-if="serverFrame" :on="sizable" :bottom="dockClearance ? 16 : undefined">
+            <iframe
+              :key="`${drop.version}-${serverRuns}`"
+              class="block min-h-0 w-full flex-1 bg-default"
+              :src="serverFrame"
+              allow="cross-origin-isolated; fullscreen; clipboard-write"
+              :sandbox="CONTENT_SANDBOX"
+              :title="drop.title"
+            />
+          </ViewerDevice>
           <div v-else-if="drop.server" :key="drop.id" class="grid flex-1 place-items-center p-10 text-center">
-            <div>
+            <div class="max-w-sm">
               <Icon name="i-mingcute-server-line" class="size-8 text-dimmed" />
-              <p class="mt-3 text-sm text-muted">This app runs its own server, which Drop can't start here yet.</p>
-              <p class="mt-1 font-mono text-sm">{{ drop.server.command.join(" ") }}</p>
+              <p v-if="older" class="mt-3 text-sm text-muted">Only the latest version of this app runs.</p>
+              <p v-else class="mt-3 text-sm text-muted">
+                This app runs its server in your browser, on an origin of its own. This Drop needs
+                <NuxtLink class="text-highlighted underline" to="/docs/self-host#content-origin">app origins</NuxtLink>
+                for that.
+              </p>
             </div>
           </div>
           <ViewerDevice

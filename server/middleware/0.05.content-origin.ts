@@ -1,9 +1,17 @@
 import { defineHandler } from "vite-hub/server"
 
 export default defineHandler(async (event) => {
-  const { appLaunchPage, FRAME_HOST_HTML, contentHost } = await import("../utils/content-origin")
+  const { appLaunchPage, FRAME_HOST_HTML, SERVER_APP_BASE, contentHost } = await import("../utils/content-origin")
   const host = contentHost(event)
-  if (!host) return
+  if (!host) {
+    // The runner and Vivari's files are built beside the public files but belong to server apps' origins.
+    if (event.url.pathname.startsWith(SERVER_APP_BASE)) return new Response("Not found", { status: 404 })
+    return
+  }
+  if (host === "server") {
+    const { serveServerAppHost } = await import("../utils/server-app")
+    return serveServerAppHost(event)
+  }
   if (host === "stray" || /^\/(?:api\/)?_vitehub(?:\/|$)/.test(event.url.pathname))
     return new Response("Not found", {
       status: 404,

@@ -1,4 +1,7 @@
 import { createCompressor } from "vite-hub/compress"
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import assert from "node:assert/strict"
 import { beforeEach, test } from "vite-plus/test"
 import { runInNewContext, Script } from "node:vm"
@@ -816,11 +819,19 @@ test("an app's files stop once it's made private", async () => {
   }
 })
 
-test("a server app's archive is read on its own origin by those who may view it, and by nobody else", async () => {
+test("a server app runs on an origin of its own, whose archive and command answer only a grant to someone who may view it", async () => {
   state.contentOrigin = "https://*-drop.example"
   state.authSecret = "test-secret"
+  const runtime = mkdtempSync(join(tmpdir(), "drop-server-app-"))
+  mkdirSync(join(runtime, "__drop"))
+  writeFileSync(join(runtime, "__drop/runner.js"), "start()")
+  writeFileSync(
+    join(runtime, "__drop/headers.json"),
+    JSON.stringify({ "/__drop/runner.js": { "content-type": "text/javascript; charset=utf-8" } }),
+  )
+  state.serverAppRuntimeDir = runtime
   try {
-    const server = { command: ["node", "server/index.mjs"] }
+    const server = { command: ["node", "server/index.mjs"], env: { MODE: "demo" } }
     insertDrop("server-app", {
       kind: "app",
       filename: "server-app/",
@@ -833,21 +844,73 @@ test("a server app's archive is read on its own origin by those who may view it,
     const detail = await detailHandler(detailEvent)
     assert.deepEqual(detail.server, server)
     assert.equal(detail.paths, undefined, "it lists no files")
-    assert.equal(detail.standaloneApp, undefined)
-    const load = (grant, path = APP_ARCHIVE_PATH) =>
+    assert.equal(detail.serverOrigin, await contentOrigin(detailEvent, "server-app", "server"))
+    assert.notEqual(detail.serverOrigin, detail.contentOrigin)
+    const load = (origin, grant, path = `/${APP_ARCHIVE_PATH}`) =>
       contentMiddleware(
-        request(`${detail.contentOrigin}/${path}`, {
-          headers: { "sec-fetch-dest": "empty", cookie: `drop_grant=${grant}` },
+        request(`${origin}${path}`, {
+          headers: { "sec-fetch-dest": "empty", ...(grant && { "x-drop-grant": grant }) },
         }),
       )
-    const own = await load(detail.contentGrant)
+    const own = await load(detail.serverOrigin, detail.contentGrant)
     assert.equal(own.status, 200)
+    assert.equal(own.headers.get("cache-control"), "private, no-store")
     assert.equal(await own.text(), "# Source")
-    assert.equal((await load(detail.contentGrant, "server/index.mjs")).status, 404)
+    assert.deepEqual(await (await load(detail.serverOrigin, detail.contentGrant, "/__drop/server.json")).json(), server)
+    assert.equal((await load(detail.serverOrigin, undefined)).status, 404, "the grant goes in a header, never a cookie")
+    assert.equal((await load(detail.contentOrigin, detail.contentGrant)).status, 404)
+    assert.equal((await load(await contentOrigin(detailEvent, "other", "server"), detail.contentGrant)).status, 404)
     state.identities.stranger = { userId: "stranger", role: "member" }
-    const event = request(detail.contentOrigin)
+    const event = request(detail.serverOrigin)
     for (const reader of [null, state.identities.stranger])
-      assert.equal((await load(appFilesGrant(event, "server-app", reader))).status, 404)
+      assert.equal((await load(detail.serverOrigin, appFilesGrant(event, "server-app", reader))).status, 404)
+
+    const runner = await contentMiddleware(
+      request(`${detail.serverOrigin}/todos?done=1`, { headers: { "sec-fetch-dest": "iframe" } }),
+    )
+    assert.equal(runner.status, 200)
+    assert.match(await runner.text(), /<script type="module" src="\/__drop\/runner.js">/)
+    assert.equal(runner.headers.get("document-isolation-policy"), "isolate-and-require-corp")
+    assert.equal(runner.headers.get("cross-origin-embedder-policy"), "require-corp")
+    const script = await load(detail.serverOrigin, undefined, "/__drop/runner.js")
+    assert.equal(await script.text(), "start()")
+    assert.equal(script.headers.get("content-type"), "text/javascript; charset=utf-8")
+    assert.equal((await load(detail.contentOrigin, undefined, "/__drop/runner.js")).status, 404)
+    assert.equal((await contentMiddleware(request("https://drop.example/__drop/runner.js")))?.status, 404)
+    assert.equal(
+      (await contentMiddleware(request(`${detail.serverOrigin}/api/todos`, { method: "POST" }))).status,
+      404,
+      "the app's own requests never leave the browser",
+    )
+  } finally {
+    state.authSecret = undefined
+    state.serverAppRuntimeDir = undefined
+    rmSync(runtime, { recursive: true })
+  }
+})
+
+test("a server app opens in its own tab on its origin, with the grant for its runner", async () => {
+  state.contentOrigin = "https://*-drop.example"
+  state.authSecret = "test-secret"
+  try {
+    insertDrop("server-tab", {
+      kind: "app",
+      filename: "server-tab/",
+      blob_key: "apps/server-tab/u1/archive",
+      server: JSON.stringify({ command: ["node", "server.mjs"] }),
+    })
+    const open = (mode) => {
+      const event = request(`https://drop.example/api/drops/server-tab/open?mode=${mode}&path=/todos`)
+      event.context.params = { id: "server-tab" }
+      return openHandler(event)
+    }
+    const response = await open("server")
+    assert.equal(response.status, 303)
+    const location = new URL(response.headers.get("location"))
+    assert.equal(location.origin, await contentOrigin(request("https://drop.example/"), "server-tab", "server"))
+    assert.equal(location.pathname, "/todos")
+    assert.ok(new URLSearchParams(location.hash.slice(1)).get("grant"))
+    await assert.rejects(open("app"), { status: 404 })
   } finally {
     state.authSecret = undefined
   }

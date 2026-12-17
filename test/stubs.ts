@@ -29,6 +29,8 @@ const key = key => key.replace(/^\\/cache:/, "").replaceAll("/", ":")
 const storage = () => ({ get: k => globalThis.dropTest.storage.getItem(key(k)), set: (k, value, options) => globalThis.dropTest.storage.setItem(key(k), value, options?.ttl ? { ttl: options.ttl } : undefined) })
 export const defineCachedFunction = (fn, options) => define(fn, { storage, group: "nitro/functions", ...options })`,
   "nitro/storage": "export const useStorage = () => globalThis.dropTest.storage",
+  // The folder that the build writes the runner and Vivari's files to.
+  "#drop/server-app-runtime": "export const runtimeDir = () => globalThis.dropTest.serverAppRuntimeDir",
   // Like ViteHub's: a 429 says Retry-After only when the limiter knows it. `burstRetryAfter: undefined` is
   // Cloudflare's binding, which doesn't.
   "vite-hub/rate-limit": `import { HTTPError } from "vite-hub/server"

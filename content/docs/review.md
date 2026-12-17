@@ -61,7 +61,9 @@ For apps owned by Pro users and on self-hosted instances with quotas off, choose
 
 Each mode has its own browser storage and service workers. Go back to the viewer to comment or share the Drop link. The app tab uses your existing access for up to 12 hours. Reopen it from Drop when that expires.
 
-An app with server code, like API routes, sign-in, or a database, isn't a drop. Deploy it to a preview and review it as a [site](/docs/sites).
+An app with a built Node server, such as a Nitro or Nuxt `.output` folder or any server that listens on `PORT`, is a drop too. The agent calls `publish` with `archive: { server: {} }` and uploads the build folder the same way. Drop starts a Nitro build with `node server/index.mjs`; for another server, pass its command, such as `server: { command: ["node", "server.js"] }`, and any public `env` values. The server finds the app's own address in `DROP_APP_URL`, for absolute links and sign-in callbacks. The server never runs on Drop: each reader's browser starts it on the app's own origin, so API routes, form posts, and cookies work, while the data stays in that reader's tab and starts fresh on each visit. Starting takes a few seconds. If the server stops or fails to start, the viewer shows its output and a **Restart** button; on a phone it waits for **Start**. **Restart server** in the command palette starts it again, and **Open app in new tab** runs it outside the viewer. Only the latest version runs, and a new version starts the new build.
+
+Server apps need [a wildcard content origin](/docs/self-host#content-origin) and a recent Chrome, Edge, Firefox, or Safari. In Firefox and Safari the drop's page loads with cross-origin isolation, so images it embeds from other sites must allow it. An app that needs a hosted database or services outside the browser still belongs on a preview, reviewed as a [site](/docs/sites).
 
 ## Folders {#folders}
 

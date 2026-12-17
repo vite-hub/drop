@@ -53,6 +53,8 @@
         "skills/**/*.js",
         "*.ts",
       ],
+      // scripts/server-app-runtime.ts writes this virtual module at build time.
+      "ignoreUnresolved": ["#drop/server-app-runtime"],
       "ignoreDependencies": [
         "beautiful-mermaid",
         "katex",

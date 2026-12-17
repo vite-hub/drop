@@ -5,7 +5,6 @@ import * as v from "valibot"
 import { blob } from "vite-hub/blob"
 import { db } from "vite-hub/database"
 import { appPageFor, contentTypeOf, isTextFile } from "#shared/project-bundle"
-import { APP_ARCHIVE_PATH } from "#shared/types"
 import { dropFiles } from "../databases/default/index"
 import { canOpenApp } from "./quotas"
 import { type AppMode, contentOrigin, onOwnOrigin, standaloneOrigins } from "./content-origin"
@@ -77,16 +76,30 @@ async function appFiles(
   return { files: await files, wasKept: false }
 }
 
+async function viewableApp(event: H3Event, grant: v.InferOutput<typeof Grant>) {
+  const [drop, who] = await Promise.all([findDrop(grant.l, event), grant.u ? identityOf(grant.u) : null])
+  return drop && drop.kind === "app" && drop.trashedAt === null && !drop.expired && permissions(drop, who).view
+    ? drop
+    : null
+}
+
+/** The server app that a grant in the request opens on this server origin: its archive and start command. */
+export async function grantedServerApp(event: H3Event) {
+  const sealed = event.req.headers.get("x-drop-grant")
+  const grant = sealed ? await unseal(event, "app-files", Grant, sealed, 768) : null
+  if (!grant || grant.e <= Date.now() || !(await onOwnOrigin(event, grant.l, "server"))) return null
+  const drop = await viewableApp(event, grant)
+  return drop?.server && drop.blobKey ? { server: drop.server, blobKey: drop.blobKey } : null
+}
+
 async function lookUpAppFiles(
   event: H3Event,
   grant: v.InferOutput<typeof Grant>,
   standalone: boolean,
 ): Promise<AppFiles> {
-  const [drop, who] = await Promise.all([findDrop(grant.l, event), grant.u ? identityOf(grant.u) : null])
-  if (!drop || drop.kind !== "app" || drop.trashedAt !== null || drop.expired || !permissions(drop, who).view)
-    return null
+  const drop = await viewableApp(event, grant)
+  if (!drop || drop.server) return null
   if (standalone && !(await canOpenApp(drop.ownerId))) return null
-  if (drop.server && drop.blobKey) return new Map([[APP_ARCHIVE_PATH, drop.blobKey]])
   const rows = await db
     .select({ path: dropFiles.path, blobKey: dropFiles.blobKey })
     .from(dropFiles)
