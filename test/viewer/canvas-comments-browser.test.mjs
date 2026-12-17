@@ -1,8 +1,11 @@
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
 import { chromium } from "playwright"
 import { test } from "vite-plus/test"
 import { PREVIEW_SANDBOX } from "../../app/utils/feedback.ts"
 import { injectRuntime, loadPicker, withVariantBar } from "../../shared/plan-runtime.ts"
+
+const SCREENSHOT_MODULE = readFileSync(new URL(import.meta.resolve("modern-screenshot")), "utf8")
 
 await loadPicker()
 
@@ -271,3 +274,119 @@ test("a pan with areas on the canvas measures their items once a frame, not once
     await browser.close()
   }
 }, 30_000)
+
+test("comment screenshots on a multi-page prototype skip off-screen and hidden items and share SVG icon styles", async () => {
+  const tokens = Array.from({ length: 60 }, (_, i) => `--ui-token-${i}: oklch(0.${50 + (i % 40)} 0.02 250);`).join(" ")
+  const section = (id, name) =>
+    `<section id="${id}" data-variant="${name}" data-width="1280" data-height="900">${Array.from(
+      { length: 60 },
+      (_, i) =>
+        `<div class="row"><svg viewBox="0 0 16 16" width="14" height="14"><circle cx="8" cy="8" r="6" fill="currentColor"/></svg><span>${name} row ${i}</span></div>`,
+    ).join("")}</section>`
+  const multi = `<!doctype html><html><head><meta charset="utf-8"><style>:root{${tokens}}body{margin:0;font:14px/1.4 sans-serif}.row{display:flex;gap:6px;padding:6px;border-bottom:1px solid #eee}</style></head><body>${Array.from(
+    { length: 6 },
+    (_, i) => section(`v-page-${i}`, `Page ${i}`),
+  ).join("")}</body></html>`
+  const runtime = injectRuntime(multi, false, 0, true)
+  const escaped = withVariantBar(runtime).replaceAll("&", "&amp;").replaceAll('"', "&quot;")
+  const browser = await chromium.launch()
+  try {
+    const context = await browser.newContext({ viewport: { width: 1200, height: 700 } })
+    await context.route("**/*", (route) => {
+      const url = new URL(route.request().url())
+      if (url.hostname === "esm.sh")
+        return route.fulfill({
+          contentType: "text/javascript",
+          headers: { "access-control-allow-origin": "*" },
+          body: SCREENSHOT_MODULE,
+        })
+      if (url.hostname !== "drop.test") return route.abort()
+      return route.fulfill({
+        contentType: "text/html",
+        body: `<style>body{margin:0}iframe{border:0;width:100vw;height:700px;display:block}</style>
+          <iframe sandbox="${PREVIEW_SANDBOX}" srcdoc="${escaped}"></iframe>
+          <script>window.posts = []; addEventListener("message", (e) => { if (e.data?.__drop) window.posts.push(e.data); });
+          window.send = (message) => document.querySelector("iframe").contentWindow.postMessage({ __drop: true, ...message }, "*");</script>`,
+      })
+    })
+    const page = await context.newPage()
+    await page.goto("https://drop.test/")
+    await page.waitForFunction(() => posts.some((m) => m.type === "ready"), null, { timeout: 5000 })
+    const frame = page.frames()[1]
+    await frame.waitForFunction(() => document.documentElement.dataset.prototypeLayout === "canvas", null, {
+      timeout: 5000,
+    })
+    await frame.evaluate(() => {
+      window.svgs = []
+      const src = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src")
+      Object.defineProperty(HTMLImageElement.prototype, "src", {
+        ...src,
+        set(value) {
+          if (String(value).startsWith("data:image/svg")) window.svgs.push(String(value).length)
+          src.set.call(this, value)
+        },
+      })
+    })
+    // Zoom onto Page 0 so Pages 1–5 are off-screen on the canvas.
+    await page.evaluate(() => send({ type: "picker", do: "view", hash: "@v-page-0,640,350,100z" }))
+    await page.evaluate(() => send({ type: "tool", tool: "comment", clickComments: true }))
+    await frame.waitForFunction(() => document.querySelector("drop-comments").shadowRoot.querySelector(".draw"))
+    // A cancel left over from before a reload names a shot this frame hasn't taken, and must not stop its first one.
+    await frame.evaluate(() =>
+      addEventListener("message", (event) => {
+        if (event.data?.type === "cancel-shot") window.cancelSeen = true
+      }),
+    )
+    await page.evaluate(() => send({ type: "cancel-shot", shot: 1 }))
+    await frame.waitForFunction(() => window.cancelSeen)
+    await page.mouse.click(300, 200)
+    const first = await page.waitForFunction(() => posts.find((m) => m.type === "area")).then((h) => h.jsonValue())
+    const taken = await page
+      .waitForFunction((n) => posts.find((m) => m.type === "area-shot" && m.shot === n), first.shot, {
+        timeout: 15_000,
+      })
+      .then((h) => h.evaluate((m) => Boolean(m.image)))
+    assert.equal(first.shot, 1)
+    assert.ok(taken, "the first shot is taken")
+    const canvasSvg = await frame.evaluate(() => window.svgs.at(-1))
+    assert.ok(canvasSvg && canvasSvg < 1_000_000, `canvas SVG stayed small, got ${(canvasSvg / 1e6).toFixed(2)} MB`)
+
+    // Focus Page 0 so Pages 1–5 are display:none.
+    await page.evaluate(() => send({ type: "picker", do: "show", index: 0 }))
+    await frame.waitForFunction(() => document.getElementById("v-page-1").hidden)
+    await page.mouse.click(300, 200)
+    const second = await page
+      .waitForFunction((prev) => posts.find((m) => m.type === "area" && m.shot !== prev), first.shot)
+      .then((h) => h.jsonValue())
+    await page.waitForFunction((n) => posts.some((m) => m.type === "area-shot" && m.shot === n), second.shot, {
+      timeout: 15_000,
+    })
+    const focusSvg = await frame.evaluate(() => window.svgs.at(-1))
+    assert.ok(focusSvg && focusSvg < 1_000_000, `focus SVG stayed small, got ${(focusSvg / 1e6).toFixed(2)} MB`)
+
+    // Cancelling a draft shot as soon as it starts stops its capture without decoding another SVG.
+    const beforeCancel = await frame.evaluate(() => window.svgs.length)
+    await page.evaluate(() => {
+      window.addEventListener("message", (event) => {
+        if (event.data?.__drop && event.data.type === "area" && window.cancelNextShot) {
+          window.cancelNextShot = false
+          window.send({ type: "cancel-shot", shot: event.data.shot })
+        }
+      })
+      window.cancelNextShot = true
+    })
+    await page.mouse.click(300, 260)
+    const third = await page
+      .waitForFunction((prev) => posts.find((m) => m.type === "area" && m.shot > prev), second.shot)
+      .then((h) => h.jsonValue())
+    const cancelled = await page
+      .waitForFunction((n) => posts.find((m) => m.type === "area-shot" && m.shot === n), third.shot, {
+        timeout: 10_000,
+      })
+      .then((h) => h.jsonValue())
+    assert.equal(cancelled.image, null)
+    assert.equal(await frame.evaluate(() => window.svgs.length), beforeCancel)
+  } finally {
+    await browser.close()
+  }
+}, 45_000)

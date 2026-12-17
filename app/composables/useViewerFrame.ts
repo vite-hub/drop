@@ -751,6 +751,7 @@ export function useViewerFrame(options: {
     send({ type: "swap-image", src: imageSource(data) })
   })
   watch(annotations.draftingArea, (now, before) => before && !now && send({ type: "clear-area" }))
+  annotations.onCancelShot((shot) => ready.value && send({ type: "cancel-shot", shot }))
   watch(
     () => ready.value && (options.swipe?.value ?? false),
     (on) => ready.value && send({ type: "swipe", on }),

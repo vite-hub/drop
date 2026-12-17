@@ -117,6 +117,7 @@ function openApp(query, { hash = "", files: given, router, served = false, prese
         overlays: {},
         draftingArea: ref(null),
         popover: ref(null),
+        onCancelShot: () => {},
         penStyle: ref({ tool: "pen" }),
       },
     }),
