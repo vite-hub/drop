@@ -2187,18 +2187,22 @@ await step(
     await page.keyboard.press("Control+Enter")
     await page.keyboard.type("Ask the host about the second car.")
     check((await editor.locator("p").count()) === 2, "Ctrl+Enter starts a new paragraph")
-    const [held, drawn] = await Promise.all([
-      frame.locator("[data-draft-composer] .drop-draft-notes").boundingBox(),
-      page.locator("[data-draft-notes-editor]").boundingBox(),
-    ])
-    check(
-      held &&
+    // The resize observer sends the new editor height to the document frame asynchronously.
+    let held, drawn
+    const aligned = await until(async () => {
+      ;[held, drawn] = await Promise.all([
+        frame.locator("[data-draft-composer] .drop-draft-notes").boundingBox(),
+        page.locator("[data-draft-notes-editor]").boundingBox(),
+      ])
+      return (
+        held &&
         drawn &&
         Math.abs(held.x - drawn.x) < 2 &&
         Math.abs(held.y - drawn.y) < 2 &&
-        Math.abs(held.height - drawn.height) < 2,
-      `the editor covers the box the doc holds for it: ${JSON.stringify({ held, drawn })}`,
-    )
+        Math.abs(held.height - drawn.height) < 2
+      )
+    })
+    check(aligned, `the editor covers the box the doc holds for it: ${JSON.stringify({ held, drawn })}`)
     await shot(page, "25-draft-writing")
     await page.keyboard.press("Enter")
     check(await closed(), "Enter saves and closes the editor")

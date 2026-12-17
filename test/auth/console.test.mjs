@@ -7,7 +7,7 @@ const { authAccessLines } = await import("../../server/utils/auth-console.ts")
 const { default: contentMiddleware } = await import("../../server/middleware/0.05.content-origin.ts")
 const { H3Event } = await import("h3")
 const user = { id: "operator", email: "operator@example.com", emailVerified: true, role: "member" }
-const request = new Request("https://drop.example/_vitehub/rpc", { method: "POST" })
+const request = new Request("https://drop.example/_vitehub/rpc/sections.list", { method: "POST" })
 /** A call signed by the ViteHub Console for `email`. */
 const signed = (email) => ({
   via: "console",
@@ -48,27 +48,23 @@ test("only a verified app admin gets every Console section", async () => {
 })
 
 test("only the browser Site access handoff can request page write grants", async () => {
-  const body = { t: "q", i: "test", m: "site.access", a: [{}] }
-  const signedBody = (payload) => ({
-    ...signed("member@example.com"),
-    request: new Request(request.url, { method: "POST", body: payload }),
+  const member = signed("member@example.com")
+  const signedCall = (operation, method = "POST") => ({
+    ...member,
+    request: new Request(new URL(operation, request.url), { method }),
   })
-  const handoff = signedBody(JSON.stringify(body))
+  const handoff = signedCall("site.access")
   assert.deepEqual(await authorize(handoff), {
     sections: ["site", "comments"],
     grants: ["comments-read", "comments-write"],
   })
-  assert.deepEqual(await handoff.request.json(), body, "the SDK still needs to read and verify the signed body")
   const readOnly = { sections: ["site", "comments:read"] }
   for (const surface of ["cli", "mcp"]) {
-    assert.deepEqual(await authorize({ ...signedBody(JSON.stringify(body)), surface }), readOnly)
+    assert.deepEqual(await authorize({ ...handoff, surface }), readOnly)
   }
-  for (const payload of [
-    JSON.stringify({ ...body, m: "comments.edit", a: [{ body: "site.access" }] }),
-    JSON.stringify([body]),
-    JSON.stringify(body).padEnd(4097),
-  ]) {
-    assert.deepEqual(await authorize(signedBody(payload)), readOnly)
+  assert.deepEqual(await authorize(signedCall("site.access", "GET")), readOnly)
+  for (const path of ["comments.edit?m=site.access", "site.access.extra", "/_vitehub/rpc"]) {
+    assert.deepEqual(await authorize(signedCall(path)), readOnly)
   }
 })
 
@@ -80,11 +76,11 @@ test("the CLI key gets every section, and agents get none", async () => {
 test("content-origin hosts never reach the Console", async () => {
   state.contentOrigin = "https://*-drop.vitehub.dev"
   for (const hostname of [`${"a".repeat(26)}-drop.vitehub.dev`, "stray-drop.vitehub.dev"])
-    for (const path of ["/_vitehub/rpc", "/_vitehub/console/status"])
+    for (const path of ["/_vitehub/rpc/site.access", "/_vitehub/console/status"])
       for (const method of ["GET", "POST"]) {
-        const request = new Request(`https://${hostname}${path}`, { method })
-        assert.equal((await authorize({ ...signed(user.email), request })).status, 404)
-        assert.equal((await contentMiddleware(new H3Event(request))).status, 404)
+        const toContent = new Request(`https://${hostname}${path}`, { method })
+        assert.equal((await authorize({ ...signed(user.email), request: toContent })).status, 404)
+        assert.equal((await contentMiddleware(new H3Event(toContent))).status, 404)
       }
 })
 

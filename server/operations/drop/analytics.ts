@@ -18,12 +18,13 @@ interface Publication {
 export default defineOperation({
   description: "Count first publications and first-day owner openings by UTC day, format and source.",
   kind: "read",
+  mcp: { catalog: true },
   input: v.strictObject({ days: v.picklist([7, 30]) }),
-  async run({ days }, context) {
+  async run({ days }, { app }) {
     const now = Date.now()
     const until = Math.floor(now / DAY_MS) * DAY_MS
     const rows = await db.all<Publication>(sql`
-      ${activePublications(now, context?.event)}, firsts AS (
+      ${activePublications(now, app.event)}, firsts AS (
         SELECT coalesce(v.created_at, d.created_at) AS published_at, coalesce(v.kind, d.kind) AS kind,
           CASE coalesce(v.actor_kind, d.publication_actor_kind, CASE WHEN d.version = 1 THEN d.actor_kind END)
             WHEN 'browser' THEN 'browser'

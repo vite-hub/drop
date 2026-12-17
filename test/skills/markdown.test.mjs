@@ -528,13 +528,34 @@ test("before-after keeps the comparison and links a versioned preview tour in pr
 ::`
   const source = [change("#save", 2), change("#search", 5)].join("\n\n")
   assert.deepEqual(await lintMarkdown(source), [])
-  const { html, tour } = await renderMarkdownCached("changes.md", async () => source)
+  const key = crypto.randomUUID() + ".md"
+  const { html, tour } = await renderMarkdownCached(
+    key,
+    async () => ':comment[Check]{#c1 by="Ada" note="Check"}\n\n' + source,
+  )
   assert.deepEqual(
     tour.map((step) => step.target),
     ["#search", "#save"],
   )
-  assert.match(html, /href="https:\/\/pr.example\/orders\?q=a&amp;x=b#drop-tour=changes.md"/)
+  assert.match(html, /href="https:\/\/pr.example\/orders\?q=a&amp;x=b#drop-tour=[\w-]+"/)
+  assert.ok(!html.includes(key))
+  const draft = await renderMarkdownCached("previews/draft.json", async () => source)
+  assert.match(draft.html, /before\.png/)
+  assert.doesNotMatch(draft.html, /#drop-tour=/)
   assert.match(html, /before\.png/)
   assert.match(html, /after\.png/)
-  assert.equal((await lintMarkdown(change("", 1)))[0].severity, "error")
+  const invalid = await lintMarkdown(
+    ':comment[Check]{#c1 by="Ada" note="Check"}\n\n' + change("", 1) + "\n\n::unknown-block\n::",
+  )
+  assert.ok(
+    invalid.some((issue) => issue.rule === "drop/before-after" && issue.line === 3 && issue.severity === "error"),
+  )
+  assert.ok(invalid.some((issue) => issue.rule === "comark/unknown-component"))
+  const nested = "::tip\n" + change("#save", 2).replaceAll("::", ":::") + "\n::"
+  assert.ok((await lintMarkdown(nested)).some((issue) => issue.rule === "drop/before-after"))
+  assert.ok(
+    (await lintMarkdown(change("#save", 2).replace("after.png", "before.png"))).some(
+      (issue) => issue.rule === "comark/annotate/compare-same-image",
+    ),
+  )
 })

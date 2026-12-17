@@ -1,14 +1,16 @@
 import { HTTPError } from "vite-hub/server"
-import { TOUR_KEY } from "../../../shared/review"
+import * as v from "valibot"
 import { findDropByBlob, permissions, readBytes, readText } from "../../utils/drops"
-import { reviewApi, reviewSession } from "../../utils/review"
+import { reviewApi, reviewSession, unseal } from "../../utils/review"
 
+const Tour = v.object({ key: v.string(), origin: v.string() })
 const missing = () => new HTTPError({ status: 404, statusText: "Tour unavailable for this preview." })
 
 export default reviewApi(async (event) => {
   const { claims, who } = await reviewSession(event)
-  const key = event.url.searchParams.get("key")
-  if (!key || !TOUR_KEY.test(key)) throw missing()
+  const ticket = await unseal(event, "tour", Tour, event.url.searchParams.get("key") ?? "")
+  if (!ticket || ticket.origin !== claims.o) throw missing()
+  const { key } = ticket
   const doc = await findDropByBlob(key, event)
   if (doc?.kind !== "markdown" || !permissions(doc, who).view) throw missing()
 

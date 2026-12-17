@@ -2,9 +2,10 @@ import assert from "node:assert/strict"
 import { readdir, readFile } from "node:fs/promises"
 import { test } from "vite-plus/test"
 import { parseYAML } from "confbox/yaml"
-import { migrate } from "../cost/harness.mjs"
+import { migrate, reset } from "../cost/harness.mjs"
 
 migrate()
+reset()
 
 const root = new URL("../../skills/", import.meta.url)
 const names = (await readdir(root, { withFileTypes: true }))
