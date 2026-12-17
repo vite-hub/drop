@@ -124,6 +124,8 @@ test.each(["fresh database", "existing Wrangler ledger", "ledger with pins"])(
     const cascadeMigration = "0018_drop_pin_user_cascade.sql"
     // Indexes tables 0017_comment_sends creates, so no ledger here has it yet.
     const liveKeyMigration = "0020_comment_sends_live_key.sql"
+    // Reads drops.session_publisher_id, which 0017_comment_sends adds.
+    const sessionsMigration = "0071_drop_agent_sessions.sql"
     const applied =
       scenario === "fresh database"
         ? []
@@ -131,6 +133,7 @@ test.each(["fresh database", "existing Wrangler ledger", "ledger with pins"])(
             ({ name }) =>
               name !== cascadeMigration &&
               name !== liveKeyMigration &&
+              name !== sessionsMigration &&
               name !== (scenario === "ledger with pins" ? "0017_comment_sends.sql" : pinsMigration),
           )
     const expected = entries.filter((entry) => !applied.includes(entry))
@@ -397,21 +400,22 @@ test("a D1 that recorded every earlier migration gets Send's tables, and a membe
   const all = dropMigrations()
   const send = all.find((migration) => migration.name === "0017_comment_sends.sql")
   const liveKey = all.find((migration) => migration.name === "0020_comment_sends_live_key.sql")
+  const sessions = all.find((migration) => migration.name === "0071_drop_agent_sessions.sql")
   assert.ok(send, "0017_comment_sends is a migration")
   assert.ok(liveKey, "0020_comment_sends_live_key is a migration")
   try {
-    // Production's D1 before this change: every other migration applied and in Wrangler's ledger, except the later one
-    // that indexes Send's tables.
+    // Production's D1 before this change: every other migration applied and in Wrangler's ledger, except the later
+    // ones that index Send's tables and read its column.
     database.exec(
       "CREATE TABLE d1_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL)",
     )
-    for (const migration of all.filter((item) => item !== send && item !== liveKey)) {
+    for (const migration of all.filter((item) => ![send, liveKey, sessions].includes(item))) {
       database.exec(migration.sql.replaceAll("--> statement-breakpoint", ""))
       database.prepare("INSERT INTO d1_migrations (name) VALUES (?)").run(migration.name)
     }
     const before = ledger(database)
     await migrateD1(database)
-    assert.deepEqual(ledger(database), [...before, "0017_comment_sends.sql", "0020_comment_sends_live_key.sql"])
+    assert.deepEqual(ledger(database), [...before, ...[send, liveKey, sessions].map(({ name }) => name)])
     // The columns ViteHub reads and writes: a send's endpoint and agent thread, a code's thread, and who owns or
     // disabled an endpoint.
     const columns = (table) =>
@@ -447,7 +451,7 @@ test("a D1 that recorded every earlier migration gets Send's tables, and a membe
     assert.ok(database.prepare("SELECT name FROM sqlite_master WHERE name = 'vitehub_webhook_pairings'").get())
     assert.ok(database.prepare("SELECT name FROM sqlite_master WHERE name = 'vitehub_webhook_deliveries'").get())
     await migrateD1(database)
-    assert.deepEqual(ledger(database), [...before, "0017_comment_sends.sql", "0020_comment_sends_live_key.sql"])
+    assert.deepEqual(ledger(database), [...before, ...[send, liveKey, sessions].map(({ name }) => name)])
   } finally {
     database.close()
   }
@@ -763,6 +767,45 @@ test("only human follow-ups reopen Drop and site threads, including replies save
         .prepare("SELECT count(*) AS n FROM vitehub_comment_threads WHERE resolved_by IS NULL AND resolved_at IS NULL")
         .get().n,
       3,
+    )
+  } finally {
+    db.close()
+  }
+})
+
+test("sessions that already published a drop are recorded under its owner, and nobody else's are", () => {
+  const all = dropMigrations()
+  const index = all.findIndex(({ name }) => name === "0071_drop_agent_sessions.sql")
+  assert.notEqual(index, -1)
+  const db = new DatabaseSync(":memory:")
+  const agent = (thread) => JSON.stringify({ harness: "Codex", session: { thread } })
+  try {
+    for (const migration of all.slice(0, index)) db.exec(migration.sql)
+    db.exec(
+      `INSERT INTO user (id, name, email) VALUES ('ada', 'Ada', 'ada@example.com'), ('bob', 'Bob', 'bob@example.com')`,
+    )
+    const drop = db.prepare(`INSERT INTO drops
+      (id, owner_id, publisher_id, agent, version, kind, title, filename, actor_kind, actor_name, created_at, updated_at)
+      VALUES (?, 'ada', ?, ?, 3, 'markdown', 'Doc', 'doc.md', 'agent', 'Agent', 1, 30)`)
+    drop.run("doc", "ada", agent("new"))
+    drop.run("shared", "bob", agent("theirs"))
+    const version = db.prepare(`INSERT INTO drop_versions
+      (drop_id, version, kind, title, publisher_id, agent, blob_key, size, filename, content_type, actor_kind, actor_name, created_at)
+      VALUES ('doc', ?, 'markdown', 'Doc', ?, ?, ?, 1, 'doc.md', 'text/markdown', 'agent', 'Agent', ?)`)
+    version.run(1, "ada", agent("old"), "key-1", 10)
+    version.run(2, "bob", agent("theirs"), "key-2", 20)
+    db.exec(all[index].sql)
+    const rows = db
+      .prepare(
+        "SELECT drop_id, owner_id, session, harness, last_published_at AS at, picked_by FROM drop_agent_sessions ORDER BY at",
+      )
+      .all()
+    assert.deepEqual(
+      rows.map((row) => ({ ...row })),
+      [
+        { drop_id: "doc", owner_id: "ada", session: "old", harness: "Codex", at: 10, picked_by: null },
+        { drop_id: "doc", owner_id: "ada", session: "new", harness: "Codex", at: 30, picked_by: null },
+      ],
     )
   } finally {
     db.close()
