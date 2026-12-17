@@ -38,7 +38,7 @@ beforeEach(() => {
   sql.exec("DELETE FROM comment_field_schemas; DELETE FROM member; DELETE FROM organization")
   state.authSecret = "test-secret"
   state.teams = true
-  state.commentFieldScope = []
+  state.commentFieldScope = ""
   sql.prepare("INSERT INTO user (id, name, email) VALUES ('ada', 'Ada', 'ada@example.com')").run()
   sql.prepare("INSERT INTO organization (id, name, slug) VALUES ('acme', 'Acme', 'acme')").run()
   sql.prepare("INSERT INTO member (id, organization_id, user_id, role) VALUES ('m', 'acme', 'ada', 'owner')").run()
@@ -121,26 +121,31 @@ test("a team Drop has one schema, set by its admins, for every site review", asy
 })
 
 test("a team Drop can ask for fields only on the chosen reviews and folders", async () => {
-  Object.assign(state, { mode: "team", teams: false, commentFieldScope: ["other"] })
+  Object.assign(state, { mode: "team", teams: false, commentFieldScope: "other" })
   await setTeamCommentFields(request("/"), { ...ada, role: "admin" }, "drop", schema)
   assert.equal((await notesTargets(ada, SITE, request("/")))[0].fields, undefined)
   assert.equal((await answer(fieldsGet, request("/api/review/fields", { headers: await headers() }))).body.schema, null)
   assert.equal((await comment({})).status, 200)
 
-  state.commentFieldScope = ["other", "team"]
+  state.commentFieldScope = "other, team"
   assert.deepEqual((await notesTargets(ada, SITE, request("/")))[0].fields, schema)
   assert.equal((await comment({})).status, 400)
-  state.commentFieldScope = ["site"]
+  state.commentFieldScope = "site"
   assert.deepEqual(await commentFieldsFor(await findDrop("site")), schema)
 })
 
 test("a wildcard review only asks for fields on matching preview origins", async () => {
-  Object.assign(state, { mode: "team", teams: false, commentFieldScope: ["https://pr([0-9]+)-:name.example.com"] })
+  Object.assign(state, {
+    mode: "team",
+    teams: false,
+    commentFieldScope: "other, https://pr([0-9]{1,3})-:name.example.com, extra",
+  })
   await setTeamCommentFields(request("/"), { ...ada, role: "admin" }, "drop", schema)
   sql.prepare("UPDATE drops SET site_url = 'https://*.example.com', team_id = NULL WHERE id = 'site'").run()
   for (const [label, expected] of [
     ["pr42-shop", schema],
     ["api-pr42-shop", null],
+    ["pr1234-shop", null],
     ["docs", null],
   ]) {
     const origin = `https://${label}.example.com`

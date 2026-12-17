@@ -19,7 +19,10 @@ function fieldsTeam(row: Placed, event?: H3Event, origin?: string) {
   if (privateNote(row)) return null
   const team = settingsTeam(row, event)
   if (team !== TEAM_DROP) return team
-  const scope = useServerEnv(event).drop.commentFieldScope
+  const scope = useServerEnv(event)
+    .drop.commentFieldScope.split(/,(?!\d*\})|[\r\n]/)
+    .map((item) => item.trim())
+    .filter(Boolean)
   if (!scope.length || scope.includes(row.id) || row.ancestors?.some((folder) => scope.includes(folder.id))) return team
   const address = origin ?? row.siteUrl
   return address && scope.some((item) => item.includes("://") && new URLPattern(item).test(address)) ? team : null
