@@ -624,8 +624,8 @@ export function useViewerFrame(options: {
       // The runner opens a page the app isn't on in its frame, without starting the app again.
       if (serverApp.value) {
         if (at === false || at === frameLocation) return
+        if (!at.includes("#") || at.replace(/#.*$/s, "") !== frameLocation.replace(/#.*$/s, "")) ready.value = false
         frameLocation = at
-        ready.value = false
         send({ type: "open", path: at })
         return
       }
