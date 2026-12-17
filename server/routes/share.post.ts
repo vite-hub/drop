@@ -1,0 +1,85 @@
+import { and, eq, isNull } from "drizzle-orm"
+import { db } from "vite-hub/database"
+import { defineHandler, type H3Event, HTTPError, redirect, requireContentType } from "vite-hub/server"
+import { slugify } from "#shared/links"
+import { resourceUrl } from "#shared/resources"
+import { textValue } from "#shared/utils/text"
+import { drops } from "../databases/default/index"
+import { createDocDrop, dropPageUrl, findDrop, MAX_FILE_BYTES } from "../utils/drops"
+import { renewDrop } from "../utils/expiry"
+import { createFolder } from "../utils/folders"
+import { identify, type Identity } from "../utils/identity"
+import { createLinkDrop } from "../utils/link-items"
+import { readFormWithin } from "../utils/params"
+
+const MAX_SHARED_FILES = 10
+const SHARED_FOLDER = {
+  title: "Shared from phone",
+  note: "What the owner sent from their phone's share menu: photos, files, links and text, newest first. Read them, don't publish here.",
+}
+
+export default defineHandler(async (event) => {
+  const site = event.req.headers.get("sec-fetch-site")
+  if (site && site !== "same-origin" && site !== "none")
+    throw new HTTPError({ status: 403, statusText: "Share to Drop from your phone's share menu." })
+  const who = await identify(event)
+  if (!who) {
+    await event.req.body?.cancel().catch(() => {})
+    return redirect("/signin?redirect=%2Fdrops&share=unsaved", 303)
+  }
+  requireContentType(event, "multipart/form-data")
+  const form = await readFormWithin(event, MAX_SHARED_FILES * MAX_FILE_BYTES + 64 * 1024)
+  const files = form.getAll("files").filter((file): file is File => file instanceof File && file.size > 0)
+  if (files.length > MAX_SHARED_FILES)
+    throw new HTTPError({ status: 400, statusText: `Share ${MAX_SHARED_FILES} files at most at a time.` })
+  if (files.some((file) => file.size > MAX_FILE_BYTES))
+    throw new HTTPError({ status: 413, statusText: "The file exceeds the 4 MiB limit." })
+  const field = (name: string) => textValue(form.get(name))?.trim() || undefined
+  const title = field("title")
+  const text = [...new Set([field("text"), field("url")])].filter(Boolean).join("\n\n")
+  if (!files.length && !text) throw new HTTPError({ status: 400, statusText: "Nothing was shared." })
+
+  const folder = await sharedFolder(who, event)
+  const saved = []
+  for (const file of files)
+    saved.push(
+      await createDocDrop(who, { filename: file.name, bytes: new Uint8Array(await file.arrayBuffer()), folder }, event),
+    )
+  if (text) {
+    const url = /\s/.test(text) ? null : resourceUrl(text)
+    saved.push(
+      url
+        ? await createLinkDrop(who, { url, title, folder }, event)
+        : await createDocDrop(
+            who,
+            {
+              filename: `${slugify(title ?? "") || "shared"}.md`,
+              bytes: new TextEncoder().encode(text),
+              title,
+              folder,
+            },
+            event,
+          ),
+    )
+  }
+  return redirect(dropPageUrl(event.url.origin, saved.length === 1 ? saved[0]! : folder), 303)
+})
+
+async function sharedFolder(who: Identity, event: H3Event) {
+  const [found] = await db
+    .select({ id: drops.id })
+    .from(drops)
+    .where(
+      and(
+        eq(drops.ownerId, who.userId),
+        eq(drops.kind, "folder"),
+        eq(drops.title, SHARED_FOLDER.title),
+        isNull(drops.parentId),
+        isNull(drops.trashedAt),
+      ),
+    )
+    .limit(1)
+  if (!found) return createFolder(who, { ...SHARED_FOLDER, share: "private" }, event)
+  await renewDrop(found)
+  return (await findDrop(found.id, event))!
+}

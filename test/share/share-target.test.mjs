@@ -1,0 +1,136 @@
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { H3Event } from "vite-hub/server"
+import { beforeEach, test } from "vite-plus/test"
+import { migrate, reset, sql, state, who } from "../cost/harness.mjs"
+
+const { default: shareHandler } = await import("../../server/routes/share.post.ts")
+const { MAX_FILE_BYTES } = await import("../../shared/schemas.ts")
+
+migrate()
+beforeEach(() => {
+  reset()
+  state.who = { ...who }
+})
+
+const PNG = Uint8Array.from(
+  atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="),
+  (char) => char.charCodeAt(0),
+)
+
+async function share(fields, headers = {}) {
+  const form = new FormData()
+  for (const [name, value] of fields) form.append(name, value)
+  // A Blob body, as Node's FormData stream throws once the route cancels it.
+  const encoded = new Response(form)
+  const event = new H3Event(
+    new Request("https://drop.example/share", {
+      method: "POST",
+      body: await encoded.blob(),
+      headers: { "content-type": encoded.headers.get("content-type"), ...headers },
+    }),
+  )
+  event.context.log = { set() {}, error() {}, warn() {} }
+  try {
+    const response = await shareHandler(event)
+    return { status: response.status, location: response.headers.get("location") }
+  } catch (error) {
+    return { status: error.status, message: error.message }
+  }
+}
+
+const rows = () => sql.prepare("SELECT * FROM drops ORDER BY created_at, kind").all()
+const folderRow = () => rows().find((row) => row.kind === "folder")
+
+test("shared files become private drops of their kind in the Shared from phone folder", async () => {
+  const shared = await share([
+    ["files", new File([PNG], "photo.png", { type: "image/png" })],
+    ["files", new File(["%PDF-1.4\n"], "ticket.pdf", { type: "application/pdf" })],
+    ["files", new File(["# Notes"], "notes.md", { type: "text/markdown" })],
+  ])
+  assert.equal(shared.status, 303, shared.message)
+  const folder = folderRow()
+  assert.equal(folder.title, "Shared from phone")
+  assert.equal(folder.share, "private")
+  assert.equal(folder.owner_id, who.userId)
+  assert.equal(shared.location, `https://drop.example/d/${folder.id}/${folder.slug}`)
+  const items = rows().filter((row) => row.kind !== "folder")
+  assert.deepEqual(items.map((row) => row.kind).sort(), ["file", "image", "markdown"])
+  for (const item of items) {
+    assert.equal(item.parent_id, folder.id)
+    assert.equal(item.owner_id, who.userId)
+    assert.equal(item.share, "private")
+  }
+})
+
+test("one shared file opens its own page, and the next share reuses the folder", async () => {
+  const first = await share([["files", new File([PNG], "photo.png", { type: "image/png" })]])
+  const image = rows().find((row) => row.kind === "image")
+  assert.equal(first.location, `https://drop.example/d/${image.id}/${image.slug}`)
+  await share([["files", new File([PNG], "second.png", { type: "image/png" })]])
+  assert.equal(rows().filter((row) => row.kind === "folder").length, 1)
+  assert.equal(rows().filter((row) => row.parent_id === folderRow().id).length, 2)
+})
+
+test("shared text becomes a Markdown doc", async () => {
+  const shared = await share([
+    ["title", "Shopping list"],
+    ["text", "Milk and https://example.com/eggs"],
+  ])
+  const doc = rows().find((row) => row.kind === "markdown")
+  assert.equal(doc.title, "Shopping list")
+  assert.equal(doc.parent_id, folderRow().id)
+  assert.equal(shared.location, `https://drop.example/d/${doc.id}/${doc.slug}`)
+})
+
+test("a single shared URL becomes a link drop, whichever field Android puts it in", async () => {
+  await share([
+    ["title", "Example"],
+    ["text", "https://example.com/a"],
+  ])
+  await share([["url", "https://example.com/b"]])
+  const links = rows().filter((row) => row.kind === "link")
+  assert.deepEqual(links.map((row) => row.site_url).sort(), ["https://example.com/a", "https://example.com/b"])
+  assert.equal(links.find((row) => row.site_url.endsWith("/a")).title, "Example")
+})
+
+test("a signed-out share saves nothing and goes to sign-in, which says so", async () => {
+  state.who = null
+  const shared = await share([["files", new File([PNG], "photo.png", { type: "image/png" })]])
+  assert.equal(shared.status, 303)
+  assert.equal(shared.location, "/signin?redirect=%2Fdrops&share=unsaved")
+  assert.equal(rows().length, 0)
+})
+
+test("a file over the size limit is refused and nothing from that share is saved", async () => {
+  const shared = await share([
+    ["files", new File([PNG], "photo.png", { type: "image/png" })],
+    ["files", new File([new Uint8Array(MAX_FILE_BYTES + 1)], "video.mp4", { type: "video/mp4" })],
+  ])
+  assert.equal(shared.status, 413)
+  assert.equal(rows().length, 0)
+})
+
+test("another site can't post a share with the visitor's session", async () => {
+  const shared = await share([["text", "hello"]], { "sec-fetch-site": "cross-site" })
+  assert.equal(shared.status, 403)
+  assert.equal(rows().length, 0)
+})
+
+test("the web app manifest makes Drop installable and declares the share target", () => {
+  const manifest = JSON.parse(readFileSync(new URL("../../public/manifest.webmanifest", import.meta.url), "utf8"))
+  assert.equal(manifest.display, "standalone")
+  assert.ok(manifest.name && manifest.short_name && manifest.start_url)
+  for (const icon of manifest.icons) readFileSync(new URL(`../../public${icon.src}`, import.meta.url))
+  assert.ok(manifest.icons.some((icon) => icon.sizes === "192x192"))
+  assert.ok(manifest.icons.some((icon) => icon.sizes === "512x512" && !icon.purpose))
+  assert.ok(manifest.icons.some((icon) => icon.purpose === "maskable"))
+  assert.deepEqual(manifest.share_target, {
+    action: "/share",
+    method: "POST",
+    enctype: "multipart/form-data",
+    params: { title: "title", text: "text", url: "url", files: [{ name: "files", accept: ["*/*"] }] },
+  })
+  const config = readFileSync(new URL("../../nuxt.config.ts", import.meta.url), "utf8")
+  assert.match(config, /rel: "manifest", href: "\/manifest\.webmanifest"/)
+})

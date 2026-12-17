@@ -65,6 +65,7 @@ const OPEN = {
   "GET /agents.md": "public instructions for agents",
   "GET /llms.txt": "public instructions for agents",
   "GET /signin/start": "starts sign-in",
+  "POST /share": "the phone's share menu: saves only with a session, and sends anyone else to sign-in",
 }
 
 const METHODS = new Set(["get", "post", "put", "patch", "delete", "options"])
