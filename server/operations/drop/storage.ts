@@ -15,8 +15,9 @@ interface StoredFiles {
 export default defineOperation({
   description: "Measure retained storage by format and count active tracked drops their owner has not opened.",
   kind: "read",
+  mcp: { catalog: true },
   input: v.strictObject({}),
-  async run(_input, context) {
+  async run(_input, { app }) {
     const [rows, unopened] = await Promise.all([
       db.all<StoredFiles>(sql`
     SELECT 'current' AS category, kind, count(*) AS items, sum(size) AS bytes
@@ -30,7 +31,7 @@ export default defineOperation({
     ORDER BY bytes DESC, category, kind
       `),
       db.get<{ count: number }>(sql`
-        ${activePublications(Date.now(), context?.event)}
+        ${activePublications(Date.now(), app.event)}
         SELECT count(*) AS count FROM publications
         WHERE publication_intent IS NOT NULL AND owner_first_opened_at IS NULL
       `),

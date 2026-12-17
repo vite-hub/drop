@@ -329,7 +329,7 @@ test("the Console inbox lists everyone's page threads without disclosing drops s
   }
   const { default: authorize } = await import("../../server/console-authorize.ts")
   const inbox = (user) => async (name, input) => {
-    const event = request("/_vitehub/rpc", { method: "POST", body: { t: "q", i: "test", m: name, a: [input] } })
+    const event = request(`/_vitehub/rpc/${name}`, { method: "POST", body: input })
     const grant = await authorize({ via: "console", key: "TEST", user, request: event.req })
     assert.ok(typeof grant === "object" && "sections" in grant)
     const access = { sections: grant.sections, user, via: "console", mode: "token" }
@@ -337,7 +337,7 @@ test("the Console inbox lists everyone's page threads without disclosing drops s
     if (operation.kind !== "read" && !access.sections.includes("comments")) {
       throw Object.assign(new Error("The Comments section is read-only"), { status: 403 })
     }
-    return operation.run(input, { access, event, request: event.req, surface: "console", user })
+    return operation.run(input, { app: { access, event, request: event.req, surface: "console", user } })
   }
   const call = inbox({ id: "reader", email: bo.email, emailVerified: true })
   assert.deepEqual(
