@@ -1,7 +1,7 @@
 // What a page may do in its owner's Agent panel, and what the live view may tell Drop.
 import assert from "node:assert/strict"
 import { afterEach, beforeEach, test, vi } from "vite-plus/test"
-import { computed, ref } from "vue"
+import { computed, ref, watch } from "vue"
 import { useAgentAction } from "../../app/composables/useAgentAction.ts"
 import { useAgentPage } from "../../app/composables/useAgentPage.ts"
 import { canSuggest, isPendingStart } from "../../app/utils/agent-status.ts"
@@ -14,6 +14,7 @@ import {
 } from "../../shared/link-embed.ts"
 
 beforeEach(() => {
+  vi.stubGlobal("watch", watch)
   vi.stubGlobal("ref", ref)
   vi.stubGlobal("computed", computed)
   vi.stubGlobal("errorText", (error, fallback) => error?.message ?? fallback)
@@ -23,7 +24,7 @@ afterEach(() => vi.unstubAllGlobals())
 const DECLARED = { id: "refresh", label: "Refresh the numbers", prompt: "Re-run the report.\nKeep the layout." }
 
 function actions(press = async () => {}) {
-  const conversation = ref({ pageActions: [DECLARED] })
+  const conversation = ref({ version: 1, pageActions: [DECLARED] })
   const refresh = vi.fn(async () => {})
   return { ...useAgentAction(conversation, refresh, press), refresh, conversation }
 }
@@ -37,6 +38,7 @@ test("a page's button shows the declared words and nothing it sends", async () =
   assert.equal(await confirm.confirm(), true)
   assert.equal(pressed.length, 1)
   assert.equal(pressed[0][0], "refresh")
+  assert.equal(pressed[0][2], 1)
   assert.equal(confirm.action.value, undefined)
 })
 
@@ -152,4 +154,27 @@ test("the live view says a state and a height, and the height stays in bounds", 
 test("the live view frame is delegated exactly the local network features", () => {
   assert.equal(LINK_EMBED_ALLOW, "local-network-access; local-network; loopback-network")
   assert.equal(linkEmbedUrl(ORIGIN, "a b/c?x"), `${ORIGIN}/link/embed?session=a%20b%2Fc%3Fx`)
+})
+
+test("polling invalidates an old confirmation and allows another button", async () => {
+  const panel = actions()
+  await panel.ask("refresh")
+  const other = { ...DECLARED, id: "other" }
+  panel.conversation.value = { version: 2, pageActions: [{ ...DECLARED, prompt: "Changed" }, other] }
+  assert.equal(await panel.confirm(), false)
+  await panel.ask("other")
+  assert.equal(panel.action.value.id, "other")
+  panel.conversation.value = { version: 3, pageActions: [DECLARED] }
+  await panel.ask("refresh")
+  assert.equal(panel.action.value.id, "refresh")
+})
+
+test("a stale press refreshes and requires another confirmation", async () => {
+  const panel = actions(async () => {
+    throw Object.assign(new Error("Page changed"), { status: 409 })
+  })
+  await panel.ask("refresh")
+  assert.equal(await panel.confirm(), false)
+  assert.equal(panel.refresh.mock.calls.length, 2)
+  assert.equal(panel.action.value, undefined)
 })

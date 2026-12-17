@@ -24,7 +24,10 @@ watch(
   (id) => id && void nextTick(() => confirmBox.value?.focus()),
 )
 async function confirmAction() {
-  if (!(await confirm())) return
+  if (!(await confirm())) {
+    if (!action.value && actionError.value) notify.alert("Couldn’t send", actionError.value)
+    return
+  }
   list.value?.scrollTo({ top: 0 })
   composer.value?.focus()
 }
@@ -98,11 +101,8 @@ watch(
 )
 
 const live = computed(() => {
-  if (shown && following.value) return following.value
-  const latest = rows.value.findLast((row) => row.status)?.status
-  return shown && latest && ["delivered", "queued", "working"].includes(latest)
-    ? (responsible.value?.session ?? null)
-    : null
+  if (!shown) return null
+  return activeMessageSession(conversation.value?.statuses ?? {}) ?? following.value
 })
 const startedHere = ref(false)
 watch(

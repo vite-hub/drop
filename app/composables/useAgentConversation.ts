@@ -60,8 +60,8 @@ export function useAgentConversation(drop: string, shown: () => boolean) {
     await refresh()
   }
 
-  async function press(id: string, requestId: string) {
-    await $fetch(`${url}/actions/${id}`, { method: "POST", body: { requestId } })
+  async function press(id: string, requestId: string, version: number) {
+    await $fetch(`${url}/actions/${id}`, { method: "POST", body: { requestId, version } })
     await refresh()
   }
 

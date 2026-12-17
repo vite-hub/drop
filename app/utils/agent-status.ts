@@ -26,3 +26,11 @@ export function shortSession(session: string) {
   const id = session.slice(session.lastIndexOf("/") + 1)
   return id.length > 12 ? id.slice(0, 8) : id
 }
+
+export function activeMessageSession(statuses: Record<string, AgentMessageStatus>) {
+  const messages = Object.values(statuses)
+  return (
+    messages.findLast(({ status, session }) => session && status === "working")?.session ??
+    messages.findLast(({ status, session }) => session && (status === "delivered" || status === "queued"))?.session
+  )
+}
