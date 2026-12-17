@@ -125,6 +125,24 @@ test("limits count the unpacked files and bytes, and unpacking stops past the la
   } finally {
     state.appBytes = undefined
   }
+  state.appBytes = 1024 * 1024
+  try {
+    const entry = (size) => [{ name: "server/index.mjs", data: new Uint8Array(size) }]
+    // Drop keeps a server app as its archive, so the build may unpack to four times an app's size.
+    const build = await readAppArchive(gzipSync(createTar(entry(4 * 1024 * 1024))), {})
+    assert.equal(build.bytes, 4 * 1024 * 1024)
+    await assert.rejects(
+      readServerArchive(gzipSync(createTar(entry(4 * 1024 * 1024 + 1))), {}),
+      (error) => error.status === 413 && /with a server can unpack to at most 4 MiB/.test(error.message),
+    )
+    const padded = gzipSync(new Uint8Array(4 * 1024 * 1024 + maxArchiveBytes()))
+    await assert.rejects(
+      readAppArchive(padded, {}),
+      (error) => error.status === 413 && /unpacks to more/.test(error.message),
+    )
+  } finally {
+    state.appBytes = undefined
+  }
   const bomb = gzipSync(new Uint8Array(maxArchiveBytes() + 1))
   assert.ok(bomb.byteLength < 100_000, "the bomb itself is small")
   await assert.rejects(unpackApp(bomb), (error) => error.status === 413 && /larger than any app/.test(error.message))
