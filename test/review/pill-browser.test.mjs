@@ -1048,10 +1048,18 @@ test("the preview tour follows the live element, crosses pages and can be closed
     page.setDefaultTimeout(3000)
     const ui = page.locator("drop-review")
     const tour = ui.locator(".tour")
-    const start = ui.locator("[data-action=tour]")
+    await page.emulateMedia({ colorScheme: "dark" })
+    const start = ui.locator("drop-review-pill").getByRole("button", { name: "Start Tour" })
     await start.click()
     await tour.locator("img").waitFor()
     assert.equal(await tour.locator("strong").innerText(), "Step 0")
+    await tour.getByRole("button", { name: "Comment", exact: true }).waitFor()
+    const nav = tour.getByRole("navigation")
+    assert.equal(await nav.evaluate((el) => getComputedStyle(el).filter), "none")
+    assert.equal(
+      await nav.evaluate((el) => getComputedStyle(el).color),
+      await page.locator("body").evaluate((el) => getComputedStyle(el).color),
+    )
     const heading = await page.locator("h1").boundingBox()
     assert.ok((await tour.boundingBox()).y > heading.y + heading.height)
     await ui.locator(".tour-pin").click()

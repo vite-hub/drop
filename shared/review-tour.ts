@@ -7,8 +7,9 @@ export const TOUR_STYLE = `
 .tour strong { outline-offset: 3px; font-weight: 600; overflow-wrap: anywhere; }
 .tour a { color: inherit; text-underline-offset: 3px; }
 .tour img { display: block; width: 100%; min-height: 64px; max-height: min(26dvh, 174px); object-fit: contain; border-radius: 6px; box-shadow: var(--shot-shadow); }
-.tour nav { align-self: flex-start; font-size: 13px; font-variant-numeric: tabular-nums; filter: drop-shadow(0 0 2px var(--bg)) drop-shadow(0 0 3px var(--bg)); }
-.tour nav .icon { width: 32px; height: 32px; color: inherit; }
+.tour nav { font-size: 13px; font-variant-numeric: tabular-nums; }
+.tour nav .icon { width: 32px; height: 32px; color: inherit; background: transparent; }
+.tour nav .icon:enabled:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
 .tour nav svg { stroke-width: 2; }
 .tour-ring { position: fixed; border-radius: 6px; box-shadow: 0 0 0 2px var(--mark); pointer-events: none; }
 .ui .tour-pin { background: var(--mark); color: white; }
@@ -28,13 +29,13 @@ export const TOUR_HTML = `
     <header><strong tabindex="-1"></strong><button class="icon" aria-label="Close tour">✕</button></header>
     <small role="status" hidden>Element not visible on this page.</small>
     <img hidden>
-    <footer><a target="_blank" rel="noopener noreferrer">Before</a><button class="btn ghost">Comment on change</button></footer>
+    <footer><a target="_blank" rel="noopener noreferrer">Before</a><button class="btn ghost">Comment</button></footer>
   </div>
 </section>`
 
 export const TOUR = String.raw`
   const tour = $(".tour"), tourPin = $(".tour-pin"), ring = $(".tour-ring");
-  const shot = $("img", tour), next = $(".next", tour), back = $(".back", tour), comment = $(".ghost", tour);
+  const nav = $("nav", tour), shot = $("img", tour), next = $(".next", tour), back = $(".back", tour), comment = $(".ghost", tour);
   const tourApi = "/api/review/tour?key=" + encodeURIComponent(tourKey);
   let steps = [], focusedTarget = null, tourRead = 0;
   function clearShot() {
@@ -98,6 +99,7 @@ export const TOUR = String.raw`
     focusedTarget = null;
     clearShot();
     tour.hidden = false;
+    nav.style.color = getComputedStyle(document.body).color;
     $("span", tour).textContent = (step + 1) + " of " + steps.length;
     $("strong", tour).textContent = change.title;
     $("a", tour).href = change.before;
@@ -147,6 +149,7 @@ export const TOUR = String.raw`
     } : { top: 8, bottom: 8, left: 8, right: 8 };
     const beside = anchor.right + width + 16 <= innerWidth;
     const rail = !beside && anchor.left >= width + 16 ? { left: anchor.left - width - 8, width } : undefined;
+    nav.style.alignSelf = rail ? "flex-end" : "flex-start";
     const space = Math.max(anchor.top, height - anchor.bottom) - 16;
     tour.style.maxHeight = Math.max(100, beside || rail ? height - 16 : space) + "px";
     const pos = placeCard({ kind: "thread", anchor: { attach: "pin", rect: anchor, rail },

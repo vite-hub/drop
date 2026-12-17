@@ -64,7 +64,7 @@ A Drop doc with `::before-after` comparisons has an **Open preview tour** link. 
 
 Use the arrows beside the step count to move between changes, even across pages. The numbered marker hides or reveals the earlier screenshot. **Before** opens the original page. Close the tour with **Escape** or the check mark on the last step.
 
-**Comment on change** pins a note to the live element. For a note without a screenshot, choose **General comment** in the toolbar. You can attach images, select an area with **Select area** or draw with **Marker**. Choose **Resume Tour** to return to the same change.
+**Comment** pins a note to the live element. For a note without a screenshot, choose **General comment** in the toolbar. You can attach images, select an area with **Select area** or draw with **Marker**. Choose **Resume Tour** to return to the same change.
 
 To send your notes to a linked pull request, choose **Open in Drop** from the toolbar menu, then [**Review**](/docs/review#decisions). This requires a preview mapped to a pull request and a Drop admin account with GitHub reviews configured.
 
