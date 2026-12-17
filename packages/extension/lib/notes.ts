@@ -1,3 +1,4 @@
+import { parseCommentFields } from "../../../shared/comment-fields"
 import { siteMatches } from "../../../shared/review"
 import type { ReviewSession, ReviewTarget } from "../../../shared/review-host"
 import { accessToken, EARLY, linked, onUnlink, refresh, requireLink, Unlinked } from "./oauth"
@@ -109,11 +110,18 @@ async function remember(origin: string, id: string) {
 
 function targetsOf(body: unknown) {
   const list = isRecord(body) && Array.isArray(body.targets) ? body.targets : []
-  const targets = list.flatMap((item): ReviewTarget[] =>
-    isRecord(item) && typeof item.id === "string" && typeof item.name === "string" && typeof item.access === "string"
-      ? [{ id: item.id, name: item.name, access: item.access }]
-      : [],
-  )
+  const targets = list.flatMap((item): ReviewTarget[] => {
+    if (
+      !isRecord(item) ||
+      typeof item.id !== "string" ||
+      typeof item.name !== "string" ||
+      typeof item.access !== "string"
+    )
+      return []
+    const { id, name, access } = item
+    const fields = id !== NOTES_TARGET.id && item.fields !== undefined ? parseCommentFields(item.fields) : undefined
+    return [{ id, name, access, ...(fields ? { fields } : {}) }]
+  })
   return targets.some((target) => target.id === NOTES_TARGET.id) ? targets : [...targets, NOTES_TARGET]
 }
 

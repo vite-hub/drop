@@ -75,6 +75,11 @@ export const CommentFieldsSchema = v.pipe(
 
 export type CommentFields = v.InferOutput<typeof CommentFieldsSchema>
 
+export function parseCommentFields(input: unknown) {
+  const result = v.safeParse(CommentFieldsSchema, input, { abortEarly: true })
+  return result.success ? result.output : undefined
+}
+
 export function commentFieldsProblem(issue: v.BaseIssue<unknown>) {
   const path = v.getDotPath(issue)
   return path ? `${path}: ${issue.message}` : issue.message

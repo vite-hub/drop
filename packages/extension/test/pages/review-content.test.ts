@@ -84,7 +84,16 @@ test("popup rules and SPA exceptions keep drafts with the original Drop and page
         drop,
         connection: drop,
         pages: { only, paths: ["/mine"] },
-        targets: [{ id: "shared", name: "Team", access: "Team" }],
+        targets: [
+          {
+            id: "shared",
+            name: "Team",
+            access: "Team",
+            fields: only
+              ? undefined
+              : { type: "object", properties: { details: { type: "string", title: "Details" } } },
+          },
+        ],
         wholePageComments: true,
       }
     if (!("request" in payload)) throw new Error("Missing host request")
@@ -96,10 +105,6 @@ test("popup rules and SPA exceptions keep drafts with the original Drop and page
     ) {
       attempts.push(payload.request.json)
       throw new Error("Lost response")
-    }
-    if (payload.request.type === "call" && payload.request.path === "/api/review/fields") {
-      const schema = { properties: { details: { type: "string", title: "Details" } } }
-      return { status: 200, text: JSON.stringify({ schema }) }
     }
     const item = {
       n: 1,
@@ -153,6 +158,7 @@ test("popup rules and SPA exceptions keep drafts with the original Drop and page
   window.dispatchEvent(new PopStateEvent("popstate"))
   await mounted(personal)
   expect(comment().value).toBe("")
+  expect(details()).toBeNull()
   history.pushState(null, "", "/team")
   window.dispatchEvent(new PopStateEvent("popstate"))
   await mounted(team)
