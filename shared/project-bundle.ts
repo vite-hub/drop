@@ -86,9 +86,6 @@ const isPath = (specifier: string) => /^(?:\.{1,2}\/|\/)/.test(specifier)
 
 const FILE_SCHEME = "drop-file://"
 const fileUrl = (path: string) => `${FILE_SCHEME}/${encodeURI(path).replace(/'/g, "%27")}`
-// On the app's origin a file reads its own address there, as it did before it was bundled, so an image or a worker it
-// names with `new URL(…, import.meta.url)` still loads. `import.meta.resolve` looks the address up as a bundled file
-// first and leaves a package name to the app's import map. A sandboxed document has no origin to load from.
 const APP_ORIGIN = `(self.origin==="null"?"":location.origin)`
 const IMPORT_MAP = /<script\b[^>]*\btype=["']?importmap["']?[^>]*>([\s\S]*?)<\/script>/i
 
@@ -238,7 +235,6 @@ export function buildProjectDocument(files: ProjectFiles, page: string): string 
       },
     )
   if (!Object.keys(modules).length) return prependToHead(html, pageRuntime(files, page))
-  // Firefox reads only the first import map of a page, so the app's own map and the bundled files share one.
   let own: { imports?: Record<string, string> } = {}
   const rest = html.replace(IMPORT_MAP, (tag, body: string) => {
     try {
