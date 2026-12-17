@@ -139,6 +139,8 @@ Save sits below the fold on a laptop screen.
 
 Use one top-level `::before-after` per change. It renders a comparison and links to a tour on the live after preview. Publish both captures as doc `images`. Take the first on the base deployment and the second on the new preview. Give each its actual page URL in `href`. Leave the after URL's fragment free for Drop.
 
+Capture the same section at the same size both times. Include a landmark such as a heading or the adjacent field so reviewers can locate the change. Check that the earlier state still makes sense at 300 pixels wide. Name what changed in the title.
+
 ```md
 ::before-after{title="Filter by status" target="#status-filter" priority=10}
 :::screenshot{src="./before.png" alt="Order list with search" href="https://main.preview.example.com/orders"}

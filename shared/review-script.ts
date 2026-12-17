@@ -19,6 +19,7 @@ import { MARK_COLORS, MARK_TIPS } from "./utils/marker"
 import { MAX_FIELD_TEXT } from "./comment-field-limits.js"
 import { highlightedScreenshot, imageRejection } from "./review-image"
 import { COMMENT_IMAGE_TYPES, MAX_COMMENT_IMAGES, MAX_FILE_BYTES } from "./schemas"
+import { TOUR_KEY } from "./review"
 import { TOUR, TOUR_HTML, TOUR_STYLE } from "./review-tour"
 import { REVIEW_HOST_VERSION } from "./review-host"
 import { CAPTURE, DESCRIBE_PINNED } from "./viewport-capture"
@@ -745,10 +746,10 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       ] : []),
     ];
   };
-  let pausedStep = -1;
+  let step = -1, pausedStep = -1;
   const tourLink = new URLSearchParams(location.hash.slice(1));
   const tourKey = tourLink.get("drop-tour");
-  const hasTour = /^[\da-f-]{36}\.(?:md|markdown)$/i.test(tourKey);
+  const hasTour = ${TOUR_KEY}.test(tourKey);
   const actions = ViteHubPagePill.mountViteHubPageActions({
     bar: actionsBar,
     menu: moreBar,
@@ -757,10 +758,10 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     signal,
     actions: () => [
       ...folderActions(),
-      ...(hasTour ? [{ id: "tour", label: pausedStep < 0 ? "Start Tour" : "Resume Tour", icon: "M6 4l14 8-14 8z", group: "Comments", bar: true, named: true, press: () => void startTour(pausedStep) }] : []),
-      { id: "comments", label: "Comments", icon: ICON.comment, group: "Comments", bar: true, named: true, pressed: !draw.hidden || !pop.hidden, count: openCount, title: commentsTitle, press: () => pressComment(false) },
+      ...(hasTour && step < 0 ? [{ id: "tour", label: pausedStep < 0 ? "Start Tour" : "Resume Tour", icon: "M6 4l14 8-14 8z", group: "Comments", bar: true, named: true, press: () => void startTour(pausedStep) }] : []),
+      { id: "comments", label: step >= 0 ? "Select area" : "Comments", icon: step >= 0 ? "M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6" : ICON.comment, group: "Comments", bar: true, named: true, pressed: !draw.hidden || !pop.hidden, count: openCount, title: commentsTitle, press: () => pressComment(false) },
       ...(${allowsWholePage} ? [
-        { id: "page", label: "Comment on the whole page", icon: ICON.comment, group: "Comments", press: () => pressComment(true) },
+        { id: "page", label: step >= 0 ? "General comment" : "Comment on the whole page", icon: ICON.comment, group: "Comments", bar: step >= 0, named: true, press: () => pressComment(true) },
       ] : []),
       ...(waitingAll || threads.some((item) => item.waiting) ? [
         // Copy prompt shows while a thread anywhere on the site waits for an answer, as Drop's prompt counts them, not
@@ -774,6 +775,8 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
         { id: "pins", label: "Hide pins", icon: "M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49M14.084 14.158a3 3 0 0 1-4.242-4.242M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143M2 2l20 20", pressed: !pinsShown, press: togglePins },
         { id: "list", label: "All comments", icon: "M3 12h.01M3 18h.01M3 6h.01M8 12h13M8 18h13M8 6h13", press: toggleList },
         { id: "copy", label: "Copy link", icon: "M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71", press: copyReviewLink },
+      ] : []),
+      ...(threads.length || (hasTour && session) ? [
         { id: "open", label: "Open in Drop", icon: "M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6", press: openReview },
       ] : []),
     ],
@@ -1948,7 +1951,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     ${page ? "" : `if (bridge.commentError) return say(bridge.commentError);`}
     ${signInFirst}
     if (sending) return say("Sending your comment…");
-    if (step >= 0) closeTour();
+    pauseTour();
     cancel();
     closeThread();
     list.hidden = true;
@@ -2097,7 +2100,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
 
   function startMarking() {
     if (sending) return say("Sending your comment…");
-    if (step >= 0) closeTour();
+    pauseTour();
     cancel();
     closeThread();
     list.hidden = true;
