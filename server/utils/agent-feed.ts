@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, inArray, isNull, lte, ne, or, sql } from "drizzle-orm"
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm"
 import { verifyMcpRequest } from "vite-hub/auth/mcp"
 import { db } from "vite-hub/database"
 import { type H3Event, HTTPError } from "vite-hub/server"
@@ -76,8 +76,9 @@ export async function recordPoll(
     })
 }
 
-const ownMachine = (ownerId: string, machine: string) =>
-  and(eq(agentMachines.ownerId, ownerId), eq(agentMachines.machine, machine))
+// A row from before client_id can't revoke its access, so it stays hidden until the computer's next poll.
+const ownMachines = (ownerId: string) => and(eq(agentMachines.ownerId, ownerId), isNotNull(agentMachines.clientId))
+const ownMachine = (ownerId: string, machine: string) => and(ownMachines(ownerId), eq(agentMachines.machine, machine))
 
 export async function machineSwitches(ownerId: string, machine: string) {
   const [row] = await db
@@ -88,11 +89,7 @@ export async function machineSwitches(ownerId: string, machine: string) {
 }
 
 export async function listAgentMachines(ownerId: string): Promise<AgentMachine[]> {
-  const rows = await db
-    .select()
-    .from(agentMachines)
-    .where(eq(agentMachines.ownerId, ownerId))
-    .orderBy(desc(agentMachines.lastPollAt))
+  const rows = await db.select().from(agentMachines).where(ownMachines(ownerId)).orderBy(desc(agentMachines.lastPollAt))
   return rows.map((row) => ({
     machine: row.machine,
     online: row.enabled && row.lastPollAt > Date.now() - ONLINE_MS,

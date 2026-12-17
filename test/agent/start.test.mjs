@@ -207,7 +207,7 @@ test("a start is refused while no enabled computer may start sessions, and allow
   const machine = (fields) =>
     sql
       .prepare(
-        "INSERT INTO agent_machines (owner_id, machine, last_poll_at, enabled, allow_start, starts) VALUES ('ada', 'studio-mac', 1, ?, ?, ?)",
+        "INSERT INTO agent_machines (owner_id, machine, last_poll_at, enabled, allow_start, starts, client_id) VALUES ('ada', 'studio-mac', 1, ?, ?, ?, 'everyplace')",
       )
       .run(...fields)
   for (const fields of [

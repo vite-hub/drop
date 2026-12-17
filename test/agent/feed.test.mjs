@@ -487,6 +487,15 @@ test("a start event skips a computer that reports it may not start, and waits fo
   assert.equal((await poll({ machine: "desktop", starts: "1" })).body.events[0].kind, "start")
 })
 
+test("a computer from before client ids stays hidden until its next poll, so it can't be disconnected halfway", async () => {
+  await poll()
+  sql.prepare("UPDATE agent_machines SET client_id = NULL").run()
+  assert.deepEqual((await browse(ada, machinesGet)).body, [])
+  assert.equal((await browse(ada, machinesDelete, { method: "DELETE", machine: "laptop" })).status, 404)
+  await poll()
+  assert.equal((await browse(ada, machinesGet)).body.length, 1)
+})
+
 test("the machines route lists only the admin's own computers, and a member gets 403", async () => {
   role(bob, "admin")
   await poll()
