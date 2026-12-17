@@ -551,7 +551,7 @@ async function publishDrop(
       const { url, expiresAt } = await signUpload(event, who, pinned)
       const clientUrl = new URL("/upload-app.mjs", event.url.origin).href
       return {
-        text: `Download ${clientUrl} and run node upload-app.mjs <built-folder> '${url}' within one hour. Repeat the same command to resume, or pass --abort instead of the folder to cancel. The manifest replaces the entire app.`,
+        text: `Download ${clientUrl} and run node upload-app.mjs <built-folder> '${url}' within one hour. For an app with a server, pack the folder first with tar -czf app.tar.gz -C <built-folder> . and pass app.tar.gz instead. Repeat the same command to resume, or pass --abort instead of the folder to cancel. The manifest replaces the entire app.`,
         result: { uploadUrl: url, clientUrl, method: "PUT" as const, expiresAt: new Date(expiresAt).toISOString() },
       }
     }

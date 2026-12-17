@@ -166,6 +166,10 @@ test("a built server goes up in parts as one archive and is kept as it was sent"
     { archive: { multipart: true, server: {} }, note: "Build", lifetime: "temporary" },
     event("https://drop.example/mcp"),
   )
+  const folder = resolve(dir, "folder")
+  await mkdir(folder)
+  await writeFile(resolve(folder, "index.html"), "hi")
+  await assert.rejects(uploadApp(folder, result.uploadUrl), /goes up as one \.tar\.gz/, "never a static app instead")
   const app = await uploadApp(file, result.uploadUrl)
   assert.deepEqual(app.server, { command: ["node", "server/index.mjs"] })
   const row = sql.prepare("SELECT blob_key, size FROM drops WHERE id = ?").get(app.id)

@@ -46,6 +46,8 @@ async function start(event: H3Event, ticket: Ticket) {
     throw invalid("Send an array of app paths, sizes and SHA-256 part hashes, or { archive: { size, hashes } }.")
   const archive = !Array.isArray(input.output)
   const files = Array.isArray(input.output) ? input.output : [{ path: ARCHIVE, ...input.output.archive }]
+  if (!archive && ticket.input.archive?.server)
+    throw invalid("An app with a server goes up as one .tar.gz: pack its folder and run upload-app.mjs on that file.")
   if (archive && files[0]!.size > maxArchiveBytes())
     throw new HTTPError({ status: 413, message: "The archive is larger than any app." })
   if (!archive)
