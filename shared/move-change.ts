@@ -1,6 +1,6 @@
 import * as v from "valibot"
 
-const line = (max: number) => v.pipe(v.string(), v.maxLength(max), v.regex(/^[^\n\r]*$/))
+const line = (max: number) => v.pipe(v.string(), v.maxLength(max), v.regex(/^[^\p{Cc}\u2028\u2029]*$/u))
 const px = v.pipe(v.number(), v.integer(), v.minValue(-100_000), v.maxValue(100_000))
 const count = v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(10_000))
 
@@ -13,7 +13,10 @@ const Place = v.object({
   of: count,
   after: v.optional(Ref),
   before: v.optional(Ref),
-  layout: v.pipe(v.string(), v.regex(/^[a-z0-9, -]{1,40}$/)),
+  layout: v.pipe(
+    v.string(),
+    v.regex(/^(?:block|table|flex (?:row|column)(?: reverse)?(?:, wraps)?|grid, \d{1,4} columns)$/),
+  ),
 })
 
 export const MoveChangeSchema = v.pipe(
@@ -64,7 +67,7 @@ const code = (selector: string) => `\`${selector.replaceAll("`", "'")}\``
 export const ordinal = (n: number) =>
   `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th")}`
 const name = (label: string, max = 60) => {
-  const [, tag, words] = /^([a-z][a-z0-9-]*)(?: "(.*)")?$/.exec(label) ?? []
+  const [, tag, words] = /^([a-z][a-z0-9-]{0,40})(?: "(.*)")?$/.exec(label) ?? []
   return tag ? `${tag}${words === undefined ? "" : ` ${quote(words, max)}`}` : quote(label, max)
 }
 const named = (ref: MoveRef) => `${name(ref.label)} ${code(ref.selector)}`
