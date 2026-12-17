@@ -259,6 +259,7 @@ test("without a schema, or with teams off, comments are as before", async () => 
 })
 
 test("composers get the schema with the review token and with the extension's targets", async () => {
+  assert.equal((await answer(fieldsGet, request("/api/review/fields"))).status, 401)
   const read = async () => answer(fieldsGet, request("/api/review/fields", { headers: await headers() }))
   assert.deepEqual((await read()).body, { schema: null })
   assert.deepEqual(await notesTargets(ada, SITE, request("/")), [
