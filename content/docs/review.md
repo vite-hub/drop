@@ -223,7 +223,7 @@ Drop publishes automatically when you pause. The first change starts a version. 
 
 ## Versions {#versions}
 
-An agent publishes the next version with `publish` and `previous` set to the drop's id or link, or a `?v=` link to any of its versions. It lands on top of the latest, with a changelog of up to 200 characters saying what changed; the doc itself shows only the current text. Sharing and lifetime carry over unless the agent changes them. If two publish at once, one gets a conflict, reads the latest, and publishes again.
+An agent publishes the next version with `publish` and `previous` set to the drop's id or link, or a `?v=` link to any of its versions. It lands on top of the latest, with a changelog of up to 200 characters saying what changed; the doc itself shows only the current text. Sharing and lifetime carry over unless the agent changes them. If two publish at once, one gets a conflict, reads the latest, and publishes again. For a small change to a long Markdown or HTML doc, the agent sends `edits`, exact replacements that Drop applies to the latest text, instead of the whole doc.
 
 **`base`** is the version the agent read. When someone published a newer one since, Drop refuses the publish with a conflict, creates no version, and tells the agent which version is latest, so it reads the drop again instead of writing over changes and comments it never saw. Without `base`, the version goes on top of the latest, as before.
 
