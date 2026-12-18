@@ -123,7 +123,7 @@ async function sendMessage(...message: Parameters<typeof send>) {
 }
 async function sendAgain(row: (typeof rows.value)[number]) {
   try {
-    await sendMessage({ body: row.body, comments: row.comments ?? [], requestId: crypto.randomUUID() }, [])
+    await sendMessage(...(await sendAgainInput(row)))
   } catch (error) {
     notify.alert("Couldn’t send", errorText(error))
   }
@@ -220,7 +220,7 @@ async function cancelMessage(id: string) {
               >
                 {{ row.line }}
                 <UiButton
-                  v-if="row.status === 'ended' && !row.attachments.length"
+                  v-if="row.status === 'ended'"
                   class="pointer-coarse:h-11"
                   label="Send again"
                   size="xs"

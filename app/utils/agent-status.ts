@@ -1,4 +1,4 @@
-import type { AgentMessageStatus } from "#shared/agent-thread"
+import type { AgentMessage, AgentMessageStatus } from "#shared/agent-thread"
 
 type Status = AgentMessageStatus["status"]
 
@@ -34,4 +34,15 @@ export function activeMessageSession(statuses: Record<string, AgentMessageStatus
     messages.findLast(({ status, session }) => session && status === "working")?.session ??
     messages.findLast(({ status, session }) => session && (status === "delivered" || status === "queued"))?.session
   )
+}
+
+/** A message sent once more: its text, the comments it named and its images, read back from Drop. */
+export async function sendAgainInput(message: Pick<AgentMessage, "body" | "comments" | "attachments">) {
+  const files = await Promise.all(
+    message.attachments.map(
+      async (file) =>
+        new File([await $fetch<Blob>(file.url, { responseType: "blob" })], file.filename, { type: file.contentType }),
+    ),
+  )
+  return [{ body: message.body, comments: message.comments ?? [], requestId: crypto.randomUUID() }, files] as const
 }
