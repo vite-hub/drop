@@ -10,8 +10,12 @@ export default defineValidatedHandler({
   validate: { query: AgentFeedQuerySchema },
   async handler(event) {
     const { ownerId, clientId } = await agentFeedOwner(event)
-    const { after, wait, machine, starts } = await getValidatedQuery(event, AgentFeedQuerySchema)
-    await recordPoll(ownerId, machine, { clientId, starts: starts === undefined ? undefined : starts === "1" })
+    const { after, wait, id, starts, ...query } = await getValidatedQuery(event, AgentFeedQuerySchema)
+    const machine = await recordPoll(ownerId, query.machine, {
+      id,
+      clientId,
+      starts: starts === undefined ? undefined : starts === "1",
+    })
     const until = Date.now() + wait * 1000
     for (;;) {
       const switches = await machineSwitches(ownerId, machine)
