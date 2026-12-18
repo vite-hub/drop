@@ -271,7 +271,13 @@ test("a site's address is one origin, or a pattern of one label: https, or http 
     "no pattern covers a whole top-level domain",
   )
   const deepHost = `https://${"a.".repeat(120)}example.com`
-  assert.deepEqual(siteAddressesFor(deepHost), [deepHost], "a very deep host is looked up by its own origin only")
+  assert.deepEqual(
+    siteAddressesFor(deepHost),
+    [deepHost, `https://*.${"a.".repeat(119)}example.com`],
+    "a very deep host gets its one-label pattern but no deep ones",
+  )
+  assert.equal(siteAddress("https://**.example.com."), null, "a deep pattern can't end in a trailing dot")
+  assert.deepEqual(siteAddressesFor("https://a.example.com."), ["https://a.example.com.", "https://*.example.com."])
   assert.deepEqual(siteAddressesFor("http://127.0.0.1:5173"), ["http://127.0.0.1:5173"])
   assert.deepEqual(siteAddressesFor("null"), [])
 })
@@ -2106,6 +2112,9 @@ test("what Move changed travels with the comment, and the agent reads it as sent
   assert.equal(read.structuredContent.comments[0].changes.length, 1)
   const copied = feedbackMarkdown("Doc", "https://drop.example/d/doc", [listed], 1)
   assert.match(copied, /Changed in Move: /)
+  assert.match(copied, /Numbers on the picture/)
+  const two = feedbackMarkdown("Doc", "https://drop.example/d/doc", [{ ...listed, changes: [change, change] }], 1)
+  assert.match(two, /Changed in Move \(1\): .*Changed in Move \(2\): /s, "several changes carry the picture's numbers")
   assert.match(copied, /nothing was saved/)
 
   // Changes come only from Move, which sends them on the area it covers.
