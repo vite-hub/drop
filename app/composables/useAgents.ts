@@ -45,6 +45,7 @@ export function useAgentMachines() {
     try {
       await $fetch("/api/agent/machines", { method: "PATCH", query: { machine: row.machine }, body: changes })
     } catch (error) {
+      machines.value = before
       notify.fail(`Couldn't change ${row.machine}`, error)
     }
     await refresh()
