@@ -83,8 +83,8 @@ useEventListener("focus", () => refresh())
               @click="choosing = false"
             />
             <p class="text-xs text-muted">
-              If the page doesn't load, Everyplace isn't running here. Install it from everyplace.dev, start it, and try
-              again.
+              If the page doesn't load, Everyplace isn't running here or is out of date. Install or update it from
+              everyplace.dev, start it, and try again.
             </p>
           </div>
           <div class="flex flex-col gap-1">

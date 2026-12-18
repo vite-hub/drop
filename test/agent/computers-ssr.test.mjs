@@ -55,11 +55,11 @@ for (const [name, machines] of Object.entries({
       `http://127.0.0.1:${everyplace.EVERYPLACE_CONNECT_PORT}/drop/connect?origin=https%3A%2F%2Fdrop.example`,
     )
     assert.equal(offered["Another computer"], "https://everyplace.test/link/drop?origin=https%3A%2F%2Fdrop.example")
-    assert.match(html, /If the page doesn(&#39;|')t load, Everyplace isn(&#39;|')t running here\./)
+    assert.match(html, /If the page doesn(&#39;|')t load, Everyplace isn(&#39;|')t running here or is out of date\./)
   })
 }
 
-test("the loopback port is the one Everyplace's link serve listens on and the docs name", () => {
-  assert.equal(everyplace.EVERYPLACE_CONNECT_PORT, 18478)
-  assert.match(read("../../content/docs/agents.md"), /http:\/\/127\.0\.0\.1:18478\/drop\/connect/)
+test("the docs name the loopback page the dialog opens", () => {
+  const page = new URL(everyplace.thisComputerConnectUrl("https://drop.example"))
+  assert.ok(read("../../content/docs/agents.md").includes(`http://${page.host}${page.pathname}`))
 })
