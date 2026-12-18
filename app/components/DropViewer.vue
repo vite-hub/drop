@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { DraftRecord } from "vite-hub/sync/vue"
 import type { InboxAction, InboxNav, InboxStep, InboxUndo } from "~/utils/inbox"
-import type { DocWidth } from "#shared/documents"
+import type { DocWidth } from "#shared/doc-width"
 import type ViewerDecision from "~/components/viewer/ViewerDecision.vue"
 import type ViewerMoreMenu from "~/components/viewer/ViewerMoreMenu.vue"
 import type ViewerPageTab from "~/components/viewer/ViewerPageTab.vue"
@@ -169,7 +169,7 @@ const agentOwner = useAgentOwner()
 const panelTab = ref<"comments" | "agent">("comments")
 const agentOpened = ref(false)
 const listShown = computed(() => commentsOpen.value && panelTab.value === "comments")
-const agentShown = computed(() => commentsOpen.value && panelTab.value === "agent")
+const agentShown = computed(() => reviewTab.value === "agent")
 const unseen = ref(drop.value.unseen?.count ?? 0)
 let unseenRequest = 0
 const unreadMessages = ref(new Set(drop.value.unseen?.messages))
@@ -236,7 +236,7 @@ function showComments() {
 }
 async function showAgent(comment?: DropComment, focus = true) {
   if (!(await leaveText())) return
-  popover.value = null
+  popover.value = lightbox.value = null
   commentMode.value = false
   await nextTick()
   showPanel("agent")
@@ -1897,6 +1897,12 @@ const pillActions = computed(() => {
       kbds: ["C"],
       ...pick("comments", toggleCommentMode),
     })
+  if (commentTrack.value && showCopyPrompt.value)
+    review.unshift({
+      label: "Copy prompt",
+      icon: "i-mingcute-copy-2-line",
+      ...pick("copy-prompt", () => copy(prompt(), { announce: "Prompt copied" })),
+    })
   const target = completion.value
   if (target) {
     const run = () => target.finish(target.item)
@@ -1934,7 +1940,7 @@ const showPinToggle = computed(
       pinned.value.length > 0 &&
       (commentMode.value || commentsOpen.value || !overlays.pins)),
 )
-const showCopyPrompt = computed(() => (pageErrors.value.length || waiting.value.length) && !lightbox.value)
+const showCopyPrompt = computed(() => waiting.value.length && !lightbox.value)
 const showPresent = computed(
   () => commentTrack.value && slidev.value && contentOrigin.value && !lightbox.value && !shownVersion.value,
 )
@@ -1954,12 +1960,6 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
         label: overlays.pins ? "Hide comments" : "Show comments",
         icon: overlays.pins ? "i-mingcute-eye-line" : "i-mingcute-eye-close-line",
         ...usage.menu("pins", () => toggleOverlay("pins")),
-      })
-    if (commentTrack.value && showCopyPrompt.value)
-      review.push({
-        label: "Copy prompt for your agent",
-        icon: "i-mingcute-copy-2-line",
-        ...usage.menu("copy-prompt", () => copy(prompt(), { announce: "Prompt copied" })),
       })
     if (showPresent.value)
       review.push({ label: "Present", icon: "i-mingcute-presentation-2-line", ...usage.menu("present", present) })
@@ -3145,14 +3145,26 @@ const reviewing = computed(
 )
 const dockOpen = computed(() => commentsOpen.value && !trashed.value && !floating.value && !awaitingSpot.value)
 const sideReview = computed(() => !trashed.value && !lightbox.value && githubReview.value)
+const sidePanel = computed(() => Boolean(sideReview.value) || (agentOwner.value && !trashed.value && !lightbox.value))
 const reviewTab = computed(() => {
-  if (!sideReview.value) return null
+  if (!sidePanel.value) return null
   if (reviewOpen.value) return "review"
-  return listShown.value && dockOpen.value && !popover.value && !siteRef.value?.pending ? "comments" : null
+  return dockOpen.value && !popover.value && !siteRef.value?.pending ? panelTab.value : null
 })
 watch(sideReview, (available) => {
   if (!available) reviewOpen.value = false
 })
+onMounted(() =>
+  watch(
+    () => route.query.review === "1" && route.path === dropPath(drop.value) && !!sideReview.value,
+    (requested) => {
+      if (!requested) return
+      void setQuery({ review: undefined })
+      void showReview()
+    },
+    { immediate: true },
+  ),
+)
 const wholePage = computed(() => pageComments.value.filter((comment) => comment.kind === "page" && needsLook(comment)))
 const pageTabShown = computed(
   () =>
@@ -3703,7 +3715,7 @@ watch(
       v-if="!popover && !siteRef?.pending"
       v-show="panelTab === 'comments'"
       ref="commentsRef"
-      :class="agentOwner && !sideReview && '[&_[data-slot=comment-panel-title]]:sr-only'"
+      :class="(agentOwner || sidePanel) && '[&_[data-slot=comment-panel-title]]:sr-only'"
       v-model:status="commentsStatus"
       :can-comment="canCommentOnPage"
       :comments="panelComments"
@@ -3720,14 +3732,6 @@ watch(
         <UiTooltip v-if="(comments.length || pageErrors.length) && !popover" text="Copy feedback for your agent">
           <DropCopyButton aria-label="Copy feedback for your agent" size="sm" :value="feedback" />
         </UiTooltip>
-        <UiButton
-          v-if="sideReview && agentOwner"
-          aria-label="Message your agent"
-          icon="i-mingcute-ai-line"
-          size="sm"
-          variant="ghost"
-          @click="toggleAgent"
-        />
         <UiButton
           v-if="!sideReview && !agentOwner"
           aria-label="Collapse comments"
@@ -3774,10 +3778,12 @@ watch(
 
   <ViewerReviewLayout
     :tab="reviewTab"
-    :available="!!githubReview && !trashed"
+    :review="!!githubReview && !trashed"
     :has-comments="hasComments"
+    :agent="!!agentOwner && !trashed"
     @review="showReview"
     @comments="showComments"
+    @agent="showAgent(undefined, false)"
     @close="closeReview"
   >
     <WorkspacePanel
@@ -4081,7 +4087,7 @@ watch(
             :bare="!dockTools"
             :class="{ invisible: siteRef?.capturing || (variants?.immersive && !variants.canvas && !reviewing) }"
             :editing="editing || !!editPoint"
-            :open="dockOpen && !reviewTab"
+            :open="dockOpen && !reviewTab && (panelTab === 'comments' || !!popover || !!siteRef?.pending)"
             :label="panelTab === 'agent' ? 'Agent' : 'Comments'"
             :keep-focus="keepThreadFocus || panelTab === 'agent'"
             :overlay="Boolean(lightbox)"
@@ -4191,19 +4197,9 @@ watch(
                 :comments="hasComments ? openCount : undefined"
                 :tab="panelTab"
                 @close="closeComments"
-                @update:tab="showPanel"
+                @update:tab="$event === 'agent' ? showAgent() : showPanel($event)"
               />
-              <LazyViewerAgent
-                v-if="agentOpened"
-                v-show="panelTab === 'agent'"
-                :key="drop.id"
-                ref="agentRef"
-                :comments="comments"
-                :drop="drop.id"
-                :shown="agentShown"
-                @open-comment="focusComment"
-              />
-              <ReuseList v-if="!sideReview" />
+              <ReuseList v-if="!sidePanel" />
             </template>
             <template v-if="questionsButton" #float>
               <button
@@ -4363,8 +4359,16 @@ watch(
                 @click="reviewOpen ? closeReview() : showReview()"
               />
               <template v-for="action in barActions" :key="action.id">
+                <ViewerCopyPrompt
+                  v-if="action.id === 'copy-prompt'"
+                  :count="waiting.length"
+                  :errors="pageErrors.length"
+                  :value="prompt"
+                  :named="pillLayout.named.includes(action.id)"
+                  :shortcut="action.item.kbds?.[0]?.toString()"
+                />
                 <ViewerCommentsSegment
-                  v-if="action.id === 'comments'"
+                  v-else-if="action.id === 'comments'"
                   :hide-trigger="!inBar(action)"
                   :icon-only="!pillLayout.named.includes('comments')"
                   :shortcut="action.item.kbds?.[0]?.toString()"
@@ -4375,27 +4379,12 @@ watch(
                   :waiting="recovery.docked.value ? deliveryCount : 0"
                   :reference="reviewDock?.toolbar ?? undefined"
                   :list-open="listShown && !popover"
-                  :list-id="sideReview ? 'drop-review' : 'drop-comments'"
+                  :list-id="sidePanel ? 'drop-review' : 'drop-comments'"
                   :pins="!inInbox && showPinToggle"
                   :pins-shown="overlays.pins"
                   @toggle="toggleCommentMode"
                   @pins="toggleOverlay('pins')"
-                >
-                  <template #tools>
-                    <Transition
-                      enter-active-class="motion-safe:[animation:col-in_240ms_var(--ease-out)] *:overflow-hidden"
-                      leave-active-class="motion-safe:[animation:col-in_180ms_var(--ease-out)_reverse] *:overflow-hidden"
-                      @before-leave="(element) => element.setAttribute('inert', '')"
-                    >
-                      <ViewerCopyPrompt
-                        v-if="!inInbox && showCopyPrompt"
-                        :count="waiting.length"
-                        :errors="pageErrors.length"
-                        :value="prompt"
-                      />
-                    </Transition>
-                  </template>
-                </ViewerCommentsSegment>
+                />
                 <InboxDone
                   v-else-if="action.id === 'done' && completion"
                   v-bind="completion"
@@ -4501,11 +4490,23 @@ watch(
         :key="drop.id"
         :drop-id="drop.id"
         :review="githubReview"
+        :open="reviewOpen"
         :refresh-target="() => state.drop.refresh()"
         @sent="reviewOpen && closeReview()"
       />
     </template>
-    <template #comments><ReuseList v-if="sideReview" /></template>
+    <template #comments><ReuseList v-if="sidePanel" /></template>
+    <template #agent>
+      <LazyViewerAgent
+        v-if="agentOpened"
+        :key="drop.id"
+        ref="agentRef"
+        :comments="comments"
+        :drop="drop.id"
+        :shown="agentShown"
+        @open-comment="focusComment"
+      />
+    </template>
   </ViewerReviewLayout>
 
   <Teleport to="body">

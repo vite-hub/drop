@@ -312,6 +312,15 @@ export interface PreviewPulls {
   label: string
 }
 
+export interface PullDrop {
+  id: string
+  title: string
+  kind: DropKind
+  path: string
+  pending: number
+  reviewed: boolean
+}
+
 export type GitHubReviewLink = { connected: boolean } & (GitHubPull | { previews: PreviewPulls })
 
 export interface DropDetail extends DropSummary {

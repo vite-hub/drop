@@ -19,8 +19,26 @@ export function useDropFrame(
       }
       ready.value = true
     }
-    const rect = frame.value.getBoundingClientRect()
-    onMessage(message, { left: rect.left, top: rect.top, scale: rect.width / (frame.value.offsetWidth || rect.width) })
+    const target = frame.value
+    let measured: FrameBox | undefined
+    const measure = (): FrameBox => {
+      if (!measured) {
+        const rect = target.getBoundingClientRect()
+        measured = { left: rect.left, top: rect.top, scale: rect.width / (target.offsetWidth || rect.width) }
+      }
+      return measured
+    }
+    onMessage(message, {
+      get left() {
+        return measure().left
+      },
+      get top() {
+        return measure().top
+      },
+      get scale() {
+        return measure().scale
+      },
+    })
   }
   useEventListener("message", (event: MessageEvent) => {
     if (!frame.value || (toValue(origin) && event.origin !== toValue(origin))) return

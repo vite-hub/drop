@@ -31,6 +31,7 @@ export const keys = {
   folderSearch: (id: string) => `folder-search:${id}`,
   version: (id: string, version: number) => `version:${id}@${version}`,
   review: (id: string) => `review:${id}`,
+  pullDrops: (id: string) => `pull-drops:${id}`,
   dropLink: (id: string, version?: number) => `drop-link:${id}:${version ?? ""}`,
   image: (url: string) => `image:${url}`,
 } as const

@@ -21,13 +21,6 @@ html { background: var(--background); color: var(--foreground); font-family: var
 body { margin: 0; }
 code, kbd, pre, samp { font-family: var(--font-mono); }`
 
-export const PLAN_AUTHORING_GUIDE = `Write one self-contained HTML document with inline <style> and <script>. Load libraries from a CDN (Chart.js, Mermaid, D3, KaTeX); they run as-is.
-Drop shows the page full screen, so center a readable column (max-width ~760px) with its own padding.
-When the page reads them, Drop injects its theme as CSS custom properties on :root and follows the reader's light/dark mode: --background, --foreground, --muted, --muted-foreground, --card, --border, --primary, --primary-foreground, --destructive, --code-background, --chart-1 … --chart-8 (use in order), --positive, --caution, --negative, --radius, --font-sans, --font-mono. Use them instead of fixed colors. Grayscale first: color only for chart series and status.
-Readers comment by selecting text, or with the Comment tool by clicking an element or drawing a rectangle over any part of the page; clicks stay your page's own. Prefer real text, lists, and tables over text baked into images.
-These are the same tokens T3 Code injects into HTML renders, so a page built for T3 looks the same here.
-When reusing a container for several views, give each view a stable data-comment-id. For example, switch between data-comment-id="pricing-before" and data-comment-id="pricing-after" with the content so comments stay on the right view.`
-
 export const ELEMENT_NAMING = String.raw`const commentTargets = (${createCommentTargets.toString()})();
   const { pathOf, labelOf, pinnedOf, query } = commentTargets;
   function isDocumentHit(el, skip) {
@@ -552,7 +545,9 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     const legacy = article && /^(.*\barticle) > table(?::nth-of-type\((\d+)\))?( > .+)?$/.exec(marker.selector || "");
     if (!legacy || query(legacy[1]) !== article || !article.querySelector(":scope > " + wrapper)) {
       const legacyLabel = AUTHORED && !commentTargets.scoped(marker.selector) ? marker.label : undefined;
-      if (!exact || !commentTargets.matchesImage(exact, marker.imageKey, legacyLabel)) return null;
+      // An embedded image has no content hash an old comment could still match, so its label stands in for it.
+      const embedded = exact && marker.label && exact.matches('img[data-comment-id^="drop-embed:"]') && sameAnchor(exact, marker);
+      if (!exact || !(embedded || commentTargets.matchesImage(exact, marker.imageKey, legacyLabel))) return null;
       return marker.earlier && !sameAnchor(exact, marker) ? null : exact;
     }
     const [, parent, index, tail = ""] = legacy;
@@ -1526,7 +1521,8 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     e.preventDefault(); e.stopPropagation();
     // The viewport rect lets Drop zoom the image out of the page instead of popping it open.
     const r = img.getBoundingClientRect();
-    post({ type: "image", src: img.currentSrc || img.src, alt: img.alt || "", selector: pathOf(img, article), imageKey: commentTargets.imageKey(img), label: labelOf(img), rect: { left: r.left, top: r.top, right: r.right, bottom: r.bottom } });
+    const [commentKind, embedLink] = (img.getAttribute("data-comment-id") || "").split(":");
+    post({ type: "image", src: img.currentSrc || img.src, alt: img.alt || "", embed: commentKind === "drop-embed" ? embedLink : undefined, selector: pathOf(img, article), imageKey: commentTargets.imageKey(img), label: labelOf(img), rect: { left: r.left, top: r.top, right: r.right, bottom: r.bottom } });
   }, true);
 
   /**
@@ -2696,11 +2692,27 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
 })();`
 
 export const SWAP_IMAGE_SCRIPT = String.raw`(() => {
+  let objectUrl = null;
+  const revoke = () => {
+    if (!objectUrl) return;
+    URL.revokeObjectURL(objectUrl);
+    objectUrl = null;
+  };
+  addEventListener("pagehide", revoke);
   window.addEventListener("message", (e) => {
     const m = e.data;
-    if (e.source !== parent || !m || !m.__drop || m.type !== "swap-image" || typeof m.src !== "string") return;
+    if (e.source !== parent || !m || !m.__drop || m.type !== "swap-image") return;
     const img = document.querySelector("img[data-drop-page-image]");
-    if (img) img.src = m.src;
+    if (!img) return;
+    if (m.data instanceof Blob) {
+      const next = URL.createObjectURL(m.data);
+      revoke();
+      objectUrl = next;
+      img.src = next;
+    } else if (typeof m.src === "string") {
+      revoke();
+      img.src = m.src;
+    }
   });
 })()`
 

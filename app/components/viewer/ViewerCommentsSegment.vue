@@ -70,7 +70,6 @@ const emit = defineEmits<{ toggle: []; pins: [] }>()
         <Icon :name="pinsShown ? 'i-mingcute-eye-line' : 'i-mingcute-eye-close-line'" class="size-3.5" />
       </button>
     </UiTooltip>
-    <slot name="tools" />
   </div>
 </template>
 

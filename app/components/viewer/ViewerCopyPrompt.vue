@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { CopyValue } from "vite-hub/ui"
 
-const props = defineProps<{ value: CopyValue; count: number; errors?: number }>()
+const props = defineProps<{ value: CopyValue; count: number; errors?: number; named: boolean; shortcut?: string }>()
 const what = computed(() => {
   const comments = props.count
     ? `${props.count === 1 ? "the comment" : `all ${props.count} comments`} waiting for an answer`
@@ -21,9 +21,13 @@ const button = {
 </script>
 
 <template>
-  <UiTooltip :text="tip">
-    <DropCopyButton v-bind="button" :value="value">
-      <span class="hidden sm:inline">Copy prompt</span>
-    </DropCopyButton>
+  <UiTooltip :text="tip" :kbds="shortcut ? [shortcut] : undefined">
+    <DropCopyButton
+      v-bind="button"
+      :value="value"
+      :label="named ? 'Copy prompt' : undefined"
+      :aria-keyshortcuts="shortcut"
+      :data-pill-icon="named ? undefined : ''"
+    />
   </UiTooltip>
 </template>
