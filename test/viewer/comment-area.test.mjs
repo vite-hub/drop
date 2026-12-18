@@ -108,15 +108,10 @@ test("entering a prototype canvas clears inspection and blocks toolbar and frame
 })
 const frame = { left: 0, top: 0, scale: 1 }
 
-test("frame shortcut overrides leave app browse and active Marker controls intact", () => {
-  const pressed = []
-  const overridden = new Set(["z", "b", "s", "u", "x"])
-  const annotations = viewer("app", {
-    onShortcut: (key, action) => {
-      if (action()) pressed.push(key)
-    },
-  })
+// useViewerFrame over a stubbed frame: receive hands it a message from the page, sent lists what it sends there.
+async function withFrame(annotations, options, run, ready = false) {
   let receive
+  const sent = []
   const globals = {
     useCopy: () => ({ copy: () => {} }),
     useColorMode: () => ref("light"),
@@ -132,7 +127,7 @@ test("frame shortcut overrides leave app browse and active Marker controls intac
     useViewerQuiz: () => ({ receive: () => {} }),
     useDropFrame: (_frame, _origin, _spares, handler) => {
       receive = handler
-      return { ready: ref(false), send: () => {} }
+      return { ready: ref(ready), send: (message) => sent.push(message) }
     },
   }
   for (const [name, value] of Object.entries(globals)) vi.stubGlobal(name, value)
@@ -147,10 +142,28 @@ test("frame shortcut overrides leave app browse and active Marker controls intac
         bottom: ref(0),
         width: ref("readable"),
         annotations,
-        toggleZen: () => pressed.push("z"),
-        skipLegacyShortcut: (key, tool) => overridden.has(key) && !(tool === "mark" && key === "b"),
+        ...options,
       }),
     )
+    await run((message) => receive(message, frame), sent)
+  } finally {
+    for (const name of Object.keys(globals)) vi.stubGlobal(name, undefined)
+  }
+}
+
+test("frame shortcut overrides leave app browse and active Marker controls intact", async () => {
+  const pressed = []
+  const overridden = new Set(["z", "b", "s", "u", "x"])
+  const annotations = viewer("app", {
+    onShortcut: (key, action) => {
+      if (action()) pressed.push(key)
+    },
+  })
+  const options = {
+    toggleZen: () => pressed.push("z"),
+    skipLegacyShortcut: (key, tool) => overridden.has(key) && !(tool === "mark" && key === "b"),
+  }
+  await withFrame(annotations, options, (receive) => {
     receive({ type: "key", key: "z", tool: "browse" }, frame)
     receive({ type: "key", key: "b", tool: "browse" }, frame)
     assert.deepEqual(pressed, [])
@@ -175,9 +188,23 @@ test("frame shortcut overrides leave app browse and active Marker controls intac
     assert.equal(annotations.finishing.value, false)
     assert.equal(annotations.frameTool.value, "mark")
     assert.equal(annotations.marks.value, 1)
-  } finally {
-    for (const name of Object.keys(globals)) vi.stubGlobal(name, undefined)
-  }
+  })
+})
+
+test("Move covers the page before its tool has loaded", async () => {
+  const annotations = viewer("html")
+  await withFrame(
+    annotations,
+    {},
+    async (_receive, sent) => {
+      annotations.move()
+      await vi.waitFor(() => assert.ok(sent.at(-1)?.move))
+      const asked = sent.filter((message) => message.type === "tool" && message.tool === "move")
+      assert.deepEqual(asked[0], { type: "tool", tool: "move" })
+      assert.equal(typeof asked.at(-1).move.code, "string")
+    },
+    true,
+  )
 })
 
 const area = {
