@@ -69,10 +69,15 @@ const pullOf = (href: string) => pullRequestOf(decodeHTML(href))
 const keyOf = (pull: { repo: string; number: number }) => `${pull.repo}#${pull.number}`
 
 export async function withPullRequestStates(html: string, event?: H3Event) {
-  const pulls = [...html.matchAll(CHIP_ICON)].flatMap(([, , href]) => pullOf(href!) ?? [])
+  const unique = new Map<string, { repo: string; number: number }>()
+  for (const [, , href] of html.matchAll(CHIP_ICON)) {
+    const pull = pullOf(href!)
+    if (pull) unique.set(keyOf(pull), pull)
+  }
+  if (!unique.size) return html
   const states = new Map<string, PullState | null>()
   await Promise.all(
-    pulls.map(async (pull) => states.set(keyOf(pull), await pullRequestState(event, pull.repo, pull.number))),
+    [...unique].map(async ([key, pull]) => states.set(key, await pullRequestState(event, pull.repo, pull.number))),
   )
   return html.replace(CHIP_ICON, (chip, open: string, href: string) => {
     const pull = pullOf(href)

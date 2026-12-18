@@ -66,6 +66,8 @@ const description = computed(() => {
       </div>
     </section>
 
+    <AgentsComputers v-if="me?.role === 'admin'" />
+
     <section class="mt-8">
       <h2 class="label-mono mb-2">Connected</h2>
       <ul class="divide-y divide-default rounded-lg border border-default">
