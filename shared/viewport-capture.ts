@@ -1,4 +1,4 @@
-const SCREENSHOT_MODULE = "https://esm.sh/modern-screenshot@4.7.0"
+const SCREENSHOT_MODULE = "/vendor/modern-screenshot/index.mjs?v=4.7.0"
 
 export const COMMENT_UI =
   'drop-review, drop-comments, drop-bubble, drop-ins, [data-comments-ui], [data-slot="comment-layer-popover"]'
@@ -23,9 +23,18 @@ export const DESCRIBE_PINNED = String.raw`const PINNED_NAMES = { header: "header
   }`
 
 export const CAPTURE = String.raw`const MAX_BYTES = 4 * 1024 * 1024, LOAD_WAIT_MS = 300, MAX_REDRAWS = 2, SLICE_MS = 30;
-  let screenshotModule = null;
+  let screenshotModule = null, screenshotOrigin = "";
+  if (typeof drop !== "string" && parent !== window) addEventListener("message", (e) => {
+    if (e.source === parent && e.data && e.data.__drop && e.origin && e.origin !== "null") screenshotOrigin = e.origin;
+  });
+  const screenshotUrl = () => {
+    let base = (typeof drop === "string" && drop) || screenshotOrigin;
+    if (!base && parent !== window && document.referrer) { try { base = new URL(document.referrer).origin; } catch {} }
+    if (!base && location.origin !== "null") base = location.origin;
+    return base + ${JSON.stringify(SCREENSHOT_MODULE)};
+  };
   // Loaded when someone presses Comment, so the box's screenshot can start the moment it's drawn.
-  const loadScreenshot = () => (screenshotModule = screenshotModule || import(${JSON.stringify(SCREENSHOT_MODULE)}));
+  const loadScreenshot = () => (screenshotModule = screenshotModule || import(screenshotUrl()).catch((error) => { screenshotModule = null; throw error; }));
   const painted = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
   // modern-screenshot reads default styles from an iframe it adds, which starts loading its srcdoc then, and a clone
   // that pauses would see its document swap midway. This one has loaded first; null when it didn't within a second,

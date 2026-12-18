@@ -173,6 +173,14 @@ const DROP_PAGE: RouteRule = {
   },
 }
 const SIGNED_IN: RouteRule = { appMiddleware: { auth: true }, appLayout: "dashboard" }
+const VENDOR_CROSS_ORIGIN: RouteRule = {
+  headers: {
+    "access-control-allow-origin": "*",
+    "cross-origin-resource-policy": "cross-origin",
+    "cache-control": "public, max-age=31536000, immutable",
+  },
+  security: { headers: { crossOriginResourcePolicy: "cross-origin" } },
+}
 
 export default defineNuxtConfig({
   modules: ["@nuxt/icon", "@nuxtjs/color-mode", "@vueuse/nuxt", "vite-hub/nuxt", "vite-doctor/nuxt", "nuxt-security"],
@@ -341,6 +349,8 @@ export default defineNuxtConfig({
     "/acceptable-use": { appLayout: "docs" },
     "/abuse": { appLayout: "docs" },
     "/pricing": { appLayout: "docs" },
+    "/vendor/modern-screenshot/**": VENDOR_CROSS_ORIGIN,
+    "/vendor/fonts/geist/**": VENDOR_CROSS_ORIGIN,
   },
 
   experimental: {
@@ -431,6 +441,12 @@ export default defineNuxtConfig({
     publicAssets: [
       { baseURL: "/vendor/pdfjs/wasm", dir: "node_modules/pdfjs-dist/wasm", maxAge: 60 * 60 * 24 * 365 },
       { baseURL: "/vendor/medium-zoom", dir: "node_modules/medium-zoom/dist", maxAge: 60 * 60 * 24 * 365 },
+      { baseURL: "/vendor/modern-screenshot", dir: "node_modules/modern-screenshot/dist", maxAge: 60 * 60 * 24 * 365 },
+      {
+        baseURL: "/vendor/fonts/geist",
+        dir: "node_modules/@fontsource-variable/geist/files",
+        maxAge: 60 * 60 * 24 * 365,
+      },
     ],
   },
 

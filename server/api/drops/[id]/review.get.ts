@@ -7,8 +7,8 @@ import { routeId } from "../../../utils/params"
 import { siteItems } from "../../../utils/review"
 
 export default defineHandler(async (event) => {
-  const drop = await findDrop(await routeId(event), event)
-  const who = await identify(event)
+  const id = await routeId(event)
+  const [drop, who] = await Promise.all([findDrop(id, event), identify(event)])
   if (!drop || drop.kind !== "site" || !permissions(drop, who).view)
     throw new HTTPError({ status: 404, statusText: "No site with that id." })
   event.res.headers.set("Cache-Control", "private, no-store")

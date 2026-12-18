@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import "pdfjs-dist/web/pdf_viewer.css"
 import type { PDFDocumentLoadingTask, PDFDocumentProxy } from "pdfjs-dist"
 import type { EventBus, PDFLinkService, PDFViewer } from "pdfjs-dist/web/pdf_viewer.mjs"
 import type { DropComment } from "#shared/types"
@@ -41,6 +40,12 @@ const layout = ref(0)
 let lib: Awaited<ReturnType<typeof pdfjs>> | null = null
 let links: PDFLinkService | null = null
 let keep: { page: number; scale: string } | null = null
+let previewUrl: string | null = null
+function revokePreview() {
+  if (!previewUrl) return
+  URL.revokeObjectURL(previewUrl)
+  previewUrl = null
+}
 
 async function load(src: string) {
   task = lib!.getDocument({ url: src, wasmUrl: PDF_WASM_URL })
@@ -64,7 +69,8 @@ async function load(src: string) {
 
 onMounted(async () => {
   try {
-    lib = await pdfjs()
+    const [loadedLib] = await Promise.all([pdfjs(), import("pdfjs-dist/web/pdf_viewer.css")])
+    lib = loadedLib
     const { EventBus, PDFLinkService, PDFViewer, LinkTarget } = await import("pdfjs-dist/web/pdf_viewer.mjs")
     if (lifecycle.signal.aborted || !container.value || !viewerElement.value) return
     bus = new EventBus()
@@ -109,6 +115,7 @@ watch(
   },
 )
 onBeforeUnmount(() => {
+  revokePreview()
   lifecycle.abort()
   viewer?.setDocument(null)
   viewer = null
@@ -154,13 +161,21 @@ async function pageAt(page = current.value): Promise<PdfPage | null> {
   go(page)
   await nextTick()
   const canvas = await drawPage(pdf, page, { longest: 2000 })
-  const blob = await new Promise<Blob>((resolve, reject) =>
-    canvas.toBlob((png) => (png ? resolve(png) : reject(new Error("The page couldn't be drawn."))), "image/png"),
-  )
+  let blob: Blob
+  try {
+    blob = await new Promise<Blob>((resolve, reject) =>
+      canvas.toBlob((png) => (png ? resolve(png) : reject(new Error("The page couldn't be drawn."))), "image/png"),
+    )
+  } finally {
+    canvas.width = canvas.height = 0
+  }
+  if (lifecycle.signal.aborted) return null
+  revokePreview()
+  previewUrl = URL.createObjectURL(blob)
   const box = pageBox(page)
   const rect = box?.div.getBoundingClientRect()
   return {
-    src: canvas.toDataURL("image/png"),
+    src: previewUrl,
     file: new File([blob], `page-${page}.png`, { type: "image/png" }),
     page,
     rect: rect

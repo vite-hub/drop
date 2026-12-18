@@ -8,7 +8,7 @@ import { REVIEW_SCRIPT } from "../../shared/review-script.ts"
 // long table that SVG was 34 MB, and the tab grew by about 65 MB per comment.
 const SITE = "https://site.test"
 const DROP = "https://drop.test"
-// The module review.js loads from esm.sh, from node_modules, so the screenshot is drawn as it is on a reviewer's page.
+// The module review.js loads from Drop's vendor assets, from node_modules, so the screenshot is drawn as it is on a reviewer's page.
 const SCREENSHOT_MODULE = readFileSync(new URL(import.meta.resolve("modern-screenshot")), "utf8")
 
 const TABLE = `<style>body { margin: 0; font: 14px system-ui } td { padding: 4px 8px; border-bottom: 1px solid #eee }</style>
@@ -68,12 +68,6 @@ async function open(browser, body, threads = [], script = REVIEW_SCRIPT) {
   await context.route("**/*", (route) => {
     const request = route.request()
     const url = new URL(request.url())
-    if (url.hostname === "esm.sh")
-      return route.fulfill({
-        contentType: "text/javascript",
-        headers: { "access-control-allow-origin": "*" },
-        body: SCREENSHOT_MODULE,
-      })
     if (url.origin === SITE)
       return route.fulfill({
         contentType: "text/html; charset=utf-8",
@@ -81,6 +75,12 @@ async function open(browser, body, threads = [], script = REVIEW_SCRIPT) {
       })
     if (url.origin !== DROP) return route.abort()
     if (url.pathname === "/review.js") return route.fulfill({ contentType: "text/javascript", body: script })
+    if (url.pathname === "/vendor/modern-screenshot/index.mjs")
+      return route.fulfill({
+        contentType: "text/javascript",
+        headers: { "access-control-allow-origin": "*" },
+        body: SCREENSHOT_MODULE,
+      })
     if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: CORS })
     if (url.pathname.startsWith("/api/review/images/"))
       return route.fulfill({ contentType: "image/png", headers: CORS, body: Buffer.alloc(16) })
