@@ -12,6 +12,7 @@ const LINES = {
   failed: "Could not be delivered",
   gone: "The session is gone",
   cancelled: "Cancelled",
+  ended: "The session ended without replying",
 }
 
 test("every message status reads in plain words", () => {
@@ -26,7 +27,13 @@ test("a sent message waits for a computer that is off, and only a sent one", () 
 })
 
 test("statuses refresh until nothing more can happen to the message", () => {
-  assert.deepEqual(AGENT_FEED_STATUSES.filter(isFinalStatus).toSorted(), ["cancelled", "failed", "gone", "replied"])
+  assert.deepEqual(AGENT_FEED_STATUSES.filter(isFinalStatus).toSorted(), [
+    "cancelled",
+    "ended",
+    "failed",
+    "gone",
+    "replied",
+  ])
 })
 
 test("a session shows as the start of its own id", () => {

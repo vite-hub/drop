@@ -11,12 +11,13 @@ const LINES: Record<Status, string> = {
   failed: "Could not be delivered",
   gone: "The session is gone",
   cancelled: "Cancelled",
+  ended: "The session ended without replying",
 }
 
 export const agentStatusLine = (status: Status, online: boolean) =>
   status === "sent" && !online ? "Waiting for your computer" : LINES[status]
 
-export const isFinalStatus = (status: Status) => ["replied", "failed", "gone", "cancelled"].includes(status)
+export const isFinalStatus = (status: Status) => ["replied", "failed", "gone", "cancelled", "ended"].includes(status)
 
 export const canSuggest = (body: string, suggested: string) => !body || body === suggested
 

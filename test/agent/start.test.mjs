@@ -11,7 +11,7 @@ const { default: messagePost } = await import("../../server/api/drops/[id]/agent
 const { default: dropGet } = await import("../../server/api/drops/[id].get.ts")
 const { default: dropPatch } = await import("../../server/api/drops/[id].patch.ts")
 const { default: updateDrop } = await import("../../server/mcp/tools/update_drop.ts")
-const { ackAgentFeed, takeAgentFeed } = await import("../../server/utils/agent-feed.ts")
+const { ackAgentFeed, messageReplied, takeAgentFeed } = await import("../../server/utils/agent-feed.ts")
 
 migrate()
 beforeEach(() => {
@@ -150,6 +150,47 @@ test("only a start's acknowledgement changes the responsible session", async () 
   const [message] = await takeAgentFeed("ada", 0)
   await ack(message, "delivered", "other-session")
   assert.equal((await conversation()).responsible.session, "old-session")
+})
+
+test("a started session that ends without replying lets the owner start another", async () => {
+  await start()
+  const [event] = await takeAgentFeed("ada", 0)
+  await ack(event, "delivered", "A")
+  await ack(event, "ended")
+  const { start: shown } = await conversation()
+  assert.equal(shown.last.status, "ended")
+  assert.equal(shown.allowed, true)
+})
+
+test("a started session that replied or published before it ended reads as replied, and holds the drop", async () => {
+  await start()
+  const [event] = await takeAgentFeed("ada", 0)
+  await ack(event, "delivered", "A")
+  await send()
+  const [message] = await takeAgentFeed("ada", event.seq)
+  await ack(message, "working")
+  await messageReplied(message.messageId)
+  await ack(event, "ended")
+  assert.equal((await conversation()).start.last.status, "replied")
+  assert.equal((await conversation()).start.allowed, false)
+
+  sql.exec("DELETE FROM agent_feed_events; DELETE FROM drop_agent_sessions")
+  await start()
+  const [again] = await takeAgentFeed("ada", 0)
+  await ack(again, "delivered", "B")
+  sql.prepare("UPDATE drop_agent_sessions SET last_published_at = ? WHERE session = 'B'").run(Date.now())
+  await ack(again, "ended")
+  assert.equal((await conversation()).start.last.status, "replied")
+})
+
+test("a message whose turn ended without a reply lets the owner start a session", async () => {
+  await pick("A")
+  await send()
+  const [message] = await takeAgentFeed("ada", 0)
+  await ack(message, "delivered", "A")
+  assert.equal((await conversation()).start.allowed, false)
+  await ack(message, "ended")
+  assert.equal((await conversation()).start.allowed, true)
 })
 
 test("a team folder does not suggest its owner's project to another admin", async () => {

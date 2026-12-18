@@ -174,6 +174,12 @@ export async function takeAgentFeed(ownerId: string, after: number, allowStart =
 
 export const pendingStart = inArray(agentFeedEvents.status, ["sent", "queued", "working"])
 const closed = inArray(agentFeedEvents.status, ["replied", "cancelled"])
+const answeredSince = sql`(
+  EXISTS (SELECT 1 FROM drop_agent_sessions s WHERE s.drop_id = agent_feed_events.drop_id
+    AND s.session = agent_feed_events.session AND s.last_published_at >= agent_feed_events.acked_at)
+  OR EXISTS (SELECT 1 FROM agent_feed_events m WHERE m.drop_id = agent_feed_events.drop_id
+    AND m.kind <> 'start' AND m.status = 'replied' AND m.acked_at >= agent_feed_events.acked_at)
+)`
 
 export async function ackAgentFeed(
   ownerId: string,
@@ -181,22 +187,31 @@ export async function ackAgentFeed(
 ) {
   const owned = and(eq(agentFeedEvents.id, id), eq(agentFeedEvents.ownerId, ownerId))
   const missingSession = status === "delivered" && !session
-  const [recorded] = await db
-    .update(agentFeedEvents)
-    .set({
-      status: sql`CASE WHEN ${closed} THEN ${agentFeedEvents.status} ELSE ${status} END`,
-      via,
-      session,
-      ackedAt: sql`CASE WHEN ${closed} THEN ${agentFeedEvents.ackedAt} ELSE ${Date.now()} END`,
-    })
-    .where(and(owned, or(ne(agentFeedEvents.kind, "start"), missingSession ? undefined : pendingStart)))
-    .returning({ id: agentFeedEvents.id })
-  if (!recorded) {
-    const [existing] = await db.select({ id: agentFeedEvents.id }).from(agentFeedEvents).where(owned)
-    if (!existing) throw new HTTPError({ status: 404, statusText: "No event like that." })
-    if (missingSession) throw new HTTPError({ status: 400, statusText: "A delivered start needs a session." })
-  }
-  return { recorded: true }
+  const [recorded] =
+    status === "ended"
+      ? await db
+          .update(agentFeedEvents)
+          .set({
+            status: sql`CASE WHEN ${agentFeedEvents.kind} = 'start' AND ${answeredSince} THEN 'replied' ELSE 'ended' END`,
+            ackedAt: Date.now(),
+          })
+          .where(and(owned, inArray(agentFeedEvents.status, ["delivered", "working"])))
+          .returning({ status: agentFeedEvents.status })
+      : await db
+          .update(agentFeedEvents)
+          .set({
+            status: sql`CASE WHEN ${closed} THEN ${agentFeedEvents.status} ELSE ${status} END`,
+            via,
+            session,
+            ackedAt: sql`CASE WHEN ${closed} THEN ${agentFeedEvents.ackedAt} ELSE ${Date.now()} END`,
+          })
+          .where(and(owned, or(ne(agentFeedEvents.kind, "start"), missingSession ? undefined : pendingStart)))
+          .returning({ status: agentFeedEvents.status })
+  if (recorded) return { recorded: true, status: recorded.status }
+  const [existing] = await db.select({ status: agentFeedEvents.status }).from(agentFeedEvents).where(owned)
+  if (!existing) throw new HTTPError({ status: 404, statusText: "No event like that." })
+  if (missingSession) throw new HTTPError({ status: 400, statusText: "A delivered start needs a session." })
+  return { recorded: true, status: existing.status }
 }
 
 export async function messageStatuses(dropId: string, messageId?: string): Promise<Map<string, AgentMessageStatus>> {
@@ -227,7 +242,7 @@ export async function cancelAgentMessage(messageId: string) {
   const cancelled = await db
     .update(agentFeedEvents)
     .set({ status: "cancelled", ackedAt: Date.now() })
-    .where(and(eq(agentFeedEvents.messageId, messageId), eq(agentFeedEvents.status, "sent")))
+    .where(and(eq(agentFeedEvents.messageId, messageId), inArray(agentFeedEvents.status, ["sent", "queued"])))
     .returning({ id: agentFeedEvents.id })
   return cancelled.length > 0
 }

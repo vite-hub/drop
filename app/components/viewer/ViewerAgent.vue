@@ -112,6 +112,7 @@ watch(
       startedHere.value = true
       announced.value = "Session started"
     }
+    if (status === "ended") startedHere.value = false
   },
 )
 const list = useTemplateRef<HTMLElement>("list")
@@ -119,6 +120,13 @@ async function sendMessage(...message: Parameters<typeof send>) {
   await send(...message)
   startedHere.value = false
   list.value?.scrollTo({ top: 0 })
+}
+async function sendAgain(row: (typeof rows.value)[number]) {
+  try {
+    await sendMessage({ body: row.body, comments: row.comments ?? [], requestId: crypto.randomUUID() }, [])
+  } catch (error) {
+    notify.alert("Couldn’t send", errorText(error))
+  }
 }
 async function cancelMessage(id: string) {
   composer.value?.focus()
@@ -212,7 +220,15 @@ async function cancelMessage(id: string) {
               >
                 {{ row.line }}
                 <UiButton
-                  v-if="row.status === 'sent'"
+                  v-if="row.status === 'ended' && !row.attachments.length"
+                  class="pointer-coarse:h-11"
+                  label="Send again"
+                  size="xs"
+                  variant="ghost"
+                  @click="sendAgain(row)"
+                />
+                <UiButton
+                  v-if="row.status === 'sent' || row.status === 'queued'"
                   class="pointer-coarse:h-11"
                   label="Cancel"
                   size="xs"
