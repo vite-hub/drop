@@ -51,7 +51,10 @@ async function sessionGone(drop: DropRow, responsible: ResponsibleSession) {
         notInArray(agentFeedEvents.status, ["sent", "cancelled"]),
         eq(agentFeedEvents.ownerId, drop.ownerId),
         eq(agentFeedEvents.session, responsible.session),
-        or(gte(agentFeedEvents.createdAt, responsible.at), eq(agentFeedEvents.kind, "start")),
+        or(
+          gte(agentFeedEvents.createdAt, responsible.at),
+          and(eq(agentFeedEvents.kind, "start"), gte(agentFeedEvents.ackedAt, responsible.at)),
+        ),
       ),
     )
     .orderBy(desc(agentFeedEvents.ackedAt), desc(agentFeedEvents.seq))

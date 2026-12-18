@@ -393,7 +393,7 @@ test("a turn that ended sticks after delivered or working, and a reply or a canc
   assert.equal((await ack(ended, "")).status, 401)
   const status = () => sql.prepare("SELECT status FROM agent_feed_events").get().status
   assert.deepEqual((await ack(ended)).body, { recorded: true, status: "sent" })
-  for (const from of ["delivered", "working"]) {
+  for (const from of ["delivered", "queued", "working"]) {
     sql.prepare("UPDATE agent_feed_events SET status = ?").run(from)
     assert.deepEqual((await ack(ended)).body, { recorded: true, status: "ended" })
     assert.equal(status(), "ended")

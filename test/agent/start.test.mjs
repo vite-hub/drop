@@ -160,6 +160,10 @@ test("a started session that ends without replying lets the owner start another"
   const { start: shown } = await conversation()
   assert.equal(shown.last.status, "ended")
   assert.equal(shown.allowed, true)
+  // Picked again later, the same session answers for the drop once more.
+  sql.exec("UPDATE agent_feed_events SET acked_at = acked_at - 1000")
+  await pick("A")
+  assert.equal((await conversation()).start.allowed, false)
 })
 
 test("a started session that replied or published before it ended reads as replied, and holds the drop", async () => {
