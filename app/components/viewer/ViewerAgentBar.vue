@@ -11,25 +11,25 @@ const emit = defineEmits<{ open: [] }>()
 const startOpen = ref(false)
 
 const WORDS = {
-  sent: "sent",
-  delivered: "delivered",
-  queued: "queued",
-  working: "working",
-  replied: "replied",
-  failed: "couldn’t deliver",
-  gone: "session gone",
-  cancelled: "cancelled",
-  ended: "ended without replying",
+  sent: "Sent to agent",
+  delivered: "Delivered to agent",
+  queued: "Queued for agent",
+  working: "Agent working",
+  replied: "Agent replied",
+  failed: "Could not be delivered",
+  gone: "Session gone",
+  cancelled: "Message cancelled",
+  ended: "Ended without replying",
 }
 const status = computed(() => (state.kind === "status" ? state.status : null))
 const label = computed(() => {
   if (status.value === "starting") return "Starting agent"
   if (!status.value) return "Agent ready"
-  return `Agent notified · ${WORDS[status.value]}`
+  return WORDS[status.value]
 })
 const tip = computed(() => {
-  if (status.value === "starting") return "Your computer is starting a session for this drop"
-  if (!status.value) return "A session answers for this drop. Open the agent"
+  if (status.value === "starting") return "Starting a session on your computer"
+  if (!status.value) return "A session answers for this drop"
   return agentStatusLine(status.value, conversation.machine.online)
 })
 const failed = computed(() => status.value === "failed" || status.value === "gone" || status.value === "ended")

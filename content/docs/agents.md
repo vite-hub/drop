@@ -19,7 +19,7 @@ For drop.vitehub.dev, the Drop plugin adds the server and the [skills](#skill) i
 
 To answer a drop's comments, open the drop and select [**Copy prompt** in the review toolbar](/docs/review#comments). Paste it into your connected Claude Code or Codex session so the agent can read the drop and address the open threads.
 
-When Everyplace is connected and one of your computers is listening, the toolbar shows the agent in that place instead: what the session answering for the drop is doing, such as **Agent notified · working**, or **Start agent** when no session answers yet. **Copy prompt** moves to **More** (⋯).
+On your own drops, when [Everyplace](#computers) is connected and one of your computers is listening, the toolbar shows your agent there instead: its status, such as **Agent working**, or **Start agent** when no session answers yet. **Copy prompt** moves to **More** (⋯).
 
 ### Executor {#executor}
 
