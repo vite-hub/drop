@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { commentDelivery, type CommentsOutboxEntry } from "vite-hub/comments/client"
+import type { CommentsOutboxEntry } from "vite-hub/comments/client"
 
 const props = defineProps<{ reference?: HTMLElement }>()
 const { entries, heldIds, retry, discard, clock } = useCommentsOutbox()
@@ -15,7 +15,6 @@ const signIn = computed(() => heldIds.value.length || entries.value.some((entry)
 const canSend = computed(() => entries.value.some((entry) => entry.error?.status !== 401))
 const sending = computed(() => entries.value.some((entry) => entry.status === "sending"))
 const unavailable = (entry: CommentsOutboxEntry) => entry.error?.status === 403 || entry.error?.status === 404
-const lineOf = (entry: CommentsOutboxEntry) => deliveryLine(commentDelivery(entry), 0, Infinity)
 const urls = fileUrls()
 const recoverable = computed(() => (open.value ? entries.value.filter(unavailable) : []))
 watch(recoverable, (saved) => urls.keep(fileKeys(saved)))
@@ -119,8 +118,8 @@ onScopeDispose(() => (open.value = false))
               <UiButton label="Discard draft" size="xs" variant="ghost" @click="discard(entry.id)" />
             </div>
           </details>
-          <div v-else-if="entry.status !== 'sending'" class="mt-1 flex flex-wrap items-center gap-x-2 text-xs">
-            <span v-if="entry.status === 'failed'" class="text-pretty text-error">{{ lineOf(entry)?.text }}</span>
+          <div v-else-if="entry.status !== 'sending'" class="mt-1 flex items-center gap-2 text-xs">
+            <span v-if="entry.status === 'failed'" class="text-error">{{ entry.error?.why }}</span>
             <UiButton class="p-0" label="Discard" size="xs" variant="link" @click="discard(entry.id)" />
           </div>
         </li>
