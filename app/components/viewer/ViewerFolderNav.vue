@@ -129,9 +129,7 @@ const popover = {
     data-folder-nav
     role="group"
   >
-    <span v-if="!list" class="folder-count"
-      >{{ at + 1 }}<span class="text-muted">/{{ items.length }}</span></span
-    >
+    <span v-if="!list" class="folder-count">{{ at + 1 }}<span class="text-muted">/{{ items.length }}</span></span>
     <UiPopover v-else v-model:open="open" :content="popover.content" :ui="popover.ui">
       <button
         aria-keyshortcuts="["
