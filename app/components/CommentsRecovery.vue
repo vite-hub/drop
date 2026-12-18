@@ -118,8 +118,8 @@ onScopeDispose(() => (open.value = false))
               <UiButton label="Discard draft" size="xs" variant="ghost" @click="discard(entry.id)" />
             </div>
           </details>
-          <div v-else-if="entry.status !== 'sending'" class="mt-1 flex flex-wrap items-center gap-x-2 text-xs">
-            <span v-if="entry.status === 'failed'" class="text-pretty text-error">{{ entry.error?.why }}</span>
+          <div v-else-if="entry.status !== 'sending'" class="mt-1 flex items-center gap-2 text-xs">
+            <span v-if="entry.status === 'failed'" class="text-error">{{ entry.error?.why }}</span>
             <UiButton class="p-0" label="Discard" size="xs" variant="link" @click="discard(entry.id)" />
           </div>
         </li>
