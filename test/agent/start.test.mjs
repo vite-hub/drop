@@ -1,7 +1,7 @@
 // "Start a session": the owner asks their machine for a new session, which then answers for the drop.
 import assert from "node:assert/strict"
 import { afterEach, beforeEach, test } from "vite-plus/test"
-import { insertDrop, insertVersion, migrate, settle, sql } from "../cost/harness.mjs"
+import { insertDrop, insertVersion, migrate, settle, sql, state } from "../cost/harness.mjs"
 import { ada, agent, ask, boss, events, guest, mate, mcp, seed } from "./people.mjs"
 
 const { default: agentGet } = await import("../../server/api/drops/[id]/agent/index.get.ts")
@@ -81,8 +81,18 @@ test("only the admin who owns the drop starts a session", async () => {
 
 test("a start gives one event with the project, and a second one waits for the first", async () => {
   const requestId = crypto.randomUUID()
+  sql
+    .prepare(
+      "INSERT INTO agent_machines (owner_id, machine, machine_id, last_poll_at, enabled, allow_start, client_id) VALUES ('ada', 'laptop', 'one', 1, 1, 1, 'everyplace')",
+    )
+    .run()
+  state.notices.length = 0
   const first = await start({ requestId })
   assert.equal(first.status, 200)
+  assert.deepEqual(
+    state.notices.filter(({ definition }) => definition === "agent"),
+    [{ definition: "agent", room: "ada", body: { type: "feed" }, users: ["ada/id:one"] }],
+  )
   assert.equal(first.body.project, "reports")
   assert.equal(first.body.last.status, "sent")
   assert.deepEqual((await start({ project: "other" })).body, first.body)

@@ -1,32 +1,84 @@
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lte, ne, or, type SQL, sql } from "drizzle-orm"
 import { verifyMcpRequest } from "vite-hub/auth/mcp"
 import { db } from "vite-hub/database"
+import { isRealtimeAvailable, useRealtime } from "vite-hub/realtime/server"
 import { type H3Event, HTTPError } from "vite-hub/server"
-import type * as v from "valibot"
-import type { AgentFeedAckSchema, AgentFeedEvent, AgentMachine, AgentMachinePatchSchema } from "#shared/agent-feed"
+import * as v from "valibot"
+import {
+  type AgentFeedAckSchema,
+  type AgentFeedEvent,
+  AgentFeedQuerySchema,
+  type AgentMachine,
+  type AgentMachinePatchSchema,
+} from "#shared/agent-feed"
 import type { AgentMessageStatus } from "#shared/agent-thread"
 import { agentFeedEvents, agentMachines } from "../databases/default/index"
 import { responsibleSession } from "./agent-sessions"
 import { authError } from "./auth-errors"
 import { authFor, identityOf } from "./identity"
 import { queueCards } from "./inbox"
+import { afterResponse } from "./logs"
 import { agentFeedResource } from "./oauth-resources"
 
 const FEED_PAGE = 20
 const RETURN_AGAIN_MS = 60_000
 const ONLINE_MS = 90_000
 
+async function feedCaller(event: H3Event, request: Request) {
+  const resource = agentFeedResource(new URL(request.url).origin)
+  const [error, caller] = await verifyMcpRequest(request, { auth: authFor(event), resource })
+  if (error) return null
+  const who = await identityOf(caller.user.id)
+  return who && { who, clientId: caller.clientId }
+}
+
 export async function agentFeedOwner(event: H3Event) {
   event.res.headers.set("Cache-Control", "no-store")
-  const resource = agentFeedResource(event.url.origin)
-  const [error, caller] = await verifyMcpRequest(event.req, { auth: authFor(event), resource })
-  const who = error ? null : await identityOf(caller.user.id)
-  if (!who || !caller) {
+  const caller = await feedCaller(event, event.req)
+  if (!caller) {
     event.res.headers.set("WWW-Authenticate", 'Bearer realm="drop"')
     throw authError("SIGN_IN_REQUIRED")
   }
-  if (who.role !== "admin") throw authError("ADMIN_REQUIRED")
-  return { ownerId: who.userId, clientId: caller.clientId }
+  if (caller.who.role !== "admin") throw authError("ADMIN_REQUIRED")
+  if (isRealtimeAvailable()) event.res.headers.set("Agent-Feed-Room", caller.who.userId)
+  return { ownerId: caller.who.userId, clientId: caller.clientId }
+}
+
+type MachineKey = { machineId: string | null; machine: string }
+
+const roomUser = (ownerId: string, { machineId, machine }: MachineKey) =>
+  `${ownerId}/${machineId ? `id:${machineId}` : `name:${machine}`}`
+
+const RoomQuerySchema = v.pick(AgentFeedQuerySchema, ["machine", "id"])
+
+export async function agentRoomUser(event: H3Event, request: Request) {
+  const caller = await feedCaller(event, request)
+  const query = v.safeParse(RoomQuerySchema, Object.fromEntries(new URL(request.url).searchParams))
+  if (caller?.who.role !== "admin" || !query.success) return null
+  const { machine, id } = query.output
+  return { id: roomUser(caller.who.userId, { machine, machineId: id ?? null }) }
+}
+
+async function notifyAgentFeed(ownerId: string) {
+  if (!isRealtimeAvailable()) return
+  const machines = await db
+    .select({ machine: agentMachines.machine, machineId: agentMachines.machineId })
+    .from(agentMachines)
+    .where(eq(agentMachines.ownerId, ownerId))
+  if (!machines.length) return
+  const users = machines.map((row) => roomUser(ownerId, row))
+  const [error] = await useRealtime("agent").room(ownerId).notify({ type: "feed" }, { users })
+  if (error) throw error
+}
+
+export const tellAgentFeed = (ownerId: string, event?: H3Event) =>
+  afterResponse(event, notifyAgentFeed(ownerId), "agent-feed-notify")
+
+async function socketOpen(ownerId: string, row: MachineKey) {
+  const [error, open] = await useRealtime("agent")
+    .room(ownerId, { user: roomUser(ownerId, row) })
+    .connections()
+  return !error && open > 0
 }
 
 type NewEvent = { ownerId: string } & Omit<AgentFeedEvent, "seq" | "id" | "createdAt">
@@ -36,6 +88,7 @@ export async function addAgentFeedEvent(event: NewEvent) {
     .insert(agentFeedEvents)
     .values({ ...event, createdAt: Date.now() })
     .onConflictDoNothing({ target: agentFeedEvents.messageId })
+  await tellAgentFeed(event.ownerId)
 }
 
 export async function tellCardSession(
@@ -109,10 +162,12 @@ export async function machineSwitches(ownerId: string, machine: string) {
 
 export async function listAgentMachines(ownerId: string): Promise<AgentMachine[]> {
   const rows = await db.select().from(agentMachines).where(ownMachines(ownerId)).orderBy(desc(agentMachines.lastPollAt))
-  return rows.map((row) => ({
+  const sockets = isRealtimeAvailable() ? await Promise.all(rows.map((row) => socketOpen(ownerId, row))) : []
+  const now = Date.now()
+  return rows.map((row, index) => ({
     machine: row.machine,
-    online: row.enabled && row.lastPollAt > Date.now() - ONLINE_MS,
-    lastSeenAt: row.lastPollAt,
+    online: row.enabled && (sockets[index] || row.lastPollAt > now - ONLINE_MS),
+    lastSeenAt: sockets[index] ? now : row.lastPollAt,
     enabled: row.enabled,
     allowStart: row.allowStart,
     starts: row.starts,
@@ -146,6 +201,7 @@ export async function updateAgentMachine(
     .set(changes)
     .where(ownMachine(ownerId, machine))
     .returning({ machine: agentMachines.machine })
+  if (row && (changes.enabled || changes.allowStart)) await tellAgentFeed(ownerId)
   return Boolean(row)
 }
 

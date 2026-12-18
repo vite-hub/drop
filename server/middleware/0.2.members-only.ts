@@ -9,7 +9,7 @@ const PUBLIC_LINK =
 const REVIEW_SCRIPT =
   /^\/api\/review\/(?:comments(?:\/[^/]+(?:\/replies)?)?|images\/[^/]+|presence|prompt|fields|tour|folder(?:\/refresh)?|approval|seen|notes\/(?:hello|index|targets|session))$/
 
-const PRESENCE_ROOM = /^\/(?:api\/)?_vitehub\/realtime\/presence\/[^/]+$/
+const SELF_CHECKED_ROOM = /^\/(?:api\/)?_vitehub\/realtime\/(?:presence|agent)\/[^/]+$/
 
 const VITEHUB_DATA = /^\/_vitehub\/(?:comments(?!\/assets\/)|realtime|console\/(?:status|logs|usage))(?:\/|$)/
 
@@ -36,7 +36,7 @@ export default defineHandler(async (event) => {
   if (path.startsWith("/api/favicons/")) return
   if (path === "/_vitehub/browser-errors") return
   if (path === "/api/agent/feed" || path === "/api/agent/feed/ack") return
-  if (REVIEW_SCRIPT.test(path) || PRESENCE_ROOM.test(path) || SEND_PAIR.test(path)) return
+  if (REVIEW_SCRIPT.test(path) || SELF_CHECKED_ROOM.test(path) || SEND_PAIR.test(path)) return
   if (/^\/api\/uploads\/(?:images\/)?[^/]+$/.test(path)) return
   if (/^\/api\/review-images\/[^/]+$/.test(path)) return
   if (/^\/(?:api|[dfi])(?:\/|$)/.test(path) || VITEHUB_DATA.test(path)) {

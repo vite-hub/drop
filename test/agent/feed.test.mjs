@@ -6,7 +6,7 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle"
 import { H3Event, toResponse } from "vite-hub/server"
 import { mcpOAuth, verifyMcpRequest } from "@vite-hub/auth/mcp"
 import { afterEach, beforeEach, test, vi } from "vite-plus/test"
-import { insertDrop, insertVersion, migrate, reset, sql, state } from "../cost/harness.mjs"
+import { insertDrop, insertVersion, migrate, queries, reset, sql, state } from "../cost/harness.mjs"
 
 const { default: schema } = await import("../../server/databases/default/index.ts")
 const { dropOAuth, notesResource } = await import("../../server/utils/oauth-resources.ts")
@@ -22,6 +22,7 @@ const { default: membersOnly } = await import("../../server/middleware/0.2.membe
 const { default: machinesGet } = await import("../../server/api/agent/machines/index.get.ts")
 const { default: machinesPatch } = await import("../../server/api/agent/machines/index.patch.ts")
 const { default: machinesDelete } = await import("../../server/api/agent/machines/index.delete.ts")
+const { default: agentRoom } = await import("../../server/realtime/agent.ts")
 const { addAgentFeedEvent, agentMachine } = await import("../../server/utils/agent-feed.ts")
 
 const DROP = "https://drop.example"
@@ -171,7 +172,7 @@ async function reply(handler, event) {
     .catch((error) => error)
   const response = await toResponse(value, event)
   const text = await response.text()
-  return { status: response.status, text, body: text ? JSON.parse(text) : null }
+  return { status: response.status, headers: response.headers, text, body: text ? JSON.parse(text) : null }
 }
 const poll = ({ token = adaToken, after = 0, wait = 0, machine = "laptop", starts, id } = {}) =>
   reply(
@@ -460,8 +461,13 @@ test("a disabled machine records its poll, gets nothing and waits, and the event
   assert.deepEqual(await agentMachine(ada.who.userId), { label: null, online: false, canStart: false })
   const waiting = poll({ wait: 10 })
   await new Promise((resolve) => setTimeout(resolve, 50))
+  state.notices.length = 0
   await switchMachine({ enabled: true })
   assert.equal((await waiting).body.events.length, 1)
+  assert.deepEqual(
+    state.notices.map(({ definition, body }) => [definition, body]),
+    [["agent", { type: "feed" }]],
+  )
   assert.equal((await agentMachine(ada.who.userId)).online, true)
 })
 
@@ -587,6 +593,105 @@ test("disconnecting one of two computers with one name leaves the other connecte
     machineNames().map((row) => ({ ...row })),
     [{ machine: "laptop", machine_id: "one" }],
   )
+})
+
+const listedOnline = async () => (await browse(ada, machinesGet)).body.map(({ machine, online }) => [machine, online])
+
+const joinRoom = async (token, room = ada.who.userId, query = "machine=laptop&id=one") => {
+  const event = request(`/_vitehub/realtime/agent/${room}?${query}&notices=1`, { token })
+  const user = await agentRoom.identify({ definition: "agent", event, request: event.req })
+  return { user, allowed: agentRoom.authorize({ user, documentId: room, mode: "read", event, request: event.req }) }
+}
+const feedNotices = () =>
+  state.notices
+    .filter(({ definition }) => definition === "agent")
+    .map((notice) => ({ ...notice, users: notice.users.toSorted() }))
+
+test("the feed names the owner's room when Drop has realtime, and no room without it", async () => {
+  assert.equal((await poll()).headers.get("agent-feed-room"), ada.who.userId)
+  state.realtime = false
+  try {
+    assert.equal((await poll()).headers.get("agent-feed-room"), null)
+  } finally {
+    delete state.realtime
+  }
+})
+
+test("only the owner's admin feed token joins the owner's room, as the computer it names", async () => {
+  const mine = await joinRoom(adaToken)
+  assert.deepEqual(mine, { user: { id: `${ada.who.userId}/id:one` }, allowed: true })
+  assert.deepEqual((await joinRoom(adaToken, ada.who.userId, "machine=desktop")).user, {
+    id: `${ada.who.userId}/name:desktop`,
+  })
+  assert.equal((await joinRoom(adaToken, bob.who.userId)).allowed, false)
+  assert.equal((await joinRoom(bobToken)).allowed, false)
+  role(bob, "admin")
+  assert.deepEqual(await joinRoom(bobToken), { user: { id: `${bob.who.userId}/id:one` }, allowed: false })
+  for (const token of ["", mcpToken]) assert.deepEqual(await joinRoom(token), { user: null, allowed: false })
+  assert.deepEqual(await joinRoom(adaToken, ada.who.userId, "id=one"), { user: null, allowed: false })
+})
+
+test("each feed event tells the owner's connected computers at once, with ids only", async () => {
+  await poll({ id: "one" })
+  await poll({ machine: "desktop" })
+  const gets = queries.length
+  state.notices.length = 0
+  const started = performance.now()
+  await commentOn("card", ada)
+  assert.ok(performance.now() - started < 1000)
+  const tell = {
+    definition: "agent",
+    room: ada.who.userId,
+    body: { type: "feed" },
+    users: [`${ada.who.userId}/id:one`, `${ada.who.userId}/name:desktop`].toSorted(),
+  }
+  assert.deepEqual(feedNotices(), [tell])
+  assert.ok(!queries.slice(gets).some(({ query }) => /select .* from "agent_feed_events"/i.test(query)))
+  const id = "card"
+  await sessionPut(request("/api/drops/card/agent/session", { method: "PUT", id, body: { session: "session-1" } }))
+  await messagePost(
+    request("/api/drops/card/agent/messages", {
+      method: "POST",
+      id,
+      body: { body: SECRET, requestId: crypto.randomUUID() },
+    }),
+  )
+  await answer("card", ada)
+  assert.deepEqual(feedNotices(), [tell, tell, tell])
+  assert.ok(!JSON.stringify(state.notices).includes(SECRET))
+})
+
+test("a connected computer that waits a minute costs Drop no database reads", async () => {
+  await poll({ id: "one" })
+  vi.useFakeTimers()
+  assert.equal((await joinRoom(adaToken)).allowed, true)
+  const before = queries.length
+  await vi.advanceTimersByTimeAsync(60_000)
+  assert.equal(queries.length, before)
+})
+
+test("an open socket keeps a computer online without polls, and only that computer", async () => {
+  await poll({ id: "one" })
+  await poll({ id: "two" })
+  sql.prepare("UPDATE agent_machines SET last_poll_at = 0").run()
+  state.connections = { [`${ada.who.userId}/id:one`]: 1 }
+  try {
+    assert.deepEqual(
+      new Map(await listedOnline()),
+      new Map([
+        ["laptop", true],
+        ["laptop (2)", false],
+      ]),
+    )
+    state.realtime = false
+    assert.equal((await agentMachine(ada.who.userId)).online, false)
+    delete state.realtime
+    state.connections = {}
+    assert.equal((await agentMachine(ada.who.userId)).online, false)
+  } finally {
+    delete state.connections
+    delete state.realtime
+  }
 })
 
 // Last: it revokes ada's consent for the test client, so her tokens stop working.
