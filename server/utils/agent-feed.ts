@@ -196,10 +196,10 @@ export const pendingStart = inArray(agentFeedEvents.status, ["sent", "queued", "
 const closed = inArray(agentFeedEvents.status, ["replied", "cancelled"])
 const answeredSince = sql`(
   EXISTS (SELECT 1 FROM drop_agent_sessions s WHERE s.drop_id = agent_feed_events.drop_id
-    AND s.session = agent_feed_events.session AND s.last_published_at >= agent_feed_events.acked_at)
+    AND s.session = agent_feed_events.session AND s.last_published_at >= agent_feed_events.created_at)
   OR EXISTS (SELECT 1 FROM agent_feed_events m WHERE m.drop_id = agent_feed_events.drop_id
     AND m.session = agent_feed_events.session AND m.kind <> 'start' AND m.status = 'replied'
-    AND m.acked_at >= agent_feed_events.acked_at)
+    AND m.acked_at >= agent_feed_events.created_at)
 )`
 
 export async function ackAgentFeed(

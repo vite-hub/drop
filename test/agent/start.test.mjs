@@ -182,7 +182,9 @@ test("a started session that replied or published before it ended reads as repli
   await start()
   const [again] = await takeAgentFeed("ada", 0)
   await ack(again, "delivered", "B")
-  sql.prepare("UPDATE drop_agent_sessions SET last_published_at = ? WHERE session = 'B'").run(Date.now())
+  // A claude run is acked delivered only once it exits, after it published.
+  sql.exec("UPDATE agent_feed_events SET created_at = created_at - 2000")
+  sql.prepare("UPDATE drop_agent_sessions SET last_published_at = ? WHERE session = 'B'").run(Date.now() - 1000)
   await ack(again, "ended")
   assert.equal((await conversation()).start.last.status, "replied")
 })
