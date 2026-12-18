@@ -91,11 +91,25 @@ export async function addAgentFeedEvent(event: NewEvent) {
   await tellAgentFeed(event.ownerId)
 }
 
+async function addDecisionEventOnce(event: NewEvent, questionId: string, since?: number) {
+  const added = await db.all(sql`
+    INSERT INTO agent_feed_events (owner_id, kind, drop_id, version, question_id, session, created_at)
+    SELECT ${event.ownerId}, 'decision', ${event.dropId}, ${event.version}, ${questionId}, ${event.session ?? null}, ${Date.now()}
+    WHERE NOT EXISTS (
+      SELECT 1 FROM agent_feed_events
+      WHERE owner_id = ${event.ownerId} AND kind = 'decision' AND drop_id = ${event.dropId}
+        AND version = ${event.version} AND question_id = ${questionId}
+        AND ((status = 'sent' AND returned_at IS NULL AND session IS ${event.session ?? null})
+          OR created_at >= ${since ?? Number.MAX_SAFE_INTEGER})
+    ) RETURNING seq`)
+  if (added.length) await tellAgentFeed(event.ownerId)
+}
+
 export async function tellCardSession(
   authorId: string,
   dropId: string,
   version: number,
-  about: { kind: "comment"; messageId: string } | { kind: "decision"; questionId: string },
+  about: { kind: "comment"; messageId: string } | { kind: "decision"; questionId: string; since?: number },
 ) {
   const [card] = await db.all<{ session: string | null }>(sql`
     SELECT CASE WHEN d.version = ${version} THEN
@@ -111,6 +125,10 @@ export async function tellCardSession(
   const responsible = await responsibleSession({ id: dropId, ownerId: authorId })
   const picked = responsible && responsible.pickedBy !== "publish"
   const session = picked ? responsible.session : card.session
+  if (about.kind === "decision") {
+    await addDecisionEventOnce({ ownerId: authorId, dropId, version, session, ...about }, about.questionId, about.since)
+    return
+  }
   await addAgentFeedEvent({ ownerId: authorId, dropId, version, session, ...about })
 }
 
