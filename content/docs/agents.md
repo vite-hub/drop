@@ -239,7 +239,10 @@ File reads use the same access checks as opening the drop. They require no brows
 
 ## Your computers {#computers}
 
-An admin can connect the computer that runs their agent sessions, so messages and answers left in Drop reach the session that made them. On the Agents page, under **Your computers**, choose **Connect with Everyplace** and allow it. Drop only learns the session's id, never what the session is doing.
+An admin can connect the computer that runs their agent sessions, so messages and answers left in Drop reach the session that made them. On the Agents page, under **Your computers**, choose **Connect with Everyplace**, then one of these, and allow it. Drop only learns the session's id, never what the session is doing.
+
+- **This computer** opens `http://127.0.0.1:18478/drop/connect` with this Drop's address. Everyplace answers that page on the computer you're using, shows which Drop it will connect to, and asks before connecting. No terminal is needed. If the page doesn't load, Everyplace isn't running there: install and start it, then try again.
+- **Another computer** opens Everyplace's site, which connects a computer that this browser is already paired with.
 
 Each computer has a switch to turn it off, which pauses its messages until you turn it on again, and a switch for **Can start new sessions**. Drop can only turn starting off. A computer that has turned it off itself keeps it off. While no computer may start sessions, a drop's Agent panel says so instead of offering **Start a session**. **Disconnect** removes the computer and revokes its access, so it has to be connected again.
 

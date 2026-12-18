@@ -1,9 +1,13 @@
 <script setup lang="ts">
 import { RelativeTime } from "vite-hub/ui"
+import { thisComputerConnectUrl } from "#shared/everyplace"
 
 const { machines, status, refresh, change, disconnect } = useAgentMachines()
 const { everyplaceOrigin } = useRuntimeConfig().public
-const connect = `${everyplaceOrigin}/link/drop?origin=${encodeURIComponent(useRequestURL().origin)}`
+const dropOrigin = useRequestURL().origin
+const connect = `${everyplaceOrigin}/link/drop?origin=${encodeURIComponent(dropOrigin)}`
+const thisComputer = thisComputerConnectUrl(dropOrigin)
+const choosing = ref(false)
 
 useEventListener("focus", () => refresh())
 </script>
@@ -14,12 +18,10 @@ useEventListener("focus", () => refresh())
       <h2 id="agents-computers" class="label-mono">Your computers</h2>
       <UiButton
         v-if="machines.length"
-        :href="connect"
-        target="_blank"
-        rel="noopener"
         label="Connect with Everyplace"
         size="xs"
         variant="outline"
+        @click="choosing = true"
       />
     </div>
     <ul class="divide-y divide-default rounded-lg border border-default">
@@ -30,7 +32,7 @@ useEventListener("focus", () => refresh())
         <p class="max-w-sm text-sm text-pretty text-muted">
           Messages and answers you leave in Drop reach the session that made them.
         </p>
-        <UiButton :href="connect" target="_blank" rel="noopener" label="Connect with Everyplace" />
+        <UiButton label="Connect with Everyplace" @click="choosing = true" />
       </li>
       <li v-for="row in machines" :key="row.machine" class="space-y-3 px-4 py-3">
         <div class="flex items-center gap-3">
@@ -62,5 +64,44 @@ useEventListener("focus", () => refresh())
         />
       </li>
     </ul>
+    <UiModal
+      v-model:open="choosing"
+      title="Connect with Everyplace"
+      description="Which computer runs your agent sessions?"
+    >
+      <template #body>
+        <div class="flex flex-col gap-4">
+          <div class="flex flex-col gap-1">
+            <UiButton
+              :href="thisComputer"
+              target="_blank"
+              rel="noopener"
+              icon="i-mingcute-computer-line"
+              label="This computer"
+              variant="outline"
+              block
+              @click="choosing = false"
+            />
+            <p class="text-xs text-muted">
+              If the page doesn't load, Everyplace isn't running here. Install it from everyplace.dev, start it, and try
+              again.
+            </p>
+          </div>
+          <div class="flex flex-col gap-1">
+            <UiButton
+              :href="connect"
+              target="_blank"
+              rel="noopener"
+              icon="i-mingcute-external-link-line"
+              label="Another computer"
+              variant="outline"
+              block
+              @click="choosing = false"
+            />
+            <p class="text-xs text-muted">Opens Everyplace in a browser paired with that computer.</p>
+          </div>
+        </div>
+      </template>
+    </UiModal>
   </section>
 </template>
