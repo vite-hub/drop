@@ -13,7 +13,7 @@ import {
 } from "vite-hub/ui/headless"
 import DROP_MARK from "./drop-mark.svg?raw"
 import { COMMENT_ICON_SVG } from "./comment-icon"
-import { ELEMENT_NAMING, INK, KEY_SCROLL, PALETTE_KEY } from "./plan-runtime"
+import { ELEMENT_NAMING, HOVER_LEAVE, INK, KEY_SCROLL, PALETTE_KEY } from "./plan-runtime"
 import { MEASURE, MEASURE_CSS, measureColors } from "./measure"
 import { REPLY_FACES, replyFacesCss } from "./reply-faces"
 import { MARK_COLORS, MARK_TIPS } from "./utils/marker"
@@ -45,10 +45,12 @@ const STYLE =
 .icon { display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
 .icon:hover { color: var(--fg); }
 .draw { position: fixed; inset: 0; cursor: crosshair; touch-action: none; background: rgb(0 0 0 / .04); }
+/* Where a mouse hovers, the page keeps the pointer until the press, so its tooltips and menus open under Comments. */
+@media (hover: hover) and (pointer: fine) { .draw:not(.cover) { pointer-events: none; } }
 .gauge { position: fixed; inset: 0; cursor: default; touch-action: none; }
 .hint { position: fixed; left: 50%; top: 16px; transform: translateX(-50%); padding: 6px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); box-shadow: 0 4px 16px rgb(0 0 0 / .12); white-space: nowrap; }
 .box { position: fixed; border: 2px solid var(--mark); border-radius: 4px; background: color-mix(in oklab, var(--mark) 16%, transparent); pointer-events: none; }
-.mark { position: fixed; border: 1.5px dashed var(--mark); border-radius: 4px; pointer-events: none; }
+.mark, .aim { position: fixed; border: 1.5px dashed var(--mark); border-radius: 4px; pointer-events: none; }
 .card { position: fixed; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); box-shadow: 0 2px 4px rgb(0 0 0 / .06), 0 10px 24px -6px rgb(0 0 0 / .18); overflow: hidden; }
 /* As Drop's cards: the corner nearest the pin is the tight one. The new-comment bubble is its own frame, an edge drawn
    as a ring, with the field inside it edgeless. */
@@ -349,7 +351,7 @@ const MARKUP = `<div class="ui">
 ${FOLDER}
 <span class="pill-actions" slot="actions"></span>
 <div class="seg bar" slot="review"><div class="people" role="group" aria-label="People here" hidden><button type="button" data-act="people" aria-pressed="true"></button></div><span class="more"></span></div>
-<div class="draw" hidden><div class="hint">Click a spot or drag over an area. Esc cancels.</div></div>
+<div class="draw" hidden><div class="hint">Click a spot or drag over an area. Esc cancels.</div><div class="aim" hidden></div></div>
 <div class="box" hidden></div>
 <div class="paint" hidden><div class="hint">Draw on what should change. Shift draws straight, Enter when done, Esc cancels.</div></div>
 ${TOOLS}
@@ -719,7 +721,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   // The segments' buttons look like the pill's own, from the same styles.
   root.innerHTML = "<style>" + ${JSON.stringify(STYLE)} + ".seg{" + ViteHubPagePill.viteHubPillButtonStyles + "}</style>" + ${JSON.stringify(MARKUP)};
   const $ = (selector, from) => (from || root).querySelector(selector);
-  const bar = $(".bar"), draw = $(".draw"), box = $(".box"), pop = $(".pop"), toast = $(".toast"), mark = $(".mark");
+  const bar = $(".bar"), draw = $(".draw"), aim = $(".aim"), box = $(".box"), pop = $(".pop"), toast = $(".toast"), mark = $(".mark");
   const pinLayer = $(".pins"), thread = $(".thread"), list = $(".list"), listItems = $(".items", list);
   const peopleGroup = $(".people", bar), peopleButton = $("[data-act=people]", peopleGroup);
   const historyToggle = $(".history", list);
@@ -778,6 +780,8 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   pill.append(actionsBar, bar, tools);
   ${page ? "" : EXTENSION_UNFOLD}
   let area = null, start = null, busy = false, toastTimer = 0;
+  // The page's hover while a comment is written: what the pointer was over at the press, and where it went since.
+  let hold = null;
   // The comment on its way to Drop. Its pin shows at once while the composer waits hidden, so a failed send can open
   // it again with the note.
   let sending = null, sendingBox = false;
@@ -2084,6 +2088,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     pill.hidden = true;
     if (!wholePage) {
       warmCapture();
+      draw.classList.toggle("cover", Boolean(document.querySelector(":is(" + FRAMES + "):hover")));
       draw.hidden = false;
       actions.update();
     }
@@ -2105,6 +2110,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     newBox.draft.reset();
     clearPreview();
     area = null; start = null; strokes = []; still = null; captureRun++;
+    releasePage();
     forgetStroke();
     layout();
     actions.update();
@@ -2117,19 +2123,17 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     draw.setPointerCapture(e.pointerId);
     start = { x: e.clientX, y: e.clientY };
   });
-  draw.addEventListener("pointermove", (e) => {
-    if (!start) return;
+  function dragArea(e) {
     const r = rectOf(start, { x: e.clientX, y: e.clientY });
     box.hidden = Math.max(r.width, r.height) < 6;
     place(box, r);
-  });
-  draw.addEventListener("pointerup", (e) => {
-    if (!start) return;
+  }
+  function pick(e) {
     let r = rectOf(start, { x: e.clientX, y: e.clientY });
     const point = r.width < 6 && r.height < 6 ? { x: e.clientX, y: e.clientY } : null;
     start = null;
     // Drawn over nothing in particular: a thin line. Keep drawing.
-    if (!point && (r.width < 6 || r.height < 6)) { box.hidden = true; return; }
+    if (!point && (r.width < 6 || r.height < 6)) { box.hidden = true; releasePage(); return; }
     draw.hidden = true;
     let target;
     if (point) {
@@ -2143,7 +2147,68 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     box.hidden = Boolean(point);
     place(box, r);
     composeSelection(r, target, point);
-  });
+  }
+  draw.addEventListener("pointermove", (e) => { if (start) dragArea(e); else aimAt(e); });
+  draw.addEventListener("pointerup", (e) => { if (start) pick(e); });
+  draw.addEventListener("pointercancel", () => { start = null; box.hidden = true; });
+
+  // Where a mouse hovers, the layer lets the pointer through until the press (.draw in the styles), so a chart's
+  // tooltip or a menu that opens on hover can be opened and commented on. The press is Drop's: the page hears none of
+  // it, and until the note closes it hears no pointer or focus either, so what the hover opened stays as the screenshot
+  // has it.
+  const FRAMES = "iframe, frame, embed, object";
+  const HELD = ["pointerdown", "pointerup", "pointermove", "pointerover", "pointerout", "pointerenter", "pointerleave", "pointercancel",
+    "mousedown", "mouseup", "mousemove", "mouseover", "mouseout", "mouseenter", "mouseleave", "touchstart", "touchmove", "touchend", "touchcancel",
+    "focus", "blur", "focusin", "focusout"];
+  const onPage = (e) => e.isTrusted && !e.composedPath().includes(host);
+  ${HOVER_LEAVE}
+  function releasePage() {
+    const was = hold;
+    hold = null;
+    if (was && was.at) leaveHover(was.over, elementAt(was.at.x, was.at.y), was.at.x, was.at.y);
+  }
+  // The outline of what a click would comment on. A frame keeps the pointer's events to itself, so over one the layer
+  // takes the pointer again.
+  function aimAt(e) {
+    const el = elementAt(e.clientX, e.clientY);
+    draw.classList.toggle("cover", el.matches(FRAMES));
+    aim.hidden = el === document.body;
+    place(aim, el.getBoundingClientRect());
+  }
+  // The click that ends a pick is Drop's too: it follows no link, and it doesn't dismiss the note it just opened.
+  let picked = false;
+  addEventListener("pointerdown", (e) => {
+    picked = false;
+    if (draw.hidden || e.button !== 0 || !onPage(e)) return;
+    hold = { over: Array.from(document.querySelectorAll(":hover")), at: null };
+    aim.hidden = true;
+    start = { x: e.clientX, y: e.clientY };
+  }, true);
+  for (const type of ["pointermove", "pointerover"]) {
+    addEventListener(type, (e) => {
+      if (hold && e.isTrusted && type === "pointermove") hold.at = { x: e.clientX, y: e.clientY };
+      if (draw.hidden || !e.isTrusted) return;
+      if (!onPage(e)) aim.hidden = true;
+      else if (start) dragArea(e);
+      else aimAt(e);
+    }, true);
+  }
+  addEventListener("pointerup", (e) => { if (start && hold && onPage(e)) { picked = true; pick(e); } }, true);
+  addEventListener("pointercancel", (e) => { if (start && hold && onPage(e)) { start = null; box.hidden = true; releasePage(); } }, true);
+  addEventListener("click", (e) => {
+    if (!picked || !e.isTrusted) return;
+    picked = false;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, true);
+  for (const type of HELD) {
+    addEventListener(type, (e) => {
+      if (!hold || !onPage(e)) return;
+      // The press takes no focus from the page and selects none of its text.
+      if (type === "mousedown" && start) e.preventDefault();
+      e.stopImmediatePropagation();
+    }, { capture: true, passive: type.startsWith("touch") });
+  }
   function composeSelection(r, target, point) {
     // The screenshot is of this moment, so it still matches the box if the reviewer scrolls while writing.
     ${
@@ -2154,8 +2219,6 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     compose(r, target, point, captureInView(matches, capture), capture, matches);`
     }
   }
-  draw.addEventListener("pointercancel", () => { start = null; box.hidden = true; });
-
   // Where a point sits in an element's box, in thousandths.
   const spotIn = (er, at) => ({ x: er.width ? clamp(((at.x - er.left) / er.width) * 1000) : 0, y: er.height ? clamp(((at.y - er.top) / er.height) * 1000) : 0 });
 
@@ -2498,7 +2561,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     redrawGauge();
   });
   // The drawings are where the elements are now: the page scrolls under the layer, a box inside it too.
-  addEventListener("scroll", () => { if (!gauge.hidden) redrawGauge(); }, { capture: true, passive: true });
+  addEventListener("scroll", () => { aim.hidden = true; if (!gauge.hidden) redrawGauge(); }, { capture: true, passive: true });
   addEventListener("resize", () => { if (!gauge.hidden) redrawGauge(); });
   function stopForTopLayer() {
     measure(false);
@@ -2684,6 +2747,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     elementFor.delete(0);
     sendingBox = !box.hidden;
     pop.hidden = true; box.hidden = true; draw.hidden = true; pill.hidden = bar.hidden = false;
+    releasePage();
     threads = [sending].concat(threads);
     render();
     actions.update();

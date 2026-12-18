@@ -947,3 +947,89 @@ test("starting a tour without a review never creates private notes", async () =>
     await browser.close()
   }
 })
+
+for (const [name, engine] of [
+  ["Chromium", chromium],
+  ["Firefox", firefox],
+]) {
+  test(`${name}: a tooltip opened by hover stays open under Comments, in the screenshot and while the note is written`, async () => {
+    const browser = await engine.launch()
+    try {
+      const { page, ui } = await open(browser, { wholePageComments: false })
+      await page.evaluate(() => {
+        const bar = document.createElement("button")
+        bar.id = "bar"
+        bar.textContent = "November"
+        bar.style.cssText = "position:absolute;left:300px;top:200px;width:120px;height:40px"
+        const tip = document.createElement("div")
+        tip.id = "tip"
+        tip.hidden = true
+        tip.textContent = "+12.42 %"
+        document.body.append(bar, tip)
+        bar.addEventListener("mouseenter", () => (tip.hidden = false))
+        bar.addEventListener("mouseleave", () => (tip.hidden = true))
+        window.heard = []
+        for (const type of ["pointerdown", "mousedown", "mouseup", "click", "focus"])
+          bar.addEventListener(type, () => window.heard.push(type))
+        const send = window.fakeHost.send
+        window.fakeHost.send = (message) => {
+          if (message.type === "capture") window.tipInShot = !tip.hidden
+          return send(message)
+        }
+      })
+      await inject(page)
+      const tipOpen = () => page.evaluate(() => !document.getElementById("tip").hidden)
+      await ui.getByRole("button", { name: /^Comments\b/ }).click()
+      await page.mouse.move(360, 220, { steps: 3 })
+      assert.equal(await tipOpen(), true, "the page still hears the hover under Comments")
+      assert.deepEqual(await ui.locator(".aim").boundingBox(), await page.locator("#bar").boundingBox())
+
+      await page.mouse.click(360, 220)
+      const note = ui.getByRole("textbox", { name: "Comment" })
+      await note.waitFor()
+      await expect.poll(() => page.evaluate(() => window.tipInShot)).toBe(true)
+      await page.mouse.move(700, 500, { steps: 3 })
+      assert.equal(await tipOpen(), true, "the tooltip stays while the note is written")
+      assert.deepEqual(await page.evaluate(() => window.heard), [], "the press is Drop's, not the page's")
+      assert.equal(await note.evaluate((el) => el.getRootNode().activeElement === el), true)
+
+      await page.keyboard.press("Escape")
+      assert.equal(await tipOpen(), false, "the page hears the pointer leave once the note closes")
+      await page.mouse.click(360, 220)
+      assert.deepEqual(await page.evaluate(() => window.heard), [
+        "pointerdown",
+        "mousedown",
+        "focus",
+        "mouseup",
+        "click",
+      ])
+    } finally {
+      await browser.close()
+    }
+  }, 30_000)
+}
+
+test("a click over an embedded frame comments on the frame instead of reaching it", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, ui } = await open(browser, { wholePageComments: false })
+    await page.evaluate(() => {
+      const frame = document.createElement("iframe")
+      frame.id = "embed"
+      frame.srcdoc = '<body onclick="parent.frameClicked = true">Embedded chart</body>'
+      frame.style.cssText = "position:absolute;left:300px;top:200px;width:300px;height:200px;border:0"
+      document.body.append(frame)
+    })
+    await inject(page)
+    await ui.getByRole("button", { name: /^Comments\b/ }).click()
+    await page.mouse.move(200, 150)
+    await page.mouse.move(450, 300, { steps: 5 })
+    await page.mouse.click(450, 300)
+    await ui.getByRole("textbox", { name: "Comment" }).fill("Wrong axis")
+    await ui.getByRole("button", { name: "Send" }).click()
+    await expect.poll(async () => (await sent(page, "upload"))[0]?.data.selector).toMatch(/embed/)
+    assert.equal(await page.evaluate(() => window.frameClicked), undefined)
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
