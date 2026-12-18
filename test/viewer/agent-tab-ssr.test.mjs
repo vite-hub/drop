@@ -314,8 +314,8 @@ test("while Everyplace must sign in again, a sent message and a sent answer read
       signIn: true,
     },
   )
-  assert.match(html, /Everyplace must sign in again/)
-  assert.equal(html.match(/Not delivered: Everyplace must sign in again/g)?.length, 2)
+  assert.match(html, /Reconnect Everyplace/)
+  assert.equal(html.match(/Not delivered: reconnect Everyplace/g)?.length, 2)
   assert.match(html, /Your answer to “Which color\?”/)
   assert.ok(html.indexOf("Which color") > html.indexOf("<li"))
 })

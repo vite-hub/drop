@@ -190,9 +190,7 @@ async function cancelMessage(id: string) {
             />
             <span class="truncate"
               >{{
-                machine!.signIn
-                  ? "Everyplace must sign in again"
-                  : `Your computer is ${machine!.online ? "online" : "offline"}`
+                machine!.signIn ? "Reconnect Everyplace" : `Your computer is ${machine!.online ? "online" : "offline"}`
               }}{{ pickedBy && ` · ${pickedBy}` }}</span
             >
           </p>
@@ -216,7 +214,9 @@ async function cancelMessage(id: string) {
       <ol v-else-if="conversation" aria-label="Messages with your agent" class="mb-auto py-1">
         <li v-for="{ key, row, answer } in items" :key="key">
           <p v-if="answer" class="flex flex-wrap items-center gap-x-1.5 px-3 py-2 text-xs">
-            <span class="text-muted">Your answer to “{{ answer.question ?? "a question" }}”</span>
+            <span class="text-muted">{{
+              answer.question ? `Your answer to “${answer.question}”` : "Your answer"
+            }}</span>
             <span :class="answer.failing ? 'text-error' : 'text-muted'">· {{ answer.line }}</span>
           </p>
           <CommentReply

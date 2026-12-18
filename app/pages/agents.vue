@@ -85,7 +85,7 @@ const description = computed(() => {
             <p class="truncate text-sm font-medium text-highlighted">{{ agent.name }}</p>
             <p v-if="agent.everyplace?.signIn" class="flex items-center gap-1.5 truncate text-xs text-error">
               <span aria-hidden="true" class="size-1.5 shrink-0 rounded-full bg-error" />
-              Everyplace must sign in again. Messages to your agent fail until it does.
+              Reconnect Everyplace. Messages aren’t delivered until you do.
             </p>
             <p v-else-if="agent.everyplace" class="flex items-center gap-1.5 truncate text-xs text-muted">
               <span
@@ -94,7 +94,7 @@ const description = computed(() => {
                 :class="agent.everyplace.listening ? 'bg-success' : 'bg-accented'"
               />
               {{ SCOPES[agent.everyplace.scope] }} ·
-              {{ agent.everyplace.listening ? "A computer is listening" : "No computer listening" }}
+              {{ agent.everyplace.listening ? "Your computer is online" : "Your computer is offline" }}
             </p>
             <p v-else-if="agent.connectedAt" class="truncate text-xs text-muted">
               Connected <RelativeTime :at="agent.connectedAt" />

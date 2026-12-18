@@ -5,10 +5,10 @@ type Status = AgentMessageStatus["status"]
 const LINES: Record<Status, string> = {
   sent: "Sent",
   delivered: "Delivered",
-  queued: "Queued behind the session’s current work",
+  queued: "Queued while the session is busy",
   working: "Working",
   replied: "Replied",
-  failed: "Could not be delivered",
+  failed: "Not delivered",
   gone: "The session is gone",
   cancelled: "Cancelled",
   ended: "The session ended without replying",
@@ -16,7 +16,7 @@ const LINES: Record<Status, string> = {
 
 export function agentStatusLine(status: Status, online: boolean, signIn = false) {
   if (status !== "sent") return LINES[status]
-  if (signIn) return "Not delivered: Everyplace must sign in again"
+  if (signIn) return "Not delivered: reconnect Everyplace"
   return online ? LINES.sent : "Waiting for your computer"
 }
 

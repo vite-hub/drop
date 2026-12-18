@@ -15,10 +15,10 @@ afterEach(() => vi.unstubAllGlobals())
 const LINES = {
   sent: "Sent",
   delivered: "Delivered",
-  queued: "Queued behind the session’s current work",
+  queued: "Queued while the session is busy",
   working: "Working",
   replied: "Replied",
-  failed: "Could not be delivered",
+  failed: "Not delivered",
   gone: "The session is gone",
   cancelled: "Cancelled",
   ended: "The session ended without replying",
@@ -36,7 +36,7 @@ test("a sent message waits for a computer that is off, and only a sent one", () 
 })
 
 test("a sent message fails at once while Everyplace must sign in again", () => {
-  assert.equal(agentStatusLine("sent", false, true), "Not delivered: Everyplace must sign in again")
+  assert.equal(agentStatusLine("sent", false, true), "Not delivered: reconnect Everyplace")
   for (const status of NOTICE_STATUSES.filter((item) => item !== "sent"))
     assert.equal(agentStatusLine(status, false, true), LINES[status])
   assert.deepEqual(NOTICE_STATUSES.filter((status) => isFailing(status, false)).toSorted(), ["failed", "gone"])

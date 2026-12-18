@@ -58,13 +58,13 @@ async function go() {
   >
     <p v-if="started" class="text-muted" role="status">Session started. It answers for this drop now.</p>
     <p v-else-if="signIn && (!pending || pending === 'sent')" class="text-pretty text-error" role="alert">
-      Everyplace must sign in again before your computer can start a session.
+      Your computer can’t start sessions right now.
       <a class="underline underline-offset-4" :href="`${everyplaceOrigin}/link`" rel="noopener" target="_blank"
-        >Open Everyplace.</a
+        >Reconnect Everyplace.</a
       >
     </p>
     <p v-else-if="!canStart && (!pending || pending === 'sent')" class="text-pretty text-muted">
-      Your computers can’t start sessions.
+      Your computer can’t start sessions.
       <a class="underline underline-offset-4" :href="`${everyplaceOrigin}/link`" rel="noopener" target="_blank"
         >Change it in Everyplace.</a
       >
