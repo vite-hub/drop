@@ -11,31 +11,31 @@
   },
   "clientRoutes": {
     "entry": {
-      "jsRawBytes": 894000,
+      "jsRawBytes": 895000,
       "jsGzipBytes": 314000,
       "cssBytes": 250000,
       "totalBytes": 1123300
     },
     "/": {
-      "jsRawBytes": 1063000,
+      "jsRawBytes": 1064000,
       "jsGzipBytes": 378000,
       "cssBytes": 250000,
       "totalBytes": 1294000
     },
     "/drops": {
-      "jsRawBytes": 1169000,
+      "jsRawBytes": 1170000,
       "jsGzipBytes": 413000,
       "cssBytes": 250000,
       "totalBytes": 1454900
     },
     "/d/[id]/[[slug]]": {
-      "jsRawBytes": 1944000,
+      "jsRawBytes": 1945000,
       "jsGzipBytes": 670000,
       "cssBytes": 275000,
       "totalBytes": 2311000
     },
     "/drops/[id]": {
-      "jsRawBytes": 1936000,
+      "jsRawBytes": 1937000,
       "jsGzipBytes": 667000,
       "cssBytes": 275000,
       "totalBytes": 2302500
