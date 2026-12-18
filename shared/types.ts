@@ -311,6 +311,16 @@ export interface PreviewPulls {
   label: string
 }
 
+/** A drop of the pull request under review, with what its reader still has to send. */
+export interface PullDrop {
+  id: string
+  title: string
+  kind: DropKind
+  path: string
+  pending: number
+  reviewed: boolean
+}
+
 export type GitHubReviewLink = { connected: boolean } & (GitHubPull | { previews: PreviewPulls })
 
 export interface DropDetail extends DropSummary {

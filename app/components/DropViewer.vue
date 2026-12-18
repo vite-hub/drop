@@ -2980,6 +2980,15 @@ const reviewTab = computed(() => {
 watch(sideReview, (available) => {
   if (!available) reviewOpen.value = false
 })
+watch(
+  () => route.query.review === "1" && !!sideReview.value,
+  (requested) => {
+    if (!requested) return
+    void setQuery({ review: undefined })
+    void showReview()
+  },
+  { immediate: true },
+)
 const wholePage = computed(() => pageComments.value.filter((comment) => comment.kind === "page" && needsLook(comment)))
 const pageTabShown = computed(
   () =>
