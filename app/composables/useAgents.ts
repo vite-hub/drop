@@ -48,6 +48,7 @@ export function useAgentMachines() {
       machines.value = before
       notify.fail(`Couldn't change ${row.machine}`, error)
     }
+    await refresh()
   }
 
   async function disconnect(row: AgentMachine) {
