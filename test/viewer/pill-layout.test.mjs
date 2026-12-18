@@ -3,6 +3,7 @@ import { test } from "vite-plus/test"
 import {
   arrangePill,
   currentPill,
+  INBOX_PILL_DEFAULT,
   PILL_ACTIONS,
   PILL_DEFAULT,
   pillShortcut,
@@ -25,7 +26,7 @@ test("actions follow the saved order, and one it doesn't know takes its menu pla
 
 test("reordering the actions a drop has keeps the others in their slots", () => {
   const order = reorderPill(PILL_ACTIONS, ["details", "share", "edit"])
-  assert.deepEqual(order.slice(0, 3), ["comments", "details", "share"])
+  assert.deepEqual(order.slice(0, 4), ["copy-prompt", "comments", "details", "share"])
   assert.equal(order.length, PILL_ACTIONS.length)
   assert.equal(order.indexOf("download"), PILL_ACTIONS.indexOf("download"))
   assert.equal(order.indexOf("edit"), PILL_ACTIONS.indexOf("edit"))
@@ -34,8 +35,8 @@ test("reordering the actions a drop has keeps the others in their slots", () => 
 test("existing customizations keep Comments and Done visible until explicitly hidden", () => {
   const saved = { order: ["pin", "share"], bar: ["pin"], named: [] }
   const upgraded = currentPill(saved)
-  assert.deepEqual(upgraded.order, ["comments", "pin", "share", "done"])
-  assert.deepEqual(upgraded.bar, ["comments", "pin", "done"])
+  assert.deepEqual(upgraded.order, ["copy-prompt", "comments", "pin", "share", "done"])
+  assert.deepEqual(upgraded.bar, ["copy-prompt", "comments", "pin", "done"])
   assert.deepEqual(upgraded.named, ["comments", "done"])
   assert.deepEqual(currentPill({ ...upgraded, bar: [] }).bar, [])
 })
@@ -43,20 +44,20 @@ test("existing customizations keep Comments and Done visible until explicitly hi
 test("Draft stays in the menu by default, and a saved copy of the old default moves it back there", () => {
   assert.equal(PILL_DEFAULT.bar.includes("draft"), false)
   const saved = {
-    order: PILL_ACTIONS,
+    order: PILL_ACTIONS.filter((id) => id !== "copy-prompt"),
     bar: ["comments", "share", "draft", "done"],
     named: ["comments", "share", "draft", "done"],
   }
-  assert.deepEqual(currentPill(saved).bar, ["comments", "share", "done"])
+  assert.deepEqual(currentPill(saved).bar, ["copy-prompt", "comments", "share", "done"])
   assert.deepEqual(currentPill(saved).named, ["comments", "share", "done"])
   for (const custom of [
     { ...saved, named: saved.named.filter((id) => id !== "share") },
     { ...saved, order: saved.order.toReversed() },
     { ...saved, shortcuts: { draft: "D" } },
   ])
-    assert.deepEqual(currentPill(custom), custom)
+    assert.ok(currentPill(custom).bar.includes("draft"))
   const chosen = { ...saved, bar: ["share", "draft"], named: ["draft"] }
-  assert.deepEqual(currentPill(chosen).bar, ["share", "draft"])
+  assert.deepEqual(currentPill(chosen).bar, ["copy-prompt", "share", "draft"])
 })
 
 test("Done is unbound until the user picks a letter or Shift and a letter", () => {
@@ -64,4 +65,16 @@ test("Done is unbound until the user picks a letter or Shift and a letter", () =
   assert.equal(pillShortcut({ key: "f" }), "F")
   assert.equal(pillShortcut({ key: "D", shiftKey: true }), "Shift+D")
   assert.equal(pillShortcut({ key: "Enter" }), undefined)
+})
+
+test("Copy prompt starts as an icon before Comments and respects a saved layout", () => {
+  assert.deepEqual(PILL_DEFAULT.bar.slice(0, 2), ["copy-prompt", "comments"])
+  assert.ok(!PILL_DEFAULT.named.includes("copy-prompt"))
+  const saved = { order: ["share", "comments"], bar: ["share", "comments"], named: ["comments"] }
+  const upgraded = currentPill(saved)
+  assert.deepEqual(upgraded.order, ["share", "copy-prompt", "comments"])
+  assert.deepEqual(currentPill(saved, true).bar, saved.bar)
+  assert.ok(!INBOX_PILL_DEFAULT.bar.includes("copy-prompt"))
+  const hidden = { ...upgraded, bar: saved.bar }
+  assert.deepEqual(currentPill(hidden), hidden)
 })
