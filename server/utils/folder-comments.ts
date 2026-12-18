@@ -2,7 +2,7 @@ import { writtenBy } from "#shared/agents"
 import { linkedDropTarget } from "#shared/links"
 import type { DropSummary } from "#shared/types"
 import type { H3Event } from "vite-hub/server"
-import { agentOf, openCounts, openThreadsFor } from "./comments"
+import { agentOf, openThreadsForDrops } from "./comments"
 import { type DropRow, findDropAt, findDrops, listFolder, permissions, toSummary } from "./drops"
 import type { Identity } from "./identity"
 
@@ -59,40 +59,36 @@ export async function folderComments(folder: DropRow, who: Identity | null, even
     if (!existing || (source.version ?? Infinity) > (existing.version ?? Infinity) || !source.linked)
       sources.set(source.row.id, source)
   }
-  const counts = await openCounts([...sources.keys()])
-  const lists = await Promise.all(
-    [...sources.values()]
-      .filter(({ row }) => counts.has(row.id))
-      .map(async ({ row, version, linked }) => {
-        const { id, title, link, slug } = toSummary(row)
-        return (await openThreadsFor(row, version)).map((thread) => {
-          const agent = agentOf(thread.messages[0]?.actor ?? thread.actor)
-          return {
-            id: thread.id,
-            n: thread.n,
-            drop: {
-              id,
-              title,
-              link,
-              slug,
-              ...(version !== undefined ? { version } : {}),
-              ...(linked ? { linked } : {}),
-            },
-            author: {
-              name: writtenBy({ authorName: thread.author.name ?? "Guest", agent }),
-              image: agent ? agent.image : (thread.author.image ?? null),
-            },
-            body: thread.messages[0]?.body ?? "",
-            createdAt: thread.createdAt,
-            resolved: false as const,
-          }
-        })
-      }),
-  )
+  const threads = await openThreadsForDrops([...sources.values()], FOLDER_COMMENTS)
+  const summaries = new Map<string, ReturnType<typeof toSummary>>()
   return {
-    comments: lists
-      .flat()
-      .sort((a, b) => b.createdAt - a.createdAt)
-      .slice(0, FOLDER_COMMENTS) satisfies FolderComment[],
+    comments: threads.map((thread) => {
+      const source = sources.get(thread.dropId)!
+      let summary = summaries.get(thread.dropId)
+      if (!summary) {
+        summary = toSummary(source.row)
+        summaries.set(thread.dropId, summary)
+      }
+      const agent = agentOf(thread.actor)
+      return {
+        id: thread.id,
+        n: thread.n,
+        drop: {
+          id: summary.id,
+          title: summary.title,
+          link: summary.link,
+          slug: summary.slug,
+          ...(source.version !== undefined ? { version: source.version } : {}),
+          ...(source.linked ? { linked: source.linked } : {}),
+        },
+        author: {
+          name: writtenBy({ authorName: thread.author.name ?? "Guest", agent }),
+          image: agent ? agent.image : (thread.author.image ?? null),
+        },
+        body: thread.body,
+        createdAt: thread.createdAt,
+        resolved: false as const,
+      }
+    }) satisfies FolderComment[],
   }
 }
