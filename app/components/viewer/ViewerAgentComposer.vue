@@ -36,20 +36,27 @@ const tick = (id: string, on: boolean) =>
 
 async function submit() {
   if (empty.value || sending.value) return
-  const files = images.files.value
-  requestId ??= crypto.randomUUID()
+  const sent = { body: body.value.trim(), ticked: ticked.value, attached: attached.value, files: images.files.value }
+  const id = (requestId ??= crypto.randomUUID())
+  const data = { body: sent.body, comments: numbers.value, requestId: id }
   sending.value = true
   error.value = undefined
+  body.value = ""
+  ticked.value = attached.value = []
+  images.files.value = []
+  focus()
   try {
-    await send({ body: body.value.trim(), comments: numbers.value, requestId }, files)
-    body.value = ""
-    ticked.value = attached.value = []
-    images.files.value = images.files.value.filter((file) => !files.includes(file))
+    await send(data, sent.files)
   } catch (cause) {
+    const typed = !empty.value || ticked.value.length > 0 || attached.value.length > 0
+    body.value = [sent.body, body.value].filter(Boolean).join("\n")
+    ticked.value = [...new Set([...sent.ticked, ...ticked.value])]
+    attached.value = [...new Set([...sent.attached, ...attached.value])]
+    images.files.value = [...sent.files, ...images.files.value]
+    if (!typed) requestId = id
     error.value = errorText(cause, "Couldn’t send. Try again.")
   } finally {
     sending.value = false
-    focus()
   }
 }
 function enter(event: KeyboardEvent) {
@@ -112,7 +119,6 @@ defineExpose({ focus, attach, suggest })
         aria-label="Message your agent"
         class="max-h-[200px] min-h-7 min-w-0 flex-1 resize-none self-center bg-transparent px-1 py-1 text-base/5 text-highlighted outline-none placeholder:text-dimmed sm:text-sm/5"
         placeholder="Message your agent"
-        :readonly="sending"
         rows="1"
         @input="error = undefined"
         @keydown.enter="enter"

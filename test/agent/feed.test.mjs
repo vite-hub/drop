@@ -14,6 +14,7 @@ const { default: feedGet } = await import("../../server/api/agent/feed/index.get
 const { default: ackPost } = await import("../../server/api/agent/feed/ack.post.ts")
 const { default: commentsPost } = await import("../../server/api/drops/[id]/comments.post.ts")
 const { default: messagePost } = await import("../../server/api/drops/[id]/agent/messages/index.post.ts")
+const { default: messageDelete } = await import("../../server/api/drops/[id]/agent/messages/[messageId].delete.ts")
 const { default: sessionPut } = await import("../../server/api/drops/[id]/agent/session.put.ts")
 const { default: sendPost } = await import("../../server/api/inbox/index.post.ts")
 const { default: replyPost } = await import("../../server/api/comments/[id]/replies.post.ts")
@@ -25,6 +26,7 @@ const { default: machinesPatch } = await import("../../server/api/agent/machines
 const { default: machinesDelete } = await import("../../server/api/agent/machines/index.delete.ts")
 const { default: agentRoom } = await import("../../server/realtime/agent.ts")
 const { addAgentFeedEvent, agentMachine } = await import("../../server/utils/agent-feed.ts")
+const { answerAgentMessage } = await import("../../server/utils/agent-thread.ts")
 const { authRequest } = await import("../../server/utils/logs.ts")
 
 const DROP = "https://drop.example"
@@ -153,11 +155,12 @@ const card = (id, overrides = {}) =>
     ...overrides,
   })
 
-function request(path, { method = "GET", token, body, id } = {}) {
+function request(path, { method = "GET", token, body, id, headers } = {}) {
   const event = new H3Event(
     new Request(`${DROP}${path}`, {
       method,
       headers: {
+        ...headers,
         ...(token ? { authorization: `Bearer ${token}` } : {}),
         ...(body ? { "content-type": "application/json" } : {}),
       },
@@ -374,6 +377,74 @@ test("withdrawing an answer only notifies the session when a pick was removed", 
     events.map(({ kind, version, questionId }) => ({ kind, version, questionId })),
     [{ kind: "decision", version: 3, questionId: "color" }],
   )
+})
+
+const vote = (person, answer, key = crypto.randomUUID()) => {
+  state.who = person.who
+  const headers = { "idempotency-key": key, "x-drop-account": person.who.userId }
+  const body = { question: "color", ...answer }
+  return decisionPut(request("/api/drops/card/decision?v=3", { method: "PUT", body, id: "card", headers }))
+}
+
+const delivered = async () => {
+  const { events, cursor } = (await poll()).body
+  for (const { id } of events) await ack({ id, status: "delivered", session: "session-1" })
+  return { events, cursor }
+}
+
+test("the same vote sent again after it woke the session wakes nobody", async () => {
+  const key = crypto.randomUUID()
+  await vote(ada, { options: [0], text: "Darker" }, key)
+  const first = await delivered()
+  assert.equal(first.events.length, 1)
+  sql.exec("DELETE FROM vitehub_idempotency_keys")
+  await vote(ada, { options: [0], text: "Darker" }, key)
+  await vote(ada, { options: [0], text: "Darker" })
+  assert.equal((await poll({ after: first.cursor })).status, 204)
+})
+
+test("two identical votes at the same moment wake the session once", async () => {
+  await Promise.all([vote(ada, { options: [0], text: "Darker" }), vote(ada, { options: [0], text: "Darker" })])
+  assert.equal((await poll()).body.events.length, 1)
+})
+
+test("a retry of a vote whose wake was never recorded wakes the session", async () => {
+  await vote(ada, { options: [0], text: "Darker" })
+  sql.exec("DELETE FROM agent_feed_events")
+  await vote(ada, { options: [0], text: "Darker" })
+  assert.equal((await poll()).body.events.length, 1)
+})
+
+test("a different answer a second after the session read the first wakes it again", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() })
+  await vote(ada, { options: [0] })
+  const first = await delivered()
+  vi.setSystemTime(Date.now() + 1_000)
+  await vote(ada, { options: [0], text: "Darker" })
+  const { events } = (await poll({ after: first.cursor })).body
+  assert.deepEqual(
+    events.map(({ kind, questionId }) => ({ kind, questionId })),
+    [{ kind: "decision", questionId: "color" }],
+  )
+})
+
+test("changes before the computer picks up the vote wake the session once", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() })
+  await vote(ada, { options: [0] })
+  vi.setSystemTime(Date.now() + 60_000)
+  await vote(ada, { options: [0], text: "Darker" })
+  await vote(ada, { options: [0], text: "Lighter" })
+  assert.equal((await poll()).body.events.length, 1)
+})
+
+test("an agent can't vote, so it wakes nobody", async () => {
+  state.who = { ...ada.who, actorKind: "agent", actorName: "Claude Code" }
+  const refused = await reply(
+    decisionPut,
+    request("/api/drops/card/decision?v=3", { method: "PUT", body: { question: "color", options: [0] }, id: "card" }),
+  )
+  assert.equal(refused.status, 403)
+  assert.equal((await poll()).status, 204)
 })
 
 test("a session someone else declared, or none, is null", async () => {
@@ -744,6 +815,54 @@ test("a feed write in a request leaves the notice to run after the response", as
   assert.deepEqual(feedNotices(), [])
   await Promise.all(later)
   assert.equal(feedNotices().length, 1)
+})
+
+test("a send, an ack, a reply, a cancel and a picked session each tell the owner's open Agent tab once", async () => {
+  state.who = ada.who
+  const id = "card"
+  const told = async (change, body = () => ({ type: "agent" })) => {
+    state.notices.length = 0
+    const result = await change()
+    assert.deepEqual(
+      state.notices.filter(({ definition }) => definition === "conversation"),
+      [{ definition: "conversation", room: "card", body: body(result), users: [ada.who.userId] }],
+    )
+    return result
+  }
+  const send = () =>
+    messagePost(
+      request("/api/drops/card/agent/messages", {
+        method: "POST",
+        id,
+        body: { body: SECRET, requestId: crypto.randomUUID() },
+      }),
+    )
+  const sentBody = ({ message }) => ({ type: "agent", sent: message.id })
+  const { message } = await told(send, sentBody)
+  const [event] = (await poll()).body.events
+  await told(() => ack({ id: event.id, status: "delivered", via: "cli", session: "session-1" }))
+  const drop = { id, ownerId: ada.who.userId, version: 3 }
+  await told(() => answerAgentMessage(drop, { ...ada.who, actorKind: "agent", actorName: "Agent" }, message.id, "Done"))
+  const waiting = await told(send, sentBody)
+  await told(async () => {
+    state.who = ada.who
+    const event = request(`/api/drops/card/agent/messages/${waiting.message.id}`, { method: "DELETE", id })
+    event.context.params.messageId = waiting.message.id
+    await messageDelete(event)
+  })
+  await told(() =>
+    sessionPut(request("/api/drops/card/agent/session", { method: "PUT", id, body: { session: "session-2" } })),
+  )
+  assert.ok(!JSON.stringify(state.notices).includes(SECRET))
+  state.notices.length = 0
+  assert.equal((await ack({ id: "missing", status: "queued" })).status, 404)
+  state.realtime = false
+  try {
+    await send()
+  } finally {
+    delete state.realtime
+  }
+  assert.deepEqual(state.notices, [], "nothing changed, or Drop has no realtime")
 })
 
 test("an open socket keeps a computer online without polls, and only that computer", async () => {
