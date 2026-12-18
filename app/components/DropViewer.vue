@@ -3575,7 +3575,7 @@ const questionsLeft = computed(() =>
   decisions.value && canDecide.value ? decisions.value.filter((_, index) => !currentPicks.value[index]) : [],
 )
 const hasInlineQuestions = computed(
-  () => drop.value.kind === "markdown" && Boolean(drop.value.html?.includes("data-question=")),
+  () => drop.value.kind === "markdown" && Boolean(drop.value.html?.includes('<nav class="drop-questions"')),
 )
 const questionsButton = computed(
   () =>
@@ -3878,8 +3878,8 @@ watch(
         <div
           class="relative flex min-h-0 flex-1 flex-col"
           :class="[
-            dockClearance && drop.kind !== 'folder' ? 'pb-28 sm:pb-20' : '',
-            canDock && !dockClearance ? 'max-sm:pb-[calc(59px+max(0.5rem,env(safe-area-inset-bottom)))]' : '',
+            dockClearance && drop.kind !== 'folder' ? (canDock ? 'sm:pb-20' : 'pb-28 sm:pb-20') : '',
+            canDock ? 'max-sm:pb-[calc(59px+max(0.5rem,env(safe-area-inset-bottom)))]' : '',
           ]"
           :style="docked && reviewDock?.barHeight ? { paddingBottom: `${reviewDock.barHeight}px` } : undefined"
         >
