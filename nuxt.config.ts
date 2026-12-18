@@ -102,7 +102,6 @@ const VITEHUB: Record<Host, NonNullable<NuxtConfig["vitehub"]>> = {
     host: "vercel",
     blob: { ...files, driver: "vercel", access: "private" },
     database: d1("vitehub-drop-vercel"),
-    kv: true,
     schedule: {
       timers: false,
       cron: {
@@ -119,7 +118,6 @@ const VITEHUB: Record<Host, NonNullable<NuxtConfig["vitehub"]>> = {
     host: "netlify",
     blob: files,
     database: d1("vitehub-drop-netlify"),
-    kv: true,
     schedule: { timers: false },
     realtime: false,
   },
@@ -133,7 +131,6 @@ const VITEHUB: Record<Host, NonNullable<NuxtConfig["vitehub"]>> = {
       region: process.env.S3_REGION || "auto",
     },
     database: d1("vitehub-drop-deno"),
-    kv: true,
     schedule: false,
     realtime: false,
   },

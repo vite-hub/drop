@@ -1,27 +1,33 @@
-import { and, asc, type Column, eq, getTableColumns, gte, inArray, isNull, lte, or, type SQL, sql } from "drizzle-orm"
 import {
-  type Channel,
-  type ConnectStore,
-  createConnectApp,
-  type Listener,
-  type Match,
-  type Notice,
-  type NoticeRow,
-} from "everyplace-connect/app"
-import { FeedQuerySchema, LISTENER_HEADER, ROOM_HEADER, type RoomNotice } from "everyplace-connect/protocol"
+  and,
+  asc,
+  type Column,
+  eq,
+  getTableColumns,
+  gt,
+  gte,
+  inArray,
+  isNull,
+  lt,
+  lte,
+  or,
+  type SQL,
+  sql,
+} from "drizzle-orm"
+import { type Channel, type ConnectStore, createConnectApp, type Match, type Notice } from "everyplace-connect/app"
+import { FeedQuerySchema, LISTEN_MS, LISTENER_HEADER, type RoomNotice } from "everyplace-connect/protocol"
 import { verifyMcpRequest } from "vite-hub/auth/mcp"
 import { db } from "vite-hub/database"
-import { kv } from "vite-hub/kv"
 import { isRealtimeAvailable, useRealtime } from "vite-hub/realtime/server"
 import { defineHandler, type H3Event } from "vite-hub/server"
 import * as v from "valibot"
 import type { AgentMessageStatus } from "#shared/agent-thread"
-import { agentFeedEvents as events } from "../databases/default/index"
+import { agentFeedListeners as listeners, agentFeedEvents as events } from "../databases/default/index"
 import { responsibleSession } from "./agent-sessions"
 import { authError } from "./auth-errors"
 import { authFor, identityOf } from "./identity"
 import { queueCards } from "./inbox"
-import { afterResponse, authRequest } from "./logs"
+import { afterResponse, authRequest, logError } from "./logs"
 import { agentFeedResource } from "./oauth-resources"
 
 type Row = typeof events.$inferSelect
@@ -73,40 +79,31 @@ function matching(owner: string | null, match: Match): SQL | undefined {
   )
 }
 
-const randomId = () =>
-  Array.from(crypto.getRandomValues(new Uint8Array(12)), (byte) => byte.toString(16).padStart(2, "0")).join("")
-
-type NamedRow = NoticeRow & { id?: string }
-
 const columns = Object.entries(getTableColumns(events))
 const fromColumns = (raw: Record<string, unknown>) =>
   // SAFETY: raw is a whole events row from RETURNING *, and each column maps its own driver value.
   Object.fromEntries(columns.map(([key, column]) => [key, column.mapFromDriverValue(raw[column.name])])) as Row
 
-const LISTENERS_TTL = "1d"
-const listenersKey = (owner: string) => `agent-listeners:${owner}`
+const LISTENER_KEPT_MS = 24 * 60 * 60_000
 
-async function listeners(owner: string): Promise<Record<string, Omit<Listener, "id">>> {
-  const [error, stored] = await kv.get(listenersKey(owner))
-  if (error) throw error
-  // SAFETY: only keepListeners writes this key, always with this shape.
-  return (stored ?? {}) as Record<string, Omit<Listener, "id">>
+async function listenerIds(owner: string) {
+  const rows = await db
+    .select({ listener: listeners.listener })
+    .from(listeners)
+    .where(and(eq(listeners.ownerId, owner), gt(listeners.until, Date.now() - LISTENER_KEPT_MS)))
+  return rows.map((row) => row.listener)
 }
 
-async function keepListeners(owner: string, all: Record<string, Omit<Listener, "id">>) {
-  const [error] = Object.keys(all).length
-    ? await kv.set(listenersKey(owner), all, { ttl: LISTENERS_TTL })
-    : await kv.delete(listenersKey(owner))
-  if (error) throw error
-}
+export const forgetOldListeners = (now: number) =>
+  db.delete(listeners).where(lt(listeners.until, now - LISTENER_KEPT_MS + LISTEN_MS))
 
 export const agentFeedStore: ConnectStore = {
-  async insert(row: NamedRow, unless = []) {
+  async insert(row, unless = []) {
     const blocked = or(...unless.map((match) => matching(row.owner, match))) ?? sql`0`
     const [added] = await db.all(sql`
       INSERT OR IGNORE INTO agent_feed_events
         (id, owner_id, kind, drop_id, version, message_id, question_id, action_id, session, project, created_at, status, declined)
-      SELECT ${row.id ?? randomId()}, ${row.owner}, ${row.kind}, ${row.dropId}, ${row.version}, ${row.messageId ?? null},
+      SELECT ${row.id}, ${row.owner}, ${row.kind}, ${row.dropId}, ${row.version}, ${row.messageId ?? null},
         ${row.questionId ?? null}, ${row.actionId ?? null}, ${row.session}, ${row.project ?? null}, ${row.createdAt},
         ${row.status}, ${JSON.stringify(row.declined)}
       WHERE NOT EXISTS (SELECT 1 FROM agent_feed_events WHERE ${blocked})
@@ -134,29 +131,47 @@ export const agentFeedStore: ConnectStore = {
       .returning()
     return rows.map(toNotice).sort((a, b) => a.seq - b.seq)
   },
-  async hear(owner, { id, ...listener }) {
-    await keepListeners(owner, { ...(await listeners(owner)), [id]: listener })
+  async hear(owner, { id, starts, until }) {
+    await db
+      .insert(listeners)
+      .values({ ownerId: owner, listener: id, starts, until })
+      .onConflictDoUpdate({ target: [listeners.ownerId, listeners.listener], set: { starts, until } })
   },
   async heard(owner, now) {
-    return Object.entries(await listeners(owner)).flatMap(([id, listener]) =>
-      listener.until > now ? [{ id, ...listener }] : [],
-    )
+    const rows = await db
+      .select()
+      .from(listeners)
+      .where(and(eq(listeners.ownerId, owner), gt(listeners.until, now)))
+    return rows.map(({ listener, starts, until }) => ({ id: listener, starts, until }))
   },
   async forget(owner, id) {
-    if (id === undefined) return keepListeners(owner, {})
-    const { [id]: _, ...rest } = await listeners(owner)
-    await keepListeners(owner, rest)
+    await db
+      .delete(listeners)
+      .where(and(eq(listeners.ownerId, owner), id === undefined ? undefined : eq(listeners.listener, id)))
   },
 }
 
-const roomUser = (owner: string, listener: string) => `${owner}/${listener}`
+const roomUsers = async (owner: string) => (await listenerIds(owner)).map((id) => `${owner}/${id}`)
 
 async function tellRoom(owner: string, notice: RoomNotice) {
   if (!isRealtimeAvailable()) return
-  const users = Object.keys(await listeners(owner)).map((id) => roomUser(owner, id))
+  const users = await roomUsers(owner)
   if (!users.length) return
   const [error] = await useRealtime("agent").room(owner).notify(notice, { users })
   if (error) throw error
+}
+
+type Closable = { notify: unknown; close?(options: { users: string[] }): Promise<readonly [unknown, unknown?]> }
+
+async function closeRoom(owner: string) {
+  if (!isRealtimeAvailable()) return
+  const users = await roomUsers(owner)
+  if (!users.length) return
+  const room: Closable = useRealtime("agent").room(owner)
+  // Workaround: vite-hub/vitehub#7346
+  if (typeof room.close !== "function") return tellRoom(owner, { type: "feed", id: "" })
+  const [error] = await room.close({ users })
+  if (error) logError(authRequest.getStore(), error, { action: "agent-room-close" })
 }
 
 const channel: Channel = {
@@ -164,24 +179,20 @@ const channel: Channel = {
     await afterResponse(authRequest.getStore(), tellRoom(owner, notice), "agent-feed-notify")
   },
   async connections(owner) {
-    if (!isRealtimeAvailable()) return []
-    const ids = Object.keys(await listeners(owner))
-    const open = await Promise.all(
-      ids.map(async (id) => {
-        const [error, count] = await useRealtime("agent")
-          .room(owner, { user: roomUser(owner, id) })
-          .connections()
-        return !error && count > 0
+    if (!isRealtimeAvailable()) return 0
+    const counts = await Promise.all(
+      (await roomUsers(owner)).map(async (user) => {
+        const [error, count] = await useRealtime("agent").room(owner, { user }).connections()
+        return error ? 0 : count
       }),
     )
-    return ids.filter((_, index) => open[index])
+    return counts.reduce((sum, count) => sum + count, 0)
   },
-  // Workaround: vite-hub/vitehub#7346
-  close: (owner) => tellRoom(owner, { type: "feed", id: "" }),
+  room: (owner) => (isRealtimeAvailable() ? owner : null),
+  close: closeRoom,
 }
 
-async function feedOwner(request: Request) {
-  const event = authRequest.getStore()!
+async function feedOwner(request: Request, event: H3Event) {
   const resource = agentFeedResource(new URL(request.url).origin)
   const [error, caller] = await verifyMcpRequest(request, { auth: authFor(event), resource })
   const who = error ? null : await identityOf(caller.user.id)
@@ -190,7 +201,6 @@ async function feedOwner(request: Request) {
     throw authError("SIGN_IN_REQUIRED")
   }
   if (who.role !== "admin") throw authError("ADMIN_REQUIRED")
-  if (isRealtimeAvailable()) event.res.headers.set(ROOM_HEADER, who.userId)
   return who.userId
 }
 
@@ -207,17 +217,16 @@ export const connectOptions = { store: agentFeedStore, authenticate: feedOwner, 
 
 export const connect = createConnectApp(connectOptions)
 
-export const feedRoute = (route: "feed" | "ack" | "bye") =>
-  defineHandler((event) => authRequest.run(event, () => connect[route](event.req)))
+export const feedRoute = (route: "feed" | "ack" | "bye") => defineHandler((event) => connect[route](event.req, event))
 
 const RoomQuerySchema = v.pick(FeedQuerySchema, ["id"])
 
 export async function agentRoomUser(event: H3Event, request: Request) {
   const query = v.safeParse(RoomQuerySchema, Object.fromEntries(new URL(request.url).searchParams))
   if (!query.success) return null
-  const owner = await authRequest.run(event, () => feedOwner(request)).catch(() => null)
+  const owner = await feedOwner(request, event).catch(() => null)
   const listener = query.output.id ?? request.headers.get(LISTENER_HEADER) ?? "-"
-  return owner ? { id: roomUser(owner, listener) } : null
+  return owner ? { id: `${owner}/${listener}` } : null
 }
 
 export async function agentComputers(owner: string) {

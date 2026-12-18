@@ -5,8 +5,9 @@ export default defineSchedule({
   cron: "*/5 * * * *",
   manual: false,
   async run({ scheduledAt }) {
-    const { connect } = await import("../utils/agent-feed")
+    const { connect, forgetOldListeners } = await import("../utils/agent-feed")
     const result = await connect.sweep(scheduledAt.getTime())
+    await forgetOldListeners(scheduledAt.getTime())
     if (result.failed || result.ended) background.info({ action: "agent-feed-sweep", ...result })
   },
 })

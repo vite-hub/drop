@@ -63,3 +63,16 @@ export const dropAgentSessions = sqliteTable(
   },
   (table) => [primaryKey({ columns: [table.dropId, table.session] })],
 )
+
+export const agentFeedListeners = sqliteTable(
+  "agent_feed_listeners",
+  {
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    listener: text("listener").notNull(),
+    starts: integer("starts", { mode: "boolean" }).notNull(),
+    until: integer("until").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.ownerId, table.listener] })],
+)
