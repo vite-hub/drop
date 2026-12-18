@@ -10,7 +10,7 @@ import { pullRequestOf } from "#shared/resources"
 import { previewPull } from "#shared/review"
 import { COMMENT_IMAGE_TYPES } from "#shared/schemas"
 import { isPublic } from "#shared/share"
-import type { GitHubPull, GitHubReviewLink } from "#shared/types"
+import type { GitHubPull, GitHubReviewLink, PullDiff } from "#shared/types"
 import { account, drops } from "../databases/default/index"
 import { threadsFor } from "./comments"
 import { type DropRow, findDrop, findDrops, listFolder, permissions, readText, toSummary } from "./drops"
@@ -35,7 +35,14 @@ const PullRevision = v.object({
   head: Commit,
 })
 const Comparison = v.object({
-  files: v.array(v.object({ filename: v.string(), patch: v.optional(v.string()) })),
+  files: v.array(
+    v.object({
+      filename: v.string(),
+      patch: v.optional(v.string()),
+      status: v.optional(v.string()),
+      previous_filename: v.optional(v.string()),
+    }),
+  ),
 })
 
 function reviewClient(event?: H3Event) {
@@ -386,6 +393,39 @@ function patchLines(patch: string) {
     }
   }
   return lines
+}
+
+export async function pullDiff(event: H3Event, row: DropRow, who: Identity, preview?: string): Promise<PullDiff> {
+  const pull = await pullRequestFor(row, who, event, preview)
+  if (!pull) throw new HTTPError({ status: 404, statusText: "This drop has no pull request." })
+  const { token } = await tokenFor(event, who.userId)
+  const github = pullRequests(requireGitHubReview(event).provider({ token }))
+  const { files } = await github
+    .pull(pull.repo, pull.number)
+    .then((details) => github.comparison(pull.repo, details))
+    .catch(githubFailure)
+  const onRows =
+    row.kind === "markdown" && row.blobKey
+      ? (await threadsFor(row)).threads
+          .filter((thread) => thread.version === row.version && DIFF_ROW.test(thread.meta.selector))
+          .sort((a, b) => a.n - b.n)
+      : []
+  const lineOf = onRows.length ? await renderedLines(row.blobKey!, pull, event).catch(() => undefined) : undefined
+  const patches = new Map(files.flatMap(({ filename, patch }) => (patch ? [[filename, patchLines(patch)]] : [])))
+  return {
+    files: files.map((file) => ({
+      path: file.filename,
+      patch: file.patch,
+      status: file.status,
+      previousPath: file.previous_filename,
+    })),
+    comments: onRows.flatMap((thread) => {
+      const anchor = lineOf?.(thread.meta.selector)
+      if (!anchor || patches.get(anchor.path)?.get(`${anchor.change}${anchor.line}`) !== anchor.text) return []
+      const side = anchor.side === "LEFT" ? "deletions" : "additions"
+      return [{ n: thread.n, path: anchor.path, side, lineNumber: anchor.line }]
+    }),
+  }
 }
 
 const coverageMarker = /(?:^|\n)<!-- drop-review:v1:((?: [\w-]+)*) -->\s*$/

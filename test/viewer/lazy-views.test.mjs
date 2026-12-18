@@ -16,6 +16,7 @@ const VIEWS = [
   "ViewerActivity",
   "ViewerLightbox",
   "ViewerMarkTools",
+  "ViewerPullDiff",
   "ViewerShare",
   "ViewerSite",
   "ViewerVariants",

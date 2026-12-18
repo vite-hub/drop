@@ -212,13 +212,17 @@ function restoreToolFocus(invoker?: HTMLElement) {
   dock?.focusTool(invoker?.isConnected ? invoker : dock.toolbar?.querySelector<HTMLElement>('[data-usage="more"]'))
 }
 const reviewOpen = ref(false)
-async function showReview() {
+const reviewTab = ref<"review" | "diff">("review")
+const diffOpened = ref(false)
+async function showReview(tab: "review" | "diff" = "review") {
   if (!(await leaveText())) return
   if (popover.value) await dismissPopover()
   if (commentsOpen.value) hideComments()
   pageTab.value?.close("never")
   shareOpen.value = false
   detailsPop.value = false
+  reviewTab.value = tab
+  if (tab === "diff") diffOpened.value = true
   reviewOpen.value = true
 }
 async function closeReview() {
@@ -2986,18 +2990,19 @@ const SURFACES = {
   review: { id: "review", label: "GitHub Review", icon: surfaceIcon("i-mingcute-github-line"), pinned: true },
   comments: { id: "comments", label: "Comments", icon: surfaceIcon(COMMENT_ICON), pinned: true },
   agent: { id: "agent", label: "Agent", icon: surfaceIcon("i-mingcute-ai-line"), pinned: true },
+  diff: { id: "diff", label: "Diff", icon: surfaceIcon("i-mingcute-code-line"), pinned: true },
 }
 const surfaces = computed(() => {
   if (trashed.value || !(githubReview.value || agentOwner.value)) return []
   return [
-    ...(githubReview.value ? [SURFACES.review] : []),
+    ...(githubReview.value ? [SURFACES.review, SURFACES.diff] : []),
     ...(hasComments.value ? [SURFACES.comments] : []),
     ...(agentOwner.value ? [SURFACES.agent] : []),
   ]
 })
 const sideTab = computed(() => {
   if (!sidePanel.value) return null
-  if (reviewOpen.value) return "review"
+  if (reviewOpen.value) return reviewTab.value
   return dockOpen.value && !popover.value && !siteRef.value?.pending ? panelTab.value : null
 })
 watch(sideReview, (available) => {
@@ -3627,10 +3632,14 @@ watch(
     :panel-open="!!sideTab"
     panel-label="Review panel"
     storage-key="drop-viewer-panel"
-    :surface="reviewOpen ? 'review' : panelTab"
+    :surface="reviewOpen ? reviewTab : panelTab"
     :surfaces="surfaces"
     @update:panel-open="closeReview"
-    @update:surface="$event === 'comments' || $event === 'agent' ? showPanel($event) : showReview()"
+    @update:surface="
+      $event === 'comments' || $event === 'agent'
+        ? showPanel($event)
+        : showReview($event === 'diff' ? 'diff' : 'review')
+    "
   >
     <template #default>
       <UiAlert
@@ -4176,13 +4185,13 @@ watch(
             <UiButton
               v-if="sideReview"
               aria-controls="drop-review"
-              :aria-expanded="reviewOpen"
+              :aria-expanded="sideTab === 'review'"
               data-usage="github-review"
               icon="i-mingcute-github-line"
               label="Review"
               size="xs"
               variant="ghost"
-              @click="reviewOpen ? closeReview() : showReview()"
+              @click="sideTab === 'review' ? closeReview() : showReview()"
             />
             <template v-for="action in barActions" :key="action.id">
               <ViewerCommentsSegment
@@ -4325,6 +4334,24 @@ watch(
           @sent="reviewOpen && closeReview()"
         />
       </div>
+    </template>
+    <template v-if="githubReview && diffOpened" #surface-diff>
+      <LazyViewerPullDiff :comments="comments" :drop-id="drop.id" :review="githubReview">
+        <template #comment="{ comment }">
+          <LazyViewerCommentThread
+            :comment="comment"
+            keep-focus
+            :version="drop.version"
+            @cancel="focusComment(comment)"
+            @copy-link="copyCommentLink"
+            @copy-prompt="copyCommentPrompt"
+            @send-to-agent="showAgent"
+            @delete="removeComment"
+            @delete-reply="(id, replyId) => state.removeReply(id, replyId)"
+            @resolve="resolve"
+          />
+        </template>
+      </LazyViewerPullDiff>
     </template>
     <template v-if="sidePanel" #surface-comments>
       <div id="drop-side-comments" class="flex min-h-0 flex-1 flex-col overflow-y-auto"><ReuseList /></div>

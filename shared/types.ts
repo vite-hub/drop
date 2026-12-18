@@ -311,6 +311,11 @@ export interface PreviewPulls {
   label: string
 }
 
+export interface PullDiff {
+  files: { path: string; patch?: string; status?: string; previousPath?: string }[]
+  comments: { n: number; path: string; side: "additions" | "deletions"; lineNumber: number }[]
+}
+
 export type GitHubReviewLink = { connected: boolean } & (GitHubPull | { previews: PreviewPulls })
 
 export interface DropDetail extends DropSummary {
