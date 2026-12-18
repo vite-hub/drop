@@ -185,7 +185,7 @@ const entry = `
         const tab = Vue.ref(null)
         return () => Vue.h("div", { style: "display:flex;height:100dvh" }, [
           Vue.h(Layout, {
-            tab: tab.value, available: true, hasComments: !params.has("folder"), onReview: () => tab.value = "review",
+            tab: tab.value, review: true, agent: false, hasComments: !params.has("folder"), onReview: () => tab.value = "review",
             onComments: () => tab.value = "comments", onClose: () => tab.value = null,
           }, {
             default: () => Vue.h("main", { style: "flex:1" }, Vue.h("button", { onClick: () => tab.value = "review" }, "Review")),
