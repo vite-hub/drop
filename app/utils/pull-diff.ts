@@ -2,7 +2,6 @@ import type { PullDiff } from "#shared/types"
 
 type Line = Pick<PullDiff["comments"][number], "side" | "lineNumber"> & { metadata: number[] }
 
-/** One annotation per commented line of each file, for `ReviewDiff`. Its metadata is the numbers of the threads there. */
 export function pullDiffAnnotations(comments: PullDiff["comments"]) {
   const files: Record<string, Line[]> = {}
   for (const { n, path, side, lineNumber } of comments) {
