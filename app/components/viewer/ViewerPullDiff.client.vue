@@ -9,11 +9,15 @@ const props = defineProps<{
 }>()
 defineSlots<{ comment: (props: { comment: DropComment }) => unknown }>()
 
-const { data, error } = useApi<PullDiff>(() => `/api/drops/${props.dropId}/github-diff`, {
+const { data, error, refresh } = useApi<PullDiff>(() => `/api/drops/${props.dropId}/github-diff`, {
   key: () => keys.pullDiff(props.dropId, `${props.review.repo}#${props.review.number}`),
-  query: { preview: () => props.review.preview },
+  query: computed(() => ({ preview: props.review.preview })),
   lazy: true,
 })
+watch(
+  () => props.comments.length,
+  () => refresh(),
+)
 
 const byNumber = computed(() => new Map(props.comments.map((comment) => [comment.n, comment])))
 const annotations = computed(() => pullDiffAnnotations(data.value?.comments ?? []))
@@ -21,9 +25,10 @@ const annotations = computed(() => pullDiffAnnotations(data.value?.comments ?? [
 
 <template>
   <div id="drop-diff" class="min-h-0 flex-1 overflow-y-auto p-3">
-    <p v-if="error" aria-live="polite" class="px-1 text-xs text-error">
-      {{ errorText(error, "Couldn't load the diff.") }}
-    </p>
+    <div v-if="error" aria-live="polite" class="flex flex-col items-start gap-2 px-1 text-xs text-error">
+      <p>{{ errorText(error, "Couldn't load the diff.") }}</p>
+      <UiButton label="Try again" size="xs" variant="outline" @click="refresh()" />
+    </div>
     <p v-else-if="!data" class="px-1 text-xs text-muted">Loading the diff…</p>
     <p v-else-if="!data.files.length" class="px-1 text-xs text-muted">This pull request changes no files.</p>
     <ReviewDiff v-else :annotations="annotations" :files="data.files">

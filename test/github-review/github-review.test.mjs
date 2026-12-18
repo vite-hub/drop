@@ -604,6 +604,8 @@ test("the diff asks a person who has not connected GitHub to connect, and has no
   await assert.rejects(diff("doc"), { status: 409, statusText: "Connect GitHub first." })
   await connect()
   await assert.rejects(diff("plain"), { status: 404 })
+  state.who = { ...who, role: "admin", actorKind: "agent", actorName: "Claude Code" }
+  await assert.rejects(diff("doc"), { status: 403 })
 })
 
 test("a stale pasted row stays in the review body even when its coordinate is still valid", async () => {

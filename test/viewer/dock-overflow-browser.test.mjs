@@ -188,11 +188,12 @@ const entry = `
         const tab = Vue.ref(null)
         return () => Vue.h("div", { style: "display:flex;height:100dvh" }, [
           Vue.h(Layout, {
-            tab: tab.value, review: true, agent: false, hasComments: !params.has("folder"), onReview: () => tab.value = "review",
+            tab: tab.value, review: true, agent: false, hasComments: !params.has("folder"), onReview: () => tab.value = "review", onDiff: () => tab.value = "diff",
             onComments: () => tab.value = "comments", onClose: () => tab.value = null,
           }, {
             default: () => Vue.h("main", { style: "flex:1" }, Vue.h("button", { onClick: () => tab.value = "review" }, "Review")),
             review: () => Vue.h(Review, { dropId: "doc", review: { connected: true, repo: "owner/repo", number: 12 }, open: true, refreshTarget: async () => {} }),
+            diff: () => Vue.h("p", "Diff"),
             comments: () => Vue.h("textarea", { "aria-label": "Comment draft" }),
           }),
         ])
@@ -534,7 +535,7 @@ test("GitHub review on folders only offers the review form", async () => {
     const review = page.getByRole("tab", { name: "GitHub Review" })
     await review.waitFor()
     assert.equal(await review.evaluate((el) => el === document.activeElement), true)
-    assert.equal(await page.getByRole("tab").count(), 1)
+    assert.deepEqual(await page.getByRole("tab").allTextContents(), ["GitHub Review", "Diff"])
     assert.equal(await page.getByLabel("Comment draft").count(), 0)
   } finally {
     await browser.close()
@@ -562,6 +563,8 @@ test("GitHub review pushes the document aside and keeps both drafts across tabs"
     await page.getByLabel("Comment draft").fill("Check this")
     await review.click()
     assert.equal(await page.getByLabel("Message").inputValue(), "Ready")
+    await page.keyboard.press("ArrowRight")
+    await page.getByRole("tab", { name: "Diff", selected: true }).waitFor()
     await page.keyboard.press("ArrowRight")
     assert.equal(await page.getByRole("textbox", { name: "Comment draft" }).inputValue(), "Check this")
     await page.getByRole("button", { name: "Close review panel" }).click()

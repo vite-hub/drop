@@ -4392,7 +4392,7 @@ watch(
         :key="drop.id"
         :drop-id="drop.id"
         :review="githubReview"
-        :open="reviewOpen"
+        :open="reviewTab === 'review'"
         :refresh-target="() => state.drop.refresh()"
         @sent="reviewOpen && closeReview()"
       />
@@ -4410,7 +4410,7 @@ watch(
             :comment="comment"
             keep-focus
             :version="drop.version"
-            @cancel="focusComment(comment)"
+            @cancel="showComments"
             @copy-link="copyCommentLink"
             @copy-prompt="copyCommentPrompt"
             @send-to-agent="showAgent"
