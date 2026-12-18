@@ -51,7 +51,7 @@ export interface AgentConversation {
   statuses: Record<string, AgentMessageStatus>
   responsible: ResponsibleSession | null
   sessions: { session: string; harness?: string; lastPublishedAt: number }[]
-  machine: { label: string | null; online: boolean }
+  machine: { label: string | null; online: boolean; canStart: boolean }
   version: number
   pageActions: PageAction[]
   start: AgentStart & { allowed: boolean }

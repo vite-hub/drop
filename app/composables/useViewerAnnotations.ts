@@ -2,6 +2,7 @@ import { promiseTimeout } from "@vueuse/core"
 import type { FrameMessage } from "#shared/frame-messages"
 import { MAX_COMMENT_LABEL, type CommentInput } from "#shared/schemas"
 import type { DropComment, DropDetail } from "#shared/types"
+import type { UiControl } from "#shared/ui-usage"
 import type { FrameBox } from "~/composables/useDropFrame"
 
 type PendingComment = Omit<CommentInput, "body" | "mentions">
@@ -29,7 +30,7 @@ export type ViewerPopover = { x: number; y: number } & (
   | { type: "new"; pending: PendingComment; body?: string; error?: string; shot?: number }
   | { type: "thread"; id: string; requestId?: string; keepFocus?: boolean }
 )
-export type ViewerTool = "browse" | "comment" | "measure" | "mark"
+export type ViewerTool = "browse" | "comment" | "measure" | "mark" | "move"
 export type ViewerOverlays = { rulers: boolean; xray: boolean; pins: boolean }
 export const SHOT_WAIT = 10_000
 const SHOTS_KEPT = 8
@@ -54,6 +55,8 @@ type PointerMessage = Extract<
       | "key"
       | "marks"
       | "mark-retry"
+      | "moves"
+      | "move-over"
       | "draft-place"
       | "page-click"
   }
@@ -68,7 +71,8 @@ export function useViewerAnnotations(options: {
   reviewOpen?: Ref<boolean>
   shot?: (file: File | null) => void
   onPageClick?: () => void
-  onShortcut?: (key: string, action: () => boolean | undefined) => void
+  onMoveOver?: () => void
+  onShortcut?: (key: string, action: () => boolean | undefined, control?: UiControl) => void
 }) {
   const { drop, editing } = options
   const selection = ref<Selection | null>(null)
@@ -169,6 +173,7 @@ export function useViewerAnnotations(options: {
     if (!(options.enabled?.value ?? true) && next !== "browse") return
     if ((next === "comment" || next === "mark") && !canDrawArea.value) return
     if (next === "measure" && !inspectsPage.value) return
+    if (next === "move" && !canMove.value) return
     if (options.reviewOpen && next !== "comment") options.reviewOpen.value = false
     awaited = null
     focusGeneration++
@@ -194,6 +199,8 @@ export function useViewerAnnotations(options: {
     { flush: "sync" },
   )
   watch(canDrawArea, (value) => !value && ["comment", "mark"].includes(tool.value) && (tool.value = "browse"))
+  const canMove = computed(() => canDrawArea.value && inspectsPage.value)
+  watch(canMove, (value) => !value && tool.value === "move" && (tool.value = "browse"), { flush: "sync" })
   watch(
     () => popover.value?.type === "new",
     (writing) => !writing && dropShot(),
@@ -207,11 +214,16 @@ export function useViewerAnnotations(options: {
   }))
   const marks = ref(0)
   const finishing = ref(false)
-  watch(tool, (value) => value !== "mark" && (finishing.value = false))
+  const moves = reactive({ undo: false, redo: false })
+  watch(tool, () => {
+    finishing.value = false
+    moves.undo = moves.redo = false
+  })
   function mark(tip: MarkTip = pen.tip) {
     pen.tip = tip
     return tool.value === "mark" || setTool("mark")
   }
+  const move = () => tool.value === "move" || setTool("move")
   function resize(step: number) {
     const sizes = MARK_TIPS[pen.tip].sizes
     pen.sizes[pen.tip] = Math.min(sizes.length - 1, Math.max(0, pen.sizes[pen.tip] + step))
@@ -275,6 +287,11 @@ export function useViewerAnnotations(options: {
     }
     if (message.type === "marks") marks.value = message.count
     if (message.type === "mark-retry") finishing.value = false
+    if (message.type === "moves") Object.assign(moves, { undo: message.undo, redo: message.redo })
+    if (message.type === "move-over") {
+      finishing.value = false
+      options.onMoveOver?.()
+    }
     if (message.type === "page-click") options.onPageClick?.()
     if (message.type === "draft-place") {
       const rect = {
@@ -298,9 +315,10 @@ export function useViewerAnnotations(options: {
         framed.set(message.shot, shot)
       }
       const marked = tool.value === "mark"
-      if (marked) tool.value = "browse"
+      const moved = tool.value === "move"
+      if (marked || moved) tool.value = "browse"
       if (commenting.value) {
-        const { kind = "area", areaLayout, imageKey, selector, label, ox, oy, ow, oh, quote, ink } = message
+        const { kind = "area", areaLayout, imageKey, selector, label, ox, oy, ow, oh, quote, ink, changes } = message
         draftPlace.value = null
         popover.value = {
           type: "new",
@@ -316,6 +334,7 @@ export function useViewerAnnotations(options: {
             oh,
             ...(marked && quote ? { quote } : {}),
             ...(marked && ink ? { ink } : {}),
+            ...(moved && changes ? { changes } : {}),
           },
           x: x(message.rect.left),
           y: y(message.rect.bottom),
@@ -358,12 +377,13 @@ export function useViewerAnnotations(options: {
     if (key === "c" || key === "e") return commentOnSelection(key === "e")
     if (drop.value.kind === "app" && (under ?? "browse") === "browse") return
     if (key === "v") setTool("browse")
-    const run = (action: () => boolean | undefined) => {
-      if (options.onShortcut) options.onShortcut(key, action)
+    const run = (action: () => boolean | undefined, control?: UiControl) => {
+      if (options.onShortcut) options.onShortcut(key, action, control)
       else action()
     }
     if (key === "r") run(() => setTool("comment"))
     if (key === "s") run(() => setTool("measure"))
+    if (key === "m") run(move, "rearrange")
     if (key === "u") run(() => toggleOverlay("rulers"))
     if (key === "x") run(() => toggleOverlay("xray"))
     if (key === "b") run(() => mark("marker"))
@@ -449,6 +469,9 @@ export function useViewerAnnotations(options: {
     penStyle,
     marks,
     finishing,
+    canMove,
+    moves,
+    move,
     mark,
     resize,
     dismiss,
