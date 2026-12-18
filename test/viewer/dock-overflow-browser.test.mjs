@@ -392,9 +392,8 @@ const entry = `
         } : {}),
         toolbar: () => withPrompt ? [
           ...["Drop", "View", "Mark"].map(label => Vue.h("button", { style: { width: "44px" } }, label)),
-          Vue.h(Comments, { on: commenting.value, count: 1, unseen: Number(params.get("unseen")), listOpen: false, canUseMode: true, pins: true, pinsShown: true, onToggle: () => { commenting.value = !commenting.value } }, {
-            tools: () => Vue.h("button", { "aria-label": "Copy prompt" }),
-          }),
+          Vue.h("button", { "aria-label": "Copy prompt", "data-pill-icon": "", "data-usage": "copy-prompt" }),
+          Vue.h(Comments, { on: commenting.value, count: 1, unseen: Number(params.get("unseen")), listOpen: false, canUseMode: true, pins: true, pinsShown: true, onToggle: () => { commenting.value = !commenting.value } }),
           ...["Share", "Tools", "More"].map(label => Vue.h("button", { style: { width: "44px" } }, label)),
         ] : [
           ...(hasCanvas ? [] : [Vue.h(Comments, { on: false, count: 0, canUseMode: false, listOpen: showList.value, onToggle: showComments })]),
@@ -2306,6 +2305,8 @@ test("comment tools wrap independently on phones and share a track on wider dock
       .getByRole("button")
       .evaluateAll((buttons) => new Set(buttons.map((button) => button.getBoundingClientRect().top)).size)
     assert.equal(rows, 2)
+    const comments = toolbar.getByRole("button", { name: /^Comments/ })
+    assert.ok((await copy.boundingBox()).x < (await comments.boundingBox()).x)
     const track = toolbar.locator(".comment-track")
     assert.equal(await track.evaluate((el) => getComputedStyle(el).display), "contents")
     await page.setViewportSize({ width: 1280, height: 600 })
