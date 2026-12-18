@@ -103,7 +103,6 @@ const { remove, restore, setPinned } = useDropActions()
 const [DefineDetails, ReuseDetails] = createReusableTemplate()
 const [DefineActivity, ReuseActivity] = createReusableTemplate()
 const [DefineCommentTarget, ReuseCommentTarget] = createReusableTemplate()
-const [DefineViewer, ReuseViewer] = createReusableTemplate()
 const [DefineList, ReuseList] = createReusableTemplate()
 const [DefineComposer, ReuseComposer] = createReusableTemplate()
 const { width: windowWidth, height: windowHeight } = useWindowSize()
@@ -3593,7 +3592,15 @@ watch(
     />
   </DefineComposer>
 
-  <DefineViewer>
+  <ViewerReviewLayout
+    :key="drop.id"
+    :tab="reviewTab"
+    :available="!!githubReview && !trashed"
+    :has-comments="hasComments"
+    @review="showReview"
+    @comments="showComments"
+    @close="closeReview"
+  >
     <WorkspacePanel
       id="drop-main"
       :inert="phone && !!reviewTab"
@@ -4299,18 +4306,6 @@ watch(
         </div>
       </template>
     </WorkspacePanel>
-  </DefineViewer>
-  <ViewerReviewLayout
-    v-if="drop.githubReview"
-    :key="drop.id"
-    :tab="reviewTab"
-    :available="!!sideReview"
-    :has-comments="hasComments"
-    @review="showReview"
-    @comments="showComments"
-    @close="closeReview"
-  >
-    <ReuseViewer />
     <template #review>
       <LazyViewerGitHubReview
         v-if="githubReview && !trashed"
@@ -4322,7 +4317,6 @@ watch(
     </template>
     <template #comments><ReuseList v-if="sideReview" /></template>
   </ViewerReviewLayout>
-  <ReuseViewer v-else />
 
   <Teleport to="body">
     <section

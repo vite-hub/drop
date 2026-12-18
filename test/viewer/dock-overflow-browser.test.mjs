@@ -564,6 +564,10 @@ test("GitHub review pushes the document aside and keeps both drafts across tabs"
     assert.equal(await page.getByRole("textbox", { name: "Comment draft" }).inputValue(), "Check this")
     await page.getByRole("button", { name: "Close review panel" }).click()
     assert.equal(await width(), 1200)
+    await page.getByRole("button", { name: "Review", exact: true }).click()
+    await review.waitFor()
+    await page.keyboard.press("Escape")
+    assert.equal(await width(), 1200)
     await page.setViewportSize({ width: 320, height: 640 })
     await page.getByRole("button", { name: "Review", exact: true }).click()
     assert.equal(
