@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { beforeEach, test } from "vite-plus/test"
 import { H3Event, toResponse } from "vite-hub/server"
 import { createMcpHandler } from "nitro-mcp-toolkit"
-import { event, insertDrop, sql, state, migrate, reset, who } from "../cost/harness.mjs"
+import { event, insertDrop, objects, sql, state, migrate, reset, who } from "../cost/harness.mjs"
 const { default: publish } = await import("../../server/mcp/tools/publish.ts")
 const { default: readDrop } = await import("../../server/mcp/tools/read_drop.ts")
 const { default: addressFeedback } = await import("../../server/mcp/prompts/address_feedback.ts")
@@ -114,6 +114,95 @@ test("without base, a stale previous still goes on top of the latest", async () 
     (await call(publish, { base: 1, markdown: "# New", note: "x", lifetime: "review" })).message,
     /pass previous with it/,
   )
+})
+
+const content = async (id) => (await call(readDrop, { id })).structuredContent.content
+
+test("edits publish the next version from exact replacements applied in order", async () => {
+  const markdown = "# Plan\n\nOne step.\n\nDrop this line.\n\nOne more.\n"
+  const doc = (await call(publish, { markdown, note: "First", lifetime: "review" })).structuredContent
+  const next = await call(publish, {
+    previous: doc.id,
+    base: 1,
+    edits: [
+      { find: "One step.", replace: "Two steps." },
+      { find: "Drop this line.\n\n", replace: "" },
+      { find: "Two steps", replace: "Three steps" },
+    ],
+    changelog: "Three steps",
+  })
+  assert.equal(next.structuredContent.version, 2)
+  assert.equal(await content(doc.id), "# Plan\n\nThree steps.\n\nOne more.\n")
+  assert.equal(sql.prepare("SELECT note FROM drops WHERE id = ?").get(doc.id).note, "Three steps")
+
+  const page = (await call(publish, { html: "<h1>Plan</h1><p>One</p>", note: "First", lifetime: "review" }))
+    .structuredContent
+  const edited = await call(publish, { previous: page.id, edits: [{ find: "One", replace: "Two" }], note: "Two" })
+  assert.equal(edited.structuredContent.kind, "html")
+  assert.equal(await content(page.id), "<h1>Plan</h1><p>Two</p>")
+})
+
+test("an edit that matches nothing or more than once fails by number and publishes nothing", async () => {
+  const doc = (await call(publish, { markdown: "# Plan\n\nOne and one.", note: "First", lifetime: "review" }))
+    .structuredContent
+  const edit = (edits) => call(publish, { previous: doc.id, edits, note: "Edit" })
+  const missing = await edit([
+    { find: "# Plan", replace: "# Roadmap" },
+    { find: "# Plan", replace: "# Goals" },
+  ])
+  assert.equal(missing.isError, true)
+  assert.match(missing.message, /Edit 2 of 2 failed, so nothing was published: its find text isn't in v1 of \w+ after/)
+  const repeated = await edit([{ find: "ne", replace: "NE" }])
+  assert.match(repeated.message, /Edit 1 of 1 failed.*is in v1 of \w+ 2 times/)
+  assert.match((await edit([{ find: "", replace: "x" }])).message, /find/)
+  assert.match((await edit([])).message, /edits/)
+  assert.deepEqual(versions(doc.id), [1, 0])
+  assert.equal(await content(doc.id), "# Plan\n\nOne and one.")
+})
+
+test("edits build on the latest version of a doc, and base refuses them like any other publish", async () => {
+  const doc = await twoVersions()
+  const edits = [{ find: "Two", replace: "Three" }]
+  assert.match(
+    (await call(publish, { previous: doc.id, base: 1, edits, note: "From v1" })).message,
+    /v2 is the latest version/,
+  )
+  assert.match(
+    (await call(publish, { previous: doc.id, edits, markdown: "# Plan", note: "Both" })).message,
+    /exactly one of markdown, html, edits/,
+  )
+  assert.match((await call(publish, { edits, note: "New", lifetime: "review" })).message, /pass previous with them/)
+  assert.deepEqual(versions(doc.id), [2, 1])
+  assert.equal((await call(publish, { previous: `${doc.url}?v=1`, edits, note: "On v2" })).structuredContent.version, 3)
+
+  const board = (
+    await call(publish, {
+      board: { items: [{ id: "hello", type: "note", text: "Hello" }] },
+      note: "Board",
+      lifetime: "review",
+    })
+  ).structuredContent
+  assert.match(
+    (await call(publish, { previous: board.id, edits, note: "Edit" })).message,
+    /previous isn't a Markdown or HTML doc/,
+  )
+})
+
+test("edits never land on a version published while they were applied", async () => {
+  const doc = (await call(publish, { markdown: "# Plan\n\nOne", note: "First", lifetime: "review" })).structuredContent
+  const key = sql.prepare("SELECT blob_key FROM drops WHERE id = ?").get(doc.id).blob_key
+  const { body } = objects.get(key)
+  objects.set(key, {
+    body: {
+      async text() {
+        await call(publish, { previous: doc.id, markdown: "# Plan\n\nOne\n\nTheirs", note: "Someone else's" })
+        return body.text()
+      },
+    },
+  })
+  const raced = await call(publish, { previous: doc.id, edits: [{ find: "One", replace: "Two" }], note: "Mine" })
+  assert.match(raced.message, /v2 is the latest version of \w+, not v1, so nothing was published/)
+  assert.deepEqual(versions(doc.id), [2, 1])
 })
 
 test("agent.session is stored with its version and read back in Versions", async () => {
@@ -341,4 +430,22 @@ test("read_drop returns the revision publish needs after grouped inline edits", 
   assert.notEqual(latest.revision, revision)
   const result = await call(publish, { ...update, revision: latest.revision })
   assert.equal(result.structuredContent.version, 3)
+})
+
+test("edits without base apply to the text as grouped inline edits left it", async () => {
+  const id = "3f1c7a520001"
+  insertDrop(id)
+  const save = (base, digest, text) =>
+    createDocDrop(who, {
+      filename: "plan.md",
+      supersedes: id,
+      bytes: new TextEncoder().encode(text),
+      base,
+      live: { documentId: `drafts/${id}/v1.md`, digest, editorCount: 1 },
+    })
+  const first = await save(1, `${id}.md`, "# First")
+  await save(first.version, first.blobKey, "# Second")
+  const next = await call(publish, { previous: id, edits: [{ find: "Second", replace: "Third" }], note: "Edit" })
+  assert.equal(next.structuredContent.version, first.version + 1)
+  assert.equal(await content(id), "# Third")
 })
