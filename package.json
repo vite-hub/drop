@@ -96,7 +96,7 @@
     "comark-linter": "https://pkg.pr.new/onmax/comark-ui/comark-linter@9d46c5d",
     "comark-outline": "https://pkg.pr.new/onmax/comark-ui/comark-outline@9d46c5d",
     "comark-properties": "https://pkg.pr.new/onmax/comark-ui/comark-properties@9d46c5d",
-    "comark-quiz": "https://pkg.pr.new/onmax/comark-ui/comark-quiz@9d46c5d",
+    "comark-quiz": "https://pkg.pr.new/onmax/comark-ui/comark-quiz@a764ef7",
     "comark-time": "https://pkg.pr.new/onmax/comark-ui/comark-time@9d46c5d",
     "comark-ui": "https://pkg.pr.new/onmax/comark-ui/comark-ui@9d46c5d",
     "confbox": "^0.3.2",

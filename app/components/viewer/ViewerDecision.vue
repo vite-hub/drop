@@ -803,7 +803,7 @@ function nextOpen(from: number) {
                             >
                           </span>
                           <span
-                            v-if="results[index]"
+                            v-if="results[index] && results[index]!.total > 1"
                             class="count"
                             :data-none="votersOf(index, at).length ? undefined : ''"
                             >{{ share(index, at) }}</span
