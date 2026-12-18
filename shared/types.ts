@@ -312,7 +312,6 @@ export interface PreviewPulls {
   label: string
 }
 
-/** A drop of the pull request under review, with what its reader still has to send. */
 export interface PullDrop {
   id: string
   title: string

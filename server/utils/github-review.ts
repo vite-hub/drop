@@ -517,7 +517,6 @@ export function reviewBody(message: string, items: ReviewItem[]) {
   return parts.join("\n\n")
 }
 
-/** The drops that share the pull request of `row` with it: the drops next to it, or inside it when it's a folder. */
 export async function pullDrops(event: H3Event, row: DropRow, who: Identity, preview?: string): Promise<PullDrop[]> {
   const pull = await pullRequestFor(row, who, event, preview)
   if (!pull) return []
