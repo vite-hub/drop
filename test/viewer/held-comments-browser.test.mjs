@@ -44,7 +44,7 @@ const html = `<!doctype html><html><head><style>
   fade.addEventListener("pointerleave", () => fade.classList.remove("is-open"));
 </script></body></html>`
 
-// modern-screenshot, as the frame loads it from esm.sh: a plain grey viewport, so the test needs no network.
+// modern-screenshot, as the frame loads it from Drop's vendor assets: a plain grey viewport, so the test needs no network.
 const SCREENSHOT_STUB = `export async function createContext(node, options) { return { ...options, drawImageCount: 0 } }
 export async function domToCanvas(context) {
   window.__keptOut = ["drop-comments", "drop-bubble", "drop-ins", "p"].filter((name) => !context.filter(document.createElement(name)));
@@ -79,13 +79,13 @@ async function open(browser, { page: source = html, ...options } = {}) {
   const context = await browser.newContext({ viewport: { width: 900, height: 700 }, ...options })
   await context.route("**/*", (route) => {
     const url = new URL(route.request().url())
-    if (url.hostname === "esm.sh")
+    if (url.hostname !== "drop.test") return route.abort()
+    if (url.pathname === "/vendor/modern-screenshot/index.mjs")
       return route.fulfill({
         contentType: "text/javascript",
         headers: { "access-control-allow-origin": "*" },
         body: SCREENSHOT_STUB,
       })
-    if (url.hostname !== "drop.test") return route.abort()
     return route.fulfill({
       contentType: "text/html",
       body: `<style>body{margin:0}iframe{border:0;width:100vw;height:600px;display:block}</style>

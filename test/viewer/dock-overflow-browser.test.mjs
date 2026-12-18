@@ -931,6 +931,26 @@ test("a question thread says who wrote each message and when: minutes ago within
   }
 })
 
+test("Resolve thread is as tall as the answer box beside it, with a mouse and on touch", async () => {
+  const browser = await chromium.launch()
+  try {
+    for (const hasTouch of [false, true]) {
+      const page = await browser.newPage({ hasTouch })
+      await openDock(page, "?decision&thread")
+      const [resolve, composer] = await Promise.all(
+        [".panel[data-open] .resolve", ".panel[data-open] .composer"].map((selector) =>
+          page.locator(selector).boundingBox(),
+        ),
+      )
+      assert.equal(resolve.height, composer.height, `same height${hasTouch ? " on touch" : ""}`)
+      assert.equal(resolve.y, composer.y, `same top${hasTouch ? " on touch" : ""}`)
+      await page.close()
+    }
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
 test("each question row starts with its number and keeps its circle on the first line", async () => {
   const browser = await chromium.launch()
   try {
@@ -1012,14 +1032,14 @@ test("an answered question shows each option's share and the faces of the people
           ),
         })),
       )
-    // The first to answer: the whole bar and their own face on their pick.
+    // The first to answer: the whole bar and their own face on their pick, and no percent, since one answer is all of them.
     await openDock(page, "?decision&rich&saves&votes")
     await page.locator("[data-decision] .panel[data-open] .opt").nth(1).click()
     const width = (await page.locator("[data-decision] .panel[data-open] .opt").nth(1).boundingBox()).width
     const first = await rows()
     assert.deepEqual(
       first.map((row) => row.share),
-      ["0%", "100%", "0%", "0%"],
+      [undefined, undefined, undefined, undefined],
     )
     assert.deepEqual(
       first.map((row) => parseFloat(row.fill)),
@@ -1837,6 +1857,75 @@ test("the phone canvas dock reports its top as a bottom ViteHub mark appears, mo
   }
 })
 
+test("deep subtree mutations do not trigger dock pill layout reads, while direct html pill changes do", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 393, height: 852 }, hasTouch: true })
+    await openDock(page, "?canvas&noMark")
+    const toolbar = page.getByRole("group", { name: "Document tools" })
+    await toolbar.getByRole("button", { name: "Zoom, 100%", exact: true }).waitFor()
+    await page.waitForTimeout(100)
+
+    await page.evaluate(() => {
+      const bar = document.querySelector(".review-toolbar")
+      const original = bar.getBoundingClientRect.bind(bar)
+      window.__toolbarRectReads = 0
+      bar.getBoundingClientRect = () => {
+        window.__toolbarRectReads++
+        return original()
+      }
+    })
+
+    // Unrelated deep subtree churn (including a nested pill-like element inside body) must not call update().
+    await page.evaluate(() => {
+      const host = document.createElement("div")
+      host.id = "noise"
+      document.body.appendChild(host)
+      const nestedPill = document.createElement("vitehub-pill")
+      nestedPill.setAttribute("edge", "bottom")
+      host.appendChild(nestedPill)
+      nestedPill.setAttribute("edge", "right")
+      for (let i = 0; i < 20; i++) {
+        const item = document.createElement("span")
+        item.textContent = String(i)
+        host.appendChild(item)
+      }
+      host.remove()
+    })
+    await page.waitForTimeout(100)
+    assert.equal(await page.evaluate(() => window.__toolbarRectReads), 0)
+
+    // A direct <html> pill addition, edge update, and removal still trigger toolbar measurement.
+    await page.evaluate(() => {
+      const mark = document.createElement("vitehub-pill")
+      mark.setAttribute("edge", "bottom")
+      window.__detachedPill = mark
+      document.documentElement.appendChild(mark)
+    })
+    await page.waitForFunction(() => window.__toolbarRectReads > 0, null, { timeout: 3000 })
+
+    await page.evaluate(() => {
+      window.__toolbarRectReads = 0
+      window.__detachedPill.setAttribute("edge", "right")
+    })
+    await page.waitForFunction(() => window.__toolbarRectReads > 0, null, { timeout: 3000 })
+
+    // Once removed, mutating the detached pill must not trigger updates (child observer disconnected).
+    await page.evaluate(() => {
+      window.__detachedPill.remove()
+    })
+    await page.waitForTimeout(100)
+    await page.evaluate(() => {
+      window.__toolbarRectReads = 0
+      window.__detachedPill.setAttribute("edge", "bottom")
+    })
+    await page.waitForTimeout(100)
+    assert.equal(await page.evaluate(() => window.__toolbarRectReads), 0)
+  } finally {
+    await browser.close()
+  }
+})
+
 test("with a phone's keyboard up, the canvas dock rests on the keyboard, not above a bottom ViteHub mark's room", async () => {
   const browser = await chromium.launch()
   try {
@@ -2448,7 +2537,7 @@ test("switching between All comments and Whole page leaves one card open and kee
   }
 }, 30_000)
 
-test("switching to the list preserves the page draft and an offline send is acknowledged as queued", async () => {
+test("switching to the list preserves the page draft, and an offline send shows no toast", async () => {
   const browser = await chromium.launch()
   try {
     const page = await browser.newPage({ viewport: { width: 1000, height: 700 }, reducedMotion: "reduce" })
@@ -2474,9 +2563,11 @@ test("switching to the list preserves the page draft and an offline send is ackn
     assert.equal(await field.inputValue(), "Unsent\npage draft")
     await page.evaluate(() => (window.queueSend = true))
     await field.press("Enter")
-    await page.waitForFunction(() => window.toasts.length === 1)
+    await page.waitForFunction(() => window.sent.length === 1)
     assert.deepEqual(await page.evaluate(() => window.sent), [{ kind: "page", body: "Unsent\npage draft", files: 1 }])
-    assert.deepEqual(await page.evaluate(() => window.toasts), ["Comment queued"])
+    await field.waitFor()
+    assert.equal(await field.inputValue(), "")
+    assert.deepEqual(await page.evaluate(() => window.toasts), [])
   } finally {
     await browser.close()
   }

@@ -795,7 +795,7 @@ for (const [name, type] of [
       const { page, ui } = await open(browser)
       if (type === chromium) await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
       await inject(page)
-      await pickFromMenu(ui, "page")
+      await ui.locator("[data-action=comments]").click()
       const note = ui.getByPlaceholder("Comment on the whole page")
       await note.waitFor()
       assert.ok(await note.evaluate((field) => field.matches(":focus")))

@@ -51,15 +51,15 @@ async function open(browser, source = html, options = {}) {
   await context.route("**/*", async (route) => {
     const request = route.request()
     const url = new URL(request.url())
-    if (url.hostname === "esm.sh")
+    if (url.origin === SITE) return route.fulfill({ contentType: "text/html; charset=utf-8", body: source })
+    if (url.origin !== DROP) return route.abort()
+    if (url.pathname === "/review.js") return route.fulfill({ contentType: "text/javascript", body: REVIEW_SCRIPT })
+    if (url.pathname === "/vendor/modern-screenshot/index.mjs")
       return route.fulfill({
         contentType: "text/javascript",
         headers: { "access-control-allow-origin": "*" },
         body: SLOW_SCREENSHOT,
       })
-    if (url.origin === SITE) return route.fulfill({ contentType: "text/html; charset=utf-8", body: source })
-    if (url.origin !== DROP) return route.abort()
-    if (url.pathname === "/review.js") return route.fulfill({ contentType: "text/javascript", body: REVIEW_SCRIPT })
     if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: CORS })
     // Only comment POSTs carry the multipart body these tests hold; this Drop offers no presence ticket.
     if (url.pathname === "/api/review/presence")
@@ -291,7 +291,7 @@ test("the page pill keeps rich links and images with a plain text caption in the
   const browser = await chromium.launch()
   try {
     const { ui, drop } = await open(browser)
-    await pickFromMenu(ui, "page")
+    await ui.locator("[data-action=comments]").click()
     const note = ui.getByPlaceholder("Comment on the whole page")
     await note.fill("See ")
     await note.evaluate((field) => {
@@ -315,12 +315,35 @@ test("the page pill keeps rich links and images with a plain text caption in the
   }
 }, 20_000)
 
+test("Comments opens the whole-page box, and a click on the page pins the same note there", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { drop, page, ui } = await open(browser)
+    await ui.locator("[data-action=comments]").click()
+    const note = ui.getByPlaceholder("Comment on the whole page")
+    await note.waitFor()
+    assert.ok(await note.evaluate((field) => field.matches(":focus")))
+    await note.fill("Tighter spacing")
+    await page.mouse.click(120, 60)
+    const pinned = ui.getByRole("textbox", { name: "Comment" })
+    while ((await pinned.getAttribute("placeholder")) === "Comment on the whole page") await page.waitForTimeout(10)
+    assert.equal(await pinned.inputValue(), "Tighter spacing")
+    await ui.getByRole("button", { name: "Send" }).click()
+    await page.evaluate(() => window.finishShot())
+    while (!drop.posts.length) await page.waitForTimeout(10)
+    assert.notEqual(drop.posts[0].data.kind, "page")
+    assert.equal(drop.posts[0].data.body, "Tighter spacing")
+  } finally {
+    await browser.close()
+  }
+}, 20_000)
+
 test("the page pill restores a pasted whole-page comment when Drop refuses it", async () => {
   const browser = await chromium.launch()
   try {
     const { drop, page, ui } = await open(browser)
     await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
-    await pickFromMenu(ui, "page")
+    await ui.locator("[data-action=comments]").click()
     const note = ui.getByPlaceholder("Comment on the whole page")
     await page.evaluate((text) => navigator.clipboard.writeText(text), DICTATED)
     await note.press("ControlOrMeta+V")
@@ -616,3 +639,109 @@ for (const [name, type] of [
     }
   }, 30_000)
 }
+
+test("review-script skips 1Hz layout when idle or hidden, ignores noisy attributes, and still tracks route changes and active threads", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { drop, page, ui } = await open(browser, html, { reducedMotion: "reduce" })
+    await page.waitForTimeout(100)
+    await page.evaluate(() => {
+      window.__vis = "visible"
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => window.__vis })
+      window.__rafCalls = 0
+      const origRaf = window.requestAnimationFrame.bind(window)
+      window.requestAnimationFrame = (cb) => {
+        window.__rafCalls++
+        return origRaf(cb)
+      }
+      window.__priceReads = 0
+      const price = document.getElementById("price")
+      const origRect = price.getBoundingClientRect.bind(price)
+      price.getBoundingClientRect = () => {
+        window.__priceReads++
+        return origRect()
+      }
+    })
+
+    // With no active threads or tours, the 1Hz interval skips scheduling layout.
+    await page.waitForTimeout(1300)
+    assert.deepEqual(await page.evaluate(() => ({ raf: window.__rafCalls, reads: window.__priceReads })), {
+      raf: 0,
+      reads: 0,
+    })
+
+    // Hidden with no threads still detects SPA route changes.
+    const getsBefore = drop.gets
+    await page.evaluate(() => {
+      window.__vis = "hidden"
+      document.dispatchEvent(new Event("visibilitychange"))
+      history.pushState(null, "", "/plans")
+    })
+    const deadline = Date.now() + 3000
+    while (!drop.pages.includes("/plans") && Date.now() < deadline) await page.waitForTimeout(25)
+    assert.equal(drop.pages.includes("/plans"), true)
+    assert.ok(drop.gets > getsBefore)
+
+    // Load an active thread while visible, then hide the tab: 1Hz layout must stop while hidden.
+    drop.threads = [
+      thread(1, {
+        body: "Check price",
+        page: "/plans",
+        selector: "#price",
+        label: 'h1 "Pro costs 12 € a month"',
+        spot: { x: 500, y: 500 },
+        ox: 0,
+        oy: 0,
+        ow: 100,
+        oh: 100,
+      }),
+    ]
+    await page.evaluate(() => {
+      window.__vis = "visible"
+      document.dispatchEvent(new Event("visibilitychange"))
+      window.dispatchEvent(new Event("focus"))
+    })
+    await ui.getByRole("button", { name: "Comment #1 by Ada" }).waitFor()
+
+    await page.evaluate(() => {
+      window.__vis = "hidden"
+      document.dispatchEvent(new Event("visibilitychange"))
+    })
+    await page.waitForTimeout(150)
+    await page.evaluate(() => {
+      window.__rafCalls = 0
+      window.__priceReads = 0
+    })
+    await page.waitForTimeout(1300)
+    assert.deepEqual(await page.evaluate(() => ({ raf: window.__rafCalls, reads: window.__priceReads })), {
+      raf: 0,
+      reads: 0,
+    })
+
+    // Visible again with an active thread: wait for a 1Hz layout tick, verify unrelated attributes do not trigger layout.
+    await page.evaluate(() => {
+      window.__vis = "visible"
+      document.dispatchEvent(new Event("visibilitychange"))
+    })
+    await page.waitForTimeout(150)
+    await page.evaluate(() => {
+      window.__rafCalls = 0
+      window.__priceReads = 0
+    })
+    await page.waitForFunction(() => window.__rafCalls > 0 && window.__priceReads > 0, null, { timeout: 2000 })
+
+    await page.evaluate(() => {
+      window.__rafCalls = 0
+      window.__priceReads = 0
+      const price = document.getElementById("price")
+      for (let i = 0; i < 10; i++) price.setAttribute("data-noise", String(i))
+    })
+    await page.waitForTimeout(200)
+    assert.deepEqual(await page.evaluate(() => ({ raf: window.__rafCalls, reads: window.__priceReads })), {
+      raf: 0,
+      reads: 0,
+    })
+  } finally {
+    await browser.close()
+  }
+}, 25_000)

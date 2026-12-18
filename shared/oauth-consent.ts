@@ -2,6 +2,8 @@ export const EXTENSION_REDIRECT = /^https:\/\/[a-z0-9-]+\.(?:chromiumapp\.org|ex
 
 export const NOTES_PATH = "/api/review/notes"
 
+export const FEED_PATH = "/api/agent/feed"
+
 export function consentDestination(redirectUri: string) {
   if (!URL.canParse(redirectUri)) return null
   const url = new URL(redirectUri)
@@ -13,12 +15,17 @@ export function consentDestination(redirectUri: string) {
   return { local: false, label: url.host }
 }
 
-export function grantsOnlyNotes(resource: unknown) {
-  const resources = [resource].flat()
-  return (
-    resources.length > 0 &&
-    resources.every(
-      (value) => typeof value === "string" && URL.canParse(value) && new URL(value).pathname === NOTES_PATH,
-    )
+const GRANTS = new Map<string, "notes" | "feed">([
+  [NOTES_PATH, "notes"],
+  [FEED_PATH, "feed"],
+])
+
+export function grantKind(resource: unknown): "notes" | "feed" | "full" {
+  const kinds = new Set(
+    [resource].flat().map((value) => {
+      const path = typeof value === "string" && URL.canParse(value) ? new URL(value).pathname : ""
+      return GRANTS.get(path) ?? "full"
+    }),
   )
+  return kinds.size === 1 ? [...kinds][0]! : "full"
 }

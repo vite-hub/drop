@@ -146,7 +146,7 @@ test("popup rules and SPA exceptions keep drafts with the original Drop and page
   reply().form!.requestSubmit()
   await vi.waitFor(() => expect(attempts).toHaveLength(2))
   expect(attempts[1]).toEqual(attempts[0])
-  ui().querySelector(".more")!.shadowRoot!.querySelector<HTMLButtonElement>("[data-item=page]")!.click()
+  ui().querySelector(".pill-actions")!.shadowRoot!.querySelector<HTMLButtonElement>("[data-action=comments]")!.click()
   comment().value = "Unsent comment"
   const details = () => ui().querySelector<HTMLInputElement>("#field-details")!
   details().value = "A custom field"

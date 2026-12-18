@@ -126,6 +126,23 @@ test("the content origin serves only the frame host, at any path, and nothing of
     assert.match(html, /event\.source !== parent/)
     assert.doesNotMatch(html, /__NUXT__|_nuxt/)
     assert.equal(response.headers.get("x-robots-tag"), "noindex, nofollow")
+    assert.match(response.headers.get("cache-control"), /public, max-age=300, stale-while-revalidate=/)
+    const etag = response.headers.get("etag")
+    assert.ok(etag)
+    const notModified = await contentMiddleware(
+      request(`https://drop-usercontent.example${path}`, {
+        headers: { "sec-fetch-dest": "iframe", "if-none-match": etag },
+      }),
+    )
+    assert.equal(notModified.status, 304, path)
+    assert.equal(notModified.headers.get("etag"), etag)
+    assert.equal(await notModified.text(), "")
+    const stale = await contentMiddleware(
+      request(`https://drop-usercontent.example${path}`, {
+        headers: { "sec-fetch-dest": "iframe", "if-none-match": '"different"' },
+      }),
+    )
+    assert.equal(stale.status, 200, path)
   }
   for (const [method, dest] of [
     ["GET", "empty"],

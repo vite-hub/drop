@@ -10,7 +10,7 @@ A **site review** is a drop for one website. Create one with **New › Site revi
 | Address                                                                     | Covers                                                                                                                  |
 | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | One origin, like `https://pr123-acme.preview.example.com`                   | That scheme, host, and port.                                                                                            |
-| A pattern with `*` as the first label, like `https://*.preview.example.com` | Every host one level under it, so one review covers every pull request's preview. Not deeper levels or the bare domain. |
+| A pattern with `*` as the first label, like `https://*.preview.example.com` | Every host one level under it, so one review covers every pull request's preview. Not deeper levels or the bare domain. A pattern that also covers Drop's own address skips it. |
 
 Addresses must be `https`, or `http` on `localhost`, `127.0.0.1`, or `*.localhost`. Each comment keeps the address it came from, so you can tell pull requests apart.
 
@@ -100,12 +100,12 @@ Show the bookmarks bar with :kbd[⌘] :kbd[Shift] :kbd[B] on a Mac or :kbd[Ctrl]
 ## Comment {#comment}
 
 1. Press **Comments**. The first time, a Drop window opens with the reviews that cover the page and that you may comment on. With one, you're connected for 12 hours; with several, you pick one by its name and owner; with none, **Start a review** creates one in your Site reviews folder and connects you to it. Signed out, you can comment only on a review shared as **Public, anyone comments**.
-2. Drag a box over what you mean. :kbd[Esc] cancels.
+2. Click a spot or drag a box over what you mean. To comment on the whole page, skip this step and type in the box that opened. :kbd[Esc] cancels.
 3. Write the note and press **Send**.
 
 The comment carries a screenshot of what you saw, sticky headers and fixed buttons included, with the page address and the element under the box. A box also sends a copy of the screenshot with the box drawn on it, which reads of the comment return as `markedScreenshot`. Drop keeps the viewport, the browser's user agent and the page's `vitehub:build` meta in the thread's context.
 
-The screenshot loads `modern-screenshot` from esm\.sh on the first box. If the page's Content Security Policy blocks it, or blocks <code>[:origin]</code> in `connect-src`, comments go without screenshots, or not at all. Allow both on preview builds.
+The screenshot loads `modern-screenshot` from Drop's own address on the first box. If the page's Content Security Policy blocks <code>[:origin]</code> in `script-src` or `connect-src`, comments go without screenshots, or not at all. Allow it on preview builds.
 
 ## Measure {#measure}
 

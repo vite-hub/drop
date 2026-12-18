@@ -20,7 +20,7 @@ Choose **More** → **Customize pill…** to put **Copy prompt** on the bar. **A
 
 On the **welcome page**, choose your Drop and connect your account. Once connected, press **Done** or open **Try an example page**. You can also skip connecting until you send your first comment.
 
-To leave your first comment, open a page and click **Drop** next to the address bar. If you haven't pinned it, look in the Extensions menu. Choose **Comments** at the bottom of the page, click what you want to comment on, write your comment and press **Send**.
+To leave your first comment, open a page and click **Drop** next to the address bar. If you haven't pinned it, look in the Extensions menu. Choose **Comments** at the bottom of the page, click what you want to comment on, write your comment and press **Send**. To comment on the whole page instead, type in the box that opens above the bottom edge without clicking the page.
 
 ## Connect your account {#connect}
 

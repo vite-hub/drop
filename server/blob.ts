@@ -13,6 +13,5 @@ export const authorize: BlobServeAnonymousAuthorize = async ({ event }) => {
   const pathname = event.context.params?._
   if (!pathname) throw new HTTPError({ status: 404, statusText: "Not found" })
   const { requireBlobAccess } = await import("./utils/content-access")
-  await requireBlobAccess(event, servedKey(pathname))
-  return true
+  return (await requireBlobAccess(event, servedKey(pathname))) ?? true
 }

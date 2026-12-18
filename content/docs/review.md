@@ -137,7 +137,7 @@ To comment on a running website, such as a preview deploy, see [Review a live si
 
 ### Review toolbar {#toolbar}
 
-Docs and apps show a review pill under the page. The bar starts with **Comments**, **Share**, Inbox and **More** (⋯, or :kbd[I]). The eye beside **Comments** hides pins. When at least one unresolved comment needs an answer, the **Copy prompt** icon appears to the left of **Comments**. **More** opens the rest of the actions: Activity, Download original, Copy as Markdown, Pin, Move to folder, Lifetime, Width, Marker, Rulers and guides, Measure, X-ray, Device mode, Zen mode, All comments, and **Customize pill…**. Each tool has a shortcut key that also works while the page has focus. In an app, the page keeps its own keys until a tool is on.
+Docs and apps show a review pill under the page. The bar starts with **Comments**, **Share**, Inbox and **More** (⋯, or :kbd[I]). The eye beside **Comments** hides pins. When at least one unresolved comment needs an answer, the **Copy prompt** icon appears to the left of **Comments**. **More** opens the rest of the actions: Activity, Download original, Copy as Markdown, Pin, Move to folder, Lifetime, Width, Marker, Rulers and guides, Measure, Move elements, X-ray, Device mode, Zen mode, All comments, and **Customize pill…**. Each tool has a shortcut key that also works while the page has focus. In an app, the page keeps its own keys until a tool is on.
 
 Choose **Customize pill…** under **More** (⋯) to pick which actions sit on the bar, toggle text labels with **Aa**, reorder items by dragging or with arrow keys, or reset to the default layout.
 
@@ -147,6 +147,7 @@ Choose **Customize pill…** under **More** (⋯) to pick which actions sit on t
 | Comment | :kbd[R] | Highlights the element under the pointer. Click to pin a comment, drag for an area. |
 | Marker | :kbd[B] | Freezes the page and lets you draw on it. See [Marker](#marker). |
 | Measure | :kbd[S] | Shows an element's size, padding, and margin, with its font, colors, gap, and corners. Click one to pick it, then point at another to see the distance between them. |
+| Move elements | :kbd[M] | On an HTML doc or an app, drag things where you want them and send that as a comment. See [Move elements](#move). On a Markdown doc, :kbd[M] copies it as Markdown. |
 | Rulers and guides | :kbd[U] | Pixel rulers along the top and left, on images and Markdown docs too. Drag a guide out of a ruler. Drag it back, or double-click it, to remove it. |
 | X-ray | :kbd[X] | Outlines every element without moving anything. |
 | Hide comments | | The eye beside **Comments**. Hides the pins and highlights while you look at the page. |
@@ -174,11 +175,19 @@ The Marker draws on a snapshot of the page and sends it as one comment. Press :k
 
 **Done** (:kbd[Enter], or :kbd[⌘Enter] while you type a label) opens the comment with the snapshot and your strokes attached, and the words under them quoted. The note is optional. The comment points at the part of the page you marked, and your strokes stay drawn there for everyone who opens the page. Agents read the marked words and the image with `read_drop`. :kbd[Esc] or **Cancel** throws the snapshot away.
 
+### Move elements {#move}
+
+Move elements shows an agent a layout change instead of describing it. On an HTML doc or an app, choose **Move elements** under **More** (⋯) or press :kbd[M], then drag a heading, a text or a button to where it should sit. To move a whole card or section, click it first, then drag it. Drop it on a line between its neighbours to reorder it or to put it in another container, or in open space to place it there. Double-click a text to reword it, and press :kbd[Backspace] on a picked element to remove it. :kbd[⌘Z] and :kbd[⌘⇧Z] undo and redo.
+
+**Done** (:kbd[⌘Enter]) opens a comment with a before and after picture and the list of what you changed, up to 20 elements at a time. The note is optional, and :kbd[Enter] sends it. The page stays as you left it while you write, then goes back: nothing is saved to the drop. :kbd[Esc] or **Cancel** also puts everything back.
+
+Agents read each change with `read_drop`: the element, where it was and where it went, with its old and new place in the page. They treat it as what you want to see, and write the markup and styles that get there. A page whose framework redraws itself can put an element back while you move it.
+
 ### Questions and pull requests {#decisions}
 
 Agents can ask review questions inside a Markdown doc with `::poll` blocks, or attach `decisions` to other drop kinds. Open questions appear in the **Questions** tab on the review pill, where each person answers for themselves and sees other answers once they respond. Questions marked `decide` record one settled answer for the team.
 
-Pull request docs that use `::pull` display one file at a time from a file tree beside the diff. When a drop links to a GitHub pull request and the deployment has [GitHub reviews configured](/docs/self-host#github-review), a **Review** button appears on the pill for instance admins. Connect your GitHub account once, pick **Comment**, **Approve**, or **Request changes**, and send your unsent Drop comments (including line comments on diff lines) as one GitHub review from your account. On a site review of [previews that name their pull request](/docs/sites#create), the button targets the preview you're looking at and sends only the comments made on it.
+Pull request docs that use `::pull` display one file at a time from a file tree beside the diff. When a drop links to a GitHub pull request and the deployment has [GitHub reviews configured](/docs/self-host#github-review), a **Review** button appears on the pill for instance admins. Connect your GitHub account once, pick **Comment**, **Approve**, or **Request changes**, and send your unsent comments on that drop (including line comments on diff lines) as one GitHub review from your account. Each drop sends its own review, so several drops can belong to one pull request: link it from each drop, or once from their folder. On a site review of [previews that name their pull request](/docs/sites#create), the button targets the preview you're looking at and sends only the comments made on it.
 
 ## Sharing {#sharing}
 
@@ -223,7 +232,7 @@ Drop publishes automatically when you pause. The first change starts a version. 
 
 ## Versions {#versions}
 
-An agent publishes the next version with `publish` and `previous` set to the drop's id or link, or a `?v=` link to any of its versions. It lands on top of the latest, with a changelog of up to 200 characters saying what changed; the doc itself shows only the current text. Sharing and lifetime carry over unless the agent changes them. If two publish at once, one gets a conflict, reads the latest, and publishes again.
+An agent publishes the next version with `publish` and `previous` set to the drop's id or link, or a `?v=` link to any of its versions. It lands on top of the latest, with a changelog of up to 200 characters saying what changed; the doc itself shows only the current text. Sharing and lifetime carry over unless the agent changes them. If two publish at once, one gets a conflict, reads the latest, and publishes again. For a small change to a long Markdown or HTML doc, the agent sends `edits`, exact replacements that Drop applies to the latest text, instead of the whole doc.
 
 **`base`** is the version the agent read. When someone published a newer one since, Drop refuses the publish with a conflict, creates no version, and tells the agent which version is latest, so it reads the drop again instead of writing over changes and comments it never saw. Without `base`, the version goes on top of the latest, as before.
 

@@ -54,6 +54,8 @@ const STYLE =
    as a ring, with the field inside it edgeless. */
 .pop { width: min(288px, 100dvw - 16px); max-height: calc(100dvh - 16px); overflow-y: auto; border: 0; border-radius: 6px 18px 18px 18px; box-shadow: 0 0 0 1px var(--border), 0 2px 4px rgb(0 0 0 / .06), 0 10px 24px -6px rgb(0 0 0 / .18); }
 .pop.above { border-radius: 18px 18px 18px 6px; }
+/* The whole-page box takes the hidden pill's place, at the bottom centre. */
+.pop.docked { width: min(360px, 100dvw - 16px); border-radius: 18px; }
 .pop:has(textarea:focus-visible) { box-shadow: 0 0 0 1px var(--ring), 0 2px 4px rgb(0 0 0 / .06), 0 10px 24px -6px rgb(0 0 0 / .18); }
 .pop .field { border: 0; background: none; }
 .thread { width: min(340px, 100dvw - 16px); max-height: min(448px, 100dvh - 32px); border-radius: 16px; font-size: 13px; line-height: 1.5; }
@@ -79,6 +81,7 @@ const STYLE =
 .meta b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .meta time { color: var(--muted); font-size: 12px; white-space: nowrap; }
 .text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.text a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .where { margin: 0 0 6px; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .avatar { display: inline-grid; place-items: center; width: 22px; height: 22px; flex: none; overflow: hidden; border-radius: 11px; background: var(--primary); color: var(--primary-fg); font: 600 10px/1 ui-sans-serif, system-ui, sans-serif; }
 .avatar img { width: 100%; height: 100%; object-fit: cover; }
@@ -663,6 +666,7 @@ const EXTENSION_UNFOLD = String.raw`// The content script keeps drafts only for 
       area = saved.area;
       area.savedFields = saved.fields;
       pill.hidden = true;
+      draw.hidden = !area.pick;
       if (area.boxed) { place(box, area.rect); box.hidden = false; }
       showComposer();
       if (!area.wholePage) {
@@ -826,8 +830,8 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
         { id: "prompt", label: "Copy prompt", icon: ICON.prompt, group: "Comments", bar: ${page}, title: "Copy a prompt for all comments waiting for an answer", press: () => copyPrompt() },
       ] : []),
       { id: "comments", label: step >= 0 ? "Select area" : "Comments", icon: step >= 0 ? "M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6" : !draw.hidden || !pop.hidden ? ICON.commenting : ICON.comment, group: "Comments", bar: true, named: true, pressed: !draw.hidden || !pop.hidden, count: openCount, title: commentsTitle, press: () => pressComment(false) },
-      ...(${allowsWholePage} ? [
-        { id: "page", label: step >= 0 ? "General comment" : "Comment on the whole page", icon: ICON.comment, group: "Comments", bar: step >= 0, named: step >= 0, press: () => pressComment(true) },
+      ...(${allowsWholePage} && step >= 0 ? [
+        { id: "page", label: "General comment", icon: ICON.comment, group: "Comments", bar: true, named: true, press: () => pressComment(true) },
       ] : []),
       ...(session ? [{ id: "share", label: "Share", icon: ICON.share, bar: ${page}, named: true, title: "Share this review in Drop", press: shareReview }] : []),
       { id: "mark", label: "Marker", icon: "m9 11-6 6v3h9l3-3M22 12l-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4", press: () => void markFromMenu() },
@@ -1012,6 +1016,22 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     if (className) node.className = className;
     if (text !== undefined) node.textContent = text;
     return node;
+  }
+  // A message's text with its web addresses as links, such as the ticket an agent filed.
+  function linked(body) {
+    const text = el("p", "text");
+    let at = 0;
+    linkify.find(body, "url").forEach((link) => {
+      if (!/^https?:/i.test(link.href)) return;
+      const anchor = el("a", "", link.value);
+      anchor.href = link.href;
+      anchor.target = "_blank";
+      anchor.rel = "noopener noreferrer";
+      text.append(body.slice(at, link.start), anchor);
+      at = link.end;
+    });
+    text.append(body.slice(at));
+    return text;
   }
 
   // Throttle missing targets on pages that re-render every frame (drop#163).
@@ -1338,7 +1358,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       const gone = away(message) ? "Outdated: the page no longer has " : "Was on ";
       item.appendChild(el("p", "where", gone + message.element.label));
     }
-    item.appendChild(el("p", "text", message.body));
+    item.appendChild(linked(message.body));
     if (first && message.fields) {
       const chips = el("div", "chips");
       Object.keys(message.fields).forEach((name) => {
@@ -2056,17 +2076,22 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     ${page ? "" : `if (bridge.commentError) return say(bridge.commentError);`}
     ${signInFirst}
     if (sending) return say("Sending your comment…");
+    // A tour keeps its own General comment button, so Select area only picks.
+    const touring = step >= 0;
     cancel();
     closeThread();
     list.hidden = true;
     pill.hidden = true;
-    if (wholePage) {
-      area = { wholePage: true };
+    if (!wholePage) {
+      warmCapture();
+      draw.hidden = false;
+      actions.update();
+    }
+    // Comments opens the box for the whole page; a click or a drag on the page pins the same note there instead.
+    if (wholePage || (!touring && ${allowsWholePage})) {
+      area = { wholePage: true, pick: !wholePage };
       return showComposer();
     }
-    warmCapture();
-    draw.hidden = false;
-    actions.update();
     layout();
   }
   function cancel(restoreFocus = true) {
@@ -2161,10 +2186,13 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     layout();
   }
   function positionComposer(rect) {
+    const docked = !rect && Boolean(area && area.pick);
+    pop.classList.toggle("docked", docked);
+    pop.style.bottom = docked ? Math.max(16, barClear) + "px" : "";
     if (!rect) {
       pop.classList.remove("above");
       pop.style.left = (innerWidth - pop.offsetWidth) / 2 + "px";
-      pop.style.top = (innerHeight - pop.offsetHeight) / 2 + "px";
+      pop.style.top = docked ? "auto" : (innerHeight - pop.offsetHeight) / 2 + "px";
       return;
     }
     const place = placeCard({
@@ -2655,7 +2683,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     };
     elementFor.delete(0);
     sendingBox = !box.hidden;
-    pop.hidden = true; box.hidden = true; pill.hidden = bar.hidden = false;
+    pop.hidden = true; box.hidden = true; draw.hidden = true; pill.hidden = bar.hidden = false;
     threads = [sending].concat(threads);
     render();
     actions.update();
@@ -2671,7 +2699,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   // The send didn't go through: the pin goes and the composer comes back with the note, to show why.
   function unsend() {
     if (!forgetSending()) return;
-    pop.hidden = false; box.hidden = !sendingBox; pill.hidden = true;
+    pop.hidden = false; box.hidden = !sendingBox; draw.hidden = !area?.pick; pill.hidden = true;
     render();
     newBox.note.focus({ preventScroll: true });
   }
@@ -3017,13 +3045,17 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     if (presence) presence.room.setLocal("active", active);
   }
   every(checkActive, 5000);
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") lastInput = Date.now(); checkActive(); }, { signal });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { lastInput = Date.now(); if (hasActiveLayout()) schedule(); } checkActive(); }, { signal });
 
   // Pins follow their elements: on scroll anywhere, on resize, and when the page changes under them.
-  addEventListener("scroll", schedule, { capture: true, passive: true });
-  addEventListener("resize", schedule, { passive: true });
+  const hasActiveLayout = () => threads.some((item) => !item.resolved) || openN !== null || hoverN !== null || !list.hidden || Boolean(sending) || step >= 0 || !inked.hidden;
+  const scheduleIfActive = () => { if (hasActiveLayout()) schedule(); };
+  addEventListener("scroll", scheduleIfActive, { capture: true, passive: true });
+  addEventListener("resize", scheduleIfActive, { passive: true });
+  const OBSERVED_ATTRIBUTES = ["class", "style", "hidden", "open", "id", ...commentTargets.attributes];
+  let mutateTimer = 0;
   const observer = new MutationObserver((records) => {
-    if (!threads.length && !sending && step < 0) return;
+    if (!hasActiveLayout()) return;
     const changes = records.filter((record) => host !== record.target && !host.contains(record.target));
     if (!changes.length) return;
     const labels = changes.filter((record) => record.type !== "attributes" || record.attributeName === "alt");
@@ -3031,16 +3063,22 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     for (const [n, known] of elementFor)
       if ((views && known.dynamic) || (known.el && labels.some((record) => known.el.contains(record.target)))) elementFor.delete(n);
     changedAt = performance.now();
-    schedule();
+    if (document.visibilityState === "hidden") return;
+    if (!mutateTimer) {
+      mutateTimer = setTimeout(() => {
+        mutateTimer = 0;
+        if (hasActiveLayout() && document.visibilityState !== "hidden") schedule();
+      }, 50);
+    }
   });
-  observer.observe(document.documentElement, { childList: true, characterData: true, attributes: true, subtree: true });
+  observer.observe(document.documentElement, { childList: true, characterData: true, attributes: true, subtree: true, attributeFilter: OBSERVED_ATTRIBUTES });
   // A single-page app changes the address without a load: each new page has its own threads.
   every(() => {
     syncPresencePage();
     if (session && pageKey() !== here) {
       closeThread(); elementFor.clear(); void refresh();
     }
-    else schedule();
+    else if (document.visibilityState !== "hidden" && hasActiveLayout()) schedule();
   }, 1000);
   // Other reviewers' new threads and replies show up while someone looks.
   every(() => { if (session && document.visibilityState === "visible" && !busy) void refresh(); }, 30000);
@@ -3112,7 +3150,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     leavePresence();
     cursors.set([]);
     captureRun++;
-    clearTimeout(toastTimer); clearTimeout(pointerTimer);
+    clearTimeout(toastTimer); clearTimeout(pointerTimer); clearTimeout(mutateTimer);
     cancelAnimationFrame(frame); cancelAnimationFrame(gaugeFrame);
     imageUrls.forEach((loading) => loading.then((url) => URL.revokeObjectURL(url), () => {}));
     imageUrls.clear();

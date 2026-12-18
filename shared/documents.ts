@@ -91,6 +91,12 @@ const DEFERRED_FILES_SCRIPT = String.raw`(() => {
   if (!waiting.length) return;
   const asked = new Set();
   const arrived = new Set();
+  const objectUrls = new Set();
+  addEventListener("pagehide", (event) => {
+    if (event.persisted) return;
+    for (const url of objectUrls) URL.revokeObjectURL(url);
+    objectUrls.clear();
+  });
   // Videos with their file but no frame yet: one without a poster prints blank until its first frame draws.
   const loading = new Set();
   const ask = (elements) => {
@@ -157,7 +163,11 @@ const DEFERRED_FILES_SCRIPT = String.raw`(() => {
       let url;
       for (const media of document.querySelectorAll("[data-drop-media]")) {
         if (media.dataset.dropMedia !== m.path) continue;
-        media.dataset.dropMediaObject = url ||= URL.createObjectURL(m.data);
+        if (!url) {
+          url = URL.createObjectURL(m.data);
+          objectUrls.add(url);
+        }
+        media.dataset.dropMediaObject = url;
         media.dataset.dropMediaSource = m.path;
         media.src = url;
         media.removeAttribute("data-drop-media");
