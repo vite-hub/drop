@@ -6,6 +6,7 @@ const props = defineProps<{
   dropId: string
   review: GitHubPull & { connected: boolean; preview?: string }
   refreshTarget: () => Promise<unknown>
+  open: boolean
 }>()
 const notify = useNotify()
 const emit = defineEmits<{ sent: [] }>()
@@ -19,11 +20,13 @@ const drops = useApi<PullDrop[]>(() => `/api/drops/${props.dropId}/github-review
   key: () => keys.pullDrops(props.dropId),
   query: computed(() => ({ preview: props.review.preview })),
   default: () => [],
-  immediate: connected.value,
+  immediate: false,
   lazy: true,
   server: false,
 })
-watch(connected, (value) => value && drops.refresh())
+watch([connected, () => props.open], ([isConnected, isOpen]) => isConnected && isOpen && drops.refresh(), {
+  immediate: true,
+})
 const stateOf = (drop: PullDrop) => (drop.pending ? `${drop.pending} pending` : drop.reviewed ? "Reviewed" : "")
 
 type Verdict = "COMMENT" | "APPROVE" | "REQUEST_CHANGES"
