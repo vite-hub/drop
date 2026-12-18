@@ -203,6 +203,8 @@ export function migrate({ comments: install = true } = {}) {
   for (const migration of migrations()) sql.exec(migration.sql)
   if (install) installComments(comments, { database: state.db })
 }
+/** Waits for the work Comments handed to `waitUntil` after a write, such as the notices to open pages. */
+export const flushComments = () => comments.flush()
 const authorOf = (row) => ({
   id: row.author_id,
   ...(row.author_name ? { name: row.author_name } : {}),

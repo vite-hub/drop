@@ -18,8 +18,6 @@ const recent = computed(() => newest.value.filter((drop) => !pinnedIds.value.has
 const dropsView = useDropsView()
 const term = usePaletteTerm()
 const open = usePaletteOpen()
-const toggle = usePaletteOpener()
-defineShortcuts({ meta_k: toggle })
 watch(open, (value) => {
   if (!value) term.value = ""
 })
@@ -35,7 +33,7 @@ watch(
   (opened) => {
     if (opened && term.value) caretToEnd.resume()
   },
-  { flush: "post" },
+  { flush: "post", immediate: true },
 )
 const parsed = computed(() => parseSearch(term.value))
 const filtered = computed(() => Boolean(parsed.value.folder || parsed.value.kinds.length))

@@ -1,24 +1,19 @@
 <script setup lang="ts">
 const open = useShortcutsOpen()
-onKeyStroke("?", (event) => {
-  if (event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey || event.altKey) return
-  const origin = event.composedPath()[0]
-  if (origin instanceof HTMLElement && (origin.getRootNode() !== document || origin.isContentEditable)) return
-  if (origin instanceof Element && origin.closest("input, textarea, select")) return
-  event.preventDefault()
-  open.value = !open.value
-})
-onKeyStroke("Escape", () => (open.value = false))
 
 const panel = useTemplateRef<HTMLElement>("panel")
 let returnFocus: HTMLElement | null = null
-watch(open, async (now) => {
-  if (now) {
-    returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    await nextTick()
-    panel.value?.focus({ preventScroll: true })
-  } else if (panel.value?.contains(document.activeElement)) returnFocus?.focus({ preventScroll: true })
-})
+watch(
+  open,
+  async (now) => {
+    if (now) {
+      returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
+      await nextTick()
+      panel.value?.focus({ preventScroll: true })
+    } else if (panel.value?.contains(document.activeElement)) returnFocus?.focus({ preventScroll: true })
+  },
+  { immediate: true },
+)
 </script>
 
 <template>

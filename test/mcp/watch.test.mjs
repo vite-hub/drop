@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { afterEach, beforeEach, test, vi } from "vite-plus/test"
 import { H3Event, toResponse } from "vite-hub/server"
 import { createMcpHandler } from "nitro-mcp-toolkit"
-import { event, migrate, queries, reset, sql, state, who } from "../cost/harness.mjs"
+import { event, flushComments, migrate, queries, reset, sql, state, who } from "../cost/harness.mjs"
 
 const { default: publish } = await import("../../server/mcp/tools/publish.ts")
 const { default: reply } = await import("../../server/mcp/tools/reply.ts")
@@ -470,6 +470,7 @@ test("on a team_edit drop, a teammate's comment wakes the watch and someone off 
     insert.run(id, id, `${id}@example.com`)
     await replyTo(theirs, { id, name: id }, "Feedback from outside the team")
   }
+  await flushComments()
   const start = queries.length
   assert.equal((await poll(url)).status, 200)
   const membership = queries.slice(start).filter(({ query }) => query.includes('from "member"'))
