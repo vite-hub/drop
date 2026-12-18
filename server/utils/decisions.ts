@@ -479,7 +479,13 @@ const changed = () =>
 
 async function pickBefore(dropId: string, id: string, voter: string) {
   const [row] = await db
-    .select({ text: dropPicks.text, images: dropPicks.images, at: dropPicks.at, version: dropPicks.version })
+    .select({
+      choices: dropPicks.choices,
+      text: dropPicks.text,
+      images: dropPicks.images,
+      at: dropPicks.at,
+      version: dropPicks.version,
+    })
     .from(dropPicks)
     .where(and(eq(dropPicks.dropId, dropId), eq(dropPicks.questionId, id), eq(dropPicks.voter, voter)))
   return row
@@ -643,7 +649,15 @@ export async function changePick(
     answer.message && (said || added.length)
       ? await addMessage(drop, who, decision, said ?? "", { at, images: added, requestId })
       : undefined
-  await notifySession()
+  const unchanged =
+    standing &&
+    !message &&
+    !added.length &&
+    before.version === version &&
+    (before.text ?? undefined) === text &&
+    JSON.stringify(before.choices) === JSON.stringify(choices) &&
+    JSON.stringify(previousImages) === JSON.stringify(images)
+  if (!unchanged) await notifySession()
   await noticeApproval(event, drop)
   const attached = await answerImagesById(images)
   const shown = images.flatMap((image) => attached.get(image) ?? [])
