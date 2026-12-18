@@ -202,3 +202,29 @@ test("delivery without a session leaves a start pending", async () => {
   assert.equal((await start()).body.last.status, "sent")
   assert.equal(events().length, 1)
 })
+
+test("a start is refused while no enabled computer may start sessions, and allowed again once one may", async () => {
+  const machine = (fields) =>
+    sql
+      .prepare(
+        "INSERT INTO agent_machines (owner_id, machine, last_poll_at, enabled, allow_start, starts, client_id) VALUES ('ada', 'studio-mac', 1, ?, ?, ?, 'everyplace')",
+      )
+      .run(...fields)
+  for (const fields of [
+    [0, 1, null],
+    [1, 0, null],
+    [1, 1, 0],
+  ]) {
+    sql.exec("DELETE FROM agent_machines")
+    machine(fields)
+    const refused = await start()
+    assert.equal(refused.status, 409, fields.join())
+    assert.equal(refused.body.data.code, "AGENT_START_OFF")
+    assert.equal((await conversation()).machine.canStart, false)
+    assert.deepEqual(events(), [])
+  }
+  sql.exec("DELETE FROM agent_machines")
+  machine([1, 1, 1])
+  assert.equal((await start()).status, 200)
+  assert.equal((await conversation()).machine.canStart, true)
+})
