@@ -26,8 +26,8 @@ async function withFrame(run, authored = true) {
     const context = await browser.newContext({ viewport: { width: 900, height: 600 }, reducedMotion: "reduce" })
     const doc = injectRuntime(PAGE, false, 0, authored)
     await context.route("**/*", (route) => {
-      const { hostname } = new URL(route.request().url())
-      if (hostname === "esm.sh")
+      const { hostname, pathname } = new URL(route.request().url())
+      if (hostname === "drop.test" && pathname === "/vendor/modern-screenshot/index.mjs")
         return route.fulfill({
           contentType: "text/javascript",
           headers: { "access-control-allow-origin": "*" },

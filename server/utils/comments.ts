@@ -1,5 +1,5 @@
 import { commentAnchor } from "#shared/comment-anchor"
-import { and, count, desc, eq, gte, inArray, isNull, like, or, type SQL, sql } from "drizzle-orm"
+import { and, asc, count, desc, eq, gte, inArray, isNull, like, or, type SQL, sql } from "drizzle-orm"
 import { HTTPError } from "vite-hub/server"
 import * as v from "valibot"
 import type {
@@ -779,13 +779,115 @@ export function openCounts(ids: string[]) {
   return countCommentThreads(db, { ids, kinds: ["drop", "site"], status: "open" })
 }
 
-export async function openThreadsFor(row: Pick<DropRow, "id" | "kind">, version?: number) {
-  const [error, threads] = await comments.list({
-    subject: { kind: row.kind === "site" ? "site" : "drop", id: row.id },
-    status: "open",
-    limit: 50,
-    ...(version === undefined ? {} : { revision: { lte: version } }),
+const CommentActorSchema = v.object({
+  id: v.string(),
+  name: v.optional(v.string()),
+  via: v.optional(v.string()),
+  model: v.optional(v.string()),
+})
+
+function parseActor(raw: string | null): CommentActor | undefined {
+  if (!raw) return undefined
+  try {
+    const parsed = v.safeParse(CommentActorSchema, JSON.parse(raw))
+    return parsed.success ? parsed.output : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function hasDropMeta(metadata: string | null) {
+  if (!metadata) return false
+  try {
+    return v.safeParse(CommentMeta, JSON.parse(metadata)).success
+  } catch {
+    return false
+  }
+}
+
+export interface OpenFolderThread {
+  id: string
+  n: number
+  dropId: string
+  author: { name: string | null; image: string | null }
+  actor: CommentActor | undefined
+  body: string
+  createdAt: number
+}
+
+export async function openThreadsForDrops(
+  items: readonly { row: Pick<DropRow, "id" | "kind">; version?: number }[],
+  limit = 50,
+): Promise<OpenFolderThread[]> {
+  if (!items.length || limit <= 0) return []
+  const targets = new Map<string, { id: string; version?: number }>()
+  for (const item of items) {
+    const kind = item.row.kind === "site" ? "site" : "drop"
+    targets.set(`${kind}:${item.row.id}`, { id: item.row.id, version: item.version })
+  }
+  const ids = [...new Set(items.map((item) => item.row.id))]
+  const threads = commentsSchema.vitehubCommentThreads
+  const messages = commentsSchema.vitehubCommentMessages
+  const rows = await db
+    .select({
+      id: threads.id,
+      n: threads.n,
+      subjectKind: threads.subjectKind,
+      subjectId: threads.subjectId,
+      metadata: threads.metadata,
+      revision: threads.revision,
+      authorName: threads.authorName,
+      authorImage: threads.authorImage,
+      actor: threads.actor,
+      createdAt: threads.createdAt,
+    })
+    .from(threads)
+    .where(
+      and(
+        inArray(threads.subjectKind, ["drop", "site"]),
+        inArray(threads.subjectId, sql`(SELECT value FROM json_each(${JSON.stringify(ids)}))`),
+        eq(threads.status, "open"),
+      ),
+    )
+    .orderBy(desc(threads.createdAt), desc(threads.id))
+  const matched: typeof rows = []
+  for (const row of rows) {
+    const target = targets.get(`${row.subjectKind}:${row.subjectId}`)
+    if (!target) continue
+    if (target.version !== undefined && (row.revision === null || row.revision > target.version)) continue
+    if (!hasDropMeta(row.metadata)) continue
+    matched.push(row)
+    if (matched.length >= limit) break
+  }
+  if (!matched.length) return []
+  const firstMessages = new Map<string, { body: string; actor: string | null }>()
+  const batches = await Promise.all(
+    chunkParameters(
+      matched.map((row) => row.id),
+      { reserved: 10 },
+    ).map((chunk) =>
+      db
+        .select({ threadId: messages.threadId, body: messages.body, actor: messages.actor })
+        .from(messages)
+        .where(inArray(messages.threadId, chunk))
+        .orderBy(asc(messages.createdAt), asc(messages.id)),
+    ),
+  )
+  for (const batch of batches) {
+    for (const message of batch) {
+      if (!firstMessages.has(message.threadId)) firstMessages.set(message.threadId, message)
+    }
+  }
+  return matched.map((row) => {
+    const first = firstMessages.get(row.id)
+    return {
+      id: row.id,
+      n: row.n,
+      dropId: row.subjectId,
+      author: { name: row.authorName, image: row.authorImage },
+      actor: parseActor(first?.actor ?? row.actor),
+      body: first?.body ?? "",
+      createdAt: row.createdAt,
+    }
   })
-  if (error) throw commentsFailure(error)
-  return threads.flatMap((thread) => dropThread(thread) ?? [])
 }
