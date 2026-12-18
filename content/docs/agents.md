@@ -243,6 +243,8 @@ An admin can connect the computer that runs their agent sessions, so messages an
 
 Each computer has a switch to turn it off, which pauses its messages until you turn it on again, and a switch for **Can start new sessions**. Drop can only turn starting off. A computer that has turned it off itself keeps it off. While no computer may start sessions, a drop's Agent panel says so instead of offering **Start a session**. **Disconnect** removes the computer and revokes its access, so it has to be connected again.
 
+Two computers with the same name get a row each. The second shows as the name with **(2)**, so you can turn off or disconnect one and keep the other.
+
 ## Private messages to your agent {#private-messages}
 
 An admin can write privately to the agent session responsible for a drop they own. Nobody else sees the messages, the replies or that they exist.

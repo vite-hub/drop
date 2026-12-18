@@ -470,7 +470,7 @@ export const PreviewPullsInput = v.pipe(
       v.string(),
       v.maxLength(63),
       v.description(
-        "The preview's label in place of *, with {number} where the pull request number sits, like pr{number}-demo for https://pr1234-demo.preview.example.com.",
+        "The preview's label in place of * or **, with {number} where the pull request number sits, like pr{number}-demo for https://pr1234-demo.preview.example.com under https://*.preview.example.com, or pr{number}-demo.preview under https://**.example.com.",
       ),
     ),
   }),

@@ -53,8 +53,12 @@ export const agentMachines = sqliteTable(
     allowStart: integer("allow_start", { mode: "boolean" }).notNull().default(true),
     starts: integer("starts", { mode: "boolean" }),
     clientId: text("client_id"),
+    machineId: text("machine_id"),
   },
-  (table) => [primaryKey({ columns: [table.ownerId, table.machine] })],
+  (table) => [
+    primaryKey({ columns: [table.ownerId, table.machine] }),
+    uniqueIndex("agent_machines_machine_id").on(table.ownerId, table.machineId),
+  ],
 )
 
 export const dropAgentSessions = sqliteTable(

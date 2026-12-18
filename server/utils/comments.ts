@@ -147,7 +147,7 @@ export function actorOf(who: Identity | null, declared?: AgentMetadata): Comment
   if (who?.actorKind !== "agent") return undefined
   const client = knownAgent(who.actorName)
   const signedIn = client?.label ?? (who.actorName.trim().slice(0, 80) || "Agent")
-  const { label, via } = declaredAgent(signedIn, declared?.harness)
+  const { label, via } = declaredAgent(signedIn, declared?.harness, declared?.through)
   return {
     id: client?.key ?? signedIn.toLowerCase(),
     name: label,
