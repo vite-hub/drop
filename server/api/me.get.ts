@@ -1,14 +1,14 @@
 // doctor-disable nuxt/middleware/no-route-middleware-api-security -- public on purpose: signed out, it answers null.
-import { inArray } from "drizzle-orm"
+import { eq, inArray } from "drizzle-orm"
 import { defineHandler } from "vite-hub/server"
 import { hostedConsoleUrl, resolvePublicUrl } from "vite-hub/runtime"
 import { db } from "vite-hub/database"
-import { organization } from "../databases/default/index"
+import { organization, skillSettings } from "../databases/default/index"
 import type { Viewer } from "#shared/types"
 import { expiryPolicy } from "../utils/expiry"
 import { identify } from "../utils/identity"
 import { sharePolicy } from "../utils/share"
-import settings from "../skills"
+import { EVIDENCE, LEGACY_EVIDENCE, SKILL_NAMES } from "../utils/skill-names"
 import { billingConfig, runsTeam, teamBilling, teamsEnabled } from "../utils/teams"
 
 function consoleUrl(request: Request, path: string) {
@@ -33,7 +33,14 @@ export default defineHandler(async (event): Promise<Viewer | null> => {
           .from(organization)
           .where(inArray(organization.id, ids))
       : [],
-    settings.enabled().then((enabled) => enabled.length),
+    db
+      .select({ name: skillSettings.name })
+      .from(skillSettings)
+      .where(eq(skillSettings.enabled, false))
+      .then((disabled) => {
+        const off = new Set(disabled.map(({ name }) => (name === LEGACY_EVIDENCE ? EVIDENCE : name)))
+        return SKILL_NAMES.filter((name) => !off.has(name)).length
+      }),
     billing.enabled ? teamBilling(ids) : { paid: new Set<string>(), pastDue: new Set<string>() },
   ])
   const teams = rows

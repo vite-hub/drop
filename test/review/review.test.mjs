@@ -42,6 +42,7 @@ const { default: embeddedPost } = await import("../../server/api/drops/[id]/revi
 const { default: dropComments } = await import("../../server/api/drops/[id]/comments.get.ts")
 const { default: dropCommentsPost } = await import("../../server/api/drops/[id]/comments.post.ts")
 const { default: reviewScript } = await import("../../server/routes/review.js.get.ts")
+const { default: reviewPresenceScript } = await import("../../server/routes/review-presence.js.get.ts")
 const { default: publish } = await import("../../server/mcp/tools/publish.ts")
 const { default: readDrop } = await import("../../server/mcp/tools/read_drop.ts")
 const { default: readFile } = await import("../../server/mcp/tools/read_file.ts")
@@ -1746,7 +1747,15 @@ test("review.js is one cacheable script with no key, inert until someone presses
   const response = reviewScript(request("/review.js"))
   assert.equal(response.headers.get("content-type"), "text/javascript; charset=utf-8")
   assert.equal(response.headers.get("cross-origin-resource-policy"), "cross-origin")
-  assert.match(response.headers.get("cache-control"), /public/)
+  assert.match(response.headers.get("cache-control"), /public.*stale-while-revalidate=/)
+  const etag = response.headers.get("etag")
+  assert.ok(etag)
+  const notModified = reviewScript(request("/review.js", { headers: { "if-none-match": etag } }))
+  assert.equal(notModified.status, 304)
+  assert.equal(notModified.headers.get("etag"), etag)
+  assert.equal(await notModified.text(), "")
+  assert.equal(reviewScript(request("/review.js", { headers: { "if-none-match": `W/${etag}` } })).status, 304)
+  assert.equal(reviewScript(request("/review.js", { headers: { "if-none-match": '"different"' } })).status, 200)
   const source = await response.text()
   assert.doesNotThrow(() => new Function(source))
   assert.equal(source, REVIEW_SCRIPT)
@@ -1755,6 +1764,24 @@ test("review.js is one cacheable script with no key, inert until someone presses
   assert.match(source, /window\.__dropReview \|\| document\.querySelector\("drop-review"\)\) return/)
   assert.match(source, /onCloneEachNode/, "sticky and fixed elements are pinned in the screenshot")
   assert.match(source, /"\/review\/connect\?origin=" \+ encodeURIComponent\(location\.origin\)/)
+
+  const presence = reviewPresenceScript(request("/review-presence.js"))
+  assert.equal(presence.status, 200)
+  assert.equal(presence.headers.get("content-type"), "text/javascript; charset=utf-8")
+  assert.equal(presence.headers.get("access-control-allow-origin"), "*")
+  assert.match(presence.headers.get("cache-control"), /public.*stale-while-revalidate=/)
+  const presenceEtag = presence.headers.get("etag")
+  assert.ok(presenceEtag)
+  const presenceNotModified = reviewPresenceScript(
+    request("/review-presence.js", { headers: { "if-none-match": presenceEtag } }),
+  )
+  assert.equal(presenceNotModified.status, 304)
+  assert.equal(presenceNotModified.headers.get("etag"), presenceEtag)
+  assert.equal(await presenceNotModified.text(), "")
+  assert.equal(
+    reviewPresenceScript(request("/review-presence.js", { headers: { "if-none-match": '"stale"' } })).status,
+    200,
+  )
 
   const bookmarklet = reviewBookmarklet("https://drop.example")
   assert.match(bookmarklet, /^javascript:\(function\(\)\{.*\}\)\(\)$/)
