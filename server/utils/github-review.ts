@@ -10,10 +10,10 @@ import { pullRequestOf } from "#shared/resources"
 import { previewPull } from "#shared/review"
 import { COMMENT_IMAGE_TYPES } from "#shared/schemas"
 import { isPublic } from "#shared/share"
-import type { GitHubPull, GitHubReviewLink, PullDiff } from "#shared/types"
+import type { GitHubPull, GitHubReviewLink, PullDiff, PullDrop } from "#shared/types"
 import { account, drops } from "../databases/default/index"
 import { threadsFor } from "./comments"
-import { type DropRow, findDrop, findDrops, permissions, readText, toSummary } from "./drops"
+import { type DropRow, findDrop, findDrops, listFolder, permissions, readText, toSummary } from "./drops"
 import { type Identity, requireIdentity } from "./identity"
 import { resourcesOf } from "./resources"
 import { seal, unseal } from "./review"
@@ -442,27 +442,27 @@ function reviewCoverage(reviews: GitHubReview[], githubId: number) {
   return { sent, since: lastReviewAt(external, githubId) }
 }
 
-async function commentsSince(
-  rows: DropRow[],
-  who: Identity,
-  { sent, since }: ReturnType<typeof reviewCoverage>,
-  pull: Pull,
-  event: H3Event,
-) {
+type Coverage = ReturnType<typeof reviewCoverage>
+type Threads = Awaited<ReturnType<typeof threadsFor>>["threads"]
+
+const unsentIn = (threads: Threads, who: Identity, { sent, since }: Coverage, preview?: string) =>
+  threads
+    .filter((thread) => !preview || thread.meta.page?.startsWith(`${preview}/`))
+    .sort((a, b) => a.n - b.n)
+    .flatMap((thread) => {
+      const messages = thread.messages.filter(
+        (message) =>
+          message.author.id === who.userId && !message.actor && message.createdAt > since && !sent.has(message.id),
+      )
+      return messages.length && !thread.meta.requestPending ? [{ thread, messages }] : []
+    })
+
+async function commentsSince(rows: DropRow[], who: Identity, coverage: Coverage, pull: Pull, event: H3Event) {
   const origin = event.url.origin
   const items = await Promise.all(
     rows.map(async (row) => {
       const { threads, attachments } = await threadsFor(row)
-      const written = threads
-        .filter((thread) => !pull.preview || thread.meta.page?.startsWith(`${pull.preview}/`))
-        .sort((a, b) => a.n - b.n)
-        .flatMap((thread) => {
-          const messages = thread.messages.filter(
-            (message) =>
-              message.author.id === who.userId && !message.actor && message.createdAt > since && !sent.has(message.id),
-          )
-          return messages.length && !thread.meta.requestPending ? [{ thread, messages }] : []
-        })
+      const written = unsentIn(threads, who, coverage, pull.preview)
       const shotIds = new Set(written.map(({ thread }) => thread.meta.dropId))
       shotIds.delete(row.id)
       const captures = row.kind === "site" && shotIds.size ? await findDrops([...shotIds], event) : undefined
@@ -555,6 +555,42 @@ export function reviewBody(message: string, items: ReviewItem[]) {
     )
   }
   return parts.join("\n\n")
+}
+
+export async function pullDrops(event: H3Event, row: DropRow, who: Identity, preview?: string): Promise<PullDrop[]> {
+  const pull = await pullRequestFor(row, who, event, preview)
+  if (!pull) return []
+  const folder = row.kind === "folder" ? row : row.parentId ? await findDrop(row.parentId, event) : null
+  const inside = folder && permissions(folder, who).view ? await listFolder(folder, event, { who }) : []
+  const found = await findDrops(
+    inside.filter((child) => child.kind !== "folder" && child.kind !== "link").map((child) => child.id),
+    event,
+  )
+  const linked = folder && (await pullRequestFor(folder, who, event))
+  const rows = [...found.values()].filter((child) => {
+    if (child.id === row.id) return true
+    if (child.expired || child.trashedAt || !permissions(child, who).view) return false
+    const own = explicitPull(child)
+    if (own) return samePull(own, pull)
+    return !previewPullsOf(child) && !!linked && samePull(linked, pull)
+  })
+  if (row.kind !== "folder" && !found.has(row.id)) rows.unshift(row)
+  const { token, id } = await tokenFor(event, who.userId)
+  const github = pullRequests(requireGitHubReview(event).provider({ token }))
+  const coverage = reviewCoverage(await github.reviews(pull.repo, pull.number), id)
+  return Promise.all(
+    rows.map(async (child) => {
+      const { threads } = await threadsFor(child)
+      return {
+        id: child.id,
+        title: child.title,
+        kind: child.kind,
+        path: dropPath(toSummary(child)),
+        pending: unsentIn(threads, who, coverage, child.id === row.id ? pull.preview : undefined).length,
+        reviewed: threads.some((thread) => thread.messages.some((message) => coverage.sent.has(message.id))),
+      }
+    }),
+  )
 }
 
 export async function sendReview(

@@ -317,6 +317,15 @@ export interface PullDiff {
   comments: { n: number; path: string; side: "additions" | "deletions"; lineNumber: number }[]
 }
 
+export interface PullDrop {
+  id: string
+  title: string
+  kind: DropKind
+  path: string
+  pending: number
+  reviewed: boolean
+}
+
 export type GitHubReviewLink = { connected: boolean } & (GitHubPull | { previews: PreviewPulls })
 
 export interface DropDetail extends DropSummary {
