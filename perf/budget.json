@@ -13,19 +13,19 @@
     "entry": {
       "jsRawBytes": 895000,
       "jsGzipBytes": 314000,
-      "cssBytes": 250000,
+      "cssBytes": 140000,
       "totalBytes": 1123300
     },
     "/": {
       "jsRawBytes": 1064000,
       "jsGzipBytes": 378000,
-      "cssBytes": 250000,
+      "cssBytes": 140000,
       "totalBytes": 1294000
     },
     "/drops": {
       "jsRawBytes": 1171000,
       "jsGzipBytes": 413000,
-      "cssBytes": 250000,
+      "cssBytes": 140000,
       "totalBytes": 1454900
     },
     "/d/[id]/[[slug]]": {

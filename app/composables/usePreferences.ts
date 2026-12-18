@@ -1,4 +1,4 @@
-import type { DocWidth } from "#shared/documents"
+import type { DocWidth } from "#shared/doc-width"
 import { injectRelativeNow } from "vite-hub/ui/headless"
 import type { DeviceFrameSize } from "vite-hub/ui"
 import type { PillLayout } from "~/utils/pill-layout"
