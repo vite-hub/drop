@@ -972,7 +972,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
       chip.style.left = r.right + scrollX - widths[i] - 6 + "px";
       chip.style.top = r.top + scrollY + 6 + "px";
     });
-    for (const el of watched) if (!nextW.has(el)) { resized.unobserve(el); watched.delete(el); }
+    for (const el of watched) if (el !== document.documentElement && !nextW.has(el)) { resized.unobserve(el); watched.delete(el); }
     nextW = null;
     if (unplaced.join() !== lastUnplaced) { lastUnplaced = unplaced.join(); post({ type: "unplaced", ids: unplaced }); }
     emphasise();
