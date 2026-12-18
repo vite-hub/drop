@@ -114,12 +114,12 @@ test("the same site always gets the same tile, and different sites usually a dif
   assert.match(siteTile("<x"), />X<\/text>/)
 })
 
-test("a host name is all the endpoint takes, and a doc's icons point at Drop", () => {
+test("a host name is all the endpoint takes, and a doc's icons point at Drop", async () => {
   assert.ok(FAVICON_HOST.test("github.com"))
   for (const bad of ["github.com/x", "GitHub.com", "a..b", "x".repeat(254), "github.com:443", "../etc"])
     assert.ok(!FAVICON_HOST.test(bad), bad)
   assert.equal(
-    absoluteFavicons('<img class="cp-img" src="/api/favicons/github.com">', "https://drop.example"),
+    await absoluteFavicons('<img class="cp-img" src="/api/favicons/github.com">', "https://drop.example"),
     '<img class="cp-img" src="https://drop.example/api/favicons/github.com" data-drop-site="github">',
   )
 })

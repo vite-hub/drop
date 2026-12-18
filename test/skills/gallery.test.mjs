@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { beforeEach, test } from "vite-plus/test"
 import { placeQuestions } from "../../server/utils/doc-questions.ts"
 import { migrate, reset } from "../cost/harness.mjs"
-const { lintMarkdown, renderMarkdownCached, RENDERER_SCRIPTS } = await import("../../server/utils/markdown-document.ts")
+const { lintMarkdown, renderMarkdownCached, rendererScripts } = await import("../../server/utils/markdown-document.ts")
 
 migrate()
 beforeEach(reset)
@@ -50,8 +50,8 @@ test("::gallery renders its photos as captioned cells that open in the zoom, fro
   assert.match(html, /data-zoom-gallery/)
   const inline = scripts(html)
   assert.ok(inline.length > 0, "the gallery's zoom needs its runtime")
-  for (const script of inline)
-    assert.ok(RENDERER_SCRIPTS.includes(script), "every renderer script is allowed by the CSP")
+  const allowed = await rendererScripts()
+  for (const script of inline) assert.ok(allowed.includes(script), "every renderer script is allowed by the CSP")
 })
 
 test("a poll with columns renders picture cards inside Drop's question box", async () => {
@@ -71,8 +71,8 @@ Which photos go in the album?
   assert.doesNotMatch(html, /unsupported-component|render-error/)
   assert.match(html, /data-drop-poll="album"/)
   assert.equal([...html.matchAll(/<img[^>]*src="https:\/\/example\.com\/(lake|market|roof)\.jpg"/g)].length, 3)
-  for (const script of scripts(html))
-    assert.ok(RENDERER_SCRIPTS.includes(script), "every renderer script is allowed by the CSP")
+  const allowed = await rendererScripts()
+  for (const script of scripts(html)) assert.ok(allowed.includes(script), "every renderer script is allowed by the CSP")
 })
 
 test("inline questions stay on their own side of visible content", async () => {
