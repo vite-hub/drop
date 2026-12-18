@@ -43,9 +43,16 @@ export function requireAgentOwner(drop: DropRow | null, who: Identity): DropRow 
   return drop
 }
 
+export function requireAgentView(drop: DropRow | null, who: Identity): DropRow {
+  if (who.role !== "admin") throw authError("ADMIN_REQUIRED")
+  if (drop && !permissions(drop, who).owner && permissions(drop, who).comment)
+    return { ...drop, ownerId: who.userId, pageActions: null }
+  return requireAgentOwner(drop, who)
+}
+
 export async function requireAgentDrop(event: H3Event) {
   const who = await requireAdmin(event)
-  const drop = requireAgentOwner(await findDrop(await routeId(event), event), who)
+  const drop = requireAgentView(await findDrop(await routeId(event), event), who)
   if (!permissions(drop, who).comment)
     throw new HTTPError({ status: 409, statusText: "This drop is in the Trash. Restore it first." })
   return { drop, who }
@@ -72,7 +79,9 @@ async function toMessages(threads: CommentThread[], who: Identity): Promise<Agen
 async function agentThreads(drop: DropRow) {
   const [error, listed] = await listCommentThreads(comments, { subject: subjectOf(drop) }, 10_000)
   if (error) throw commentsFailure(error)
-  return listed.threads.toSorted((a, b) => a.n - b.n)
+  return listed.threads
+    .filter(({ messages: [first] }) => first?.author.id === drop.ownerId)
+    .toSorted((a, b) => a.n - b.n)
 }
 
 export async function waitingMessages(drop: DropRow) {
@@ -177,6 +186,8 @@ async function deliver(
   const subject = subjectOf(drop)
   const [failed, earlier] = await comments.findThread({ subject, requestId })
   if (failed) throw commentsFailure(failed)
+  if (earlier && earlier.messages[0]?.author.id !== drop.ownerId)
+    throw new HTTPError({ status: 409, statusText: "Send the message again." })
   const thread =
     earlier ?? (await store({ subject, author: authorOf(who, who.name), revision: drop.version, requestId }))
   if (!earlier) logDrop(event, drop, { change: "agent-message" })
@@ -197,7 +208,10 @@ async function deliver(
 async function findAgentMessage(drop: DropRow, messageId: string) {
   const [error, thread] = await comments.getByMessage(messageId)
   if (error && error.code !== "COMMENTS_NOT_FOUND") throw commentsFailure(error)
-  const own = thread?.subject.kind === AGENT_THREAD && thread.subject.id === drop.id
+  const own =
+    thread?.subject.kind === AGENT_THREAD &&
+    thread.subject.id === drop.id &&
+    thread.messages[0]?.author.id === drop.ownerId
   if (!own || thread.messages[0]?.id !== messageId)
     throw new HTTPError({ status: 404, message: "No private message with that id on this drop." })
   return thread

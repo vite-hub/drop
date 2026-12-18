@@ -288,8 +288,8 @@ export async function messageStatuses(dropId: string, messageId?: string): Promi
   return byMessage(await agentFeedStore.find(null, { dropId, ...(messageId ? { messageId } : {}) }))
 }
 
-export async function dropStatuses(drop: Pick<DropRow, "id" | "decisions">) {
-  const notices = await agentFeedStore.find(null, { dropId: drop.id })
+export async function dropStatuses(drop: Pick<DropRow, "id" | "ownerId" | "decisions">) {
+  const notices = await agentFeedStore.find(drop.ownerId, { dropId: drop.id })
   const answers = new Map(
     notices.flatMap((notice) =>
       notice.kind === "decision" && notice.questionId ? [[notice.questionId, notice] as const] : [],

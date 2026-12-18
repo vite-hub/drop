@@ -22,7 +22,7 @@ beforeEach(() => {
 afterEach(settle)
 
 const call = mcp([updateDrop])
-const conversation = async (id = "doc") => (await ask(ada, agentGet, `/api/drops/${id}/agent`, { id })).body
+const conversation = async (id = "doc", who = ada) => (await ask(who, agentGet, `/api/drops/${id}/agent`, { id })).body
 const start = (body = {}, who = ada, id = "doc") =>
   ask(who, startPost, `/api/drops/${id}/agent/start`, {
     method: "POST",
@@ -85,13 +85,50 @@ test("only its admin owner gives a folder a project, and reads it back", async (
   assert.equal(sql.prepare("SELECT agent_project FROM drops WHERE id = 'top'").get().agent_project, null)
 })
 
-test("only the admin who owns the drop starts a session", async () => {
-  for (const who of [mate, boss, guest]) assert.ok([401, 403, 404].includes((await start({}, who)).status))
+test("only an admin who may comment on the drop starts a session", async () => {
+  for (const who of [mate, guest]) assert.ok([401, 403, 404].includes((await start({}, who)).status))
   assert.equal((await start({ project: "" })).status, 400)
   assert.equal((await start({ project: "x".repeat(201) })).status, 400)
   sql.exec("UPDATE drops SET trashed_at = 1 WHERE id = 'doc'")
   assert.equal((await start()).status, 409)
+  assert.equal((await start({}, boss)).status, 404)
   assert.deepEqual(events(), [])
+})
+
+test("another admin's start goes to their own computers, and each of them sees only their own start", async () => {
+  const theirs = computer("boss's", { owner: "boss", projects: ["boss-work"] })
+  await theirs.take()
+  await computer("one", { projects: ["reports"] }).take()
+  assert.deepEqual((await conversation("doc", boss)).start, {
+    project: null,
+    projects: ["boss-work"],
+    last: null,
+    allowed: true,
+  })
+  const requestId = crypto.randomUUID()
+  const mine = await start({ requestId })
+  assert.equal(mine.status, 200)
+  const asked = await start({ requestId, project: "boss-work" }, boss)
+  assert.equal(asked.status, 200)
+  assert.equal(asked.body.project, "boss-work")
+  assert.deepEqual(
+    events().map(({ owner_id, project }) => [owner_id, project]),
+    [
+      ["ada", "reports"],
+      ["boss", "boss-work"],
+    ],
+  )
+  assert.deepEqual(
+    (await theirs.take()).map(({ project }) => project),
+    ["boss-work"],
+  )
+  assert.deepEqual(
+    (await laptop.take()).map(({ project }) => project),
+    ["reports"],
+  )
+  assert.deepEqual((await conversation()).start.last, mine.body.last)
+  assert.deepEqual((await conversation("doc", boss)).start.last, asked.body.last)
+  assert.deepEqual((await start({ requestId })).body, mine.body)
 })
 
 test("a start gives one event with the project, and a second one waits for the first", async () => {

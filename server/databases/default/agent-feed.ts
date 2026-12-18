@@ -41,7 +41,7 @@ export const agentFeedEvents = sqliteTable(
     index("agent_feed_events_drop").on(table.dropId),
     uniqueIndex("agent_feed_events_message").on(table.messageId),
     uniqueIndex("agent_feed_events_pending_start")
-      .on(table.dropId)
+      .on(table.dropId, table.ownerId)
       .where(sql`${table.kind} = 'start' and ${table.status} in ('sent', 'queued', 'working')`),
   ],
 )

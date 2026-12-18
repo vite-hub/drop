@@ -11,7 +11,8 @@ import { logDrop } from "./logs"
 
 type StartRow = typeof agentFeedEvents.$inferSelect
 
-const startsOf = (drop: DropRow) => and(eq(agentFeedEvents.dropId, drop.id), eq(agentFeedEvents.kind, "start"))
+const startsOf = (drop: DropRow) =>
+  and(eq(agentFeedEvents.dropId, drop.id), eq(agentFeedEvents.ownerId, drop.ownerId), eq(agentFeedEvents.kind, "start"))
 
 const toLast = (row: StartRow): NonNullable<AgentStart["last"]> => ({
   status: row.status,
@@ -70,7 +71,7 @@ export const startAllowed = async (drop: DropRow, responsible: ResponsibleSessio
 
 export async function startSession(event: H3Event, drop: DropRow): Promise<Omit<AgentStart, "projects">> {
   const { project, requestId } = await readValidatedBody(event, AgentStartSchema)
-  const id = `${drop.id}:${requestId}`
+  const id = `${drop.id}:${drop.ownerId}:${requestId}`
   const asked = async () => {
     const [row] = await db
       .select()
