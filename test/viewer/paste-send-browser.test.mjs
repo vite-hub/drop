@@ -467,8 +467,8 @@ for (const [method, width] of [
       if (method === "vote") {
         const option = page.getByRole("button", { name: /Static/ })
         await option.press("Space")
-        await option.getByText("100%").waitFor()
-        assert.equal(await option.getAttribute("aria-pressed"), "true")
+        await page.getByRole("button", { name: /Static/, pressed: true }).waitFor()
+        assert.equal(await option.locator(".count").count(), 0, "one answer shows no percent")
       } else {
         const reply = method === "text" ? "Use both" : DICTATED
         await field.fill(reply)
