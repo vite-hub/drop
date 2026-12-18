@@ -41,7 +41,7 @@ const visible = computed(() =>
 )
 function pageLabel(url: URL) {
   const path = url.pathname + url.search + url.hash
-  return props.pattern ? `${previewLabel(props.siteUrl, url.origin) ?? url.hostname} ${path}` : path
+  return props.pattern ? `${previewLabel(props.siteUrl ?? "", url.origin) ?? url.hostname} ${path}` : path
 }
 </script>
 
