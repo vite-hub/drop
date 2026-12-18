@@ -639,3 +639,109 @@ for (const [name, type] of [
     }
   }, 30_000)
 }
+
+test("review-script skips 1Hz layout when idle or hidden, ignores noisy attributes, and still tracks route changes and active threads", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { drop, page, ui } = await open(browser, html, { reducedMotion: "reduce" })
+    await page.waitForTimeout(100)
+    await page.evaluate(() => {
+      window.__vis = "visible"
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => window.__vis })
+      window.__rafCalls = 0
+      const origRaf = window.requestAnimationFrame.bind(window)
+      window.requestAnimationFrame = (cb) => {
+        window.__rafCalls++
+        return origRaf(cb)
+      }
+      window.__priceReads = 0
+      const price = document.getElementById("price")
+      const origRect = price.getBoundingClientRect.bind(price)
+      price.getBoundingClientRect = () => {
+        window.__priceReads++
+        return origRect()
+      }
+    })
+
+    // With no active threads or tours, the 1Hz interval skips scheduling layout.
+    await page.waitForTimeout(1300)
+    assert.deepEqual(await page.evaluate(() => ({ raf: window.__rafCalls, reads: window.__priceReads })), {
+      raf: 0,
+      reads: 0,
+    })
+
+    // Hidden with no threads still detects SPA route changes.
+    const getsBefore = drop.gets
+    await page.evaluate(() => {
+      window.__vis = "hidden"
+      document.dispatchEvent(new Event("visibilitychange"))
+      history.pushState(null, "", "/plans")
+    })
+    const deadline = Date.now() + 3000
+    while (!drop.pages.includes("/plans") && Date.now() < deadline) await page.waitForTimeout(25)
+    assert.equal(drop.pages.includes("/plans"), true)
+    assert.ok(drop.gets > getsBefore)
+
+    // Load an active thread while visible, then hide the tab: 1Hz layout must stop while hidden.
+    drop.threads = [
+      thread(1, {
+        body: "Check price",
+        page: "/plans",
+        selector: "#price",
+        label: 'h1 "Pro costs 12 € a month"',
+        spot: { x: 500, y: 500 },
+        ox: 0,
+        oy: 0,
+        ow: 100,
+        oh: 100,
+      }),
+    ]
+    await page.evaluate(() => {
+      window.__vis = "visible"
+      document.dispatchEvent(new Event("visibilitychange"))
+      window.dispatchEvent(new Event("focus"))
+    })
+    await ui.getByRole("button", { name: "Comment #1 by Ada" }).waitFor()
+
+    await page.evaluate(() => {
+      window.__vis = "hidden"
+      document.dispatchEvent(new Event("visibilitychange"))
+    })
+    await page.waitForTimeout(150)
+    await page.evaluate(() => {
+      window.__rafCalls = 0
+      window.__priceReads = 0
+    })
+    await page.waitForTimeout(1300)
+    assert.deepEqual(await page.evaluate(() => ({ raf: window.__rafCalls, reads: window.__priceReads })), {
+      raf: 0,
+      reads: 0,
+    })
+
+    // Visible again with an active thread: wait for a 1Hz layout tick, verify unrelated attributes do not trigger layout.
+    await page.evaluate(() => {
+      window.__vis = "visible"
+      document.dispatchEvent(new Event("visibilitychange"))
+    })
+    await page.waitForTimeout(150)
+    await page.evaluate(() => {
+      window.__rafCalls = 0
+      window.__priceReads = 0
+    })
+    await page.waitForFunction(() => window.__rafCalls > 0 && window.__priceReads > 0, null, { timeout: 2000 })
+
+    await page.evaluate(() => {
+      window.__rafCalls = 0
+      window.__priceReads = 0
+      const price = document.getElementById("price")
+      for (let i = 0; i < 10; i++) price.setAttribute("data-noise", String(i))
+    })
+    await page.waitForTimeout(200)
+    assert.deepEqual(await page.evaluate(() => ({ raf: window.__rafCalls, reads: window.__priceReads })), {
+      raf: 0,
+      reads: 0,
+    })
+  } finally {
+    await browser.close()
+  }
+}, 25_000)
