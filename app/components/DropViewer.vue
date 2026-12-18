@@ -3050,6 +3050,17 @@ const reviewTab = computed(() => {
 watch(sideReview, (available) => {
   if (!available) reviewOpen.value = false
 })
+onMounted(() =>
+  watch(
+    () => route.query.review === "1" && route.path === dropPath(drop.value) && !!sideReview.value,
+    (requested) => {
+      if (!requested) return
+      void setQuery({ review: undefined })
+      void showReview()
+    },
+    { immediate: true },
+  ),
+)
 const wholePage = computed(() => pageComments.value.filter((comment) => comment.kind === "page" && needsLook(comment)))
 const pageTabShown = computed(
   () =>
@@ -4375,6 +4386,7 @@ watch(
         :key="drop.id"
         :drop-id="drop.id"
         :review="githubReview"
+        :open="reviewOpen"
         :refresh-target="() => state.drop.refresh()"
         @sent="reviewOpen && closeReview()"
       />
