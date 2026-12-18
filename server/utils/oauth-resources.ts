@@ -3,7 +3,13 @@ import type { H3Event } from "vite-hub/server"
 import type { McpOAuthOptions } from "vite-hub/auth/mcp"
 import { db } from "vite-hub/database"
 import { FEED_PATH, NOTES_PATH } from "#shared/oauth-consent"
-import { agentMachines, oauthAccessToken, oauthClient, oauthConsent, oauthRefreshToken } from "../databases/default/index"
+import {
+  agentMachines,
+  oauthAccessToken,
+  oauthClient,
+  oauthConsent,
+  oauthRefreshToken,
+} from "../databases/default/index"
 
 export const NOTES_TOKEN_SECONDS = 300
 
