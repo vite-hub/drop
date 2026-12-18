@@ -291,7 +291,7 @@ test("the page pill keeps rich links and images with a plain text caption in the
   const browser = await chromium.launch()
   try {
     const { ui, drop } = await open(browser)
-    await pickFromMenu(ui, "page")
+    await ui.locator("[data-action=comments]").click()
     const note = ui.getByPlaceholder("Comment on the whole page")
     await note.fill("See ")
     await note.evaluate((field) => {
@@ -315,12 +315,35 @@ test("the page pill keeps rich links and images with a plain text caption in the
   }
 }, 20_000)
 
+test("Comments opens the whole-page box, and a click on the page pins the same note there", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { drop, page, ui } = await open(browser)
+    await ui.locator("[data-action=comments]").click()
+    const note = ui.getByPlaceholder("Comment on the whole page")
+    await note.waitFor()
+    assert.ok(await note.evaluate((field) => field.matches(":focus")))
+    await note.fill("Tighter spacing")
+    await page.mouse.click(120, 60)
+    const pinned = ui.getByRole("textbox", { name: "Comment" })
+    while ((await pinned.getAttribute("placeholder")) === "Comment on the whole page") await page.waitForTimeout(10)
+    assert.equal(await pinned.inputValue(), "Tighter spacing")
+    await ui.getByRole("button", { name: "Send" }).click()
+    await page.evaluate(() => window.finishShot())
+    while (!drop.posts.length) await page.waitForTimeout(10)
+    assert.notEqual(drop.posts[0].data.kind, "page")
+    assert.equal(drop.posts[0].data.body, "Tighter spacing")
+  } finally {
+    await browser.close()
+  }
+}, 20_000)
+
 test("the page pill restores a pasted whole-page comment when Drop refuses it", async () => {
   const browser = await chromium.launch()
   try {
     const { drop, page, ui } = await open(browser)
     await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
-    await pickFromMenu(ui, "page")
+    await ui.locator("[data-action=comments]").click()
     const note = ui.getByPlaceholder("Comment on the whole page")
     await page.evaluate((text) => navigator.clipboard.writeText(text), DICTATED)
     await note.press("ControlOrMeta+V")
