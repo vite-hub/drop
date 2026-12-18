@@ -12,10 +12,11 @@ export const AgentFeedQuerySchema = v.object({
   after: v.optional(whole(Number.MAX_SAFE_INTEGER), "0"),
   wait: v.optional(whole(50), "0"),
   machine: word(80),
+  id: v.optional(word(80)),
   starts: v.optional(v.picklist(["1", "0"])),
 })
 
-export const AgentMachineNameSchema = v.object({ machine: word(80) })
+export const AgentMachineNameSchema = v.object({ machine: word(90) })
 
 export const AgentMachinePatchSchema = v.pipe(
   v.object({ enabled: v.optional(v.boolean()), allowStart: v.optional(v.boolean()) }),
