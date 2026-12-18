@@ -168,7 +168,7 @@ const agentOwner = useAgentOwner()
 const panelTab = ref<"comments" | "agent">("comments")
 const agentOpened = ref(false)
 const listShown = computed(() => commentsOpen.value && panelTab.value === "comments")
-const agentShown = computed(() => commentsOpen.value && panelTab.value === "agent")
+const agentShown = computed(() => reviewTab.value === "agent")
 const unseen = ref(drop.value.unseen?.count ?? 0)
 let unseenRequest = 0
 const unreadMessages = ref(new Set(drop.value.unseen?.messages))
@@ -3668,7 +3668,7 @@ watch(
     :agent="!!agentOwner && !trashed"
     @review="showReview"
     @comments="showComments"
-    @agent="showAgent()"
+    @agent="showAgent(undefined, false)"
     @close="closeReview"
   >
     <WorkspacePanel
