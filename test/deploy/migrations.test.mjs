@@ -128,6 +128,7 @@ test.each(["fresh database", "existing Wrangler ledger", "ledger with pins"])(
     const sessionsMigration = "0071_drop_agent_sessions.sql"
     const sessionTriggerMigration = "0072_page_actions_and_start.sql"
     const pendingStartMigration = "0078_agent_pending_start_per_owner.sql"
+    const sessionsPerOwnerMigration = "0080_agent_sessions_per_owner.sql"
     const applied =
       scenario === "fresh database"
         ? []
@@ -138,6 +139,7 @@ test.each(["fresh database", "existing Wrangler ledger", "ledger with pins"])(
               name !== sessionsMigration &&
               name !== sessionTriggerMigration &&
               name !== pendingStartMigration &&
+              name !== sessionsPerOwnerMigration &&
               name !== (scenario === "ledger with pins" ? "0017_comment_sends.sql" : pinsMigration),
           )
     const expected = entries.filter((entry) => !applied.includes(entry))
@@ -405,6 +407,7 @@ test("a D1 that recorded every earlier migration gets Send's tables, and a membe
   const send = all.find((migration) => migration.name === "0017_comment_sends.sql")
   const liveKey = all.find((migration) => migration.name === "0020_comment_sends_live_key.sql")
   const sessions = all.find((migration) => migration.name === "0071_drop_agent_sessions.sql")
+  const sessionsPerOwner = all.find((migration) => migration.name === "0080_agent_sessions_per_owner.sql")
   assert.ok(send, "0017_comment_sends is a migration")
   assert.ok(liveKey, "0020_comment_sends_live_key is a migration")
   try {
@@ -413,13 +416,16 @@ test("a D1 that recorded every earlier migration gets Send's tables, and a membe
     database.exec(
       "CREATE TABLE d1_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL)",
     )
-    for (const migration of all.filter((item) => ![send, liveKey, sessions].includes(item))) {
+    for (const migration of all.filter((item) => ![send, liveKey, sessions, sessionsPerOwner].includes(item))) {
       database.exec(migration.sql.replaceAll("--> statement-breakpoint", ""))
       database.prepare("INSERT INTO d1_migrations (name) VALUES (?)").run(migration.name)
     }
     const before = ledger(database)
     await migrateD1(database)
-    assert.deepEqual(ledger(database), [...before, ...[send, liveKey, sessions].map(({ name }) => name)])
+    assert.deepEqual(ledger(database), [
+      ...before,
+      ...[send, liveKey, sessions, sessionsPerOwner].map(({ name }) => name),
+    ])
     // The columns ViteHub reads and writes: a send's endpoint and agent thread, a code's thread, and who owns or
     // disabled an endpoint.
     const columns = (table) =>
@@ -455,7 +461,10 @@ test("a D1 that recorded every earlier migration gets Send's tables, and a membe
     assert.ok(database.prepare("SELECT name FROM sqlite_master WHERE name = 'vitehub_webhook_pairings'").get())
     assert.ok(database.prepare("SELECT name FROM sqlite_master WHERE name = 'vitehub_webhook_deliveries'").get())
     await migrateD1(database)
-    assert.deepEqual(ledger(database), [...before, ...[send, liveKey, sessions].map(({ name }) => name)])
+    assert.deepEqual(ledger(database), [
+      ...before,
+      ...[send, liveKey, sessions, sessionsPerOwner].map(({ name }) => name),
+    ])
   } finally {
     database.close()
   }

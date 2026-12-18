@@ -21,7 +21,8 @@ test("an older missing migration applies to a database with pins", async () => {
   // Indexes the tables 0017 creates, so a database without 0017 lacks it too.
   const liveKey = entries.find(({ name }) => name === "0020_comment_sends_live_key.sql")
   const sessions = entries.find(({ name }) => name === "0071_drop_agent_sessions.sql")
-  assert.ok(handoffs && liveKey && sessions)
+  const sessionsPerOwner = entries.find(({ name }) => name === "0080_agent_sessions_per_owner.sql")
+  assert.ok(handoffs && liveKey && sessions && sessionsPerOwner)
   const pins = "SELECT user_id, drop_id, at FROM drop_pins"
   const sends = "SELECT count(*) AS n FROM vitehub_comment_sends"
   const recorded = 'SELECT name FROM "__drizzle_migrations" WHERE name = ?'
@@ -30,7 +31,7 @@ test("an older missing migration applies to a database with pins", async () => {
       'CREATE TABLE "__drizzle_migrations" (id INTEGER PRIMARY KEY, hash TEXT NOT NULL, created_at NUMERIC, name TEXT, applied_at TEXT)',
     )
     for (const entry of entries) {
-      if (entry === handoffs || entry === liveKey || entry === sessions) continue
+      if ([handoffs, liveKey, sessions, sessionsPerOwner].includes(entry)) continue
       db.exec(entry.sql)
       db.prepare('INSERT INTO "__drizzle_migrations" (hash, created_at, name) VALUES (?, ?, ?)').run(
         createHash("sha256").update(entry.sql).digest("hex"),
@@ -60,6 +61,7 @@ test("an older missing migration applies to a database with pins", async () => {
     assert.ok(db.prepare(recorded).get(handoffs.tag))
     assert.ok(db.prepare(recorded).get(liveKey.tag))
     assert.ok(db.prepare(recorded).get(sessions.tag))
+    assert.ok(db.prepare(recorded).get(sessionsPerOwner.tag))
     assert.equal(db.prepare(sends).get().n, 0)
     assert.deepEqual({ ...db.prepare(pins).get() }, { user_id: "reader", drop_id: "doc", at: 42 })
   } finally {

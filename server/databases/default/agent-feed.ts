@@ -81,7 +81,7 @@ export const dropAgentSessions = sqliteTable(
     pickedBy: text("picked_by", { enum: ["owner", "agent"] }),
     pickedAt: integer("picked_at"),
   },
-  (table) => [primaryKey({ columns: [table.dropId, table.session] })],
+  (table) => [primaryKey({ columns: [table.dropId, table.ownerId, table.session] })],
 )
 
 export const agentFeedListeners = sqliteTable(

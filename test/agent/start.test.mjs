@@ -311,6 +311,37 @@ test("a start reads as replied only from its own admin's replies and publishes",
   assert.equal(await lastOf(boss), "replied")
 })
 
+test("two admins who name the same session each keep their own pick", async () => {
+  const theirs = computer("boss's", { owner: "boss" })
+  const pickAs = (who, session) =>
+    ask(who, sessionPut, "/api/drops/doc/agent/session", { method: "PUT", body: { session }, id: "doc" })
+  const picks = () =>
+    sql
+      .prepare("SELECT owner_id, session FROM drop_agent_sessions WHERE picked_at IS NOT NULL ORDER BY owner_id")
+      .all()
+      .map((row) => ({ ...row }))
+  await pickAs(ada, "shared")
+  const picked = await pickAs(boss, "shared")
+  assert.equal(picked.status, 200)
+  assert.equal(picked.body?.session, "shared")
+  assert.equal((await conversation()).responsible.pickedBy, "owner")
+  assert.deepEqual(picks(), [
+    { owner_id: "ada", session: "shared" },
+    { owner_id: "boss", session: "shared" },
+  ])
+
+  sql.exec("DELETE FROM drop_agent_sessions")
+  await pickAs(ada, "mine")
+  assert.equal((await start({}, boss)).status, 200)
+  const [event] = await theirs.take(0)
+  await theirs.ack({ id: event.id, status: "delivered", session: "mine" })
+  assert.deepEqual(picks(), [
+    { owner_id: "ada", session: "mine" },
+    { owner_id: "boss", session: "mine" },
+  ])
+  assert.equal((await conversation("doc", boss)).responsible.session, "mine")
+})
+
 test("a message whose turn ended without a reply lets the owner start a session", async () => {
   await pick("A")
   await send()

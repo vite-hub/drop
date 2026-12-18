@@ -46,7 +46,10 @@ export async function pickAgentSession(drop: Owned, who: Pick<Identity, "actorKi
     db
       .insert(dropAgentSessions)
       .values({ dropId: drop.id, ownerId: drop.ownerId, session, ...pick })
-      .onConflictDoUpdate({ target: [dropAgentSessions.dropId, dropAgentSessions.session], set: pick }),
+      .onConflictDoUpdate({
+        target: [dropAgentSessions.dropId, dropAgentSessions.ownerId, dropAgentSessions.session],
+        set: pick,
+      }),
     db
       .delete(dropAgentSessions)
       .where(
