@@ -153,6 +153,7 @@ const entry = `
     }
   }
   window.useNotify = () => ({ done: title => window.toasts.push(title) })
+  window.injectSiteCommentFields = () => undefined
   window.injectDropComments = () => ({
     addPageComment: async (body, files) => {
       if (window.failSend) return { error: "Offline. Try again." }
