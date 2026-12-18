@@ -433,7 +433,7 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? close() : und
       :default-size="24"
       :max-size="40"
       :min-size="18"
-      split="lg"
+      split
       :resizable="wide && detail"
       :ui="{ body: 'p-0 sm:p-0 gap-0 overflow-hidden' }"
     >

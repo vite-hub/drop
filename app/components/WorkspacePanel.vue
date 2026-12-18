@@ -5,7 +5,7 @@ const props = defineProps<{
   defaultSize?: number
   minSize?: number
   maxSize?: number
-  split?: boolean | "lg"
+  split?: boolean
   resizable?: boolean
   ui?: { body: string }
 }>()
@@ -16,15 +16,9 @@ const width = props.defaultSize
 <template>
   <div
     :id="id"
-    class="relative flex min-h-0 min-w-0 flex-col"
-    :class="
-      split === 'lg'
-        ? 'flex-1 lg:w-(--panel-width) lg:flex-none lg:shrink-0 lg:border-r lg:border-default'
-        : split
-          ? 'shrink-0 border-r border-default'
-          : 'flex-1'
-    "
-    :style="split === 'lg' ? { '--panel-width': width + 'rem' } : split ? { width: width + 'rem' } : undefined"
+    class="relative flex min-h-0 min-w-0 flex-1 flex-col"
+    :class="split && 'lg:w-(--panel-width) lg:flex-none lg:shrink-0 lg:border-r lg:border-default'"
+    :style="split ? { '--panel-width': width + 'rem' } : undefined"
   >
     <slot name="header" />
     <div :class="twMerge('flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 sm:p-6', ui?.body)">
