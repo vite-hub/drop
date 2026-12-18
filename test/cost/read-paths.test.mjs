@@ -225,7 +225,7 @@ test("repeated findDrop and findDropAt calls sharing event.context.dropPage exec
   assert.equal(queries.filter(({ query }) => /from "drops"/i.test(query)).length, 3)
 })
 
-test("GET /api/drops/:id supports ?omit=content, skips folderReview on ?prefetch=1, and exposes canonical link metadata", async () => {
+test("GET /api/drops/:id supports ?omit=content, keeps folderReview on ?prefetch=1, and exposes canonical link metadata", async () => {
   insertDrop("folder", { kind: "folder", blob_key: null, title: "Review", share: "public" })
   insertDrop("doc", { parent_id: "folder", title: "Latest Title", slug: "latest-slug", version: 2, share: "public" })
   insertVersion("doc", 1, { title: "Older Title" })
@@ -252,18 +252,12 @@ test("GET /api/drops/:id supports ?omit=content, skips folderReview on ?prefetch
   assert.equal("content" in old, false)
   assert.ok(old.html)
 
-  queries.length = 0
   const prefetchReq = event("/api/drops/doc?prefetch=1")
   prefetchReq.context.params = { id: "doc" }
   const prefetched = await detailHandler(prefetchReq)
-  assert.equal(prefetched.folderReview, undefined)
+  assert.equal(prefetched.folderReview?.items.length, 2)
   assert.equal(prefetched.approval?.version, 2)
   assert.equal(prefetched.content, "# Source")
-  assert.equal(
-    queries.filter(({ query }) => /from "drops".*left join "drop_approvals"/i.test(query)).length,
-    0,
-    "prefetch skips the folderReview sibling query",
-  )
 })
 
 test("childReviews and folderComments batch DB queries instead of N+1", async () => {

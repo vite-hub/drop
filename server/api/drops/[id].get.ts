@@ -61,7 +61,7 @@ export default defineHandler(async (event) => {
       event,
       served ? "none" : "all",
       event.url.searchParams.get("in") ?? undefined,
-      { skipFolderReview: prefetch, omitContent },
+      { omitContent },
     ),
     hub,
     drop.kind === "app" || drop.kind === "html" ? runtimeErrors(drop.id, drop.version) : undefined,

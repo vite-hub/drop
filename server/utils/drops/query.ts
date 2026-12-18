@@ -1110,7 +1110,6 @@ async function ownerProfileOf(id: string) {
 }
 
 export interface DropDetailOptions {
-  skipFolderReview?: boolean
   omitContent?: boolean
 }
 
@@ -1170,11 +1169,7 @@ export async function dropDetail(
     galleryOf(row, who, days),
     who ? (row.ownerProfile ?? ownerProfileOf(row.ownerId)) : null,
     who && canPinDrop(row, who) ? isPinned(row.id, who) : false,
-    reviewable
-      ? options.skipFolderReview
-        ? approvalOf(row.id, who).then((approval) => ({ approval, review: undefined }))
-        : folderReviewOf(row, who, days, { origin, in: inFolder }, event)
-      : undefined,
+    reviewable ? folderReviewOf(row, who, days, { origin, in: inFolder }, event) : undefined,
     labelsOf([row]),
     row.head ? undefined : decisionsOf(row, who, appText === "agent" && row.version > 1),
     row.kind === "folder" || isAttachment(row) ? undefined : unseenOn([row.id], who, who?.actorKind === "browser"),
