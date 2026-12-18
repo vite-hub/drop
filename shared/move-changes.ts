@@ -19,7 +19,7 @@ export const changeLines = (comment: Moved, indent = "   ") =>
     .join("")
 
 const PICTURE_GUIDE =
-  "A picture taken with numbers marks each change in the order listed: on the element in Before and in After (a removed one only in Before), where a dashed box shows where it came from. Older pictures have no numbers."
+  "Numbers on the picture mark each change in the order listed: in Before, and in After with a dashed box where it came from. Older pictures have none."
 export const moveGuide = (comments: Moved[]) =>
   comments.some((comment) => comment.changes?.length) ? `\n\n${MOVE_GUIDE} ${PICTURE_GUIDE}` : ""
 
