@@ -3,7 +3,7 @@
   "workerStartupGraph": {
     "files": 131,
     "rawBytes": 4410000,
-    "gzipBytes": 1185000
+    "gzipBytes": 1188000
   },
   "workerUpload": {
     "rawKiB": 33400,
@@ -29,15 +29,15 @@
       "totalBytes": 1454900
     },
     "/d/[id]/[[slug]]": {
-      "jsRawBytes": 1947000,
-      "jsGzipBytes": 671000,
-      "cssBytes": 275000,
+      "jsRawBytes": 1967000,
+      "jsGzipBytes": 677500,
+      "cssBytes": 325000,
       "totalBytes": 2311000
     },
     "/drops/[id]": {
-      "jsRawBytes": 1939000,
-      "jsGzipBytes": 667000,
-      "cssBytes": 275000,
+      "jsRawBytes": 1959000,
+      "jsGzipBytes": 673000,
+      "cssBytes": 325000,
       "totalBytes": 2302500
     }
   },
