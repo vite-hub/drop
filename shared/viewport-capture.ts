@@ -301,7 +301,7 @@ export const CAPTURE = String.raw`const MAX_BYTES = 4 * 1024 * 1024, LOAD_WAIT_M
         if (pinned || el.shadowRoot
           || (!(el instanceof SVGElement) && (getComputedStyle(el, "::before").position === "fixed" || getComputedStyle(el, "::after").position === "fixed"))) {
           inClipped = false;
-        } else if (el instanceof SVGElement && (!el.firstElementChild || !el.querySelector("foreignObject"))) {
+        } else if (el instanceof SVGElement && el.localName !== "foreignObject" && (!el.firstElementChild || !el.querySelector("foreignObject"))) {
           if (!hasSvgId(el)) return 0;
           pruneHidden(el);
           return 1;

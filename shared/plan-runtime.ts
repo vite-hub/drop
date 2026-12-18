@@ -1633,7 +1633,10 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
           g.fillStyle = color; g.beginPath();
           g.arc((left - cut.left) * k, (top - cut.top) * k, radius * k, 0, 2 * Math.PI); g.fill();
         }
-        image = await new Promise((resolve) => canvas.toBlob(resolve, "image/webp", 0.9));
+        const blob = (type, quality) => new Promise((resolve) => canvas.toBlob(resolve, type, quality));
+        image = await blob("image/webp", 0.9);
+        if (!image || image.size > MAX_BYTES) image = await blob("image/jpeg", 0.8);
+        if (image && image.size > MAX_BYTES) image = null;
       } finally {
         taken.canvas.width = taken.canvas.height = 0;
         canvas.width = canvas.height = 0;
