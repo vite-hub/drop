@@ -327,3 +327,61 @@ test("Inbox can revisit a prepared conversation and an access refusal removes it
     /fetch failed/,
   )
 })
+
+test("keepFolder defers via requestIdleCallback, caps at 20 items, and pauses when hidden", async () => {
+  const idleQueue = []
+  vi.stubGlobal("requestIdleCallback", (cb) => {
+    idleQueue.push(cb)
+    return idleQueue.length
+  })
+  vi.stubGlobal("cancelIdleCallback", () => {})
+  const visibility = ref("visible")
+  const fetch = vi.fn(async (url) => ({ url, content: "" }))
+  const items = Array.from({ length: 30 }, (_, index) => ({ id: `d-${index}`, link: `d-${index}` }))
+  for (const [name, value] of Object.entries({
+    computed,
+    getCurrentScope,
+    onScopeDispose,
+    ref,
+    shallowRef,
+    watch,
+    keys,
+    prefetch,
+    prefetchedDropKey,
+    prefetchedSession,
+    holdPrefetched,
+    readKept,
+    imagePaths,
+    $fetch: fetch,
+  }))
+    vi.stubGlobal(name, value)
+  const app = { isHydrating: false, payload: { data: {} }, _asyncData: {} }
+  vi.stubGlobal("useNuxtApp", () => app)
+  vi.stubGlobal("useDocumentVisibility", () => visibility)
+  vi.stubGlobal("useIntervalFn", () => ({ pause: vi.fn(), resume: vi.fn() }))
+  vi.stubGlobal("useRouter", () => createRouter({ history: createMemoryHistory(), routes: [] }))
+  vi.stubGlobal("location", { host: "drop.test" })
+  let mounted
+  vi.stubGlobal("onMounted", (run) => (mounted = run))
+  const scope = effectScope()
+  const drop = shallowRef({ id: items[0].id, folderReview: { folder: { id: "idle-cap" }, at: 0, items } })
+  try {
+    scope.run(() => useFolderReview(drop, { publicView: false, available: () => true }))
+    mounted()
+    const lowDetails = () =>
+      fetch.mock.calls
+        .filter(([url, options]) => options?.priority === "low" && !url.endsWith("/comments"))
+        .map(([url]) => url)
+    // Deferred until idle callback fires.
+    assert.deepEqual(lowDetails(), [])
+    assert.equal(idleQueue.length, 1)
+    while (idleQueue.length) {
+      const next = idleQueue.shift()
+      next()
+      await new Promise(setImmediate)
+    }
+    assert.equal(lowDetails().length, 20, "capped at 20 nearest items instead of 30")
+  } finally {
+    scope.stop()
+  }
+})

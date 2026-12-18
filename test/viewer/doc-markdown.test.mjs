@@ -24,26 +24,32 @@ test("the idle frame receives the loaded version's Markdown without an export re
   const { sendMarkdown, copyMarkdown } = new Function(
     "withComments",
     "drop",
+    "ref",
     "computed",
     "markdownOrigin",
     "absoluteFileLinks",
     "send",
     "copy",
+    "copyLoading",
+    "notify",
     "dropPath",
     "$fetch",
     `${handlers}\nreturn { sendMarkdown, copyMarkdown }`,
   )(
     computed(() => false),
     drop,
+    ref,
     computed,
     markdownOrigin,
     attachments.absoluteFileLinks,
     (message) => messages.push(message),
     (text, options) => copies.push({ text, ...options }),
+    async (text, options) => copies.push({ text: await text, ...options }),
+    { alert: () => {} },
     () => "/d/plan",
-    async (url) => {
-      requests.push(url)
-      return expected
+    async (url, options) => {
+      requests.push({ url, options })
+      return `# Fetched\n\n![Plan](${file}?raw)`
     },
   )
 
@@ -57,10 +63,111 @@ test("the idle frame receives the loaded version's Markdown without an export re
   sendMarkdown()
   assert.deepEqual(messages.at(-1), { type: "doc-markdown", text: "" })
 
-  drop.value = { ...drop.value, version: 4, content: undefined }
-  sendMarkdown()
+  // When content is omitted (?omit=content), raw markdown is fetched on demand and cached per version.
+  drop.value = { ...drop.value, version: 4, content: undefined, url: "/f/v4.md?raw" }
+  await sendMarkdown()
+  assert.deepEqual(requests, [{ url: "/f/v4.md?raw", options: { responseType: "text" } }])
+  assert.deepEqual(messages.at(-1), { type: "doc-markdown", text: `# Fetched\n\n![Plan](${markdownOrigin}${file})` })
+  await copyMarkdown("Markdown copied")
+  assert.equal(requests.length, 1, "reuses the cached on-demand fetch")
+  assert.deepEqual(copies.at(-1), {
+    text: `# Fetched\n\n![Plan](${markdownOrigin}${file})`,
+    key: "markdown",
+    announce: "Markdown copied",
+  })
+
+  // Non-markdown drops send null without fetching.
+  drop.value = { id: "img", version: 1, kind: "image", content: undefined }
+  await sendMarkdown()
   assert.deepEqual(messages.at(-1), { type: "doc-markdown", text: null })
-  assert.deepEqual(requests, [])
+  assert.equal(requests.length, 1)
+})
+
+test("live edit fetches raw Markdown on demand when content is omitted", async () => {
+  const editAtSource = transpileModule(viewer.match(/async function editAt\([\s\S]*?\n\}/)[0], {}).outputText
+  const startEditSource = transpileModule(
+    viewer.match(/let editSourceStarting[\s\S]*?async function startEdit\([\s\S]*?\n\}/)[0],
+    {},
+  ).outputText
+  const drop = ref({ id: "plan", version: 2, kind: "markdown", content: undefined, url: "/f/raw.md?raw" })
+  const clickedSource = ref(undefined)
+  const editPoint = ref(undefined)
+  let opened = 0
+  const fetched = []
+  const pending = Promise.withResolvers()
+  const { editAt, startEdit } = new Function(
+    "drop",
+    "ref",
+    "computed",
+    "nextTick",
+    "clickedSource",
+    "editPoint",
+    "live",
+    "editing",
+    "canEditDocument",
+    "writing",
+    "commentMode",
+    "popover",
+    "detailsPop",
+    "firstKeys",
+    "withComments",
+    "markdownOrigin",
+    "absoluteFileLinks",
+    "dropPath",
+    "$fetch",
+    "hideComments",
+    "closeComments",
+    "closeChanges",
+    "finishEditAt",
+    "preloadEditor",
+    `
+    let editPreview
+    ${handlers}
+    ${editAtSource}
+    ${startEditSource}
+    return { editAt, startEdit }
+    `,
+  )(
+    drop,
+    ref,
+    computed,
+    nextTick,
+    clickedSource,
+    editPoint,
+    { opening: ref(false), open: () => opened++ },
+    ref(false),
+    ref(true),
+    ref(false),
+    ref(false),
+    ref(null),
+    ref(false),
+    ref({ focus: () => {} }),
+    computed(() => false),
+    "https://drop.example",
+    attachments.absoluteFileLinks,
+    () => "/d/plan",
+    async (url) => {
+      fetched.push(url)
+      return pending.promise
+    },
+    () => {},
+    () => {},
+    () => {},
+    () => {},
+    () => {},
+  )
+
+  const point = () => ({})
+  await editAt(point, () => {})
+  assert.deepEqual(fetched, ["/f/raw.md?raw"])
+  assert.equal(clickedSource.value, undefined)
+  const starting = startEdit(point)
+  assert.equal(opened, 0, "waits for raw markdown before opening the editor")
+  pending.resolve("# Loaded on demand")
+  await starting
+  assert.equal(clickedSource.value, "# Loaded on demand")
+  assert.equal(opened, 1)
+  assert.equal(fetched.length, 1, "deduplicates the in-flight markdown load")
 })
 
 const thread = (n, body, extra = {}) => ({

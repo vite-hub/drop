@@ -262,7 +262,10 @@ export function usePresence(
   const commentsChange = computed(() => {
     const snapshot = peerStates.value
     if (!snapshot) return ""
-    return [...snapshot.states.values()].map((state) => state.comments ?? "").join()
+    return [...snapshot.states]
+      .filter(([clientId]) => clientId !== snapshot.current.clientId)
+      .map(([, state]) => state.comments ?? "")
+      .join()
   })
 
   return {
