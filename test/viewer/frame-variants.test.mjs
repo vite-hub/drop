@@ -4,7 +4,7 @@ import { computed, effectScope, ref, shallowRef, watch, watchEffect } from "vue"
 import { appPageFor } from "../../shared/project-bundle.ts"
 import { useViewerFrame } from "../../app/composables/useViewerFrame.ts"
 
-test("content-origin app frames keep their own picker unless they are the viewer's direct document", () => {
+test("content-origin app frames keep their own picker unless they are the viewer's direct document", async () => {
   const files = ref({
     "index.html": "<!doctype html><html><head></head><body>Home</body></html>",
     "nested.html": "<!doctype html><html><head></head><body>Nested</body></html>",
@@ -64,6 +64,7 @@ test("content-origin app frames keep their own picker unless they are the viewer
     )
     const lastDocument = () => sent.at(-1).html
     const hosted = (html) => html.includes("self.__dropVariantBar = true;")
+    await vi.dynamicImportSettled()
     assert.ok(hosted(viewer.srcdoc.value))
     receive({ type: "host", path: "/nested.html" })
     assert.ok(lastDocument().includes("Nested"))

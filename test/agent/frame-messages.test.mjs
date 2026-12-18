@@ -28,3 +28,10 @@ test("a page suggests up to 2000 characters and nothing else", () => {
   const { __drop, ...unmarked } = suggest
   assert.equal(parseFrameMessage(unmarked), null)
 })
+
+test("an image zoomed out of an embedded drop names the drop it came from", () => {
+  const image = { __drop: true, type: "image", src: "blob:null/1", alt: "Embedded drop", selector: "img", label: "img" }
+  assert.equal(parseFrameMessage({ ...image, embed: "abc123" }).embed, "abc123")
+  assert.equal(parseFrameMessage(image).embed, undefined)
+  assert.equal(parseFrameMessage({ ...image, embed: 4 }), null)
+})

@@ -9,6 +9,7 @@ import * as v from "valibot"
 import type { BufferedCommand } from "~/utils/editor-handoff"
 import type { ReadEditPoint } from "~/composables/useViewerFrame"
 import { EDITOR_IMAGE_PICK, editorImageExtension } from "#shared/editor-images"
+import "comark-ui/typeset.css"
 import "#shared/typeset.css"
 
 const props = defineProps<{
