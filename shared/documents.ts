@@ -2,13 +2,11 @@ import { escapeUTF8 as escapeHtml } from "entities"
 import type { PlanKind } from "./plans"
 import { DOC_HEADER_SCRIPT } from "./doc-header"
 import { DOC_MORPH_SCRIPT } from "./doc-morph"
+import { DOC_WIDTHS, type DocWidth } from "./doc-width"
 import { EMBED_PAGES } from "./frame-messages"
 import { injectRuntime, SWAP_IMAGE_SCRIPT, THEME_CSS } from "./plan-runtime"
 import { TALL_IMAGES_SCRIPT } from "./tall-images"
 import { TYPESET_CSS } from "./typeset"
-
-export const DOC_WIDTHS = { readable: "52rem", wide: "64rem", full: "80rem" } as const
-export type DocWidth = keyof typeof DOC_WIDTHS
 
 const DOCUMENT_EXTRA_CSS = `
 /* The text moves left only as far as it must to clear the viewer's floating panel (--drop-inset). Once the column
@@ -196,10 +194,10 @@ const EMBEDS_SCRIPT = String.raw`(() => {
     element.addEventListener(ready, done, { once: true });
     element.addEventListener("error", done, { once: true });
   };
-  // A video's bytes play from an object URL, let go once its box shows something else or the doc goes.
-  const videoUrls = new Map();
-  const letGo = (box) => { if (videoUrls.has(box)) { URL.revokeObjectURL(videoUrls.get(box)); videoUrls.delete(box); } };
-  addEventListener("pagehide", () => { for (const box of [...videoUrls.keys()]) letGo(box); });
+  // An embedded image's or video's bytes load from an object URL, let go once its box shows something else or the doc goes.
+  const objectUrls = new Map();
+  const letGo = (box) => { if (objectUrls.has(box)) { URL.revokeObjectURL(objectUrls.get(box)); objectUrls.delete(box); } };
+  addEventListener("pagehide", () => { for (const box of [...objectUrls.keys()]) letGo(box); });
   const ask = (elements) => {
     const links = [];
     for (const box of elements) {
@@ -367,11 +365,19 @@ const EMBEDS_SCRIPT = String.raw`(() => {
       letGo(box);
       const title = box.dataset.title || "Embedded drop";
       if (m.kind === "pdf") { showPdf(box, m.link, m); continue; }
-      if (m.kind === "image" && String(m.src).startsWith("data:image/")) {
+      if (m.kind === "image" && (m.data instanceof Blob || String(m.src).startsWith("data:image/"))) {
         const image = document.createElement("img");
         image.alt = title;
         pending(image, "load");
-        image.src = m.src;
+        if (m.data instanceof Blob) {
+          const index = boxes.filter((other) => linkOf.get(other) === m.link).indexOf(box);
+          image.setAttribute("data-comment-id", index > 0 ? "drop-embed:" + m.link + ":" + index : "drop-embed:" + m.link);
+          const url = URL.createObjectURL(m.data);
+          objectUrls.set(box, url);
+          image.src = url;
+        } else {
+          image.src = m.src;
+        }
         box.dataset.kind = "image";
         box.replaceChildren(image);
         continue;
@@ -384,7 +390,7 @@ const EMBEDS_SCRIPT = String.raw`(() => {
         video.preload = "auto";
         pending(video, "loadeddata");
         const url = URL.createObjectURL(m.data);
-        videoUrls.set(box, url);
+        objectUrls.set(box, url);
         video.src = url;
         box.dataset.kind = "video";
         box.replaceChildren(video);
@@ -506,8 +512,9 @@ export function planDocument(
 ): string {
   if (kind === "html") return injectRuntime(source, dark, inset, true, viewerOrigin)
   if (kind === "image") {
+    const src = source ? ` src="${escapeHtml(imageSource(source))}"` : ""
     return injectRuntime(
-      `<!doctype html><html style="overscroll-behavior-x:none"><head></head><body style="margin:0;min-height:100vh;display:grid;place-items:center;background:var(--muted)"><img data-drop-page-image src="${escapeHtml(imageSource(source))}" style="max-width:min(100%,960px);box-shadow:0 10px 40px rgb(0 0 0/.15);border-radius:10px" alt=""><script>${SWAP_IMAGE_SCRIPT}</script></body></html>`,
+      `<!doctype html><html style="overscroll-behavior-x:none"><head></head><body style="margin:0;min-height:100vh;display:grid;place-items:center;background:var(--muted)"><img data-drop-page-image${src} style="max-width:min(100%,960px);box-shadow:0 10px 40px rgb(0 0 0/.15);border-radius:10px" alt=""><script>${SWAP_IMAGE_SCRIPT}</script></body></html>`,
       dark,
     )
   }

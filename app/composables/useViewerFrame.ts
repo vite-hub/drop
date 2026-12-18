@@ -1,14 +1,37 @@
 import { writtenBy } from "#shared/agents"
-import { DOC_WIDTHS, type DocWidth, imageSource, planDocument } from "#shared/documents"
+import type * as DocumentsModule from "#shared/documents"
+import { DOC_WIDTHS, type DocWidth } from "#shared/doc-width"
 import type { EditPoint, FrameMessage } from "#shared/frame-messages"
-import { awaitsPicker, injectRuntime, loadPicker, withVariantBar } from "#shared/plan-runtime"
-import { appLocation, appPageFor, appStaticPageFor, buildProjectDocument } from "#shared/project-bundle"
+import type * as PlanRuntime from "#shared/plan-runtime"
+import type * as ProjectBundle from "#shared/project-bundle"
+import { appLocation, appPageFor, appStaticPageFor } from "#shared/project-url"
 import type { DropComment, DropDetail, DropRuntimeError } from "#shared/types"
 import type { ViewerTool } from "~/composables/useViewerAnnotations"
 import type { Presence } from "~/composables/usePresence"
 import type { FrameBox } from "./useDropFrame"
 import { readMediaSpots, saveMediaSpot } from "../lib/media-resume.client"
 import { retryingLoad } from "../lib/retry-load"
+
+function cachedLoader<T>(load: () => Promise<T>) {
+  let cached: T | undefined
+  let loading: Promise<T> | undefined
+  return {
+    get: () => cached,
+    load: () =>
+      cached
+        ? Promise.resolve(cached)
+        : (loading ??= load()
+            .then((mod) => (cached = mod))
+            .catch((error) => {
+              loading = undefined
+              throw error
+            })),
+  }
+}
+
+const planRuntimeLoader = cachedLoader<typeof PlanRuntime>(() => import("#shared/plan-runtime"))
+const documentsLoader = cachedLoader<typeof DocumentsModule>(() => import("#shared/documents"))
+const projectBundleLoader = cachedLoader<typeof ProjectBundle>(() => import("#shared/project-bundle"))
 
 type RuntimeReport = {
   kind: Extract<FrameMessage, { type: "runtime-error" }>["kind"]
@@ -111,9 +134,40 @@ export function useViewerFrame(options: {
   })
   const trashed = computed(() => drop.value.trashedAt !== null)
 
-  let imagePage: { id: string; dark: boolean; data: string; shown: string } | undefined
+  const serverApp = computed(() => Boolean(drop.value.serverOrigin))
+  const planRuntime = shallowRef(planRuntimeLoader.get())
+  const documentsModule = shallowRef(documentsLoader.get())
+  const projectBundle = shallowRef(projectBundleLoader.get())
+  const ensurePlanRuntime = retryingLoad(() => planRuntimeLoader.load().then((mod) => (planRuntime.value = mod)), {
+    ready: () => {},
+    failed: (error) => reportClientError("frame-runtime", error, { drop: drop.value.id }),
+  })
+  const ensureDocuments = retryingLoad(() => documentsLoader.load().then((mod) => (documentsModule.value = mod)), {
+    ready: () => {},
+    failed: (error) => reportClientError("frame-documents", error, { drop: drop.value.id }),
+  })
+  const ensureProjectBundle = retryingLoad(
+    () => projectBundleLoader.load().then((mod) => (projectBundle.value = mod)),
+    {
+      ready: () => {},
+      failed: (error) => reportClientError("frame-project", error, { drop: drop.value.id }),
+    },
+  )
+  const ensureAppRuntime = () => Promise.all([ensurePlanRuntime(), ensureProjectBundle()]).then(([a, b]) => a && b)
+  const ensureDocumentRuntime = () => Promise.all([ensurePlanRuntime(), ensureDocuments()]).then(([a, b]) => a && b)
+  watch(
+    [mounted, () => drop.value.kind, serverApp],
+    ([isMounted, kind, isServerApp]) => {
+      if (!isMounted || isServerApp) return
+      if (kind === "app") void ensureAppRuntime()
+      else if (kind === "markdown" || kind === "html" || kind === "image" || kind === "file")
+        void ensureDocumentRuntime()
+    },
+    { immediate: true },
+  )
+
+  let imagePage: { id: string; dark: boolean; shown?: Blob } | undefined
   const imageBlob = shallowRef<Blob>()
-  const { base64: imageData } = useBase64(imageBlob)
   onMounted(() =>
     watch(
       () => (drop.value.kind === "image" ? drop.value.url : undefined),
@@ -147,7 +201,7 @@ export function useViewerFrame(options: {
     { immediate: true, flush: "sync" },
   )
   const variantBar = (html: string, { id, version } = drop.value) =>
-    options.variantBar && html ? withVariantBar(html, `${id}@${version}`) : html
+    options.variantBar && html && planRuntime.value ? planRuntime.value.withVariantBar(html, `${id}@${version}`) : html
   const readPages = shallowRef(new Map<string, string | null>())
   watch([() => drop.value.id, () => drop.value.version], () => {
     readPages.value = new Map()
@@ -158,24 +212,25 @@ export function useViewerFrame(options: {
     files.value[path] === undefined &&
     !readPages.value.has(path)
   const pickerLoaded = shallowRef(false)
-  const startPicker = retryingLoad(loadPicker, {
+  const startPicker = retryingLoad(async () => (await planRuntimeLoader.load()).loadPicker(), {
     ready: () => (pickerLoaded.value = true),
     failed: (error) => reportClientError("prototype-picker", error, { drop: drop.value.id }),
   })
   function waitsForPicker(html: string) {
-    if (!awaitsPicker(html)) return false
+    if (!planRuntime.value?.awaitsPicker(html)) return false
     void startPicker()
     return !pickerLoaded.value
   }
   function projectDocument(path: string) {
+    if (!projectBundle.value) return ""
     const html = readPages.value.get(path)
     const source = html != null ? { ...files.value, [path]: html } : files.value
-    return buildProjectDocument(source, path)
+    return projectBundle.value.buildProjectDocument(source, path)
   }
   function appDocument(path: string) {
-    if (unread(path)) return ""
+    if (unread(path) || !planRuntime.value || !projectBundle.value) return ""
     const document = projectDocument(path)
-    return waitsForPicker(document) ? "" : injectRuntime(document, dark.value, startInset, true)
+    return waitsForPicker(document) ? "" : planRuntime.value.injectRuntime(document, dark.value, startInset, true)
   }
   const content = computed(() => frameContent())
   const kept = shallowRef<{ id: string; content: string } | null>(null)
@@ -194,7 +249,8 @@ export function useViewerFrame(options: {
     return attached.ready.value ? attached.inline(drop.value.html ?? "") : ""
   })
   function markdownDocument(markdown: DropDetail) {
-    return planDocument(
+    if (!documentsModule.value) return ""
+    return documentsModule.value.planDocument(
       "markdown",
       markdown.content ?? "",
       dark.value,
@@ -209,18 +265,19 @@ export function useViewerFrame(options: {
     const { kind } = drop.value
     if (!mounted.value || kind === "folder" || kind === "site" || kind === "board" || kind === "link") return ""
     if (kind === "app") return appDocument(page.value)
+    if (!documentsModule.value || !planRuntime.value) return ""
     if (kind === "image") {
       if (imagePage?.id !== drop.value.id || imagePage.dark !== dark.value) {
-        if (!imageData.value) return ""
-        imagePage = { id: drop.value.id, dark: dark.value, data: imageData.value, shown: imageData.value }
+        if (!imageBlob.value) return ""
+        imagePage = { id: drop.value.id, dark: dark.value }
       }
-      return planDocument("image", imagePage.data, dark.value, "", startInset)
+      return documentsModule.value.planDocument("image", "", dark.value, "", startInset)
     }
     if (attached.deferred.value) return markdownDocument(drop.value)
     if (!attached.ready.value) return ""
     const source = attached.inline(drop.value.content ?? "")
     if (kind === "html" && waitsForPicker(source)) return ""
-    return planDocument(
+    return documentsModule.value.planDocument(
       kind,
       source,
       dark.value,
@@ -236,6 +293,10 @@ export function useViewerFrame(options: {
   const hostUrl = () => (contentOrigin.value ? contentOrigin.value + (isApp.value ? location.value : "/") : undefined)
   const frameSrc = ref(hostUrl())
   const frameKey = ref(0)
+  const spareCache = new Map<
+    string,
+    { cacheKey: string; html: string | undefined; content: string | undefined; srcdoc: string }
+  >()
   const docFrames = useDocFrames(
     () => {
       const { id } = drop.value
@@ -245,14 +306,27 @@ export function useViewerFrame(options: {
           : null
       return srcdoc.value ? { id, srcdoc: srcdoc.value, ...(isApp.value ? { place: page.value } : {}) } : null
     },
-    () =>
-      mounted.value && drop.value.kind === "markdown"
-        ? (options.neighbours?.() ?? []).flatMap((next) =>
-            next.kind === "markdown" && !next.contentOrigin
-              ? [{ id: next.id, srcdoc: variantBar(markdownDocument(next), next) }]
-              : [],
-          )
-        : [],
+    () => {
+      if (!mounted.value || drop.value.kind !== "markdown" || !documentsModule.value || !planRuntime.value) return []
+      const neighbours = options.neighbours?.() ?? []
+      const keep = new Set<string>()
+      const spares: { id: string; cacheKey: string; srcdoc: string }[] = []
+      for (const next of neighbours) {
+        if (next.kind !== "markdown" || next.contentOrigin) continue
+        keep.add(next.id)
+        const cacheKey = `${next.id}\0${next.version}\0${dark.value ? 1 : 0}\0${startWidth}\0${startZen ? 1 : 0}\0${startInset}\0${options.variantBar ? 1 : 0}`
+        let cached = spareCache.get(next.id)
+        if (!cached || cached.cacheKey !== cacheKey || cached.html !== next.html || cached.content !== next.content) {
+          const builtDoc = variantBar(markdownDocument(next), next)
+          if (!builtDoc) continue
+          cached = { cacheKey, html: next.html, content: next.content, srcdoc: builtDoc }
+          spareCache.set(next.id, cached)
+        }
+        spares.push({ id: next.id, cacheKey: cached.cacheKey, srcdoc: cached.srcdoc })
+      }
+      for (const id of spareCache.keys()) if (!keep.has(id)) spareCache.delete(id)
+      return spares
+    },
     () => {
       const view = options.variantBar ? canvasViewOn(globalThis.location?.hash ?? "", drop.value.version) : null
       return view ? [{ type: "picker", do: "view", hash: view }] : []
@@ -320,17 +394,45 @@ export function useViewerFrame(options: {
   })
 
   async function answerFrames(path: string, ids: string[]) {
-    const document = projectDocument(path)
-    if (awaitsPicker(document)) {
-      const { id, version } = drop.value
-      const key = frameKey.value
-      const shown = frame.value
-      if (!(await startPicker())) return
-      if (frame.value !== shown || frameKey.value !== key || drop.value.id !== id || drop.value.version !== version)
-        return
+    const { id, version } = drop.value
+    const key = frameKey.value
+    const shown = frame.value
+    const current = () =>
+      frame.value === shown && frameKey.value === key && drop.value.id === id && drop.value.version === version
+    if (!planRuntime.value || !projectBundle.value) {
+      if (!(await ensureAppRuntime()) || !current()) return
     }
-    const html = injectRuntime(document, dark.value, startInset, true)
-    for (const id of ids) send({ type: "document", id, html })
+    const document = projectDocument(path)
+    if (planRuntime.value!.awaitsPicker(document)) {
+      if (!(await startPicker()) || !current()) return
+    }
+    const html = planRuntime.value!.injectRuntime(document, dark.value, startInset, true)
+    for (const target of ids) send({ type: "document", id: target, html })
+  }
+
+  function sendDocument(grant?: string) {
+    const reply = () => {
+      asked = true
+      frameDocument = srcdoc.value
+      send({ type: "document", html: frameDocument, ...(grant !== undefined ? { grant } : {}) })
+    }
+    if (planRuntime.value && (isApp.value ? projectBundle.value : documentsModule.value)) return reply()
+    const { id, version } = drop.value
+    const key = frameKey.value
+    const shown = frame.value
+    const load = isApp.value ? ensureAppRuntime() : ensureDocumentRuntime()
+    void (async () => {
+      if (
+        !(await load) ||
+        frame.value !== shown ||
+        frameKey.value !== key ||
+        drop.value.id !== id ||
+        drop.value.version !== version
+      )
+        return
+      if (isApp.value && unread(page.value)) return
+      reply()
+    })()
   }
 
   const isDraft = () => options.draft?.() ?? false
@@ -395,7 +497,6 @@ export function useViewerFrame(options: {
       clip: { top: shown?.top ?? 0, bottom: shown?.bottom ?? 0 },
     }
   }
-  const serverApp = computed(() => Boolean(drop.value.serverOrigin))
   const frameOrigin = computed(() => drop.value.serverOrigin ?? contentOrigin.value)
   const { ready, send } = useDropFrame(frame, frameOrigin, docFrames.spareElements, (message, box) => {
     switch (message.type) {
@@ -427,12 +528,10 @@ export function useViewerFrame(options: {
         return
       case "host":
         if (serverApp.value) return
-        asked = true
         followFrame(message.path)
         if (isApp.value && unread(page.value))
           return send({ type: "read", page: page.value, grant: drop.value.contentGrant })
-        frameDocument = srcdoc.value
-        return send({ type: "document", html: frameDocument, grant: drop.value.contentGrant })
+        return sendDocument(drop.value.contentGrant)
       case "page": {
         if (!isApp.value || serverApp.value || !unread(message.page)) return
         readPages.value = new Map(readPages.value).set(message.page, message.html ?? null)
@@ -440,8 +539,7 @@ export function useViewerFrame(options: {
         reading.delete(message.page)
         if (ids) void answerFrames(message.page, ids)
         if (message.page !== page.value) return
-        frameDocument = srcdoc.value
-        return send({ type: "document", html: frameDocument })
+        return sendDocument()
       }
       case "frame-request": {
         if (!isApp.value || serverApp.value) return
@@ -586,9 +684,23 @@ export function useViewerFrame(options: {
         if (message.key === "ArrowLeft" || message.key === "ArrowRight") return options.arrow?.(message.key)
         if (options.shortcut?.(message.key, message.tool)) return
         return annotations.receive(message, box)
-      case "selection":
-      case "image":
+      case "image": {
+        let next = message
+        if (drop.value.kind === "image") {
+          next = {
+            ...message,
+            ...(message.src.startsWith("blob:") && drop.value.url ? { src: drop.value.url } : {}),
+            imageKey: undefined,
+          }
+        } else if (message.src.startsWith("blob:")) {
+          const resolved = embeds.imageUrl?.(message.alt)
+          if (resolved) next = { ...message, src: resolved }
+        }
+        return annotations.receive(next, box)
+      }
       case "area":
+        return annotations.receive(drop.value.kind === "image" ? { ...message, imageKey: undefined } : message, box)
+      case "selection":
       case "area-shot":
       case "marker":
       case "marks":
@@ -636,7 +748,7 @@ export function useViewerFrame(options: {
         return
       }
       if (id === oldId && origin === oldOrigin) {
-        if (!origin && value === before) return
+        if (!origin && (!before || value === before)) return
         if (
           origin &&
           (asked ? value === frameDocument && (at === false || at === frameLocation) : frameSrc.value === hostUrl())
@@ -688,7 +800,7 @@ export function useViewerFrame(options: {
             n,
             kind,
             areaLayout,
-            imageKey,
+            imageKey: drop.value.kind === "image" ? undefined : imageKey,
             selector,
             ox,
             oy,
@@ -761,12 +873,15 @@ export function useViewerFrame(options: {
     [ready, () => ({ ...annotations.overlays }), () => options.comments?.value],
     () => ready.value && send({ type: "view", ...annotations.overlays, ...options.comments?.value }),
   )
-  watch([imageData, ready], ([data, loaded]) => {
+  watch([imageBlob, ready], ([blob, loaded]) => {
     if (!imagePage || imagePage.id !== drop.value.id) return
-    if (!loaded) imagePage.shown = imagePage.data
-    if (!data || !loaded || imagePage.shown === data) return
-    imagePage.shown = data
-    send({ type: "swap-image", src: imageSource(data) })
+    if (!loaded) {
+      imagePage.shown = undefined
+      return
+    }
+    if (!blob || imagePage.shown === blob) return
+    imagePage.shown = blob
+    send({ type: "swap-image", data: blob })
   })
   watch(annotations.draftingArea, (now, before) => before && !now && send({ type: "clear-area" }))
   annotations.onCancelShot((shot) => ready.value && send({ type: "cancel-shot", shot }))

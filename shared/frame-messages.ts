@@ -266,7 +266,7 @@ export type EmbedPin = { n: number; x: number; y: number; w?: number; h?: number
 export type EmbedData =
   | { kind: "html"; html: string }
   | { kind: "pdf"; pages: number; title: string; href: string }
-  | { kind: "image"; src: string }
+  | { kind: "image"; data: Blob }
   | { kind: "video"; data: Blob; mime: string }
   | { error: string; href?: string }
 type EmbedPage = {

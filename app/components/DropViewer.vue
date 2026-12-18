@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { DraftRecord } from "vite-hub/sync/vue"
 import type { InboxAction, InboxNav, InboxStep, InboxUndo } from "~/utils/inbox"
-import type { DocWidth } from "#shared/documents"
+import type { DocWidth } from "#shared/doc-width"
 import type ViewerDecision from "~/components/viewer/ViewerDecision.vue"
 import type ViewerMoreMenu from "~/components/viewer/ViewerMoreMenu.vue"
 import type ViewerPageTab from "~/components/viewer/ViewerPageTab.vue"
