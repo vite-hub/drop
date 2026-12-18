@@ -73,7 +73,10 @@ export function useDocEmbeds(
     })
   }
   watch([() => drop.value.id, () => drop.value.version], forget)
-  watch(() => drop.value.id, () => imageUrls.clear())
+  watch(
+    () => drop.value.id,
+    () => imageUrls.clear(),
+  )
   onScopeDispose(forget)
 
   async function pdfData(src: string, title: string, href: string): Promise<Read> {
