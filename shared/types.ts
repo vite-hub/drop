@@ -328,6 +328,97 @@ export interface PullDrop {
 
 export type GitHubReviewLink = { connected: boolean } & (GitHubPull | { previews: PreviewPulls })
 
+export interface GitHubActor {
+  login: string
+  id: string
+  name?: string
+  avatarUrl?: string
+  url?: string
+  isBotHint: boolean
+}
+
+type GitHubReviewState = "approved" | "changes_requested" | "commented" | "pending" | "dismissed" | "unknown"
+type GitHubCheckState = "pending" | "success" | "failure" | "neutral" | "unknown"
+
+export interface GitHubPullDetails {
+  number: number
+  title: string
+  body?: string
+  state: "open" | "closed" | "merged" | "unknown"
+  isDraft: boolean
+  author?: GitHubActor
+  branches?: { head: { ref: string; sha?: string }; base: { ref: string; sha?: string } }
+  labels: { name: string; colour?: string; description?: string }[]
+  stats?: { additions?: number; deletions?: number; changedFileCount?: number; commitCount?: number }
+  url?: string
+  createdAt?: string
+  updatedAt?: string
+  closedAt?: string
+  mergedAt?: string
+  mergedBy?: GitHubActor
+  mergeState?: string
+}
+
+export interface GitHubReviewer {
+  actor: GitHubActor
+  state: GitHubReviewState
+  isTeam?: boolean
+}
+
+export interface GitHubChecks {
+  summary: { state: "pending" | "success" | "failure" | "unknown"; total?: number; failed?: number; url?: string }
+  items: { id: string; name: string; state: GitHubCheckState; url?: string; startedAt?: string; completedAt?: string }[]
+}
+
+type GitHubMessage<T> = Pick<
+  T,
+  Extract<keyof T, "id" | "body" | "authorId" | "authorName" | "authorImage" | "createdAt">
+> & {
+  url?: string
+}
+
+export interface GitHubComment extends GitHubMessage<DropComment>, Pick<DropComment, "kind" | "resolved"> {
+  source: "github"
+  path?: string
+  line?: number
+  startLine?: number
+  side?: "left" | "right"
+  outdated?: boolean
+  replies: GitHubMessage<CommentReply>[]
+}
+
+export interface GitHubPullEvent {
+  id: string
+  kind: "commit" | "review" | "state_change" | "other"
+  kindRaw: string
+  summary: string
+  occurredAt: string
+  actor?: GitHubActor
+  detail?:
+    | { type: "review"; state: GitHubReviewState; stateRaw?: string; body?: string }
+    | { type: "state_change"; state?: GitHubPullDetails["state"]; draft?: boolean; reason?: string }
+  url?: string
+}
+
+export interface GitHubSectionError {
+  code: "rate_limited" | "forbidden" | "unreachable"
+  message: string
+  retryAt?: string
+}
+
+export type GitHubTruncated = "reviewers" | "comments" | "events"
+
+export interface GitHubPullRead {
+  pull: GitHubPull
+  details?: GitHubPullDetails
+  reviewers?: GitHubReviewer[]
+  checks?: GitHubChecks
+  comments?: GitHubComment[]
+  events?: GitHubPullEvent[]
+  errors: Partial<Record<"details" | "reviewers" | "checks" | "comments" | "events", GitHubSectionError>>
+  truncated?: GitHubTruncated[]
+}
+
 export interface DropDetail extends DropSummary {
   revision?: string
   siteScreenshot?: boolean

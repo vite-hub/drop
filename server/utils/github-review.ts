@@ -290,6 +290,11 @@ async function tokenFor(event: H3Event, userId: string, now = Date.now()) {
   return { token: grant.token, id: grant.id }
 }
 
+export async function githubFor(event: H3Event, userId: string) {
+  const { token, id } = await tokenFor(event, userId)
+  return { github: requireGitHubReview(event).provider({ token }), id }
+}
+
 export function lastReviewAt(reviews: GitHubReview[], githubId: number) {
   let last = 0
   for (const review of reviews) {
@@ -575,8 +580,8 @@ export async function pullDrops(event: H3Event, row: DropRow, who: Identity, pre
     return !previewPullsOf(child) && !!linked && samePull(linked, pull)
   })
   if (row.kind !== "folder" && !found.has(row.id)) rows.unshift(row)
-  const { token, id } = await tokenFor(event, who.userId)
-  const github = pullRequests(requireGitHubReview(event).provider({ token }))
+  const { github: provider, id } = await githubFor(event, who.userId)
+  const github = pullRequests(provider)
   const coverage = reviewCoverage(await github.reviews(pull.repo, pull.number), id)
   return Promise.all(
     rows.map(async (child) => {
@@ -606,8 +611,8 @@ export async function sendReview(
       statusText: "The linked pull request changed. Check the target before sending again.",
       data: { targetChanged: true },
     })
-  const { token, id } = await tokenFor(event, who.userId)
-  const github = pullRequests(requireGitHubReview(event).provider({ token }))
+  const { github: provider, id } = await githubFor(event, who.userId)
+  const github = pullRequests(provider)
   const reviews = await github.reviews(pull.repo, pull.number)
   const found = await commentsSince([row], who, reviewCoverage(reviews, id), pull, event)
   let pulled: ReturnType<typeof github.pull> | undefined
