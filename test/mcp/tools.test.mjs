@@ -9,7 +9,19 @@ import { feedbackMarkdown, waitingForAnswer } from "../../shared/feedback.ts"
 import { needsLook } from "../../app/utils/comment-threads.ts"
 import { MCP_INSTRUCTIONS } from "../../shared/mcp.ts"
 import { sessionLink } from "../../shared/agents.ts"
-import { flushComments, objects, sql, state, migrate, reset, who, calls, insertDrop, threads, event } from "../cost/harness.mjs"
+import {
+  flushComments,
+  objects,
+  sql,
+  state,
+  migrate,
+  reset,
+  who,
+  calls,
+  insertDrop,
+  threads,
+  event,
+} from "../cost/harness.mjs"
 const { default: publish } = await import("../../server/mcp/tools/publish.ts")
 const { default: readDrop } = await import("../../server/mcp/tools/read_drop.ts")
 const { default: readFile } = await import("../../server/mcp/tools/read_file.ts")
