@@ -15,23 +15,26 @@ export const agentFeedResource = (origin: string) => `${origin}${FEED_PATH}`
 
 export async function everyplaceGrant(userId: string, now = Date.now()) {
   const rows = await db
-    .select({ token: oauthRefreshToken.id, resources: oauthRefreshToken.resources })
+    .select({
+      resources: oauthRefreshToken.resources,
+      revoked: oauthRefreshToken.revoked,
+      expiresAt: oauthRefreshToken.expiresAt,
+    })
     .from(oauthConsent)
     .innerJoin(oauthClient, and(eq(oauthClient.clientId, oauthConsent.clientId), eq(oauthClient.name, EVERYPLACE)))
-    .leftJoin(
+    .innerJoin(
       oauthRefreshToken,
-      and(
-        eq(oauthRefreshToken.clientId, oauthConsent.clientId),
-        eq(oauthRefreshToken.userId, userId),
-        isNull(oauthRefreshToken.revoked),
-        or(isNull(oauthRefreshToken.expiresAt), gt(oauthRefreshToken.expiresAt, new Date(now))),
-      ),
+      and(eq(oauthRefreshToken.clientId, oauthConsent.clientId), eq(oauthRefreshToken.userId, userId)),
     )
     .where(eq(oauthConsent.userId, userId))
-  const live = rows.filter((row) => row.token !== null)
+  const tokens = rows.map(({ resources, revoked, expiresAt }) => ({
+    resources: resources ? (JSON.parse(resources) as string[]) : [],
+    live: revoked === null && (expiresAt === null || expiresAt.getTime() > now),
+  }))
+  const feed = tokens.filter(({ resources }) => resources.some((resource) => grantKind(resource) === "feed"))
   return {
-    scope: grantKind(live.flatMap((row) => (row.resources ? JSON.parse(row.resources) : []))),
-    signIn: rows.length > 0 && !live.length,
+    scope: grantKind(tokens.filter(({ live }) => live).flatMap(({ resources }) => resources)),
+    signIn: feed.length > 0 && !feed.some(({ live }) => live),
   }
 }
 
