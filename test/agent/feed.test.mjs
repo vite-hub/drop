@@ -11,7 +11,7 @@ import { afterEach, beforeEach, test, vi } from "vite-plus/test"
 import { insertDrop, insertVersion, migrate, queries, reset, sql, state } from "../cost/harness.mjs"
 
 const { default: schema } = await import("../../server/databases/default/index.ts")
-const { dropOAuth, notesResource } = await import("../../server/utils/oauth-resources.ts")
+const { dropOAuth, everyplaceGrant, notesResource } = await import("../../server/utils/oauth-resources.ts")
 const { default: feedGet } = await import("../../server/api/agent/feed/index.get.ts")
 const { default: ackPost } = await import("../../server/api/agent/feed/ack.post.ts")
 const { default: commentsPost } = await import("../../server/api/drops/[id]/comments.post.ts")
@@ -883,6 +883,25 @@ test("an Everyplace grant whose sign-in expired asks to sign in again, on the Ag
     sql.prepare("UPDATE oauth_refresh_token SET revoked = NULL WHERE client_id = ?").run(everyplace)
     expire(null)
   }
+})
+
+test("only the feed's own sign-in decides whether Everyplace must reconnect", async () => {
+  const cyd = await signUp("Cyd")
+  const everyplace = await register("Everyplace")
+  const signIn = async () => (await everyplaceGrant(cyd.who.userId)).signIn
+  const expire = (resource, at) =>
+    sql
+      .prepare("UPDATE oauth_refresh_token SET expires_at = ? WHERE user_id = ? AND resources LIKE ?")
+      .run(at, cyd.who.userId, `%${resource}%`)
+  await link(cyd, `${DROP}/mcp`, everyplace)
+  assert.equal(await signIn(), false)
+  expire(`${DROP}/mcp`, Date.now() - 1000)
+  assert.equal(await signIn(), false)
+  expire(`${DROP}/mcp`, null)
+  await link(cyd, FEED, everyplace)
+  assert.equal(await signIn(), false)
+  expire(FEED, Date.now() - 1000)
+  assert.equal(await signIn(), true)
 })
 
 // Last: it revokes ada's Everyplace grants.
