@@ -116,7 +116,8 @@ const deliveryError = () => {
   if (globalThis.dropTest.failRealtimeDelivery) return { code: 'REALTIME_ROOM_UNREACHABLE' }
 }
 export const useRealtime = definition => ({
-  room: room => ({
+  room: (room, { user } = {}) => ({
+    connections: async () => [undefined, globalThis.dropTest.connections?.[user] ?? 0],
     refresh: async () => {
       globalThis.dropTest.refreshedLinks.push(room)
       const error = deliveryError()
