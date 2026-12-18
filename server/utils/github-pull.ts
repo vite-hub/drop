@@ -12,6 +12,7 @@ import type {
   GitHubPullRead,
   GitHubReviewer,
   GitHubSectionError,
+  GitHubTruncated,
 } from "#shared/types"
 import { githubFor, reviewFailure } from "./github-review"
 
@@ -22,6 +23,7 @@ type Actor = NonNullable<Thread["author"]>
 
 const GITHUB = { forge: "github", instance: "github.com" } as const
 const PAGE = 100
+const LIMIT = 500
 
 const defined = <T extends object>(value: T) =>
   // SAFETY: only keys whose value is undefined are dropped, which an optional key of T allows.
@@ -182,8 +184,22 @@ function toEvents(timeline: Listed<"events">[], thread?: Thread, checks: Check[]
   return events.sort((a, b) => a.occurredAt.localeCompare(b.occurredAt))
 }
 
+async function collect<T>(listing: AsyncIterable<T>) {
+  const items: T[] = []
+  for await (const item of listing) {
+    if (items.length === LIMIT) return { items, truncated: true }
+    items.push(item)
+  }
+  return { items, truncated: false }
+}
+
 const rejection = (...parts: PromiseSettledResult<unknown>[]) =>
   parts.find((part): part is PromiseRejectedResult => part.status === "rejected")?.reason
+
+const forbidden = (): GitHubSectionError => ({
+  code: "forbidden",
+  message: "GitHub didn't let you read this pull request. The Drop GitHub App may not be installed on it.",
+})
 
 function sectionError(error: unknown): GitHubSectionError {
   if (error instanceof RateLimitedError)
@@ -192,11 +208,7 @@ function sectionError(error: unknown): GitHubSectionError {
       message: "GitHub's rate limit is used up. Try again later.",
       retryAt: iso(error.resetAt),
     })
-  if (error instanceof ForgeApiError && (error.status === 403 || error.status === 404))
-    return {
-      code: "forbidden",
-      message: "GitHub didn't let you read this pull request. The Drop GitHub App may not be installed on it.",
-    }
+  if (error instanceof ForgeApiError && (error.status === 403 || error.status === 404)) return forbidden()
   return { code: "unreachable", message: "GitHub didn't answer. Try again." }
 }
 
@@ -210,14 +222,14 @@ export const readPull = defineCachedFunction(
       kind: "pull_request" as const,
       number: String(pull.number),
     }
-    const page = { perPage: PAGE, signal }
+    const listing = { perPage: PAGE, signal }
     const reading = github.threads.get(ref, { signal })
     const [thread, checks, threads, comments, timeline] = await Promise.allSettled([
       reading,
       reading.then(({ branches }) => github.checks.list(ref.repo, branches?.head.sha ?? "", { signal })),
-      github.threads.reviewThreads(ref, page).page(),
-      github.threads.comments(ref, page).page(),
-      github.threads.events(ref, page).page(),
+      collect(github.threads.reviewThreads(ref, listing)),
+      collect(github.threads.comments(ref, listing)),
+      collect(github.threads.events(ref, listing)),
     ])
     for (const part of [thread, checks, threads, comments, timeline]) {
       const error = rejection(part)
@@ -225,8 +237,10 @@ export const readPull = defineCachedFunction(
     }
 
     const read: GitHubPullRead = { pull, errors: {} }
+    const truncated = new Set<GitHubTruncated>()
     const details = thread.status === "fulfilled" ? thread.value : undefined
     const history = timeline.status === "fulfilled" ? timeline.value.items : undefined
+    if (timeline.status === "fulfilled" && timeline.value.truncated) truncated.add("events").add("reviewers")
     const headChecks = checks.status === "fulfilled" ? checks.value.items : undefined
 
     if (details) {
@@ -235,15 +249,19 @@ export const readPull = defineCachedFunction(
       if (!history) read.errors.reviewers = sectionError(rejection(timeline))
     } else read.errors.details = read.errors.reviewers = sectionError(rejection(thread))
 
-    if (headChecks && details?.checks) read.checks = toChecks(details.checks, headChecks)
-    else read.errors.checks = sectionError(rejection(checks))
+    if (headChecks && details?.checks) {
+      read.checks = toChecks(details.checks, headChecks)
+      if (checks.status === "fulfilled" && checks.value.warnings?.length) read.errors.checks = forbidden()
+    } else read.errors.checks = sectionError(rejection(checks))
 
-    if (threads.status === "fulfilled" && comments.status === "fulfilled")
+    if (threads.status === "fulfilled" && comments.status === "fulfilled") {
       read.comments = toComments(threads.value.items, comments.value.items)
-    else read.errors.comments = sectionError(rejection(threads, comments))
+      if (threads.value.truncated || comments.value.truncated) truncated.add("comments")
+    } else read.errors.comments = sectionError(rejection(threads, comments))
 
     if (history) read.events = toEvents(history, details, headChecks)
     else read.errors.events = sectionError(rejection(timeline))
+    if (truncated.size) read.truncated = [...truncated]
     return read
   },
   {

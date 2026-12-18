@@ -401,6 +401,8 @@ export interface GitHubSectionError {
   retryAt?: string
 }
 
+export type GitHubTruncated = "reviewers" | "comments" | "events"
+
 export interface GitHubPullRead {
   pull: GitHubPull
   details?: GitHubPullDetails
@@ -409,6 +411,7 @@ export interface GitHubPullRead {
   comments?: GitHubComment[]
   events?: GitHubPullEvent[]
   errors: Partial<Record<"details" | "reviewers" | "checks" | "comments" | "events", GitHubSectionError>>
+  truncated?: GitHubTruncated[]
 }
 
 export interface DropDetail extends DropSummary {

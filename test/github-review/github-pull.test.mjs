@@ -155,7 +155,8 @@ function github(overrides = {}) {
     assert.equal(req.method === "GET" || pathname === "/graphql", true, `${req.method} ${pathname} writes to GitHub`)
     assert.equal(req.headers.get("authorization"), "Bearer gho_person")
     asked.push(pathname)
-    const answer = { ...GITHUB, ...overrides }[pathname]
+    let answer = { ...GITHUB, ...overrides }[pathname]
+    if (typeof answer === "function") answer = answer(new URL(req.url))
     if (answer instanceof Response) return answer.clone()
     return answer ? Response.json(answer) : new Response("Not Found", { status: 404 })
   })
@@ -332,6 +333,51 @@ test("unreadable checks leave the details and say the checks failed", async () =
   assert.equal(pull.checks, undefined)
   assert.equal(pull.errors.checks.code, "unreachable")
   assert.deepEqual(Object.keys(pull.errors), ["checks"])
+})
+
+const issueComment = (id) => ({
+  id,
+  body: `comment ${id}`,
+  user: hubot,
+  created_at: "2026-12-02T13:00:00Z",
+  updated_at: "2026-12-02T13:00:00Z",
+  html_url: `${PR}#issuecomment-${id}`,
+})
+
+/** Serves `pages` pages of `size` comments, each linking to the next one. */
+const commentPages = (pages, size) => (url) => {
+  const page = Number(url.searchParams.get("page") ?? 1)
+  const next = new URL(url)
+  next.searchParams.set("page", String(page + 1))
+  return new Response(
+    JSON.stringify(Array.from({ length: size }, (_, index) => issueComment(1000 + page * size + index))),
+    { headers: page < pages ? { link: `<${next}>; rel="next"` } : {} },
+  )
+}
+
+test("comments past the first page are read too", async () => {
+  await linked()
+  github({ "/repos/acme/app/issues/12/comments": commentPages(3, 2) })
+  const pull = await read()
+  assert.equal(pull.comments.filter(({ kind }) => kind === "page").length, 6)
+  assert.equal(pull.truncated, undefined)
+})
+
+test("a pull request with more comments than one read can hold says its comments are cut short", async () => {
+  await linked()
+  github({ "/repos/acme/app/issues/12/comments": commentPages(100, 10) })
+  const pull = await read()
+  assert.equal(pull.comments.filter(({ kind }) => kind === "page").length, 500)
+  assert.deepEqual(pull.truncated, ["comments"])
+})
+
+test("checks GitHub only partly lets the app read say so and keep the rest", async () => {
+  await linked()
+  github({ [`/repos/acme/app/commits/${HEAD}/check-runs`]: new Response("Forbidden", { status: 403 }) })
+  const pull = await read()
+  assert.equal(pull.details.title, "Add the workbench")
+  assert.ok(pull.checks)
+  assert.equal(pull.errors.checks?.code, "forbidden")
 })
 
 test("a used-up GitHub rate limit says when to read again", async () => {
