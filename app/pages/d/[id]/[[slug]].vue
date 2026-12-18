@@ -28,7 +28,7 @@ const detailLink = computed<Pick<DropLink, "link" | "slug" | "from"> | null>(() 
 
 const fallbackLink = shallowRef<DropLink | null>(null)
 async function resolveFallbackLink() {
-  if (detailLink.value || drop.error.value) {
+  if (detailLink.value) {
     fallbackLink.value = null
     return
   }

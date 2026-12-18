@@ -60,6 +60,7 @@ export default defineHandler(async (event) => {
     drop.kind === "app" || drop.kind === "html" ? runtimeErrors(drop.id, drop.version) : undefined,
   ])
   if (install) detail.install = install
+  if (drop.kind === "markdown" && event.url.searchParams.get("omit") === "content") delete detail.content
   if (errors?.length) detail.errors = errors
   if (!frameOrigin) return detail
   if (served && !version && (drop.server || (await standaloneOrigins(event))) && (await canOpenApp(drop.ownerId)))
