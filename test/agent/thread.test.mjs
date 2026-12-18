@@ -218,7 +218,7 @@ test("an owner's message reads back as sent, and gives one feed event with ids o
   assert.deepEqual(read.thread[0].comments, [n])
   assert.deepEqual(read.statuses, { [body.message.id]: body.status })
   assert.deepEqual(read.pageActions, [])
-  assert.deepEqual(read.machine, { online: false, canStart: true })
+  assert.deepEqual(read.machine, { online: false, canStart: true, signIn: false })
   assert.equal(events().length, 1)
   assert.ok(!JSON.stringify(events()).includes(SECRET))
   const [{ seq, id, createdAt, ...event }] = await feed()
@@ -341,9 +341,9 @@ test("the computer's ack shows in statuses, and whether a computer is listening 
   await ack({ id: event.id, status: "delivered", via: "cli" })
   const read = (await conversation()).body
   assert.deepEqual(read.statuses[message.id], { status: "delivered", via: "cli", at: Date.now() })
-  assert.deepEqual(read.machine, { online: true, canStart: true })
+  assert.deepEqual(read.machine, { online: true, canStart: true, signIn: false })
   vi.setSystemTime(Date.now() + 120_000)
-  assert.deepEqual((await conversation()).body.machine, { online: false, canStart: true })
+  assert.deepEqual((await conversation()).body.machine, { online: false, canStart: true, signIn: false })
 })
 
 test("the owner's agent reads one message by id and answers it", async () => {

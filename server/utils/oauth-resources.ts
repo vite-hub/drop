@@ -2,7 +2,7 @@ import { and, eq, gt, isNotNull, isNull, like, or } from "drizzle-orm"
 import type { H3Event } from "vite-hub/server"
 import type { McpOAuthOptions } from "vite-hub/auth/mcp"
 import { db } from "vite-hub/database"
-import { FEED_PATH, NOTES_PATH } from "#shared/oauth-consent"
+import { FEED_PATH, grantKind, NOTES_PATH } from "#shared/oauth-consent"
 import { oauthAccessToken, oauthClient, oauthConsent, oauthRefreshToken } from "../databases/default/index"
 
 export const NOTES_TOKEN_SECONDS = 300
@@ -12,6 +12,28 @@ export const EVERYPLACE = "Everyplace"
 export const notesResource = (origin: string) => `${origin}${NOTES_PATH}`
 
 export const agentFeedResource = (origin: string) => `${origin}${FEED_PATH}`
+
+export async function everyplaceGrant(userId: string, now = Date.now()) {
+  const rows = await db
+    .select({ token: oauthRefreshToken.id, resources: oauthRefreshToken.resources })
+    .from(oauthConsent)
+    .innerJoin(oauthClient, and(eq(oauthClient.clientId, oauthConsent.clientId), eq(oauthClient.name, EVERYPLACE)))
+    .leftJoin(
+      oauthRefreshToken,
+      and(
+        eq(oauthRefreshToken.clientId, oauthConsent.clientId),
+        eq(oauthRefreshToken.userId, userId),
+        isNull(oauthRefreshToken.revoked),
+        or(isNull(oauthRefreshToken.expiresAt), gt(oauthRefreshToken.expiresAt, new Date(now))),
+      ),
+    )
+    .where(eq(oauthConsent.userId, userId))
+  const live = rows.filter((row) => row.token !== null)
+  return {
+    scope: grantKind(live.flatMap((row) => (row.resources ? JSON.parse(row.resources) : []))),
+    signIn: rows.length > 0 && !live.length,
+  }
+}
 
 export async function liveNotesGrant(
   event: H3Event,

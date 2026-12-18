@@ -14,8 +14,14 @@ const LINES: Record<Status, string> = {
   ended: "The session ended without replying",
 }
 
-export const agentStatusLine = (status: Status, online: boolean) =>
-  status === "sent" && !online ? "Waiting for your computer" : LINES[status]
+export function agentStatusLine(status: Status, online: boolean, signIn = false) {
+  if (status !== "sent") return LINES[status]
+  if (signIn) return "Not delivered: Everyplace must sign in again"
+  return online ? LINES.sent : "Waiting for your computer"
+}
+
+export const isFailing = (status: Status, signIn: boolean) =>
+  status === "failed" || status === "gone" || (status === "sent" && signIn)
 
 export const isFinalStatus = (status: Status) => ["replied", "failed", "gone", "cancelled", "ended"].includes(status)
 

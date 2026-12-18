@@ -7,6 +7,7 @@ import {
   activeMessageSession,
   agentStatusLine,
   isFinalStatus,
+  isFailing,
   isPendingStart,
   shortSession,
 } from "../../app/utils/agent-status.ts"
@@ -246,7 +247,7 @@ test("after a delivered start the panel keeps refreshing, and follows the new se
   }
 })
 
-const renderAgent = (thread, statuses) =>
+const renderAgent = (thread, statuses, { answers = [], signIn = false } = {}) =>
   render(
     "components/viewer/ViewerAgent.vue",
     { drop: "drop", comments: [], shown: false },
@@ -256,13 +257,21 @@ const renderAgent = (thread, statuses) =>
       useNotify: () => ({ alert() {} }),
       useRelativeNow: () => vue.ref(0),
       useAgentConversation: () => ({
-        conversation: vue.ref({ thread, statuses, machine: { online: true }, sessions: [], start: { last: null } }),
+        conversation: vue.ref({
+          thread,
+          statuses,
+          answers,
+          machine: { online: !signIn, signIn },
+          sessions: [],
+          start: { last: null },
+        }),
         following: vue.ref(null),
         problem: vue.ref(null),
       }),
       useAgentAction: () => ({ action: vue.ref(null), error: vue.ref(null), pressing: vue.ref(false) }),
       activeMessageSession,
       agentStatusLine,
+      isFailing,
       isPendingStart,
       shortSession,
       timeAgo,
@@ -293,4 +302,28 @@ test("a queued message can be cancelled only while the computer still holds it",
     },
   )
   assert.equal(html.match(/<button[^>]*>Cancel<\/button>/g)?.length, 2)
+})
+
+test("while Everyplace must sign in again, a sent message and a sent answer read as not delivered", async () => {
+  const answer = { questionId: "color", question: "Which color?", status: "sent", at: 2, sentAt: 2 }
+  const html = await renderAgent(
+    [{ ...COMMENT, id: "m", attachments: [] }],
+    { m: { status: "sent", at: 1 } },
+    {
+      answers: [answer],
+      signIn: true,
+    },
+  )
+  assert.match(html, /Everyplace must sign in again/)
+  assert.equal(html.match(/Not delivered: Everyplace must sign in again/g)?.length, 2)
+  assert.match(html, /Your answer to “Which color\?”/)
+  assert.ok(html.indexOf("Which color") > html.indexOf("<li"))
+})
+
+test("an answer's notice shows its status like a message", async () => {
+  const answer = { questionId: "color", question: "Which color?", status: "working", at: 2, sentAt: 2 }
+  const html = await renderAgent([], {}, { answers: [answer] })
+  assert.match(html, /Your answer to “Which color\?”/)
+  assert.match(html, /· Working/)
+  assert.doesNotMatch(html, /No messages yet/)
 })

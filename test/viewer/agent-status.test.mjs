@@ -5,6 +5,7 @@ import {
   activeMessageSession,
   agentStatusLine,
   isFinalStatus,
+  isFailing,
   sendAgainInput,
   shortSession,
 } from "../../app/utils/agent-status.ts"
@@ -32,6 +33,14 @@ test("a sent message waits for a computer that is off, and only a sent one", () 
   assert.equal(agentStatusLine("sent", false), "Waiting for your computer")
   for (const status of NOTICE_STATUSES.filter((item) => item !== "sent"))
     assert.equal(agentStatusLine(status, false), LINES[status])
+})
+
+test("a sent message fails at once while Everyplace must sign in again", () => {
+  assert.equal(agentStatusLine("sent", false, true), "Not delivered: Everyplace must sign in again")
+  for (const status of NOTICE_STATUSES.filter((item) => item !== "sent"))
+    assert.equal(agentStatusLine(status, false, true), LINES[status])
+  assert.deepEqual(NOTICE_STATUSES.filter((status) => isFailing(status, false)).toSorted(), ["failed", "gone"])
+  assert.deepEqual(NOTICE_STATUSES.filter((status) => isFailing(status, true)).toSorted(), ["failed", "gone", "sent"])
 })
 
 test("statuses refresh until nothing more can happen to the message", () => {

@@ -83,7 +83,11 @@ const description = computed(() => {
           </span>
           <div class="min-w-0 flex-1">
             <p class="truncate text-sm font-medium text-highlighted">{{ agent.name }}</p>
-            <p v-if="agent.everyplace" class="flex items-center gap-1.5 truncate text-xs text-muted">
+            <p v-if="agent.everyplace?.signIn" class="flex items-center gap-1.5 truncate text-xs text-error">
+              <span aria-hidden="true" class="size-1.5 shrink-0 rounded-full bg-error" />
+              Everyplace must sign in again. Messages to your agent fail until it does.
+            </p>
+            <p v-else-if="agent.everyplace" class="flex items-center gap-1.5 truncate text-xs text-muted">
               <span
                 aria-hidden="true"
                 class="size-1.5 shrink-0 rounded-full"

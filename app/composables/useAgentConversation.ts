@@ -38,7 +38,9 @@ export function useAgentConversation(drop: string, shown: () => boolean) {
     () =>
       starting.value ||
       Boolean(following.value) ||
-      Object.values(conversation.value?.statuses ?? {}).some(({ status }) => !isFinalStatus(status)),
+      [...Object.values(conversation.value?.statuses ?? {}), ...(conversation.value?.answers ?? [])].some(
+        ({ status }) => !isFinalStatus(status),
+      ),
   )
   const interval = computed(() => (moving.value ? REFRESH : IDLE_REFRESH))
   const { pause, resume } = useIntervalFn(refresh, interval, { immediate: false })

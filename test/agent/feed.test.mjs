@@ -27,6 +27,7 @@ const { default: agentsGet } = await import("../../server/api/agents/index.get.t
 const { default: everyplaceDelete } = await import("../../server/api/agents/everyplace.delete.ts")
 const { default: agentRoom } = await import("../../server/realtime/agent.ts")
 const { default: agentsDelete } = await import("../../server/api/agents/[id].delete.ts")
+const { default: agentGet } = await import("../../server/api/drops/[id]/agent/index.get.ts")
 const { connect, closeAgentFeedOnRoleLoss } = await import("../../server/utils/agent-feed.ts")
 const { authRequest } = await import("../../server/utils/logs.ts")
 
@@ -722,6 +723,38 @@ test("a connected computer that waits a minute costs Drop no database reads", as
   assert.equal(queries.length, before)
 })
 
+const agentPanel = async (id = "card") => {
+  state.who = ada.who
+  return (await reply(agentGet, request(`/api/drops/${id}/agent`, { id }))).body
+}
+
+test("an answer the owner gives on a card shows its notice's status in the agent panel", async () => {
+  assert.deepEqual((await agentPanel()).answers, [])
+  await answer("card", ada)
+  const [sent] = (await agentPanel()).answers
+  assert.deepEqual(
+    { ...sent, at: typeof sent.at, sentAt: typeof sent.sentAt },
+    {
+      questionId: "color",
+      question: "Which color?",
+      status: "sent",
+      session: "session-1",
+      at: "number",
+      sentAt: "number",
+    },
+  )
+  await delivered()
+  assert.deepEqual(
+    (await agentPanel()).answers.map(({ questionId, status }) => [questionId, status]),
+    [["color", "delivered"]],
+  )
+  await answer("card", ada)
+  assert.deepEqual(
+    (await agentPanel()).answers.map(({ questionId, status }) => [questionId, status]),
+    [["color", "sent"]],
+  )
+})
+
 const closedUsers = () =>
   state.closedRooms.map(({ definition, room, users }) => ({ definition, room, users: users.toSorted() }))
 
@@ -782,6 +815,26 @@ const browse = (handler, method = "GET") => {
 }
 const everyplaceRows = async () => (await browse(agentsGet)).body.filter((agent) => agent.name === "Everyplace")
 
+test("an Everyplace grant whose sign-in expired asks to sign in again, on the Agents row and in the agent panel", async () => {
+  const everyplace = await register("Everyplace")
+  await link(ada, FEED, everyplace)
+  const expire = (at) =>
+    sql.prepare("UPDATE oauth_refresh_token SET expires_at = ? WHERE client_id = ?").run(at, everyplace)
+  try {
+    assert.equal((await everyplaceRows())[0].everyplace.signIn, false)
+    assert.equal((await agentPanel()).machine.signIn, false)
+    expire(Date.now() - 1000)
+    assert.equal((await everyplaceRows())[0].everyplace.signIn, true)
+    assert.equal((await agentPanel()).machine.signIn, true)
+    expire(null)
+    sql.prepare("UPDATE oauth_refresh_token SET revoked = ? WHERE client_id = ?").run(Date.now(), everyplace)
+    assert.equal((await everyplaceRows())[0].everyplace.signIn, true)
+  } finally {
+    sql.prepare("UPDATE oauth_refresh_token SET revoked = NULL WHERE client_id = ?").run(everyplace)
+    expire(null)
+  }
+})
+
 // Last: it revokes ada's Everyplace grants.
 test("two Everyplace grants show as one row, and Disconnect revokes both, closes the room and refuses the next read", async () => {
   const tokens = [
@@ -796,7 +849,7 @@ test("two Everyplace grants show as one row, and Disconnect revokes both, closes
         name: "Everyplace",
         extension: false,
         connectedAt: (await everyplaceRows())[0].connectedAt,
-        everyplace: { scope: "feed", listening: false },
+        everyplace: { scope: "feed", listening: false, signIn: false },
       },
     ])
   } finally {
