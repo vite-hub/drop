@@ -3,7 +3,7 @@
   "workerStartupGraph": {
     "files": 131,
     "rawBytes": 4410000,
-    "gzipBytes": 1185000
+    "gzipBytes": 1187000
   },
   "workerUpload": {
     "rawKiB": 33400,
@@ -36,7 +36,7 @@
     },
     "/drops/[id]": {
       "jsRawBytes": 1943000,
-      "jsGzipBytes": 668000,
+      "jsGzipBytes": 669000,
       "cssBytes": 275000,
       "totalBytes": 2302500
     }
