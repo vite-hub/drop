@@ -236,9 +236,11 @@ export default defineComments({
   },
 
   async readAttachment(key, { user }) {
-    const [{ pageImageType }, { findDrop, permissions }] = await Promise.all([
+    const [{ pageImageType }, { findDrop, permissions }, { parentNode }, { expiryPolicy }] = await Promise.all([
       import("./utils/comment-images"),
       import("./utils/drops"),
+      import("./utils/nodes"),
+      import("./utils/expiry"),
     ])
     const pageType = pageImageType(key)
     if (pageType) {
@@ -250,7 +252,12 @@ export default defineComments({
     const who = identityIn(user)
     if (!permissions(row, who).view) return null
     if (row.parentId) {
-      const parent = await findDrop(row.parentId)
+      const rawParent = row.ancestors?.[0]
+      if (!rawParent || rawParent.id !== row.parentId) return null
+      const parent =
+        rawParent.ownerId === row.ownerId
+          ? { ...parentNode(row, expiryPolicy().days)!, ownerBanned: row.ownerBanned }
+          : await findDrop(row.parentId)
       if (!parent || !permissions(parent, who).view) return null
     }
     const [error, file] = await blob.get(row.blobKey)

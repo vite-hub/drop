@@ -14,8 +14,8 @@ import { routeId } from "../../../utils/params"
 import { addReviewComment, readReviewComment } from "../../../utils/review"
 
 export default defineHandler(async (event) => {
-  const site = await findDrop(await routeId(event), event)
-  const who = await identify(event)
+  const id = await routeId(event)
+  const [site, who] = await Promise.all([findDrop(id, event), identify(event)])
   if (!site || site.kind !== "site" || !permissions(site, who).view)
     return refuseSend(event, who, new HTTPError({ status: 404, statusText: "No site with that id." }))
   if (!permissions(site, who).comment)

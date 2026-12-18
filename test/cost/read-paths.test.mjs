@@ -7,6 +7,7 @@ import {
   migrate,
   reset,
   insertDrop,
+  insertVersion,
   event,
   who,
   roundTrips,
@@ -16,7 +17,12 @@ import {
   settle,
 } from "./harness.mjs"
 
-const { listDrops, searchEverything } = await import("../../server/utils/drops.ts")
+const { childReviews, findDrop, findDropAt, listDrops, listFolder, searchEverything } =
+  await import("../../server/utils/drops.ts")
+const { folderComments } = await import("../../server/utils/folder-comments.ts")
+const { addThread } = await import("../../server/utils/comments.ts")
+const { labelsOf } = await import("../../server/utils/labels.ts")
+const { default: comments } = await import("../../server/comments.ts")
 const { requireBlobAccess } = await import("../../server/utils/content-access.ts")
 const { default: detailHandler } = await import("../../server/api/drops/[id].get.ts")
 const { DAY_MS } = await import("../../shared/expiry.ts")
@@ -179,4 +185,174 @@ test("a raw file read awaits its view without a request lifetime hook", async ()
   request.context.log = { set() {}, error() {} }
   await requireBlobAccess(request, "photo.png")
   assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_viewers WHERE drop_id = 'photo-nowu'").get().n, 1)
+})
+
+test("repeated findDrop and findDropAt calls sharing event.context.dropPage execute one DB query", async () => {
+  insertDrop("memo-doc", { version: 2 })
+  insertVersion("memo-doc", 1)
+  const page = event("/d/memo-doc")
+  const sub1 = event("/api/links/memo-doc")
+  const sub2 = event("/api/drops/memo-doc")
+  const sub3 = event("/api/drops/memo-doc/comments")
+  sub1.context.dropPage = page
+  sub2.context.dropPage = page
+  sub3.context.dropPage = page
+
+  queries.length = 0
+  const [a, b, c] = await Promise.all([
+    findDrop("memo-doc", page),
+    findDrop("memo-doc", sub1),
+    findDropAt("memo-doc", undefined, sub2),
+  ])
+  assert.equal(a?.id, "memo-doc")
+  assert.equal(b?.id, "memo-doc")
+  assert.equal(c?.id, "memo-doc")
+  assert.equal(queries.filter(({ query }) => /from "drops"/i.test(query)).length, 1)
+
+  const [v1a, v1b] = await Promise.all([findDropAt("memo-doc", 1, sub2), findDropAt("memo-doc", 1, sub3)])
+  assert.equal(v1a?.version, 1)
+  assert.equal(v1b?.version, 1)
+  assert.equal(queries.filter(({ query }) => /from "drops"/i.test(query)).length, 1)
+  assert.equal(queries.filter(({ query }) => /from "drop_versions"/i.test(query)).length, 1)
+
+  // Separate requests and write requests bypass the per-request cache.
+  const otherRequest = event("/api/drops/memo-doc")
+  const writeRequest = event("/api/drops/memo-doc", "POST")
+  queries.length = 0
+  await findDrop("memo-doc", otherRequest)
+  await findDrop("memo-doc", writeRequest)
+  await findDrop("memo-doc", writeRequest)
+  assert.equal(queries.filter(({ query }) => /from "drops"/i.test(query)).length, 3)
+})
+
+test("GET /api/drops/:id supports ?omit=content, skips folderReview on ?prefetch=1, and exposes canonical link metadata", async () => {
+  insertDrop("folder", { kind: "folder", blob_key: null, title: "Review", share: "public" })
+  insertDrop("doc", { parent_id: "folder", title: "Latest Title", slug: "latest-slug", version: 2, share: "public" })
+  insertVersion("doc", 1, { title: "Older Title" })
+  insertDrop("sibling", { parent_id: "folder", share: "public" })
+  sql.exec("INSERT INTO drop_approvals (drop_id, user_id, version, at) VALUES ('doc', 'owner', 2, 100)")
+  state.who = who
+
+  const fullReq = event("/api/drops/doc")
+  fullReq.context.params = { id: "doc" }
+  const full = await detailHandler(fullReq)
+  assert.equal(full.content, "# Source")
+  assert.equal(full.latest, 2)
+  assert.equal(full.slug, "latest-slug")
+  assert.ok(full.folderReview)
+  assert.equal(full.folderReview.items.length, 2)
+  assert.equal(full.approval?.version, 2)
+
+  const oldReq = event("/api/drops/doc?v=1&omit=content")
+  oldReq.context.params = { id: "doc" }
+  const old = await detailHandler(oldReq)
+  assert.equal(old.version, 1)
+  assert.equal(old.latest, 2)
+  assert.equal(old.slug, "latest-slug")
+  assert.equal("content" in old, false)
+  assert.ok(old.html)
+
+  queries.length = 0
+  const prefetchReq = event("/api/drops/doc?prefetch=1")
+  prefetchReq.context.params = { id: "doc" }
+  const prefetched = await detailHandler(prefetchReq)
+  assert.equal(prefetched.folderReview, undefined)
+  assert.equal(prefetched.approval?.version, 2)
+  assert.equal(prefetched.content, "# Source")
+  assert.equal(
+    queries.filter(({ query }) => /from "drops".*left join "drop_approvals"/i.test(query)).length,
+    0,
+    "prefetch skips the folderReview sibling query",
+  )
+})
+
+test("childReviews and folderComments batch DB queries instead of N+1", async () => {
+  insertDrop("folder", { kind: "folder", blob_key: null, share: "public" })
+  const pageMeta = {
+    kind: "page",
+    selector: "",
+    ox: 0,
+    oy: 0,
+    ow: 0,
+    oh: 0,
+    quote: null,
+    label: null,
+    page: null,
+    elementX: null,
+    elementY: null,
+  }
+  for (let i = 0; i < 5; i++) {
+    insertDrop(`target-${i}`, { title: `Target ${i}`, share: "public" })
+    insertDrop(`link-${i}`, {
+      kind: "link",
+      blob_key: null,
+      parent_id: "folder",
+      site_url: `https://drop.example/d/target-${i}`,
+      updated_at: 100 + i,
+    })
+    insertDrop(`child-${i}`, { parent_id: "folder", title: `Child ${i}`, updated_at: 200 + i })
+    await addThread(await findDrop(`child-${i}`), {
+      fields: pageMeta,
+      body: `Open note ${i}`,
+      author: { id: "owner", name: "Owner" },
+    })
+  }
+  const folder = await findDrop("folder")
+  const children = await listFolder(folder, event("/api/drops?folder=folder"), { who })
+
+  queries.length = 0
+  const reviews = await childReviews(folder, children, who, "https://drop.example", event("/mcp", "POST"))
+  assert.equal(reviews.size, 5)
+  const linkedTargetQueries = queries.filter(({ query }) => /json_each/i.test(query) && /from "drops"/i.test(query))
+  assert.equal(linkedTargetQueries.length, 1, "linked targets load in one batched findDrops query")
+
+  queries.length = 0
+  const { comments: folderList } = await folderComments(folder, who, event("/api/drops/folder/folder-comments"))
+  assert.equal(folderList.length, 5)
+  assert.equal(
+    queries.filter(({ query }) => /from "vitehub_comment_threads"/i.test(query)).length,
+    1,
+    "folderComments fetches open threads in one batched query",
+  )
+  assert.equal(
+    queries.filter(({ query }) => /from "vitehub_comment_messages"/i.test(query)).length,
+    1,
+    "folderComments fetches first messages in one batched query",
+  )
+})
+
+test("labelsOf parallelizes owner queries and readAttachment reuses ancestors without a second drop query", async () => {
+  addMate()
+  sql
+    .prepare(
+      "INSERT INTO drop_labels (owner_id, key, project_ref, name, color, next) VALUES ('owner', 'ONEA', 'p1', 'One', '#111111', 2), ('mate', 'TWOB', 'p2', 'Two', '#222222', 2)",
+    )
+    .run()
+  insertDrop("d1", { owner_id: "owner", label_key: "ONEA", label_number: 1 })
+  insertDrop("d2", { owner_id: "mate", label_key: "TWOB", label_number: 1 })
+  const rows = [await findDrop("d1"), await findDrop("d2")]
+  queries.length = 0
+  const waves = await roundTrips(async () => {
+    const labels = await labelsOf(rows)
+    assert.equal(labels.get("d1")?.id, "ONEA-1")
+    assert.equal(labels.get("d2")?.id, "TWOB-1")
+  })
+  assert.equal(waves, 1, "multiple owners' labels load in one parallel wave")
+
+  insertDrop("parent-doc", { share: "public" })
+  insertDrop("att-img", {
+    parent_id: "parent-doc",
+    kind: "image",
+    blob_key: "att-img.png",
+    content_type: "image/png",
+    share: "public",
+  })
+  queries.length = 0
+  const blobFile = await comments.options.readAttachment("att-img", { user: null, thread: {} })
+  assert.equal(blobFile?.type, "image/png")
+  assert.equal(
+    queries.filter(({ query }) => /from "drops"/i.test(query)).length,
+    1,
+    "readAttachment reuses row.ancestors[0] without querying parentId a second time",
+  )
 })

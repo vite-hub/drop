@@ -1086,8 +1086,9 @@ test("folder-decisions says where each task stands: its open question, else its 
   assert.deepEqual(shown(waitingId), { version: 1, asking: "Which layout?", open: 1, pick: undefined })
   sql.prepare("UPDATE drops SET share = 'private' WHERE id = 'folder'").run()
   state.who = mate
-  request.context.params = { id: "folder" }
-  await assert.rejects(folderDecisionsGet(request), { status: 404 })
+  const privateRequest = event("/api/drops/folder/folder-decisions")
+  privateRequest.context.params = { id: "folder" }
+  await assert.rejects(folderDecisionsGet(privateRequest), { status: 404 })
 })
 
 test("folder rows show the head question only for links that open the head", async () => {
@@ -1204,16 +1205,18 @@ test("folder children carry where a linked drop lives, and folder-comments lists
   assert.equal(comments.find((comment) => comment.drop.id === "target").drop.version, 1)
   sql.prepare("UPDATE drops SET quarantined_at = ? WHERE id = 'own'").run(Date.now())
   state.who = who
-  folderRequest.context.params = { id: "folder" }
+  const afterQuarantine = event("/api/drops/folder/folder-comments")
+  afterQuarantine.context.params = { id: "folder" }
   assert.deepEqual(
-    (await folderCommentsGet(folderRequest)).comments.map((comment) => comment.drop.id),
+    (await folderCommentsGet(afterQuarantine)).comments.map((comment) => comment.drop.id),
     ["target"],
     "a child the viewer can't open adds no comments",
   )
   sql.prepare("UPDATE drops SET share = 'private' WHERE id = 'folder'").run()
   state.who = mate
-  folderRequest.context.params = { id: "folder" }
-  await assert.rejects(folderCommentsGet(folderRequest), { status: 404 })
+  const privateFolderRequest = event("/api/drops/folder/folder-comments")
+  privateFolderRequest.context.params = { id: "folder" }
+  await assert.rejects(folderCommentsGet(privateFolderRequest), { status: 404 })
 })
 
 test("a doc's Question button reaches the viewer with its poll id", () => {
