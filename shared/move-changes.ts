@@ -18,7 +18,6 @@ export const changeLines = (comment: Moved, indent = "   ") =>
     )
     .join("")
 
-// The numbers are the ones the frame draws on the comment's picture (markMove in plan-runtime).
 const PICTURE_GUIDE =
   "A picture with numbers marks each change in the order listed: on the element in Before and in After, where a dashed box shows where it came from."
 export const moveGuide = (comments: Moved[]) =>
