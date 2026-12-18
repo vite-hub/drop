@@ -1,8 +1,8 @@
 import assert from "node:assert/strict"
-import { beforeEach, test, vi } from "vite-plus/test"
+import { afterEach, beforeEach, test, vi } from "vite-plus/test"
 import { H3Event, toResponse } from "vite-hub/server"
 import { createMcpHandler } from "nitro-mcp-toolkit"
-import { insertDrop, migrate, objects, reset, sql, state, threads, who } from "../cost/harness.mjs"
+import { flushComments, insertDrop, migrate, objects, reset, sql, state, threads, who } from "../cost/harness.mjs"
 import {
   commentPrompt,
   feedbackMarkdown,
@@ -10,7 +10,8 @@ import {
   feedbackUrl,
   waitingForAnswer,
 } from "../../shared/feedback.ts"
-const { reviewBookmarklet, siteAddress, siteAddressesFor, siteMatches } = await import("../../shared/review.ts")
+const { previewLabel, previewOrigin, reviewBookmarklet, reviewQuery, siteAddress, siteAddressesFor, siteMatches } =
+  await import("../../shared/review.ts")
 const { REVIEW_SCRIPT } = await import("../../shared/review-script.ts")
 const { readReviewToken, reviewThreads, sealChoice, signReviewToken } = await import("../../server/utils/review.ts")
 const { presenceRoom } = await import("../../server/utils/presence.ts")
@@ -55,6 +56,7 @@ const PATTERN = "https://*.preview.example.com"
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13])
 
 migrate()
+afterEach(flushComments)
 beforeEach(() => {
   reset()
   state.authSecret = "test-secret"
@@ -217,6 +219,9 @@ test("a site's address is one origin, or a pattern of one label: https, or http 
     "not a url",
     "https://*.dk",
     "https://*.*.example.com",
+    "https://**.com",
+    "https://***.example.com",
+    "https://**example.com",
     "https://pr.*.example.com",
     "https://*.0.0.1",
     "https://*.example.com@evil.com",
@@ -243,12 +248,30 @@ test("a site's address is one origin, or a pattern of one label: https, or http 
     assert.equal(siteMatches(PATTERN, origin), false, origin)
   assert.equal(siteMatches(SITE, "https://pr13-acme.preview.example.com"), false)
 
-  assert.deepEqual(siteAddressesFor(SITE), [SITE, PATTERN])
+  const DEEP = "https://**.example.com"
+  assert.equal(siteAddress("https://**.Example.com/dashboard"), DEEP)
+  for (const origin of [SITE, "https://app.example.com", "https://a.b.preview.example.com"])
+    assert.ok(siteMatches(DEEP, origin), origin)
+  for (const origin of [
+    "https://example.com",
+    "https://xexample.com",
+    "https://a..example.com",
+    "https://app.example.com.evil.com",
+  ])
+    assert.equal(siteMatches(DEEP, origin), false, origin)
+  assert.equal(previewLabel(DEEP, SITE), "pr12-acme.preview")
+  assert.equal(previewOrigin(DEEP, "pr12-acme.preview"), SITE)
+  assert.equal(previewOrigin(PATTERN, "pr12-acme.preview"), null)
+  assert.equal(reviewQuery(DEEP, new URL(`${SITE}/pricing`)).toString(), "preview=pr12-acme.preview&path=%2Fpricing")
+
+  assert.deepEqual(siteAddressesFor(SITE), [SITE, PATTERN, "https://**.preview.example.com", DEEP])
   assert.deepEqual(
     siteAddressesFor("https://example.com"),
     ["https://example.com"],
     "no pattern covers a whole top-level domain",
   )
+  const deepHost = `https://${"a.".repeat(120)}example.com`
+  assert.deepEqual(siteAddressesFor(deepHost), [deepHost], "a very deep host is looked up by its own origin only")
   assert.deepEqual(siteAddressesFor("http://127.0.0.1:5173"), ["http://127.0.0.1:5173"])
   assert.deepEqual(siteAddressesFor("null"), [])
 })
@@ -1050,20 +1073,21 @@ test("comments, MCP replies and batch resolutions notify both the site and captu
   assert.equal((await embedded("previews", {}, { screenshot: PNG })).status, 200)
   const image = sql.prepare("SELECT id FROM drops WHERE kind = 'image'").get()
   const rooms = await Promise.all(["previews", image.id].map((id) => presenceRoom(request("/"), { id })))
-  const expectNotices = () => {
+  const expectNotices = async () => {
+    await flushComments()
     assert.deepEqual(state.notices.map(({ room }) => room).sort(), rooms.toSorted())
     assert.ok(state.notices.every(({ body }) => body.type === "comments"))
     state.notices.length = 0
   }
   // The reviewer's own comment tells both rooms too, so pages whose reader can't join a room still hear of it.
-  expectNotices()
+  await expectNotices()
   state.who = { ...who, actorKind: "agent" }
   for (const id of ["previews", image.id]) {
     assert.equal((await call(replyTool, { id, comment: 1, body: "Investigating" })).structuredContent.comment, 1)
-    expectNotices()
+    await expectNotices()
   }
   assert.deepEqual((await call(updateDrop, { id: "previews", resolves: [1] })).structuredContent.resolved, [1])
-  expectNotices()
+  await expectNotices()
 })
 
 test("Open in Drop and Copy link reach the review only for people who could open it without its link", async () => {
