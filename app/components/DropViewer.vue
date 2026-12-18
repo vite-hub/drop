@@ -3593,7 +3593,6 @@ watch(
   </DefineComposer>
 
   <ViewerReviewLayout
-    :key="drop.id"
     :tab="reviewTab"
     :available="!!githubReview && !trashed"
     :has-comments="hasComments"
@@ -4309,6 +4308,7 @@ watch(
     <template #review>
       <LazyViewerGitHubReview
         v-if="githubReview && !trashed"
+        :key="drop.id"
         :drop-id="drop.id"
         :review="githubReview"
         :refresh-target="() => state.drop.refresh()"
