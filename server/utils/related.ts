@@ -23,7 +23,7 @@ const MAX_GROUPS = 20
 const HOPS = 2
 
 const patternOf = (target: LinkTarget) =>
-  "origin" in target ? `"${target.origin}/` : "site" in target ? `${target.site.split("*")[1]}/` : `"${target.url}"`
+  "origin" in target ? `"${target.origin}/` : "site" in target ? `${target.site.split("*").at(-1)}/` : `"${target.url}"`
 const hits = (url: string, target: LinkTarget) =>
   "origin" in target
     ? new URL(url).origin === target.origin

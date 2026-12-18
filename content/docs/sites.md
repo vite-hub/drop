@@ -11,6 +11,7 @@ A **site review** is a drop for one website. Create one with **New › Site revi
 | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | One origin, like `https://pr123-acme.preview.example.com`                   | That scheme, host, and port.                                                                                            |
 | A pattern with `*` as the first label, like `https://*.preview.example.com` | Every host one level under it, so one review covers every pull request's preview. Not deeper levels or the bare domain. A pattern that also covers Drop's own address skips it. |
+| A pattern with `**` as the first label, like `https://**.example.com`       | Every host under it at any depth, so one review covers `app.example.com` and `pr123.preview.example.com`. Not the bare domain. |
 
 Addresses must be `https`, or `http` on `localhost`, `127.0.0.1`, or `*.localhost`. Each comment keeps the address it came from, so you can tell pull requests apart.
 
@@ -25,7 +26,7 @@ publish({
 })
 ```
 
-On a pattern, `previewPulls` says which pull request each preview belongs to: the repository, and the label in place of `*` with `{number}` where the pull request number sits. With `previewPulls: { repo: "acme/app", label: "pr{number}-demo" }`, `https://pr1234-demo.preview.example.com` belongs to `acme/app#1234`, and readers on that preview get [Review on GitHub](/docs/review#decisions) for it. Only the number comes from the address. Change or clear it (`null`) with `update_drop`.
+On a pattern, `previewPulls` says which pull request each preview belongs to: the repository, and the label in place of `*` with `{number}` where the pull request number sits. With `previewPulls: { repo: "acme/app", label: "pr{number}-demo" }`, `https://pr1234-demo.preview.example.com` belongs to `acme/app#1234`, and readers on that preview get [Review on GitHub](/docs/review#decisions) for it. Only the number comes from the address. Under `**`, the label is everything `**` stands for, such as `pr{number}-demo.preview`. Change or clear it (`null`) with `update_drop`.
 
 `share: "team"` lets everyone signed in to a team Drop comment. `share: "public_comment"` also lets guests comment, on any Drop.
 
