@@ -131,7 +131,7 @@ Each delivery is a JSON object with ids and a timestamp. A new comment or reply 
 
 `approval.granted` has the approved `version` instead, and `decision.changed` has none of the three. New optional fields can appear under `schema: 1`, so ignore the ones you don't know. A delivery published before you upgraded doesn't have `thread_id` or `message_id`.
 
-To read what was written, call `GET /api/drops/{drop_id}/comments/{thread_id}` with a token of someone who can open the drop, or call the `read_drop` MCP tool with `thread`. The message is the thread itself when `messageId` matches, or one of its `replies` when an `id` does.
+To read what was written, call `GET /api/drops/{drop_id}/comments/{thread_id}` with a token of someone who can open the drop, or call the `read_drop` MCP tool with `thread`. The message is the thread itself when `messageId` matches, or one of its `replies` when an `id` does. A thread on a site review also has `siteUrl`, and `screenshotUrl` when the comment has a screenshot: the one with the commented area marked, or the plain one.
 
 The API response includes `authorEmail` only for a teammate of the caller: the caller is a member of the drop's team and so is the author, or the caller owns the drop and shares a team with the author. It's left out for everyone else.
 

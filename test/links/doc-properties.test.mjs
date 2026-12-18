@@ -119,7 +119,8 @@ test("a front matter resources list feeds the doc's links and isn't a row of its
 })
 
 test("the Updated row brings the date script to a box without a date, once, and the CSP allows it", async () => {
-  const { RENDERER_SCRIPTS } = await import("../../server/utils/markdown-document.ts")
+  const { rendererScripts } = await import("../../server/utils/markdown-document.ts")
+  const allowed = await rendererScripts()
   const scriptsOf = (html) => [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(([, script]) => script)
   for (const [name, source] of [
     ["undated", `---\nstatus: Ready\n---\n\n# Plan\n`],
@@ -130,7 +131,7 @@ test("the Updated row brings the date script to a box without a date, once, and 
     const merged = await withDocProperties(html, { resources: [], updatedAt: at })
     const scripts = scriptsOf(merged)
     assert.equal(scripts.length, 2, `${name}: the relative dates and comark-time's Escape, once each`)
-    for (const script of scripts) assert.ok(RENDERER_SCRIPTS.includes(script), `${name}: the CSP allows it`)
+    for (const script of scripts) assert.ok(allowed.includes(script), `${name}: the CSP allows it`)
     // The relative-dates script reads the box right before it.
     assert.match(merged, /<\/dl><script>/, name)
     assert.equal(merged.match(/<style data-comark-time>/g)?.length, 1, `${name}: comark-time's styles once`)

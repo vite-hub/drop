@@ -14,6 +14,7 @@ import type {
 import { declaredAgent, knownAgent } from "#shared/agents"
 import type { AgentMetadata } from "#shared/agent"
 import type { FieldValues } from "#shared/comment-fields"
+import { storedChanges } from "#shared/move-changes"
 import { decodeInk } from "vite-hub/comments/anchor"
 import { countCommentThreads, listCommentThreads, resolveCommentThreads } from "vite-hub/comments/server"
 import { ImageKeySchema, ReviewBuildSchema } from "#shared/schemas"
@@ -87,6 +88,7 @@ const CommentMeta = v.object({
   at: v.optional(v.nullable(v.number()), null),
   pdfPage: v.optional(v.nullable(v.number()), null),
   ink: v.optional(v.nullable(v.string()), null),
+  changes: v.optional(v.nullable(v.string()), null),
   label: v.nullable(v.string()),
   page: v.nullable(v.string()),
   ...ReviewBuildSchema.entries,
@@ -300,6 +302,7 @@ export function toComment(
     at: meta.at,
     pdfPage: meta.pdfPage,
     ink: decodeInk(meta.ink),
+    changes: storedChanges(meta.changes),
     label: meta.label,
     page: meta.page,
     build: meta.pr || meta.commit ? { pr: meta.pr, commit: meta.commit } : undefined,
@@ -521,7 +524,15 @@ export async function addThread(
   list?: CommentList,
 ): Promise<DropThread> {
   const { imageKey, quoteContext, ...fields } = input.fields
-  const meta: CommentMeta = { suggestion: null, at: null, pdfPage: null, ink: null, dropId: row.id, ...fields }
+  const meta: CommentMeta = {
+    suggestion: null,
+    at: null,
+    pdfPage: null,
+    ink: null,
+    changes: null,
+    dropId: row.id,
+    ...fields,
+  }
   const [error, thread] = await comments.create({
     subject: (list ?? (await commentList(row))).subject,
     anchor: commentAnchor({ ...meta, imageKey, quoteContext }),

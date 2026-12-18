@@ -1,4 +1,21 @@
 import type { DropChoice, DropDecision, DropPick, PollVoter } from "#shared/types"
+import { hex, sha256 } from "#shared/utils/bytes"
+
+export async function questionSeal(decision: DropDecision) {
+  const shown = [
+    decision.question,
+    Boolean(decision.multiple),
+    decision.options.map((option) => [
+      option.title,
+      option.sourceTitle,
+      option.detail,
+      option.image?.src,
+      option.recommended,
+    ]),
+  ]
+  const digest = await sha256(new TextEncoder().encode(JSON.stringify(shown)))
+  return `${decision.decide ? "d" : "p"}${hex(digest).slice(0, 16)}`
+}
 
 export function choiceAt(decision: DropDecision, option: number): DropChoice {
   const { title, sourceTitle } = decision.options[option]!
