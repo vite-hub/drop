@@ -78,5 +78,6 @@
   "20261217202302_agent_computers": "0073_agent_computers.sql",
   "20261218115003_agent_machine_ids": "0074_agent_machine_ids.sql",
   "20261218155300_everyplace_connect": "0075_everyplace_connect.sql",
-  "20261218155335_agent_feed_listeners": "0076_agent_feed_listeners.sql"
+  "20261218155335_agent_feed_listeners": "0076_agent_feed_listeners.sql",
+  "20261218162846_agent_listener_projects": "0077_agent_listener_projects.sql"
 }

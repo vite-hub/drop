@@ -102,7 +102,7 @@
     "confbox": "^0.3.2",
     "drizzle-orm": "1.0.0-rc.6",
     "entities": "^9.0.0",
-    "everyplace-connect": "https://pkg.pr.new/words-with-agents/everyplace/everyplace-connect@285efe1",
+    "everyplace-connect": "https://pkg.pr.new/words-with-agents/everyplace/everyplace-connect@18e7089",
     "evlog": "2.40.1",
     "fractional-indexing": "4.0.0",
     "fuse.js": "7.5.0",

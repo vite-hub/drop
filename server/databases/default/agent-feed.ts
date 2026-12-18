@@ -93,6 +93,7 @@ export const agentFeedListeners = sqliteTable(
     listener: text("listener").notNull(),
     starts: integer("starts", { mode: "boolean" }).notNull(),
     until: integer("until").notNull(),
+    projects: text("projects", { mode: "json" }).$type<string[]>(),
   },
   (table) => [primaryKey({ columns: [table.ownerId, table.listener] })],
 )

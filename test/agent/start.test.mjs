@@ -46,7 +46,7 @@ const ack = async (event, status, session) => {
 const agentOf = (project) => JSON.stringify({ harness: "Codex", session: { thread: "old", project } })
 
 test("the suggested project is the last one the owner published from, then the nearest folder's, then none", async () => {
-  assert.deepEqual((await conversation()).start, { project: null, last: null, allowed: true })
+  assert.deepEqual((await conversation()).start, { project: null, projects: [], last: null, allowed: true })
   sql.exec("UPDATE drops SET parent_id = 'near' WHERE id = 'doc'")
   assert.equal((await patch("top", { agentProject: "top-project" })).status, 200)
   assert.equal((await conversation()).start.project, "top-project")
@@ -58,6 +58,17 @@ test("the suggested project is the last one the owner published from, then the n
   insertVersion("doc", 1, { agent: agentOf("own"), publisher_id: "ada" })
   sql.prepare("UPDATE drops SET agent = ?, publisher_id = 'mate', version = 2 WHERE id = 'doc'").run(agentOf("theirs"))
   assert.equal((await conversation()).start.project, "own")
+})
+
+test("the start form lists the projects the owner's computers name, once each, and the session starts in the chosen one", async () => {
+  await computer("old").take()
+  assert.deepEqual((await conversation()).start.projects, [])
+  await computer("one", { projects: ["reports", "site"] }).take()
+  await computer("two", { projects: ["site", "docs"] }).take()
+  await computer("bob's", { owner: "boss", projects: ["secret"] }).take()
+  assert.deepEqual((await conversation()).start.projects, ["reports", "site", "docs"])
+  assert.equal((await start({ project: "docs" })).status, 200)
+  assert.equal((await computer("two", { projects: ["site", "docs"] }).take())[0].project, "docs")
 })
 
 test("only its admin owner gives a folder a project, and reads it back", async () => {

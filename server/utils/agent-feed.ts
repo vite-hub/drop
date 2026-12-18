@@ -133,18 +133,23 @@ export const agentFeedStore: ConnectStore = {
       .returning()
     return rows.map(toNotice).sort((a, b) => a.seq - b.seq)
   },
-  async hear(owner, { id, starts, until }) {
+  async hear(owner, { id, starts, until, projects = null }) {
     await db
       .insert(listeners)
-      .values({ ownerId: owner, listener: id, starts, until })
-      .onConflictDoUpdate({ target: [listeners.ownerId, listeners.listener], set: { starts, until } })
+      .values({ ownerId: owner, listener: id, starts, until, projects })
+      .onConflictDoUpdate({ target: [listeners.ownerId, listeners.listener], set: { starts, until, projects } })
   },
   async heard(owner, now) {
     const rows = await db
       .select()
       .from(listeners)
       .where(and(eq(listeners.ownerId, owner), gt(listeners.until, now)))
-    return rows.map(({ listener, starts, until }) => ({ id: listener, starts, until }))
+    return rows.map(({ listener, starts, until, projects }) => ({
+      id: listener,
+      starts,
+      until,
+      ...(projects ? { projects } : {}),
+    }))
   },
   async forget(owner, id) {
     await db
