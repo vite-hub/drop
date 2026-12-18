@@ -2,14 +2,20 @@
 import { Workbench } from "vite-hub/ui"
 import "vite-hub/ui/styles/core.css"
 
-const props = defineProps<{ tab: "review" | "comments" | null; available: boolean; hasComments: boolean }>()
-const emit = defineEmits<{ close: []; review: []; comments: [] }>()
+type Tab = "review" | "comments" | "agent"
+const props = defineProps<{ tab: Tab | null; review: boolean; hasComments: boolean; agent: boolean }>()
+const emit = defineEmits<{ close: []; review: []; comments: []; agent: [] }>()
 const Icon = resolveComponent("Icon")
 const all = [
   { id: "review", label: "GitHub Review", icon: () => h(Icon, { name: "i-mingcute-github-line" }), pinned: true },
   { id: "comments", label: "All comments", icon: () => h(Icon, { name: "i-mingcute-chat-1-line" }), pinned: true },
+  { id: "agent", label: "Agent", icon: () => h(Icon, { name: "i-mingcute-ai-line" }), pinned: true },
 ]
-const surfaces = computed(() => (props.available ? all.slice(0, props.hasComments ? 2 : 1) : []))
+const surfaces = computed(() =>
+  props.review || props.agent
+    ? all.filter(({ id }) => (id === "review" ? props.review : id === "comments" ? props.hasComments : props.agent))
+    : [],
+)
 watch(
   () => props.tab,
   (tab, previous) => {
@@ -36,11 +42,11 @@ function escape(event: KeyboardEvent) {
     panel-label="Review panel"
     :default-width="384"
     storage-key="drop-review"
-    :surface="tab ?? 'review'"
+    :surface="tab ?? surfaces[0]?.id ?? 'review'"
     :panel-open="!!tab"
     keep-mounted
     @keydown.esc="escape"
-    @update:surface="$event === 'review' ? emit('review') : emit('comments')"
+    @update:surface="$event === 'review' ? emit('review') : $event === 'agent' ? emit('agent') : emit('comments')"
     @update:panel-open="emit('close')"
   >
     <slot />
@@ -48,5 +54,6 @@ function escape(event: KeyboardEvent) {
       <div class="min-h-0 flex-1 overflow-y-auto"><slot name="review" /></div>
     </template>
     <template v-if="hasComments" #surface-comments><slot name="comments" /></template>
+    <template v-if="agent" #surface-agent><slot name="agent" /></template>
   </Workbench>
 </template>
