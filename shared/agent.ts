@@ -33,6 +33,9 @@ const AgentSessionSchema = v.object({
 const AgentMetadataSchema = v.object({
   model: v.optional(v.pipe(label, v.description("Exact model name or id."))),
   harness: v.optional(v.pipe(label, v.description("Agent harness, e.g. Codex or Claude Code."))),
+  through: v.optional(
+    v.pipe(identifier(80), v.description("Gateway that carried this call, e.g. Everyplace. Shown as via.")),
+  ),
   reasoningLevel: v.optional(v.pipe(label, v.description("Reasoning level, e.g. high."))),
   session: v.optional(v.pipe(AgentSessionSchema, v.description("Short session identifiers. Omit unknown fields."))),
 })
