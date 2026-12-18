@@ -36,7 +36,6 @@ export function activeMessageSession(statuses: Record<string, AgentMessageStatus
   )
 }
 
-/** A message sent once more: its text, the comments it named and its images, read back from Drop. */
 export async function sendAgainInput(message: Pick<AgentMessage, "body" | "comments" | "attachments">) {
   const files = await Promise.all(
     message.attachments.map(
