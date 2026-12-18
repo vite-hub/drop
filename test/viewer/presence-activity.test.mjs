@@ -154,3 +154,57 @@ test("polling keeps the agent visible without restarting work after a reply", as
     scope.stop()
   }
 })
+
+test("each peer state is parsed once per tick across people, cursors, threads, and commentsChange", async () => {
+  const { scope, at, presence, room } = openPresence()
+  try {
+    await vi.dynamicImportSettled()
+    let reads = 0
+    const makeState = (comments) =>
+      new Proxy(
+        {
+          active: true,
+          at: "v1",
+          cursor: { selector: "h1", x: 100, y: 200 },
+          typing: { thread: 3 },
+          comments,
+        },
+        {
+          get(target, prop, receiver) {
+            if (prop === "comments") reads++
+            return Reflect.get(target, prop, receiver)
+          },
+        },
+      )
+    let raw = makeState("c1")
+    room.people = () => [{ id: "ben", name: "Ben", clientId: 2, color: "#E11D48" }]
+    room.states = () => new Map([[2, raw]])
+
+    room.onUpdate.mock.calls[0][0]()
+    assert.equal(presence.people.value.length, 1)
+    assert.equal(presence.cursors.value.length, 1)
+    assert.equal(presence.threads.value.get(3)?.name, "Ben")
+    assert.equal(presence.commentsChange.value, "c1")
+    assert.equal(reads, 1, "peer state parsed once per tick, not once per computed")
+
+    // View-only changes do not re-parse peer states without a new presence tick.
+    presence.showCursors.value = false
+    assert.equal(presence.cursors.value.length, 0)
+    at.value = "v2"
+    assert.equal(presence.threads.value.size, 0)
+    assert.equal(reads, 1)
+
+    // A new presence tick parses each peer state once again.
+    at.value = "v1"
+    presence.showCursors.value = true
+    raw = makeState("c2")
+    room.onUpdate.mock.calls[0][0]()
+    assert.equal(presence.people.value.length, 1)
+    assert.equal(presence.cursors.value.length, 1)
+    assert.equal(presence.threads.value.get(3)?.name, "Ben")
+    assert.equal(presence.commentsChange.value, "c2")
+    assert.equal(reads, 2)
+  } finally {
+    scope.stop()
+  }
+})
