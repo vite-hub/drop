@@ -83,6 +83,7 @@ allowBuilds:
   workerd: true
 
 minimumReleaseAgeExclude:
+  - markshape@0.1.0
   - whoacted@0.1.1
   - whocalls@0.0.3
   - whocalls@0.1.0
