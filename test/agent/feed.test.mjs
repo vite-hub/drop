@@ -809,6 +809,20 @@ test("revoking a grant closes the owner's sockets at once, and the revoked clien
   assert.equal((await joinRoom(adaToken)).allowed, true)
 })
 
+test("disconnecting an agent that can't read the feed leaves the feed's sockets open", async () => {
+  const tool = await register("Claude")
+  await link(ada, `${DROP}/mcp`, tool)
+  await poll({ id: "one" })
+  const consent = sql
+    .prepare("SELECT id FROM oauth_consent WHERE client_id = ? AND user_id = ?")
+    .get(tool, ada.who.userId)
+  state.who = ada.who
+  const revoked = await reply(agentsDelete, request(`/api/agents/${consent.id}`, { method: "DELETE", id: consent.id }))
+  assert.equal(revoked.status, 200)
+  assert.deepEqual(state.closedRooms, [])
+  assert.equal((await poll({ id: "one" })).status, 204)
+})
+
 test("an owner who stops being an admin has every socket closed at once", async () => {
   await poll({ id: "one" })
   await poll({ id: "two" })
