@@ -30,6 +30,12 @@ watch(
   },
 )
 watch(() => props.shown, refreshIfStale)
+watch(
+  () => props.review.connected,
+  (connected) => {
+    if (connected && !data.value) void refresh()
+  },
+)
 const connectUrl = computed(() => `/api/github-review/connect?drop=${encodeURIComponent(props.dropId)}`)
 
 const byNumber = computed(() => new Map(props.comments.map((comment) => [comment.n, comment])))
