@@ -3,7 +3,6 @@ const emit = defineEmits<{ draftChange: [id: string, pending: boolean] }>()
 const sendAfterPaste = usePasteSend()
 const draftId = useId()
 const { addPageComment } = injectDropComments()!
-const notify = useNotify()
 const images = useImagePicks()
 const body = ref("")
 const error = ref<string>()
@@ -29,10 +28,7 @@ async function send() {
   images.clear()
   try {
     const sent = await addPageComment(text, files)
-    if ("value" in sent) {
-      if (sent.value.delivery) notify.done("Comment queued")
-      return
-    }
+    if ("value" in sent) return
     body.value = [text, body.value].filter(Boolean).join("\n")
     images.add(files)
     error.value = sent.error ?? "Couldn't send. Try again."
