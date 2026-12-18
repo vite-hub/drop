@@ -429,11 +429,11 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? close() : und
     </p>
     <WorkspacePanel
       id="inbox-list"
+      class="lg:w-(--w) lg:flex-none lg:border-r lg:border-default"
       :class="detail && 'max-lg:hidden'"
       :default-size="24"
       :max-size="40"
       :min-size="18"
-      split
       :resizable="wide && detail"
       :ui="{ body: 'p-0 sm:p-0 gap-0 overflow-hidden' }"
     >
