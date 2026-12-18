@@ -23,13 +23,14 @@ const page = m.pipe(
 
 const Screenshot = m.block("screenshot", {
   loose: true,
-  props: { src: m.string(), href: page, alt: m.optional(m.string()) },
+  props: { src: m.pipe(m.string(), m.minLength(1)), href: page, alt: m.optional(m.string()) },
 })
 
 const url = (screenshot?: { href?: string }) => (screenshot?.href ? URL.parse(screenshot.href) : null)
 
 export const BeforeAfter = m.pipe(
   m.block("before-after", {
+    loose: true,
     description: "A change to one page: the screenshot before it, then the screenshot after it.",
     props: {
       target: m.pipe(

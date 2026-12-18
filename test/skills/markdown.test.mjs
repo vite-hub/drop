@@ -560,6 +560,10 @@ test("before-after keeps the comparison and links a versioned preview tour in pr
   assert.deepEqual(await tours(change("#save", 2).replace("https://pr.example/orders?q=a&x=b", "/orders#list")), [
     "1 `::before-after` 1, screenshot 2, href: This is not the full address of a page. Write it as in https://example.com/settings.",
   ])
+  assert.deepEqual(await tours(change("#save", 2).replace("https://drop.example/f/before.png", "")), [
+    "1 `::before-after` 1, screenshot 1, src: it has 0 characters and needs at least 1. Add 1 more.",
+  ])
+  assert.deepEqual(await tours(change("#save", 2).replace('{target="#save"', '{foo="x" target="#save"')), [])
   assert.deepEqual(
     await tours(change("#save", "high").replace("orders?q=a&x=b", "orders#list") + "\n\n" + change(" ", 1)),
     [
