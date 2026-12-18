@@ -12,6 +12,7 @@ const props = defineProps<{
   handleLabel?: string
   keepFocus?: boolean
   docked?: boolean
+  phoneBar?: boolean
   bare?: boolean
 }>()
 const emit = defineEmits<{ close: [] }>()
@@ -255,6 +256,8 @@ watch(
       :data-comments-open="open || undefined"
       :data-keyboard="keyboard || undefined"
       :data-docked="docked || undefined"
+      :data-phone-bar="phoneBar || undefined"
+      :data-bare="bare || undefined"
       class="review-dock @container/review-dock pointer-events-none inset-x-2 bottom-(--review-dock-gap) flex max-h-[calc(100%-2rem)] flex-col items-center gap-2 sm:inset-x-4"
       :class="overlay ? 'fixed z-[60]' : 'absolute z-30'"
     >
@@ -345,9 +348,10 @@ watch(
       </div>
       <slot v-if="docked" name="float" />
       <div
-        v-if="docked"
+        v-if="docked || phoneBar"
         ref="bar"
         class="review-bar pointer-events-auto w-full border-t border-default bg-default px-2 pt-2"
+        :class="!docked && 'sm:hidden'"
       >
         <slot name="bar" />
       </div>
@@ -396,6 +400,26 @@ watch(
 }
 .review-dock[data-docked] > :not(.review-bar) {
   max-width: calc(100% - 1rem);
+}
+@media (width < 40rem) {
+  .review-dock[data-phone-bar][data-phone-bar] {
+    --review-dock-gap: 0px;
+    inset-inline: 0;
+    bottom: var(--review-keyboard-inset, 0px);
+  }
+  .review-dock[data-phone-bar]::before {
+    content: none;
+  }
+  .review-dock[data-phone-bar] > :not(.review-bar) {
+    max-width: calc(100% - 1rem);
+  }
+  .review-dock[data-phone-bar][data-bare] > .review-place {
+    display: none;
+  }
+  .review-dock[data-phone-bar]
+    > .review-tabs:not(:has(> :not([data-state="none"], [data-phone-screen]:not([data-full]), [data-page-tab]))) {
+    display: none;
+  }
 }
 .review-bar {
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom));

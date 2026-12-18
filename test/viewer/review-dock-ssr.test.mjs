@@ -43,4 +43,14 @@ test("the review dock renders on the server without a DOM", async () => {
   )
   const app = vue.createSSRApp(component.default, { open: false, heading: "none", label: "Comments" })
   assert.match(await renderToString(app), /aria-label="Document tools"/)
+
+  const phoneApp = vue.createSSRApp(
+    component.default,
+    { open: false, heading: "none", label: "Comments", docked: false, phoneBar: true, bare: true },
+    { bar: () => vue.h("div", { "data-phone-bar": "" }, "bar") },
+  )
+  const phoneHtml = await renderToString(phoneApp)
+  assert.match(phoneHtml, /data-phone-bar(?:=""|="true")/)
+  assert.match(phoneHtml, /data-bare(?:=""|="true")/)
+  assert.match(phoneHtml, /review-bar[^"]*sm:hidden/)
 })

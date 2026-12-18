@@ -1,4 +1,5 @@
 import { type H3Event, HTTPError } from "vite-hub/server"
+import { docHeaderLabelHtml, type DocHeaderLabel } from "#shared/doc-header"
 import { draftRanges } from "#shared/draft-blocks"
 import { splitFrontmatter } from "#shared/frontmatter"
 import type { ComarkPlugin, Node } from "@comark/html/parse"
@@ -761,10 +762,14 @@ const PROPERTIES_BOX = /<dl class="cfm"[^>]*>/
 const CHIP_STYLES = /<style data-comark-chips[^>]*>[\s\S]*?<\/style>/
 const PROPERTIES_STYLES = /<style data-comark-properties[^>]*>[\s\S]*?<\/style>/
 
-export async function withDocProperties(html: string, doc: { resources: DropResource[]; updatedAt: number }) {
+export async function withDocProperties(
+  html: string,
+  doc: { resources: DropResource[]; updatedAt: number; label?: DocHeaderLabel | null },
+) {
   const open = html.search(PROPERTIES_BOX)
   const close = open === -1 ? -1 : html.indexOf("</dl>", open)
   const box = open === -1 ? "" : html.slice(open, close)
+  const labelHtml = doc.label ? docHeaderLabelHtml(doc.label) : ""
   const links = doc.resources.filter((resource) => !box.includes(`href="${escapeHtml(resource.url)}"`))
   // SAFETY: chipNode builds an element node, [tag, attributes, ...children], as PropertyNode describes.
   const chips = links.map(
@@ -789,7 +794,10 @@ export async function withDocProperties(html: string, doc: { resources: DropReso
     { components: preset.components },
   )
   const own = CHIP_STYLES.test(html)
-  if (open === -1) return (own ? rendered.replace(CHIP_STYLES, "") : rendered) + html
+  if (open === -1) {
+    const withLabel = labelHtml ? rendered.replace(PROPERTIES_BOX, (match) => match + labelHtml) : rendered
+    return (own ? withLabel.replace(CHIP_STYLES, "") : withLabel) + html
+  }
   const opening = PROPERTIES_BOX.exec(rendered)!
   const start = opening.index + opening[0].length
   const end = rendered.lastIndexOf("</dl>")
@@ -797,10 +805,11 @@ export async function withDocProperties(html: string, doc: { resources: DropReso
   const dated = box.includes("<time")
   const runtime = dated ? "" : rendered.slice(0, opening.index).replace(PROPERTIES_STYLES, "")
   const after = dated ? "" : rendered.slice(end + "</dl>".length)
+  const existingBox = labelHtml ? box.replace(PROPERTIES_BOX, (match) => match + labelHtml) : box
   return (
     html.slice(0, open) +
     runtime +
-    html.slice(open, close) +
+    existingBox +
     (own ? added.replace(CHIP_STYLES, "") : added) +
     "</dl>" +
     after +

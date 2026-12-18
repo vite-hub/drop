@@ -148,3 +148,19 @@ test("a heading that opens with a link chip reads as its own words in the outlin
   assert.match(html, /<h3[^>]*>\s*<style data-comark-chips>/, "the chip puts its styles inside the heading")
   assert.deepEqual(entries, ["Batch 1", "#42 column layouts: pushed"])
 })
+
+test("a doc with a label renders drop-doc-label in its initial properties box", async () => {
+  const label = {
+    id: "PERS-42",
+    name: "Personal",
+    color: "#6b7280",
+    icon: null,
+    description: "Personal notes",
+  }
+  const { html } = await renderMarkdownCached("props-label.md", async () => "# Plan\n\nBody.\n")
+  const merged = strip(await withDocProperties(html, { resources: [], updatedAt: at, label }))
+  assert.match(
+    merged,
+    /<dl class="cfm"[^>]*><drop-doc-label data-label-key="[^"]+" data-label-letter="P"><dt>Label<\/dt><dd><span class="drop-label"[^>]*><span class="drop-tile">P<\/span>PERS-42<span class="drop-label-tip" role="tooltip">Personal — Personal notes<\/span><\/span><\/dd><\/drop-doc-label><div data-key="updated"/,
+  )
+})

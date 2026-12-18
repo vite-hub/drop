@@ -129,7 +129,9 @@ const popover = {
     data-folder-nav
     role="group"
   >
-    <span v-if="!list" class="folder-count">{{ at + 1 }}<span class="text-muted">/{{ items.length }}</span></span>
+    <span v-if="!list" class="folder-count"
+      >{{ at + 1 }}<span class="text-muted">/{{ items.length }}</span></span
+    >
     <UiPopover v-else v-model:open="open" :content="popover.content" :ui="popover.ui">
       <button
         aria-keyshortcuts="["
@@ -212,7 +214,7 @@ const popover = {
       >
         <button
           aria-label="Show folder items"
-          class="folder-list-trigger grid shrink-0 place-items-center rounded text-muted hover:text-highlighted focus-visible:outline-2 focus-visible:outline-(--ui-border-inverted)"
+          class="folder-list-trigger grid shrink-0 place-items-center rounded text-muted hover:text-highlighted focus-visible:outline-2 focus-visible:outline-(--ui-border-inverted) pointer-coarse:hidden"
           title="Show folder items"
           type="button"
         >
