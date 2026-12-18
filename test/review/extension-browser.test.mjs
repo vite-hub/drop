@@ -131,6 +131,15 @@ test("the extension can still send area comments to a Drop that doesn't advertis
     const preview = draft.getByRole("button", { name: "View and draw on screenshot" })
     await expect.poll(() => preview.isEnabled()).toBe(true)
     const before = await preview.boundingBox()
+    const badge = await preview.locator(".shot-copy").boundingBox()
+    const cursorAtBadge = await page.evaluate(
+      ({ x, y }) => {
+        const hit = document.querySelector("drop-review").shadowRoot.elementFromPoint(x, y)
+        return hit && getComputedStyle(hit).cursor
+      },
+      { x: badge.x + badge.width / 2, y: badge.y + badge.height / 2 },
+    )
+    assert.equal(cursorAtBadge, "pointer", "the draw badge shows a button cursor, not the zoom one")
     const note = draft.getByRole("textbox", { name: "Comment" })
     await note.fill("A longer comment that spans several lines. ".repeat(10))
     await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
