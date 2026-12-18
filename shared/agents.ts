@@ -82,11 +82,11 @@ export function knownAgent(name: string): KnownAgent | null {
 export const writtenBy = (item: { authorName: string; agent?: { name: string } | null }) =>
   formatAuthor(item.authorName, item.agent?.name)
 
-export function declaredAgent(client: string, harness: string | null | undefined) {
+export function declaredAgent(client: string, harness: string | null | undefined, through?: string | null) {
   const named = harness?.trim().slice(0, 80)
   const shown = knownAgent(named || client)
   const { name, via } = agentIdentity(client, named, shown !== null && shown === knownAgent(client))
-  return { label: name, logo: shown?.logo ?? null, via }
+  return { label: name, logo: shown?.logo ?? null, via: via && (through?.trim() || via) }
 }
 
 export function sessionLink(origin: string, session: string) {
