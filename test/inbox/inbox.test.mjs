@@ -693,6 +693,17 @@ test("an agent's message keeps its harness, model and the client it came through
   await sendInbox(request("/api/inbox"), direct, { to: "bob@example.com", body: "Done" })
   const [plain] = (await inbox(bob)).items
   assert.deepEqual([plain.author.agent, plain.author.via, plain.author.model], ["Codex", undefined, undefined])
+  await sendInbox(
+    request("/api/inbox"),
+    direct,
+    { to: "bob@example.com", body: "Relayed" },
+    {
+      harness: "Claude Code",
+      through: "Everyplace",
+    },
+  )
+  const [relayed] = (await inbox(bob)).items
+  assert.deepEqual([relayed.author.agent, relayed.author.via], ["Claude Code", "Everyplace"])
 })
 
 test("a finished review updates a single notice and marks it unread again", async () => {
@@ -1060,8 +1071,15 @@ test("a card an agent published names its harness and person, and the client it 
     actor_name: "executor",
     agent: '{"harness":"Claude Code","model":"gpt-6.3-astra"}',
   })
+  shared("relayed", {
+    parent_id: "dir",
+    actor_kind: "agent",
+    actor_name: "codex",
+    agent: '{"harness":"Claude Code","through":"Everyplace"}',
+  })
   shared("mine", { parent_id: "dir", placed_at: 0 })
-  const [task, mine] = await feed(owner)
+  const [relayed, task, mine] = await feed(owner)
+  assert.deepEqual([relayed.author.agent, relayed.author.via], ["Claude Code", "Everyplace"])
   assert.deepEqual(task.author, {
     id: "owner",
     name: "Owner",

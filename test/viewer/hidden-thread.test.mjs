@@ -149,7 +149,7 @@ test("Escape returns focus from either floating composer without stealing focus 
     other = {}
   const document = { body, activeElement: textarea }
   const restore = vi.fn()
-  const cancel = source.match(/<ViewerPinComposer[^>]* @cancel="([^"]+)"/)[1]
+  const cancel = source.match(/<LazyViewerPinComposer[^>]* @cancel="([^"]+)"/)[1]
   const escape = new Function(
     "ref",
     "nextTick",

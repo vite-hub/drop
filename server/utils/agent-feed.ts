@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm"
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lte, ne, or, type SQL, sql } from "drizzle-orm"
 import { verifyMcpRequest } from "vite-hub/auth/mcp"
 import { db } from "vite-hub/database"
 import { type H3Event, HTTPError } from "vite-hub/server"
@@ -64,16 +64,36 @@ export async function tellCardSession(
 export async function recordPoll(
   ownerId: string,
   machine: string,
-  { starts, clientId }: { starts?: boolean; clientId: string },
+  { id, starts, clientId }: { id?: string; starts?: boolean; clientId: string },
 ) {
-  const lastPollAt = Date.now()
-  await db
-    .insert(agentMachines)
-    .values({ ownerId, machine, lastPollAt, starts, clientId })
-    .onConflictDoUpdate({
-      target: [agentMachines.ownerId, agentMachines.machine],
-      set: { lastPollAt, clientId, ...(starts === undefined ? {} : { starts }) },
-    })
+  const seen = { lastPollAt: Date.now(), clientId, ...(starts === undefined ? {} : { starts }) }
+  if (!id) {
+    await db
+      .insert(agentMachines)
+      .values({ ownerId, machine, ...seen })
+      .onConflictDoUpdate({ target: [agentMachines.ownerId, agentMachines.machine], set: seen })
+    return machine
+  }
+  const mine = eq(agentMachines.ownerId, ownerId)
+  const claim = (where?: SQL) =>
+    db
+      .update(agentMachines)
+      .set({ ...seen, machineId: id })
+      .where(and(mine, where))
+      .returning({ machine: agentMachines.machine })
+  for (let n = 1; ; n++) {
+    const [known] = await claim(eq(agentMachines.machineId, id))
+    if (known) return known.machine
+    const [legacy] =
+      n === 1 ? await claim(and(eq(agentMachines.machine, machine), isNull(agentMachines.machineId))) : []
+    if (legacy) return legacy.machine
+    const [added] = await db
+      .insert(agentMachines)
+      .values({ ownerId, machine: n === 1 ? machine : `${machine} (${n})`, machineId: id, ...seen })
+      .onConflictDoNothing()
+      .returning({ machine: agentMachines.machine })
+    if (added) return added.machine
+  }
 }
 
 const ownMachines = (ownerId: string) => and(eq(agentMachines.ownerId, ownerId), isNotNull(agentMachines.clientId))

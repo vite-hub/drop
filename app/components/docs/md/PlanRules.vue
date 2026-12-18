@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { PLAN_AUTHORING_GUIDE } from "#shared/plan-runtime"
+import { PLAN_AUTHORING_GUIDE } from "#shared/plan-guide"
 </script>
 
 <template>

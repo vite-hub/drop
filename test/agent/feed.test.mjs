@@ -69,23 +69,26 @@ async function signUp(name) {
 const ada = await signUp("Ada")
 const bob = await signUp("Bob")
 
-const registered = await call("/oauth2/register", {
-  body: {
-    client_name: "Machine",
-    redirect_uris: [redirect],
-    token_endpoint_auth_method: "none",
-    grant_types: ["authorization_code", "refresh_token"],
-    response_types: ["code"],
-  },
-})
-assert.equal(registered.status, 201, await registered.clone().text())
-const clientId = (await registered.json()).client_id
+async function register() {
+  const registered = await call("/oauth2/register", {
+    body: {
+      client_name: "Machine",
+      redirect_uris: [redirect],
+      token_endpoint_auth_method: "none",
+      grant_types: ["authorization_code", "refresh_token"],
+      response_types: ["code"],
+    },
+  })
+  assert.equal(registered.status, 201, await registered.clone().text())
+  return (await registered.json()).client_id
+}
+const clientId = await register()
 
-async function link({ cookie }, resource) {
+async function link({ cookie }, resource, client = clientId) {
   const verifier = randomBytes(32).toString("base64url")
   const query = new URLSearchParams({
     response_type: "code",
-    client_id: clientId,
+    client_id: client,
     redirect_uri: redirect,
     scope: "openid profile email offline_access",
     state: "feed",
@@ -101,7 +104,7 @@ async function link({ cookie }, resource) {
   const issued = await call("/oauth2/token", {
     form: {
       grant_type: "authorization_code",
-      client_id: clientId,
+      client_id: client,
       code: back.searchParams.get("code"),
       code_verifier: verifier,
       redirect_uri: redirect,
@@ -170,12 +173,13 @@ async function reply(handler, event) {
   const text = await response.text()
   return { status: response.status, text, body: text ? JSON.parse(text) : null }
 }
-const poll = ({ token = adaToken, after = 0, wait = 0, machine = "laptop", starts } = {}) =>
+const poll = ({ token = adaToken, after = 0, wait = 0, machine = "laptop", starts, id } = {}) =>
   reply(
     feedGet,
-    request(`/api/agent/feed?after=${after}&wait=${wait}&machine=${machine}${starts ? `&starts=${starts}` : ""}`, {
-      token,
-    }),
+    request(
+      `/api/agent/feed?${new URLSearchParams({ after, wait, machine, ...(starts && { starts }), ...(id && { id }) })}`,
+      { token },
+    ),
   )
 const ack = (body, token = adaToken) => reply(ackPost, request("/api/agent/feed/ack", { method: "POST", token, body }))
 
@@ -556,6 +560,57 @@ test("the machines route lists only the admin's own computers, and a member gets
       ).status,
       403,
     )
+})
+
+const machineNames = () => sql.prepare("SELECT machine, machine_id FROM agent_machines ORDER BY machine").all()
+
+test("two computers with one name get a row each, and a third gets the next free number", async () => {
+  await poll({ id: "one" })
+  await poll({ id: "two" })
+  await poll({ id: "one" })
+  await poll({ id: "three" })
+  assert.deepEqual(
+    machineNames().map((row) => ({ ...row })),
+    [
+      { machine: "laptop", machine_id: "one" },
+      { machine: "laptop (2)", machine_id: "two" },
+      { machine: "laptop (3)", machine_id: "three" },
+    ],
+  )
+  assert.equal((await browse(ada, machinesGet)).body.length, 3)
+})
+
+test("a poll without an id still records the computer by its name", async () => {
+  await poll()
+  await poll()
+  assert.deepEqual(
+    machineNames().map((row) => ({ ...row })),
+    [{ machine: "laptop", machine_id: null }],
+  )
+})
+
+test("a computer from before ids is adopted by the first id that polls, not duplicated", async () => {
+  await poll()
+  await switchMachine({ allowStart: false })
+  await poll({ id: "one" })
+  assert.deepEqual(
+    machineNames().map((row) => ({ ...row })),
+    [{ machine: "laptop", machine_id: "one" }],
+  )
+  assert.equal(machineRow().allow_start, 0)
+})
+
+test("disconnecting one of two computers with one name leaves the other connected", async () => {
+  const otherToken = await link(ada, FEED, await register())
+  await poll({ id: "one" })
+  await poll({ id: "two", token: otherToken })
+  assert.equal((await browse(ada, machinesDelete, { method: "DELETE", machine: "laptop (2)" })).status, 200)
+  assert.equal((await poll({ id: "two", token: otherToken })).status, 401)
+  assert.equal((await poll({ id: "one" })).status, 204)
+  assert.deepEqual(
+    machineNames().map((row) => ({ ...row })),
+    [{ machine: "laptop", machine_id: "one" }],
+  )
 })
 
 // Last: it revokes ada's consent for the test client, so her tokens stop working.

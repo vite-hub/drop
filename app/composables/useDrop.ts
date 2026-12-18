@@ -30,19 +30,28 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
     : {}
   const drop = useApi<DropDetail>(() => `/api/drops/${toValue(id)}`, {
     key: dropKey,
-    query: computed(() => ({ ...query.value, in: folder() })),
+    query: computed(() => ({ ...query.value, in: folder(), omit: "content" })),
     ...detailCache,
   })
   let prefetchedComments = false
   let mounted = false
-  let primaryComments = false
+  const PRIMARY_WINDOW_MS = 2_000
+  let primaryUntil = 0
+  const primaryUsed = new Set<string>()
   const commentRead = (context: FetchContext) => {
-    if (!primaryComments || typeof context.request !== "string") return
+    if (typeof context.request !== "string") return
+    if (Date.now() > primaryUntil) {
+      primaryUsed.clear()
+      return
+    }
+    if (primaryUsed.has(context.request)) return
+    primaryUsed.add(context.request)
     context.request += "/refresh"
     context.options.method = "POST"
   }
   const preferPrimaryComments = () => {
-    primaryComments = true
+    primaryUntil = Date.now() + PRIMARY_WINDOW_MS
+    primaryUsed.clear()
   }
   const commentCache = import.meta.client
     ? prefetchedOptions(commentsKey, () => (prefetchedComments = true), undefined, inbox)
@@ -54,10 +63,14 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
     onRequest: commentRead,
     ...commentCache,
   })
-  watch(comments.data, () => {
-    if (!mounted || !prefetchedComments) return
+  function refreshStaleComments() {
+    if (!prefetchedComments) return
     prefetchedComments = false
+    if (preparedCopy(commentsKey()) === toRaw(comments.data.value)) return
     void comments.refresh()
+  }
+  watch(comments.data, () => {
+    if (mounted) refreshStaleComments()
   })
   let visited: string | undefined
   function visit() {
@@ -72,13 +85,21 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
   }
   onMounted(() => {
     mounted = true
-    if (prefetchedComments) void comments.refresh()
-    prefetchedComments = false
+    refreshStaleComments()
     useEventListener(document, "visibilitychange", visit)
     watch(() => drop.data.value?.id, visit, { immediate: true, flush: "post" })
   })
 
   const wrote = createEventHook<void>()
+  let lastLocalWrite = -Infinity
+  const markLocalWrite = () => {
+    lastLocalWrite = Date.now()
+  }
+  const notifyWrote = () => {
+    markLocalWrite()
+    void wrote.trigger()
+  }
+  const wroteRecently = (windowMs = 3_000) => Date.now() - lastLocalWrite < windowMs
 
   function updateSavedComments(change: (before: DropComment[]) => DropComment[]) {
     const before = comments.data.value
@@ -92,7 +113,7 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
     async created(_requestId, comment) {
       if (comment) updateSavedComments((before) => [...before.filter((item) => item.id !== comment.id), comment])
       else await Promise.all([comments.refresh(), refreshNuxtData(keys.review(toValue(id)))])
-      void wrote.trigger()
+      notifyWrote()
     },
     replied(_requestId, threadId, reply) {
       updateComment(threadId, (comment) => {
@@ -104,7 +125,7 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
           replies: replies.sort((a, b) => a.createdAt - b.createdAt),
         }
       })
-      void wrote.trigger()
+      notifyWrote()
     },
     refresh: () => Promise.all([comments.refresh(), refreshNuxtData(keys.review(toValue(id)))]),
   })
@@ -157,6 +178,7 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
       const target = toValue(id)
       const inputSubject = subject()
       const client = app.ready() ?? (await app.writable())
+      markLocalWrite()
       const thread = await client.create({
         subject: inputSubject,
         anchor: commentAnchor(input),
@@ -186,6 +208,7 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
       const inputSubject = subject()
       const revision = drop.data.value?.version ?? 0
       const client = app.ready() ?? (await app.writable())
+      markLocalWrite()
       await client.create({
         subject: inputSubject,
         anchor: commentAnchor({ ...place, kind: "image", selector: "body > img" }),
@@ -230,6 +253,7 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
     )
     const optimistic = comments.data.value
     try {
+      markLocalWrite()
       const saved = await $fetch<{ resolvedAt: number | null; resolvedBy: DropComment["resolvedBy"] }>(
         `/api/comments/${commentId}`,
         { method: "PATCH", body: { resolved } },
@@ -245,7 +269,7 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
         )
       }
       if (resolved) void refreshNuxtData([keys.inbox, keys.inboxDone])
-      void wrote.trigger()
+      notifyWrote()
     } catch (error) {
       comments.data.value = before
       notify.fail("Couldn't update the comment", error)
@@ -256,9 +280,10 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
     const requestId = waiting(commentId)
     if (requestId) return discard(requestId, "Couldn't delete the comment")
     try {
+      markLocalWrite()
       await $fetch(`/api/comments/${commentId}`, { method: "DELETE" })
       updateSavedComments((before) => before.filter((comment) => comment.id !== commentId))
-      void wrote.trigger()
+      notifyWrote()
     } catch (error) {
       notify.fail("Couldn't delete the comment", error)
     }
@@ -283,6 +308,7 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
           ...replyIds.value,
           [replyKey(commentId, requestId), await replyMessageId(commentId, requestId)],
         ])
+      markLocalWrite()
       await client.reply({ threadId: commentId, body, mentions, files, requestId, subject: inputSubject })
       const reply = list.value.flatMap((comment) => comment.replies).find((item) => item.requestId === requestId)
       if (!reply) throw new Error("The reply didn't stay in this browser. Try again.")
@@ -307,6 +333,7 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
       return edited ? { value: { ...edited, id: messageId } } : { error: "This comment is gone." }
     }
     try {
+      markLocalWrite()
       const edited = await $fetch<CommentReply>(`/api/comments/${commentId}/messages/${messageId}`, {
         method: "PATCH",
         body: { body, mentions },
@@ -324,7 +351,7 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
           }
         }),
       )
-      void wrote.trigger()
+      notifyWrote()
       return { value: edited }
     } catch (error) {
       return { error: notify.problem(error, "Couldn't edit the message") }
@@ -335,12 +362,13 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
     const requestId = waiting(commentId, replyId)
     if (requestId) return discard(requestId, "Couldn't delete the reply")
     try {
+      markLocalWrite()
       await $fetch(`/api/comments/${commentId}/replies/${replyId}`, { method: "DELETE" })
       updateComment(commentId, (comment) => ({
         ...comment,
         replies: comment.replies.filter((reply) => reply.id !== replyId),
       }))
-      void wrote.trigger()
+      notifyWrote()
     } catch (error) {
       notify.fail("Couldn't delete the reply", error)
     }
@@ -406,6 +434,7 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
     comments,
     commentRead,
     preferPrimaryComments,
+    wroteRecently,
     list,
     outboxEntries: app.entries,
     onWrote: wrote.on,

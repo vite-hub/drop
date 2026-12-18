@@ -4,7 +4,7 @@ import { afterEach, beforeEach, test, vi } from "vite-plus/test"
 import { createMcpHandler } from "nitro-mcp-toolkit"
 import { commentActions, commentsRuntime } from "vite-hub/comments/server"
 import { H3Event, toResponse } from "vite-hub/server"
-import { insertDrop, migrate, reset, settle, sql, state } from "../cost/harness.mjs"
+import { flushComments, insertDrop, migrate, reset, settle, sql, state } from "../cost/harness.mjs"
 
 const { default: agentGet } = await import("../../server/api/drops/[id]/agent/index.get.ts")
 const { default: messagePost } = await import("../../server/api/drops/[id]/agent/messages/index.post.ts")
@@ -494,7 +494,7 @@ async function seen(who, { thread, message, image }) {
       : {}),
     webhookActivity: await listActivity(0),
     deliveries: sql.prepare("SELECT count(*) AS n FROM inbox_deliveries").get().n,
-    notices: state.notices.length,
+    notices: (await flushComments(), state.notices.length),
   }
 }
 // Watch links and times differ between any two reads.

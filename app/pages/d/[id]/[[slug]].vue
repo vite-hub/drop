@@ -14,31 +14,55 @@ const route = useRoute("d-id-slug")
 const { data: me } = await useMe()
 const pinned = computed(() => Number(route.query.v) || undefined)
 const presenting = computed(() => route.query.present !== undefined)
-const linkKey = () => keys.dropLink(route.params.id, pinned.value)
-const target = useApi<DropLink>(() => `/api/links/${route.params.id}`, {
-  key: linkKey,
-  query: computed(() => (pinned.value ? { v: pinned.value } : {})),
-  ...(import.meta.client ? prefetchedOptions(linkKey) : {}),
+const { drop, comments } = provideDrop(() => route.params.id, pinned)
+await Promise.all([drop, comments])
+
+const detailLink = computed<Pick<DropLink, "link" | "slug" | "from"> | null>(() => {
+  const detail = drop.data.value
+  if (!detail) return null
+  const latest = "latest" in detail && typeof detail.latest === "number" ? detail.latest : detail.versions?.[0]?.version
+  if (typeof detail.slug !== "string" || typeof latest !== "number") return null
+  const from = "from" in detail && typeof detail.from === "number" ? detail.from : undefined
+  return { link: detail.link, slug: detail.slug, ...(from ? { from } : {}) }
 })
-await (pinned.value ? target : undefined)
+
+const fallbackLink = shallowRef<DropLink | null>(null)
+const requestFetch = useRequestFetch()
+async function resolveFallbackLink() {
+  if (detailLink.value) {
+    fallbackLink.value = null
+    return
+  }
+  const id = route.params.id
+  const v = pinned.value
+  const cached = import.meta.client ? await takePrefetched<DropLink>(keys.dropLink(id, v)) : undefined
+  const resolved =
+    cached ??
+    (await requestFetch<DropLink>(`/api/links/${id}`, {
+      query: v ? { v } : {},
+    }).catch(() => null))
+  if (route.params.id === id && pinned.value === v) fallbackLink.value = resolved
+}
+await resolveFallbackLink()
 
 async function settle() {
-  const link = target.data.value
+  const link = detailLink.value ?? fallbackLink.value
   if (!link || route.path === dropPath(link)) return
   await navigateTo(
     { path: dropPath(link), query: { ...route.query, ...(link.from ? { from: link.from } : {}) } },
     { replace: true },
   )
 }
-
-const { drop, comments } = provideDrop(
-  () => target.data.value?.id ?? route.params.id,
-  () =>
-    target.data.value && target.data.value.version !== target.data.value.latest ? target.data.value.version : undefined,
-)
-await Promise.all([target, drop, comments])
 await settle()
-watch(() => target.data.value, settle)
+watch(
+  () => [drop.status.value, detailLink.value, drop.error.value] as const,
+  async ([status]) => {
+    if (status === "pending") return
+    await resolveFallbackLink()
+    await settle()
+  },
+)
+const { loaded: shortcutsLoaded } = useShortcutsModal(() => !me.value && Boolean(drop.data.value) && !presenting.value)
 const viewerKey = useViewerKey(() => drop.data.value)
 useSeoMeta({ title: () => drop.data.value?.title ?? "Drop", robots: "noindex, nofollow" })
 const origin = useRequestURL().origin
@@ -68,7 +92,7 @@ const here = useHerePath()
 </script>
 
 <template>
-  <ViewerPresent
+  <LazyViewerPresent
     v-if="presenting && drop.data.value"
     :key="`${drop.data.value.id}@${drop.data.value.version}`"
     :drop="drop.data.value"
@@ -97,7 +121,7 @@ const here = useHerePath()
   </template>
   <Workspace v-else-if="drop.data.value">
     <DropViewer :key="viewerKey" :drop="drop.data.value" public-view />
-    <ShortcutsModal />
+    <LazyShortcutsModal v-if="shortcutsLoaded" />
   </Workspace>
   <ContentUnavailable
     v-else

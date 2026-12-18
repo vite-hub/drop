@@ -100,16 +100,16 @@ test("a PDF, image or video drop and an attached PDF show in the doc's flow, the
   const srcdoc = planDocument("markdown", "", false, deferPdfs(html, "https://drop.test"))
     .replaceAll("&", "&amp;")
     .replaceAll('"', "&quot;")
-  // The viewer's answers (useDocEmbeds): the PDFs' page counts, the image as a data: URL, the video's bytes, and each
+  // The viewer's answers (useDocEmbeds): the PDFs' page counts, the image and video bytes as Blobs, and each
   // page as an image 1600 pixels wide with a link and, on the PDF drop's first page, two comments.
   const answers = {
     [CV]: { kind: "pdf", pages: 1, title: "CV", href: CV },
     [PDF]: { kind: "pdf", pages: 2, title: "Deck", href: `/d/${PDF}` },
     [LONG]: { kind: "pdf", pages: 42, title: "Handbook", href: `/d/${LONG}` },
     [HUGE]: { kind: "pdf", pages: 640, title: "Archive", href: `/d/${HUGE}` },
-    [IMAGE]: { kind: "image", src: PNG },
     [CV_PAST_CAP]: { error: "Only the first 10 attached PDFs show inside a doc; open it: ", href: CV_PAST_CAP },
   }
+  const pngBytes = [...Buffer.from(PNG.slice(PNG.indexOf(",") + 1), "base64")]
   const browser = await chromium.launch()
   try {
     const page = await browser.newPage({ viewport: { width: 900, height: 900 } })
@@ -119,14 +119,14 @@ test("a PDF, image or video drop and an attached PDF show in the doc's flow, the
             contentType: "text/html",
             body: `<style>body{margin:0}iframe{border:0;width:100vw;height:880px;display:block}</style>
               <iframe sandbox="${PREVIEW_SANDBOX}" srcdoc="${srcdoc}"></iframe>
-              <script>const answers = ${JSON.stringify(answers)}; window.posts = [];
+              <script>const answers = ${JSON.stringify(answers)}; const pngBytes = new Uint8Array(${JSON.stringify(pngBytes)}); window.posts = [];
               addEventListener("message", (e) => {
                 const m = e.data;
                 if (m?.__drop !== true) return;
                 posts.push(m);
                 const reply = (message) => e.source.postMessage({ __drop: true, ...message }, "*");
                 if (m.type === "embeds") for (const link of m.links)
-                  reply({ type: "embed-data", link, ...(answers[link] ?? { kind: "video", data: new Blob(["mp4"], { type: "video/mp4" }), mime: "video/mp4" }) });
+                  reply({ type: "embed-data", link, ...(answers[link] ?? (link === "${IMAGE}" ? { kind: "image", data: new Blob([pngBytes], { type: "image/png" }) } : { kind: "video", data: new Blob(["mp4"], { type: "video/mp4" }), mime: "video/mp4" })) });
                 if (m.type === "embed-page") reply({
                   type: "embed-page-data", link: m.link, page: m.page, src: ${JSON.stringify(PNG)}, width: 1600, height: 2071,
                   links: [{ x: 118, y: 91, w: 327, h: 25, href: "https://example.com/" }],
@@ -278,7 +278,40 @@ test("a PDF, image or video drop and an attached PDF show in the doc's flow, the
 
     for (const link of [IMAGE, VIDEO, LONG]) await doc.$eval(box(link), (figure) => figure.scrollIntoView())
     const image = await doc.waitForSelector(`${box(IMAGE)}[data-kind="image"] > img`)
-    assert.equal(await image.getAttribute("src"), PNG)
+    await doc.waitForFunction(
+      (selector) => {
+        const el = document.querySelector(selector)
+        return Boolean(el && el.complete && el.naturalWidth === 1)
+      },
+      `${box(IMAGE)}[data-kind="image"] > img`,
+    )
+    const firstImage = await image.evaluate((element) => element.src)
+    assert.match(firstImage, /^blob:null\//)
+    // Swapping an embedded image revokes its previous object URL.
+    await page.evaluate((link) => {
+      frames[0].postMessage(
+        { __drop: true, type: "embed-data", link, kind: "image", data: new Blob([pngBytes], { type: "image/png" }) },
+        "*",
+      )
+    }, IMAGE)
+    await doc.waitForFunction(
+      ([selector, prev]) => {
+        const el = document.querySelector(selector)
+        return Boolean(el && el.src !== prev && el.src.startsWith("blob:null/"))
+      },
+      [`${box(IMAGE)}[data-kind="image"] > img`, firstImage],
+    )
+    assert.equal(
+      await doc.evaluate(
+        (url) =>
+          fetch(url).then(
+            () => "read",
+            () => "revoked",
+          ),
+        firstImage,
+      ),
+      "revoked",
+    )
     const video = await doc.waitForSelector(`${box(VIDEO)}[data-kind="video"] > video`)
     const first = await video.evaluate((element) => element.src)
     assert.match(await video.evaluate((element) => `${element.controls} ${element.src}`), /^true blob:/)

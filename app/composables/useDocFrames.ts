@@ -1,7 +1,7 @@
 import { type FrameMessage, parseFrameMessage } from "#shared/frame-messages"
 import { promiseTimeout } from "@vueuse/core"
 
-type Doc = { id: string; srcdoc?: string; src?: string; place?: string; rev?: number }
+type Doc = { id: string; srcdoc?: string; src?: string; place?: string; rev?: number; cacheKey?: string }
 type DocFrame = Doc & { key: number }
 export type DocFrames = { list: DocFrame[]; shown?: number; leaving?: number }
 type ScrollAt = Omit<Extract<FrameMessage, { type: "scroll-at" }>, "type">
@@ -11,7 +11,12 @@ const READ_MS = 400
 const SETTLE_MS = 3000
 
 const same = (frame: Doc, doc: Doc) =>
-  frame.id === doc.id && frame.srcdoc === doc.srcdoc && frame.src === doc.src && frame.rev === doc.rev
+  frame.id === doc.id &&
+  frame.src === doc.src &&
+  frame.rev === doc.rev &&
+  (frame.cacheKey !== undefined && doc.cacheKey !== undefined
+    ? frame.cacheKey === doc.cacheKey
+    : frame.srcdoc === doc.srcdoc)
 
 export function arrangeDocFrames(
   state: DocFrames,
