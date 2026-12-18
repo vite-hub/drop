@@ -3709,7 +3709,35 @@ watch(
             :refused="live.refused.value !== undefined"
             :synced="live.synced.value && !composingKeys"
             :column="editorColumn"
-          />
+            :filename="drop.filename"
+            :markdown="drop.content"
+            :header-height="headerHeight"
+          >
+            <template #actions>
+              <UiButton
+                v-if="live.refused.value"
+                size="xs"
+                :label="`Open v${live.refused.value}`"
+                @click="live.openRefused()"
+              />
+              <UiButton v-else-if="!live.writable.value" label="Close" size="xs" variant="ghost" @click="live.leave" />
+              <UiButton
+                v-else-if="live.saveError.value"
+                label="Not saved · Retry"
+                size="xs"
+                :loading="live.saving.value"
+                variant="ghost"
+                @click="live.save"
+              />
+              <ConnectionStatus
+                v-else-if="live.status.value !== 'connected'"
+                class="px-2 text-xs text-muted data-[status=reconnecting]:text-error"
+                :status="live.status.value"
+              >
+                <ConnectionStatusLabel />
+              </ConnectionStatus>
+            </template>
+          </LazyViewerEditor>
           <LazyViewerFolder
             v-if="drop.kind === 'folder'"
             :key="drop.id"
@@ -3819,7 +3847,8 @@ watch(
           </div>
           <ViewerDevice
             v-else-if="contentOrigin || docFrames.shown.value !== undefined"
-            :style="editorReady ? { flex: '0 0 ' + headerHeight + 'px' } : undefined"
+            :class="{ 'invisible absolute inset-x-0 top-0': editorReady }"
+            :style="editorReady ? { height: headerHeight + 'px' } : undefined"
             :on="sizable"
             :bottom="dockClearance ? 16 : undefined"
           >
@@ -4111,30 +4140,6 @@ watch(
               class="w-1 shrink-0"
               :class="prototypeCanvas && 'max-sm:hidden'"
             />
-            <template v-if="editing">
-              <UiButton
-                v-if="live.refused.value"
-                size="xs"
-                :label="`Open v${live.refused.value}`"
-                @click="live.openRefused()"
-              />
-              <UiButton v-else-if="!live.writable.value" label="Close" size="xs" variant="ghost" @click="live.leave" />
-              <UiButton
-                v-else-if="live.saveError.value"
-                label="Not saved · Retry"
-                size="xs"
-                :loading="live.saving.value"
-                variant="ghost"
-                @click="live.save"
-              />
-              <ConnectionStatus
-                v-else-if="live.status.value !== 'connected'"
-                class="px-2 text-xs text-muted data-[status=reconnecting]:text-error"
-                :status="live.status.value"
-              >
-                <ConnectionStatusLabel />
-              </ConnectionStatus>
-            </template>
             <UiTooltip
               v-if="presence.people.value.length && !barActions.some((action) => action.id === 'share')"
               :content="{ side: 'top', sideOffset: 8 }"

@@ -21,6 +21,9 @@ const props = defineProps<{
   refused: boolean
   dropId: string
   column?: { marginLeft: string; width: string }
+  filename: string
+  markdown?: string
+  headerHeight?: number
 }>()
 const notify = useNotify()
 const clicked = props.point?.()
@@ -192,14 +195,17 @@ const options = computed(() => props.editor && imageUpload(props.editor))
 <template>
   <div class="drop-doc grow shrink-0">
     <main class="relative pb-24" :style="column">
-      <ViewerEditorContent
-        v-if="editor && options"
-        :upload="canUpload(editor) ? options.upload : undefined"
-        :accept="options.accept!"
-        :key="editor.instanceId"
-        class="typeset comark-typeset"
-        :editor="editor"
-      />
+      <ViewerEditorDocument :filename="filename" :source="markdown" :header-height="headerHeight">
+        <template #actions><slot name="actions" /></template>
+        <ViewerEditorContent
+          v-if="editor && options"
+          :upload="canUpload(editor) ? options.upload : undefined"
+          :accept="options.accept!"
+          :key="editor.instanceId"
+          class="typeset comark-typeset"
+          :editor="editor"
+        />
+      </ViewerEditorDocument>
       <ViewerCodeLanguages v-if="editor && synced" :editor="editor" />
     </main>
     <template v-if="editor">
