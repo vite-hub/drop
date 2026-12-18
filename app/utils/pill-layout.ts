@@ -14,6 +14,7 @@ export const PILL_ACTIONS = [
   "mark",
   "rulers",
   "measure",
+  "rearrange",
   "xray",
   "device",
   "edit",

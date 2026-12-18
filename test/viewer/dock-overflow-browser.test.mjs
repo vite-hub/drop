@@ -943,6 +943,26 @@ test("a question thread says who wrote each message and when: minutes ago within
   }
 })
 
+test("Resolve thread is as tall as the answer box beside it, with a mouse and on touch", async () => {
+  const browser = await chromium.launch()
+  try {
+    for (const hasTouch of [false, true]) {
+      const page = await browser.newPage({ hasTouch })
+      await openDock(page, "?decision&thread")
+      const [resolve, composer] = await Promise.all(
+        [".panel[data-open] .resolve", ".panel[data-open] .composer"].map((selector) =>
+          page.locator(selector).boundingBox(),
+        ),
+      )
+      assert.equal(resolve.height, composer.height, `same height${hasTouch ? " on touch" : ""}`)
+      assert.equal(resolve.y, composer.y, `same top${hasTouch ? " on touch" : ""}`)
+      await page.close()
+    }
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
 test("each question row starts with its number and keeps its circle on the first line", async () => {
   const browser = await chromium.launch()
   try {
@@ -1024,14 +1044,14 @@ test("an answered question shows each option's share and the faces of the people
           ),
         })),
       )
-    // The first to answer: the whole bar and their own face on their pick.
+    // The first to answer: the whole bar and their own face on their pick, and no percent, since one answer is all of them.
     await openDock(page, "?decision&rich&saves&votes")
     await page.locator("[data-decision] .panel[data-open] .opt").nth(1).click()
     const width = (await page.locator("[data-decision] .panel[data-open] .opt").nth(1).boundingBox()).width
     const first = await rows()
     assert.deepEqual(
       first.map((row) => row.share),
-      ["0%", "100%", "0%", "0%"],
+      [undefined, undefined, undefined, undefined],
     )
     assert.deepEqual(
       first.map((row) => parseFloat(row.fill)),

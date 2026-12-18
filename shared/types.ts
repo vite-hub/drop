@@ -4,6 +4,7 @@ import type { AgentMetadata } from "./agent"
 import type { Lifetime } from "./expiry"
 import type { Role } from "./roles"
 import type { Ink } from "vite-hub/comments/anchor"
+import type { MoveChange } from "movemode/change"
 import type { ReviewBuild } from "./schemas"
 import type { DropMode, Share } from "./share"
 
@@ -415,6 +416,7 @@ export interface DropComment {
   at: number | null
   pdfPage: number | null
   ink: Ink | null
+  changes: MoveChange[] | null
   label: string | null
   page: string | null
   build?: ReviewBuild
