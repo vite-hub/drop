@@ -15,6 +15,7 @@ const { default: ackPost } = await import("../../server/api/agent/feed/ack.post.
 const { default: commentsPost } = await import("../../server/api/drops/[id]/comments.post.ts")
 const { default: messagePost } = await import("../../server/api/drops/[id]/agent/messages/index.post.ts")
 const { default: sessionPut } = await import("../../server/api/drops/[id]/agent/session.put.ts")
+const { default: sendPost } = await import("../../server/api/inbox/index.post.ts")
 const { default: replyPost } = await import("../../server/api/comments/[id]/replies.post.ts")
 const { default: decisionDelete } = await import("../../server/api/drops/[id]/decision.delete.ts")
 const { default: decisionPut } = await import("../../server/api/drops/[id]/decision.put.ts")
@@ -300,6 +301,53 @@ test("an owner's reply gives its own event, an agent's reply in the owner's name
   )
 })
 
+test("no write by an agent session, its own or another, gives an event, and the owner's next comment still does", async () => {
+  const thread = await commentOn("card", ada)
+  const { cursor } = (await poll()).body
+  const id = "card"
+  for (const session of ["session-1", "session-2"]) {
+    state.who = { ...ada.who, actorKind: "agent", actorName: "Codex" }
+    const agent = { harness: "Claude Code", session: { thread: session } }
+    const body = { body: SECRET, agent }
+    const writes = await Promise.all([
+      commentsPost(
+        request(`/api/drops/${id}/comments`, {
+          method: "POST",
+          body: { ...body, kind: "page", selector: "", ox: 0, oy: 0 },
+          id,
+        }),
+      ),
+      replyPost(request(`/api/comments/${thread.id}/replies`, { method: "POST", body, id: thread.id })),
+      sendPost(request("/api/inbox", { method: "POST", body: { kind: "review", body: SECRET, dropId: id } })),
+    ])
+    assert.ok(writes.every((written) => written.id))
+    const refused = [
+      await reply(
+        decisionPut,
+        request(`/api/drops/${id}/decision`, { method: "PUT", body: { question: "color", options: [0], agent }, id }),
+      ),
+      await reply(
+        messagePost,
+        request(`/api/drops/${id}/agent/messages`, {
+          method: "POST",
+          body: { ...body, requestId: crypto.randomUUID() },
+          id,
+        }),
+      ),
+    ]
+    assert.deepEqual(
+      refused.map(({ status }) => status),
+      [403, 403],
+    )
+  }
+  assert.equal((await poll({ after: cursor })).status, 204)
+  const owner = await commentOn("card", ada)
+  assert.deepEqual(
+    (await poll({ after: cursor })).body.events.map(({ messageId, session }) => [messageId, session]),
+    [[owner.messageId, "session-1"]],
+  )
+})
+
 test("an owner's answer on an Inbox drop gives one event with its question", async () => {
   await answer("card", ada)
   const { body, text } = await poll()
@@ -376,13 +424,37 @@ test("an ack takes the event off the feed, can repeat, and never reaches another
   const body = { id, status: "delivered", via: "cli", session: "session-2" }
   role(bob, "admin")
   assert.equal((await ack(body, bobToken)).status, 404)
-  assert.deepEqual((await ack(body)).body, { recorded: true })
+  assert.deepEqual((await ack(body)).body, { recorded: true, status: "delivered" })
   assert.equal((await ack(body)).status, 200)
   assert.equal((await ack({ id, status: "sent" })).status, 400)
   const row = sql.prepare("SELECT status, via, session FROM agent_feed_events").get()
   assert.deepEqual({ ...row }, { status: "delivered", via: "cli", session: "session-2" })
   vi.setSystemTime(Date.now() + 61_000)
   assert.equal((await poll()).status, 204)
+})
+
+test("a turn that ended sticks after delivered or working, and a reply or a cancel wins over it", async () => {
+  await commentOn("card", ada)
+  const [{ id }] = (await poll()).body.events
+  const ended = { id, status: "ended" }
+  assert.equal((await ack(ended, bobToken)).status, 403)
+  assert.equal((await ack(ended, "")).status, 401)
+  const status = () => sql.prepare("SELECT status FROM agent_feed_events").get().status
+  assert.deepEqual((await ack(ended)).body, { recorded: true, status: "sent" })
+  for (const from of ["delivered", "queued", "working"]) {
+    sql.prepare("UPDATE agent_feed_events SET status = ?").run(from)
+    assert.deepEqual((await ack(ended)).body, { recorded: true, status: "ended" })
+    assert.equal(status(), "ended")
+  }
+  for (const final of ["replied", "cancelled"]) {
+    sql.prepare("UPDATE agent_feed_events SET status = ?").run(final)
+    assert.deepEqual((await ack(ended)).body, { recorded: true, status: final })
+    assert.deepEqual((await ack({ id, status: "delivered", session: "session-2" })).body, {
+      recorded: true,
+      status: final,
+    })
+    assert.equal(status(), final)
+  }
 })
 
 test("at most 20 events come at once, oldest first", async () => {
