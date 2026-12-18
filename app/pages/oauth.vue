@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { consentDestination, grantsOnlyNotes } from "#shared/oauth-consent"
+import { consentDestination, grantKind } from "#shared/oauth-consent"
 import { signInPath } from "#shared/sign-in"
 
 useSeoMeta({ title: "Connect an agent", robots: "noindex" })
@@ -31,7 +31,30 @@ const { data: client } = useAsyncData(
 const agentName = computed(() => client.value?.client_name || "An agent")
 
 const destination = computed(() => consentDestination(textValue(route.query.redirect_uri) ?? ""))
-const notesOnly = computed(() => grantsOnlyNotes(route.query.resource))
+const SIGN_IN = "Sign in to choose whether it can drop docs and apps for you and read their comments."
+const GRANTS = {
+  notes: {
+    title: (name: string) => `Allow ${name} to save your comments?`,
+    signIn: SIGN_IN,
+    items: ["Save your comments and their screenshots", "Read comments on the sites you open"],
+  },
+  feed: {
+    title: (name: string) => `Connect ${name} to your agents' messages?`,
+    signIn: "Sign in to choose whether it can tell which session your messages and answers are for.",
+    items: ["See which session your messages and answers are for", "Confirm when they arrive"],
+    note: "It can't read your drops or publish.",
+  },
+  full: {
+    title: (name: string) => `Allow ${name} to use Drop?`,
+    signIn: SIGN_IN,
+    items: [
+      "Publish docs and apps and choose who can open them",
+      "Read your drops and their comments",
+      "Publish new versions",
+    ],
+  },
+}
+const grant = computed(() => GRANTS[grantKind(route.query.resource)])
 
 const pending = ref<"github" | "allow" | "deny" | null>(null)
 const error = ref("")
@@ -104,9 +127,7 @@ async function answer(accept: boolean) {
 
         <template v-else-if="!loggedIn">
           <h1 class="text-lg font-semibold tracking-tight text-highlighted">Connect an agent to Drop</h1>
-          <p class="mt-2 text-sm leading-relaxed text-muted">
-            Sign in to choose whether it can drop docs and apps for you and read their comments.
-          </p>
+          <p class="mt-2 text-sm leading-relaxed text-muted">{{ grant.signIn }}</p>
           <UiButton
             block
             class="mt-6"
@@ -123,25 +144,16 @@ async function answer(accept: boolean) {
               <AgentIcon :name="agentName" kind="agent" class="size-5" />
             </span>
             <h1 class="text-lg leading-snug font-semibold tracking-tight text-highlighted">
-              {{ notesOnly ? `Allow ${agentName} to save your comments?` : `Allow ${agentName} to use Drop?` }}
+              {{ grant.title(agentName) }}
             </h1>
           </div>
           <p class="mt-3 text-sm leading-relaxed text-muted">It acts as {{ user?.email ?? user?.name ?? "you" }}:</p>
           <ul class="mt-2 space-y-1.5 text-sm">
-            <li
-              v-for="item in notesOnly
-                ? ['Save your comments and their screenshots', 'Read comments on the sites you open']
-                : [
-                    'Publish docs and apps and choose who can open them',
-                    'Read your drops and their comments',
-                    'Publish new versions',
-                  ]"
-              :key="item"
-              class="flex gap-2"
-            >
+            <li v-for="item in grant.items" :key="item" class="flex gap-2">
               <Icon name="i-mingcute-check-line" class="mt-0.5 size-4 shrink-0 text-muted" />{{ item }}
             </li>
           </ul>
+          <p v-if="'note' in grant" class="mt-2 text-sm text-muted">{{ grant.note }}</p>
           <p v-if="destination?.local" class="mt-4 text-xs leading-relaxed text-muted">
             Allow returns to {{ destination.label }}.
           </p>

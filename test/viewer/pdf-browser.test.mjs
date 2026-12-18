@@ -39,6 +39,18 @@ document.addEventListener = (type, fn, options) => {
   if (type === "copy") copySignals.push(options?.signal)
   return add(type, fn, options)
 }
+window.openObjectUrls = new Set()
+const createObjectURL = URL.createObjectURL.bind(URL)
+const revokeObjectURL = URL.revokeObjectURL.bind(URL)
+URL.createObjectURL = (blob) => {
+  const url = createObjectURL(blob)
+  window.openObjectUrls.add(url)
+  return url
+}
+URL.revokeObjectURL = (url) => {
+  window.openObjectUrls.delete(url)
+  revokeObjectURL(url)
+}
 const component = Vue.ref()
 const visible = Vue.ref(true)
 window.unmount = async () => { visible.value = false; await Vue.nextTick() }
@@ -55,6 +67,11 @@ app.mount("#app")
 
 // Generated locally with ffmpeg's JPEG2000 encoder: a solid red image, embedded with /JPXDecode.
 const fixture = readFileSync(new URL("./fixtures/jpx.pdf", import.meta.url))
+
+test("ViewerPdf defers pdf_viewer.css to dynamic import", () => {
+  assert.doesNotMatch(source, /^import\s+["']pdfjs-dist\/web\/pdf_viewer\.css["']/m)
+  assert.match(source, /import\(["']pdfjs-dist\/web\/pdf_viewer\.css["']\)/)
+})
 
 test(
   "PDF image decoders render pages and comment snapshots, and unmount releases listeners and canvases",
@@ -104,7 +121,14 @@ test(
           const ctx = canvas.getContext("2d")
           ctx.drawImage(img, 0, 0)
           const pixel = ctx.getImageData(img.width / 2, img.height / 2, 1, 1).data
-          return pixel[0] > 180 && pixel[1] < 100 && pixel[2] < 100 && still.file.size > 0
+          return (
+            still.src.startsWith("blob:") &&
+            window.openObjectUrls.has(still.src) &&
+            pixel[0] > 180 &&
+            pixel[1] < 100 &&
+            pixel[2] < 100 &&
+            still.file.size > 0
+          )
         }),
         true,
       )
@@ -115,6 +139,7 @@ test(
           const signals = [...copySignals]
           await unmount()
           return (
+            window.openObjectUrls.size === 0 &&
             signals.length > 0 &&
             signals.every((signal) => signal.aborted) &&
             pane.querySelectorAll("canvas").length === 0 &&

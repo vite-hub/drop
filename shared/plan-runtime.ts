@@ -1614,14 +1614,16 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     // Drop waits for it before it sends the comment, so a picture that can't be taken says so.
     let image = null;
     try {
-      const viewport = await captureViewport(host, () => !liveShots.has(n));
-      if (!viewport || !liveShots.has(n) || cut.right <= cut.left || cut.bottom <= cut.top) return;
-      const bitmap = await createImageBitmap(viewport), k = bitmap.width / innerWidth;
+      if (cut.right <= cut.left || cut.bottom <= cut.top) return;
+      const taken = await captureViewportCanvas(host, () => !liveShots.has(n), cut);
+      if (!taken) return;
       const canvas = document.createElement("canvas");
       try {
+        if (!liveShots.has(n)) return;
+        const k = taken.canvas.width / taken.width;
         canvas.width = Math.round((cut.right - cut.left) * k); canvas.height = Math.round((cut.bottom - cut.top) * k);
         const g = canvas.getContext("2d");
-        g.drawImage(bitmap, cut.left * k, cut.top * k, canvas.width, canvas.height, 0, 0, canvas.width, canvas.height);
+        g.drawImage(taken.canvas, cut.left * k, cut.top * k, canvas.width, canvas.height, 0, 0, canvas.width, canvas.height);
         // Dark on a white edge, so the box shows on light and dark pages.
         if (right > left) for (const [color, width] of [["#fff", 4], ["#171717", 2]]) {
           g.strokeStyle = color; g.lineWidth = width * k;
@@ -1631,9 +1633,12 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
           g.fillStyle = color; g.beginPath();
           g.arc((left - cut.left) * k, (top - cut.top) * k, radius * k, 0, 2 * Math.PI); g.fill();
         }
-        image = await new Promise((resolve) => canvas.toBlob(resolve, "image/webp", 0.9));
+        const blob = (type, quality) => new Promise((resolve) => canvas.toBlob(resolve, type, quality));
+        image = await blob("image/webp", 0.9);
+        if (!image || image.size > MAX_BYTES) image = await blob("image/jpeg", 0.8);
+        if (image && image.size > MAX_BYTES) image = null;
       } finally {
-        bitmap.close();
+        taken.canvas.width = taken.canvas.height = 0;
         canvas.width = canvas.height = 0;
       }
     } catch {} finally {

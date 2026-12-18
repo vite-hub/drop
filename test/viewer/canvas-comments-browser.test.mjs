@@ -294,13 +294,13 @@ test("comment screenshots on a multi-page prototype skip off-screen and hidden i
     const context = await browser.newContext({ viewport: { width: 1200, height: 700 } })
     await context.route("**/*", (route) => {
       const url = new URL(route.request().url())
-      if (url.hostname === "esm.sh")
+      if (url.hostname !== "drop.test") return route.abort()
+      if (url.pathname === "/vendor/modern-screenshot/index.mjs")
         return route.fulfill({
           contentType: "text/javascript",
           headers: { "access-control-allow-origin": "*" },
           body: SCREENSHOT_MODULE,
         })
-      if (url.hostname !== "drop.test") return route.abort()
       return route.fulfill({
         contentType: "text/html",
         body: `<style>body{margin:0}iframe{border:0;width:100vw;height:700px;display:block}</style>
@@ -386,6 +386,218 @@ test("comment screenshots on a multi-page prototype skip off-screen and hidden i
       .then((h) => h.jsonValue())
     assert.equal(cancelled.image, null)
     assert.equal(await frame.evaluate(() => window.svgs.length), beforeCancel)
+  } finally {
+    await browser.close()
+  }
+}, 45_000)
+
+test("off-screen variants with SVG IDs stay pruned while preserving referenced gradients", async () => {
+  const section = (id, name, i) => {
+    const extra =
+      i === 0
+        ? `<svg id="swatch" width="120" height="120" style="display:block;margin:20px 0 20px 100px"><rect width="120" height="120" fill="url(#offscreen-gold)"/></svg>`
+        : `<svg viewBox="0 0 120 40" width="120" height="40"><defs><marker id="drop-flow-head-${i}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z"/></marker>${
+            i === 1 ? `<linearGradient id="offscreen-gold"><stop stop-color="yellow"/></linearGradient>` : ""
+          }</defs><path d="M0 20L100 20" stroke="#111" marker-end="url(#drop-flow-head-${i})"/></svg>`
+    const rows = Array.from(
+      { length: 60 },
+      (_, r) =>
+        `<div class="row"><svg viewBox="0 0 16 16" width="14" height="14"><circle cx="8" cy="8" r="6" fill="currentColor"/></svg><span>${name} row ${r}</span></div>`,
+    ).join("")
+    return `<section id="${id}" data-variant="${name}" data-width="1280" data-height="900">${extra}${rows}</section>`
+  }
+  const multi = `<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;font:14px/1.4 sans-serif}.row{display:flex;gap:6px;padding:6px;border-bottom:1px solid #eee}</style></head><body>${Array.from(
+    { length: 6 },
+    (_, i) => section(`v-page-${i}`, `Page ${i}`, i),
+  ).join("")}</body></html>`
+  const runtime = injectRuntime(multi, false, 0, true)
+  const escaped = withVariantBar(runtime).replaceAll("&", "&amp;").replaceAll('"', "&quot;")
+  const browser = await chromium.launch()
+  try {
+    const context = await browser.newContext({ viewport: { width: 1200, height: 700 } })
+    await context.route("**/*", (route) => {
+      const url = new URL(route.request().url())
+      if (url.hostname === "esm.sh")
+        return route.fulfill({
+          contentType: "text/javascript",
+          headers: { "access-control-allow-origin": "*" },
+          body: SCREENSHOT_MODULE,
+        })
+      if (url.hostname !== "drop.test") return route.abort()
+      return route.fulfill({
+        contentType: "text/html",
+        body: `<style>body{margin:0}iframe{border:0;width:100vw;height:700px;display:block}</style>
+          <iframe sandbox="${PREVIEW_SANDBOX}" srcdoc="${escaped}"></iframe>
+          <script>window.posts = []; addEventListener("message", (e) => { if (e.data?.__drop) window.posts.push(e.data); });
+          window.send = (message) => document.querySelector("iframe").contentWindow.postMessage({ __drop: true, ...message }, "*");</script>`,
+      })
+    })
+    const page = await context.newPage()
+    await page.goto("https://drop.test/")
+    await page.waitForFunction(() => posts.some((m) => m.type === "ready"), null, { timeout: 5000 })
+    const frame = page.frames()[1]
+    await frame.waitForFunction(() => document.documentElement.dataset.prototypeLayout === "canvas", null, {
+      timeout: 5000,
+    })
+    await frame.evaluate(() => {
+      window.svgs = []
+      const src = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src")
+      Object.defineProperty(HTMLImageElement.prototype, "src", {
+        ...src,
+        set(value) {
+          if (String(value).startsWith("data:image/svg")) window.svgs.push(decodeURIComponent(String(value)))
+          src.set.call(this, value)
+        },
+      })
+    })
+    // Zoom onto Page 0 so Pages 1–5 (each with SVG marker/gradient IDs) are off-screen.
+    await page.evaluate(() => send({ type: "picker", do: "view", hash: "@v-page-0,640,350,100z" }))
+    await frame.waitForFunction(
+      () => document.getElementById("v-page-1").getBoundingClientRect().left >= innerWidth + 64,
+      null,
+      { timeout: 5000 },
+    )
+    await page.evaluate(() => send({ type: "tool", tool: "comment" }))
+    await frame.waitForFunction(() => document.querySelector("drop-comments").shadowRoot.querySelector(".draw"))
+    const swatch = await frame.locator("#swatch").boundingBox()
+    await page.mouse.move(swatch.x - 4, swatch.y - 4)
+    await page.mouse.down()
+    await page.mouse.move(swatch.x + swatch.width + 4, swatch.y + swatch.height + 4, { steps: 6 })
+    await page.mouse.up()
+    const area = await page.waitForFunction(() => posts.find((m) => m.type === "area")).then((h) => h.jsonValue())
+    const pixel = await page
+      .waitForFunction((n) => posts.find((m) => m.type === "area-shot" && m.shot === n), area.shot, {
+        timeout: 15_000,
+      })
+      .then((h) =>
+        h.evaluate(async (m) => {
+          const bitmap = await createImageBitmap(m.image)
+          const canvas = document.createElement("canvas")
+          canvas.width = bitmap.width
+          canvas.height = bitmap.height
+          const g = canvas.getContext("2d")
+          g.drawImage(bitmap, 0, 0)
+          bitmap.close()
+          return Array.from(g.getImageData(Math.round(canvas.width / 2), Math.round(canvas.height / 2), 1, 1).data)
+        }),
+      )
+    const svg = await frame.evaluate(() => window.svgs.at(-1))
+    assert.ok(svg && svg.length < 1_000_000, `SVG stayed small, got ${(svg.length / 1e6).toFixed(2)} MB`)
+    assert.ok(svg.includes("Page 0 row 0"), "visible Page 0 content is captured")
+    for (let i = 1; i < 6; i++)
+      assert.equal(svg.includes(`Page ${i} row 0`), false, `off-screen Page ${i} rows stayed pruned despite SVG IDs`)
+    assert.ok(
+      pixel[0] > 240 && pixel[1] > 240 && pixel[2] < 20,
+      `off-screen gradient still paints yellow, got ${pixel}`,
+    )
+  } finally {
+    await browser.close()
+  }
+}, 45_000)
+
+test("a Fit All canvas comment skips pages outside its crop box and encodes WebP once without createImageBitmap", async () => {
+  const section = (id, name) =>
+    `<section id="${id}" data-variant="${name}" data-width="1280" data-height="900">${Array.from(
+      { length: 60 },
+      (_, r) =>
+        `<div class="row"><svg viewBox="0 0 16 16" width="14" height="14"><circle cx="8" cy="8" r="6" fill="currentColor"/></svg><span>${name} row ${r}</span></div>`,
+    ).join("")}</section>`
+  const multi = `<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;font:14px/1.4 sans-serif}.row{display:flex;gap:6px;padding:6px;border-bottom:1px solid #eee}</style></head><body>${Array.from(
+    { length: 6 },
+    (_, i) => section(`v-page-${i}`, `Page ${i}`),
+  ).join("")}</body></html>`
+  const runtime = injectRuntime(multi, false, 0, true)
+  const escaped = withVariantBar(runtime).replaceAll("&", "&amp;").replaceAll('"', "&quot;")
+  const browser = await chromium.launch()
+  try {
+    const context = await browser.newContext({ viewport: { width: 1200, height: 700 } })
+    await context.route("**/*", (route) => {
+      const url = new URL(route.request().url())
+      if (url.hostname === "esm.sh")
+        return route.fulfill({
+          contentType: "text/javascript",
+          headers: { "access-control-allow-origin": "*" },
+          body: SCREENSHOT_MODULE,
+        })
+      if (url.hostname !== "drop.test") return route.abort()
+      return route.fulfill({
+        contentType: "text/html",
+        body: `<style>body{margin:0}iframe{border:0;width:100vw;height:700px;display:block}</style>
+          <iframe sandbox="${PREVIEW_SANDBOX}" srcdoc="${escaped}"></iframe>
+          <script>window.posts = []; addEventListener("message", (e) => { if (e.data?.__drop) window.posts.push(e.data); });
+          window.send = (message) => document.querySelector("iframe").contentWindow.postMessage({ __drop: true, ...message }, "*");</script>`,
+      })
+    })
+    const page = await context.newPage()
+    await page.goto("https://drop.test/")
+    await page.waitForFunction(() => posts.some((m) => m.type === "ready"), null, { timeout: 5000 })
+    const frame = page.frames()[1]
+    await frame.waitForFunction(() => document.documentElement.dataset.prototypeLayout === "canvas", null, {
+      timeout: 5000,
+    })
+    await frame.evaluate(async () => {
+      await document.fonts.ready
+      for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame)
+      window.svgs = []
+      window.bitmapCalls = 0
+      window.toBlobCalls = []
+      const src = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src")
+      Object.defineProperty(HTMLImageElement.prototype, "src", {
+        ...src,
+        set(value) {
+          if (String(value).startsWith("data:image/svg")) window.svgs.push(decodeURIComponent(String(value)))
+          src.set.call(this, value)
+        },
+      })
+      const createBitmap = window.createImageBitmap
+      window.createImageBitmap = (...args) => {
+        window.bitmapCalls++
+        return createBitmap.apply(window, args)
+      }
+      const { value: toBlob } = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, "toBlob")
+      HTMLCanvasElement.prototype.toBlob = function (cb, type, quality) {
+        window.toBlobCalls.push(type)
+        return Reflect.apply(toBlob, this, [cb, type, quality])
+      }
+    })
+    // In Fit All, Page 5 is still inside the viewport, yet outside a small crop box drawn on Page 0.
+    const fitAllVisible = await frame.evaluate(() => {
+      const r = document.getElementById("v-page-5").getBoundingClientRect()
+      return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight
+    })
+    assert.equal(fitAllVisible, true, "Page 5 is visible inside the Fit All viewport")
+    await page.evaluate(() => send({ type: "tool", tool: "comment" }))
+    await frame.waitForFunction(() => document.querySelector("drop-comments").shadowRoot.querySelector(".draw"))
+    const page0 = await frame.locator("#v-page-0").boundingBox()
+    await page.mouse.move(page0.x + 10, page0.y + 10)
+    await page.mouse.down()
+    await page.mouse.move(page0.x + 50, page0.y + 50, { steps: 6 })
+    await page.mouse.up()
+    const area = await page.waitForFunction(() => posts.find((m) => m.type === "area")).then((h) => h.jsonValue())
+    const shot = await page
+      .waitForFunction((n) => posts.find((m) => m.type === "area-shot" && m.shot === n), area.shot, {
+        timeout: 15_000,
+      })
+      .then((h) =>
+        h.evaluate(async (m) => {
+          const bitmap = await createImageBitmap(m.image)
+          const dims = { width: bitmap.width, height: bitmap.height }
+          bitmap.close()
+          return { type: m.image.type, size: m.image.size, ...dims }
+        }),
+      )
+    assert.equal(shot.type, "image/webp")
+    assert.ok(shot.size > 0 && shot.width > 0 && shot.height > 0, `valid WebP shot, got ${JSON.stringify(shot)}`)
+    const stats = await frame.evaluate(() => ({
+      svg: window.svgs.at(-1),
+      bitmapCalls: window.bitmapCalls,
+      toBlobCalls: window.toBlobCalls,
+    }))
+    assert.equal(stats.bitmapCalls, 0, "shoot() crops directly from the captured canvas without createImageBitmap")
+    assert.deepEqual(stats.toBlobCalls, ["image/webp"], "shoot() encodes WebP in a single pass")
+    assert.ok(stats.svg && stats.svg.includes("Page 0 row 0"), "Page 0 inside cut is captured")
+    assert.equal(stats.svg.includes("Page 4 row 0"), false, "Page 4 outside cut is skipped in Fit All")
+    assert.equal(stats.svg.includes("Page 5 row 0"), false, "Page 5 outside cut is skipped in Fit All")
   } finally {
     await browser.close()
   }
