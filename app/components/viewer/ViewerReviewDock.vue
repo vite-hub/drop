@@ -138,10 +138,19 @@ watchEffect(() => {
   else style.removeProperty("--vitehub-page-bar")
 })
 const pillObservers = new Map<Element, MutationObserver>()
+const markSide = ref<"start" | "end">()
+function readMark() {
+  const mark = document.querySelector<HTMLElement>(':root > :is(vitehub-pill, vitehub-tools-off)[edge="bottom"]')
+  if (!mark) markSide.value = undefined
+  else markSide.value = Number(mark.style.getPropertyValue("--at") || 100) < 50 ? "start" : "end"
+}
 function observePill(node: Element) {
   if (pillObservers.has(node)) return
-  const childObserver = new MutationObserver(() => update())
-  childObserver.observe(node, { attributes: true, attributeFilter: ["edge"] })
+  const childObserver = new MutationObserver(() => {
+    readMark()
+    update()
+  })
+  childObserver.observe(node, { attributes: true, attributeFilter: ["edge", "style"] })
   pillObservers.set(node, childObserver)
 }
 function disconnectPill(node: Element) {
@@ -178,10 +187,13 @@ onMounted(() => {
     return changed
   }
   syncPills()
+  readMark()
   useMutationObserver(
     html,
     () => {
-      if (syncPills()) update()
+      if (!syncPills()) return
+      readMark()
+      update()
     },
     { childList: true },
   )
@@ -255,6 +267,7 @@ watch(
       :data-comments-open="open || undefined"
       :data-keyboard="keyboard || undefined"
       :data-docked="docked || undefined"
+      :data-mark="markSide"
       class="review-dock @container/review-dock pointer-events-none inset-x-2 bottom-(--review-dock-gap) flex max-h-[calc(100%-2rem)] flex-col items-center gap-2 sm:inset-x-4"
       :class="overlay ? 'fixed z-[60]' : 'absolute z-30'"
     >
@@ -402,6 +415,13 @@ watch(
 }
 .review-dock[data-keyboard] .review-bar {
   padding-bottom: 0.5rem;
+}
+/* ViteHub's mark is 44px wide, 2px from the screen's edge, and hides while the keyboard is up. */
+.review-dock[data-mark="end"]:not([data-keyboard]) .review-bar {
+  padding-inline-end: calc(3rem + env(safe-area-inset-right));
+}
+.review-dock[data-mark="start"]:not([data-keyboard]) .review-bar {
+  padding-inline-start: calc(3rem + env(safe-area-inset-left));
 }
 
 .review-tabs {
