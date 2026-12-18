@@ -39,7 +39,6 @@ export function siteAddress(url: string): string | null {
 export const SITE_ADDRESS_RULE =
   "Use https, or http on localhost. A pattern starts with *. for one label, like https://*.preview.example.com, or with **. for any depth."
 
-/** What a pattern's wildcard stands for in an origin: one label for `*`, one or more dotted labels for `**`. */
 export function previewLabel(siteUrl: string, origin: string): string | null {
   const wild = siteUrl.match(/^(https?:\/\/)(\*\*?)\.(.+)$/)
   if (!wild || exactOrigin(origin) !== origin) return null
