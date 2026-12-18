@@ -92,7 +92,7 @@ export async function addAgentFeedEvent(event: NewEvent) {
 }
 
 async function addDecisionEventOnce(event: NewEvent, questionId: string, since?: number) {
-  await db.run(sql`
+  const added = await db.all(sql`
     INSERT INTO agent_feed_events (owner_id, kind, drop_id, version, question_id, session, created_at)
     SELECT ${event.ownerId}, 'decision', ${event.dropId}, ${event.version}, ${questionId}, ${event.session ?? null}, ${Date.now()}
     WHERE NOT EXISTS (
@@ -101,7 +101,8 @@ async function addDecisionEventOnce(event: NewEvent, questionId: string, since?:
         AND version = ${event.version} AND question_id = ${questionId}
         AND ((status = 'sent' AND returned_at IS NULL AND session IS ${event.session ?? null})
           OR created_at >= ${since ?? Number.MAX_SAFE_INTEGER})
-    )`)
+    ) RETURNING seq`)
+  if (added.length) await tellAgentFeed(event.ownerId)
 }
 
 export async function tellCardSession(
