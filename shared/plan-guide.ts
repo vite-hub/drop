@@ -1,0 +1,6 @@
+export const PLAN_AUTHORING_GUIDE = `Write one self-contained HTML document with inline <style> and <script>. Load libraries from a CDN (Chart.js, Mermaid, D3, KaTeX); they run as-is.
+Drop shows the page full screen, so center a readable column (max-width ~760px) with its own padding.
+When the page reads them, Drop injects its theme as CSS custom properties on :root and follows the reader's light/dark mode: --background, --foreground, --muted, --muted-foreground, --card, --border, --primary, --primary-foreground, --destructive, --code-background, --chart-1 … --chart-8 (use in order), --positive, --caution, --negative, --radius, --font-sans, --font-mono. Use them instead of fixed colors. Grayscale first: color only for chart series and status.
+Readers comment by selecting text, or with the Comment tool by clicking an element or drawing a rectangle over any part of the page; clicks stay your page's own. Prefer real text, lists, and tables over text baked into images.
+These are the same tokens T3 Code injects into HTML renders, so a page built for T3 looks the same here.
+When reusing a container for several views, give each view a stable data-comment-id. For example, switch between data-comment-id="pricing-before" and data-comment-id="pricing-after" with the content so comments stay on the right view.`

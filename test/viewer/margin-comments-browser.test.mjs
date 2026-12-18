@@ -704,8 +704,17 @@ test("rendering many margin cards batches height reads instead of forcing a layo
     await cdp.send("Performance.enable")
     const layouts = async () =>
       (await cdp.send("Performance.getMetrics")).metrics.find((m) => m.name === "LayoutCount").value
+    // The comment layer can lay out again a little after it draws, so each count waits until no more layouts come.
+    const settled = async () => {
+      for (let last = await layouts(); ;) {
+        await page.waitForTimeout(200)
+        const now = await layouts()
+        if (now === last) return now
+        last = now
+      }
+    }
     const renderLayouts = async (list) => {
-      const before = await layouts()
+      const before = await settled()
       await page.evaluate(
         (markers) =>
           document.querySelector("iframe").contentWindow.postMessage({ __drop: true, type: "markers", markers }, "*"),
@@ -715,7 +724,7 @@ test("rendering many margin cards batches height reads instead of forcing a layo
         (n) => document.querySelector("drop-comments").shadowRoot.querySelectorAll(".rail .cr-card").length === n,
         list.length,
       )
-      return (await layouts()) - before
+      return (await settled()) - before
     }
     const two = await renderLayouts(many.slice(0, 2))
     const twelve = await renderLayouts(many)
