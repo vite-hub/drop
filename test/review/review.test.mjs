@@ -2082,6 +2082,9 @@ test("what Move changed travels with the comment, and the agent reads it as sent
   assert.equal(read.structuredContent.comments[0].changes.length, 1)
   const copied = feedbackMarkdown("Doc", "https://drop.example/d/doc", [listed], 1)
   assert.match(copied, /Changed in Move: /)
+  assert.match(copied, /A picture with numbers/)
+  const two = feedbackMarkdown("Doc", "https://drop.example/d/doc", [{ ...listed, changes: [change, change] }], 1)
+  assert.match(two, /Changed in Move \(1\): .*Changed in Move \(2\): /s, "several changes carry the picture's numbers")
   assert.match(copied, /nothing was saved/)
 
   // Changes come only from Move, which sends them on the area it covers.

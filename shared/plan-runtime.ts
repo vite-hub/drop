@@ -2068,9 +2068,35 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     moveState = "idle";
     mover.reset();
   }
+  // One change's marks on a picture of the page, in page pixels: a solid box on the element with the change's number,
+  // and when it came from somewhere else, a dashed box there and a line between the two.
+  function markMove(g, n, was, now, cut) {
+    g.strokeStyle = g.fillStyle = "#3b82f6"; g.lineWidth = 2;
+    if (was && (was.x !== now.x || was.y !== now.y || was.w !== now.w || was.h !== now.h)) {
+      g.globalAlpha = 0.08; g.fillRect(was.x, was.y, was.w, was.h); g.globalAlpha = 1;
+      g.setLineDash([5, 4]); g.strokeRect(was.x - 1, was.y - 1, was.w + 2, was.h + 2); g.setLineDash([]);
+      if (was.x + was.w < now.x || now.x + now.w < was.x || was.y + was.h < now.y || now.y + now.h < was.y) {
+        // From one box's edge to the other's, along the line between their centers.
+        const ax = was.x + was.w / 2, ay = was.y + was.h / 2, dx = now.x + now.w / 2 - ax, dy = now.y + now.h / 2 - ay;
+        const reach = (b) => Math.min(dx ? (b.w / 2 + 1) / Math.abs(dx) : 1, dy ? (b.h / 2 + 1) / Math.abs(dy) : 1);
+        const from = reach(was), to = 1 - reach(now), angle = Math.atan2(dy, dx), tx = ax + dx * to, ty = ay + dy * to;
+        g.beginPath(); g.moveTo(ax + dx * from, ay + dy * from); g.lineTo(tx, ty); g.stroke();
+        g.beginPath(); g.moveTo(tx, ty);
+        for (const turn of [-0.45, 0.45]) g.lineTo(tx - 9 * Math.cos(angle + turn), ty - 9 * Math.sin(angle + turn));
+        g.fill();
+      }
+    }
+    g.strokeRect(now.x - 1, now.y - 1, now.w + 2, now.h + 2);
+    const cx = Math.min(Math.max(now.x, cut.x + 11), cut.x + cut.w - 11), cy = Math.min(Math.max(now.y, cut.y + 11), cut.y + cut.h - 11);
+    g.beginPath(); g.arc(cx, cy, 9, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = "#fff"; g.lineWidth = 1.5; g.stroke();
+    g.fillStyle = "#fff"; g.font = "600 11px ui-sans-serif, system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillText(n, cx, cy + 0.5);
+  }
   // The same cut of the page as published and as the reviewer left it, each under its name: side by side when the cut
-  // is taller than wide, else one over the other.
-  async function beforeAfter(before, after, [x0, x1], [y0, y1]) {
+  // is taller than wide, else one over the other. Each change has its number on its element in both, and After
+  // also shows where the element came from. One that was deleted is marked in Before alone.
+  async function beforeAfter(before, after, [x0, x1], [y0, y1], changes) {
     const pair = [await createImageBitmap(before), await createImageBitmap(after)];
     const k = Math.min(pair[0].width, pair[1].width) / innerWidth;
     const w = Math.round((x1 - x0) * k), h = Math.round((y1 - y0) * k), bar = Math.round(24 * k), gap = Math.round(8 * k);
@@ -2084,6 +2110,17 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
         const x = across ? i * (w + gap) : 0, y = across ? 0 : i * (bar + h + gap), from = shot.width / innerWidth;
         g.fillStyle = "#fafafa"; g.fillText(i ? "After" : "Before", x + 8 * k, y + bar / 2);
         g.drawImage(shot, x0 * from, y0 * from, (x1 - x0) * from, (y1 - y0) * from, x, y + bar, w, h);
+        g.save();
+        g.beginPath(); g.rect(x, y + bar, w, h); g.clip();
+        g.translate(x - (x0 + scrollX) * k, y + bar - (y0 + scrollY) * k); g.scale(k, k);
+        const cut = { x: x0 + scrollX, y: y0 + scrollY, w: x1 - x0, h: y1 - y0 };
+        changes.forEach(({ box, move, shift }, n) => {
+          const now = box.after;
+          if (!i) markMove(g, n + 1, null, box.before, cut);
+          // A nudge starts where the element would sit now without it: other changes may have moved its surroundings.
+          else if (now) markMove(g, n + 1, shift && !move ? { x: now.x - shift.dx, y: now.y - shift.dy, w: now.w, h: now.h } : box.before, now, cut);
+        });
+        g.restore();
       });
       const blob = (type, quality) => new Promise((resolve) => canvas.toBlob(resolve, type, quality));
       let out = await blob("image/webp", 0.9);
@@ -2120,7 +2157,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     try {
       const after = await captureViewport(host, stale);
       const before = after && !stale() ? await mover.published(() => captureViewport(host, stale)) : null;
-      if (before && !stale()) image = await beforeAfter(before, after, across, down);
+      if (before && !stale()) image = await beforeAfter(before, after, across, down, changes);
     } catch (e) {}
     // Left before the pictures were done: nobody writes this comment, so the page goes back.
     if (stale()) return resetMove();

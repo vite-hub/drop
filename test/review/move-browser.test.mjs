@@ -100,9 +100,23 @@ test(
         const area = posts.find((m) => m.type === "area")
         const shot = posts.find((m) => m.type === "area-shot")
         const bitmap = shot.image && (await createImageBitmap(shot.image))
+        const canvas = new OffscreenCanvas(bitmap?.width ?? 1, bitmap?.height ?? 1)
+        const paint = canvas.getContext("2d")
+        if (bitmap) paint.drawImage(bitmap, 0, 0)
+        const { data } = paint.getImageData(0, 0, canvas.width, canvas.height)
+        // The page is grey on white, so blue is the marks alone.
+        const marked = [0, 0]
+        for (let i = 0; i < data.length; i += 4)
+          if (data[i] < 110 && data[i + 2] > 200) marked[i / 4 < (canvas.width * canvas.height) / 2 ? 0 : 1]++
         return {
           area,
-          picture: bitmap && { shot: shot.shot, type: shot.image.type, wide: bitmap.width, tall: bitmap.height },
+          picture: bitmap && {
+            shot: shot.shot,
+            type: shot.image.type,
+            wide: bitmap.width,
+            tall: bitmap.height,
+            marked,
+          },
         }
       })
       assert.ok(parseFrameMessage(area), "the viewer takes the message")
@@ -118,6 +132,9 @@ test(
       assert.equal(picture.shot, area.shot)
       assert.match(picture.type, /^image\/(webp|jpeg)$/)
       assert.ok(picture.tall > picture.wide, `${picture.wide} × ${picture.tall}`)
+      // Before has the box and its number; After adds a dashed box where it came from.
+      assert.ok(picture.marked[0] > 400, `Before is marked: ${picture.marked}`)
+      assert.ok(picture.marked[1] > picture.marked[0] + 100, `After shows where it came from: ${picture.marked}`)
 
       // The page stays as arranged while the comment is written, and goes back when the viewer says so.
       await tool("browse")
