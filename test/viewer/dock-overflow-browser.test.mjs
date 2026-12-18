@@ -183,14 +183,16 @@ const entry = `
       const params = new URL(location.href).searchParams
       if (params.has("github")) {
         window.useNotify = () => ({ say() {} })
+        window.keys = { pullDrops: id => "pull-drops:" + id }
+        window.useApi = () => ({ data: Vue.ref([]), refresh: async () => {} })
         const tab = Vue.ref(null)
         return () => Vue.h("div", { style: "display:flex;height:100dvh" }, [
           Vue.h(Layout, {
-            tab: tab.value, available: true, hasComments: !params.has("folder"), onReview: () => tab.value = "review",
+            tab: tab.value, review: true, agent: false, hasComments: !params.has("folder"), onReview: () => tab.value = "review",
             onComments: () => tab.value = "comments", onClose: () => tab.value = null,
           }, {
             default: () => Vue.h("main", { style: "flex:1" }, Vue.h("button", { onClick: () => tab.value = "review" }, "Review")),
-            review: () => Vue.h(Review, { dropId: "doc", review: { connected: true, repo: "owner/repo", number: 12 }, refreshTarget: async () => {} }),
+            review: () => Vue.h(Review, { dropId: "doc", review: { connected: true, repo: "owner/repo", number: 12 }, open: true, refreshTarget: async () => {} }),
             comments: () => Vue.h("textarea", { "aria-label": "Comment draft" }),
           }),
         ])
