@@ -249,7 +249,7 @@ Two computers with the same name get a row each. The second shows as the name wi
 
 An admin can write privately to the agent session responsible for a drop they own. Nobody else sees the messages, the replies or that they exist.
 
-A message for a session that is still busy waits in a queue on your computer, and you can cancel it until it goes out. When the woken session ends its turn without replying, the message says so and offers **Send again**, and the panel offers **Start a session**.
+A message for a Claude Code or Codex session that is still busy waits in a queue on your computer, and you can cancel it until it goes out. T3 Code keeps its own queue, so a message it has taken can no longer be cancelled. When the woken session ends its turn without replying, the message says so and offers **Send again**, and the panel offers **Start a session**.
 
 An agent finds them with a plain `read_drop`. When your user owns the drop as an admin, the result lists every private message that nobody has answered and your user hasn't cancelled, under `privateMessages`, each with its `messageId` and when it was sent. Read one with `read_drop` and `message` set to that id. Answer it with `reply`, using the drop's `id` and the same `message`.
 

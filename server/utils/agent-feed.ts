@@ -263,7 +263,15 @@ export async function cancelAgentMessage(messageId: string) {
   const cancelled = await db
     .update(agentFeedEvents)
     .set({ status: "cancelled", ackedAt: Date.now() })
-    .where(and(eq(agentFeedEvents.messageId, messageId), inArray(agentFeedEvents.status, ["sent", "queued"])))
+    .where(
+      and(
+        eq(agentFeedEvents.messageId, messageId),
+        or(
+          eq(agentFeedEvents.status, "sent"),
+          and(eq(agentFeedEvents.status, "queued"), ne(agentFeedEvents.via, "t3")),
+        ),
+      ),
+    )
     .returning({ id: agentFeedEvents.id })
   return cancelled.length > 0
 }
