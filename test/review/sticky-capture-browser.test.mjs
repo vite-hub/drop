@@ -10,7 +10,7 @@ const SITE = "https://site.test"
 const DROP = "https://drop.test"
 const require = createRequire(import.meta.url)
 const { version } = require("modern-screenshot/package.json")
-// The module review.js loads from esm.sh, from node_modules, so the screenshot is drawn as it is on a reviewer's page.
+// The module review.js loads from Drop's vendor assets, from node_modules, so the screenshot is drawn as it is on a reviewer's page.
 const SCREENSHOT_MODULE = readFileSync(new URL(import.meta.resolve("modern-screenshot")), "utf8")
 
 // Quiver's product page (portal#1102): the app is a fixed shell that scrolls inside, and the product bar is a
@@ -35,8 +35,12 @@ const CORS = {
   "access-control-allow-methods": "GET, POST, PATCH",
 }
 
-test("review.js loads the modern-screenshot this test draws with", () => {
-  assert.match(REVIEW_SCRIPT, new RegExp(`esm\\.sh/modern-screenshot@${version.replaceAll(".", "\\.")}"`))
+test("review.js loads the self-hosted modern-screenshot this test draws with", () => {
+  assert.doesNotMatch(REVIEW_SCRIPT, /esm\.sh/)
+  assert.match(
+    REVIEW_SCRIPT,
+    new RegExp(`/vendor/modern-screenshot/index\\.mjs\\?v=${version.replaceAll(".", "\\.")}"`),
+  )
 })
 
 test("a box on a zero-height sticky bar gets the bar in its screenshot, and names it with the CSS that pins it", async () => {
@@ -64,15 +68,15 @@ test("a box on a zero-height sticky bar gets the bar in its screenshot, and name
     )
     await context.route("**/*", (route) => {
       const url = new URL(route.request().url())
-      if (url.hostname === "esm.sh")
+      if (url.origin === SITE) return route.fulfill({ contentType: "text/html; charset=utf-8", body: html })
+      if (url.origin !== DROP) return route.abort()
+      if (url.pathname === "/review.js") return route.fulfill({ contentType: "text/javascript", body: REVIEW_SCRIPT })
+      if (url.pathname === "/vendor/modern-screenshot/index.mjs")
         return route.fulfill({
           contentType: "text/javascript",
           headers: { "access-control-allow-origin": "*" },
           body: SCREENSHOT_MODULE,
         })
-      if (url.origin === SITE) return route.fulfill({ contentType: "text/html; charset=utf-8", body: html })
-      if (url.origin !== DROP) return route.abort()
-      if (url.pathname === "/review.js") return route.fulfill({ contentType: "text/javascript", body: REVIEW_SCRIPT })
       if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: CORS })
       const body = route.request().method() === "POST" ? { n: 1 } : { threads: [] }
       return route.fulfill({ contentType: "application/json", headers: CORS, body: JSON.stringify(body) })
@@ -155,7 +159,7 @@ for (const rendering of ["shadow root", "pseudo-element"]) {
         const page = await browser.newPage({ viewport: { width: 1200, height: 700 } })
         await page.route("**/*", (route) =>
           route.fulfill(
-            new URL(route.request().url()).hostname === "esm.sh"
+            new URL(route.request().url()).pathname === "/vendor/modern-screenshot/index.mjs"
               ? {
                   contentType: "text/javascript",
                   headers: { "access-control-allow-origin": "*" },
@@ -232,7 +236,7 @@ for (const transforms of ["transform:rotate(-90deg)", "rotate:-90deg;translate:2
       const page = await browser.newPage({ viewport: { width: 1200, height: 700 } })
       await page.route("**/*", (route) =>
         route.fulfill(
-          new URL(route.request().url()).hostname === "esm.sh"
+          new URL(route.request().url()).pathname === "/vendor/modern-screenshot/index.mjs"
             ? {
                 contentType: "text/javascript",
                 headers: { "access-control-allow-origin": "*" },
