@@ -147,11 +147,12 @@ const card = (id, overrides = {}) =>
     ...overrides,
   })
 
-function request(path, { method = "GET", token, body, id } = {}) {
+function request(path, { method = "GET", token, body, id, headers } = {}) {
   const event = new H3Event(
     new Request(`${DROP}${path}`, {
       method,
       headers: {
+        ...headers,
         ...(token ? { authorization: `Bearer ${token}` } : {}),
         ...(body ? { "content-type": "application/json" } : {}),
       },
@@ -309,8 +310,10 @@ test("an owner's answer on an Inbox drop gives one event with its question", asy
 })
 
 test("withdrawing an answer only notifies the session when a pick was removed", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() })
   await answer("card", ada)
   const { cursor } = (await poll()).body
+  vi.setSystemTime(Date.now() + 10_000)
   const clear = () =>
     decisionDelete(request("/api/drops/card/decision?v=3&question=color", { method: "DELETE", id: "card" }))
   await clear()
@@ -319,6 +322,45 @@ test("withdrawing an answer only notifies the session when a pick was removed", 
   assert.deepEqual(
     events.map(({ kind, version, questionId }) => ({ kind, version, questionId })),
     [{ kind: "decision", version: 3, questionId: "color" }],
+  )
+})
+
+const vote = (person, answer, key = crypto.randomUUID()) => {
+  state.who = person.who
+  const headers = { "idempotency-key": key, "x-drop-account": person.who.userId }
+  const body = { question: "color", ...answer }
+  return decisionPut(request("/api/drops/card/decision?v=3", { method: "PUT", body, id: "card", headers }))
+}
+
+test("one vote the Inbox sends again after a failed attempt wakes the session once", async () => {
+  const key = crypto.randomUUID()
+  await vote(ada, { options: [0] }, key)
+  sql.exec("DELETE FROM vitehub_idempotency_keys")
+  await vote(ada, { options: [0] }, key)
+  await vote(ada, { options: [0] })
+  assert.equal((await poll()).body.events.length, 1)
+})
+
+test("a vote the computer hasn't picked up yet takes later changes, and a change after it was delivered wakes again", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() })
+  await vote(ada, { options: [0] })
+  vi.setSystemTime(Date.now() + 60_000)
+  await vote(ada, { options: [0], text: "Darker" })
+  const first = (await poll()).body
+  assert.equal(first.events.length, 1)
+  assert.equal((await ack({ id: first.events[0].id, status: "delivered", session: "session-1" })).status, 200)
+  vi.setSystemTime(Date.now() + 10_000)
+  await vote(ada, { options: [0] })
+  state.who = { ...ada.who, actorKind: "agent", actorName: "Claude Code" }
+  const refused = await reply(
+    decisionPut,
+    request("/api/drops/card/decision?v=3", { method: "PUT", body: { question: "color", options: [0] }, id: "card" }),
+  )
+  assert.equal(refused.status, 403)
+  const { events } = (await poll({ after: first.cursor })).body
+  assert.deepEqual(
+    events.map(({ kind, questionId }) => ({ kind, questionId })),
+    [{ kind: "decision", questionId: "color" }],
   )
 })
 

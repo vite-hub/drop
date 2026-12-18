@@ -15,6 +15,7 @@ import { agentFeedResource } from "./oauth-resources"
 const FEED_PAGE = 20
 const RETURN_AGAIN_MS = 60_000
 const ONLINE_MS = 90_000
+const DECISION_MERGE_MS = 10_000
 
 export async function agentFeedOwner(event: H3Event) {
   event.res.headers.set("Cache-Control", "no-store")
@@ -38,6 +39,28 @@ export async function addAgentFeedEvent(event: NewEvent) {
     .onConflictDoNothing({ target: agentFeedEvents.messageId })
 }
 
+async function decisionWaking(event: NewEvent, questionId: string) {
+  const [row] = await db
+    .select({ seq: agentFeedEvents.seq })
+    .from(agentFeedEvents)
+    .where(
+      and(
+        eq(agentFeedEvents.ownerId, event.ownerId),
+        eq(agentFeedEvents.kind, "decision"),
+        eq(agentFeedEvents.dropId, event.dropId),
+        eq(agentFeedEvents.version, event.version),
+        eq(agentFeedEvents.questionId, questionId),
+        event.session ? eq(agentFeedEvents.session, event.session) : isNull(agentFeedEvents.session),
+        or(
+          gt(agentFeedEvents.createdAt, Date.now() - DECISION_MERGE_MS),
+          and(eq(agentFeedEvents.status, "sent"), isNull(agentFeedEvents.returnedAt)),
+        ),
+      ),
+    )
+    .limit(1)
+  return Boolean(row)
+}
+
 export async function tellCardSession(
   authorId: string,
   dropId: string,
@@ -58,7 +81,9 @@ export async function tellCardSession(
   const responsible = await responsibleSession({ id: dropId, ownerId: authorId })
   const picked = responsible && responsible.pickedBy !== "publish"
   const session = picked ? responsible.session : card.session
-  await addAgentFeedEvent({ ownerId: authorId, dropId, version, session, ...about })
+  const event = { ownerId: authorId, dropId, version, session, ...about }
+  if (about.kind === "decision" && (await decisionWaking(event, about.questionId))) return
+  await addAgentFeedEvent(event)
 }
 
 export async function recordPoll(
