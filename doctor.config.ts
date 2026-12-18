@@ -72,6 +72,18 @@ export default defineDoctorConfig({
         "A plain helper with no component lifecycle, also inlined into the Wrapped download browser test; its one timer revokes a blob URL after the download starts.",
     },
     {
+      ruleId: "vueuse/prefer-use-timers",
+      file: "app/lib/move.ts",
+      reason:
+        "The Move spike's tool is one function a frame script embeds as source with toString(), so it can name nothing outside itself and runs where there is no Vue.",
+    },
+    {
+      ruleId: "vueuse/prefer-use-timers",
+      file: "scripts/move-demo/demo.ts",
+      reason:
+        "The Move spike's demo is a page built by scripts/move-demo.mjs with no Vue; its timers wait for a capture and reset a button label.",
+    },
+    {
       ruleId: "nuxt/imports/no-explicit-auto-import",
       file: "app/components/viewer/ViewerCommentField.vue",
       reason:
