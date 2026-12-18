@@ -57,15 +57,15 @@ async function open(browser, fields) {
   await context.route("**/*", async (route) => {
     const request = route.request()
     const url = new URL(request.url())
-    if (url.hostname === "esm.sh")
+    if (url.origin === SITE) return route.fulfill({ contentType: "text/html; charset=utf-8", body: html })
+    if (url.origin !== DROP) return route.abort()
+    if (url.pathname === "/review.js") return route.fulfill({ contentType: "text/javascript", body: REVIEW_SCRIPT })
+    if (url.pathname === "/vendor/modern-screenshot/index.mjs")
       return route.fulfill({
         contentType: "text/javascript",
         headers: { "access-control-allow-origin": "*" },
         body: SCREENSHOT,
       })
-    if (url.origin === SITE) return route.fulfill({ contentType: "text/html; charset=utf-8", body: html })
-    if (url.origin !== DROP) return route.abort()
-    if (url.pathname === "/review.js") return route.fulfill({ contentType: "text/javascript", body: REVIEW_SCRIPT })
     if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: CORS })
     if (url.pathname === "/api/review/presence")
       return route.fulfill({ status: 404, contentType: "application/json", headers: CORS, body: "{}" })

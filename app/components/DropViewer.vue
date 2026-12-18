@@ -15,6 +15,7 @@ import { absoluteFileLinks } from "#shared/embedded-images"
 import { expiryLabel } from "#shared/expiry"
 import { dropPath } from "#shared/links"
 import { isPdf, videoType } from "#shared/plans"
+import { questionSeal } from "#shared/poll-results"
 import { highlightedScreenshot } from "#shared/review-image"
 import { clock, startTime } from "#shared/video-time"
 import type { DocHeader, DocHeaderFact, DocHeaderFolder, DocHeaderKindIcon, DocHeaderWho } from "#shared/doc-header"
@@ -34,6 +35,7 @@ import { sitePageUrl } from "#shared/review"
 import { resourceLabel } from "#shared/resources"
 import { SHARE_ICONS } from "#shared/share"
 import type { UiControl } from "#shared/ui-usage"
+import { MAX_MOVE_CHANGES } from "#shared/schemas"
 import { MAX_DRAFT_NOTES, MAX_DRAFT_REPLY, type DraftWrite } from "#shared/draft-blocks"
 import type { DraftPlace, DraftTarget } from "~/composables/useViewerFrame"
 import type { CommandPaletteItem, DropdownMenuItem } from "~/utils/controls"
@@ -386,6 +388,8 @@ const annotations = useViewerAnnotations({
     autoShot = file
     if (autoShot) images.add([autoShot])
   },
+  onMoveOver: () =>
+    notify.say(`Move sends up to ${MAX_MOVE_CHANGES} elements at a time. Undo some, or send these first.`),
   onPageClick: () => {
     if (pinThread.value) popover.value = null
   },
@@ -1275,7 +1279,10 @@ const viewerShortcuts: Record<string, () => unknown> = {
   u: () => usage.key("u", () => framed.value && toggleOverlay("rulers")),
   x: () => usage.key("x", () => framed.value && toggleOverlay("xray")),
   l: () => copyLink("Link copied"),
-  m: () => usage.key("m", () => copiesMarkdown.value && runShortcut(() => copyMarkdown("Markdown copied"))),
+  m: () =>
+    canMove.value
+      ? usage.key("m", annotations.move, "rearrange")
+      : usage.key("m", () => copiesMarkdown.value && runShortcut(() => copyMarkdown("Markdown copied"))),
   w: () => usage.key("w", () => widens.value && runShortcut(nextWidth)),
   z: zenShortcut,
   ...Object.fromEntries(Array.from({ length: 9 }, (_, i) => [String(i + 1), () => decisionKey(String(i + 1))])),
@@ -1295,14 +1302,18 @@ onKeyStroke(true, (event) => {
   const key = event.key.toLowerCase()
   if (inPhoneQuestion(event) && (event.ctrlKey || event.metaKey || !/^[1-9]$/.test(key))) return
   if (event.ctrlKey || event.metaKey) {
-    if (event.shiftKey) return
+    if (event.shiftKey && !(moving.value && key === "z")) return
     if (usesCommandKey() ? !event.metaKey || event.ctrlKey : !event.ctrlKey || event.metaKey) return
     if (key === "s") {
       event.preventDefault()
       if (editing.value) void live.save()
     } else if (key === "z" && !typing(event)) {
       event.preventDefault()
-      undoMark()
+      if (moving.value) stepMove(event.shiftKey ? "redo" : "undo")
+      else undoMark()
+    } else if (key === "enter" && moving.value && !typing(event)) {
+      event.preventDefault()
+      finishMove()
     }
     return
   }
@@ -1768,6 +1779,18 @@ const pillActions = computed(() => {
           },
         ]
       : []),
+    ...(toolsShown.value && canMove.value
+      ? [
+          {
+            type: "checkbox" as const,
+            label: "Move elements",
+            icon: "i-mingcute-move-line",
+            kbds: ["M"],
+            checked: moving.value,
+            ...pick("rearrange", () => setTool("move")),
+          },
+        ]
+      : []),
     ...(toolsShown.value && previewViews.value.includes("xray")
       ? [
           {
@@ -2140,6 +2163,7 @@ const docked = computed(() =>
       Boolean(writing.value) ||
       commentMode.value ||
       tool.value === "mark" ||
+      tool.value === "move" ||
       Boolean(shownVersion.value) ||
       Boolean(variants.value) ||
       galleryShown.value,
@@ -2201,7 +2225,9 @@ const previewViews = computed(() => [
   ...(measurable.value ? (["rulers"] as const) : []),
   ...(inspectsPage.value ? (["xray"] as const) : []),
 ])
-const toolOn = computed(() => tool.value === "measure" || tool.value === "mark")
+const canMove = computed(() => canMark.value && annotations.canMove.value)
+const moving = computed(() => tool.value === "move")
+const toolOn = computed(() => tool.value !== "browse" && tool.value !== "comment")
 const pinnedViews = computed(() =>
   previewViews.value.filter((view) => overlays[view] && !barActions.value.some((action) => action.id === view)),
 )
@@ -2211,6 +2237,12 @@ function finishMark() {
   send({ type: "mark", do: "done" })
 }
 const undoMark = () => marking.value && send({ type: "mark", do: "undo" })
+function finishMove() {
+  if (!moving.value || !annotations.moves.undo || annotations.finishing.value) return
+  annotations.finishing.value = true
+  send({ type: "move", do: "done" })
+}
+const stepMove = (step: "undo" | "redo") => moving.value && send({ type: "move", do: step })
 function colorMark(color: MarkColor) {
   pen.color = color
   send({ type: "pen", tool: pen.tip, color: MARK_COLORS[color] })
@@ -2733,6 +2765,44 @@ function dropPalette() {
             active: tool.value === "measure",
             onSelect: usage.palette("measure", () => setTool("measure")),
           },
+        ]
+      : []),
+    ...(tooled && canMove.value
+      ? [
+          {
+            label: "Move elements",
+            description: "Drag things where you want them, then send that as a comment",
+            icon: "i-mingcute-move-line",
+            kbds: ["M"],
+            active: moving.value,
+            onSelect: usage.palette("rearrange", () => setTool("move")),
+          },
+          ...(moving.value
+            ? [
+                {
+                  label: "Undo",
+                  icon: "i-mingcute-back-line",
+                  kbds: ["meta", "z"],
+                  disabled: !annotations.moves.undo,
+                  onSelect: () => stepMove("undo"),
+                },
+                {
+                  label: "Redo",
+                  icon: "i-mingcute-forward-line",
+                  kbds: ["meta", "shift", "z"],
+                  disabled: !annotations.moves.redo,
+                  onSelect: () => stepMove("redo"),
+                },
+                {
+                  label: "Done",
+                  description: "Send the before and after as a comment",
+                  icon: "i-mingcute-check-line",
+                  kbds: ["meta", "enter"],
+                  disabled: !annotations.moves.undo || annotations.finishing.value,
+                  onSelect: finishMove,
+                },
+              ]
+            : []),
         ]
       : []),
     ...(tooled && measurable.value
@@ -3327,6 +3397,7 @@ async function decide(
             dropId: current.id,
             v: current.version,
             revision,
+            seen: await questionSeal(made),
             question: made.id,
             answer: {
               ...value,
@@ -3356,7 +3427,11 @@ async function decide(
       try {
         const { message, pick, votes, thread, resolved, ...saved } = await $fetch<
           DropPick & { message?: DropPickMessage } & Partial<SeenAnswer>
-        >(`/api/drops/${current.id}/decision`, { method: "PUT", query, body })
+        >(`/api/drops/${current.id}/decision`, {
+          method: "PUT",
+          query: { ...query, seen: await questionSeal(made) },
+          body,
+        })
         set(
           {
             pick: pick === undefined ? saved : pick,
@@ -3375,6 +3450,7 @@ async function decide(
   } catch (error) {
     set({ pick: made.pick, votes: made.votes, thread: threadBefore, resolved: made.resolved ?? null }, true)
     notify.fail(value === null ? "Couldn't clear your answer" : "Couldn't save your answer", error)
+    if (httpStatus(error) === 409) void state.drop.refresh()
     return onSaved?.(false)
   } finally {
     deciding.value = false
@@ -4200,6 +4276,16 @@ watch(
                 @undo="undoMark"
               />
             </template>
+            <LazyViewerMoveTools
+              v-if="hasComments && !trashed && moving"
+              :finishing="annotations.finishing.value"
+              :redo="annotations.moves.redo"
+              :undo="annotations.moves.undo"
+              @cancel="setTool('browse')"
+              @done="finishMove"
+              @redo="stepMove('redo')"
+              @undo="stepMove('undo')"
+            />
             <UiButton
               size="xs"
               v-else-if="!inInbox && showPresent && !docked"
@@ -4422,6 +4508,11 @@ watch(
       :style="floatStyle"
     >
       <ReuseCommentTarget />
+      <LazyViewerMoveChanges
+        v-if="popover?.type === 'new' && popover.pending.changes"
+        class="px-3 pt-2.5"
+        :changes="popover.pending.changes"
+      />
       <LazyViewerPinComposer v-if="compactFloat" ref="popoverRef" @cancel="dismissPopover(true)" @submit="submit" />
       <ReuseComposer v-else />
     </section>

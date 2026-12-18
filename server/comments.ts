@@ -24,7 +24,7 @@ const dropLink = (kind: string) =>
   defineCommentSubject({
     kind,
     scope: (id) => `${kind}:${id}`,
-    emptyBody: ({ metadata }) => (metadata?.suggestion ?? null) !== null,
+    emptyBody: ({ metadata }) => (metadata?.suggestion ?? null) !== null || (metadata?.changes ?? null) !== null,
     link: (thread) => `/drops/${thread.subject.id}?comment=${thread.n}`,
   })
 
