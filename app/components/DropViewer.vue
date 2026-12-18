@@ -1851,6 +1851,12 @@ const pillActions = computed(() => {
       kbds: ["C"],
       ...pick("comments", toggleCommentMode),
     })
+  if (commentTrack.value && showCopyPrompt.value)
+    review.unshift({
+      label: "Copy prompt",
+      icon: "i-mingcute-copy-2-line",
+      ...pick("copy-prompt", () => copy(prompt(), { announce: "Prompt copied" })),
+    })
   const target = completion.value
   if (target) {
     const run = () => target.finish(target.item)
@@ -1888,7 +1894,7 @@ const showPinToggle = computed(
       pinned.value.length > 0 &&
       (commentMode.value || commentsOpen.value || !overlays.pins)),
 )
-const showCopyPrompt = computed(() => (pageErrors.value.length || waiting.value.length) && !lightbox.value)
+const showCopyPrompt = computed(() => waiting.value.length && !lightbox.value)
 const showPresent = computed(
   () => commentTrack.value && slidev.value && contentOrigin.value && !lightbox.value && !shownVersion.value,
 )
@@ -1908,12 +1914,6 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
         label: overlays.pins ? "Hide comments" : "Show comments",
         icon: overlays.pins ? "i-mingcute-eye-line" : "i-mingcute-eye-close-line",
         ...usage.menu("pins", () => toggleOverlay("pins")),
-      })
-    if (commentTrack.value && showCopyPrompt.value)
-      review.push({
-        label: "Copy prompt for your agent",
-        icon: "i-mingcute-copy-2-line",
-        ...usage.menu("copy-prompt", () => copy(prompt(), { announce: "Prompt copied" })),
       })
     if (showPresent.value)
       review.push({ label: "Present", icon: "i-mingcute-presentation-2-line", ...usage.menu("present", present) })
@@ -4259,8 +4259,16 @@ watch(
                 @click="reviewOpen ? closeReview() : showReview()"
               />
               <template v-for="action in barActions" :key="action.id">
+                <ViewerCopyPrompt
+                  v-if="action.id === 'copy-prompt'"
+                  :count="waiting.length"
+                  :errors="pageErrors.length"
+                  :value="prompt"
+                  :named="pillLayout.named.includes(action.id)"
+                  :shortcut="action.item.kbds?.[0]?.toString()"
+                />
                 <ViewerCommentsSegment
-                  v-if="action.id === 'comments'"
+                  v-else-if="action.id === 'comments'"
                   :hide-trigger="!inBar(action)"
                   :icon-only="!pillLayout.named.includes('comments')"
                   :shortcut="action.item.kbds?.[0]?.toString()"
@@ -4276,22 +4284,7 @@ watch(
                   :pins-shown="overlays.pins"
                   @toggle="toggleCommentMode"
                   @pins="toggleOverlay('pins')"
-                >
-                  <template #tools>
-                    <Transition
-                      enter-active-class="motion-safe:[animation:col-in_240ms_var(--ease-out)] *:overflow-hidden"
-                      leave-active-class="motion-safe:[animation:col-in_180ms_var(--ease-out)_reverse] *:overflow-hidden"
-                      @before-leave="(element) => element.setAttribute('inert', '')"
-                    >
-                      <ViewerCopyPrompt
-                        v-if="!inInbox && showCopyPrompt"
-                        :count="waiting.length"
-                        :errors="pageErrors.length"
-                        :value="prompt"
-                      />
-                    </Transition>
-                  </template>
-                </ViewerCommentsSegment>
+                />
                 <InboxDone
                   v-else-if="action.id === 'done' && completion"
                   v-bind="completion"

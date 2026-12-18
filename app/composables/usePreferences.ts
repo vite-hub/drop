@@ -118,6 +118,6 @@ export function usePillLayout(inbox: boolean) {
     maxAge: year,
     sameSite: "lax",
   })
-  const layout = computed({ get: () => currentPill(saved.value), set: (value) => (saved.value = value) })
+  const layout = computed({ get: () => currentPill(saved.value, inbox), set: (value) => (saved.value = value) })
   return { layout, defaults }
 }
