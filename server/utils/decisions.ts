@@ -529,7 +529,7 @@ export async function changePick(
   }
   if (!bound && answer) {
     const seal = await questionSeal(decision)
-    const carries = seen === seal && drop.kind !== "board"
+    const carries = seen === seal && drop.kind !== "board" && binding !== null && binding !== String(version)
     if (!carries) {
       const said = answer.text?.trim()
       if (!answer.message || seen?.[0] !== seal[0] || (!said && !files.length))

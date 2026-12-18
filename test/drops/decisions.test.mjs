@@ -957,6 +957,10 @@ test("an in-place board edit or link retarget makes the previous answer stale", 
     assert.equal(row.version, 1)
     assert.ok(row.decisionsRevisedAt)
     await assert.rejects(put(made.id, who, { question: "layout", options: [1] }, "?v=1"), { status: 409 })
+    const seen = `&seen=${await questionSeal(stored)}`
+    await assert.rejects(put(made.id, who, { question: "layout", options: [1] }, `?v=1&revision=0${seen}`), {
+      status: 409,
+    })
     await assert.rejects(del(made.id, who, "?v=1&question=layout"), { status: 409 })
     const read = await call(readDrop, { id: made.id })
     assert.equal(read.structuredContent.decisions[0].pick.beforeEdit, true)
