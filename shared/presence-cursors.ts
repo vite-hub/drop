@@ -7,8 +7,8 @@ export const PRESENCE_CURSORS = String.raw`function mountCursors(root, under, { 
     layer.setAttribute("aria-hidden", "true");
     // First in the root, so the script's own pins and toolbar paint over cursors.
     root.prepend(layer);
-    const nodes = new Map(), moved = new Map(), tints = new Map();
-    let list = [], frame = 0, stillTimer = 0;
+    const nodes = new Map(), moved = new Map(), tints = new Map(), revealFrames = new Set();
+    let list = [], frame = 0, stillTimer = 0, mutateTimer = 0, observing = false;
 
     function anchorAt(x, y) {
       const el = under(x, y);
@@ -92,16 +92,52 @@ export const PRESENCE_CURSORS = String.raw`function mountCursors(root, under, { 
     }
     function place() {
       frame = 0;
+      const vw = innerWidth, vh = innerHeight;
+      const clips = new Map();
+      const tintWrites = [], cursorWrites = [], newNodes = [];
       for (const cursor of list) {
-        drawTint(cursor);
+        const tint = tints.get(cursor.key);
+        if (tint && tint.dirty) tintWrites.push({ tint, boxes: measureTint(cursor, tint, clips) });
         const node = nodes.get(cursor.key);
+        if (!node) continue;
         let target = null;
-        if (!cursor.selector) { node.classList.add("off"); continue; }
-        try { target = document.querySelector(cursor.selector); } catch {}
-        if (!target) { node.classList.add("off"); continue; }
+        if (cursor.selector) {
+          try { target = document.querySelector(cursor.selector); } catch {}
+        }
+        if (!target) {
+          cursorWrites.push({ node, off: true, hasPos: false, x: 0, y: 0 });
+          continue;
+        }
         const r = target.getBoundingClientRect(), x = r.left + (cursor.x / 1000) * r.width, y = r.top + (cursor.y / 1000) * r.height;
-        node.classList.toggle("off", x < -16 || y < -16 || x > innerWidth + 16 || y > innerHeight + 16);
-        node.style.transform = "translate3d(" + x.toFixed(1) + "px," + y.toFixed(1) + "px,0)";
+        cursorWrites.push({ node, off: x < -16 || y < -16 || x > vw + 16 || y > vh + 16, hasPos: true, x, y });
+      }
+      for (const { tint, boxes } of tintWrites) {
+        if (!boxes.length) {
+          tint.node.textContent = "";
+        } else {
+          const fragment = document.createDocumentFragment();
+          for (const box of boxes) {
+            const mark = document.createElement("i");
+            mark.style.cssText = "left:" + box.left.toFixed(1) + "px;top:" + box.top.toFixed(1) + "px;width:" + box.width.toFixed(1) + "px;height:" + box.height.toFixed(1) + "px";
+            fragment.append(mark);
+          }
+          tint.node.replaceChildren(fragment);
+        }
+        if (!tint.node.isConnected) layer.prepend(tint.node);
+        tint.dirty = false;
+      }
+      for (const { node, off, hasPos, x, y } of cursorWrites) {
+        node.classList.toggle("off", off);
+        if (hasPos) node.style.transform = "translate3d(" + x.toFixed(1) + "px," + y.toFixed(1) + "px,0)";
+        if (node.classList.contains("new")) newNodes.push(node);
+      }
+      // A new cursor starts where it is: it fades in, and only glides from its next move on.
+      if (newNodes.length && !signal?.aborted) {
+        const id = requestAnimationFrame(() => {
+          revealFrames.delete(id);
+          for (const node of newNodes) node.classList.remove("new");
+        });
+        revealFrames.add(id);
       }
     }
     // Their selection, tinted in their color: one box per line of each text node it covers. A range's own rects would
@@ -143,17 +179,14 @@ export const PRESENCE_CURSORS = String.raw`function mountCursors(root, under, { 
       clips.set(el, clip);
       return clip;
     }
-    function drawTint(cursor) {
-      const tint = tints.get(cursor.key);
-      if (!tint) return;
-      if (!tint.range) tint.range = rangeOf(cursor.selection);
-      tint.node.textContent = "";
+    function measureTint(cursor, tint, clips) {
+      if (!tint.range || !tint.range.commonAncestorContainer.isConnected) tint.range = rangeOf(cursor.selection);
       const range = tint.range;
-      if (!range) return;
+      if (!range) return [];
       let el = range.commonAncestorContainer;
       if (el.nodeType !== 1) el = el.parentElement;
-      const clips = new Map();
-      let drawn = 0;
+      if (!el) return [];
+      const boxes = [];
       for (const text of textIn(el)) {
         if (!range.intersectsNode(text)) continue;
         if (getComputedStyle(text.parentElement).visibility !== "visible") continue;
@@ -166,24 +199,49 @@ export const PRESENCE_CURSORS = String.raw`function mountCursors(root, under, { 
           const left = Math.max(r.left, clip.left), top = Math.max(r.top, clip.top);
           const width = Math.min(r.right, clip.right) - left, height = Math.min(r.bottom, clip.bottom) - top;
           if (width < 1 || height < 1) continue;
-          if (drawn++ >= 300) return;
-          const box = document.createElement("i");
-          box.style.cssText = "left:" + left.toFixed(1) + "px;top:" + top.toFixed(1) + "px;width:" + width.toFixed(1) + "px;height:" + height.toFixed(1) + "px";
-          tint.node.append(box);
+          boxes.push({ left, top, width, height });
+          if (boxes.length >= 300) return boxes;
         }
       }
+      return boxes;
     }
-    const schedule = () => { if (!frame) frame = requestAnimationFrame(place); };
-    addEventListener("scroll", schedule, { capture: true, passive: true, signal });
-    addEventListener("resize", schedule, { signal });
-    const observer = new MutationObserver(() => {
-      for (const tint of tints.values()) tint.range = null;
+    const schedule = () => { if (!frame && !signal?.aborted) frame = requestAnimationFrame(place); };
+    function scheduleLayout() {
+      for (const tint of tints.values()) tint.dirty = true;
       schedule();
+    }
+    addEventListener("scroll", scheduleLayout, { capture: true, passive: true, signal });
+    addEventListener("resize", scheduleLayout, { signal });
+    const observer = new MutationObserver((records) => {
+      const host = root.host;
+      const changes = records.filter((record) => record.target !== host);
+      if (!changes.length) return;
+      const structural = changes.filter((record) => record.type !== "attributes");
+      for (const tint of tints.values()) {
+        tint.dirty = true;
+        if (!tint.range || !structural.length) continue;
+        const container = tint.range.commonAncestorContainer;
+        if (!container.isConnected || structural.some((record) => container.contains(record.target) || record.target.contains(container))) {
+          tint.range = null;
+        }
+      }
+      if (!mutateTimer && !signal?.aborted) {
+        mutateTimer = setTimeout(() => {
+          mutateTimer = 0;
+          if (tints.size) schedule();
+        }, 50);
+      }
     });
     signal?.addEventListener("abort", () => {
       resetSelection();
       observer.disconnect();
+      observing = false;
       cancelAnimationFrame(frame);
+      frame = 0;
+      for (const id of revealFrames) cancelAnimationFrame(id);
+      revealFrames.clear();
+      clearTimeout(mutateTimer);
+      mutateTimer = 0;
       clearTimeout(stillTimer);
     }, { once: true });
     function markStill() {
@@ -206,13 +264,14 @@ export const PRESENCE_CURSORS = String.raw`function mountCursors(root, under, { 
         let tint = tints.get(cursor.key);
         if (tint && tint.selection !== selection) { tint.node.remove(); tints.delete(cursor.key); tint = null; }
         if (selection && !tint) {
-          tint = { selection, range: null, node: document.createElement("div") };
+          tint = { selection, range: null, dirty: true, node: document.createElement("div") };
           tint.node.className = "ps";
-          // Under every cursor, so a pointer is never hidden by someone's selection.
-          layer.prepend(tint.node);
           tints.set(cursor.key, tint);
         }
-        if (tint) tint.node.style.setProperty("--pc", cursor.color);
+        if (tint && tint.color !== cursor.color) {
+          tint.color = cursor.color;
+          tint.node.style.setProperty("--pc", cursor.color);
+        }
         let node = nodes.get(cursor.key);
         if (!node) {
           node = document.createElement("div");
@@ -221,8 +280,11 @@ export const PRESENCE_CURSORS = String.raw`function mountCursors(root, under, { 
           layer.append(node);
           nodes.set(cursor.key, node);
         }
-        node.style.setProperty("--pc", cursor.color);
-        node.style.setProperty("--pc-ink", inkOn(cursor.color));
+        if (node.dataset.color !== cursor.color) {
+          node.dataset.color = cursor.color;
+          node.style.setProperty("--pc", cursor.color);
+          node.style.setProperty("--pc-ink", inkOn(cursor.color));
+        }
         const label = node.children[1];
         const typing = cursor.typing === true;
         if (typing && !node.classList.contains("typing")) {
@@ -235,18 +297,28 @@ export const PRESENCE_CURSORS = String.raw`function mountCursors(root, under, { 
             img.src = cursor.image;
           }
           label.replaceChildren(face, "Typing", activityDots(false));
-        } else if (!typing) label.textContent = cursor.name;
+        } else if (!typing && (node.classList.contains("typing") || label.textContent !== cursor.name)) {
+          label.textContent = cursor.name;
+        }
         node.classList.toggle("typing", typing);
         const at = cursor.selector + " " + cursor.x + " " + cursor.y, was = moved.get(cursor.key);
         if (!was || was.at !== at) moved.set(cursor.key, { at, t: Date.now() });
       }
-      if (tints.size && !signal?.aborted) observer.observe(document.documentElement, { subtree: true, childList: true, characterData: true, attributes: true });
-      else observer.disconnect();
+      if (tints.size && !signal?.aborted) {
+        if (!observing) {
+          observer.observe(document.documentElement, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["class", "style", "hidden", "open"] });
+          observing = true;
+        }
+      } else if (observing) {
+        observer.disconnect();
+        observing = false;
+        clearTimeout(mutateTimer);
+        mutateTimer = 0;
+      }
       list = next;
-      place();
+      if (list.length) schedule();
+      else if (frame) { cancelAnimationFrame(frame); frame = 0; }
       markStill();
-      // A new cursor starts where it is: it fades in, and only glides from its next move on.
-      requestAnimationFrame(() => { for (const node of nodes.values()) node.classList.remove("new"); });
     }
     return { anchorAt, set, resetSelection };
   }`

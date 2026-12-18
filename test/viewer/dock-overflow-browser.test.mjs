@@ -1838,6 +1838,75 @@ test("the phone canvas dock reports its top as a bottom ViteHub mark appears, mo
   }
 })
 
+test("deep subtree mutations do not trigger dock pill layout reads, while direct html pill changes do", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 393, height: 852 }, hasTouch: true })
+    await openDock(page, "?canvas&noMark")
+    const toolbar = page.getByRole("group", { name: "Document tools" })
+    await toolbar.getByRole("button", { name: "Zoom, 100%", exact: true }).waitFor()
+    await page.waitForTimeout(100)
+
+    await page.evaluate(() => {
+      const bar = document.querySelector(".review-toolbar")
+      const original = bar.getBoundingClientRect.bind(bar)
+      window.__toolbarRectReads = 0
+      bar.getBoundingClientRect = () => {
+        window.__toolbarRectReads++
+        return original()
+      }
+    })
+
+    // Unrelated deep subtree churn (including a nested pill-like element inside body) must not call update().
+    await page.evaluate(() => {
+      const host = document.createElement("div")
+      host.id = "noise"
+      document.body.appendChild(host)
+      const nestedPill = document.createElement("vitehub-pill")
+      nestedPill.setAttribute("edge", "bottom")
+      host.appendChild(nestedPill)
+      nestedPill.setAttribute("edge", "right")
+      for (let i = 0; i < 20; i++) {
+        const item = document.createElement("span")
+        item.textContent = String(i)
+        host.appendChild(item)
+      }
+      host.remove()
+    })
+    await page.waitForTimeout(100)
+    assert.equal(await page.evaluate(() => window.__toolbarRectReads), 0)
+
+    // A direct <html> pill addition, edge update, and removal still trigger toolbar measurement.
+    await page.evaluate(() => {
+      const mark = document.createElement("vitehub-pill")
+      mark.setAttribute("edge", "bottom")
+      window.__detachedPill = mark
+      document.documentElement.appendChild(mark)
+    })
+    await page.waitForFunction(() => window.__toolbarRectReads > 0, null, { timeout: 3000 })
+
+    await page.evaluate(() => {
+      window.__toolbarRectReads = 0
+      window.__detachedPill.setAttribute("edge", "right")
+    })
+    await page.waitForFunction(() => window.__toolbarRectReads > 0, null, { timeout: 3000 })
+
+    // Once removed, mutating the detached pill must not trigger updates (child observer disconnected).
+    await page.evaluate(() => {
+      window.__detachedPill.remove()
+    })
+    await page.waitForTimeout(100)
+    await page.evaluate(() => {
+      window.__toolbarRectReads = 0
+      window.__detachedPill.setAttribute("edge", "bottom")
+    })
+    await page.waitForTimeout(100)
+    assert.equal(await page.evaluate(() => window.__toolbarRectReads), 0)
+  } finally {
+    await browser.close()
+  }
+})
+
 test("with a phone's keyboard up, the canvas dock rests on the keyboard, not above a bottom ViteHub mark's room", async () => {
   const browser = await chromium.launch()
   try {
