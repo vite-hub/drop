@@ -12,7 +12,8 @@ import {
   StoredMessageContext,
 } from "#shared/agent-thread"
 import comments, { AGENT_THREAD } from "../comments"
-import { agentComputers, claimAgentMessage, connect, dropStatuses, messageStatuses } from "./agent-feed"
+import { agentComputers, claimAgentMessage, connect, dropStatuses, messageStatuses, toStatus } from "./agent-feed"
+import { notifyAgent } from "./agent-notices"
 import { agentSessions, responsibleSession } from "./agent-sessions"
 import { agentStart, startAllowed } from "./agent-start"
 import { authError } from "./auth-errors"
@@ -184,7 +185,10 @@ async function deliver(
   actionId?: string,
 ) {
   const subject = subjectOf(drop)
-  const [failed, earlier] = await comments.findThread({ subject, requestId })
+  const [[failed, earlier], responsible] = await Promise.all([
+    comments.findThread({ subject, requestId }),
+    responsibleSession(drop),
+  ])
   if (failed) throw commentsFailure(failed)
   if (earlier && earlier.messages[0]?.author.id !== drop.ownerId)
     throw new HTTPError({ status: 409, statusText: "Send the message again." })
@@ -192,17 +196,21 @@ async function deliver(
     earlier ?? (await store({ subject, author: authorOf(who, who.name), revision: drop.version, requestId }))
   if (!earlier) logDrop(event, drop, { change: "agent-message" })
   const { id: messageId } = thread.messages[0]!
-  await connect.add({
-    owner: drop.ownerId,
-    kind: actionId ? "action" : "private-message",
-    dropId: drop.id,
-    version: drop.version,
-    messageId,
-    actionId,
-    session: (await responsibleSession(drop))?.session ?? null,
-  })
-  const [[message], statuses] = await Promise.all([toMessages([thread], who), messageStatuses(drop.id, messageId)])
-  return { message: message!, status: statuses.get(messageId)! }
+  const [[message], added] = await Promise.all([
+    toMessages([thread], who),
+    connect.add({
+      owner: drop.ownerId,
+      kind: actionId ? "action" : "private-message",
+      dropId: drop.id,
+      version: drop.version,
+      messageId,
+      actionId,
+      session: responsible?.session ?? null,
+    }),
+  ])
+  await notifyAgent(drop, event, messageId)
+  const status = added ? toStatus(added) : (await messageStatuses(drop.id, messageId)).get(messageId)!
+  return { message: message!, status }
 }
 
 async function findAgentMessage(drop: DropRow, messageId: string) {

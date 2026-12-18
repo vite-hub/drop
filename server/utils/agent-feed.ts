@@ -24,6 +24,7 @@ import * as v from "valibot"
 import type { AgentAnswerStatus, AgentMessageStatus } from "#shared/agent-thread"
 import { appRole } from "#shared/roles"
 import { agentFeedListeners as listeners, agentFeedEvents as events } from "../databases/default/index"
+import { notifyAgent } from "./agent-notices"
 import { responsibleSession } from "./agent-sessions"
 import { authError } from "./auth-errors"
 import { authFor, identityOf } from "./identity"
@@ -220,7 +221,21 @@ async function answered(notice: Notice) {
   return Boolean(row?.answered)
 }
 
-export const connectOptions = { store: agentFeedStore, authenticate: feedOwner, channel, answered }
+const tellingStore: ConnectStore = {
+  ...agentFeedStore,
+  async update(owner, match, patch) {
+    const changed = await agentFeedStore.update(owner, match, patch)
+    if (patch.status) {
+      const conversations = new Map(
+        changed.map(({ owner, dropId }) => [`${owner}/${dropId}`, { id: dropId, ownerId: owner }]),
+      )
+      await Promise.all([...conversations.values()].map((conversation) => notifyAgent(conversation)))
+    }
+    return changed
+  },
+}
+
+export const connectOptions = { store: tellingStore, authenticate: feedOwner, channel, answered }
 
 export const connect = createConnectApp(connectOptions)
 
@@ -274,7 +289,7 @@ export async function tellCardSession(
   else await connect.add({ ...event, kind: "decision", questionId: about.questionId }, { unchangedSince: about.since })
 }
 
-const toStatus = (notice: Notice): AgentMessageStatus => ({
+export const toStatus = (notice: Notice): AgentMessageStatus => ({
   status: notice.status,
   ...(notice.session ? { session: notice.session } : {}),
   ...(notice.via ? { via: notice.via } : {}),

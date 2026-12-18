@@ -2,6 +2,7 @@ import { and, desc, eq, isNotNull, sql } from "drizzle-orm"
 import { db } from "vite-hub/database"
 import type { ResponsibleSession } from "#shared/agent-thread"
 import { dropAgentSessions } from "../databases/default/index"
+import { notifyAgent } from "./agent-notices"
 import type { DropRow } from "./drops"
 import type { Identity } from "./identity"
 
@@ -52,5 +53,6 @@ export async function pickAgentSession(drop: Owned, who: Pick<Identity, "actorKi
         and(ofOwner(drop), sql`${dropAgentSessions.pickedAt} IS NULL AND ${dropAgentSessions.lastPublishedAt} IS NULL`),
       ),
   ])
+  await notifyAgent(drop)
   return (await responsibleSession(drop))!
 }
