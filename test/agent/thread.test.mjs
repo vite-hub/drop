@@ -260,6 +260,34 @@ test("a waiting message can be cancelled, and the machine never gets it", async 
   assert.equal((await cancel(later.id)).status, 409)
 })
 
+test("a queued message can be cancelled, and the machine's later delivery doesn't bring it back", async () => {
+  const { message } = (await send()).body
+  const [event] = await feed()
+  await ackAgentFeed("ada", { id: event.id, status: "queued", via: "claude", session: "claude:abc" })
+  assert.equal((await cancel(message.id)).status, 204)
+  const claim = await ackAgentFeed("ada", { id: event.id, status: "delivered", via: "claude", session: "claude:abc" })
+  assert.deepEqual(claim, { recorded: true, status: "cancelled" })
+  assert.equal((await conversation()).body.statuses[message.id].status, "cancelled")
+})
+
+test("a message T3 has queued can't be cancelled, since T3 runs it anyway", async () => {
+  const { message } = (await send()).body
+  const [event] = await feed()
+  await ackAgentFeed("ada", { id: event.id, status: "queued", via: "t3", session: "t3:abc" })
+  assert.equal((await cancel(message.id)).status, 409)
+  assert.equal((await conversation()).body.statuses[message.id].status, "queued")
+})
+
+test("a queued message that is then delivered reads as delivered", async () => {
+  const { message } = (await send()).body
+  const [event] = await feed()
+  await ackAgentFeed("ada", { id: event.id, status: "queued", via: "claude", session: "claude:abc" })
+  const claim = await ackAgentFeed("ada", { id: event.id, status: "delivered", via: "claude", session: "claude:abc" })
+  assert.deepEqual(claim, { recorded: true, status: "delivered" })
+  assert.equal((await conversation()).body.statuses[message.id].status, "delivered")
+  assert.equal((await cancel(message.id)).status, 409)
+})
+
 test("a reply claims a waiting message before writing to the thread", async () => {
   const { message } = (await send()).body
   sql.exec(`CREATE TEMP TRIGGER check_claim BEFORE INSERT ON vitehub_comment_messages
@@ -474,7 +502,7 @@ async function seen(who, { thread, message, image }) {
       : {}),
     webhookActivity: await listActivity(0),
     deliveries: sql.prepare("SELECT count(*) AS n FROM inbox_deliveries").get().n,
-    notices: (await flushComments(), state.notices.length),
+    notices: (await flushComments(), state.notices.filter(({ definition }) => definition !== "conversation").length),
   }
 }
 // Watch links and times differ between any two reads.
@@ -516,6 +544,14 @@ test.each([
       .replaceAll(real.image.blobKey, none.image.blobKey)
       .replaceAll(real.image.id, none.image.id)
   for (const place of Object.keys(before)) assert.equal(named(stable(after[place])), stable(before[place]), place)
+  // The owner's open Agent tab hears of the message and the reply, and nobody else's does.
+  assert.deepEqual(
+    state.notices.filter(({ definition }) => definition === "conversation"),
+    [
+      { definition: "conversation", room: "doc", body: { type: "agent", sent: message.id }, users: ["ada"] },
+      { definition: "conversation", room: "doc", body: { type: "agent" }, users: ["ada"] },
+    ],
+  )
   assert.equal((await conversation()).body.thread.length, 2)
 })
 
