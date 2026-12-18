@@ -1,3 +1,4 @@
+import { MoveChangeSchema } from "movemode/change"
 import { InkSchema } from "vite-hub/comments/anchor"
 import * as v from "valibot"
 import { WriterAgentInput } from "./agent"
@@ -130,6 +131,9 @@ export const ImageKeySchema = v.optional(v.pipe(v.string(), v.minLength(1), v.ma
 const contextText = v.pipe(v.string(), v.maxLength(32))
 export const QuoteContextSchema = v.optional(v.object({ prefix: contextText, suffix: contextText }))
 
+export const MAX_MOVE_CHANGES = 20
+export const MoveChangesSchema = v.pipe(v.array(MoveChangeSchema), v.minLength(1), v.maxLength(MAX_MOVE_CHANGES))
+
 export const SitePageCommentSchema = v.pipe(
   v.object({
     agent: v.optional(WriterAgentInput),
@@ -150,6 +154,7 @@ export const SitePageCommentSchema = v.pipe(
     at: v.optional(v.pipe(v.number(), v.minValue(0), v.maxValue(86_400))),
     pdfPage: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100_000))),
     ink: v.optional(InkSchema),
+    changes: v.optional(MoveChangesSchema),
     body: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(4000)), ""),
     fields: v.optional(FieldValuesSchema),
     mentions: MentionsSchema,
@@ -176,6 +181,10 @@ export const SitePageCommentSchema = v.pipe(
   v.check(
     (input) => input.ink === undefined || (input.kind === "area" && input.ow > 0),
     "The Marker's strokes go on an area.",
+  ),
+  v.check(
+    (input) => input.changes === undefined || (input.kind === "area" && input.ow > 0),
+    "What Move changed goes on an area.",
   ),
   v.check((input) => input.at === undefined || input.kind === "image", "A video's frame takes a spot or an area."),
   v.check((input) => input.pdfPage === undefined || input.kind === "image", "A PDF's page takes a spot or an area."),

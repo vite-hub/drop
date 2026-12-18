@@ -45,6 +45,10 @@ afterEach(() => {
 })
 
 test("migration 0019 keeps every skill_settings row and lets updated_by be empty", async () => {
+  const { default: me } = await import("../../server/api/me.get.ts")
+  state.who = { userId: "admin-1", role: "admin", name: "Admin", email: "admin@example.com", image: null }
+  const viewer = await me(new H3Event(new Request("https://drop.example/api/me")))
+  assert.equal(viewer.skills, (await settings.enabled()).length)
   assert.deepEqual(rows(), [
     { name: "pr-evidence", enabled: 0, updated_by: "admin-1" },
     { name: "prototype", enabled: 1, updated_by: "admin-2" },
@@ -61,9 +65,10 @@ test("migration 0019 keeps every skill_settings row and lets updated_by be empty
 })
 
 test("turning skills off and on writes the table, and a later read finds the same switches", async () => {
+  const allSkills = await settings.skills()
   assert.deepEqual(await settings.set("prototype", false), [
     undefined,
-    { enabled: false, skill: settings.skills.find((skill) => skill.name === "prototype") },
+    { enabled: false, skill: allSkills.find((skill) => skill.name === "prototype") },
   ])
   assert.deepEqual(rows(), [
     { name: "pr-evidence", enabled: 0, updated_by: "admin-1" },
@@ -102,7 +107,7 @@ test("members see only skills that are on, and admins see every skill with its s
     const admin = await asks({ role: "admin" })
     assert.deepEqual(
       admin.map((entry) => entry.name),
-      settings.skills.map((skill) => skill.name),
+      (await settings.skills()).map((skill) => skill.name),
     )
     assert.equal(admin.find((entry) => entry.name === "prototype").enabled, false)
   } finally {

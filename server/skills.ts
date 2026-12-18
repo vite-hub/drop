@@ -3,7 +3,8 @@ import { db } from "vite-hub/database"
 import { defineErrors, type ResultError } from "vite-hub/runtime"
 import { skillSettings, type SkillSettingsStore } from "vite-hub/skills"
 import { skillSettings as switches } from "./databases/default/index"
-import { EVIDENCE, LEGACY_EVIDENCE, SKILLS } from "./utils/skills"
+import { EVIDENCE, LEGACY_EVIDENCE } from "./utils/skill-names"
+import { loadSkills } from "./utils/skills"
 
 const errors = defineErrors({
   docs: "https://github.com/vite-hub/drop/blob/main/server/skills.ts",
@@ -55,7 +56,7 @@ async function writeSwitch(name: string, enabled: boolean): ReturnType<SkillSett
   }
 }
 
-const createSettings = (set: SkillSettingsStore["set"]) => skillSettings(SKILLS, { store: { get, set } })
+const createSettings = (set: SkillSettingsStore["set"]) => skillSettings(loadSkills, { store: { get, set } })
 const createReader = () => createSettings(async () => failed(new Error("The skill settings reader cannot write.")))
 let reader = createReader()
 

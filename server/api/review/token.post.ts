@@ -3,6 +3,7 @@ import { requireRateLimit } from "vite-hub/rate-limit"
 import { siteMatches } from "#shared/review"
 import { ReviewTokenSchema } from "#shared/schemas"
 import { clientAddress } from "../../utils/client-address"
+import { siteCoversDrop } from "../../utils/content-origin"
 import { findDrop, permissions } from "../../utils/drops"
 import { guestOf } from "../../utils/guests"
 import { identify } from "../../utils/identity"
@@ -21,6 +22,7 @@ export default defineValidatedHandler({
       site.kind !== "site" ||
       !site.siteUrl ||
       !siteMatches(site.siteUrl, origin) ||
+      siteCoversDrop(event, origin) ||
       !permissions(site, who).comment
     )
       throw new HTTPError({

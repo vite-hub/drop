@@ -38,12 +38,26 @@ export async function postComment(event: H3Event, drop: DropRow, who: Identity |
   if (site && input.page && !address)
     throw new HTTPError({ status: 400, statusText: "That address isn't part of this site." })
   requireSender(who, input.as)
-  if (!input.body && !images.length && input.suggestion === undefined)
+  if (!input.body && !images.length && input.suggestion === undefined && !input.changes)
     throw new HTTPError({ status: 400, statusText: "Write a comment." })
   const guest = who ? null : await guestOf(event, { mint: true })
   const author = authorOf(who, who?.name ?? "Guest", guest)
   const reader = readerOf(who, guest)
-  const { agent, body, quote, label, page, build, fields, mentions, ink, requestId, as: _sender, ...anchor } = input
+  const {
+    agent,
+    body,
+    quote,
+    label,
+    page,
+    build,
+    fields,
+    mentions,
+    ink,
+    changes,
+    requestId,
+    as: _sender,
+    ...anchor
+  } = input
   const declared = agentMetadata(agent)
   const attribution = commentAttribution(who, declared)
   const earlier = requestId ? await earlierThread(drop, requestId, author, guest ?? (await guestOf(event))) : null
@@ -67,6 +81,7 @@ export async function postComment(event: H3Event, drop: DropRow, who: Identity |
           ...build,
           quote: quote ?? null,
           ink: ink ? encodeInk(ink) : null,
+          changes: changes ? JSON.stringify(changes) : null,
           label: label ?? null,
           page: page ?? null,
           elementX: null,
