@@ -25,6 +25,8 @@ import { runtimeErrors } from "../../utils/runtime-errors"
 import { appliedSuggestionIds } from "../../utils/suggestions"
 import { errorsSection } from "#shared/runtime-errors"
 import { formatElementReference, formatSiteElementReference } from "#shared/element-reference"
+import { moveGuide } from "#shared/move-changes"
+import { formatMoveChange } from "movemode/change"
 import {
   withLabelId,
   answersLines,
@@ -360,7 +362,7 @@ export default defineMcpTool({
       ...privateSections,
       ...actionSections,
       ...decisionSections,
-      `## ${typeof selection !== "string" ? "Comment thread" : resolved ? "Comments" : "Open comments"}\n${unavailable ? "" : unread}${unavailable ?? (shown.map((comment) => `${commentLine(comment, drop.version, event.url.origin, drop.ownerId)}${comment.resolved ? " [resolved]" : ""}`).join("\n") || "None.")}`,
+      `## ${typeof selection !== "string" ? "Comment thread" : resolved ? "Comments" : "Open comments"}\n${unavailable ? "" : unread}${unavailable ?? (shown.map((comment) => `${commentLine(comment, drop.version, event.url.origin, drop.ownerId)}${comment.resolved ? " [resolved]" : ""}`).join("\n") || "None.")}${unavailable ? "" : moveGuide(shown)}`,
       ...(toolbar ? [toolbar.text] : []),
       ...(errors.length ? [errorsSection(drop.version, errors)] : []),
       ...(next ? [next] : []),
@@ -405,6 +407,7 @@ export default defineMcpTool({
           kind: comment.kind,
           target: formatElementReference(comment),
           ...(comment.suggestion === null ? {} : { suggestion: comment.suggestion }),
+          ...(comment.changes ? { changes: comment.changes.map(formatMoveChange) } : {}),
           ...(comment.at === null ? {} : { at: comment.at }),
           ...(comment.pdfPage === null ? {} : { pdfPage: comment.pdfPage }),
           version: comment.version,
