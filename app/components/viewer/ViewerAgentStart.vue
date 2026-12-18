@@ -20,13 +20,11 @@ const id = useId()
 let requestId: string | undefined
 
 const pending = computed(() => (start.last && isPendingStart(start.last.status) ? start.last.status : null))
-const failed = computed(
-  () =>
-    start.last &&
-    ["failed", "gone"].includes(start.last.status) &&
-    start.last.at > since &&
-    "Your computer couldn’t start a session.",
-)
+const failed = computed(() => {
+  if (!start.last || start.last.at <= since) return
+  if (start.last.status === "ended") return `${agentStatusLine("ended", online)}.`
+  return ["failed", "gone"].includes(start.last.status) && "Your computer couldn’t start a session."
+})
 const waiting = computed(() =>
   pending.value === "sent" && !online
     ? "Waiting for your computer to start a session"

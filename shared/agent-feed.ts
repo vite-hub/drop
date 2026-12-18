@@ -2,7 +2,7 @@ import * as v from "valibot"
 
 export const AGENT_PICKERS = ["owner", "agent"] as const
 export const AGENT_FEED_KINDS = ["comment", "private-message", "decision", "action", "start"] as const
-const AGENT_FEED_ACKS = ["delivered", "queued", "working", "failed", "gone"] as const
+const AGENT_FEED_ACKS = ["delivered", "queued", "working", "failed", "gone", "ended"] as const
 export const AGENT_FEED_STATUSES = ["sent", ...AGENT_FEED_ACKS, "replied", "cancelled"] as const
 
 const whole = (max: number) => v.pipe(v.string(), v.toNumber(), v.integer(), v.minValue(0), v.maxValue(max))
