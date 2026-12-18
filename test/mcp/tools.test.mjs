@@ -9,7 +9,7 @@ import { feedbackMarkdown, waitingForAnswer } from "../../shared/feedback.ts"
 import { needsLook } from "../../app/utils/comment-threads.ts"
 import { MCP_INSTRUCTIONS } from "../../shared/mcp.ts"
 import { sessionLink } from "../../shared/agents.ts"
-import { objects, sql, state, migrate, reset, who, calls, insertDrop, threads, event } from "../cost/harness.mjs"
+import { flushComments, objects, sql, state, migrate, reset, who, calls, insertDrop, threads, event } from "../cost/harness.mjs"
 const { default: publish } = await import("../../server/mcp/tools/publish.ts")
 const { default: readDrop } = await import("../../server/mcp/tools/read_drop.ts")
 const { default: readFile } = await import("../../server/mcp/tools/read_file.ts")
@@ -1219,6 +1219,7 @@ test("a comment carried to v2 takes replies; the agent answers in the thread and
     .structuredContent
   state.who = { ...who, actorKind: "browser", actorName: who.name }
   await commentsPost(route(v1.id, { kind: "text", selector: "p", ox: 0, oy: 0, quote: "Friday", body: "Why Friday?" }))
+  await flushComments()
   assert.equal(state.notices.length, 1, "a comment from the page tells the drop's open pages, whoever wrote it")
   // The agent comes through Claude Code's MCP client, which registered as "Claude Code (drop)".
   state.who = { ...who, actorKind: "agent", actorName: "Claude Code (drop)" }
@@ -1235,6 +1236,7 @@ test("a comment carried to v2 takes replies; the agent answers in the thread and
   })
   assert.equal(answered.structuredContent.comment, 1)
   assert.equal(answered.structuredContent.reply.authorName, "Owner")
+  await flushComments()
   assert.deepEqual(
     state.notices.map(({ definition, body }) => [definition, body]),
     [["presence", { type: "comments" }]],
@@ -1260,6 +1262,7 @@ test("a comment carried to v2 takes replies; the agent answers in the thread and
   // A resolved thread still takes a reply, and stays resolved.
   state.notices.length = 0
   await call(publish, { previous: v2.id, markdown: "# Plan\n\nShip it on Friday.", note: "Same", resolves: [1] })
+  await flushComments()
   assert.equal(state.notices.length, 1, "resolving through publish tells open pages too")
   assert.equal((await call(reply, { id: v2.id, comment: 1, body: "Done." })).structuredContent.comment, 1)
   assert.deepEqual([threads()[0].status, threads()[0].messages.length], ["resolved", 3])
