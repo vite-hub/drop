@@ -64,7 +64,6 @@ const d1 = (fallback: string) => ({
 
 const webhookHosts = host !== "deno" && process.env.DROP_WEBHOOK_HOSTS?.trim()
 const webhookQueue = webhookHosts ? { queue: true } : {}
-const allowDataLoss = ["20261218141704_everyplace_connect"]
 const webhookPlugin = {
   name: "drop-webhooks",
   vitehub: {
@@ -143,9 +142,9 @@ const VITEHUB: Record<Host, NonNullable<NuxtConfig["vitehub"]>> = {
             connection: {
               url: env({ source: env.source("DROP_DATABASE_URL"), default: "file:.data/database/drop.db" }),
             },
-            migrateOnStart: { backup: true, allowDataLoss },
+            migrateOnStart: { backup: true },
           }
-        : { ...d1("vitehub-drop-vps"), migrateOnStart: { allowDataLoss } },
+        : { ...d1("vitehub-drop-vps"), migrateOnStart: true },
     kv: { driver: "fs-lite", base: ".data/kv" },
     rateLimit: { driver: "memory" },
     schedule: { runtime: { driver: "process" } },

@@ -625,10 +625,9 @@ test("a start event skips a computer that reports it may not start, and waits fo
   assert.equal((await poll({ starts: "yes" })).status, 400)
 })
 
-test("the machines routes and their table are gone", () => {
+test("the machines routes are gone", () => {
   for (const file of ["index.get.ts", "index.patch.ts", "index.delete.ts"])
     assert.equal(existsSync(new URL(`../../server/api/agent/machines/${file}`, import.meta.url)), false)
-  assert.equal(sql.prepare("SELECT count(*) AS n FROM sqlite_master WHERE name = 'agent_machines'").get().n, 0)
 })
 
 const joinRoom = async (token, room = ada.who.userId, query = "machine=laptop&id=one") => {
