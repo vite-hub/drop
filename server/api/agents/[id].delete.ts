@@ -1,4 +1,5 @@
 import { and, eq } from "drizzle-orm"
+import * as v from "valibot"
 import { defineHandler, HTTPError } from "vite-hub/server"
 import { db } from "vite-hub/database"
 import { grantKind } from "#shared/oauth-consent"
@@ -22,7 +23,9 @@ export default defineHandler(async (event) => {
     .from(oauthRefreshToken)
     .where(and(eq(oauthRefreshToken.clientId, consent.clientId), eq(oauthRefreshToken.userId, who.userId)))
   const readsFeed = tokens.some(({ resources }) =>
-    (resources ? (JSON.parse(resources) as string[]) : []).some((resource) => grantKind(resource) === "feed"),
+    (resources ? v.parse(v.array(v.string()), JSON.parse(resources)) : []).some(
+      (resource) => grantKind(resource) === "feed",
+    ),
   )
   await revokeAgentClient(who.userId, consent.clientId)
   if (readsFeed) await connect.close(who.userId)
