@@ -22,6 +22,7 @@ test("the review dock renders on the server without a DOM", async () => {
     nextTick: vue.nextTick,
     onBeforeUnmount: vue.onBeforeUnmount,
     onMounted: vue.onMounted,
+    ref: vue.ref,
     shallowRef: vue.shallowRef,
     useTemplateRef: vue.useTemplateRef,
     watch: vue.watch,
