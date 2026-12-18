@@ -285,8 +285,8 @@ importers:
         specifier: ^9.0.0
         version: 9.0.0
       everyplace-connect:
-        specifier: https://pkg.pr.new/words-with-agents/everyplace/everyplace-connect@285efe1
-        version: https://pkg.pr.new/words-with-agents/everyplace/everyplace-connect@285efe1(typescript@6.0.3)
+        specifier: https://pkg.pr.new/words-with-agents/everyplace/everyplace-connect@8baa558
+        version: https://pkg.pr.new/words-with-agents/everyplace/everyplace-connect@8baa558(typescript@6.0.3)
       evlog:
         specifier: 2.40.1
         version: 2.40.1(@nestjs/common@12.2.0(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@10.2.2))(@nuxt/kit-nightly@5.0.0-2611241632-f471666(@nuxt/schema-nightly@5.0.0-2611241632-f471666)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(oxc-parser@0.158.0)(rolldown@1.2.19)(unplugin@3.7.0(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@26.6.10)(@volar/typescript@2.4.30(typescript@6.0.3))(@vue/language-core@3.3.14)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.3.14(typescript@6.0.3))(yaml@2.9.1))(esbuild@0.28.2)(rolldown@1.2.19)))(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@26.6.10)(@volar/typescript@2.4.30(typescript@6.0.3))(@vue/language-core@3.3.14)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.3.14(typescript@6.0.3))(yaml@2.9.1))(ai@7.0.130(zod@4.6.7))(express@5.3.0(supports-color@10.2.2))(h3@2.0.8(crossws@0.4.17(srvx@1.0.8))(ocache@0.3.2))(nitro@3.0.261103-rc)(ofetch@2.0.0-alpha.3)(react@19.3.1)
@@ -7551,8 +7551,8 @@ packages:
     resolution: {integrity: sha512-CRT1WTyuQoD771GW56XEZFQ/ZoSfWid1alKGDYMmkt2yl8UXrVR4pspqWNEcqKvVIzg6PAltWjxcSSPrboA4iA==}
     engines: {node: '>=18.0.0'}
 
-  everyplace-connect@https://pkg.pr.new/words-with-agents/everyplace/everyplace-connect@285efe1:
-    resolution: {integrity: sha512-H7ocv7VEWNxkI2VYgllBwZULmoYz2l+vx94je9m/9mkdtd68f+F4Okl98GPRBU3cAPmdKzEAVVbfvnn8OMjg2Q==, tarball: https://pkg.pr.new/words-with-agents/everyplace/everyplace-connect@285efe1}
+  everyplace-connect@https://pkg.pr.new/words-with-agents/everyplace/everyplace-connect@8baa558:
+    resolution: {integrity: sha512-36pdZIeiLoSmPU815bP4YCQdOUd3Q1I8jcQilep+ydkkm3ykmOWycpluF1ZnYVGZsw7sKN6z/hwPC3sGUIgOag==, tarball: https://pkg.pr.new/words-with-agents/everyplace/everyplace-connect@8baa558}
     version: 0.0.0
     engines: {node: '>=22.12'}
 
@@ -18069,7 +18069,7 @@ snapshots:
       eventsource-parser: 3.1.1
     optional: true
 
-  everyplace-connect@https://pkg.pr.new/words-with-agents/everyplace/everyplace-connect@285efe1(typescript@6.0.3):
+  everyplace-connect@https://pkg.pr.new/words-with-agents/everyplace/everyplace-connect@8baa558(typescript@6.0.3):
     dependencies:
       valibot: 1.6.0(typescript@6.0.3)
     transitivePeerDependencies:
