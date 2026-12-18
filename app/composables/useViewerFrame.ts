@@ -293,9 +293,10 @@ export function useViewerFrame(options: {
   const hostUrl = () => (contentOrigin.value ? contentOrigin.value + (isApp.value ? location.value : "/") : undefined)
   const frameSrc = ref(hostUrl())
   const frameKey = ref(0)
+  let spareBuilds = 0
   const spareCache = new Map<
     string,
-    { cacheKey: string; html: string | undefined; content: string | undefined; srcdoc: string }
+    { cacheKey: string; build: number; html: string | undefined; content: string | undefined; srcdoc: string }
   >()
   const docFrames = useDocFrames(
     () => {
@@ -319,10 +320,10 @@ export function useViewerFrame(options: {
         if (!cached || cached.cacheKey !== cacheKey || cached.html !== next.html || cached.content !== next.content) {
           const builtDoc = variantBar(markdownDocument(next), next)
           if (!builtDoc) continue
-          cached = { cacheKey, html: next.html, content: next.content, srcdoc: builtDoc }
+          cached = { cacheKey, build: ++spareBuilds, html: next.html, content: next.content, srcdoc: builtDoc }
           spareCache.set(next.id, cached)
         }
-        spares.push({ id: next.id, cacheKey: cached.cacheKey, srcdoc: cached.srcdoc })
+        spares.push({ id: next.id, cacheKey: `${cached.cacheKey}\0${cached.build}`, srcdoc: cached.srcdoc })
       }
       for (const id of spareCache.keys()) if (!keep.has(id)) spareCache.delete(id)
       return spares
@@ -693,7 +694,7 @@ export function useViewerFrame(options: {
             imageKey: undefined,
           }
         } else if (message.src.startsWith("blob:")) {
-          const resolved = embeds.imageUrl?.(message.alt)
+          const resolved = message.embed ? embeds.imageUrl?.(message.embed) : undefined
           if (resolved) next = { ...message, src: resolved }
         }
         return annotations.receive(next, box)

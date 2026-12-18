@@ -96,7 +96,7 @@ export function useDocEmbeds(
       if (found.kind === "html" && found.content) return { data: { kind: "html", html: found.content } }
       if (found.kind === "image" && found.url) {
         const data = await readBlob(found.url)
-        imageUrls.set(boxes.value.get(link) || "Embedded drop", found.url)
+        imageUrls.set(link, found.url)
         return { data: { kind: "image", data }, src: found.url }
       }
       if (video && found.url) return { data: { kind: "video", data: await readBlob(found.url), mime: video } }
@@ -185,7 +185,7 @@ export function useDocEmbeds(
       for (const link of links) void sendEmbed(link, send)
     },
     page: (link: string, n: number, send: (message: EmbedMessage) => void) => void sendPage(link, n, send),
-    imageUrl: (alt: string) => imageUrls.get(alt),
+    imageUrl: (link: string) => imageUrls.get(link),
     reloaded,
   }
 }

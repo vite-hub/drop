@@ -151,6 +151,7 @@ export const FrameMessage = v.variant("type", [
     type: v.literal("image"),
     src: v.string(),
     alt: v.string(),
+    embed: v.optional(v.string()),
     imageKey: ImageKeySchema,
     selector: v.string(),
     label: v.string(),

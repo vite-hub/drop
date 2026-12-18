@@ -1517,7 +1517,8 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     e.preventDefault(); e.stopPropagation();
     // The viewport rect lets Drop zoom the image out of the page instead of popping it open.
     const r = img.getBoundingClientRect();
-    post({ type: "image", src: img.currentSrc || img.src, alt: img.alt || "", selector: pathOf(img, article), imageKey: commentTargets.imageKey(img), label: labelOf(img), rect: { left: r.left, top: r.top, right: r.right, bottom: r.bottom } });
+    const [commentKind, embedLink] = (img.getAttribute("data-comment-id") || "").split(":");
+    post({ type: "image", src: img.currentSrc || img.src, alt: img.alt || "", embed: commentKind === "drop-embed" ? embedLink : undefined, selector: pathOf(img, article), imageKey: commentTargets.imageKey(img), label: labelOf(img), rect: { left: r.left, top: r.top, right: r.right, bottom: r.bottom } });
   }, true);
 
   /**
