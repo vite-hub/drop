@@ -225,12 +225,11 @@ const tellingStore: ConnectStore = {
   ...agentFeedStore,
   async update(owner, match, patch) {
     const changed = await agentFeedStore.update(owner, match, patch)
-    if (patch.status) {
-      const conversations = new Map(
-        changed.map(({ owner, dropId }) => [`${owner}/${dropId}`, { id: dropId, ownerId: owner }]),
-      )
-      await Promise.all([...conversations.values()].map((conversation) => notifyAgent(conversation)))
-    }
+    if (!patch.status) return changed
+    const conversations = new Map(
+      changed.map((notice) => [`${notice.owner}/${notice.dropId}`, { id: notice.dropId, ownerId: notice.owner }]),
+    )
+    for (const conversation of conversations.values()) await notifyAgent(conversation)
     return changed
   },
 }
