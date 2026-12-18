@@ -20,10 +20,11 @@ const fields = computed(() => {
     return []
   }
   if (!data || typeof data !== "object" || Array.isArray(data)) return []
-  return Object.entries(data).map(([label, value]) => ({
-    label,
-    value: Array.isArray(value) ? value.join(", ") : typeof value === "object" ? JSON.stringify(value) : String(value),
-  }))
+  const text = (value: unknown): string =>
+    Array.isArray(value) ? value.map(text).join(", ") : typeof value === "object" ? JSON.stringify(value) : String(value)
+  return Object.entries(data)
+    .filter(([, value]) => value !== null)
+    .map(([label, value]) => ({ label, value: text(value) }))
 })
 const title = computed(() => fields.value.find((field) => field.label === "title")?.value)
 const rows = computed(() =>

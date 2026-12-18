@@ -2043,20 +2043,10 @@ const docked = computed(() =>
       galleryShown.value,
   }),
 )
-const editTrouble = computed(
-  () =>
-    editing.value &&
-    (Boolean(live.refused.value) ||
-      !live.writable.value ||
-      Boolean(live.saveError.value) ||
-      live.status.value !== "connected"),
-)
 const hasLinks = computed(
   () => drop.value.kind !== "markdown" && Boolean(relatesTo.value || drop.value.resources?.length),
 )
-const dockTools = computed(
-  () => editTrouble.value || presence.people.value.length > 0 || Boolean(drop.value.githubReview) || hasLinks.value,
-)
+const dockTools = computed(() => presence.people.value.length > 0 || Boolean(drop.value.githubReview) || hasLinks.value)
 const sheetOpen = ref(false)
 const sheetItems = computed<DropdownMenuItem[][]>(() => {
   const inbox: DropdownMenuItem = inboxOrigin.value
