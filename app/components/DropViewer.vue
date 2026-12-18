@@ -106,7 +106,6 @@ const [DefineDetails, ReuseDetails] = createReusableTemplate()
 const [DefineActivity, ReuseActivity] = createReusableTemplate()
 const [DefineCommentTarget, ReuseCommentTarget] = createReusableTemplate()
 const [DefineList, ReuseList] = createReusableTemplate()
-const [DefineAgent, ReuseAgent] = createReusableTemplate()
 const [DefineComposer, ReuseComposer] = createReusableTemplate()
 const { width: windowWidth, height: windowHeight } = useWindowSize()
 
@@ -236,7 +235,7 @@ function showComments() {
 }
 async function showAgent(comment?: DropComment, focus = true) {
   if (!(await leaveText())) return
-  popover.value = null
+  popover.value = lightbox.value = null
   commentMode.value = false
   await nextTick()
   showPanel("agent")
@@ -3629,18 +3628,6 @@ watch(
       </template>
     </ViewerComments>
   </DefineList>
-  <DefineAgent>
-    <LazyViewerAgent
-      v-if="agentOpened"
-      v-show="panelTab === 'agent'"
-      :key="drop.id"
-      ref="agentRef"
-      :comments="comments"
-      :drop="drop.id"
-      :shown="agentShown"
-      @open-comment="focusComment"
-    />
-  </DefineAgent>
   <DefineComposer>
     <div id="drop-site-composer" v-show="siteRef?.pending" class="flex min-h-0 flex-1 flex-col" />
     <LazyViewerCommentThread
@@ -3985,7 +3972,7 @@ watch(
             :bare="!dockTools"
             :class="{ invisible: siteRef?.capturing || (variants?.immersive && !variants.canvas && !reviewing) }"
             :editing="editing || !!editPoint"
-            :open="dockOpen && !reviewTab"
+            :open="dockOpen && !reviewTab && (panelTab === 'comments' || !!popover || !!siteRef?.pending)"
             :label="panelTab === 'agent' ? 'Agent' : 'Comments'"
             :keep-focus="keepThreadFocus || panelTab === 'agent'"
             :overlay="Boolean(lightbox)"
@@ -4095,12 +4082,9 @@ watch(
                 :comments="hasComments ? openCount : undefined"
                 :tab="panelTab"
                 @close="closeComments"
-                @update:tab="showPanel"
+                @update:tab="$event === 'agent' ? showAgent() : showPanel($event)"
               />
-              <template v-if="!sidePanel">
-                <ReuseAgent />
-                <ReuseList />
-              </template>
+              <ReuseList v-if="!sidePanel" />
             </template>
             <template v-if="questionsButton" #float>
               <button
@@ -4403,7 +4387,17 @@ watch(
       />
     </template>
     <template #comments><ReuseList v-if="sidePanel" /></template>
-    <template #agent><ReuseAgent v-if="sidePanel" /></template>
+    <template #agent>
+      <LazyViewerAgent
+        v-if="agentOpened"
+        :key="drop.id"
+        ref="agentRef"
+        :comments="comments"
+        :drop="drop.id"
+        :shown="agentShown"
+        @open-comment="focusComment"
+      />
+    </template>
   </ViewerReviewLayout>
 
   <Teleport to="body">

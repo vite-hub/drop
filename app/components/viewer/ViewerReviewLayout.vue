@@ -8,7 +8,7 @@ const emit = defineEmits<{ close: []; review: []; comments: []; agent: [] }>()
 const Icon = resolveComponent("Icon")
 const all = [
   { id: "review", label: "GitHub Review", icon: () => h(Icon, { name: "i-mingcute-github-line" }), pinned: true },
-  { id: "comments", label: "Comments", icon: () => h(Icon, { name: "i-mingcute-chat-1-line" }), pinned: true },
+  { id: "comments", label: "All comments", icon: () => h(Icon, { name: "i-mingcute-chat-1-line" }), pinned: true },
   { id: "agent", label: "Agent", icon: () => h(Icon, { name: "i-mingcute-ai-line" }), pinned: true },
 ]
 const surfaces = computed(() =>
