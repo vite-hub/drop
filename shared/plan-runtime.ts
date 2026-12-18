@@ -2432,7 +2432,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (m.type === "hold-selection" && lastRange) { drafted = lastRange; if (highlights) CSS.highlights.set("vh-comment-draft", new Highlight(drafted)); render(); }
     // Answered once the page is held, so Drop can take focus without the page seeing it go (EVENT_HOLD).
     if (m.type === "tool" && m.tool === "move" && m.move && AUTHORED && !createMove) loadMove(m.move);
-    if (m.type === "tool") waitMove(m.tool === "move" && AUTHORED && !createMove);
+    if (m.type === "tool") waitMove(m.tool === "move" && AUTHORED && !createMove && !m.move);
     if (m.type === "tool" && (/^(browse|comment|measure|mark)$/.test(m.tool) || (m.tool === "move" && createMove))) { pointComments = m.pointComments === true; clickComments = m.clickComments === true; if (m.pen) setPen(m.pen); setTool(m.tool); post({ type: "tool", tool }); }
     if (m.type === "viewer-shortcuts") { viewerKeys = Array.isArray(m.keys) ? m.keys : []; viewerUndo = m.undo === true; }
     if (m.type === "pen") setPen(m);

@@ -164,6 +164,9 @@ test("a click before the Move tool arrives doesn't reach the page", { timeout: 6
 
     await send({ type: "tool", tool: "move" })
     await tool("move")
+    const covers = () =>
+      document.querySelector("drop-comments").shadowRoot.querySelectorAll('[style*="progress"]').length
+    assert.equal(await frame.evaluate(covers), 0)
     await drag(A, { x: C.x + 30, y: C.y })
     assert.deepEqual(await order(), ["b", "c", "a"])
   })
