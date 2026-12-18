@@ -76,11 +76,12 @@ async function choose(session: string) {
 const numbered = computed(() => new Map(comments.map((comment) => [comment.n, comment])))
 const rows = computed(() =>
   (conversation.value?.thread ?? []).map((item) => {
-    const status = conversation.value!.statuses[item.id]?.status
+    const { status, via } = conversation.value!.statuses[item.id] ?? {}
     return {
       ...item,
       message: toMessage(`agent:${drop}`, item, item.id),
       status,
+      via,
       line: status && agentStatusLine(status, machine.value!.online),
     }
   }),
@@ -112,6 +113,7 @@ watch(
       startedHere.value = true
       announced.value = "Session started"
     }
+    if (status === "ended") startedHere.value = false
   },
 )
 const list = useTemplateRef<HTMLElement>("list")
@@ -119,6 +121,13 @@ async function sendMessage(...message: Parameters<typeof send>) {
   await send(...message)
   startedHere.value = false
   list.value?.scrollTo({ top: 0 })
+}
+async function sendAgain(row: (typeof rows.value)[number]) {
+  try {
+    await sendMessage(...(await sendAgainInput(row)))
+  } catch (error) {
+    notify.alert("Couldn’t send", errorText(error))
+  }
 }
 async function cancelMessage(id: string) {
   composer.value?.focus()
@@ -212,7 +221,15 @@ async function cancelMessage(id: string) {
               >
                 {{ row.line }}
                 <UiButton
-                  v-if="row.status === 'sent'"
+                  v-if="row.status === 'ended'"
+                  class="pointer-coarse:h-11"
+                  label="Send again"
+                  size="xs"
+                  variant="ghost"
+                  @click="sendAgain(row)"
+                />
+                <UiButton
+                  v-if="row.status === 'sent' || (row.status === 'queued' && row.via && row.via !== 't3')"
                   class="pointer-coarse:h-11"
                   label="Cancel"
                   size="xs"
