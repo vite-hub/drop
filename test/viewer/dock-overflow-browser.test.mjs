@@ -32,9 +32,6 @@ const require = createRequire(import.meta.url)
 const root = fileURLToPath(new URL("../../", import.meta.url))
 const components = new Map()
 const candidates = [
-  "w-96",
-  "max-sm:w-full",
-  "w-0",
   "grid-cols-[1fr]",
   "grid-cols-[0fr]",
   "max-sm:hidden",
@@ -56,6 +53,7 @@ for (const name of [
   "ViewerReviewDock",
   "ViewerDecision",
   "ViewerGitHubReview",
+  "ViewerReviewLayout",
   "ViewerMoreMenu",
   "ViewerPageComposer",
   "ViewerPageTab",
@@ -110,6 +108,7 @@ const entry = `
   import Decision from "ViewerDecision"
   import { DialogRoot, DialogPortal, DialogContent, DialogTitle, DialogDescription } from "reka-ui"
   import Comments from "ViewerCommentsSegment"
+  import Layout from "ViewerReviewLayout"
   import Review from "ViewerGitHubReview"
   import More from "ViewerMoreMenu"
   import Composer from "ViewerPageComposer"
@@ -153,6 +152,7 @@ const entry = `
     }
   }
   window.useNotify = () => ({ done: title => window.toasts.push(title) })
+  window.injectSiteCommentFields = () => undefined
   window.injectDropComments = () => ({
     addPageComment: async (body, files) => {
       if (window.failSend) return { error: "Offline. Try again." }
@@ -183,14 +183,18 @@ const entry = `
       const params = new URL(location.href).searchParams
       if (params.has("github")) {
         window.useNotify = () => ({ say() {} })
-        const tab = Vue.ref(params.has("opened") ? "review" : null)
+        window.keys = { pullDrops: id => "pull-drops:" + id }
+        window.useApi = () => ({ data: Vue.ref([]), refresh: async () => {} })
+        const tab = Vue.ref(null)
         return () => Vue.h("div", { style: "display:flex;height:100dvh" }, [
-          Vue.h("main", { style: "flex:1" }, Vue.h("button", { onClick: () => tab.value = "review" }, "Review")),
-          Vue.h(Review, {
-            tab: tab.value, hasComments: !params.has("folder"), dropId: "doc", review: { connected: true, repo: "owner/repo", number: 12 },
-            refreshTarget: async () => {}, onReview: () => tab.value = "review",
+          Vue.h(Layout, {
+            tab: tab.value, review: true, agent: false, hasComments: !params.has("folder"), onReview: () => tab.value = "review",
             onComments: () => tab.value = "comments", onClose: () => tab.value = null,
-          }, () => Vue.h("textarea", { "aria-label": "Comment draft" })),
+          }, {
+            default: () => Vue.h("main", { style: "flex:1" }, Vue.h("button", { onClick: () => tab.value = "review" }, "Review")),
+            review: () => Vue.h(Review, { dropId: "doc", review: { connected: true, repo: "owner/repo", number: 12 }, open: true, refreshTarget: async () => {} }),
+            comments: () => Vue.h("textarea", { "aria-label": "Comment draft" }),
+          }),
         ])
       }
       const withPrompt = params.has("prompt")
@@ -390,9 +394,8 @@ const entry = `
         } : {}),
         toolbar: () => withPrompt ? [
           ...["Drop", "View", "Mark"].map(label => Vue.h("button", { style: { width: "44px" } }, label)),
-          Vue.h(Comments, { on: commenting.value, count: 1, unseen: Number(params.get("unseen")), listOpen: false, canUseMode: true, pins: true, pinsShown: true, onToggle: () => { commenting.value = !commenting.value } }, {
-            tools: () => Vue.h("button", { "aria-label": "Copy prompt" }),
-          }),
+          Vue.h("button", { "aria-label": "Copy prompt", "data-pill-icon": "", "data-usage": "copy-prompt" }),
+          Vue.h(Comments, { on: commenting.value, count: 1, unseen: Number(params.get("unseen")), listOpen: false, canUseMode: true, pins: true, pinsShown: true, onToggle: () => { commenting.value = !commenting.value } }),
           ...["Share", "Tools", "More"].map(label => Vue.h("button", { style: { width: "44px" } }, label)),
         ] : [
           ...(hasCanvas ? [] : [Vue.h(Comments, { on: false, count: 0, canUseMode: false, listOpen: showList.value, onToggle: showComments })]),
@@ -526,8 +529,8 @@ test("GitHub review on folders only offers the review form", async () => {
   const browser = await chromium.launch()
   try {
     const page = await browser.newPage()
-    // The lazy panel can mount after the user has already opened Review.
-    await openDock(page, "?github&folder&opened")
+    await openDock(page, "?github&folder")
+    await page.getByRole("button", { name: "Review", exact: true }).click()
     const review = page.getByRole("tab", { name: "GitHub Review" })
     await review.waitFor()
     assert.equal(await review.evaluate((el) => el === document.activeElement), true)
@@ -548,8 +551,12 @@ test("GitHub review pushes the document aside and keeps both drafts across tabs"
     await page.getByRole("button", { name: "Review", exact: true }).click()
     const review = page.getByRole("tab", { name: "GitHub Review" })
     await review.waitFor()
-    assert.equal(await width(), 1200 - 384)
+    const pushed = await width()
+    assert.ok(pushed <= 1200 - 384)
+    assert.equal(await page.getByRole("complementary", { name: "Review panel" }).evaluate((el) => el.clientWidth), 384)
     assert.equal(await review.evaluate((el) => el === document.activeElement), true)
+    await page.getByRole("separator").press("ArrowLeft")
+    assert.equal(await width(), pushed - 16)
     await page.getByLabel("Message").fill("Ready")
     await page.getByRole("tab", { name: "All comments" }).click()
     await page.getByLabel("Comment draft").fill("Check this")
@@ -557,12 +564,18 @@ test("GitHub review pushes the document aside and keeps both drafts across tabs"
     assert.equal(await page.getByLabel("Message").inputValue(), "Ready")
     await page.keyboard.press("ArrowRight")
     assert.equal(await page.getByRole("textbox", { name: "Comment draft" }).inputValue(), "Check this")
+    await page.getByRole("button", { name: "Close review panel" }).click()
+    assert.equal(await width(), 1200)
+    await page.getByRole("button", { name: "Review", exact: true }).click()
+    await review.waitFor()
     await page.keyboard.press("Escape")
     assert.equal(await width(), 1200)
     await page.setViewportSize({ width: 320, height: 640 })
     await page.getByRole("button", { name: "Review", exact: true }).click()
     assert.equal(
-      await page.locator("#drop-review").evaluate((el) => el.clientWidth === 320 && el.scrollWidth === 320),
+      await page
+        .getByRole("complementary", { name: "Review panel" })
+        .evaluate((el) => el.clientWidth === 320 && el.scrollWidth === 320),
       true,
     )
   } finally {
@@ -2294,6 +2307,8 @@ test("comment tools wrap independently on phones and share a track on wider dock
       .getByRole("button")
       .evaluateAll((buttons) => new Set(buttons.map((button) => button.getBoundingClientRect().top)).size)
     assert.equal(rows, 2)
+    const comments = toolbar.getByRole("button", { name: /^Comments/ })
+    assert.ok((await copy.boundingBox()).x < (await comments.boundingBox()).x)
     const track = toolbar.locator(".comment-track")
     assert.equal(await track.evaluate((el) => getComputedStyle(el).display), "contents")
     await page.setViewportSize({ width: 1280, height: 600 })

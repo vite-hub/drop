@@ -1,8 +1,8 @@
 import assert from "node:assert/strict"
-import { beforeEach, test, vi } from "vite-plus/test"
+import { afterEach, beforeEach, test, vi } from "vite-plus/test"
 import { H3Event, toResponse } from "vite-hub/server"
 import { createMcpHandler } from "nitro-mcp-toolkit"
-import { insertDrop, migrate, objects, reset, sql, state, threads, who } from "../cost/harness.mjs"
+import { flushComments, insertDrop, migrate, objects, reset, sql, state, threads, who } from "../cost/harness.mjs"
 import {
   commentPrompt,
   feedbackMarkdown,
@@ -55,6 +55,7 @@ const PATTERN = "https://*.preview.example.com"
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13])
 
 migrate()
+afterEach(flushComments)
 beforeEach(() => {
   reset()
   state.authSecret = "test-secret"
@@ -1050,20 +1051,21 @@ test("comments, MCP replies and batch resolutions notify both the site and captu
   assert.equal((await embedded("previews", {}, { screenshot: PNG })).status, 200)
   const image = sql.prepare("SELECT id FROM drops WHERE kind = 'image'").get()
   const rooms = await Promise.all(["previews", image.id].map((id) => presenceRoom(request("/"), { id })))
-  const expectNotices = () => {
+  const expectNotices = async () => {
+    await flushComments()
     assert.deepEqual(state.notices.map(({ room }) => room).sort(), rooms.toSorted())
     assert.ok(state.notices.every(({ body }) => body.type === "comments"))
     state.notices.length = 0
   }
   // The reviewer's own comment tells both rooms too, so pages whose reader can't join a room still hear of it.
-  expectNotices()
+  await expectNotices()
   state.who = { ...who, actorKind: "agent" }
   for (const id of ["previews", image.id]) {
     assert.equal((await call(replyTool, { id, comment: 1, body: "Investigating" })).structuredContent.comment, 1)
-    expectNotices()
+    await expectNotices()
   }
   assert.deepEqual((await call(updateDrop, { id: "previews", resolves: [1] })).structuredContent.resolved, [1])
-  expectNotices()
+  await expectNotices()
 })
 
 test("Open in Drop and Copy link reach the review only for people who could open it without its link", async () => {

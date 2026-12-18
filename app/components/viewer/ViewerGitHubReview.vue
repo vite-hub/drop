@@ -1,30 +1,33 @@
 <script setup lang="ts">
-import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/vue/tabs"
 import * as v from "valibot"
-import type { GitHubPull } from "#shared/types"
+import type { GitHubPull, PullDrop } from "#shared/types"
 
 const props = defineProps<{
-  tab: "review" | "comments" | null
-  hasComments: boolean
   dropId: string
   review: GitHubPull & { connected: boolean; preview?: string }
   refreshTarget: () => Promise<unknown>
+  open: boolean
 }>()
 const notify = useNotify()
-const emit = defineEmits<{ close: []; review: []; comments: [] }>()
-const panel = useTemplateRef<HTMLElement>("panel")
-watch(
-  () => props.tab && panel.value,
-  (element) => {
-    element?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus()
-  },
-  { flush: "post" },
-)
+const emit = defineEmits<{ sent: [] }>()
 const connected = ref(props.review.connected)
 watch(
   () => props.review.connected,
   (value) => (connected.value = value),
 )
+
+const drops = useApi<PullDrop[]>(() => `/api/drops/${props.dropId}/github-review`, {
+  key: () => keys.pullDrops(props.dropId),
+  query: computed(() => ({ preview: props.review.preview })),
+  default: () => [],
+  immediate: false,
+  lazy: true,
+  server: false,
+})
+watch([connected, () => props.open], ([isConnected, isOpen]) => isConnected && isOpen && drops.refresh(), {
+  immediate: true,
+})
+const stateOf = (drop: PullDrop) => (drop.pending ? `${drop.pending} pending` : drop.reviewed ? "Reviewed" : "")
 
 type Verdict = "COMMENT" | "APPROVE" | "REQUEST_CHANGES"
 const verdicts: { value: Verdict; label: string; icon: string }[] = [
@@ -53,7 +56,8 @@ async function send() {
       method: "POST",
       body: { target: { repo, number }, preview, event: verdict.value, message: message.value },
     })
-    if (props.tab === "review") emit("close")
+    emit("sent")
+    void drops.refresh()
     message.value = ""
     const count = sent.comments ? ` with ${sent.comments} ${sent.comments === 1 ? "comment" : "comments"}` : ""
     notify.say(`Review sent${count}`, {
@@ -74,81 +78,54 @@ async function send() {
 </script>
 
 <template>
-  <aside
-    id="drop-review"
-    ref="panel"
-    aria-label="Review"
-    :inert="!tab"
-    class="shrink-0 overflow-hidden bg-default motion-safe:transition-[width] motion-safe:duration-200 motion-safe:ease-out max-sm:fixed max-sm:inset-y-0 max-sm:right-0 max-sm:z-50"
-    :class="tab ? 'w-96 max-sm:w-full' : 'w-0'"
-    @keydown.esc.stop.prevent="emit('close')"
-  >
-    <Tabs
-      :value="tab ?? 'review'"
-      class="flex h-full w-96 flex-col border-l border-default max-sm:w-screen"
-      @update:value="$event === 'review' ? emit('review') : emit('comments')"
+  <form class="flex flex-col gap-4 p-4" @submit.prevent="send">
+    <NuxtLink
+      class="truncate px-1 font-mono text-xs text-muted hover:text-default"
+      external
+      :href="review.url"
+      target="_blank"
+      >{{ review.repo }}#{{ review.number }}</NuxtLink
     >
-      <div class="flex h-11 shrink-0 items-center justify-between border-b border-default px-2">
-        <TabsList aria-label="Review tools" class="flex h-full gap-1">
-          <TabsTab
-            v-for="item in hasComments ? ['review', 'comments'] : ['review']"
-            :key="item"
-            :value="item"
-            class="inline-flex items-center gap-1.5 border-b-2 border-transparent px-2 text-sm font-medium whitespace-nowrap text-muted hover:text-default max-sm:text-xs aria-selected:border-inverted aria-selected:text-highlighted"
-          >
-            <Icon :name="item === 'review' ? 'i-mingcute-github-line' : 'i-mingcute-chat-1-line'" class="size-4" />
-            {{ item === "review" ? "GitHub Review" : "All comments" }}
-          </TabsTab>
-        </TabsList>
-        <UiButton
-          aria-label="Close review panel"
-          icon="i-mingcute-close-line"
-          size="sm"
-          variant="ghost"
-          @click="emit('close')"
-        />
-      </div>
-      <TabsPanel value="review" keep-mounted class="min-h-0 flex-1 overflow-y-auto">
-        <form class="flex flex-col gap-4 p-4" @submit.prevent="send">
-          <NuxtLink
-            class="truncate px-1 font-mono text-xs text-muted hover:text-default"
-            external
-            :href="review.url"
-            target="_blank"
-            >{{ review.repo }}#{{ review.number }}</NuxtLink
-          >
-          <template v-if="!connected">
-            <p class="px-1 text-xs text-muted">Connect your GitHub account once. The review goes out as you.</p>
-            <UiButton block external icon="i-mingcute-github-line" label="Connect GitHub" size="sm" :to="connectUrl" />
-          </template>
-          <template v-else>
-            <UiRadioGroup
-              v-model="verdict"
-              aria-label="Verdict"
-              :items="verdicts"
-              :ui="{ fieldset: 'gap-0' }"
-              variant="list"
-            />
-            <UiTextarea
-              v-model="message"
-              aria-label="Message"
-              autoresize
-              :maxrows="8"
-              placeholder="Message (optional)"
-              :rows="5"
-            />
-            <p class="px-1 text-xs text-muted">
-              Your unsent Drop comments{{ review.preview ? " on this preview" : "" }} since your last review outside
-              Drop on this pull request go in it.
-            </p>
-            <p v-if="problem" aria-live="polite" class="px-1 text-xs text-error">{{ problem }}</p>
-            <UiButton block label="Send review" :loading="sending" size="sm" type="submit" />
-          </template>
-        </form>
-      </TabsPanel>
-      <TabsPanel v-if="hasComments" value="comments" keep-mounted class="flex min-h-0 flex-1 flex-col overflow-y-auto">
-        <slot />
-      </TabsPanel>
-    </Tabs>
-  </aside>
+    <template v-if="!connected">
+      <p class="px-1 text-xs text-muted">Connect your GitHub account once. The review goes out as you.</p>
+      <UiButton block external icon="i-mingcute-github-line" label="Connect GitHub" size="sm" :to="connectUrl" />
+    </template>
+    <template v-else>
+      <nav v-if="drops.data.value.length > 1" aria-label="Drops in this pull request" class="flex flex-col">
+        <p class="px-1 pb-1 text-xs text-muted">Drops in this pull request</p>
+        <NuxtLink
+          v-for="item in drops.data.value"
+          :key="item.id"
+          :aria-current="item.id === dropId ? 'page' : undefined"
+          class="flex items-center gap-2 rounded-md px-1 py-1.5 text-sm hover:bg-elevated aria-[current]:font-medium"
+          :to="{ path: item.path, query: { review: '1' } }"
+        >
+          <Icon class="size-4 shrink-0 text-muted" :name="KIND_ICONS[item.kind]" />
+          <span class="truncate">{{ item.title }}</span>
+          <span class="ml-auto shrink-0 text-xs text-muted">{{ stateOf(item) }}</span>
+        </NuxtLink>
+      </nav>
+      <UiRadioGroup
+        v-model="verdict"
+        aria-label="Verdict"
+        :items="verdicts"
+        :ui="{ fieldset: 'gap-0' }"
+        variant="list"
+      />
+      <UiTextarea
+        v-model="message"
+        aria-label="Message"
+        autoresize
+        :maxrows="8"
+        placeholder="Message (optional)"
+        :rows="5"
+      />
+      <p class="px-1 text-xs text-muted">
+        Your unsent Drop comments{{ review.preview ? " on this preview" : "" }} since your last review outside Drop on
+        this pull request go in it.
+      </p>
+      <p v-if="problem" aria-live="polite" class="px-1 text-xs text-error">{{ problem }}</p>
+      <UiButton block label="Send review" :loading="sending" size="sm" type="submit" />
+    </template>
+  </form>
 </template>
