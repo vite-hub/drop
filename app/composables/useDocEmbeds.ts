@@ -1,7 +1,6 @@
 import type { PDFDocumentProxy } from "pdfjs-dist"
 import { MAX_PDFS } from "#shared/embedded-images"
 import { EMBED_PAGES, type EmbedData, type EmbedMessage, type EmbedPin } from "#shared/frame-messages"
-import { awaitsPicker, embedDocument, loadPicker } from "#shared/plan-runtime"
 import { isPdf, videoType } from "#shared/plans"
 import type { DropComment, DropDetail } from "#shared/types"
 
@@ -57,6 +56,7 @@ export function useDocEmbeds(
   }
   const answers = new Map<string, Promise<Read>>()
   const threads = new Map<string, Promise<DropComment[]>>()
+  const imageUrls = new Map<string, string>()
   const drawn = new Set<string>()
   function reloaded() {
     generation++
@@ -73,6 +73,10 @@ export function useDocEmbeds(
     })
   }
   watch([() => drop.value.id, () => drop.value.version], forget)
+  watch(
+    () => drop.value.id,
+    () => imageUrls.clear(),
+  )
   onScopeDispose(forget)
 
   async function pdfData(src: string, title: string, href: string): Promise<Read> {
@@ -93,8 +97,11 @@ export function useDocEmbeds(
     const video = found.kind === "file" ? videoType(found.filename) : undefined
     try {
       if (found.kind === "html" && found.content) return { data: { kind: "html", html: found.content } }
-      if (found.kind === "image" && found.url)
-        return { data: { kind: "image", src: await blobDataUrl(await readBlob(found.url)) } }
+      if (found.kind === "image" && found.url) {
+        const data = await readBlob(found.url)
+        imageUrls.set(link, found.url)
+        return { data: { kind: "image", data }, src: found.url }
+      }
       if (video && found.url) return { data: { kind: "video", data: await readBlob(found.url), mime: video } }
       if (found.kind === "file" && found.url && isPdf(found.filename))
         return await pdfData(found.url, found.title, `/d/${link}`)
@@ -145,6 +152,7 @@ export function useDocEmbeds(
     if (!("kind" in data) || data.kind !== "html") return send({ type: "embed-data", link, ...data })
     let html: string
     try {
+      const { awaitsPicker, embedDocument, loadPicker } = await import("#shared/plan-runtime")
       if (awaitsPicker(data.html)) await loadPicker()
       html = embedDocument(data.html, dark.value)
     } catch (error) {
@@ -180,6 +188,7 @@ export function useDocEmbeds(
       for (const link of links) void sendEmbed(link, send)
     },
     page: (link: string, n: number, send: (message: EmbedMessage) => void) => void sendPage(link, n, send),
+    imageUrl: (link: string) => imageUrls.get(link),
     reloaded,
   }
 }

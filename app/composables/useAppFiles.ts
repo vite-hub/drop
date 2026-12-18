@@ -1,4 +1,4 @@
-import { appLocation, appPageFor, pageUrl } from "#shared/project-bundle"
+import { appLocation, appPageFor, pageUrl } from "#shared/project-url"
 import type { DropDetail } from "#shared/types"
 
 export function useAppFiles(drop: Ref<DropDetail>) {
