@@ -229,7 +229,7 @@ async function cancelMessage(id: string) {
                   @click="sendAgain(row)"
                 />
                 <UiButton
-                  v-if="row.status === 'sent' || (row.status === 'queued' && row.via !== 't3')"
+                  v-if="row.status === 'sent' || (row.status === 'queued' && row.via && row.via !== 't3')"
                   class="pointer-coarse:h-11"
                   label="Cancel"
                   size="xs"

@@ -284,11 +284,12 @@ test("a message with images that ended without a reply can be sent again", async
 
 test("a queued message can be cancelled only while the computer still holds it", async () => {
   const html = await renderAgent(
-    ["a", "b", "c"].map((id) => ({ ...COMMENT, id, attachments: [] })),
+    ["a", "b", "c", "d"].map((id) => ({ ...COMMENT, id, attachments: [] })),
     {
       a: { status: "sent", at: 1 },
       b: { status: "queued", via: "claude", at: 1 },
       c: { status: "queued", via: "t3", at: 1 },
+      d: { status: "queued", at: 1 },
     },
   )
   assert.equal(html.match(/<button[^>]*>Cancel<\/button>/g)?.length, 2)
