@@ -62,7 +62,7 @@ function fakeRoom() {
     destroy: vi.fn(),
     onNotice: (listener) => notices.add(listener),
     onStatus: (listener) => statuses.add(listener),
-    notify: () => notices.forEach((listener) => listener({ type: "agent" })),
+    notify: (body = { type: "agent" }) => notices.forEach((listener) => listener(body)),
     status: (status) => statuses.forEach((listener) => listener(status)),
   }
 }
@@ -239,9 +239,10 @@ test("a room notice brings one read, and the fast poll stops while the room is o
     assert.equal(count("GET"), 1)
     await vi.advanceTimersByTimeAsync(5000)
     assert.equal(count("GET"), 2, "until the room opens, a waiting message is polled every 5 s")
+    await vi.advanceTimersByTimeAsync(1000)
     rooms[0].status("connected")
     await vi.advanceTimersByTimeAsync(1000)
-    assert.equal(count("GET"), 3, "opening the room catches up once")
+    assert.equal(count("GET"), 3, "opening the room after a delay catches up once")
     await vi.advanceTimersByTimeAsync(20_000)
     assert.equal(count("GET"), 3)
     server = conversationOf(server.thread, { m1: { status: "delivered", at: 2 } })
@@ -254,6 +255,9 @@ test("a room notice brings one read, and the fast poll stops while the room is o
     rooms[0].status("disconnected")
     await vi.advanceTimersByTimeAsync(5000)
     assert.equal(count("GET"), 6, "a closed room falls back to the fast poll")
+    rooms[0].status("connected")
+    await vi.advanceTimersByTimeAsync(0)
+    assert.equal(count("GET"), 7, "reconnecting after a drop catches up at once")
   } finally {
     scope.stop()
   }
@@ -268,6 +272,42 @@ test("without realtime no room opens and a waiting message keeps the 5 s poll", 
     await vi.advanceTimersByTimeAsync(10_000)
     assert.equal(count("GET"), 3)
     assert.equal(connect.mock.calls.length, 0)
+  } finally {
+    scope.stop()
+  }
+})
+
+test("open does not double-read on immediate connect, self-send notice skips refetch, and a notice during send catches up", async () => {
+  realtime = true
+  const { agent, scope } = await open()
+  try {
+    assert.equal(count("GET"), 1)
+    rooms[0].status("connected")
+    await Promise.resolve()
+    assert.equal(count("GET"), 1, "connecting right after initial read does not fire a second GET")
+
+    hold.POST = later()
+    const first = agent.send({ body: "One", comments: [], requestId: REQUEST }, [])
+    rooms[0].notify({ type: "agent", sent: "m1" })
+    hold.POST.resolve({ message: stored("m1", "One"), status: { status: "sent", at: 2 } })
+    await first
+    assert.equal(count("GET"), 1, "own send notice arriving during POST does not refetch")
+
+    rooms[0].notify({ type: "agent", sent: "m1" })
+    await Promise.resolve()
+    assert.equal(count("GET"), 2, "an unexpected repeat after consumption still refreshes")
+
+    hold.POST = later()
+    const second = agent.send({ body: "Two", comments: [], requestId: "other-req" }, [])
+    server = conversationOf([stored("m1", "One"), stored("m2", "Two")], {
+      m1: { status: "delivered", at: 3 },
+      m2: { status: "sent", at: 4 },
+    })
+    rooms[0].notify({ type: "agent" })
+    hold.POST.resolve({ message: stored("m2", "Two"), status: { status: "sent", at: 4 } })
+    await second
+    await vi.waitFor(() => assert.equal(agent.conversation.value.statuses.m1.status, "delivered"))
+    assert.equal(count("GET"), 3, "non-self notice during POST triggers catch-up once POST ends")
   } finally {
     scope.stop()
   }

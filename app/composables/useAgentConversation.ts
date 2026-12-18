@@ -12,17 +12,29 @@ export function useAgentConversation(drop: string, shown: () => boolean, author:
   const problem = ref<string>()
   let turn = 0
   let sends = 0
+  let stale = false
+  let loading = false
+  let loadedAt = 0
+  const ownSent = new Set<string>()
+  const pendingSent = new Set<string>()
 
   async function refresh() {
-    if (sends) return
+    if (sends) {
+      stale = true
+      return
+    }
     const own = ++turn
+    loading = true
     try {
       const next = await $fetch<AgentConversation>(url)
       if (own !== turn) return
       conversation.value = next
       problem.value = undefined
+      loadedAt = Date.now()
     } catch (error) {
       if (own === turn) problem.value = errorText(error, "Couldn’t load the conversation.")
+    } finally {
+      if (own === turn) loading = false
     }
   }
 
@@ -57,10 +69,25 @@ export function useAgentConversation(drop: string, shown: () => boolean, author:
       void refresh()
       if (!realtime) return
       const room = connectRealtimeNotices("conversation", drop)
-      room.onNotice(() => void noticed())
+      let reconnecting = false
+      room.onNotice((body) => {
+        const sent = typeof body === "object" && body && "sent" in body && typeof body.sent === "string" ? body.sent : undefined
+        if (sent) {
+          if (ownSent.delete(sent)) return
+          if (sends) {
+            pendingSent.add(sent)
+            return
+          }
+        }
+        void noticed()
+      })
       room.onStatus((status) => {
+        if (status === "disconnected") reconnecting = true
         connected.value = status === "connected"
-        if (connected.value) void noticed()
+        if (connected.value && (reconnecting || (!loading && Date.now() - loadedAt > 500))) {
+          reconnecting = false
+          void noticed()
+        }
       })
       onCleanup(() => {
         room.destroy()
@@ -84,6 +111,10 @@ export function useAgentConversation(drop: string, shown: () => boolean, author:
         method: "POST",
         body,
       })
+      if (!pendingSent.delete(sent.message.id)) {
+        ownSent.add(sent.message.id)
+        if (ownSent.size > 32) ownSent.delete(ownSent.values().next().value!)
+      }
       patch(({ thread, statuses }) => ({
         thread: [...thread.filter(({ id }) => id !== row?.id && id !== sent.message.id), sent.message],
         statuses: { ...statuses, [sent.message.id]: sent.status },
@@ -94,6 +125,11 @@ export function useAgentConversation(drop: string, shown: () => boolean, author:
     } finally {
       sends--
       for (const file of row?.attachments ?? []) URL.revokeObjectURL(file.url)
+      if (!sends && (stale || pendingSent.size)) {
+        stale = false
+        pendingSent.clear()
+        void refresh()
+      }
     }
     if (!conversation.value) await refresh()
   }

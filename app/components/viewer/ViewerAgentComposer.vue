@@ -48,7 +48,7 @@ async function submit() {
   try {
     await send(data, sent.files)
   } catch (cause) {
-    const typed = !empty.value
+    const typed = !empty.value || ticked.value.length > 0 || attached.value.length > 0
     body.value = [sent.body, body.value].filter(Boolean).join("\n")
     ticked.value = [...new Set([...sent.ticked, ...ticked.value])]
     attached.value = [...new Set([...sent.attached, ...attached.value])]

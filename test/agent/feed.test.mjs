@@ -751,12 +751,12 @@ test("a feed write in a request leaves the notice to run after the response", as
 test("a send, an ack, a reply, a cancel and a picked session each tell the owner's open Agent tab once", async () => {
   state.who = ada.who
   const id = "card"
-  const told = async (change) => {
+  const told = async (change, body = () => ({ type: "agent" })) => {
     state.notices.length = 0
     const result = await change()
     assert.deepEqual(
       state.notices.filter(({ definition }) => definition === "conversation"),
-      [{ definition: "conversation", room: "card", body: { type: "agent" }, users: [ada.who.userId] }],
+      [{ definition: "conversation", room: "card", body: body(result), users: [ada.who.userId] }],
     )
     return result
   }
@@ -768,12 +768,13 @@ test("a send, an ack, a reply, a cancel and a picked session each tell the owner
         body: { body: SECRET, requestId: crypto.randomUUID() },
       }),
     )
-  const { message } = await told(send)
+  const sentBody = ({ message }) => ({ type: "agent", sent: message.id })
+  const { message } = await told(send, sentBody)
   const [event] = (await poll()).body.events
   await told(() => ack({ id: event.id, status: "delivered", via: "cli", session: "session-1" }))
   const drop = { id, ownerId: ada.who.userId, version: 3 }
   await told(() => answerAgentMessage(drop, { ...ada.who, actorKind: "agent", actorName: "Agent" }, message.id, "Done"))
-  const waiting = await told(send)
+  const waiting = await told(send, sentBody)
   await told(async () => {
     state.who = ada.who
     const event = request(`/api/drops/card/agent/messages/${waiting.message.id}`, { method: "DELETE", id })

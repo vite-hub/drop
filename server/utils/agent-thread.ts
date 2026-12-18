@@ -203,7 +203,7 @@ async function deliver(
       session: responsible?.session ?? null,
     }),
   ])
-  await notifyAgent(drop, event)
+  await notifyAgent(drop, event, messageId)
   const status = added ?? (await messageStatuses(drop.id, messageId)).get(messageId)!
   return { message: message!, status }
 }
