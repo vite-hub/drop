@@ -558,6 +558,24 @@ test("a comment the server refused for good isn't sent again, and discarding it 
   assert.equal(fetches.length, 1)
 })
 
+test("a comment waiting after a network error can be discarded and is never sent later", { timeout: 10_000 }, async () => {
+  answer = offline
+  const { state } = open()
+  await state.addComment(place, "Maybe saved")
+  await vi.waitFor(() => assert.ok(app.entries.value[0]?.retryAt), { timeout: 5_000 })
+  assert.equal(app.entries.value[0].uncertain, true)
+  const sends = fetches.length
+
+  assert.equal(await app.discard(app.entries.value[0].id), true)
+  assert.equal(app.entries.value.length, 0)
+
+  answer = (_url, body) => comment("c1", body.body, body.requestId)
+  await app.retry()
+  await new Promise((resolve) => setTimeout(resolve, 2_500))
+  assert.equal(fetches.length, sends, "it isn't sent after it was discarded")
+  assert.equal(app.entries.value.length, 0)
+})
+
 test("signing out with an unsent comment asks, stays on no, and discards it on yes", async () => {
   answer = offline
   const { state } = open()
