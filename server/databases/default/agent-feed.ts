@@ -54,6 +54,7 @@ export const agentMachines = sqliteTable(
     starts: integer("starts", { mode: "boolean" }),
     clientId: text("client_id"),
     machineId: text("machine_id"),
+    offlineAt: integer("offline_at"),
   },
   (table) => [
     primaryKey({ columns: [table.ownerId, table.machine] }),

@@ -1,0 +1,1 @@
+ALTER TABLE `agent_machines` ADD `offline_at` integer;

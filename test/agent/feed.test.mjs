@@ -12,6 +12,7 @@ const { default: schema } = await import("../../server/databases/default/index.t
 const { dropOAuth, notesResource } = await import("../../server/utils/oauth-resources.ts")
 const { default: feedGet } = await import("../../server/api/agent/feed/index.get.ts")
 const { default: ackPost } = await import("../../server/api/agent/feed/ack.post.ts")
+const { default: byePost } = await import("../../server/api/agent/feed/bye.post.ts")
 const { default: commentsPost } = await import("../../server/api/drops/[id]/comments.post.ts")
 const { default: messagePost } = await import("../../server/api/drops/[id]/agent/messages/index.post.ts")
 const { default: sessionPut } = await import("../../server/api/drops/[id]/agent/session.put.ts")
@@ -182,6 +183,8 @@ const poll = ({ token = adaToken, after = 0, wait = 0, machine = "laptop", start
     ),
   )
 const ack = (body, token = adaToken) => reply(ackPost, request("/api/agent/feed/ack", { method: "POST", token, body }))
+const bye = (body = { machine: "laptop" }, token = adaToken) =>
+  reply(byePost, request("/api/agent/feed/bye", { method: "POST", token, body }))
 
 const commentOn = (id, person, version) => {
   state.who = person.who
@@ -202,9 +205,11 @@ test("a member's token gets 403, no token or another resource's token gets 401",
   assert.equal(member.body.data.code, "ADMIN_REQUIRED")
   const body = { id: "x", status: "working" }
   assert.equal((await ack(body, bobToken)).status, 403)
+  assert.equal((await bye(undefined, bobToken)).status, 403)
   for (const token of ["", mcpToken]) {
     assert.equal((await poll({ token })).status, 401)
     assert.equal((await ack(body, token)).status, 401)
+    assert.equal((await bye(undefined, token)).status, 401)
   }
   assert.equal(sql.prepare("SELECT count(*) AS n FROM agent_machines").get().n, 0)
 })
@@ -223,7 +228,7 @@ test("a feed token opens neither MCP nor the notes", async () => {
 
 test("a members-only Drop lets both routes check their own token", async () => {
   state.members = "ada@example.com"
-  for (const path of ["/api/agent/feed", "/api/agent/feed/ack"])
+  for (const path of ["/api/agent/feed", "/api/agent/feed/ack", "/api/agent/feed/bye"])
     assert.equal(await membersOnly(request(path)), undefined)
 })
 
@@ -587,6 +592,40 @@ test("disconnecting one of two computers with one name leaves the other connecte
     machineNames().map((row) => ({ ...row })),
     [{ machine: "laptop", machine_id: "one" }],
   )
+})
+
+const listedOnline = async () => (await browse(ada, machinesGet)).body.map(({ machine, online }) => [machine, online])
+
+test("a goodbye shows the computer offline at once, and its next poll brings it back", async () => {
+  await poll({ id: "one" })
+  await poll({ id: "two" })
+  await poll({ machine: "desktop" })
+  assert.deepEqual((await bye({ machine: "laptop", id: "two" })).body, { offline: true })
+  assert.deepEqual((await bye({ machine: "desktop" })).body, { offline: true })
+  assert.deepEqual(
+    new Map(await listedOnline()),
+    new Map([
+      ["laptop", true],
+      ["laptop (2)", false],
+      ["desktop", false],
+    ]),
+  )
+  await bye({ machine: "laptop", id: "one" })
+  assert.equal((await agentMachine(ada.who.userId)).online, false)
+  await poll({ id: "one" })
+  assert.equal((await agentMachine(ada.who.userId)).online, true)
+})
+
+test("a poll already waiting when the goodbye comes neither brings the computer back nor takes events", async () => {
+  await poll()
+  const waiting = poll({ wait: 10 })
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  await bye()
+  await commentOn("card", ada)
+  assert.equal((await waiting).status, 204)
+  assert.equal((await agentMachine(ada.who.userId)).online, false)
+  assert.equal(sql.prepare("SELECT returned_at FROM agent_feed_events").get().returned_at, null)
+  assert.equal((await poll()).body.events.length, 1)
 })
 
 // Last: it revokes ada's consent for the test client, so her tokens stop working.

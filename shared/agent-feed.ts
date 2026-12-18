@@ -8,11 +8,12 @@ export const AGENT_FEED_STATUSES = ["sent", ...AGENT_FEED_ACKS, "replied", "canc
 const whole = (max: number) => v.pipe(v.string(), v.toNumber(), v.integer(), v.minValue(0), v.maxValue(max))
 const word = (max: number) => v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(max))
 
+export const AgentFeedByeSchema = v.object({ machine: word(80), id: v.optional(word(80)) })
+
 export const AgentFeedQuerySchema = v.object({
+  ...AgentFeedByeSchema.entries,
   after: v.optional(whole(Number.MAX_SAFE_INTEGER), "0"),
   wait: v.optional(whole(50), "0"),
-  machine: word(80),
-  id: v.optional(word(80)),
   starts: v.optional(v.picklist(["1", "0"])),
 })
 

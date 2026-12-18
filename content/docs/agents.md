@@ -245,6 +245,8 @@ Each computer has a switch to turn it off, which pauses its messages until you t
 
 Two computers with the same name get a row each. The second shows as the name with **(2)**, so you can turn off or disconnect one and keep the other.
 
+A computer shows as offline as soon as Everyplace stops on it. If Everyplace stops without saying so, because the computer slept or lost its connection, Drop shows it offline after about a minute and a half.
+
 ## Private messages to your agent {#private-messages}
 
 An admin can write privately to the agent session responsible for a drop they own. Nobody else sees the messages, the replies or that they exist.

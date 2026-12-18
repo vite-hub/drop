@@ -3,7 +3,13 @@ import { verifyMcpRequest } from "vite-hub/auth/mcp"
 import { db } from "vite-hub/database"
 import { type H3Event, HTTPError } from "vite-hub/server"
 import type * as v from "valibot"
-import type { AgentFeedAckSchema, AgentFeedEvent, AgentMachine, AgentMachinePatchSchema } from "#shared/agent-feed"
+import type {
+  AgentFeedAckSchema,
+  AgentFeedByeSchema,
+  AgentFeedEvent,
+  AgentMachine,
+  AgentMachinePatchSchema,
+} from "#shared/agent-feed"
 import type { AgentMessageStatus } from "#shared/agent-thread"
 import { agentFeedEvents, agentMachines } from "../databases/default/index"
 import { responsibleSession } from "./agent-sessions"
@@ -66,7 +72,7 @@ export async function recordPoll(
   machine: string,
   { id, starts, clientId }: { id?: string; starts?: boolean; clientId: string },
 ) {
-  const seen = { lastPollAt: Date.now(), clientId, ...(starts === undefined ? {} : { starts }) }
+  const seen = { lastPollAt: Date.now(), offlineAt: null, clientId, ...(starts === undefined ? {} : { starts }) }
   if (!id) {
     await db
       .insert(agentMachines)
@@ -96,22 +102,47 @@ export async function recordPoll(
   }
 }
 
+export async function recordBye(ownerId: string, { machine, id }: v.InferOutput<typeof AgentFeedByeSchema>) {
+  const [row] = await db
+    .update(agentMachines)
+    .set({ offlineAt: Date.now() })
+    .where(
+      and(
+        eq(agentMachines.ownerId, ownerId),
+        id ? eq(agentMachines.machineId, id) : eq(agentMachines.machine, machine),
+      ),
+    )
+    .returning({ machine: agentMachines.machine })
+  return { offline: Boolean(row) }
+}
+
 const ownMachines = (ownerId: string) => and(eq(agentMachines.ownerId, ownerId), isNotNull(agentMachines.clientId))
 const ownMachine = (ownerId: string, machine: string) => and(ownMachines(ownerId), eq(agentMachines.machine, machine))
 
 export async function machineSwitches(ownerId: string, machine: string) {
   const [row] = await db
-    .select({ enabled: agentMachines.enabled, allowStart: agentMachines.allowStart, starts: agentMachines.starts })
+    .select({
+      enabled: agentMachines.enabled,
+      offlineAt: agentMachines.offlineAt,
+      allowStart: agentMachines.allowStart,
+      starts: agentMachines.starts,
+    })
     .from(agentMachines)
     .where(ownMachine(ownerId, machine))
-  return row && { enabled: row.enabled, mayStart: row.allowStart && row.starts !== false }
+  return (
+    row && {
+      enabled: row.enabled,
+      goneOffline: row.offlineAt !== null,
+      mayStart: row.allowStart && row.starts !== false,
+    }
+  )
 }
 
 export async function listAgentMachines(ownerId: string): Promise<AgentMachine[]> {
   const rows = await db.select().from(agentMachines).where(ownMachines(ownerId)).orderBy(desc(agentMachines.lastPollAt))
   return rows.map((row) => ({
     machine: row.machine,
-    online: row.enabled && row.lastPollAt > Date.now() - ONLINE_MS,
+    online: row.enabled && row.offlineAt === null && row.lastPollAt > Date.now() - ONLINE_MS,
     lastSeenAt: row.lastPollAt,
     enabled: row.enabled,
     allowStart: row.allowStart,

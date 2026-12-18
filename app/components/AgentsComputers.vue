@@ -5,7 +5,9 @@ const { machines, status, refresh, change, disconnect } = useAgentMachines()
 const { everyplaceOrigin } = useRuntimeConfig().public
 const connect = `${everyplaceOrigin}/link/drop?origin=${encodeURIComponent(useRequestURL().origin)}`
 
+const visibility = useDocumentVisibility()
 useEventListener("focus", () => refresh())
+useIntervalFn(() => visibility.value === "visible" && refresh(), 5000)
 </script>
 
 <template>
