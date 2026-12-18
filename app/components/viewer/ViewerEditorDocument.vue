@@ -21,7 +21,11 @@ const fields = computed(() => {
   }
   if (!data || typeof data !== "object" || Array.isArray(data)) return []
   const text = (value: unknown): string =>
-    Array.isArray(value) ? value.map(text).join(", ") : typeof value === "object" ? JSON.stringify(value) : String(value)
+    Array.isArray(value)
+      ? value.map(text).join(", ")
+      : typeof value === "object"
+        ? JSON.stringify(value)
+        : String(value)
   return Object.entries(data)
     .filter(([, value]) => value !== null)
     .map(([label, value]) => ({ label, value: text(value) }))
