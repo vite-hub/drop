@@ -242,7 +242,9 @@ test("a started session that replied or published before it ended reads as repli
   await ack(again, "delivered", "B")
   // A claude run is acked delivered only once it exits, after it published.
   sql.exec("UPDATE agent_feed_events SET created_at = created_at - 2000")
-  sql.prepare("UPDATE drop_agent_sessions SET last_published_at = ? WHERE session = 'B'").run(Date.now() - 1000)
+  sql
+    .prepare("UPDATE drops SET agent = ?, version = version + 1, updated_at = ? WHERE id = 'doc'")
+    .run(JSON.stringify({ harness: "Codex", session: { thread: "B" } }), Date.now() - 1000)
   await ack(again, "ended")
   assert.equal((await conversation()).start.last.status, "replied")
 
@@ -256,6 +258,57 @@ test("a started session that replied or published before it ended reads as repli
   await connect.replied(earlier.messageId)
   await ack(third, "ended")
   assert.equal((await conversation()).start.last.status, "replied")
+})
+
+test("a start reads as replied only from its own admin's replies and publishes", async () => {
+  const theirs = computer("boss's", { owner: "boss" })
+  const ackAs = (machine, event, status, session) => machine.ack({ id: event.id, status, ...(session && { session }) })
+  const sendAs = (who) =>
+    ask(who, messagePost, "/api/drops/doc/agent/messages", {
+      method: "POST",
+      body: { body: "Hello", requestId: crypto.randomUUID() },
+      id: "doc",
+    })
+  const lastOf = async (who) => (await conversation("doc", who)).start.last.status
+
+  await start({}, boss)
+  const [bossStart] = await theirs.take(0)
+  await ackAs(theirs, bossStart, "delivered", "B")
+  await start()
+  const [adaStart] = await laptop.take(0)
+  await ack(adaStart, "delivered", "A")
+  await sendAs(ada)
+  const [adaMessage] = await laptop.take(adaStart.seq)
+  await ack(adaMessage, "working")
+  await connect.replied(adaMessage.messageId)
+  await ackAs(theirs, bossStart, "ended")
+  assert.equal(await lastOf(boss), "ended")
+
+  sql.exec("DELETE FROM agent_feed_events; DELETE FROM drop_agent_sessions")
+  await start({}, boss)
+  const [bossAgain] = await theirs.take(0)
+  await ackAs(theirs, bossAgain, "delivered", "B")
+  await start()
+  const [adaAgain] = await laptop.take(0)
+  await ack(adaAgain, "delivered", "A")
+  await sendAs(boss)
+  const [bossMessage] = await theirs.take(bossAgain.seq)
+  await ackAs(theirs, bossMessage, "working")
+  await connect.replied(bossMessage.messageId)
+  await ack(adaAgain, "ended")
+  assert.equal(await lastOf(ada), "ended")
+
+  sql.exec("DELETE FROM agent_feed_events; DELETE FROM drop_agent_sessions")
+  await start({}, boss)
+  const [published] = await theirs.take(0)
+  await ackAs(theirs, published, "delivered", "B")
+  sql
+    .prepare(
+      "UPDATE drops SET publisher_id = 'boss', agent = ?, version = version + 1, updated_at = ? WHERE id = 'doc'",
+    )
+    .run(JSON.stringify({ harness: "Codex", session: { thread: "B" } }), Date.now())
+  await ackAs(theirs, published, "ended")
+  assert.equal(await lastOf(boss), "replied")
 })
 
 test("a message whose turn ended without a reply lets the owner start a session", async () => {

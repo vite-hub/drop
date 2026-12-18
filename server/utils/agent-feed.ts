@@ -214,9 +214,12 @@ async function feedOwner(request: Request, event: H3Event) {
 
 async function answered(notice: Notice) {
   const [row] = await db.all<{ answered: number }>(sql`
-    SELECT EXISTS (SELECT 1 FROM drop_agent_sessions WHERE drop_id = ${notice.dropId}
-        AND session = ${notice.session} AND last_published_at >= ${notice.createdAt})
-      OR EXISTS (SELECT 1 FROM agent_feed_events WHERE drop_id = ${notice.dropId}
+    SELECT EXISTS (SELECT 1 FROM drops WHERE id = ${notice.dropId}
+        AND coalesce(publisher_id, session_publisher_id) = ${notice.owner}
+        AND json_extract(agent, '$.session.thread') = ${notice.session} AND updated_at >= ${notice.createdAt})
+      OR EXISTS (SELECT 1 FROM drop_versions WHERE drop_id = ${notice.dropId} AND publisher_id = ${notice.owner}
+        AND json_extract(agent, '$.session.thread') = ${notice.session} AND created_at >= ${notice.createdAt})
+      OR EXISTS (SELECT 1 FROM agent_feed_events WHERE drop_id = ${notice.dropId} AND owner_id = ${notice.owner}
         AND kind <> 'start' AND status = 'replied' AND acked_at >= ${notice.createdAt}) AS answered`)
   return Boolean(row?.answered)
 }
