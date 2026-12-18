@@ -101,7 +101,7 @@ Show the bookmarks bar with :kbd[⌘] :kbd[Shift] :kbd[B] on a Mac or :kbd[Ctrl]
 ## Comment {#comment}
 
 1. Press **Comments**. The first time, a Drop window opens with the reviews that cover the page and that you may comment on. With one, you're connected for 12 hours; with several, you pick one by its name and owner; with none, **Start a review** creates one in your Site reviews folder and connects you to it. Signed out, you can comment only on a review shared as **Public, anyone comments**.
-2. Click a spot or drag a box over what you mean. To comment on the whole page, skip this step and type in the box that opened. :kbd[Esc] cancels.
+2. Click a spot or drag a box over what you mean. The page still answers your mouse until you press, so hover a tooltip or a menu open and click it: it stays open while you write, and the screenshot shows it. To comment on the whole page, skip this step and type in the box that opened. :kbd[Esc] cancels.
 3. Write the note and press **Send**.
 
 The comment carries a screenshot of what you saw, sticky headers and fixed buttons included, with the page address and the element under the box. A box also sends a copy of the screenshot with the box drawn on it, which reads of the comment return as `markedScreenshot`. Drop keeps the viewport, the browser's user agent and the page's `vitehub:build` meta in the thread's context.
@@ -145,7 +145,7 @@ The team's owners and admins build the fields on the **Comment fields** page in 
 
 The page needs a Drop that's linked to a Console, and a Console account with the same verified email as the Drop account. It opens for owners and admins of at least one team and shows only those teams. On a team Drop, an admin opens **Comment fields** from the Console's sidebar.
 
-An owner's or admin's agent can save the fields with their API token: `PUT /api/comment-fields/<team id>` with `{ "schema": { … } }`, or `{ "schema": null }` to remove them. `GET` on that path reads them for any member of the team. On a team Drop, the path is `/api/comment-fields/drop`. The schema is a JSON Schema:
+An owner's or admin's agent can save the fields with their API token: `PUT /api/comment-fields/<team id>` with `{ "schema": { … } }`, or `{ "schema": null }` to remove them. `GET` on that path reads them for any member of the team. On a team Drop, the path is `/api/comment-fields/drop`. An agent that calls the Console's operations as tools can run `comment-fields.read`, which lists the teams its person runs with each team's schema, and can't save one. The schema is a JSON Schema:
 
 ```json
 {
