@@ -693,7 +693,7 @@ watch(
 /* When the ViteHub mark takes a strip of the dock, keep the prompt, comment count and pins on two rows. */
 @media (width < 26rem) {
   :root:has(> :is(vitehub-pill, vitehub-tools-off)[edge="bottom"])
-    .review-toolbar:has(:deep([data-usage="copy-prompt"]))
+    .review-toolbar:has(:deep(:is([data-usage="copy-prompt"], [data-usage="agent"])))
     :deep([data-comment-trigger] [data-slot="label"]) {
     display: none;
   }

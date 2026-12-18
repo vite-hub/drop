@@ -4,8 +4,8 @@ const REFRESH = 5000
 const IDLE_REFRESH = 30_000
 const FOLLOW_MS = 3_600_000
 
-export function useAgentConversation(drop: string, shown: () => boolean) {
-  const url = `/api/drops/${drop}/agent`
+export function useAgentConversation(drop: MaybeRefOrGetter<string>, shown: () => boolean) {
+  const base = computed(() => `/api/drops/${toValue(drop)}/agent`)
   const conversation = shallowRef<AgentConversation>()
   const problem = ref<string>()
   let turn = 0
@@ -13,7 +13,7 @@ export function useAgentConversation(drop: string, shown: () => boolean) {
   async function refresh() {
     const own = ++turn
     try {
-      const next = await $fetch<AgentConversation>(url)
+      const next = await $fetch<AgentConversation>(base.value)
       if (own !== turn) return
       conversation.value = next
       problem.value = undefined
@@ -42,9 +42,13 @@ export function useAgentConversation(drop: string, shown: () => boolean) {
   )
   const interval = computed(() => (moving.value ? REFRESH : IDLE_REFRESH))
   const { pause, resume } = useIntervalFn(refresh, interval, { immediate: false })
+  watch(base, () => {
+    conversation.value = undefined
+    problem.value = undefined
+  })
   watch(
-    watching,
-    (on) => {
+    [watching, base],
+    ([on]) => {
       if (!on) return pause()
       resume()
       void refresh()
@@ -53,7 +57,7 @@ export function useAgentConversation(drop: string, shown: () => boolean) {
   )
 
   async function send(data: { body: string; comments: number[]; requestId: string }, files: File[]) {
-    await $fetch<{ message: AgentMessage; status: AgentMessageStatus }>(`${url}/messages`, {
+    await $fetch<{ message: AgentMessage; status: AgentMessageStatus }>(`${base.value}/messages`, {
       method: "POST",
       body: withImages(data, files),
     })
@@ -61,13 +65,13 @@ export function useAgentConversation(drop: string, shown: () => boolean) {
   }
 
   async function press(id: string, requestId: string, version: number) {
-    await $fetch(`${url}/actions/${id}`, { method: "POST", body: { requestId, version } })
+    await $fetch(`${base.value}/actions/${id}`, { method: "POST", body: { requestId, version } })
     await refresh()
   }
 
   async function start(project: string, requestId: string) {
     try {
-      await $fetch(`${url}/start`, { method: "POST", body: { project, requestId } })
+      await $fetch(`${base.value}/start`, { method: "POST", body: { project, requestId } })
     } finally {
       await refresh()
     }
@@ -75,14 +79,14 @@ export function useAgentConversation(drop: string, shown: () => boolean) {
 
   async function cancel(id: string) {
     try {
-      await $fetch(`${url}/messages/${id}`, { method: "DELETE" })
+      await $fetch(`${base.value}/messages/${id}`, { method: "DELETE" })
     } finally {
       await refresh()
     }
   }
 
   async function pick(session: string) {
-    await $fetch(`${url}/session`, { method: "PUT", body: { session } })
+    await $fetch(`${base.value}/session`, { method: "PUT", body: { session } })
     await refresh()
   }
 

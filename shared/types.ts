@@ -324,6 +324,7 @@ export interface PullDrop {
 export type GitHubReviewLink = { connected: boolean } & (GitHubPull | { previews: PreviewPulls })
 
 export interface DropDetail extends DropSummary {
+  everyplace?: true
   revision?: string
   siteScreenshot?: boolean
   lifetimeFixed?: boolean
