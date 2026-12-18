@@ -2385,7 +2385,7 @@ test("switching between All comments and Whole page leaves one card open and kee
   }
 }, 30_000)
 
-test("switching to the list preserves the page draft and an offline send is acknowledged as queued", async () => {
+test("switching to the list preserves the page draft, and an offline send shows no toast", async () => {
   const browser = await chromium.launch()
   try {
     const page = await browser.newPage({ viewport: { width: 1000, height: 700 }, reducedMotion: "reduce" })
@@ -2411,9 +2411,11 @@ test("switching to the list preserves the page draft and an offline send is ackn
     assert.equal(await field.inputValue(), "Unsent\npage draft")
     await page.evaluate(() => (window.queueSend = true))
     await field.press("Enter")
-    await page.waitForFunction(() => window.toasts.length === 1)
+    await page.waitForFunction(() => window.sent.length === 1)
     assert.deepEqual(await page.evaluate(() => window.sent), [{ kind: "page", body: "Unsent\npage draft", files: 1 }])
-    assert.deepEqual(await page.evaluate(() => window.toasts), ["Comment queued"])
+    await field.waitFor()
+    assert.equal(await field.inputValue(), "")
+    assert.deepEqual(await page.evaluate(() => window.toasts), [])
   } finally {
     await browser.close()
   }
