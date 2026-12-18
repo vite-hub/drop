@@ -281,3 +281,20 @@ test("a wide stack groups with a nearby pin and both threads open by pointer", a
     await browser.close()
   }
 })
+
+test("a web address in a message is a link that opens in a new tab", async () => {
+  const browser = await chromium.launch()
+  try {
+    const filed = { ...reply(PEOPLE[0], 1), body: "Filed as ticket 12: https://tickets.example/12. Thanks <b>" }
+    const { ui } = await open(browser, { threads: () => [thread(1, "#a", [filed])] })
+    await ui.locator(".pin:not([hidden])").click()
+    const text = ui.locator(".thread:not([hidden]) .text").nth(1)
+    const link = text.getByRole("link", { name: "https://tickets.example/12", exact: true })
+    assert.equal(await link.getAttribute("href"), "https://tickets.example/12")
+    assert.equal(await link.getAttribute("target"), "_blank")
+    assert.equal(await text.textContent(), filed.body)
+    assert.equal(await text.locator("b").count(), 0)
+  } finally {
+    await browser.close()
+  }
+})
