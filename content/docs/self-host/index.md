@@ -66,7 +66,7 @@ Past-due Stripe seat updates finish for every team before any memberships, owner
 | --- | --- |
 | [DROP_TEAMS]{.font-mono .text-xs} | Set true to turn teams on. Ignored on a team Drop, which is one team already. |
 | [DROP_FREE_TEAM_MEMBERS]{.font-mono .text-xs} | Members a team has before it needs a subscription, invitations included. Defaults to 2. Applies only with billing on. |
-| [DROP_MAX_APP_BYTES]{.font-mono .text-xs} | Total bytes per static app, including unchanged files. Defaults to 26214400 (25 MiB). Only applies with quotas off. The single archive upload still unpacks to at most about 27 MiB. |
+| [DROP_MAX_APP_BYTES]{.font-mono .text-xs} | Total bytes per static app, including unchanged files. Defaults to 26214400 (25 MiB). Only applies with quotas off. The single archive upload still unpacks to at most about 27 MiB. An app with a server may unpack to four times this value. |
 | [DROP_MAX_APP_FILES]{.font-mono .text-xs} | Files per static app. Defaults to 1000. Only applies with quotas off. |
 | [DROP_APP_MULTIPART]{.font-mono .text-xs} | Set true to let agents upload an app in 10 MiB parts, so an app can be larger than one archive, up to `DROP_MAX_APP_BYTES`. An interrupted upload resumes, and a new version sends only the files that changed. Needs quotas off, a wildcard `DROP_CONTENT_ORIGIN`, and a blob store with multipart uploads. Each person has one upload in progress at a time. |
 | [DROP_FREE_KEPT]{.font-mono .text-xs} | Drops the Free plan keeps forever at once. Defaults to 10. Applies only with `DROP_QUOTAS=true`. |
@@ -131,7 +131,7 @@ Each delivery is a JSON object with ids and a timestamp. A new comment or reply 
 
 `approval.granted` has the approved `version` instead, and `decision.changed` has none of the three. New optional fields can appear under `schema: 1`, so ignore the ones you don't know. A delivery published before you upgraded doesn't have `thread_id` or `message_id`.
 
-To read what was written, call `GET /api/drops/{drop_id}/comments/{thread_id}` with a token of someone who can open the drop, or call the `read_drop` MCP tool with `thread`. The message is the thread itself when `messageId` matches, or one of its `replies` when an `id` does.
+To read what was written, call `GET /api/drops/{drop_id}/comments/{thread_id}` with a token of someone who can open the drop, or call the `read_drop` MCP tool with `thread`. The message is the thread itself when `messageId` matches, or one of its `replies` when an `id` does. A thread on a site review also has `siteUrl`, and `screenshotUrl` when the comment has a screenshot: the one with the commented area marked, or the plain one.
 
 The API response includes `authorEmail` only for a teammate of the caller: the caller is a member of the drop's team and so is the author, or the caller owns the drop and shares a team with the author. It's left out for everyone else.
 

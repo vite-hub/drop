@@ -138,3 +138,21 @@ test("only unmetered instances can change the total app limits across edits", as
     delete state.appFiles
   }
 })
+
+test("a server app may unpack to four times the plan's app size", async () => {
+  const MIB = 1024 * 1024
+  const build = (bytes) => ({ drops: 0, bytes: 0, writes: 0, app: { files: 1, bytes, server: true } })
+  assert.equal((await getUsage("owner")).app.bytes, 10 * MIB)
+  await withDropQuota("owner", build(40 * MIB), undefined, (quota) => quota.commit([]))
+  await assert.rejects(
+    withDropQuota("owner", build(40 * MIB + 1), undefined, (quota) => quota.commit([])),
+    (error) =>
+      error.status === 402 && error.quotaBody.quota.unit === "appBytes" && error.quotaBody.quota.limit === 40 * MIB,
+  )
+  await assert.rejects(
+    withDropQuota("owner", { ...build(10 * MIB + 1), app: { files: 1, bytes: 10 * MIB + 1 } }, undefined, (quota) =>
+      quota.commit([]),
+    ),
+    (error) => error.quotaBody.quota.limit === 10 * MIB,
+  )
+})

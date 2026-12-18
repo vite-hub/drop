@@ -124,7 +124,11 @@ Send `agent` on every write that accepts it, including each draft, comment, repl
 
 ### Publishing a revision
 
-Pass `previous` and `base`, the version you read. When `read_drop` returns a `revision`, pass it alongside `base`. Inline Markdown edits can change the text within a version. If you get a conflict, read the drop again and incorporate the latest edits. A stale `base` fails instead of overwriting a newer version. Omit `share` to keep access unchanged on a new version. New top-level drops default to `public` on both personal and team hosts. Anyone with the link can read the drop. Teammates also find it in the Team tab. For internal work on a team host, use `share: "team"` outside public folders. Use `share: "private"` outside shared folders for sensitive work. Check the returned `share` and `waitingForReview` before sending the link.
+Pass `previous` and `base`, the version you read. When `read_drop` returns a `revision`, pass it alongside `base`. Inline Markdown edits can change the text within a version. If you get a conflict, read the drop again and incorporate the latest edits. A stale `base` fails instead of overwriting a newer version.
+
+For a small change to a large Markdown or HTML doc, pass `edits` instead of `markdown` or `html`: a list of `{ find, replace }` pairs that Drop applies in order to the latest version, so the whole text never passes through the agent. Each `find` must be in the doc exactly once when its turn comes, and an empty `replace` deletes it. When one fails, the error names it and nothing is published.
+
+Omit `share` to keep access unchanged on a new version. New top-level drops default to `public` on both personal and team hosts. Anyone with the link can read the drop. Teammates also find it in the Team tab. For internal work on a team host, use `share: "team"` outside public folders. Use `share: "private"` outside shared folders for sensitive work. Check the returned `share` and `waitingForReview` before sending the link.
 
 ## The Inbox {#inbox}
 

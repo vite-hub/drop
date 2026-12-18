@@ -241,7 +241,6 @@ test("keyboard More and Marker preserve a site's auto popover", async () => {
     await more.press("Enter")
     await expect.poll(() => more.getAttribute("aria-expanded")).toBe("true")
     assert.equal(await sitePopover.isVisible(), true)
-    await page.keyboard.press("ArrowDown")
     await page.keyboard.press("Enter")
     await page.locator("drop-review .paint").waitFor()
     assert.equal(await sitePopover.isVisible(), true)
@@ -476,7 +475,7 @@ test("the bar starts with Comments and Share, and every other control is in the 
     assert.equal(await pill.locator("[data-action=comments]").getAttribute("aria-label"), "Comments, 1")
     assert.equal(await pill.locator("[data-action=comments]").getAttribute("aria-pressed"), "false")
     await pill.getByRole("button", { name: "More", exact: true }).click()
-    assert.deepEqual(await menuItems(pill), ["page", "mark", "measure", "pins", "list", "copy", "open", "customize"])
+    assert.deepEqual(await menuItems(pill), ["mark", "measure", "pins", "list", "copy", "open", "customize"])
     assert.equal(await pill.locator("[data-item=measure] kbd").textContent(), "S")
     await context.close()
   } finally {

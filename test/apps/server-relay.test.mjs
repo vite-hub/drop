@@ -1,7 +1,9 @@
 import assert from "node:assert/strict"
+import { runInNewContext } from "node:vm"
 import { test } from "vite-plus/test"
 
 const { appUrl, relay } = await import("../../app/server-app/relay.ts")
+const { serverAppRuntime } = await import("../../shared/plan-runtime.ts")
 
 const viewer = { name: "viewer" }
 const app = { name: "app" }
@@ -45,4 +47,35 @@ test("a page the viewer opens stays under the app's preview", () => {
   assert.equal(appUrl("//evil.example/x", preview), "https://server-a.drop.example/preview/3000/evil.example/x")
   assert.equal(appUrl("/../__drop/server.json", preview), null)
   assert.equal(appUrl("/%2e%2e/x", preview), null)
+})
+
+/** Runs the script Drop adds to a server app's pages, in a frame two levels under the viewer, and returns what it reports. */
+function appFrame(pathname) {
+  const reported = []
+  const origin = "https://server-a.drop.example"
+  const location = { origin, pathname, search: "", hash: "" }
+  const go = (_state, _title, url) => {
+    const next = new URL(url, origin + location.pathname)
+    Object.assign(location, { pathname: next.pathname, search: next.search, hash: next.hash })
+  }
+  const window = {
+    location,
+    history: { pushState: go, replaceState: go },
+    parent: { parent: {}, postMessage: (message) => reported.push(message.path) },
+    document: { readyState: "loading", addEventListener() {} },
+    addEventListener() {},
+  }
+  window.window = window.self = window
+  runInNewContext(serverAppRuntime(), window)
+  return { history: window.history, reported }
+}
+
+test("a server app's page reports its address without the preview prefix, before and after a router drops it", () => {
+  const { history, reported } = appFrame("/preview/3000/")
+  // What Vue Router and others do on load: the address loses its prefix, and later navigations never have it.
+  history.replaceState(null, "", "/")
+  history.pushState(null, "", "/about?tab=1#top")
+  history.pushState(null, "", "/preview/3000/docs")
+  history.pushState(null, "", "/previews")
+  assert.deepEqual(reported, ["/", "/", "/about?tab=1#top", "/docs", "/previews"])
 })

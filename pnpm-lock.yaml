@@ -55,6 +55,7 @@ overrides:
   '@vite-hub/workflow': https://pkg.pr.new/vite-hub/vitehub/@vite-hub/workflow@211cb701efb5335b6f0f827265f763eb90cf5b85
   '@vite-hub/workspace': https://pkg.pr.new/vite-hub/vitehub/@vite-hub/workspace@211cb701efb5335b6f0f827265f763eb90cf5b85
   '@vite-hub/content>comark-ui': https://pkg.pr.new/onmax/comark-ui/comark-ui@9d46c5d
+  comark-quiz: https://pkg.pr.new/onmax/comark-ui/comark-quiz@a764ef7
   better-auth: 1.7.30
   '@better-auth/oauth-provider': 1.7.30
   vite@*: npm:@voidzero-dev/vite-plus-core@8.3.8001
@@ -186,7 +187,7 @@ importers:
         version: https://pkg.pr.new/vite-hub/vitehub/@vite-hub/compress@211cb701efb5335b6f0f827265f763eb90cf5b85(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@26.6.10)(@volar/typescript@2.4.30(typescript@6.0.3))(@vue/language-core@3.3.14)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.3.14(typescript@6.0.3))(yaml@2.9.1))(crossws@0.4.17(srvx@1.0.8))(nitro@3.0.261103-rc)(ocache@0.3.2)(typescript@6.0.3)(vue@3.5.46(typescript@6.0.3))
       '@vite-hub/content':
         specifier: https://pkg.pr.new/vite-hub/vitehub/@vite-hub/content@211cb701efb5335b6f0f827265f763eb90cf5b85
-        version: https://pkg.pr.new/vite-hub/vitehub/@vite-hub/content@211cb701efb5335b6f0f827265f763eb90cf5b85(e0fdc06cf1f7c79a91109ed3c60ebd36)
+        version: https://pkg.pr.new/vite-hub/vitehub/@vite-hub/content@211cb701efb5335b6f0f827265f763eb90cf5b85(1885a292848549ab342cb6c424d746ed)
       '@vite-hub/database':
         specifier: https://pkg.pr.new/vite-hub/vitehub/@vite-hub/database@211cb701efb5335b6f0f827265f763eb90cf5b85
         version: https://pkg.pr.new/vite-hub/vitehub/@vite-hub/database@211cb701efb5335b6f0f827265f763eb90cf5b85(@vivari/core@1.14.0)(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@26.6.10)(@volar/typescript@2.4.30(typescript@6.0.3))(@vue/language-core@3.3.14)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.3.14(typescript@6.0.3))(yaml@2.9.1))(crossws@0.4.17(srvx@1.0.8))(drizzle-kit@1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(@libsql/client@0.18.0)(bun-types@1.4.4)(postgres@3.4.9)(sql.js@1.15.1)(valibot@1.5.0(typescript@6.0.3))(zod@4.6.7))(oxc-parser@0.158.0))(drizzle-orm@1.0.0-rc.6(@libsql/client@0.18.0)(bun-types@1.4.4)(postgres@3.4.9)(sql.js@1.15.1)(valibot@1.5.0(typescript@6.0.3))(zod@4.6.7))(ocache@0.3.2)(postgres@3.4.9)(srvx@1.0.8)(typescript@6.0.3)(vue@3.5.46(typescript@6.0.3))
@@ -266,8 +267,8 @@ importers:
         specifier: https://pkg.pr.new/onmax/comark-ui/comark-properties@9d46c5d
         version: https://pkg.pr.new/onmax/comark-ui/comark-properties@9d46c5d(@comark/html@0.10.1)(comark@0.10.1)(react@19.3.1)(vue@3.5.46(typescript@6.0.3))
       comark-quiz:
-        specifier: https://pkg.pr.new/onmax/comark-ui/comark-quiz@9d46c5d
-        version: https://pkg.pr.new/onmax/comark-ui/comark-quiz@9d46c5d(@comark/html@0.10.1)(comark@0.10.1)
+        specifier: https://pkg.pr.new/onmax/comark-ui/comark-quiz@a764ef7
+        version: https://pkg.pr.new/onmax/comark-ui/comark-quiz@a764ef7(@comark/html@0.10.1)(comark@0.10.1)
       comark-time:
         specifier: https://pkg.pr.new/onmax/comark-ui/comark-time@9d46c5d
         version: https://pkg.pr.new/onmax/comark-ui/comark-time@9d46c5d(@comark/html@0.10.1)(comark@0.10.1)(react@19.3.1)(vue@3.5.46(typescript@6.0.3))
@@ -325,6 +326,9 @@ importers:
       modern-tar:
         specifier: 0.8.6
         version: 0.8.6
+      movemode:
+        specifier: 0.0.1
+        version: 0.0.1(typescript@6.0.3)
       mrmime:
         specifier: ^2.0.1
         version: 2.0.1
@@ -381,7 +385,7 @@ importers:
         version: 1.5.0(typescript@6.0.3)
       vite-hub:
         specifier: https://pkg.pr.new/vite-hub/vitehub/vite-hub@211cb701efb5335b6f0f827265f763eb90cf5b85
-        version: https://pkg.pr.new/vite-hub/vitehub/vite-hub@211cb701efb5335b6f0f827265f763eb90cf5b85(4b7f01ed03fde0d11c6404cf52ad3982)
+        version: https://pkg.pr.new/vite-hub/vitehub/vite-hub@211cb701efb5335b6f0f827265f763eb90cf5b85(20c3d0b6b7122011035546815709f18b)
       vue:
         specifier: 3.5.46
         version: 3.5.46(typescript@6.0.3)
@@ -6389,9 +6393,9 @@ packages:
       vue:
         optional: true
 
-  comark-quiz@https://pkg.pr.new/onmax/comark-ui/comark-quiz@9d46c5d:
-    resolution: {integrity: sha512-LUW7D/rHGrSVuRkU3zycpC/yxJoLkeEcub+ujBZjBsNwxJpreDVZ5VKU0aXmm6ZXaGwXow2Q8etwoVQJ3iNmAA==, tarball: https://pkg.pr.new/onmax/comark-ui/comark-quiz@9d46c5d}
-    version: 0.16.1
+  comark-quiz@https://pkg.pr.new/onmax/comark-ui/comark-quiz@a764ef7:
+    resolution: {integrity: sha512-vm801R898lggexWCnGYBJqYprBS930Tx+G1R7oulfKFp0QB2ZI6xOIiXxtKty8eo2Dsve8PddhoXPNrFuC/Eqg==, tarball: https://pkg.pr.new/onmax/comark-ui/comark-quiz@a764ef7}
+    version: 0.17.0
     engines: {node: '>=22.12.0'}
     peerDependencies:
       '@comark/html': ^0.10.0
@@ -8673,6 +8677,10 @@ packages:
   modern-tar@0.8.6:
     resolution: {integrity: sha512-LYSks0tNVqbtez/9OB0YFP6qLRSqkdAxJWOQpVaR67lNTbj2zNLyYpowkRMia5lXLCZKzxwoxkxH2MbbBR2aEg==}
     engines: {node: '>=18.0.0'}
+
+  movemode@0.0.1:
+    resolution: {integrity: sha512-kb1VkEc/m0EzLGZ1PWrSd6pmEQJZLqCqo+X5/fIoESf3Cy+gyIX4Mpq0aFpT46D1lqLNtW6Cq1qCiNMWikUNgw==}
+    engines: {node: '>=22.12.0'}
 
   mrmime@2.0.1:
     resolution: {integrity: sha512-Y3wQdFg2Va6etvQ5I82yUhGdsKrcYox6p7FfL1LbK2J4V01F9TGlepTIhnK24t7koZibmg82KGglhA1XK5IsLQ==}
@@ -14990,7 +14998,7 @@ snapshots:
       - ocache
       - typescript
 
-  '@vite-hub/content@https://pkg.pr.new/vite-hub/vitehub/@vite-hub/content@211cb701efb5335b6f0f827265f763eb90cf5b85(e0fdc06cf1f7c79a91109ed3c60ebd36)':
+  '@vite-hub/content@https://pkg.pr.new/vite-hub/vitehub/@vite-hub/content@211cb701efb5335b6f0f827265f763eb90cf5b85(1885a292848549ab342cb6c424d746ed)':
     dependencies:
       '@comark/html': 0.10.1
       '@mdream/js': 2.2.1
@@ -17093,7 +17101,7 @@ snapshots:
       react: 19.3.1
       vue: 3.5.46(typescript@6.0.3)
 
-  comark-quiz@https://pkg.pr.new/onmax/comark-ui/comark-quiz@9d46c5d(@comark/html@0.10.1)(comark@0.10.1):
+  comark-quiz@https://pkg.pr.new/onmax/comark-ui/comark-quiz@a764ef7(@comark/html@0.10.1)(comark@0.10.1):
     dependencies:
       comark: 0.10.1
     optionalDependencies:
@@ -17206,7 +17214,7 @@ snapshots:
       comark-outline: https://pkg.pr.new/onmax/comark-ui/comark-outline@9d46c5d(@comark/html@0.10.1)(comark@0.10.1)(react@19.3.1)(vue@3.5.46(typescript@6.0.3))
       comark-properties: https://pkg.pr.new/onmax/comark-ui/comark-properties@9d46c5d(@comark/html@0.10.1)(comark@0.10.1)(react@19.3.1)(vue@3.5.46(typescript@6.0.3))
       comark-qr: https://pkg.pr.new/onmax/comark-ui/comark-qr@9d46c5d(@comark/html@0.10.1)(comark@0.10.1)(react@19.3.1)(vue@3.5.46(typescript@6.0.3))
-      comark-quiz: https://pkg.pr.new/onmax/comark-ui/comark-quiz@9d46c5d(@comark/html@0.10.1)(comark@0.10.1)
+      comark-quiz: https://pkg.pr.new/onmax/comark-ui/comark-quiz@a764ef7(@comark/html@0.10.1)(comark@0.10.1)
       comark-reading-time: https://pkg.pr.new/onmax/comark-ui/comark-reading-time@9d46c5d(comark@0.10.1)
       comark-social: https://pkg.pr.new/onmax/comark-ui/comark-social@9d46c5d(@comark/html@0.10.1)(comark@0.10.1)(react@19.3.1)(vue@3.5.46(typescript@6.0.3))
       comark-sources: https://pkg.pr.new/onmax/comark-ui/comark-sources@9d46c5d(@comark/html@0.10.1)(comark@0.10.1)(react@19.3.1)(vue@3.5.46(typescript@6.0.3))
@@ -19174,6 +19182,12 @@ snapshots:
   modern-screenshot@4.7.0: {}
 
   modern-tar@0.8.6: {}
+
+  movemode@0.0.1(typescript@6.0.3):
+    dependencies:
+      valibot: 1.6.0(typescript@6.0.3)
+    transitivePeerDependencies:
+      - typescript
 
   mrmime@2.0.1: {}
 
@@ -21285,7 +21299,7 @@ snapshots:
       - magicast
       - supports-color
 
-  vite-hub@https://pkg.pr.new/vite-hub/vitehub/vite-hub@211cb701efb5335b6f0f827265f763eb90cf5b85(4b7f01ed03fde0d11c6404cf52ad3982):
+  vite-hub@https://pkg.pr.new/vite-hub/vitehub/vite-hub@211cb701efb5335b6f0f827265f763eb90cf5b85(20c3d0b6b7122011035546815709f18b):
     dependencies:
       '@standard-schema/spec': 1.1.0
       '@types/json-schema': 7.0.15
@@ -21323,7 +21337,7 @@ snapshots:
       '@vite-hub/browser': https://pkg.pr.new/vite-hub/vitehub/@vite-hub/browser@211cb701efb5335b6f0f827265f763eb90cf5b85(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@26.6.10)(@volar/typescript@2.4.30(typescript@6.0.3))(@vue/language-core@3.3.14)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.3.14(typescript@6.0.3))(yaml@2.9.1))(crossws@0.4.17(srvx@1.0.8))(ocache@0.3.2)(typescript@6.0.3)
       '@vite-hub/comments': https://pkg.pr.new/vite-hub/vitehub/@vite-hub/comments@211cb701efb5335b6f0f827265f763eb90cf5b85(52c379c6ad164767a4c12dd62f5c1954)
       '@vite-hub/compress': https://pkg.pr.new/vite-hub/vitehub/@vite-hub/compress@211cb701efb5335b6f0f827265f763eb90cf5b85(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@26.6.10)(@volar/typescript@2.4.30(typescript@6.0.3))(@vue/language-core@3.3.14)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.3.14(typescript@6.0.3))(yaml@2.9.1))(crossws@0.4.17(srvx@1.0.8))(nitro@3.0.261103-rc)(ocache@0.3.2)(typescript@6.0.3)(vue@3.5.46(typescript@6.0.3))
-      '@vite-hub/content': https://pkg.pr.new/vite-hub/vitehub/@vite-hub/content@211cb701efb5335b6f0f827265f763eb90cf5b85(e0fdc06cf1f7c79a91109ed3c60ebd36)
+      '@vite-hub/content': https://pkg.pr.new/vite-hub/vitehub/@vite-hub/content@211cb701efb5335b6f0f827265f763eb90cf5b85(1885a292848549ab342cb6c424d746ed)
       '@vite-hub/database': https://pkg.pr.new/vite-hub/vitehub/@vite-hub/database@211cb701efb5335b6f0f827265f763eb90cf5b85(@vivari/core@1.14.0)(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@26.6.10)(@volar/typescript@2.4.30(typescript@6.0.3))(@vue/language-core@3.3.14)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.3.14(typescript@6.0.3))(yaml@2.9.1))(crossws@0.4.17(srvx@1.0.8))(drizzle-kit@1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(@libsql/client@0.18.0)(bun-types@1.4.4)(postgres@3.4.9)(sql.js@1.15.1)(valibot@1.5.0(typescript@6.0.3))(zod@4.6.7))(oxc-parser@0.158.0))(drizzle-orm@1.0.0-rc.6(@libsql/client@0.18.0)(bun-types@1.4.4)(postgres@3.4.9)(sql.js@1.15.1)(valibot@1.5.0(typescript@6.0.3))(zod@4.6.7))(ocache@0.3.2)(postgres@3.4.9)(srvx@1.0.8)(typescript@6.0.3)(vue@3.5.46(typescript@6.0.3))
       '@vite-hub/forge': https://pkg.pr.new/vite-hub/vitehub/@vite-hub/forge@211cb701efb5335b6f0f827265f763eb90cf5b85(crossws@0.4.17(srvx@1.0.8))(ocache@0.3.2)(typescript@6.0.3)
       '@vite-hub/forms': https://pkg.pr.new/vite-hub/vitehub/@vite-hub/forms@211cb701efb5335b6f0f827265f763eb90cf5b85(f1cdbe51f2019af7fb830ca7e6da6f99)
