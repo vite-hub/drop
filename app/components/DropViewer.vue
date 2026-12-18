@@ -408,10 +408,15 @@ const {
   imageDraft,
   setTool,
   toggleOverlay,
+  pressSelectionBar,
   commentOnSelection,
   pickImage,
   pen,
 } = annotations
+const coarse = useMediaQuery("(pointer: coarse)")
+const selectionBarShown = computed(
+  () => annotationsEnabled.value && Boolean(selection.value) && (!commentsOpen.value || !popover.value),
+)
 const selectionBarRef = useTemplateRef<HTMLElement>("selectionBarRef")
 const { width: selectionBarWidth } = useElementSize(selectionBarRef, undefined, { box: "border-box" })
 const selectionBarStyle = computed(() => {
@@ -4208,8 +4213,17 @@ watch(
               />
               <ReuseList v-if="!sidePanel" />
             </template>
-            <template v-if="questionsButton" #float>
+            <template v-if="(coarse && selectionBarShown) || questionsButton" #float>
+              <div
+                v-if="coarse && selectionBarShown"
+                class="pointer-events-auto touch-manipulation"
+                :class="docked && 'mb-1'"
+                @pointerdown.prevent="pressSelectionBar"
+              >
+                <CommentSelectionBar suggest @comment="commentOnSelection()" @suggest="commentOnSelection(true)" />
+              </div>
               <button
+                v-else-if="questionsButton"
                 class="pointer-events-auto mb-1 inline-flex min-h-9 items-center gap-1 self-center rounded-full border border-default bg-default px-3 text-xs font-medium text-default shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-inverted active:bg-elevated"
                 data-usage="next-question"
                 type="button"
@@ -4530,7 +4544,7 @@ watch(
       </section>
     </Transition>
     <div
-      v-if="annotationsEnabled && selection && (!commentsOpen || !popover)"
+      v-if="selectionBarShown && !coarse"
       ref="selectionBarRef"
       class="fixed z-30 w-max -translate-x-1/2 -translate-y-full"
       :style="selectionBarStyle"
