@@ -10,15 +10,8 @@ test("the capture embeds one photo and keeps visible content from outside the vi
   const browser = await chromium.launch()
   try {
     const page = await browser.newPage({ viewport: { width: 400, height: 300 } })
-    await page.route("**/*", (route) =>
-      route.fulfill({
-        contentType: "text/javascript",
-        headers: { "access-control-allow-origin": "*" },
-        body: moduleText,
-      }),
-    )
     const rows = Array.from({ length: 60 }, (_, i) => `<div style="width:${i}px"></div>`).join("")
-    await page.setContent(`<!doctype html><style>
+    const html = `<!doctype html><style>
       body { margin: 0 }
       section, main { height: 600px }
       aside { position: fixed; top: 0; left: 100px; width: 80px; height: 80px; background: blue }
@@ -36,7 +29,18 @@ test("the capture embeds one photo and keeps visible content from outside the vi
     <svg style="position: absolute; top: 1200px; left: 300px" width="80" height="80">
       <rect width="80" height="80" fill="url(#gold)"/>
     </svg>
-    <main>${rows}</main>`)
+    <main>${rows}</main>`
+    await page.route("**/*", (route) => {
+      const url = new URL(route.request().url())
+      if (url.pathname === "/vendor/modern-screenshot/index.mjs")
+        return route.fulfill({
+          contentType: "text/javascript",
+          headers: { "access-control-allow-origin": "*" },
+          body: moduleText,
+        })
+      return route.fulfill({ contentType: "text/html; charset=utf-8", body: html })
+    })
+    await page.goto("https://drop.test/")
     await page.addScriptTag({ content: CAPTURE + "\nwindow.capture = captureViewport;" })
     const { pixel, overlay, overflow, gradient, copies } = await page.evaluate(async () => {
       const tile = document.createElement("canvas")
