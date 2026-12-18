@@ -1013,14 +1013,14 @@ test("an answered question shows each option's share and the faces of the people
           ),
         })),
       )
-    // The first to answer: the whole bar and their own face on their pick.
+    // The first to answer: the whole bar and their own face on their pick, and no percent, since one answer is all of them.
     await openDock(page, "?decision&rich&saves&votes")
     await page.locator("[data-decision] .panel[data-open] .opt").nth(1).click()
     const width = (await page.locator("[data-decision] .panel[data-open] .opt").nth(1).boundingBox()).width
     const first = await rows()
     assert.deepEqual(
       first.map((row) => row.share),
-      ["0%", "100%", "0%", "0%"],
+      [undefined, undefined, undefined, undefined],
     )
     assert.deepEqual(
       first.map((row) => parseFloat(row.fill)),
