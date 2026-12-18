@@ -206,13 +206,17 @@ function restoreToolFocus(invoker?: HTMLElement) {
   dock?.focusTool(invoker?.isConnected ? invoker : dock.toolbar?.querySelector<HTMLElement>('[data-usage="more"]'))
 }
 const reviewOpen = ref(false)
-async function showReview() {
+const reviewView = ref<"review" | "diff">("review")
+const diffOpened = ref(false)
+async function showReview(view: "review" | "diff" = "review") {
   if (!(await leaveText())) return
   if (popover.value) await dismissPopover()
   if (commentsOpen.value) hideComments()
   pageTab.value?.close("never")
   shareOpen.value = false
   detailsPop.value = false
+  reviewView.value = view
+  if (view === "diff") diffOpened.value = true
   reviewOpen.value = true
 }
 async function closeReview() {
@@ -2158,9 +2162,9 @@ const canCommentOnPage = computed(
     !lightbox.value,
 )
 watch(canUseCommentMode, (available) => !available && (commentMode.value = false))
-const docked = computed(() =>
+const canDock = computed(() =>
   phoneBar({
-    phone: phone.value,
+    phone: true,
     canComment: canCommentOnPage.value,
     signedIn: Boolean(me.value),
     pillOnly:
@@ -2174,6 +2178,7 @@ const docked = computed(() =>
       galleryShown.value,
   }),
 )
+const docked = computed(() => phone.value && canDock.value)
 const hasLinks = computed(
   () => drop.value.kind !== "markdown" && Boolean(relatesTo.value || drop.value.resources?.length),
 )
@@ -3154,7 +3159,7 @@ const sideReview = computed(() => !trashed.value && !lightbox.value && githubRev
 const sidePanel = computed(() => Boolean(sideReview.value) || (agentOwner.value && !trashed.value && !lightbox.value))
 const reviewTab = computed(() => {
   if (!sidePanel.value) return null
-  if (reviewOpen.value) return "review"
+  if (reviewOpen.value) return reviewView.value
   return dockOpen.value && !popover.value && !siteRef.value?.pending ? panelTab.value : null
 })
 watch(sideReview, (available) => {
@@ -3584,6 +3589,7 @@ const questionsButton = computed(
     questionsLeft.value.length > 0 &&
     decisionCollapsed.value &&
     !commentsOpen.value &&
+    (!drop.value.html?.includes('<nav class="drop-questions"') || docQuestions.value.placed.length > 0) &&
     !questionsLeft.value.some((question) => docQuestions.value.shown.includes(question.id)),
 )
 function nextQuestion() {
@@ -3663,7 +3669,8 @@ watch(
     popover.value = selection.value = lightbox.value = null
     tool.value = "browse"
     commentsOpen.value = commentMode.value = agentOpened.value = false
-    reviewOpen.value = false
+    reviewOpen.value = diffOpened.value = false
+    reviewView.value = "review"
     panelTab.value = "comments"
     commentsStatus.value = "open"
     moreOpen.value = detailsPop.value = shareOpen.value = editNoteOpen.value = peek.value = false
@@ -3787,7 +3794,8 @@ watch(
     :review="!!githubReview && !trashed"
     :has-comments="hasComments"
     :agent="!!agentOwner && !trashed"
-    @review="showReview"
+    @review="showReview()"
+    @diff="showReview('diff')"
     @comments="showComments"
     @agent="showAgent(undefined, false)"
     @close="closeReview"
@@ -3861,22 +3869,27 @@ watch(
         </div>
 
         <ViewerTopNav
-          v-if="phone && !inInbox && folderShown && drop.folderReview"
-          v-model:open="folderListOpen"
+          v-if="!inInbox && folderShown && drop.folderReview"
+          class="sm:hidden"
+          :open="phone && folderListOpen"
           :at="folderAt"
           :back="`Back to ${drop.folderReview.folder.title}`"
           :items="folderItems"
           :list="{ to: inFolder.to(drop.folderReview.folder), items: folderItems, link: inFolder.to }"
           :name="drop.folderReview.folder.title"
           :to="inFolder.to"
+          @update:open="folderListOpen = $event"
           @back="navigateTo(inFolder.to(drop.folderReview.folder))"
           @show="inFolder.show"
           @step="inFolder.step"
         />
         <div
           class="relative flex min-h-0 flex-1 flex-col"
-          :class="dockClearance && drop.kind !== 'folder' ? 'pb-28 sm:pb-20' : ''"
-          :style="docked ? { paddingBottom: `${reviewDock?.barHeight ?? 0}px` } : undefined"
+          :class="[
+            dockClearance && drop.kind !== 'folder' ? 'pb-28 sm:pb-20' : '',
+            canDock ? 'max-sm:pb-[calc(59px+max(.5rem,env(safe-area-inset-bottom)))]' : '',
+          ]"
+          :style="docked && reviewDock?.barHeight ? { paddingBottom: `${reviewDock.barHeight}px` } : undefined"
         >
           <div ref="card" class="relative flex min-h-0 flex-1 flex-col" :class="{ 'overflow-y-auto': editorReady }">
             <textarea
@@ -4096,6 +4109,7 @@ watch(
             ref="reviewDock"
             :data-inbox="inInbox || undefined"
             :docked="docked"
+            :phone-bar="canDock"
             :bare="!dockTools"
             :class="{ invisible: siteRef?.capturing || (variants?.immersive && !variants.canvas && !reviewing) }"
             :editing="editing || !!editPoint"
@@ -4151,6 +4165,7 @@ watch(
               <ViewerPageTab
                 ref="pageTab"
                 :key="`${drop.id}:${drop.version}`"
+                :class="canDock && 'max-sm:hidden'"
                 :can-comment="canCommentOnPage && !marking && (!canUseCommentMode || commentMode)"
                 :mode="commentMode"
                 :comments="overlays.pins ? wholePage : []"
@@ -4188,18 +4203,21 @@ watch(
                 @command="picker"
               />
             </template>
-            <template v-if="!phone && folderShown && drop.folderReview" #below>
-              <LazyViewerFolderNav
-                v-model:open="folderListOpen"
-                :at="folderAt"
-                :folder="drop.folderReview.folder.title"
-                :list="{ to: inFolder.to(drop.folderReview.folder), items: folderItems, link: inFolder.to }"
-                :items="folderItems"
-                :to="inFolder.to"
-                variant="counter"
-                @show="inFolder.show"
-                @step="inFolder.step"
-              />
+            <template v-if="folderShown && drop.folderReview" #below>
+              <div class="max-sm:hidden">
+                <LazyViewerFolderNav
+                  :open="!phone && folderListOpen"
+                  :at="folderAt"
+                  :folder="drop.folderReview.folder.title"
+                  :list="{ to: inFolder.to(drop.folderReview.folder), items: folderItems, link: inFolder.to }"
+                  :items="folderItems"
+                  :to="inFolder.to"
+                  variant="counter"
+                  @update:open="folderListOpen = $event"
+                  @show="inFolder.show"
+                  @step="inFolder.step"
+                />
+              </div>
             </template>
             <template #panel>
               <ReuseCommentTarget v-if="!popover || popover.type === 'thread'" />
@@ -4233,7 +4251,7 @@ watch(
                 <Icon class="size-3.5" name="i-mingcute-down-line" />
               </button>
             </template>
-            <template v-if="docked" #bar>
+            <template v-if="canDock" #bar>
               <ViewerPhoneBar
                 :key="drop.id"
                 :count="openCount"
@@ -4243,6 +4261,7 @@ watch(
                 @more="sheetOpen = true"
               />
               <LazyViewerPhoneSheet
+                v-if="docked"
                 v-model:open="sheetOpen"
                 :comments="openCount"
                 :done="sheetDone"
@@ -4342,13 +4361,13 @@ watch(
               <UiButton
                 v-if="sideReview"
                 aria-controls="drop-review"
-                :aria-expanded="reviewOpen"
+                :aria-expanded="reviewTab === 'review'"
                 data-usage="github-review"
                 icon="i-mingcute-github-line"
                 label="Review"
                 size="xs"
                 variant="ghost"
-                @click="reviewOpen ? closeReview() : showReview()"
+                @click="reviewTab === 'review' ? closeReview() : showReview()"
               />
               <template v-for="action in barActions" :key="action.id">
                 <ViewerCopyPrompt
@@ -4482,10 +4501,35 @@ watch(
         :key="drop.id"
         :drop-id="drop.id"
         :review="githubReview"
-        :open="reviewOpen"
+        :open="reviewTab === 'review'"
         :refresh-target="() => state.drop.refresh()"
-        @sent="reviewOpen && closeReview()"
+        @sent="reviewTab === 'review' && closeReview()"
       />
+    </template>
+    <template #diff>
+      <LazyViewerPullDiff
+        v-if="githubReview && !trashed && diffOpened"
+        :key="drop.id"
+        :comments="comments"
+        :drop-id="drop.id"
+        :review="githubReview"
+        :shown="reviewTab === 'diff'"
+      >
+        <template #comment="{ comment }">
+          <LazyViewerCommentThread
+            :comment="comment"
+            keep-focus
+            :version="drop.version"
+            @cancel="showComments"
+            @copy-link="copyCommentLink"
+            @copy-prompt="copyCommentPrompt"
+            @send-to-agent="showAgent"
+            @delete="removeComment"
+            @delete-reply="(id, replyId) => state.removeReply(id, replyId)"
+            @resolve="resolve"
+          />
+        </template>
+      </LazyViewerPullDiff>
     </template>
     <template #comments><ReuseList v-if="sidePanel" /></template>
     <template #agent>

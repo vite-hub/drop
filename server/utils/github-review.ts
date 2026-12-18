@@ -10,7 +10,7 @@ import { pullRequestOf } from "#shared/resources"
 import { previewPull } from "#shared/review"
 import { COMMENT_IMAGE_TYPES } from "#shared/schemas"
 import { isPublic } from "#shared/share"
-import type { GitHubPull, GitHubReviewLink, PullDrop } from "#shared/types"
+import type { GitHubPull, GitHubReviewLink, PullDiff, PullDrop } from "#shared/types"
 import { account, drops } from "../databases/default/index"
 import { threadsFor } from "./comments"
 import { type DropRow, findDrop, findDrops, listFolder, permissions, readText, toSummary } from "./drops"
@@ -35,7 +35,14 @@ const PullRevision = v.object({
   head: Commit,
 })
 const Comparison = v.object({
-  files: v.array(v.object({ filename: v.string(), patch: v.optional(v.string()) })),
+  files: v.array(
+    v.object({
+      filename: v.string(),
+      patch: v.optional(v.string()),
+      status: v.optional(v.string()),
+      previous_filename: v.optional(v.string()),
+    }),
+  ),
 })
 
 function reviewClient(event?: H3Event) {
@@ -283,6 +290,11 @@ async function tokenFor(event: H3Event, userId: string, now = Date.now()) {
   return { token: grant.token, id: grant.id }
 }
 
+export async function githubFor(event: H3Event, userId: string) {
+  const { token, id } = await tokenFor(event, userId)
+  return { github: requireGitHubReview(event).provider({ token }), id }
+}
+
 export function lastReviewAt(reviews: GitHubReview[], githubId: number) {
   let last = 0
   for (const review of reviews) {
@@ -386,6 +398,39 @@ function patchLines(patch: string) {
     }
   }
   return lines
+}
+
+export async function pullDiff(event: H3Event, row: DropRow, who: Identity, preview?: string): Promise<PullDiff> {
+  const pull = await pullRequestFor(row, who, event, preview)
+  if (!pull) throw new HTTPError({ status: 404, statusText: "This drop has no pull request." })
+  const { token } = await tokenFor(event, who.userId)
+  const github = pullRequests(requireGitHubReview(event).provider({ token }))
+  const { files } = await github
+    .pull(pull.repo, pull.number)
+    .then((details) => github.comparison(pull.repo, details))
+    .catch(githubFailure)
+  const onRows =
+    row.kind === "markdown" && row.blobKey
+      ? (await threadsFor(row)).threads
+          .filter((thread) => thread.version === row.version && DIFF_ROW.test(thread.meta.selector))
+          .sort((a, b) => a.n - b.n)
+      : []
+  const lineOf = onRows.length ? await renderedLines(row.blobKey!, pull, event).catch(() => undefined) : undefined
+  const patches = new Map(files.flatMap(({ filename, patch }) => (patch ? [[filename, patchLines(patch)]] : [])))
+  return {
+    files: files.map((file) => ({
+      path: file.filename,
+      patch: file.patch,
+      status: file.status,
+      previousPath: file.previous_filename,
+    })),
+    comments: onRows.flatMap((thread) => {
+      const anchor = lineOf?.(thread.meta.selector)
+      if (!anchor || patches.get(anchor.path)?.get(`${anchor.change}${anchor.line}`) !== anchor.text) return []
+      const side = anchor.side === "LEFT" ? "deletions" : "additions"
+      return [{ n: thread.n, path: anchor.path, side, lineNumber: anchor.line }]
+    }),
+  }
 }
 
 const coverageMarker = /(?:^|\n)<!-- drop-review:v1:((?: [\w-]+)*) -->\s*$/
@@ -535,8 +580,8 @@ export async function pullDrops(event: H3Event, row: DropRow, who: Identity, pre
     return !previewPullsOf(child) && !!linked && samePull(linked, pull)
   })
   if (row.kind !== "folder" && !found.has(row.id)) rows.unshift(row)
-  const { token, id } = await tokenFor(event, who.userId)
-  const github = pullRequests(requireGitHubReview(event).provider({ token }))
+  const { github: provider, id } = await githubFor(event, who.userId)
+  const github = pullRequests(provider)
   const coverage = reviewCoverage(await github.reviews(pull.repo, pull.number), id)
   return Promise.all(
     rows.map(async (child) => {
@@ -566,8 +611,8 @@ export async function sendReview(
       statusText: "The linked pull request changed. Check the target before sending again.",
       data: { targetChanged: true },
     })
-  const { token, id } = await tokenFor(event, who.userId)
-  const github = pullRequests(requireGitHubReview(event).provider({ token }))
+  const { github: provider, id } = await githubFor(event, who.userId)
+  const github = pullRequests(provider)
   const reviews = await github.reviews(pull.repo, pull.number)
   const found = await commentsSince([row], who, reviewCoverage(reviews, id), pull, event)
   let pulled: ReturnType<typeof github.pull> | undefined
