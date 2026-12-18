@@ -94,6 +94,17 @@ test("an image in a site review reads only its own threads", async () => {
   await assert.rejects(one("other-shot", thread.id), { status: 404 })
 })
 
+test("a thread on a site review says which site it is on and links its screenshot", async () => {
+  insertDrop("site", { kind: "site", site_url: "https://preview.example.com", blob_key: null })
+  insertDrop("shot", { kind: "image", parent_id: "site", blob_key: "shots/one.png" })
+  const thread = await comment("shot")
+  state.who = owner
+  const read = await one("site", thread.id)
+  assert.equal(read.siteUrl, "https://preview.example.com")
+  assert.equal(read.screenshotUrl, "https://drop.example/f/shots/one.png")
+  assert.equal((await one("notes", (await comment("notes")).id)).screenshotUrl, undefined)
+})
+
 test("reading one thread needs a signed-in caller", async () => {
   const thread = await comment("plan")
   await assert.rejects(one("plan", thread.id), { status: 401 })

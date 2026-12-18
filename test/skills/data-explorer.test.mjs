@@ -53,7 +53,7 @@ test("an unfilled page names the missing file instead of loading it from Drop", 
   assert.doesNotMatch(page, /drop\.vitehub\.dev/)
   assert.match(page, /assets\/app\.js isn't in the page/)
   const { findSkill } = await import("../../server/utils/skills.ts")
-  const paths = new Set(findSkill("data-explorer").files.map((file) => file.path))
+  const paths = new Set((await findSkill("data-explorer")).files.map((file) => file.path))
   for (const path of [
     "assets/app.js",
     "assets/style.css",

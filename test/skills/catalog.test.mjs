@@ -27,10 +27,17 @@ for (const name of names) {
   })
 }
 
+test("SKILL_NAMES matches the full loaded skill catalog", async () => {
+  const { SKILL_NAMES } = await import("../../server/utils/skill-names.ts")
+  const { loadSkills } = await import("../../server/utils/skills.ts")
+  const loaded = (await loadSkills()).map((skill) => skill.name).toSorted()
+  assert.deepEqual([...SKILL_NAMES].toSorted(), loaded)
+})
+
 test("the Git plugin points to Comark UI and ships the Drop publishing files", async () => {
   const name = "before-after-evidence"
   const { findSkill } = await import("../../server/utils/skills.ts")
-  const files = findSkill(name).files
+  const files = (await findSkill(name)).files
   const plugin = await readFile(new URL(`${name}/SKILL.md`, root), "utf8")
   assert.ok(plugin.includes(`https://comark-ui.onmax.me/.well-known/skills/${name}/SKILL.md`))
   for (const path of ["references/drop.md", "scripts/compress-screenshot.py"]) {
@@ -44,7 +51,7 @@ test("the Git plugin points to Comark UI and ships the Drop publishing files", a
 test("the published evidence skill's live example opens a tour of the after preview", async () => {
   const { lintMarkdown, renderMarkdownCached } = await import("../../server/utils/markdown-document.ts")
   const { findSkill } = await import("../../server/utils/skills.ts")
-  const files = findSkill("before-after-evidence").files
+  const files = (await findSkill("before-after-evidence")).files
   const blocks = files.find((file) => file.path === "references/blocks.md").text
   const example = blocks.match(/^```md\n(::before-after.*?)\n```/ms)?.[1]
   assert.ok(example)

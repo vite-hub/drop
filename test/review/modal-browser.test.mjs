@@ -71,12 +71,6 @@ async function open(browser, body, threads = []) {
   await context.route("**/*", async (route) => {
     const request = route.request()
     const url = new URL(request.url())
-    if (url.hostname === "esm.sh")
-      return route.fulfill({
-        contentType: "text/javascript",
-        headers: { "access-control-allow-origin": "*" },
-        body: "export async function createContext() { return {} }\nexport async function domToCanvas() { const canvas = document.createElement('canvas'); canvas.width = canvas.height = 10; return canvas }",
-      })
     if (url.origin === SITE)
       return route.fulfill({
         contentType: "text/html; charset=utf-8",
@@ -84,6 +78,12 @@ async function open(browser, body, threads = []) {
       })
     if (url.origin !== DROP) return route.abort()
     if (url.pathname === "/review.js") return route.fulfill({ contentType: "text/javascript", body: REVIEW_SCRIPT })
+    if (url.pathname === "/vendor/modern-screenshot/index.mjs")
+      return route.fulfill({
+        contentType: "text/javascript",
+        headers: { "access-control-allow-origin": "*" },
+        body: "export async function createContext() { return {} }\nexport async function domToCanvas() { const canvas = document.createElement('canvas'); canvas.width = canvas.height = 10; return canvas }",
+      })
     if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors })
     // Only comment POSTs carry the multipart body these tests record; this Drop offers no presence ticket.
     if (url.pathname === "/api/review/presence")

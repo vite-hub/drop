@@ -79,7 +79,7 @@ async function open(
 ) {
   const source = "---\nstatus: Ready\n---\n\n# Plan\n\nLaunch on November 18.\n"
   const { html } = await renderMarkdownCached("doc-header.md", async () => source)
-  const body = absoluteFavicons(
+  const body = await absoluteFavicons(
     await withDocProperties(html, { resources, updatedAt: Date.UTC(2026, 10, 16) }),
     "https://drop.test",
   )

@@ -1,5 +1,7 @@
 import { defineHandler } from "vite-hub/server"
 
+let frameHostEtag: string | undefined
+
 export default defineHandler(async (event) => {
   const { appLaunchPage, FRAME_HOST_HTML, SERVER_APP_BASE, contentHost } = await import("../utils/content-origin")
   const host = contentHost(event)
@@ -58,11 +60,20 @@ export default defineHandler(async (event) => {
       return file
     }
   }
-  return new Response(page && event.req.method === "GET" ? FRAME_HOST_HTML : page ? null : "Not found", {
-    status: page ? 200 : 404,
+  if (page) {
+    const { cachedTextResponse, contentEtag } = await import("../utils/http-cache")
+    return cachedTextResponse(event, FRAME_HOST_HTML, (frameHostEtag ??= contentEtag(FRAME_HOST_HTML)), {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "public, max-age=300, stale-while-revalidate=86400",
+      "X-Content-Type-Options": "nosniff",
+      "X-Robots-Tag": "noindex, nofollow",
+    })
+  }
+  return new Response("Not found", {
+    status: 404,
     headers: {
-      "Content-Type": page ? "text/html; charset=utf-8" : "text/plain; charset=utf-8",
-      "Cache-Control": page ? "public, max-age=300" : "no-store",
+      "Content-Type": "text/plain; charset=utf-8",
+      "Cache-Control": "no-store",
       "X-Content-Type-Options": "nosniff",
       "X-Robots-Tag": "noindex, nofollow",
     },

@@ -123,9 +123,8 @@ export function useUiUsage(options: {
     onBeforeUnmount(flush)
   }
 
-  function key(shortcut: string, action: () => boolean | undefined) {
+  function key(shortcut: string, action: () => boolean | undefined, control = KEY_CONTROLS[shortcut]) {
     const commenting = options.commenting()
-    const control = KEY_CONTROLS[shortcut]
     if (action() && control) count(control, "key", commenting)
   }
 

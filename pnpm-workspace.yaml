@@ -86,6 +86,7 @@ minimumReleaseAgeExclude:
   - whoacted@0.1.1
   - whocalls@0.0.3
   - whocalls@0.1.0
+  - movemode@0.0.2
   - nitro-mcp-toolkit@0.4.0
   - miniflare@5.20261123.1-beta
   - wrangler@4.168.0

@@ -7,7 +7,7 @@ import { MEASURE, MEASURE_CSS, measureColors } from "./measure"
 import { COMMENT_ICON_SVG } from "./comment-icon"
 import { REPLY_FACES, replyFacesCss } from "./reply-faces"
 import { PRESENCE_CURSOR_STYLE, PRESENCE_CURSORS } from "./presence-cursors"
-import { MAX_COMMENT_LABEL } from "./schemas"
+import { MAX_COMMENT_LABEL, MAX_MOVE_CHANGES } from "./schemas"
 import COMMENTS_CSS from "comark-comments/style.css?raw"
 import MARKS_CSS from "@vite-hub/ui/comment-marks.css?raw"
 import { commentLeaveMs } from "vite-hub/ui/headless"
@@ -1698,14 +1698,17 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     return inner.shadowRoot;
   }
 
+  // Move takes the pointer on a surface of its own and needs the page's focus events, so the page isn't held under it.
+  const holds = (t) => t !== "browse" && t !== "move";
   function setTool(next) {
     if (next === tool) return;
-    const wasHeld = tool !== "browse";
+    const wasHeld = holds(tool);
     if (tool === "mark") leaveMark();
+    if (tool === "move") leaveMove();
     tool = next;
     if (tool !== "browse") clearEditPreview();
-    self.__dropHold(tool === "browse" ? null : held);
-    if (!wasHeld && tool !== "browse") { heldHover = Array.from(document.querySelectorAll(":hover")); pointer = null; freeze(); }
+    self.__dropHold(holds(tool) ? held : null);
+    if (!wasHeld && holds(tool)) { heldHover = Array.from(document.querySelectorAll(":hover")); pointer = null; freeze(); }
     // The picture each comment keeps (shoot) starts sooner with its module loaded.
     if (tool === "comment") loadScreenshot().catch(() => { screenshotModule = null; });
     hovered = picked = null;
@@ -1714,17 +1717,17 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
       layer.remove(); layer = null;
       if (root !== shadow && root.host) root.host.remove();
     }
-    if (wasHeld && tool === "browse") { unfreeze(); leaveHeld(); }
-    if (tool === "mark") {
+    if (wasHeld && !holds(tool)) { unfreeze(); leaveHeld(); }
+    if (tool !== "browse") {
       getSelection().removeAllRanges();
       if (lastQuote) post({ type: "selection", clear: true });
       lastQuote = "";
+    }
+    if (tool === "mark") {
       layer = markLayer();
       (modalShadow() || shadow).appendChild(layer);
-    } else if (tool !== "browse") {
-      getSelection().removeAllRanges();
-      if (lastQuote) post({ type: "selection", clear: true });
-      lastQuote = "";
+    } else if (tool === "move") enterMove();
+    else if (tool !== "browse") {
       layer = document.createElement("div");
       layer.className = "draw" + (tool === "measure" ? " measure" : "");
       // In Comments mode a finger still scrolls and zooms the page: the browser takes the drag and cancels the pointer,
@@ -1933,15 +1936,15 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   }
   // The screenshot with the strokes on it, as the reader saw them, cut to the strokes and some of what's around them
   // (at least 640 by 360).
+  const grow = (from, to, min, max) => {
+    let a = from - 120, b = to + 120;
+    if (b - a < min) { a -= (min - (b - a)) / 2; b = a + min; }
+    if (a < 0) { b -= a; a = 0; }
+    if (b > max) { a -= b - max; b = max; }
+    return [Math.max(0, a), Math.min(max, b)];
+  };
   async function drawOn(picture, list, box) {
     const image = await createImageBitmap(picture), k = image.width / innerWidth;
-    const grow = (from, to, min, max) => {
-      let a = from - 120, b = to + 120;
-      if (b - a < min) { a -= (min - (b - a)) / 2; b = a + min; }
-      if (a < 0) { b -= a; a = 0; }
-      if (b > max) { a -= b - max; b = max; }
-      return [Math.max(0, a), Math.min(max, b)];
-    };
     const [x0, x1] = grow(box.left, box.right, 640, innerWidth), [y0, y1] = grow(box.top, box.bottom, 360, innerHeight);
     const canvas = document.createElement("canvas");
     try {
@@ -2003,6 +2006,113 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     const n = ++shots;
     post({ type: "area", areaLayout: article ? "plain" : undefined, selector, imageKey, label, ox, oy, ow, oh, rect: { left, top, right, bottom }, quote: quote || undefined, ink: commentInk.capture(list, { left: r.left + (ox / 1000) * r.width, top: r.top + (oy / 1000) * r.height, width: (ow / 1000) * r.width, height: (oh / 1000) * r.height }), shot: n });
     post({ type: "area-shot", shot: n, image: marked });
+  }
+
+  /**
+   * Move (movemode): the reviewer drags the page's elements to where they want them, rewrites their text or deletes
+   * them, and sends it all as one comment. Nothing is saved: Done names each change against the published page (the
+   * "area" and its changes, on the first element changed), and its picture is the same part of the page before and
+   * after. The page stays as the reviewer left it while they write, and Drop puts it back when the comment goes or is
+   * dropped ("move" reset). Only a page someone authored has the tool, and Drop sends it with the first "tool" message
+   * that asks for Move, as its source and stylesheet, so a page nobody rearranges never carries it.
+   */
+  let createMove = null;
+  function loadMove(move) {
+    const script = document.createElement("script");
+    script.textContent = "document.currentScript.tool=" + move.code;
+    document.head.appendChild(script).remove();
+    createMove = script.tool;
+    if (createMove) shadow.appendChild(document.createElement("style")).textContent = move.css;
+  }
+  // "sent" from Done until Drop asks for the page back, so leaving the tool for the comment keeps the changes.
+  let mover = null, moveState = "idle", moveSession = 0, moveBlock = null;
+  function enterMove() {
+    if (!mover) {
+      const moveLayer = document.createElement("div");
+      shadow.appendChild(moveLayer);
+      mover = createMove({
+        layer: moveLayer, labelOf,
+        pathOf: (el) => pathOf(el),
+        isPage: (el) => isDocumentHit(el, host),
+        onChange: (state) => post({ type: "moves", undo: state.undo, redo: state.redo }),
+        onLeave: () => post({ type: "key", key: "Escape" }),
+      });
+    }
+    if (moveState === "sent") mover.reset();
+    moveState = "on";
+    mover.start();
+  }
+  function leaveMove() {
+    moveSession++;
+    if (moveBlock) { moveBlock.remove(); moveBlock = null; }
+    if (moveState !== "on") return;
+    moveState = "idle";
+    mover.reset(); mover.stop();
+  }
+  function resetMove() {
+    if (moveState !== "sent") return;
+    moveState = "idle";
+    mover.reset();
+  }
+  // The same cut of the page as published and as the reviewer left it, each under its name: side by side when the cut
+  // is taller than wide, else one over the other.
+  async function beforeAfter(before, after, [x0, x1], [y0, y1]) {
+    const pair = [await createImageBitmap(before), await createImageBitmap(after)];
+    const k = Math.min(pair[0].width, pair[1].width) / innerWidth;
+    const w = Math.round((x1 - x0) * k), h = Math.round((y1 - y0) * k), bar = Math.round(24 * k), gap = Math.round(8 * k);
+    const across = h > w, canvas = document.createElement("canvas");
+    try {
+      canvas.width = across ? w * 2 + gap : w; canvas.height = across ? bar + h : (bar + h) * 2 + gap;
+      const g = canvas.getContext("2d");
+      g.fillStyle = "#171717"; g.fillRect(0, 0, canvas.width, canvas.height);
+      g.font = "600 " + 12 * k + "px ui-sans-serif, system-ui, sans-serif"; g.textBaseline = "middle";
+      pair.forEach((shot, i) => {
+        const x = across ? i * (w + gap) : 0, y = across ? 0 : i * (bar + h + gap), from = shot.width / innerWidth;
+        g.fillStyle = "#fafafa"; g.fillText(i ? "After" : "Before", x + 8 * k, y + bar / 2);
+        g.drawImage(shot, x0 * from, y0 * from, (x1 - x0) * from, (y1 - y0) * from, x, y + bar, w, h);
+      });
+      const blob = (type, quality) => new Promise((resolve) => canvas.toBlob(resolve, type, quality));
+      let out = await blob("image/webp", 0.9);
+      if (!out || out.size > MAX_BYTES) out = await blob("image/jpeg", 0.8);
+      return out && out.size <= MAX_BYTES ? out : null;
+    } finally {
+      pair.forEach((shot) => shot.close());
+      canvas.width = canvas.height = 0;
+    }
+  }
+  async function finishMove() {
+    if (tool !== "move" || moveState !== "on") return;
+    const entries = mover.changes();
+    // Nothing differs from the published page: Done leaves the tool.
+    if (!entries.length) return post({ type: "key", key: "Escape" });
+    if (entries.length > ${MAX_MOVE_CHANGES}) return post({ type: "move-over" });
+    moveState = "sent";
+    const session = ++moveSession, stale = () => session !== moveSession;
+    // Nothing more changes while the two pictures are taken.
+    mover.stop();
+    moveBlock = document.createElement("div");
+    moveBlock.className = "draw"; moveBlock.style.cursor = "progress";
+    shadow.appendChild(moveBlock);
+    const changes = entries.map((entry) => entry.change), target = changes[0].target;
+    let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+    for (const { box } of changes) for (const b of [box.before, box.after]) if (b) {
+      left = Math.min(left, b.x - scrollX); top = Math.min(top, b.y - scrollY);
+      right = Math.max(right, b.x + b.w - scrollX); bottom = Math.max(bottom, b.y + b.h - scrollY);
+    }
+    const across = grow(left, right, 640, innerWidth), down = grow(top, bottom, 360, innerHeight);
+    const r = entries[0].element.getBoundingClientRect();
+    // A picture that can't be taken stays null: the comment still carries what changed.
+    let image = null;
+    try {
+      const after = await captureViewport(host, stale);
+      const before = after && !stale() ? await mover.published(() => captureViewport(host, stale)) : null;
+      if (before && !stale()) image = await beforeAfter(before, after, across, down);
+    } catch (e) {}
+    // Left before the pictures were done: nobody writes this comment, so the page goes back.
+    if (stale()) return resetMove();
+    const n = ++shots;
+    post({ type: "area", selector: target.selector, label: target.label.slice(0, ${MAX_COMMENT_LABEL}), ox: 0, oy: 0, ow: 1000, oh: 1000, rect: { left: r.left, top: r.top, right: r.right, bottom: r.bottom }, changes, shot: n });
+    post({ type: "area-shot", shot: n, image });
   }
 
   /**
@@ -2300,7 +2410,8 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (m.type === "clear-selection") { getSelection().removeAllRanges(); if (lastQuote) post({ type: "selection", clear: true }); lastQuote = ""; draft.innerHTML = ""; setDrawn(null); zoomDraft(); if (highlights) CSS.highlights.delete("vh-comment-draft"); if (drafted) { drafted = null; quietUntil = Date.now() + 3000; render(); } }
     if (m.type === "hold-selection" && lastRange) { drafted = lastRange; if (highlights) CSS.highlights.set("vh-comment-draft", new Highlight(drafted)); render(); }
     // Answered once the page is held, so Drop can take focus without the page seeing it go (EVENT_HOLD).
-    if (m.type === "tool" && /^(browse|comment|measure|mark)$/.test(m.tool)) { pointComments = m.pointComments === true; clickComments = m.clickComments === true; if (m.pen) setPen(m.pen); setTool(m.tool); post({ type: "tool", tool }); }
+    if (m.type === "tool" && m.tool === "move" && m.move && AUTHORED && !createMove) loadMove(m.move);
+    if (m.type === "tool" && (/^(browse|comment|measure|mark)$/.test(m.tool) || (m.tool === "move" && createMove))) { pointComments = m.pointComments === true; clickComments = m.clickComments === true; if (m.pen) setPen(m.pen); setTool(m.tool); post({ type: "tool", tool }); }
     if (m.type === "viewer-shortcuts") { viewerKeys = Array.isArray(m.keys) ? m.keys : []; viewerUndo = m.undo === true; }
     if (m.type === "pen") setPen(m);
     if (m.type === "swipe") { swipeOn = m.on === true; if (!swipeOn) stopSwipe(); }
@@ -2316,6 +2427,12 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     }
     if (m.type === "mark" && m.do === "undo") undoMark();
     if (m.type === "mark" && m.do === "done") finishMark();
+    if (m.type === "move" && tool === "move" && moveState === "on") {
+      if (m.do === "undo") mover.undo();
+      if (m.do === "redo") mover.redo();
+      if (m.do === "done") finishMove();
+    }
+    if (m.type === "move" && m.do === "reset") resetMove();
     if (m.type === "view") setView(m);
     if (m.type === "clear-area") { draft.innerHTML = ""; setDrawn(null); zoomDraft(); }
     if (m.type === "cancel-shot" && typeof m.shot === "number") liveShots.delete(m.shot);
@@ -2367,7 +2484,8 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (tool === "mark" && /^( |ArrowUp|ArrowDown|ArrowLeft|ArrowRight|PageUp|PageDown|Home|End)$/.test(e.key)) {
       e.preventDefault(); e.stopPropagation(); return;
     }
-    if (e.key !== "Escape" || tool === "browse") return;
+    // Move reads the keyboard itself: Escape ends a drag, then lets go of the element, then leaves.
+    if (e.key !== "Escape" || !holds(tool)) return;
     e.stopPropagation();
     if (picked) { picked = null; return redraw(); }
     post({ type: "key", key: "Escape" });
@@ -2390,6 +2508,8 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
       if (key === "enter") { e.preventDefault(); return finishMark(); }
       if ((e.metaKey || e.ctrlKey) && key === "z") { e.preventDefault(); return undoMark(); }
     }
+    // ⌘Enter sends what Move changed. Enter alone is Move's own key, for the element's text.
+    if (tool === "move" && (e.metaKey || e.ctrlKey) && key === "enter" && !e.defaultPrevented) { e.preventDefault(); return finishMove(); }
     if ((viewerKeys.length || viewerUndo) && tool !== "mark" && !typing && !e.defaultPrevented && !e.isComposing && !e.altKey && !openLayer()) {
       const modified = e.metaKey || e.ctrlKey;
       const shortcut = (e.shiftKey ? "Shift+" : "") + key.toUpperCase();
@@ -2407,7 +2527,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (lastQuote && (key === "c" || key === "e")) { e.preventDefault(); return post({ type: "key", key }); }
     // Shift+D is Download and D is Draft, so the frame keeps them apart.
     if (key === "d" && e.shiftKey) post({ type: "key", key: "D", tool });
-    else if (/^[vrsuxbpatzjkld[1-9]$/.test(key) || (tool === "mark" && key === "]")) post({ type: "key", key, tool });
+    else if (/^[vrsuxbpatzjklmd[1-9]$/.test(key) || (tool === "mark" && key === "]")) post({ type: "key", key, tool });
     // An image's page (the one Drop takes point comments on) has no use for ← and →: Drop moves to the folder's next image.
     if (pointComments && (e.key === "ArrowLeft" || e.key === "ArrowRight")) post({ type: "key", key: e.key });
   });

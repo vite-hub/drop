@@ -31,6 +31,9 @@ test("statuses refresh until nothing more can happen to the message", () => {
 
 test("a session shows as the start of its own id", () => {
   assert.equal(shortSession("t3-thread://v2/slimbook/96d69c8c-b778-4c85"), "96d69c8c")
+  assert.equal(shortSession("t3:mcp:34d1acc7-cbb1-431c"), "34d1acc7")
+  assert.equal(shortSession("t3-thread://v2/slimbook/mcp%3A34d1acc7-cbb1-431c"), "34d1acc7")
+  assert.equal(shortSession("claude:a9c34149-802d-467d"), "a9c34149")
   assert.equal(shortSession("ses_01"), "ses_01")
 })
 

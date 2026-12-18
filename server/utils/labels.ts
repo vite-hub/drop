@@ -309,13 +309,17 @@ export async function labelsOf(rows: Labelled[]): Promise<Map<string, DropLabel>
     keys.get(item.ownerId)!.add(item.labelKey!)
   }
   const defs = new Map<string, LabelRow>()
-  for (const [ownerId, set] of keys)
-    for (const chunk of chunkParameters([...set], { reserved: 10 }))
-      for (const label of await db
-        .select()
-        .from(dropLabels)
-        .where(and(eq(dropLabels.ownerId, ownerId), inArray(dropLabels.key, chunk))))
-        defs.set(definitionKey(ownerId, label.key), label)
+  const batches = await Promise.all(
+    [...keys].flatMap(([ownerId, set]) =>
+      chunkParameters([...set], { reserved: 10 }).map((chunk) =>
+        db
+          .select()
+          .from(dropLabels)
+          .where(and(eq(dropLabels.ownerId, ownerId), inArray(dropLabels.key, chunk))),
+      ),
+    ),
+  )
+  for (const batch of batches) for (const label of batch) defs.set(definitionKey(label.ownerId, label.key), label)
   const identities = new Map(
     await Promise.all(
       [...defs.keys()].map(async (key) => [key, hex(await sha256(new TextEncoder().encode(key)))] as const),

@@ -149,6 +149,11 @@ function useDropComments(options: {
     { flush: "post" },
   )
   const comments = useComments({ client, subject, user, can, hotkey: false })
+  watch(
+    () => drop()?.id,
+    () => files.clear(),
+  )
+  onScopeDispose(() => files.clear())
 
   const images = computed(() => attachmentsOf(options.source()))
   const people = computed(() => {

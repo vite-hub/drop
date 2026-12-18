@@ -48,7 +48,7 @@ function inlineCss(files: ProjectFiles, path: string, css: string): string {
   })
 }
 
-const MODULE_SPECIFIER = /(?<![\w$.-])(from\s*|import\s*\(\s*|import\s*)(['"`])([^'"`\n]+)\2/g
+const MODULE_SPECIFIER = /(?<![\w$.-])(from\s*|import\s*\(\s*|import\s*)(['"]|(?<=import\s*\(\s*)`)([^'"`\n]+)\2/g
 const isPath = (specifier: string) => /^(?:\.{1,2}\/|\/)/.test(specifier)
 
 const FILE_SCHEME = "drop-file://"

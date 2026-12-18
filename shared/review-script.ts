@@ -81,6 +81,7 @@ const STYLE =
 .meta b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .meta time { color: var(--muted); font-size: 12px; white-space: nowrap; }
 .text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.text a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .where { margin: 0 0 6px; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .avatar { display: inline-grid; place-items: center; width: 22px; height: 22px; flex: none; overflow: hidden; border-radius: 11px; background: var(--primary); color: var(--primary-fg); font: 600 10px/1 ui-sans-serif, system-ui, sans-serif; }
 .avatar img { width: 100%; height: 100%; object-fit: cover; }
@@ -1014,6 +1015,22 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     if (text !== undefined) node.textContent = text;
     return node;
   }
+  // A message's text with its web addresses as links, such as the ticket an agent filed.
+  function linked(body) {
+    const text = el("p", "text");
+    let at = 0;
+    linkify.find(body, "url").forEach((link) => {
+      if (!/^https?:/i.test(link.href)) return;
+      const anchor = el("a", "", link.value);
+      anchor.href = link.href;
+      anchor.target = "_blank";
+      anchor.rel = "noopener noreferrer";
+      text.append(body.slice(at, link.start), anchor);
+      at = link.end;
+    });
+    text.append(body.slice(at));
+    return text;
+  }
 
   // Throttle missing targets on pages that re-render every frame (drop#163).
   const MISS_MS = 500;
@@ -1339,7 +1356,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       const gone = away(message) ? "Outdated: the page no longer has " : "Was on ";
       item.appendChild(el("p", "where", gone + message.element.label));
     }
-    item.appendChild(el("p", "text", message.body));
+    item.appendChild(linked(message.body));
     if (first && message.fields) {
       const chips = el("div", "chips");
       Object.keys(message.fields).forEach((name) => {

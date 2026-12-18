@@ -207,7 +207,7 @@ export async function sitesFor(
   event?: H3Event,
   access: "view" | "comment" = "comment",
 ) {
-  const where = sitesCovering(origin)
+  const where = event && siteCoversDrop(event, origin) ? null : sitesCovering(origin)
   if (!where) return []
   const limit = 50
   const pageSize = 500
@@ -508,7 +508,7 @@ export async function createSiteDrop(
   const siteUrl = siteAddress(input.url)
   if (!siteUrl) throw new HTTPError({ status: 400, statusText: `That address can't be reviewed. ${SITE_ADDRESS_RULE}` })
   const previewPulls = input.previewPulls ? checkedPreviewPulls(siteUrl, input.previewPulls) : null
-  if (event && siteCoversDrop(event, siteUrl))
+  if (event && !isSitePattern(siteUrl) && siteCoversDrop(event, siteUrl))
     throw new HTTPError({
       status: 400,
       statusText: "That address is Drop itself or where it shows drops, which can't be a site to review.",

@@ -1,5 +1,4 @@
 import { defineCachedFunction } from "nitro/cache"
-import { parse } from "tldts"
 import { FAVICON_PATH } from "#shared/resources"
 import { siteTile } from "#shared/site-tile"
 
@@ -43,11 +42,14 @@ async function providerIcon(url: string): Promise<Favicon | null> {
 }
 
 const PUBLIC_SUFFIXES = { allowPrivateDomains: true, detectSpecialUse: true }
-const publicSite = (host: string) => {
+const loadTldts = () => import("tldts")
+
+async function publicSite(host: string) {
+  const { parse } = await loadTldts()
   const site = parse(host, PUBLIC_SUFFIXES)
   return !site.isSpecialUse && (site.isIcann || site.isPrivate) ? site : null
 }
-const tileName = (host: string, site = publicSite(host)) => site?.domainWithoutSuffix || host
+const tileName = (host: string, site: Awaited<ReturnType<typeof publicSite>>) => site?.domainWithoutSuffix || host
 
 function hostsOf(host: string, site: string | null | undefined) {
   if (!site) return []
@@ -58,7 +60,7 @@ function hostsOf(host: string, site: string | null | undefined) {
 
 export const siteIcon = defineCachedFunction(
   async (host: string): Promise<Favicon> => {
-    const site = publicSite(host)
+    const site = await publicSite(host)
     for (const candidate of hostsOf(host, site?.domain)) {
       const icon = await ownIcon(candidate)
       if (icon) return icon
@@ -75,12 +77,16 @@ export const siteIcon = defineCachedFunction(
   },
 )
 
-export const absoluteFavicons = (html: string, origin: string) =>
-  html.replace(
-    new RegExp(`(\\s)src="(${FAVICON_PATH}([^"]*))"`, "g"),
-    (_attribute, space: string, src: string, requested: string) => {
-      const host = requested.toLowerCase().replace(/:\d{1,5}$/, "")
-      const name = FAVICON_HOST.test(host) ? tileName(host) : null
-      return `${space}src="${origin}${src}"${name ? ` data-drop-site="${name}"` : ""}`
-    },
-  )
+const FAVICON_SRC = new RegExp(`(\\s)src="(${FAVICON_PATH}([^"]*))"`, "g")
+
+export async function absoluteFavicons(html: string, origin: string) {
+  if (!html.includes(FAVICON_PATH)) return html
+  const { parse } = await loadTldts()
+  return html.replace(FAVICON_SRC, (_attribute, space: string, src: string, requested: string) => {
+    const host = requested.toLowerCase().replace(/:\d{1,5}$/, "")
+    const parsed = FAVICON_HOST.test(host) ? parse(host, PUBLIC_SUFFIXES) : null
+    const site = parsed && !parsed.isSpecialUse && (parsed.isIcann || parsed.isPrivate) ? parsed : null
+    const name = FAVICON_HOST.test(host) ? tileName(host, site) : null
+    return `${space}src="${origin}${src}"${name ? ` data-drop-site="${name}"` : ""}`
+  })
+}

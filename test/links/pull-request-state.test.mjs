@@ -53,6 +53,17 @@ test("a pull request GitHub doesn't answer for keeps its avatar, and the answer 
   assert.equal(asked.length, 2, "each pull request is asked for once")
 })
 
+test("repeated links to the same pull request issue only one GitHub fetch and decorate every chip", async () => {
+  github({ 99: { state: "open", draft: false, merged: false } })
+  const { html } = await renderMarkdownCached(
+    "pr-dedup.md",
+    async () => `${link(99)} and ${link(99)} and [diff](https://github.com/acme/portal/pull/99/files)`,
+  )
+  const shown = await withPullRequestStates(html)
+  assert.deepEqual(states(shown), ["open", "open", "open"])
+  assert.deepEqual(asked, ["/repos/acme/portal/pulls/99"])
+})
+
 test("a link to a pull request elsewhere than GitHub, or to an issue, is left alone", async () => {
   github({})
   const { html } = await renderMarkdownCached(

@@ -23,7 +23,7 @@ export const canSuggest = (body: string, suggested: string) => !body || body ===
 export const isPendingStart = (status: Status) => ["sent", "queued", "working"].includes(status)
 
 export function shortSession(session: string) {
-  const id = session.slice(session.lastIndexOf("/") + 1)
+  const id = session.split(/[/:]|%3A/i).at(-1)!
   return id.length > 12 ? id.slice(0, 8) : id
 }
 
