@@ -50,7 +50,7 @@ import type {
   RelatedDrop,
   SiteReviewItem,
 } from "#shared/types"
-import { CommentSelectionBar, ConnectionStatus, ConnectionStatusLabel, createCommentVisibility } from "vite-hub/ui"
+import { CommentSelectionBar, createCommentVisibility } from "vite-hub/ui"
 import "vite-hub/ui/styles/review.css"
 
 const {
@@ -3703,31 +3703,7 @@ watch(
             :markdown="drop.content"
             :header-height="headerHeight"
           >
-            <template #actions>
-              <UiButton
-                v-if="live.refused.value"
-                size="xs"
-                :label="`Open v${live.refused.value}`"
-                @click="live.openRefused()"
-              />
-              <UiButton v-else-if="!live.writable.value" label="Close" size="xs" variant="ghost" @click="live.leave" />
-              <UiButton
-                v-else-if="live.saveError.value"
-                label="Not saved · Retry"
-                size="xs"
-                :loading="live.saving.value"
-                variant="ghost"
-                @click="live.save"
-              />
-              <ConnectionStatus
-                v-else-if="live.status.value !== 'connected'"
-                class="px-2 text-xs text-muted data-[status=reconnecting]:text-error"
-                :status="live.status.value"
-              >
-                <ConnectionStatusLabel />
-              </ConnectionStatus>
-              <UiButton v-else label="Done" size="xs" variant="ghost" @click="live.leave" />
-            </template>
+            <template #actions><ViewerEditActions done :live="live" /></template>
           </LazyViewerEditor>
           <LazyViewerFolder
             v-if="drop.kind === 'folder'"
@@ -4131,6 +4107,7 @@ watch(
               class="w-1 shrink-0"
               :class="prototypeCanvas && 'max-sm:hidden'"
             />
+            <ViewerEditActions v-if="editing && !editorReady" :live="live" />
             <UiTooltip
               v-if="presence.people.value.length && !barActions.some((action) => action.id === 'share')"
               :content="{ side: 'top', sideOffset: 8 }"
