@@ -164,6 +164,7 @@ type Row = {
   via?: string | null
   model?: string | null
   harness?: string | null
+  through?: string | null
   subject: string | null
   thread_id: string | null
   n: number | null
@@ -243,7 +244,8 @@ function newest(
           coalesce(r.is_read, 0) AND r.snoozed_until IS NULL AS read, r.done_by IS NOT NULL AS done, r.done_by,
           card.title AS body, card.owner_id AS author_id, owner.name AS author_name, owner.image AS author_image,
           CASE WHEN card.actor_kind = 'agent' THEN card.actor_name END AS agent,
-          json_extract(card.agent, '$.harness') AS harness, json_extract(card.agent, '$.model') AS model,
+          json_extract(card.agent, '$.harness') AS harness, json_extract(card.agent, '$.through') AS through,
+          json_extract(card.agent, '$.model') AS model,
           card.parent_id AS folder_id
         FROM (SELECT f.user_id, d.id, d.owner_id, d.actor_kind, d.actor_name, d.agent, d.title, d.parent_id,
           d.placed_at, CASE WHEN d.kind = 'app' THEN d.updated_at ELSE d.created_at END AS created_at,
@@ -326,7 +328,7 @@ function toItem(
   const visible = readable(drop, who) ? drop : undefined
   const writer =
     row.agent && row.harness !== undefined
-      ? declaredAgent(knownAgent(row.agent)?.label ?? row.agent, row.harness)
+      ? declaredAgent(knownAgent(row.agent)?.label ?? row.agent, row.harness, row.through)
       : null
   const via = writer ? writer.via : row.via
   const author = {
