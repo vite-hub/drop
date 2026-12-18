@@ -81,7 +81,6 @@ function inlineCss(files: ProjectFiles, path: string, css: string): string {
   })
 }
 
-// A template literal names a module only inside `import(`; after `from` it is prose, like "from `localhost`" in a bundle's error text.
 const MODULE_SPECIFIER = /(?<![\w$.-])(from\s*|import\s*\(\s*|import\s*)(['"]|(?<=import\s*\(\s*)`)([^'"`\n]+)\2/g
 const isPath = (specifier: string) => /^(?:\.{1,2}\/|\/)/.test(specifier)
 
