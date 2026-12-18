@@ -16,7 +16,7 @@ const WORDS = {
   queued: "Queued for agent",
   working: "Agent working",
   replied: "Agent replied",
-  failed: "Could not be delivered",
+  failed: "Not delivered",
   gone: "Session gone",
   cancelled: "Message cancelled",
   ended: "Ended without replying",
