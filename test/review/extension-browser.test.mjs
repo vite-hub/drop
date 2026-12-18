@@ -229,10 +229,13 @@ test("the draft shows the clean capture, allows more ink, and sends the edited p
     const original = await img.getAttribute("src")
     const dialog = ui.getByRole("dialog", { name: "Draw on screenshot" })
     await dialog.waitFor()
+    // The screenshot sits beside the comment, so strokes are placed by where it is, not by the viewport.
+    const shot = await dialog.locator("img").boundingBox()
+    const at = (fx, fy) => [shot.x + shot.width * fx, shot.y + shot.height * fy]
     for (const key of ["Enter", "Space"]) {
-      await page.mouse.move(260, 100)
+      await page.mouse.move(...at(0.2, 0.15))
       await page.mouse.down()
-      await page.mouse.move(300, 180, { steps: 4 })
+      await page.mouse.move(...at(0.25, 0.3), { steps: 4 })
       await page.mouse.up()
       await dialog.getByRole("button", { name: "Cancel" }).press(key)
       assert.equal(await dialog.isVisible(), false)
@@ -241,9 +244,9 @@ test("the draft shows the clean capture, allows more ink, and sends the edited p
       await preview.click()
     }
     await dialog.locator('[data-tip="pen"]').click()
-    await page.mouse.move(350, 240)
+    await page.mouse.move(...at(0.3, 0.4))
     await page.mouse.down()
-    await page.mouse.move(550, 240, { steps: 10 })
+    await page.mouse.move(...at(0.7, 0.4), { steps: 10 })
     await page.mouse.up()
     await dialog.getByRole("button", { name: "Done" }).click()
     await expect.poll(() => img.getAttribute("src")).not.toBe(original)
@@ -255,7 +258,8 @@ test("the draft shows the clean capture, allows more ink, and sends the edited p
       const pixels = await createImageBitmap(blob)
       const ctx = new OffscreenCanvas(pixels.width, pixels.height).getContext("2d")
       ctx.drawImage(pixels, 0, 0)
-      if (ctx.getImageData(450, 240, 1, 1).data[0] < 40) throw new Error("Missing stroke")
+      if (ctx.getImageData(Math.round(pixels.width * 0.5), Math.round(pixels.height * 0.4), 1, 1).data[0] < 40)
+        throw new Error("Missing stroke")
       return btoa(String.fromCharCode(...new Uint8Array(await blob.arrayBuffer())))
     })
     await ui.getByRole("button", { name: "Send" }).click()
@@ -268,6 +272,62 @@ test("the draft shows the clean capture, allows more ink, and sends the edited p
     await browser.close()
   }
 }, 30_000)
+
+test("the screenshot editor is an overlay beside the comment that keeps the drawing however it closes", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, ui } = await open(browser)
+    await inject(page)
+    await compose(page, ui, "First words")
+    const draft = ui.locator(".pop")
+    const preview = draft.getByRole("button", { name: "View and draw on screenshot" })
+    await expect.poll(() => preview.isEnabled()).toBe(true)
+    const dialog = ui.getByRole("dialog", { name: "Draw on screenshot" })
+    const note = dialog.getByRole("textbox", { name: "Comment" })
+    const draw = async () => {
+      const shot = await dialog.locator("img").boundingBox()
+      await dialog.locator('[data-tip="pen"]').click()
+      await page.mouse.move(shot.x + shot.width * 0.3, shot.y + shot.height * 0.4)
+      await page.mouse.down()
+      await page.mouse.move(shot.x + shot.width * 0.7, shot.y + shot.height * 0.4, { steps: 8 })
+      await page.mouse.up()
+    }
+    // The comment is the same one as the draft's, in both places.
+    await preview.click()
+    await dialog.waitFor()
+    assert.equal(await note.inputValue(), "First words")
+    await note.fill("Changed here")
+    // Esc keeps the drawing on the screenshot.
+    const original = await preview.locator("img").getAttribute("src")
+    await draw()
+    await page.keyboard.press("Escape")
+    assert.equal(await dialog.isVisible(), false)
+    await expect.poll(() => preview.locator("img").getAttribute("src")).not.toBe(original)
+    assert.equal(await draft.getByRole("textbox", { name: "Comment" }).inputValue(), "Changed here")
+    // So do the X and a click on the dark area.
+    for (const close of [() => dialog.getByRole("button", { name: "Close" }).click(), () => page.mouse.click(8, 8)]) {
+      await expect.poll(() => preview.isEnabled()).toBe(true)
+      const before = await preview.locator("img").getAttribute("src")
+      await preview.click()
+      await dialog.waitFor()
+      await draw()
+      await close()
+      assert.equal(await dialog.isVisible(), false)
+      await expect.poll(() => preview.locator("img").getAttribute("src")).not.toBe(before)
+    }
+    // Send in the editor sends the comment with the screenshot.
+    await expect.poll(() => preview.isEnabled()).toBe(true)
+    await preview.click()
+    await dialog.waitFor()
+    await note.fill("Sent from the editor")
+    await dialog.getByRole("button", { name: "Send" }).click()
+    await expect
+      .poll(async () => (await sent(page, "upload")).map((m) => m.data.body))
+      .toEqual(["Sent from the editor"])
+  } finally {
+    await browser.close()
+  }
+}, 40_000)
 
 test("the extension's Comments names the page's open comments, not what's new on the whole review", async () => {
   const browser = await chromium.launch()
