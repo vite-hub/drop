@@ -791,7 +791,8 @@ async function editedText(previous: DropRow | null, edits: NonNullable<PublishIn
     })
   let text = await readText(previous.blobKey)
   for (const [index, { find, replace }] of edits.entries()) {
-    const found = text.split(find).length - 1
+    let found = 0
+    for (let at = text.indexOf(find); at !== -1; at = text.indexOf(find, at + 1)) found++
     if (found !== 1) {
       const where = `v${previous.version} of ${previous.id}${index ? " after the edits before it" : ""}`
       throw new HTTPError({

@@ -154,6 +154,13 @@ test("an edit that matches nothing or more than once fails by number and publish
   assert.match(missing.message, /Edit 2 of 2 failed, so nothing was published: its find text isn't in v1 of \w+ after/)
   const repeated = await edit([{ find: "ne", replace: "NE" }])
   assert.match(repeated.message, /Edit 1 of 1 failed.*is in v1 of \w+ 2 times/)
+  const overlapping = await call(publish, { markdown: "---- and ----", note: "Rules", lifetime: "review" })
+  const overlap = await call(publish, {
+    previous: overlapping.structuredContent.id,
+    edits: [{ find: "---", replace: "***" }],
+    note: "Edit",
+  })
+  assert.match(overlap.message, /Edit 1 of 1 failed.*is in v1 of \w+ 4 times/)
   assert.match((await edit([{ find: "", replace: "x" }])).message, /find/)
   assert.match((await edit([])).message, /edits/)
   assert.deepEqual(versions(doc.id), [1, 0])
