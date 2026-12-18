@@ -144,6 +144,34 @@ test("leaving Move without Done puts the page back, and Escape asks to leave", {
   })
 })
 
+test("a click before the Move tool arrives doesn't reach the page", { timeout: 60_000 }, async () => {
+  await withFrame(async ({ page, send, tool, order, drag }) => {
+    const frame = page.frames()[1]
+    const clicks = () => frame.evaluate(() => window.clicks ?? 0)
+    await frame.evaluate(() => document.querySelector("#a").addEventListener("click", () => (window.clicks = 1)))
+    await send({ type: "tool", tool: "move" })
+    await frame.waitForFunction(() => {
+      const cover = document.querySelector("drop-comments").shadowRoot.elementFromPoint(60, 40)
+      return cover && getComputedStyle(cover).cursor === "progress"
+    })
+    await page.mouse.click(A.x, A.y)
+    assert.equal(await clicks(), 0)
+
+    // Leaving before the tool arrives gives the page back.
+    await tool("browse")
+    await page.mouse.click(A.x, A.y)
+    assert.equal(await clicks(), 1)
+
+    await send({ type: "tool", tool: "move" })
+    await tool("move")
+    const covers = () =>
+      document.querySelector("drop-comments").shadowRoot.querySelectorAll('[style*="progress"]').length
+    assert.equal(await frame.evaluate(covers), 0)
+    await drag(A, { x: C.x + 30, y: C.y })
+    assert.deepEqual(await order(), ["b", "c", "a"])
+  })
+})
+
 test("a document Drop wrote itself has no Move", { timeout: 60_000 }, async () => {
   await withFrame(async ({ page, tool, order, drag }) => {
     await page.evaluate((m) => send(m), MOVE)
