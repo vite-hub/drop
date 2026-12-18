@@ -4,6 +4,7 @@ import { afterEach, beforeEach, test, vi } from "vite-plus/test"
 import { createMcpHandler } from "nitro-mcp-toolkit"
 import { commentActions, commentsRuntime } from "vite-hub/comments/server"
 import { H3Event, toResponse } from "vite-hub/server"
+import { createCommentsHandler } from "vite-hub/comments/runtime"
 import { flushComments, insertDrop, migrate, reset, settle, sql, state } from "../cost/harness.mjs"
 
 const { default: agentGet } = await import("../../server/api/drops/[id]/agent/index.get.ts")
@@ -33,6 +34,7 @@ const { default: updateDrop } = await import("../../server/mcp/tools/update_drop
 const { default: listDrops } = await import("../../server/mcp/tools/list_drops.ts")
 const { default: inboxList } = await import("../../server/mcp/tools/inbox_list.ts")
 const { siteCommentTools } = await import("../../server/mcp/site-comments.ts")
+const { default: comments } = await import("../../server/comments.ts")
 const { computer } = await import("./people.mjs")
 const { listActivity } = await import("../../server/utils/activity.ts")
 const { requireBlobAccess } = await import("../../server/utils/content-access.ts")
@@ -243,6 +245,32 @@ test("another admin has their own conversation, and can't read, cancel or answer
     (await feed()).map(({ messageId }) => messageId),
     [message.id],
   )
+})
+
+test("the Comments API gives each admin only their own private threads on a drop, the owner included", async () => {
+  const api = createCommentsHandler({ comments, realtime: false })
+  const fetchAs = async (who, path) => {
+    state.who = who
+    const response = await api.fetch(new Request(`${ORIGIN}/_vitehub/comments${path}`))
+    return { status: response.status, body: await response.json() }
+  }
+  const listed = async (who) => {
+    const { status, body } = await fetchAs(who, "/threads?subjectKind=agent&subjectId=doc")
+    return status === 200 ? body.data.map(({ author }) => author.id) : status
+  }
+  const mine = await send({ body: "From the owner" })
+  const theirs = await send({ body: "From another admin" }, boss)
+  const threadOf = (message) =>
+    sql.prepare("SELECT thread_id AS id FROM vitehub_comment_messages WHERE id = ?").get(message.body.message.id).id
+
+  assert.deepEqual(await listed(ada), ["ada"])
+  assert.deepEqual(await listed(boss), ["boss"])
+  const author = async (who, message) => (await fetchAs(who, `/threads/${threadOf(message)}`)).body.data?.author.id
+  assert.equal(await author(ada, theirs), undefined)
+  assert.equal(await author(boss, mine), undefined)
+  assert.equal(await author(ada, mine), "ada")
+  assert.equal(await author(boss, theirs), "boss")
+  assert.equal(await listed(mate), 403)
 })
 
 test("an owner's message reads back as sent, and gives one feed event with ids only", async () => {
