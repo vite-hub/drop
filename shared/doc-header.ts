@@ -1,3 +1,4 @@
+import { escapeUTF8 as escapeHtml } from "entities"
 import COPY_ICON_CSS from "./copy-icon.css?raw"
 import { labelLetter, labelTones } from "./label-tones"
 import { siteTile } from "./site-tile"
@@ -18,7 +19,7 @@ export type DocHeaderFact = {
   who?: DocHeaderWho
   folder?: string
 }
-type DocHeaderLabel = {
+export type DocHeaderLabel = {
   id: string
   name: string
   color: string
@@ -79,9 +80,27 @@ const MASKS = Object.fromEntries(
   ]),
 )
 
-const CSS = `
-.drop-head { position: relative; grid-template-columns: max-content minmax(0, 1fr); column-gap: 1rem; }
-.drop-head > div, drop-doc-label, drop-doc-facts, drop-doc-facts > div, drop-doc-facts > div > div { grid-column: 1 / -1; grid-template-columns: subgrid; column-gap: 1rem; }
+export function docHeaderLabelHtml(label: DocHeaderLabel): string {
+  const hex = /^#[0-9a-f]{6}$/i.test(label.color) ? label.color : "#737373"
+  const style = Object.entries(labelTones(hex))
+    .map(([key, value]) => `${key}:${value}`)
+    .join(";")
+  const tile = `<span class="drop-tile">${escapeHtml(labelLetter(label.name))}</span>`
+  const mark = label.icon ? `<img src="${escapeHtml(label.icon)}" alt="" referrerpolicy="no-referrer">` : tile
+  const tip = label.description ? `${label.name} \u2014 ${label.description}` : label.name
+  const key = JSON.stringify({
+    id: label.id,
+    name: label.name,
+    color: label.color,
+    icon: label.icon,
+    description: label.description,
+  })
+  return `<drop-doc-label data-label-key="${escapeHtml(key)}" data-label-letter="${escapeHtml(labelLetter(label.name))}"><dt>Label</dt><dd><span class="drop-label" style="${escapeHtml(style)}">${mark}${escapeHtml(label.id)}<span class="drop-label-tip" role="tooltip">${escapeHtml(tip)}</span></span></dd></drop-doc-label>`
+}
+
+export const DOC_HEADER_CSS = `
+article > dl.cfm, .drop-head { position: relative; grid-template-columns: max-content minmax(0, 1fr); column-gap: 1rem; }
+article > dl.cfm > div, .drop-head > div, drop-doc-label, drop-doc-facts, drop-doc-facts > div, drop-doc-facts > div > div { grid-column: 1 / -1; grid-template-columns: subgrid; column-gap: 1rem; }
 .drop-head.drop-acts > div:first-of-type > dd { padding-right: 7.5rem; }
 drop-doc-actions { position: absolute; top: 0; right: 0; display: flex; align-items: center; height: 2rem; user-select: none; }
 drop-doc-actions[hidden], drop-doc-more[hidden], drop-doc-facts[hidden] { display: none; }
@@ -139,6 +158,7 @@ drop-doc-more { position: absolute; right: 0; display: flex; align-items: center
 .drop-more-word > span[aria-hidden="true"] { opacity: 0; filter: blur(2px); transform: translateY(4px); }
 .drop-more-word > span:first-child[aria-hidden="true"] { transform: translateY(-4px); }
 drop-doc-facts { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .24s cubic-bezier(.23,1,.32,1), opacity .18s cubic-bezier(.23,1,.32,1); }
+.drop-head:not(.drop-open):has(> drop-doc-facts:not([hidden])) { padding-bottom: .625rem; }
 .drop-open > drop-doc-facts { grid-template-rows: 1fr; opacity: 1; }
 drop-doc-facts > div { display: grid; row-gap: .125rem; min-height: 0; overflow: hidden; }
 drop-doc-facts > div > div, drop-doc-label { display: grid; align-items: start; }
@@ -155,7 +175,7 @@ drop-doc-label dd { display: flex; align-items: center; margin: 0; }
 .drop-fact-part + .drop-fact-part { margin-left: .5rem; }
 .drop-fact-part svg { width: .875rem; height: .875rem; }
 @container cfm (max-width: 22rem) {
-  .drop-head > div, drop-doc-label, drop-doc-facts, drop-doc-facts > div, drop-doc-facts > div > div { grid-template-columns: minmax(0, 1fr); }
+  article > dl.cfm > div, .drop-head > div, drop-doc-label, drop-doc-facts, drop-doc-facts > div, drop-doc-facts > div > div { grid-template-columns: minmax(0, 1fr); }
   .drop-head.drop-acts > div:first-of-type > dd { padding-right: 0; }
 }
 .drop-head .cp.drop-folded { display: none; }
@@ -179,9 +199,6 @@ export const DOC_HEADER_SCRIPT = String.raw`(() => {
   const box = document.querySelector("article > dl.cfm");
   if (!box) return;
   const SVGS = ${JSON.stringify(SVGS)}, MASKS = ${JSON.stringify(MASKS)}, COPIED_MS = ${COPIED_MS}, LINKS_ALL = ${LINKS_ALL}, LINKS_SHOWN = ${LINKS_SHOWN};
-  const style = document.createElement("style");
-  style.textContent = ${JSON.stringify(CSS)};
-  document.head.appendChild(style);
   box.classList.add("drop-head");
   const post = (message) => parent.postMessage(Object.assign({ __drop: true }, message), "*");
   const el = (tag, props, ...children) => { const node = Object.assign(document.createElement(tag), props); node.append(...children); return node; };
@@ -213,9 +230,13 @@ export const DOC_HEADER_SCRIPT = String.raw`(() => {
     const chip = img.matches("img.cp-img") && img.closest("a[href]");
     if (chip && !img.src.startsWith("data:")) img.src = "data:image/svg+xml," + encodeURIComponent(siteTile(img.dataset.dropSite || siteName(chip.href)));
     else if (img.matches(".drop-who img")) img.remove();
+    else if (img.matches(".drop-label img")) {
+      const letter = img.closest("drop-doc-label")?.dataset.labelLetter || "?";
+      img.replaceWith(el("span", { className: "drop-tile" }, letter));
+    }
   }
   document.addEventListener("error", (e) => { if (e.target instanceof HTMLImageElement) brokenImage(e.target); }, true);
-  document.querySelectorAll("img.cp-img").forEach((img) => { if (img.complete && !img.naturalWidth) brokenImage(img); });
+  document.querySelectorAll("img.cp-img, .drop-label img").forEach((img) => { if (img.complete && !img.naturalWidth) brokenImage(img); });
 
   const rows = () => Array.from(box.children).filter((child) => child.localName === "div");
   const actions = el("drop-doc-actions", { hidden: true });
@@ -472,19 +493,21 @@ export const DOC_HEADER_SCRIPT = String.raw`(() => {
   }
 
   // The drop's label ahead of the box's rows: the project's mark and the ID in its one color, its description on hover.
-  let shownLabel = "";
+  let shownLabel = box.querySelector(":scope > drop-doc-label")?.dataset.labelKey || "";
   function renderLabel(label) {
     for (const old of box.querySelectorAll(":scope > drop-doc-label")) old.remove();
     if (!label || typeof label.id !== "string") return;
     const hex = /^#[0-9a-f]{6}$/i.test(label.color) ? label.color : "#737373";
     const node = el("span", { className: "drop-label" });
     for (const [key, value] of Object.entries(labelTones(hex))) node.style.setProperty(key, value);
-    const tile = () => el("span", { className: "drop-tile" }, labelLetter(label.name));
+    const letter = labelLetter(label.name);
+    const tile = () => el("span", { className: "drop-tile" }, letter);
     node.append(label.icon ? el("img", { src: label.icon, alt: "", referrerPolicy: "no-referrer" }) : tile(), label.id);
-    node.querySelector("img")?.addEventListener("error", (e) => e.target.replaceWith(tile()));
     node.append(el("span", { className: "drop-label-tip", role: "tooltip" }, label.description ? label.name + " \u2014 " + label.description : label.name));
     // Not a div: the front matter's rows are told apart by their place among the divs, which a new one would shift.
-    box.prepend(el("drop-doc-label", {}, el("dt", {}, "Label"), el("dd", {}, node)));
+    const row = el("drop-doc-label", {}, el("dt", {}, "Label"), el("dd", {}, node));
+    row.dataset.labelLetter = letter;
+    box.prepend(row);
     place();
   }
 

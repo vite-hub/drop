@@ -26,6 +26,7 @@ import type {
   DropQuiz,
   DropGalleryItem,
   DropKind,
+  DropLabel,
   DropPick,
   DropSummary,
   DropTree,
@@ -1127,7 +1128,15 @@ export async function dropDetail(
   const { days } = expiryPolicy(event)
   const reviewable = reviewedInFolder(row.kind) && !isAttachment(row)
   const canEdit = liveEditable(row, who)
-  const bodyPromise = bodyOf(row, who, origin, event, appText)
+  const labelsPromise = labelsOf([row])
+  const bodyPromise = bodyOf(
+    row,
+    who,
+    origin,
+    event,
+    appText,
+    labelsPromise.then((map) => map.get(row.id) ?? null),
+  )
   const liveChecksPromise =
     canEdit && row.kind === "markdown"
       ? bodyPromise.then(async (resolvedBody) => {
@@ -1170,7 +1179,7 @@ export async function dropDetail(
     who ? (row.ownerProfile ?? ownerProfileOf(row.ownerId)) : null,
     who && canPinDrop(row, who) ? isPinned(row.id, who) : false,
     reviewable ? folderReviewOf(row, who, days, { origin, in: inFolder }, event) : undefined,
-    labelsOf([row]),
+    labelsPromise,
     row.head ? undefined : decisionsOf(row, who, appText === "agent" && row.version > 1),
     row.kind === "folder" || isAttachment(row) ? undefined : unseenOn([row.id], who, who?.actorKind === "browser"),
     isAttachment(row) ? undefined : import("../github-review").then((module) => module.githubReviewOf(row, who, event)),
@@ -1257,6 +1266,7 @@ async function bodyOf(
   origin: string,
   event: H3Event | undefined,
   appText: AppText,
+  labelPromise?: Promise<DropLabel | null>,
 ): Promise<Partial<DropDetail>> {
   const detail: Partial<DropDetail> = {}
   if (row.kind === "folder") {
@@ -1278,7 +1288,10 @@ async function bodyOf(
   } else if (row.blobKey && row.kind !== "app") {
     if (row.kind === "markdown") {
       const { renderMarkdownCached, withDocProperties } = await import("../markdown-document")
-      const rendered = await renderMarkdownCached(row.blobKey, () => readText(row.blobKey!), event)
+      const [rendered, label] = await Promise.all([
+        renderMarkdownCached(row.blobKey, () => readText(row.blobKey!), event),
+        labelPromise,
+      ])
       detail.content = rendered.source
       const { absoluteFavicons } = await import("../favicons")
       const { withPullRequestStates } = await import("../pull-request-state")
@@ -1287,6 +1300,7 @@ async function bodyOf(
           await withDocProperties(rendered.html, {
             resources: isAttachment(row) ? [] : resourcesOf(row),
             updatedAt: row.createdAt,
+            label,
           }),
           event,
         ),
@@ -1316,8 +1330,15 @@ export async function draftBody(
   const [{ renderMarkdownBody, withDocProperties }, { absoluteFavicons }, { attachedImages, linkImages }] =
     await Promise.all([import("../markdown-document"), import("../favicons"), import("../doc-images")])
   const { markdown } = await linkImages(draft.markdown, await attachedImages(row, origin))
-  const rendered = await renderMarkdownBody(markdown, `previews/${row.id}.json`, event)
-  const html = await withDocProperties(rendered.html, { resources: resourcesOf(row), updatedAt: draft.updatedAt })
+  const [rendered, labels] = await Promise.all([
+    renderMarkdownBody(markdown, `previews/${row.id}.json`, event),
+    labelsOf([row]),
+  ])
+  const html = await withDocProperties(rendered.html, {
+    resources: resourcesOf(row),
+    updatedAt: draft.updatedAt,
+    label: labels.get(row.id) ?? null,
+  })
   return { content: markdown, html: await absoluteFavicons(html, origin) }
 }
 
