@@ -23,7 +23,7 @@ const choice = computed({
   get: () => picked.value ?? start.projects[0] ?? OTHER,
   set: (value) => (picked.value = value),
 })
-const choices = computed(() => [...start.projects, { value: OTHER, label: "Other" }])
+const choices = computed(() => [...start.projects, { value: OTHER, label: "Other project" }])
 const chosen = computed(() => (listed.value && choice.value !== OTHER ? choice.value : project.value))
 const error = ref<string>()
 const sending = ref(false)
