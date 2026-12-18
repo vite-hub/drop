@@ -12,11 +12,16 @@ export function storedChanges(text: string | null) {
 
 export const changeLines = (comment: Moved, indent = "   ") =>
   (comment.changes ?? [])
-    .map((change) => `\n${indent}Changed in Move: ${formatMoveChange(change).replace(/\n/g, `\n${indent}  `)}`)
+    .map(
+      (change, index, all) =>
+        `\n${indent}Changed in Move${all.length > 1 ? ` (${index + 1})` : ""}: ${formatMoveChange(change).replace(/\n/g, `\n${indent}  `)}`,
+    )
     .join("")
 
+const PICTURE_GUIDE =
+  "Numbers on the picture mark each change in the order listed: in Before, and in After with a dashed box where it came from. Older pictures have none."
 export const moveGuide = (comments: Moved[]) =>
-  comments.some((comment) => comment.changes?.length) ? `\n\n${MOVE_GUIDE}` : ""
+  comments.some((comment) => comment.changes?.length) ? `\n\n${MOVE_GUIDE} ${PICTURE_GUIDE}` : ""
 
 export const noWords = (comment: Pick<DropComment, "suggestion" | "changes">) =>
   comment.suggestion == null && !comment.changes?.length ? "(no words, only the image)" : "(no note)"
