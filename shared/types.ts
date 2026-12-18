@@ -312,6 +312,11 @@ export interface PreviewPulls {
   label: string
 }
 
+export interface PullDiff {
+  files: { path: string; patch?: string; status?: string; previousPath?: string }[]
+  comments: { n: number; path: string; side: "additions" | "deletions"; lineNumber: number }[]
+}
+
 export interface PullDrop {
   id: string
   title: string

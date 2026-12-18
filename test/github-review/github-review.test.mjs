@@ -7,6 +7,7 @@ import { insertDrop, migrate, objects, reset, sql, state, who } from "../cost/ha
 const { default: commentsPost } = await import("../../server/api/drops/[id]/comments.post.ts")
 const { default: reviewGet } = await import("../../server/api/drops/[id]/github-review.get.ts")
 const { default: reviewPost } = await import("../../server/api/drops/[id]/github-review.post.ts")
+const { default: diffGet } = await import("../../server/api/drops/[id]/github-diff.get.ts")
 const { default: connectGet } = await import("../../server/api/github-review/connect.get.ts")
 const { default: imageGet } = await import("../../server/api/review-images/[ticket].get.ts")
 const { default: callbackGet } = await import("../../server/api/github-review/callback.get.ts")
@@ -559,6 +560,52 @@ test("comments on diff rows of the reviewed pull request go to GitHub as line co
     assert.match(body, new RegExp(`> ${text}`))
   for (const text of ["Read it once", "Why 20", "Cap it"]) assert.doesNotMatch(body, new RegExp(text))
   assert.match(body, /<!-- drop-review:v1:(?: \S+){6} -->$/)
+})
+
+const diff = (id) => within(diffGet, request(`/api/drops/${id}/github-diff`, { params: { id } }))
+
+test("the diff of a drop's pull request lists GitHub's files in order, with the drop's comments on their lines", async () => {
+  await pullDrop()
+  vi.stubGlobal("fetch", async (url) => {
+    const { pathname } = new URL(url)
+    if (!pathname.includes("/compare/")) return diffResponse(url)
+    return Response.json({
+      files: [
+        { filename: "server/api/drops.get.ts", status: "modified", patch },
+        { filename: "docs/new.png", status: "renamed", previous_filename: "docs/old.png" },
+      ],
+    })
+  })
+  const { files, comments } = await diff("doc")
+  assert.deepEqual(files, [
+    { path: "server/api/drops.get.ts", patch, status: "modified", previousPath: undefined },
+    { path: "docs/new.png", patch: undefined, status: "renamed", previousPath: "docs/old.png" },
+  ])
+  assert.deepEqual(comments, [
+    { n: 1, path: "server/api/drops.get.ts", side: "additions", lineNumber: 12 },
+    { n: 2, path: "server/api/drops.get.ts", side: "deletions", lineNumber: 13 },
+    { n: 3, path: "server/api/drops.get.ts", side: "additions", lineNumber: 13 },
+  ])
+})
+
+test("a comment on a pasted row the pull request no longer has stays off the diff", async () => {
+  await pullDrop()
+  const currentPatch = patch.replace("+12,3", "+12,4").replace("+  const limit", "+  audit(user)\n+  const limit")
+  vi.stubGlobal("fetch", async (url) => diffResponse(url, currentPatch))
+  assert.deepEqual(
+    (await diff("doc")).comments.map(({ n }) => n),
+    [1, 2],
+  )
+})
+
+test("the diff asks a person who has not connected GitHub to connect, and has nothing for a drop without a pull request", async () => {
+  insertDrop("doc", { resources: JSON.stringify([{ url: PR }]) })
+  insertDrop("plain")
+  await assert.rejects(diff("doc"), { status: 409, statusText: "Connect GitHub first." })
+  await connect()
+  await assert.rejects(diff("plain"), { status: 404 })
+  state.who = { ...who, role: "admin", actorKind: "agent", actorName: "Claude Code" }
+  await assert.rejects(diff("doc"), { status: 403 })
 })
 
 test("a stale pasted row stays in the review body even when its coordinate is still valid", async () => {

@@ -206,13 +206,17 @@ function restoreToolFocus(invoker?: HTMLElement) {
   dock?.focusTool(invoker?.isConnected ? invoker : dock.toolbar?.querySelector<HTMLElement>('[data-usage="more"]'))
 }
 const reviewOpen = ref(false)
-async function showReview() {
+const reviewView = ref<"review" | "diff">("review")
+const diffOpened = ref(false)
+async function showReview(view: "review" | "diff" = "review") {
   if (!(await leaveText())) return
   if (popover.value) await dismissPopover()
   if (commentsOpen.value) hideComments()
   pageTab.value?.close("never")
   shareOpen.value = false
   detailsPop.value = false
+  reviewView.value = view
+  if (view === "diff") diffOpened.value = true
   reviewOpen.value = true
 }
 async function closeReview() {
@@ -3154,7 +3158,7 @@ const sideReview = computed(() => !trashed.value && !lightbox.value && githubRev
 const sidePanel = computed(() => Boolean(sideReview.value) || (agentOwner.value && !trashed.value && !lightbox.value))
 const reviewTab = computed(() => {
   if (!sidePanel.value) return null
-  if (reviewOpen.value) return "review"
+  if (reviewOpen.value) return reviewView.value
   return dockOpen.value && !popover.value && !siteRef.value?.pending ? panelTab.value : null
 })
 watch(sideReview, (available) => {
@@ -3663,7 +3667,8 @@ watch(
     popover.value = selection.value = lightbox.value = null
     tool.value = "browse"
     commentsOpen.value = commentMode.value = agentOpened.value = false
-    reviewOpen.value = false
+    reviewOpen.value = diffOpened.value = false
+    reviewView.value = "review"
     panelTab.value = "comments"
     commentsStatus.value = "open"
     moreOpen.value = detailsPop.value = shareOpen.value = editNoteOpen.value = peek.value = false
@@ -3787,7 +3792,8 @@ watch(
     :review="!!githubReview && !trashed"
     :has-comments="hasComments"
     :agent="!!agentOwner && !trashed"
-    @review="showReview"
+    @review="showReview()"
+    @diff="showReview('diff')"
     @comments="showComments"
     @agent="showAgent(undefined, false)"
     @close="closeReview"
@@ -4342,13 +4348,13 @@ watch(
               <UiButton
                 v-if="sideReview"
                 aria-controls="drop-review"
-                :aria-expanded="reviewOpen"
+                :aria-expanded="reviewTab === 'review'"
                 data-usage="github-review"
                 icon="i-mingcute-github-line"
                 label="Review"
                 size="xs"
                 variant="ghost"
-                @click="reviewOpen ? closeReview() : showReview()"
+                @click="reviewTab === 'review' ? closeReview() : showReview()"
               />
               <template v-for="action in barActions" :key="action.id">
                 <ViewerCopyPrompt
@@ -4482,10 +4488,35 @@ watch(
         :key="drop.id"
         :drop-id="drop.id"
         :review="githubReview"
-        :open="reviewOpen"
+        :open="reviewTab === 'review'"
         :refresh-target="() => state.drop.refresh()"
-        @sent="reviewOpen && closeReview()"
+        @sent="reviewTab === 'review' && closeReview()"
       />
+    </template>
+    <template #diff>
+      <LazyViewerPullDiff
+        v-if="githubReview && !trashed && diffOpened"
+        :key="drop.id"
+        :comments="comments"
+        :drop-id="drop.id"
+        :review="githubReview"
+        :shown="reviewTab === 'diff'"
+      >
+        <template #comment="{ comment }">
+          <LazyViewerCommentThread
+            :comment="comment"
+            keep-focus
+            :version="drop.version"
+            @cancel="showComments"
+            @copy-link="copyCommentLink"
+            @copy-prompt="copyCommentPrompt"
+            @send-to-agent="showAgent"
+            @delete="removeComment"
+            @delete-reply="(id, replyId) => state.removeReply(id, replyId)"
+            @resolve="resolve"
+          />
+        </template>
+      </LazyViewerPullDiff>
     </template>
     <template #comments><ReuseList v-if="sidePanel" /></template>
     <template #agent>
