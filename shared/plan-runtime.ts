@@ -8,7 +8,6 @@ import { COMMENT_ICON_SVG } from "./comment-icon"
 import { REPLY_FACES, replyFacesCss } from "./reply-faces"
 import { PRESENCE_CURSOR_STYLE, PRESENCE_CURSORS } from "./presence-cursors"
 import { MAX_COMMENT_LABEL, MAX_MOVE_CHANGES } from "./schemas"
-import { createMoveTool, MOVE_CSS } from "movemode"
 import COMMENTS_CSS from "comark-comments/style.css?raw"
 import MARKS_CSS from "@vite-hub/ui/comment-marks.css?raw"
 import { commentLeaveMs } from "vite-hub/ui/headless"
@@ -280,7 +279,6 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     // model in DevTools' colors.
     ':host{' + (DARK ? ${JSON.stringify(measureColors(true))} : ${JSON.stringify(measureColors(false))}) + '}' +
     ${JSON.stringify(MEASURE_CSS)} +
-    ${JSON.stringify(MOVE_CSS)} +
     '.ru{position:fixed;z-index:1;display:block;background:var(--sf);box-shadow:0 0 0 .5px rgb(128 128 128/.35)}.ru.x{left:18px;top:0;cursor:row-resize}.ru.y{left:0;top:18px;cursor:col-resize}.ru.c{left:0;top:0;width:18px;height:18px;cursor:default}' +
     '.gd{position:absolute;background:var(--gd)}.gd::before{content:"";position:absolute;inset:-3px}.gd.h{height:1px;left:0}.gd.h::before{cursor:row-resize}.gd.v{width:1px;top:0}.gd.v::before{cursor:col-resize}' +
     ${JSON.stringify(PRESENCE_CURSOR_STYLE)} +
@@ -2022,9 +2020,17 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
    * them, and sends it all as one comment. Nothing is saved: Done names each change against the published page (the
    * "area" and its changes, on the first element changed), and its picture is the same part of the page before and
    * after. The page stays as the reviewer left it while they write, and Drop puts it back when the comment goes or is
-   * dropped ("move" reset). Only a page someone authored has the tool.
+   * dropped ("move" reset). Only a page someone authored has the tool, and Drop sends it with the first "tool" message
+   * that asks for Move, as its source and stylesheet, so a page nobody rearranges never carries it.
    */
-  const createMove = __MOVE__;
+  let createMove = null;
+  function loadMove(move) {
+    const script = document.createElement("script");
+    script.textContent = "document.currentScript.tool=" + move.code;
+    document.head.appendChild(script).remove();
+    createMove = script.tool;
+    if (createMove) shadow.appendChild(document.createElement("style")).textContent = move.css;
+  }
   // "sent" from Done until Drop asks for the page back, so leaving the tool for the comment keeps the changes.
   let mover = null, moveState = "idle", moveSession = 0, moveBlock = null;
   function enterMove() {
@@ -2411,6 +2417,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (m.type === "clear-selection") { getSelection().removeAllRanges(); if (lastQuote) post({ type: "selection", clear: true }); lastQuote = ""; draft.innerHTML = ""; setDrawn(null); zoomDraft(); if (highlights) CSS.highlights.delete("vh-comment-draft"); if (drafted) { drafted = null; quietUntil = Date.now() + 3000; render(); } }
     if (m.type === "hold-selection" && lastRange) { drafted = lastRange; if (highlights) CSS.highlights.set("vh-comment-draft", new Highlight(drafted)); render(); }
     // Answered once the page is held, so Drop can take focus without the page seeing it go (EVENT_HOLD).
+    if (m.type === "tool" && m.tool === "move" && m.move && AUTHORED && !createMove) loadMove(m.move);
     if (m.type === "tool" && (/^(browse|comment|measure|mark)$/.test(m.tool) || (m.tool === "move" && createMove))) { pointComments = m.pointComments === true; clickComments = m.clickComments === true; if (m.pen) setPen(m.pen); setTool(m.tool); post({ type: "tool", tool }); }
     if (m.type === "viewer-shortcuts") { viewerKeys = Array.isArray(m.keys) ? m.keys : []; viewerUndo = m.undo === true; }
     if (m.type === "pen") setPen(m);
@@ -2831,7 +2838,6 @@ export function serverAppRuntime(): string {
   const annotator = ANNOTATOR_SCRIPT.replace("__COMMENTS_CSS__", () => JSON.stringify(COMMENTS_CSS))
     .replace("__MARKS_CSS__", () => JSON.stringify(MARKS_CSS))
     .replace("__AUTHORED__", "true")
-    .replace("__MOVE__", () => createMoveTool.toString())
     .replace("__THEMED__", "false")
     .replace("__DARK__", 'matchMedia("(prefers-color-scheme: dark)").matches')
   return String.raw`(() => {
@@ -2876,7 +2882,6 @@ export function injectRuntime(html: string, dark: boolean, inset = 0, authored =
   const tail = `<script>${ANNOTATOR_SCRIPT.replace("__COMMENTS_CSS__", () => JSON.stringify(COMMENTS_CSS))
     .replace("__MARKS_CSS__", () => JSON.stringify(MARKS_CSS))
     .replace("__AUTHORED__", String(authored))
-    .replace("__MOVE__", () => (authored ? createMoveTool.toString() : "null"))
     .replace("__THEMED__", String(Boolean(theme)))
     .replace("__DARK__", String(dark))}</script>`
   let out = prependToHead(authored ? withPicker(html) : html, head)

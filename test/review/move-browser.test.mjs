@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
+import { createMoveTool, MOVE_CSS } from "movemode"
 import { chromium } from "playwright"
 import { expect, test } from "vite-plus/test"
 import { PREVIEW_SANDBOX } from "../../app/utils/feedback.ts"
@@ -15,6 +16,7 @@ body{margin:0;font:14px/20px sans-serif}
 </style></head><body>
 <div id="row"><div id="a">A</div><div id="b">B</div><div id="c">C</div></div>
 </body></html>`
+const MOVE = { type: "tool", tool: "move", move: { code: createMoveTool.toString(), css: MOVE_CSS } }
 const A = { x: 60, y: 40 }
 const C = { x: 280, y: 40 }
 
@@ -50,7 +52,7 @@ async function withFrame(run, authored = true) {
       heard,
       send: (message) => page.evaluate((m) => send(m), message),
       tool: async (tool) => {
-        await page.evaluate((t) => send({ type: "tool", tool: t }), tool)
+        await page.evaluate((m) => send(m), tool === "move" ? MOVE : { type: "tool", tool })
         await page.waitForFunction((t) => posts.findLast((m) => m.type === "tool")?.tool === t, tool, { timeout: 5000 })
       },
       order: () => frame.evaluate(() => Array.from(document.querySelectorAll("#row > div"), (el) => el.id)),
@@ -144,7 +146,7 @@ test("leaving Move without Done puts the page back, and Escape asks to leave", {
 
 test("a document Drop wrote itself has no Move", { timeout: 60_000 }, async () => {
   await withFrame(async ({ page, tool, order, drag }) => {
-    await page.evaluate(() => send({ type: "tool", tool: "move" }))
+    await page.evaluate((m) => send(m), MOVE)
     await tool("measure")
     assert.ok(!(await page.evaluate(() => posts.some((m) => m.type === "tool" && m.tool === "move"))))
     await tool("browse")

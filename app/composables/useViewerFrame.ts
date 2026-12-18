@@ -727,18 +727,27 @@ export function useViewerFrame(options: {
     [frame, () => ready.value && viewerKeysAllowed() && options.viewerShortcuts?.()],
     ([, shortcuts]) => shortcuts && send({ type: "viewer-shortcuts", ...shortcuts }),
   )
-  watch(
-    [ready, annotations.frameTool, () => options.clickComments?.value],
-    () =>
-      ready.value &&
-      send({
-        type: "tool",
-        tool: annotations.frameTool.value,
-        pointComments: drop.value.kind === "image",
-        clickComments: options.clickComments?.value ?? false,
-        pen: annotations.penStyle.value,
-      }),
+  let moveTool: { code: string; css: string } | undefined
+  const loadMove = retryingLoad(
+    async () => {
+      const { createMoveTool, MOVE_CSS } = await import("movemode")
+      moveTool = { code: createMoveTool.toString(), css: MOVE_CSS }
+    },
+    { ready: () => {}, failed: (error) => reportClientError("move-tool", error, { drop: drop.value.id }) },
   )
+  watch([ready, annotations.frameTool, () => options.clickComments?.value], async () => {
+    const tool = annotations.frameTool.value
+    if (tool === "move" && !moveTool && !(await loadMove())) return void annotations.setTool("browse")
+    if (!ready.value || annotations.frameTool.value !== tool) return
+    send({
+      type: "tool",
+      tool,
+      pointComments: drop.value.kind === "image",
+      clickComments: options.clickComments?.value ?? false,
+      pen: annotations.penStyle.value,
+      ...(tool === "move" && { move: moveTool }),
+    })
+  })
   watch(
     annotations.penStyle,
     (pen, before) =>
