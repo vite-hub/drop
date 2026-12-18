@@ -11,6 +11,7 @@ const now = useRelativeNow()
 const { conversation, following, problem, refresh, send, press, start, cancel, pick } = useAgentConversation(
   drop,
   () => shown,
+  () => user.value!,
 )
 const composer = useTemplateRef<{
   focus: () => void
@@ -118,9 +119,10 @@ watch(
 )
 const list = useTemplateRef<HTMLElement>("list")
 async function sendMessage(...message: Parameters<typeof send>) {
-  await send(...message)
-  startedHere.value = false
+  const sent = send(...message)
   list.value?.scrollTo({ top: 0 })
+  await sent
+  startedHere.value = false
 }
 async function sendAgain(row: (typeof rows.value)[number]) {
   try {

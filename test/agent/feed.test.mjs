@@ -16,6 +16,7 @@ const { default: feedGet } = await import("../../server/api/agent/feed/index.get
 const { default: ackPost } = await import("../../server/api/agent/feed/ack.post.ts")
 const { default: commentsPost } = await import("../../server/api/drops/[id]/comments.post.ts")
 const { default: messagePost } = await import("../../server/api/drops/[id]/agent/messages/index.post.ts")
+const { default: messageDelete } = await import("../../server/api/drops/[id]/agent/messages/[messageId].delete.ts")
 const { default: sessionPut } = await import("../../server/api/drops/[id]/agent/session.put.ts")
 const { default: sendPost } = await import("../../server/api/inbox/index.post.ts")
 const { default: replyPost } = await import("../../server/api/comments/[id]/replies.post.ts")
@@ -28,6 +29,7 @@ const { default: everyplaceDelete } = await import("../../server/api/agents/ever
 const { default: agentRoom } = await import("../../server/realtime/agent.ts")
 const { default: agentsDelete } = await import("../../server/api/agents/[id].delete.ts")
 const { connect, closeAgentFeedOnRoleLoss } = await import("../../server/utils/agent-feed.ts")
+const { answerAgentMessage } = await import("../../server/utils/agent-thread.ts")
 const { authRequest } = await import("../../server/utils/logs.ts")
 
 const DROP = "https://drop.example"
@@ -720,6 +722,54 @@ test("a connected computer that waits a minute costs Drop no database reads", as
   const before = queries.length
   await vi.advanceTimersByTimeAsync(60_000)
   assert.equal(queries.length, before)
+})
+
+test("a send, an ack, a reply, a cancel and a picked session each tell the owner's open Agent tab once", async () => {
+  state.who = ada.who
+  const id = "card"
+  const told = async (change, body = () => ({ type: "agent" })) => {
+    state.notices.length = 0
+    const result = await change()
+    assert.deepEqual(
+      state.notices.filter(({ definition }) => definition === "conversation"),
+      [{ definition: "conversation", room: "card", body: body(result), users: [ada.who.userId] }],
+    )
+    return result
+  }
+  const send = () =>
+    messagePost(
+      request("/api/drops/card/agent/messages", {
+        method: "POST",
+        id,
+        body: { body: SECRET, requestId: crypto.randomUUID() },
+      }),
+    )
+  const sentBody = ({ message }) => ({ type: "agent", sent: message.id })
+  const { message } = await told(send, sentBody)
+  const [event] = (await poll()).body.events
+  await told(() => ack({ id: event.id, status: "delivered", via: "cli", session: "session-1" }))
+  const drop = { id, ownerId: ada.who.userId, version: 3 }
+  await told(() => answerAgentMessage(drop, { ...ada.who, actorKind: "agent", actorName: "Agent" }, message.id, "Done"))
+  const waiting = await told(send, sentBody)
+  await told(async () => {
+    state.who = ada.who
+    const event = request(`/api/drops/card/agent/messages/${waiting.message.id}`, { method: "DELETE", id })
+    event.context.params.messageId = waiting.message.id
+    await messageDelete(event)
+  })
+  await told(() =>
+    sessionPut(request("/api/drops/card/agent/session", { method: "PUT", id, body: { session: "session-2" } })),
+  )
+  assert.ok(!JSON.stringify(state.notices).includes(SECRET))
+  state.notices.length = 0
+  assert.equal((await ack({ id: "missing", status: "queued" })).status, 404)
+  state.realtime = false
+  try {
+    await send()
+  } finally {
+    delete state.realtime
+  }
+  assert.deepEqual(state.notices, [], "nothing changed, or Drop has no realtime")
 })
 
 const closedUsers = () =>

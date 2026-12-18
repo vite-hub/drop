@@ -24,6 +24,7 @@ import * as v from "valibot"
 import type { AgentMessageStatus } from "#shared/agent-thread"
 import { appRole } from "#shared/roles"
 import { agentFeedListeners as listeners, agentFeedEvents as events } from "../databases/default/index"
+import { notifyAgent } from "./agent-notices"
 import { responsibleSession } from "./agent-sessions"
 import { authError } from "./auth-errors"
 import { authFor, identityOf } from "./identity"
@@ -214,7 +215,21 @@ async function answered(notice: Notice) {
   return Boolean(row?.answered)
 }
 
-export const connectOptions = { store: agentFeedStore, authenticate: feedOwner, channel, answered }
+const tellingStore: ConnectStore = {
+  ...agentFeedStore,
+  async update(owner, match, patch) {
+    const changed = await agentFeedStore.update(owner, match, patch)
+    if (patch.status) {
+      const conversations = new Map(
+        changed.map(({ owner, dropId }) => [`${owner}/${dropId}`, { id: dropId, ownerId: owner }]),
+      )
+      await Promise.all([...conversations.values()].map((conversation) => notifyAgent(conversation)))
+    }
+    return changed
+  },
+}
+
+export const connectOptions = { store: tellingStore, authenticate: feedOwner, channel, answered }
 
 export const connect = createConnectApp(connectOptions)
 
@@ -264,25 +279,16 @@ export async function tellCardSession(
   else await connect.add({ ...event, kind: "decision", questionId: about.questionId }, { unchangedSince: about.since })
 }
 
+export const toStatus = (notice: Notice): AgentMessageStatus => ({
+  status: notice.status,
+  ...(notice.session ? { session: notice.session } : {}),
+  ...(notice.via ? { via: notice.via } : {}),
+  at: notice.ackedAt ?? notice.createdAt,
+})
+
 export async function messageStatuses(dropId: string, messageId?: string): Promise<Map<string, AgentMessageStatus>> {
   const notices = await agentFeedStore.find(null, { dropId, ...(messageId ? { messageId } : {}) })
-  return new Map(
-    notices.flatMap((notice) =>
-      notice.messageId
-        ? [
-            [
-              notice.messageId,
-              {
-                status: notice.status,
-                ...(notice.session ? { session: notice.session } : {}),
-                ...(notice.via ? { via: notice.via } : {}),
-                at: notice.ackedAt ?? notice.createdAt,
-              },
-            ],
-          ]
-        : [],
-    ),
-  )
+  return new Map(notices.flatMap((notice) => (notice.messageId ? [[notice.messageId, toStatus(notice)]] : [])))
 }
 
 export async function claimAgentMessage(messageId: string) {
