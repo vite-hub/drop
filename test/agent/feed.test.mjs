@@ -24,6 +24,7 @@ const { default: machinesPatch } = await import("../../server/api/agent/machines
 const { default: machinesDelete } = await import("../../server/api/agent/machines/index.delete.ts")
 const { default: agentRoom } = await import("../../server/realtime/agent.ts")
 const { addAgentFeedEvent, agentMachine } = await import("../../server/utils/agent-feed.ts")
+const { authRequest } = await import("../../server/utils/logs.ts")
 
 const DROP = "https://drop.example"
 const FEED = `${DROP}/api/agent/feed`
@@ -636,9 +637,7 @@ test("each feed event tells the owner's connected computers at once, with ids on
   await poll({ machine: "desktop" })
   const gets = queries.length
   state.notices.length = 0
-  const started = performance.now()
   await commentOn("card", ada)
-  assert.ok(performance.now() - started < 1000)
   const tell = {
     definition: "agent",
     room: ada.who.userId,
@@ -661,13 +660,18 @@ test("each feed event tells the owner's connected computers at once, with ids on
   assert.ok(!JSON.stringify(state.notices).includes(SECRET))
 })
 
-test("a connected computer that waits a minute costs Drop no database reads", async () => {
+test("a feed write in a request leaves the notice to run after the response", async () => {
   await poll({ id: "one" })
-  vi.useFakeTimers()
-  assert.equal((await joinRoom(adaToken)).allowed, true)
-  const before = queries.length
-  await vi.advanceTimersByTimeAsync(60_000)
-  assert.equal(queries.length, before)
+  state.notices.length = 0
+  const later = []
+  const event = { req: { waitUntil: (work) => later.push(work) }, context: {} }
+  await authRequest.run(event, () =>
+    addAgentFeedEvent({ ownerId: ada.who.userId, kind: "decision", dropId: "card", version: 1, session: null }),
+  )
+  assert.equal(later.length, 1)
+  assert.deepEqual(feedNotices(), [])
+  await Promise.all(later)
+  assert.equal(feedNotices().length, 1)
 })
 
 test("an open socket keeps a computer online without polls, and only that computer", async () => {

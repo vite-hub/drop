@@ -17,7 +17,7 @@ import { responsibleSession } from "./agent-sessions"
 import { authError } from "./auth-errors"
 import { authFor, identityOf } from "./identity"
 import { queueCards } from "./inbox"
-import { afterResponse } from "./logs"
+import { afterResponse, authRequest } from "./logs"
 import { agentFeedResource } from "./oauth-resources"
 
 const FEED_PAGE = 20
@@ -71,7 +71,7 @@ async function notifyAgentFeed(ownerId: string) {
   if (error) throw error
 }
 
-export const tellAgentFeed = (ownerId: string, event?: H3Event) =>
+export const tellAgentFeed = (ownerId: string, event = authRequest.getStore()) =>
   afterResponse(event, notifyAgentFeed(ownerId), "agent-feed-notify")
 
 async function socketOpen(ownerId: string, row: MachineKey) {
@@ -162,7 +162,9 @@ export async function machineSwitches(ownerId: string, machine: string) {
 
 export async function listAgentMachines(ownerId: string): Promise<AgentMachine[]> {
   const rows = await db.select().from(agentMachines).where(ownMachines(ownerId)).orderBy(desc(agentMachines.lastPollAt))
-  const sockets = isRealtimeAvailable() ? await Promise.all(rows.map((row) => socketOpen(ownerId, row))) : []
+  const sockets = isRealtimeAvailable()
+    ? await Promise.all(rows.map(async (row) => row.enabled && (await socketOpen(ownerId, row))))
+    : []
   const now = Date.now()
   return rows.map((row, index) => ({
     machine: row.machine,
