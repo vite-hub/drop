@@ -969,7 +969,7 @@ for (const [name, engine] of [
         bar.addEventListener("mouseenter", () => (tip.hidden = false))
         bar.addEventListener("mouseleave", () => (tip.hidden = true))
         window.heard = []
-        for (const type of ["pointerdown", "mousedown", "mouseup", "click", "auxclick", "focus"])
+        for (const type of ["pointerdown", "mousedown", "mouseup", "click", "auxclick", "contextmenu", "focus"])
           bar.addEventListener(type, () => window.heard.push(type))
         const send = window.fakeHost.send
         window.fakeHost.send = (message) => {
@@ -984,6 +984,7 @@ for (const [name, engine] of [
       assert.equal(await tipOpen(), true, "the page still hears the hover under Comments")
       assert.deepEqual(await ui.locator(".aim").boundingBox(), await page.locator("#bar").boundingBox())
       await page.mouse.click(360, 220, { button: "middle" })
+      await page.mouse.click(360, 220, { button: "right" })
       assert.deepEqual(await page.evaluate(() => window.heard), [], "the other buttons do nothing while picking")
 
       await page.mouse.click(360, 220)
