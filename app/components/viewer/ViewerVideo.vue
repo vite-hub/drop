@@ -115,16 +115,21 @@ async function seek(element: HTMLVideoElement, at: number) {
   }
 }
 
-const pngOf = (element: HTMLVideoElement) =>
-  new Promise<Blob>((resolve, reject) => {
-    const canvas = document.createElement("canvas")
+async function pngOf(element: HTMLVideoElement): Promise<Blob> {
+  const canvas = document.createElement("canvas")
+  try {
     canvas.width = element.videoWidth
     canvas.height = element.videoHeight
     const context = canvas.getContext("2d")
-    if (!context || !canvas.width) return reject(new Error("The video has no frame to show yet."))
+    if (!context || !canvas.width) throw new Error("The video has no frame to show yet.")
     context.drawImage(element, 0, 0)
-    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("The frame couldn't be drawn."))), "image/png")
-  })
+    return await new Promise<Blob>((resolve, reject) =>
+      canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("The frame couldn't be drawn."))), "image/png"),
+    )
+  } finally {
+    canvas.width = canvas.height = 0
+  }
+}
 const dataUrl = (blob: Blob) =>
   new Promise<string>((resolve, reject) => {
     const reader = new FileReader()

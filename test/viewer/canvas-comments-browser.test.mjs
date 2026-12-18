@@ -294,13 +294,13 @@ test("comment screenshots on a multi-page prototype skip off-screen and hidden i
     const context = await browser.newContext({ viewport: { width: 1200, height: 700 } })
     await context.route("**/*", (route) => {
       const url = new URL(route.request().url())
-      if (url.hostname === "esm.sh")
+      if (url.hostname !== "drop.test") return route.abort()
+      if (url.pathname === "/vendor/modern-screenshot/index.mjs")
         return route.fulfill({
           contentType: "text/javascript",
           headers: { "access-control-allow-origin": "*" },
           body: SCREENSHOT_MODULE,
         })
-      if (url.hostname !== "drop.test") return route.abort()
       return route.fulfill({
         contentType: "text/html",
         body: `<style>body{margin:0}iframe{border:0;width:100vw;height:700px;display:block}</style>
