@@ -545,7 +545,7 @@ test("a comment the server refused for good isn't sent again, and discarding it 
   await state.addComment(place, "Missing a field")
   await vi.waitFor(() => assert.equal(app.entries.value[0]?.status, "failed"))
   const [refused] = app.entries.value
-  assert.equal(refused.error.why, "The server didn't take this comment.", "it doesn't promise another try")
+  assert.equal(refused.error.why, "Drop refused it.", "it doesn't promise another try")
   assert.equal(refused.retryAt, undefined, "nothing schedules another try")
 
   assert.equal(await app.discard(refused.id), true)
