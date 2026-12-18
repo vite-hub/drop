@@ -2,10 +2,25 @@ import { dropPath } from "#shared/links"
 import type { DropDetail, FolderReviewItem } from "#shared/types"
 import type { Router } from "vue-router"
 
-const RENEW = 50_000
-const OFFLINE_ITEMS = 50
+const RENEW = 90_000
+const OFFLINE_ITEMS = 20
 const OFFLINE_RENEW = 5 * 60_000
 const offlinePasses = new Map<string, { started: number; current: () => boolean }>()
+
+function scheduleIdle(run: () => void): () => void {
+  if (typeof globalThis.requestIdleCallback === "function") {
+    const id = globalThis.requestIdleCallback(run, { timeout: 2_000 })
+    return () => globalThis.cancelIdleCallback?.(id)
+  }
+  run()
+  return () => {}
+}
+function waitIdle(): Promise<void> {
+  if (typeof globalThis.requestIdleCallback !== "function") return Promise.resolve()
+  return new Promise((resolve) => {
+    globalThis.requestIdleCallback(() => resolve(), { timeout: 2_000 })
+  })
+}
 
 type FolderMove = { id: string; folder: string; path: string }
 
@@ -204,9 +219,13 @@ export function useFolderReview(
     return queueImages ? Promise.allSettled(requests) : Promise.all(requests)
   }
 
+  const visibility = useDocumentVisibility()
+  let cancelIdle: (() => void) | undefined
+  onScopeDispose(() => cancelIdle?.())
+
   async function keepFolder() {
     const context = review.value
-    if (!shown.value || !context || saveData()) return
+    if (!shown.value || !context || saveData() || visibility.value !== "visible") return
     const folder = context.folder.id
     const previous = offlinePasses.get(folder)
     if (previous?.current() && Date.now() - previous.started < OFFLINE_RENEW) return
@@ -215,7 +234,7 @@ export function useFolderReview(
     offlinePasses.set(folder, pass)
     function canWarm() {
       if (!pass.current() || offlinePasses.get(folder) !== pass) return false
-      if (navigator.onLine) return true
+      if (navigator.onLine && visibility.value === "visible") return true
       offlinePasses.delete(folder)
       return false
     }
@@ -238,27 +257,46 @@ export function useFolderReview(
       .map((item, index) => ({ item, far: Math.abs(index - context.at) }))
       .sort((a, b) => a.far - b.far)
       .slice(0, OFFLINE_ITEMS)
+    let first = true
     for (const { item } of nearest) {
+      if (!first) await waitIdle()
+      first = false
       if (!canWarm()) break
       await warm(item, folder, { queueImages })
     }
     await images
   }
 
+  function scheduleKeepFolder() {
+    if (!shown.value || !review.value || saveData() || visibility.value !== "visible") return
+    cancelIdle?.()
+    cancelIdle = scheduleIdle(() => void keepFolder())
+  }
+
+  let lastWarm = -Infinity
   function warmAround(renew: boolean) {
     const context = review.value
-    if (!shown.value || !context || moves.pending.value) return
+    if (!shown.value || !context || moves.pending.value || !navigator.onLine) return
+    lastWarm = Date.now()
     void warm(items.value[context.at + 1], context.folder.id, { renew })
     void warm(items.value[context.at - 1], context.folder.id, { renew })
   }
   onMounted(() => {
     warmAround(false)
-    void keepFolder()
+    scheduleKeepFolder()
   })
-  const visibility = useDocumentVisibility()
-  useIntervalFn(() => visibility.value === "visible" && warmAround(true), RENEW)
-  watch(visibility, (now) => now === "visible" && warmAround(true))
-  watch([() => drop.value.id, visibility], () => visibility.value === "visible" && keepFolder())
+  const renewTimer = useIntervalFn(() => {
+    if (shown.value && visibility.value === "visible" && navigator.onLine) warmAround(true)
+  }, RENEW)
+  watch(
+    () => shown.value && visibility.value === "visible",
+    (active) => (active ? renewTimer?.resume() : renewTimer?.pause()),
+    { immediate: true },
+  )
+  watch(visibility, (now) => {
+    if (now === "visible" && Date.now() - lastWarm >= RENEW / 2) warmAround(true)
+  })
+  watch([() => drop.value.id, visibility], () => visibility.value === "visible" && scheduleKeepFolder())
 
   function show(index: number) {
     const item = items.value[index]

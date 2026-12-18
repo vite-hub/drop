@@ -148,6 +148,7 @@ test("a plain app answers each nested prototype frame only after the picker is r
   try {
     receive({ type: "host", path: "/" })
     receive({ type: "page", page: "index.html", html: index })
+    await vi.waitFor(() => assert.equal(sent.at(-1)?.type, "document"))
     assert.match(sent.at(-1).html, /<iframe/)
 
     receive({ type: "frame-request", id: "cold", path: "/guide.html" })
@@ -180,6 +181,7 @@ test("a drop link's ?path= opens the app's frame at that address, query and hash
     assert.equal(viewer.frameSrc.value, `${ORIGIN}/integrations/components?tab=vue#props`)
     assert.equal(app.page.value, "integrations/components.html")
     receive({ type: "host", path: "/integrations/components?tab=vue#props" })
+    await vi.waitFor(() => assert.equal(sent.at(-1)?.type, "document"))
     assert.ok(sent.at(-1).html.includes("Components"))
   } finally {
     stop()
@@ -333,11 +335,12 @@ test("an overlapping query update preserves the app's pending removal of the out
   }
 })
 
-test("an address the app doesn't have shows its 404.html, and a single-page app its index.html", () => {
+test("an address the app doesn't have shows its 404.html, and a single-page app its index.html", async () => {
   const missing = openApp({ path: "/nope" })
   try {
     assert.equal(missing.viewer.frameSrc.value, `${ORIGIN}/nope`)
     missing.receive({ type: "host", path: "/nope" })
+    await vi.waitFor(() => assert.equal(missing.sent.at(-1)?.type, "document"))
     assert.ok(missing.sent.at(-1).html.includes("Missing"))
   } finally {
     missing.stop()
@@ -345,6 +348,7 @@ test("an address the app doesn't have shows its 404.html, and a single-page app 
   const spa = openApp({ path: "/settings/profile" }, { files: { "index.html": page("Shell") } })
   try {
     spa.receive({ type: "host", path: "/settings/profile" })
+    await vi.waitFor(() => assert.equal(spa.sent.at(-1)?.type, "document"))
     assert.ok(spa.sent.at(-1).html.includes("Shell"))
     assert.equal(spa.viewer.frameSrc.value, `${ORIGIN}/settings/profile`)
   } finally {
@@ -483,7 +487,7 @@ test("an app its origin serves gets each page's HTML from its frame, then the do
   }
 })
 
-test("an app's own frame asking for a page it serves waits for the frame to read it", () => {
+test("an app's own frame asking for a page it serves waits for the frame to read it", async () => {
   const { sent, receive, stop } = openApp({}, { served: true })
   try {
     receive({ type: "frame-request", id: "a", path: "/workflow/cli/extract" })
@@ -493,6 +497,7 @@ test("an app's own frame asking for a page it serves waits for the frame to read
       { type: "read", page: "workflow/cli/extract.html" },
     ])
     receive({ type: "page", page: "workflow/cli/extract.html", html: page("Extract") })
+    await vi.waitFor(() => assert.equal(sent.filter((message) => message.type === "document").length, 2))
     assert.deepEqual(
       sent.slice(-2).map(({ type, id }) => [type, id]),
       [
@@ -502,6 +507,7 @@ test("an app's own frame asking for a page it serves waits for the frame to read
     )
     assert.ok(sent.at(-1).html.includes("Extract"))
     receive({ type: "frame-request", id: "c", path: "/workflow/cli/extract" })
+    await vi.waitFor(() => assert.equal(sent.at(-1)?.id, "c"))
     assert.equal(sent.at(-1).id, "c", "read once")
   } finally {
     stop()

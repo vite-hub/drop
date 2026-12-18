@@ -13,29 +13,29 @@
     "entry": {
       "jsRawBytes": 895000,
       "jsGzipBytes": 314000,
-      "cssBytes": 250000,
+      "cssBytes": 140000,
       "totalBytes": 1123300
     },
     "/": {
       "jsRawBytes": 1064000,
       "jsGzipBytes": 378000,
-      "cssBytes": 250000,
+      "cssBytes": 140000,
       "totalBytes": 1294000
     },
     "/drops": {
-      "jsRawBytes": 1170000,
+      "jsRawBytes": 1171000,
       "jsGzipBytes": 413000,
-      "cssBytes": 250000,
+      "cssBytes": 140000,
       "totalBytes": 1454900
     },
     "/d/[id]/[[slug]]": {
-      "jsRawBytes": 1967000,
+      "jsRawBytes": 1968000,
       "jsGzipBytes": 677500,
       "cssBytes": 325000,
       "totalBytes": 2311000
     },
     "/drops/[id]": {
-      "jsRawBytes": 1959000,
+      "jsRawBytes": 1960000,
       "jsGzipBytes": 673000,
       "cssBytes": 325000,
       "totalBytes": 2302500

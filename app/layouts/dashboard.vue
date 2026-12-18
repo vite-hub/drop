@@ -6,6 +6,16 @@ const props = defineProps<{ docs?: boolean }>()
 const route = useRoute()
 const open = useMobileSidebar()
 const search = usePaletteOpener()
+const paletteOpen = usePaletteOpen()
+const paletteLoaded = ref(paletteOpen.value)
+watch(
+  paletteOpen,
+  (now) => {
+    if (now) paletteLoaded.value = true
+  },
+  { immediate: true },
+)
+const { loaded: shortcutsLoaded } = useShortcutsModal()
 const at = (path: string) => route.path === path || route.path.startsWith(`${path}/`)
 const close = () => (open.value = false)
 const { version } = useRuntimeConfig().public
@@ -16,7 +26,7 @@ watch(
   () => route.name,
   (name) => name !== "d-id-slug" && (onLink.value = false),
 )
-if (!props.docs) defineShortcuts({ meta_b: toggle })
+defineShortcuts({ meta_k: search, ...(props.docs ? {} : { meta_b: toggle }) })
 providePaletteContext()
 
 const onDrops = computed(() => route.path === "/drops" && route.query.tab !== "with-me")
@@ -252,7 +262,7 @@ function leaveDocs() {
 
     <slot />
 
-    <SearchPalette />
-    <ShortcutsModal />
+    <LazySearchPalette v-if="paletteLoaded" />
+    <LazyShortcutsModal v-if="shortcutsLoaded" />
   </Workspace>
 </template>

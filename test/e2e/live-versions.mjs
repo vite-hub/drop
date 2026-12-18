@@ -849,6 +849,8 @@ async function docFrame(page) {
       return frame
   return null
 }
+/** Tags the doc's frame once it holds the doc: the viewer loads the doc's runtime after the page hydrates. */
+const markDocFrame = (page) => until(async () => (await docFrame(page))?.evaluate(() => (window.__mark = 1)))
 
 /** A tall HTML page of sections with ids, so the new version has an element to scroll back to. */
 const htmlPage = (marker) =>
@@ -887,9 +889,9 @@ const frameWith = async (page, text) => {
 await step("6. Markdown: the doc's frame takes v4 in place and marks what changed", async (check) => {
   const V4 = "The fourth version, patched into the open doc."
   const { viewers, next } = await openReaders(V1)
-  for (const { page } of viewers) {
+  for (const { page, who } of viewers) {
     await mark(page)
-    await (await docFrame(page))?.evaluate(() => (window.__mark = 1))
+    check(await markDocFrame(page), `${who}: the doc's frame holds the doc`)
   }
   await next(V4)
   for (const { page, who } of viewers) {
@@ -1412,9 +1414,9 @@ await step(
 
 await step("16. Two versions published back to back: the doc and an HTML page end on the second", async (check) => {
   const { viewers, next } = await openReaders(V1)
-  for (const { page } of viewers) {
+  for (const { page, who } of viewers) {
     await mark(page)
-    await (await docFrame(page))?.evaluate(() => (window.__mark = 1))
+    check(await markDocFrame(page), `${who}: the doc's frame holds the doc`)
   }
   const B1 = "The doc's second version, published first."
   const B2 = "The doc's third version, published right after."
@@ -1768,7 +1770,9 @@ await step("19. A shared folder delivers site comments only to followers who can
   await owner.grantPermissions(["clipboard-read", "clipboard-write"], { origin: origin.origin })
   const review = await tab(owner)
   await open(review, `/drops/${id}`)
-  const withShot = review.getByRole("listitem").filter({ hasText: "Unwatched" })
+  // The page's own list: the side panel keeps a second comment list mounted while it is closed.
+  const listed = review.locator("section[aria-labelledby='site-comments-heading']").getByRole("listitem")
+  const withShot = listed.filter({ hasText: "Unwatched" })
   await withShot.locator("img[alt^='Screenshot']").waitFor({ state: "attached" })
   const copyImage = withShot.getByRole("button", { name: "Copy full screenshot for comment" })
   assert.equal(await copyImage.count(), 1)
@@ -1776,7 +1780,7 @@ await step("19. A shared folder delivers site comments only to followers who can
   await review.getByText("Image copied").waitFor()
   const imageTypes = await review.evaluate(async () => (await navigator.clipboard.read()).map((item) => item.types))
   assert.deepEqual(imageTypes, [["image/png"]])
-  const row = review.getByRole("listitem").filter({ hasText: delivery.body })
+  const row = listed.filter({ hasText: delivery.body })
   assert.equal(await row.getByRole("button", { name: "Copy full screenshot for comment" }).count(), 0)
   await row.getByRole("button", { name: "Copy link to comment" }).click()
   await review.getByText("Link to the comment copied").waitFor()

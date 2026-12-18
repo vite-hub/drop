@@ -147,3 +147,98 @@ test("switching lightbox pins updates the unseen badge without reading neighbori
     scope.stop()
   }
 })
+
+test("local writes suppress notice self-refresh, remote changes still refresh, and focus refresh is throttled", async () => {
+  vi.useFakeTimers()
+  const syncBlock = source.match(/const FOCUS_REFRESH_REALTIME_MS[\s\S]*?useEventListener\("focus",[\s\S]*?\n\}\)/)[0]
+  let onFocus
+  let wroteCb
+  const state = {
+    comments: { refresh: vi.fn() },
+    preferPrimaryComments: vi.fn(),
+    wroteRecently: vi.fn(() => false),
+    onWrote: (fn) => (wroteCb = fn),
+  }
+  const siteReview = { refresh: vi.fn() }
+  const presence = { commentsChange: ref(""), notices: ref(0) }
+  const drop = ref({ id: "doc" })
+  const me = ref({ id: "ada" })
+  const visitor = ref(false)
+  const trashed = ref(false)
+  const refreshUnseen = vi.fn()
+  const scope = effectScope()
+  try {
+    scope.run(() =>
+      new Function(
+        "watch",
+        "useEventListener",
+        "state",
+        "siteReview",
+        "presence",
+        "drop",
+        "me",
+        "visitor",
+        "trashed",
+        "realtimeEnabled",
+        "refreshComments",
+        syncBlock,
+      )(
+        watch,
+        (event, fn) => {
+          if (event === "focus") onFocus = fn
+        },
+        state,
+        siteReview,
+        presence,
+        drop,
+        me,
+        visitor,
+        trashed,
+        true,
+        () => {
+          state.comments.refresh()
+          siteReview.refresh()
+          refreshUnseen()
+        },
+      ),
+    )
+
+    // Focus right after load is throttled.
+    onFocus()
+    assert.equal(state.comments.refresh.mock.calls.length, 0)
+
+    // Server notice echo right after a local write is suppressed.
+    state.wroteRecently.mockReturnValue(true)
+    wroteCb()
+    presence.notices.value++
+    await nextTick()
+    assert.equal(state.comments.refresh.mock.calls.length, 0)
+    assert.equal(state.preferPrimaryComments.mock.calls.length, 0)
+
+    // Remote client commentsChange always triggers primary refresh even if we wrote recently.
+    presence.commentsChange.value = "remote-1"
+    await nextTick()
+    assert.equal(state.preferPrimaryComments.mock.calls.length, 1)
+    assert.equal(state.comments.refresh.mock.calls.length, 1)
+    assert.equal(siteReview.refresh.mock.calls.length, 1)
+
+    // Remote server notice after local write window triggers primary refresh.
+    state.wroteRecently.mockReturnValue(false)
+    presence.notices.value++
+    await nextTick()
+    assert.equal(state.preferPrimaryComments.mock.calls.length, 2)
+    assert.equal(state.comments.refresh.mock.calls.length, 2)
+
+    // Focus within realtime cooldown (30s) is skipped; after 30s it refreshes without primary.
+    vi.advanceTimersByTime(29_000)
+    onFocus()
+    assert.equal(state.comments.refresh.mock.calls.length, 2)
+    vi.advanceTimersByTime(1_000)
+    onFocus()
+    assert.equal(state.comments.refresh.mock.calls.length, 3)
+    assert.equal(state.preferPrimaryComments.mock.calls.length, 2, "focus refresh stays on replica GET")
+  } finally {
+    scope.stop()
+    vi.useRealTimers()
+  }
+})
