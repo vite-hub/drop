@@ -150,7 +150,7 @@ test("on a VPS, each signed-out caller gets its own render limit, by the address
   )
 })
 
-test("the card escapes what the drop's owner wrote", () => {
+test("the card escapes what the drop's owner wrote and loads local Geist fonts", () => {
   const html = ogCardHtml(
     { title: `<img src=x onerror="x">`, excerpt: "a & b", kind: "markdown", version: 2, date: 0 },
     "https://drop.example",
@@ -159,6 +159,8 @@ test("the card escapes what the drop's owner wrote", () => {
   assert.match(html, /&lt;img src=x onerror=&quot;x&quot;&gt;/)
   assert.match(html, /<p>a &amp; b<\/p>/)
   assert.match(html, /<span>Doc<\/span><span>v2<\/span>/)
+  assert.doesNotMatch(html, /fonts\.googleapis\.com/)
+  assert.match(html, /https:\/\/drop\.example\/vendor\/fonts\/geist\/geist-latin-wght-normal\.woff2/)
 })
 
 test("excerpts end on a whole word and come from what each kind says", async () => {
