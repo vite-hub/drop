@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { decodeHTML } from "entities"
 import { beforeEach, test } from "vite-plus/test"
 import { migrate, reset } from "../cost/harness.mjs"
-const { renderMarkdownCached, RENDERER_SCRIPTS } = await import("../../server/utils/markdown-document.ts")
+const { renderMarkdownCached, rendererScripts } = await import("../../server/utils/markdown-document.ts")
 
 migrate()
 beforeEach(reset)
@@ -22,8 +22,9 @@ test("comark-ui draws Mermaid with its source, copy buttons, and zoom, from scri
   }
   // Copy buttons and comark-zoom, once per document.
   assert.equal([...html.matchAll(/<script>/g)].length, 2)
+  const allowed = await rendererScripts()
   for (const [, script] of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) {
-    assert.ok(RENDERER_SCRIPTS.includes(script), "every renderer script is allowed by the CSP")
+    assert.ok(allowed.includes(script), "every renderer script is allowed by the CSP")
   }
   assert.match(html, /Copy image/)
   assert.match(html, /<div data-zoom tabindex="0" class="pele-diagram"/)
@@ -51,8 +52,8 @@ test("a frontmatter date gets comark-properties' relative-date script, which the
   assert.match(html, /<time class="ctm" datetime="2026-10-23"[^>]*>\s*Oct 23, 2026</)
   const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(([, script]) => script)
   assert.ok(scripts.some((script) => script.includes("relativize")))
-  for (const script of scripts)
-    assert.ok(RENDERER_SCRIPTS.includes(script), "every renderer script is allowed by the CSP")
+  const allowed = await rendererScripts()
+  for (const script of scripts) assert.ok(allowed.includes(script), "every renderer script is allowed by the CSP")
 })
 
 test("a doc past the Mermaid limits still publishes, with a warning", async () => {

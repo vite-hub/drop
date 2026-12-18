@@ -15,6 +15,7 @@ import { absoluteFileLinks } from "#shared/embedded-images"
 import { expiryLabel } from "#shared/expiry"
 import { dropPath } from "#shared/links"
 import { isPdf, videoType } from "#shared/plans"
+import { questionSeal } from "#shared/poll-results"
 import { highlightedScreenshot } from "#shared/review-image"
 import { clock, startTime } from "#shared/video-time"
 import type { DocHeader, DocHeaderFact, DocHeaderFolder, DocHeaderKindIcon, DocHeaderWho } from "#shared/doc-header"
@@ -3292,6 +3293,7 @@ async function decide(
             dropId: current.id,
             v: current.version,
             revision,
+            seen: await questionSeal(made),
             question: made.id,
             answer: {
               ...value,
@@ -3321,7 +3323,11 @@ async function decide(
       try {
         const { message, pick, votes, thread, resolved, ...saved } = await $fetch<
           DropPick & { message?: DropPickMessage } & Partial<SeenAnswer>
-        >(`/api/drops/${current.id}/decision`, { method: "PUT", query, body })
+        >(`/api/drops/${current.id}/decision`, {
+          method: "PUT",
+          query: { ...query, seen: await questionSeal(made) },
+          body,
+        })
         set(
           {
             pick: pick === undefined ? saved : pick,
@@ -3340,6 +3346,7 @@ async function decide(
   } catch (error) {
     set({ pick: made.pick, votes: made.votes, thread: threadBefore, resolved: made.resolved ?? null }, true)
     notify.fail(value === null ? "Couldn't clear your answer" : "Couldn't save your answer", error)
+    if (httpStatus(error) === 409) void state.drop.refresh()
     return onSaved?.(false)
   } finally {
     deciding.value = false
