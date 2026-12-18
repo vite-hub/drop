@@ -77,7 +77,44 @@ export function useViewerAnnotations(options: {
   const { drop, editing } = options
   const selection = ref<Selection | null>(null)
   const hasSelection = ref(false)
+  let pressingSelection = false
+  let deferredSelectionClear = false
+  let stopSelectionPress: (() => void) | undefined
+  const releaseSelection = useTimeoutFn(
+    () => {
+      const shouldClear = deferredSelectionClear
+      endSelectionPress()
+      if (shouldClear) clearSelection()
+    },
+    300,
+    { immediate: false },
+  )
+  function endSelectionPress() {
+    stopSelectionPress?.()
+    stopSelectionPress = undefined
+    releaseSelection.stop()
+    pressingSelection = false
+    deferredSelectionClear = false
+  }
+  function pressSelectionBar() {
+    endSelectionPress()
+    pressingSelection = true
+    if (typeof window === "undefined") return
+    stopSelectionPress = useEventListener(
+      window,
+      ["pointerup", "pointercancel"],
+      () => {
+        stopSelectionPress?.()
+        stopSelectionPress = undefined
+        releaseSelection.start()
+      },
+      { capture: true, once: true },
+    )
+  }
+  watch(selection, (value) => !value && endSelectionPress(), { flush: "sync" })
+  onScopeDispose(endSelectionPress)
   function clearSelection() {
+    endSelectionPress()
     hasSelection.value = false
     selection.value = null
   }
@@ -252,22 +289,27 @@ export function useViewerAnnotations(options: {
       focusGeneration++
     }
     if (message.type === "selection") {
-      hasSelection.value = !message.clear
-      selection.value =
-        message.clear || !commenting.value
-          ? null
-          : {
-              quote: message.quote,
-              quoteContext: message.quoteContext,
-              selector: message.selector,
-              label: message.label,
-              rect: {
-                left: x(message.rect.left),
-                top: y(message.rect.top),
-                right: x(message.rect.right),
-                bottom: y(message.rect.bottom),
-              },
-            }
+      if (message.clear && pressingSelection) {
+        deferredSelectionClear = true
+      } else {
+        if (!message.clear) deferredSelectionClear = false
+        hasSelection.value = !message.clear
+        selection.value =
+          message.clear || !commenting.value
+            ? null
+            : {
+                quote: message.quote,
+                quoteContext: message.quoteContext,
+                selector: message.selector,
+                label: message.label,
+                rect: {
+                  left: x(message.rect.left),
+                  top: y(message.rect.top),
+                  right: x(message.rect.right),
+                  bottom: y(message.rect.bottom),
+                },
+              }
+      }
     }
     if (message.type === "image") {
       const from = message.rect && {
@@ -479,6 +521,7 @@ export function useViewerAnnotations(options: {
     beginFocus,
     isFocusCurrent,
     receive,
+    pressSelectionBar,
     commentOnSelection,
     pickImage,
     shotFor,

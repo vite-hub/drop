@@ -47,13 +47,13 @@ const text = (id, quote, extra = {}) => ({
 const markers = [text("c1", "one set of numbers"), text("c2", "behind the new API", { replies: 2 })]
 const view = { type: "view", pins: true, style: "pin", me: { name: "Maxi Garcia", image: null } }
 
-async function open(browser, width, list = markers, shown = view, content = html) {
+async function open(browser, width, list = markers, shown = view, content = html, contextOptions = {}) {
   const document = planDocument("markdown", "", false, content).replace(
     FONTS,
     `${typeset}${shell}</style><style>${theme}`,
   )
   const escaped = document.replaceAll("&", "&amp;").replaceAll('"', "&quot;")
-  const context = await browser.newContext({ viewport: { width, height: 900 } })
+  const context = await browser.newContext({ viewport: { width, height: 900 }, ...contextOptions })
   await context.route("**/*", (route) =>
     new URL(route.request().url()).hostname === "drop.test"
       ? route.fulfill({
@@ -757,6 +757,36 @@ test("WebKit quotes stop at either selection boundary inside a loaded reply bubb
         true,
       )
     }
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("on touch, holding a selection keeps the draft highlight and drops the native selection so the OS menu closes", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, frame } = await open(browser, 390, markers, view, html, { hasTouch: true })
+    await frame.evaluate(() => {
+      const p = document.querySelector("article p")
+      const node = p.firstChild
+      const at = node.data.indexOf("every comment")
+      const range = document.createRange()
+      range.setStart(node, at)
+      range.setEnd(node, at + "every comment".length)
+      getSelection().removeAllRanges()
+      getSelection().addRange(range)
+    })
+    await page.waitForFunction(() => window.posts.some((m) => m.type === "selection" && m.quote === "every comment"))
+    await page.evaluate(() => {
+      window.posts.length = 0
+      window.toFrame({ type: "hold-selection" })
+    })
+    await page.waitForFunction(() => window.posts.some((m) => m.type === "selection" && m.clear))
+    const state = await frame.evaluate(() => ({
+      ranges: getSelection().rangeCount,
+      draftHighlight: CSS.highlights.get("vh-comment-draft")?.size ?? 0,
+    }))
+    assert.deepEqual(state, { ranges: 0, draftHighlight: 1 })
   } finally {
     await browser.close()
   }

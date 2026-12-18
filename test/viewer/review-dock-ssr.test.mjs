@@ -43,4 +43,20 @@ test("the review dock renders on the server without a DOM", async () => {
   )
   const app = vue.createSSRApp(component.default, { open: false, heading: "none", label: "Comments" })
   assert.match(await renderToString(app), /aria-label="Document tools"/)
+
+  for (const docked of [false, true]) {
+    const rendered = await renderToString(
+      vue.createSSRApp({
+        render: () =>
+          vue.h(
+            component.default,
+            { open: false, heading: "none", label: "Comments", docked },
+            { float: () => vue.h("div", { "data-test-float": "" }, "Comment") },
+          ),
+      }),
+    )
+    const floatAt = rendered.indexOf("data-test-float")
+    const toolsAt = rendered.indexOf('aria-label="Document tools"')
+    assert.ok(floatAt !== -1 && floatAt < toolsAt, `expected #float above toolbar when docked=${docked}`)
+  }
 })
