@@ -666,6 +666,70 @@ test("a wheel pan moves the items without laying out the page again", async () =
   }
 })
 
+test("pan frames reuse cached --drop-inset without getComputedStyle(root) while honoring dynamic updates", async () => {
+  const browser = await chromium.launch()
+  try {
+    const html = injectRuntime(
+      page("").replaceAll("<section ", '<section data-width="800" data-height="500" '),
+      false,
+      0,
+      true,
+    )
+    const tab = await browser.newPage({ viewport: { width: 1000, height: 700 } })
+    await tab.route("https://picker.test/inset-cache", (route) =>
+      route.fulfill({ contentType: "text/html", body: html }),
+    )
+    await tab.goto("https://picker.test/inset-cache")
+    await tab.waitForFunction(() => document.documentElement.dataset.prototypeLayout === "canvas")
+    await tab.evaluate(async () => {
+      await document.fonts.ready
+      await new Promise((resolve) => setTimeout(resolve, 400))
+    })
+    const rootStyleCalls = await tab.evaluate(async () => {
+      let calls = 0
+      const original = window.getComputedStyle
+      window.getComputedStyle = function (el, pseudo) {
+        if (el === document.documentElement) calls++
+        return original.call(this, el, pseudo)
+      }
+      try {
+        for (let n = 0; n < 20; n++) {
+          document.body.dispatchEvent(
+            new WheelEvent("wheel", {
+              deltaX: 4,
+              deltaY: 0,
+              clientX: 500,
+              clientY: 40,
+              bubbles: true,
+              cancelable: true,
+            }),
+          )
+          await new Promise(requestAnimationFrame)
+        }
+        await new Promise(requestAnimationFrame)
+        return calls
+      } finally {
+        window.getComputedStyle = original
+      }
+    })
+    assert.equal(rootStyleCalls, 0, `pan frames called getComputedStyle(documentElement) ${rootStyleCalls} times`)
+
+    await tab.evaluate(() => document.documentElement.style.setProperty("--drop-inset", "400px"))
+    await tab.keyboard.press("Shift+Digit1")
+    await tab.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    const fittedRight = await tab.evaluate(() => document.getElementById("v-three").getBoundingClientRect().right)
+    assert.ok(fittedRight <= 600, `fitted canvas stays inside 600px view, got right=${fittedRight}`)
+
+    await tab.evaluate(() => document.documentElement.style.removeProperty("--drop-inset"))
+    await tab.keyboard.press("Shift+Digit1")
+    await tab.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    const expandedRight = await tab.evaluate(() => document.getElementById("v-three").getBoundingClientRect().right)
+    assert.ok(expandedRight > 650, `cleared inset restores full width, got right=${expandedRight}`)
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
 test("adding an authored position replaces cached defaults but keeps explicit reader moves", async () => {
   const browser = await chromium.launch()
   try {

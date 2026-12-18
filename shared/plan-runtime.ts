@@ -439,6 +439,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     commentInk.replay(m.ink, svg, width, height);
     box.dataset.ink = "";
     parentEl.appendChild(svg);
+    return svg;
   }
 
   // Comark's zoom (comark-zoom) shows a copy of an item, such as an annotated screenshot, with a layer over the copy.
@@ -581,20 +582,16 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
    * only the whole page holds: those draw nothing until they show again.
    */
   const OPENERS = ["aria-describedby", "aria-labelledby", "aria-controls", "aria-owns", "popovertarget", "for"];
-  // A tooltip that hides with visibility or opacity keeps its box, so its size alone doesn't tell.
-  const shows = (el) => {
-    const r = el.getBoundingClientRect();
-    if (!r.width && !r.height) return false;
-    return typeof el.checkVisibility !== "function" || el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
-  };
+  const shows = (el, r = el.getBoundingClientRect()) => Boolean((r.width || r.height) && (typeof el.checkVisibility !== "function" || el.checkVisibility({ opacityProperty: true, visibilityProperty: true })));
+  const watched = new Set();
+  let nextW;
+  const watch = (el) => { nextW?.add(el); if (!watched.has(el)) { watched.add(el); resized.observe(el); } };
   function standIn(el) {
     const variant = el.closest("[data-variant]");
     if (variant && !shows(variant)) return null;
     for (let node = el; node && node !== document.body && node !== document.documentElement; node = node.parentElement) {
       if (shows(node)) return node;
-      // The pin goes back once the element shows. A resize observer never reports an inline element such as a <b>, so
-      // each hidden element around it is watched too: the one whose display changes is among them.
-      resized.observe(node);
+      watch(node);
       if (!node.id) continue;
       const id = CSS.escape(node.id);
       const named = OPENERS.map((name) => "[" + name + '~="' + id + '"]').concat('a[href="#' + id + '"]').join(",");
@@ -744,11 +741,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     dot.onclick = (e) => { e.stopPropagation(); const r = dot.getBoundingClientRect(); post({ type: "marker", id: m.id, clientX: r.right, clientY: r.top }); };
     marks.appendChild(dot);
   }
-  // The page's pins from the last render, by comment: one that looks the same is moved, not drawn again, since a canvas
-  // pan renders every frame and a new picture each time could flash.
   let lastPins = new Map();
-  // ViteHub's pin is 28px (comment-marks.css). A point pin's bottom-left corner is the spot; a round one, for an area or
-  // an image, is centered on it.
   const PIN = 28;
   function placePin(m, x, y, into, away) {
     const round = m.kind !== "text", look = [round, m.resolved, m.id === active, away, m.waiting, m.unread, JSON.stringify(m.activity), JSON.stringify(m.repliers || [])].join();
@@ -759,7 +752,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (last && last.look === look && last.title === title && last.dataset.image === (m.image || "")) {
       last.style.left = left + "px"; last.style.top = top + "px";
       into.appendChild(last);
-      return;
+      return last;
     }
     const dot = document.createElement("div");
     dot.look = look;
@@ -780,23 +773,52 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     dot.style.left = left + "px"; dot.style.top = top + "px"; dot.dataset.id = m.id;
     dot.onclick = (e) => { e.stopPropagation(); const r = dot.getBoundingClientRect(); post({ type: "marker", id: m.id, clientX: r.right, clientY: r.top }); };
     into.appendChild(dot);
+    return dot;
   }
 
-  /** The comments that draw: all of them, or while the eye hides them, the ones Drop still shows (view.only). */
+  let moved = null;
+  const vBox = (v, r = v.getBoundingClientRect()) => r.width && r.height ? { v, l: r.left + scrollX, t: r.top + scrollY, w: r.width, h: r.height } : null;
+  const track = (vr, el, x, y, dx, dy, w, h, dw = 0, dh = 0, svg, ink) => vr && moved.push([vr.v, el, (x - vr.l) / vr.w, (y - vr.t) / vr.h, dx, dy, w == null ? -1 : w / vr.w, h / vr.h, dw, dh, w + dw, h + dh, svg, ink]);
+  function repositionCanvas() {
+    if (zoom || (markers.length && !moved)) return render();
+    const rs = new Map();
+    for (const t of moved || []) {
+      if (!t[0].isConnected || !t[1].isConnected || (t[12] && !t[12].isConnected)) return render();
+      if (!rs.has(t[0])) { const b = vBox(t[0]); if (!b) return render(); rs.set(t[0], b); }
+    }
+    for (const t of moved || []) {
+      const r = rs.get(t[0]), x = r.l + t[2] * r.w + t[4], y = r.t + t[3] * r.h + t[5], s = t[1].style;
+      s.left = x + "px"; s.top = y + "px";
+      if (t[6] >= 0) {
+        const w = t[6] * r.w + t[8], h = t[7] * r.h + t[9];
+        if (Math.abs(w - t[10]) > .1 || Math.abs(h - t[11]) > .1) {
+          t[10] = w; t[11] = h; s.width = w + "px"; s.height = h + "px";
+          if (t[12]) { t[12].replaceChildren(); commentInk.replay(t[13], t[12], w, h); }
+        }
+        if (t[12]) { t[12].style.left = x + "px"; t[12].style.top = y + "px"; }
+      }
+    }
+    placeDraft();
+  }
+
   const shownMarkers = () => (view.pins ? markers : markers.filter((m) => view.only.has(m.id)));
   function render() {
+    nextW = new Set(); moved = [];
+    const vRects = new Map(), vr = (el, r) => {
+      const v = el?.closest?.("[data-variant]");
+      return v ? (vRects.has(v) ? vRects.get(v) : (vRects.set(v, vBox(v, v === el ? r : undefined)), vRects.get(v))) : null;
+    };
     lastPins = new Map(Array.from(marks.querySelectorAll(':scope > [data-slot="comment-mark-pin"][data-id]:not(.gp)'), (dot) => [dot.dataset.id, dot]));
-    // Keep the margin and inline space when the eye hides comments, so the reader stays on the same line.
     const shown = shownMarkers();
     marks.style.display = view.pins || shown.length || drafting() ? "" : "none";
     const layer = zoom && zoomLayer(), zoomMarks = layer && layer.querySelector(".marks");
     const aside = zoomMarks && zoomAside(), asideMarks = aside && aside.querySelector(".marks");
     const unplaced = [], railed = [], standing = new Map();
-    const pinOnStand = (marker, stand, rect) => {
-      resized.observe(stand);
-      const before = standing.get(stand) || 0;
+    const pinOnStand = (marker, stand, rect, v) => {
+      watch(stand);
+      const before = standing.get(stand) || 0, round = marker.kind !== "text";
       standing.set(stand, before + 1);
-      placePin(marker, rect.right + scrollX + before * (PIN + 4), rect.top + scrollY, marks, true);
+      track(v, placePin(marker, rect.right + scrollX + before * (PIN + 4), rect.top + scrollY, marks, true), rect.right + scrollX, rect.top + scrollY, before * (PIN + 4) - (round ? PIN / 2 : 0), round ? -PIN / 2 : -PIN);
     };
     clearBubbles();
     // The quote is searched in its block first, then the whole page, so text that moved keeps its comment.
@@ -816,30 +838,25 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     for (const m of redlined) insertSuggestion(m, ranges.get(m.id));
     // The strike's style is in BUBBLES too: a deletion with no margin open still needs it.
     if (redlined.length && !BUBBLES.isConnected) document.head.appendChild(BUBBLES);
-    // Every anchor is measured before anything draws: a read after a write lays the page out again, once per comment
-    // on each frame of a canvas pan.
     const places = [];
     const shapeRisk = legacyAreaRisk();
     for (const m of markers) {
       if (m.kind === "image" || m.kind === "area") {
-        // Placed from the anchor's current box, so areas and pins follow reflow.
         const el = elementForMarker(m, shapeRisk);
         if (!el) { unplaced.push(m.id); continue; }
         if (!shown.includes(m)) continue;
-        resized.observe(el);
+        watch(el);
         const copy = zoom && zoomMarks && copyOf(el);
         if (zoom && (!copy || !shows(copy))) continue;
-        // A hidden anchor keeps a pin, without its area, on what stands in for it until it shows again.
         if (!zoom && !shows(el)) {
           const stand = standIn(el);
-          if (stand) places.push({ m, stand, rect: stand.getBoundingClientRect() });
+          if (stand) { const rect = stand.getBoundingClientRect(); places.push({ m, stand, rect, v: vr(stand, rect) }); }
           continue;
         }
-        // While zoomed, only what the zoom shows draws, on its copy: the page's pins would float over the zoom.
         const r = (copy || el).getBoundingClientRect();
         const beside = copy && asideMarks && zoom.aside.contains(copy);
         const b = !copy ? { left: r.left + scrollX, top: r.top + scrollY, width: r.width, height: r.height } : beside ? inAside(r) : inLayer(r);
-        places.push({ m, b, into: !copy ? marks : beside ? asideMarks : zoomMarks });
+        places.push({ m, b, into: !copy ? marks : beside ? asideMarks : zoomMarks, v: copy ? null : vr(el, r) });
       } else {
         const range = ranges.get(m.id);
         if (!range) { unplaced.push(m.id); continue; }
@@ -856,8 +873,6 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
         }
         const rects = range.getClientRects(), last = rects[rects.length - 1];
         if (!last) continue;
-        // Outlined like an area, one box per line: a highlight alone can't draw a border, and its tint barely shows on
-        // colored code. A line's pieces (one per token in highlighted code) join into one box.
         const lines = [];
         for (const r of rects) {
           if (!r.width) continue;
@@ -865,7 +880,8 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
           if (line) { line.left = Math.min(line.left, r.left); line.right = Math.max(line.right, r.right); line.top = Math.min(line.top, r.top); line.bottom = Math.max(line.bottom, r.bottom); }
           else lines.push({ left: r.left, right: r.right, top: r.top, bottom: r.bottom });
         }
-        places.push({ m, range, last, lines, railedHere });
+        const tn = range.commonAncestorContainer;
+        places.push({ m, range, last, lines, railedHere, v: railedHere || pins ? null : vr(tn.nodeType === 1 ? tn : tn.parentElement) });
       }
     }
     const draftLines = drafting() && (pins || (wide && view.pins && !zoom)) ? drafted.getClientRects() : [];
@@ -875,23 +891,23 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     marks.innerHTML = "";
     if (zoomMarks) zoomMarks.innerHTML = "";
     if (asideMarks) asideMarks.innerHTML = "";
-    for (const { m, b, into, stand, rect, range, last, lines, railedHere } of places) {
-      // Side by side when several wait on the same element, so each can be clicked.
-      if (stand) { pinOnStand(m, stand, rect); continue; }
+    for (const { m, b, into, stand, rect, range, last, lines, railedHere, v } of places) {
+      if (stand) { pinOnStand(m, stand, rect, v); continue; }
       let x, y;
       if (b) {
         x = b.left + (m.ox / 1000) * b.width; y = b.top + (m.oy / 1000) * b.height;
         if (m.ow || m.oh) {
           const w = (m.ow / 1000) * b.width, h = (m.oh / 1000) * b.height, box = areaBox(into, x, y, w, h, m);
-          if (m.ink) drawInk(into, box, m, x, y, w, h);
+          track(v, box, x, y, 0, 0, w, h, 0, 0, m.ink ? drawInk(into, box, m, x, y, w, h) : null, m.ink);
         }
       } else {
         if (railedHere) { railed.push({ m, last, lines }); continue; }
         if (pins && article.contains(range.commonAncestorContainer)) { gutterPin(m, last, gutterX); continue; }
-        for (const l of lines) areaBox(marks, l.left + scrollX - 2, l.top + scrollY - 1, l.right - l.left + 4, l.bottom - l.top + 2, m, true);
+        for (const l of lines) track(v, areaBox(marks, l.left + scrollX - 2, l.top + scrollY - 1, l.right - l.left + 4, l.bottom - l.top + 2, m, true), l.left + scrollX, l.top + scrollY, -2, -1, l.right - l.left, l.bottom - l.top, 4, 2);
         x = last.right + scrollX + 2; y = last.top + scrollY;
       }
-      placePin(m, x, y, into || marks, false);
+      const round = m.kind !== "text";
+      track(v, placePin(m, x, y, into || marks, false), b ? x : last.right + scrollX, b ? y : last.top + scrollY, round ? -PIN / 2 : 2, round ? -PIN / 2 : -PIN);
     }
     railHits = railed.map(({ m, lines }) => ({ id: m.id, boxes: lines.map((l) => ({ left: l.left + scrollX, right: l.right + scrollX, top: l.top + scrollY, bottom: l.bottom + scrollY })) }));
     if (pins && draftLines.length) gutterPin(null, draftLines[draftLines.length - 1], gutterX);
@@ -956,25 +972,24 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
       chip.style.left = r.right + scrollX - widths[i] - 6 + "px";
       chip.style.top = r.top + scrollY + 6 + "px";
     });
-    // The viewer lists the comments it couldn't place; it only says so when that changes, since this runs on resize.
+    for (const el of watched) if (!nextW.has(el)) { resized.unobserve(el); watched.delete(el); }
+    nextW = null;
     if (unplaced.join() !== lastUnplaced) { lastUnplaced = unplaced.join(); post({ type: "unplaced", ids: unplaced }); }
     emphasise();
     placeDraft();
   }
 
-  // The rectangle or spot a comment is being written on (finishArea), as a share of the element it's on.
   let drawn = null;
   function setDrawn(next) {
     drawn = next;
     if (self.__dropPickerOn) document.dispatchEvent(new CustomEvent("drop:area-draft", { detail: next?.el || null }));
   }
-  /** Draws it where its element is now, in viewport pixels too; hidden while its element doesn't show. */
   function placeDrawn() {
-    const r = drawn.el.getBoundingClientRect(), node = drawn.node;
+    const r = drawn.el.getBoundingClientRect(), node = drawn.node, visible = shows(drawn.el, r);
     const left = r.left + drawn.x * r.width, top = r.top + drawn.y * r.height, right = left + drawn.w * r.width, bottom = top + drawn.h * r.height;
     node.style.left = left + scrollX + "px"; node.style.top = top + scrollY + "px";
     if (drawn.w) { node.style.width = right - left + "px"; node.style.height = bottom - top + "px"; }
-    node.style.display = shows(drawn.el) ? "" : "none";
+    node.style.display = visible ? "" : "none";
     return { left, top, right, bottom };
   }
 
@@ -1012,36 +1027,22 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     post({ type: "draft-place", rail: Boolean(slot), rect: box(r) });
   }
 
-  /**
-   * The margin's cards, in comark-comments' markup: each is a hidden checkbox, a stand-in for its bubble (which is in the
-   * page), and its card, so a checked box (emphasise) raises the card by the package's own rule. A card is level with
-   * its line, below the card before it, and clear of the cards a doc's own threads float into the margin.
-   */
   function drawRail(railed) {
     const box = article.getBoundingClientRect();
-    const rail = document.createElement("div");
-    rail.className = "cr rail";
-    rail.style.cssText = "left:" + (box.left + scrollX) + "px;top:" + (box.top + scrollY) + "px;width:" + box.width + "px";
-    marks.appendChild(rail);
     const taken = Array.from(document.querySelectorAll(".cr-card"), (card) => card.getBoundingClientRect())
       .filter((r) => r.height)
       .map((r) => ({ top: r.top - box.top, bottom: r.bottom - box.top }));
-    let below = -Infinity;
+    const rail = document.createElement("div");
+    rail.className = "cr rail";
+    rail.style.cssText = "left:" + (box.left + scrollX) + "px;top:" + (box.top + scrollY) + "px;width:" + box.width + "px";
+    const entries = [];
     for (const { m, last } of railed.sort((a, b) => a.last.top - b.last.top || a.last.left - b.last.left)) {
       if (!m) {
-        // The held selection's place: a card's width and a one-line composer's height, empty, under Drop's composer.
         const group = document.createElement("div"), slot = document.createElement("div");
         group.className = "g slot"; slot.className = "cr-card";
         slot.style.cssText = "visibility:hidden;height:3.5rem;right:0";
-        group.appendChild(slot);
-        rail.appendChild(group);
-        let top = Math.max(last.top - box.top, below + 8);
-        for (let moved = true; moved; ) {
-          moved = false;
-          for (const t of taken) if (top < t.bottom + 8 && top + slot.offsetHeight > t.top - 8) { top = t.bottom + 8; moved = true; }
-        }
-        slot.style.top = top + "px";
-        below = top + slot.offsetHeight;
+        group.appendChild(slot); rail.appendChild(group);
+        entries.push([slot, last]);
         continue;
       }
       const group = document.createElement("div");
@@ -1052,14 +1053,13 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
       const stand = document.createElement("span"), bubble = bubbles.get(m.id);
       stand.className = "cr-bub";
       const card = document.createElement("div");
-      card.className = "cr-card";
+      card.className = "cr-card"; card.style.right = "0";
       const entry = document.createElement("span"), avatar = document.createElement("span"), name = document.createElement("b"), body = document.createElement("span");
       entry.className = "cr-entry"; avatar.className = "cr-av"; avatar.setAttribute("aria-hidden", "true");
       avatar.style.setProperty("--cr-hue", String([...(m.author || "")].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 0)));
       if (m.image) { const img = document.createElement("img"); img.src = m.image; img.alt = ""; img.referrerPolicy = "no-referrer"; img.onerror = () => { img.remove(); avatar.textContent = initials(m.author).slice(0, 1); }; avatar.appendChild(img); }
       else avatar.textContent = initials(m.author).slice(0, 1);
       name.textContent = m.author || "Comment";
-      // A suggestion sent without a note says what it suggests; the redline in the text shows the words.
       body.textContent = m.body || (m.suggestion == null ? "" : m.suggestion ? "Suggested an edit" : "Suggested deleting this");
       activityBadge(card, null, m.unread);
       activityBadge(name, m.activity, false, true);
@@ -1069,14 +1069,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
       else if (replies) { const more = document.createElement("small"); more.textContent = replies + (replies === 1 ? " reply" : " replies"); card.appendChild(more); }
       group.append(toggle, stand, card);
       rail.appendChild(group);
-      const height = card.offsetHeight;
-      let top = Math.max(last.top - box.top, below + 8);
-      for (let moved = true; moved; ) {
-        moved = false;
-        for (const t of taken) if (top < t.bottom + 8 && top + height > t.top - 8) { top = t.bottom + 8; moved = true; }
-      }
-      card.style.right = "0"; card.style.top = top + "px";
-      below = top + height;
+      entries.push([card, last]);
       const point = (on) => () => { if (on) pointed = m.id; else if (pointed === m.id) pointed = null; emphasise(); };
       for (const el of [bubble, card]) {
         el.onmouseenter = point(true); el.onmouseleave = point(false);
@@ -1084,6 +1077,15 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
       }
       bubble.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); bubble.click(); } };
     }
+    marks.appendChild(rail);
+    const hs = entries.map(([c]) => c.offsetHeight);
+    let below = -Infinity;
+    entries.forEach(([card, last], i) => {
+      let top = Math.max(last.top - box.top, below + 8);
+      for (let moved = true; moved; ) { moved = false; for (const t of taken) if (top < t.bottom + 8 && top + hs[i] > t.top - 8) { top = t.bottom + 8; moved = true; } }
+      card.style.top = top + "px";
+      below = top + hs[i];
+    });
   }
 
   /** The comment Drop shows, the one a "focus" picked, and the one under the pointer: their highlight and card stand out. */
@@ -2453,7 +2455,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   window.addEventListener("touchcancel", stopSwipe, { passive: true, capture: true });
   window.addEventListener("resize", () => { render(); redraw(); });
   // A prototype's canvas moves its items with transforms, which no observer reports: its picker says when, each frame.
-  document.addEventListener("canvasmove", () => { if (markers.length || drawn) render(); });
+  document.addEventListener("canvasmove", () => { if (markers.length || drawn) repositionCanvas(); });
   // A web font that arrives late moves the words, and with them each comment's bubble and card.
   if (document.fonts) document.fonts.addEventListener("loadingdone", () => render());
   // So does a block that scrolls on its own, such as a wide table, under a comment in the margin.
@@ -2475,10 +2477,12 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     reshowTimer = setTimeout(() => { reshowTimer = 0; render(); }, 100);
   };
   const ours = (el) => el === document.documentElement || Boolean(el.closest && el.closest("drop-comments, drop-bubble, drop-ins, [data-drop-capture-sandbox]"));
+  const noTf = (s) => (s || "").replace(/(?:^|;)\s*transform\s*:[^;]*/gi, "").replace(/^;+|;+$|(?<=;);+/g, "").trim();
+  const canvasTf = (r) => r.attributeName === "style" && document.documentElement.dataset.prototypeLayout === "canvas" && r.target.parentElement === document.body && r.target.hasAttribute("data-variant") && noTf(r.oldValue) === noTf(r.target.getAttribute("style"));
   new MutationObserver((records) => {
-    if (records.some((r) => !ours(r.target) && (r.type !== "childList" ||
+    if (records.some((r) => !ours(r.target) && !canvasTf(r) && (r.type !== "childList" ||
       [...r.addedNodes, ...r.removedNodes].some((node) => node.nodeType === 1 && !ours(node))))) reshow();
-  }).observe(document.documentElement, { attributes: true, childList: AUTHORED, subtree: true, attributeFilter: ["class", "style", "hidden", "open", ...commentTargets.attributes] });
+  }).observe(document.documentElement, { attributes: true, attributeOldValue: true, childList: AUTHORED, subtree: true, attributeFilter: ["class", "style", "hidden", "open", ...commentTargets.attributes] });
   document.addEventListener("transitionend", (e) => { if (!ours(e.target)) reshow(); }, true);
   document.documentElement.appendChild(host);
   document.head.appendChild(pageStyle);

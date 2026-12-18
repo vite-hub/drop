@@ -307,7 +307,19 @@
   let photo = null, tapTimer = 0;
   let labelFocusFrame = 0;
   const cam = saved.camera ? { ...saved.camera } : { x: 48, y: 64, z: 1 };
-  const inset = () => parseFloat(getComputedStyle(root).getPropertyValue("--drop-inset")) || 0;
+  let cachedInset = 0, cachedInlineInset = null;
+  function readInset() {
+    cachedInlineInset = root.style.getPropertyValue("--drop-inset");
+    const v = cachedInlineInset.trim();
+    cachedInset = v && /^-?(?:\d+\.?\d*|\.\d+)(?:px)?$/i.test(v) ? parseFloat(v) || 0 : parseFloat(getComputedStyle(root).getPropertyValue("--drop-inset")) || 0;
+    return cachedInset;
+  }
+  readInset();
+  const inset = () => (root.style.getPropertyValue("--drop-inset") === cachedInlineInset ? cachedInset : readInset());
+  new MutationObserver((records) => {
+    if (records.some((r) => r.attributeName === "class")) readInset();
+    else inset();
+  }).observe(root, { attributes: true, attributeFilter: ["style", "class"] });
   const view = () => ({ w: Math.max(1, innerWidth - inset()), h: Math.max(1, innerHeight) });
 
   function setDockBottom(bottom) {
@@ -812,12 +824,14 @@
   if (hosted) window.addEventListener("message", (e) => {
     const m = e.data;
     if (e.source !== parent || !m || m.__drop !== true) return;
-    if (m.type === "inset" && Number.isFinite(m.bottom)) {
-      setDockBottom(Math.max(72, m.bottom + 4));
+    if (m.type === "inset") {
+      if (Number.isFinite(m.right)) { cachedInset = m.right || 0; cachedInlineInset = root.style.getPropertyValue("--drop-inset"); }
+      else readInset();
+      if (Number.isFinite(m.bottom)) setDockBottom(Math.max(72, m.bottom + 4));
     } else if (m.type === "tool" && typeof m.tool === "string") { commenting = m.tool !== "browse"; tags.classList.toggle("commenting", commenting); rest(); }
     else if (m.type === "active") { openThread = typeof m.id === "string" ? m.id : null; rest(); }
     else if (m.type === "markers" && Array.isArray(m.markers)) markers = m.markers;
-    else if (m.type === "picker" && Object.hasOwn(commands, m.do)) commands[m.do](m);
+    else if (m.type === "picker" && Object.hasOwn(commands, m.do)) { if (m.do !== "hold" && m.do !== "release") inset(); commands[m.do](m); }
   });
 
   $(".prev").onclick = () => toFocus(current - 1);
@@ -1130,6 +1144,7 @@
   });
   // A resize, which entering the canvas and the end of a gesture send too, measures the minimap and the labels again.
   window.addEventListener("resize", () => {
+    readInset();
     if (photo) fitPhoto();
     mapSize = null;
     for (const it of items) it.labelWidth = null;
