@@ -22,6 +22,7 @@ watch(
 )
 // Escape inside the panel closes it, before DropViewer's page-wide Escape handler can leave zen mode or dismiss other things.
 function escape(event: KeyboardEvent) {
+  if (event.defaultPrevented || event.isComposing) return
   if (!(event.target instanceof Element) || !event.target.closest('[data-slot="workbench-panel"]')) return
   event.preventDefault()
   event.stopPropagation()
