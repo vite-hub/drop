@@ -63,7 +63,6 @@ export function useDocEmbeds(
     drawn.clear()
     answers.clear()
     threads.clear()
-    imageUrls.clear()
   }
   function forget() {
     reloaded()
@@ -74,6 +73,7 @@ export function useDocEmbeds(
     })
   }
   watch([() => drop.value.id, () => drop.value.version], forget)
+  watch(() => drop.value.id, () => imageUrls.clear())
   onScopeDispose(forget)
 
   async function pdfData(src: string, title: string, href: string): Promise<Read> {

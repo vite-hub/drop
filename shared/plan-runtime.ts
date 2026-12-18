@@ -544,7 +544,9 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     const legacy = article && /^(.*\barticle) > table(?::nth-of-type\((\d+)\))?( > .+)?$/.exec(marker.selector || "");
     if (!legacy || query(legacy[1]) !== article || !article.querySelector(":scope > " + wrapper)) {
       const legacyLabel = AUTHORED && !commentTargets.scoped(marker.selector) ? marker.label : undefined;
-      if (!exact || !commentTargets.matchesImage(exact, marker.imageKey, legacyLabel)) return null;
+      // An embedded image has no content hash a comment could still match, so its own id stands in for it.
+      const embedded = exact && exact.matches('img[data-comment-id^="drop-embed:"]');
+      if (!exact || !(embedded || commentTargets.matchesImage(exact, marker.imageKey, legacyLabel))) return null;
       return marker.earlier && !sameAnchor(exact, marker) ? null : exact;
     }
     const [, parent, index, tail = ""] = legacy;
