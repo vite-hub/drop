@@ -10,7 +10,7 @@ A **site review** is a drop for one website. Create one with **New › Site revi
 | Address                                                                     | Covers                                                                                                                  |
 | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | One origin, like `https://pr123-acme.preview.example.com`                   | That scheme, host, and port.                                                                                            |
-| A pattern with `*` as the first label, like `https://*.preview.example.com` | Every host one level under it, so one review covers every pull request's preview. Not deeper levels or the bare domain. |
+| A pattern with `*` as the first label, like `https://*.preview.example.com` | Every host one level under it, so one review covers every pull request's preview. Not deeper levels or the bare domain. A pattern that also covers Drop's own address skips it. |
 
 Addresses must be `https`, or `http` on `localhost`, `127.0.0.1`, or `*.localhost`. Each comment keeps the address it came from, so you can tell pull requests apart.
 
