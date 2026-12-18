@@ -3,7 +3,7 @@
   "workerStartupGraph": {
     "files": 131,
     "rawBytes": 4410000,
-    "gzipBytes": 1187000
+    "gzipBytes": 1188000
   },
   "workerUpload": {
     "rawKiB": 33400,
@@ -11,33 +11,33 @@
   },
   "clientRoutes": {
     "entry": {
-      "jsRawBytes": 897000,
+      "jsRawBytes": 895000,
       "jsGzipBytes": 314000,
       "cssBytes": 250000,
       "totalBytes": 1123300
     },
     "/": {
-      "jsRawBytes": 1066000,
+      "jsRawBytes": 1064000,
       "jsGzipBytes": 378000,
       "cssBytes": 250000,
       "totalBytes": 1294000
     },
     "/drops": {
-      "jsRawBytes": 1172000,
+      "jsRawBytes": 1170000,
       "jsGzipBytes": 413000,
       "cssBytes": 250000,
       "totalBytes": 1454900
     },
     "/d/[id]/[[slug]]": {
-      "jsRawBytes": 1952000,
-      "jsGzipBytes": 673500,
-      "cssBytes": 275000,
+      "jsRawBytes": 1967000,
+      "jsGzipBytes": 677500,
+      "cssBytes": 325000,
       "totalBytes": 2311000
     },
     "/drops/[id]": {
-      "jsRawBytes": 1944000,
-      "jsGzipBytes": 669000,
-      "cssBytes": 275000,
+      "jsRawBytes": 1959000,
+      "jsGzipBytes": 673000,
+      "cssBytes": 325000,
       "totalBytes": 2302500
     }
   },
