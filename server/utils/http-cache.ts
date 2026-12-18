@@ -13,7 +13,7 @@ export function contentEtag(body: string): string {
   return `"${(h1 >>> 0).toString(16).padStart(8, "0")}${(h2 >>> 0).toString(16).padStart(8, "0")}-${body.length.toString(16)}"`
 }
 
-export function etagMatches(ifNoneMatch: string | null, etag: string): boolean {
+function etagMatches(ifNoneMatch: string | null, etag: string): boolean {
   if (!ifNoneMatch) return false
   const trimmed = ifNoneMatch.trim()
   if (trimmed === "*") return true
