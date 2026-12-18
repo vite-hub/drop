@@ -187,6 +187,17 @@ test("a started session that replied or published before it ended reads as repli
   sql.prepare("UPDATE drop_agent_sessions SET last_published_at = ? WHERE session = 'B'").run(Date.now() - 1000)
   await ack(again, "ended")
   assert.equal((await conversation()).start.last.status, "replied")
+
+  // It answered a message sent before it started, which still names no session.
+  sql.exec("DELETE FROM agent_feed_events; DELETE FROM drop_agent_sessions")
+  await send()
+  const [earlier] = await takeAgentFeed("ada", 0)
+  await start()
+  const [third] = await takeAgentFeed("ada", earlier.seq)
+  await ack(third, "delivered", "C")
+  await messageReplied(earlier.messageId)
+  await ack(third, "ended")
+  assert.equal((await conversation()).start.last.status, "replied")
 })
 
 test("a message whose turn ended without a reply lets the owner start a session", async () => {
