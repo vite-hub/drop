@@ -27,6 +27,7 @@ const detailLink = computed<Pick<DropLink, "link" | "slug" | "from"> | null>(() 
 })
 
 const fallbackLink = shallowRef<DropLink | null>(null)
+const requestFetch = useRequestFetch()
 async function resolveFallbackLink() {
   if (detailLink.value) {
     fallbackLink.value = null
@@ -37,7 +38,7 @@ async function resolveFallbackLink() {
   const cached = import.meta.client ? await takePrefetched<DropLink>(keys.dropLink(id, v)) : undefined
   const resolved =
     cached ??
-    (await $fetch<DropLink>(`/api/links/${id}`, {
+    (await requestFetch<DropLink>(`/api/links/${id}`, {
       query: v ? { v } : {},
     }).catch(() => null))
   if (route.params.id === id && pinned.value === v) fallbackLink.value = resolved
