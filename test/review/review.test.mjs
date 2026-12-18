@@ -271,7 +271,13 @@ test("a site's address is one origin, or a pattern of one label: https, or http 
     "no pattern covers a whole top-level domain",
   )
   const deepHost = `https://${"a.".repeat(120)}example.com`
-  assert.deepEqual(siteAddressesFor(deepHost), [deepHost], "a very deep host is looked up by its own origin only")
+  assert.deepEqual(
+    siteAddressesFor(deepHost),
+    [deepHost, `https://*.${"a.".repeat(119)}example.com`],
+    "a very deep host gets its one-label pattern but no deep ones",
+  )
+  assert.equal(siteAddress("https://**.example.com."), null, "a deep pattern can't end in a trailing dot")
+  assert.deepEqual(siteAddressesFor("https://a.example.com."), ["https://a.example.com.", "https://*.example.com."])
   assert.deepEqual(siteAddressesFor("http://127.0.0.1:5173"), ["http://127.0.0.1:5173"])
   assert.deepEqual(siteAddressesFor("null"), [])
 })

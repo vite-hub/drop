@@ -6,7 +6,7 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle"
 import { H3Event, toResponse } from "vite-hub/server"
 import { mcpOAuth, verifyMcpRequest } from "@vite-hub/auth/mcp"
 import { afterEach, beforeEach, test, vi } from "vite-plus/test"
-import { insertDrop, insertVersion, migrate, reset, sql, state } from "../cost/harness.mjs"
+import { insertDrop, insertVersion, migrate, queries, reset, sql, state } from "../cost/harness.mjs"
 
 const { default: schema } = await import("../../server/databases/default/index.ts")
 const { dropOAuth, notesResource } = await import("../../server/utils/oauth-resources.ts")
@@ -15,6 +15,7 @@ const { default: ackPost } = await import("../../server/api/agent/feed/ack.post.
 const { default: commentsPost } = await import("../../server/api/drops/[id]/comments.post.ts")
 const { default: messagePost } = await import("../../server/api/drops/[id]/agent/messages/index.post.ts")
 const { default: sessionPut } = await import("../../server/api/drops/[id]/agent/session.put.ts")
+const { default: sendPost } = await import("../../server/api/inbox/index.post.ts")
 const { default: replyPost } = await import("../../server/api/comments/[id]/replies.post.ts")
 const { default: decisionDelete } = await import("../../server/api/drops/[id]/decision.delete.ts")
 const { default: decisionPut } = await import("../../server/api/drops/[id]/decision.put.ts")
@@ -22,7 +23,9 @@ const { default: membersOnly } = await import("../../server/middleware/0.2.membe
 const { default: machinesGet } = await import("../../server/api/agent/machines/index.get.ts")
 const { default: machinesPatch } = await import("../../server/api/agent/machines/index.patch.ts")
 const { default: machinesDelete } = await import("../../server/api/agent/machines/index.delete.ts")
+const { default: agentRoom } = await import("../../server/realtime/agent.ts")
 const { addAgentFeedEvent, agentMachine } = await import("../../server/utils/agent-feed.ts")
+const { authRequest } = await import("../../server/utils/logs.ts")
 
 const DROP = "https://drop.example"
 const FEED = `${DROP}/api/agent/feed`
@@ -171,7 +174,7 @@ async function reply(handler, event) {
     .catch((error) => error)
   const response = await toResponse(value, event)
   const text = await response.text()
-  return { status: response.status, text, body: text ? JSON.parse(text) : null }
+  return { status: response.status, headers: response.headers, text, body: text ? JSON.parse(text) : null }
 }
 const poll = ({ token = adaToken, after = 0, wait = 0, machine = "laptop", starts, id } = {}) =>
   reply(
@@ -300,6 +303,53 @@ test("an owner's reply gives its own event, an agent's reply in the owner's name
   )
 })
 
+test("no write by an agent session, its own or another, gives an event, and the owner's next comment still does", async () => {
+  const thread = await commentOn("card", ada)
+  const { cursor } = (await poll()).body
+  const id = "card"
+  for (const session of ["session-1", "session-2"]) {
+    state.who = { ...ada.who, actorKind: "agent", actorName: "Codex" }
+    const agent = { harness: "Claude Code", session: { thread: session } }
+    const body = { body: SECRET, agent }
+    const writes = await Promise.all([
+      commentsPost(
+        request(`/api/drops/${id}/comments`, {
+          method: "POST",
+          body: { ...body, kind: "page", selector: "", ox: 0, oy: 0 },
+          id,
+        }),
+      ),
+      replyPost(request(`/api/comments/${thread.id}/replies`, { method: "POST", body, id: thread.id })),
+      sendPost(request("/api/inbox", { method: "POST", body: { kind: "review", body: SECRET, dropId: id } })),
+    ])
+    assert.ok(writes.every((written) => written.id))
+    const refused = [
+      await reply(
+        decisionPut,
+        request(`/api/drops/${id}/decision`, { method: "PUT", body: { question: "color", options: [0], agent }, id }),
+      ),
+      await reply(
+        messagePost,
+        request(`/api/drops/${id}/agent/messages`, {
+          method: "POST",
+          body: { ...body, requestId: crypto.randomUUID() },
+          id,
+        }),
+      ),
+    ]
+    assert.deepEqual(
+      refused.map(({ status }) => status),
+      [403, 403],
+    )
+  }
+  assert.equal((await poll({ after: cursor })).status, 204)
+  const owner = await commentOn("card", ada)
+  assert.deepEqual(
+    (await poll({ after: cursor })).body.events.map(({ messageId, session }) => [messageId, session]),
+    [[owner.messageId, "session-1"]],
+  )
+})
+
 test("an owner's answer on an Inbox drop gives one event with its question", async () => {
   await answer("card", ada)
   const { body, text } = await poll()
@@ -376,13 +426,37 @@ test("an ack takes the event off the feed, can repeat, and never reaches another
   const body = { id, status: "delivered", via: "cli", session: "session-2" }
   role(bob, "admin")
   assert.equal((await ack(body, bobToken)).status, 404)
-  assert.deepEqual((await ack(body)).body, { recorded: true })
+  assert.deepEqual((await ack(body)).body, { recorded: true, status: "delivered" })
   assert.equal((await ack(body)).status, 200)
   assert.equal((await ack({ id, status: "sent" })).status, 400)
   const row = sql.prepare("SELECT status, via, session FROM agent_feed_events").get()
   assert.deepEqual({ ...row }, { status: "delivered", via: "cli", session: "session-2" })
   vi.setSystemTime(Date.now() + 61_000)
   assert.equal((await poll()).status, 204)
+})
+
+test("a turn that ended sticks after delivered or working, and a reply or a cancel wins over it", async () => {
+  await commentOn("card", ada)
+  const [{ id }] = (await poll()).body.events
+  const ended = { id, status: "ended" }
+  assert.equal((await ack(ended, bobToken)).status, 403)
+  assert.equal((await ack(ended, "")).status, 401)
+  const status = () => sql.prepare("SELECT status FROM agent_feed_events").get().status
+  assert.deepEqual((await ack(ended)).body, { recorded: true, status: "sent" })
+  for (const from of ["delivered", "queued", "working"]) {
+    sql.prepare("UPDATE agent_feed_events SET status = ?").run(from)
+    assert.deepEqual((await ack(ended)).body, { recorded: true, status: "ended" })
+    assert.equal(status(), "ended")
+  }
+  for (const final of ["replied", "cancelled"]) {
+    sql.prepare("UPDATE agent_feed_events SET status = ?").run(final)
+    assert.deepEqual((await ack(ended)).body, { recorded: true, status: final })
+    assert.deepEqual((await ack({ id, status: "delivered", session: "session-2" })).body, {
+      recorded: true,
+      status: final,
+    })
+    assert.equal(status(), final)
+  }
 })
 
 test("at most 20 events come at once, oldest first", async () => {
@@ -460,8 +534,13 @@ test("a disabled machine records its poll, gets nothing and waits, and the event
   assert.deepEqual(await agentMachine(ada.who.userId), { label: null, online: false, canStart: false })
   const waiting = poll({ wait: 10 })
   await new Promise((resolve) => setTimeout(resolve, 50))
+  state.notices.length = 0
   await switchMachine({ enabled: true })
   assert.equal((await waiting).body.events.length, 1)
+  assert.deepEqual(
+    state.notices.map(({ definition, body }) => [definition, body]),
+    [["agent", { type: "feed" }]],
+  )
   assert.equal((await agentMachine(ada.who.userId)).online, true)
 })
 
@@ -587,6 +666,108 @@ test("disconnecting one of two computers with one name leaves the other connecte
     machineNames().map((row) => ({ ...row })),
     [{ machine: "laptop", machine_id: "one" }],
   )
+})
+
+const listedOnline = async () => (await browse(ada, machinesGet)).body.map(({ machine, online }) => [machine, online])
+
+const joinRoom = async (token, room = ada.who.userId, query = "machine=laptop&id=one") => {
+  const event = request(`/_vitehub/realtime/agent/${room}?${query}&notices=1`, { token })
+  const user = await agentRoom.identify({ definition: "agent", event, request: event.req })
+  return { user, allowed: agentRoom.authorize({ user, documentId: room, mode: "read", event, request: event.req }) }
+}
+const feedNotices = () =>
+  state.notices
+    .filter(({ definition }) => definition === "agent")
+    .map((notice) => ({ ...notice, users: notice.users.toSorted() }))
+
+test("the feed names the owner's room when Drop has realtime, and no room without it", async () => {
+  assert.equal((await poll()).headers.get("agent-feed-room"), ada.who.userId)
+  state.realtime = false
+  try {
+    assert.equal((await poll()).headers.get("agent-feed-room"), null)
+  } finally {
+    delete state.realtime
+  }
+})
+
+test("only the owner's admin feed token joins the owner's room, as the computer it names", async () => {
+  const mine = await joinRoom(adaToken)
+  assert.deepEqual(mine, { user: { id: `${ada.who.userId}/id:one` }, allowed: true })
+  assert.deepEqual((await joinRoom(adaToken, ada.who.userId, "machine=desktop")).user, {
+    id: `${ada.who.userId}/name:desktop`,
+  })
+  assert.equal((await joinRoom(adaToken, bob.who.userId)).allowed, false)
+  assert.equal((await joinRoom(bobToken)).allowed, false)
+  role(bob, "admin")
+  assert.deepEqual(await joinRoom(bobToken), { user: { id: `${bob.who.userId}/id:one` }, allowed: false })
+  for (const token of ["", mcpToken]) assert.deepEqual(await joinRoom(token), { user: null, allowed: false })
+  assert.deepEqual(await joinRoom(adaToken, ada.who.userId, "id=one"), { user: null, allowed: false })
+})
+
+test("each feed event tells the owner's connected computers at once, with ids only", async () => {
+  await poll({ id: "one" })
+  await poll({ machine: "desktop" })
+  const gets = queries.length
+  state.notices.length = 0
+  await commentOn("card", ada)
+  const tell = {
+    definition: "agent",
+    room: ada.who.userId,
+    body: { type: "feed" },
+    users: [`${ada.who.userId}/id:one`, `${ada.who.userId}/name:desktop`].toSorted(),
+  }
+  assert.deepEqual(feedNotices(), [tell])
+  assert.ok(!queries.slice(gets).some(({ query }) => /select .* from "agent_feed_events"/i.test(query)))
+  const id = "card"
+  await sessionPut(request("/api/drops/card/agent/session", { method: "PUT", id, body: { session: "session-1" } }))
+  await messagePost(
+    request("/api/drops/card/agent/messages", {
+      method: "POST",
+      id,
+      body: { body: SECRET, requestId: crypto.randomUUID() },
+    }),
+  )
+  await answer("card", ada)
+  assert.deepEqual(feedNotices(), [tell, tell, tell])
+  assert.ok(!JSON.stringify(state.notices).includes(SECRET))
+})
+
+test("a feed write in a request leaves the notice to run after the response", async () => {
+  await poll({ id: "one" })
+  state.notices.length = 0
+  const later = []
+  const event = { req: { waitUntil: (work) => later.push(work) }, context: {} }
+  await authRequest.run(event, () =>
+    addAgentFeedEvent({ ownerId: ada.who.userId, kind: "decision", dropId: "card", version: 1, session: null }),
+  )
+  assert.equal(later.length, 1)
+  assert.deepEqual(feedNotices(), [])
+  await Promise.all(later)
+  assert.equal(feedNotices().length, 1)
+})
+
+test("an open socket keeps a computer online without polls, and only that computer", async () => {
+  await poll({ id: "one" })
+  await poll({ id: "two" })
+  sql.prepare("UPDATE agent_machines SET last_poll_at = 0").run()
+  state.connections = { [`${ada.who.userId}/id:one`]: 1 }
+  try {
+    assert.deepEqual(
+      new Map(await listedOnline()),
+      new Map([
+        ["laptop", true],
+        ["laptop (2)", false],
+      ]),
+    )
+    state.realtime = false
+    assert.equal((await agentMachine(ada.who.userId)).online, false)
+    delete state.realtime
+    state.connections = {}
+    assert.equal((await agentMachine(ada.who.userId)).online, false)
+  } finally {
+    delete state.connections
+    delete state.realtime
+  }
 })
 
 // Last: it revokes ada's consent for the test client, so her tokens stop working.

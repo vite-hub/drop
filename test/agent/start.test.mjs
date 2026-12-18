@@ -1,7 +1,7 @@
 // "Start a session": the owner asks their machine for a new session, which then answers for the drop.
 import assert from "node:assert/strict"
 import { afterEach, beforeEach, test } from "vite-plus/test"
-import { insertDrop, insertVersion, migrate, settle, sql } from "../cost/harness.mjs"
+import { insertDrop, insertVersion, migrate, settle, sql, state } from "../cost/harness.mjs"
 import { ada, agent, ask, boss, events, guest, mate, mcp, seed } from "./people.mjs"
 
 const { default: agentGet } = await import("../../server/api/drops/[id]/agent/index.get.ts")
@@ -11,7 +11,7 @@ const { default: messagePost } = await import("../../server/api/drops/[id]/agent
 const { default: dropGet } = await import("../../server/api/drops/[id].get.ts")
 const { default: dropPatch } = await import("../../server/api/drops/[id].patch.ts")
 const { default: updateDrop } = await import("../../server/mcp/tools/update_drop.ts")
-const { ackAgentFeed, takeAgentFeed } = await import("../../server/utils/agent-feed.ts")
+const { ackAgentFeed, messageReplied, takeAgentFeed } = await import("../../server/utils/agent-feed.ts")
 
 migrate()
 beforeEach(() => {
@@ -81,8 +81,18 @@ test("only the admin who owns the drop starts a session", async () => {
 
 test("a start gives one event with the project, and a second one waits for the first", async () => {
   const requestId = crypto.randomUUID()
+  sql
+    .prepare(
+      "INSERT INTO agent_machines (owner_id, machine, machine_id, last_poll_at, enabled, allow_start, client_id) VALUES ('ada', 'laptop', 'one', 1, 1, 1, 'everyplace')",
+    )
+    .run()
+  state.notices.length = 0
   const first = await start({ requestId })
   assert.equal(first.status, 200)
+  assert.deepEqual(
+    state.notices.filter(({ definition }) => definition === "agent"),
+    [{ definition: "agent", room: "ada", body: { type: "feed" }, users: ["ada/id:one"] }],
+  )
   assert.equal(first.body.project, "reports")
   assert.equal(first.body.last.status, "sent")
   assert.deepEqual((await start({ project: "other" })).body, first.body)
@@ -150,6 +160,64 @@ test("only a start's acknowledgement changes the responsible session", async () 
   const [message] = await takeAgentFeed("ada", 0)
   await ack(message, "delivered", "other-session")
   assert.equal((await conversation()).responsible.session, "old-session")
+})
+
+test("a started session that ends without replying lets the owner start another", async () => {
+  await start()
+  const [event] = await takeAgentFeed("ada", 0)
+  await ack(event, "delivered", "A")
+  await ack(event, "ended")
+  const { start: shown } = await conversation()
+  assert.equal(shown.last.status, "ended")
+  assert.equal(shown.allowed, true)
+  // Picked again later, the same session answers for the drop once more.
+  sql.exec("UPDATE agent_feed_events SET acked_at = acked_at - 1000")
+  await pick("A")
+  assert.equal((await conversation()).start.allowed, false)
+})
+
+test("a started session that replied or published before it ended reads as replied, and holds the drop", async () => {
+  await start()
+  const [event] = await takeAgentFeed("ada", 0)
+  await ack(event, "delivered", "A")
+  await send()
+  const [message] = await takeAgentFeed("ada", event.seq)
+  await ack(message, "working")
+  await messageReplied(message.messageId)
+  await ack(event, "ended")
+  assert.equal((await conversation()).start.last.status, "replied")
+  assert.equal((await conversation()).start.allowed, false)
+
+  sql.exec("DELETE FROM agent_feed_events; DELETE FROM drop_agent_sessions")
+  await start()
+  const [again] = await takeAgentFeed("ada", 0)
+  await ack(again, "delivered", "B")
+  // A claude run is acked delivered only once it exits, after it published.
+  sql.exec("UPDATE agent_feed_events SET created_at = created_at - 2000")
+  sql.prepare("UPDATE drop_agent_sessions SET last_published_at = ? WHERE session = 'B'").run(Date.now() - 1000)
+  await ack(again, "ended")
+  assert.equal((await conversation()).start.last.status, "replied")
+
+  // It answered a message sent before it started, which still names no session.
+  sql.exec("DELETE FROM agent_feed_events; DELETE FROM drop_agent_sessions")
+  await send()
+  const [earlier] = await takeAgentFeed("ada", 0)
+  await start()
+  const [third] = await takeAgentFeed("ada", earlier.seq)
+  await ack(third, "delivered", "C")
+  await messageReplied(earlier.messageId)
+  await ack(third, "ended")
+  assert.equal((await conversation()).start.last.status, "replied")
+})
+
+test("a message whose turn ended without a reply lets the owner start a session", async () => {
+  await pick("A")
+  await send()
+  const [message] = await takeAgentFeed("ada", 0)
+  await ack(message, "delivered", "A")
+  assert.equal((await conversation()).start.allowed, false)
+  await ack(message, "ended")
+  assert.equal((await conversation()).start.allowed, true)
 })
 
 test("a team folder does not suggest its owner's project to another admin", async () => {
