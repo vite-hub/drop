@@ -154,3 +154,28 @@ test("polling keeps the agent visible without restarting work after a reply", as
     scope.stop()
   }
 })
+
+test("commentsChange ignores this client's own state and reacts only to remote clients", async () => {
+  const { scope, presence, room } = openPresence()
+  try {
+    await vi.dynamicImportSettled()
+    room.clientId = 1
+    let states = new Map([[1, { comments: "local-1" }]])
+    room.states = () => states
+    room.onUpdate.mock.calls[0][0]()
+    assert.equal(presence.commentsChange.value, "")
+
+    states = new Map([[1, { comments: "local-2" }]])
+    room.onUpdate.mock.calls[0][0]()
+    assert.equal(presence.commentsChange.value, "")
+
+    states = new Map([
+      [1, { comments: "local-2" }],
+      [2, { comments: "remote-1" }],
+    ])
+    room.onUpdate.mock.calls[0][0]()
+    assert.equal(presence.commentsChange.value, "remote-1")
+  } finally {
+    scope.stop()
+  }
+})

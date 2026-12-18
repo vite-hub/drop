@@ -937,3 +937,68 @@ test("a queued selection and its server copy expose the same text anchor and kee
   assert.deepEqual(thread.anchor, expected)
   assert.equal(thread.updatedAt, 12)
 })
+
+test("preferPrimaryComments upgrades both comments and siteReview once without permanently flipping to primary", () => {
+  vi.useFakeTimers({ toFake: ["Date"] })
+  try {
+    const { state } = open("site-doc")
+    const call = (request) => {
+      const ctx = { request, options: { method: "GET" } }
+      state.commentRead(ctx)
+      return { request: ctx.request, method: ctx.options.method }
+    }
+
+    assert.deepEqual(call("/api/drops/site-doc/comments"), {
+      request: "/api/drops/site-doc/comments",
+      method: "GET",
+    })
+
+    state.preferPrimaryComments()
+    // Both consumers get primary read once in the same refresh cycle (siteReview is not starved).
+    assert.deepEqual(call("/api/drops/site-doc/comments"), {
+      request: "/api/drops/site-doc/comments/refresh",
+      method: "POST",
+    })
+    assert.deepEqual(call("/api/drops/site-doc/review"), {
+      request: "/api/drops/site-doc/review/refresh",
+      method: "POST",
+    })
+    // Subsequent calls revert to GET, even within the window.
+    assert.deepEqual(call("/api/drops/site-doc/comments"), {
+      request: "/api/drops/site-doc/comments",
+      method: "GET",
+    })
+    assert.deepEqual(call("/api/drops/site-doc/review"), {
+      request: "/api/drops/site-doc/review",
+      method: "GET",
+    })
+
+    // Window expiry also resets unused consumers.
+    state.preferPrimaryComments()
+    vi.advanceTimersByTime(2_500)
+    assert.deepEqual(call("/api/drops/site-doc/comments"), {
+      request: "/api/drops/site-doc/comments",
+      method: "GET",
+    })
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test("wroteRecently stays true for the suppression window after a local write and then expires", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] })
+  try {
+    const { state } = open("doc")
+    assert.equal(state.wroteRecently(), false)
+    answer = () => ({ ok: true, resolvedAt: 1, resolvedBy: ada })
+    state.comments.data.value = [comment("c1", "Note")]
+    await state.resolveComment("c1", true)
+    assert.equal(state.wroteRecently(), true)
+    vi.advanceTimersByTime(2_999)
+    assert.equal(state.wroteRecently(), true)
+    vi.advanceTimersByTime(1)
+    assert.equal(state.wroteRecently(), false)
+  } finally {
+    vi.useRealTimers()
+  }
+})

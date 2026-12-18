@@ -255,7 +255,10 @@ export function usePresence(
     void tick.value
     const current = room.value
     if (!current) return ""
-    return [...current.states().values()].map((state) => stateOf(state).comments ?? "").join()
+    return [...current.states()]
+      .filter(([clientId]) => clientId !== current.clientId)
+      .map(([, state]) => stateOf(state).comments ?? "")
+      .join()
   })
 
   return {

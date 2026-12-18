@@ -221,12 +221,9 @@ export default defineComments({
     if (!written) return
     waitUntil(deliverComment(thread, message))
     const dropId = written.subject.id
-    await Promise.all([
-      noticeComments(undefined, { id: dropId }, [written]),
-      message.actor
-        ? undefined
-        : tellCardSession(message.author.id, dropId, written.version, { kind: "comment", messageId: message.id }),
-    ])
+    waitUntil(noticeComments(undefined, { id: dropId }, [written]))
+    if (!message.actor)
+      await tellCardSession(message.author.id, dropId, written.version, { kind: "comment", messageId: message.id })
   },
 
   async storeAttachment(file, { user, subject }) {
