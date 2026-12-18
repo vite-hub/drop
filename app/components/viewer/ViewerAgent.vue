@@ -255,6 +255,7 @@ async function cancelMessage(id: string) {
     <ViewerAgentStart
       v-if="conversation && !action"
       :online="machine!.online"
+      :can-start="machine!.canStart"
       :since="responsible?.at ?? 0"
       :start="conversation.start"
       :started="startedHere"

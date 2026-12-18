@@ -57,15 +57,15 @@ async function open(browser, { saved = [], hideUntilPost = false } = {}) {
   await context.route("**/*", async (route) => {
     const request = route.request()
     const url = new URL(request.url())
-    if (url.hostname === "esm.sh")
+    if (url.origin === SITE) return route.fulfill({ contentType: "text/html; charset=utf-8", body: html })
+    if (url.origin !== DROP) return route.abort()
+    if (url.pathname === "/review.js") return route.fulfill({ contentType: "text/javascript", body: REVIEW_SCRIPT })
+    if (url.pathname === "/vendor/modern-screenshot/index.mjs")
       return route.fulfill({
         contentType: "text/javascript",
         headers: { "access-control-allow-origin": "*" },
         body: SCREENSHOT_STUB,
       })
-    if (url.origin === SITE) return route.fulfill({ contentType: "text/html; charset=utf-8", body: html })
-    if (url.origin !== DROP) return route.abort()
-    if (url.pathname === "/review.js") return route.fulfill({ contentType: "text/javascript", body: REVIEW_SCRIPT })
     if (drop.down) return route.fulfill({ status: 503, contentType: "text/html", body: "<h1>503</h1>" })
     if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: CORS })
     // Who's here isn't part of these tests: this Drop gives the reviewer no presence ticket.

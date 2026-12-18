@@ -16,6 +16,7 @@ import { changedNotice, resolveComments, Resolves } from "./comments"
 import { noticeComments } from "./presence"
 import {
   createDocDrop,
+  type DropRow,
   findDrop,
   findDropByRef,
   lifetimeFields,
@@ -24,9 +25,11 @@ import {
   permissions,
   publishApp,
   readBytes,
+  readText,
   requirePublishBase,
   toSummary,
 } from "./drops"
+import { liveRevision } from "./drops/revision"
 import { updateDrop } from "./drop-update"
 import { embedSection, embedWarnings, privateEmbeds } from "./embed-access"
 import { planPlacement, requireFolder } from "./folders"
@@ -53,6 +56,9 @@ const MAX_NOTE = 500
 const LONG_CHANGELOG = `Keep changelog to ${MAX_CHANGELOG} characters, like a commit message. The content shows the drop as it is now, not what changed.`
 const NoteLength = v.pipe(v.string(), v.maxCodePoints(MAX_NOTE))
 const ChangelogLength = v.pipe(v.string(), v.maxCodePoints(MAX_CHANGELOG))
+const IMAGES_NEED_MARKDOWN =
+  "images go with a Markdown doc: pass markdown, or file with a .md name, and write each image as ./<name>."
+const MAX_EDITS = 50
 
 export const PublishInput = v.object({
   publicationIntent: v.optional(
@@ -85,6 +91,27 @@ export const PublishInput = v.object({
       v.maxLength(MAX_FILE_BYTES),
       v.description(
         "A self-contained HTML page. If a container switches views, change its data-comment-id with each view so comments stay with it. For a page saved on disk, pass file with its .html name instead.",
+      ),
+    ),
+  ),
+  edits: v.optional(
+    v.pipe(
+      v.array(
+        v.object({
+          find: v.pipe(
+            v.string(),
+            v.minLength(1),
+            v.description(
+              "Text to replace, copied exactly from read_drop, whitespace included. It must be in the doc exactly once when its turn comes; add the text around it until it is.",
+            ),
+          ),
+          replace: v.pipe(v.string(), v.description('The text that takes its place. "" deletes it.')),
+        }),
+      ),
+      v.minLength(1),
+      v.maxLength(MAX_EDITS),
+      v.description(
+        "With previous, instead of markdown or html: exact text replacements, applied in order to the latest version of a Markdown or HTML doc and published as its next version. For a small change to a large doc, so the whole text doesn't pass through you twice. If any edit fails, nothing is published.",
       ),
     ),
   ),
@@ -320,20 +347,19 @@ export async function publishInput(
   event: H3Event,
   upload?: Uint8Array | StagedApp,
 ) {
-  const given = (["markdown", "html", "files", "archive", "file", "site", "board", "link"] as const).filter(
+  const given = (["markdown", "html", "edits", "files", "archive", "file", "site", "board", "link"] as const).filter(
     (key) => input[key] !== undefined,
   )
   if (given.length !== 1)
     throw new HTTPError({
       status: 400,
-      message: "Pass exactly one of markdown, html, files, archive, file, site, board, or link.",
+      message: "Pass exactly one of markdown, html, edits, files, archive, file, site, board, or link.",
     })
-  if (input.images && !(input.markdown !== undefined || (input.file && MARKDOWN_FILE.test(input.file.name))))
-    throw new HTTPError({
-      status: 400,
-      message:
-        "images go with a Markdown doc: pass markdown, or file with a .md name, and write each image as ./<name>.",
-    })
+  if (
+    input.images &&
+    !(input.markdown !== undefined || input.edits || (input.file && MARKDOWN_FILE.test(input.file.name)))
+  )
+    throw new HTTPError({ status: 400, message: IMAGES_NEED_MARKDOWN })
   const unversioned = input.link || input.site
   const changelog = unversioned ? (input.note ?? input.changelog) : (input.changelog ?? input.note)
   if (!changelog?.trim())
@@ -382,6 +408,8 @@ async function publishDrop(
     throw new HTTPError({ status: 400, message: "Pass base with revision." })
   if (input.base !== undefined && !input.previous)
     throw new HTTPError({ status: 400, message: "base is the version you read of previous: pass previous with it." })
+  if (input.edits && !input.previous)
+    throw new HTTPError({ status: 400, message: "edits change an existing doc: pass previous with them." })
   if (!input.previous && !input.folder && !input.lifetime)
     throw new HTTPError({
       status: 400,
@@ -641,9 +669,15 @@ async function publishDrop(
       filename = "board.excalidraw"
       bytes = new TextEncoder().encode(serializeBoard(board))
     } else {
-      const source = (input.markdown ?? input.html)!
+      const html = input.edits ? previous?.kind === "html" : !!input.html
+      if (html && input.images) throw new HTTPError({ status: 400, message: IMAGES_NEED_MARKDOWN })
+      const source = input.edits ? await editedText(previous, input.edits) : (input.markdown ?? input.html)!
       if (!source.trim()) throw new HTTPError({ status: 400, message: "The doc is empty." })
-      filename = input.html ? "doc.html" : "doc.md"
+      if (input.edits && previous) {
+        life.base ??= previous.version
+        life.revision ??= liveRevision(previous)
+      }
+      filename = html ? "doc.html" : "doc.md"
       bytes = new TextEncoder().encode(source)
     }
     if (MARKDOWN_FILE.test(filename) && bytes.byteLength <= MAX_FILE_BYTES) {
@@ -747,6 +781,32 @@ async function publishDrop(
     text: `Published${drop.version > 1 ? ` v${drop.version}` : ""}${resolved.length ? `, resolved ${resolved.map((n) => `#${n}`).join(", ")}` : ""}:\n${dropLine(drop)}${folderLife(drop, input.lifetime)}${pages.length > 1 ? `\n\n${pagesSection(pages)}` : ""}${images.length ? `\n\n${imagesSection(images)}` : ""}${check}${changedNotice(changed)}`,
     result,
   }
+}
+
+async function editedText(previous: DropRow | null, edits: NonNullable<PublishInput["edits"]>) {
+  if (!previous?.blobKey || (previous.kind !== "markdown" && previous.kind !== "html"))
+    throw new HTTPError({
+      status: 400,
+      message: "previous isn't a Markdown or HTML doc; edits only change the text of one.",
+    })
+  let text = await readText(previous.blobKey)
+  for (const [index, { find, replace }] of edits.entries()) {
+    let found = 0
+    for (let at = text.indexOf(find); at !== -1; at = text.indexOf(find, at + 1)) found++
+    if (found !== 1) {
+      const where = `v${previous.version} of ${previous.id}${index ? " after the edits before it" : ""}`
+      throw new HTTPError({
+        status: 409,
+        message: `Edit ${index + 1} of ${edits.length} failed, so nothing was published: its find text ${
+          found
+            ? `is in ${where} ${found} times. Add the text around it until it matches once.`
+            : `isn't in ${where}. Copy it exactly from read_drop, whitespace included.`
+        }`,
+      })
+    }
+    text = text.replace(find, () => replace)
+  }
+  return text
 }
 
 async function uploadedApp(upload: Uint8Array | StagedApp | undefined, server: Partial<AppServer> | undefined) {

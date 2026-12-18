@@ -395,3 +395,61 @@ for (const [position, containingBlock] of [
     },
   )
 }
+
+test(
+  "pointer-only updates and unrelated attribute churn do not rebuild unchanged selection tints",
+  { timeout: 30_000 },
+  async () => {
+    const browser = await chromium.launch()
+    try {
+      const { context, page, frame } = await open(browser)
+      const selection = { selector: "#box", start: 2, end: 5 }
+      await page.evaluate(
+        ({ ben, selection }) => send({ type: "cursors", cursors: [{ ...ben, x: 200, y: 200, selection }] }),
+        { ben: BEN, selection },
+      )
+      await frame.waitForFunction(() => document.querySelector("drop-comments").shadowRoot.querySelector(".ps i"))
+      await frame.evaluate(() => {
+        const root = document.querySelector("drop-comments").shadowRoot
+        const layer = root.querySelector(".ps")
+        layer.querySelector("i").__kept = true
+        window.__tintMutations = 0
+        new MutationObserver(() => window.__tintMutations++).observe(layer, { childList: true })
+      })
+
+      for (const x of [250, 300, 350, 400, 450]) {
+        await page.evaluate(
+          ({ ben, selection, x }) => send({ type: "cursors", cursors: [{ ...ben, x, y: 200, selection }] }),
+          { ben: BEN, selection, x },
+        )
+      }
+      await frame.waitForFunction(() => {
+        const node = document.querySelector("drop-comments").shadowRoot.querySelector(".pc")
+        return node && Math.abs(new DOMMatrix(getComputedStyle(node).transform).m41 - (100 + 0.45 * 400)) < 2
+      })
+      assert.deepEqual(
+        await frame.evaluate(() => ({
+          kept: document.querySelector("drop-comments").shadowRoot.querySelector(".ps i")?.__kept === true,
+          mutations: window.__tintMutations,
+        })),
+        { kept: true, mutations: 0 },
+      )
+
+      await frame.evaluate(() => {
+        const box = document.querySelector("#box")
+        for (let i = 0; i < 10; i++) box.setAttribute("data-noise", String(i))
+      })
+      await page.waitForTimeout(120)
+      assert.deepEqual(
+        await frame.evaluate(() => ({
+          kept: document.querySelector("drop-comments").shadowRoot.querySelector(".ps i")?.__kept === true,
+          mutations: window.__tintMutations,
+        })),
+        { kept: true, mutations: 0 },
+      )
+      await context.close()
+    } finally {
+      await browser.close()
+    }
+  },
+)

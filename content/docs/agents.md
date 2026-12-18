@@ -124,7 +124,11 @@ Send `agent` on every write that accepts it, including each draft, comment, repl
 
 ### Publishing a revision
 
-Pass `previous` and `base`, the version you read. When `read_drop` returns a `revision`, pass it alongside `base`. Inline Markdown edits can change the text within a version. If you get a conflict, read the drop again and incorporate the latest edits. A stale `base` fails instead of overwriting a newer version. Omit `share` to keep access unchanged on a new version. New top-level drops default to `public` on both personal and team hosts. Anyone with the link can read the drop. Teammates also find it in the Team tab. For internal work on a team host, use `share: "team"` outside public folders. Use `share: "private"` outside shared folders for sensitive work. Check the returned `share` and `waitingForReview` before sending the link.
+Pass `previous` and `base`, the version you read. When `read_drop` returns a `revision`, pass it alongside `base`. Inline Markdown edits can change the text within a version. If you get a conflict, read the drop again and incorporate the latest edits. A stale `base` fails instead of overwriting a newer version.
+
+For a small change to a large Markdown or HTML doc, pass `edits` instead of `markdown` or `html`: a list of `{ find, replace }` pairs that Drop applies in order to the latest version, so the whole text never passes through the agent. Each `find` must be in the doc exactly once when its turn comes, and an empty `replace` deletes it. When one fails, the error names it and nothing is published.
+
+Omit `share` to keep access unchanged on a new version. New top-level drops default to `public` on both personal and team hosts. Anyone with the link can read the drop. Teammates also find it in the Team tab. For internal work on a team host, use `share: "team"` outside public folders. Use `share: "private"` outside shared folders for sensitive work. Check the returned `share` and `waitingForReview` before sending the link.
 
 ## The Inbox {#inbox}
 
@@ -232,6 +236,12 @@ For a PDF, video, or any other binary file, `read_drop` includes an embedded bas
 To retrieve only a file's bytes, call `read_file` with its drop id or `/d/` link. For one file inside an app, also pass its exact `path` from `read_drop`. `format: "resource"` requests an embedded blob resource for an image too, so a client can save it. Clients may need to refresh their tool catalogue to discover `read_file`.
 
 File reads use the same access checks as opening the drop. They require no browser session or share change. Private files stay private, links to a drop in the Trash stop working, and owners can still read their own Trash until it is permanently deleted. Whether an agent can display an image, parse a PDF, or inspect a video depends on its client's format support.
+
+## Your computers {#computers}
+
+An admin can connect the computer that runs their agent sessions, so messages and answers left in Drop reach the session that made them. On the Agents page, under **Your computers**, choose **Connect with Everyplace** and allow it. Drop only learns the session's id, never what the session is doing.
+
+Each computer has a switch to turn it off, which pauses its messages until you turn it on again, and a switch for **Can start new sessions**. Drop can only turn starting off. A computer that has turned it off itself keeps it off. While no computer may start sessions, a drop's Agent panel says so instead of offering **Start a session**. **Disconnect** removes the computer and revokes its access, so it has to be connected again.
 
 ## Private messages to your agent {#private-messages}
 

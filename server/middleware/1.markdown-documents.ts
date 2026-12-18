@@ -39,10 +39,10 @@ export default defineHandler(async (event) => {
     const text = await readSource()
     return event.req.method === "HEAD" ? "" : htmlLanding(text, event.url.pathname)
   }
-  const { renderMarkdownDocument, RENDERER_SCRIPTS } = await import("../utils/markdown-document")
+  const { renderMarkdownDocument, rendererScripts } = await import("../utils/markdown-document")
   const { base64, sha256 } = await import("#shared/utils/bytes")
   const scriptHashes = await Promise.all(
-    RENDERER_SCRIPTS.map(async (script) => base64(await sha256(new TextEncoder().encode(script)))),
+    (await rendererScripts()).map(async (script) => base64(await sha256(new TextEncoder().encode(script)))),
   )
   event.res.headers.set("Content-Security-Policy", markdownContentSecurityPolicy(scriptHashes))
   const rendered = await renderMarkdownDocument(readSource, event.url.pathname, key, event)

@@ -32,9 +32,6 @@ const require = createRequire(import.meta.url)
 const root = fileURLToPath(new URL("../../", import.meta.url))
 const components = new Map()
 const candidates = [
-  "w-96",
-  "max-sm:w-full",
-  "w-0",
   "grid-cols-[1fr]",
   "grid-cols-[0fr]",
   "max-sm:hidden",
@@ -55,6 +52,8 @@ for (const name of [
   "ViewerTyping",
   "ViewerReviewDock",
   "ViewerDecision",
+  "ViewerGitHubReview",
+  "ViewerReviewLayout",
   "ViewerMoreMenu",
   "ViewerPageComposer",
   "ViewerPageTab",
@@ -109,6 +108,8 @@ const entry = `
   import Decision from "ViewerDecision"
   import { DialogRoot, DialogPortal, DialogContent, DialogTitle, DialogDescription } from "reka-ui"
   import Comments from "ViewerCommentsSegment"
+  import Layout from "ViewerReviewLayout"
+  import Review from "ViewerGitHubReview"
   import More from "ViewerMoreMenu"
   import Composer from "ViewerPageComposer"
   import PageTab from "ViewerPageTab"
@@ -179,6 +180,20 @@ const entry = `
     setup() {
       const open = Vue.ref(false)
       const params = new URL(location.href).searchParams
+      if (params.has("github")) {
+        window.useNotify = () => ({ say() {} })
+        const tab = Vue.ref(null)
+        return () => Vue.h("div", { style: "display:flex;height:100dvh" }, [
+          Vue.h(Layout, {
+            tab: tab.value, available: true, hasComments: !params.has("folder"), onReview: () => tab.value = "review",
+            onComments: () => tab.value = "comments", onClose: () => tab.value = null,
+          }, {
+            default: () => Vue.h("main", { style: "flex:1" }, Vue.h("button", { onClick: () => tab.value = "review" }, "Review")),
+            review: () => Vue.h(Review, { dropId: "doc", review: { connected: true, repo: "owner/repo", number: 12 }, refreshTarget: async () => {} }),
+            comments: () => Vue.h("textarea", { "aria-label": "Comment draft" }),
+          }),
+        ])
+      }
       const withPrompt = params.has("prompt")
       const commenting = Vue.ref(!withPrompt && !params.has("idle"))
       const zen = params.has("zen")
@@ -507,6 +522,64 @@ const bundle = await build({
 const script = (Array.isArray(bundle) ? bundle[0] : bundle).output.find(
   (item) => item.type === "chunk" && item.isEntry,
 ).code
+
+test("GitHub review on folders only offers the review form", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage()
+    await openDock(page, "?github&folder")
+    await page.getByRole("button", { name: "Review", exact: true }).click()
+    const review = page.getByRole("tab", { name: "GitHub Review" })
+    await review.waitFor()
+    assert.equal(await review.evaluate((el) => el === document.activeElement), true)
+    assert.equal(await page.getByRole("tab").count(), 1)
+    assert.equal(await page.getByLabel("Comment draft").count(), 0)
+  } finally {
+    await browser.close()
+  }
+}, 15000)
+
+test("GitHub review pushes the document aside and keeps both drafts across tabs", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 1200, height: 800 }, reducedMotion: "reduce" })
+    await openDock(page, "?github")
+    const width = () => page.locator("main").evaluate((el) => el.clientWidth)
+    assert.equal(await width(), 1200)
+    await page.getByRole("button", { name: "Review", exact: true }).click()
+    const review = page.getByRole("tab", { name: "GitHub Review" })
+    await review.waitFor()
+    const pushed = await width()
+    assert.ok(pushed <= 1200 - 384)
+    assert.equal(await page.getByRole("complementary", { name: "Review panel" }).evaluate((el) => el.clientWidth), 384)
+    assert.equal(await review.evaluate((el) => el === document.activeElement), true)
+    await page.getByRole("separator").press("ArrowLeft")
+    assert.equal(await width(), pushed - 16)
+    await page.getByLabel("Message").fill("Ready")
+    await page.getByRole("tab", { name: "All comments" }).click()
+    await page.getByLabel("Comment draft").fill("Check this")
+    await review.click()
+    assert.equal(await page.getByLabel("Message").inputValue(), "Ready")
+    await page.keyboard.press("ArrowRight")
+    assert.equal(await page.getByRole("textbox", { name: "Comment draft" }).inputValue(), "Check this")
+    await page.getByRole("button", { name: "Close review panel" }).click()
+    assert.equal(await width(), 1200)
+    await page.getByRole("button", { name: "Review", exact: true }).click()
+    await review.waitFor()
+    await page.keyboard.press("Escape")
+    assert.equal(await width(), 1200)
+    await page.setViewportSize({ width: 320, height: 640 })
+    await page.getByRole("button", { name: "Review", exact: true }).click()
+    assert.equal(
+      await page
+        .getByRole("complementary", { name: "Review panel" })
+        .evaluate((el) => el.clientWidth === 320 && el.scrollWidth === 320),
+      true,
+    )
+  } finally {
+    await browser.close()
+  }
+}, 15000)
 
 test("working dots overlap the avatar even when the toolbar enlarges touch targets", async () => {
   const browser = await chromium.launch()
@@ -1791,6 +1864,75 @@ test("the phone canvas dock reports its top as a bottom ViteHub mark appears, mo
       await page.locator(tag).evaluate((mark) => mark.remove())
       await expectTop(0)
     }
+  } finally {
+    await browser.close()
+  }
+})
+
+test("deep subtree mutations do not trigger dock pill layout reads, while direct html pill changes do", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 393, height: 852 }, hasTouch: true })
+    await openDock(page, "?canvas&noMark")
+    const toolbar = page.getByRole("group", { name: "Document tools" })
+    await toolbar.getByRole("button", { name: "Zoom, 100%", exact: true }).waitFor()
+    await page.waitForTimeout(100)
+
+    await page.evaluate(() => {
+      const bar = document.querySelector(".review-toolbar")
+      const original = bar.getBoundingClientRect.bind(bar)
+      window.__toolbarRectReads = 0
+      bar.getBoundingClientRect = () => {
+        window.__toolbarRectReads++
+        return original()
+      }
+    })
+
+    // Unrelated deep subtree churn (including a nested pill-like element inside body) must not call update().
+    await page.evaluate(() => {
+      const host = document.createElement("div")
+      host.id = "noise"
+      document.body.appendChild(host)
+      const nestedPill = document.createElement("vitehub-pill")
+      nestedPill.setAttribute("edge", "bottom")
+      host.appendChild(nestedPill)
+      nestedPill.setAttribute("edge", "right")
+      for (let i = 0; i < 20; i++) {
+        const item = document.createElement("span")
+        item.textContent = String(i)
+        host.appendChild(item)
+      }
+      host.remove()
+    })
+    await page.waitForTimeout(100)
+    assert.equal(await page.evaluate(() => window.__toolbarRectReads), 0)
+
+    // A direct <html> pill addition, edge update, and removal still trigger toolbar measurement.
+    await page.evaluate(() => {
+      const mark = document.createElement("vitehub-pill")
+      mark.setAttribute("edge", "bottom")
+      window.__detachedPill = mark
+      document.documentElement.appendChild(mark)
+    })
+    await page.waitForFunction(() => window.__toolbarRectReads > 0, null, { timeout: 3000 })
+
+    await page.evaluate(() => {
+      window.__toolbarRectReads = 0
+      window.__detachedPill.setAttribute("edge", "right")
+    })
+    await page.waitForFunction(() => window.__toolbarRectReads > 0, null, { timeout: 3000 })
+
+    // Once removed, mutating the detached pill must not trigger updates (child observer disconnected).
+    await page.evaluate(() => {
+      window.__detachedPill.remove()
+    })
+    await page.waitForTimeout(100)
+    await page.evaluate(() => {
+      window.__toolbarRectReads = 0
+      window.__detachedPill.setAttribute("edge", "bottom")
+    })
+    await page.waitForTimeout(100)
+    assert.equal(await page.evaluate(() => window.__toolbarRectReads), 0)
   } finally {
     await browser.close()
   }

@@ -12,18 +12,19 @@ import type { DropDetail } from "#shared/types"
 
 const cached = <T>(read: (path: string) => Promise<T>) => {
   const fetched = new Map<string, Promise<T | null>>()
-  return (path: string) => {
+  const get = (path: string) => {
     let file = fetched.get(path)
     if (!file) {
       file = read(path).catch((error: unknown) => {
         reportClientError("attachment", error)
-        fetched.delete(path)
+        if (fetched.get(path) === file) fetched.delete(path)
         return null
       })
       fetched.set(path, file)
     }
     return file
   }
+  return Object.assign(get, { clear: () => fetched.clear() })
 }
 const readBlob = (path: string) => $fetch<Blob>(path, { responseType: "blob" })
 type Sources = Pick<DropDetail, "content" | "html" | "attachments">
@@ -52,6 +53,12 @@ export function useAttachmentData(drop: Ref<DropDetail>) {
   const pdfs = computed(() => embeddedPdfPaths(drop.value.html ?? "", origin))
   const fetchImage = cached((path) => readKept(keys.image(path), () => readBlob(path)).then(blobDataUrl))
   const fetchMedia = cached(readBlob)
+  const clearCaches = () => {
+    fetchImage.clear()
+    fetchMedia.clear()
+  }
+  watch(() => drop.value.id, clearCaches, { flush: "sync" })
+  onScopeDispose(clearCaches)
   const deferred = computed(() => drop.value.kind === "markdown")
   watch(
     () => [deferred.value, images.value.join(" ")],

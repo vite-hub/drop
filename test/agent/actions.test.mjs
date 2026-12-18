@@ -66,6 +66,16 @@ test("a press sends the declared prompt, whatever the request carries, as one me
   })
 })
 
+test("read_drop gives the buttons to the owner's agents only", async () => {
+  await next(agent, { actions: ACTIONS })
+  const { content, structuredContent } = await call(agent, readDrop, { id: "doc" })
+  assert.deepEqual(structuredContent.actions, ACTIONS)
+  assert.ok(content[0].text.includes(PROMPT))
+  for (const who of [mate, boss]) assert.ok(!JSON.stringify(await call(who, readDrop, { id: "doc" })).includes(PROMPT))
+  await next(agent)
+  assert.ok(!("actions" in (await call(agent, readDrop, { id: "doc" })).structuredContent))
+})
+
 test("a republished button requires confirmation of the new version", async () => {
   await next(agent, { actions: ACTIONS })
   const reviewed = await conversation()

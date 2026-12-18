@@ -81,6 +81,7 @@ const STYLE =
 .meta b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .meta time { color: var(--muted); font-size: 12px; white-space: nowrap; }
 .text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.text a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .where { margin: 0 0 6px; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .avatar { display: inline-grid; place-items: center; width: 22px; height: 22px; flex: none; overflow: hidden; border-radius: 11px; background: var(--primary); color: var(--primary-fg); font: 600 10px/1 ui-sans-serif, system-ui, sans-serif; }
 .avatar img { width: 100%; height: 100%; object-fit: cover; }
@@ -1014,6 +1015,22 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     if (text !== undefined) node.textContent = text;
     return node;
   }
+  // A message's text with its web addresses as links, such as the ticket an agent filed.
+  function linked(body) {
+    const text = el("p", "text");
+    let at = 0;
+    linkify.find(body, "url").forEach((link) => {
+      if (!/^https?:/i.test(link.href)) return;
+      const anchor = el("a", "", link.value);
+      anchor.href = link.href;
+      anchor.target = "_blank";
+      anchor.rel = "noopener noreferrer";
+      text.append(body.slice(at, link.start), anchor);
+      at = link.end;
+    });
+    text.append(body.slice(at));
+    return text;
+  }
 
   // Throttle missing targets on pages that re-render every frame (drop#163).
   const MISS_MS = 500;
@@ -1339,7 +1356,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       const gone = away(message) ? "Outdated: the page no longer has " : "Was on ";
       item.appendChild(el("p", "where", gone + message.element.label));
     }
-    item.appendChild(el("p", "text", message.body));
+    item.appendChild(linked(message.body));
     if (first && message.fields) {
       const chips = el("div", "chips");
       Object.keys(message.fields).forEach((name) => {
@@ -3021,13 +3038,17 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     if (presence) presence.room.setLocal("active", active);
   }
   every(checkActive, 5000);
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") lastInput = Date.now(); checkActive(); }, { signal });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { lastInput = Date.now(); if (hasActiveLayout()) schedule(); } checkActive(); }, { signal });
 
   // Pins follow their elements: on scroll anywhere, on resize, and when the page changes under them.
-  addEventListener("scroll", schedule, { capture: true, passive: true });
-  addEventListener("resize", schedule, { passive: true });
+  const hasActiveLayout = () => threads.some((item) => !item.resolved) || openN !== null || hoverN !== null || !list.hidden || Boolean(sending) || step >= 0 || !inked.hidden;
+  const scheduleIfActive = () => { if (hasActiveLayout()) schedule(); };
+  addEventListener("scroll", scheduleIfActive, { capture: true, passive: true });
+  addEventListener("resize", scheduleIfActive, { passive: true });
+  const OBSERVED_ATTRIBUTES = ["class", "style", "hidden", "open", "id", ...commentTargets.attributes];
+  let mutateTimer = 0;
   const observer = new MutationObserver((records) => {
-    if (!threads.length && !sending && step < 0) return;
+    if (!hasActiveLayout()) return;
     const changes = records.filter((record) => host !== record.target && !host.contains(record.target));
     if (!changes.length) return;
     const labels = changes.filter((record) => record.type !== "attributes" || record.attributeName === "alt");
@@ -3035,16 +3056,22 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     for (const [n, known] of elementFor)
       if ((views && known.dynamic) || (known.el && labels.some((record) => known.el.contains(record.target)))) elementFor.delete(n);
     changedAt = performance.now();
-    schedule();
+    if (document.visibilityState === "hidden") return;
+    if (!mutateTimer) {
+      mutateTimer = setTimeout(() => {
+        mutateTimer = 0;
+        if (hasActiveLayout() && document.visibilityState !== "hidden") schedule();
+      }, 50);
+    }
   });
-  observer.observe(document.documentElement, { childList: true, characterData: true, attributes: true, subtree: true });
+  observer.observe(document.documentElement, { childList: true, characterData: true, attributes: true, subtree: true, attributeFilter: OBSERVED_ATTRIBUTES });
   // A single-page app changes the address without a load: each new page has its own threads.
   every(() => {
     syncPresencePage();
     if (session && pageKey() !== here) {
       closeThread(); elementFor.clear(); void refresh();
     }
-    else schedule();
+    else if (document.visibilityState !== "hidden" && hasActiveLayout()) schedule();
   }, 1000);
   // Other reviewers' new threads and replies show up while someone looks.
   every(() => { if (session && document.visibilityState === "visible" && !busy) void refresh(); }, 30000);
@@ -3116,7 +3143,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     leavePresence();
     cursors.set([]);
     captureRun++;
-    clearTimeout(toastTimer); clearTimeout(pointerTimer);
+    clearTimeout(toastTimer); clearTimeout(pointerTimer); clearTimeout(mutateTimer);
     cancelAnimationFrame(frame); cancelAnimationFrame(gaugeFrame);
     imageUrls.forEach((loading) => loading.then((url) => URL.revokeObjectURL(url), () => {}));
     imageUrls.clear();
