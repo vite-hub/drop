@@ -52,6 +52,18 @@ export const PALETTE_KEY = String.raw`function paletteKey(e) {
   return mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
 }`
 
+export const HOVER_LEAVE = String.raw`// The page missed the pointer leaving these elements while its events were held. Each one the pointer is no longer
+  // over hears it leave, so a tooltip that opened on hover closes as it would have. at is the element under the pointer
+  // now, or null once it left the page.
+  function leaveHover(was, at, x, y) {
+    const over = new Set();
+    for (let node = at; node; node = node.parentElement) over.add(node);
+    const left = was.filter((el) => el.isConnected && !over.has(el)).reverse();
+    const init = { clientX: x, clientY: y, relatedTarget: at, pointerId: 1, pointerType: "mouse", isPrimary: true };
+    if (left[0]) { left[0].dispatchEvent(new PointerEvent("pointerout", { ...init, bubbles: true })); left[0].dispatchEvent(new MouseEvent("mouseout", { ...init, bubbles: true })); }
+    for (const el of left) { el.dispatchEvent(new PointerEvent("pointerleave", init)); el.dispatchEvent(new MouseEvent("mouseleave", init)); }
+  }`
+
 export const INK = String.raw`const SVG = "http://www.w3.org/2000/svg";
   const commentInk = (${createCommentInk.toString()})();
   const { strokePath, labelFont, labelBox, labelInk, paintLabel, drawStroke, drawInk: inkOn, extendStroke, shortArrow } = commentInk;
@@ -1667,6 +1679,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   // What the pointer was over when the hold began, and where it is since: null while it hasn't moved, "out" once it
   // left the page.
   let heldHover = [], pointer = null;
+  ${HOVER_LEAVE}
   function held(e) {
     if (/^(pointermove|pointerdown|touchstart|touchmove)$/.test(e.type)) presenceActivity();
     const path = e.composedPath(), root = path.findIndex((node) => node.localName === "drop-comments");
@@ -1678,20 +1691,13 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (e.type === "pointermove") { pointer = { x: e.clientX, y: e.clientY }; presenceMove(e); }
     if (e.type === "pointerout" && !e.relatedTarget) { pointer = "out"; presenceLeave(); }
   }
-  /**
-   * The page missed the pointer leaving what it was over when the hold began. Once the hold ends, each element the
-   * pointer is no longer over hears it leave, so a tooltip that opened on hover closes as it would have.
-   */
+  // Once the hold ends, the page hears the pointer leave what it was over when the hold began.
   function leaveHeld() {
     const was = heldHover;
     heldHover = [];
     if (pointer === null) return;
-    const at = pointer === "out" ? null : elementAt(pointer.x, pointer.y), over = new Set();
-    for (let node = at; node; node = node.parentElement) over.add(node);
-    const left = was.filter((el) => el.isConnected && !over.has(el)).reverse();
-    const init = { clientX: pointer === "out" ? -1 : pointer.x, clientY: pointer === "out" ? -1 : pointer.y, relatedTarget: at, pointerId: 1, pointerType: "mouse", isPrimary: true };
-    if (left[0]) { left[0].dispatchEvent(new PointerEvent("pointerout", { ...init, bubbles: true })); left[0].dispatchEvent(new MouseEvent("mouseout", { ...init, bubbles: true })); }
-    for (const el of left) { el.dispatchEvent(new PointerEvent("pointerleave", init)); el.dispatchEvent(new MouseEvent("mouseleave", init)); }
+    const out = pointer === "out";
+    leaveHover(was, out ? null : elementAt(pointer.x, pointer.y), out ? -1 : pointer.x, out ? -1 : pointer.y);
   }
   function openLayer() {
     try { return document.querySelector(":popover-open, dialog:modal"); } catch { return null; }
