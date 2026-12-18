@@ -155,11 +155,12 @@ test("a bundle's minified code doesn't read as bare imports; a real one still wa
   const files = {
     "index.html": '<script type="module" src="/assets/index.js"></script>',
     "assets/index.js":
-      'import{a as b}from"./vue.js";const c={"v-popper__popper--show-from":n.showFrom,"x":1};import("preact");import x from "node:fs"',
+      'import{a as b}from"./vue.js";const c={"v-popper__popper--show-from":n.showFrom,"x":1};import("preact");import x from "node:fs";const e={fix:"Serve the page from `localhost`, and import `plugins` only when needed."};import(`lit`)',
     "assets/vue.js": "export const a = 1",
   }
   assert.deepEqual(appLinkIssues(files, Object.keys(files)), [
     'assets/index.js imports "preact", a bare module name that browsers can\'t load. Import it from a CDN URL (https://esm.sh/preact) or add an import map.',
+    'assets/index.js imports "lit", a bare module name that browsers can\'t load. Import it from a CDN URL (https://esm.sh/lit) or add an import map.',
   ])
 })
 
