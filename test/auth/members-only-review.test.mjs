@@ -92,6 +92,7 @@ test("a members-only Drop gates ViteHub's data routes, and leaves its signed and
     "/_vitehub/realtime/latest/abc",
     "/_vitehub/realtime/presence/abc",
     "/api/_vitehub/realtime/presence/abc",
+    "/_vitehub/realtime/agent/abc",
     "/_vitehub/rpc/comment-fields.read",
     "/_vitehub/comments/assets/overlay.js",
     "/_vitehub/console/assets/page-tool.js",

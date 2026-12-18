@@ -33,6 +33,7 @@ export function siteAddress(url: string): string | null {
   const host = new URL(sample).hostname
   const rest = host.slice(2).split(".")
   if (!host.startsWith("x.") || /^\d+$/.test(rest.at(-1)!) || (rest.length < 2 && host !== "x.localhost")) return null
+  if (wild[2] === "**" && !rest.at(-1)) return null
   return sample.replace("://x.", `://${wild[2]}.`)
 }
 
@@ -85,10 +86,12 @@ export function siteAddressesFor(origin: string): string[] {
   const { protocol, hostname, port } = new URL(origin)
   if (hostname.startsWith("[")) return [origin]
   const labels = hostname.split(".")
-  if (labels.length > MAX_PATTERN_LABELS) return [origin]
   const patterns = labels.slice(1).flatMap((_, at) => {
     const parent = `${labels.slice(at + 1).join(".")}${port ? `:${port}` : ""}`
-    return [at ? null : siteAddress(`${protocol}//*.${parent}`), siteAddress(`${protocol}//**.${parent}`)]
+    return [
+      at ? null : siteAddress(`${protocol}//*.${parent}`),
+      labels.length > MAX_PATTERN_LABELS ? null : siteAddress(`${protocol}//**.${parent}`),
+    ]
   })
   return [origin, ...patterns.filter((pattern) => pattern !== null)]
 }

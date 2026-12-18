@@ -95,11 +95,15 @@ function refusal(error: unknown) {
   const status = statusOf(error)
   const response = answerOf(error)
   const retryAfter = response && retryAfterOf(response)
-  return Object.assign(new Error(errorText(error, "Couldn't send it. It waits and tries again.")), {
-    ...(status ? { status } : {}),
-    ...(retryAfter !== undefined ? { retryAfter } : {}),
-    cause: error,
-  })
+  const kept = status && status < 500 && ![401, 408, 429].includes(status)
+  return Object.assign(
+    new Error(errorText(error, kept ? "Drop refused it." : "Couldn't send it. It waits and tries again.")),
+    {
+      ...(status ? { status } : {}),
+      ...(retryAfter !== undefined ? { retryAfter } : {}),
+      cause: error,
+    },
+  )
 }
 
 export const GUEST_ACCOUNT = "guest"

@@ -1,9 +1,9 @@
-import { and, desc, eq, gte, ne, notInArray, or } from "drizzle-orm"
+import { and, desc, eq, gte, notInArray, or } from "drizzle-orm"
 import { type H3Event, HTTPError, readValidatedBody } from "vite-hub/server"
 import { db } from "vite-hub/database"
 import { type AgentStart, AgentStartSchema, type ResponsibleSession } from "#shared/agent-thread"
 import { agentFeedEvents, dropVersions } from "../databases/default/index"
-import { agentMachine, pendingStart } from "./agent-feed"
+import { agentMachine, pendingStart, tellAgentFeed } from "./agent-feed"
 import { responsibleSession } from "./agent-sessions"
 import type { DropRow } from "./drops"
 import { logDrop } from "./logs"
@@ -51,13 +51,15 @@ async function sessionGone(drop: DropRow, responsible: ResponsibleSession) {
         notInArray(agentFeedEvents.status, ["sent", "cancelled"]),
         eq(agentFeedEvents.ownerId, drop.ownerId),
         eq(agentFeedEvents.session, responsible.session),
-        gte(agentFeedEvents.createdAt, responsible.at),
-        ne(agentFeedEvents.kind, "start"),
+        or(
+          gte(agentFeedEvents.createdAt, responsible.at),
+          and(eq(agentFeedEvents.kind, "start"), gte(agentFeedEvents.ackedAt, responsible.at)),
+        ),
       ),
     )
     .orderBy(desc(agentFeedEvents.ackedAt), desc(agentFeedEvents.seq))
     .limit(1)
-  return latest?.status === "gone"
+  return latest?.status === "gone" || latest?.status === "ended"
 }
 
 export const startAllowed = async (drop: DropRow, responsible: ResponsibleSession | null) =>
@@ -97,6 +99,7 @@ export async function startSession(event: H3Event, drop: DropRow): Promise<Agent
       createdAt: Date.now(),
     })
     .onConflictDoNothing()
+  await tellAgentFeed(drop.ownerId, event)
   logDrop(event, drop, { change: "agent-start" })
   return (await asked())!
 }
