@@ -25,7 +25,7 @@ const submit = (event: FormSubmitEvent<v.InferOutput<typeof schema>>) =>
   >
     <template #body>
       <UiForm :id="formId" class="space-y-4" :schema="schema" :state="state" @submit="submit">
-        <UiFormField label="Address" name="url" help="Use *. to match one subdomain level.">
+        <UiFormField label="Address" name="url" help="Use *. to match one subdomain level, **. for any depth.">
           <UiInput v-model="state.url" autofocus class="w-full font-mono" :placeholder="pattern" />
         </UiFormField>
         <UiFormField label="Name" name="title" hint="Optional">

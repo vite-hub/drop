@@ -61,7 +61,7 @@ const typed = ref("")
 const addressCovered = computed(() => siteCovers(props.drop.siteUrl, typed.value))
 const addressError = ref("")
 watch(typed, () => (addressError.value = ""))
-const example = computed(() => props.drop.siteUrl?.replace("*", "pr123") ?? "")
+const example = computed(() => props.drop.siteUrl?.replace(/\*+/, "pr123") ?? "")
 
 const siteFrame = useTemplateRef<{
   pending: boolean
