@@ -1,9 +1,9 @@
-import { and, asc, desc, eq, gt, inArray, isNull, lte, ne, or, sql } from "drizzle-orm"
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm"
 import { verifyMcpRequest } from "vite-hub/auth/mcp"
 import { db } from "vite-hub/database"
 import { type H3Event, HTTPError } from "vite-hub/server"
 import type * as v from "valibot"
-import type { AgentFeedAckSchema, AgentFeedEvent } from "#shared/agent-feed"
+import type { AgentFeedAckSchema, AgentFeedEvent, AgentMachine, AgentMachinePatchSchema } from "#shared/agent-feed"
 import type { AgentMessageStatus } from "#shared/agent-thread"
 import { agentFeedEvents, agentMachines } from "../databases/default/index"
 import { responsibleSession } from "./agent-sessions"
@@ -21,12 +21,12 @@ export async function agentFeedOwner(event: H3Event) {
   const resource = agentFeedResource(event.url.origin)
   const [error, caller] = await verifyMcpRequest(event.req, { auth: authFor(event), resource })
   const who = error ? null : await identityOf(caller.user.id)
-  if (!who) {
+  if (!who || !caller) {
     event.res.headers.set("WWW-Authenticate", 'Bearer realm="drop"')
     throw authError("SIGN_IN_REQUIRED")
   }
   if (who.role !== "admin") throw authError("ADMIN_REQUIRED")
-  return who.userId
+  return { ownerId: who.userId, clientId: caller.clientId }
 }
 
 type NewEvent = { ownerId: string } & Omit<AgentFeedEvent, "seq" | "id" | "createdAt">
@@ -61,34 +61,72 @@ export async function tellCardSession(
   await addAgentFeedEvent({ ownerId: authorId, dropId, version, session, ...about })
 }
 
-export async function recordPoll(ownerId: string, machine: string) {
+export async function recordPoll(
+  ownerId: string,
+  machine: string,
+  { starts, clientId }: { starts?: boolean; clientId: string },
+) {
   const lastPollAt = Date.now()
   await db
     .insert(agentMachines)
-    .values({ ownerId, machine, lastPollAt })
-    .onConflictDoUpdate({ target: [agentMachines.ownerId, agentMachines.machine], set: { lastPollAt } })
+    .values({ ownerId, machine, lastPollAt, starts, clientId })
+    .onConflictDoUpdate({
+      target: [agentMachines.ownerId, agentMachines.machine],
+      set: { lastPollAt, clientId, ...(starts === undefined ? {} : { starts }) },
+    })
 }
 
-export async function machineOnline(ownerId: string) {
+const ownMachines = (ownerId: string) => and(eq(agentMachines.ownerId, ownerId), isNotNull(agentMachines.clientId))
+const ownMachine = (ownerId: string, machine: string) => and(ownMachines(ownerId), eq(agentMachines.machine, machine))
+
+export async function machineSwitches(ownerId: string, machine: string) {
   const [row] = await db
-    .select({ machine: agentMachines.machine })
+    .select({ enabled: agentMachines.enabled, allowStart: agentMachines.allowStart, starts: agentMachines.starts })
     .from(agentMachines)
-    .where(and(eq(agentMachines.ownerId, ownerId), gt(agentMachines.lastPollAt, Date.now() - ONLINE_MS)))
-    .limit(1)
-  return Boolean(row)
+    .where(ownMachine(ownerId, machine))
+  return row && { enabled: row.enabled, mayStart: row.allowStart && row.starts !== false }
+}
+
+export async function listAgentMachines(ownerId: string): Promise<AgentMachine[]> {
+  const rows = await db.select().from(agentMachines).where(ownMachines(ownerId)).orderBy(desc(agentMachines.lastPollAt))
+  return rows.map((row) => ({
+    machine: row.machine,
+    online: row.enabled && row.lastPollAt > Date.now() - ONLINE_MS,
+    lastSeenAt: row.lastPollAt,
+    enabled: row.enabled,
+    allowStart: row.allowStart,
+    starts: row.starts,
+  }))
+}
+
+export async function removeAgentMachine(ownerId: string, machine: string) {
+  const [row] = await db
+    .delete(agentMachines)
+    .where(ownMachine(ownerId, machine))
+    .returning({ clientId: agentMachines.clientId })
+  return row
 }
 
 export async function agentMachine(ownerId: string) {
-  const [[latest], online] = await Promise.all([
-    db
-      .select({ label: agentMachines.machine })
-      .from(agentMachines)
-      .where(eq(agentMachines.ownerId, ownerId))
-      .orderBy(desc(agentMachines.lastPollAt))
-      .limit(1),
-    machineOnline(ownerId),
-  ])
-  return { label: latest?.label ?? null, online }
+  const rows = await listAgentMachines(ownerId)
+  return {
+    label: rows.find((row) => row.enabled)?.machine ?? null,
+    online: rows.some((row) => row.online),
+    canStart: !rows.length || rows.some((row) => row.enabled && row.allowStart && row.starts !== false),
+  }
+}
+
+export async function updateAgentMachine(
+  ownerId: string,
+  machine: string,
+  changes: v.InferOutput<typeof AgentMachinePatchSchema>,
+) {
+  const [row] = await db
+    .update(agentMachines)
+    .set(changes)
+    .where(ownMachine(ownerId, machine))
+    .returning({ machine: agentMachines.machine })
+  return Boolean(row)
 }
 
 const toEvent = (row: typeof agentFeedEvents.$inferSelect): AgentFeedEvent => ({
@@ -105,7 +143,7 @@ const toEvent = (row: typeof agentFeedEvents.$inferSelect): AgentFeedEvent => ({
   createdAt: new Date(row.createdAt).toISOString(),
 })
 
-export async function takeAgentFeed(ownerId: string, after: number) {
+export async function takeAgentFeed(ownerId: string, after: number, allowStart = true) {
   const now = Date.now()
   const due = db
     .select({ seq: agentFeedEvents.seq })
@@ -114,8 +152,12 @@ export async function takeAgentFeed(ownerId: string, after: number) {
       and(
         eq(agentFeedEvents.ownerId, ownerId),
         eq(agentFeedEvents.status, "sent"),
+        allowStart ? undefined : ne(agentFeedEvents.kind, "start"),
         or(
-          and(isNull(agentFeedEvents.returnedAt), gt(agentFeedEvents.seq, after)),
+          and(
+            isNull(agentFeedEvents.returnedAt),
+            or(gt(agentFeedEvents.seq, after), eq(agentFeedEvents.kind, "start")),
+          ),
           lte(agentFeedEvents.returnedAt, now - RETURN_AGAIN_MS),
         ),
       ),

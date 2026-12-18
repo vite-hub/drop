@@ -5,30 +5,52 @@ import { TRASH_DAYS } from "#shared/expiry"
 import type { DropSummary } from "#shared/types"
 
 definePageMeta({
-  middleware: () => {
+  middleware: (to) => {
     void useDrops()
     usePinned()
-    useTrash()
+    if (to.query.tab === "trash") useTrash()
     useUsage()
   },
 })
 
 useSeoMeta({ title: "Drops" })
+const route = useRoute("drops")
+const place = computed(() => (route.query.tab === "trash" ? "trash" : route.query.tab === "with-me" ? "with-me" : null))
 const { data: drops, status, error, refresh } = useDrops()
 const { remove, restore, deleteForever, emptyTrash, emptyingTrash, createFolder, newSite } = useDropActions()
 const folderDialog = useFolderDialog()
 const { data: me } = useMe()
 const team = computed(() => me.value?.mode === "team")
-const { data: trash } = useTrash()
+const {
+  data: trash,
+  status: trashStatus,
+  execute: loadTrash,
+} = useApi<DropSummary[]>("/api/drops", {
+  key: keys.trash,
+  query: { trash: "1" },
+  default: () => [],
+  immediate: place.value === "trash",
+})
 const { data: pinned, status: pinnedStatus, error: pinnedError, refresh: refreshPinned } = usePinned()
-const { data: shared } = useSharedWithMe()
+const {
+  data: shared,
+  status: sharedStatus,
+  execute: loadShared,
+} = useApi<DropSummary[]>("/api/drops", {
+  key: keys.sharedWithMe,
+  query: { shared: "1" },
+  default: () => [],
+  immediate: place.value === "with-me",
+})
+watch(place, (tab) => {
+  if (tab === "trash" && trashStatus.value === "idle") void loadTrash()
+  if (tab === "with-me" && sharedStatus.value === "idle") void loadShared()
+})
 const withMe = computed(() => (team.value ? shared.value : shared.value.filter((drop) => !drop.team)))
 const getStartedHidden = useGetStartedHidden()
 
-const route = useRoute("drops")
 const view = useDropsView()
 const layout = useDropsLayout()
-const place = computed(() => (route.query.tab === "trash" ? "trash" : route.query.tab === "with-me" ? "with-me" : null))
 const VIEWS = [
   { value: "pinned", label: "Pinned", icon: "i-mingcute-pin-line" },
   { value: "recent", label: "Recent", icon: "i-mingcute-time-line" },
@@ -279,10 +301,13 @@ async function newTeamFolder() {
 
             <ul
               v-if="
-                !place &&
-                (showingPinned
-                  ? (pinnedStatus === 'idle' || pinnedStatus === 'pending') && !pinned.length
-                  : status === 'pending' && !drops.length)
+                place === 'trash'
+                  ? (trashStatus === 'idle' || trashStatus === 'pending') && !trash.length
+                  : place === 'with-me'
+                    ? (sharedStatus === 'idle' || sharedStatus === 'pending') && !withMe.length
+                    : showingPinned
+                      ? (pinnedStatus === 'idle' || pinnedStatus === 'pending') && !pinned.length
+                      : status === 'pending' && !drops.length
               "
               aria-hidden="true"
               class="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-x-4 gap-y-6"

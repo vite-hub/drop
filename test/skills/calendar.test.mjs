@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { beforeEach, test } from "vite-plus/test"
 import { migrate, reset } from "../cost/harness.mjs"
 
-const { docQuestionIds, lintMarkdown, renderMarkdownCached, RENDERER_SCRIPTS } =
+const { docQuestionIds, lintMarkdown, renderMarkdownCached, rendererScripts } =
   await import("../../server/utils/markdown-document.ts")
 const { quizBlocks } = await import("../../server/utils/answers.ts")
 
@@ -49,7 +49,8 @@ test("a calendar keeps its poll inline and only uses scripts allowed by the view
   ])
   const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)]
   assert.ok(scripts.length >= 2)
-  for (const [, script] of scripts) assert.ok(RENDERER_SCRIPTS.includes(script))
+  const allowed = await rendererScripts()
+  for (const [, script] of scripts) assert.ok(allowed.includes(script))
 })
 
 test("reports invalid local dates before publication", async () => {

@@ -676,3 +676,54 @@ test("a truncated quote keeps the next selected character as context", async () 
     await browser.close()
   }
 })
+
+test("rendering many margin cards batches height reads instead of forcing a layout per card", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, frame } = await open(browser, 1440)
+    // Keep document height stable so adding 12 cards doesn't toggle a vertical scrollbar and trigger a second render.
+    await frame.evaluate(() => {
+      document.body.style.minHeight = "2000px"
+    })
+    await frame.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    const many = [
+      "The comments move",
+      "own tables",
+      "both products",
+      "share one store",
+      "one set of numbers",
+      "behind the new API",
+      "keeps the numbering",
+      "comment #12 stays #12",
+      "returns the same shape",
+      "Resolved threads move",
+      "nothing shows them",
+      "compare both stores",
+    ].map((quote, i) => text(`m${i + 1}`, quote))
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send("Performance.enable")
+    const layouts = async () =>
+      (await cdp.send("Performance.getMetrics")).metrics.find((m) => m.name === "LayoutCount").value
+    const renderLayouts = async (list) => {
+      const before = await layouts()
+      await page.evaluate(
+        (markers) =>
+          document.querySelector("iframe").contentWindow.postMessage({ __drop: true, type: "markers", markers }, "*"),
+        list,
+      )
+      await frame.waitForFunction(
+        (n) => document.querySelector("drop-comments").shadowRoot.querySelectorAll(".rail .cr-card").length === n,
+        list.length,
+      )
+      return (await layouts()) - before
+    }
+    const two = await renderLayouts(many.slice(0, 2))
+    const twelve = await renderLayouts(many)
+    const cards = (await drawn(frame)).cards
+    assert.equal(cards.length, 12)
+    for (let i = 1; i < cards.length; i++) assert.ok(cards[i].top >= cards[i - 1].bottom + 7)
+    assert.ok(twelve <= two + 2, `12 margin cards caused ${twelve} layouts vs ${two} for 2 cards`)
+  } finally {
+    await browser.close()
+  }
+}, 30_000)

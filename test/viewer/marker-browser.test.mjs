@@ -30,13 +30,13 @@ async function open(browser, source = html) {
   const context = await browser.newContext({ viewport: { width: 900, height: 600 } })
   await context.route("**/*", (route) => {
     const url = new URL(route.request().url())
-    if (url.hostname === "esm.sh")
+    if (url.hostname !== "drop.test") return route.abort()
+    if (url.pathname === "/vendor/modern-screenshot/index.mjs")
       return route.fulfill({
         contentType: "text/javascript",
         headers: { "access-control-allow-origin": "*" },
         body: SCREENSHOT_STUB,
       })
-    if (url.hostname !== "drop.test") return route.abort()
     return route.fulfill({
       contentType: "text/html",
       body: `<style>body{margin:0}iframe{border:0;width:100vw;height:100vh}</style>

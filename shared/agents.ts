@@ -67,6 +67,7 @@ const AGENTS: readonly KnownAgent[] = [
   },
   { key: "t3", label: "T3 Code", logo: "/agents/t3.svg", names: ["t3 code"] },
   { key: "executor", label: "Executor", logo: "/agents/executor.png", names: ["executor", "executor cli"] },
+  { key: "everyplace", label: "Everyplace", logo: "/agents/everyplace.svg", names: ["everyplace"] },
 ]
 
 export function knownAgent(name: string): KnownAgent | null {

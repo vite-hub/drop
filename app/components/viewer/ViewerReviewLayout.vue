@@ -20,6 +20,13 @@ watch(
   },
   { flush: "post" },
 )
+function escape(event: KeyboardEvent) {
+  if (event.defaultPrevented || event.isComposing) return
+  if (!(event.target instanceof Element) || !event.target.closest('[data-slot="workbench-panel"]')) return
+  event.preventDefault()
+  event.stopPropagation()
+  emit("close")
+}
 </script>
 
 <template>
@@ -32,6 +39,7 @@ watch(
     :surface="tab ?? 'review'"
     :panel-open="!!tab"
     keep-mounted
+    @keydown.esc="escape"
     @update:surface="$event === 'review' ? emit('review') : emit('comments')"
     @update:panel-open="emit('close')"
   >

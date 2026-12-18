@@ -12,7 +12,11 @@ beforeEach(reset)
 // ViteHub's generated serve route runs `authorize` with the H3 event, then serves the raw catch-all `params._`.
 const serveRoute = (event) =>
   Promise.resolve(authorize({ event, request: event.req, session: null, user: null })).then((allowed) =>
-    allowed === true ? state.blob.serve(event.req, event.context.params._) : new Response(null, { status: 403 }),
+    allowed === true
+      ? state.blob.serve(event.req, event.context.params._)
+      : allowed instanceof Response
+        ? allowed
+        : new Response(null, { status: 403 }),
   )
 const app = new H3()
   .use((event) => {
@@ -21,7 +25,8 @@ const app = new H3()
   .use(accessMiddleware)
   .all("/f/**", serveRoute)
   .all("/files/**", serveRoute)
-const fetchFile = (path) => app.fetch(new Request(`https://drop.example${path}`, { headers: { accept: "image/*" } }))
+const fetchFile = (path, headers = {}) =>
+  app.fetch(new Request(`https://drop.example${path}`, { headers: { accept: "image/*", ...headers } }))
 
 test("a signed-out visitor gets a public drop's file", async () => {
   insertDrop("shot", { kind: "image", blob_key: "shot.png" })
@@ -69,5 +74,38 @@ test("an encoded or renamed path checks the same key it serves", async () => {
     assert.equal((await fetchFile(path)).status, 404, path)
   state.who = who
   for (const path of ["/f/%73ecret.png", "/files/secret.png"]) assert.equal((await fetchFile(path)).status, 200, path)
+  assert.equal(calls.serve, 2)
+})
+
+test("immutable UUID blobs stay private and return 304 on matching If-None-Match without reading storage", async () => {
+  const key = "00000000-0000-4000-8000-000000000010.png"
+  insertDrop("priv-img", { kind: "image", blob_key: key, visibility: "private" })
+  state.who = who
+  const first = await fetchFile(`/f/${key}`)
+  assert.equal(first.status, 200)
+  const etag = first.headers.get("etag")
+  assert.equal(etag, `"drop:${key}"`)
+  assert.equal(first.headers.get("cache-control"), "private, no-cache")
+  assert.doesNotMatch(first.headers.get("cache-control") ?? "", /\bpublic\b/i)
+  assert.equal(calls.serve, 1)
+
+  const revalidated = await fetchFile(`/f/${key}`, { "if-none-match": etag })
+  assert.equal(revalidated.status, 304)
+  assert.equal(revalidated.headers.get("etag"), etag)
+  assert.equal(revalidated.headers.get("cache-control"), "private, no-cache")
+  assert.doesNotMatch(revalidated.headers.get("cache-control") ?? "", /\bpublic\b/i)
+  assert.equal(calls.serve, 1, "304 skips blob.serve")
+
+  // Unauthorized callers still get 404 even when sending the matching ETag.
+  state.who = null
+  const denied = await fetchFile(`/f/${key}`, { "if-none-match": etag })
+  assert.equal(denied.status, 404)
+  assert.equal(calls.serve, 1)
+
+  // Board files overwrite in place and must skip key-based 304 caching.
+  const boardKey = "00000000-0000-4000-8000-000000000011.excalidraw"
+  insertDrop("board", { kind: "board", blob_key: boardKey, visibility: "public" })
+  const boardRes = await fetchFile(`/f/${boardKey}`, { "if-none-match": `"drop:${boardKey}"` })
+  assert.equal(boardRes.status, 200)
   assert.equal(calls.serve, 2)
 })
