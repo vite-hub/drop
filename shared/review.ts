@@ -78,11 +78,14 @@ export function reviewQuery(siteUrl: string, address: URL, build?: ReviewBuild) 
   return query
 }
 
+const MAX_PATTERN_LABELS = 10
+
 export function siteAddressesFor(origin: string): string[] {
   if (exactOrigin(origin) !== origin) return []
   const { protocol, hostname, port } = new URL(origin)
   if (hostname.startsWith("[")) return [origin]
   const labels = hostname.split(".")
+  if (labels.length > MAX_PATTERN_LABELS) return [origin]
   const patterns = labels.slice(1).flatMap((_, at) => {
     const parent = `${labels.slice(at + 1).join(".")}${port ? `:${port}` : ""}`
     return [at ? null : siteAddress(`${protocol}//*.${parent}`), siteAddress(`${protocol}//**.${parent}`)]

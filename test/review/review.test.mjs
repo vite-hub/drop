@@ -269,6 +269,8 @@ test("a site's address is one origin, or a pattern of one label: https, or http 
     ["https://example.com"],
     "no pattern covers a whole top-level domain",
   )
+  const deepHost = `https://${"a.".repeat(120)}example.com`
+  assert.deepEqual(siteAddressesFor(deepHost), [deepHost], "a very deep host is looked up by its own origin only")
   assert.deepEqual(siteAddressesFor("http://127.0.0.1:5173"), ["http://127.0.0.1:5173"])
   assert.deepEqual(siteAddressesFor("null"), [])
 })
