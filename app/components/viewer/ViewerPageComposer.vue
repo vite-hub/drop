@@ -94,7 +94,7 @@ defineExpose({ focus: () => field.value?.focus({ preventScroll: true }) })
       <UiButton
         aria-label="Send comment"
         class="size-7 justify-center rounded-full disabled:bg-elevated disabled:text-muted pointer-coarse:size-9"
-        :disabled="empty"
+        :disabled="empty || missing.length > 0"
         icon="i-mingcute-arrow-up-line"
         size="sm"
         :ui="{ leadingIcon: 'pointer-coarse:size-5' }"
