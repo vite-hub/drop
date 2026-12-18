@@ -8,7 +8,17 @@ import { admin } from "better-auth/plugins"
 import { H3Event, toResponse } from "vite-hub/server"
 import { mcpOAuth, verifyMcpRequest } from "@vite-hub/auth/mcp"
 import { afterEach, beforeEach, test, vi } from "vite-plus/test"
-import { insertDrop, insertVersion, migrate, queries, reset, sql, state } from "../cost/harness.mjs"
+import {
+  flushComments,
+  insertDrop,
+  insertVersion,
+  migrate,
+  queries,
+  reset,
+  settle,
+  sql,
+  state,
+} from "../cost/harness.mjs"
 
 const { default: schema } = await import("../../server/databases/default/index.ts")
 const { dropOAuth, notesResource } = await import("../../server/utils/oauth-resources.ts")
@@ -28,7 +38,7 @@ const { default: agentsGet } = await import("../../server/api/agents/index.get.t
 const { default: everyplaceDelete } = await import("../../server/api/agents/everyplace.delete.ts")
 const { default: agentRoom } = await import("../../server/realtime/agent.ts")
 const { default: agentsDelete } = await import("../../server/api/agents/[id].delete.ts")
-const { connect, closeAgentFeedOnRoleLoss } = await import("../../server/utils/agent-feed.ts")
+const { agentFeedStore, connect, closeAgentFeedOnRoleLoss } = await import("../../server/utils/agent-feed.ts")
 const { answerAgentMessage } = await import("../../server/utils/agent-thread.ts")
 const { authRequest } = await import("../../server/utils/logs.ts")
 
@@ -146,8 +156,14 @@ beforeEach(() => {
   sql.prepare("INSERT INTO inbox_follows (user_id, folder_id, at, queue) VALUES (?, 'inbox', 1, 1)").run(ada.who.userId)
   card("card", { parent_id: "inbox" })
 })
-afterEach(() => {
+const quiet = async () => {
+  await flushComments()
+  await settle()
+}
+
+afterEach(async () => {
   vi.useRealTimers()
+  await quiet()
 })
 
 const card = (id, overrides = {}) =>
@@ -536,6 +552,16 @@ test("a turn that ended sticks after delivered or working, and a reply or a canc
   }
 })
 
+test("a match that names how a message was queued skips one queued another way", async () => {
+  await connect.add({ owner: ada.who.userId, kind: "decision", dropId: "card", version: 1, session: null })
+  const [{ id }] = (await poll()).body.events
+  sql.prepare("UPDATE agent_feed_events SET status = 'queued', via = 't3'").run()
+  const match = { ids: [id], status: ["queued"], via: "cli" }
+  assert.deepEqual(await agentFeedStore.find(null, match), [])
+  assert.deepEqual(await agentFeedStore.update(null, match, { status: "cancelled" }), [])
+  assert.equal(sql.prepare("SELECT status FROM agent_feed_events").get().status, "queued")
+})
+
 test("at most 20 events come at once, oldest first", async () => {
   for (let version = 1; version <= 21; version++)
     await connect.add({ owner: ada.who.userId, kind: "decision", dropId: "card", version, session: null })
@@ -690,9 +716,11 @@ test("a feed write in a request leaves the notice to run after the response", as
 test("each feed event tells the owner's listening computers at once, with ids only", async () => {
   await poll({ id: "one" })
   await poll({ machine: "desktop" })
+  await quiet()
   const gets = queries.length
   state.notices.length = 0
   await commentOn("card", ada)
+  await quiet()
   const tell = {
     definition: "agent",
     room: ada.who.userId,
@@ -711,12 +739,14 @@ test("each feed event tells the owner's listening computers at once, with ids on
     }),
   )
   await answer("card", ada)
+  await quiet()
   assert.deepEqual(feedNotices(), [tell, tell, tell])
   assert.ok(!JSON.stringify(state.notices).includes(SECRET))
 })
 
 test("a connected computer that waits a minute costs Drop no database reads", async () => {
   await poll({ id: "one" })
+  await quiet()
   vi.useFakeTimers()
   assert.equal((await joinRoom(adaToken)).allowed, true)
   const before = queries.length
@@ -797,6 +827,20 @@ test("revoking a grant closes the owner's sockets at once, and the revoked clien
   assert.equal((await poll({ id: "two", token: otherToken })).status, 401)
   assert.equal((await poll({ id: "one" })).status, 204)
   assert.equal((await joinRoom(adaToken)).allowed, true)
+})
+
+test("disconnecting an agent that can't read the feed leaves the feed's sockets open", async () => {
+  const tool = await register("Claude")
+  await link(ada, `${DROP}/mcp`, tool)
+  await poll({ id: "one" })
+  const consent = sql
+    .prepare("SELECT id FROM oauth_consent WHERE client_id = ? AND user_id = ?")
+    .get(tool, ada.who.userId)
+  state.who = ada.who
+  const revoked = await reply(agentsDelete, request(`/api/agents/${consent.id}`, { method: "DELETE", id: consent.id }))
+  assert.equal(revoked.status, 200)
+  assert.deepEqual(state.closedRooms, [])
+  assert.equal((await poll({ id: "one" })).status, 204)
 })
 
 test("an owner who stops being an admin has every socket closed at once", async () => {

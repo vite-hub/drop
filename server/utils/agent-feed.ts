@@ -71,6 +71,7 @@ function matching(owner: string | null, match: Match): SQL | undefined {
     equal(events.messageId, match.messageId),
     equal(events.questionId, match.questionId),
     equal(events.actionId, match.actionId),
+    equal(events.via, match.via),
     session === null ? isNull(events.session) : equal(events.session, session),
     match.untaken ? isNull(events.returnedAt) : undefined,
     takenBefore === undefined ? undefined : or(isNull(events.returnedAt), lte(events.returnedAt, takenBefore)),
@@ -163,16 +164,11 @@ async function tellRoom(owner: string, notice: RoomNotice) {
   if (error) throw error
 }
 
-type Closable = { notify: unknown; close?(options: { users: string[] }): Promise<readonly [unknown, unknown?]> }
-
 async function closeRoom(owner: string) {
   if (!isRealtimeAvailable()) return
   const users = await roomUsers(owner)
   if (!users.length) return
-  const room: Closable = useRealtime("agent").room(owner)
-  // Workaround: vite-hub/vitehub#7346
-  if (typeof room.close !== "function") return tellRoom(owner, { type: "feed", id: "" })
-  const [error] = await room.close({ users })
+  const [error] = await useRealtime("agent").room(owner).close({ users })
   if (error) logError(authRequest.getStore(), error, { action: "agent-room-close" })
 }
 
