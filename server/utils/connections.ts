@@ -1,4 +1,4 @@
-import type { WebContainerConnection, WebContainerGateway } from "@vite-hub/web-container/gateway"
+import type { WebContainerConnection, WebContainerGateway } from "vite-hub/web-container/gateway"
 import { useLogger } from "evlog/nitro/v3"
 import * as v from "valibot"
 import { useServerEnv } from "vite-hub/env"
@@ -111,7 +111,7 @@ const opens = (drop: DropRow, who: Identity | null) =>
 export async function serveGateway(event: H3Event): Promise<Response> {
   const current = connectionsOf(event)
   if (!current.problem && !current.gateway) {
-    const { createWebContainerGateway } = await import("@vite-hub/web-container/gateway")
+    const { createWebContainerGateway } = await import("vite-hub/web-container/gateway")
     try {
       current.gateway = createWebContainerGateway({
         base: GATEWAY_BASE,
