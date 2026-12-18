@@ -5,7 +5,15 @@ import type { DecisionAnswer } from "~/utils/decision-answer"
 type Operation =
   | { kind: "message"; body: InboxSend }
   | { kind: "read"; body: { ids: string[]; done?: boolean; snoozeUntil?: number | null } }
-  | { kind: "decision"; dropId: string; v: number; revision?: number; question: string; answer: DecisionAnswer | null }
+  | {
+      kind: "decision"
+      dropId: string
+      v: number
+      revision?: number
+      seen?: string
+      question: string
+      answer: DecisionAnswer | null
+    }
 
 async function deliver({ id, account, input }: DeliveryEntry<Operation>): Promise<DeliveryResult> {
   const options = { headers: { "idempotency-key": id, "x-drop-account": account }, retry: 0, timeout: 25_000 }
@@ -32,7 +40,7 @@ async function deliver({ id, account, input }: DeliveryEntry<Operation>): Promis
       await $fetch(`/api/drops/${input.dropId}/decision`, {
         ...options,
         method: "PUT",
-        query: { v: input.v, revision: input.revision },
+        query: { v: input.v, revision: input.revision, seen: input.seen },
         body,
       })
     }
