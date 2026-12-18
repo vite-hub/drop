@@ -536,6 +536,28 @@ test(
   },
 )
 
+test("a comment the server refused for good isn't sent again, and discarding it leaves no copy", async () => {
+  const store = durableStore()
+  app = scoped(() => createCommentsOutbox({ store })).value
+  await vi.waitFor(() => app.writable())
+  answer = () => Promise.reject(Object.assign(new Error("Importance is required."), { status: 400 }))
+  const { state } = open()
+  await state.addComment(place, "Missing a field")
+  await vi.waitFor(() => assert.equal(app.entries.value[0]?.status, "failed"))
+  const [refused] = app.entries.value
+  assert.equal(refused.error.why, "The server didn't take this comment.", "it doesn't promise another try")
+  assert.equal(refused.retryAt, undefined, "nothing schedules another try")
+
+  assert.equal(await app.discard(refused.id), true)
+  assert.equal(app.entries.value.length, 0)
+  assert.deepEqual(await store.list("ada"), [])
+
+  const reloaded = scoped(() => createCommentsOutbox({ store })).value
+  await vi.waitFor(() => reloaded.writable())
+  assert.equal(reloaded.entries.value.length, 0, "a reload doesn't bring it back")
+  assert.equal(fetches.length, 1)
+})
+
 test("signing out with an unsent comment asks, stays on no, and discards it on yes", async () => {
   answer = offline
   const { state } = open()

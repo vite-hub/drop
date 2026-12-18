@@ -119,7 +119,7 @@ When Drop refuses one, its words stay, and the line under them says why:
 | **This drop no longer takes comments** | **Copy** the words, or **Discard** them. |
 | Why, such as an image that's too large | **Edit** it, and it goes out again, or **Discard** it. |
 
-Click the clock in the toolbar to see **Unsent comments** across all drops, including ones you can no longer open. Outside the viewer, use **Unsent comments** at the bottom of the page. **Send all** retries every comment and reply with its images. If your session ends, sign back in with the same account to see and send your drafts.
+Click the clock in the toolbar to see **Unsent comments** across all drops, including ones you can no longer open. Outside the viewer, use **Unsent comments** at the bottom of the page. **Send all** retries every comment and reply with its images. A comment Drop refused says why there, and **Discard** removes any of them from this browser. If your session ends, sign back in with the same account to see and send your drafts.
 
 If a drop no longer accepts comments, expand **Recover draft** to download the draft's images or discard it from this browser.
 
