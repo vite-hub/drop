@@ -30,7 +30,7 @@
     },
     "/d/[id]/[[slug]]": {
       "jsRawBytes": 1947000,
-      "jsGzipBytes": 670000,
+      "jsGzipBytes": 671000,
       "cssBytes": 275000,
       "totalBytes": 2311000
     },
