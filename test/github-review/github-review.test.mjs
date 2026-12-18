@@ -634,6 +634,11 @@ test("a preview's pull request is the number in its label, in the configured rep
   ])
     assert.equal(previewPull(SITE, PULLS, origin), null, origin)
   assert.equal(previewPull("https://pr12-demo.preview.example.com", PULLS, PREVIEW), null)
+  const deep = { repo: "acme/app", label: "pr{number}-demo.preview" }
+  assert.equal(previewPull("https://**.example.com", deep, PREVIEW).number, 12)
+  assert.equal(previewPull("https://**.example.com", PULLS, PREVIEW), null)
+  assert.equal(previewPullsProblem("https://**.example.com", deep), null)
+  assert.match(previewPullsProblem(SITE, deep), /host label/)
 })
 
 test("a preview label template needs {number} once among label characters, and an owner/name repository", () => {

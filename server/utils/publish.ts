@@ -212,7 +212,7 @@ export const PublishInput = v.object({
           v.string(),
           v.maxLength(300),
           v.description(
-            "The address people review: one origin like https://pr123.preview.example.com, or a pattern like https://*.preview.example.com, where * stands for one label, so one site drop covers every pull request's preview. https, or http on localhost.",
+            "The address people review: one origin like https://pr123.preview.example.com, or a pattern like https://*.preview.example.com, where * stands for one label, so one site drop covers every pull request's preview. **. covers any depth, like https://**.example.com. https, or http on localhost.",
           ),
         ),
         previewPulls: v.optional(PreviewPullsInput),
