@@ -37,7 +37,9 @@ watch(
 )
 
 const writer = (version: DropVersion) =>
-  version.agent ? declaredAgent(version.actorName, version.agent.harness) : { label: version.actorName, via: null }
+  version.agent
+    ? declaredAgent(version.actorName, version.agent.harness, version.agent.through)
+    : { label: version.actorName, via: null }
 
 const modelLabel = ({ agent }: DropVersion) =>
   agent && agentLabel({ model: agent.model, reasoningLevel: agent.reasoningLevel })

@@ -10,7 +10,8 @@ import {
   feedbackUrl,
   waitingForAnswer,
 } from "../../shared/feedback.ts"
-const { reviewBookmarklet, siteAddress, siteAddressesFor, siteMatches } = await import("../../shared/review.ts")
+const { previewLabel, previewOrigin, reviewBookmarklet, reviewQuery, siteAddress, siteAddressesFor, siteMatches } =
+  await import("../../shared/review.ts")
 const { REVIEW_SCRIPT } = await import("../../shared/review-script.ts")
 const { readReviewToken, reviewThreads, sealChoice, signReviewToken } = await import("../../server/utils/review.ts")
 const { presenceRoom } = await import("../../server/utils/presence.ts")
@@ -218,6 +219,9 @@ test("a site's address is one origin, or a pattern of one label: https, or http 
     "not a url",
     "https://*.dk",
     "https://*.*.example.com",
+    "https://**.com",
+    "https://***.example.com",
+    "https://**example.com",
     "https://pr.*.example.com",
     "https://*.0.0.1",
     "https://*.example.com@evil.com",
@@ -244,12 +248,30 @@ test("a site's address is one origin, or a pattern of one label: https, or http 
     assert.equal(siteMatches(PATTERN, origin), false, origin)
   assert.equal(siteMatches(SITE, "https://pr13-acme.preview.example.com"), false)
 
-  assert.deepEqual(siteAddressesFor(SITE), [SITE, PATTERN])
+  const DEEP = "https://**.example.com"
+  assert.equal(siteAddress("https://**.Example.com/dashboard"), DEEP)
+  for (const origin of [SITE, "https://app.example.com", "https://a.b.preview.example.com"])
+    assert.ok(siteMatches(DEEP, origin), origin)
+  for (const origin of [
+    "https://example.com",
+    "https://xexample.com",
+    "https://a..example.com",
+    "https://app.example.com.evil.com",
+  ])
+    assert.equal(siteMatches(DEEP, origin), false, origin)
+  assert.equal(previewLabel(DEEP, SITE), "pr12-acme.preview")
+  assert.equal(previewOrigin(DEEP, "pr12-acme.preview"), SITE)
+  assert.equal(previewOrigin(PATTERN, "pr12-acme.preview"), null)
+  assert.equal(reviewQuery(DEEP, new URL(`${SITE}/pricing`)).toString(), "preview=pr12-acme.preview&path=%2Fpricing")
+
+  assert.deepEqual(siteAddressesFor(SITE), [SITE, PATTERN, "https://**.preview.example.com", DEEP])
   assert.deepEqual(
     siteAddressesFor("https://example.com"),
     ["https://example.com"],
     "no pattern covers a whole top-level domain",
   )
+  const deepHost = `https://${"a.".repeat(120)}example.com`
+  assert.deepEqual(siteAddressesFor(deepHost), [deepHost], "a very deep host is looked up by its own origin only")
   assert.deepEqual(siteAddressesFor("http://127.0.0.1:5173"), ["http://127.0.0.1:5173"])
   assert.deepEqual(siteAddressesFor("null"), [])
 })

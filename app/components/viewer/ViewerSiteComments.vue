@@ -2,7 +2,7 @@
 import { RelativeTime } from "vite-hub/ui"
 import { writtenBy } from "#shared/agents"
 import { awaitsAgent } from "#shared/feedback"
-import { sitePageUrl } from "#shared/review"
+import { previewLabel, sitePageUrl } from "#shared/review"
 import type { DropComment, SiteReviewItem } from "#shared/types"
 
 const props = defineProps<{
@@ -41,7 +41,7 @@ const visible = computed(() =>
 )
 function pageLabel(url: URL) {
   const path = url.pathname + url.search + url.hash
-  return props.pattern ? `${url.hostname.split(".")[0]} ${path}` : path
+  return props.pattern ? `${previewLabel(props.siteUrl ?? "", url.origin) ?? url.hostname} ${path}` : path
 }
 </script>
 
