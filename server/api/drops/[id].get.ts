@@ -1,4 +1,5 @@
 import { defineHandler, HTTPError } from "vite-hub/server"
+import { slugify } from "#shared/links"
 import { appFilesGrant } from "../../utils/app-files"
 import { appConnections } from "../../utils/connections"
 import { contentOrigin, perDropOrigins, serverHostId, standaloneOrigins } from "../../utils/content-origin"
@@ -28,7 +29,12 @@ export default defineHandler(async (event) => {
   if (!drop || !permissions(drop, who).view)
     throw new HTTPError({ status: 404, statusText: "This drop is private, or it was deleted." })
   event.res.headers.set("Cache-Control", "private, no-store")
-  if (who && event.url.searchParams.get("prefetch") !== "1")
+  const prefetch = event.url.searchParams.get("prefetch") === "1"
+  const omitContent = event.url.searchParams
+    .getAll("omit")
+    .flatMap((value) => value.split(","))
+    .includes("content")
+  if (who && !prefetch)
     await afterResponse(
       event,
       Promise.all([countView(event, drop, who, "beacon"), recordSharedVisit(drop, who, event)]),
@@ -55,18 +61,26 @@ export default defineHandler(async (event) => {
       event,
       served ? "none" : "all",
       event.url.searchParams.get("in") ?? undefined,
+      { omitContent },
     ),
     hub,
     drop.kind === "app" || drop.kind === "html" ? runtimeErrors(drop.id, drop.version) : undefined,
   ])
   if (install) detail.install = install
-  if (drop.kind === "markdown" && event.url.searchParams.get("omit") === "content") delete detail.content
   if (errors?.length) detail.errors = errors
-  if (!frameOrigin) return detail
+  const head = drop.head ?? drop.raw ?? drop
+  const latestPublisher = head.publisherId ?? head.sessionPublisherId
+  const linkMeta = {
+    slug: head.slug ?? slugify(head.title),
+    latest: head.version,
+    ...(who && latestPublisher === who.userId ? { latestMine: true as const } : {}),
+  }
+  if (!frameOrigin) return { ...detail, ...linkMeta }
   if (served && !version && (drop.server || (await standaloneOrigins(event))) && (await canOpenApp(drop.ownerId)))
     detail.standaloneApp = true
   return {
     ...detail,
+    ...linkMeta,
     contentOrigin: frameOrigin,
     ...(served ? { contentGrant: await appFilesGrant(event, drop.id, who) } : {}),
     ...(served && drop.server && !version

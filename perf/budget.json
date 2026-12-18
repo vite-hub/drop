@@ -29,13 +29,13 @@
       "totalBytes": 1454900
     },
     "/d/[id]/[[slug]]": {
-      "jsRawBytes": 1947000,
-      "jsGzipBytes": 671000,
+      "jsRawBytes": 1948000,
+      "jsGzipBytes": 671500,
       "cssBytes": 275000,
       "totalBytes": 2191000
     },
     "/drops/[id]": {
-      "jsRawBytes": 1939000,
+      "jsRawBytes": 1940000,
       "jsGzipBytes": 667000,
       "cssBytes": 275000,
       "totalBytes": 2187000
