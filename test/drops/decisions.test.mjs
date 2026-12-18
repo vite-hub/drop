@@ -18,7 +18,7 @@ const { default: listGet } = await import("../../server/api/drops/index.get.ts")
 const { dropDetail, findDrop, findDropAt } = await import("../../server/utils/drops.ts")
 const { parseFrameMessage } = await import("../../shared/frame-messages.ts")
 const { optimisticAnswer, standingPick, toggleOption, writeAnswer } = await import("../../app/utils/decision-answer.ts")
-const { tally } = await import("../../shared/poll-results.ts")
+const { questionSeal, tally } = await import("../../shared/poll-results.ts")
 const { addThread } = await import("../../server/utils/comments.ts")
 const { writeBoard } = await import("../../server/utils/boards.ts")
 const { updateDrop } = await import("../../server/utils/drop-update.ts")
@@ -967,6 +967,77 @@ test("an in-place board edit or link retarget makes the previous answer stale", 
     await del(made.id, who, `${current}&question=layout`)
     assert.equal((await dropDetail(row, who, "https://drop.example")).decisions[0].pick, null)
   }
+})
+
+test("an answer written on an older version lands when its question still reads the same", async () => {
+  const made = (await call(publish, doc({ decisions: decision }))).structuredContent
+  const seen = `&seen=${await questionSeal(stored)}`
+  const thread = async () =>
+    (await dropDetail(await findDrop(made.id), who, "https://drop.example")).decisions[0].thread.map((m) => m.body)
+  await call(publish, doc({ previous: made.id, markdown: "# Plan\n\nTwo", decisions: decision }))
+  const saved = await put(made.id, who, { question: "layout", options: [1] }, `?v=1${seen}`)
+  assert.deepEqual([saved.choices, saved.version], [[{ option: 1, title: "Sidebar" }], 2])
+  await put(made.id, who, { question: "layout", options: [1], text: "Why not both?", message: true }, `?v=1${seen}`)
+  assert.deepEqual(await thread(), ["Why not both?"])
+
+  // The question changed: a pick is refused and says so, a message still reaches the thread and moves no pick.
+  const reworded = poll("layout", "Which layout?", ["Sidebar", "Drawer"])
+  await call(publish, doc({ previous: made.id, markdown: "# Plan\n\nThree", decisions: reworded }))
+  await assert.rejects(put(made.id, who, { question: "layout", options: [0] }, `?v=2${seen}`), {
+    status: 409,
+    statusText: /question changed/,
+  })
+  await put(made.id, who, { question: "layout", options: [0], text: "Drawer how?", message: true }, `?v=2${seen}`)
+  assert.deepEqual(await thread(), ["Why not both?", "Drawer how?"])
+  const row = sql.prepare("SELECT choices, text, version FROM drop_picks").get()
+  assert.deepEqual(
+    [JSON.parse(row.choices), row.text, row.version],
+    [[{ option: 1, title: "Sidebar" }], "Drawer how?", 2],
+  )
+
+  // One answer for everyone has another thread, and a question that is gone takes nothing.
+  await call(
+    publish,
+    doc({ previous: made.id, decisions: poll("layout", "Which layout?", ["Sidebar", "Drawer"], " decide") }),
+  )
+  await assert.rejects(
+    put(made.id, who, { question: "layout", options: [], text: "Hi", message: true }, `?v=3${seen}`),
+    {
+      status: 409,
+    },
+  )
+  await call(publish, doc({ previous: made.id, decisions: poll("other", "Ship it?", ["Yes", "No"]) }))
+  await assert.rejects(
+    put(made.id, who, { question: "layout", options: [], text: "Hi", message: true }, `?v=4${seen}`),
+    {
+      status: 409,
+      statusText: /no longer asks/,
+    },
+  )
+})
+
+test("a board keeps waiting for a pick on the scene it shows, and takes a message from an older one", async () => {
+  const made = (
+    await call(publish, {
+      board: { items: [] },
+      title: "Board",
+      note: "First",
+      lifetime: "review",
+      decisions: decision,
+    })
+  ).structuredContent
+  await writeBoard(await findDrop(made.id), { who, edit: { add: [{ type: "note", id: "new", text: "Two" }] } })
+  const seen = `&seen=${await questionSeal(stored)}`
+  await assert.rejects(put(made.id, who, { question: "layout", options: [1] }, `?v=1&revision=0${seen}`), {
+    status: 409,
+  })
+  const sent = await put(
+    made.id,
+    who,
+    { question: "layout", options: [], text: "Hm", message: true },
+    `?v=1&revision=0${seen}`,
+  )
+  assert.equal(sent.message.body, "Hm")
 })
 
 test("the live board snapshot carries the token needed to answer the scene it displays", async () => {
