@@ -2166,7 +2166,9 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   function releasePage() {
     const was = hold;
     hold = null;
-    if (was && was.at) leaveHover(was.over, elementAt(was.at.x, was.at.y), was.at.x, was.at.y);
+    if (!was || !was.at) return;
+    if (was.at === "out") leaveHover(was.over, null, -1, -1);
+    else leaveHover(was.over, elementAt(was.at.x, was.at.y), was.at.x, was.at.y);
   }
   // The outline of what a click would comment on. A frame keeps the pointer's events to itself, so over one the layer
   // takes the pointer again.
@@ -2182,7 +2184,10 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   let picked = false;
   addEventListener("pointerdown", (e) => {
     picked = false;
-    if (draw.hidden || e.button !== 0 || !onPage(e)) return;
+    if (!onPage(e)) return;
+    // A press on the page while the note is open ends the hold: the page hears this press whole.
+    if (draw.hidden) { if (e.isTrusted) releasePage(); return; }
+    if (e.button !== 0) return;
     hold = { over: Array.from(document.querySelectorAll(":hover")), at: null };
     aim.hidden = true;
     start = { x: e.clientX, y: e.clientY };
@@ -2197,7 +2202,11 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       else aim.hidden = true;
     }, true);
   }
-  addEventListener("pointerout", (e) => { if (!e.relatedTarget) aim.hidden = true; }, true);
+  addEventListener("pointerout", (e) => {
+    if (e.relatedTarget) return;
+    aim.hidden = true;
+    if (hold && e.isTrusted) hold.at = "out";
+  }, true);
   addEventListener("pointerup", (e) => { if (start && hold && e.isTrusted) { picked = true; pick(e); } }, true);
   addEventListener("pointercancel", (e) => { if (start && hold && e.isTrusted) { start = null; box.hidden = true; releasePage(); } }, true);
   addEventListener("click", (e) => {
@@ -2208,7 +2217,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   }, true);
   // The other buttons do nothing while picking, as when the layer covered the page: a middle click opens no link and
   // moves no focus.
-  for (const type of ["pointerdown", "pointerup", "mousedown", "mouseup", "auxclick"]) {
+  for (const type of ["pointerdown", "pointerup", "mousedown", "mouseup", "auxclick", "contextmenu"]) {
     addEventListener(type, (e) => {
       if (draw.hidden || !e.button || !onPage(e)) return;
       if (type === "mousedown" || type === "auxclick") e.preventDefault();
