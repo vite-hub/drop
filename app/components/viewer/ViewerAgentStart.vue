@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import type { AgentConversation } from "#shared/agent-thread"
 
-const { start, online, since, started, submit } = defineProps<{
+const { start, online, canStart, since, started, submit } = defineProps<{
   start: AgentConversation["start"]
   online: boolean
+  canStart: boolean
   since: number
   started: boolean
   submit: (project: string, requestId: string) => Promise<void>
@@ -56,6 +57,10 @@ async function go() {
     class="shrink-0 border-t border-default px-3 py-2 text-xs"
   >
     <p v-if="started" class="text-muted" role="status">Session started. It answers for this drop now.</p>
+    <p v-else-if="!canStart && (!pending || pending === 'sent')" class="text-pretty text-muted">
+      Your computers can’t start sessions.
+      <NuxtLink class="underline underline-offset-4" to="/agents">Change it on the Agents page.</NuxtLink>
+    </p>
     <p v-else-if="pending" class="flex items-center gap-1.5 text-muted" role="status">
       <Icon aria-hidden="true" class="size-3.5 shrink-0 motion-safe:animate-spin" name="i-mingcute-loading-line" />
       {{ waiting }}
