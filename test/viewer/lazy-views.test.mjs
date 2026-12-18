@@ -18,6 +18,7 @@ const VIEWS = [
   "ViewerLightbox",
   "ViewerMarkTools",
   "ViewerPinComposer",
+  "ViewerPullDiff",
   "ViewerShare",
   "ViewerSite",
   "ViewerVariants",
