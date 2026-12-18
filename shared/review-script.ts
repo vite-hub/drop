@@ -2134,7 +2134,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const point = r.width < 6 && r.height < 6 ? { x: e.clientX, y: e.clientY } : null;
     start = null;
     // Drawn over nothing in particular: a thin line. Keep drawing.
-    if (!point && (r.width < 6 || r.height < 6)) { box.hidden = true; releasePage(); return; }
+    if (!point && (r.width < 6 || r.height < 6)) { box.hidden = true; setTimeout(releasePage); return; }
     draw.hidden = true;
     let target;
     if (point) {
@@ -2163,6 +2163,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     "focus", "blur", "focusin", "focusout"];
   const onPage = (e) => e.isTrusted && !e.composedPath().includes(host);
   ${HOVER_LEAVE}
+  // Released after the event that ended the press, so the page hears none of its tail.
   function releasePage() {
     const was = hold;
     hold = null;
@@ -2208,7 +2209,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     if (hold && e.isTrusted) hold.at = "out";
   }, true);
   addEventListener("pointerup", (e) => { if (start && hold && e.isTrusted) { picked = true; pick(e); } }, true);
-  addEventListener("pointercancel", (e) => { if (start && hold && e.isTrusted) { start = null; box.hidden = true; releasePage(); } }, true);
+  addEventListener("pointercancel", (e) => { if (start && hold && e.isTrusted) { start = null; box.hidden = true; setTimeout(releasePage); } }, true);
   addEventListener("click", (e) => {
     if (!picked || !e.isTrusted) return;
     picked = false;
