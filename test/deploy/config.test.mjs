@@ -53,8 +53,8 @@ test("Nuxt shares the legacy host override with ViteHub's build validator", asyn
 })
 
 test.each([
-  ["sqlite", { backup: true, allowDataLoss: ["20261218141704_everyplace_connect"] }],
-  ["d1", { allowDataLoss: ["20261218141704_everyplace_connect"] }],
+  ["sqlite", { backup: true }],
+  ["d1", true],
 ])("a Docker image on %s migrates before it listens", async (database, migrateOnStart) => {
   vi.resetModules()
   vi.stubGlobal("defineNuxtConfig", (config) => config)

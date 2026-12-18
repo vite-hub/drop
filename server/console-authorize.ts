@@ -27,7 +27,7 @@ export default defineConsoleAuthorize(async (context) => {
     case "cli":
       return true
     case "agent":
-      return false
+      return { sections: ["comment-fields:read"] }
     default:
       return true
   }

@@ -3088,7 +3088,7 @@ const siteFields = provideSiteCommentFields(
   () => drop.value,
   () => site?.address.value?.origin,
 )
-provideDropComments({
+const { user: commentUser } = provideDropComments({
   fields: siteFields,
   source: () => panelComments.value,
   scope: () => activityScope.value,
@@ -3184,6 +3184,7 @@ const agentListens = computed(() => agentOwner.value && Boolean(drop.value.every
 const { conversation: agentState, start: startAgent } = useAgentConversation(
   () => drop.value.id,
   () => agentListens.value && commentTrack.value && Boolean(showCopyPrompt.value) && !agentShown.value,
+  () => commentUser.value!,
 )
 const promptState = computed<PromptSlot>(() => (agentListens.value ? promptSlot(agentState.value) : { kind: "copy" }))
 const agentInBar = computed(

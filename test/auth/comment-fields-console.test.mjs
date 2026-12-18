@@ -80,6 +80,18 @@ test("an unverified or banned account gets no section and no teams", async () =>
   assert.deepEqual(await editable("boss"), [])
 })
 
+test("an agent reads the fields and gets no other operation", async () => {
+  const request = new Request("http://vitehub.local/_vitehub/rpc", { method: "POST" })
+  for (const user of [context("boss").app.user, context("member").app.user, undefined])
+    assert.deepEqual(await authorize({ via: "agent", request, user }), { sections: ["comment-fields:read"] })
+  // A ":read" grant runs an operation only when its kind is "read".
+  assert.equal(read.kind, "read")
+  assert.equal(write.kind, "write")
+  await save("boss", "acme")
+  assert.deepEqual((await read.run({}, context("boss"))).teams, [{ id: "acme", name: "Acme", schema }])
+  assert.deepEqual(await editable("member"), [])
+})
+
 test("read answers with the teams the person runs, and every team for an instance admin", async () => {
   assert.deepEqual(await editable("root"), ["acme", "globex"])
   assert.deepEqual(await editable("boss"), ["acme"])

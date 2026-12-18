@@ -57,7 +57,7 @@ test("an empty D1 database takes every Drop migration when the server starts", a
   // ViteHub's data-loss check flags these files alone. Before vite-hub/vitehub#5487 that refused the start.
   assert.deepEqual(
     files.filter((file) => file.dataLoss.length).map((file) => file.name),
-    ["0004_drop_comments_on_vitehub.sql", "0009_drop_comments_release_upgrade.sql", "0075_everyplace_connect.sql"],
+    ["0004_drop_comments_on_vitehub.sql", "0009_drop_comments_release_upgrade.sql"],
   )
 
   const database = new DatabaseSync(":memory:")
@@ -97,56 +97,4 @@ test("an empty D1 database takes every Drop migration when the server starts", a
     assert.ok(created.includes(table), `${table} exists`)
   }
   assert.deepEqual(database.prepare("PRAGMA foreign_key_check").all(), [])
-})
-
-const EVERYPLACE = "20261218141704_everyplace_connect"
-
-// ensureDatabaseMigrations runs each database name once per process, so each start here uses its own name.
-async function start(name, database, shipped, { allowDataLoss, without } = {}) {
-  const { default: shippedDefault } = shipped.databases
-  const keep = (tag) => tag !== without
-  const migrations = {
-    ...shippedDefault,
-    migrations: shippedDefault.migrations.filter((file) => keep(file.name)),
-    d1: { ...shippedDefault.d1, files: shippedDefault.d1.files.filter((file) => keep(file.tag)) },
-  }
-  const info = console.info
-  console.info = () => {}
-  try {
-    await ensureDatabaseMigrations(
-      {
-        databases: { [name]: { db: { $client: d1Client(database) } } },
-        load: async () => ({ ...shipped, allowDataLoss, databases: { [name]: migrations } }),
-      },
-      [name],
-    )
-  } finally {
-    console.info = info
-  }
-}
-
-test("an existing database drops agent_machines only with the approval for that one folder, and keeps every other row", async () => {
-  const shipped = await shippedMigrations()
-  const database = new DatabaseSync(":memory:")
-  database.exec("PRAGMA foreign_keys = ON")
-  await start("existing", database, shipped, { without: EVERYPLACE })
-  database.exec(`PRAGMA foreign_keys = OFF;
-    INSERT INTO agent_machines (owner_id, machine, last_poll_at) VALUES ('ada', 'laptop', 1);
-    INSERT INTO agent_feed_events (id, owner_id, kind, drop_id, version, created_at) VALUES ('event', 'ada', 'comment', 'doc', 1, 1);
-    PRAGMA foreign_keys = ON`)
-  for (const [name, allowDataLoss] of [
-    ["unapproved", undefined],
-    ["other-folder", ["0004_drop_comments_on_vitehub"]],
-  ])
-    await assert.rejects(start(name, database, shipped, { allowDataLoss }), (error) => {
-      assert.match(String(error.message ?? error), /agent_machines/)
-      return true
-    })
-  assert.ok(tables(database).includes("agent_machines"))
-  await start("approved", database, shipped, { allowDataLoss: [EVERYPLACE] })
-  assert.ok(!tables(database).includes("agent_machines"))
-  assert.deepEqual(
-    { ...database.prepare("SELECT id, taken_by, declined FROM agent_feed_events").get() },
-    { id: "event", taken_by: null, declined: "[]" },
-  )
 })
