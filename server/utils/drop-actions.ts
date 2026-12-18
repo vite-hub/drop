@@ -28,7 +28,7 @@ export function recordAction(
     version: drop.version,
     kind: event.action,
     userId: event.principal.id,
-    agent: agentOf(actorOf(who, event.agent), declared?.session?.thread),
+    agent: agentOf(actorOf(who, declared), declared?.session?.thread),
     at: event.at,
   })
 }
