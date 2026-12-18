@@ -128,6 +128,7 @@ const entry = `
   }
   const { provideReviewDraft, injectReviewDraft } = await import("${root}app/composables/useReviewDraft.ts")
   window.injectReviewDraft = injectReviewDraft
+  window.injectSiteCommentFields = () => undefined
   window.injectDropComments = () => ({
     user: { id: "me", name: "Me" },
     people: Vue.ref([]),
