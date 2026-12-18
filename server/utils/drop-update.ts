@@ -10,7 +10,16 @@ import { isPublic, type Share } from "#shared/share"
 import { slugify } from "#shared/links"
 import { drops } from "../databases/default/index"
 import { reviseDecisions } from "./decisions"
-import { type DropRow, findDrop, lifetimeFields, permissions, restoreDrop, toSummary, trashDrop } from "./drops"
+import {
+  type DropRow,
+  findDrop,
+  lifetimeFields,
+  noteDomain,
+  permissions,
+  restoreDrop,
+  toSummary,
+  trashDrop,
+} from "./drops"
 import { embedResponse, openedEmbeds } from "./embed-access"
 import { expiryPolicy, renewDrop } from "./expiry"
 import { MAX_FOLDER_DESCRIPTION, moveNode, planFolderOrder, planPlacement, requireFolder } from "./folders"
@@ -146,7 +155,8 @@ export async function updateDrop(found: DropRow, who: Identity, { agent, ...body
   const action = only ? (body.trashed ? "trash" : "restore") : "update"
   if (fields.length) await recordAction(drop, who, action, agentMetadata(agent), now)
   logDrop(event, drop, { change: action, fields })
-  const summary = toSummary({ ...drop, ...title, ...renewed, ...trashed }, undefined, days)
+  const updated = { ...drop, ...title, ...renewed, ...trashed }
+  const summary = { ...toSummary(updated, undefined, days), ...(await noteDomain(updated)) }
   const embeds =
     (body.share !== undefined || body.folder !== undefined) && body.trashed !== true
       ? embedResponse(await openedEmbeds(drop.id, who, event))

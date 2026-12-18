@@ -105,20 +105,38 @@ const parse = createMarkdownParser({ plugins: renderPlugins, registerDefaultPlug
 const QUIZ_POLL = "::poll\nA question\n\n- [ ] One\n- [ ] Two\n::\n"
 const FILE_BROWSER = "::files\n```text [example.txt]\nExample\n```\n::\n"
 
-export const RENDERER_SCRIPTS = [
-  ...new Set([
-    calendarScript,
-    mermaidScript,
-    ...scriptsOf(await renderHtmlFromDocument({ nodes: [["zoom-runtime", {}]] }, { components: preset.components })),
-    ...scriptsOf(await renderHtmlFromDocument(await parse(QUIZ_POLL), { components: preset.components })),
-    ...scriptsOf(await renderHtmlFromDocument(await parse(FILE_BROWSER), { components: preset.components })),
-    ...annotateScripts,
-    ...diffScripts,
-    ...propertiesScripts,
-    ...outlineScripts,
-    TALL_IMAGES_SCRIPT,
-  ]),
-]
+let cachedRendererScripts: Promise<readonly string[]> | undefined
+
+export function rendererScripts(): Promise<readonly string[]> {
+  return (cachedRendererScripts ??= (async () => {
+    const [zoomHtml, pollDoc, filesDoc] = await Promise.all([
+      renderHtmlFromDocument({ nodes: [["zoom-runtime", {}]] }, { components: preset.components }),
+      parse(QUIZ_POLL),
+      parse(FILE_BROWSER),
+    ])
+    const [pollHtml, filesHtml] = await Promise.all([
+      renderHtmlFromDocument(pollDoc, { components: preset.components }),
+      renderHtmlFromDocument(filesDoc, { components: preset.components }),
+    ])
+    return [
+      ...new Set([
+        calendarScript,
+        mermaidScript,
+        ...scriptsOf(zoomHtml),
+        ...scriptsOf(pollHtml),
+        ...scriptsOf(filesHtml),
+        ...annotateScripts,
+        ...diffScripts,
+        ...propertiesScripts,
+        ...outlineScripts,
+        TALL_IMAGES_SCRIPT,
+      ]),
+    ]
+  })().catch((error) => {
+    cachedRendererScripts = undefined
+    throw error
+  }))
+}
 
 const LEGACY_BLOCK = /^(\s*:{2,}(screenshot|compare)\{)(.*)$/gm
 const renameLegacyProps = (markdown: string) =>
