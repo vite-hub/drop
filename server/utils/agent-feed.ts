@@ -38,31 +38,27 @@ export async function addAgentFeedEvent(event: NewEvent) {
     .onConflictDoNothing({ target: agentFeedEvents.messageId })
 }
 
-async function decisionUndelivered(event: NewEvent, questionId: string) {
-  const [row] = await db
-    .select({ seq: agentFeedEvents.seq })
-    .from(agentFeedEvents)
-    .where(
-      and(
-        eq(agentFeedEvents.ownerId, event.ownerId),
-        eq(agentFeedEvents.kind, "decision"),
-        eq(agentFeedEvents.dropId, event.dropId),
-        eq(agentFeedEvents.version, event.version),
-        eq(agentFeedEvents.questionId, questionId),
-        event.session ? eq(agentFeedEvents.session, event.session) : isNull(agentFeedEvents.session),
-        eq(agentFeedEvents.status, "sent"),
-        isNull(agentFeedEvents.returnedAt),
-      ),
-    )
-    .limit(1)
-  return Boolean(row)
+// One statement, so two requests at the same moment can't both see "nothing waiting" and both insert.
+// A retry of a vote that was already saved passes `since`: it wakes nobody if this question already
+// has an event from the time that answer was saved, whichever session it went to (an ack sets the session).
+async function addDecisionEventOnce(event: NewEvent, questionId: string, since?: number) {
+  await db.run(sql`
+    INSERT INTO agent_feed_events (owner_id, kind, drop_id, version, question_id, session, created_at)
+    SELECT ${event.ownerId}, 'decision', ${event.dropId}, ${event.version}, ${questionId}, ${event.session ?? null}, ${Date.now()}
+    WHERE NOT EXISTS (
+      SELECT 1 FROM agent_feed_events
+      WHERE owner_id = ${event.ownerId} AND kind = 'decision' AND drop_id = ${event.dropId}
+        AND version = ${event.version} AND question_id = ${questionId}
+        AND ((status = 'sent' AND returned_at IS NULL AND session IS ${event.session ?? null})
+          OR created_at >= ${since ?? Number.MAX_SAFE_INTEGER})
+    )`)
 }
 
 export async function tellCardSession(
   authorId: string,
   dropId: string,
   version: number,
-  about: { kind: "comment"; messageId: string } | { kind: "decision"; questionId: string },
+  about: { kind: "comment"; messageId: string } | { kind: "decision"; questionId: string; since?: number },
 ) {
   const [card] = await db.all<{ session: string | null }>(sql`
     SELECT CASE WHEN d.version = ${version} THEN
@@ -78,9 +74,11 @@ export async function tellCardSession(
   const responsible = await responsibleSession({ id: dropId, ownerId: authorId })
   const picked = responsible && responsible.pickedBy !== "publish"
   const session = picked ? responsible.session : card.session
-  const event = { ownerId: authorId, dropId, version, session, ...about }
-  if (about.kind === "decision" && (await decisionUndelivered(event, about.questionId))) return
-  await addAgentFeedEvent(event)
+  if (about.kind === "decision") {
+    await addDecisionEventOnce({ ownerId: authorId, dropId, version, session, ...about }, about.questionId, about.since)
+    return
+  }
+  await addAgentFeedEvent({ ownerId: authorId, dropId, version, session, ...about })
 }
 
 export async function recordPoll(

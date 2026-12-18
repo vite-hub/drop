@@ -526,7 +526,8 @@ export async function changePick(
   }
   const voter = voterFor(Boolean(decision.decide), who)
   const current = and(eq(drops.id, drop.id), eq(drops.version, version), eq(revisedAt, revision))!
-  const notifySession = () => tellCardSession(who.userId, drop.id, version, { kind: "decision", questionId: id })
+  const notifySession = (since?: number) =>
+    tellCardSession(who.userId, drop.id, version, { kind: "decision", questionId: id, since })
   const post = async (body: string, images: string[], at?: number) => {
     const message = await addMessage(drop, who, decision, body, { at, images, requestId })
     await notifySession()
@@ -600,6 +601,15 @@ export async function changePick(
   const added = files.length ? (await storeImages(await imageParent(drop), files, who.name)).map((row) => row.id) : []
   const images = answer.message ? kept : [...kept, ...added]
   const at = Math.max(Date.now(), revision)
+  const unchanged =
+    standing &&
+    !(answer.message && (said || added.length)) &&
+    !added.length &&
+    before.version === version &&
+    (before.text ?? undefined) === text &&
+    JSON.stringify(before.choices) === JSON.stringify(choices) &&
+    JSON.stringify(previousImages) === JSON.stringify(images)
+  const pickAt = unchanged ? before.at : at
   if (!choices.length && !text && !images.length) {
     const [matched] = await db.select({ id: drops.id }).from(drops).where(current)
     if (!matched) {
@@ -622,7 +632,7 @@ export async function changePick(
           images: sql<string | null>`${images.length ? JSON.stringify(images) : null}`.as("images"),
           question: sql<string>`${decision.question}`.as("question"),
           version: drops.version,
-          at: sql<number>`${at}`.as("at"),
+          at: sql<number>`${pickAt}`.as("at"),
         })
         .from(drops)
         .where(current),
@@ -636,7 +646,7 @@ export async function changePick(
         images: images.length ? images : null,
         question: decision.question,
         version,
-        at,
+        at: pickAt,
       },
     })
     .returning({ dropId: dropPicks.dropId })
@@ -649,15 +659,7 @@ export async function changePick(
     answer.message && (said || added.length)
       ? await addMessage(drop, who, decision, said ?? "", { at, images: added, requestId })
       : undefined
-  const unchanged =
-    standing &&
-    !message &&
-    !added.length &&
-    before.version === version &&
-    (before.text ?? undefined) === text &&
-    JSON.stringify(before.choices) === JSON.stringify(choices) &&
-    JSON.stringify(previousImages) === JSON.stringify(images)
-  if (!unchanged) await notifySession()
+  await notifySession(unchanged ? pickAt : undefined)
   await noticeApproval(event, drop)
   const attached = await answerImagesById(images)
   const shown = images.flatMap((image) => attached.get(image) ?? [])
@@ -668,7 +670,7 @@ export async function changePick(
     ...(shown.length ? { images: shown } : {}),
     question: decision.question,
     version,
-    at,
+    at: pickAt,
     by: who.name,
     ...(decision.decide ? {} : { mine: true as const }),
     ...(message ? { message } : {}),

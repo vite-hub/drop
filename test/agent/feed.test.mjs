@@ -347,6 +347,18 @@ test("the same vote sent again after it woke the session wakes nobody", async ()
   assert.equal((await poll({ after: first.cursor })).status, 204)
 })
 
+test("two identical votes at the same moment wake the session once", async () => {
+  await Promise.all([vote(ada, { options: [0], text: "Darker" }), vote(ada, { options: [0], text: "Darker" })])
+  assert.equal((await poll()).body.events.length, 1)
+})
+
+test("a retry of a vote whose wake was never recorded wakes the session", async () => {
+  await vote(ada, { options: [0], text: "Darker" })
+  sql.exec("DELETE FROM agent_feed_events")
+  await vote(ada, { options: [0], text: "Darker" })
+  assert.equal((await poll()).body.events.length, 1)
+})
+
 test("a different answer a second after the session read the first wakes it again", async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: Date.now() })
   await vote(ada, { options: [0] })
