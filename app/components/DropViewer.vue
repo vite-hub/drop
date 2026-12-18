@@ -3794,6 +3794,7 @@ watch(
     :review="!!githubReview && !trashed"
     :has-comments="hasComments"
     :agent="!!agentOwner && !trashed"
+    :home="drop.githubReview ? drop.kind : undefined"
     @review="showReview()"
     @diff="showReview('diff')"
     @comments="showComments"
