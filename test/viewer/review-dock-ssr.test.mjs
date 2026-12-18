@@ -51,12 +51,18 @@ test("the review dock renders on the server without a DOM", async () => {
           vue.h(
             component.default,
             { open: false, heading: "none", label: "Comments", docked },
-            { float: () => vue.h("div", { "data-test-float": "" }, "Comment") },
+            {
+              float: () => vue.h("div", { "data-test-float": "" }, "Comment"),
+              bar: () => vue.h("div", { "data-test-bar": "" }, "Bar"),
+            },
           ),
       }),
     )
     const floatAt = rendered.indexOf("data-test-float")
     const toolsAt = rendered.indexOf('aria-label="Document tools"')
-    assert.ok(floatAt !== -1 && floatAt < toolsAt, `expected #float above toolbar when docked=${docked}`)
+    const barAt = rendered.indexOf("data-test-bar")
+    assert.ok(floatAt !== -1, `expected #float to render when docked=${docked}`)
+    if (docked) assert.ok(toolsAt < floatAt && floatAt < barAt, "docked #float sits between the toolbar and the bar")
+    else assert.ok(floatAt < toolsAt, "undocked #float sits above the toolbar")
   }
 })

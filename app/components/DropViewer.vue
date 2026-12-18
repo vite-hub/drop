@@ -4548,7 +4548,6 @@ watch(
       ref="selectionBarRef"
       class="fixed z-30 w-max -translate-x-1/2 -translate-y-full"
       :style="selectionBarStyle"
-      @pointerdown.prevent="pressSelectionBar"
     >
       <CommentSelectionBar suggest @comment="commentOnSelection()" @suggest="commentOnSelection(true)" />
     </div>

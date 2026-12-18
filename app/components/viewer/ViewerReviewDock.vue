@@ -289,7 +289,7 @@ watch(
           <div class="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain"><slot name="panel" /></div>
         </section>
       </Transition>
-      <slot name="float" />
+      <slot v-if="!docked" name="float" />
       <div
         ref="tabs"
         class="review-tabs pointer-events-none hidden w-full max-w-2xl shrink-0 flex-wrap-reverse justify-center gap-y-2 has-[>:not([data-state=none])]:flex [&>[data-decision]:not([data-collapsed])]:order-first"
@@ -344,6 +344,7 @@ watch(
           <slot name="below" />
         </div>
       </div>
+      <slot v-if="docked" name="float" />
       <div
         v-if="docked"
         ref="bar"
