@@ -182,24 +182,30 @@ async function deliver(
   actionId?: string,
 ) {
   const subject = subjectOf(drop)
-  const [failed, earlier] = await comments.findThread({ subject, requestId })
+  const [[failed, earlier], responsible] = await Promise.all([
+    comments.findThread({ subject, requestId }),
+    responsibleSession(drop),
+  ])
   if (failed) throw commentsFailure(failed)
   const thread =
     earlier ?? (await store({ subject, author: authorOf(who, who.name), revision: drop.version, requestId }))
   if (!earlier) logDrop(event, drop, { change: "agent-message" })
   const { id: messageId } = thread.messages[0]!
-  await addAgentFeedEvent({
-    ownerId: drop.ownerId,
-    kind: actionId ? "action" : "private-message",
-    dropId: drop.id,
-    version: drop.version,
-    messageId,
-    actionId,
-    session: (await responsibleSession(drop))?.session ?? null,
-  })
+  const [[message], added] = await Promise.all([
+    toMessages([thread], who),
+    addAgentFeedEvent({
+      ownerId: drop.ownerId,
+      kind: actionId ? "action" : "private-message",
+      dropId: drop.id,
+      version: drop.version,
+      messageId,
+      actionId,
+      session: responsible?.session ?? null,
+    }),
+  ])
   await notifyAgent(drop, event)
-  const [[message], statuses] = await Promise.all([toMessages([thread], who), messageStatuses(drop.id, messageId)])
-  return { message: message!, status: statuses.get(messageId)! }
+  const status = added ?? (await messageStatuses(drop.id, messageId)).get(messageId)!
+  return { message: message!, status }
 }
 
 async function findAgentMessage(drop: DropRow, messageId: string) {

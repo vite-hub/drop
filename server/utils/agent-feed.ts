@@ -84,12 +84,21 @@ async function socketOpen(ownerId: string, row: MachineKey) {
 
 type NewEvent = { ownerId: string } & Omit<AgentFeedEvent, "seq" | "id" | "createdAt">
 
+const toStatus = (row: typeof agentFeedEvents.$inferSelect): AgentMessageStatus => ({
+  status: row.status,
+  ...(row.session ? { session: row.session } : {}),
+  ...(row.via ? { via: row.via } : {}),
+  at: row.ackedAt ?? row.createdAt,
+})
+
 export async function addAgentFeedEvent(event: NewEvent) {
-  await db
+  const [added] = await db
     .insert(agentFeedEvents)
     .values({ ...event, createdAt: Date.now() })
     .onConflictDoNothing({ target: agentFeedEvents.messageId })
+    .returning()
   await tellAgentFeed(event.ownerId)
+  return added && toStatus(added)
 }
 
 export async function tellCardSession(
@@ -303,23 +312,7 @@ export async function messageStatuses(dropId: string, messageId?: string): Promi
     .select()
     .from(agentFeedEvents)
     .where(and(eq(agentFeedEvents.dropId, dropId), messageId ? eq(agentFeedEvents.messageId, messageId) : undefined))
-  return new Map(
-    rows.flatMap((row) =>
-      row.messageId
-        ? [
-            [
-              row.messageId,
-              {
-                status: row.status,
-                ...(row.session ? { session: row.session } : {}),
-                ...(row.via ? { via: row.via } : {}),
-                at: row.ackedAt ?? row.createdAt,
-              },
-            ],
-          ]
-        : [],
-    ),
-  )
+  return new Map(rows.flatMap((row) => (row.messageId ? [[row.messageId, toStatus(row)]] : [])))
 }
 
 const conversationOf = { id: agentFeedEvents.dropId, ownerId: agentFeedEvents.ownerId }
