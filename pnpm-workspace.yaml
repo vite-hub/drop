@@ -49,6 +49,8 @@ overrides:
   "@vite-hub/workspace": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/workspace@211cb701efb5335b6f0f827265f763eb90cf5b85
   # Keep Content on the same preset until onmax/comark-ui#580 ships.
   "@vite-hub/content>comark-ui": https://pkg.pr.new/onmax/comark-ui/comark-ui@9d46c5d
+  # comark-ui renders polls with its own comark-quiz, so this moves that copy to onmax/comark-ui#584 too.
+  comark-quiz: https://pkg.pr.new/onmax/comark-ui/comark-quiz@a764ef7
   # Keep ViteHub auth and the app on one Better Auth type surface.
   better-auth: 1.7.30
   "@better-auth/oauth-provider": 1.7.30
@@ -84,6 +86,7 @@ minimumReleaseAgeExclude:
   - whoacted@0.1.1
   - whocalls@0.0.3
   - whocalls@0.1.0
+  - movemode@0.0.1
   - nitro-mcp-toolkit@0.4.0
   - miniflare@5.20261123.1-beta
   - wrangler@4.168.0

@@ -593,6 +593,8 @@ export function useViewerFrame(options: {
       case "marker":
       case "marks":
       case "mark-retry":
+      case "moves":
+      case "move-over":
       case "draft-place":
       case "page-click":
         annotations.receive(message, box)
@@ -725,18 +727,28 @@ export function useViewerFrame(options: {
     [frame, () => ready.value && viewerKeysAllowed() && options.viewerShortcuts?.()],
     ([, shortcuts]) => shortcuts && send({ type: "viewer-shortcuts", ...shortcuts }),
   )
-  watch(
-    [ready, annotations.frameTool, () => options.clickComments?.value],
-    () =>
-      ready.value &&
-      send({
-        type: "tool",
-        tool: annotations.frameTool.value,
-        pointComments: drop.value.kind === "image",
-        clickComments: options.clickComments?.value ?? false,
-        pen: annotations.penStyle.value,
-      }),
+  let moveTool: { code: string; css: string } | undefined
+  const loadMove = retryingLoad(
+    async () => {
+      const { createMoveTool, MOVE_CSS } = await import("movemode")
+      moveTool = { code: createMoveTool.toString(), css: MOVE_CSS }
+    },
+    { ready: () => {}, failed: (error) => reportClientError("move-tool", error, { drop: drop.value.id }) },
   )
+  watch([ready, annotations.frameTool, () => options.clickComments?.value], async () => {
+    const tool = annotations.frameTool.value
+    if (tool === "move" && !moveTool && !(await loadMove()))
+      return void (annotations.frameTool.value === tool && annotations.setTool("browse"))
+    if (!ready.value || annotations.frameTool.value !== tool) return
+    send({
+      type: "tool",
+      tool,
+      pointComments: drop.value.kind === "image",
+      clickComments: options.clickComments?.value ?? false,
+      pen: annotations.penStyle.value,
+      ...(tool === "move" && { move: moveTool }),
+    })
+  })
   watch(
     annotations.penStyle,
     (pen, before) =>
@@ -769,6 +781,10 @@ export function useViewerFrame(options: {
     send({ type: "swap-image", src: imageSource(data) })
   })
   watch(annotations.draftingArea, (now, before) => before && !now && send({ type: "clear-area" }))
+  watch(
+    () => annotations.popover.value?.type === "new" && Boolean(annotations.popover.value.pending.changes),
+    (now, before) => before && !now && send({ type: "move", do: "reset" }),
+  )
   annotations.onCancelShot((shot) => ready.value && send({ type: "cancel-shot", shot }))
   watch(
     () => ready.value && (options.swipe?.value ?? false),
