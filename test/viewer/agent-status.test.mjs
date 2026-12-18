@@ -1,7 +1,15 @@
 import assert from "node:assert/strict"
-import { test } from "vite-plus/test"
+import { afterEach, test, vi } from "vite-plus/test"
 import { AGENT_FEED_STATUSES } from "../../shared/agent-feed.ts"
-import { activeMessageSession, agentStatusLine, isFinalStatus, shortSession } from "../../app/utils/agent-status.ts"
+import {
+  activeMessageSession,
+  agentStatusLine,
+  isFinalStatus,
+  sendAgainInput,
+  shortSession,
+} from "../../app/utils/agent-status.ts"
+
+afterEach(() => vi.unstubAllGlobals())
 
 const LINES = {
   sent: "Sent",
@@ -12,6 +20,7 @@ const LINES = {
   failed: "Could not be delivered",
   gone: "The session is gone",
   cancelled: "Cancelled",
+  ended: "The session ended without replying",
 }
 
 test("every message status reads in plain words", () => {
@@ -26,7 +35,13 @@ test("a sent message waits for a computer that is off, and only a sent one", () 
 })
 
 test("statuses refresh until nothing more can happen to the message", () => {
-  assert.deepEqual(AGENT_FEED_STATUSES.filter(isFinalStatus).toSorted(), ["cancelled", "failed", "gone", "replied"])
+  assert.deepEqual(AGENT_FEED_STATUSES.filter(isFinalStatus).toSorted(), [
+    "cancelled",
+    "ended",
+    "failed",
+    "gone",
+    "replied",
+  ])
 })
 
 test("a session shows as the start of its own id", () => {
@@ -44,4 +59,22 @@ test("the live view stays with working messages across queued and cancelled foll
   assert.equal(activeMessageSession({ working, queued, cancelled }), "A")
   assert.equal(activeMessageSession({ queued, cancelled }), "B")
   assert.equal(activeMessageSession({ cancelled }), undefined)
+})
+
+test("a message sent again carries the comments it named and its images", async () => {
+  vi.stubGlobal("$fetch", async (url, options) => {
+    assert.deepEqual(options, { responseType: "blob" })
+    return new Blob([`bytes of ${url}`], { type: "image/png" })
+  })
+  const shot = { id: "a", filename: "shot.png", contentType: "image/png", size: 15, url: "/files/a" }
+  const [data, files] = await sendAgainInput({ body: "Look here", comments: [2, 5], attachments: [shot] })
+  assert.deepEqual(
+    { ...data, requestId: typeof data.requestId },
+    { body: "Look here", comments: [2, 5], requestId: "string" },
+  )
+  assert.deepEqual(
+    files.map((file) => [file.name, file.type]),
+    [["shot.png", "image/png"]],
+  )
+  assert.equal(await files[0].text(), "bytes of /files/a")
 })

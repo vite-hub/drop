@@ -445,13 +445,37 @@ test("an ack takes the event off the feed, can repeat, and never reaches another
   const body = { id, status: "delivered", via: "cli", session: "session-2" }
   role(bob, "admin")
   assert.equal((await ack(body, bobToken)).status, 404)
-  assert.deepEqual((await ack(body)).body, { recorded: true })
+  assert.deepEqual((await ack(body)).body, { recorded: true, status: "delivered" })
   assert.equal((await ack(body)).status, 200)
   assert.equal((await ack({ id, status: "sent" })).status, 400)
   const row = sql.prepare("SELECT status, via, session FROM agent_feed_events").get()
   assert.deepEqual({ ...row }, { status: "delivered", via: "cli", session: "session-2" })
   vi.setSystemTime(Date.now() + 61_000)
   assert.equal((await poll()).status, 204)
+})
+
+test("a turn that ended sticks after delivered or working, and a reply or a cancel wins over it", async () => {
+  await commentOn("card", ada)
+  const [{ id }] = (await poll()).body.events
+  const ended = { id, status: "ended" }
+  assert.equal((await ack(ended, bobToken)).status, 403)
+  assert.equal((await ack(ended, "")).status, 401)
+  const status = () => sql.prepare("SELECT status FROM agent_feed_events").get().status
+  assert.deepEqual((await ack(ended)).body, { recorded: true, status: "sent" })
+  for (const from of ["delivered", "queued", "working"]) {
+    sql.prepare("UPDATE agent_feed_events SET status = ?").run(from)
+    assert.deepEqual((await ack(ended)).body, { recorded: true, status: "ended" })
+    assert.equal(status(), "ended")
+  }
+  for (const final of ["replied", "cancelled"]) {
+    sql.prepare("UPDATE agent_feed_events SET status = ?").run(final)
+    assert.deepEqual((await ack(ended)).body, { recorded: true, status: final })
+    assert.deepEqual((await ack({ id, status: "delivered", session: "session-2" })).body, {
+      recorded: true,
+      status: final,
+    })
+    assert.equal(status(), final)
+  }
 })
 
 test("at most 20 events come at once, oldest first", async () => {
