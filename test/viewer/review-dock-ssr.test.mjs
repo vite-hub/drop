@@ -22,6 +22,7 @@ test("the review dock renders on the server without a DOM", async () => {
     nextTick: vue.nextTick,
     onBeforeUnmount: vue.onBeforeUnmount,
     onMounted: vue.onMounted,
+    ref: vue.ref,
     shallowRef: vue.shallowRef,
     useTemplateRef: vue.useTemplateRef,
     watch: vue.watch,
@@ -53,4 +54,25 @@ test("the review dock renders on the server without a DOM", async () => {
   assert.match(phoneHtml, /data-phone-bar(?:=""|="true")/)
   assert.match(phoneHtml, /data-bare(?:=""|="true")/)
   assert.match(phoneHtml, /review-bar[^"]*sm:hidden/)
+  for (const docked of [false, true]) {
+    const rendered = await renderToString(
+      vue.createSSRApp({
+        render: () =>
+          vue.h(
+            component.default,
+            { open: false, heading: "none", label: "Comments", docked },
+            {
+              float: () => vue.h("div", { "data-test-float": "" }, "Comment"),
+              bar: () => vue.h("div", { "data-test-bar": "" }, "Bar"),
+            },
+          ),
+      }),
+    )
+    const floatAt = rendered.indexOf("data-test-float")
+    const toolsAt = rendered.indexOf('aria-label="Document tools"')
+    const barAt = rendered.indexOf("data-test-bar")
+    assert.ok(floatAt !== -1, `expected #float to render when docked=${docked}`)
+    if (docked) assert.ok(toolsAt < floatAt && floatAt < barAt, "docked #float sits between the toolbar and the bar")
+    else assert.ok(floatAt < toolsAt, "undocked #float sits above the toolbar")
+  }
 })
