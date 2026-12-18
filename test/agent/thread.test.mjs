@@ -547,12 +547,10 @@ test.each([
   // The owner's open Agent tab hears of the message and the reply, and nobody else's does.
   assert.deepEqual(
     state.notices.filter(({ definition }) => definition === "conversation"),
-    Array.from({ length: 2 }, () => ({
-      definition: "conversation",
-      room: "doc",
-      body: { type: "agent" },
-      users: ["ada"],
-    })),
+    [
+      { definition: "conversation", room: "doc", body: { type: "agent", sent: message.id }, users: ["ada"] },
+      { definition: "conversation", room: "doc", body: { type: "agent" }, users: ["ada"] },
+    ],
   )
   assert.equal((await conversation()).body.thread.length, 2)
 })
