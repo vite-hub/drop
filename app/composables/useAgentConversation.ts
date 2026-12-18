@@ -71,7 +71,8 @@ export function useAgentConversation(drop: string, shown: () => boolean, author:
       const room = connectRealtimeNotices("conversation", drop)
       let reconnecting = false
       room.onNotice((body) => {
-        const sent = typeof body === "object" && body && "sent" in body && typeof body.sent === "string" ? body.sent : undefined
+        const sent =
+          typeof body === "object" && body && "sent" in body && typeof body.sent === "string" ? body.sent : undefined
         if (sent) {
           if (ownSent.delete(sent)) return
           if (sends) {
