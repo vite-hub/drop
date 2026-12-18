@@ -2039,14 +2039,9 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     cover.className = "draw"; cover.style.cursor = "progress";
     return shadow.appendChild(cover);
   }
-  // Drop asks for Move before it has the tool to send. The page is covered until it arrives, so a click in between
-  // doesn't press one of the page's own buttons.
-  let moveWait = null;
-  function waitMove(on) {
-    if (on === !!moveWait) return;
-    if (on) moveWait = moveCover();
-    else { moveWait.remove(); moveWait = null; }
-  }
+  // Covered from Drop's first ask for Move until the tool arrives, so a click in between misses the page.
+  let moveWait;
+  function waitMove(on) { moveWait?.remove(); moveWait = on ? moveCover() : null; }
   // "sent" from Done until Drop asks for the page back, so leaving the tool for the comment keeps the changes.
   let mover = null, moveState = "idle", moveSession = 0, moveBlock = null;
   function enterMove() {
