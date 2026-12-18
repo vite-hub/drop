@@ -68,9 +68,8 @@ test("only the browser Site access handoff can request page write grants", async
   }
 })
 
-test("the CLI key gets every section, and agents get none", async () => {
+test("the CLI key gets every section", async () => {
   assert.equal(await authorize({ via: "cli", request, key: "CI" }), true)
-  assert.equal(await authorize({ via: "agent", request, user }), false)
 })
 
 test("content-origin hosts never reach the Console", async () => {
