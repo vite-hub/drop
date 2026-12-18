@@ -95,11 +95,11 @@ export const CAPTURE = String.raw`const MAX_BYTES = 4 * 1024 * 1024, LOAD_WAIT_M
   // Live captures run one at a time so rapid comments don't compete for memory or scroll position; a stale capture never
   // blocks a new one. Each measures the page before it waits its turn, so its picture is where its box was drawn.
   let activeCapture = null;
-  function captureViewport(skip, stale) {
+  function captureViewportCanvas(skip, stale, bounds) {
     const prev = activeCapture;
     const entry = { done: null, stale };
     const run = (async () => {
-      const pins = pinsNow(skip), drawn = [scrollX, scrollY];
+      const pins = pinsNow(skip, bounds), drawn = [scrollX, scrollY];
       try {
         if (prev && !(prev.stale && prev.stale())) await prev.done.catch(() => {});
         if (stale && stale()) return null;
@@ -112,6 +112,27 @@ export const CAPTURE = String.raw`const MAX_BYTES = 4 * 1024 * 1024, LOAD_WAIT_M
     entry.done = run;
     activeCapture = entry;
     return run;
+  }
+  async function captureViewport(skip, stale) {
+    const taken = await captureViewportCanvas(skip, stale);
+    if (!taken) return null;
+    // One clone and one canvas: a shot too big as WebP is encoded again from it, at one pixel per CSS pixel, as JPEG.
+    // Each canvas is emptied once encoded, so its pixels don't wait for garbage collection.
+    const encode = (canvas, type, quality) => new Promise((resolve) => canvas.toBlob(resolve, type, quality));
+    try {
+      if (stale && stale()) return null;
+      let shot = await encode(taken.canvas, "image/webp", 0.85);
+      if (!shot || shot.size > MAX_BYTES) {
+        const small = document.createElement("canvas");
+        small.width = taken.width; small.height = taken.height;
+        small.getContext("2d").drawImage(taken.canvas, 0, 0, small.width, small.height);
+        shot = await encode(small, "image/jpeg", 0.75);
+        small.width = small.height = 0;
+      }
+      return shot && shot.size <= MAX_BYTES ? shot : null;
+    } finally {
+      taken.canvas.width = taken.canvas.height = 0;
+    }
   }
   // stale() says the comment the screenshot was for is gone, and the clone stops there.
   async function captureViewportNow(skip, stale, pins, drawn) {
@@ -180,24 +201,8 @@ export const CAPTURE = String.raw`const MAX_BYTES = 4 * 1024 * 1024, LOAD_WAIT_M
       }
       return take(scale, false);
     };
-    // One clone and one canvas: a shot too big as WebP is encoded again from it, at one pixel per CSS pixel, as JPEG.
-    // Each canvas is emptied once encoded, so its pixels don't wait for garbage collection.
-    const encode = (canvas, type, quality) => new Promise((resolve) => canvas.toBlob(resolve, type, quality));
     const canvas = await take(Math.min(window.devicePixelRatio || 1, 2));
-    if (!canvas) return null;
-    try {
-      let shot = await encode(canvas, "image/webp", 0.85);
-      if (!shot || shot.size > MAX_BYTES) {
-        const small = document.createElement("canvas");
-        small.width = pins.width; small.height = pins.height;
-        small.getContext("2d").drawImage(canvas, 0, 0, small.width, small.height);
-        shot = await encode(small, "image/jpeg", 0.75);
-        small.width = small.height = 0;
-      }
-      return shot && shot.size <= MAX_BYTES ? shot : null;
-    } finally {
-      canvas.width = canvas.height = 0;
-    }
+    return canvas ? { canvas, width: pins.width, height: pins.height } : null;
   }
 
   let pinRun = 0;
@@ -214,18 +219,14 @@ export const CAPTURE = String.raw`const MAX_BYTES = 4 * 1024 * 1024, LOAD_WAIT_M
     return null;
   }
   const CLIPS = /^(auto|hidden|scroll|clip)$/;
-  const isOffscreen = (r) => r.bottom <= -64 || r.right <= -64 || r.top >= innerHeight + 64 || r.left >= innerWidth + 64;
-  function hasFilterAncestor(el) {
-    for (let box = el; box; box = box.parentElement) {
-      if (getComputedStyle(box).filter !== "none") return true;
-    }
-    return false;
-  }
-  const hasSvgId = (el) => (el instanceof SVGElement && Boolean(el.id)) || Boolean(el.querySelector("svg[id], svg [id]"));
+  const isOffscreen = (r, area) => r.bottom <= area.top - 64 || r.right <= area.left - 64 || r.top >= area.bottom + 64 || r.left >= area.right + 64;
+  const hasSvgId = (el) => el instanceof SVGElement
+    ? Boolean(el.id || (el.firstElementChild && el.querySelector("[id]")))
+    : Boolean(el.firstElementChild && el.querySelector("svg[id], svg [id]"));
   // Positioned scroll/clip containers clip absolute descendants and prevent margin collapse.
   // On Drop's prototype canvas, each off-screen variant is transformed into its own plane box.
-  function clipped(el, style) {
-    if (!(el instanceof HTMLElement) || el === document.body) return false;
+  function clipped(el, style, area, hasFilter) {
+    if (hasFilter || !(el instanceof HTMLElement) || el === document.body) return false;
     const canvasItem = el.parentElement === document.body && el.hasAttribute("data-variant") && document.documentElement.dataset.prototypeLayout === "canvas";
     if (!canvasItem) {
       if (style.position === "static" || !/^(block|grid|flex|inline-block|inline-grid|inline-flex|flow-root)$/.test(style.display)
@@ -241,40 +242,39 @@ export const CAPTURE = String.raw`const MAX_BYTES = 4 * 1024 * 1024, LOAD_WAIT_M
         top: r.top,
         right: r.left + Math.max(el.offsetWidth, el.scrollWidth) * sx,
         bottom: r.top + Math.max(el.offsetHeight, el.scrollHeight) * sy,
-      })) return false;
-    } else if (!isOffscreen(r)) return false;
-    return !hasFilterAncestor(el);
+      }, area)) return false;
+    } else if (!isOffscreen(r, area)) return false;
+    return true;
   }
-  function pinsNow(skip) {
+  function pinsNow(skip, bounds) {
     const attr = "data-drop-pin-" + (++pinRun);
+    const area = bounds || { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
     const found = [];
     const empty = new Set();
     const skipped = new Set();
     const pruneHidden = (node) => {
+      if (node instanceof SVGElement && (node.id || node.localName === "style")) return;
       if (!hasSvgId(node)) { skipped.add(node); return; }
-      if (node instanceof SVGElement) return;
       for (let child = node.firstElementChild; child; child = child.nextElementSibling) pruneHidden(child);
     };
-    const walk = (el, inEmpty) => {
-      if (el === skip || el.matches('${COMMENT_UI}, [data-drop-capture-sandbox]')) return;
+    const walkClipped = (el, filtered) => {
+      const drop = [];
+      let kept = 0;
+      for (let child = el.firstElementChild; child; child = child.nextElementSibling) {
+        const res = walk(child, true, filtered);
+        if (res) kept |= res;
+        else drop.push(child);
+      }
+      if (kept === 1) for (const child of drop) skipped.add(child);
+      return kept;
+    };
+    // Returns 0 when nothing inside escaped a clipped box, 1 when only SVG IDs escaped, 2 when a fixed/sticky/shadow box did.
+    const walk = (el, inClipped, hasFilter) => {
+      if (el === skip || el.matches('${COMMENT_UI}, [data-drop-capture-sandbox]')) return 0;
       const style = getComputedStyle(el);
-      if (style.display === "none") { pruneHidden(el); return; }
+      if (style.display === "none") { pruneHidden(el); return inClipped && hasSvgId(el) ? 1 : 0; }
+      const filtered = hasFilter || style.filter !== "none";
       const pinned = style.position === "fixed" || style.position === "sticky";
-      let newlyClipped = false;
-      if (!inEmpty && clipped(el, style)) {
-        // A transformed off-screen prototype item traps fixed descendants too, so only SVG defs can escape it.
-        const trapsFixed = el.parentElement === document.body && el.hasAttribute("data-variant") && style.transform !== "none";
-        if (trapsFixed && !hasSvgId(el)) { empty.add(el); return; }
-        empty.add(el);
-        newlyClipped = true;
-        inEmpty = true;
-      }
-      // Fixed boxes escape a clip; a visible SVG can also reference a definition inside a clipped box.
-      if (inEmpty && !newlyClipped && (pinned || el.shadowRoot || (el instanceof SVGElement && el.id)
-        || getComputedStyle(el, "::before").position === "fixed" || getComputedStyle(el, "::after").position === "fixed")) {
-        for (let parent = el; parent; parent = parent.parentElement) empty.delete(parent);
-        inEmpty = false;
-      }
       if (pinned && style.visibility !== "hidden") {
         const r = el.getBoundingClientRect();
         // A zero-size wrapper can paint outside its box through children, a shadow root, or pseudo-elements. Ranges
@@ -285,9 +285,34 @@ export const CAPTURE = String.raw`const MAX_BYTES = 4 * 1024 * 1024, LOAD_WAIT_M
           found.push({ el, sticky: style.position === "sticky", rect: r, raise: style.zIndex === "auto" && Boolean(parent && (parent.scrollTop || parent.scrollLeft)) });
         }
       }
-      for (let child = el.firstElementChild; child; child = child.nextElementSibling) walk(child, inEmpty);
+      if (!inClipped && clipped(el, style, area, filtered)) {
+        // A transformed off-screen prototype item traps fixed descendants too, so only SVG defs can escape it.
+        const trapsFixed = el.parentElement === document.body && el.hasAttribute("data-variant") && style.transform !== "none";
+        if (trapsFixed) {
+          if (!hasSvgId(el)) empty.add(el);
+          else for (let child = el.firstElementChild; child; child = child.nextElementSibling) pruneHidden(child);
+          return 0;
+        }
+        if (!walkClipped(el, filtered)) empty.add(el);
+        return 0;
+      }
+      if (inClipped) {
+        // Fixed boxes escape a clip; a visible SVG can also reference a definition inside a clipped box.
+        if (pinned || el.shadowRoot
+          || (!(el instanceof SVGElement) && (getComputedStyle(el, "::before").position === "fixed" || getComputedStyle(el, "::after").position === "fixed"))) {
+          inClipped = false;
+        } else if (el instanceof SVGElement && (!el.firstElementChild || !el.querySelector("foreignObject"))) {
+          if (!hasSvgId(el)) return 0;
+          pruneHidden(el);
+          return 1;
+        } else if (el instanceof SVGElement && el.id) {
+          inClipped = false;
+        } else return walkClipped(el, filtered);
+      }
+      for (let child = el.firstElementChild; child; child = child.nextElementSibling) walk(child, false, filtered);
+      return 2;
     };
-    walk(document.documentElement, false);
+    walk(document.documentElement, false, false);
     // Where each sticky element would be unstuck: set static, measured, and put back before the browser paints.
     const sticky = found.filter((pin) => pin.sticky);
     const saved = sticky.map((pin) => pin.el.getAttribute("style"));
