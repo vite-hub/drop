@@ -76,11 +76,12 @@ async function choose(session: string) {
 const numbered = computed(() => new Map(comments.map((comment) => [comment.n, comment])))
 const rows = computed(() =>
   (conversation.value?.thread ?? []).map((item) => {
-    const status = conversation.value!.statuses[item.id]?.status
+    const { status, via } = conversation.value!.statuses[item.id] ?? {}
     return {
       ...item,
       message: toMessage(`agent:${drop}`, item, item.id),
       status,
+      via,
       line: status && agentStatusLine(status, machine.value!.online),
     }
   }),
@@ -227,7 +228,7 @@ async function cancelMessage(id: string) {
                   @click="sendAgain(row)"
                 />
                 <UiButton
-                  v-if="row.status === 'sent' || row.status === 'queued'"
+                  v-if="row.status === 'sent' || (row.status === 'queued' && row.via && row.via !== 't3')"
                   class="pointer-coarse:h-11"
                   label="Cancel"
                   size="xs"

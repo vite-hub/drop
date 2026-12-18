@@ -16,6 +16,7 @@ const { default: ackPost } = await import("../../server/api/agent/feed/ack.post.
 const { default: commentsPost } = await import("../../server/api/drops/[id]/comments.post.ts")
 const { default: messagePost } = await import("../../server/api/drops/[id]/agent/messages/index.post.ts")
 const { default: sessionPut } = await import("../../server/api/drops/[id]/agent/session.put.ts")
+const { default: sendPost } = await import("../../server/api/inbox/index.post.ts")
 const { default: replyPost } = await import("../../server/api/comments/[id]/replies.post.ts")
 const { default: decisionDelete } = await import("../../server/api/drops/[id]/decision.delete.ts")
 const { default: decisionPut } = await import("../../server/api/drops/[id]/decision.put.ts")
@@ -25,6 +26,7 @@ const { default: agentsGet } = await import("../../server/api/agents/index.get.t
 const { default: everyplaceDelete } = await import("../../server/api/agents/everyplace.delete.ts")
 const { default: agentRoom } = await import("../../server/realtime/agent.ts")
 const { connect } = await import("../../server/utils/agent-feed.ts")
+const { authRequest } = await import("../../server/utils/logs.ts")
 
 const DROP = "https://drop.example"
 const FEED = `${DROP}/api/agent/feed`
@@ -302,6 +304,53 @@ test("an owner's reply gives its own event, an agent's reply in the owner's name
   assert.deepEqual(
     events.map((event) => event.messageId),
     [thread.messageId, answered.id],
+  )
+})
+
+test("no write by an agent session, its own or another, gives an event, and the owner's next comment still does", async () => {
+  const thread = await commentOn("card", ada)
+  const { cursor } = (await poll()).body
+  const id = "card"
+  for (const session of ["session-1", "session-2"]) {
+    state.who = { ...ada.who, actorKind: "agent", actorName: "Codex" }
+    const agent = { harness: "Claude Code", session: { thread: session } }
+    const body = { body: SECRET, agent }
+    const writes = await Promise.all([
+      commentsPost(
+        request(`/api/drops/${id}/comments`, {
+          method: "POST",
+          body: { ...body, kind: "page", selector: "", ox: 0, oy: 0 },
+          id,
+        }),
+      ),
+      replyPost(request(`/api/comments/${thread.id}/replies`, { method: "POST", body, id: thread.id })),
+      sendPost(request("/api/inbox", { method: "POST", body: { kind: "review", body: SECRET, dropId: id } })),
+    ])
+    assert.ok(writes.every((written) => written.id))
+    const refused = [
+      await reply(
+        decisionPut,
+        request(`/api/drops/${id}/decision`, { method: "PUT", body: { question: "color", options: [0], agent }, id }),
+      ),
+      await reply(
+        messagePost,
+        request(`/api/drops/${id}/agent/messages`, {
+          method: "POST",
+          body: { ...body, requestId: crypto.randomUUID() },
+          id,
+        }),
+      ),
+    ]
+    assert.deepEqual(
+      refused.map(({ status }) => status),
+      [403, 403],
+    )
+  }
+  assert.equal((await poll({ after: cursor })).status, 204)
+  const owner = await commentOn("card", ada)
+  assert.deepEqual(
+    (await poll({ after: cursor })).body.events.map(({ messageId, session }) => [messageId, session]),
+    [[owner.messageId, "session-1"]],
   )
 })
 
@@ -620,14 +669,26 @@ test("only the owner's admin feed token joins the owner's room, as the computer 
   for (const token of ["", mcpToken]) assert.deepEqual(await joinRoom(token), { user: null, allowed: false })
 })
 
+test("a feed write in a request leaves the notice to run after the response", async () => {
+  await poll({ id: "one" })
+  state.notices.length = 0
+  const later = []
+  const event = { req: { waitUntil: (work) => later.push(work) }, context: {} }
+  await authRequest.run(event, () =>
+    connect.add({ owner: ada.who.userId, kind: "decision", dropId: "card", version: 1, session: null }),
+  )
+  assert.equal(later.length, 1)
+  assert.deepEqual(feedNotices(), [])
+  await Promise.all(later)
+  assert.equal(feedNotices().length, 1)
+})
+
 test("each feed event tells the owner's listening computers at once, with ids only", async () => {
   await poll({ id: "one" })
   await poll({ machine: "desktop" })
   const gets = queries.length
   state.notices.length = 0
-  const started = performance.now()
   await commentOn("card", ada)
-  assert.ok(performance.now() - started < 1000)
   const tell = {
     definition: "agent",
     room: ada.who.userId,

@@ -246,20 +246,8 @@ test("after a delivered start the panel keeps refreshing, and follows the new se
   }
 })
 
-test("a message with images that ended without a reply can be sent again", async () => {
-  const message = {
-    ...COMMENT,
-    id: "m",
-    attachments: [{ id: "a", filename: "shot.png", contentType: "image/png", size: 3, url: "/files/a" }],
-  }
-  const conversation = vue.ref({
-    thread: [message],
-    statuses: { m: { status: "ended", at: 1 } },
-    machine: { online: true },
-    sessions: [],
-    start: { last: null },
-  })
-  const html = await render(
+const renderAgent = (thread, statuses) =>
+  render(
     "components/viewer/ViewerAgent.vue",
     { drop: "drop", comments: [], shown: false },
     READERS["admin owner"],
@@ -267,7 +255,11 @@ test("a message with images that ended without a reply can be sent again", async
       nextTick: vue.nextTick,
       useNotify: () => ({ alert() {} }),
       useRelativeNow: () => vue.ref(0),
-      useAgentConversation: () => ({ conversation, following: vue.ref(null), problem: vue.ref(null) }),
+      useAgentConversation: () => ({
+        conversation: vue.ref({ thread, statuses, machine: { online: true }, sessions: [], start: { last: null } }),
+        following: vue.ref(null),
+        problem: vue.ref(null),
+      }),
       useAgentAction: () => ({ action: vue.ref(null), error: vue.ref(null), pressing: vue.ref(false) }),
       activeMessageSession,
       agentStatusLine,
@@ -278,6 +270,27 @@ test("a message with images that ended without a reply can be sent again", async
     },
     { UiButton: (attrs) => vue.h("button", attrs.label) },
   )
+
+test("a message with images that ended without a reply can be sent again", async () => {
+  const message = {
+    ...COMMENT,
+    id: "m",
+    attachments: [{ id: "a", filename: "shot.png", contentType: "image/png", size: 3, url: "/files/a" }],
+  }
+  const html = await renderAgent([message], { m: { status: "ended", at: 1 } })
   assert.match(html, /The session ended without replying/)
   assert.match(html, /<button[^>]*>Send again<\/button>/)
+})
+
+test("a queued message can be cancelled only while the computer still holds it", async () => {
+  const html = await renderAgent(
+    ["a", "b", "c", "d"].map((id) => ({ ...COMMENT, id, attachments: [] })),
+    {
+      a: { status: "sent", at: 1 },
+      b: { status: "queued", via: "claude", at: 1 },
+      c: { status: "queued", via: "t3", at: 1 },
+      d: { status: "queued", at: 1 },
+    },
+  )
+  assert.equal(html.match(/<button[^>]*>Cancel<\/button>/g)?.length, 2)
 })

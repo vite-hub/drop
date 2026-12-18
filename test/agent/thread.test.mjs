@@ -272,6 +272,14 @@ test("a queued message can be cancelled, and the machine's later delivery doesn'
   assert.equal((await conversation()).body.statuses[message.id].status, "cancelled")
 })
 
+test("a message T3 has queued can't be cancelled, since T3 runs it anyway", async () => {
+  const { message } = (await send()).body
+  const [event] = await feed()
+  await ack({ id: event.id, status: "queued", via: "t3", session: "t3:abc" })
+  assert.equal((await cancel(message.id)).status, 409)
+  assert.equal((await conversation()).body.statuses[message.id].status, "queued")
+})
+
 test("a queued message that is then delivered reads as delivered", async () => {
   const { message } = (await send()).body
   const [event] = await feed()
