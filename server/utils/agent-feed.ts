@@ -13,6 +13,7 @@ import {
 } from "#shared/agent-feed"
 import type { AgentMessageStatus } from "#shared/agent-thread"
 import { agentFeedEvents, agentMachines } from "../databases/default/index"
+import { notifyAgent } from "./agent-notices"
 import { responsibleSession } from "./agent-sessions"
 import { authError } from "./auth-errors"
 import { authFor, identityOf } from "./identity"
@@ -83,12 +84,21 @@ async function socketOpen(ownerId: string, row: MachineKey) {
 
 type NewEvent = { ownerId: string } & Omit<AgentFeedEvent, "seq" | "id" | "createdAt">
 
+const toStatus = (row: typeof agentFeedEvents.$inferSelect): AgentMessageStatus => ({
+  status: row.status,
+  ...(row.session ? { session: row.session } : {}),
+  ...(row.via ? { via: row.via } : {}),
+  at: row.ackedAt ?? row.createdAt,
+})
+
 export async function addAgentFeedEvent(event: NewEvent) {
-  await db
+  const [added] = await db
     .insert(agentFeedEvents)
     .values({ ...event, createdAt: Date.now() })
     .onConflictDoNothing({ target: agentFeedEvents.messageId })
+    .returning()
   await tellAgentFeed(event.ownerId)
+  return added && toStatus(added)
 }
 
 async function addDecisionEventOnce(event: NewEvent, questionId: string, since?: number) {
@@ -284,6 +294,7 @@ export async function ackAgentFeed(
 ) {
   const owned = and(eq(agentFeedEvents.id, id), eq(agentFeedEvents.ownerId, ownerId))
   const missingSession = status === "delivered" && !session
+  const changed = { status: agentFeedEvents.status, dropId: agentFeedEvents.dropId }
   const [recorded] =
     status === "ended"
       ? await db
@@ -293,7 +304,7 @@ export async function ackAgentFeed(
             ackedAt: Date.now(),
           })
           .where(and(owned, inArray(agentFeedEvents.status, ["delivered", "queued", "working"])))
-          .returning({ status: agentFeedEvents.status })
+          .returning(changed)
       : await db
           .update(agentFeedEvents)
           .set({
@@ -303,8 +314,11 @@ export async function ackAgentFeed(
             ackedAt: sql`CASE WHEN ${closed} THEN ${agentFeedEvents.ackedAt} ELSE ${Date.now()} END`,
           })
           .where(and(owned, or(ne(agentFeedEvents.kind, "start"), missingSession ? undefined : pendingStart)))
-          .returning({ status: agentFeedEvents.status })
-  if (recorded) return { recorded: true, status: recorded.status }
+          .returning(changed)
+  if (recorded) {
+    await notifyAgent({ id: recorded.dropId, ownerId })
+    return { recorded: true, status: recorded.status }
+  }
   const [existing] = await db.select({ status: agentFeedEvents.status }).from(agentFeedEvents).where(owned)
   if (!existing) throw new HTTPError({ status: 404, statusText: "No event like that." })
   if (missingSession) throw new HTTPError({ status: 400, statusText: "A delivered start needs a session." })
@@ -316,27 +330,13 @@ export async function messageStatuses(dropId: string, messageId?: string): Promi
     .select()
     .from(agentFeedEvents)
     .where(and(eq(agentFeedEvents.dropId, dropId), messageId ? eq(agentFeedEvents.messageId, messageId) : undefined))
-  return new Map(
-    rows.flatMap((row) =>
-      row.messageId
-        ? [
-            [
-              row.messageId,
-              {
-                status: row.status,
-                ...(row.session ? { session: row.session } : {}),
-                ...(row.via ? { via: row.via } : {}),
-                at: row.ackedAt ?? row.createdAt,
-              },
-            ],
-          ]
-        : [],
-    ),
-  )
+  return new Map(rows.flatMap((row) => (row.messageId ? [[row.messageId, toStatus(row)]] : [])))
 }
 
+const conversationOf = { id: agentFeedEvents.dropId, ownerId: agentFeedEvents.ownerId }
+
 export async function cancelAgentMessage(messageId: string) {
-  const cancelled = await db
+  const [cancelled] = await db
     .update(agentFeedEvents)
     .set({ status: "cancelled", ackedAt: Date.now() })
     .where(
@@ -348,8 +348,9 @@ export async function cancelAgentMessage(messageId: string) {
         ),
       ),
     )
-    .returning({ id: agentFeedEvents.id })
-  return cancelled.length > 0
+    .returning(conversationOf)
+  if (cancelled) await notifyAgent(cancelled)
+  return Boolean(cancelled)
 }
 
 export async function claimAgentMessage(messageId: string) {
@@ -365,8 +366,10 @@ export async function claimAgentMessage(messageId: string) {
 }
 
 export async function messageReplied(messageId: string) {
-  await db
+  const [replied] = await db
     .update(agentFeedEvents)
     .set({ status: "replied", ackedAt: Date.now() })
     .where(eq(agentFeedEvents.messageId, messageId))
+    .returning(conversationOf)
+  if (replied) await notifyAgent(replied)
 }
