@@ -8,7 +8,17 @@ import { admin } from "better-auth/plugins"
 import { H3Event, toResponse } from "vite-hub/server"
 import { mcpOAuth, verifyMcpRequest } from "@vite-hub/auth/mcp"
 import { afterEach, beforeEach, test, vi } from "vite-plus/test"
-import { insertDrop, insertVersion, migrate, queries, reset, sql, state } from "../cost/harness.mjs"
+import {
+  flushComments,
+  insertDrop,
+  insertVersion,
+  migrate,
+  queries,
+  reset,
+  settle,
+  sql,
+  state,
+} from "../cost/harness.mjs"
 
 const { default: schema } = await import("../../server/databases/default/index.ts")
 const { dropOAuth, notesResource } = await import("../../server/utils/oauth-resources.ts")
@@ -146,8 +156,14 @@ beforeEach(() => {
   sql.prepare("INSERT INTO inbox_follows (user_id, folder_id, at, queue) VALUES (?, 'inbox', 1, 1)").run(ada.who.userId)
   card("card", { parent_id: "inbox" })
 })
-afterEach(() => {
+const quiet = async () => {
+  await flushComments()
+  await settle()
+}
+
+afterEach(async () => {
   vi.useRealTimers()
+  await quiet()
 })
 
 const card = (id, overrides = {}) =>
@@ -700,9 +716,11 @@ test("a feed write in a request leaves the notice to run after the response", as
 test("each feed event tells the owner's listening computers at once, with ids only", async () => {
   await poll({ id: "one" })
   await poll({ machine: "desktop" })
+  await quiet()
   const gets = queries.length
   state.notices.length = 0
   await commentOn("card", ada)
+  await quiet()
   const tell = {
     definition: "agent",
     room: ada.who.userId,
@@ -721,12 +739,14 @@ test("each feed event tells the owner's listening computers at once, with ids on
     }),
   )
   await answer("card", ada)
+  await quiet()
   assert.deepEqual(feedNotices(), [tell, tell, tell])
   assert.ok(!JSON.stringify(state.notices).includes(SECRET))
 })
 
 test("a connected computer that waits a minute costs Drop no database reads", async () => {
   await poll({ id: "one" })
+  await quiet()
   vi.useFakeTimers()
   assert.equal((await joinRoom(adaToken)).allowed, true)
   const before = queries.length
