@@ -3,6 +3,8 @@ const emit = defineEmits<{ draftChange: [id: string, pending: boolean] }>()
 const sendAfterPaste = usePasteSend()
 const draftId = useId()
 const { addPageComment } = injectDropComments()!
+const fields = injectSiteCommentFields()
+const missing = computed(() => fields?.missing.value ?? [])
 const images = useImagePicks()
 const body = ref("")
 const error = ref<string>()
@@ -17,9 +19,14 @@ watch(
   { flush: "sync" },
 )
 onBeforeUnmount(() => emit("draftChange", draftId, false))
+watch(missing, () => (error.value = undefined))
 
 async function send() {
   if (empty.value) return
+  if (missing.value.length) {
+    error.value = `Fill in ${missing.value.join(", ")}.`
+    return
+  }
   const text = body.value.trim()
   const files = [...images.files.value]
   error.value = undefined
@@ -60,6 +67,7 @@ defineExpose({ focus: () => field.value?.focus({ preventScroll: true }) })
     <p v-if="error || images.problem.value" class="px-3 pt-2 text-xs text-error" role="alert">
       {{ error || images.problem.value }}
     </p>
+    <LazyViewerCommentFields v-if="fields?.schema.value && !empty" class="px-3 pt-1.5" />
     <div class="flex items-end gap-1 p-[7px]">
       <UiTooltip text="Image, or paste one" :content="{ side: 'top', sideOffset: 8 }">
         <UiButton
@@ -86,7 +94,7 @@ defineExpose({ focus: () => field.value?.focus({ preventScroll: true }) })
       <UiButton
         aria-label="Send comment"
         class="size-7 justify-center rounded-full disabled:bg-elevated disabled:text-muted pointer-coarse:size-9"
-        :disabled="empty"
+        :disabled="empty || missing.length > 0"
         icon="i-mingcute-arrow-up-line"
         size="sm"
         :ui="{ leadingIcon: 'pointer-coarse:size-5' }"
