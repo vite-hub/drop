@@ -2089,6 +2089,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     if (!wholePage) {
       warmCapture();
       draw.classList.toggle("cover", Boolean(document.querySelector(":is(" + FRAMES + "):hover")));
+      aim.hidden = true;
       draw.hidden = false;
       actions.update();
     }
@@ -2171,7 +2172,9 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   // takes the pointer again.
   function aimAt(e) {
     const el = elementAt(e.clientX, e.clientY);
-    draw.classList.toggle("cover", el.matches(FRAMES));
+    let inner = el;
+    for (let next; inner.shadowRoot && (next = inner.shadowRoot.elementsFromPoint(e.clientX, e.clientY).find((node) => inner.shadowRoot.contains(node)));) inner = next;
+    draw.classList.toggle("cover", inner.matches(FRAMES));
     aim.hidden = el === document.body;
     place(aim, el.getBoundingClientRect());
   }
@@ -2184,28 +2187,42 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     aim.hidden = true;
     start = { x: e.clientX, y: e.clientY };
   }, true);
+  // A drag that began on the page goes on over Drop's own note, and can end there.
   for (const type of ["pointermove", "pointerover"]) {
     addEventListener(type, (e) => {
       if (hold && e.isTrusted && type === "pointermove") hold.at = { x: e.clientX, y: e.clientY };
       if (draw.hidden || !e.isTrusted) return;
-      if (!onPage(e)) aim.hidden = true;
-      else if (start) dragArea(e);
-      else aimAt(e);
+      if (start && hold) dragArea(e);
+      else if (onPage(e)) aimAt(e);
+      else aim.hidden = true;
     }, true);
   }
-  addEventListener("pointerup", (e) => { if (start && hold && onPage(e)) { picked = true; pick(e); } }, true);
-  addEventListener("pointercancel", (e) => { if (start && hold && onPage(e)) { start = null; box.hidden = true; releasePage(); } }, true);
+  addEventListener("pointerout", (e) => { if (!e.relatedTarget) aim.hidden = true; }, true);
+  addEventListener("pointerup", (e) => { if (start && hold && e.isTrusted) { picked = true; pick(e); } }, true);
+  addEventListener("pointercancel", (e) => { if (start && hold && e.isTrusted) { start = null; box.hidden = true; releasePage(); } }, true);
   addEventListener("click", (e) => {
     if (!picked || !e.isTrusted) return;
     picked = false;
     e.preventDefault();
     e.stopImmediatePropagation();
   }, true);
+  // The other buttons do nothing while picking, as when the layer covered the page: a middle click opens no link and
+  // moves no focus.
+  for (const type of ["pointerdown", "pointerup", "mousedown", "mouseup", "auxclick"]) {
+    addEventListener(type, (e) => {
+      if (draw.hidden || !e.button || !onPage(e)) return;
+      if (type === "mousedown" || type === "auxclick") e.preventDefault();
+      e.stopImmediatePropagation();
+    }, true);
+  }
+  // The window's own focus and blur (another tab, another app) are not the pointer's, so they pass.
   for (const type of HELD) {
     addEventListener(type, (e) => {
-      if (!hold || !onPage(e)) return;
+      if (!hold || e.target === window || !onPage(e)) return;
       // The press takes no focus from the page and selects none of its text.
       if (type === "mousedown" && start) e.preventDefault();
+      // Drop's listener for the others' view of this pointer is added after this one, which would stop it.
+      if (type === "pointermove") pointerMoved(e);
       e.stopImmediatePropagation();
     }, { capture: true, passive: type.startsWith("touch") });
   }

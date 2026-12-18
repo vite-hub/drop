@@ -969,7 +969,7 @@ for (const [name, engine] of [
         bar.addEventListener("mouseenter", () => (tip.hidden = false))
         bar.addEventListener("mouseleave", () => (tip.hidden = true))
         window.heard = []
-        for (const type of ["pointerdown", "mousedown", "mouseup", "click", "focus"])
+        for (const type of ["pointerdown", "mousedown", "mouseup", "click", "auxclick", "focus"])
           bar.addEventListener(type, () => window.heard.push(type))
         const send = window.fakeHost.send
         window.fakeHost.send = (message) => {
@@ -983,6 +983,8 @@ for (const [name, engine] of [
       await page.mouse.move(360, 220, { steps: 3 })
       assert.equal(await tipOpen(), true, "the page still hears the hover under Comments")
       assert.deepEqual(await ui.locator(".aim").boundingBox(), await page.locator("#bar").boundingBox())
+      await page.mouse.click(360, 220, { button: "middle" })
+      assert.deepEqual(await page.evaluate(() => window.heard), [], "the other buttons do nothing while picking")
 
       await page.mouse.click(360, 220)
       const note = ui.getByRole("textbox", { name: "Comment" })
@@ -1009,27 +1011,54 @@ for (const [name, engine] of [
   }, 30_000)
 }
 
-test("a click over an embedded frame comments on the frame instead of reaching it", async () => {
+test("a drag that ends over the docked note still picks its area", async () => {
   const browser = await chromium.launch()
   try {
-    const { page, ui } = await open(browser, { wholePageComments: false })
-    await page.evaluate(() => {
-      const frame = document.createElement("iframe")
-      frame.id = "embed"
-      frame.srcdoc = '<body onclick="parent.frameClicked = true">Embedded chart</body>'
-      frame.style.cssText = "position:absolute;left:300px;top:200px;width:300px;height:200px;border:0"
-      document.body.append(frame)
-    })
+    const { page, ui } = await open(browser)
     await inject(page)
     await ui.getByRole("button", { name: /^Comments\b/ }).click()
-    await page.mouse.move(200, 150)
-    await page.mouse.move(450, 300, { steps: 5 })
-    await page.mouse.click(450, 300)
-    await ui.getByRole("textbox", { name: "Comment" }).fill("Wrong axis")
-    await ui.getByRole("button", { name: "Send" }).click()
-    await expect.poll(async () => (await sent(page, "upload"))[0]?.data.selector).toMatch(/embed/)
-    assert.equal(await page.evaluate(() => window.frameClicked), undefined)
+    const note = ui.getByRole("textbox", { name: "Comment" })
+    const at = await note.boundingBox()
+    await page.mouse.move(120, 60)
+    await page.mouse.down()
+    await page.mouse.move(at.x + 20, at.y + 10, { steps: 5 })
+    await page.mouse.up()
+    const area = await ui.locator(".box").boundingBox()
+    assert.deepEqual([area.x, area.y], [120, 60])
+    assert.equal(await note.isVisible(), true, "the note is still open for the area")
+    assert.equal(await ui.locator(".draw").isHidden(), true)
   } finally {
     await browser.close()
   }
 }, 30_000)
+
+for (const where of ["the page", "a web component"]) {
+  test(`a click over a frame embedded in ${where} comments on it instead of reaching it`, async () => {
+    const browser = await chromium.launch()
+    try {
+      const { page, ui } = await open(browser, { wholePageComments: false })
+      await page.evaluate((nested) => {
+        const frame = document.createElement("iframe")
+        frame.srcdoc = '<body onclick="parent.frameClicked = true">Embedded chart</body>'
+        frame.style.cssText = "width:300px;height:200px;border:0"
+        const embed = document.createElement("div")
+        embed.id = "embed"
+        embed.style.cssText = "position:absolute;left:300px;top:200px;width:300px;height:200px"
+        if (nested) embed.attachShadow({ mode: "open" }).append(frame)
+        else embed.append(frame)
+        document.body.append(embed)
+      }, where !== "the page")
+      await inject(page)
+      await ui.getByRole("button", { name: /^Comments\b/ }).click()
+      await page.mouse.move(200, 150)
+      await page.mouse.move(450, 300, { steps: 5 })
+      await page.mouse.click(450, 300)
+      await ui.getByRole("textbox", { name: "Comment" }).fill("Wrong axis")
+      await ui.getByRole("button", { name: "Send" }).click()
+      await expect.poll(async () => (await sent(page, "upload"))[0]?.data.selector).toMatch(/embed/)
+      assert.equal(await page.evaluate(() => window.frameClicked), undefined)
+    } finally {
+      await browser.close()
+    }
+  }, 30_000)
+}
