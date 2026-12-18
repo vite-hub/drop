@@ -2023,6 +2023,55 @@ test("suggestions without a comment body survive thread storage, including delet
   assert.equal((await answer(dropCommentsPost, write({}))).status, 400)
 })
 
+test("what Move changed travels with the comment, and the agent reads it as sentences", async () => {
+  insertDrop("doc")
+  state.who = who
+  const write = (input) =>
+    request("/api/drops/doc/comments", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ kind: "area", selector: "main > h1", ox: 0, oy: 0, ow: 1000, oh: 1000, ...input }),
+      id: "doc",
+    })
+  const change = {
+    target: { selector: "main > h1", label: 'h1 "Old title"', tag: "h1" },
+    text: { from: "Old title", to: "New title" },
+    box: { before: { x: 0, y: 0, w: 400, h: 40 } },
+    viewport: { w: 1280, h: 720 },
+  }
+  const posted = await dropCommentsPost(write({ changes: [change] }))
+  assert.equal(posted.body, "", "the changes say it: no note is needed")
+  assert.deepEqual(posted.changes, [change])
+  const [listed] = await dropComments(request("/api/drops/doc/comments", { id: "doc" }))
+  assert.deepEqual(listed.changes, [change])
+
+  const read = await call(readDrop, { id: "doc" })
+  const text = read.content[0].text
+  assert.match(text, /Changed in Move: .*"Old title".*"New title"/s)
+  assert.match(text, /\(no note\)/)
+  assert.equal(text.match(/nothing was saved/g).length, 1, "how to read Move changes is said once")
+  assert.equal(read.structuredContent.comments[0].changes.length, 1)
+  const copied = feedbackMarkdown("Doc", "https://drop.example/d/doc", [listed], 1)
+  assert.match(copied, /Changed in Move: /)
+  assert.match(copied, /nothing was saved/)
+
+  // Changes come only from Move, which sends them on the area it covers.
+  assert.equal((await answer(dropCommentsPost, write({ changes: [] }))).status, 400)
+  assert.equal((await answer(dropCommentsPost, write({ changes: [change], ow: undefined, oh: undefined }))).status, 400)
+  assert.equal(
+    (await answer(dropCommentsPost, write({ changes: Array.from({ length: 21 }, () => change) }))).status,
+    400,
+  )
+  // A stored change this version can no longer read doesn't take the thread with it.
+  sql
+    .prepare(
+      "UPDATE vitehub_comment_threads SET metadata = json_set(metadata, '$.changes', '[{\"was\":1}]') WHERE id = ?",
+    )
+    .run(posted.id)
+  const [old] = await dropComments(request("/api/drops/doc/comments", { id: "doc" }))
+  assert.equal(old.changes, null)
+})
+
 test("deleting a screenshot takes its own comments, and deleting the site takes them all", async () => {
   site()
   const { body } = await token(SITE, { name: "Ole" })
