@@ -551,6 +551,23 @@ test("before-after keeps the comparison and links a versioned preview tour in pr
     invalid.some((issue) => issue.rule === "drop/before-after" && issue.line === 3 && issue.severity === "error"),
   )
   assert.ok(invalid.some((issue) => issue.rule === "comark/unknown-component"))
+  const tours = (source) =>
+    lintMarkdown(source).then((issues) =>
+      issues
+        .filter((issue) => issue.rule === "drop/before-after")
+        .map((issue) => `${issue.line} ${issue.message} ${issue.fix}`),
+    )
+  assert.deepEqual(await tours(change("#save", 2).replace("https://pr.example/orders?q=a&x=b", "/orders#list")), [
+    "1 `::before-after` 1, screenshot 2, href: This is not the full address of a page. Write it as in https://example.com/settings.",
+  ])
+  assert.deepEqual(
+    await tours(change("#save", "high").replace("orders?q=a&x=b", "orders#list") + "\n\n" + change(" ", 1)),
+    [
+      '1 `::before-after` 1, priority: "high" is not a number. Write a number such as 8.',
+      "1 `::before-after` 1, screenshot 2, href: The second href has a fragment, which the tour uses. Remove it.",
+      "8 `::before-after` 2, target: The target is empty. Write the CSS selector of what changed, as in #save.",
+    ],
+  )
   const nested = "::tip\n" + change("#save", 2).replaceAll("::", ":::") + "\n::"
   assert.ok((await lintMarkdown(nested)).some((issue) => issue.rule === "drop/before-after"))
   assert.ok(

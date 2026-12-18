@@ -22,7 +22,7 @@ import { TYPESET_CSS } from "#shared/typeset"
 import { textValue } from "#shared/utils/text"
 import { loadHighlighter } from "#shared/highlighter"
 import { logError } from "./logs"
-import { tourStep, type TourStep } from "./before-after"
+import { readBeforeAfter, tourStep, type TourStep } from "./before-after"
 import { cachedMarkdown } from "./markdown-cache"
 import { FAVICON_PATH, faviconUrl, linkText } from "#shared/resources"
 import { TALL_IMAGES_SCRIPT } from "#shared/tall-images"
@@ -519,14 +519,12 @@ const checkTours: ComarkPlugin<{ issues?: string[] }> = {
       tree,
       (node) => Array.isArray(node) && node[0] === "before-after",
       (node) => {
-        if (!Array.isArray(node)) return
+        if (!Array.isArray(node) || node[0] !== "before-after") return
         index++
-        if (!roots.has(node) || !tourStep(node)) {
-          const issues = (tree.meta.issues ??= [])
-          issues.push(
-            `\`::before-after\` ${index} needs a top-level block, a target selector and two screenshots with different page hrefs. Use a numeric priority and leave the after page’s fragment free for the tour.`,
-          )
-        }
+        const issues = (tree.meta.issues ??= [])
+        const block = `\`::before-after\` ${index}`
+        if (!roots.has(node)) issues.push(`${block} is inside another block. Move it to the top level of the doc.`)
+        for (const { message } of readBeforeAfter(node).issues) issues.push(message.replace("before-after", block))
         const [, { title }, ...shots] = node
         return ["compare", { title }, ...shots]
       },
