@@ -56,6 +56,7 @@ async function editorBundle() {
         point: async () => ({blocks: [["p", "The coast."], ["p", "The coast."]], index: 1, offset: 4}),
       })})
       app.component("ViewerEditorContent", Content)
+      app.component("ViewerEditorDocument", {render() { return this.$slots.default?.() }})
       for (const name of ["ViewerMentionMenu", "ViewerCodeLanguages", "UiSkeleton", "Icon"]) app.component(name, {render: () => null})
       app.mount("#app")
       window.changeDraft = () => editor.commands.setContent("<p>Changed draft</p>")
