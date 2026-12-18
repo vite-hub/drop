@@ -56,6 +56,7 @@ for (const name of [
   "ViewerReviewLayout",
   "ViewerMoreMenu",
   "ViewerPageComposer",
+  "ViewerPhoneBar",
   "ViewerPageTab",
   "ViewerToolbar",
   "ViewerVariants",
@@ -113,6 +114,7 @@ const entry = `
   import More from "ViewerMoreMenu"
   import Composer from "ViewerPageComposer"
   import PageTab from "ViewerPageTab"
+  import PhoneBar from "ViewerPhoneBar"
   import Toolbar from "ViewerToolbar"
   import Variants from "ViewerVariants"
   import ItemsTab from "ViewerItemsTab"
@@ -132,6 +134,7 @@ const entry = `
   window.useViewerPopoverReturn = useViewerPopoverReturn
   window.useHead = () => {}
   window.useInboxDelivery = () => ({ account: () => undefined })
+  window.useMe = () => ({ data: Vue.ref({ name: "Maxi", image: null }) })
   window.canvasViewOn = () => null
   window.sent = []
   window.toasts = []
@@ -142,7 +145,10 @@ const entry = `
     return {
       picks,
       problem: Vue.ref(),
-      files: Vue.computed(() => picks.value.map(pick => pick.file)),
+      files: Vue.computed({
+        get: () => picks.value.map(pick => pick.file),
+        set: files => { picks.value = files.map(file => ({ file, url: "" })) },
+      }),
       add: files => { picks.value = [...picks.value, ...files.map(file => ({ file, url: "" }))] },
       remove: pick => { picks.value = picks.value.filter(item => item !== pick) },
       clear: () => { picks.value = [] },
@@ -154,6 +160,9 @@ const entry = `
   window.useNotify = () => ({ done: title => window.toasts.push(title) })
   window.injectSiteCommentFields = () => undefined
   window.injectDropComments = () => ({
+    user: { id: "me", name: "Me" },
+    people: Vue.ref([]),
+    users: async () => [],
     addPageComment: async (body, files) => {
       if (window.failSend) return { error: "Offline. Try again." }
       window.sent.push({ kind: "page", body, files: files.length, ...(appPage.value ? { page: appPage.value } : {}) })
@@ -335,6 +344,11 @@ const entry = `
           toolbar: () => Vue.h("button", { ref: tool }, "More"),
         })
       }
+      // With ?phone, the dock is a phone's: no pill, and the comment bar on the bottom edge.
+      if (params.has("phone")) return () => Vue.h(Dock, { open: false, heading: "none", label: "Comments", overlay: true, docked: true, bare: true }, {
+        toolbar: () => button("Tools"),
+        bar: () => Vue.h(PhoneBar, { count: 2, open: false, onMore: () => { window.more = (window.more ?? 0) + 1 } }),
+      })
       const hasCanvas = params.has("canvas")
       const inFolder = params.has("folder")
       const folderItems = ["Plan", "Pull request", "Notes"].map((title, index) => ({
@@ -2092,6 +2106,71 @@ async function openDock(page, path = "") {
   await page.goto(`https://drop.test/${path}`)
 }
 
+test("on a phone, ViteHub's mark and the comment bar each keep their own corner, and a paste sends as in every comment box", async () => {
+  const browser = await chromium.launch()
+  try {
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      reducedMotion: "reduce",
+    })
+    await context.grantPermissions(["clipboard-read", "clipboard-write"])
+    const page = await context.newPage()
+    page.setDefaultTimeout(5000)
+    await openDock(page, "?phone&noMark&vitehub")
+    const mark = page.locator("vitehub-pill").getByRole("button", { name: "Show ViteHub tools" })
+    const more = page.locator("[data-phone-bar] [data-usage=more]")
+    const send = page.locator("[data-phone-bar]").getByRole("button", { name: "Send comment" })
+    await mark.waitFor()
+    const meets = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+    const centre = (box) => [box.x + box.width / 2, box.y + box.height / 2]
+    const on = ([x, y]) =>
+      page.evaluate(
+        ([x, y]) => document.elementFromPoint(x, y)?.closest("vitehub-pill, [data-usage]")?.localName,
+        [x, y],
+      )
+    // The dock reads the mark's corner after the mark appears.
+    await expect
+      .poll(async () => meets(await mark.boundingBox(), await more.boundingBox()), { timeout: 3000 })
+      .toBe(false)
+    const boxes = { mark: await mark.boundingBox(), more: await more.boundingBox(), send: await send.boundingBox() }
+    const where = JSON.stringify(boxes)
+    assert.ok(boxes.mark.x >= 0 && boxes.mark.x + boxes.mark.width <= 390, `the mark is on screen: ${where}`)
+    assert.ok(boxes.mark.y + boxes.mark.height <= 844, `the mark is above the bottom edge: ${where}`)
+    assert.ok(!meets(boxes.mark, boxes.send), `the mark leaves Send alone: ${where}`)
+    assert.ok(boxes.more.width >= 44 && boxes.more.height >= 44, `More keeps a full touch target: ${where}`)
+    assert.equal(await on(centre(boxes.mark)), "vitehub-pill", "nothing covers the mark")
+    assert.equal(await on(centre(boxes.more)), "button", "the mark doesn't cover More")
+    await more.tap()
+    assert.equal(await page.evaluate(() => window.more), 1, "a tap on More opens Drop's sheet, not ViteHub's tools")
+
+    const field = page.locator("[data-phone-bar]").getByRole("textbox", { name: "Comment on this item" })
+    assert.equal(await field.evaluate((node) => node.closest("[data-slot=comment-composer]") !== null), true)
+    await field.focus()
+    await page.evaluate(() => navigator.clipboard.writeText("The price wraps\non a phone."))
+    await page.keyboard.press("Control+V")
+    await page.waitForFunction(() => window.sent.length === 1)
+    assert.deepEqual(await page.evaluate(() => window.sent), [
+      { kind: "page", body: "The price wraps\non a phone.", files: 0 },
+    ])
+    assert.equal(await field.inputValue(), "")
+
+    await page.evaluate(() => navigator.clipboard.writeText("https://example.org/help"))
+    await page.keyboard.press("Control+V")
+    await page.waitForTimeout(150)
+    assert.equal(await field.inputValue(), "https://example.org/help", "a pasted link waits in the box")
+    await field.evaluate((node) => {
+      const clipboardData = new DataTransfer()
+      clipboardData.items.add(new File(["png"], "shot.png", { type: "image/png" }))
+      node.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }))
+    })
+    await page.waitForTimeout(150)
+    assert.equal(await page.evaluate(() => window.sent.length), 1, "a pasted link or image sends nothing")
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
 test("revealing Zen tools preserves a tooltip while starting a comment", async () => {
   const browser = await chromium.launch()
   try {
@@ -2566,7 +2645,7 @@ test("switching to the list preserves the page draft, and an offline send shows 
       transfer.items.add(new File(["image"], "draft.png", { type: "image/png" }))
       return transfer
     })
-    await page.locator("[data-page-composer]").dispatchEvent("drop", { dataTransfer })
+    await page.locator('[data-page-composer] [data-slot="comment-composer"]').dispatchEvent("drop", { dataTransfer })
     await page.getByRole("button", { name: "Comments", exact: true }).click()
     const list = page.getByRole("region", { name: "Comments", exact: true })
     await list.waitFor()
@@ -2603,7 +2682,7 @@ test("switching app pages keeps each comment draft and its attachments on the or
       transfer.items.add(new File(["image"], "home.png", { type: "image/png" }))
       return transfer
     })
-    await page.locator("[data-page-composer]").dispatchEvent("drop", { dataTransfer })
+    await page.locator('[data-page-composer] [data-slot="comment-composer"]').dispatchEvent("drop", { dataTransfer })
     await page.getByRole("button", { name: "Comments", exact: true }).click()
     await list.waitFor()
     await page.evaluate(() => window.changeAppPage("about.html"))
