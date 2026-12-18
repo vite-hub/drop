@@ -4196,19 +4196,20 @@ watch(
               />
             </template>
             <template v-if="folderShown && drop.folderReview" #below>
-              <LazyViewerFolderNav
-                class="max-sm:hidden"
-                :open="!phone && folderListOpen"
-                :at="folderAt"
-                :folder="drop.folderReview.folder.title"
-                :list="{ to: inFolder.to(drop.folderReview.folder), items: folderItems, link: inFolder.to }"
-                :items="folderItems"
-                :to="inFolder.to"
-                variant="counter"
-                @update:open="folderListOpen = $event"
-                @show="inFolder.show"
-                @step="inFolder.step"
-              />
+              <div class="max-sm:hidden">
+                <LazyViewerFolderNav
+                  :open="!phone && folderListOpen"
+                  :at="folderAt"
+                  :folder="drop.folderReview.folder.title"
+                  :list="{ to: inFolder.to(drop.folderReview.folder), items: folderItems, link: inFolder.to }"
+                  :items="folderItems"
+                  :to="inFolder.to"
+                  variant="counter"
+                  @update:open="folderListOpen = $event"
+                  @show="inFolder.show"
+                  @step="inFolder.step"
+                />
+              </div>
             </template>
             <template #panel>
               <ReuseCommentTarget v-if="!popover || popover.type === 'thread'" />
