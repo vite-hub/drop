@@ -26,17 +26,23 @@ const fields = computed(() => {
   }))
 })
 const title = computed(() => fields.value.find((field) => field.label === "title")?.value)
-const rows = computed(() => fields.value.filter((field) => field.label !== "title" && field.label !== "supersedes"))
+const rows = computed(() =>
+  fields.value
+    .filter((field) => field.label !== "title" && field.label !== "supersedes")
+    .map((field) => ({ ...field, label: field.label.charAt(0).toUpperCase() + field.label.slice(1) })),
+)
 </script>
 
 <template>
   <DocumentEditor
-    class="*:data-[slot=document-header]:box-border *:data-[slot=document-header]:min-h-[calc(var(--drop-head)-1.25rem)] *:data-[slot=document-header]:justify-end"
-    :class="{ '**:data-[slot=document-header-top]:justify-end': !title }"
+    class="*:data-[slot=document-header]:box-border *:data-[slot=document-header]:pt-6 *:data-[slot=document-header]:min-h-[calc(var(--drop-head)-1.25rem)] *:data-[slot=document-header]:justify-end **:data-[slot=document-header-top]:items-center"
     :style="{ '--drop-head': (headerHeight ?? 0) + 'px' }"
     :title="title"
   >
-    <template #eyebrow>
+    <template v-if="title" #eyebrow>
+      <span class="text-xs text-muted">{{ filename }}</span>
+    </template>
+    <template v-else #title>
       <span class="text-xs text-muted">{{ filename }}</span>
     </template>
     <template #actions><slot name="actions" /></template>

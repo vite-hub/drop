@@ -3736,6 +3736,7 @@ watch(
               >
                 <ConnectionStatusLabel />
               </ConnectionStatus>
+              <UiButton v-else label="Done" size="xs" variant="ghost" @click="live.leave" />
             </template>
           </LazyViewerEditor>
           <LazyViewerFolder
