@@ -38,9 +38,6 @@ export async function addAgentFeedEvent(event: NewEvent) {
     .onConflictDoNothing({ target: agentFeedEvents.messageId })
 }
 
-// One statement, so two requests at the same moment can't both see "nothing waiting" and both insert.
-// A retry of a vote that was already saved passes `since`: it wakes nobody if this question already
-// has an event from the time that answer was saved, whichever session it went to (an ack sets the session).
 async function addDecisionEventOnce(event: NewEvent, questionId: string, since?: number) {
   await db.run(sql`
     INSERT INTO agent_feed_events (owner_id, kind, drop_id, version, question_id, session, created_at)
