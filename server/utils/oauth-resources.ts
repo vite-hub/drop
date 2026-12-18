@@ -2,14 +2,20 @@ import { and, eq, gt, isNotNull, isNull, like, or } from "drizzle-orm"
 import type { H3Event } from "vite-hub/server"
 import type { McpOAuthOptions } from "vite-hub/auth/mcp"
 import { db } from "vite-hub/database"
-import { NOTES_PATH } from "#shared/oauth-consent"
-import { oauthClient, oauthConsent, oauthRefreshToken } from "../databases/default/index"
+import { FEED_PATH, NOTES_PATH } from "#shared/oauth-consent"
+import {
+  agentMachines,
+  oauthAccessToken,
+  oauthClient,
+  oauthConsent,
+  oauthRefreshToken,
+} from "../databases/default/index"
 
 export const NOTES_TOKEN_SECONDS = 300
 
 export const notesResource = (origin: string) => `${origin}${NOTES_PATH}`
 
-export const agentFeedResource = (origin: string) => `${origin}/api/agent/feed`
+export const agentFeedResource = (origin: string) => `${origin}${FEED_PATH}`
 
 export async function liveNotesGrant(
   event: H3Event,
@@ -40,6 +46,15 @@ export async function liveNotesGrant(
     )
     .limit(1)
   return row?.grant ?? null
+}
+
+export async function revokeAgentClient(userId: string, clientId: string) {
+  const mine = (table: typeof oauthRefreshToken | typeof oauthAccessToken) =>
+    and(eq(table.clientId, clientId), eq(table.userId, userId))
+  await db.delete(oauthRefreshToken).where(mine(oauthRefreshToken))
+  await db.delete(oauthAccessToken).where(mine(oauthAccessToken))
+  await db.delete(oauthConsent).where(and(eq(oauthConsent.clientId, clientId), eq(oauthConsent.userId, userId)))
+  await db.delete(agentMachines).where(and(eq(agentMachines.clientId, clientId), eq(agentMachines.ownerId, userId)))
 }
 
 export function dropOAuth(origin: string): McpOAuthOptions {

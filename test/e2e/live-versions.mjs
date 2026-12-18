@@ -849,6 +849,8 @@ async function docFrame(page) {
       return frame
   return null
 }
+/** Tags the doc's frame once it holds the doc: the viewer loads the doc's runtime after the page hydrates. */
+const markDocFrame = (page) => until(async () => (await docFrame(page))?.evaluate(() => (window.__mark = 1)))
 
 /** A tall HTML page of sections with ids, so the new version has an element to scroll back to. */
 const htmlPage = (marker) =>
@@ -887,9 +889,9 @@ const frameWith = async (page, text) => {
 await step("6. Markdown: the doc's frame takes v4 in place and marks what changed", async (check) => {
   const V4 = "The fourth version, patched into the open doc."
   const { viewers, next } = await openReaders(V1)
-  for (const { page } of viewers) {
+  for (const { page, who } of viewers) {
     await mark(page)
-    await (await docFrame(page))?.evaluate(() => (window.__mark = 1))
+    check(await markDocFrame(page), `${who}: the doc's frame holds the doc`)
   }
   await next(V4)
   for (const { page, who } of viewers) {
@@ -1412,9 +1414,9 @@ await step(
 
 await step("16. Two versions published back to back: the doc and an HTML page end on the second", async (check) => {
   const { viewers, next } = await openReaders(V1)
-  for (const { page } of viewers) {
+  for (const { page, who } of viewers) {
     await mark(page)
-    await (await docFrame(page))?.evaluate(() => (window.__mark = 1))
+    check(await markDocFrame(page), `${who}: the doc's frame holds the doc`)
   }
   const B1 = "The doc's second version, published first."
   const B2 = "The doc's third version, published right after."

@@ -1,6 +1,6 @@
 export type PillLayout = { order: string[]; bar: string[]; named: string[]; shortcuts?: Record<string, string> }
 
-export const PILL_ACTIONS = [
+const ORIGINAL_ACTIONS = [
   "comments",
   "share",
   "details",
@@ -14,6 +14,7 @@ export const PILL_ACTIONS = [
   "mark",
   "rulers",
   "measure",
+  "rearrange",
   "xray",
   "device",
   "edit",
@@ -23,10 +24,11 @@ export const PILL_ACTIONS = [
   "agent",
   "done",
 ]
+export const PILL_ACTIONS = ["copy-prompt", ...ORIGINAL_ACTIONS]
 export const MENU_ONLY = ["width", "lifetime"]
 export const PILL_DEFAULT: PillLayout = {
   order: PILL_ACTIONS,
-  bar: ["comments", "share", "done"],
+  bar: ["copy-prompt", "comments", "share", "done"],
   named: ["comments", "share", "done"],
 }
 
@@ -58,21 +60,27 @@ function dropDraftDefault(layout: PillLayout): PillLayout {
   if (
     layout.bar.join() !== DRAFT_DEFAULT_BAR ||
     layout.named.join() !== DRAFT_DEFAULT_BAR ||
-    layout.order.join() !== PILL_ACTIONS.join() ||
+    layout.order.join() !== ORIGINAL_ACTIONS.join() ||
     Object.keys(layout.shortcuts ?? {}).length
   )
     return layout
   return { ...layout, bar: withoutDraft(layout.bar), named: withoutDraft(layout.named) }
 }
 
-export function currentPill(saved: PillLayout): PillLayout {
-  const layout = dropDraftDefault(saved)
-  if (layout.order.includes("comments")) return layout
+export function currentPill(saved: PillLayout, inbox = false): PillLayout {
+  let layout = dropDraftDefault(saved)
+  if (!layout.order.includes("comments"))
+    layout = {
+      ...layout,
+      order: ["comments", ...layout.order, "done"],
+      bar: ["comments", ...layout.bar, "done"],
+      named: ["comments", ...layout.named, "done"],
+    }
+  if (layout.order.includes("copy-prompt")) return layout
   return {
     ...layout,
-    order: ["comments", ...layout.order, "done"],
-    bar: ["comments", ...layout.bar, "done"],
-    named: ["comments", ...layout.named, "done"],
+    order: layout.order.toSpliced(layout.order.indexOf("comments"), 0, "copy-prompt"),
+    bar: inbox ? layout.bar : ["copy-prompt", ...layout.bar],
   }
 }
 

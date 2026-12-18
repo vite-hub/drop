@@ -250,7 +250,7 @@ const undoAvailable = computed(() => Boolean(recent.value && !saving.value && !c
 function runUndo() {
   if (
     !undoAvailable.value ||
-    document.querySelector('[aria-modal="true"], :modal, [data-marker], [data-pill-customize]')
+    document.querySelector('[aria-modal="true"], :modal, [data-marker], [data-move-tools], [data-pill-customize]')
   )
     return false
   void undoDone()

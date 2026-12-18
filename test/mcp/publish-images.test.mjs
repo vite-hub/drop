@@ -184,6 +184,19 @@ test("on a members-only Drop, curl -T uploads a doc's image with no session; a w
   }
 })
 
+test("an edit adds an image to a Markdown doc, and an HTML doc takes none", async () => {
+  const doc = (await call({ markdown: "# Shots\n\nNone yet.", lifetime: "review" })).structuredContent
+  const edits = [{ find: "None yet.", replace: "![](./A.png)" }]
+  const next = (await call({ previous: doc.id, edits, images: [{ name: "A.png" }] })).structuredContent
+  assert.equal(await source(doc.id), `# Shots\n\n![](${next.images[0].fileUrl})`)
+
+  const page = (await call({ html: "<p>None yet.</p>", lifetime: "review" })).structuredContent
+  assert.match(
+    (await call({ previous: page.id, edits, images: [{ name: "A.png" }] })).message,
+    /images go with a Markdown doc/,
+  )
+})
+
 test("an upload that isn't an image, or for a doc that's gone, is refused", async () => {
   const doc = (await call({ markdown: "![](./A.png)", images: [{ name: "A.png" }], lifetime: "review" }))
     .structuredContent

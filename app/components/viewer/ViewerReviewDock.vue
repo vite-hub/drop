@@ -28,16 +28,16 @@ const toolbar = computed(() => (props.docked && props.bare ? bar.value : pill.va
 const tabs = useTemplateRef<HTMLElement>("tabs")
 const tabChildren = shallowRef<HTMLElement[]>([])
 const OPEN_CARD = '[data-page-tab][data-state="open"], [data-decision]:not([data-collapsed], [data-full])'
-function fitCard(card: HTMLElement | undefined) {
+function measureCardRoom(card: HTMLElement | undefined): string | null {
   const dock = root.value
   const container = tabs.value
   const tools = place.value
-  if (!dock || !container || !tools || !card?.getClientRects().length) return
+  if (!dock || !container || !tools || !card?.getClientRects().length) return null
   const gap = Number.parseFloat(getComputedStyle(dock).rowGap)
   const tabsHeight = container.offsetHeight - card.offsetHeight - Number.parseFloat(getComputedStyle(card).marginTop)
   const room =
     dock.offsetTop + dock.offsetHeight - tabsHeight - (hideTools.value ? hiddenAbove : tools.offsetHeight + gap)
-  container.style.setProperty("--review-card-room", `${room}px`)
+  return `${room}px`
 }
 let hiddenAbove = 0
 watch(keyboard, (up, _, cleanup) => {
@@ -62,14 +62,16 @@ watch(keyboard, (up, _, cleanup) => {
 function updateTabJoins() {
   const container = tabs.value
   if (!container) return
-  const open = tabChildren.value.find((child) => child.matches(OPEN_CARD))
-  fitCard(open)
+  const children = tabChildren.value
+  const open = children.find((child) => child.matches(OPEN_CARD))
+
+  const cardRoom = measureCardRoom(open)
   const card = open?.getBoundingClientRect()
   const onCard = Boolean(card?.height)
   const restEdge = onCard
     ? card!.top - Number.parseFloat(getComputedStyle(container).rowGap)
     : container.getBoundingClientRect().bottom
-  const visible = tabChildren.value.flatMap((child) => {
+  const visible = children.flatMap((child) => {
     const tab = child.matches('[data-page-tab]:is([data-state="hint"], [data-state="count"])')
       ? child.querySelector(".page-tab")
       : child.matches("[data-decision][data-collapsed], [data-items-tab]")
@@ -93,7 +95,10 @@ function updateTabJoins() {
       joinedLeft.add(right.child)
     }
   }
-  for (const child of tabChildren.value) {
+
+  if (cardRoom !== null && container.style.getPropertyValue("--review-card-room") !== cardRoom)
+    container.style.setProperty("--review-card-room", cardRoom)
+  for (const child of children) {
     child.toggleAttribute("data-toolbar-row", !onCard && resting.has(child))
     child.toggleAttribute("data-card-row", onCard && resting.has(child))
     child.toggleAttribute("data-joined-left", joinedLeft.has(child))
@@ -132,24 +137,53 @@ watchEffect(() => {
   if (toolbar.value) style.setProperty("--vitehub-page-bar", `${Math.max(0, viewportHeight.value - top.value)}px`)
   else style.removeProperty("--vitehub-page-bar")
 })
-onBeforeUnmount(() => document.documentElement.style.removeProperty("--vitehub-page-bar"))
+const pillObservers = new Map<Element, MutationObserver>()
+function observePill(node: Element) {
+  if (pillObservers.has(node)) return
+  const childObserver = new MutationObserver(() => update())
+  childObserver.observe(node, { attributes: true, attributeFilter: ["edge"] })
+  pillObservers.set(node, childObserver)
+}
+function disconnectPill(node: Element) {
+  const childObserver = pillObservers.get(node)
+  if (!childObserver) return
+  childObserver.disconnect()
+  pillObservers.delete(node)
+}
+function disconnectAllPills() {
+  for (const childObserver of pillObservers.values()) childObserver.disconnect()
+  pillObservers.clear()
+}
+onBeforeUnmount(() => {
+  disconnectAllPills()
+  document.documentElement.style.removeProperty("--vitehub-page-bar")
+})
 onMounted(() => {
   const html = document.documentElement
+  const syncPills = () => {
+    const current = new Set(html.querySelectorAll(":scope > :is(vitehub-pill, vitehub-tools-off)"))
+    let changed = false
+    for (const node of pillObservers.keys()) {
+      if (!current.has(node)) {
+        disconnectPill(node)
+        changed = true
+      }
+    }
+    for (const node of current) {
+      if (!pillObservers.has(node)) {
+        observePill(node)
+        changed = true
+      }
+    }
+    return changed
+  }
+  syncPills()
   useMutationObserver(
     html,
-    (records) => {
-      if (
-        records.some(
-          ({ type, target }) =>
-            (type === "childList" && target === html) ||
-            (type === "attributes" &&
-              target instanceof Element &&
-              target.matches(":root > :is(vitehub-pill, vitehub-tools-off)")),
-        )
-      )
-        update()
+    () => {
+      if (syncPills()) update()
     },
-    { subtree: true, childList: true, attributeFilter: ["edge"] },
+    { childList: true },
   )
 })
 function focusTrigger() {
@@ -537,6 +571,7 @@ watch(
 
 .review-toolbar :deep([aria-label="Preview tools"] button),
 .review-toolbar :deep([data-marker] button[data-icon]),
+.review-toolbar :deep([data-move-tools] button[data-icon]),
 .review-toolbar :deep(button[data-pill-icon]) {
   width: 28px;
   padding: 0;
@@ -651,6 +686,15 @@ watch(
   .review-toolbar:has(:deep([data-review-canvas]))
     :deep([data-comment-trigger] :is([data-slot="label"], [data-slot="comment-count"]:not([data-unseen]))),
   .review-toolbar :deep([data-review-zoom] > .iconify) {
+    display: none;
+  }
+}
+
+/* When the ViteHub mark takes a strip of the dock, keep the prompt, comment count and pins on two rows. */
+@media (width < 26rem) {
+  :root:has(> :is(vitehub-pill, vitehub-tools-off)[edge="bottom"])
+    .review-toolbar:has(:deep([data-usage="copy-prompt"]))
+    :deep([data-comment-trigger] [data-slot="label"]) {
     display: none;
   }
 }

@@ -1,9 +1,9 @@
 {
-  "_comment": "Ceilings ratcheted after Round 2 (S1, S2, S3, C1, R1) plus ~1%. Lower them in the PR that makes something smaller; raise one only with a reason in the PR. Check with `pnpm perf:check`. A client route's file count has no ceiling: each lazy chunk raises it while it cuts bytes, so `pnpm perf:measure` reports it only. #710 raised the two viewer routes by what the shared Workbench costs: +11000 jsRawBytes, and +57000 cssBytes because its styles ship only in vite-hub/ui/styles/core.css (56828 bytes), which repeats rules review.css already has.",
+  "_comment": "Ceilings ratcheted after Round 2 (S1, S2, S3, C1, R1) plus ~1%. Lower them in the PR that makes something smaller; raise one only with a reason in the PR. Check with `pnpm perf:check`. A client route's file count has no ceiling: each lazy chunk raises it while it cuts bytes, so `pnpm perf:measure` reports it only.",
   "workerStartupGraph": {
-    "files": 130,
-    "rawBytes": 4880000,
-    "gzipBytes": 1185000
+    "files": 131,
+    "rawBytes": 4410000,
+    "gzipBytes": 1188000
   },
   "workerUpload": {
     "rawKiB": 33400,
@@ -11,33 +11,33 @@
   },
   "clientRoutes": {
     "entry": {
-      "jsRawBytes": 882000,
-      "jsGzipBytes": 310000,
-      "cssBytes": 250000,
+      "jsRawBytes": 895000,
+      "jsGzipBytes": 314000,
+      "cssBytes": 140000,
       "totalBytes": 1123300
     },
     "/": {
-      "jsRawBytes": 1049000,
-      "jsGzipBytes": 374000,
-      "cssBytes": 250000,
+      "jsRawBytes": 1064000,
+      "jsGzipBytes": 378000,
+      "cssBytes": 140000,
       "totalBytes": 1294000
     },
     "/drops": {
-      "jsRawBytes": 1157000,
-      "jsGzipBytes": 409000,
-      "cssBytes": 250000,
+      "jsRawBytes": 1171000,
+      "jsGzipBytes": 413000,
+      "cssBytes": 140000,
       "totalBytes": 1454900
     },
     "/d/[id]/[[slug]]": {
-      "jsRawBytes": 1939000,
-      "jsGzipBytes": 668000,
-      "cssBytes": 332000,
+      "jsRawBytes": 1968000,
+      "jsGzipBytes": 677500,
+      "cssBytes": 325000,
       "totalBytes": 2311000
     },
     "/drops/[id]": {
-      "jsRawBytes": 1931000,
-      "jsGzipBytes": 665000,
-      "cssBytes": 332000,
+      "jsRawBytes": 1960000,
+      "jsGzipBytes": 673000,
+      "cssBytes": 325000,
       "totalBytes": 2302500
     }
   },

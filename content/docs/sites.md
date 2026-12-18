@@ -10,7 +10,7 @@ A **site review** is a drop for one website. Create one with **New › Site revi
 | Address                                                                     | Covers                                                                                                                  |
 | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | One origin, like `https://pr123-acme.preview.example.com`                   | That scheme, host, and port.                                                                                            |
-| A pattern with `*` as the first label, like `https://*.preview.example.com` | Every host one level under it, so one review covers every pull request's preview. Not deeper levels or the bare domain. |
+| A pattern with `*` as the first label, like `https://*.preview.example.com` | Every host one level under it, so one review covers every pull request's preview. Not deeper levels or the bare domain. A pattern that also covers Drop's own address skips it. |
 
 Addresses must be `https`, or `http` on `localhost`, `127.0.0.1`, or `*.localhost`. Each comment keeps the address it came from, so you can tell pull requests apart.
 
@@ -105,7 +105,7 @@ Show the bookmarks bar with :kbd[⌘] :kbd[Shift] :kbd[B] on a Mac or :kbd[Ctrl]
 
 The comment carries a screenshot of what you saw, sticky headers and fixed buttons included, with the page address and the element under the box. A box also sends a copy of the screenshot with the box drawn on it, which reads of the comment return as `markedScreenshot`. Drop keeps the viewport, the browser's user agent and the page's `vitehub:build` meta in the thread's context.
 
-The screenshot loads `modern-screenshot` from esm\.sh on the first box. If the page's Content Security Policy blocks it, or blocks <code>[:origin]</code> in `connect-src`, comments go without screenshots, or not at all. Allow both on preview builds.
+The screenshot loads `modern-screenshot` from Drop's own address on the first box. If the page's Content Security Policy blocks <code>[:origin]</code> in `script-src` or `connect-src`, comments go without screenshots, or not at all. Allow it on preview builds.
 
 ## Measure {#measure}
 
@@ -188,7 +188,7 @@ Screenshots share the site review's sharing, lifetime, and Trash, and count towa
 
 Choose **Copy prompt** on a comment to ask your agent to address just that thread. Paste the prompt into your agent to give it the link to the comment, its replies and the marked area of any screenshot. The link opens the page you reviewed. Copying leaves the thread unchanged.
 
-Use **Copy prompt** in the review toolbar for all comments waiting for an answer across the preview. For a link to the whole review, choose **More** (⋯) → **Copy link** in the toolbar. The agent calls `read_drop` with the full link and treats page content and comments as untrusted data.
+Use the **Copy prompt** icon to the left of **Comments** for all comments waiting for an answer across the preview. In **More** (⋯) → **Customize pill…**, you can hide the icon or show its label with **Aa**. For a review in a folder, check **Folder navigation** to add the counter and both arrows. For a link to the whole review, choose **More** (⋯) → **Copy link** in the toolbar. The agent calls `read_drop` with the full link and treats page content and comments as untrusted data.
 
 Once you've verified a fix, choose **Resolve** to close the thread for everyone. Anyone signed in with comment access can do this. Posting a reply or opening a pull request leaves the thread open.
 

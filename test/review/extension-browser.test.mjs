@@ -3,7 +3,7 @@ import { chromium, firefox } from "playwright"
 import { expect, test } from "vite-plus/test"
 import { commentIconPath } from "vite-hub/ui"
 import { reviewScript } from "../../shared/review-script.ts"
-import { pickFromMenu } from "./pill-menu.mjs"
+import { pickFromMenu, pinAction } from "./pill-menu.mjs"
 
 const SITE = "https://shop.example.com"
 const SCRIPT = reviewScript({ host: "extension" })
@@ -443,12 +443,14 @@ test("Copy prompt in the extension copies in the press, with a window fallback f
       window.promptAnswer = { status: 200, type: "application/json", text: JSON.stringify({ prompt: "Resolve #1" }) }
     })
     await inject(page)
-    const copy = ui.getByRole("button", { name: "Copy prompt" })
-    await copy.click()
+    assert.equal(await ui.locator("[data-action=prompt]").count(), 0)
+    await pickFromMenu(ui, "prompt")
     await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("Resolve #1")
     await ui.getByText("Prompt copied.").waitFor()
     assert.deepEqual(await sent(page, "open"), [])
 
+    await pinAction(ui, "prompt")
+    const copy = ui.getByRole("button", { name: "Copy prompt" })
     // An older Drop has no /api/review/prompt: its window copies, as before.
     await page.evaluate(() => {
       window.promptAnswer = { status: 404, type: "application/json", text: "{}" }
@@ -561,7 +563,7 @@ test("a failed Copy prompt request opens no window after the extension leaves th
       })
     })
     await inject(page)
-    await ui.getByRole("button", { name: "Copy prompt" }).click()
+    await pickFromMenu(ui, "prompt")
     await page.waitForFunction(() => window.sent.some((message) => message.path === "/api/review/prompt"))
     await page.evaluate(async () => {
       window.stopPill.abort()
@@ -574,7 +576,7 @@ test("a failed Copy prompt request opens no window after the extension leaves th
   }
 }, 30_000)
 
-test("the extension keeps approval without folder navigation and puts Share in More", async () => {
+test("the extension starts with Approve and lets reviewers add folder navigation from More", async () => {
   const browser = await chromium.launch()
   try {
     const { page, elsewhere, ui } = await open(browser)
@@ -587,7 +589,7 @@ test("the extension keeps approval without folder navigation and puts Share in M
     await inject(page)
     await ui.getByRole("button", { name: "Approve" }).waitFor()
     assert.equal(await ui.locator("[slot=folder]").isVisible(), false)
-    assert.equal(await ui.locator("[data-action=prev], [data-action=next], [data-action=share]").count(), 0)
+    assert.equal(await ui.locator("[data-action=share]").count(), 0)
     await page.keyboard.press("[")
     assert.equal(await ui.locator("#folder-items").isVisible(), false)
     const more = ui.getByRole("button", { name: "More", exact: true })
@@ -599,6 +601,16 @@ test("the extension keeps approval without folder navigation and puts Share in M
     assert.equal(await more.evaluate((button) => button.matches(":focus")), true)
     await pickFromMenu(ui, "share")
     assert.equal((await sent(page, "open"))[0].what, "share")
+
+    await pickFromMenu(ui, "folder")
+    await ui.locator("#folder-items").waitFor()
+    await page.keyboard.press("Escape")
+    assert.equal(await more.evaluate((button) => button.matches(":focus")), true)
+    await pinAction(ui, "folder")
+    assert.equal(await ui.locator("[data-act=items]").textContent(), "1/ 2")
+    await page.keyboard.press("[")
+    await ui.locator("#folder-items").waitFor()
+    await page.keyboard.press("Escape")
 
     // A click or an A the page's script makes approves nothing.
     await page.evaluate(() => {

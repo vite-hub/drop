@@ -1,4 +1,3 @@
-import { parse } from "tldts"
 import type { drops } from "../../databases/default/index"
 import { declaredAgent } from "#shared/agents"
 import { slugify } from "#shared/links"
@@ -99,9 +98,14 @@ export const waitingForReview = (drop: DropRow | null, who: Identity | null) =>
     !permissions(drop, who).view,
   )
 
-export function siteDomain(url: string) {
+export async function siteDomain(url: string) {
+  const { parse } = await import("tldts")
   const { domain, hostname } = parse(url, { allowPrivateDomains: true })
   return domain ?? hostname ?? url
+}
+
+export async function noteDomain(row: Pick<DropRow, "role" | "siteUrl">): Promise<{ domain?: string }> {
+  return row.role === "notes" && row.siteUrl ? { domain: await siteDomain(row.siteUrl) } : {}
 }
 
 function harnessOf({ actorKind, actorName, agent }: DropRow) {
@@ -141,7 +145,6 @@ export function toSummary(row: DropRow, paths?: string[], days = expiryPolicy().
     ...(row.kind === "link" && row.siteUrl ? { href: row.siteUrl } : {}),
     ...(row.kind === "app" && row.server ? { server: row.server } : {}),
     ...(row.role ? { role: row.role } : {}),
-    ...(row.role === "notes" && row.siteUrl ? { domain: siteDomain(row.siteUrl) } : {}),
     ...(teamOf(row) ? { team: teamOf(row)! } : {}),
     ...(row.sharedFrom && row.raw ? { sharedFrom: row.sharedFrom, ownShare: row.raw.share } : {}),
   }
