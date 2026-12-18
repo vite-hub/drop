@@ -100,7 +100,7 @@ const notify = useNotify()
 const toast = useToast()
 const syncNotice = useId()
 onScopeDispose(() => toast.remove(syncNotice))
-const { copy, copied } = useCopy()
+const { copy, copyLoading, copied } = useCopy()
 const { remove, restore, setPinned } = useDropActions()
 const [DefineDetails, ReuseDetails] = createReusableTemplate()
 const [DefineActivity, ReuseActivity] = createReusableTemplate()
@@ -114,6 +114,7 @@ const video = computed(() => (drop.value.kind === "file" ? videoType(drop.value.
 const pdf = computed(() => drop.value.kind === "file" && isPdf(drop.value.filename))
 const owner = computed(() => drop.value.isOwner)
 const { data: me } = useMe()
+const realtimeEnabled = useRuntimeConfig().public.realtime
 const showDescription = computed(() => owner.value || (Boolean(me.value) && !publicView))
 const visitor = computed(() => publicView && !me.value)
 const openCount = computed(() => comments.value.filter(needsLook).length)
@@ -168,7 +169,7 @@ const agentOwner = useAgentOwner()
 const panelTab = ref<"comments" | "agent">("comments")
 const agentOpened = ref(false)
 const listShown = computed(() => commentsOpen.value && panelTab.value === "comments")
-const agentShown = computed(() => commentsOpen.value && panelTab.value === "agent")
+const agentShown = computed(() => reviewTab.value === "agent")
 const unseen = ref(drop.value.unseen?.count ?? 0)
 let unseenRequest = 0
 const unreadMessages = ref(new Set(drop.value.unseen?.messages))
@@ -235,7 +236,7 @@ function showComments() {
 }
 async function showAgent(comment?: DropComment, focus = true) {
   if (!(await leaveText())) return
-  popover.value = null
+  popover.value = lightbox.value = null
   commentMode.value = false
   await nextTick()
   showPanel("agent")
@@ -303,6 +304,12 @@ function trackPageDraft(id: string, pending: boolean) {
   if (pending) pageDrafts.add(id)
   else pageDrafts.delete(id)
 }
+async function focusCommentsPanel(selected?: string) {
+  const panel = commentsRef.value ?? (await until(commentsRef).toBeTruthy({ timeout: 5_000 }))
+  if (!listShown.value || popover.value) return
+  if (selected) panel?.focusComment(selected)
+  else panel?.focusComposer()
+}
 async function commentOnPage() {
   if (!(await leaveText())) return
   popover.value = null
@@ -313,15 +320,12 @@ async function commentOnPage() {
     return pageTab.value?.focus()
   }
   showComments()
-  await nextTick()
-  commentsRef.value?.focusComposer()
+  await focusCommentsPanel()
 }
 async function backToComments() {
   const selected = popover.value?.type === "thread" ? popover.value.id : undefined
   popover.value = null
-  await nextTick()
-  if (selected) commentsRef.value?.focusComment(selected)
-  else commentsRef.value?.focusComposer()
+  await focusCommentsPanel(selected)
 }
 const app = useAppFiles(drop)
 const { pages, page, location: appAt } = app
@@ -484,11 +488,28 @@ function refreshComments() {
   void siteReview?.refresh()
   void refreshUnseen()
 }
-watch([presence.commentsChange, presence.notices], () => {
-  state.preferPrimaryComments()
+const FOCUS_REFRESH_REALTIME_MS = 30_000
+const FOCUS_REFRESH_MS = 10_000
+let lastCommentsSync = Date.now()
+function syncComments(primary = false) {
+  lastCommentsSync = Date.now()
+  if (primary) state.preferPrimaryComments()
   refreshComments()
+}
+state.onWrote(() => (lastCommentsSync = Date.now()))
+watch(
+  () => drop.value.id,
+  () => (lastCommentsSync = Date.now()),
+)
+watch(presence.commentsChange, () => syncComments(true))
+watch(presence.notices, () => {
+  if (!state.wroteRecently()) syncComments(true)
 })
-useEventListener("focus", refreshComments)
+useEventListener("focus", () => {
+  const livePresence = Boolean(realtimeEnabled && me.value && !visitor.value && !trashed.value)
+  if (Date.now() - lastCommentsSync < (livePresence ? FOCUS_REFRESH_REALTIME_MS : FOCUS_REFRESH_MS)) return
+  syncComments()
+})
 let approvalRefreshPending = false
 watch(presence.approvalNotices, () => {
   approvalRefreshPending = deciding.value && Boolean(drop.value.decisions?.length)
@@ -593,10 +614,19 @@ function onFirstKeysInput(event: Event) {
 async function editAt(point: ReadEditPoint, preview: EditPreviewTarget) {
   if (live.opening.value || editing.value) return
   if (editPoint.value) finishEditAt()
-  clickedSource.value = drop.value.content
+  clickedSource.value = drop.value.content ?? undefined
   editPoint.value = point
   editPreview = preview
   preloadEditor()
+  if (clickedSource.value === undefined && drop.value.kind === "markdown") {
+    void rawMarkdown().then(
+      (source) => {
+        if (editPoint.value === point) clickedSource.value = source
+        return undefined
+      },
+      () => undefined,
+    )
+  }
   await nextTick()
   if (editPoint.value !== point) return
   firstKeys.value?.focus({ preventScroll: true })
@@ -702,8 +732,9 @@ onBeforeRouteUpdate((to, from) => {
 useEventListener("beforeunload", (event) => {
   if (live.atRisk.value || handoff.pending()) event.preventDefault()
 })
-function startEdit(point?: ReadEditPoint) {
-  if (!canEditDocument.value || live.opening.value || writing.value) return
+let editSourceStarting = false
+async function startEdit(point?: ReadEditPoint) {
+  if (!canEditDocument.value || live.opening.value || editSourceStarting || writing.value) return
   commentMode.value = false
   if (point) hideComments()
   else closeComments()
@@ -712,6 +743,16 @@ function startEdit(point?: ReadEditPoint) {
   detailsPop.value = false
   editPoint.value = point
   preloadEditor()
+  if (point && clickedSource.value === undefined) {
+    editSourceStarting = true
+    try {
+      const source = await rawMarkdown().catch(() => undefined)
+      if (source !== undefined && editPoint.value === point) clickedSource.value = source
+    } finally {
+      editSourceStarting = false
+    }
+    if (!canEditDocument.value || live.opening.value || writing.value || editPoint.value !== point) return
+  }
   void live.open()
 }
 onMounted(() =>
@@ -875,13 +916,16 @@ async function dismissPopover(discardDraft = false) {
   await nextTick()
   if (document.activeElement === document.body) restoreToolFocus()
 }
-watch(floatShown, async (open) => {
-  if (!open) return
-  await nextTick()
-  await whenHeld()
-  if (floatShown.value && !keepThreadFocus.value)
-    floatRef.value?.querySelector<HTMLElement>("[data-comment-editor] textarea")?.focus()
-})
+watch(
+  () => floatShown.value && popoverRef.value,
+  async (open) => {
+    if (!open) return
+    await nextTick()
+    await whenHeld()
+    if (floatShown.value && !keepThreadFocus.value)
+      floatRef.value?.querySelector<HTMLElement>("[data-comment-editor] textarea")?.focus()
+  },
+)
 watch(
   () => pinThread.value && popoverRef.value,
   async (open) => {
@@ -1348,10 +1392,12 @@ onKeyStroke("Escape", (event) => {
   annotations.dismiss()
 })
 
-function download() {
+async function download() {
   if (!drop.value.url) return
   const anchor = document.createElement("a")
-  const commented = withComments.value ? clipboardMarkdown.value : null
+  const commented = withComments.value
+    ? (clipboardMarkdown.value ?? (await rawMarkdown().then(formatClipboardMarkdown, () => null)))
+    : null
   const blobUrl = commented === null ? null : URL.createObjectURL(new Blob([commented], { type: "text/markdown" }))
   anchor.href = blobUrl ?? drop.value.url
   anchor.download = drop.value.filename
@@ -1972,23 +2018,79 @@ function pillButton({ id, item }: PillAction) {
   }
 }
 const pressPill = ({ id, item }: PillAction, event: MouseEvent) => (id === "share" ? openShare(event) : item.run?.())
-const clipboardMarkdown = computed(() => {
-  const { kind, content, version } = drop.value
-  if (kind !== "markdown" || content === undefined) return null
+let markdownLoad: { key: string; text: Promise<string> } | null = null
+const loadedMarkdown = ref<{ key: string; content: string } | null>(null)
+const markdownKey = (d: Pick<DropDetail, "id" | "version">) => `${d.id}@${d.version}`
+function rawMarkdown() {
+  const d = drop.value
+  if (d.kind !== "markdown") return Promise.reject(new Error("Not a markdown drop"))
+  if (d.content != null) return Promise.resolve(d.content)
+  const key = markdownKey(d)
+  if (loadedMarkdown.value?.key === key) return Promise.resolve(loadedMarkdown.value.content)
+  if (markdownLoad?.key !== key) {
+    const url = d.url ?? `${dropPath(d)}.md`
+    const text = $fetch<string>(url, {
+      ...(d.url ? {} : { query: { v: d.version } }),
+      responseType: "text",
+    }).then((source) => {
+      if (markdownKey(drop.value) === key) loadedMarkdown.value = { key, content: source }
+      return source
+    })
+    markdownLoad = { key, text }
+    text.catch(() => {
+      if (markdownLoad?.text === text) markdownLoad = null
+    })
+  }
+  return markdownLoad.text
+}
+const formatClipboardMarkdown = (content: string) => {
   const source = absoluteFileLinks(content, markdownOrigin)
-  return withComments.value ? markdownWithComments(source, exportedComments.value, markdownOrigin, version) : source
+  return withComments.value
+    ? markdownWithComments(source, exportedComments.value, markdownOrigin, drop.value.version)
+    : source
+}
+const clipboardMarkdown = computed(() => {
+  const d = drop.value
+  if (d.kind !== "markdown") return null
+  const content = d.content ?? (loadedMarkdown.value?.key === markdownKey(d) ? loadedMarkdown.value.content : undefined)
+  return content != null ? formatClipboardMarkdown(content) : null
 })
-const sendMarkdown = () => send({ type: "doc-markdown", text: clipboardMarkdown.value })
+const sendMarkdown = () => {
+  const cached = clipboardMarkdown.value
+  if (cached !== null) {
+    send({ type: "doc-markdown", text: cached })
+    return
+  }
+  if (drop.value.kind !== "markdown") {
+    send({ type: "doc-markdown", text: null })
+    return
+  }
+  const key = markdownKey(drop.value)
+  return rawMarkdown().then(
+    (source) => {
+      if (markdownKey(drop.value) === key) send({ type: "doc-markdown", text: formatClipboardMarkdown(source) })
+      return undefined
+    },
+    () => {
+      if (markdownKey(drop.value) === key) send({ type: "doc-markdown", text: null })
+      return undefined
+    },
+  )
+}
 const copyMarkdown = (announce?: string) => {
   const text = clipboardMarkdown.value
-  if (text === null) return notify.alert("Couldn't copy")
-  return copy(text, { key: "markdown", announce })
+  if (text !== null) return copy(text, { key: "markdown", announce })
+  if (drop.value.kind !== "markdown") return notify.alert("Couldn't copy")
+  return copyLoading(rawMarkdown().then(formatClipboardMarkdown), { key: "markdown", announce })
 }
 watch(
   () => copied("markdown"),
   (on) => on && docHeader.value && send({ type: "doc-copied" }),
 )
-watch([withComments, exportedComments], () => ready.value && docHeader.value && sendMarkdown())
+watch(
+  [withComments, exportedComments],
+  () => ready.value && docHeader.value && clipboardMarkdown.value !== null && sendMarkdown(),
+)
 const feedbackBase = useShareUrl(drop, () =>
   pageErrors.value.length && drop.value.kind === "html" ? drop.value.version : undefined,
 )
@@ -2262,16 +2364,18 @@ const { submit } = usePinSubmit({
   closed: () => send({ type: "clear-selection" }),
   sent: showSent,
   fail: async (reason) => {
-    await nextTick()
-    await popoverRef.value?.fail(reason)
+    const box = popoverRef.value ?? (popover.value ? await until(popoverRef).toBeTruthy({ timeout: 5_000 }) : null)
+    await box?.fail(reason)
   },
 })
 
 async function keepFocus() {
   await nextTick()
   if (document.activeElement && document.activeElement !== document.body) return
-  if (listShown.value) commentsRef.value?.focusComposer()
-  else reviewDock.value?.focusTrigger()
+  if (listShown.value) {
+    const panel = commentsRef.value ?? (await until(commentsRef).toBeTruthy({ timeout: 5_000 }))
+    if (listShown.value && (!document.activeElement || document.activeElement === document.body)) panel?.focusComposer()
+  } else reviewDock.value?.focusTrigger()
 }
 
 async function resolve(id: string, resolved: boolean) {
@@ -3041,14 +3145,26 @@ const reviewing = computed(
 )
 const dockOpen = computed(() => commentsOpen.value && !trashed.value && !floating.value && !awaitingSpot.value)
 const sideReview = computed(() => !trashed.value && !lightbox.value && githubReview.value)
+const sidePanel = computed(() => Boolean(sideReview.value) || (agentOwner.value && !trashed.value && !lightbox.value))
 const reviewTab = computed(() => {
-  if (!sideReview.value) return null
+  if (!sidePanel.value) return null
   if (reviewOpen.value) return "review"
-  return listShown.value && dockOpen.value && !popover.value && !siteRef.value?.pending ? "comments" : null
+  return dockOpen.value && !popover.value && !siteRef.value?.pending ? panelTab.value : null
 })
 watch(sideReview, (available) => {
   if (!available) reviewOpen.value = false
 })
+onMounted(() =>
+  watch(
+    () => route.query.review === "1" && route.path === dropPath(drop.value) && !!sideReview.value,
+    (requested) => {
+      if (!requested) return
+      void setQuery({ review: undefined })
+      void showReview()
+    },
+    { immediate: true },
+  ),
+)
 const wholePage = computed(() => pageComments.value.filter((comment) => comment.kind === "page" && needsLook(comment)))
 const pageTabShown = computed(
   () =>
@@ -3595,11 +3711,11 @@ watch(
     </p>
   </DefineCommentTarget>
   <DefineList>
-    <ViewerComments
+    <LazyViewerComments
       v-if="!popover && !siteRef?.pending"
       v-show="panelTab === 'comments'"
       ref="commentsRef"
-      :class="agentOwner && !sideReview && '[&_[data-slot=comment-panel-title]]:sr-only'"
+      :class="(agentOwner || sidePanel) && '[&_[data-slot=comment-panel-title]]:sr-only'"
       v-model:status="commentsStatus"
       :can-comment="canCommentOnPage"
       :comments="panelComments"
@@ -3617,14 +3733,6 @@ watch(
           <DropCopyButton aria-label="Copy feedback for your agent" size="sm" :value="feedback" />
         </UiTooltip>
         <UiButton
-          v-if="sideReview && agentOwner"
-          aria-label="Message your agent"
-          icon="i-mingcute-ai-line"
-          size="sm"
-          variant="ghost"
-          @click="toggleAgent"
-        />
-        <UiButton
           v-if="!sideReview && !agentOwner"
           aria-label="Collapse comments"
           icon="i-mingcute-down-line"
@@ -3633,7 +3741,7 @@ watch(
           @click="closeComments"
         />
       </template>
-    </ViewerComments>
+    </LazyViewerComments>
   </DefineList>
   <DefineComposer>
     <div id="drop-site-composer" v-show="siteRef?.pending" class="flex min-h-0 flex-1 flex-col" />
@@ -3670,10 +3778,12 @@ watch(
 
   <ViewerReviewLayout
     :tab="reviewTab"
-    :available="!!githubReview && !trashed"
+    :review="!!githubReview && !trashed"
     :has-comments="hasComments"
+    :agent="!!agentOwner && !trashed"
     @review="showReview"
     @comments="showComments"
+    @agent="showAgent(undefined, false)"
     @close="closeReview"
   >
     <WorkspacePanel
@@ -3977,7 +4087,7 @@ watch(
             :bare="!dockTools"
             :class="{ invisible: siteRef?.capturing || (variants?.immersive && !variants.canvas && !reviewing) }"
             :editing="editing || !!editPoint"
-            :open="dockOpen && !reviewTab"
+            :open="dockOpen && !reviewTab && (panelTab === 'comments' || !!popover || !!siteRef?.pending)"
             :label="panelTab === 'agent' ? 'Agent' : 'Comments'"
             :keep-focus="keepThreadFocus || panelTab === 'agent'"
             :overlay="Boolean(lightbox)"
@@ -4087,19 +4197,9 @@ watch(
                 :comments="hasComments ? openCount : undefined"
                 :tab="panelTab"
                 @close="closeComments"
-                @update:tab="showPanel"
+                @update:tab="$event === 'agent' ? showAgent() : showPanel($event)"
               />
-              <LazyViewerAgent
-                v-if="agentOpened"
-                v-show="panelTab === 'agent'"
-                :key="drop.id"
-                ref="agentRef"
-                :comments="comments"
-                :drop="drop.id"
-                :shown="agentShown"
-                @open-comment="focusComment"
-              />
-              <ReuseList v-if="!sideReview" />
+              <ReuseList v-if="!sidePanel" />
             </template>
             <template v-if="questionsButton" #float>
               <button
@@ -4279,7 +4379,7 @@ watch(
                   :waiting="recovery.docked.value ? deliveryCount : 0"
                   :reference="reviewDock?.toolbar ?? undefined"
                   :list-open="listShown && !popover"
-                  :list-id="sideReview ? 'drop-review' : 'drop-comments'"
+                  :list-id="sidePanel ? 'drop-review' : 'drop-comments'"
                   :pins="!inInbox && showPinToggle"
                   :pins-shown="overlays.pins"
                   @toggle="toggleCommentMode"
@@ -4390,11 +4490,23 @@ watch(
         :key="drop.id"
         :drop-id="drop.id"
         :review="githubReview"
+        :open="reviewOpen"
         :refresh-target="() => state.drop.refresh()"
         @sent="reviewOpen && closeReview()"
       />
     </template>
-    <template #comments><ReuseList v-if="sideReview" /></template>
+    <template #comments><ReuseList v-if="sidePanel" /></template>
+    <template #agent>
+      <LazyViewerAgent
+        v-if="agentOpened"
+        :key="drop.id"
+        ref="agentRef"
+        :comments="comments"
+        :drop="drop.id"
+        :shown="agentShown"
+        @open-comment="focusComment"
+      />
+    </template>
   </ViewerReviewLayout>
 
   <Teleport to="body">
@@ -4416,7 +4528,7 @@ watch(
         class="px-3 pt-2.5"
         :changes="popover.pending.changes"
       />
-      <ViewerPinComposer v-if="compactFloat" ref="popoverRef" @cancel="dismissPopover(true)" @submit="submit" />
+      <LazyViewerPinComposer v-if="compactFloat" ref="popoverRef" @cancel="dismissPopover(true)" @submit="submit" />
       <ReuseComposer v-else />
     </section>
     <Transition

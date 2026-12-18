@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import * as v from "valibot"
-import type { GitHubPull } from "#shared/types"
+import type { GitHubPull, PullDrop } from "#shared/types"
 
 const props = defineProps<{
   dropId: string
   review: GitHubPull & { connected: boolean; preview?: string }
   refreshTarget: () => Promise<unknown>
+  open: boolean
 }>()
 const notify = useNotify()
 const emit = defineEmits<{ sent: [] }>()
@@ -14,6 +15,19 @@ watch(
   () => props.review.connected,
   (value) => (connected.value = value),
 )
+
+const drops = useApi<PullDrop[]>(() => `/api/drops/${props.dropId}/github-review`, {
+  key: () => keys.pullDrops(props.dropId),
+  query: computed(() => ({ preview: props.review.preview })),
+  default: () => [],
+  immediate: false,
+  lazy: true,
+  server: false,
+})
+watch([connected, () => props.open], ([isConnected, isOpen]) => isConnected && isOpen && drops.refresh(), {
+  immediate: true,
+})
+const stateOf = (drop: PullDrop) => (drop.pending ? `${drop.pending} pending` : drop.reviewed ? "Reviewed" : "")
 
 type Verdict = "COMMENT" | "APPROVE" | "REQUEST_CHANGES"
 const verdicts: { value: Verdict; label: string; icon: string }[] = [
@@ -43,6 +57,7 @@ async function send() {
       body: { target: { repo, number }, preview, event: verdict.value, message: message.value },
     })
     emit("sent")
+    void drops.refresh()
     message.value = ""
     const count = sent.comments ? ` with ${sent.comments} ${sent.comments === 1 ? "comment" : "comments"}` : ""
     notify.say(`Review sent${count}`, {
@@ -76,6 +91,20 @@ async function send() {
       <UiButton block external icon="i-mingcute-github-line" label="Connect GitHub" size="sm" :to="connectUrl" />
     </template>
     <template v-else>
+      <nav v-if="drops.data.value.length > 1" aria-label="Drops in this pull request" class="flex flex-col">
+        <p class="px-1 pb-1 text-xs text-muted">Drops in this pull request</p>
+        <NuxtLink
+          v-for="item in drops.data.value"
+          :key="item.id"
+          :aria-current="item.id === dropId ? 'page' : undefined"
+          class="flex items-center gap-2 rounded-md px-1 py-1.5 text-sm hover:bg-elevated aria-[current]:font-medium"
+          :to="{ path: item.path, query: { review: '1' } }"
+        >
+          <Icon class="size-4 shrink-0 text-muted" :name="KIND_ICONS[item.kind]" />
+          <span class="truncate">{{ item.title }}</span>
+          <span class="ml-auto shrink-0 text-xs text-muted">{{ stateOf(item) }}</span>
+        </NuxtLink>
+      </nav>
       <UiRadioGroup
         v-model="verdict"
         aria-label="Verdict"
