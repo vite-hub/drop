@@ -201,6 +201,8 @@ const forbidden = (): GitHubSectionError => ({
   message: "GitHub didn't let you read this pull request. The Drop GitHub App may not be installed on it.",
 })
 
+const unreachable = (): GitHubSectionError => ({ code: "unreachable", message: "GitHub didn't answer. Try again." })
+
 function sectionError(error: unknown): GitHubSectionError {
   if (error instanceof RateLimitedError)
     return defined({
@@ -209,7 +211,7 @@ function sectionError(error: unknown): GitHubSectionError {
       retryAt: iso(error.resetAt),
     })
   if (error instanceof ForgeApiError && (error.status === 403 || error.status === 404)) return forbidden()
-  return { code: "unreachable", message: "GitHub didn't answer. Try again." }
+  return unreachable()
 }
 
 export const readPull = defineCachedFunction(
@@ -251,7 +253,8 @@ export const readPull = defineCachedFunction(
 
     if (headChecks && details?.checks) {
       read.checks = toChecks(details.checks, headChecks)
-      if (checks.status === "fulfilled" && checks.value.warnings?.length) read.errors.checks = forbidden()
+      const warning = checks.status === "fulfilled" ? checks.value.warnings?.[0] : undefined
+      if (warning) read.errors.checks = [403, 404].includes(warning.cause?.status ?? 0) ? forbidden() : unreachable()
     } else read.errors.checks = sectionError(rejection(checks))
 
     if (threads.status === "fulfilled" && comments.status === "fulfilled") {

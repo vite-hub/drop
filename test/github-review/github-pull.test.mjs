@@ -380,6 +380,14 @@ test("checks GitHub only partly lets the app read say so and keep the rest", asy
   assert.equal(pull.errors.checks?.code, "forbidden")
 })
 
+test("checks that failed to load for another reason than permission are not blamed on the app", async () => {
+  await linked()
+  github({ [`/repos/acme/app/commits/${HEAD}/check-runs`]: new Response("upstream down", { status: 502 }) })
+  const pull = await read()
+  assert.ok(pull.checks)
+  assert.equal(pull.errors.checks?.code, "unreachable")
+})
+
 test("a used-up GitHub rate limit says when to read again", async () => {
   await linked()
   const reset = Math.floor(Date.now() / 1000) + 3600
