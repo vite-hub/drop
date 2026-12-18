@@ -4,7 +4,7 @@ import type { ConnectedAgent } from "#shared/types"
 export const useAgentList = () => useApi("/api/agents", { key: keys.agents, default: () => [] })
 
 export function useAgents() {
-  const { data: agents, status, refresh } = useAgentList()
+  const { data: agents, status } = useAgentList()
   const notify = useNotify()
   const confirm = useConfirm()
 
@@ -24,7 +24,7 @@ export function useAgents() {
     } catch (error) {
       notify.fail(`Couldn't disconnect ${agent.name}`, error)
     }
-    await refresh()
+    await refreshNuxtData([keys.agents, keys.agentMachines])
   }
 
   return { agents, status, disconnect }
@@ -65,7 +65,7 @@ export function useAgentMachines() {
     } catch (error) {
       notify.fail(`Couldn't disconnect ${row.machine}`, error)
     }
-    await refresh()
+    await refreshNuxtData([keys.agentMachines, keys.agents])
   }
 
   return { machines, status, refresh, change, disconnect }
