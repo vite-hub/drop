@@ -502,7 +502,7 @@ async function seen(who, { thread, message, image }) {
       : {}),
     webhookActivity: await listActivity(0),
     deliveries: sql.prepare("SELECT count(*) AS n FROM inbox_deliveries").get().n,
-    notices: (await flushComments(), state.notices.length),
+    notices: (await flushComments(), state.notices.filter(({ definition }) => definition !== "conversation").length),
   }
 }
 // Watch links and times differ between any two reads.
@@ -544,6 +544,14 @@ test.each([
       .replaceAll(real.image.blobKey, none.image.blobKey)
       .replaceAll(real.image.id, none.image.id)
   for (const place of Object.keys(before)) assert.equal(named(stable(after[place])), stable(before[place]), place)
+  // The owner's open Agent tab hears of the message and the reply, and nobody else's does.
+  assert.deepEqual(
+    state.notices.filter(({ definition }) => definition === "conversation"),
+    [
+      { definition: "conversation", room: "doc", body: { type: "agent", sent: message.id }, users: ["ada"] },
+      { definition: "conversation", room: "doc", body: { type: "agent" }, users: ["ada"] },
+    ],
+  )
   assert.equal((await conversation()).body.thread.length, 2)
 })
 

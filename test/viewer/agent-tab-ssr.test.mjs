@@ -160,6 +160,8 @@ test("the live view frames Everyplace with the local network features delegated"
   assert.match(frame, / referrerpolicy="origin"/)
 })
 
+const withoutRealtime = { useRuntimeConfig: () => ({ public: { realtime: false } }), useThrottleFn: (run) => run }
+
 test("the visible Agent tab refreshes empty and replied conversations until hidden", async () => {
   const shown = vue.ref(true)
   const fetch = vi
@@ -176,6 +178,7 @@ test("the visible Agent tab refreshes empty and replied conversations until hidd
     useIntervalFn,
     isFinalStatus,
     isPendingStart,
+    ...withoutRealtime,
     $fetch: fetch,
   })
   const scope = vue.effectScope()
@@ -225,6 +228,7 @@ test("after a delivered start the panel keeps refreshing, and follows the new se
     useIntervalFn: followingInterval,
     isFinalStatus,
     isPendingStart,
+    ...withoutRealtime,
     $fetch: fetch,
   })
   const scope = vue.effectScope()
