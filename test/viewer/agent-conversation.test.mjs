@@ -1,11 +1,15 @@
-// The owner's side of the private conversation: a message shows the moment it's sent.
+// The owner's side of the private conversation: a message shows the moment it's sent, and the room brings the rest.
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
+import { useThrottleFn } from "@vueuse/core"
 import { ModuleKind, transpileModule } from "typescript"
 import { afterEach, beforeEach, test, vi } from "vite-plus/test"
 import * as vue from "vue"
 import { compileScript, parse } from "vue/compiler-sfc"
 import { isFinalStatus, isPendingStart } from "../../app/utils/agent-status.ts"
+
+const { connect } = vi.hoisted(() => ({ connect: vi.fn() }))
+vi.mock("@vite-hub/realtime/client/notices", () => ({ connectRealtimeNotices: connect }))
 
 const REQUEST = "5f0c1b1e-7d3f-4c53-9d53-0c7a5a1f4a10"
 const AUTHOR = { id: "ada", name: "Ada" }
@@ -33,7 +37,7 @@ const conversationOf = (thread = [], statuses = {}) => ({
   start: { project: null, last: null, allowed: true },
 })
 
-let calls, server, hold
+let rooms, calls, server, hold, realtime
 const count = (method) => calls.filter((call) => call.method === method).length
 
 /** VueUse's interval, which starts no timer outside a browser. */
@@ -51,16 +55,33 @@ function useIntervalFn(run, every) {
   return { pause, resume }
 }
 
+function fakeRoom() {
+  const notices = new Set()
+  const statuses = new Set()
+  return {
+    destroy: vi.fn(),
+    onNotice: (listener) => notices.add(listener),
+    onStatus: (listener) => statuses.add(listener),
+    notify: () => notices.forEach((listener) => listener({ type: "agent" })),
+    status: (status) => statuses.forEach((listener) => listener(status)),
+  }
+}
+
 beforeEach(() => {
+  rooms = []
   calls = []
   server = conversationOf()
   hold = {}
+  realtime = false
+  connect.mockImplementation(() => rooms[rooms.push(fakeRoom()) - 1])
   const auto = {
     ...vue,
     useIntervalFn,
+    useThrottleFn,
     isFinalStatus,
     isPendingStart,
     useDocumentVisibility: () => vue.ref("visible"),
+    useRuntimeConfig: () => ({ public: { realtime } }),
     errorText: (error, fallback) => error?.message ?? fallback,
     withImages: (data) => data,
     // A test that sets `hold.GET` or `hold.POST` to a promise keeps that request open until it settles.
@@ -76,6 +97,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
+  connect.mockReset()
 })
 
 async function open() {
@@ -205,4 +227,48 @@ test("the composer empties as the message leaves and takes everything back when 
   await draft.submit()
   assert.deepEqual(requests[1], { body: "Ship it", comments: [2], requestId: requests[0].requestId, files: [image] })
   assert.equal(draft.body.value, "")
+})
+
+test("a room notice brings one read, and the fast poll stops while the room is open", async () => {
+  realtime = true
+  server = conversationOf([stored("m1", "Ship it")], { m1: { status: "sent", at: 1 } })
+  vi.useFakeTimers()
+  const { agent, scope } = await open()
+  try {
+    assert.deepEqual(connect.mock.calls, [["conversation", "card"]])
+    assert.equal(count("GET"), 1)
+    await vi.advanceTimersByTimeAsync(5000)
+    assert.equal(count("GET"), 2, "until the room opens, a waiting message is polled every 5 s")
+    rooms[0].status("connected")
+    await vi.advanceTimersByTimeAsync(1000)
+    assert.equal(count("GET"), 3, "opening the room catches up once")
+    await vi.advanceTimersByTimeAsync(20_000)
+    assert.equal(count("GET"), 3)
+    server = conversationOf(server.thread, { m1: { status: "delivered", at: 2 } })
+    rooms[0].notify()
+    await vi.advanceTimersByTimeAsync(0)
+    assert.equal(count("GET"), 4)
+    assert.equal(agent.conversation.value.statuses.m1.status, "delivered")
+    await vi.advanceTimersByTimeAsync(30_000)
+    assert.equal(count("GET"), 5, "one safety poll in 30 s")
+    rooms[0].status("disconnected")
+    await vi.advanceTimersByTimeAsync(5000)
+    assert.equal(count("GET"), 6, "a closed room falls back to the fast poll")
+  } finally {
+    scope.stop()
+  }
+  assert.equal(rooms[0].destroy.mock.calls.length, 1)
+})
+
+test("without realtime no room opens and a waiting message keeps the 5 s poll", async () => {
+  server = conversationOf([stored("m1", "Ship it")], { m1: { status: "sent", at: 1 } })
+  vi.useFakeTimers()
+  const { scope } = await open()
+  try {
+    await vi.advanceTimersByTimeAsync(10_000)
+    assert.equal(count("GET"), 3)
+    assert.equal(connect.mock.calls.length, 0)
+  } finally {
+    scope.stop()
+  }
 })

@@ -1,4 +1,5 @@
 import type { CommentUser } from "vite-hub/comments/client"
+import { connectRealtimeNotices } from "@vite-hub/realtime/client/notices"
 import type { AgentConversation, AgentMessage, AgentMessageStatus } from "#shared/agent-thread"
 
 const REFRESH = 5000
@@ -43,14 +44,28 @@ export function useAgentConversation(drop: string, shown: () => boolean, author:
       Boolean(following.value) ||
       Object.values(conversation.value?.statuses ?? {}).some(({ status }) => !isFinalStatus(status)),
   )
-  const interval = computed(() => (moving.value ? REFRESH : IDLE_REFRESH))
+  const { realtime } = useRuntimeConfig().public
+  const connected = ref(false)
+  const noticed = useThrottleFn(refresh, 300, true)
+  const interval = computed(() => (moving.value && !connected.value ? REFRESH : IDLE_REFRESH))
   const { pause, resume } = useIntervalFn(refresh, interval, { immediate: false })
   watch(
     watching,
-    (on) => {
+    (on, _, onCleanup) => {
       if (!on) return pause()
       resume()
       void refresh()
+      if (!realtime) return
+      const room = connectRealtimeNotices("conversation", drop)
+      room.onNotice(() => void noticed())
+      room.onStatus((status) => {
+        connected.value = status === "connected"
+        if (connected.value) void noticed()
+      })
+      onCleanup(() => {
+        room.destroy()
+        connected.value = false
+      })
     },
     { immediate: true },
   )

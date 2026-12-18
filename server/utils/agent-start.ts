@@ -4,6 +4,7 @@ import { db } from "vite-hub/database"
 import { type AgentStart, AgentStartSchema, type ResponsibleSession } from "#shared/agent-thread"
 import { agentFeedEvents, dropVersions } from "../databases/default/index"
 import { agentMachine, pendingStart, tellAgentFeed } from "./agent-feed"
+import { notifyAgent } from "./agent-notices"
 import { responsibleSession } from "./agent-sessions"
 import type { DropRow } from "./drops"
 import { logDrop } from "./logs"
@@ -99,7 +100,7 @@ export async function startSession(event: H3Event, drop: DropRow): Promise<Agent
       createdAt: Date.now(),
     })
     .onConflictDoNothing()
-  await tellAgentFeed(drop.ownerId, event)
+  await Promise.all([tellAgentFeed(drop.ownerId, event), notifyAgent(drop, event)])
   logDrop(event, drop, { change: "agent-start" })
   return (await asked())!
 }

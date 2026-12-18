@@ -20,6 +20,7 @@ import {
   messageReplied,
   messageStatuses,
 } from "./agent-feed"
+import { notifyAgent } from "./agent-notices"
 import { agentSessions, responsibleSession } from "./agent-sessions"
 import { agentStart, startAllowed } from "./agent-start"
 import { authError } from "./auth-errors"
@@ -196,6 +197,7 @@ async function deliver(
     actionId,
     session: (await responsibleSession(drop))?.session ?? null,
   })
+  await notifyAgent(drop, event)
   const [[message], statuses] = await Promise.all([toMessages([thread], who), messageStatuses(drop.id, messageId)])
   return { message: message!, status: statuses.get(messageId)! }
 }
