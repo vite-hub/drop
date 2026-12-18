@@ -113,6 +113,7 @@ export const state = (globalThis.dropTest = {
   ogRenders: [],
   refreshedLinks: [],
   notices: [],
+  closedRooms: [],
   kv: new Map(),
   schedules: [],
   ogBrowser: true,
@@ -272,6 +273,7 @@ export function reset() {
   state.ogRenders.length = 0
   state.refreshedLinks.length = 0
   state.notices.length = 0
+  state.closedRooms.length = 0
   state.kv.clear()
   state.schedules.length = 0
   state.authSecret = "test-only-secret-at-least-thirty-two-characters"

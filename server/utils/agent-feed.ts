@@ -22,6 +22,7 @@ import { isRealtimeAvailable, useRealtime } from "vite-hub/realtime/server"
 import { defineHandler, type H3Event } from "vite-hub/server"
 import * as v from "valibot"
 import type { AgentMessageStatus } from "#shared/agent-thread"
+import { appRole } from "#shared/roles"
 import { agentFeedListeners as listeners, agentFeedEvents as events } from "../databases/default/index"
 import { responsibleSession } from "./agent-sessions"
 import { authError } from "./auth-errors"
@@ -227,6 +228,11 @@ export async function agentRoomUser(event: H3Event, request: Request) {
   const owner = await feedOwner(request, event).catch(() => null)
   const listener = query.output.id ?? request.headers.get(LISTENER_HEADER) ?? "-"
   return owner ? { id: `${owner}/${listener}` } : null
+}
+
+export async function closeAgentFeedOnRoleLoss(user: { id: string; role?: unknown; banned?: boolean | null }) {
+  if (appRole(user.role) === "admin" && !user.banned) return
+  await connect.close(user.id)
 }
 
 export async function agentComputers(owner: string) {

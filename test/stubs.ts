@@ -142,6 +142,10 @@ export const useRealtime = definition => ({
       globalThis.dropTest.notices.push({ definition, room, body, ...options })
       const error = deliveryError()
       return error ? [error, undefined] : [undefined, { delivered: 1 }]
+    },
+    close: async (options = {}) => {
+      globalThis.dropTest.closedRooms.push({ definition, room, ...options })
+      return [undefined, { closed: options.users?.length ?? 0 }]
     }
   })
 })`,

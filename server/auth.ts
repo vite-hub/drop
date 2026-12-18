@@ -150,6 +150,9 @@ export default defineAuth(({ env, requestOrigin }) => {
           },
           after: async (user, context) => auditDeletion(user, context, "success"),
         },
+        update: {
+          after: async (user) => (await import("./utils/agent-feed")).closeAgentFeedOnRoleLoss(user),
+        },
       },
       session: {
         create: {

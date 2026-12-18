@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm"
 import { defineHandler, HTTPError } from "vite-hub/server"
 import { db } from "vite-hub/database"
 import { oauthConsent } from "../../databases/default/index"
+import { connect } from "../../utils/agent-feed"
 import { requireIdentity } from "../../utils/identity"
 import { logAudit } from "../../utils/logs"
 import { revokeAgentClient } from "../../utils/oauth-resources"
@@ -16,6 +17,7 @@ export default defineHandler(async (event) => {
     .limit(1)
   if (!consent) throw new HTTPError({ status: 404, statusText: "No connected agent with that id." })
   await revokeAgentClient(who.userId, consent.clientId)
+  await connect.close(who.userId)
   logAudit(event, who, "agent.disconnect", { type: "oauth-client", id: consent.clientId })
   return { ok: true }
 })

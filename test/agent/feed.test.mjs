@@ -4,6 +4,7 @@ import { createHash, randomBytes } from "node:crypto"
 import { existsSync } from "node:fs"
 import { betterAuth } from "better-auth"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
+import { admin } from "better-auth/plugins"
 import { H3Event, toResponse } from "vite-hub/server"
 import { mcpOAuth, verifyMcpRequest } from "@vite-hub/auth/mcp"
 import { afterEach, beforeEach, test, vi } from "vite-plus/test"
@@ -25,7 +26,8 @@ const { default: byePost } = await import("../../server/api/agent/feed/bye.post.
 const { default: agentsGet } = await import("../../server/api/agents/index.get.ts")
 const { default: everyplaceDelete } = await import("../../server/api/agents/everyplace.delete.ts")
 const { default: agentRoom } = await import("../../server/realtime/agent.ts")
-const { connect } = await import("../../server/utils/agent-feed.ts")
+const { default: agentsDelete } = await import("../../server/api/agents/[id].delete.ts")
+const { connect, closeAgentFeedOnRoleLoss } = await import("../../server/utils/agent-feed.ts")
 const { authRequest } = await import("../../server/utils/logs.ts")
 
 const DROP = "https://drop.example"
@@ -41,7 +43,8 @@ const auth = betterAuth({
   secret: "test-only-secret-at-least-thirty-two-characters",
   database: drizzleAdapter(state.db, { provider: "sqlite", schema: schema.schema }),
   emailAndPassword: { enabled: true },
-  plugins: [...mcpOAuth(dropOAuth(DROP))],
+  plugins: [admin(), ...mcpOAuth(dropOAuth(DROP))],
+  databaseHooks: { user: { update: { after: closeAgentFeedOnRoleLoss } } },
 })
 state.auth = auth
 
@@ -130,9 +133,9 @@ const role = (person, name) => {
 }
 
 beforeEach(() => {
-  sql.exec("DELETE FROM agent_feed_events; DELETE FROM drops")
-  state.kv.clear()
+  sql.exec("DELETE FROM agent_feed_events; DELETE FROM agent_feed_listeners; DELETE FROM drops")
   state.notices.length = 0
+  state.closedRooms.length = 0
   role(ada, "admin")
   role(bob, "member")
   state.who = null
@@ -720,6 +723,60 @@ test("a connected computer that waits a minute costs Drop no database reads", as
   assert.equal(queries.length, before)
 })
 
+const closedUsers = () =>
+  state.closedRooms.map(({ definition, room, users }) => ({ definition, room, users: users.toSorted() }))
+
+test("revoking a grant closes the owner's sockets at once, and the revoked client can't join or read again", async () => {
+  const other = await register()
+  const otherToken = await link(ada, FEED, other)
+  await poll({ id: "two", token: otherToken })
+  await poll({ id: "one" })
+  assert.deepEqual(await joinRoom(otherToken, ada.who.userId, "machine=laptop&id=two"), {
+    user: { id: `${ada.who.userId}/two` },
+    allowed: true,
+  })
+  const consent = sql
+    .prepare("SELECT id FROM oauth_consent WHERE client_id = ? AND user_id = ?")
+    .get(other, ada.who.userId)
+  state.who = ada.who
+  const revoked = await reply(agentsDelete, request(`/api/agents/${consent.id}`, { method: "DELETE", id: consent.id }))
+  assert.equal(revoked.status, 200)
+  assert.deepEqual(closedUsers(), [
+    { definition: "agent", room: ada.who.userId, users: [`${ada.who.userId}/one`, `${ada.who.userId}/two`] },
+  ])
+  assert.deepEqual(await joinRoom(otherToken, ada.who.userId, "machine=laptop&id=two"), { user: null, allowed: false })
+  assert.equal((await poll({ id: "two", token: otherToken })).status, 401)
+  assert.equal((await poll({ id: "one" })).status, 204)
+  assert.equal((await joinRoom(adaToken)).allowed, true)
+})
+
+test("an owner who stops being an admin has every socket closed at once", async () => {
+  await poll({ id: "one" })
+  await poll({ id: "two" })
+  const { internalAdapter } = await auth.$context
+  await internalAdapter.updateUser(ada.who.userId, { name: "Ada L." })
+  assert.deepEqual(state.closedRooms, [])
+  await internalAdapter.updateUser(ada.who.userId, { role: "member" })
+  role(ada, "member")
+  assert.deepEqual(closedUsers(), [
+    { definition: "agent", room: ada.who.userId, users: [`${ada.who.userId}/one`, `${ada.who.userId}/two`] },
+  ])
+  assert.equal((await joinRoom(adaToken)).allowed, false)
+  assert.equal((await poll({ id: "one" })).status, 403)
+})
+
+test("the last read is kept in the database, so another worker sees who listens", async () => {
+  await poll({ id: "one", starts: "0" })
+  assert.deepEqual(
+    sql
+      .prepare("SELECT owner_id, listener, starts FROM agent_feed_listeners")
+      .all()
+      .map((row) => ({ ...row })),
+    [{ owner_id: ada.who.userId, listener: "one", starts: 0 }],
+  )
+  assert.equal(state.kv.size, 0)
+})
+
 const browse = (handler, method = "GET") => {
   state.who = ada.who
   return reply(handler, request(`/api/agents${method === "DELETE" ? "/everyplace" : ""}`, { method }))
@@ -750,19 +807,14 @@ test("two Everyplace grants show as one row, and Disconnect revokes both, closes
     assert.equal((await poll({ token, id: `computer-${index}` })).status, 204)
   assert.equal((await everyplaceRows())[0].everyplace.listening, true)
   assert.ok((await browse(agentsGet)).body.some((agent) => agent.name === "Machine"))
-  state.notices.length = 0
   assert.equal((await browse(everyplaceDelete, "DELETE")).status, 200)
-  assert.deepEqual(
-    state.notices.map(({ definition, room, body, users }) => ({ definition, room, body, users: users.toSorted() })),
-    [
-      {
-        definition: "agent",
-        room: ada.who.userId,
-        body: { type: "feed", id: "" },
-        users: [`${ada.who.userId}/computer-0`, `${ada.who.userId}/computer-1`],
-      },
-    ],
-  )
+  assert.deepEqual(closedUsers(), [
+    {
+      definition: "agent",
+      room: ada.who.userId,
+      users: [`${ada.who.userId}/computer-0`, `${ada.who.userId}/computer-1`],
+    },
+  ])
   assert.deepEqual(await everyplaceRows(), [])
   assert.equal(await listening(), false)
   for (const token of tokens) assert.equal((await poll({ token })).status, 401)
