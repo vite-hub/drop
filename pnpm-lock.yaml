@@ -55,6 +55,7 @@ overrides:
   '@vite-hub/workflow': https://pkg.pr.new/vite-hub/vitehub/@vite-hub/workflow@211cb701efb5335b6f0f827265f763eb90cf5b85
   '@vite-hub/workspace': https://pkg.pr.new/vite-hub/vitehub/@vite-hub/workspace@211cb701efb5335b6f0f827265f763eb90cf5b85
   '@vite-hub/content>comark-ui': https://pkg.pr.new/onmax/comark-ui/comark-ui@9d46c5d
+  comark-quiz: https://pkg.pr.new/onmax/comark-ui/comark-quiz@a764ef7
   better-auth: 1.7.30
   '@better-auth/oauth-provider': 1.7.30
   vite@*: npm:@voidzero-dev/vite-plus-core@8.3.8001
@@ -266,8 +267,8 @@ importers:
         specifier: https://pkg.pr.new/onmax/comark-ui/comark-properties@9d46c5d
         version: https://pkg.pr.new/onmax/comark-ui/comark-properties@9d46c5d(@comark/html@0.10.1)(comark@0.10.1)(react@19.3.1)(vue@3.5.46(typescript@6.0.3))
       comark-quiz:
-        specifier: https://pkg.pr.new/onmax/comark-ui/comark-quiz@9d46c5d
-        version: https://pkg.pr.new/onmax/comark-ui/comark-quiz@9d46c5d(@comark/html@0.10.1)(comark@0.10.1)
+        specifier: https://pkg.pr.new/onmax/comark-ui/comark-quiz@a764ef7
+        version: https://pkg.pr.new/onmax/comark-ui/comark-quiz@a764ef7(@comark/html@0.10.1)(comark@0.10.1)
       comark-time:
         specifier: https://pkg.pr.new/onmax/comark-ui/comark-time@9d46c5d
         version: https://pkg.pr.new/onmax/comark-ui/comark-time@9d46c5d(@comark/html@0.10.1)(comark@0.10.1)(react@19.3.1)(vue@3.5.46(typescript@6.0.3))
@@ -6392,9 +6393,9 @@ packages:
       vue:
         optional: true
 
-  comark-quiz@https://pkg.pr.new/onmax/comark-ui/comark-quiz@9d46c5d:
-    resolution: {integrity: sha512-LUW7D/rHGrSVuRkU3zycpC/yxJoLkeEcub+ujBZjBsNwxJpreDVZ5VKU0aXmm6ZXaGwXow2Q8etwoVQJ3iNmAA==, tarball: https://pkg.pr.new/onmax/comark-ui/comark-quiz@9d46c5d}
-    version: 0.16.1
+  comark-quiz@https://pkg.pr.new/onmax/comark-ui/comark-quiz@a764ef7:
+    resolution: {integrity: sha512-vm801R898lggexWCnGYBJqYprBS930Tx+G1R7oulfKFp0QB2ZI6xOIiXxtKty8eo2Dsve8PddhoXPNrFuC/Eqg==, tarball: https://pkg.pr.new/onmax/comark-ui/comark-quiz@a764ef7}
+    version: 0.17.0
     engines: {node: '>=22.12.0'}
     peerDependencies:
       '@comark/html': ^0.10.0
@@ -17100,7 +17101,7 @@ snapshots:
       react: 19.3.1
       vue: 3.5.46(typescript@6.0.3)
 
-  comark-quiz@https://pkg.pr.new/onmax/comark-ui/comark-quiz@9d46c5d(@comark/html@0.10.1)(comark@0.10.1):
+  comark-quiz@https://pkg.pr.new/onmax/comark-ui/comark-quiz@a764ef7(@comark/html@0.10.1)(comark@0.10.1):
     dependencies:
       comark: 0.10.1
     optionalDependencies:
@@ -17213,7 +17214,7 @@ snapshots:
       comark-outline: https://pkg.pr.new/onmax/comark-ui/comark-outline@9d46c5d(@comark/html@0.10.1)(comark@0.10.1)(react@19.3.1)(vue@3.5.46(typescript@6.0.3))
       comark-properties: https://pkg.pr.new/onmax/comark-ui/comark-properties@9d46c5d(@comark/html@0.10.1)(comark@0.10.1)(react@19.3.1)(vue@3.5.46(typescript@6.0.3))
       comark-qr: https://pkg.pr.new/onmax/comark-ui/comark-qr@9d46c5d(@comark/html@0.10.1)(comark@0.10.1)(react@19.3.1)(vue@3.5.46(typescript@6.0.3))
-      comark-quiz: https://pkg.pr.new/onmax/comark-ui/comark-quiz@9d46c5d(@comark/html@0.10.1)(comark@0.10.1)
+      comark-quiz: https://pkg.pr.new/onmax/comark-ui/comark-quiz@a764ef7(@comark/html@0.10.1)(comark@0.10.1)
       comark-reading-time: https://pkg.pr.new/onmax/comark-ui/comark-reading-time@9d46c5d(comark@0.10.1)
       comark-social: https://pkg.pr.new/onmax/comark-ui/comark-social@9d46c5d(@comark/html@0.10.1)(comark@0.10.1)(react@19.3.1)(vue@3.5.46(typescript@6.0.3))
       comark-sources: https://pkg.pr.new/onmax/comark-ui/comark-sources@9d46c5d(@comark/html@0.10.1)(comark@0.10.1)(react@19.3.1)(vue@3.5.46(typescript@6.0.3))
