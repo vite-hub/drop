@@ -183,14 +183,16 @@ const entry = `
       const params = new URL(location.href).searchParams
       if (params.has("github")) {
         window.useNotify = () => ({ say() {} })
+        window.keys = { pullDrops: id => "pull-drops:" + id }
+        window.useApi = () => ({ data: Vue.ref([]), refresh: async () => {} })
         const tab = Vue.ref(null)
         return () => Vue.h("div", { style: "display:flex;height:100dvh" }, [
           Vue.h(Layout, {
-            tab: tab.value, available: true, hasComments: !params.has("folder"), onReview: () => tab.value = "review",
+            tab: tab.value, review: true, agent: false, hasComments: !params.has("folder"), onReview: () => tab.value = "review",
             onComments: () => tab.value = "comments", onClose: () => tab.value = null,
           }, {
             default: () => Vue.h("main", { style: "flex:1" }, Vue.h("button", { onClick: () => tab.value = "review" }, "Review")),
-            review: () => Vue.h(Review, { dropId: "doc", review: { connected: true, repo: "owner/repo", number: 12 }, refreshTarget: async () => {} }),
+            review: () => Vue.h(Review, { dropId: "doc", review: { connected: true, repo: "owner/repo", number: 12 }, open: true, refreshTarget: async () => {} }),
             comments: () => Vue.h("textarea", { "aria-label": "Comment draft" }),
           }),
         ])
@@ -392,9 +394,8 @@ const entry = `
         } : {}),
         toolbar: () => withPrompt ? [
           ...["Drop", "View", "Mark"].map(label => Vue.h("button", { style: { width: "44px" } }, label)),
-          Vue.h(Comments, { on: commenting.value, count: 1, unseen: Number(params.get("unseen")), listOpen: false, canUseMode: true, pins: true, pinsShown: true, onToggle: () => { commenting.value = !commenting.value } }, {
-            tools: () => Vue.h("button", { "aria-label": "Copy prompt" }),
-          }),
+          Vue.h("button", { "aria-label": "Copy prompt", "data-pill-icon": "", "data-usage": "copy-prompt" }),
+          Vue.h(Comments, { on: commenting.value, count: 1, unseen: Number(params.get("unseen")), listOpen: false, canUseMode: true, pins: true, pinsShown: true, onToggle: () => { commenting.value = !commenting.value } }),
           ...["Share", "Tools", "More"].map(label => Vue.h("button", { style: { width: "44px" } }, label)),
         ] : [
           ...(hasCanvas ? [] : [Vue.h(Comments, { on: false, count: 0, canUseMode: false, listOpen: showList.value, onToggle: showComments })]),
@@ -2306,6 +2307,8 @@ test("comment tools wrap independently on phones and share a track on wider dock
       .getByRole("button")
       .evaluateAll((buttons) => new Set(buttons.map((button) => button.getBoundingClientRect().top)).size)
     assert.equal(rows, 2)
+    const comments = toolbar.getByRole("button", { name: /^Comments/ })
+    assert.ok((await copy.boundingBox()).x < (await comments.boundingBox()).x)
     const track = toolbar.locator(".comment-track")
     assert.equal(await track.evaluate((el) => getComputedStyle(el).display), "contents")
     await page.setViewportSize({ width: 1280, height: 600 })

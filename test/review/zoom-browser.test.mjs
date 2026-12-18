@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs"
 import { chromium } from "playwright"
 import { expect, test } from "vite-plus/test"
 import { REVIEW_SCRIPT } from "../../shared/review-script.ts"
+import { pinAction } from "./pill-menu.mjs"
 
 const SITE = "https://site.test"
 const DROP = "https://drop.test"
@@ -308,6 +309,7 @@ test("folder shortcuts are inactive during zoom and work again after Escape", as
     const { page, ui } = await open(browser, { folder: FOLDER })
     const approve = ui.locator("[data-action=approve]")
     await approve.waitFor()
+    await pinAction(ui, "folder")
     await ui.locator(".pin:not([hidden])").first().click()
     const thread = ui.locator(".thread:not([hidden])")
     await thread.locator(".shots a img[src^='blob:']").click()

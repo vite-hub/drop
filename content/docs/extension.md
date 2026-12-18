@@ -7,10 +7,9 @@ description: Drop's extension for Chrome and Firefox puts the review toolbar on 
 
 The **Drop extension** puts Drop's review toolbar on any website you open, even one you don't run. Click something on the page, write a note and press **Send** to save it with a screenshot. To close the box without sending, click outside it or press :kbd[Esc].
 
-It's the same toolbar people get on a [live site review](/docs/sites), with **Comments** and **Copy prompt** on the bar, and **Marker**, **Measure**, **Hide pins**, **All comments**, **Copy link**, and **Open in Drop** under **More** (⋯). Anyone can use it on any page with no site script required. Pressing **Copy prompt** in the extension copies the prompt for open threads directly to your clipboard in one click.
+The toolbar starts with **Comments**. Open **More** (⋯) for **Share**, **Marker**, **Measure** and the other tools. When comments are waiting for an answer, **More** → **Copy prompt** copies a prompt for your agent.
 
-::docs-figure{name="extension/wiki-comment"}
-::
+Choose **More** → **Customize pill…** to put **Copy prompt** on the bar. **Aa** shows or hides its label. If the review belongs to a folder, check **Folder navigation** to show your position and the previous and next buttons.
 
 ## Install {#install}
 

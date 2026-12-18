@@ -282,7 +282,10 @@ test("a doc's box answers with a PDF's page count, an image, or a video, and say
     scope.stop()
   }
   assert.deepEqual(answers.pdf, { kind: "pdf", pages: 2, title: "Deck", href: `/d/${LINK}` })
-  assert.deepEqual(answers.image, { kind: "image", src: "data:image/png;base64,Ynl0ZXM=" })
+  assert.equal(answers.image.kind, "image")
+  assert.ok(answers.image.data instanceof Blob)
+  assert.equal(answers.image.data.type, "image/png")
+  assert.equal(await answers.image.data.text(), "bytes")
   assert.equal(answers.video.kind, "video")
   assert.equal(answers.video.mime, "video/mp4")
   assert.ok(answers.video.data instanceof Blob)
