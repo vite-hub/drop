@@ -535,9 +535,11 @@ test("the machines route lists only the admin's own computers, and a member gets
 })
 
 // Last: it revokes ada's consent for the test client, so her tokens stop working.
-test("disconnecting a computer removes it and its next poll is refused", async () => {
+test("disconnecting a computer removes every computer on its client, and their next poll is refused", async () => {
   await poll()
+  await poll({ machine: "desktop" })
   assert.equal((await browse(ada, machinesDelete, { method: "DELETE", machine: "laptop" })).status, 200)
   assert.equal(sql.prepare("SELECT count(*) AS n FROM agent_machines").get().n, 0)
   assert.equal((await poll()).status, 401)
+  assert.equal((await poll({ machine: "desktop" })).status, 401)
 })
