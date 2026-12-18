@@ -932,6 +932,26 @@ test("a question thread says who wrote each message and when: minutes ago within
   }
 })
 
+test("Resolve thread is as tall as the answer box beside it, with a mouse and on touch", async () => {
+  const browser = await chromium.launch()
+  try {
+    for (const hasTouch of [false, true]) {
+      const page = await browser.newPage({ hasTouch })
+      await openDock(page, "?decision&thread")
+      const [resolve, composer] = await Promise.all(
+        [".panel[data-open] .resolve", ".panel[data-open] .composer"].map((selector) =>
+          page.locator(selector).boundingBox(),
+        ),
+      )
+      assert.equal(resolve.height, composer.height, `same height${hasTouch ? " on touch" : ""}`)
+      assert.equal(resolve.y, composer.y, `same top${hasTouch ? " on touch" : ""}`)
+      await page.close()
+    }
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
 test("each question row starts with its number and keeps its circle on the first line", async () => {
   const browser = await chromium.launch()
   try {
