@@ -71,6 +71,7 @@ function matching(owner: string | null, match: Match): SQL | undefined {
     equal(events.messageId, match.messageId),
     equal(events.questionId, match.questionId),
     equal(events.actionId, match.actionId),
+    equal(events.via, match.via),
     session === null ? isNull(events.session) : equal(events.session, session),
     match.untaken ? isNull(events.returnedAt) : undefined,
     takenBefore === undefined ? undefined : or(isNull(events.returnedAt), lte(events.returnedAt, takenBefore)),

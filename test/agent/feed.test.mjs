@@ -28,7 +28,7 @@ const { default: agentsGet } = await import("../../server/api/agents/index.get.t
 const { default: everyplaceDelete } = await import("../../server/api/agents/everyplace.delete.ts")
 const { default: agentRoom } = await import("../../server/realtime/agent.ts")
 const { default: agentsDelete } = await import("../../server/api/agents/[id].delete.ts")
-const { connect, closeAgentFeedOnRoleLoss } = await import("../../server/utils/agent-feed.ts")
+const { agentFeedStore, connect, closeAgentFeedOnRoleLoss } = await import("../../server/utils/agent-feed.ts")
 const { answerAgentMessage } = await import("../../server/utils/agent-thread.ts")
 const { authRequest } = await import("../../server/utils/logs.ts")
 
@@ -534,6 +534,16 @@ test("a turn that ended sticks after delivered or working, and a reply or a canc
     })
     assert.equal(status(), final)
   }
+})
+
+test("a match that names how a message was queued skips one queued another way", async () => {
+  await connect.add({ owner: ada.who.userId, kind: "decision", dropId: "card", version: 1, session: null })
+  const [{ id }] = (await poll()).body.events
+  sql.prepare("UPDATE agent_feed_events SET status = 'queued', via = 't3'").run()
+  const match = { ids: [id], status: ["queued"], via: "cli" }
+  assert.deepEqual(await agentFeedStore.find(null, match), [])
+  assert.deepEqual(await agentFeedStore.update(null, match, { status: "cancelled" }), [])
+  assert.equal(sql.prepare("SELECT status FROM agent_feed_events").get().status, "queued")
 })
 
 test("at most 20 events come at once, oldest first", async () => {
