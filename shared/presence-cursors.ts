@@ -5,7 +5,6 @@ export const PRESENCE_CURSORS = String.raw`function mountCursors(root, under, { 
   const layer = document.createElement("div");
   layer.className = "pcs";
   layer.setAttribute("aria-hidden", "true");
-  // First in the root, so the script's own pins and toolbar paint over cursors.
   root.prepend(layer);
   const nodes = new Map(), moved = new Map(), tints = new Map(), revealFrames = new Set();
   let list = [], frame = 0, stillTimer = 0, mutateTimer = 0, observing = false;
@@ -16,15 +15,12 @@ export const PRESENCE_CURSORS = String.raw`function mountCursors(root, under, { 
     const r = el.getBoundingClientRect();
     return { selector: pathOf(el), x: r.width ? Math.round(((x - r.left) / r.width) * 1000) : 0, y: r.height ? Math.round(((y - r.top) / r.height) * 1000) : 0 };
   }
-  // The text a selection can cover: what the page draws, not its <style> and <script> text.
   function textIn(el) {
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, { acceptNode: (node) => (node.parentElement && node.parentElement.closest("style, script") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
     const out = [];
     while (walker.nextNode()) out.push(walker.currentNode);
     return out;
   }
-  // A selection goes up as the element around it and where it starts and ends in that element's text, so the others
-  // find the same words in their copy of the page.
   function selectionOf(range) {
     let el = range.commonAncestorContainer;
     if (el.nodeType !== 1) el = el.parentElement;
@@ -58,7 +54,6 @@ export const PRESENCE_CURSORS = String.raw`function mountCursors(root, under, { 
     }
     return null;
   }
-  // The reader's own selection, once it settles, whenever it changes.
   let selectTimer = 0, selected = "null";
   function resetSelection() {
     clearTimeout(selectTimer);
@@ -82,7 +77,6 @@ export const PRESENCE_CURSORS = String.raw`function mountCursors(root, under, { 
     const scope = selectionScope();
     selectTimer = setTimeout(() => shareSelection(scope), 150);
   }, { signal });
-  // White or near-black, whichever reads better on the person's color (WCAG relative luminance).
   function inkOn(color) {
     const m = /^#([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i.exec(color);
     if (!m) return "#fff";
@@ -123,13 +117,11 @@ export const PRESENCE_CURSORS = String.raw`function mountCursors(root, under, { 
       if (x !== undefined) node.style.transform = "translate3d(" + x.toFixed(1) + "px," + y.toFixed(1) + "px,0)";
       if (node.classList.contains("new")) newNodes.push(node);
     }
-    // A new cursor starts where it is: it fades in, and only glides from its next move on.
     if (newNodes.length && !signal?.aborted) {
       const id = requestAnimationFrame(() => { revealFrames.delete(id); for (const n of newNodes) n.classList.remove("new"); });
       revealFrames.add(id);
     }
   }
-  // Selection tint: one box per line of each covered text node.
   function clipParent(el, position) {
     let parent = el.parentElement;
     if (position !== "absolute" && position !== "fixed") return parent;
