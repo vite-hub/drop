@@ -150,11 +150,12 @@ const card = (id, overrides = {}) =>
     ...overrides,
   })
 
-function request(path, { method = "GET", token, body, id } = {}) {
+function request(path, { method = "GET", token, body, id, headers } = {}) {
   const event = new H3Event(
     new Request(`${DROP}${path}`, {
       method,
       headers: {
+        ...headers,
         ...(token ? { authorization: `Bearer ${token}` } : {}),
         ...(body ? { "content-type": "application/json" } : {}),
       },
@@ -324,6 +325,74 @@ test("withdrawing an answer only notifies the session when a pick was removed", 
     events.map(({ kind, version, questionId }) => ({ kind, version, questionId })),
     [{ kind: "decision", version: 3, questionId: "color" }],
   )
+})
+
+const vote = (person, answer, key = crypto.randomUUID()) => {
+  state.who = person.who
+  const headers = { "idempotency-key": key, "x-drop-account": person.who.userId }
+  const body = { question: "color", ...answer }
+  return decisionPut(request("/api/drops/card/decision?v=3", { method: "PUT", body, id: "card", headers }))
+}
+
+const delivered = async () => {
+  const { events, cursor } = (await poll()).body
+  for (const { id } of events) await ack({ id, status: "delivered", session: "session-1" })
+  return { events, cursor }
+}
+
+test("the same vote sent again after it woke the session wakes nobody", async () => {
+  const key = crypto.randomUUID()
+  await vote(ada, { options: [0], text: "Darker" }, key)
+  const first = await delivered()
+  assert.equal(first.events.length, 1)
+  sql.exec("DELETE FROM vitehub_idempotency_keys")
+  await vote(ada, { options: [0], text: "Darker" }, key)
+  await vote(ada, { options: [0], text: "Darker" })
+  assert.equal((await poll({ after: first.cursor })).status, 204)
+})
+
+test("two identical votes at the same moment wake the session once", async () => {
+  await Promise.all([vote(ada, { options: [0], text: "Darker" }), vote(ada, { options: [0], text: "Darker" })])
+  assert.equal((await poll()).body.events.length, 1)
+})
+
+test("a retry of a vote whose wake was never recorded wakes the session", async () => {
+  await vote(ada, { options: [0], text: "Darker" })
+  sql.exec("DELETE FROM agent_feed_events")
+  await vote(ada, { options: [0], text: "Darker" })
+  assert.equal((await poll()).body.events.length, 1)
+})
+
+test("a different answer a second after the session read the first wakes it again", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() })
+  await vote(ada, { options: [0] })
+  const first = await delivered()
+  vi.setSystemTime(Date.now() + 1_000)
+  await vote(ada, { options: [0], text: "Darker" })
+  const { events } = (await poll({ after: first.cursor })).body
+  assert.deepEqual(
+    events.map(({ kind, questionId }) => ({ kind, questionId })),
+    [{ kind: "decision", questionId: "color" }],
+  )
+})
+
+test("changes before the computer picks up the vote wake the session once", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() })
+  await vote(ada, { options: [0] })
+  vi.setSystemTime(Date.now() + 60_000)
+  await vote(ada, { options: [0], text: "Darker" })
+  await vote(ada, { options: [0], text: "Lighter" })
+  assert.equal((await poll()).body.events.length, 1)
+})
+
+test("an agent can't vote, so it wakes nobody", async () => {
+  state.who = { ...ada.who, actorKind: "agent", actorName: "Claude Code" }
+  const refused = await reply(
+    decisionPut,
+    request("/api/drops/card/decision?v=3", { method: "PUT", body: { question: "color", options: [0] }, id: "card" }),
+  )
+  assert.equal(refused.status, 403)
+  assert.equal((await poll()).status, 204)
 })
 
 test("a session someone else declared, or none, is null", async () => {
