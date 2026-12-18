@@ -1,6 +1,7 @@
 // The owner feed a program on the owner's machine polls, with Drop's real OAuth provider on the test database.
 import assert from "node:assert/strict"
 import { createHash, randomBytes } from "node:crypto"
+import { existsSync } from "node:fs"
 import { betterAuth } from "better-auth"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
 import { H3Event, toResponse } from "vite-hub/server"
@@ -19,11 +20,11 @@ const { default: replyPost } = await import("../../server/api/comments/[id]/repl
 const { default: decisionDelete } = await import("../../server/api/drops/[id]/decision.delete.ts")
 const { default: decisionPut } = await import("../../server/api/drops/[id]/decision.put.ts")
 const { default: membersOnly } = await import("../../server/middleware/0.2.members-only.ts")
-const { default: machinesGet } = await import("../../server/api/agent/machines/index.get.ts")
-const { default: machinesPatch } = await import("../../server/api/agent/machines/index.patch.ts")
-const { default: machinesDelete } = await import("../../server/api/agent/machines/index.delete.ts")
+const { default: byePost } = await import("../../server/api/agent/feed/bye.post.ts")
+const { default: agentsGet } = await import("../../server/api/agents/index.get.ts")
+const { default: everyplaceDelete } = await import("../../server/api/agents/everyplace.delete.ts")
 const { default: agentRoom } = await import("../../server/realtime/agent.ts")
-const { addAgentFeedEvent, agentMachine } = await import("../../server/utils/agent-feed.ts")
+const { connect } = await import("../../server/utils/agent-feed.ts")
 
 const DROP = "https://drop.example"
 const FEED = `${DROP}/api/agent/feed`
@@ -70,10 +71,10 @@ async function signUp(name) {
 const ada = await signUp("Ada")
 const bob = await signUp("Bob")
 
-async function register() {
+async function register(name = "Machine") {
   const registered = await call("/oauth2/register", {
     body: {
-      client_name: "Machine",
+      client_name: name,
       redirect_uris: [redirect],
       token_endpoint_auth_method: "none",
       grant_types: ["authorization_code", "refresh_token"],
@@ -127,7 +128,9 @@ const role = (person, name) => {
 }
 
 beforeEach(() => {
-  sql.exec("DELETE FROM agent_feed_events; DELETE FROM agent_machines; DELETE FROM drops")
+  sql.exec("DELETE FROM agent_feed_events; DELETE FROM drops")
+  state.kv.clear()
+  state.notices.length = 0
   role(ada, "admin")
   role(bob, "member")
   state.who = null
@@ -184,6 +187,7 @@ const poll = ({ token = adaToken, after = 0, wait = 0, machine = "laptop", start
     ),
   )
 const ack = (body, token = adaToken) => reply(ackPost, request("/api/agent/feed/ack", { method: "POST", token, body }))
+const bye = (body, token = adaToken) => reply(byePost, request("/api/agent/feed/bye", { method: "POST", token, body }))
 
 const commentOn = (id, person, version) => {
   state.who = person.who
@@ -208,7 +212,6 @@ test("a member's token gets 403, no token or another resource's token gets 401",
     assert.equal((await poll({ token })).status, 401)
     assert.equal((await ack(body, token)).status, 401)
   }
-  assert.equal(sql.prepare("SELECT count(*) AS n FROM agent_machines").get().n, 0)
 })
 
 test("a feed token opens neither MCP nor the notes", async () => {
@@ -225,7 +228,7 @@ test("a feed token opens neither MCP nor the notes", async () => {
 
 test("a members-only Drop lets both routes check their own token", async () => {
   state.members = "ada@example.com"
-  for (const path of ["/api/agent/feed", "/api/agent/feed/ack"])
+  for (const path of ["/api/agent/feed", "/api/agent/feed/ack", "/api/agent/feed/bye"])
     assert.equal(await membersOnly(request(path)), undefined)
 })
 
@@ -481,7 +484,7 @@ test("a turn that ended sticks after delivered or working, and a reply or a canc
 
 test("at most 20 events come at once, oldest first", async () => {
   for (let version = 1; version <= 21; version++)
-    await addAgentFeedEvent({ ownerId: ada.who.userId, kind: "decision", dropId: "card", version, session: null })
+    await connect.add({ owner: ada.who.userId, kind: "decision", dropId: "card", version, session: null })
   const first = (await poll()).body
   assert.deepEqual(
     first.events.map((event) => event.version),
@@ -500,195 +503,81 @@ test("a waiting poll answers with an event that arrives meanwhile", async () => 
   assert.equal((await waiting).body.events.length, 1)
 })
 
-test("an empty feed is 204, and every call records when the machine polled", async () => {
+const listening = (who = ada) => connect.listening(who.who.userId)
+
+test("a computer listens while it read the feed in the last 90 s, and stops at once when it says bye", async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: Date.now() })
-  assert.equal((await agentMachine(ada.who.userId)).online, false)
-  assert.equal((await poll()).status, 204)
-  vi.setSystemTime(Date.now() + 5_000)
-  assert.equal((await poll()).status, 204)
-  const machines = sql.prepare("SELECT owner_id, machine, last_poll_at FROM agent_machines").all()
-  assert.deepEqual(
-    machines.map((row) => ({ ...row })),
-    [{ owner_id: ada.who.userId, machine: "laptop", last_poll_at: Date.now() }],
-  )
-  assert.equal((await agentMachine(ada.who.userId)).online, true)
-  assert.equal((await agentMachine(bob.who.userId)).online, false)
+  state.realtime = false
+  try {
+    assert.equal(await listening(), false)
+    assert.equal((await poll({ id: "one" })).status, 204)
+    assert.equal(await listening(), true)
+    assert.equal(await listening(bob), false)
+    vi.setSystemTime(Date.now() + 91_000)
+    assert.equal(await listening(), false)
+    await poll({ id: "one" })
+    assert.equal((await bye({ id: "one" })).status, 204)
+    assert.equal(await listening(), false)
+    assert.equal((await bye({ id: "one" }, bobToken)).status, 403)
+  } finally {
+    delete state.realtime
+  }
+})
+
+test("an open socket keeps a computer listening without reads, and only while Drop has realtime", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() })
+  await poll({ id: "one" })
   vi.setSystemTime(Date.now() + 91_000)
-  assert.equal((await agentMachine(ada.who.userId)).online, false)
-  assert.equal((await poll({ machine: "x".repeat(81) })).status, 400)
+  state.connections = { [`${ada.who.userId}/one`]: 1 }
+  try {
+    assert.equal(await listening(), true)
+    state.realtime = false
+    assert.equal(await listening(), false)
+    delete state.realtime
+    state.connections = {}
+    assert.equal(await listening(), false)
+  } finally {
+    delete state.connections
+    delete state.realtime
+  }
 })
 
-const machineRow = (machine = "laptop") => ({
-  ...sql.prepare("SELECT * FROM agent_machines WHERE machine = ?").get(machine),
+test("the schedule fails an event nobody took in 10 minutes and ends a turn nobody ended in two hours", async () => {
+  const { default: sweep } = await import("../../server/schedules/agent-feed.ts")
+  await commentOn("card", ada)
+  await answer("card", ada)
+  const [, { id }] = (await poll()).body.events
+  await ack({ id, status: "working" })
+  const statuses = () =>
+    sql
+      .prepare("SELECT status FROM agent_feed_events ORDER BY seq")
+      .all()
+      .map((row) => row.status)
+  await sweep.run({ scheduledAt: new Date(Date.now() + 9 * 60_000) })
+  assert.deepEqual(statuses(), ["sent", "working"])
+  await sweep.run({ scheduledAt: new Date(Date.now() + 11 * 60_000) })
+  assert.deepEqual(statuses(), ["failed", "working"])
+  await sweep.run({ scheduledAt: new Date(Date.now() + 2 * 60 * 60_000 + 1_000) })
+  assert.deepEqual(statuses(), ["failed", "ended"])
 })
-const browse = (who, handler, { method = "GET", machine, body } = {}) => {
-  state.who = who.who
-  return reply(handler, request(`/api/agent/machines${machine ? `?machine=${machine}` : ""}`, { method, body }))
-}
-const switchMachine = (body, machine = "laptop") => browse(ada, machinesPatch, { method: "PATCH", machine, body })
+
 const startEvent = () =>
-  addAgentFeedEvent({ ownerId: ada.who.userId, kind: "start", dropId: "card", version: 3, session: null, project: "x" })
+  connect.add({ owner: ada.who.userId, kind: "start", dropId: "card", version: 3, session: null, project: "x" })
 
-test("a poll stores what the computer reports about starting, and an older one leaves it unknown", async () => {
-  await poll()
-  assert.equal(machineRow().starts, null)
-  await poll({ starts: "0" })
-  assert.equal(machineRow().starts, 0)
-  await poll()
-  assert.equal(machineRow().starts, 0)
-  await poll({ starts: "1" })
-  assert.equal(machineRow().starts, 1)
-  assert.equal(machineRow().client_id, clientId)
+test("a start event skips a computer that reports it may not start, and waits for one that may", async () => {
+  await poll({ id: "laptop", starts: "0" })
+  await poll({ id: "desktop", starts: "1" })
+  await startEvent()
+  assert.equal((await poll({ id: "laptop", starts: "0" })).status, 204)
+  assert.equal((await poll({ id: "desktop", starts: "1" })).body.events[0].kind, "start")
   assert.equal((await poll({ starts: "yes" })).status, 400)
 })
 
-test("a disabled machine records its poll, gets nothing and waits, and the events go out once it is enabled", async () => {
-  await poll()
-  await switchMachine({ enabled: false })
-  await commentOn("card", ada)
-  const before = machineRow().last_poll_at
-  await new Promise((resolve) => setTimeout(resolve, 5))
-  assert.equal((await poll()).status, 204)
-  assert.ok(machineRow().last_poll_at > before)
-  assert.equal(sql.prepare("SELECT returned_at FROM agent_feed_events").get().returned_at, null)
-  assert.deepEqual(await agentMachine(ada.who.userId), { label: null, online: false, canStart: false })
-  const waiting = poll({ wait: 10 })
-  await new Promise((resolve) => setTimeout(resolve, 50))
-  state.notices.length = 0
-  await switchMachine({ enabled: true })
-  assert.equal((await waiting).body.events.length, 1)
-  assert.deepEqual(
-    state.notices.map(({ definition, body }) => [definition, body]),
-    [["agent", { type: "feed" }]],
-  )
-  assert.equal((await agentMachine(ada.who.userId)).online, true)
+test("the machines routes and their table are gone", () => {
+  for (const file of ["index.get.ts", "index.patch.ts", "index.delete.ts"])
+    assert.equal(existsSync(new URL(`../../server/api/agent/machines/${file}`, import.meta.url)), false)
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM sqlite_master WHERE name = 'agent_machines'").get().n, 0)
 })
-
-test("a start event goes only to a machine allowed to start sessions", async () => {
-  await poll()
-  await switchMachine({ allowStart: false })
-  await startEvent()
-  await commentOn("card", ada)
-  const first = (await poll()).body
-  assert.deepEqual(
-    first.events.map((event) => event.kind),
-    ["comment"],
-  )
-  await switchMachine({ allowStart: true })
-  const later = (await poll({ after: first.cursor })).body
-  assert.deepEqual(
-    later.events.map((event) => event.kind),
-    ["start"],
-  )
-})
-
-test("a start event skips a computer that reports it may not start, and waits for one that may", async () => {
-  await poll({ machine: "laptop", starts: "0" })
-  await poll({ machine: "desktop", starts: "1" })
-  await startEvent()
-  assert.equal((await poll({ machine: "laptop", starts: "0" })).status, 204)
-  assert.equal((await poll({ machine: "desktop", starts: "1" })).body.events[0].kind, "start")
-})
-
-test("a computer from before client ids stays hidden until its next poll, so it can't be disconnected halfway", async () => {
-  await poll()
-  sql.prepare("UPDATE agent_machines SET client_id = NULL").run()
-  assert.deepEqual((await browse(ada, machinesGet)).body, [])
-  assert.equal((await browse(ada, machinesDelete, { method: "DELETE", machine: "laptop" })).status, 404)
-  await poll()
-  assert.equal((await browse(ada, machinesGet)).body.length, 1)
-})
-
-test("the machines route lists only the admin's own computers, and a member gets 403", async () => {
-  role(bob, "admin")
-  await poll()
-  await poll({ token: bobToken, machine: "bob-pc" })
-  const mine = await browse(ada, machinesGet)
-  assert.deepEqual(
-    mine.body.map(({ machine, online, enabled, allowStart, starts }) => ({
-      machine,
-      online,
-      enabled,
-      allowStart,
-      starts,
-    })),
-    [{ machine: "laptop", online: true, enabled: true, allowStart: true, starts: null }],
-  )
-  assert.equal((await switchMachine({})).status, 400)
-  const foreign = { machine: "bob-pc", body: { enabled: false } }
-  assert.equal((await browse(ada, machinesPatch, { method: "PATCH", ...foreign })).status, 404)
-  assert.equal((await browse(ada, machinesDelete, { method: "DELETE", machine: "bob-pc" })).status, 404)
-  assert.equal(machineRow("bob-pc").enabled, 1)
-  role(bob, "member")
-  for (const [handler, method] of [
-    [machinesGet, "GET"],
-    [machinesPatch, "PATCH"],
-    [machinesDelete, "DELETE"],
-  ])
-    assert.equal(
-      (
-        await browse(bob, handler, {
-          method,
-          machine: "bob-pc",
-          body: method === "PATCH" ? { enabled: false } : undefined,
-        })
-      ).status,
-      403,
-    )
-})
-
-const machineNames = () => sql.prepare("SELECT machine, machine_id FROM agent_machines ORDER BY machine").all()
-
-test("two computers with one name get a row each, and a third gets the next free number", async () => {
-  await poll({ id: "one" })
-  await poll({ id: "two" })
-  await poll({ id: "one" })
-  await poll({ id: "three" })
-  assert.deepEqual(
-    machineNames().map((row) => ({ ...row })),
-    [
-      { machine: "laptop", machine_id: "one" },
-      { machine: "laptop (2)", machine_id: "two" },
-      { machine: "laptop (3)", machine_id: "three" },
-    ],
-  )
-  assert.equal((await browse(ada, machinesGet)).body.length, 3)
-})
-
-test("a poll without an id still records the computer by its name", async () => {
-  await poll()
-  await poll()
-  assert.deepEqual(
-    machineNames().map((row) => ({ ...row })),
-    [{ machine: "laptop", machine_id: null }],
-  )
-})
-
-test("a computer from before ids is adopted by the first id that polls, not duplicated", async () => {
-  await poll()
-  await switchMachine({ allowStart: false })
-  await poll({ id: "one" })
-  assert.deepEqual(
-    machineNames().map((row) => ({ ...row })),
-    [{ machine: "laptop", machine_id: "one" }],
-  )
-  assert.equal(machineRow().allow_start, 0)
-})
-
-test("disconnecting one of two computers with one name leaves the other connected", async () => {
-  const otherToken = await link(ada, FEED, await register())
-  await poll({ id: "one" })
-  await poll({ id: "two", token: otherToken })
-  assert.equal((await browse(ada, machinesDelete, { method: "DELETE", machine: "laptop (2)" })).status, 200)
-  assert.equal((await poll({ id: "two", token: otherToken })).status, 401)
-  assert.equal((await poll({ id: "one" })).status, 204)
-  assert.deepEqual(
-    machineNames().map((row) => ({ ...row })),
-    [{ machine: "laptop", machine_id: "one" }],
-  )
-})
-
-const listedOnline = async () => (await browse(ada, machinesGet)).body.map(({ machine, online }) => [machine, online])
 
 const joinRoom = async (token, room = ada.who.userId, query = "machine=laptop&id=one") => {
   const event = request(`/_vitehub/realtime/agent/${room}?${query}&notices=1`, { token })
@@ -698,7 +587,16 @@ const joinRoom = async (token, room = ada.who.userId, query = "machine=laptop&id
 const feedNotices = () =>
   state.notices
     .filter(({ definition }) => definition === "agent")
-    .map((notice) => ({ ...notice, users: notice.users.toSorted() }))
+    .map(({ body, ...notice }) => ({
+      ...notice,
+      body: { type: body.type, known: ids().includes(body.id) },
+      users: notice.users.toSorted(),
+    }))
+const ids = () =>
+  sql
+    .prepare("SELECT id FROM agent_feed_events")
+    .all()
+    .map((row) => row.id)
 
 test("the feed names the owner's room when Drop has realtime, and no room without it", async () => {
   assert.equal((await poll()).headers.get("agent-feed-room"), ada.who.userId)
@@ -712,19 +610,17 @@ test("the feed names the owner's room when Drop has realtime, and no room withou
 
 test("only the owner's admin feed token joins the owner's room, as the computer it names", async () => {
   const mine = await joinRoom(adaToken)
-  assert.deepEqual(mine, { user: { id: `${ada.who.userId}/id:one` }, allowed: true })
-  assert.deepEqual((await joinRoom(adaToken, ada.who.userId, "machine=desktop")).user, {
-    id: `${ada.who.userId}/name:desktop`,
-  })
+  assert.deepEqual(mine, { user: { id: `${ada.who.userId}/one` }, allowed: true })
+  assert.deepEqual((await joinRoom(adaToken, ada.who.userId, "machine=desktop")).user, { id: `${ada.who.userId}/-` })
+  assert.deepEqual(await joinRoom(adaToken, ada.who.userId, "id=one"), mine)
   assert.equal((await joinRoom(adaToken, bob.who.userId)).allowed, false)
   assert.equal((await joinRoom(bobToken)).allowed, false)
   role(bob, "admin")
-  assert.deepEqual(await joinRoom(bobToken), { user: { id: `${bob.who.userId}/id:one` }, allowed: false })
+  assert.deepEqual(await joinRoom(bobToken), { user: { id: `${bob.who.userId}/one` }, allowed: false })
   for (const token of ["", mcpToken]) assert.deepEqual(await joinRoom(token), { user: null, allowed: false })
-  assert.deepEqual(await joinRoom(adaToken, ada.who.userId, "id=one"), { user: null, allowed: false })
 })
 
-test("each feed event tells the owner's connected computers at once, with ids only", async () => {
+test("each feed event tells the owner's listening computers at once, with ids only", async () => {
   await poll({ id: "one" })
   await poll({ machine: "desktop" })
   const gets = queries.length
@@ -735,8 +631,8 @@ test("each feed event tells the owner's connected computers at once, with ids on
   const tell = {
     definition: "agent",
     room: ada.who.userId,
-    body: { type: "feed" },
-    users: [`${ada.who.userId}/id:one`, `${ada.who.userId}/name:desktop`].toSorted(),
+    body: { type: "feed", known: true },
+    users: [`${ada.who.userId}/one`, `${ada.who.userId}/-`].toSorted(),
   }
   assert.deepEqual(feedNotices(), [tell])
   assert.ok(!queries.slice(gets).some(({ query }) => /select .* from "agent_feed_events"/i.test(query)))
@@ -763,36 +659,51 @@ test("a connected computer that waits a minute costs Drop no database reads", as
   assert.equal(queries.length, before)
 })
 
-test("an open socket keeps a computer online without polls, and only that computer", async () => {
-  await poll({ id: "one" })
-  await poll({ id: "two" })
-  sql.prepare("UPDATE agent_machines SET last_poll_at = 0").run()
-  state.connections = { [`${ada.who.userId}/id:one`]: 1 }
+const browse = (handler, method = "GET") => {
+  state.who = ada.who
+  return reply(handler, request(`/api/agents${method === "DELETE" ? "/everyplace" : ""}`, { method }))
+}
+const everyplaceRows = async () => (await browse(agentsGet)).body.filter((agent) => agent.name === "Everyplace")
+
+// Last: it revokes ada's Everyplace grants.
+test("two Everyplace grants show as one row, and Disconnect revokes both, closes the room and refuses the next read", async () => {
+  const tokens = [
+    await link(ada, FEED, await register("Everyplace")),
+    await link(ada, FEED, await register("Everyplace")),
+  ]
+  state.realtime = false
   try {
-    assert.deepEqual(
-      new Map(await listedOnline()),
-      new Map([
-        ["laptop", true],
-        ["laptop (2)", false],
-      ]),
-    )
-    state.realtime = false
-    assert.equal((await agentMachine(ada.who.userId)).online, false)
-    delete state.realtime
-    state.connections = {}
-    assert.equal((await agentMachine(ada.who.userId)).online, false)
+    assert.deepEqual(await everyplaceRows(), [
+      {
+        id: "everyplace",
+        name: "Everyplace",
+        extension: false,
+        connectedAt: (await everyplaceRows())[0].connectedAt,
+        everyplace: { scope: "feed", listening: false },
+      },
+    ])
   } finally {
-    delete state.connections
     delete state.realtime
   }
-})
-
-// Last: it revokes ada's consent for the test client, so her tokens stop working.
-test("disconnecting a computer removes every computer on its client, and their next poll is refused", async () => {
-  await poll()
-  await poll({ machine: "desktop" })
-  assert.equal((await browse(ada, machinesDelete, { method: "DELETE", machine: "laptop" })).status, 200)
-  assert.equal(sql.prepare("SELECT count(*) AS n FROM agent_machines").get().n, 0)
-  assert.equal((await poll()).status, 401)
-  assert.equal((await poll({ machine: "desktop" })).status, 401)
+  for (const [index, token] of tokens.entries())
+    assert.equal((await poll({ token, id: `computer-${index}` })).status, 204)
+  assert.equal((await everyplaceRows())[0].everyplace.listening, true)
+  assert.ok((await browse(agentsGet)).body.some((agent) => agent.name === "Machine"))
+  state.notices.length = 0
+  assert.equal((await browse(everyplaceDelete, "DELETE")).status, 200)
+  assert.deepEqual(
+    state.notices.map(({ definition, room, body, users }) => ({ definition, room, body, users: users.toSorted() })),
+    [
+      {
+        definition: "agent",
+        room: ada.who.userId,
+        body: { type: "feed", id: "" },
+        users: [`${ada.who.userId}/computer-0`, `${ada.who.userId}/computer-1`],
+      },
+    ],
+  )
+  assert.deepEqual(await everyplaceRows(), [])
+  assert.equal(await listening(), false)
+  for (const token of tokens) assert.equal((await poll({ token })).status, 401)
+  assert.equal((await poll()).status, 204)
 })

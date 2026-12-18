@@ -1,107 +1,228 @@
-import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lte, ne, or, type SQL, sql } from "drizzle-orm"
+import { and, asc, type Column, eq, getTableColumns, gte, inArray, isNull, lte, or, type SQL, sql } from "drizzle-orm"
+import {
+  type Channel,
+  type ConnectStore,
+  createConnectApp,
+  type Listener,
+  type Match,
+  type Notice,
+  type NoticeRow,
+} from "everyplace-connect/app"
+import { FeedQuerySchema, LISTENER_HEADER, ROOM_HEADER, type RoomNotice } from "everyplace-connect/protocol"
 import { verifyMcpRequest } from "vite-hub/auth/mcp"
 import { db } from "vite-hub/database"
+import { kv } from "vite-hub/kv"
 import { isRealtimeAvailable, useRealtime } from "vite-hub/realtime/server"
-import { type H3Event, HTTPError } from "vite-hub/server"
+import { defineHandler, type H3Event } from "vite-hub/server"
 import * as v from "valibot"
-import {
-  type AgentFeedAckSchema,
-  type AgentFeedEvent,
-  AgentFeedQuerySchema,
-  type AgentMachine,
-  type AgentMachinePatchSchema,
-} from "#shared/agent-feed"
 import type { AgentMessageStatus } from "#shared/agent-thread"
-import { agentFeedEvents, agentMachines } from "../databases/default/index"
+import { agentFeedEvents as events } from "../databases/default/index"
 import { responsibleSession } from "./agent-sessions"
 import { authError } from "./auth-errors"
 import { authFor, identityOf } from "./identity"
 import { queueCards } from "./inbox"
-import { afterResponse } from "./logs"
+import { afterResponse, authRequest } from "./logs"
 import { agentFeedResource } from "./oauth-resources"
 
-const FEED_PAGE = 20
-const RETURN_AGAIN_MS = 60_000
-const ONLINE_MS = 90_000
+type Row = typeof events.$inferSelect
 
-async function feedCaller(event: H3Event, request: Request) {
-  const resource = agentFeedResource(new URL(request.url).origin)
-  const [error, caller] = await verifyMcpRequest(request, { auth: authFor(event), resource })
-  if (error) return null
-  const who = await identityOf(caller.user.id)
-  return who && { who, clientId: caller.clientId }
+const toNotice = (row: Row): Notice => ({
+  seq: row.seq,
+  id: row.id,
+  owner: row.ownerId,
+  kind: row.kind,
+  dropId: row.dropId,
+  version: row.version,
+  ...(row.messageId ? { messageId: row.messageId } : {}),
+  ...(row.questionId ? { questionId: row.questionId } : {}),
+  ...(row.actionId ? { actionId: row.actionId } : {}),
+  session: row.session,
+  ...(row.project ? { project: row.project } : {}),
+  status: row.status,
+  createdAt: row.createdAt,
+  ...(row.via ? { via: row.via } : {}),
+  ...(row.ackedAt === null ? {} : { ackedAt: row.ackedAt }),
+  takenAt: row.returnedAt,
+  takenBy: row.takenBy,
+  declined: row.declined,
+})
+
+const equal = (column: Column, value: unknown) => (value === undefined ? undefined : eq(column, value))
+const within = (column: Column, values: readonly unknown[] | undefined) =>
+  values === undefined ? undefined : inArray(column, [...values])
+
+function matching(owner: string | null, match: Match): SQL | undefined {
+  const { session, takenBefore, createdSince, createdBefore, ackedBefore } = match
+  return and(
+    owner === null ? undefined : eq(events.ownerId, owner),
+    within(events.id, match.ids),
+    within(events.status, match.status),
+    within(events.kind, match.kinds),
+    equal(events.dropId, match.dropId),
+    equal(events.version, match.version),
+    equal(events.messageId, match.messageId),
+    equal(events.questionId, match.questionId),
+    equal(events.actionId, match.actionId),
+    session === null ? isNull(events.session) : equal(events.session, session),
+    match.untaken ? isNull(events.returnedAt) : undefined,
+    takenBefore === undefined ? undefined : or(isNull(events.returnedAt), lte(events.returnedAt, takenBefore)),
+    equal(events.takenBy, match.takenBy),
+    createdSince === undefined ? undefined : gte(events.createdAt, createdSince),
+    createdBefore === undefined ? undefined : lte(events.createdAt, createdBefore),
+    ackedBefore === undefined ? undefined : lte(events.ackedAt, ackedBefore),
+  )
 }
 
-export async function agentFeedOwner(event: H3Event) {
-  event.res.headers.set("Cache-Control", "no-store")
-  const caller = await feedCaller(event, event.req)
-  if (!caller) {
-    event.res.headers.set("WWW-Authenticate", 'Bearer realm="drop"')
-    throw authError("SIGN_IN_REQUIRED")
-  }
-  if (caller.who.role !== "admin") throw authError("ADMIN_REQUIRED")
-  if (isRealtimeAvailable()) event.res.headers.set("Agent-Feed-Room", caller.who.userId)
-  return { ownerId: caller.who.userId, clientId: caller.clientId }
+const randomId = () =>
+  Array.from(crypto.getRandomValues(new Uint8Array(12)), (byte) => byte.toString(16).padStart(2, "0")).join("")
+
+type NamedRow = NoticeRow & { id?: string }
+
+const columns = Object.entries(getTableColumns(events))
+const fromColumns = (raw: Record<string, unknown>) =>
+  // SAFETY: raw is a whole events row from RETURNING *, and each column maps its own driver value.
+  Object.fromEntries(columns.map(([key, column]) => [key, column.mapFromDriverValue(raw[column.name])])) as Row
+
+const LISTENERS_TTL = "1d"
+const listenersKey = (owner: string) => `agent-listeners:${owner}`
+
+async function listeners(owner: string): Promise<Record<string, Omit<Listener, "id">>> {
+  const [error, stored] = await kv.get(listenersKey(owner))
+  if (error) throw error
+  // SAFETY: only keepListeners writes this key, always with this shape.
+  return (stored ?? {}) as Record<string, Omit<Listener, "id">>
 }
 
-type MachineKey = { machineId: string | null; machine: string }
-
-const roomUser = (ownerId: string, { machineId, machine }: MachineKey) =>
-  `${ownerId}/${machineId ? `id:${machineId}` : `name:${machine}`}`
-
-const RoomQuerySchema = v.pick(AgentFeedQuerySchema, ["machine", "id"])
-
-export async function agentRoomUser(event: H3Event, request: Request) {
-  const caller = await feedCaller(event, request)
-  const query = v.safeParse(RoomQuerySchema, Object.fromEntries(new URL(request.url).searchParams))
-  if (caller?.who.role !== "admin" || !query.success) return null
-  const { machine, id } = query.output
-  return { id: roomUser(caller.who.userId, { machine, machineId: id ?? null }) }
-}
-
-async function notifyAgentFeed(ownerId: string) {
-  if (!isRealtimeAvailable()) return
-  const machines = await db
-    .select({ machine: agentMachines.machine, machineId: agentMachines.machineId })
-    .from(agentMachines)
-    .where(eq(agentMachines.ownerId, ownerId))
-  if (!machines.length) return
-  const users = machines.map((row) => roomUser(ownerId, row))
-  const [error] = await useRealtime("agent").room(ownerId).notify({ type: "feed" }, { users })
+async function keepListeners(owner: string, all: Record<string, Omit<Listener, "id">>) {
+  const [error] = Object.keys(all).length
+    ? await kv.set(listenersKey(owner), all, { ttl: LISTENERS_TTL })
+    : await kv.delete(listenersKey(owner))
   if (error) throw error
 }
 
-export const tellAgentFeed = (ownerId: string, event?: H3Event) =>
-  afterResponse(event, notifyAgentFeed(ownerId), "agent-feed-notify")
-
-async function socketOpen(ownerId: string, row: MachineKey) {
-  const [error, open] = await useRealtime("agent")
-    .room(ownerId, { user: roomUser(ownerId, row) })
-    .connections()
-  return !error && open > 0
+export const agentFeedStore: ConnectStore = {
+  async insert(row: NamedRow, unless = []) {
+    const blocked = or(...unless.map((match) => matching(row.owner, match))) ?? sql`0`
+    const [added] = await db.all(sql`
+      INSERT OR IGNORE INTO agent_feed_events
+        (id, owner_id, kind, drop_id, version, message_id, question_id, action_id, session, project, created_at, status, declined)
+      SELECT ${row.id ?? randomId()}, ${row.owner}, ${row.kind}, ${row.dropId}, ${row.version}, ${row.messageId ?? null},
+        ${row.questionId ?? null}, ${row.actionId ?? null}, ${row.session}, ${row.project ?? null}, ${row.createdAt},
+        ${row.status}, ${JSON.stringify(row.declined)}
+      WHERE NOT EXISTS (SELECT 1 FROM agent_feed_events WHERE ${blocked})
+      RETURNING *`)
+    if (!added) return null
+    return toNotice(fromColumns(added))
+  },
+  async find(owner, match) {
+    const rows = await db.select().from(events).where(matching(owner, match)).orderBy(asc(events.seq))
+    return rows.map(toNotice)
+  },
+  async update(owner, match, patch) {
+    const rows = await db
+      .update(events)
+      .set({
+        status: patch.status,
+        via: patch.via,
+        session: patch.session,
+        ackedAt: patch.ackedAt,
+        returnedAt: patch.takenAt,
+        takenBy: patch.takenBy,
+        declined: patch.declined,
+      })
+      .where(matching(owner, match))
+      .returning()
+    return rows.map(toNotice).sort((a, b) => a.seq - b.seq)
+  },
+  async hear(owner, { id, ...listener }) {
+    await keepListeners(owner, { ...(await listeners(owner)), [id]: listener })
+  },
+  async heard(owner, now) {
+    return Object.entries(await listeners(owner)).flatMap(([id, listener]) =>
+      listener.until > now ? [{ id, ...listener }] : [],
+    )
+  },
+  async forget(owner, id) {
+    if (id === undefined) return keepListeners(owner, {})
+    const { [id]: _, ...rest } = await listeners(owner)
+    await keepListeners(owner, rest)
+  },
 }
 
-type NewEvent = { ownerId: string } & Omit<AgentFeedEvent, "seq" | "id" | "createdAt">
+const roomUser = (owner: string, listener: string) => `${owner}/${listener}`
 
-export async function addAgentFeedEvent(event: NewEvent) {
-  await db
-    .insert(agentFeedEvents)
-    .values({ ...event, createdAt: Date.now() })
-    .onConflictDoNothing({ target: agentFeedEvents.messageId })
-  await tellAgentFeed(event.ownerId)
+async function tellRoom(owner: string, notice: RoomNotice) {
+  if (!isRealtimeAvailable()) return
+  const users = Object.keys(await listeners(owner)).map((id) => roomUser(owner, id))
+  if (!users.length) return
+  const [error] = await useRealtime("agent").room(owner).notify(notice, { users })
+  if (error) throw error
 }
 
-async function addDecisionEventOnce(event: NewEvent, questionId: string, since?: number) {
-  await db.run(sql`
-    INSERT INTO agent_feed_events (owner_id, kind, drop_id, version, question_id, session, created_at)
-    SELECT ${event.ownerId}, 'decision', ${event.dropId}, ${event.version}, ${questionId}, ${event.session ?? null}, ${Date.now()}
-    WHERE NOT EXISTS (
-      SELECT 1 FROM agent_feed_events
-      WHERE owner_id = ${event.ownerId} AND kind = 'decision' AND drop_id = ${event.dropId}
-        AND version = ${event.version} AND question_id = ${questionId}
-        AND ((status = 'sent' AND returned_at IS NULL AND session IS ${event.session ?? null})
-          OR created_at >= ${since ?? Number.MAX_SAFE_INTEGER})
-    )`)
+const channel: Channel = {
+  async notify(owner, notice) {
+    await afterResponse(authRequest.getStore(), tellRoom(owner, notice), "agent-feed-notify")
+  },
+  async connections(owner) {
+    if (!isRealtimeAvailable()) return []
+    const ids = Object.keys(await listeners(owner))
+    const open = await Promise.all(
+      ids.map(async (id) => {
+        const [error, count] = await useRealtime("agent")
+          .room(owner, { user: roomUser(owner, id) })
+          .connections()
+        return !error && count > 0
+      }),
+    )
+    return ids.filter((_, index) => open[index])
+  },
+  // Workaround: vite-hub/vitehub#7346
+  close: (owner) => tellRoom(owner, { type: "feed", id: "" }),
+}
+
+async function feedOwner(request: Request) {
+  const event = authRequest.getStore()!
+  const resource = agentFeedResource(new URL(request.url).origin)
+  const [error, caller] = await verifyMcpRequest(request, { auth: authFor(event), resource })
+  const who = error ? null : await identityOf(caller.user.id)
+  if (!who) {
+    event.res.headers.set("WWW-Authenticate", 'Bearer realm="drop"')
+    throw authError("SIGN_IN_REQUIRED")
+  }
+  if (who.role !== "admin") throw authError("ADMIN_REQUIRED")
+  if (isRealtimeAvailable()) event.res.headers.set(ROOM_HEADER, who.userId)
+  return who.userId
+}
+
+async function answered(notice: Notice) {
+  const [row] = await db.all<{ answered: number }>(sql`
+    SELECT EXISTS (SELECT 1 FROM drop_agent_sessions WHERE drop_id = ${notice.dropId}
+        AND session = ${notice.session} AND last_published_at >= ${notice.createdAt})
+      OR EXISTS (SELECT 1 FROM agent_feed_events WHERE drop_id = ${notice.dropId}
+        AND kind <> 'start' AND status = 'replied' AND acked_at >= ${notice.createdAt}) AS answered`)
+  return Boolean(row?.answered)
+}
+
+export const connectOptions = { store: agentFeedStore, authenticate: feedOwner, channel, answered }
+
+export const connect = createConnectApp(connectOptions)
+
+export const feedRoute = (route: "feed" | "ack" | "bye") =>
+  defineHandler((event) => authRequest.run(event, () => connect[route](event.req)))
+
+const RoomQuerySchema = v.pick(FeedQuerySchema, ["id"])
+
+export async function agentRoomUser(event: H3Event, request: Request) {
+  const query = v.safeParse(RoomQuerySchema, Object.fromEntries(new URL(request.url).searchParams))
+  if (!query.success) return null
+  const owner = await authRequest.run(event, () => feedOwner(request)).catch(() => null)
+  const listener = query.output.id ?? request.headers.get(LISTENER_HEADER) ?? "-"
+  return owner ? { id: roomUser(owner, listener) } : null
+}
+
+export async function agentComputers(owner: string) {
+  const [online, heard] = await Promise.all([connect.listening(owner), agentFeedStore.heard(owner, Date.now())])
+  return { online, canStart: !heard.length || heard.some((listener) => listener.starts) }
 }
 
 export async function tellCardSession(
@@ -122,208 +243,25 @@ export async function tellCardSession(
       AND EXISTS (SELECT 1 FROM user WHERE id = f.user_id AND role = 'admin')`)
   if (!card) return
   const responsible = await responsibleSession({ id: dropId, ownerId: authorId })
-  const picked = responsible && responsible.pickedBy !== "publish"
-  const session = picked ? responsible.session : card.session
-  if (about.kind === "decision") {
-    await addDecisionEventOnce({ ownerId: authorId, dropId, version, session, ...about }, about.questionId, about.since)
-    return
-  }
-  await addAgentFeedEvent({ ownerId: authorId, dropId, version, session, ...about })
-}
-
-export async function recordPoll(
-  ownerId: string,
-  machine: string,
-  { id, starts, clientId }: { id?: string; starts?: boolean; clientId: string },
-) {
-  const seen = { lastPollAt: Date.now(), clientId, ...(starts === undefined ? {} : { starts }) }
-  if (!id) {
-    await db
-      .insert(agentMachines)
-      .values({ ownerId, machine, ...seen })
-      .onConflictDoUpdate({ target: [agentMachines.ownerId, agentMachines.machine], set: seen })
-    return machine
-  }
-  const mine = eq(agentMachines.ownerId, ownerId)
-  const claim = (where?: SQL) =>
-    db
-      .update(agentMachines)
-      .set({ ...seen, machineId: id })
-      .where(and(mine, where))
-      .returning({ machine: agentMachines.machine })
-  for (let n = 1; ; n++) {
-    const [known] = await claim(eq(agentMachines.machineId, id))
-    if (known) return known.machine
-    const [legacy] =
-      n === 1 ? await claim(and(eq(agentMachines.machine, machine), isNull(agentMachines.machineId))) : []
-    if (legacy) return legacy.machine
-    const [added] = await db
-      .insert(agentMachines)
-      .values({ ownerId, machine: n === 1 ? machine : `${machine} (${n})`, machineId: id, ...seen })
-      .onConflictDoNothing()
-      .returning({ machine: agentMachines.machine })
-    if (added) return added.machine
-  }
-}
-
-const ownMachines = (ownerId: string) => and(eq(agentMachines.ownerId, ownerId), isNotNull(agentMachines.clientId))
-const ownMachine = (ownerId: string, machine: string) => and(ownMachines(ownerId), eq(agentMachines.machine, machine))
-
-export async function machineSwitches(ownerId: string, machine: string) {
-  const [row] = await db
-    .select({ enabled: agentMachines.enabled, allowStart: agentMachines.allowStart, starts: agentMachines.starts })
-    .from(agentMachines)
-    .where(ownMachine(ownerId, machine))
-  return row && { enabled: row.enabled, mayStart: row.allowStart && row.starts !== false }
-}
-
-export async function listAgentMachines(ownerId: string): Promise<AgentMachine[]> {
-  const rows = await db.select().from(agentMachines).where(ownMachines(ownerId)).orderBy(desc(agentMachines.lastPollAt))
-  const sockets = isRealtimeAvailable() ? await Promise.all(rows.map((row) => socketOpen(ownerId, row))) : []
-  const now = Date.now()
-  return rows.map((row, index) => ({
-    machine: row.machine,
-    online: row.enabled && (sockets[index] || row.lastPollAt > now - ONLINE_MS),
-    lastSeenAt: sockets[index] ? now : row.lastPollAt,
-    enabled: row.enabled,
-    allowStart: row.allowStart,
-    starts: row.starts,
-  }))
-}
-
-export async function removeAgentMachine(ownerId: string, machine: string) {
-  const [row] = await db
-    .delete(agentMachines)
-    .where(ownMachine(ownerId, machine))
-    .returning({ clientId: agentMachines.clientId })
-  return row
-}
-
-export async function agentMachine(ownerId: string) {
-  const rows = await listAgentMachines(ownerId)
-  return {
-    label: rows.find((row) => row.enabled)?.machine ?? null,
-    online: rows.some((row) => row.online),
-    canStart: !rows.length || rows.some((row) => row.enabled && row.allowStart && row.starts !== false),
-  }
-}
-
-export async function updateAgentMachine(
-  ownerId: string,
-  machine: string,
-  changes: v.InferOutput<typeof AgentMachinePatchSchema>,
-) {
-  const [row] = await db
-    .update(agentMachines)
-    .set(changes)
-    .where(ownMachine(ownerId, machine))
-    .returning({ machine: agentMachines.machine })
-  if (row && (changes.enabled || changes.allowStart)) await tellAgentFeed(ownerId)
-  return Boolean(row)
-}
-
-const toEvent = (row: typeof agentFeedEvents.$inferSelect): AgentFeedEvent => ({
-  seq: row.seq,
-  id: row.id,
-  kind: row.kind,
-  dropId: row.dropId,
-  version: row.version,
-  ...(row.messageId ? { messageId: row.messageId } : {}),
-  ...(row.questionId ? { questionId: row.questionId } : {}),
-  ...(row.actionId ? { actionId: row.actionId } : {}),
-  session: row.session,
-  ...(row.project ? { project: row.project } : {}),
-  createdAt: new Date(row.createdAt).toISOString(),
-})
-
-export async function takeAgentFeed(ownerId: string, after: number, allowStart = true) {
-  const now = Date.now()
-  const due = db
-    .select({ seq: agentFeedEvents.seq })
-    .from(agentFeedEvents)
-    .where(
-      and(
-        eq(agentFeedEvents.ownerId, ownerId),
-        eq(agentFeedEvents.status, "sent"),
-        allowStart ? undefined : ne(agentFeedEvents.kind, "start"),
-        or(
-          and(
-            isNull(agentFeedEvents.returnedAt),
-            or(gt(agentFeedEvents.seq, after), eq(agentFeedEvents.kind, "start")),
-          ),
-          lte(agentFeedEvents.returnedAt, now - RETURN_AGAIN_MS),
-        ),
-      ),
-    )
-    .orderBy(asc(agentFeedEvents.seq))
-    .limit(FEED_PAGE)
-  const rows = await db
-    .update(agentFeedEvents)
-    .set({ returnedAt: now })
-    .where(inArray(agentFeedEvents.seq, due))
-    .returning()
-  return rows.map(toEvent).sort((a, b) => a.seq - b.seq)
-}
-
-export const pendingStart = inArray(agentFeedEvents.status, ["sent", "queued", "working"])
-const closed = inArray(agentFeedEvents.status, ["replied", "cancelled"])
-const answeredSince = sql`(
-  EXISTS (SELECT 1 FROM drop_agent_sessions s WHERE s.drop_id = agent_feed_events.drop_id
-    AND s.session = agent_feed_events.session AND s.last_published_at >= agent_feed_events.created_at)
-  OR EXISTS (SELECT 1 FROM agent_feed_events m WHERE m.drop_id = agent_feed_events.drop_id
-    AND m.kind <> 'start' AND m.status = 'replied'
-    AND m.acked_at >= agent_feed_events.created_at)
-)`
-
-export async function ackAgentFeed(
-  ownerId: string,
-  { id, status, via, session }: v.InferOutput<typeof AgentFeedAckSchema>,
-) {
-  const owned = and(eq(agentFeedEvents.id, id), eq(agentFeedEvents.ownerId, ownerId))
-  const missingSession = status === "delivered" && !session
-  const [recorded] =
-    status === "ended"
-      ? await db
-          .update(agentFeedEvents)
-          .set({
-            status: sql`CASE WHEN ${agentFeedEvents.kind} = 'start' AND ${answeredSince} THEN 'replied' ELSE 'ended' END`,
-            ackedAt: Date.now(),
-          })
-          .where(and(owned, inArray(agentFeedEvents.status, ["delivered", "queued", "working"])))
-          .returning({ status: agentFeedEvents.status })
-      : await db
-          .update(agentFeedEvents)
-          .set({
-            status: sql`CASE WHEN ${closed} THEN ${agentFeedEvents.status} ELSE ${status} END`,
-            via,
-            session,
-            ackedAt: sql`CASE WHEN ${closed} THEN ${agentFeedEvents.ackedAt} ELSE ${Date.now()} END`,
-          })
-          .where(and(owned, or(ne(agentFeedEvents.kind, "start"), missingSession ? undefined : pendingStart)))
-          .returning({ status: agentFeedEvents.status })
-  if (recorded) return { recorded: true, status: recorded.status }
-  const [existing] = await db.select({ status: agentFeedEvents.status }).from(agentFeedEvents).where(owned)
-  if (!existing) throw new HTTPError({ status: 404, statusText: "No event like that." })
-  if (missingSession) throw new HTTPError({ status: 400, statusText: "A delivered start needs a session." })
-  return { recorded: true, status: existing.status }
+  const session = responsible && responsible.pickedBy !== "publish" ? responsible.session : card.session
+  const event = { owner: authorId, dropId, version, session }
+  if (about.kind === "comment") await connect.add({ ...event, kind: "comment", messageId: about.messageId })
+  else await connect.add({ ...event, kind: "decision", questionId: about.questionId }, { unchangedSince: about.since })
 }
 
 export async function messageStatuses(dropId: string, messageId?: string): Promise<Map<string, AgentMessageStatus>> {
-  const rows = await db
-    .select()
-    .from(agentFeedEvents)
-    .where(and(eq(agentFeedEvents.dropId, dropId), messageId ? eq(agentFeedEvents.messageId, messageId) : undefined))
+  const notices = await agentFeedStore.find(null, { dropId, ...(messageId ? { messageId } : {}) })
   return new Map(
-    rows.flatMap((row) =>
-      row.messageId
+    notices.flatMap((notice) =>
+      notice.messageId
         ? [
             [
-              row.messageId,
+              notice.messageId,
               {
-                status: row.status,
-                ...(row.session ? { session: row.session } : {}),
-                ...(row.via ? { via: row.via } : {}),
-                at: row.ackedAt ?? row.createdAt,
+                status: notice.status,
+                ...(notice.session ? { session: notice.session } : {}),
+                ...(notice.via ? { via: notice.via } : {}),
+                at: notice.ackedAt ?? notice.createdAt,
               },
             ],
           ]
@@ -332,30 +270,8 @@ export async function messageStatuses(dropId: string, messageId?: string): Promi
   )
 }
 
-export async function cancelAgentMessage(messageId: string) {
-  const cancelled = await db
-    .update(agentFeedEvents)
-    .set({ status: "cancelled", ackedAt: Date.now() })
-    .where(and(eq(agentFeedEvents.messageId, messageId), inArray(agentFeedEvents.status, ["sent", "queued"])))
-    .returning({ id: agentFeedEvents.id })
-  return cancelled.length > 0
-}
-
 export async function claimAgentMessage(messageId: string) {
-  const claimed = await db
-    .update(agentFeedEvents)
-    .set({
-      status: sql`CASE WHEN status = 'sent' THEN 'working' ELSE status END`,
-      ackedAt: sql`coalesce(acked_at, ${Date.now()})`,
-    })
-    .where(and(eq(agentFeedEvents.messageId, messageId), ne(agentFeedEvents.status, "cancelled")))
-    .returning({ id: agentFeedEvents.id })
-  return claimed.length > 0
-}
-
-export async function messageReplied(messageId: string) {
-  await db
-    .update(agentFeedEvents)
-    .set({ status: "replied", ackedAt: Date.now() })
-    .where(eq(agentFeedEvents.messageId, messageId))
+  await agentFeedStore.update(null, { messageId, status: ["sent"] }, { status: "working", ackedAt: Date.now() })
+  const [notice] = await agentFeedStore.find(null, { messageId })
+  return notice !== undefined && notice.status !== "cancelled"
 }

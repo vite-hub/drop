@@ -64,6 +64,7 @@ const d1 = (fallback: string) => ({
 
 const webhookHosts = host !== "deno" && process.env.DROP_WEBHOOK_HOSTS?.trim()
 const webhookQueue = webhookHosts ? { queue: true } : {}
+const allowDataLoss = ["20261218141704_everyplace_connect"]
 const webhookPlugin = {
   name: "drop-webhooks",
   vitehub: {
@@ -101,11 +102,13 @@ const VITEHUB: Record<Host, NonNullable<NuxtConfig["vitehub"]>> = {
     host: "vercel",
     blob: { ...files, driver: "vercel", access: "private" },
     database: d1("vitehub-drop-vercel"),
+    kv: true,
     schedule: {
       timers: false,
       cron: {
         cleanup: "0 0 * * *",
         "agent-drafts": "0 0 * * *",
+        "agent-feed": "0 0 * * *",
         "activity-events": "0 0 * * *",
         ...(webhookHosts ? { "events/sweep": "0 0 * * *" } : {}),
       },
@@ -116,6 +119,7 @@ const VITEHUB: Record<Host, NonNullable<NuxtConfig["vitehub"]>> = {
     host: "netlify",
     blob: files,
     database: d1("vitehub-drop-netlify"),
+    kv: true,
     schedule: { timers: false },
     realtime: false,
   },
@@ -129,6 +133,7 @@ const VITEHUB: Record<Host, NonNullable<NuxtConfig["vitehub"]>> = {
       region: process.env.S3_REGION || "auto",
     },
     database: d1("vitehub-drop-deno"),
+    kv: true,
     schedule: false,
     realtime: false,
   },
@@ -141,9 +146,9 @@ const VITEHUB: Record<Host, NonNullable<NuxtConfig["vitehub"]>> = {
             connection: {
               url: env({ source: env.source("DROP_DATABASE_URL"), default: "file:.data/database/drop.db" }),
             },
-            migrateOnStart: { backup: true },
+            migrateOnStart: { backup: true, allowDataLoss },
           }
-        : { ...d1("vitehub-drop-vps"), migrateOnStart: true },
+        : { ...d1("vitehub-drop-vps"), migrateOnStart: { allowDataLoss } },
     kv: { driver: "fs-lite", base: ".data/kv" },
     rateLimit: { driver: "memory" },
     schedule: { runtime: { driver: "process" } },

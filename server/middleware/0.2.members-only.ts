@@ -35,7 +35,7 @@ export default defineHandler(async (event) => {
   if (path === "/api/health" || path === "/api/mcp" || path === "/api/sign-in" || path === "/api/client-events") return
   if (path.startsWith("/api/favicons/")) return
   if (path === "/_vitehub/browser-errors") return
-  if (path === "/api/agent/feed" || path === "/api/agent/feed/ack") return
+  if (path === "/api/agent/feed" || path === "/api/agent/feed/ack" || path === "/api/agent/feed/bye") return
   if (REVIEW_SCRIPT.test(path) || SELF_CHECKED_ROOM.test(path) || SEND_PAIR.test(path)) return
   if (/^\/api\/uploads\/(?:images\/)?[^/]+$/.test(path)) return
   if (/^\/api\/review-images\/[^/]+$/.test(path)) return

@@ -3,7 +3,7 @@ import { commentsSchema } from "vite-hub/comments/database"
 import type { DropAction, DropChoice } from "../../../shared/types.ts"
 import { sql } from "drizzle-orm"
 import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core"
-import { agentFeedEvents, agentMachines, dropAgentSessions } from "./agent-feed"
+import { agentFeedEvents, dropAgentSessions } from "./agent-feed"
 import { quotaReservations } from "./quotas"
 import { abuseReports } from "./trust"
 import { skillSettings } from "./skills"
@@ -471,7 +471,6 @@ export const rateLimit = sqliteTable("rate_limit", {
 
 export {
   agentFeedEvents,
-  agentMachines,
   dropAgentSessions,
   commentFieldSchemas,
   activityCursor,
@@ -516,7 +515,6 @@ export {
 export default defineDatabase({
   schema: {
     agentFeedEvents,
-    agentMachines,
     dropAgentSessions,
     appUploads,
     quotaReservations,

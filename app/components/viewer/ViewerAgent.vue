@@ -165,8 +165,7 @@ async function cancelMessage(id: string) {
               :class="machine!.online ? 'bg-success' : 'bg-accented'"
             />
             <span class="truncate"
-              >{{ machine!.label ?? "Your computer" }} is {{ machine!.online ? "online" : "offline"
-              }}{{ pickedBy && ` · ${pickedBy}` }}</span
+              >Your computer is {{ machine!.online ? "online" : "offline" }}{{ pickedBy && ` · ${pickedBy}` }}</span
             >
           </p>
         </div>

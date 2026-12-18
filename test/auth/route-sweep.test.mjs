@@ -25,6 +25,7 @@ const OPEN = {
   "GET /api/watch": "checks its sealed watch key",
   "GET /api/agent/feed": "owner feed: checks its feed OAuth token and the admin role",
   "POST /api/agent/feed/ack": "owner feed: checks its feed OAuth token and the admin role",
+  "POST /api/agent/feed/bye": "owner feed: checks its feed OAuth token and the admin role",
   "POST /api/comments/x/replies": "checks the comment's drop and its share",
   "GET /api/review/comments": "review.js: checks its review token",
   "POST /api/review/comments": "review.js: checks its review token",

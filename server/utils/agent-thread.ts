@@ -12,14 +12,7 @@ import {
   StoredMessageContext,
 } from "#shared/agent-thread"
 import comments, { AGENT_THREAD } from "../comments"
-import {
-  addAgentFeedEvent,
-  agentMachine,
-  cancelAgentMessage,
-  claimAgentMessage,
-  messageReplied,
-  messageStatuses,
-} from "./agent-feed"
+import { agentComputers, claimAgentMessage, connect, messageStatuses } from "./agent-feed"
 import { agentSessions, responsibleSession } from "./agent-sessions"
 import { agentStart, startAllowed } from "./agent-start"
 import { authError } from "./auth-errors"
@@ -97,7 +90,7 @@ export async function agentConversation(drop: DropRow, who: Identity): Promise<A
     messageStatuses(drop.id),
     responsibleSession(drop),
     agentSessions(drop),
-    agentMachine(drop.ownerId),
+    agentComputers(drop.ownerId),
     agentStart(drop),
   ])
   return {
@@ -187,8 +180,8 @@ async function deliver(
     earlier ?? (await store({ subject, author: authorOf(who, who.name), revision: drop.version, requestId }))
   if (!earlier) logDrop(event, drop, { change: "agent-message" })
   const { id: messageId } = thread.messages[0]!
-  await addAgentFeedEvent({
-    ownerId: drop.ownerId,
+  await connect.add({
+    owner: drop.ownerId,
     kind: actionId ? "action" : "private-message",
     dropId: drop.id,
     version: drop.version,
@@ -211,7 +204,7 @@ async function findAgentMessage(drop: DropRow, messageId: string) {
 
 export async function cancelMessage(drop: DropRow, messageId: string) {
   await findAgentMessage(drop, messageId)
-  if (!(await cancelAgentMessage(messageId)))
+  if (!(await connect.cancel(messageId)))
     throw new HTTPError({ status: 409, statusText: "The message is no longer waiting, so it can't be cancelled." })
 }
 
@@ -240,6 +233,6 @@ export async function answerAgentMessage(
   if (!(await claimAgentMessage(messageId)))
     throw new HTTPError({ status: 409, message: "The owner cancelled this message. There is nothing to do." })
   const reply = await replyTo(thread, authorOf(who, who.name), body, commentAttribution(who, declared))
-  await messageReplied(messageId)
+  await connect.replied(messageId)
   return replyWithSession(reply, who.userId, new Map())
 }

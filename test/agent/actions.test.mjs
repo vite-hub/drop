@@ -2,7 +2,7 @@
 import assert from "node:assert/strict"
 import { afterEach, beforeEach, test } from "vite-plus/test"
 import { insertDrop, migrate, settle, sql } from "../cost/harness.mjs"
-import { ada, agent, ask, boss, events, guest, mate, mcp, seed } from "./people.mjs"
+import { ada, agent, ask, boss, computer, events, guest, mate, mcp, seed } from "./people.mjs"
 
 const { default: agentGet } = await import("../../server/api/drops/[id]/agent/index.get.ts")
 const { default: actionPost } = await import("../../server/api/drops/[id]/agent/actions/[actionId].post.ts")
@@ -12,7 +12,6 @@ const { default: dropsPost } = await import("../../server/api/drops/index.post.t
 const { default: publish } = await import("../../server/mcp/tools/publish.ts")
 const { default: readDrop } = await import("../../server/mcp/tools/read_drop.ts")
 const { default: replyTool } = await import("../../server/mcp/tools/reply.ts")
-const { takeAgentFeed } = await import("../../server/utils/agent-feed.ts")
 
 const PROMPT = "Rebuild the report with this week's numbers"
 const ACTIONS = [{ id: "refresh", label: "Refresh the numbers", prompt: PROMPT }]
@@ -54,7 +53,7 @@ test("a press sends the declared prompt, whatever the request carries, as one me
   assert.deepEqual(statuses, { [first.body.message.id]: first.body.status })
   assert.equal(events().length, 1)
   assert.ok(!JSON.stringify(events()).includes(PROMPT))
-  const [{ seq, id, createdAt, ...event }] = await takeAgentFeed("ada", 0)
+  const [{ seq, id, createdAt, ...event }] = await computer().take()
   assert.ok(seq && id && createdAt)
   assert.deepEqual(event, {
     kind: "action",

@@ -76,5 +76,6 @@
   "20261217150919_drop_agent_sessions": "0071_drop_agent_sessions.sql",
   "20261217153658_page_actions_and_start": "0072_page_actions_and_start.sql",
   "20261217202302_agent_computers": "0073_agent_computers.sql",
-  "20261218115003_agent_machine_ids": "0074_agent_machine_ids.sql"
+  "20261218115003_agent_machine_ids": "0074_agent_machine_ids.sql",
+  "20261218141704_everyplace_connect": "0075_everyplace_connect.sql"
 }

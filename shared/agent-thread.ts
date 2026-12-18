@@ -1,5 +1,5 @@
 import * as v from "valibot"
-import type { AGENT_FEED_STATUSES, AGENT_PICKERS } from "./agent-feed"
+import type { NoticeStatus } from "everyplace-connect/protocol"
 import type { PageAction } from "./page-actions"
 import type { CommentReply } from "./types"
 
@@ -28,7 +28,7 @@ export interface AgentMessage extends CommentReply {
 }
 
 export interface AgentMessageStatus {
-  status: (typeof AGENT_FEED_STATUSES)[number]
+  status: NoticeStatus
   session?: string
   via?: string
   at: number
@@ -37,7 +37,7 @@ export interface AgentMessageStatus {
 export interface ResponsibleSession {
   session: string
   harness?: string
-  pickedBy: (typeof AGENT_PICKERS)[number] | "publish"
+  pickedBy: "owner" | "agent" | "publish"
   at: number
 }
 
@@ -51,7 +51,7 @@ export interface AgentConversation {
   statuses: Record<string, AgentMessageStatus>
   responsible: ResponsibleSession | null
   sessions: { session: string; harness?: string; lastPublishedAt: number }[]
-  machine: { label: string | null; online: boolean; canStart: boolean }
+  machine: { online: boolean; canStart: boolean }
   version: number
   pageActions: PageAction[]
   start: AgentStart & { allowed: boolean }
