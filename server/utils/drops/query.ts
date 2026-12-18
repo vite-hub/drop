@@ -77,7 +77,7 @@ import type { Identity } from "../identity"
 import { logDrop, logError } from "../logs"
 import type { DropRow } from "./types"
 import { liveRevision, liveRoom } from "./revision"
-import { permissions, siteDomain, toCrumb, toSummary } from "./access"
+import { noteDomain, permissions, toCrumb, toSummary } from "./access"
 const TEXT_KINDS = new Set(["markdown", "html"])
 const READ_METHODS = new Set(["GET", "HEAD"])
 
@@ -221,14 +221,17 @@ async function summarize(
     const stop = options.below ? above.findIndex((node) => node.id === options.below) : -1
     return (stop === -1 ? above : above.slice(0, stop)).map(toCrumb).reverse()
   }
-  return rows.map((row) => ({
-    ...toSummary(row, row.kind === "app" && !row.server ? (paths.get(row.id) ?? []) : undefined, days),
-    ...(labels.has(row.id) ? { label: labels.get(row.id)! } : {}),
-    ...(row.kind === "folder" ? { items: counts.get(row.id) ?? 0 } : {}),
-    ...(row.kind === "image" && row.blobKey ? { thumbnail: `/f/${row.blobKey}` } : {}),
-    ...(options.path ? { path: pathOf(row) } : {}),
-    ...(options.snippets?.get(row.id) ? { snippet: options.snippets.get(row.id) } : {}),
-  }))
+  return Promise.all(
+    rows.map(async (row) => ({
+      ...toSummary(row, row.kind === "app" && !row.server ? (paths.get(row.id) ?? []) : undefined, days),
+      ...(await noteDomain(row)),
+      ...(labels.has(row.id) ? { label: labels.get(row.id)! } : {}),
+      ...(row.kind === "folder" ? { items: counts.get(row.id) ?? 0 } : {}),
+      ...(row.kind === "image" && row.blobKey ? { thumbnail: `/f/${row.blobKey}` } : {}),
+      ...(options.path ? { path: pathOf(row) } : {}),
+      ...(options.snippets?.get(row.id) ? { snippet: options.snippets.get(row.id) } : {}),
+    })),
+  )
 }
 
 type Moment = typeof drops.updatedAt | typeof drops.placedAt
@@ -622,11 +625,13 @@ async function reviewIn(
     ),
   ])
   const ordered = folderOrder(
-    nodes.map((node) => ({
-      id: node.id,
-      placedAt: linkedAt.get(node.id) ?? node.placedAt,
-      ...(node.role === "notes" && node.siteUrl ? { domain: siteDomain(node.siteUrl) } : {}),
-    })),
+    await Promise.all(
+      nodes.map(async (node) => ({
+        id: node.id,
+        placedAt: linkedAt.get(node.id) ?? node.placedAt,
+        ...(await noteDomain(node)),
+      })),
+    ),
     folder.role ?? undefined,
   )
   const at = ordered.findIndex((item) => item.id === row.id)
@@ -1178,6 +1183,7 @@ export async function dropDetail(
   const resources = isAttachment(row) ? [] : resourcesOf(row)
   const detail: DropDetail = {
     ...toSummary(row, undefined, days),
+    ...(await noteDomain(row)),
     ...(rootOf(row).teamFolder ? { lifetimeFixed: true } : {}),
     isOwner: can.manage,
     canTrash: can.trash,
@@ -1281,7 +1287,7 @@ async function bodyOf(
       detail.content = rendered.source
       const { absoluteFavicons } = await import("../favicons")
       const { withPullRequestStates } = await import("../pull-request-state")
-      detail.html = absoluteFavicons(
+      detail.html = await absoluteFavicons(
         await withPullRequestStates(
           await withDocProperties(rendered.html, {
             resources: isAttachment(row) ? [] : resourcesOf(row),
@@ -1317,7 +1323,7 @@ export async function draftBody(
   const { markdown } = await linkImages(draft.markdown, await attachedImages(row, origin))
   const rendered = await renderMarkdownBody(markdown, `previews/${row.id}.json`, event)
   const html = await withDocProperties(rendered.html, { resources: resourcesOf(row), updatedAt: draft.updatedAt })
-  return { content: markdown, html: absoluteFavicons(html, origin) }
+  return { content: markdown, html: await absoluteFavicons(html, origin) }
 }
 
 function linkedSourceFolder(row: DropRow, who: Identity | null, days: number) {

@@ -2,6 +2,7 @@ import { formatElementReference } from "#shared/element-reference"
 import { expiryLabel, type Lifetime } from "#shared/expiry"
 import { MAX_LISTED_PAGES } from "#shared/project-bundle"
 import { suggestionLine } from "#shared/suggestion"
+import { changeLines, noWords } from "#shared/move-changes"
 import type { DropComment, DropLabel, DropResource, DropSummary, QuizAnswer, ViewerKind } from "#shared/types"
 import type { PollNote, QuizTally, StoredAnswer } from "../utils/answers"
 import { dropPageUrl, type DropRow } from "../utils/drops"
@@ -91,7 +92,7 @@ const messageAuthorLine = (message: Message, ownerId: string) => {
 }
 
 export const commentLine = (comment: DropComment, version: number, origin: string, ownerId: string) =>
-  `${comment.n}. ${formatElementReference(comment).replace(/\n/g, "\n   ")}${suggestionLine(comment.suggestion)}\n   ${(comment.body || (comment.suggestion == null ? "(no words, only the image)" : "(no note)")).replaceAll("\n", "\n     ")}${messageAuthorSuffix(comment, ownerId, comment.version < version ? comment.version : undefined)}${imageLine(comment, origin)}${replyLines(comment, origin, ownerId)}`
+  `${comment.n}. ${formatElementReference(comment).replace(/\n/g, "\n   ")}${suggestionLine(comment.suggestion)}${changeLines(comment)}\n   ${(comment.body || noWords(comment)).replaceAll("\n", "\n     ")}${messageAuthorSuffix(comment, ownerId, comment.version < version ? comment.version : undefined)}${imageLine(comment, origin)}${replyLines(comment, origin, ownerId)}`
 
 export const messageAuthorSuffix = (
   message: Message & Pick<DropComment, "messageId" | "editedAt" | "updatedAt">,
