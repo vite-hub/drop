@@ -737,8 +737,11 @@ export function useViewerFrame(options: {
   )
   watch([ready, annotations.frameTool, () => options.clickComments?.value], async () => {
     const tool = annotations.frameTool.value
-    if (tool === "move" && !moveTool && !(await loadMove()))
-      return void (annotations.frameTool.value === tool && annotations.setTool("browse"))
+    if (tool === "move" && !moveTool) {
+      // The page waits covered, so a click before the tool arrives doesn't land on it.
+      if (ready.value) send({ type: "tool", tool })
+      if (!(await loadMove())) return void (annotations.frameTool.value === tool && annotations.setTool("browse"))
+    }
     if (!ready.value || annotations.frameTool.value !== tool) return
     send({
       type: "tool",

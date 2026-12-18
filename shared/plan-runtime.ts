@@ -2038,6 +2038,19 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     createMove = script.tool;
     if (createMove) shadow.appendChild(document.createElement("style")).textContent = move.css;
   }
+  function moveCover() {
+    const cover = document.createElement("div");
+    cover.className = "draw"; cover.style.cursor = "progress";
+    return shadow.appendChild(cover);
+  }
+  // Drop asks for Move before it has the tool to send. The page is covered until it arrives, so a click in between
+  // doesn't press one of the page's own buttons.
+  let moveWait = null;
+  function waitMove(on) {
+    if (on === !!moveWait) return;
+    if (on) moveWait = moveCover();
+    else { moveWait.remove(); moveWait = null; }
+  }
   // "sent" from Done until Drop asks for the page back, so leaving the tool for the comment keeps the changes.
   let mover = null, moveState = "idle", moveSession = 0, moveBlock = null;
   function enterMove() {
@@ -2104,9 +2117,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     const session = ++moveSession, stale = () => session !== moveSession;
     // Nothing more changes while the two pictures are taken.
     mover.stop();
-    moveBlock = document.createElement("div");
-    moveBlock.className = "draw"; moveBlock.style.cursor = "progress";
-    shadow.appendChild(moveBlock);
+    moveBlock = moveCover();
     const changes = entries.map((entry) => entry.change), target = changes[0].target;
     let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
     for (const { box } of changes) for (const b of [box.before, box.after]) if (b) {
@@ -2425,6 +2436,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (m.type === "hold-selection" && lastRange) { drafted = lastRange; if (highlights) CSS.highlights.set("vh-comment-draft", new Highlight(drafted)); render(); }
     // Answered once the page is held, so Drop can take focus without the page seeing it go (EVENT_HOLD).
     if (m.type === "tool" && m.tool === "move" && m.move && AUTHORED && !createMove) loadMove(m.move);
+    if (m.type === "tool") waitMove(m.tool === "move" && AUTHORED && !createMove);
     if (m.type === "tool" && (/^(browse|comment|measure|mark)$/.test(m.tool) || (m.tool === "move" && createMove))) { pointComments = m.pointComments === true; clickComments = m.clickComments === true; if (m.pen) setPen(m.pen); setTool(m.tool); post({ type: "tool", tool }); }
     if (m.type === "viewer-shortcuts") { viewerKeys = Array.isArray(m.keys) ? m.keys : []; viewerUndo = m.undo === true; }
     if (m.type === "pen") setPen(m);
