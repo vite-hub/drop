@@ -4,8 +4,9 @@ import type { DropComment, GitHubPull, PullDiff } from "#shared/types"
 
 const props = defineProps<{
   dropId: string
-  review: GitHubPull & { preview?: string }
+  review: GitHubPull & { connected: boolean; preview?: string }
   comments: DropComment[]
+  shown: boolean
 }>()
 defineSlots<{ comment: (props: { comment: DropComment }) => unknown }>()
 
@@ -13,11 +14,23 @@ const { data, error, refresh } = useApi<PullDiff>(() => `/api/drops/${props.drop
   key: () => keys.pullDiff(props.dropId, `${props.review.repo}#${props.review.number}`),
   query: computed(() => ({ preview: props.review.preview })),
   lazy: true,
+  immediate: props.review.connected,
 })
+let stale = false
+function refreshIfStale() {
+  if (!props.shown || !stale || !data.value) return
+  stale = false
+  void refresh()
+}
 watch(
   () => props.comments.length,
-  () => refresh(),
+  () => {
+    stale = true
+    refreshIfStale()
+  },
 )
+watch(() => props.shown, refreshIfStale)
+const connectUrl = computed(() => `/api/github-review/connect?drop=${encodeURIComponent(props.dropId)}`)
 
 const byNumber = computed(() => new Map(props.comments.map((comment) => [comment.n, comment])))
 const annotations = computed(() => pullDiffAnnotations(data.value?.comments ?? []))
@@ -25,7 +38,11 @@ const annotations = computed(() => pullDiffAnnotations(data.value?.comments ?? [
 
 <template>
   <div id="drop-diff" class="min-h-0 flex-1 overflow-y-auto p-3">
-    <div v-if="error" aria-live="polite" class="flex flex-col items-start gap-2 px-1 text-xs text-error">
+    <template v-if="!review.connected">
+      <p class="px-1 pb-3 text-xs text-muted">Connect your GitHub account once to read the diff here.</p>
+      <UiButton block external icon="i-mingcute-github-line" label="Connect GitHub" size="sm" :to="connectUrl" />
+    </template>
+    <div v-else-if="error" aria-live="polite" class="flex flex-col items-start gap-2 px-1 text-xs text-error">
       <p>{{ errorText(error, "Couldn't load the diff.") }}</p>
       <UiButton label="Try again" size="xs" variant="outline" @click="refresh()" />
     </div>

@@ -4394,7 +4394,7 @@ watch(
         :review="githubReview"
         :open="reviewTab === 'review'"
         :refresh-target="() => state.drop.refresh()"
-        @sent="reviewOpen && closeReview()"
+        @sent="reviewTab === 'review' && closeReview()"
       />
     </template>
     <template #diff>
@@ -4404,6 +4404,7 @@ watch(
         :comments="comments"
         :drop-id="drop.id"
         :review="githubReview"
+        :shown="reviewTab === 'diff'"
       >
         <template #comment="{ comment }">
           <LazyViewerCommentThread
