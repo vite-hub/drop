@@ -94,10 +94,9 @@ function useDropComments(options: {
       return found ? toThread(found, subject.value) : null
     },
     async create(input) {
-      const attached = take(input.attachments)
       const missing = options.fields?.missing.value
       if (missing?.length) throw new Error(`Fill in ${missing.join(", ")}.`)
-      const comment = await settled(addPageComment(input.body, attached, input.mentions))
+      const comment = await settled(addPageComment(input.body, take(input.attachments), input.mentions))
       return toThread(comment, subject.value)
     },
     async reply(input) {
@@ -150,12 +149,6 @@ function useDropComments(options: {
     { flush: "post" },
   )
   const comments = useComments({ client, subject, user, can, hotkey: false })
-  watch(
-    () => comments.draft.value,
-    (draft, previous) => {
-      if (previous && !draft) files.clear()
-    },
-  )
   watch(
     () => drop()?.id,
     () => files.clear(),

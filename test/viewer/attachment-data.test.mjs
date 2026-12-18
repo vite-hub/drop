@@ -125,7 +125,10 @@ test("DEFERRED_FILES_SCRIPT revokes created media object URLs on pagehide", () =
   assert.equal(media.src, "blob:null/1")
   assert.deepEqual(revoked, [])
 
-  for (const onPageHide of listeners.get("pagehide") ?? []) onPageHide()
+  for (const onPageHide of listeners.get("pagehide") ?? []) onPageHide({ persisted: true })
+  assert.deepEqual(revoked, [], "a page kept in the back/forward cache keeps its media")
+
+  for (const onPageHide of listeners.get("pagehide") ?? []) onPageHide({ persisted: false })
   assert.deepEqual(revoked, ["blob:null/1"])
 })
 

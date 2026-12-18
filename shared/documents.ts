@@ -92,7 +92,8 @@ const DEFERRED_FILES_SCRIPT = String.raw`(() => {
   const asked = new Set();
   const arrived = new Set();
   const objectUrls = new Set();
-  addEventListener("pagehide", () => {
+  addEventListener("pagehide", (event) => {
+    if (event.persisted) return;
     for (const url of objectUrls) URL.revokeObjectURL(url);
     objectUrls.clear();
   });

@@ -105,7 +105,7 @@ Show the bookmarks bar with :kbd[⌘] :kbd[Shift] :kbd[B] on a Mac or :kbd[Ctrl]
 
 The comment carries a screenshot of what you saw, sticky headers and fixed buttons included, with the page address and the element under the box. A box also sends a copy of the screenshot with the box drawn on it, which reads of the comment return as `markedScreenshot`. Drop keeps the viewport, the browser's user agent and the page's `vitehub:build` meta in the thread's context.
 
-The screenshot loads `modern-screenshot` from esm\.sh on the first box. If the page's Content Security Policy blocks it, or blocks <code>[:origin]</code> in `connect-src`, comments go without screenshots, or not at all. Allow both on preview builds.
+The screenshot loads `modern-screenshot` from Drop's own address on the first box. If the page's Content Security Policy blocks <code>[:origin]</code> in `script-src` or `connect-src`, comments go without screenshots, or not at all. Allow it on preview builds.
 
 ## Measure {#measure}
 

@@ -44,7 +44,7 @@ test("the viewer pages scoped threads past 200 even when the boundary shares a t
   scope.stop()
 })
 
-test("useDropComments clears stashed upload files on validation failure, draft cancel, drop change, and dispose", async () => {
+test("useDropComments keeps stashed files through a validation failure and clears them on drop change and dispose", async () => {
   const dropData = ref({ id: "drop-1", ancestors: [] })
   const added = []
   const missing = ref(["priority"])
@@ -67,20 +67,12 @@ test("useDropComments clears stashed upload files on validation failure, draft c
   )
   const file = new File(["png"], "shot.png", { type: "image/png" })
 
-  // Failed create still consumes stashed files instead of leaving them orphaned.
+  // A create rejected for a missing field keeps the files, so the retry still sends them.
   const rejectedKeys = await state.upload([file])
   await assert.rejects(() => state.comments.client.transport.create({ body: "Hi", attachments: rejectedKeys }))
   missing.value = []
   await state.comments.client.transport.create({ body: "Retry", attachments: rejectedKeys })
-  assert.deepEqual(added.at(-1), [])
-
-  // Cancelling a draft clears stashed files.
-  state.comments.startDraft("page")
-  const cancelledKeys = await state.upload([file])
-  state.comments.cancelDraft()
-  await nextTick()
-  await state.comments.client.transport.create({ body: "After cancel", attachments: cancelledKeys })
-  assert.deepEqual(added.at(-1), [])
+  assert.deepEqual(added.at(-1), [file])
 
   // Switching drops clears stashed files.
   const switchedKeys = await state.upload([file])
