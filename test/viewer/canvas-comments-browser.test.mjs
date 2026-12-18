@@ -275,6 +275,74 @@ test("a pan with areas on the canvas measures their items once a frame, not once
   }
 }, 30_000)
 
+test("canvasmove repositions existing area and pin nodes in place without reshow rebuilds, and unobserves removed targets", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, frame } = await open(browser)
+    await page.evaluate((marker) => send({ type: "markers", markers: [marker] }), marker)
+    await frame.waitForFunction(() =>
+      document.querySelector("drop-comments").shadowRoot.querySelector('.marks [data-slot="comment-mark-area"]'),
+    )
+    // Past the initial fit settle (160ms) and the initial ResizeObserver observation on #v-two.
+    await frame.waitForTimeout(250)
+    const panned = await frame.evaluate(async () => {
+      const shadow = document.querySelector("drop-comments").shadowRoot
+      const area = shadow.querySelector('.marks [data-slot="comment-mark-area"]')
+      const pin = shadow.querySelector('.marks [data-slot="comment-mark-pin"]')
+      const before = document.querySelector("#v-two").getBoundingClientRect().left
+      document.body.dispatchEvent(
+        new WheelEvent("wheel", { deltaX: 120, deltaY: 0, clientX: 600, clientY: 40, bubbles: true, cancelable: true }),
+      )
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      const item = document.querySelector("#v-two").getBoundingClientRect()
+      return {
+        moved: item.left - before,
+        sameArea: shadow.querySelector('.marks [data-slot="comment-mark-area"]') === area,
+        samePin: shadow.querySelector('.marks [data-slot="comment-mark-pin"]') === pin,
+        areaLeft: area.getBoundingClientRect().left,
+        expectedLeft: item.left + 0.1 * item.width,
+      }
+    })
+    assert.ok(Math.abs(panned.moved + 120) < 1, "the canvas panned")
+    assert.equal(panned.sameArea, true, "area DOM node was updated in place")
+    assert.equal(panned.samePin, true, "pin DOM node was updated in place")
+    assert.ok(Math.abs(panned.areaLeft - panned.expectedLeft) < 1.5, "repositioned area stays aligned with its item")
+
+    // Wait past picker settle(), then verify transform-only style mutations on a variant do not trigger reshow() 100ms later.
+    await frame.waitForTimeout(250)
+    const stable = await frame.evaluate(async () => {
+      const shadow = document.querySelector("drop-comments").shadowRoot
+      const area = shadow.querySelector('.marks [data-slot="comment-mark-area"]')
+      const pin = shadow.querySelector('.marks [data-slot="comment-mark-pin"]')
+      const item = document.querySelector("#v-two")
+      const next = item.style.transform.replace(/translate\(([-\d.]+)px/, (_, x) => `translate(${Number(x) - 40}px`)
+      item.style.setProperty("transform", next, "important")
+      document.dispatchEvent(new Event("canvasmove"))
+      await new Promise((resolve) => setTimeout(resolve, 160))
+      return {
+        sameArea: shadow.querySelector('.marks [data-slot="comment-mark-area"]') === area,
+        samePin: shadow.querySelector('.marks [data-slot="comment-mark-pin"]') === pin,
+      }
+    })
+    assert.equal(stable.sameArea, true, "transform-only variant style mutation did not trigger reshow() rebuild")
+    assert.equal(stable.samePin, true, "pin survived past reshow() window")
+
+    // Removing markers unobserves their old elements from ResizeObserver.
+    await frame.evaluate(() => {
+      window.__unobserved = []
+      const { value: original } = Object.getOwnPropertyDescriptor(ResizeObserver.prototype, "unobserve")
+      ResizeObserver.prototype.unobserve = function (el) {
+        if (el instanceof Element) window.__unobserved.push(el.id)
+        return original.call(this, el)
+      }
+    })
+    await page.evaluate(() => send({ type: "markers", markers: [] }))
+    await frame.waitForFunction(() => window.__unobserved.includes("v-two"))
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
 test("comment screenshots on a multi-page prototype skip off-screen and hidden items and share SVG icon styles", async () => {
   const tokens = Array.from({ length: 60 }, (_, i) => `--ui-token-${i}: oklch(0.${50 + (i % 40)} 0.02 250);`).join(" ")
   const section = (id, name) =>
@@ -417,13 +485,13 @@ test("off-screen variants with SVG IDs stay pruned while preserving referenced g
     const context = await browser.newContext({ viewport: { width: 1200, height: 700 } })
     await context.route("**/*", (route) => {
       const url = new URL(route.request().url())
-      if (url.hostname === "esm.sh")
+      if (url.hostname !== "drop.test") return route.abort()
+      if (url.pathname === "/vendor/modern-screenshot/index.mjs")
         return route.fulfill({
           contentType: "text/javascript",
           headers: { "access-control-allow-origin": "*" },
           body: SCREENSHOT_MODULE,
         })
-      if (url.hostname !== "drop.test") return route.abort()
       return route.fulfill({
         contentType: "text/html",
         body: `<style>body{margin:0}iframe{border:0;width:100vw;height:700px;display:block}</style>
@@ -513,13 +581,13 @@ test("a Fit All canvas comment skips pages outside its crop box and encodes WebP
     const context = await browser.newContext({ viewport: { width: 1200, height: 700 } })
     await context.route("**/*", (route) => {
       const url = new URL(route.request().url())
-      if (url.hostname === "esm.sh")
+      if (url.hostname !== "drop.test") return route.abort()
+      if (url.pathname === "/vendor/modern-screenshot/index.mjs")
         return route.fulfill({
           contentType: "text/javascript",
           headers: { "access-control-allow-origin": "*" },
           body: SCREENSHOT_MODULE,
         })
-      if (url.hostname !== "drop.test") return route.abort()
       return route.fulfill({
         contentType: "text/html",
         body: `<style>body{margin:0}iframe{border:0;width:100vw;height:700px;display:block}</style>
