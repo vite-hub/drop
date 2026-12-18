@@ -135,7 +135,7 @@ export function reviewFailure(status: number, message: string) {
 }
 
 type Target = Pick<GitHubPull, "repo" | "number">
-type Pull = Target & { url: string; folderId?: string; preview?: string }
+type Pull = Target & { url: string; preview?: string }
 
 const samePull = (left: Target, right: Target) =>
   left.number === right.number && left.repo.toLowerCase() === right.repo.toLowerCase()
@@ -192,7 +192,7 @@ export async function pullRequestFor(
     .sort((a, b) => a.createdAt - b.createdAt)
   for (const folder of folders) {
     const pull = firstPull(links.filter((link) => link.parentId === folder.id).map((link) => link.siteUrl))
-    if (pull) return { ...pull, folderId: folder.id }
+    if (pull) return pull
   }
   return null
 }
@@ -517,21 +517,6 @@ export function reviewBody(message: string, items: ReviewItem[]) {
   return parts.join("\n\n")
 }
 
-async function reviewedDrops(event: H3Event, row: DropRow, pull: Pull, who: Identity) {
-  const folder = pull.folderId ? await findDrop(pull.folderId, event) : null
-  if (!folder || !permissions(folder, who).view) return [row]
-  const children = await listFolder(folder, event, { who })
-  const ids = children.filter((child) => child.kind !== "folder" && child.kind !== "link").map((child) => child.id)
-  const found = await findDrops(ids, event)
-  found.delete(row.id)
-  const rows = [...found.values()].filter((child) => {
-    if (child.expired || child.trashedAt || !permissions(child, who).view) return false
-    const own = explicitPull(child)
-    return !own || samePull(own, pull)
-  })
-  return row.kind === "folder" ? rows : [row, ...rows]
-}
-
 /** The drops that share the pull request of `row` with it: the drops next to it, or inside it when it's a folder. */
 export async function pullDrops(event: H3Event, row: DropRow, who: Identity, preview?: string): Promise<PullDrop[]> {
   const pull = await pullRequestFor(row, who, event, preview)
@@ -584,11 +569,8 @@ export async function sendReview(
     })
   const { token, id } = await tokenFor(event, who.userId)
   const github = pullRequests(requireGitHubReview(event).provider({ token }))
-  const [reviews, rows] = await Promise.all([
-    github.reviews(pull.repo, pull.number),
-    reviewedDrops(event, row, pull, who),
-  ])
-  const found = await commentsSince(rows, who, reviewCoverage(reviews, id), pull, event)
+  const reviews = await github.reviews(pull.repo, pull.number)
+  const found = await commentsSince([row], who, reviewCoverage(reviews, id), pull, event)
   let pulled: ReturnType<typeof github.pull> | undefined
   const pullOf = () => (pulled ??= github.pull(pull.repo, pull.number))
   const hidesScreenshots = found.some(
