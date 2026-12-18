@@ -2162,9 +2162,9 @@ const canCommentOnPage = computed(
     !lightbox.value,
 )
 watch(canUseCommentMode, (available) => !available && (commentMode.value = false))
-const docked = computed(() =>
+const canDock = computed(() =>
   phoneBar({
-    phone: phone.value,
+    phone: true,
     canComment: canCommentOnPage.value,
     signedIn: Boolean(me.value),
     pillOnly:
@@ -2178,6 +2178,7 @@ const docked = computed(() =>
       galleryShown.value,
   }),
 )
+const docked = computed(() => phone.value && canDock.value)
 const hasLinks = computed(
   () => drop.value.kind !== "markdown" && Boolean(relatesTo.value || drop.value.resources?.length),
 )
@@ -3588,6 +3589,7 @@ const questionsButton = computed(
     questionsLeft.value.length > 0 &&
     decisionCollapsed.value &&
     !commentsOpen.value &&
+    (!drop.value.html?.includes('<nav class="drop-questions"') || docQuestions.value.placed.length > 0) &&
     !questionsLeft.value.some((question) => docQuestions.value.shown.includes(question.id)),
 )
 function nextQuestion() {
@@ -3867,22 +3869,27 @@ watch(
         </div>
 
         <ViewerTopNav
-          v-if="phone && !inInbox && folderShown && drop.folderReview"
-          v-model:open="folderListOpen"
+          v-if="!inInbox && folderShown && drop.folderReview"
+          class="sm:hidden"
+          :open="phone && folderListOpen"
           :at="folderAt"
           :back="`Back to ${drop.folderReview.folder.title}`"
           :items="folderItems"
           :list="{ to: inFolder.to(drop.folderReview.folder), items: folderItems, link: inFolder.to }"
           :name="drop.folderReview.folder.title"
           :to="inFolder.to"
+          @update:open="folderListOpen = $event"
           @back="navigateTo(inFolder.to(drop.folderReview.folder))"
           @show="inFolder.show"
           @step="inFolder.step"
         />
         <div
           class="relative flex min-h-0 flex-1 flex-col"
-          :class="dockClearance && drop.kind !== 'folder' ? 'pb-28 sm:pb-20' : ''"
-          :style="docked ? { paddingBottom: `${reviewDock?.barHeight ?? 0}px` } : undefined"
+          :class="[
+            dockClearance && drop.kind !== 'folder' ? 'pb-28 sm:pb-20' : '',
+            canDock ? 'max-sm:pb-[calc(59px+max(.5rem,env(safe-area-inset-bottom)))]' : '',
+          ]"
+          :style="docked && reviewDock?.barHeight ? { paddingBottom: `${reviewDock.barHeight}px` } : undefined"
         >
           <div ref="card" class="relative flex min-h-0 flex-1 flex-col" :class="{ 'overflow-y-auto': editorReady }">
             <textarea
@@ -4102,6 +4109,7 @@ watch(
             ref="reviewDock"
             :data-inbox="inInbox || undefined"
             :docked="docked"
+            :phone-bar="canDock"
             :bare="!dockTools"
             :class="{ invisible: siteRef?.capturing || (variants?.immersive && !variants.canvas && !reviewing) }"
             :editing="editing || !!editPoint"
@@ -4157,6 +4165,7 @@ watch(
               <ViewerPageTab
                 ref="pageTab"
                 :key="`${drop.id}:${drop.version}`"
+                :class="canDock && 'max-sm:hidden'"
                 :can-comment="canCommentOnPage && !marking && (!canUseCommentMode || commentMode)"
                 :mode="commentMode"
                 :comments="overlays.pins ? wholePage : []"
@@ -4194,18 +4203,21 @@ watch(
                 @command="picker"
               />
             </template>
-            <template v-if="!phone && folderShown && drop.folderReview" #below>
-              <LazyViewerFolderNav
-                v-model:open="folderListOpen"
-                :at="folderAt"
-                :folder="drop.folderReview.folder.title"
-                :list="{ to: inFolder.to(drop.folderReview.folder), items: folderItems, link: inFolder.to }"
-                :items="folderItems"
-                :to="inFolder.to"
-                variant="counter"
-                @show="inFolder.show"
-                @step="inFolder.step"
-              />
+            <template v-if="folderShown && drop.folderReview" #below>
+              <div class="max-sm:hidden">
+                <LazyViewerFolderNav
+                  :open="!phone && folderListOpen"
+                  :at="folderAt"
+                  :folder="drop.folderReview.folder.title"
+                  :list="{ to: inFolder.to(drop.folderReview.folder), items: folderItems, link: inFolder.to }"
+                  :items="folderItems"
+                  :to="inFolder.to"
+                  variant="counter"
+                  @update:open="folderListOpen = $event"
+                  @show="inFolder.show"
+                  @step="inFolder.step"
+                />
+              </div>
             </template>
             <template #panel>
               <ReuseCommentTarget v-if="!popover || popover.type === 'thread'" />
@@ -4239,7 +4251,7 @@ watch(
                 <Icon class="size-3.5" name="i-mingcute-down-line" />
               </button>
             </template>
-            <template v-if="docked" #bar>
+            <template v-if="canDock" #bar>
               <ViewerPhoneBar
                 :key="drop.id"
                 :count="openCount"
@@ -4249,6 +4261,7 @@ watch(
                 @more="sheetOpen = true"
               />
               <LazyViewerPhoneSheet
+                v-if="docked"
                 v-model:open="sheetOpen"
                 :comments="openCount"
                 :done="sheetDone"
