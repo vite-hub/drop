@@ -1,4 +1,4 @@
-import type { AgentMessageStatus } from "#shared/agent-thread"
+import type { AgentMessage, AgentMessageStatus } from "#shared/agent-thread"
 
 type Status = AgentMessageStatus["status"]
 
@@ -11,12 +11,13 @@ const LINES: Record<Status, string> = {
   failed: "Could not be delivered",
   gone: "The session is gone",
   cancelled: "Cancelled",
+  ended: "The session ended without replying",
 }
 
 export const agentStatusLine = (status: Status, online: boolean) =>
   status === "sent" && !online ? "Waiting for your computer" : LINES[status]
 
-export const isFinalStatus = (status: Status) => ["replied", "failed", "gone", "cancelled"].includes(status)
+export const isFinalStatus = (status: Status) => ["replied", "failed", "gone", "cancelled", "ended"].includes(status)
 
 export const canSuggest = (body: string, suggested: string) => !body || body === suggested
 
@@ -33,4 +34,14 @@ export function activeMessageSession(statuses: Record<string, AgentMessageStatus
     messages.findLast(({ status, session }) => session && status === "working")?.session ??
     messages.findLast(({ status, session }) => session && (status === "delivered" || status === "queued"))?.session
   )
+}
+
+export async function sendAgainInput(message: Pick<AgentMessage, "body" | "comments" | "attachments">) {
+  const files = await Promise.all(
+    message.attachments.map(
+      async (file) =>
+        new File([await $fetch<Blob>(file.url, { responseType: "blob" })], file.filename, { type: file.contentType }),
+    ),
+  )
+  return [{ body: message.body, comments: message.comments ?? [], requestId: crypto.randomUUID() }, files] as const
 }

@@ -260,6 +260,34 @@ test("a waiting message can be cancelled, and the machine never gets it", async 
   assert.equal((await cancel(later.id)).status, 409)
 })
 
+test("a queued message can be cancelled, and the machine's later delivery doesn't bring it back", async () => {
+  const { message } = (await send()).body
+  const [event] = await feed()
+  await ackAgentFeed("ada", { id: event.id, status: "queued", via: "claude", session: "claude:abc" })
+  assert.equal((await cancel(message.id)).status, 204)
+  const claim = await ackAgentFeed("ada", { id: event.id, status: "delivered", via: "claude", session: "claude:abc" })
+  assert.deepEqual(claim, { recorded: true, status: "cancelled" })
+  assert.equal((await conversation()).body.statuses[message.id].status, "cancelled")
+})
+
+test("a message T3 has queued can't be cancelled, since T3 runs it anyway", async () => {
+  const { message } = (await send()).body
+  const [event] = await feed()
+  await ackAgentFeed("ada", { id: event.id, status: "queued", via: "t3", session: "t3:abc" })
+  assert.equal((await cancel(message.id)).status, 409)
+  assert.equal((await conversation()).body.statuses[message.id].status, "queued")
+})
+
+test("a queued message that is then delivered reads as delivered", async () => {
+  const { message } = (await send()).body
+  const [event] = await feed()
+  await ackAgentFeed("ada", { id: event.id, status: "queued", via: "claude", session: "claude:abc" })
+  const claim = await ackAgentFeed("ada", { id: event.id, status: "delivered", via: "claude", session: "claude:abc" })
+  assert.deepEqual(claim, { recorded: true, status: "delivered" })
+  assert.equal((await conversation()).body.statuses[message.id].status, "delivered")
+  assert.equal((await cancel(message.id)).status, 409)
+})
+
 test("a reply claims a waiting message before writing to the thread", async () => {
   const { message } = (await send()).body
   sql.exec(`CREATE TEMP TRIGGER check_claim BEFORE INSERT ON vitehub_comment_messages
