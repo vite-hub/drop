@@ -1,16 +1,19 @@
+import type { CommentUser } from "vite-hub/comments/client"
 import type { AgentConversation, AgentMessage, AgentMessageStatus } from "#shared/agent-thread"
 
 const REFRESH = 5000
 const IDLE_REFRESH = 30_000
 const FOLLOW_MS = 3_600_000
 
-export function useAgentConversation(drop: string, shown: () => boolean) {
+export function useAgentConversation(drop: string, shown: () => boolean, author: () => CommentUser) {
   const url = `/api/drops/${drop}/agent`
   const conversation = shallowRef<AgentConversation>()
   const problem = ref<string>()
   let turn = 0
+  let sends = 0
 
   async function refresh() {
+    if (sends) return
     const own = ++turn
     try {
       const next = await $fetch<AgentConversation>(url)
@@ -52,18 +55,59 @@ export function useAgentConversation(drop: string, shown: () => boolean) {
     { immediate: true },
   )
 
-  async function send(data: { body: string; comments: number[]; requestId: string }, files: File[]) {
-    await $fetch<{ message: AgentMessage; status: AgentMessageStatus }>(`${url}/messages`, {
-      method: "POST",
-      body: withImages(data, files),
-    })
-    await refresh()
+  function patch(change: (now: AgentConversation) => Partial<AgentConversation>) {
+    const now = conversation.value
+    if (now) conversation.value = { ...now, ...change(now) }
   }
 
-  async function press(id: string, requestId: string, version: number) {
-    await $fetch(`${url}/actions/${id}`, { method: "POST", body: { requestId, version } })
-    await refresh()
+  async function post(path: string, body: Record<string, unknown> | FormData, row?: AgentMessage) {
+    turn++
+    sends++
+    if (row) patch(({ thread }) => ({ thread: [...thread, row] }))
+    try {
+      const sent = await $fetch<{ message: AgentMessage; status: AgentMessageStatus }>(`${url}/${path}`, {
+        method: "POST",
+        body,
+      })
+      patch(({ thread, statuses }) => ({
+        thread: [...thread.filter(({ id }) => id !== row?.id && id !== sent.message.id), sent.message],
+        statuses: { ...statuses, [sent.message.id]: sent.status },
+      }))
+    } catch (error) {
+      patch(({ thread }) => ({ thread: thread.filter(({ id }) => id !== row?.id) }))
+      throw error
+    } finally {
+      sends--
+      for (const file of row?.attachments ?? []) URL.revokeObjectURL(file.url)
+    }
+    if (!conversation.value) await refresh()
   }
+
+  function send(data: { body: string; comments: number[]; requestId: string }, files: File[]) {
+    const { id, name = "", image = null } = author()
+    return post("messages", withImages(data, files), {
+      id: `pending:${data.requestId}`,
+      body: data.body,
+      authorId: id,
+      authorName: name,
+      authorImage: image,
+      agent: null,
+      mentions: [],
+      createdAt: Date.now(),
+      editedAt: null,
+      mine: true,
+      attachments: files.map((file, index) => ({
+        id: `pending:${data.requestId}:${index}`,
+        filename: file.name,
+        contentType: file.type,
+        size: file.size,
+        url: URL.createObjectURL(file),
+      })),
+      ...(data.comments.length ? { comments: data.comments } : {}),
+    })
+  }
+
+  const press = (id: string, requestId: string, version: number) => post(`actions/${id}`, { requestId, version })
 
   async function start(project: string, requestId: string) {
     try {
@@ -76,9 +120,14 @@ export function useAgentConversation(drop: string, shown: () => boolean) {
   async function cancel(id: string) {
     try {
       await $fetch(`${url}/messages/${id}`, { method: "DELETE" })
-    } finally {
+    } catch (error) {
       await refresh()
+      throw error
     }
+    turn++
+    patch(({ statuses }) => ({
+      statuses: { ...statuses, [id]: { ...statuses[id]!, status: "cancelled", at: Date.now() } },
+    }))
   }
 
   async function pick(session: string) {
