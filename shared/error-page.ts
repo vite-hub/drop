@@ -93,7 +93,6 @@ export function errorPage(
   }
 }
 
-// Reports the same context the error page shows, so the operator needn't ask for it.
 export function errorReportDetails(
   page: Pick<ErrorPage, "reason" | "status">,
   { id, message, code, at }: { id?: string | null; message?: string | null; code?: string | null; at: string },
@@ -110,7 +109,6 @@ export function errorReportDetails(
     .join("\n")
 }
 
-// Pasted into an agent: the error as the person saw it, and what to check first.
 export function errorAgentPrompt(
   page: Pick<ErrorPage, "reason" | "status">,
   { url, message, code, at }: { url: string; message?: string | null; code?: string | null; at: string },

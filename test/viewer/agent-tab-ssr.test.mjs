@@ -36,8 +36,11 @@ const modules = {
   "#shared/link-embed": linkEmbed,
   "#shared/schemas": schemas,
 }
-function load(code, bindings) {
-  const { outputText } = transpileModule(code, { compilerOptions: { module: ModuleKind.CommonJS } })
+function load(code, bindings, { server = false } = {}) {
+  const { outputText } = transpileModule(
+    code.replaceAll("import.meta.server", String(server)).replaceAll("import.meta.client", String(!server)),
+    { compilerOptions: { module: ModuleKind.CommonJS } },
+  )
   const exports = {}
   new Function("require", "exports", ...Object.keys(bindings), outputText)(
     (id) => modules[id],
@@ -118,8 +121,8 @@ async function render(path, props, { me, ...access }, extra = {}, components = {
     }),
     ...extra,
   }
-  const { useAgentOwner } = load(read("composables/useAgentOwner.ts"), auto)
-  const app = vue.createSSRApp(load(compile(path), { ...auto, useAgentOwner }).default, props)
+  const { useAgentOwner } = load(read("composables/useAgentOwner.ts"), auto, { server: true })
+  const app = vue.createSSRApp(load(compile(path), { ...auto, useAgentOwner }, { server: true }).default, props)
   app.component("UiTabs", (attrs) => vue.h("div", attrs.items.map((item) => item.label).join(" ")))
   app.component("UiDropdownMenu", (attrs) =>
     vue.h(

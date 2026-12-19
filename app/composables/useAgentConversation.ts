@@ -70,7 +70,6 @@ export function useAgentConversation(drop: MaybeRefOrGetter<string>, shown: () =
   watch(
     [watching, () => toValue(drop)],
     ([on, id], _, onCleanup) => {
-      // The server renders the panel but never polls or joins a room: the room's client reads `location`.
       if (!on || import.meta.server) return pause()
       resume()
       void refresh()
