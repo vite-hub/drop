@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { NuxtError } from "#app"
-import { errorPage, errorReportDetails } from "#shared/error-page"
+import { errorAgentPrompt, errorPage, errorReportDetails } from "#shared/error-page"
 import { contentUnavailableIcon } from "#shared/content-unavailable"
 import "../shared/content-unavailable.css"
 
@@ -27,6 +27,12 @@ const report = computed(() => ({
     }),
   },
 }))
+const prompt = () =>
+  errorAgentPrompt(page.value, {
+    url: useRequestURL().href,
+    message: props.error.message,
+    at: new Date().toISOString(),
+  })
 const retrying = ref(false)
 function retry() {
   retrying.value = true
@@ -75,6 +81,15 @@ function retry() {
           </nav>
         </section>
         <p v-if="target" class="content-unavailable-footer">
+          <DropCopyButton
+            class="content-unavailable-copy"
+            color="neutral"
+            variant="ghost"
+            size="sm"
+            icon="i-mingcute-copy-2-line"
+            label="Copy for your agent"
+            :value="prompt"
+          />
           <NuxtLink class="content-unavailable-report" aria-label="Report this link" :to="report">Report</NuxtLink>
         </p>
       </div>

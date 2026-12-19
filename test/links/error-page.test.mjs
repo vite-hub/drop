@@ -21,3 +21,11 @@ test("the report carries the drop id, the error and the time", () => {
   assert.match(text, /unavailable \(HTTP 503\)/)
   assert.match(text, /Drop: abc/)
 })
+
+test("the agent prompt names the url, the error and where to look", async () => {
+  const { errorAgentPrompt } = await import("../../shared/error-page.ts")
+  const text = errorAgentPrompt({ reason: "broken", status: null }, { url: "https://d/d/abc", message: "", at: "t" })
+  assert.match(text, /URL: https:\/\/d\/d\/abc/)
+  assert.match(text, /Error: broken\n/)
+  assert.doesNotMatch(text, /Message:/)
+})

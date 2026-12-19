@@ -108,3 +108,20 @@ export function errorReportDetails(
     .filter(Boolean)
     .join("\n")
 }
+
+// Pasted into an agent: the error as the person saw it, and what to check first.
+export function errorAgentPrompt(
+  page: Pick<ErrorPage, "reason" | "status">,
+  { url, message, at }: { url: string; message?: string | null; at: string },
+) {
+  return [
+    "Drop could not open a page for me. Find out why and fix it, or tell me what I should do.",
+    "",
+    `URL: ${url}`,
+    `Error: ${page.reason}${page.status ? ` (HTTP ${page.status})` : ""}`,
+    ...(message ? [`Message: ${message.slice(0, 300)}`] : []),
+    `Time: ${at}`,
+    "",
+    "Start with the Drop's activity and errors (read_drop), then the server logs for that time.",
+  ].join("\n")
+}
