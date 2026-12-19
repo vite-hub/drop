@@ -44,16 +44,18 @@ const homeSurface = computed(() =>
 )
 const surfaces = computed(() => [
   ...(homeSurface.value ? [homeSurface.value] : []),
-  ...(props.review || props.agent || props.preview
+  ...(props.review || props.ticket || props.agent || props.preview
     ? all
         .filter(({ id }) =>
           id === "preview"
             ? props.preview
             : id === "review" || id === "diff" || id === "timeline"
               ? props.review
-              : id === "comments"
-                ? props.hasComments
-                : props.agent,
+              : id === "ticket"
+                ? props.ticket
+                : id === "comments"
+                  ? props.hasComments
+                  : props.agent,
         )
         .map((surface) => ({ ...surface, pinned: !props.home }))
     : []),
