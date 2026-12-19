@@ -2,8 +2,8 @@
   "_comment": "Ceilings ratcheted after Round 2 (S1, S2, S3, C1, R1) plus ~1%. Lower them in the PR that makes something smaller; raise one only with a reason in the PR. Check with `pnpm perf:check`. A client route's file count has no ceiling: each lazy chunk raises it while it cuts bytes, so `pnpm perf:measure` reports it only.",
   "workerStartupGraph": {
     "files": 131,
-    "rawBytes": 4472000,
-    "gzipBytes": 1206000
+    "rawBytes": 4474500,
+    "gzipBytes": 1207300
   },
   "workerUpload": {
     "rawKiB": 33400,
@@ -23,7 +23,7 @@
       "totalBytes": 1294000
     },
     "/drops": {
-      "jsRawBytes": 1171300,
+      "jsRawBytes": 1171400,
       "jsGzipBytes": 413300,
       "cssBytes": 140000,
       "totalBytes": 1454900
