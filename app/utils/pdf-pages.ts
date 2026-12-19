@@ -7,12 +7,15 @@ export const PDF_WASM_URL = "/vendor/pdfjs/wasm/"
 let library: Promise<typeof Pdfjs> | undefined
 export function pdfjs() {
   if (import.meta.server) return Promise.reject(new Error("pdf.js runs in the browser only."))
-  library ??= Promise.all([import("pdfjs-dist"), import("pdfjs-dist/build/pdf.worker.min.mjs?url")]).then(
-    ([lib, worker]) => {
+  library ??= Promise.all([import("pdfjs-dist"), import("pdfjs-dist/build/pdf.worker.min.mjs?url")])
+    .then(([lib, worker]) => {
       lib.GlobalWorkerOptions.workerSrc = worker.default
       return lib
-    },
-  )
+    })
+    .catch((error: unknown) => {
+      library = undefined
+      throw error
+    })
   return library
 }
 

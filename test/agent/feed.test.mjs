@@ -21,7 +21,7 @@ import {
 } from "../cost/harness.mjs"
 
 const { default: schema } = await import("../../server/databases/default/index.ts")
-const { dropOAuth, notesResource } = await import("../../server/utils/oauth-resources.ts")
+const { dropOAuth, everyplaceGrant, notesResource } = await import("../../server/utils/oauth-resources.ts")
 const { default: feedGet } = await import("../../server/api/agent/feed/index.get.ts")
 const { default: ackPost } = await import("../../server/api/agent/feed/ack.post.ts")
 const { default: commentsPost } = await import("../../server/api/drops/[id]/comments.post.ts")
@@ -38,6 +38,7 @@ const { default: agentsGet } = await import("../../server/api/agents/index.get.t
 const { default: everyplaceDelete } = await import("../../server/api/agents/everyplace.delete.ts")
 const { default: agentRoom } = await import("../../server/realtime/agent.ts")
 const { default: agentsDelete } = await import("../../server/api/agents/[id].delete.ts")
+const { default: agentGet } = await import("../../server/api/drops/[id]/agent/index.get.ts")
 const { agentFeedStore, connect, closeAgentFeedOnRoleLoss } = await import("../../server/utils/agent-feed.ts")
 const { answerAgentMessage } = await import("../../server/utils/agent-thread.ts")
 const { authRequest } = await import("../../server/utils/logs.ts")
@@ -760,6 +761,38 @@ test("a connected computer that waits a minute costs Drop no database reads", as
   assert.equal(queries.length, before)
 })
 
+const agentPanel = async (id = "card") => {
+  state.who = ada.who
+  return (await reply(agentGet, request(`/api/drops/${id}/agent`, { id }))).body
+}
+
+test("an answer the owner gives on a card shows its notice's status in the agent panel", async () => {
+  assert.deepEqual((await agentPanel()).answers, [])
+  await answer("card", ada)
+  const [sent] = (await agentPanel()).answers
+  assert.deepEqual(
+    { ...sent, at: typeof sent.at, sentAt: typeof sent.sentAt },
+    {
+      questionId: "color",
+      question: "Which color?",
+      status: "sent",
+      session: "session-1",
+      at: "number",
+      sentAt: "number",
+    },
+  )
+  await delivered()
+  assert.deepEqual(
+    (await agentPanel()).answers.map(({ questionId, status }) => [questionId, status]),
+    [["color", "delivered"]],
+  )
+  await answer("card", ada)
+  assert.deepEqual(
+    (await agentPanel()).answers.map(({ questionId, status }) => [questionId, status]),
+    [["color", "sent"]],
+  )
+})
+
 test("a send, an ack, a reply, a cancel and a picked session each tell the owner's open Agent tab once", async () => {
   state.who = ada.who
   const id = "card"
@@ -882,6 +915,45 @@ const browse = (handler, method = "GET") => {
 }
 const everyplaceRows = async () => (await browse(agentsGet)).body.filter((agent) => agent.name === "Everyplace")
 
+test("an Everyplace grant whose sign-in expired asks to sign in again, on the Agents row and in the agent panel", async () => {
+  const everyplace = await register("Everyplace")
+  await link(ada, FEED, everyplace)
+  const expire = (at) =>
+    sql.prepare("UPDATE oauth_refresh_token SET expires_at = ? WHERE client_id = ?").run(at, everyplace)
+  try {
+    assert.equal((await everyplaceRows())[0].everyplace.signIn, false)
+    assert.equal((await agentPanel()).machine.signIn, false)
+    expire(Date.now() - 1000)
+    assert.equal((await everyplaceRows())[0].everyplace.signIn, true)
+    assert.equal((await agentPanel()).machine.signIn, true)
+    expire(null)
+    sql.prepare("UPDATE oauth_refresh_token SET revoked = ? WHERE client_id = ?").run(Date.now(), everyplace)
+    assert.equal((await everyplaceRows())[0].everyplace.signIn, true)
+  } finally {
+    sql.prepare("UPDATE oauth_refresh_token SET revoked = NULL WHERE client_id = ?").run(everyplace)
+    expire(null)
+  }
+})
+
+test("only the feed's own sign-in decides whether Everyplace must reconnect", async () => {
+  const cyd = await signUp("Cyd")
+  const everyplace = await register("Everyplace")
+  const signIn = async () => (await everyplaceGrant(cyd.who.userId)).signIn
+  const expire = (resource, at) =>
+    sql
+      .prepare("UPDATE oauth_refresh_token SET expires_at = ? WHERE user_id = ? AND resources LIKE ?")
+      .run(at, cyd.who.userId, `%${resource}%`)
+  await link(cyd, `${DROP}/mcp`, everyplace)
+  assert.equal(await signIn(), false)
+  expire(`${DROP}/mcp`, Date.now() - 1000)
+  assert.equal(await signIn(), false)
+  expire(`${DROP}/mcp`, null)
+  await link(cyd, FEED, everyplace)
+  assert.equal(await signIn(), false)
+  expire(FEED, Date.now() - 1000)
+  assert.equal(await signIn(), true)
+})
+
 // Last: it revokes ada's Everyplace grants.
 test("two Everyplace grants show as one row, and Disconnect revokes both, closes the room and refuses the next read", async () => {
   const tokens = [
@@ -896,7 +968,7 @@ test("two Everyplace grants show as one row, and Disconnect revokes both, closes
         name: "Everyplace",
         extension: false,
         connectedAt: (await everyplaceRows())[0].connectedAt,
-        everyplace: { scope: "feed", listening: false },
+        everyplace: { scope: "feed", listening: false, signIn: false },
       },
     ])
   } finally {

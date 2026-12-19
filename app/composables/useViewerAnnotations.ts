@@ -57,6 +57,7 @@ type PointerMessage = Extract<
       | "mark-retry"
       | "moves"
       | "move-over"
+      | "drawing"
       | "draft-place"
       | "page-click"
   }
@@ -206,11 +207,17 @@ export function useViewerAnnotations(options: {
       ? "comment"
       : tool.value,
   )
+  const drawing = ref(false)
+  watch(frameTool, () => (drawing.value = false))
   function setTool(next: ViewerTool) {
     if (!(options.enabled?.value ?? true) && next !== "browse") return
     if ((next === "comment" || next === "mark") && !canDrawArea.value) return
     if (next === "measure" && !inspectsPage.value) return
     if (next === "move" && !canMove.value) return
+    if (tool.value === "move" && next === "comment" && moves.undo) {
+      moveCommentRequests.value++
+      return true
+    }
     if (options.reviewOpen && next !== "comment") options.reviewOpen.value = false
     awaited = null
     focusGeneration++
@@ -251,6 +258,7 @@ export function useViewerAnnotations(options: {
   }))
   const marks = ref(0)
   const finishing = ref(false)
+  const moveCommentRequests = ref(0)
   const moves = reactive({ undo: false, redo: false })
   watch(tool, () => {
     finishing.value = false
@@ -335,6 +343,7 @@ export function useViewerAnnotations(options: {
       options.onMoveOver?.()
     }
     if (message.type === "page-click") options.onPageClick?.()
+    if (message.type === "drawing") drawing.value = message.on
     if (message.type === "draft-place") {
       const rect = {
         left: x(message.rect.left),
@@ -348,6 +357,7 @@ export function useViewerAnnotations(options: {
       } else if (popover.value?.type === "new") draftPlace.value = { rail: message.rail, pin: message.pin, rect }
     }
     if (message.type === "area") {
+      drawing.value = false
       dropShot()
       let shot: number | undefined
       if (commenting.value && message.shot !== undefined) {
@@ -492,6 +502,7 @@ export function useViewerAnnotations(options: {
   return {
     selection,
     hasSelection,
+    drawing,
     clearSelection,
     lightbox,
     popover,
@@ -511,6 +522,7 @@ export function useViewerAnnotations(options: {
     penStyle,
     marks,
     finishing,
+    moveCommentRequests,
     canMove,
     moves,
     move,

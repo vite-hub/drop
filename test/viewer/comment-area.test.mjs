@@ -194,6 +194,21 @@ test("frame shortcut overrides leave app browse and active Marker controls intac
   })
 })
 
+test("Comment while moving asks to finish the move instead of dropping it", () => {
+  const state = viewer("html")
+  state.move()
+  state.receive({ type: "moves", undo: true, redo: false }, frame)
+  const asked = state.moveCommentRequests.value
+  state.setTool("comment")
+  assert.equal(state.frameTool.value, "move")
+  assert.equal(state.moveCommentRequests.value, asked + 1)
+
+  // With nothing moved there is nothing to keep, so Comment switches tools as before.
+  state.receive({ type: "moves", undo: false, redo: false }, frame)
+  state.setTool("comment")
+  assert.equal(state.frameTool.value, "comment")
+})
+
 test("Move covers the page before its tool has loaded", async () => {
   const annotations = viewer("html")
   await withFrame(
