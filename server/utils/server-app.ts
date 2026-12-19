@@ -66,7 +66,11 @@ async function runtimeFile(event: H3Event, pathname: string): Promise<Response |
     if (!assets) return readFile(join(dir(), path)).catch(() => null)
     return assets
       .fetch(new URL(path, event.url))
-      .then((response) => (response.ok ? response.arrayBuffer() : null))
+      .then((response) => {
+        if (response.ok) return response.arrayBuffer()
+        if (response.status === 404) return null
+        throw new Error(`Reading ${path} from the assets binding failed with ${response.status}`)
+      })
       .then((body) => body && new Uint8Array(body))
   }
   if (!headersRead) {
