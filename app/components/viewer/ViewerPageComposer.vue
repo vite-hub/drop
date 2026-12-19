@@ -57,6 +57,7 @@ defineExpose({ focus: () => root.value?.querySelector("textarea")?.focus({ preve
       :accept="COMMENT_IMAGE_TYPES.join(',')"
       allow-empty
       attach-label="Image, or paste one"
+      edit-images
       :autofocus="false"
       bubble-escape
       :error="error || images.problem.value"

@@ -39,6 +39,7 @@ defineExpose({
       v-model:files="files"
       v-model:mentions="mentions"
       :accept="COMMENT_IMAGE_TYPES.join(',')"
+      edit-images
       :error="draft.images.problem.value"
       :user="user"
       :users="lookup"
