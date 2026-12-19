@@ -658,8 +658,8 @@ test("the machines routes are gone", () => {
     assert.equal(existsSync(new URL(`../../server/api/agent/machines/${file}`, import.meta.url)), false)
 })
 
-const joinRoom = async (token, room = ada.who.userId, query = "machine=laptop&id=one") => {
-  const event = request(`/_vitehub/realtime/agent/${room}?${query}&notices=1`, { token })
+const joinRoom = async (token, room = ada.who.userId, query = "machine=laptop&id=one", headers) => {
+  const event = request(`/_vitehub/realtime/agent/${room}?${query}&notices=1`, { token, headers })
   const user = await agentRoom.identify({ definition: "agent", event, request: event.req })
   return { user, allowed: agentRoom.authorize({ user, documentId: room, mode: "read", event, request: event.req }) }
 }
@@ -676,6 +676,12 @@ const ids = () =>
     .prepare("SELECT id FROM agent_feed_events")
     .all()
     .map((row) => row.id)
+
+test("a computer that names itself in the listener header joins as the listener the feed reads", async () => {
+  const joined = (header) => joinRoom(adaToken, ada.who.userId, "machine=laptop", { "everyplace-listener": header })
+  assert.deepEqual((await joined(" one ")).user, { id: `${ada.who.userId}/one` })
+  assert.equal((await joined("x".repeat(81))).user, null)
+})
 
 test("the feed names the owner's room when Drop has realtime, and no room without it", async () => {
   assert.equal((await poll()).headers.get("agent-feed-room"), ada.who.userId)

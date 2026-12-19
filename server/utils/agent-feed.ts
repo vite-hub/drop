@@ -15,7 +15,13 @@ import {
   sql,
 } from "drizzle-orm"
 import { type Channel, type ConnectStore, createConnectApp, type Match, type Notice } from "everyplace-connect/app"
-import { FeedQuerySchema, LISTEN_MS, LISTENER_HEADER, type RoomNotice } from "everyplace-connect/protocol"
+import {
+  FeedQuerySchema,
+  LISTEN_MS,
+  LISTENER_HEADER,
+  ListenerSchema,
+  type RoomNotice,
+} from "everyplace-connect/protocol"
 import { verifyMcpRequest } from "vite-hub/auth/mcp"
 import { db } from "vite-hub/database"
 import { isRealtimeAvailable, useRealtime } from "vite-hub/realtime/server"
@@ -235,9 +241,11 @@ const RoomQuerySchema = v.pick(FeedQuerySchema, ["id"])
 export async function agentRoomUser(event: H3Event, request: Request) {
   const query = v.safeParse(RoomQuerySchema, Object.fromEntries(new URL(request.url).searchParams))
   if (!query.success) return null
+  const header = query.output.id ?? request.headers.get(LISTENER_HEADER)
+  const named = header === null ? null : v.safeParse(ListenerSchema, header)
+  if (named && !named.success) return null
   const owner = await feedOwner(request, event).catch(() => null)
-  const listener = query.output.id ?? request.headers.get(LISTENER_HEADER) ?? "-"
-  return owner ? { id: `${owner}/${listener}` } : null
+  return owner ? { id: `${owner}/${named?.output ?? "-"}` } : null
 }
 
 export async function closeAgentFeedOnRoleLoss(user: { id: string; role?: unknown; banned?: boolean | null }) {
