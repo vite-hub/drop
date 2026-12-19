@@ -57,6 +57,7 @@ type PointerMessage = Extract<
       | "mark-retry"
       | "moves"
       | "move-over"
+      | "drawing"
       | "draft-place"
       | "page-click"
   }
@@ -206,6 +207,9 @@ export function useViewerAnnotations(options: {
       ? "comment"
       : tool.value,
   )
+  // A rectangle being dragged out on the page; a new tool replaces the page's layer and the drag with it.
+  const drawing = ref(false)
+  watch(frameTool, () => (drawing.value = false))
   function setTool(next: ViewerTool) {
     if (!(options.enabled?.value ?? true) && next !== "browse") return
     if ((next === "comment" || next === "mark") && !canDrawArea.value) return
@@ -340,6 +344,7 @@ export function useViewerAnnotations(options: {
       options.onMoveOver?.()
     }
     if (message.type === "page-click") options.onPageClick?.()
+    if (message.type === "drawing") drawing.value = message.on
     if (message.type === "draft-place") {
       const rect = {
         left: x(message.rect.left),
@@ -353,6 +358,7 @@ export function useViewerAnnotations(options: {
       } else if (popover.value?.type === "new") draftPlace.value = { rail: message.rail, pin: message.pin, rect }
     }
     if (message.type === "area") {
+      drawing.value = false
       dropShot()
       let shot: number | undefined
       if (commenting.value && message.shot !== undefined) {
@@ -497,6 +503,7 @@ export function useViewerAnnotations(options: {
   return {
     selection,
     hasSelection,
+    drawing,
     clearSelection,
     lightbox,
     popover,
