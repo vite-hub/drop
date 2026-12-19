@@ -28,7 +28,7 @@ export const PILL_ACTIONS = ["copy-prompt", ...ORIGINAL_ACTIONS]
 export const MENU_ONLY = ["width", "lifetime"]
 export const PILL_DEFAULT: PillLayout = {
   order: PILL_ACTIONS,
-  bar: ["copy-prompt", "comments", "share", "done"],
+  bar: ["copy-prompt", "comments", "share", "agent", "done"],
   named: ["comments", "share", "done"],
 }
 
@@ -67,8 +67,20 @@ function dropDraftDefault(layout: PillLayout): PillLayout {
   return { ...layout, bar: withoutDraft(layout.bar), named: withoutDraft(layout.named) }
 }
 
+const CHAT_DEFAULT_BAR = "comments,share,done"
+
+function addChatToDefault(layout: PillLayout): PillLayout {
+  if (
+    layout.bar.join() !== CHAT_DEFAULT_BAR ||
+    layout.named.join() !== CHAT_DEFAULT_BAR ||
+    Object.keys(layout.shortcuts ?? {}).length
+  )
+    return layout
+  return { ...layout, bar: ["comments", "share", "agent", "done"] }
+}
+
 export function currentPill(saved: PillLayout, inbox = false): PillLayout {
-  let layout = dropDraftDefault(saved)
+  let layout = addChatToDefault(dropDraftDefault(saved))
   if (!layout.order.includes("comments"))
     layout = {
       ...layout,
