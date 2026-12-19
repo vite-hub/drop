@@ -2,7 +2,7 @@
 import assert from "node:assert/strict"
 import { afterEach, beforeEach, test } from "vite-plus/test"
 import { insertDrop, insertVersion, migrate, settle, sql, state } from "../cost/harness.mjs"
-import { ada, agent, ask, boss, events, guest, mate, mcp, seed } from "./people.mjs"
+import { ada, agent, ask, boss, computer, events, guest, mate, mcp, seed } from "./people.mjs"
 
 const { default: agentGet } = await import("../../server/api/drops/[id]/agent/index.get.ts")
 const { default: startPost } = await import("../../server/api/drops/[id]/agent/start.post.ts")
@@ -11,7 +11,7 @@ const { default: messagePost } = await import("../../server/api/drops/[id]/agent
 const { default: dropGet } = await import("../../server/api/drops/[id].get.ts")
 const { default: dropPatch } = await import("../../server/api/drops/[id].patch.ts")
 const { default: updateDrop } = await import("../../server/mcp/tools/update_drop.ts")
-const { ackAgentFeed, messageReplied, takeAgentFeed } = await import("../../server/utils/agent-feed.ts")
+const { connect } = await import("../../server/utils/agent-feed.ts")
 
 migrate()
 beforeEach(() => {
@@ -38,7 +38,11 @@ const send = () =>
     body: { body: "Hello", requestId: crypto.randomUUID() },
     id: "doc",
   })
-const ack = (event, status, session) => ackAgentFeed("ada", { id: event.id, status, session })
+const laptop = computer()
+const ack = async (event, status, session) => {
+  const response = await laptop.ack({ id: event.id, status, ...(session && { session }) })
+  if (!response.ok) throw Object.assign(new Error(await response.text()), { status: response.status })
+}
 const agentOf = (project) => JSON.stringify({ harness: "Codex", session: { thread: "old", project } })
 
 test("the suggested project is the last one the owner published from, then the nearest folder's, then none", async () => {
@@ -81,23 +85,19 @@ test("only the admin who owns the drop starts a session", async () => {
 
 test("a start gives one event with the project, and a second one waits for the first", async () => {
   const requestId = crypto.randomUUID()
-  sql
-    .prepare(
-      "INSERT INTO agent_machines (owner_id, machine, machine_id, last_poll_at, enabled, allow_start, client_id) VALUES ('ada', 'laptop', 'one', 1, 1, 1, 'everyplace')",
-    )
-    .run()
+  await computer("one").take()
   state.notices.length = 0
   const first = await start({ requestId })
   assert.equal(first.status, 200)
   assert.deepEqual(
     state.notices.filter(({ definition }) => definition === "agent"),
-    [{ definition: "agent", room: "ada", body: { type: "feed" }, users: ["ada/id:one"] }],
+    [{ definition: "agent", room: "ada", body: { type: "feed", id: events()[0].id }, users: ["ada/one"] }],
   )
   assert.equal(first.body.project, "reports")
   assert.equal(first.body.last.status, "sent")
   assert.deepEqual((await start({ project: "other" })).body, first.body)
   assert.equal((await conversation()).start.last.status, "sent")
-  const [event, ...more] = await takeAgentFeed("ada", 0)
+  const [event, ...more] = await laptop.take(0)
   assert.equal(more.length, 0)
   const { seq, id, createdAt, ...rest } = event
   assert.ok(seq && id && createdAt)
@@ -120,7 +120,7 @@ test("a start waits until the responsible session is gone, then the new session 
   assert.equal(refused.status, 409)
   assert.match(refused.text, /session/)
   await send()
-  const [message] = await takeAgentFeed("ada", 0)
+  const [message] = await laptop.take(0)
   assert.equal(message.session, "old-session")
   await ack(message, "queued")
   assert.equal((await conversation()).start.allowed, false)
@@ -128,7 +128,7 @@ test("a start waits until the responsible session is gone, then the new session 
   await ack(message, "gone")
   assert.equal((await conversation()).start.allowed, true)
   assert.equal((await start()).status, 200)
-  const [event] = await takeAgentFeed("ada", message.seq)
+  const [event] = await laptop.take(message.seq)
   await ack(event, "delivered", "new-session")
   const { responsible, start: shown } = await conversation()
   assert.equal(responsible.session, "new-session")
@@ -144,10 +144,10 @@ test("a start waits until the responsible session is gone, then the new session 
 test("a start that failed can be tried again, and leaves the old session in place", async () => {
   await pick("old-session")
   await send()
-  const [message] = await takeAgentFeed("ada", 0)
+  const [message] = await laptop.take(0)
   await ack(message, "gone")
   await start()
-  const [event] = await takeAgentFeed("ada", message.seq)
+  const [event] = await laptop.take(message.seq)
   await ack(event, "failed", "half-started")
   assert.equal((await conversation()).responsible.session, "old-session")
   assert.equal((await start()).status, 200)
@@ -157,14 +157,14 @@ test("a start that failed can be tried again, and leaves the old session in plac
 test("only a start's acknowledgement changes the responsible session", async () => {
   await pick("old-session")
   await send()
-  const [message] = await takeAgentFeed("ada", 0)
+  const [message] = await laptop.take(0)
   await ack(message, "delivered", "other-session")
   assert.equal((await conversation()).responsible.session, "old-session")
 })
 
 test("a started session that ends without replying lets the owner start another", async () => {
   await start()
-  const [event] = await takeAgentFeed("ada", 0)
+  const [event] = await laptop.take(0)
   await ack(event, "delivered", "A")
   await ack(event, "ended")
   const { start: shown } = await conversation()
@@ -178,19 +178,19 @@ test("a started session that ends without replying lets the owner start another"
 
 test("a started session that replied or published before it ended reads as replied, and holds the drop", async () => {
   await start()
-  const [event] = await takeAgentFeed("ada", 0)
+  const [event] = await laptop.take(0)
   await ack(event, "delivered", "A")
   await send()
-  const [message] = await takeAgentFeed("ada", event.seq)
+  const [message] = await laptop.take(event.seq)
   await ack(message, "working")
-  await messageReplied(message.messageId)
+  await connect.replied(message.messageId)
   await ack(event, "ended")
   assert.equal((await conversation()).start.last.status, "replied")
   assert.equal((await conversation()).start.allowed, false)
 
   sql.exec("DELETE FROM agent_feed_events; DELETE FROM drop_agent_sessions")
   await start()
-  const [again] = await takeAgentFeed("ada", 0)
+  const [again] = await laptop.take(0)
   await ack(again, "delivered", "B")
   // A claude run is acked delivered only once it exits, after it published.
   sql.exec("UPDATE agent_feed_events SET created_at = created_at - 2000")
@@ -201,11 +201,11 @@ test("a started session that replied or published before it ended reads as repli
   // It answered a message sent before it started, which still names no session.
   sql.exec("DELETE FROM agent_feed_events; DELETE FROM drop_agent_sessions")
   await send()
-  const [earlier] = await takeAgentFeed("ada", 0)
+  const [earlier] = await laptop.take(0)
   await start()
-  const [third] = await takeAgentFeed("ada", earlier.seq)
+  const [third] = await laptop.take(earlier.seq)
   await ack(third, "delivered", "C")
-  await messageReplied(earlier.messageId)
+  await connect.replied(earlier.messageId)
   await ack(third, "ended")
   assert.equal((await conversation()).start.last.status, "replied")
 })
@@ -213,7 +213,7 @@ test("a started session that replied or published before it ended reads as repli
 test("a message whose turn ended without a reply lets the owner start a session", async () => {
   await pick("A")
   await send()
-  const [message] = await takeAgentFeed("ada", 0)
+  const [message] = await laptop.take(0)
   await ack(message, "delivered", "A")
   assert.equal((await conversation()).start.allowed, false)
   await ack(message, "ended")
@@ -231,7 +231,7 @@ test("a team folder does not suggest its owner's project to another admin", asyn
 test("a gone report applies only to the session and assignment that received the event", async () => {
   await pick("A")
   await send()
-  const [message] = await takeAgentFeed("ada", 0)
+  const [message] = await laptop.take(0)
   await ack(message, "gone")
   await pick("B")
   assert.equal((await start()).status, 409)
@@ -243,7 +243,7 @@ test("a gone report applies only to the session and assignment that received the
 
 test("queued and working starts still reserve the drop", async () => {
   await start()
-  const [event] = await takeAgentFeed("ada", 0)
+  const [event] = await laptop.take(0)
   for (const status of ["queued", "working"]) {
     await ack(event, status)
     assert.equal((await start({ project: "other" })).body.last.status, status)
@@ -255,7 +255,7 @@ test("queued and working starts still reserve the drop", async () => {
 
 test("replaying a delivered start preserves the owner's later pick", async () => {
   await start()
-  const [event] = await takeAgentFeed("ada", 0)
+  const [event] = await laptop.take(0)
   await ack(event, "delivered", "A")
   await pick("B")
   await ack(event, "delivered", "A")
@@ -265,34 +265,20 @@ test("replaying a delivered start preserves the owner's later pick", async () =>
 
 test("delivery without a session leaves a start pending", async () => {
   await start()
-  const [event] = await takeAgentFeed("ada", 0)
+  const [event] = await laptop.take(0)
   await assert.rejects(ack(event, "delivered"), { status: 400 })
   assert.equal((await start()).body.last.status, "sent")
   assert.equal(events().length, 1)
 })
 
-test("a start is refused while no enabled computer may start sessions, and allowed again once one may", async () => {
-  const machine = (fields) =>
-    sql
-      .prepare(
-        "INSERT INTO agent_machines (owner_id, machine, last_poll_at, enabled, allow_start, starts, client_id) VALUES ('ada', 'studio-mac', 1, ?, ?, ?, 'everyplace')",
-      )
-      .run(...fields)
-  for (const fields of [
-    [0, 1, null],
-    [1, 0, null],
-    [1, 1, 0],
-  ]) {
-    sql.exec("DELETE FROM agent_machines")
-    machine(fields)
-    const refused = await start()
-    assert.equal(refused.status, 409, fields.join())
-    assert.equal(refused.body.data.code, "AGENT_START_OFF")
-    assert.equal((await conversation()).machine.canStart, false)
-    assert.deepEqual(events(), [])
-  }
-  sql.exec("DELETE FROM agent_machines")
-  machine([1, 1, 1])
+test("a start is refused while no listening computer may start sessions, and allowed again once one may", async () => {
+  await computer("studio", { starts: "0" }).take()
+  const refused = await start()
+  assert.equal(refused.status, 409)
+  assert.equal(refused.body.data.code, "AGENT_START_OFF")
+  assert.equal((await conversation()).machine.canStart, false)
+  assert.deepEqual(events(), [])
+  await computer("desk", { starts: "1" }).take()
   assert.equal((await start()).status, 200)
   assert.equal((await conversation()).machine.canStart, true)
 })

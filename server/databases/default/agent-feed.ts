@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm"
 import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core"
-import { AGENT_FEED_KINDS, AGENT_FEED_STATUSES, AGENT_PICKERS } from "../../../shared/agent-feed.ts"
+import { EVENT_KINDS, NOTICE_STATUSES } from "everyplace-connect/protocol"
 import { drops } from "./drops"
 import { user } from "./index"
 
@@ -15,7 +15,7 @@ export const agentFeedEvents = sqliteTable(
     ownerId: text("owner_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
-    kind: text("kind", { enum: AGENT_FEED_KINDS }).notNull(),
+    kind: text("kind", { enum: EVENT_KINDS }).notNull(),
     dropId: text("drop_id")
       .notNull()
       .references(() => drops.id, { onDelete: "cascade" }),
@@ -26,9 +26,14 @@ export const agentFeedEvents = sqliteTable(
     session: text("session"),
     project: text("project"),
     createdAt: integer("created_at").notNull(),
-    status: text("status", { enum: AGENT_FEED_STATUSES }).notNull().default("sent"),
+    status: text("status", { enum: NOTICE_STATUSES }).notNull().default("sent"),
     via: text("via"),
     returnedAt: integer("returned_at"),
+    takenBy: text("taken_by"),
+    declined: text("declined", { mode: "json" })
+      .$type<string[]>()
+      .notNull()
+      .default(sql`('[]')`),
     ackedAt: integer("acked_at"),
   },
   (table) => [
@@ -73,8 +78,21 @@ export const dropAgentSessions = sqliteTable(
     session: text("session").notNull(),
     harness: text("harness"),
     lastPublishedAt: integer("last_published_at"),
-    pickedBy: text("picked_by", { enum: AGENT_PICKERS }),
+    pickedBy: text("picked_by", { enum: ["owner", "agent"] }),
     pickedAt: integer("picked_at"),
   },
   (table) => [primaryKey({ columns: [table.dropId, table.session] })],
+)
+
+export const agentFeedListeners = sqliteTable(
+  "agent_feed_listeners",
+  {
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    listener: text("listener").notNull(),
+    starts: integer("starts", { mode: "boolean" }).notNull(),
+    until: integer("until").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.ownerId, table.listener] })],
 )

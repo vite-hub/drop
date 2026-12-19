@@ -109,6 +109,21 @@ export const useAuth = () => {
   return { api: globalThis.dropTest.authApi }
 }
 export default () => new Response(null, { status: 404 })`,
+  // ViteHub KV on \`dropTest.kv\`, a Map of key to { value, until }. A TTL is "<n>d", "<n>h", "<n>m" or "<n>s".
+  "vite-hub/kv": `const units = { d: 86400000, h: 3600000, m: 60000, s: 1000 }
+const ms = (ttl) => typeof ttl === "number" ? ttl * 1000 : Number(ttl.slice(0, -1)) * units[ttl.at(-1)]
+const store = () => globalThis.dropTest.kv
+export const kv = {
+  get: async (key) => {
+    const entry = store().get(key)
+    return [undefined, entry && (entry.until === undefined || entry.until > Date.now()) ? structuredClone(entry.value) : null]
+  },
+  set: async (key, value, options = {}) => {
+    store().set(key, { value: structuredClone(value), until: options.ttl === undefined ? undefined : Date.now() + ms(options.ttl) })
+    return [undefined, undefined]
+  },
+  delete: async (key) => [undefined, store().delete(key)],
+}`,
   "vite-hub/realtime/server": `export const isRealtimeAvailable = () => globalThis.dropTest?.realtime !== false
 export const blobDocument = () => ({ kind: 'blob' })
 const deliveryError = () => {
@@ -127,6 +142,10 @@ export const useRealtime = definition => ({
       globalThis.dropTest.notices.push({ definition, room, body, ...options })
       const error = deliveryError()
       return error ? [error, undefined] : [undefined, { delivered: 1 }]
+    },
+    close: async (options = {}) => {
+      globalThis.dropTest.closedRooms.push({ definition, room, ...options })
+      return [undefined, { closed: options.users?.length ?? 0 }]
     }
   })
 })`,
