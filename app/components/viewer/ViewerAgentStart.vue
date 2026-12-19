@@ -16,6 +16,15 @@ const project = computed({
   get: () => typed.value ?? start.project ?? "",
   set: (value) => (typed.value = value),
 })
+const OTHER = " other"
+const listed = computed(() => !start.project && start.projects.length > 0)
+const picked = ref<string>()
+const choice = computed({
+  get: () => picked.value ?? start.projects[0] ?? OTHER,
+  set: (value) => (picked.value = value),
+})
+const choices = computed(() => [...start.projects, { value: OTHER, label: "Other project" }])
+const chosen = computed(() => (listed.value && choice.value !== OTHER ? choice.value : project.value))
 const error = ref<string>()
 const sending = ref(false)
 const id = useId()
@@ -34,7 +43,7 @@ const waiting = computed(() =>
 )
 
 async function go() {
-  const value = project.value.trim()
+  const value = chosen.value.trim()
   if (!value || sending.value) return
   requestId ??= crypto.randomUUID()
   sending.value = true
@@ -78,7 +87,16 @@ async function go() {
       <label class="font-medium text-highlighted" :for="id">Start a session</label>
       <p class="text-pretty text-muted">Your computer starts an agent session in this project.</p>
       <div class="flex items-center gap-1.5">
+        <UiSelect
+          v-if="listed"
+          :id="id"
+          v-model="choice"
+          class="min-w-0 flex-1 pointer-coarse:h-11"
+          :items="choices"
+          size="sm"
+        />
         <UiInput
+          v-else
           :id="id"
           v-model="project"
           autocomplete="off"
@@ -88,13 +106,22 @@ async function go() {
         />
         <UiButton
           class="pointer-coarse:h-11"
-          :disabled="!project.trim()"
+          :disabled="!chosen.trim()"
           label="Start"
           :loading="sending"
           size="sm"
           type="submit"
         />
       </div>
+      <UiInput
+        v-if="listed && choice === OTHER"
+        v-model="project"
+        aria-label="Other project"
+        autocomplete="off"
+        class="pointer-coarse:h-11"
+        placeholder="Project name"
+        size="sm"
+      />
     </form>
   </section>
 </template>
