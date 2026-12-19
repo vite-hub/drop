@@ -106,6 +106,8 @@ async function listenerIds(owner: string) {
 export const forgetOldListeners = (now: number) =>
   db.delete(listeners).where(lt(listeners.until, now - LISTENER_KEPT_MS + LISTEN_MS))
 
+const forgotten = new Map<string, string[]>()
+
 export const agentFeedStore: ConnectStore = {
   async insert(row, unless = []) {
     const blocked = or(...unless.map((match) => matching(row.owner, match))) ?? sql`0`
@@ -154,9 +156,15 @@ export const agentFeedStore: ConnectStore = {
     return rows.map(({ listener, starts, until }) => ({ id: listener, starts, until }))
   },
   async forget(owner, id) {
-    await db
+    const gone = await db
       .delete(listeners)
       .where(and(eq(listeners.ownerId, owner), id === undefined ? undefined : eq(listeners.listener, id)))
+      .returning({ listener: listeners.listener })
+    if (id === undefined)
+      forgotten.set(
+        owner,
+        gone.map(({ listener }) => listener),
+      )
   },
 }
 
@@ -171,9 +179,10 @@ async function tellRoom(owner: string, notice: RoomNotice) {
 }
 
 async function closeRoom(owner: string) {
-  if (!isRealtimeAvailable()) return
-  const users = await roomUsers(owner)
-  if (!users.length) return
+  const ids = forgotten.get(owner) ?? []
+  forgotten.delete(owner)
+  if (!isRealtimeAvailable() || !ids.length) return
+  const users = ids.map((id) => `${owner}/${id}`)
   const [error] = await useRealtime("agent").room(owner).close({ users })
   if (error) logError(authRequest.getStore(), error, { action: "agent-room-close" })
 }
