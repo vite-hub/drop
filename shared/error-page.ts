@@ -96,11 +96,12 @@ export function errorPage(
 // Reports the same context the error page shows, so the operator needn't ask for it.
 export function errorReportDetails(
   page: Pick<ErrorPage, "reason" | "status">,
-  { id, message, at }: { id?: string | null; message?: string | null; at: string },
+  { id, message, code, at }: { id?: string | null; message?: string | null; code?: string | null; at: string },
 ) {
   return [
     "I could not open this link.",
     `Error: ${page.reason}${page.status ? ` (HTTP ${page.status})` : ""}`,
+    code && `Code: ${code}`,
     id && `Drop: ${id}`,
     message && `Message: ${message.slice(0, 200)}`,
     `Time: ${at}`,
@@ -112,13 +113,14 @@ export function errorReportDetails(
 // Pasted into an agent: the error as the person saw it, and what to check first.
 export function errorAgentPrompt(
   page: Pick<ErrorPage, "reason" | "status">,
-  { url, message, at }: { url: string; message?: string | null; at: string },
+  { url, message, code, at }: { url: string; message?: string | null; code?: string | null; at: string },
 ) {
   return [
     "Drop could not open a page for me. Find out why and fix it, or tell me what I should do.",
     "",
     `URL: ${url}`,
     `Error: ${page.reason}${page.status ? ` (HTTP ${page.status})` : ""}`,
+    ...(code ? [`Code: ${code}`] : []),
     ...(message ? [`Message: ${message.slice(0, 300)}`] : []),
     `Time: ${at}`,
     "",
