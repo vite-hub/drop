@@ -7,7 +7,6 @@ export default defineHandler(async (event) => {
     .toLowerCase()
     .replace(/:\d{1,5}$/, "")
   if (!FAVICON_HOST.test(host)) throw new HTTPError({ status: 400, statusText: "Not a host name." })
-  // The favicon services hand back Drop's opaque home-screen tile, a dark square inside a link's round white chip.
   const own = host === event.url.hostname
   const icon = own ? null : await siteIcon(host)
   const bytes = icon ? Uint8Array.from(atob(icon.body), (char) => char.charCodeAt(0)) : DROP_MARK

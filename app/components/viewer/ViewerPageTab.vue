@@ -80,7 +80,6 @@ watch(
   },
 )
 
-// The open card rests on the pill, or, dragged into the top half of the page, at the top until dragged back down.
 const atTop = usePageCardAtTop()
 const top = computed(() => state.value === "open" && atTop.value)
 const card = useTemplateRef<HTMLElement>("card")
@@ -89,7 +88,8 @@ const topOffset = ref(0)
 function measureTop() {
   if (dock.value) topOffset.value = 16 - dock.value.offsetTop
 }
-useResizeObserver(() => (top.value ? [dock.value, dock.value?.offsetParent as HTMLElement | null] : []), measureTop)
+const container = () => (dock.value?.offsetParent instanceof HTMLElement ? dock.value.offsetParent : null)
+useResizeObserver(() => (top.value ? [dock.value, container()] : []), measureTop)
 watch(top, (on) => on && nextTick(measureTop), { immediate: true })
 
 const motion = usePreferredReducedMotion()
@@ -97,7 +97,6 @@ const drag = ref<{ pointer: number; from: number; by: number; moved: boolean } |
 function grab(event: PointerEvent) {
   if (state.value !== "open" || event.button !== 0 || !event.isPrimary || !(event.target instanceof Element)) return
   if (event.target.closest("button, a, input, select, label, [contenteditable], [role=button], [role=listbox]")) return
-  // An empty field has no text to select, so a drag from it moves the card; a click still focuses it.
   const field = event.target.closest("textarea")
   if (field?.value) return
   drag.value = { pointer: event.pointerId, from: event.clientY, by: 0, moved: false }
@@ -105,13 +104,13 @@ function grab(event: PointerEvent) {
 useEventListener("pointermove", (event: PointerEvent) => {
   const held = drag.value
   if (!held || event.pointerId !== held.pointer) return
+  if (!held.moved && !(event.buttons & 1)) return void (drag.value = null)
   held.by = event.clientY - held.from
   if (!held.moved && Math.abs(held.by) < 6) return
   if (!held.moved) {
     held.moved = true
-    // The page's frame below would take the pointer otherwise.
     card.value?.setPointerCapture(held.pointer)
-    ;(document.activeElement as HTMLElement | null)?.blur?.()
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
     getSelection()?.removeAllRanges()
   }
   event.preventDefault()
@@ -123,7 +122,7 @@ useEventListener(["pointerup", "pointercancel"], async (event: PointerEvent) => 
   const before = box?.getBoundingClientRect().top ?? 0
   drag.value = null
   if (!held.moved || !box || event.type === "pointercancel") return
-  const frame = (dock.value?.offsetParent ?? document.documentElement).getBoundingClientRect()
+  const frame = (container() ?? document.documentElement).getBoundingClientRect()
   atTop.value = event.clientY < frame.top + frame.height / 2
   await nextTick()
   measureTop()

@@ -207,7 +207,6 @@ export function useViewerAnnotations(options: {
       ? "comment"
       : tool.value,
   )
-  // A rectangle being dragged out on the page; a new tool replaces the page's layer and the drag with it.
   const drawing = ref(false)
   watch(frameTool, () => (drawing.value = false))
   function setTool(next: ViewerTool) {
