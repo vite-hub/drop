@@ -1291,3 +1291,29 @@ test("a reply typed while the tour loads stays in the thread", async () => {
     await browser.close()
   }
 })
+
+test("in Drop's review frame Copy prompt moves into More while Drop's bar shows the agent", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, pill } = await open(browser, "", { frame: true, threads: [{ ...THREADS[0], waiting: true }] })
+    const hello = (agent) =>
+      page.evaluate(
+        ({ site, agent }) =>
+          document
+            .querySelector("iframe")
+            .contentWindow.postMessage({ __drop: true, type: "hello", bar: 0, agent }, site),
+        { site: SITE, agent },
+      )
+    await hello(false)
+    await pill.locator("[data-action=comments] .count").waitFor()
+    await expect.poll(() => barActions(pill)).toContain("prompt")
+    await hello(true)
+    await expect.poll(() => barActions(pill)).not.toContain("prompt")
+    await pill.getByRole("button", { name: "More", exact: true }).click()
+    assert.ok((await menuItems(pill)).includes("prompt"))
+    await hello(false)
+    await expect.poll(() => barActions(pill)).toContain("prompt")
+  } finally {
+    await browser.close()
+  }
+})

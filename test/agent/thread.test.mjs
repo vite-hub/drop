@@ -33,7 +33,7 @@ const { default: updateDrop } = await import("../../server/mcp/tools/update_drop
 const { default: listDrops } = await import("../../server/mcp/tools/list_drops.ts")
 const { default: inboxList } = await import("../../server/mcp/tools/inbox_list.ts")
 const { siteCommentTools } = await import("../../server/mcp/site-comments.ts")
-const { ackAgentFeed, recordPoll, takeAgentFeed } = await import("../../server/utils/agent-feed.ts")
+const { computer } = await import("./people.mjs")
 const { listActivity } = await import("../../server/utils/activity.ts")
 const { requireBlobAccess } = await import("../../server/utils/content-access.ts")
 const { drainCommentCleanup } = await import("../../server/utils/comments.ts")
@@ -143,7 +143,9 @@ const comment = (who, body = "A public comment") =>
       id: "doc",
     }),
   )
-const feed = () => takeAgentFeed("ada", 0)
+const laptop = computer()
+const feed = () => laptop.take(0)
+const ack = async (body) => (await laptop.ack(body)).json()
 const events = () => sql.prepare("SELECT * FROM agent_feed_events ORDER BY seq").all()
 
 const server = createMcpHandler({
@@ -216,7 +218,7 @@ test("an owner's message reads back as sent, and gives one feed event with ids o
   assert.deepEqual(read.thread[0].comments, [n])
   assert.deepEqual(read.statuses, { [body.message.id]: body.status })
   assert.deepEqual(read.pageActions, [])
-  assert.deepEqual(read.machine, { label: null, online: false, canStart: true })
+  assert.deepEqual(read.machine, { online: false, canStart: true })
   assert.equal(events().length, 1)
   assert.ok(!JSON.stringify(events()).includes(SECRET))
   const [{ seq, id, createdAt, ...event }] = await feed()
@@ -256,16 +258,16 @@ test("a waiting message can be cancelled, and the machine never gets it", async 
 
   const later = (await send()).body.message
   const [event] = await feed()
-  await ackAgentFeed("ada", { id: event.id, status: "delivered", via: "cli" })
+  await ack({ id: event.id, status: "delivered", via: "cli" })
   assert.equal((await cancel(later.id)).status, 409)
 })
 
 test("a queued message can be cancelled, and the machine's later delivery doesn't bring it back", async () => {
   const { message } = (await send()).body
   const [event] = await feed()
-  await ackAgentFeed("ada", { id: event.id, status: "queued", via: "claude", session: "claude:abc" })
+  await ack({ id: event.id, status: "queued", via: "claude", session: "claude:abc" })
   assert.equal((await cancel(message.id)).status, 204)
-  const claim = await ackAgentFeed("ada", { id: event.id, status: "delivered", via: "claude", session: "claude:abc" })
+  const claim = await ack({ id: event.id, status: "delivered", via: "claude", session: "claude:abc" })
   assert.deepEqual(claim, { recorded: true, status: "cancelled" })
   assert.equal((await conversation()).body.statuses[message.id].status, "cancelled")
 })
@@ -273,7 +275,7 @@ test("a queued message can be cancelled, and the machine's later delivery doesn'
 test("a message T3 has queued can't be cancelled, since T3 runs it anyway", async () => {
   const { message } = (await send()).body
   const [event] = await feed()
-  await ackAgentFeed("ada", { id: event.id, status: "queued", via: "t3", session: "t3:abc" })
+  await ack({ id: event.id, status: "queued", via: "t3", session: "t3:abc" })
   assert.equal((await cancel(message.id)).status, 409)
   assert.equal((await conversation()).body.statuses[message.id].status, "queued")
 })
@@ -281,8 +283,8 @@ test("a message T3 has queued can't be cancelled, since T3 runs it anyway", asyn
 test("a queued message that is then delivered reads as delivered", async () => {
   const { message } = (await send()).body
   const [event] = await feed()
-  await ackAgentFeed("ada", { id: event.id, status: "queued", via: "claude", session: "claude:abc" })
-  const claim = await ackAgentFeed("ada", { id: event.id, status: "delivered", via: "claude", session: "claude:abc" })
+  await ack({ id: event.id, status: "queued", via: "claude", session: "claude:abc" })
+  const claim = await ack({ id: event.id, status: "delivered", via: "claude", session: "claude:abc" })
   assert.deepEqual(claim, { recorded: true, status: "delivered" })
   assert.equal((await conversation()).body.statuses[message.id].status, "delivered")
   assert.equal((await cancel(message.id)).status, 409)
@@ -307,7 +309,7 @@ test("a message cancelled after the machine took it stays cancelled, and its ses
   const { message } = (await send()).body
   const [event] = await feed()
   assert.equal((await cancel(message.id)).status, 204)
-  await ackAgentFeed("ada", { id: event.id, status: "delivered" })
+  await ack({ id: event.id, status: "delivered" })
   assert.equal((await conversation()).body.statuses[message.id].status, "cancelled")
   for (const [tool, input] of [
     [readDrop, {}],
@@ -324,25 +326,24 @@ test("working messages keep their delivery session after the owner picks another
   await pick("session-1")
   const { message } = (await send()).body
   const [event] = await feed()
-  await ackAgentFeed("ada", { id: event.id, status: "working" })
+  await ack({ id: event.id, status: "working" })
   await pick("session-2")
   const read = (await conversation()).body
   assert.equal(read.responsible.session, "session-2")
   assert.equal(read.statuses[message.id].session, "session-1")
 })
 
-test("the machine's ack shows in statuses, and the machine's name and state in machine", async () => {
+test("the computer's ack shows in statuses, and whether a computer is listening in machine", async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: Date.now() })
   const { message } = (await send()).body
-  await recordPoll("ada", "laptop", { clientId: "machine" })
   const [event] = await feed()
   vi.setSystemTime(Date.now() + 1_000)
-  await ackAgentFeed("ada", { id: event.id, status: "delivered", via: "cli" })
+  await ack({ id: event.id, status: "delivered", via: "cli" })
   const read = (await conversation()).body
   assert.deepEqual(read.statuses[message.id], { status: "delivered", via: "cli", at: Date.now() })
-  assert.deepEqual(read.machine, { label: "laptop", online: true, canStart: true })
+  assert.deepEqual(read.machine, { online: true, canStart: true })
   vi.setSystemTime(Date.now() + 120_000)
-  assert.deepEqual((await conversation()).body.machine, { label: "laptop", online: false, canStart: true })
+  assert.deepEqual((await conversation()).body.machine, { online: false, canStart: true })
 })
 
 test("the owner's agent reads one message by id and answers it", async () => {
@@ -350,7 +351,7 @@ test("the owner's agent reads one message by id and answers it", async () => {
   const image = new File([PNG], "header.png", { type: "image/png" })
   const { message } = (await send({ comments: [n] }, ada, { images: [image] })).body
   const [event] = await feed()
-  await ackAgentFeed("ada", { id: event.id, status: "working" })
+  await ack({ id: event.id, status: "working" })
   const read = await call(agent, readDrop, { id: event.dropId, message: event.messageId })
   assert.ok(!read.isError, JSON.stringify(read))
   assert.match(read.content[0].text, new RegExp(SECRET))
@@ -375,7 +376,7 @@ test("the owner's agent reads one message by id and answers it", async () => {
   )
   assert.deepEqual(Object.keys(statuses), [message.id])
   assert.equal(statuses[message.id].status, "replied")
-  await ackAgentFeed("ada", { id: event.id, status: "working" })
+  await ack({ id: event.id, status: "working" })
   assert.equal((await conversation()).body.statuses[message.id].status, "replied")
   assert.equal(events().length, 1)
 })

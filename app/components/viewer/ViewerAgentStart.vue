@@ -9,6 +9,7 @@ const { start, online, canStart, since, started, submit } = defineProps<{
   started: boolean
   submit: (project: string, requestId: string) => Promise<void>
 }>()
+const { everyplaceOrigin } = useRuntimeConfig().public
 const typed = ref<string>()
 const project = computed({
   get: () => typed.value ?? start.project ?? "",
@@ -57,7 +58,9 @@ async function go() {
     <p v-if="started" class="text-muted" role="status">Session started. It answers for this drop now.</p>
     <p v-else-if="!canStart && (!pending || pending === 'sent')" class="text-pretty text-muted">
       Your computers can’t start sessions.
-      <NuxtLink class="underline underline-offset-4" to="/agents">Change it on the Agents page.</NuxtLink>
+      <a class="underline underline-offset-4" :href="`${everyplaceOrigin}/link`" rel="noopener" target="_blank"
+        >Change it in Everyplace.</a
+      >
     </p>
     <p v-else-if="pending" class="flex items-center gap-1.5 text-muted" role="status">
       <Icon aria-hidden="true" class="size-3.5 shrink-0 motion-safe:animate-spin" name="i-mingcute-loading-line" />
