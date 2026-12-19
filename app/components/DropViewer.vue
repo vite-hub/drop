@@ -84,6 +84,11 @@ const githubReview = computed(() => {
   return review && "previews" in review ? undefined : review
 })
 
+const pullTicket = useGitHubTicket(() => {
+  const review = githubReview.value
+  return review && { dropId: drop.value.id, review }
+})
+const ticket = computed(() => pullTicket.data.value?.ticket ?? undefined)
 const siteReview =
   drop.value.kind === "site"
     ? useApi<SiteReviewItem[]>(() => `/api/drops/${drop.value.id}/review`, {
@@ -206,9 +211,9 @@ function restoreToolFocus(invoker?: HTMLElement) {
   dock?.focusTool(invoker?.isConnected ? invoker : dock.toolbar?.querySelector<HTMLElement>('[data-usage="more"]'))
 }
 const reviewOpen = ref(false)
-const reviewView = ref<"review" | "diff" | "timeline">("review")
+const reviewView = ref<"review" | "ticket" | "diff" | "timeline">("review")
 const diffOpened = ref(false)
-async function showReview(view: "review" | "diff" | "timeline" = "review") {
+async function showReview(view: "review" | "ticket" | "diff" | "timeline" = "review") {
   if (!(await leaveText())) return
   if (popover.value) await dismissPopover()
   if (commentsOpen.value) hideComments()
@@ -3792,10 +3797,12 @@ watch(
   <ViewerReviewLayout
     :tab="reviewTab"
     :review="!!githubReview && !trashed"
+    :ticket="!!ticket && !trashed"
     :has-comments="hasComments"
     :agent="!!agentOwner && !trashed"
     :home="drop.githubReview ? drop.kind : undefined"
     @review="showReview()"
+    @ticket="showReview('ticket')"
     @diff="showReview('diff')"
     @timeline="showReview('timeline')"
     @comments="showComments"
@@ -4533,6 +4540,14 @@ watch(
           />
         </template>
       </LazyViewerPullDiff>
+    </template>
+    <template #ticket>
+      <LazyViewerTicket
+        v-if="ticket && githubReview"
+        :ticket="ticket"
+        :pull-url="githubReview.url"
+        @pull="showReview()"
+      />
     </template>
     <template #timeline>
       <LazyViewerTimeline
