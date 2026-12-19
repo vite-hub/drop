@@ -67,11 +67,15 @@ function keep(key: string, entry: Entry) {
   held.set(key, entry)
 }
 
+function dropImage(key: string) {
+  imageBytes -= keptImages.get(key)?.size ?? 0
+  keptImages.delete(key)
+}
+
 function keepOffline(key: string, data: unknown) {
   if (sessionChanges || data === undefined) return
   kept.delete(key)
-  imageBytes -= keptImages.get(key)?.size ?? 0
-  keptImages.delete(key)
+  dropImage(key)
   if (
     typeof data === "object" &&
     data !== null &&
@@ -300,4 +304,5 @@ export function prefetchedOptions(
 export function forgetPrefetched(key: string) {
   held.delete(key)
   kept.delete(key)
+  dropImage(key)
 }

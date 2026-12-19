@@ -132,6 +132,20 @@ test("online, an answer with a status or an aborted request is not covered by th
   )
 })
 
+test("an answered refusal drops the offline copy of an image too", async () => {
+  const image = { size: 3, arrayBuffer: async () => new ArrayBuffer(3) }
+  await readKept(keys.image("a.png"), async () => image)
+  await assert.rejects(
+    readKept(keys.image("a.png"), () => Promise.reject(answered(404))),
+    /refused/,
+  )
+  network.onLine = false
+  await assert.rejects(
+    readKept(keys.image("a.png"), () => Promise.reject(lost())),
+    /fetch failed/,
+  )
+})
+
 test("a session change drops every copy", async () => {
   await readKept("drop:a", async () => ({ v: 1 }))
   await prefetch("comments:a", async () => ["note"])
