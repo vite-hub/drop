@@ -2501,6 +2501,62 @@ test("a box keeps a second screenshot with its area marked, and the comment keep
   assert.equal(objects.has(marked.blob_key), false)
 })
 
+test("a preview without a tour link finds the tour of a doc the reader can open, and nothing otherwise", async () => {
+  const { default: tour } = await import("../../server/api/review/tour.get.ts")
+  site("site", { site_url: PATTERN, owner_id: "ada" })
+  state.who = ada
+  const {
+    body: { token: bearer },
+  } = await token()
+  const lookup = (bearer) =>
+    answer(tour, request("/api/review/tour", { headers: { origin: SITE, authorization: "Bearer " + bearer } }))
+  assert.equal((await json(await lookup(bearer))).key, null, "no doc links the preview")
+  const key = crypto.randomUUID() + ".txt"
+  insertDrop("doc", {
+    blob_key: key,
+    owner_id: "ada",
+    share: "private",
+    resources: JSON.stringify([{ url: SITE + "/billing" }]),
+  })
+  objects.set(key, {
+    body: new Blob([
+      `::before-after{target="#save"}
+:::screenshot{src="https://drop.example/f/b.png" href="https://main.example/" alt="Save"}
+:::
+:::screenshot{src="https://drop.example/f/a.png" href="${SITE}/billing" alt="Pay"}
+:::
+::`,
+    ]),
+    uploadedAt: new Date(),
+  })
+  const { key: sealed } = await json(await lookup(bearer))
+  assert.ok(sealed)
+  const read = await answer(
+    tour,
+    request("/api/review/tour?key=" + sealed, { headers: { origin: SITE, authorization: "Bearer " + bearer } }),
+  )
+  assert.deepEqual(
+    (await json(read)).steps.map((step) => step.after),
+    [SITE + "/billing"],
+  )
+  state.who = who
+  const stranger = (await token()).body.token
+  assert.equal((await json(await lookup(stranger))).key, null, "a reader who can't open the doc learns nothing")
+})
+
+test("a preview's tour link opens the review that covers it, and only for people who can open that review", async () => {
+  site("pr12", { site_url: PATTERN, owner_id: "ada", visibility: "team" })
+  state.who = ada
+  const link = SITE + "/billing#drop-tour=abc&step=0"
+  const opened = await openPost(post("/api/review/open", { tour: link }))
+  const url = new URL(opened.to, "https://drop.example")
+  assert.equal(url.pathname, "/drops/pr12")
+  assert.equal(url.searchParams.get("path"), "/billing#drop-tour=abc&step=0")
+  assert.equal((await answer(openPost, post("/api/review/open", { tour: "https://elsewhere.example/#x" }))).status, 404)
+  state.who = null
+  assert.equal((await answer(openPost, post("/api/review/open", { tour: link }))).status, 401)
+})
+
 test("a tour only discloses steps for the exact preview and images belonging to the readable doc", async () => {
   const { default: tour } = await import("../../server/api/review/tour.get.ts")
   site("site", { site_url: PATTERN, owner_id: "ada" })
