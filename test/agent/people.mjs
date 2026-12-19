@@ -100,11 +100,15 @@ export function computer(id = "laptop", { starts = "1", owner = "ada", projects 
   const app = createConnectApp({ ...connectOptions, authenticate: () => owner })
   const post = (path, body) =>
     new Request(`${ORIGIN}/api/agent/feed/${path}`, { method: "POST", body: JSON.stringify(body) })
+  const read = (after = 0) => {
+    const query = new URLSearchParams({ after, wait: 0, id, starts })
+    for (const project of projects) query.append("project", project)
+    return app.feed(new Request(`${ORIGIN}/api/agent/feed?${query}`))
+  }
   return {
+    read,
     async take(after = 0) {
-      const query = new URLSearchParams({ after, wait: 0, id, starts })
-      for (const project of projects) query.append("project", project)
-      const response = await app.feed(new Request(`${ORIGIN}/api/agent/feed?${query}`))
+      const response = await read(after)
       return response.status === 204 ? [] : (await response.json()).events
     },
     ack: (body) => app.ack(post("ack", { listener: id, ...body })),

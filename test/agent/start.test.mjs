@@ -71,6 +71,16 @@ test("the start form lists the projects the owner's computers name, once each, a
   assert.equal((await computer("two", { projects: ["site", "docs"] }).take())[0].project, "docs")
 })
 
+test("the start form keeps owner/repo project names from a computer and refuses path-like ones", async () => {
+  await computer("one", { projects: ["acme/app", "reports"] }).take()
+  for (const path of ["/abs/path", "../escape", "a\\b"]) {
+    assert.equal((await computer("two", { projects: [path] }).read()).status, 400)
+  }
+  assert.deepEqual((await conversation()).start.projects, ["acme/app", "reports"])
+  assert.equal((await start({ project: "acme/app" })).status, 200)
+  assert.equal((await computer("one", { projects: ["acme/app", "reports"] }).take())[0].project, "acme/app")
+})
+
 test("only its admin owner gives a folder a project, and reads it back", async () => {
   assert.equal((await patch("top", { agentProject: "  reports  " })).status, 200)
   assert.equal((await ask(ada, dropGet, "/api/drops/top", { id: "top" })).body.agentProject, "reports")
