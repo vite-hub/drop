@@ -50,6 +50,11 @@ test("a Drop linked to a pull request opens in columns, with the preview as the 
   assert.match(html, /data-tab="review"/)
 })
 
+test("a doc with a tour link gets the preview next to it, and only then", async () => {
+  assert.match(await render({ home: "markdown", preview: true, tab: "preview" }), /data-tab="preview"/)
+  assert.doesNotMatch(await render({ home: "markdown" }), /data-tab="preview"/)
+})
+
 test("columns are stored per Drop kind, apart from the old panel layout", async () => {
   const seen = (props) => {
     const keys = []

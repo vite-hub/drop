@@ -206,9 +206,11 @@ function restoreToolFocus(invoker?: HTMLElement) {
   dock?.focusTool(invoker?.isConnected ? invoker : dock.toolbar?.querySelector<HTMLElement>('[data-usage="more"]'))
 }
 const reviewOpen = ref(false)
-const reviewView = ref<"review" | "diff">("review")
+const reviewView = ref<"preview" | "review" | "diff">("review")
+const tourHref = ref<string>()
+const tourFrames = ref(0)
 const diffOpened = ref(false)
-async function showReview(view: "review" | "diff" = "review") {
+async function showReview(view: "preview" | "review" | "diff" = "review") {
   if (!(await leaveText())) return
   if (popover.value) await dismissPopover()
   if (commentsOpen.value) hideComments()
@@ -3599,6 +3601,11 @@ function nextQuestion() {
   else answerQuestion()
 }
 async function startTour(href: string) {
+  if (sideReview.value) {
+    tourHref.value = href
+    tourFrames.value++
+    return showReview("preview")
+  }
   const opened = await openReview({ tour: href }).catch(() => null)
   await (opened ? navigateTo(opened.to) : navigateTo(href, { external: true, open: { target: "_blank" } }))
 }
@@ -3800,7 +3807,9 @@ watch(
     :review="!!githubReview && !trashed"
     :has-comments="hasComments"
     :agent="!!agentOwner && !trashed"
+    :preview="!!tourHref"
     :home="drop.githubReview ? drop.kind : undefined"
+    @preview="showReview('preview')"
     @review="showReview()"
     @diff="showReview('diff')"
     @comments="showComments"
@@ -4502,6 +4511,16 @@ watch(
         </div>
       </template>
     </WorkspacePanel>
+    <template #preview>
+      <iframe
+        v-if="tourHref"
+        :key="tourFrames"
+        class="size-full border-0"
+        :src="tourHref"
+        title="Preview"
+        allow="clipboard-write"
+      />
+    </template>
     <template #review>
       <LazyViewerGitHubReview
         v-if="githubReview && !trashed"
