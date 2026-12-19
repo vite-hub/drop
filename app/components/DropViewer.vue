@@ -4184,7 +4184,11 @@ watch(
                 :mode="commentMode"
                 :comments="overlays.pins ? wholePage : []"
                 :draft-key="isApp ? page : undefined"
-                :visible="pageTabShown && !docked && (commentMode ? !commentsOpen && !popover : !inInbox)"
+                :visible="
+                  pageTabShown &&
+                  !docked &&
+                  (commentMode ? !commentsOpen && !popover && !annotations.drawing.value : !inInbox)
+                "
                 @draft-change="trackPageDraft"
                 @expand="expandPageTab"
                 @open="focusComment"

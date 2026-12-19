@@ -1768,6 +1768,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
           box = areaBox(layer, 0, 0, 0, 0);
           box.innerHTML = ["top-left", "top-right", "bottom-left", "bottom-right"].map((corner) => '<i data-slot="comment-mark-handle" data-corner="' + corner + '"></i>').join("") + '<span class="tag"></span>';
           layer.dragging = true; redraw();
+          post({ type: "drawing", on: true });
         }
         box.style.cssText = "left:" + left + "px;top:" + top + "px;width:" + width + "px;height:" + height + "px";
         box.lastChild.textContent = Math.round(width) + " × " + Math.round(height);
@@ -1780,13 +1781,14 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
         if (box) {
           box.remove(); box = null;
           finishArea(Math.min(s.x, e.clientX), Math.min(s.y, e.clientY), Math.max(s.x, e.clientX), Math.max(s.y, e.clientY));
+          post({ type: "drawing", on: false });
         } else if (s.retry && s.retry === retryAt(e.clientX, e.clientY)) s.retry.dispatchEvent(new Event("drop:retry-preview"));
         else if (pointComments) finishArea(e.clientX, e.clientY, e.clientX, e.clientY);
         else if (clickComments) { const r = elementAt(e.clientX, e.clientY).getBoundingClientRect(); finishArea(r.left, r.top, r.right, r.bottom); }
         redraw();
       };
       layer.onpointerleave = () => { if (!start) { hovered = null; redraw(); } };
-      layer.onpointercancel = () => { start = null; layer.dragging = false; if (box) { box.remove(); box = null; } };
+      layer.onpointercancel = () => { start = null; layer.dragging = false; if (box) { box.remove(); box = null; post({ type: "drawing", on: false }); } };
       (modalShadow() || shadow).appendChild(layer);
     }
     redraw();
