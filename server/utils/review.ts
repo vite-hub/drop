@@ -76,7 +76,8 @@ import { DropQuotaError, requireKeepSlot, withDropQuota } from "./quotas"
 import { modeFor, shareFor } from "./share"
 import { shareReviewFor } from "./trust"
 import { nextPlacedAt, resolveNode, touchFolder, uniqueSlug, walkUp, withAncestors } from "./nodes"
-import { liveNotesGrant, NOTES_TOKEN_SECONDS } from "./oauth-resources"
+import { liveNotesGrant } from "./oauth-resources"
+import { verifyReviewToken } from "./review-tokens"
 import { findableBy } from "./related"
 
 const ReviewClaims = v.object({
@@ -86,6 +87,9 @@ const ReviewClaims = v.object({
   o: v.string(),
   e: v.number(),
   g: v.optional(v.pipe(v.string(), v.startsWith("guest:"), v.maxLength(80))),
+  // Sealed extension sessions (`x` and `grant`) are read only so the ones minted before the OAuth review tokens keep
+  // working. Drop stopped minting them; each lived NOTES_TOKEN_SECONDS, and the extension treats the token as opaque,
+  // so no extension version depends on the format. Remove both fields once this has been deployed for an hour.
   x: v.optional(v.literal(1)),
   a: v.optional(v.literal(1)),
   grant: v.optional(v.string()),
@@ -151,15 +155,21 @@ export async function unseal<T extends v.GenericSchema>(
   return error ? null : value
 }
 
-const EXTENSION_TOKEN_MS = NOTES_TOKEN_SECONDS * 1000
-
-export async function signReviewToken(event: H3Event, claims: Omit<ReviewClaims, "e">, now = Date.now()) {
-  const full: ReviewClaims = { ...claims, e: now + (claims.x ? EXTENSION_TOKEN_MS : REVIEW_TOKEN_HOURS * 3_600_000) }
+export async function signReviewToken(
+  event: H3Event,
+  claims: Omit<ReviewClaims, "e" | "x" | "grant">,
+  now = Date.now(),
+) {
+  const full: ReviewClaims = { ...claims, e: now + REVIEW_TOKEN_HOURS * 3_600_000 }
   return { token: await seal(event, "token", full), expiresAt: full.e }
 }
 
+const isJwt = (token: string) => /^eyJ[\w-]*\.[\w-]+\.[\w-]+$/.test(token)
+
 export async function readReviewToken(event: H3Event, token: string, now = Date.now()): Promise<ReviewClaims | null> {
-  const claims = await unseal(event, "token", ReviewClaims, token)
+  const claims = isJwt(token)
+    ? await verifyReviewToken(event, token)
+    : await unseal(event, "token", ReviewClaims, token)
   if (!claims || claims.e <= now) return null
   if (claims.x && !(await activeReviewGrant(event, claims, now))) return null
   return claims
