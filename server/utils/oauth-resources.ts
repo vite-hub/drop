@@ -21,7 +21,6 @@ export const everyplaceConnected = (userId: string) =>
 
 export const notesResource = (origin: string) => `${origin}${NOTES_PATH}`
 
-/** The audience of the review session tokens that the extension trades its notes token for. Drop mints them itself. */
 export const reviewResource = (origin: string) => `${origin}/api/review`
 
 export const agentFeedResource = (origin: string) => `${origin}${FEED_PATH}`

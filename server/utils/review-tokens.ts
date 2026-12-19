@@ -6,7 +6,6 @@ import type { H3Event } from "vite-hub/server"
 import { authFor } from "./identity"
 import { reviewResource } from "./oauth-resources"
 
-/** The grant Drop names on review access tokens it mints for a notes token, so logs tell them apart. */
 const REVIEW_GRANT = "urn:drop:grant-type:review-session"
 const CLAIM = "drop_review"
 
@@ -27,11 +26,6 @@ function providerOf(ctx: Parameters<typeof getOAuthProviderApi>[0], grant?: stri
   return getOAuthProviderApi(ctx, plugin.options, grant)
 }
 
-/**
- * Server-only endpoints that mint and check the browser extension's review session tokens through the OAuth provider:
- * a short JWT for the extension's own client, with the review resource as its only audience and no scopes, carrying
- * the review it opens.
- */
 export const reviewTokens = () =>
   ({
     id: "drop-review-tokens",

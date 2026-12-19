@@ -80,6 +80,8 @@ import { liveNotesGrant } from "./oauth-resources"
 import { verifyReviewToken } from "./review-tokens"
 import { findableBy } from "./related"
 
+const LEGACY_EXTENSION_CLAIMS_REMOVABLE_AFTER_DEPLOY_HOURS = 1
+
 const ReviewClaims = v.object({
   d: v.string(),
   u: v.nullable(v.string()),
@@ -87,9 +89,6 @@ const ReviewClaims = v.object({
   o: v.string(),
   e: v.number(),
   g: v.optional(v.pipe(v.string(), v.startsWith("guest:"), v.maxLength(80))),
-  // Sealed extension sessions (`x` and `grant`) are read only so the ones minted before the OAuth review tokens keep
-  // working. Drop stopped minting them; each lived NOTES_TOKEN_SECONDS, and the extension treats the token as opaque,
-  // so no extension version depends on the format. Remove both fields once this has been deployed for an hour.
   x: v.optional(v.literal(1)),
   a: v.optional(v.literal(1)),
   grant: v.optional(v.string()),
