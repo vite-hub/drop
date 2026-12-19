@@ -420,6 +420,7 @@ export interface GitHubPullRead {
 }
 
 export interface DropDetail extends DropSummary {
+  everyplace?: true
   revision?: string
   siteScreenshot?: boolean
   lifetimeFixed?: boolean
@@ -646,6 +647,7 @@ export interface ConnectedAgent {
   name: string
   extension: boolean
   connectedAt: number | null
+  everyplace?: { scope: "notes" | "feed" | "full"; listening: boolean }
 }
 
 export interface Viewer {

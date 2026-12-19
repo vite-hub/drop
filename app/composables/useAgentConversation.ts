@@ -6,8 +6,8 @@ const REFRESH = 5000
 const IDLE_REFRESH = 30_000
 const FOLLOW_MS = 3_600_000
 
-export function useAgentConversation(drop: string, shown: () => boolean, author: () => CommentUser) {
-  const url = `/api/drops/${drop}/agent`
+export function useAgentConversation(drop: MaybeRefOrGetter<string>, shown: () => boolean, author: () => CommentUser) {
+  const base = computed(() => `/api/drops/${toValue(drop)}/agent`)
   const conversation = shallowRef<AgentConversation>()
   const problem = ref<string>()
   let turn = 0
@@ -26,7 +26,7 @@ export function useAgentConversation(drop: string, shown: () => boolean, author:
     const own = ++turn
     loading = true
     try {
-      const next = await $fetch<AgentConversation>(url)
+      const next = await $fetch<AgentConversation>(base.value)
       if (own !== turn) return
       conversation.value = next
       problem.value = undefined
@@ -61,14 +61,18 @@ export function useAgentConversation(drop: string, shown: () => boolean, author:
   const noticed = useThrottleFn(refresh, 300, true)
   const interval = computed(() => (moving.value && !connected.value ? REFRESH : IDLE_REFRESH))
   const { pause, resume } = useIntervalFn(refresh, interval, { immediate: false })
+  watch(base, () => {
+    conversation.value = undefined
+    problem.value = undefined
+  })
   watch(
-    watching,
-    (on, _, onCleanup) => {
+    [watching, () => toValue(drop)],
+    ([on, id], _, onCleanup) => {
       if (!on) return pause()
       resume()
       void refresh()
       if (!realtime) return
-      const room = connectRealtimeNotices("conversation", drop)
+      const room = connectRealtimeNotices("conversation", id)
       let reconnecting = false
       room.onNotice((body) => {
         const sent =
@@ -108,7 +112,7 @@ export function useAgentConversation(drop: string, shown: () => boolean, author:
     sends++
     if (row) patch(({ thread }) => ({ thread: [...thread, row] }))
     try {
-      const sent = await $fetch<{ message: AgentMessage; status: AgentMessageStatus }>(`${url}/${path}`, {
+      const sent = await $fetch<{ message: AgentMessage; status: AgentMessageStatus }>(`${base.value}/${path}`, {
         method: "POST",
         body,
       })
@@ -163,7 +167,7 @@ export function useAgentConversation(drop: string, shown: () => boolean, author:
 
   async function start(project: string, requestId: string) {
     try {
-      await $fetch(`${url}/start`, { method: "POST", body: { project, requestId } })
+      await $fetch(`${base.value}/start`, { method: "POST", body: { project, requestId } })
     } finally {
       await refresh()
     }
@@ -171,7 +175,7 @@ export function useAgentConversation(drop: string, shown: () => boolean, author:
 
   async function cancel(id: string) {
     try {
-      await $fetch(`${url}/messages/${id}`, { method: "DELETE" })
+      await $fetch(`${base.value}/messages/${id}`, { method: "DELETE" })
     } catch (error) {
       await refresh()
       throw error
@@ -183,7 +187,7 @@ export function useAgentConversation(drop: string, shown: () => boolean, author:
   }
 
   async function pick(session: string) {
-    await $fetch(`${url}/session`, { method: "PUT", body: { session } })
+    await $fetch(`${base.value}/session`, { method: "PUT", body: { session } })
     await refresh()
   }
 

@@ -7,6 +7,7 @@ const props = defineProps<{
   address?: string
   build?: string
   dockTop?: number
+  agent?: boolean
   reviewing: boolean
   comments: DropComment[]
   screenshots: Map<string, SiteReviewItem["screenshot"]>
@@ -102,6 +103,7 @@ function openHere(event: SubmitEvent) {
     ref="siteFrame"
     :address="framed"
     :build="build"
+    :agent="agent"
     :dock-top="dockTop"
     :drop="drop"
     :reviewing="reviewing"

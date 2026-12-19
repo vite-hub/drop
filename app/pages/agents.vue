@@ -20,6 +20,8 @@ const tabsUi = {
 }
 
 const client = ref<McpClient>("claude")
+const { everyplaceOrigin } = useRuntimeConfig().public
+const SCOPES = { feed: "Messages and answers", notes: "Review notes", full: "Full access" } as const
 const { agents, status, disconnect } = useAgents()
 const { data: me } = useMe()
 const description = computed(() => {
@@ -66,8 +68,6 @@ const description = computed(() => {
       </div>
     </section>
 
-    <AgentsComputers v-if="me?.role === 'admin'" />
-
     <section class="mt-8">
       <h2 class="label-mono mb-2">Connected</h2>
       <ul class="divide-y divide-default rounded-lg border border-default">
@@ -83,10 +83,28 @@ const description = computed(() => {
           </span>
           <div class="min-w-0 flex-1">
             <p class="truncate text-sm font-medium text-highlighted">{{ agent.name }}</p>
-            <p v-if="agent.connectedAt" class="truncate text-xs text-muted">
+            <p v-if="agent.everyplace" class="flex items-center gap-1.5 truncate text-xs text-muted">
+              <span
+                aria-hidden="true"
+                class="size-1.5 shrink-0 rounded-full"
+                :class="agent.everyplace.listening ? 'bg-success' : 'bg-accented'"
+              />
+              {{ SCOPES[agent.everyplace.scope] }} ·
+              {{ agent.everyplace.listening ? "A computer is listening" : "No computer listening" }}
+            </p>
+            <p v-else-if="agent.connectedAt" class="truncate text-xs text-muted">
               Connected <RelativeTime :at="agent.connectedAt" />
             </p>
           </div>
+          <UiButton
+            v-if="agent.everyplace"
+            :href="`${everyplaceOrigin}/link`"
+            target="_blank"
+            rel="noopener"
+            label="Manage in Everyplace"
+            size="sm"
+            variant="outline"
+          />
           <UiButton label="Disconnect" size="sm" variant="ghost" @click="disconnect(agent)" />
         </li>
       </ul>
