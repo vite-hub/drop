@@ -206,7 +206,7 @@ const { guestAccounts, guestUserHook } = await import("../../server/utils/guests
 const { dropOAuth } = await import("../../server/utils/oauth-resources.ts")
 const { reviewTokens } = await import("../../server/utils/review-tokens.ts")
 const { default: database } = await import("../../server/databases/default/index.ts")
-export const guestAuth = () =>
+const guestAuth = () =>
   betterAuth({
     baseURL: "https://drop.example",
     secret: "test-only-secret-at-least-thirty-two-characters",
