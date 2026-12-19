@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { DraftRecord } from "vite-hub/sync/vue"
 import type { InboxAction, InboxNav, InboxStep, InboxUndo } from "~/utils/inbox"
+import type { FrameMessage } from "#shared/frame-messages"
 import type { DocWidth } from "#shared/doc-width"
 import type ViewerDecision from "~/components/viewer/ViewerDecision.vue"
 import type ViewerMoreMenu from "~/components/viewer/ViewerMoreMenu.vue"
@@ -212,9 +213,11 @@ function restoreToolFocus(invoker?: HTMLElement) {
   dock?.focusTool(invoker?.isConnected ? invoker : dock.toolbar?.querySelector<HTMLElement>('[data-usage="more"]'))
 }
 const reviewOpen = ref(false)
-const reviewView = ref<"review" | "ticket" | "diff" | "timeline">("review")
+const reviewView = ref<"preview" | "review" | "ticket" | "diff" | "timeline">("review")
+const tourHref = ref<string>()
+const tourFrames = ref(0)
 const diffOpened = ref(false)
-async function showReview(view: "review" | "ticket" | "diff" | "timeline" = "review") {
+async function showReview(view: "preview" | "review" | "ticket" | "diff" | "timeline" = "review") {
   if (!(await leaveText())) return
   if (popover.value) await dismissPopover()
   if (commentsOpen.value) hideComments()
@@ -1060,7 +1063,8 @@ const { docFrames, contentOrigin, frameScheme, pageScheme, ready, send, unplaced
     presence,
     unreadMessages,
     neighbours: () => inboxNeighbours?.value ?? inFolder.neighbours.value,
-    question: (id) => openQuestion(id),
+    question: openQuestion,
+    tour: startTour,
     questions: (placed, shown) => (docQuestions.value = { placed, shown }),
     editable: clickToEdit,
     editLayout({ top, left, width, blockTop }) {
@@ -2479,7 +2483,7 @@ function navigateSite(url?: URL, initial?: boolean) {
   site?.select(url)
 }
 
-async function focusComment(comment: DropComment, { keepFocus: preserveFocus = false } = {}) {
+async function focusComment(comment: DropComment, { keepFocus: preserveFocus = false, inline = false } = {}) {
   if (site) {
     const target = sitePageUrl(drop.value.siteUrl, comment.page)
     if (target) {
@@ -2487,9 +2491,18 @@ async function focusComment(comment: DropComment, { keepFocus: preserveFocus = f
       site.select(target, comment)
     }
   }
-  popover.value = { type: "thread", id: comment.id, requestId: comment.requestId, x: 0, y: 0, keepFocus: preserveFocus }
+  if (!inline) {
+    popover.value = {
+      type: "thread",
+      id: comment.id,
+      requestId: comment.requestId,
+      x: 0,
+      y: 0,
+      keepFocus: preserveFocus,
+    }
+    showComments()
+  }
   const opened = popover.value
-  showComments()
   if (isApp.value && comment.page && comment.page !== page.value) {
     page.value = comment.page
     await nextTick()
@@ -2510,7 +2523,7 @@ async function focusComment(comment: DropComment, { keepFocus: preserveFocus = f
     })
     if (!still || popover.value !== opened) return
     showFrame(still)
-    popover.value = { ...opened }
+    if (opened) popover.value = { ...opened }
     return
   }
   if (comment.pdfPage !== null && pdf.value) {
@@ -2523,7 +2536,7 @@ async function focusComment(comment: DropComment, { keepFocus: preserveFocus = f
     })
     if (!still || popover.value !== opened) return
     showPage(still)
-    popover.value = { ...opened }
+    if (opened) popover.value = { ...opened }
     return
   }
   await nextTick()
@@ -3104,6 +3117,15 @@ const siteFields = provideSiteCommentFields(
   () => drop.value,
   () => site?.address.value?.origin,
 )
+provideGitHubComments({
+  dropId: () => drop.value.id,
+  linked: () => Boolean(githubReview.value) && !trashed.value,
+  preview: () => {
+    const review = githubReview.value
+    return review && "preview" in review && typeof review.preview === "string" ? review.preview : undefined
+  },
+  subject: () => commentSubject(drop.value),
+})
 const { user: commentUser } = provideDropComments({
   fields: siteFields,
   source: () => panelComments.value,
@@ -3271,12 +3293,13 @@ watch(deciding, (saving) => {
   approvalRefreshPending = false
   if (drop.value.decisions?.length) void state.drop.refresh()
 })
-const advance = useTimeoutFn(
-  (index: number) => {
-    if (shownQuestion.value === index && currentPicks.value[index]) shownQuestion.value = nextOpen(index)
+const inlineQuestion = ref<string | null>(null)
+watch(
+  decisionCollapsed,
+  (folded) => {
+    if (!folded) inlineQuestion.value = null
   },
-  320,
-  { immediate: false },
+  { flush: "sync" },
 )
 function nextOpen(from: number) {
   const picks = currentPicks.value
@@ -3380,10 +3403,14 @@ async function decide(
           mine: true,
         }
       : null
+  const inline = inlineQuestion.value === made.id
   const picked = value?.options.some((option) => !before?.choices.some((choice) => choice.option === option))
-  if (picked && !made.multiple && index === shownQuestion.value) {
-    advance.start(index)
-  }
+  const submitted =
+    value &&
+    !made.multiple &&
+    (value.message ? !before && value.text?.trim() : picked || (inline && value.text?.trim()))
+  let advanced: number | undefined
+  const typed = decisionRef.value?.draftOf(index)
   try {
     if (value === null) {
       const cleared = optimisticAnswer(made, null, current.isOwner)
@@ -3429,6 +3456,14 @@ async function decide(
         ),
         ...reopened,
       })
+      if (submitted && (inline || shownQuestion.value === index || decisions.value?.length === 1)) {
+        if (inline) decisionRef.value?.setDraft(index, "")
+        const next = nextOpen(index)
+        advanced = next === index ? -1 : next
+        shownQuestion.value = advanced
+        if (inline) inlineQuestion.value = decisions.value?.[advanced]?.id ?? null
+        else if (advanced < 0 && decisions.value?.length === 1 && !inboxStep) decisionCollapsed.value = true
+      }
       if (draftScope.value) {
         const id = await inboxDelivery.enqueue(
           `decision:${current.id}:${made.id}`,
@@ -3489,6 +3524,19 @@ async function decide(
     }
   } catch (error) {
     set({ pick: made.pick, votes: made.votes, thread: threadBefore, resolved: made.resolved ?? null }, true)
+    if (
+      advanced !== undefined &&
+      drop.value.id === current.id &&
+      drop.value.version === current.version &&
+      decisionsRevision.value === revision
+    ) {
+      if (inline && typed && !decisionRef.value?.draftOf(index)) decisionRef.value?.setDraft(index, typed)
+      if (shownQuestion.value === advanced) {
+        shownQuestion.value = index
+        if (inline) inlineQuestion.value = made.id
+        decisionCollapsed.value = inline
+      }
+    }
     notify.fail(value === null ? "Couldn't clear your answer" : "Couldn't save your answer", error)
     if (httpStatus(error) === 409) void state.drop.refresh()
     return onSaved?.(false)
@@ -3614,13 +3662,86 @@ function nextQuestion() {
   if (next) send({ type: "focus-draft", selector: `[data-question="${CSS.escape(next.id)}"]` })
   else answerQuestion()
 }
-function openQuestion(id: string) {
+async function startTour(href: string) {
+  if (!/^https?:$/.test(URL.parse(href)?.protocol ?? "")) return
+  if (sideReview.value) {
+    tourHref.value = href
+    tourFrames.value++
+    return showReview("preview")
+  }
+  const opened = await openReview({ tour: href }).catch(() => null)
+  await (opened ? navigateTo(opened.to) : navigateTo(href, { external: true, open: { target: "_blank" } }))
+}
+
+let clickedInline = false
+function openQuestion(message: Extract<FrameMessage, { type: "question" | "question-input" }>) {
+  const { id } = message
   const index = decisions.value?.findIndex((decision) => decision.id === id) ?? -1
-  if (index < 0) return
+  const decision = decisions.value?.[index]
+  if (!decision) return
+  if (message.type === "question-input") {
+    if (
+      inlineQuestion.value !== id ||
+      message.version !== drop.value.version ||
+      !canDecide.value ||
+      deciding.value ||
+      decision.multiple
+    )
+      return
+    const { value } = message
+    if (message.action === "draft") {
+      if (typeof value === "string") decisionRef.value?.setDraft(index, value)
+      return
+    }
+    if (typeof value === "number" ? !decision.options[value] : !value.trim()) return
+    const images = currentPicks.value[index]?.images?.map((image) => image.id)
+    void decide(
+      index,
+      typeof value === "number" ? { options: [value], images } : { options: [], text: value.trim(), images },
+    )
+    return
+  }
   commentMode.value = false
+  if (message.inline && !decision.multiple) {
+    clickedInline = true
+    decisionCollapsed.value = true
+    shownQuestion.value = index
+    inlineQuestion.value = message.close ? null : id
+    return
+  }
+  inlineQuestion.value = null
   if (pillFolded.value) peek.value = true
   void nextTick(() => showQuestion(index))
 }
+const contextQuestion = computed(() => {
+  if (drop.value.kind !== "markdown" || !decisions.value) return null
+  if (inlineQuestion.value) return inlineQuestion.value
+  return decisionCollapsed.value || (pillFolded.value && !peek.value) ? null : (shownDecision.value?.id ?? null)
+})
+watch(
+  [contextQuestion, inlineQuestion, () => drop.value.id + ":" + drop.value.version, ready],
+  ([id, inline, shown, loaded], [, , before, wasLoaded]) => {
+    const scroll = Boolean(id) && shown === before && wasLoaded && !clickedInline
+    clickedInline = false
+    if (loaded && drop.value.kind === "markdown")
+      send({ type: "question-context", id, inline: Boolean(inline), scroll })
+  },
+  { flush: "post" },
+)
+watchEffect(() => {
+  if (!ready.value || drop.value.kind !== "markdown" || !decisions.value) return
+  const items = decisions.value.map(({ id }, index) => {
+    const pick = currentPicks.value[index]
+    return {
+      id,
+      answered: Boolean(pick),
+      choice: pick?.choices[0]?.option,
+      summary: pick?.choices.map((choice) => choice.title).join(", ") || pick?.text,
+      draft: decisionRef.value?.draftOf(index),
+    }
+  })
+  send({ type: "question-state", version: drop.value.version, items, writable: canDecide.value && !deciding.value })
+})
 function focusOption(key: string) {
   const shown = shownDecision.value
   const number = Number(key)
@@ -3694,7 +3815,7 @@ watch(
     shareInvoker.value = undefined
     sentNotice.value = true
     restoring.value = deciding.value = awaitingSpot.value = false
-    advance.stop()
+    inlineQuestion.value = null
     spotWait.stop()
     dockedThread.value = accepting.value = null
     stopTyping()
@@ -3709,6 +3830,7 @@ watch(
 watch(
   () => drop.value.version,
   () => {
+    inlineQuestion.value = null
     if (!hasUnsentDraft()) annotations.dismiss()
     annotations.marks.value = 0
     annotations.finishing.value = false
@@ -3757,6 +3879,7 @@ watch(
       :unlisted-here="unlistedHere"
       @clear-scope="activityScope = null"
       @focus="focusComment"
+      @locate="(comment) => focusComment(comment, { inline: true })"
     >
       <template #actions>
         <UiTooltip v-if="(comments.length || pageErrors.length) && !popover" text="Copy feedback for your agent">
@@ -3812,7 +3935,9 @@ watch(
     :ticket="!!ticket && !trashed"
     :has-comments="hasComments"
     :agent="!!agentOwner && !trashed"
+    :preview="!!tourHref"
     :home="drop.githubReview ? drop.kind : undefined"
+    @preview="showReview('preview')"
     @review="showReview()"
     @ticket="showReview('ticket')"
     @diff="showReview('diff')"
@@ -4528,6 +4653,16 @@ watch(
         </div>
       </template>
     </WorkspacePanel>
+    <template #preview>
+      <iframe
+        v-if="tourHref"
+        :key="tourFrames"
+        class="size-full border-0"
+        :src="tourHref"
+        title="Preview"
+        allow="clipboard-write"
+      />
+    </template>
     <template #review>
       <LazyViewerPullRequest
         v-if="githubReview && !trashed"

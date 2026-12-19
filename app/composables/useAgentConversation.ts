@@ -70,7 +70,7 @@ export function useAgentConversation(drop: MaybeRefOrGetter<string>, shown: () =
   watch(
     [watching, () => toValue(drop)],
     ([on, id], _, onCleanup) => {
-      if (!on) return pause()
+      if (!on || import.meta.server) return pause()
       resume()
       void refresh()
       if (!realtime) return
