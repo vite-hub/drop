@@ -206,9 +206,9 @@ function restoreToolFocus(invoker?: HTMLElement) {
   dock?.focusTool(invoker?.isConnected ? invoker : dock.toolbar?.querySelector<HTMLElement>('[data-usage="more"]'))
 }
 const reviewOpen = ref(false)
-const reviewView = ref<"review" | "diff">("review")
+const reviewView = ref<"review" | "diff" | "timeline">("review")
 const diffOpened = ref(false)
-async function showReview(view: "review" | "diff" = "review") {
+async function showReview(view: "review" | "diff" | "timeline" = "review") {
   if (!(await leaveText())) return
   if (popover.value) await dismissPopover()
   if (commentsOpen.value) hideComments()
@@ -3797,6 +3797,7 @@ watch(
     :home="drop.githubReview ? drop.kind : undefined"
     @review="showReview()"
     @diff="showReview('diff')"
+    @timeline="showReview('timeline')"
     @comments="showComments"
     @agent="showAgent(undefined, false)"
     @close="closeReview"
@@ -4532,6 +4533,17 @@ watch(
           />
         </template>
       </LazyViewerPullDiff>
+    </template>
+    <template #timeline>
+      <LazyViewerTimeline
+        v-if="githubReview && !trashed"
+        :key="drop.id"
+        :comments="comments"
+        :drop-id="drop.id"
+        :open="reviewTab === 'timeline'"
+        :review="githubReview"
+        @select="focusComment"
+      />
     </template>
     <template #comments><ReuseList v-if="sidePanel" /></template>
     <template #agent>
