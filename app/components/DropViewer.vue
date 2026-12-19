@@ -3613,6 +3613,7 @@ function nextQuestion() {
   else answerQuestion()
 }
 async function startTour(href: string) {
+  if (!/^https?:$/.test(URL.parse(href)?.protocol ?? "")) return
   if (sideReview.value) {
     tourHref.value = href
     tourFrames.value++
