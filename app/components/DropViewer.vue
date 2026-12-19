@@ -4656,13 +4656,14 @@ watch(
       />
     </template>
     <template #review>
-      <LazyViewerGitHubReview
+      <LazyViewerPullRequest
         v-if="githubReview && !trashed"
         :key="drop.id"
         :drop-id="drop.id"
         :review="githubReview"
         :open="reviewTab === 'review'"
         :refresh-target="() => state.drop.refresh()"
+        @diff="showReview('diff')"
         @sent="reviewTab === 'review' && closeReview()"
       />
     </template>
