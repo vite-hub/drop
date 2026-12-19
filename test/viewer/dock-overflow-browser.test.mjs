@@ -549,7 +549,7 @@ test("GitHub review on folders only offers the review form", async () => {
     const review = page.getByRole("tab", { name: "Pull request" })
     await review.waitFor()
     assert.equal(await review.evaluate((el) => el === document.activeElement), true)
-    assert.deepEqual(await page.getByRole("tab").allTextContents(), ["Pull request", "Diff"])
+    assert.deepEqual(await page.getByRole("tab").allTextContents(), ["Pull request", "Diff", "Timeline"])
     assert.equal(await page.getByLabel("Comment draft").count(), 0)
   } finally {
     await browser.close()
