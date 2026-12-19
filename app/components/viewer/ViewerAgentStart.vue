@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import type { AgentConversation } from "#shared/agent-thread"
 
-const { start, online, canStart, since, started, submit } = defineProps<{
+const { start, online, canStart, signIn, since, started, submit } = defineProps<{
   start: AgentConversation["start"]
   online: boolean
   canStart: boolean
+  signIn: boolean
   since: number
   started: boolean
   submit: (project: string, requestId: string) => Promise<void>
@@ -56,8 +57,14 @@ async function go() {
     class="shrink-0 border-t border-default px-3 py-2 text-xs"
   >
     <p v-if="started" class="text-muted" role="status">Session started. It answers for this drop now.</p>
+    <p v-else-if="signIn && (!pending || pending === 'sent')" class="text-pretty text-error" role="alert">
+      Your computer can’t start sessions right now.
+      <a class="underline underline-offset-4" :href="`${everyplaceOrigin}/link`" rel="noopener" target="_blank"
+        >Reconnect Everyplace.</a
+      >
+    </p>
     <p v-else-if="!canStart && (!pending || pending === 'sent')" class="text-pretty text-muted">
-      Your computers can’t start sessions.
+      Your computer can’t start sessions.
       <a class="underline underline-offset-4" :href="`${everyplaceOrigin}/link`" rel="noopener" target="_blank"
         >Change it in Everyplace.</a
       >

@@ -40,6 +40,8 @@ const saved = new Map()
 let answer
 const ada = { id: "ada", name: "Ada", image: null }
 const me = ref(ada)
+// Set while a second tab starts, so that tab sees its own identity.
+let tabMe
 const identityStatus = ref("success")
 const resolveIdentity = vi.fn()
 const returning = ref("1")
@@ -74,7 +76,7 @@ for (const [name, value] of Object.entries({
     setItem: (key, value) => void saved.set(key, String(value)),
     removeItem: (key) => void saved.delete(key),
   },
-  useMe: () => ({ data: me, status: identityStatus }),
+  useMe: () => ({ data: tabMe ?? me, status: identityStatus }),
   useRoute: () => ({ query: {} }),
   useNotify: () => ({ problem: () => "problem", alert() {}, fail() {} }),
   onMounted: () => {},
@@ -828,6 +830,72 @@ test("a comment another tab sent loads in this tab's list", { timeout: 10_000 },
   await vi.waitFor(() => assert.equal(fetches.length, 1), { timeout: 5_000 })
   await vi.waitFor(() => assert.ok(pageRefreshes.includes("comments:doc")), { timeout: 5_000 })
 })
+
+test(
+  "a signed-out tab can't hold the comments of the person signed in in another tab",
+  { timeout: 10_000 },
+  async () => {
+    // Tab B still shows a signed-out page, and remembers Ada as the last author. Tab A is Ada, and sends while offline.
+    const store = durableStore()
+    const bus = new Set()
+    const queues = new Map()
+    const online = { value: false, listeners: new Set() }
+    const tab = () => {
+      const own = new Set()
+      // Web Locks: one holder per name, the next waits for it.
+      const exclusive = (name, run) => {
+        const result = (queues.get(name) ?? Promise.resolve()).then(run)
+        queues.set(
+          name,
+          result.catch(() => {}),
+        )
+        return result
+      }
+      return {
+        listen(listener) {
+          online.listeners.add(listener)
+          return () => online.listeners.delete(listener)
+        },
+        isVisible: () => true,
+        isOnline: () => online.value,
+        lock: exclusive,
+        lead(name, task) {
+          const controller = new AbortController()
+          void exclusive(name, () => (controller.signal.aborted ? undefined : task(controller.signal)))
+          return () => controller.abort()
+        },
+        post: (message) => bus.forEach((listener) => !own.has(listener) && listener(message)),
+        receive(listener) {
+          bus.add(listener)
+          own.add(listener)
+          return () => bus.delete(listener)
+        },
+        schedule(task, ms) {
+          const timer = setTimeout(task, ms)
+          return () => clearTimeout(timer)
+        },
+        random: () => 0.5,
+      }
+    }
+    saved.set("drop-comments-author", JSON.stringify({ id: "ada" }))
+    tabMe = ref(null)
+    const signedOutTab = scoped(() => createCommentsOutbox({ store, environment: tab() })).value
+    tabMe = undefined
+    await new Promise((resolve) => setTimeout(resolve))
+    app = scoped(() => createCommentsOutbox({ store, environment: tab() })).value
+    await vi.waitFor(() => app.writable())
+    answer = (_url, body) => comment("c1", body.body, body.requestId)
+    const { state } = open()
+    await state.addComment(place, "The chart is cut off")
+
+    // The browser comes back online, and the signed-out tab hears it first.
+    online.value = true
+    for (const listener of online.listeners) listener("online")
+    await vi.waitFor(() => assert.equal(fetches.length, 1), { timeout: 5_000 })
+    await vi.waitFor(() => assert.equal(app.entries.value.length, 0), { timeout: 5_000 })
+    assert.deepEqual(signedOutTab.heldIds.value, [])
+  },
+)
 
 test("a guest's comment says nobody's name", { timeout: 10_000 }, async () => {
   me.value = null

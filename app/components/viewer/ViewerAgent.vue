@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { CommentReply } from "vite-hub/ui"
 import { knownAgent } from "#shared/agents"
+import type { AgentMessageStatus } from "#shared/agent-thread"
 import type { DropComment } from "#shared/types"
 
 const { drop, comments, shown } = defineProps<{ drop: string; comments: DropComment[]; shown: boolean }>()
@@ -75,6 +76,10 @@ async function choose(session: string) {
 }
 
 const numbered = computed(() => new Map(comments.map((comment) => [comment.n, comment])))
+const lineOf = (status: AgentMessageStatus["status"]) => ({
+  line: agentStatusLine(status, machine.value!.online, machine.value!.signIn),
+  failing: isFailing(status, machine.value!.signIn),
+})
 const rows = computed(() =>
   (conversation.value?.thread ?? []).map((item) => {
     const { status, via } = conversation.value!.statuses[item.id] ?? {}
@@ -83,9 +88,27 @@ const rows = computed(() =>
       message: toMessage(`agent:${drop}`, item, item.id),
       status,
       via,
-      line: status && agentStatusLine(status, machine.value!.online),
+      ...(status ? lineOf(status) : { line: undefined, failing: false }),
     }
   }),
+)
+const answers = computed(() =>
+  (conversation.value?.answers ?? []).map((answer) => ({
+    ...answer,
+    ...lineOf(answer.status),
+    line: answerStatusLine(answer.status, machine.value!.online, machine.value!.signIn),
+  })),
+)
+const items = computed(() =>
+  [
+    ...rows.value.map((row) => ({ key: row.id, at: row.createdAt, row, answer: undefined })),
+    ...answers.value.map((answer) => ({
+      key: `answer:${answer.questionId}`,
+      at: answer.sentAt,
+      row: undefined,
+      answer,
+    })),
+  ].sort((a, b) => a.at - b.at),
 )
 const files = computed(() => new Map(rows.value.flatMap((row) => row.attachments.map((file) => [file.id, file]))))
 const attachmentUrl = (key: string) => {
@@ -95,7 +118,11 @@ const attachmentUrl = (key: string) => {
 
 const announced = ref("")
 watch(
-  () => new Map(rows.value.flatMap(({ id, line }) => (line ? [[id, line]] : []))),
+  () =>
+    new Map([
+      ...rows.value.flatMap(({ id, line }) => (line ? [[id, line] as const] : [])),
+      ...answers.value.map(({ questionId, line }) => [`answer:${questionId}`, line] as const),
+    ]),
   (lines, before) => {
     const changed = [...lines].filter(([id, line]) => before.size && before.get(id) !== line)
     if (changed.length) announced.value = changed.at(-1)![1]
@@ -165,10 +192,12 @@ async function cancelMessage(id: string) {
             <span
               aria-hidden="true"
               class="size-1.5 shrink-0 rounded-full"
-              :class="machine!.online ? 'bg-success' : 'bg-accented'"
+              :class="machine!.signIn ? 'bg-error' : machine!.online ? 'bg-success' : 'bg-accented'"
             />
             <span class="truncate"
-              >Your computer is {{ machine!.online ? "online" : "offline" }}{{ pickedBy && ` · ${pickedBy}` }}</span
+              >{{
+                machine!.signIn ? "Reconnect Everyplace" : `Your computer is ${machine!.online ? "online" : "offline"}`
+              }}{{ pickedBy && ` · ${pickedBy}` }}</span
             >
           </p>
         </div>
@@ -181,7 +210,7 @@ async function cancelMessage(id: string) {
         {{ problem }}
         <UiButton class="pointer-coarse:h-11" label="Try again" size="xs" variant="ghost" @click="refresh" />
       </p>
-      <p v-if="conversation && !rows.length" class="m-auto max-w-xs p-6 text-center text-sm text-balance text-muted">
+      <p v-if="conversation && !items.length" class="m-auto max-w-xs p-6 text-center text-sm text-balance text-muted">
         {{
           responsible
             ? "No messages yet. Only you and your agent can read what you write here."
@@ -189,8 +218,15 @@ async function cancelMessage(id: string) {
         }}
       </p>
       <ol v-else-if="conversation" aria-label="Messages with your agent" class="mb-auto py-1">
-        <li v-for="row in rows" :key="row.id">
+        <li v-for="{ key, row, answer } in items" :key="key">
+          <p v-if="answer" class="flex flex-wrap items-center gap-x-1.5 px-3 py-2 text-xs">
+            <span class="text-muted">{{
+              answer.question ? `Your answer to “${answer.question}”` : "Your answer"
+            }}</span>
+            <span :class="answer.failing ? 'text-error' : 'text-muted'">· {{ answer.line }}</span>
+          </p>
           <CommentReply
+            v-else-if="row"
             :attachment-url="attachmentUrl"
             :editable="false"
             :message="row.message"
@@ -218,7 +254,7 @@ async function cancelMessage(id: string) {
               <p
                 v-if="row.line"
                 class="flex items-center gap-1.5 text-xs"
-                :class="row.status === 'failed' || row.status === 'gone' ? 'text-error' : 'text-muted'"
+                :class="row.failing ? 'text-error' : 'text-muted'"
               >
                 {{ row.line }}
                 <UiButton
@@ -274,6 +310,7 @@ async function cancelMessage(id: string) {
       v-if="conversation && !action"
       :online="machine!.online"
       :can-start="machine!.canStart"
+      :sign-in="machine!.signIn"
       :since="responsible?.at ?? 0"
       :start="conversation.start"
       :started="startedHere"
