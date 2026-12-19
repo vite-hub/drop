@@ -169,6 +169,10 @@ const commentsOpen = ref(false)
 const chatAvailable = computed(() => hasComments.value && drop.value.canComment)
 const panelTab = ref<"comments" | "chat">("comments")
 const chatOpened = ref(false)
+onMounted(() => {
+  if (!chatAvailable.value) return
+  void import("~/components/viewer/ViewerChat.vue").catch((error: unknown) => reportClientError("chat-preload", error))
+})
 const listShown = computed(() => commentsOpen.value && panelTab.value === "comments")
 const chatShown = computed(() => reviewTab.value === "chat")
 const unseen = ref(drop.value.unseen?.count ?? 0)
