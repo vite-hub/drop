@@ -2,6 +2,7 @@ import { and, eq, gt, isNotNull, isNull, like, or } from "drizzle-orm"
 import type { H3Event } from "vite-hub/server"
 import type { McpOAuthOptions } from "vite-hub/auth/mcp"
 import { db } from "vite-hub/database"
+import * as v from "valibot"
 import { FEED_PATH, grantKind, NOTES_PATH } from "#shared/oauth-consent"
 import { oauthAccessToken, oauthClient, oauthConsent, oauthRefreshToken } from "../databases/default/index"
 
@@ -37,7 +38,7 @@ export async function everyplaceGrant(userId: string, now = Date.now()) {
     )
     .where(eq(oauthConsent.userId, userId))
   const tokens = rows.map(({ resources, revoked, expiresAt }) => ({
-    resources: resources ? (JSON.parse(resources) as string[]) : [],
+    resources: resources ? v.parse(v.array(v.string()), JSON.parse(resources)) : [],
     live: revoked === null && (expiresAt === null || expiresAt.getTime() > now),
   }))
   const feed = tokens.filter(({ resources }) => resources.some((resource) => grantKind(resource) === "feed"))
