@@ -14,9 +14,7 @@ import { REVIEW_TOKEN_HOURS } from "#shared/review"
 import { authFor } from "./identity"
 import { reviewPageResource, reviewResource } from "./oauth-resources"
 
-/** The grant Drop names on review access tokens it mints for a notes token, so logs tell them apart. */
 const REVIEW_GRANT = "urn:drop:grant-type:review-session"
-/** The grant, and the first-party client, of the review tokens a reviewed page gets from Drop's connect popup. */
 const PAGE_GRANT = "urn:drop:grant-type:review-page"
 const PAGE_CLIENT = "drop-review-page"
 const PAGE_TOKEN_SECONDS = REVIEW_TOKEN_HOURS * 3600
@@ -40,10 +38,6 @@ const Verified = v.object({
   [CLAIM]: Binding,
 })
 
-/**
- * The page client exists only so its tokens have an `azp` the provider resolves. It has no redirect URI and only a
- * grant no token endpoint handler serves, so nobody can sign in through it.
- */
 const pageClient: OAuthProviderExtension = {
   clientDiscovery: {
     id: PAGE_CLIENT,
@@ -67,16 +61,10 @@ function providerOf(
   // SAFETY: Better Auth returns the registered plugin object, and oauthProvider() keeps its options on `options`.
   const plugin = ctx.context.getPlugin("oauth-provider") as { options: OAuthOptions<Scope[]> } | null
   if (!plugin) throw new APIError("INTERNAL_SERVER_ERROR", { message: "Review tokens need the OAuth provider." })
-  // The provider caps a user's token at `accessTokenExpiresIn` even when its resource allows longer.
   const options = expiresIn ? { ...plugin.options, accessTokenExpiresIn: expiresIn } : plugin.options
   return getOAuthProviderApi(ctx, options, grant)
 }
 
-/**
- * Server-only endpoints that mint and check review session tokens through the OAuth provider: a JWT with one review
- * resource as its only audience and no scopes, carrying the review it opens. The extension's are short and for its own
- * client; a page's last REVIEW_TOKEN_HOURS and are for Drop's page client, for a person or an anonymous guest.
- */
 export const reviewTokens = () =>
   ({
     id: "drop-review-tokens",
@@ -128,7 +116,6 @@ export async function issuePageReviewToken(event: H3Event, input: { userId: stri
   return { token: access_token, expiresAt: expires_at * 1000 }
 }
 
-/** The review a token opens, whose it is, and whether the extension holds it, or null when Drop didn't mint it. */
 export async function verifyReviewToken(event: H3Event, token: string) {
   const extension = reviewResource(event.url.origin)
   const page = reviewPageResource(event.url.origin)

@@ -79,10 +79,6 @@ import { liveNotesGrant } from "./oauth-resources"
 import { issuePageReviewToken, verifyReviewToken } from "./review-tokens"
 import { findableBy } from "./related"
 
-// Sealed review tokens are read only so the ones minted before the OAuth review tokens keep working. Drop stopped
-// minting them; a page's lived REVIEW_TOKEN_HOURS and the extension's NOTES_TOKEN_SECONDS, and pages and the extension
-// treat the token as opaque, so nothing depends on the format. Once this has been deployed for 12 hours, remove the
-// sealed branch of readReviewToken, the `guestIdOf(token)` fallback in reviewSession, and this schema's `x` and `grant`.
 const ReviewClaims = v.object({
   d: v.string(),
   u: v.nullable(v.string()),
@@ -160,10 +156,6 @@ const ReviewDrop = v.object({ d: v.string() })
 
 type PageReview = Pick<ReviewClaims, "d" | "n" | "o" | "a"> & ({ u: string; g?: undefined } | { u: null; g: string })
 
-/**
- * A page's review token, for a person or an anonymous guest. The page can read a JWT, so the drop it opens is sealed
- * inside it, as the drop of a site choice is.
- */
 export async function signReviewToken(event: H3Event, claims: PageReview) {
   const { d, n, o, a } = claims
   const review = { d: await seal(event, "review-drop", { d }), n, o, ...(a ? { a } : {}) }
