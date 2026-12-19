@@ -3605,8 +3605,10 @@ function answerInChat(index: number, option: number) {
 }
 const decisionRef = useTemplateRef<InstanceType<typeof ViewerDecision>>("decisionRef")
 let pendingQuestion: { questions: typeof decisions.value; index: number; option?: number } | undefined
+const questionsInChat = computed(() => chatAvailable.value && !trashed.value)
 function showQuestion(index: number, option?: number) {
-  if (decisionRef.value) decisionRef.value.open(index, option)
+  if (questionsInChat.value) void showChat(false)
+  else if (decisionRef.value) decisionRef.value.open(index, option)
   else if (decisions.value) pendingQuestion = { questions: decisions.value, index, option }
 }
 watch(decisionRef, (panel) => {
@@ -3617,6 +3619,7 @@ watch(decisionRef, (panel) => {
 })
 function answerQuestion(event?: MouseEvent) {
   commentMode.value = false
+  if (questionsInChat.value) return void showChat(false)
   if (!event) restoreToolFocus()
   if (event && decisionRef.value) decisionRef.value.answerFrom(event)
   else decisionCollapsed.value = false
@@ -4265,7 +4268,7 @@ watch(
             </template>
             <template #decision>
               <LazyViewerDecision
-                v-if="decisions"
+                v-if="decisions && !questionsInChat"
                 :key="`${drop.id}:${drop.version}:${decisionsRevision ?? 0}`"
                 ref="decisionRef"
                 v-model:collapsed="decisionCollapsed"
