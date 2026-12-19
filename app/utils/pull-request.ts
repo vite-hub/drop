@@ -1,4 +1,5 @@
-import type { GitHubPullRead } from "#shared/types"
+import { mergeActivity, type ActivityTimelineEvent } from "vite-hub/ui"
+import type { DropComment, GitHubPullRead } from "#shared/types"
 
 const MERGE_STATES: Record<string, "clean" | "conflicts" | "blocked" | "behind"> = {
   clean: "clean",
@@ -28,4 +29,25 @@ export function pullRequestProps({ pull, details, reviewers, checks }: GitHubPul
     checks: checks?.items,
     mergeState: details.mergeState ? MERGE_STATES[details.mergeState] : undefined,
   }
+}
+
+export function pullTimeline(events: GitHubPullRead["events"] = [], comments: DropComment[] = []) {
+  const github = events.map((event): ActivityTimelineEvent => ({
+    id: `github:${event.id}`,
+    source: event.kindRaw === "check" ? "check" : "pull_request",
+    kind: event.kindRaw,
+    at: event.occurredAt,
+    actor: event.actor,
+    summary: event.summary,
+    url: event.url,
+  }))
+  const drop = comments.map((comment): ActivityTimelineEvent => ({
+    id: `drop:${comment.id}`,
+    source: "comment",
+    at: new Date(comment.createdAt),
+    actor: { login: comment.authorName, avatarUrl: comment.authorImage ?? undefined },
+    summary: `${comment.authorName} commented on the Drop`,
+    selectable: true,
+  }))
+  return mergeActivity([github, drop], "oldest")
 }
