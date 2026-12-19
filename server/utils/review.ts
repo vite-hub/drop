@@ -18,7 +18,6 @@ import {
   isSitePattern,
   previewOrigin,
   previewPullsProblem,
-  REVIEW_TOKEN_HOURS,
   reviewQuery,
   SITE_ADDRESS_RULE,
   siteAddress,
@@ -77,9 +76,13 @@ import { modeFor, shareFor } from "./share"
 import { shareReviewFor } from "./trust"
 import { nextPlacedAt, resolveNode, touchFolder, uniqueSlug, walkUp, withAncestors } from "./nodes"
 import { liveNotesGrant } from "./oauth-resources"
-import { verifyReviewToken } from "./review-tokens"
+import { issuePageReviewToken, verifyReviewToken } from "./review-tokens"
 import { findableBy } from "./related"
 
+// Sealed review tokens are read only so the ones minted before the OAuth review tokens keep working. Drop stopped
+// minting them; a page's lived REVIEW_TOKEN_HOURS and the extension's NOTES_TOKEN_SECONDS, and pages and the extension
+// treat the token as opaque, so nothing depends on the format. Once this has been deployed for 12 hours, remove the
+// sealed branch of readReviewToken, the `guestIdOf(token)` fallback in reviewSession, and this schema's `x` and `grant`.
 const ReviewClaims = v.object({
   d: v.string(),
   u: v.nullable(v.string()),
@@ -87,9 +90,6 @@ const ReviewClaims = v.object({
   o: v.string(),
   e: v.number(),
   g: v.optional(v.pipe(v.string(), v.startsWith("guest:"), v.maxLength(80))),
-  // Sealed extension sessions (`x` and `grant`) are read only so the ones minted before the OAuth review tokens keep
-  // working. Drop stopped minting them; each lived NOTES_TOKEN_SECONDS, and the extension treats the token as opaque,
-  // so no extension version depends on the format. Remove both fields once this has been deployed for an hour.
   x: v.optional(v.literal(1)),
   a: v.optional(v.literal(1)),
   grant: v.optional(v.string()),
@@ -122,6 +122,7 @@ export async function keyedName(event: H3Event | undefined, purpose: string, val
 
 type SealPurpose =
   | "token"
+  | "review-drop"
   | "choice"
   | "doc"
   | "folder-doc"
@@ -155,20 +156,37 @@ export async function unseal<T extends v.GenericSchema>(
   return error ? null : value
 }
 
-export async function signReviewToken(
-  event: H3Event,
-  claims: Omit<ReviewClaims, "e" | "x" | "grant">,
-  now = Date.now(),
-) {
-  const full: ReviewClaims = { ...claims, e: now + REVIEW_TOKEN_HOURS * 3_600_000 }
-  return { token: await seal(event, "token", full), expiresAt: full.e }
+const ReviewDrop = v.object({ d: v.string() })
+
+type PageReview = Pick<ReviewClaims, "d" | "n" | "o" | "a"> & ({ u: string; g?: undefined } | { u: null; g: string })
+
+/**
+ * A page's review token, for a person or an anonymous guest. The page can read a JWT, so the drop it opens is sealed
+ * inside it, as the drop of a site choice is.
+ */
+export async function signReviewToken(event: H3Event, claims: PageReview) {
+  const { d, n, o, a } = claims
+  const review = { d: await seal(event, "review-drop", { d }), n, o, ...(a ? { a } : {}) }
+  return claims.u === null
+    ? issuePageReviewToken(event, { userId: claims.g, review: { ...review, g: 1 } })
+    : issuePageReviewToken(event, { userId: claims.u, review })
 }
 
 const isJwt = (token: string) => /^eyJ[\w-]*\.[\w-]+\.[\w-]+$/.test(token)
 
+async function oauthReviewClaims(event: H3Event, token: string): Promise<ReviewClaims | null> {
+  const verified = await verifyReviewToken(event, token)
+  if (!verified) return null
+  const { sub, e, extension, review } = verified
+  const { g, d, ...rest } = review
+  if (extension) return { ...rest, d, u: sub, e, x: 1 }
+  const drop = await unseal(event, "review-drop", ReviewDrop, d)
+  return drop && { ...rest, d: drop.d, ...(g ? { u: null, g: sub } : { u: sub }), e }
+}
+
 export async function readReviewToken(event: H3Event, token: string, now = Date.now()): Promise<ReviewClaims | null> {
   const claims = isJwt(token)
-    ? await verifyReviewToken(event, token)
+    ? await oauthReviewClaims(event, token)
     : await unseal(event, "token", ReviewClaims, token)
   if (!claims || claims.e <= now) return null
   if (claims.x && !(await activeReviewGrant(event, claims, now))) return null
