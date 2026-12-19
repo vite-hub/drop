@@ -1,0 +1,86 @@
+// The chat tool: one stream of what was said on a drop, read and written by the owner's agent.
+import assert from "node:assert/strict"
+import { afterEach, beforeEach, test } from "vite-plus/test"
+import { migrate, settle, sql } from "../cost/harness.mjs"
+import { ada, agent, ask, mate, mcp, seed } from "./people.mjs"
+
+const { default: commentsPost } = await import("../../server/api/drops/[id]/comments.post.ts")
+const { default: pick } = await import("../../server/api/drops/[id]/decision.put.ts")
+const { default: publish } = await import("../../server/mcp/tools/publish.ts")
+const { default: chat } = await import("../../server/mcp/tools/chat.ts")
+
+migrate()
+beforeEach(seed)
+afterEach(settle)
+
+const call = mcp([publish, chat])
+const version = () => sql.prepare("SELECT version FROM drops WHERE id = 'doc'").get().version
+const poll = (id, question) => `::poll{#${id}}\n${question}\n\n- [ ] Tabs\n- [ ] Sidebar\n::`
+const next = (decisions) =>
+  call(agent, publish, { previous: "doc", base: version(), html: "<h1>Report</h1>", note: "Next", decisions })
+const comment = (who, body, extra = {}) =>
+  ask(who, commentsPost, "/api/drops/doc/comments", {
+    method: "POST",
+    body: { kind: "page", selector: "", ox: 0, oy: 0, body, ...extra },
+    id: "doc",
+  })
+const answer = (who, question, options) =>
+  ask(who, pick, "/api/drops/doc/decision", { method: "PUT", body: { question, options }, id: "doc" })
+const read = async (input = {}) => (await call(agent, chat, { id: "doc", ...input })).structuredContent
+const brief = (entries) =>
+  entries.map((entry) =>
+    entry.kind === "question"
+      ? `question ${entry.question}${entry.open ? "" : " closed"}`
+      : entry.kind === "answer"
+        ? `${entry.authorRole} answered ${entry.question}: ${entry.choices.join()}`
+        : `${entry.authorRole}${entry.replyTo ? ` re ${JSON.stringify(entry.replyTo)}` : ""}: ${entry.body}`,
+  )
+
+test("messages, replies, questions and answers come back in the order they were said", async () => {
+  assert.equal((await comment(ada, "Make the title bigger")).status, 200)
+  const posted = await call(agent, chat, { id: "doc", message: "On it.", comment: 1 })
+  assert.ok(!posted.isError, posted.content?.[0]?.text)
+  assert.ok(!(await next(poll("layout", "Which layout?"))).isError)
+  assert.equal((await answer(ada, "layout", [1])).status, 200)
+  assert.ok(!(await call(agent, chat, { id: "doc", message: "Sidebar it is.", question: "layout" })).isError)
+  assert.ok(!(await call(agent, chat, { id: "doc", message: "Done, the title is bigger." })).isError)
+  const { entries, cursor } = await read()
+  assert.deepEqual(brief(entries), [
+    "owner: Make the title bigger",
+    'agent re {"comment":1}: On it.',
+    "question layout",
+    "owner answered layout: Sidebar",
+    'agent re {"question":"layout"}: Sidebar it is.',
+    "agent: Done, the title is bigger.",
+  ])
+  assert.equal(cursor, entries.at(-1).at)
+  assert.deepEqual((await read({ since: cursor })).entries, [])
+})
+
+test("a newer question supersedes the one it replaces", async () => {
+  await next(poll("layout", "Which layout?"))
+  await next(poll("color", "Which color?"))
+  assert.deepEqual(brief((await read()).entries), ["question layout closed", "question color"])
+})
+
+test("anchored comments show in the stream with where they point", async () => {
+  await comment(ada, "This heading", { kind: "area", selector: "h1", ow: 10, oh: 10 })
+  const [entry] = (await read()).entries
+  assert.equal(entry.comment, 1)
+  assert.match(entry.on, /h1/)
+})
+
+test("reading writes nothing, and a reply needs words and one target", async () => {
+  assert.deepEqual((await read()).entries, [])
+  assert.equal((await call(agent, chat, { id: "doc", comment: 1 })).isError, true)
+  await comment(ada, "Hi")
+  const both = await call(agent, chat, { id: "doc", message: "x", comment: 1, question: "layout" })
+  assert.equal(both.isError, true)
+  assert.equal((await read()).entries.length, 1)
+})
+
+test("someone who can't see the drop reads nothing", async () => {
+  sql.exec("UPDATE drops SET share = 'private' WHERE id = 'doc'")
+  const refused = await call({ ...mate, actorKind: "agent" }, chat, { id: "doc" })
+  assert.equal(refused.isError, true)
+})

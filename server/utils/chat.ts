@@ -1,0 +1,162 @@
+import { asc, eq } from "drizzle-orm"
+import { db } from "vite-hub/database"
+import { formatElementReference } from "#shared/element-reference"
+import type { CommentAgent, DropComment, DropPick } from "#shared/types"
+import { dropVersions } from "../databases/default/index"
+import { messageAuthor } from "../mcp/format"
+import { listComments } from "./comments"
+import { decisionsOf } from "./decisions"
+import type { DropRow } from "./drops"
+import type { Identity } from "./identity"
+
+type Role = "agent" | "owner" | "other"
+
+interface Said {
+  at: number
+  author: string | null
+  authorRole: Role
+  agent?: CommentAgent
+}
+
+export type ChatEntry =
+  | (Said & {
+      kind: "message"
+      body: string
+      comment?: number
+      on?: string
+      resolved?: true
+      replyTo?: { comment: number } | { question: string }
+    })
+  | { kind: "question"; at: number; question: string; body: string; options: string[]; open: boolean }
+  | (Said & { kind: "answer"; question: string; choices: string[]; text?: string })
+
+export const CHAT_LIMIT = 200
+
+/** Everything said on a drop, oldest first: messages, comments and replies, questions and their answers. */
+export async function chatOf(drop: DropRow, who: Identity, since = 0) {
+  const current = drop.head ?? drop
+  const [comments, asked, older] = await Promise.all([
+    listComments(drop, who.userId, "all"),
+    decisionsOf(current, who, true),
+    db
+      .select({ version: dropVersions.version, createdAt: dropVersions.createdAt, decisions: dropVersions.decisions })
+      .from(dropVersions)
+      .where(eq(dropVersions.dropId, drop.id))
+      .orderBy(asc(dropVersions.version)),
+  ])
+  const entries: ChatEntry[] = [
+    ...comments.flatMap((comment) => fromComment(comment, current.ownerId)),
+    ...questionsOf(current, older, asked?.decisions ?? []),
+    ...(asked?.decisions ?? []).flatMap((decision) => [
+      ...answersOf(decision.id, decision.decide ? [decision.pick] : (decision.votes ?? [decision.pick]), who, current),
+      ...decision.thread.map(
+        (message): ChatEntry => ({
+          kind: "message",
+          at: message.at,
+          author: message.by,
+          authorRole: message.agent ? "agent" : message.mine && who.userId === current.ownerId ? "owner" : "other",
+          ...(message.agent ? { agent: message.agent } : {}),
+          body: message.body,
+          replyTo: { question: decision.id },
+        }),
+      ),
+    ]),
+    ...(asked?.previousDecisionAnswers ?? []).flatMap((pick) => answersOf(pick.id, [pick], who, current)),
+  ]
+  const after = entries.filter((entry) => entry.at > since).sort((a, b) => a.at - b.at)
+  const cursor = Math.max(since, ...entries.map((entry) => entry.at))
+  return { entries: after.slice(-CHAT_LIMIT), cursor, more: after.length > CHAT_LIMIT }
+}
+
+function fromComment(comment: DropComment, ownerId: string): ChatEntry[] {
+  const said = (message: Parameters<typeof messageAuthor>[0]) => {
+    const { author, authorRole, agent } = messageAuthor(message, ownerId)
+    return { author, authorRole, ...(agent ? { agent } : {}) }
+  }
+  return [
+    {
+      kind: "message",
+      at: comment.createdAt,
+      ...said(comment),
+      body: comment.body,
+      comment: comment.n,
+      ...(comment.kind === "page" && !comment.quote ? {} : { on: formatElementReference(comment) }),
+      ...(comment.resolved ? { resolved: true as const } : {}),
+    },
+    ...comment.replies.map(
+      (reply): ChatEntry => ({
+        kind: "message",
+        at: reply.createdAt,
+        ...said(reply),
+        body: reply.body,
+        replyTo: { comment: comment.n },
+      }),
+    ),
+  ]
+}
+
+type Asked = { id: string; question: string; options: { title: string }[]; resolved?: unknown; pick?: unknown }
+
+/** A question is said when the first version in its latest run of versions asked it. */
+function questionsOf(
+  current: Pick<DropRow, "version" | "createdAt">,
+  older: { version: number; createdAt: number; decisions: Asked[] | null }[],
+  open: Asked[],
+): ChatEntry[] {
+  const versions = [...older, { version: current.version, createdAt: current.createdAt, decisions: open }]
+  const said = new Map<string, { at: number; asked: Asked; last: number }>()
+  for (const version of versions)
+    for (const asked of version.decisions ?? []) {
+      const seen = said.get(asked.id)
+      const runs = seen && seen.last === versions[versions.indexOf(version) - 1]?.version
+      said.set(asked.id, { at: runs ? seen.at : version.createdAt, asked, last: version.version })
+    }
+  return [...said.values()].map(({ at, asked, last }) => ({
+    kind: "question",
+    at,
+    question: asked.id,
+    body: asked.question,
+    options: asked.options.map((option) => option.title),
+    open: last === current.version && !asked.resolved,
+  }))
+}
+
+function answersOf(
+  question: string,
+  picks: (DropPick | null)[],
+  who: Identity,
+  current: Pick<DropRow, "ownerId">,
+): ChatEntry[] {
+  return picks.flatMap((pick) =>
+    pick
+      ? [
+          {
+            kind: "answer" as const,
+            at: pick.at,
+            author: pick.by,
+            authorRole: pick.mine && who.userId === current.ownerId ? ("owner" as const) : ("other" as const),
+            question,
+            choices: pick.choices.map((choice) => choice.title),
+            ...(pick.text ? { text: pick.text } : {}),
+          },
+        ]
+      : [],
+  )
+}
+
+const quoted = (text: string) => text.replaceAll("\n", "\n  ")
+
+export function chatLine(entry: ChatEntry) {
+  const when = new Date(entry.at).toISOString()
+  if (entry.kind === "question")
+    return `${when} question #${entry.question}${entry.open ? "" : " (closed)"}: ${quoted(entry.body)}\n  Options: ${entry.options.join(" | ")}`
+  const who = `[${entry.authorRole}] ${entry.author ?? "Someone"}`
+  if (entry.kind === "answer")
+    return `${when} ${who} answered #${entry.question}: ${entry.choices.join(", ") || "(no choice)"}${entry.text ? `\n  ${quoted(entry.text)}` : ""}`
+  const where = entry.replyTo
+    ? "comment" in entry.replyTo
+      ? ` in reply to comment ${entry.replyTo.comment}`
+      : ` in reply to question #${entry.replyTo.question}`
+    : ` comment ${entry.comment}${entry.resolved ? " (resolved)" : ""}${entry.on ? ` on ${entry.on.replaceAll("\n", " ")}` : ""}`
+  return `${when} ${who}${where}:\n  ${quoted(entry.body || "(no words)")}`
+}

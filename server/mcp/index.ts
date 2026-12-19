@@ -12,6 +12,7 @@ import addressFeedback from "./prompts/address_feedback"
 import cleanUpDrops from "./prompts/clean_up_drops"
 import watchPrompt from "./prompts/watch"
 import acceptSuggestion from "./tools/accept_suggestion"
+import chat from "./tools/chat"
 import comment from "./tools/comment"
 import cleanupReport from "./tools/cleanup_report"
 import createCodeImage from "./tools/create_code_image"
@@ -129,6 +130,7 @@ export function mcpFor(origin: string) {
         publish,
         ...(draftsEnabled ? [draft] : []),
         readDrop,
+        chat,
         getWatchPrompt,
         readFile,
         comment,

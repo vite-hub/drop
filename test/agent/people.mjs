@@ -90,24 +90,3 @@ export function mcp(tools) {
   }
 }
 
-export const events = () => sql.prepare("SELECT * FROM agent_feed_events ORDER BY seq").all()
-
-const { createConnectApp } = await import("everyplace-connect/app")
-const { connectOptions } = await import("../../server/utils/agent-feed.ts")
-
-/** A computer of ada's reading the feed through Everyplace Connect, without OAuth. */
-export function computer(id = "laptop", { starts = "1", owner = "ada", projects = [] } = {}) {
-  const app = createConnectApp({ ...connectOptions, authenticate: () => owner })
-  const post = (path, body) =>
-    new Request(`${ORIGIN}/api/agent/feed/${path}`, { method: "POST", body: JSON.stringify(body) })
-  return {
-    async take(after = 0) {
-      const query = new URLSearchParams({ after, wait: 0, id, starts })
-      for (const project of projects) query.append("project", project)
-      const response = await app.feed(new Request(`${ORIGIN}/api/agent/feed?${query}`))
-      return response.status === 204 ? [] : (await response.json()).events
-    },
-    ack: (body) => app.ack(post("ack", { listener: id, ...body })),
-    bye: () => app.bye(post("bye", { id })),
-  }
-}
