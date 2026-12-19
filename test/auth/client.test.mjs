@@ -3,10 +3,10 @@ import { createAuthClient } from "vite-hub/auth/vue"
 import { test } from "vite-plus/test"
 import options from "../../app/auth.client.ts"
 
-test("the app's Auth client adds the OAuth consent, team and billing plugins", () => {
+test("the app's Auth client adds the OAuth consent, device sign-in, team and billing plugins", () => {
   assert.deepEqual(
     options.plugins.map((plugin) => plugin.id),
-    ["oauth-provider-client", "organization", "stripe-client"],
+    ["oauth-provider-client", "device-authorization", "organization", "stripe-client"],
   )
 })
 

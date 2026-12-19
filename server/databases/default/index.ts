@@ -28,6 +28,7 @@ import {
   suggestionAcceptances,
 } from "./drops"
 import {
+  deviceCode,
   jwks,
   oauthAccessToken,
   oauthClient,
@@ -504,6 +505,7 @@ export {
   dropVersions,
   dropVisits,
   suggestionAcceptances,
+  deviceCode,
   jwks,
   oauthAccessToken,
   oauthClient,
@@ -564,6 +566,7 @@ export default defineDatabase({
     dropVersions,
     dropVisits,
     suggestionAcceptances,
+    deviceCode,
     invitation,
     jwks,
     member,

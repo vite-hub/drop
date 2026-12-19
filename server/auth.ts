@@ -1,3 +1,4 @@
+import { oauthDeviceAuthorization } from "@better-auth/oauth-provider"
 import { stripe } from "@better-auth/stripe"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
 import { admin, organization as teamsPlugin } from "better-auth/plugins"
@@ -11,6 +12,7 @@ import { db, schema } from "vite-hub/database"
 import { user as users } from "./databases/default/index"
 import { ac, roles } from "./utils/access"
 import { authAccessLines, countDropsByUser } from "./utils/auth-console"
+import { deviceConsent } from "./utils/device-consent"
 import { authRequest, logAudit, requestLog } from "./utils/logs"
 import { oauthLog } from "./utils/oauth-log"
 import { authProxy, proxyAuth } from "./utils/proxy-auth"
@@ -86,6 +88,7 @@ export default defineAuth(({ env, requestOrigin }) => {
     },
     disabledPaths: [
       "/token",
+      "/device/token",
       "/admin/set-role",
       "/admin/impersonate-user",
       "/admin/stop-impersonating",
@@ -188,6 +191,10 @@ export default defineAuth(({ env, requestOrigin }) => {
           ]
         : []),
       ...mcpOAuth(dropOAuth(requestOrigin)),
+      // `scripts/inbox.mjs login` asks for a code here and a person approves it at /device. Its token comes from
+      // /oauth2/token like any MCP token; the plugin's own /device/token would mint a browser session, so it is off.
+      oauthDeviceAuthorization({ verificationUri: "/device", expiresIn: "10m" }),
+      deviceConsent(),
       oauthLog(),
     ],
   }

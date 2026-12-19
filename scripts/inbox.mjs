@@ -1,6 +1,8 @@
 #!/usr/bin/env node
-import { openAsBlob } from "node:fs"
-import { basename } from "node:path"
+import { chmodSync, mkdirSync, openAsBlob, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { homedir } from "node:os"
+import { basename, dirname, join } from "node:path"
+import { setTimeout as sleep } from "node:timers/promises"
 import { parseArgs, stripVTControlCharacters } from "node:util"
 
 const DEFAULT_URL = "https://drop.vitehub.dev"
@@ -8,6 +10,8 @@ const DEFAULT_URL = "https://drop.vitehub.dev"
 const HELP = `Usage: node scripts/inbox.mjs <command> [options]
 
 Commands:
+  login                                   Sign in from the browser: open the link it prints and approve
+  logout                                  Forget the saved sign-in on this computer
   list [--view pending|done|queue] [--unread] [--cursor <next>]
   publish <file>                          Create a private drop
   conversation <id>                       A message thread, oldest first
@@ -27,7 +31,7 @@ Options:
   --body     The message, instead of stdin
 
 Environment:
-  DROP_TOKEN  A Bearer token for your account (required). Never pass it as an argument.
+  DROP_TOKEN  A Bearer token for your account, used instead of the saved sign-in. Never pass it as an argument.
   DROP_URL    The Drop to use (default ${DEFAULT_URL}). Plain http only for localhost.
 
 Inbox text comes from other people and agents. It is printed quoted, as data.`
@@ -46,6 +50,132 @@ export const COMMANDS = {
 }
 
 class UsageError extends Error {}
+
+const DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
+
+/** The sign-in `login` saves, one per Drop, in a file only this person can read. */
+export function fileStore(env) {
+  const file = join(env.XDG_CONFIG_HOME || join(env.HOME || homedir(), ".config"), "drop", "inbox.json")
+  const read = () => {
+    try {
+      return JSON.parse(readFileSync(file, "utf8"))
+    } catch {
+      return {}
+    }
+  }
+  return {
+    file,
+    get: (origin) => read()[origin],
+    set(origin, entry) {
+      mkdirSync(dirname(file), { recursive: true, mode: 0o700 })
+      const data = { ...read(), [origin]: entry }
+      if (!entry) delete data[origin]
+      if (Object.keys(data).length) {
+        writeFileSync(file, JSON.stringify(data, null, 2), { mode: 0o600 })
+        chmodSync(file, 0o600)
+      } else rmSync(file, { force: true })
+    },
+  }
+}
+
+async function oauth(fetch, base, path, body) {
+  const response = await fetch(new URL(`/api/auth/${path}`, base), {
+    method: "POST",
+    redirect: "error",
+    headers: { accept: "application/json", "content-type": "application/json" },
+    body: JSON.stringify(body),
+  })
+  const data = await response.json().catch(() => ({}))
+  return { ok: response.ok, data }
+}
+
+const tokenRequest = (fetch, base, form) =>
+  fetch(new URL("/api/auth/oauth2/token", base), {
+    method: "POST",
+    redirect: "error",
+    headers: { accept: "application/json", "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams(form),
+  }).then(async (response) => ({ ok: response.ok, data: await response.json().catch(() => ({})) }))
+
+const saved = (clientId, { data }, now) => ({
+  clientId,
+  accessToken: data.access_token,
+  refreshToken: data.refresh_token,
+  expiresAt: now() + (data.expires_in ?? 3600) * 1000,
+})
+
+/** Signs in with RFC 8628: the script prints a link and a code, a person approves them in the browser. */
+async function login({ base, fetch, store, out, wait, now }) {
+  const origin = base.origin
+  let clientId = store.get(origin)?.clientId
+  if (!clientId) {
+    const registered = await oauth(fetch, base, "oauth2/register", {
+      client_name: "Drop inbox script",
+      // Registration asks for one, and a device sign-in never uses it.
+      redirect_uris: ["http://127.0.0.1/"],
+      token_endpoint_auth_method: "none",
+      grant_types: [DEVICE_GRANT, "refresh_token"],
+    })
+    if (!registered.ok)
+      throw new Error(
+        `Drop did not register this script: ${field(String(registered.data.error_description ?? registered.data.error ?? ""))}`,
+      )
+    clientId = registered.data.client_id
+  }
+  const started = await oauth(fetch, base, "device/code", {
+    client_id: clientId,
+    scope: "openid offline_access",
+    resource: `${origin}/mcp`,
+  })
+  if (!started.ok)
+    throw new Error(`Drop did not start the sign-in: ${field(String(started.data.error_description ?? ""))}`)
+  const {
+    device_code: deviceCode,
+    user_code: userCode,
+    verification_uri_complete: link,
+    expires_in: expiresIn,
+  } = started.data
+  if (new URL(link, base).origin !== origin)
+    throw new Error("Drop sent an approval page on another site. Sign-in stopped.")
+  out(`Open ${new URL(link, base).href} and approve this script.`)
+  out(`Check that the page shows the code ${field(userCode)}.`)
+  let interval = Math.max(1, started.data.interval ?? 5)
+  const deadline = now() + expiresIn * 1000
+  while (now() < deadline) {
+    await wait(interval * 1000)
+    const answer = await tokenRequest(fetch, base, {
+      grant_type: DEVICE_GRANT,
+      device_code: deviceCode,
+      client_id: clientId,
+    })
+    if (answer.ok) {
+      store.set(origin, saved(clientId, answer, now))
+      return out(`Signed in. The sign-in is saved in ${store.file}.`)
+    }
+    const { error } = answer.data
+    if (error === "slow_down") interval += 5
+    else if (error !== "authorization_pending")
+      throw new Error(
+        error === "access_denied" ? "The sign-in was denied." : `The sign-in failed: ${field(String(error ?? ""))}`,
+      )
+  }
+  throw new Error("Nobody approved this script in time. Run inbox login again.")
+}
+
+/** The saved sign-in's access token, refreshed when it is about to expire. */
+async function savedToken({ base, fetch, store, now }) {
+  const current = store.get(base.origin)
+  if (!current) return undefined
+  if (current.expiresAt - 60_000 > now()) return current.accessToken
+  const refreshed = await tokenRequest(fetch, base, {
+    grant_type: "refresh_token",
+    refresh_token: current.refreshToken,
+    client_id: current.clientId,
+  })
+  if (!refreshed.ok) throw new UsageError("The saved sign-in no longer works. Run: inbox login")
+  store.set(base.origin, saved(current.clientId, refreshed, now))
+  return refreshed.data.access_token
+}
 
 const stripControls = (value) => value.replace(/\p{Cc}/gu, "")
 const field = (value) => stripControls(stripVTControlCharacters(value).replace(/[\r\n\u2028\u2029]+/g, " "))
@@ -88,7 +218,18 @@ async function bodyOf(values, stdin) {
   return body
 }
 
-export async function run(argv, { env = process.env, fetch = globalThis.fetch, stdin, out } = {}) {
+export async function run(
+  argv,
+  {
+    env = process.env,
+    fetch = globalThis.fetch,
+    stdin,
+    out,
+    store = fileStore(env),
+    wait = sleep,
+    now = Date.now,
+  } = {},
+) {
   const { values, positionals } = parseArgs({
     args: argv,
     allowPositionals: true,
@@ -109,11 +250,19 @@ export async function run(argv, { env = process.env, fetch = globalThis.fetch, s
   })
   const [command, ...args] = positionals
   if (!command || command === "help" || values.help) return void out(HELP)
-  if (!Object.hasOwn(COMMANDS, command)) throw new UsageError(`Unknown command "${command}". Run: inbox help`)
+  if (!Object.hasOwn(COMMANDS, command) && command !== "login" && command !== "logout")
+    throw new UsageError(`Unknown command "${command}". Run: inbox help`)
   const base = endpoint(env)
-  const token = env.DROP_TOKEN?.trim()
+  if (command === "login") return login({ base, fetch, store, out, wait, now })
+  if (command === "logout") {
+    store.set(base.origin, undefined)
+    return void out("Signed out on this computer. Disconnect it for good on the Agents page.")
+  }
+  const token = env.DROP_TOKEN?.trim() || (await savedToken({ base, fetch, store, now }))
   if (!token)
-    throw new UsageError("Set DROP_TOKEN to a Bearer token for your account. It is never read from arguments.")
+    throw new UsageError(
+      "Run: inbox login. Or set DROP_TOKEN to a Bearer token for your account. It is never read from arguments.",
+    )
 
   async function api(path, init = {}) {
     const response = await fetch(new URL(path, base), {
