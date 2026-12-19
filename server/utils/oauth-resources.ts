@@ -21,6 +21,9 @@ export const everyplaceConnected = (userId: string) =>
 
 export const notesResource = (origin: string) => `${origin}${NOTES_PATH}`
 
+/** The audience of the review session tokens that the extension trades its notes token for. Drop mints them itself. */
+export const reviewResource = (origin: string) => `${origin}/api/review`
+
 export const agentFeedResource = (origin: string) => `${origin}${FEED_PATH}`
 
 export async function everyplaceGrant(userId: string, now = Date.now()) {
@@ -97,7 +100,12 @@ export function dropOAuth(origin: string): McpOAuthOptions {
     provider: {
       codeExpiresIn: 30 * 60,
       enforcePerClientResources: false,
-      resources: [mcp, { identifier: notes, accessTokenTtl: NOTES_TOKEN_SECONDS }, feed],
+      resources: [
+        mcp,
+        { identifier: notes, accessTokenTtl: NOTES_TOKEN_SECONDS },
+        feed,
+        { identifier: reviewResource(origin), accessTokenTtl: NOTES_TOKEN_SECONDS },
+      ],
       customIdTokenClaims: ({ user, scopes }) => ({
         ...(scopes.includes("profile") ? { name: user.name } : {}),
         ...(scopes.includes("email") ? { email: user.email } : {}),
