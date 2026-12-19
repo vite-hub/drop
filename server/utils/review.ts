@@ -80,8 +80,6 @@ import { liveNotesGrant } from "./oauth-resources"
 import { verifyReviewToken } from "./review-tokens"
 import { findableBy } from "./related"
 
-const LEGACY_EXTENSION_CLAIMS_REMOVABLE_AFTER_DEPLOY_HOURS = 1
-
 const ReviewClaims = v.object({
   d: v.string(),
   u: v.nullable(v.string()),
