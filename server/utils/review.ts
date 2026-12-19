@@ -326,7 +326,7 @@ export async function openDoc(event: H3Event, handle: string, who: Identity, now
 export async function reviewer(claims: Pick<ReviewClaims, "u">): Promise<Identity | null | false> {
   if (!claims.u) return membersOnly() ? false : null
   const [row] = await db.select().from(user).where(eq(user.id, claims.u)).limit(1)
-  if (!row || row.banned) return false
+  if (!row || row.banned || row.isAnonymous) return false
   const [member, teams] = await Promise.all([isMember(row.id), teamsOf(row.id)])
   if (!member) return false
   return {
