@@ -19,7 +19,17 @@ const { outputText } = transpileModule(
 const modules = { vue, "vite-hub/ui": ui }
 const layout = () => {
   const exports = {}
-  new Function("require", "exports", "resolveComponent", "h", "computed", "watch", "useTemplateRef", outputText)(
+  new Function(
+    "require",
+    "exports",
+    "resolveComponent",
+    "h",
+    "computed",
+    "watch",
+    "useTemplateRef",
+    "useMounted",
+    outputText,
+  )(
     (id) => modules[id],
     exports,
     () => "span",
@@ -27,6 +37,7 @@ const layout = () => {
     vue.computed,
     vue.watch,
     vue.useTemplateRef,
+    () => vue.ref(false),
   )
   return exports.default
 }
