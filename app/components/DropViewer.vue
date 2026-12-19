@@ -3097,6 +3097,15 @@ const siteFields = provideSiteCommentFields(
   () => drop.value,
   () => site?.address.value?.origin,
 )
+provideGitHubComments({
+  dropId: () => drop.value.id,
+  linked: () => Boolean(githubReview.value) && !trashed.value,
+  preview: () => {
+    const review = githubReview.value
+    return review && "preview" in review && typeof review.preview === "string" ? review.preview : undefined
+  },
+  subject: () => commentSubject(drop.value),
+})
 provideDropComments({
   fields: siteFields,
   source: () => panelComments.value,
