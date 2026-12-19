@@ -15,10 +15,9 @@ let signedInAt
 let sent
 beforeEach(() => {
   state.ledger = createLedger()
+  state.burstCounts = new Map()
   reset()
-  sql.exec(
-    "DELETE FROM webhooks; DELETE FROM webhook_policies; DELETE FROM webhook_attempts; DELETE FROM webhook_audit; DELETE FROM watch_events",
-  )
+  sql.exec("DELETE FROM webhooks; DELETE FROM webhook_policies; DELETE FROM webhook_audit; DELETE FROM watch_events")
   state.webhookHosts = "hooks.example, other.example"
   state.who = { ...who }
   state.identities = { owner: { ...who } }
@@ -150,11 +149,18 @@ test("a person has at most three webhooks, even when saving at once", async () =
 })
 
 test("registrations and tests share an hourly budget that deleting doesn't reset", async () => {
+  state.burstCounts = new Map()
   const webhook = await draft()
   for (let i = 0; i < 4; i++) await hooks.testWebhook(request(), state.who, webhook.id, receiver())
   await hooks.deleteWebhook(request(), state.who, webhook.id)
   await assert.rejects(draft(), refused("WEBHOOK_BUSY"))
+  assert.deepEqual(state.bursts.map(({ bucket, window }) => [bucket, window]).slice(-2), [
+    ["webhook-owner", "1h"],
+    ["webhook-host", "1h"],
+  ])
   await draft({ url: "https://other.example/x" })
+  state.burstCounts = new Map()
+  await draft({ name: "Again" })
 })
 
 test("a test posts a signed one-use code, and only that code verifies", async () => {

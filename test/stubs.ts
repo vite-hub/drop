@@ -51,7 +51,7 @@ export const requireRateLimit = async (...args) => {
   if (!error) return decision
   if (error.code === "RATE_LIMIT_UNAVAILABLE") throw new HTTPError({ status: 503, data: { code: error.code } })
   const { retryAfter } = error.data
-  throw new HTTPError({ status: 429, statusText: "Too Many Requests", message: args[2].message ?? "Rate limit exceeded.", headers: retryAfter === undefined ? undefined : { "Retry-After": String(retryAfter) } })
+  throw new HTTPError({ status: 429, statusText: "Too Many Requests", data: args[2].code ? { code: args[2].code } : undefined, message: args[2].message ?? "Rate limit exceeded.", headers: retryAfter === undefined ? undefined : { "Retry-After": String(retryAfter) } })
 }`,
   "vite-hub/schedule": `export const defineSchedule = value => value
 export const useSchedule = name => ({

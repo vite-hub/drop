@@ -22,8 +22,6 @@ export const DEFAULT_WEBHOOK_POLICY: WebhookPolicy = "admins"
 export const WEBHOOK_LIMITS = {
   personal: 3,
   team: 5,
-  attemptsPerHour: 10,
-  attemptsPerHostPerHour: 5,
   codeMs: 10 * 60_000,
   codeAttempts: 5,
   draftMs: 24 * 3_600_000,

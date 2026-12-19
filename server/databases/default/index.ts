@@ -10,7 +10,7 @@ import { skillSettings } from "./skills"
 import { uiUsage } from "./usage"
 import { reviewSubmissions } from "./review-submissions"
 import { commentFieldSchemas, invitation, member, organization, subscription } from "./teams"
-import { activityCursor, webhookAttempts, webhookAudit, webhookPolicies, webhookSends, webhooks } from "./webhooks"
+import { activityCursor, webhookAudit, webhookPolicies, webhookSends, webhooks } from "./webhooks"
 import {
   blobCleanup,
   codeImages,
@@ -476,7 +476,6 @@ export {
   dropAgentSessions,
   commentFieldSchemas,
   activityCursor,
-  webhookAttempts,
   webhookAudit,
   webhookPolicies,
   webhookSends,
@@ -536,7 +535,6 @@ export default defineDatabase({
     commentResolutionSessions,
     watchEvents,
     activityCursor,
-    webhookAttempts,
     webhookAudit,
     webhookPolicies,
     webhookSends,
