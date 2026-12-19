@@ -27,7 +27,7 @@ import { db } from "vite-hub/database"
 import { isRealtimeAvailable, useRealtime } from "vite-hub/realtime/server"
 import { defineHandler, type H3Event } from "vite-hub/server"
 import * as v from "valibot"
-import type { AgentMessageStatus } from "#shared/agent-thread"
+import type { AgentAnswerStatus, AgentMessageStatus } from "#shared/agent-thread"
 import { appRole } from "#shared/roles"
 import { agentFeedListeners as listeners, agentFeedEvents as events } from "../databases/default/index"
 import { notifyAgent } from "./agent-notices"
@@ -36,7 +36,8 @@ import { authError } from "./auth-errors"
 import { authFor, identityOf } from "./identity"
 import { queueCards } from "./inbox"
 import { afterResponse, authRequest, logError } from "./logs"
-import { agentFeedResource } from "./oauth-resources"
+import type { DropRow } from "./drops"
+import { agentFeedResource, everyplaceGrant } from "./oauth-resources"
 
 type Row = typeof events.$inferSelect
 
@@ -263,8 +264,12 @@ export async function closeAgentFeedOnRoleLoss(user: { id: string; role?: unknow
 }
 
 export async function agentComputers(owner: string) {
-  const [online, heard] = await Promise.all([connect.listening(owner), agentFeedStore.heard(owner, Date.now())])
-  return { online, canStart: !heard.length || heard.some((listener) => listener.starts) }
+  const [online, heard, { signIn }] = await Promise.all([
+    connect.listening(owner),
+    agentFeedStore.heard(owner, Date.now()),
+    everyplaceGrant(owner),
+  ])
+  return { online, canStart: !heard.length || heard.some((listener) => listener.starts), signIn }
 }
 
 export async function tellCardSession(
@@ -298,9 +303,29 @@ export const toStatus = (notice: Notice): AgentMessageStatus => ({
   at: notice.ackedAt ?? notice.createdAt,
 })
 
+const byMessage = (notices: Notice[]) =>
+  new Map(notices.flatMap((notice) => (notice.messageId ? [[notice.messageId, toStatus(notice)] as const] : [])))
+
 export async function messageStatuses(dropId: string, messageId?: string): Promise<Map<string, AgentMessageStatus>> {
-  const notices = await agentFeedStore.find(null, { dropId, ...(messageId ? { messageId } : {}) })
-  return new Map(notices.flatMap((notice) => (notice.messageId ? [[notice.messageId, toStatus(notice)]] : [])))
+  return byMessage(await agentFeedStore.find(null, { dropId, ...(messageId ? { messageId } : {}) }))
+}
+
+export async function dropStatuses(drop: Pick<DropRow, "id" | "decisions">) {
+  const notices = await agentFeedStore.find(null, { dropId: drop.id })
+  const answers = new Map(
+    notices.flatMap((notice) =>
+      notice.kind === "decision" && notice.questionId ? [[notice.questionId, notice] as const] : [],
+    ),
+  )
+  return {
+    messages: byMessage(notices),
+    answers: [...answers].map(([questionId, notice]): AgentAnswerStatus => ({
+      questionId,
+      question: drop.decisions?.find(({ id }) => id === questionId)?.question ?? null,
+      sentAt: notice.createdAt,
+      ...toStatus(notice),
+    })),
+  }
 }
 
 export async function claimAgentMessage(messageId: string) {

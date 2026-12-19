@@ -13,7 +13,7 @@ import {
   StoredMessageContext,
 } from "#shared/agent-thread"
 import comments, { AGENT_THREAD } from "../comments"
-import { agentComputers, claimAgentMessage, connect, messageStatuses, toStatus } from "./agent-feed"
+import { agentComputers, claimAgentMessage, connect, dropStatuses, messageStatuses, toStatus } from "./agent-feed"
 import { notifyAgent } from "./agent-notices"
 import { agentSessions, responsibleSession } from "./agent-sessions"
 import { agentStart, startAllowed } from "./agent-start"
@@ -87,9 +87,9 @@ export async function waitingMessages(drop: DropRow) {
 }
 
 export async function agentConversation(drop: DropRow, who: Identity): Promise<AgentConversation> {
-  const [threads, statuses, responsible, sessions, machine, start] = await Promise.all([
+  const [threads, { messages: statuses, answers }, responsible, sessions, machine, start] = await Promise.all([
     agentThreads(drop),
-    messageStatuses(drop.id),
+    dropStatuses(drop),
     responsibleSession(drop),
     agentSessions(drop),
     agentComputers(drop.ownerId),
@@ -103,6 +103,7 @@ export async function agentConversation(drop: DropRow, who: Identity): Promise<A
         return status ? [[first.id, status]] : []
       }),
     ),
+    answers,
     notice: [...statuses.values()].reduce<AgentMessageStatus | null>(
       (last, status) => (last && last.at >= status.at ? last : status),
       null,

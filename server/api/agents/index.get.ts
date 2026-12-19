@@ -1,30 +1,16 @@
-import { and, desc, eq, inArray, isNull } from "drizzle-orm"
+import { desc, eq } from "drizzle-orm"
 import { defineHandler } from "vite-hub/server"
 import { db } from "vite-hub/database"
-import { EXTENSION_REDIRECT, grantKind } from "#shared/oauth-consent"
+import { EXTENSION_REDIRECT } from "#shared/oauth-consent"
 import type { ConnectedAgent } from "#shared/types"
-import { oauthClient, oauthConsent, oauthRefreshToken } from "../../databases/default/index"
+import { oauthClient, oauthConsent } from "../../databases/default/index"
 import { connect } from "../../utils/agent-feed"
 import { requireIdentity } from "../../utils/identity"
-import { EVERYPLACE } from "../../utils/oauth-resources"
+import { EVERYPLACE, everyplaceGrant } from "../../utils/oauth-resources"
 
 const isExtension = (redirects: string | null) => {
   const uris: unknown = redirects ? JSON.parse(redirects) : []
   return Array.isArray(uris) && uris.length > 0 && uris.every((uri) => EXTENSION_REDIRECT.test(String(uri)))
-}
-
-async function everyplaceScope(userId: string, clients: string[]) {
-  const tokens = await db
-    .select({ resources: oauthRefreshToken.resources })
-    .from(oauthRefreshToken)
-    .where(
-      and(
-        eq(oauthRefreshToken.userId, userId),
-        inArray(oauthRefreshToken.clientId, clients),
-        isNull(oauthRefreshToken.revoked),
-      ),
-    )
-  return grantKind(tokens.flatMap((token) => (token.resources ? JSON.parse(token.resources) : [])))
 }
 
 export default defineHandler(async (event): Promise<ConnectedAgent[]> => {
@@ -54,15 +40,14 @@ export default defineHandler(async (event): Promise<ConnectedAgent[]> => {
       }
     })
   if (!everyplace.length) return agents
-  const clients = everyplace.map((row) => row.clientId)
-  const [scope, listening] = await Promise.all([everyplaceScope(who.userId, clients), connect.listening(who.userId)])
+  const [{ scope, signIn }, listening] = await Promise.all([everyplaceGrant(who.userId), connect.listening(who.userId)])
   return [
     {
       id: EVERYPLACE.toLowerCase(),
       name: EVERYPLACE,
       extension: false,
       connectedAt: everyplace[0]!.createdAt?.getTime() ?? null,
-      everyplace: { scope, listening },
+      everyplace: { scope, listening, signIn },
     },
     ...agents,
   ]

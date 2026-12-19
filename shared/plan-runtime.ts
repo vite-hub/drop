@@ -1173,9 +1173,12 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
       }
     }
   }
+  // Words selected while the page edits them (contenteditable, as a move tool's text editing) are being typed, not
+  // read, so they get no Comment or Suggest bar.
+  const editing = (node) => Boolean((node && node.nodeType === 1 ? node : node?.parentElement)?.isContentEditable);
   function reportSelection() {
     const sel = getSelection();
-    const range = sel && sel.rangeCount && !sel.isCollapsed && !host.contains(sel.anchorNode) ? sel.getRangeAt(0) : null;
+    const range = sel && sel.rangeCount && !sel.isCollapsed && !host.contains(sel.anchorNode) && !editing(sel.anchorNode) ? sel.getRangeAt(0) : null;
     const rect = range && range.getBoundingClientRect();
     const text = range ? readQuote(sel, range).trim().replace(/\s+/g, " ") : "";
     if (!text) { if (lastQuote) post({ type: "selection", clear: true }); lastQuote = ""; return; }
@@ -2058,6 +2061,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
         layer: moveLayer, labelOf,
         pathOf: (el) => pathOf(el),
         isPage: (el) => isDocumentHit(el, host),
+        snap: 3,
         onChange: (state) => post({ type: "moves", undo: state.undo, redo: state.redo }),
         onLeave: () => post({ type: "key", key: "Escape" }),
       });
