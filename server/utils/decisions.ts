@@ -15,7 +15,6 @@ import type {
   DropThreadResolution,
 } from "#shared/types"
 import { dropPickMessages, dropPickResolutions, dropPicks, drops, user } from "../databases/default/index"
-import { tellCardSession } from "./agent-feed"
 import { actorOf, agentOf, sessionThreadOf } from "./comments"
 import { permissions } from "./drops/access"
 import type { DropRow } from "./drops/types"
@@ -526,11 +525,8 @@ export async function changePick(
   }
   const voter = voterFor(Boolean(decision.decide), who)
   const current = and(eq(drops.id, drop.id), eq(drops.version, version), eq(revisedAt, revision))!
-  const notifySession = (since?: number) =>
-    tellCardSession(who.userId, drop.id, version, { kind: "decision", questionId: id, since })
   const post = async (body: string, images: string[], at?: number) => {
     const message = await addMessage(drop, who, decision, body, { at, images, requestId })
-    await notifySession()
     await noticeApproval(event, drop)
     return { message, ...(await answerState(drop, who, decision)) }
   }
@@ -574,7 +570,6 @@ export async function changePick(
     ])
     if (!matched.length) throw stale()
     await deleteImages(removed.flatMap((row) => row.images ?? []))
-    if (removed.length) await notifySession()
     await noticeApproval(event, drop)
     return { ok: true as const, ...(await answerState(drop, who, decision)) }
   }
@@ -659,7 +654,6 @@ export async function changePick(
     answer.message && (said || added.length)
       ? await addMessage(drop, who, decision, said ?? "", { at, images: added, requestId })
       : undefined
-  await notifySession(unchanged ? pickAt : undefined)
   await noticeApproval(event, drop)
   const attached = await answerImagesById(images)
   const shown = images.flatMap((image) => attached.get(image) ?? [])

@@ -2,7 +2,6 @@ import { toStandardJsonSchema } from "@valibot/to-json-schema"
 import { HTTPError } from "vite-hub/server"
 import { defineMcpTool } from "nitro-mcp-toolkit"
 import * as v from "valibot"
-import { answerAgentMessage, requireAgentView } from "../../utils/agent-thread"
 import { addReply, findCommentByNumber, findThread, openByPage, setResolved, wroteThread } from "../../utils/comments"
 import { permissions } from "../../utils/drops"
 import { feedbackThreadNumber } from "#shared/feedback"
@@ -22,7 +21,7 @@ export default defineMcpTool({
   name: "reply",
   title: "Reply to a comment or an answer",
   description:
-    "Answer a question or explain a blocker in its thread. Pass a single comment link, comment number or question id from read_drop, or the id of a private message from your user. If you can't resolve it or aren't sure, omit resolve. For completed edits use resolves on publish or update_drop without replying.",
+    "Answer in a comment's or question's thread, optionally resolving it. Pass a comment link, comment number or question id. Omit resolve unless your answer settles it. For completed edits use resolves on publish or update_drop without replying.",
   annotations: { readOnlyHint: false, destructiveHint: true },
   inputSchema: toStandardJsonSchema(
     v.object({
@@ -41,15 +40,6 @@ export default defineMcpTool({
           v.description("The id of a question the current version asks, from read_drop's Decisions, without the #."),
         ),
       ),
-      message: v.optional(
-        v.pipe(
-          v.string(),
-          v.maxLength(64),
-          v.description(
-            "The messageId from a private-message or action event, or from read_drop's privateMessages. For comment events use the comment number.",
-          ),
-        ),
-      ),
       body: v.pipe(v.string(), v.minLength(1), v.maxLength(4000), v.description("The reply, in plain words.")),
       resolve: v.optional(
         v.pipe(v.boolean(), v.description("Close the thread only if your answer settles it and you can resolve it.")),
@@ -57,7 +47,7 @@ export default defineMcpTool({
       agent: v.optional(WriterAgentInput),
     }),
   ),
-  handler: async ({ id, comment, question, message, body, resolve, agent }, event) => {
+  handler: async ({ id, comment, question, body, resolve, agent }, event) => {
     const who = await requireIdentity(event)
     const declared = agentMetadata(agent)
     const start = await activityStart()
@@ -74,28 +64,15 @@ export default defineMcpTool({
         linked === undefined ||
         link.searchParams.getAll("comment").length !== 1 ||
         (comment !== undefined && comment !== linked) ||
-        question !== undefined ||
-        message !== undefined)
+        question !== undefined)
     )
       throw new HTTPError({
         status: 400,
         message: "The reply target conflicts with the comment link. Nothing was sent.",
       })
     const n = comment ?? linked
-    if ([n, question, message].filter((target) => target !== undefined).length !== 1)
-      throw new HTTPError({ status: 400, message: "Pass one of comment, question or message. Nothing was sent." })
-    if (message !== undefined) {
-      if (resolve)
-        throw new HTTPError({ status: 400, message: "A private message can't be resolved. Nothing was sent." })
-      const reply = await answerAgentMessage(requireAgentView(drop, who), who, message, text, declared)
-      logDrop(event, drop, { change: "agent-reply" })
-      return {
-        content: [
-          { type: "text" as const, text: "Replied privately. Only your user sees it, in the drop's Agent panel." },
-        ],
-        structuredContent: { message, reply },
-      }
-    }
+    if ([n, question].filter((target) => target !== undefined).length !== 1)
+      throw new HTTPError({ status: 400, message: "Pass one of comment or question. Nothing was sent." })
     if (question !== undefined) {
       const decision = questionOf(drop, question)
       if (resolve) await checkResolveQuestion(drop, who, decision)

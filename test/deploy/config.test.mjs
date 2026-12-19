@@ -53,8 +53,8 @@ test("Nuxt shares the legacy host override with ViteHub's build validator", asyn
 })
 
 test.each([
-  ["sqlite", { backup: true, allowDataLoss: ["20261218192509_drop_agent_machines"] }],
-  ["d1", { allowDataLoss: ["20261218192509_drop_agent_machines"] }],
+  ["sqlite", { backup: true, allowDataLoss: ["20261218192509_drop_agent_machines", "20261219143013_drop_agent_sessions_and_feed"] }],
+  ["d1", { allowDataLoss: ["20261218192509_drop_agent_machines", "20261219143013_drop_agent_sessions_and_feed"] }],
 ])("a Docker image on %s migrates before it listens", async (database, migrateOnStart) => {
   vi.resetModules()
   vi.stubGlobal("defineNuxtConfig", (config) => config)

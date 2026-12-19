@@ -53,7 +53,7 @@ async function migrateD1(database) {
         assert.fail("D1 HTTP migrations must not start Drizzle Kit")
       },
     }
-    assert.equal(await migrate.run([], context), 0, stderr)
+    assert.equal(await migrate.run(["--allow-data-loss"], context), 0, stderr)
   } finally {
     globalThis.fetch = previousFetch
   }
@@ -128,6 +128,8 @@ test.each(["fresh database", "existing Wrangler ledger", "ledger with pins"])(
     const sessionsMigration = "0071_drop_agent_sessions.sql"
     const sessionTriggerMigration = "0072_page_actions_and_start.sql"
     const pendingStartMigration = "0078_agent_pending_start_per_owner.sql"
+    // Drops the tables 0071 and 0072 create, so a ledger without them predates it too.
+    const sessionsGoneMigration = "0080_drop_agent_sessions_and_feed.sql"
     const applied =
       scenario === "fresh database"
         ? []
@@ -138,6 +140,7 @@ test.each(["fresh database", "existing Wrangler ledger", "ledger with pins"])(
               name !== sessionsMigration &&
               name !== sessionTriggerMigration &&
               name !== pendingStartMigration &&
+              name !== sessionsGoneMigration &&
               name !== (scenario === "ledger with pins" ? "0017_comment_sends.sql" : pinsMigration),
           )
     const expected = entries.filter((entry) => !applied.includes(entry))
@@ -405,6 +408,7 @@ test("a D1 that recorded every earlier migration gets Send's tables, and a membe
   const send = all.find((migration) => migration.name === "0017_comment_sends.sql")
   const liveKey = all.find((migration) => migration.name === "0020_comment_sends_live_key.sql")
   const sessions = all.find((migration) => migration.name === "0071_drop_agent_sessions.sql")
+  const sessionsGone = all.find((migration) => migration.name === "0080_drop_agent_sessions_and_feed.sql")
   assert.ok(send, "0017_comment_sends is a migration")
   assert.ok(liveKey, "0020_comment_sends_live_key is a migration")
   try {
@@ -413,13 +417,13 @@ test("a D1 that recorded every earlier migration gets Send's tables, and a membe
     database.exec(
       "CREATE TABLE d1_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL)",
     )
-    for (const migration of all.filter((item) => ![send, liveKey, sessions].includes(item))) {
+    for (const migration of all.filter((item) => ![send, liveKey, sessions, sessionsGone].includes(item))) {
       database.exec(migration.sql.replaceAll("--> statement-breakpoint", ""))
       database.prepare("INSERT INTO d1_migrations (name) VALUES (?)").run(migration.name)
     }
     const before = ledger(database)
     await migrateD1(database)
-    assert.deepEqual(ledger(database), [...before, ...[send, liveKey, sessions].map(({ name }) => name)])
+    assert.deepEqual(ledger(database), [...before, ...[send, liveKey, sessions, sessionsGone].map(({ name }) => name)])
     // The columns ViteHub reads and writes: a send's endpoint and agent thread, a code's thread, and who owns or
     // disabled an endpoint.
     const columns = (table) =>
@@ -455,7 +459,7 @@ test("a D1 that recorded every earlier migration gets Send's tables, and a membe
     assert.ok(database.prepare("SELECT name FROM sqlite_master WHERE name = 'vitehub_webhook_pairings'").get())
     assert.ok(database.prepare("SELECT name FROM sqlite_master WHERE name = 'vitehub_webhook_deliveries'").get())
     await migrateD1(database)
-    assert.deepEqual(ledger(database), [...before, ...[send, liveKey, sessions].map(({ name }) => name)])
+    assert.deepEqual(ledger(database), [...before, ...[send, liveKey, sessions, sessionsGone].map(({ name }) => name)])
   } finally {
     database.close()
   }
@@ -846,30 +850,6 @@ test("page buttons and folder projects start empty on existing drops, and a drop
     }
     db.exec("UPDATE agent_feed_events SET status = 'failed' WHERE kind = 'start'")
     start.run()
-  } finally {
-    db.close()
-  }
-})
-
-test("the released Worker still picks a session while a deploy has migrated but not yet switched Workers", () => {
-  const db = new DatabaseSync(":memory:")
-  try {
-    for (const migration of dropMigrations()) db.exec(migration.sql)
-    db.exec(`INSERT INTO user (id, name, email) VALUES ('ada', 'Ada', 'ada@example.com');
-      INSERT INTO drops (id, owner_id, kind, title, filename, actor_kind, actor_name, created_at, updated_at)
-        VALUES ('doc', 'ada', 'html', 'Doc', 'doc.html', 'browser', 'Ada', 1, 1)`)
-    const pick = db.prepare(`INSERT INTO drop_agent_sessions (drop_id, owner_id, session, picked_by, picked_at)
-      VALUES ('doc', 'ada', ?, 'owner', ?)
-      ON CONFLICT (drop_id, session) DO UPDATE SET picked_by = excluded.picked_by, picked_at = excluded.picked_at`)
-    pick.run("one", 1)
-    pick.run("one", 2)
-    assert.deepEqual(
-      { ...db.prepare("SELECT session, picked_at FROM drop_agent_sessions").get() },
-      {
-        session: "one",
-        picked_at: 2,
-      },
-    )
   } finally {
     db.close()
   }

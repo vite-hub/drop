@@ -21,7 +21,7 @@ import { ImageKeySchema, ReviewBuildSchema } from "#shared/schemas"
 import { commentsSchema } from "vite-hub/comments/database"
 import { chunkParameters, db } from "vite-hub/database"
 import type { CommentAgent, CommentAttachment, CommentReply, DropComment } from "#shared/types"
-import comments, { AGENT_THREAD, editing, peopleByIds } from "../comments"
+import comments, { editing, peopleByIds } from "../comments"
 import {
   commentCleanup,
   commentReplySessions,
@@ -741,7 +741,6 @@ export async function commentCleanupFor(row: Commented) {
 }
 
 async function removeQueuedComments(pending: typeof commentCleanup.$inferSelect) {
-  await done(comments.removeScope(`${AGENT_THREAD}:${pending.dropId}`))
   if (!pending.shot) {
     await done(comments.removeScope(pending.scope))
     return

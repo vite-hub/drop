@@ -45,7 +45,6 @@ import { hasPullRequest } from "#shared/resources"
 import { shareReviewFor } from "../trust"
 import { LIVE_EDITING, unpublishedEdits } from "../live-drafts"
 import { expiryPolicy, inTrash } from "../expiry"
-import { everyplaceConnected } from "../oauth-resources"
 import {
   ancestorsOf,
   foldersUnder,
@@ -1169,7 +1168,6 @@ export async function dropDetail(
     decisions,
     unseen,
     github,
-    everyplace,
   ] = await Promise.all([
     versionsOf(row, who),
     bodyPromise,
@@ -1185,7 +1183,6 @@ export async function dropDetail(
     row.head ? undefined : decisionsOf(row, who, appText === "agent" && row.version > 1),
     row.kind === "folder" || isAttachment(row) ? undefined : unseenOn([row.id], who, who?.actorKind === "browser"),
     isAttachment(row) ? undefined : import("../github-review").then((module) => module.githubReviewOf(row, who, event)),
-    who?.role === "admin" && can.owner && row.kind !== "folder" ? everyplaceConnected(who.userId) : false,
   ])
   const resources = isAttachment(row) ? [] : resourcesOf(row)
   const detail: DropDetail = {
@@ -1231,13 +1228,12 @@ export async function dropDetail(
   if (gallery) detail.gallery = gallery
   if (owner) detail.owner = owner
   if (pinned) detail.pinned = true
-  if (row.agentProject && can.owner) detail.agentProject = row.agentProject
-  if (everyplace) detail.everyplace = true
   const label = labels.get(row.id)
   if (label) detail.label = label
   if (decisions?.decisions) detail.decisions = decisions.decisions
   if (decisions?.decisions && row.decisionsRevisedAt) detail.decisionsRevisedAt = row.decisionsRevisedAt
   if (decisions?.previousDecisionAnswers.length) detail.previousDecisionAnswers = decisions.previousDecisionAnswers
+  if (row.pageActions?.length && who?.role === "admin" && permissions(row, who).owner) detail.pageActions = row.pageActions
   if (review) detail.approval = review.approval
   if (review?.review) detail.folderReview = review.review
   if (github) detail.githubReview = github

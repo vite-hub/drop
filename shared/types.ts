@@ -2,6 +2,7 @@ import type { FieldValues } from "./comment-fields"
 import type { CommentDelivery } from "vite-hub/comments/client"
 import type { AgentMetadata } from "./agent"
 import type { Lifetime } from "./expiry"
+import type { PageAction } from "./page-actions"
 import type { Role } from "./roles"
 import type { Ink } from "vite-hub/comments/anchor"
 import type { MoveChange } from "movemode/change"
@@ -420,7 +421,6 @@ export interface GitHubPullRead {
 }
 
 export interface DropDetail extends DropSummary {
-  everyplace?: true
   revision?: string
   siteScreenshot?: boolean
   lifetimeFixed?: boolean
@@ -448,7 +448,6 @@ export interface DropDetail extends DropSummary {
   ancestors: DropCrumb[]
   children?: DropSummary[]
   gallery?: DropGalleryItem[]
-  agentProject?: string
   folderReview?: FolderReview
   approval?: DropApproval | null
   decisions?: (DropDecision & {
@@ -458,6 +457,8 @@ export interface DropDetail extends DropSummary {
     resolved?: DropThreadResolution
   })[]
   previousDecisionAnswers?: DropPick[]
+  /** The buttons this version declares, only for the admin who owns it. */
+  pageActions?: PageAction[]
   decisionsRevisedAt?: number
   siteUrl?: string
   views?: Record<ViewerKind, number>
@@ -647,7 +648,6 @@ export interface ConnectedAgent {
   name: string
   extension: boolean
   connectedAt: number | null
-  everyplace?: { scope: "notes" | "feed" | "full"; listening: boolean; signIn: boolean }
 }
 
 export interface Viewer {

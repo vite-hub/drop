@@ -16,8 +16,6 @@ type DropCommentsUser = CommentsUser & { identity?: Identity; consoleReader?: bo
 
 const identityIn = (user: DropCommentsUser | null): Identity | null => (user?.guest ? null : (user?.identity ?? null))
 
-export const AGENT_THREAD = "agent"
-
 export const editing = new AsyncLocalStorage<string>()
 
 const dropLink = (kind: string) =>
@@ -27,13 +25,6 @@ const dropLink = (kind: string) =>
     emptyBody: ({ metadata }) => (metadata?.suggestion ?? null) !== null || (metadata?.changes ?? null) !== null,
     link: (thread) => `/drops/${thread.subject.id}?comment=${thread.n}`,
   })
-
-async function readsAgentThread(dropId: string, who: Identity | null, author: string | undefined) {
-  if (who?.role !== "admin" || (author !== undefined && author !== who.userId)) return false
-  const { findDrop, permissions } = await import("./utils/drops")
-  const drop = await findDrop(dropId)
-  return drop !== null && (permissions(drop, who).owner || permissions(drop, who).comment)
-}
 
 async function allowed(subject: CommentSubject | undefined, who: Identity | null) {
   if (!subject || (subject.kind !== "drop" && subject.kind !== "site")) {
@@ -125,7 +116,6 @@ export default defineComments({
   subjects: [
     dropLink("drop"),
     dropLink("site"),
-    defineCommentSubject({ kind: AGENT_THREAD, scope: (id) => `${AGENT_THREAD}:${id}` }),
   ],
   pageToolsSessionHandoff: true,
 
@@ -155,7 +145,6 @@ export default defineComments({
       return who?.role === "admin"
     }
     if (admitted) return false
-    if (on?.kind === AGENT_THREAD) return action === "read" && readsAgentThread(on.id, who, thread?.author.id)
     const can = await allowed(on, who)
     if (action === "read") return can.view
     if (action === "write") return can.comment
@@ -212,19 +201,16 @@ export default defineComments({
   },
 
   async onComment({ thread, message, waitUntil }) {
-    const [{ dropThread }, { noticeComments }, { deliverComment }, { tellCardSession }] = await Promise.all([
+    const [{ dropThread }, { noticeComments }, { deliverComment }] = await Promise.all([
       import("./utils/comments"),
       import("./utils/presence"),
       import("./utils/inbox"),
-      import("./utils/agent-feed"),
     ])
     const written = dropThread(thread)
     if (!written) return
     waitUntil(deliverComment(thread, message))
     const dropId = written.subject.id
     waitUntil(noticeComments(undefined, { id: dropId }, [written]))
-    if (!message.actor)
-      await tellCardSession(message.author.id, dropId, written.version, { kind: "comment", messageId: message.id })
   },
 
   async storeAttachment(file, { user, subject }) {

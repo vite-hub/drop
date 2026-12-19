@@ -19,7 +19,7 @@ async function shippedMigrations() {
     driver: "cloudflare",
     databaseId: "test-database",
     cloudflare: { http: true },
-    migrateOnStart: { allowDataLoss: ["20261218192509_drop_agent_machines"] },
+    migrateOnStart: { allowDataLoss: ["20261218192509_drop_agent_machines", "20261219143013_drop_agent_sessions_and_feed"] },
   })
   await plugin.configResolved({ command: "build", plugins: [], root })
   const id = plugin.resolveId.handler("#vitehub/database/migrations")
@@ -57,7 +57,7 @@ test("an empty D1 database takes every Drop migration when the server starts", a
   // ViteHub's data-loss check flags these files alone. Before vite-hub/vitehub#5487 that refused the start.
   assert.deepEqual(
     files.filter((file) => file.dataLoss.length).map((file) => file.name),
-    ["0004_drop_comments_on_vitehub.sql", "0009_drop_comments_release_upgrade.sql", "0079_drop_agent_machines.sql"],
+    ["0004_drop_comments_on_vitehub.sql", "0009_drop_comments_release_upgrade.sql", "0079_drop_agent_machines.sql", "0080_drop_agent_sessions_and_feed.sql"],
   )
 
   const database = new DatabaseSync(":memory:")

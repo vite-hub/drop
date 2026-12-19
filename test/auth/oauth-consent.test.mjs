@@ -24,9 +24,3 @@ test("a request with no resource gets the full consent", () => {
   assert.equal(grantKind("not a url"), "full")
 })
 
-test("a request for only the agent feed says what the feed grants, not full access", () => {
-  assert.equal(grantKind(`${origin}/api/agent/feed`), "feed")
-  assert.equal(grantKind([`${origin}/api/agent/feed`]), "feed")
-  assert.equal(grantKind([`${origin}/api/agent/feed`, `${origin}/mcp`]), "full")
-  assert.equal(grantKind([`${origin}/api/agent/feed`, `${origin}/api/review/notes`]), "full")
-})
