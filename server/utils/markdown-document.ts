@@ -658,9 +658,7 @@ export async function renderMarkdownBody(
       const step = changes.get(node)
       const link = step && links.get(new URL(step.after).origin)
       if (!link) return compare
-      return (
-        compare + `<p><a href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">Start Tour</a></p>`
-      )
+      return compare + `<p><a href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">Start Tour</a></p>`
     }
     const content = await renderHtmlFromDocument(document, {
       components: {
