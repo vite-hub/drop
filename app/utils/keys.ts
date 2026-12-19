@@ -33,6 +33,7 @@ export const keys = {
   review: (id: string) => `review:${id}`,
   pullDiff: (id: string, pull: string) => `pull-diff:${id}:${pull}`,
   pullDrops: (id: string) => `pull-drops:${id}`,
+  pullRead: (id: string, pull: string) => `pull-read:${id}:${pull}`,
   dropLink: (id: string, version?: number) => `drop-link:${id}:${version ?? ""}`,
   image: (url: string) => `image:${url}`,
 } as const
