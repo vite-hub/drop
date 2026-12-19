@@ -278,6 +278,7 @@ export const ReviewOpenSchema = v.union([
     comment: v.optional(v.pipe(v.number(), v.safeInteger(), v.minValue(1))),
   }),
   v.object({ doc: v.pipe(v.string(), v.maxLength(2048)) }),
+  v.object({ tour: v.pipe(v.string(), v.url(), v.maxLength(4096)) }),
 ])
 
 export const SiteSchema = v.object({
