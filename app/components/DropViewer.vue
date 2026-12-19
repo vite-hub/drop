@@ -2474,7 +2474,7 @@ function navigateSite(url?: URL, initial?: boolean) {
   site?.select(url)
 }
 
-async function focusComment(comment: DropComment, { keepFocus: preserveFocus = false } = {}) {
+async function focusComment(comment: DropComment, { keepFocus: preserveFocus = false, inline = false } = {}) {
   if (site) {
     const target = sitePageUrl(drop.value.siteUrl, comment.page)
     if (target) {
@@ -2482,9 +2482,18 @@ async function focusComment(comment: DropComment, { keepFocus: preserveFocus = f
       site.select(target, comment)
     }
   }
-  popover.value = { type: "thread", id: comment.id, requestId: comment.requestId, x: 0, y: 0, keepFocus: preserveFocus }
+  if (!inline) {
+    popover.value = {
+      type: "thread",
+      id: comment.id,
+      requestId: comment.requestId,
+      x: 0,
+      y: 0,
+      keepFocus: preserveFocus,
+    }
+    showComments()
+  }
   const opened = popover.value
-  showComments()
   if (isApp.value && comment.page && comment.page !== page.value) {
     page.value = comment.page
     await nextTick()
@@ -2505,7 +2514,7 @@ async function focusComment(comment: DropComment, { keepFocus: preserveFocus = f
     })
     if (!still || popover.value !== opened) return
     showFrame(still)
-    popover.value = { ...opened }
+    if (opened) popover.value = { ...opened }
     return
   }
   if (comment.pdfPage !== null && pdf.value) {
@@ -2518,7 +2527,7 @@ async function focusComment(comment: DropComment, { keepFocus: preserveFocus = f
     })
     if (!still || popover.value !== opened) return
     showPage(still)
-    popover.value = { ...opened }
+    if (opened) popover.value = { ...opened }
     return
   }
   await nextTick()
@@ -3099,6 +3108,15 @@ const siteFields = provideSiteCommentFields(
   () => drop.value,
   () => site?.address.value?.origin,
 )
+provideGitHubComments({
+  dropId: () => drop.value.id,
+  linked: () => Boolean(githubReview.value) && !trashed.value,
+  preview: () => {
+    const review = githubReview.value
+    return review && "preview" in review && typeof review.preview === "string" ? review.preview : undefined
+  },
+  subject: () => commentSubject(drop.value),
+})
 const { user: commentUser } = provideDropComments({
   fields: siteFields,
   source: () => panelComments.value,
@@ -3752,6 +3770,7 @@ watch(
       :unlisted-here="unlistedHere"
       @clear-scope="activityScope = null"
       @focus="focusComment"
+      @locate="(comment) => focusComment(comment, { inline: true })"
     >
       <template #actions>
         <UiTooltip v-if="(comments.length || pageErrors.length) && !popover" text="Copy feedback for your agent">
@@ -4184,7 +4203,11 @@ watch(
                 :mode="commentMode"
                 :comments="overlays.pins ? wholePage : []"
                 :draft-key="isApp ? page : undefined"
-                :visible="pageTabShown && !docked && (commentMode ? !commentsOpen && !popover : !inInbox)"
+                :visible="
+                  pageTabShown &&
+                  !docked &&
+                  (commentMode ? !commentsOpen && !popover && !annotations.drawing.value : !inInbox)
+                "
                 @draft-change="trackPageDraft"
                 @expand="expandPageTab"
                 @open="focusComment"

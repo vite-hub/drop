@@ -41,28 +41,8 @@ export const agentFeedEvents = sqliteTable(
     index("agent_feed_events_drop").on(table.dropId),
     uniqueIndex("agent_feed_events_message").on(table.messageId),
     uniqueIndex("agent_feed_events_pending_start")
-      .on(table.dropId)
+      .on(table.dropId, table.ownerId)
       .where(sql`${table.kind} = 'start' and ${table.status} in ('sent', 'queued', 'working')`),
-  ],
-)
-
-export const agentMachines = sqliteTable(
-  "agent_machines",
-  {
-    ownerId: text("owner_id")
-      .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
-    machine: text("machine").notNull(),
-    lastPollAt: integer("last_poll_at").notNull(),
-    enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
-    allowStart: integer("allow_start", { mode: "boolean" }).notNull().default(true),
-    starts: integer("starts", { mode: "boolean" }),
-    clientId: text("client_id"),
-    machineId: text("machine_id"),
-  },
-  (table) => [
-    primaryKey({ columns: [table.ownerId, table.machine] }),
-    uniqueIndex("agent_machines_machine_id").on(table.ownerId, table.machineId),
   ],
 )
 
@@ -93,6 +73,7 @@ export const agentFeedListeners = sqliteTable(
     listener: text("listener").notNull(),
     starts: integer("starts", { mode: "boolean" }).notNull(),
     until: integer("until").notNull(),
+    projects: text("projects", { mode: "json" }).$type<string[]>(),
   },
   (table) => [primaryKey({ columns: [table.ownerId, table.listener] })],
 )

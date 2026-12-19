@@ -28,10 +28,11 @@ const dropLink = (kind: string) =>
     link: (thread) => `/drops/${thread.subject.id}?comment=${thread.n}`,
   })
 
-async function readsAgentThread(dropId: string, who: Identity | null) {
+async function readsAgentThread(dropId: string, who: Identity | null, author: string | undefined) {
+  if (who?.role !== "admin" || (author !== undefined && author !== who.userId)) return false
   const { findDrop, permissions } = await import("./utils/drops")
   const drop = await findDrop(dropId)
-  return who?.role === "admin" && drop !== null && permissions(drop, who).owner
+  return drop !== null && (permissions(drop, who).owner || permissions(drop, who).comment)
 }
 
 async function allowed(subject: CommentSubject | undefined, who: Identity | null) {
@@ -154,7 +155,7 @@ export default defineComments({
       return who?.role === "admin"
     }
     if (admitted) return false
-    if (on?.kind === AGENT_THREAD) return action === "read" && readsAgentThread(on.id, who)
+    if (on?.kind === AGENT_THREAD) return action === "read" && readsAgentThread(on.id, who, thread?.author.id)
     const can = await allowed(on, who)
     if (action === "read") return can.view
     if (action === "write") return can.comment
