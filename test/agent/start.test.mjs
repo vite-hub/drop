@@ -260,6 +260,15 @@ test("a started session that replied or published before it ended reads as repli
   assert.equal((await conversation()).start.last.status, "replied")
 })
 
+test("an admin on someone else's drop sees only their own latest notice in the bar", async () => {
+  await pick("A")
+  await send()
+  const [message] = await laptop.take(0)
+  await ack(message, "working")
+  assert.equal((await conversation()).notice.status, "working")
+  assert.equal((await conversation("doc", boss)).notice, null)
+})
+
 test("a start reads as replied only from its own admin's replies and publishes", async () => {
   const theirs = computer("boss's", { owner: "boss" })
   const ackAs = (machine, event, status, session) => machine.ack({ id: event.id, status, ...(session && { session }) })
