@@ -524,3 +524,12 @@ body {
     opacity: 0;
   }
 }
+
+/* Workaround: the Workbench's tab padding sits in `@layer components`, which loses to Tailwind's `* { padding: 0 }`
+   in `base` here, so the tabs hug the panel edge. Set it outside any layer. */
+#drop-review [data-slot="workbench-panel-header"] {
+  padding-inline: 0.5rem 0.625rem;
+}
+#drop-review [data-slot="workbench-tab-button"] {
+  padding-inline: 0.5rem;
+}
