@@ -1,6 +1,6 @@
 import { signInPath } from "./sign-in"
 
-export type ErrorReason = "signed-out" | "not-found" | "too-large" | "offline" | "unavailable" | "broken"
+type ErrorReason = "signed-out" | "not-found" | "too-large" | "offline" | "unavailable" | "broken"
 export type ErrorPage = {
   reason: ErrorReason
   title: string
