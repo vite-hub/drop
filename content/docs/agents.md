@@ -291,7 +291,7 @@ Drop ignores either message when it carries any other field.
 
 When no session is responsible for a drop, or your computer reported that it's gone, its admin owner can ask their computer to start a new one in a project. The new session then gets the drop's later messages. A drop has one pending start at a time.
 
-Drop suggests the project from `agent.session.project` in the owner's last publish of that drop. Without one, it takes the nearest folder above the drop that the same owner has given a project. Set a folder's project with `update_drop` and `agentProject`, a project name or folder path of up to 200 characters. An empty string clears it. Only an admin can set it, on a folder they own.
+Drop suggests the project from `agent.session.project` in the owner's last publish of that drop. Without one, it takes the nearest folder above the drop that the same owner has given a project. When neither sets a project, you can pick from the projects your computers reported or choose **Other project** to type one. Set a folder's project with `update_drop` and `agentProject`, a project name or folder path of up to 200 characters. An empty string clears it. Only an admin can set it, on a folder they own.
 
 ## Share from your phone {#share-from-phone}
 

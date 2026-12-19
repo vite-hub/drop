@@ -27,7 +27,7 @@ import { db } from "vite-hub/database"
 import { isRealtimeAvailable, useRealtime } from "vite-hub/realtime/server"
 import { defineHandler, type H3Event } from "vite-hub/server"
 import * as v from "valibot"
-import type { AgentMessageStatus } from "#shared/agent-thread"
+import type { AgentAnswerStatus, AgentMessageStatus } from "#shared/agent-thread"
 import { appRole } from "#shared/roles"
 import { agentFeedListeners as listeners, agentFeedEvents as events } from "../databases/default/index"
 import { notifyAgent } from "./agent-notices"
@@ -36,7 +36,8 @@ import { authError } from "./auth-errors"
 import { authFor, identityOf } from "./identity"
 import { queueCards } from "./inbox"
 import { afterResponse, authRequest, logError } from "./logs"
-import { agentFeedResource } from "./oauth-resources"
+import type { DropRow } from "./drops"
+import { agentFeedResource, everyplaceGrant } from "./oauth-resources"
 
 type Row = typeof events.$inferSelect
 
@@ -142,18 +143,23 @@ export const agentFeedStore: ConnectStore = {
       .returning()
     return rows.map(toNotice).sort((a, b) => a.seq - b.seq)
   },
-  async hear(owner, { id, starts, until }) {
+  async hear(owner, { id, starts, until, projects = null }) {
     await db
       .insert(listeners)
-      .values({ ownerId: owner, listener: id, starts, until })
-      .onConflictDoUpdate({ target: [listeners.ownerId, listeners.listener], set: { starts, until } })
+      .values({ ownerId: owner, listener: id, starts, until, projects })
+      .onConflictDoUpdate({ target: [listeners.ownerId, listeners.listener], set: { starts, until, projects } })
   },
   async heard(owner, now) {
     const rows = await db
       .select()
       .from(listeners)
       .where(and(eq(listeners.ownerId, owner), gt(listeners.until, now)))
-    return rows.map(({ listener, starts, until }) => ({ id: listener, starts, until }))
+    return rows.map(({ listener, starts, until, projects }) => ({
+      id: listener,
+      starts,
+      until,
+      ...(projects ? { projects } : {}),
+    }))
   },
   async forget(owner, id) {
     const gone = await db
@@ -219,9 +225,12 @@ async function feedOwner(request: Request, event: H3Event) {
 
 async function answered(notice: Notice) {
   const [row] = await db.all<{ answered: number }>(sql`
-    SELECT EXISTS (SELECT 1 FROM drop_agent_sessions WHERE drop_id = ${notice.dropId}
-        AND session = ${notice.session} AND last_published_at >= ${notice.createdAt})
-      OR EXISTS (SELECT 1 FROM agent_feed_events WHERE drop_id = ${notice.dropId}
+    SELECT EXISTS (SELECT 1 FROM drops WHERE id = ${notice.dropId}
+        AND coalesce(publisher_id, session_publisher_id) = ${notice.owner}
+        AND json_extract(agent, '$.session.thread') = ${notice.session} AND updated_at >= ${notice.createdAt})
+      OR EXISTS (SELECT 1 FROM drop_versions WHERE drop_id = ${notice.dropId} AND publisher_id = ${notice.owner}
+        AND json_extract(agent, '$.session.thread') = ${notice.session} AND created_at >= ${notice.createdAt})
+      OR EXISTS (SELECT 1 FROM agent_feed_events WHERE drop_id = ${notice.dropId} AND owner_id = ${notice.owner}
         AND kind <> 'start' AND status = 'replied' AND acked_at >= ${notice.createdAt}) AS answered`)
   return Boolean(row?.answered)
 }
@@ -263,8 +272,12 @@ export async function closeAgentFeedOnRoleLoss(user: { id: string; role?: unknow
 }
 
 export async function agentComputers(owner: string) {
-  const [online, heard] = await Promise.all([connect.listening(owner), agentFeedStore.heard(owner, Date.now())])
-  return { online, canStart: !heard.length || heard.some((listener) => listener.starts) }
+  const [online, heard, { signIn }] = await Promise.all([
+    connect.listening(owner),
+    agentFeedStore.heard(owner, Date.now()),
+    everyplaceGrant(owner),
+  ])
+  return { online, canStart: !heard.length || heard.some((listener) => listener.starts), signIn }
 }
 
 export async function tellCardSession(
@@ -298,9 +311,29 @@ export const toStatus = (notice: Notice): AgentMessageStatus => ({
   at: notice.ackedAt ?? notice.createdAt,
 })
 
+const byMessage = (notices: Notice[]) =>
+  new Map(notices.flatMap((notice) => (notice.messageId ? [[notice.messageId, toStatus(notice)] as const] : [])))
+
 export async function messageStatuses(dropId: string, messageId?: string): Promise<Map<string, AgentMessageStatus>> {
-  const notices = await agentFeedStore.find(null, { dropId, ...(messageId ? { messageId } : {}) })
-  return new Map(notices.flatMap((notice) => (notice.messageId ? [[notice.messageId, toStatus(notice)]] : [])))
+  return byMessage(await agentFeedStore.find(null, { dropId, ...(messageId ? { messageId } : {}) }))
+}
+
+export async function dropStatuses(drop: Pick<DropRow, "id" | "ownerId" | "decisions">) {
+  const notices = await agentFeedStore.find(drop.ownerId, { dropId: drop.id })
+  const answers = new Map(
+    notices.flatMap((notice) =>
+      notice.kind === "decision" && notice.questionId ? [[notice.questionId, notice] as const] : [],
+    ),
+  )
+  return {
+    messages: byMessage(notices),
+    answers: [...answers].map(([questionId, notice]): AgentAnswerStatus => ({
+      questionId,
+      question: drop.decisions?.find(({ id }) => id === questionId)?.question ?? null,
+      sentAt: notice.createdAt,
+      ...toStatus(notice),
+    })),
+  }
 }
 
 export async function claimAgentMessage(messageId: string) {

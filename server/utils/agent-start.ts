@@ -12,7 +12,8 @@ import { logDrop } from "./logs"
 
 type StartRow = typeof agentFeedEvents.$inferSelect
 
-const startsOf = (drop: DropRow) => and(eq(agentFeedEvents.dropId, drop.id), eq(agentFeedEvents.kind, "start"))
+const startsOf = (drop: DropRow) =>
+  and(eq(agentFeedEvents.dropId, drop.id), eq(agentFeedEvents.ownerId, drop.ownerId), eq(agentFeedEvents.kind, "start"))
 
 const toLast = (row: StartRow): NonNullable<AgentStart["last"]> => ({
   status: row.status,
@@ -32,13 +33,15 @@ async function ownersLastAgent(drop: DropRow) {
 }
 
 export async function agentStart(drop: DropRow): Promise<AgentStart> {
-  const [agent, [last]] = await Promise.all([
+  const [agent, [last], projects] = await Promise.all([
     ownersLastAgent(drop),
     db.select().from(agentFeedEvents).where(startsOf(drop)).orderBy(desc(agentFeedEvents.seq)).limit(1),
+    connect.projects(drop.ownerId),
   ])
   const folder = drop.ancestors?.find((node) => node.ownerId === drop.ownerId && node.agentProject)
   return {
     project: agent?.session?.project ?? folder?.agentProject ?? null,
+    projects,
     last: last ? toLast(last) : null,
   }
 }
@@ -67,9 +70,9 @@ async function sessionGone(drop: DropRow, responsible: ResponsibleSession) {
 export const startAllowed = async (drop: DropRow, responsible: ResponsibleSession | null) =>
   !responsible || (await sessionGone(drop, responsible))
 
-export async function startSession(event: H3Event, drop: DropRow): Promise<AgentStart> {
+export async function startSession(event: H3Event, drop: DropRow): Promise<Omit<AgentStart, "projects">> {
   const { project, requestId } = await readValidatedBody(event, AgentStartSchema)
-  const id = `${drop.id}:${requestId}`
+  const id = `${drop.id}:${drop.ownerId}:${requestId}`
   const asked = async () => {
     const [row] = await db
       .select()

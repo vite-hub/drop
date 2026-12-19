@@ -114,7 +114,6 @@ interface DropTransportHost {
   created: (requestId: string, drop: string, comment: DropComment | null, threadId: string) => void | Promise<void>
   replied: (requestId: string, drop: string | undefined, threadId: string, reply: CommentReply) => void
   refused: (error: unknown) => void
-  held?: boolean
 }
 
 const unused = () => Promise.reject(new Error("Drop's outbox only sends new comments and replies."))
@@ -122,7 +121,6 @@ const unused = () => Promise.reject(new Error("Drop's outbox only sends new comm
 export function dropTransport(host: DropTransportHost): CommentsTransport {
   const as = host.as ? { as: host.as } : {}
   const send = async <T>(request: () => Promise<T>) => {
-    if (host.held) throw Object.assign(new Error("Sign in again to send it."), { status: 401 })
     try {
       return await request()
     } catch (error) {
