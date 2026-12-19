@@ -5,7 +5,14 @@ import { siteCovers } from "#shared/review"
 import type { DropComment, DropDetail } from "#shared/types"
 import type { SiteCommentPlace } from "../../utils/comment-outbox"
 
-const props = defineProps<{ drop: DropDetail; address: string; build?: string; reviewing: boolean; dockTop?: number }>()
+const props = defineProps<{
+  drop: DropDetail
+  address: string
+  build?: string
+  reviewing: boolean
+  dockTop?: number
+  agent?: boolean
+}>()
 const emit = defineEmits<{
   close: []
   navigate: [address: URL, initial?: boolean]
@@ -54,11 +61,11 @@ const { bottom: frameBottom } = useElementBounding(siteFrame)
 const dockCover = computed(() => (props.dockTop ? Math.max(0, Math.round(frameBottom.value - props.dockTop)) : 0))
 function hello() {
   siteFrame.value?.contentWindow?.postMessage(
-    { __drop: true, type: "hello", bar: dockCover.value },
+    { __drop: true, type: "hello", bar: dockCover.value, agent: props.agent },
     new URL(props.address).origin,
   )
 }
-watch(dockCover, hello)
+watch([dockCover, () => props.agent], hello)
 onMounted(() => {
   if (!siteFrame.value?.contentDocument) hello()
 })

@@ -420,6 +420,7 @@ export interface GitHubPullRead {
 }
 
 export interface DropDetail extends DropSummary {
+  everyplace?: true
   revision?: string
   siteScreenshot?: boolean
   lifetimeFixed?: boolean

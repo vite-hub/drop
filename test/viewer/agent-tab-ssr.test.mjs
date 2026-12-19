@@ -6,6 +6,7 @@ import { useIntervalFn } from "@vueuse/core"
 import {
   activeMessageSession,
   agentStatusLine,
+  answerStatusLine,
   isFinalStatus,
   isFailing,
   isPendingStart,
@@ -174,6 +175,7 @@ test("the visible Agent tab refreshes empty and replied conversations until hidd
     computed: vue.computed,
     ref: vue.ref,
     shallowRef: vue.shallowRef,
+    toValue: vue.toValue,
     watch: vue.watch,
     useDocumentVisibility: () => vue.ref("visible"),
     useIntervalFn,
@@ -224,6 +226,7 @@ test("after a delivered start the panel keeps refreshing, and follows the new se
     computed: vue.computed,
     ref: vue.ref,
     shallowRef: vue.shallowRef,
+    toValue: vue.toValue,
     watch: vue.watch,
     useDocumentVisibility: () => vue.ref("visible"),
     useIntervalFn: followingInterval,
@@ -275,6 +278,7 @@ const renderAgent = (thread, statuses, { answers = [], signIn = false } = {}) =>
       useAgentAction: () => ({ action: vue.ref(null), error: vue.ref(null), pressing: vue.ref(false) }),
       activeMessageSession,
       agentStatusLine,
+      answerStatusLine,
       isFailing,
       isPendingStart,
       shortSession,
@@ -330,4 +334,7 @@ test("an answer's notice shows its status like a message", async () => {
   assert.match(html, /Your answer to “Which color\?”/)
   assert.match(html, /· Working/)
   assert.doesNotMatch(html, /No messages yet/)
+  const read = await renderAgent([], {}, { answers: [{ ...answer, status: "ended" }] })
+  assert.match(read, /Read by the session/)
+  assert.doesNotMatch(read, /without replying|Send again/)
 })
