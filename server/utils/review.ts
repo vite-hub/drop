@@ -18,7 +18,6 @@ import {
   isSitePattern,
   previewOrigin,
   previewPullsProblem,
-  REVIEW_TOKEN_HOURS,
   reviewQuery,
   SITE_ADDRESS_RULE,
   siteAddress,
@@ -76,7 +75,8 @@ import { DropQuotaError, requireKeepSlot, withDropQuota } from "./quotas"
 import { modeFor, shareFor } from "./share"
 import { shareReviewFor } from "./trust"
 import { nextPlacedAt, resolveNode, touchFolder, uniqueSlug, walkUp, withAncestors } from "./nodes"
-import { liveNotesGrant, NOTES_TOKEN_SECONDS } from "./oauth-resources"
+import { liveNotesGrant } from "./oauth-resources"
+import { issuePageReviewToken, verifyReviewToken } from "./review-tokens"
 import { findableBy } from "./related"
 
 const ReviewClaims = v.object({
@@ -118,6 +118,7 @@ export async function keyedName(event: H3Event | undefined, purpose: string, val
 
 type SealPurpose =
   | "token"
+  | "review-drop"
   | "choice"
   | "doc"
   | "folder-doc"
@@ -151,15 +152,34 @@ export async function unseal<T extends v.GenericSchema>(
   return error ? null : value
 }
 
-const EXTENSION_TOKEN_MS = NOTES_TOKEN_SECONDS * 1000
+const ReviewDrop = v.object({ d: v.string() })
 
-export async function signReviewToken(event: H3Event, claims: Omit<ReviewClaims, "e">, now = Date.now()) {
-  const full: ReviewClaims = { ...claims, e: now + (claims.x ? EXTENSION_TOKEN_MS : REVIEW_TOKEN_HOURS * 3_600_000) }
-  return { token: await seal(event, "token", full), expiresAt: full.e }
+type PageReview = Pick<ReviewClaims, "d" | "n" | "o" | "a"> & ({ u: string; g?: undefined } | { u: null; g: string })
+
+export async function signReviewToken(event: H3Event, claims: PageReview) {
+  const { d, n, o, a } = claims
+  const review = { d: await seal(event, "review-drop", { d }), n, o, ...(a ? { a } : {}) }
+  return claims.u === null
+    ? issuePageReviewToken(event, { userId: claims.g, review: { ...review, g: 1 } })
+    : issuePageReviewToken(event, { userId: claims.u, review })
+}
+
+const isJwt = (token: string) => /^eyJ[\w-]*\.[\w-]+\.[\w-]+$/.test(token)
+
+async function oauthReviewClaims(event: H3Event, token: string): Promise<ReviewClaims | null> {
+  const verified = await verifyReviewToken(event, token)
+  if (!verified) return null
+  const { sub, e, extension, review } = verified
+  const { g, d, ...rest } = review
+  if (extension) return { ...rest, d, u: sub, e, x: 1 }
+  const drop = await unseal(event, "review-drop", ReviewDrop, d)
+  return drop && { ...rest, d: drop.d, ...(g ? { u: null, g: sub } : { u: sub }), e }
 }
 
 export async function readReviewToken(event: H3Event, token: string, now = Date.now()): Promise<ReviewClaims | null> {
-  const claims = await unseal(event, "token", ReviewClaims, token)
+  const claims = isJwt(token)
+    ? await oauthReviewClaims(event, token)
+    : await unseal(event, "token", ReviewClaims, token)
   if (!claims || claims.e <= now) return null
   if (claims.x && !(await activeReviewGrant(event, claims, now))) return null
   return claims

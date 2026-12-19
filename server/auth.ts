@@ -29,6 +29,7 @@ import {
 import { lazyClient } from "./utils/lazy-client"
 import { dropOAuth } from "./utils/oauth-resources"
 import { guestAccounts, guestUserHook } from "./utils/guests"
+import { reviewTokens } from "./utils/review-tokens"
 import { teamLimitAdapter } from "./utils/team-limit-adapter"
 import { TIERS } from "#shared/quotas"
 
@@ -193,6 +194,7 @@ export default defineAuth(({ env, requestOrigin }) => {
           ]
         : []),
       ...mcpOAuth(dropOAuth(requestOrigin)),
+      reviewTokens(),
       oauthLog(),
     ],
   }

@@ -13,7 +13,8 @@ import {
 const { previewLabel, previewOrigin, reviewBookmarklet, reviewQuery, siteAddress, siteAddressesFor, siteMatches } =
   await import("../../shared/review.ts")
 const { REVIEW_SCRIPT } = await import("../../shared/review-script.ts")
-const { readReviewToken, reviewThreads, sealChoice, signReviewToken } = await import("../../server/utils/review.ts")
+const { readReviewToken, reviewThreads, seal, sealChoice, signReviewToken } =
+  await import("../../server/utils/review.ts")
 const { presenceRoom } = await import("../../server/utils/presence.ts")
 const { default: sitesPost } = await import("../../server/api/review/sites.post.ts")
 const { default: tokenPost } = await import("../../server/api/review/token.post.ts")
@@ -495,9 +496,9 @@ test("a token is for the picked review and the page's origin only", async () => 
     "the page's own origin, not the pattern",
   )
 
-  // The page can't read the token: no id, no link.
-  const sealed = Buffer.from(guest.body.token, "base64url").toString("latin1")
-  assert.doesNotMatch(sealed, /previews|"d"/)
+  // The page can read the token's claims, but not which drop it opens.
+  const payload = Buffer.from(guest.body.token.split(".")[1], "base64url").toString()
+  assert.doesNotMatch(payload, /previews/)
 
   // A choice works for its origin and its person only, and never as a token.
   const { body } = await sites(SITE)
@@ -520,22 +521,98 @@ test("a token is for the picked review and the page's origin only", async () => 
   assert.equal((await answer(tokenPost, post("/api/review/token", { origin: SITE, choice }))).status, 404)
 })
 
-test("tokens are sealed, bound to their review, and expire", async () => {
+test("page tokens are OAuth tokens for the page's review only, hide the drop, and expire", async () => {
   const event = request("/")
-  const { token: value, expiresAt } = await signReviewToken(event, { d: "site", u: "ada", n: "Ada", o: SITE }, 1_000)
-  assert.equal(expiresAt, 1_000 + 12 * 3_600_000)
-  assert.ok(await readReviewToken(event, value, 2_000))
+  const { token: value, expiresAt } = await signReviewToken(event, { d: "site", u: "ada", n: "Ada", o: SITE })
+  const [head, body, signature] = value.split(".")
+  const payload = JSON.parse(Buffer.from(body, "base64url").toString())
+  assert.equal(payload.aud, "https://drop.example/api/review/page")
+  assert.equal(payload.azp, "drop-review-page")
+  assert.equal(payload.sub, "ada")
+  assert.equal(payload.scope, "")
+  assert.equal(expiresAt, payload.exp * 1000)
+  assert.equal(payload.exp - payload.iat, 12 * 3600)
+  assert.doesNotMatch(JSON.stringify(payload), /"site"/, "the page can't read which drop")
+  const claims = await readReviewToken(event, value)
+  assert.deepEqual(
+    { d: claims.d, u: claims.u, n: claims.n, o: claims.o, x: claims.x },
+    {
+      d: "site",
+      u: "ada",
+      n: "Ada",
+      o: SITE,
+      x: undefined,
+    },
+  )
   assert.equal(await readReviewToken(event, value, expiresAt), null, "expired")
+  vi.useFakeTimers({ toFake: ["Date"], now: expiresAt + 1000 })
+  try {
+    assert.equal(await readReviewToken(event, value, 0), null, "the provider rejects it once it expires")
+  } finally {
+    vi.useRealTimers()
+  }
+  const forged = Buffer.from(JSON.stringify({ ...payload, sub: "owner" })).toString("base64url")
+  assert.equal(await readReviewToken(event, `${head}.${forged}.${signature}`), null, "a changed claim")
+  assert.equal(await readReviewToken(event, `${head}.${body}.${signature.slice(0, -2)}AA`), null)
+  assert.equal(await readReviewToken(event, `${value}:x`), null)
+  const choice = await sealChoice(event, { id: "site" }, SITE, null)
+  assert.equal(await readReviewToken(event, choice), null, "a choice isn't a token")
+  await assert.rejects(signReviewToken(event, { d: "site", u: "nobody", n: "Nobody", o: SITE }), {
+    status: "UNAUTHORIZED",
+  })
+})
+
+test("sealed page tokens minted before the OAuth tokens still work until they expire", async () => {
+  const event = request("/")
+  const old = (claims) => seal(event, "token", { d: "site", n: "Ada", o: SITE, ...claims })
+  const value = await old({ u: "ada", e: 2_000 + 12 * 3_600_000 })
+  assert.ok(await readReviewToken(event, value, 2_000))
+  assert.equal(await readReviewToken(event, value, 2_000 + 12 * 3_600_000), null, "expired")
   const bytes = Buffer.from(value, "base64url")
   bytes[bytes.length - 1] ^= 1
   assert.equal(await readReviewToken(event, bytes.toString("base64url"), 2_000), null, "a changed token")
-  assert.equal(await readReviewToken(event, `${value}:x`, 2_000), null)
-  const choice = await sealChoice(event, { id: "site" }, SITE, null)
-  assert.equal(await readReviewToken(event, choice, 2_000), null, "a choice isn't a token")
+  const secret = state.authSecret
   state.authSecret = "another-secret"
   assert.equal(await readReviewToken(event, value, 2_000), null, "another Drop's secret")
-  state.authSecret = undefined
-  await assert.rejects(signReviewToken(event, { d: "site", u: null, n: "Guest", o: SITE }), /auth secret/)
+  state.authSecret = secret
+
+  site()
+  state.who = null
+  const guest = await old({
+    u: null,
+    g: "guest:0123456789abcdef0123456789abcdef",
+    n: "Ole (guest)",
+    e: Date.now() + 60_000,
+  })
+  assert.equal((await comment(guest, { body: "From an old token" })).status, 200)
+  const [thread] = (await json(await count(guest, "/pricing?plan=pro"))).threads
+  assert.deepEqual([thread.body, thread.mine], ["From an old token", true])
+  assert.equal((await count(await old({ u: null, g: "guest:x", e: Date.now() - 1 }), "/")).status, 401, "expired")
+})
+
+test("a guest's page token is theirs alone, and can't be moved to another guest", async () => {
+  state.mode = "team"
+  site()
+  state.who = null
+  const ole = (await token(SITE, { name: "Ole" })).body.token
+  const bo = (await token(SITE, { name: "Bo" })).body.token
+  const [oleClaims, boClaims] = await Promise.all([ole, bo].map((value) => readReviewToken(request("/"), value)))
+  assert.match(oleClaims.g, /^guest:[\da-f]{32}$/)
+  assert.notEqual(oleClaims.g, boClaims.g)
+  assert.equal(oleClaims.u, null, "a guest is nobody's account")
+  assert.equal(JSON.parse(Buffer.from(ole.split(".")[1], "base64url").toString()).sub, oleClaims.g)
+
+  await comment(ole, { body: "From Ole" })
+  const threads = async (bearer) =>
+    (await json(await count(bearer, "/pricing?plan=pro"))).threads.map((item) => [item.body, item.mine])
+  assert.deepEqual(await threads(ole), [["From Ole", true]])
+  assert.deepEqual(await threads(bo), [["From Ole", false]], "another guest's comment isn't Bo's")
+
+  const [head, body, signature] = ole.split(".")
+  const payload = JSON.parse(Buffer.from(body, "base64url").toString())
+  const moved = `${head}.${Buffer.from(JSON.stringify({ ...payload, sub: boClaims.g })).toString("base64url")}.${signature}`
+  assert.equal(await readReviewToken(request("/"), moved), null)
+  assert.equal((await count(moved, "/pricing?plan=pro")).status, 401)
 })
 
 test("CORS answers origins a review covers, and only the token's origin gets in", async () => {
