@@ -24,7 +24,7 @@ const homeSurface = computed(() =>
     ? {
         id: "home",
         label: props.home === "site" ? "Preview" : "Document",
-        icon: () => h(Icon, { name: props.home === "site" ? "i-mingcute-eye-2-line" : "i-mingcute-document-line" }),
+        icon: () => h(Icon, { name: props.home === "site" ? "i-mingcute-eye-2-line" : "i-mingcute-document-2-line" }),
         mainOnly: props.home === "site",
       }
     : undefined,

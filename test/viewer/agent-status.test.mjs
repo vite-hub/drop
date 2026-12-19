@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { afterEach, test, vi } from "vite-plus/test"
-import { AGENT_FEED_STATUSES } from "../../shared/agent-feed.ts"
+import { NOTICE_STATUSES } from "everyplace-connect/protocol"
 import {
   activeMessageSession,
   agentStatusLine,
@@ -24,18 +24,18 @@ const LINES = {
 }
 
 test("every message status reads in plain words", () => {
-  assert.deepEqual(Object.keys(LINES).toSorted(), [...AGENT_FEED_STATUSES].toSorted())
+  assert.deepEqual(Object.keys(LINES).toSorted(), [...NOTICE_STATUSES].toSorted())
   for (const [status, line] of Object.entries(LINES)) assert.equal(agentStatusLine(status, true), line)
 })
 
 test("a sent message waits for a computer that is off, and only a sent one", () => {
   assert.equal(agentStatusLine("sent", false), "Waiting for your computer")
-  for (const status of AGENT_FEED_STATUSES.filter((item) => item !== "sent"))
+  for (const status of NOTICE_STATUSES.filter((item) => item !== "sent"))
     assert.equal(agentStatusLine(status, false), LINES[status])
 })
 
 test("statuses refresh until nothing more can happen to the message", () => {
-  assert.deepEqual(AGENT_FEED_STATUSES.filter(isFinalStatus).toSorted(), [
+  assert.deepEqual(NOTICE_STATUSES.filter(isFinalStatus).toSorted(), [
     "cancelled",
     "ended",
     "failed",
