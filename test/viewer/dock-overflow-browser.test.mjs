@@ -133,6 +133,7 @@ const entry = `
   window.writeAnswer = writeAnswer
   window.useViewerPopoverReturn = useViewerPopoverReturn
   window.useHead = () => {}
+  window.usePageCardAtTop = () => Vue.ref(false)
   window.useInboxDelivery = () => ({ account: () => undefined })
   window.useMe = () => ({ data: Vue.ref({ name: "Maxi", image: null }) })
   window.canvasViewOn = () => null
