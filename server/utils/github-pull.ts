@@ -184,7 +184,7 @@ function toEvents(timeline: Listed<"events">[], thread?: Thread, checks: Check[]
   return events.sort((a, b) => a.occurredAt.localeCompare(b.occurredAt))
 }
 
-async function collect<T>(listing: AsyncIterable<T>) {
+export async function collect<T>(listing: AsyncIterable<T>) {
   const items: T[] = []
   for await (const item of listing) {
     if (items.length === LIMIT) return { items, truncated: true }
@@ -214,16 +214,18 @@ function sectionError(error: unknown): GitHubSectionError {
   return unreachable()
 }
 
+export const pullRef = (pull: Pick<GitHubPull, "repo" | "number">) => ({
+  ...GITHUB,
+  repo: repoRef(GITHUB, pull.repo),
+  kind: "pull_request" as const,
+  number: String(pull.number),
+})
+
 export const readPull = defineCachedFunction(
   async (event: H3Event, userId: string, pull: GitHubPull): Promise<GitHubPullRead> => {
     const { github } = await githubFor(event, userId)
     const signal = AbortSignal.timeout(10_000)
-    const ref = {
-      ...GITHUB,
-      repo: repoRef(GITHUB, pull.repo),
-      kind: "pull_request" as const,
-      number: String(pull.number),
-    }
+    const ref = pullRef(pull)
     const listing = { perPage: PAGE, signal }
     const reading = github.threads.get(ref, { signal })
     const [thread, checks, threads, comments, timeline] = await Promise.allSettled([

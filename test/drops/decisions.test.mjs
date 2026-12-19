@@ -167,12 +167,14 @@ test("a doc's top-level ::poll blocks are its questions: polls at the end leave 
   )
   const { html, decisions } = await dropDetail(await findDrop(made.id), who, "https://drop.example")
   assert.equal(decisions.length, 3)
-  assert.ok(
-    /<nav class="drop-questions" aria-label="Questions"><button type="button" data-question="layout"><span class="drop-question-n">Question 1<\/span><span class="drop-question-text">Which layout\?<\/span>.*?<\/button><button type="button" data-question="accent"><span class="drop-question-n">Question 2<\/span><span class="drop-question-text">Which accent\?<\/span>.*?<\/button><\/nav>/.test(
-      html,
-    ),
-    html,
-  )
+  assert.match(html, /<nav class="drop-questions" aria-label="Questions">/)
+  for (const [at, id] of ["layout", "accent"].entries()) {
+    assert.ok(html.includes('data-question="' + id + '"'))
+    assert.ok(html.includes('aria-controls="drop-options-' + at + '"'))
+    assert.ok(html.includes('id="drop-options-' + at + '" inert'))
+  }
+  assert.match(html, /Question 1<\/span><span class="drop-question-text">Which layout\?/)
+  assert.match(html, /Question 2<\/span><span class="drop-question-text">Which accent\?/)
   for (const id of ["layout", "accent", "ship"]) assert.doesNotMatch(html, new RegExp(`data-quiz-id="${id}"`))
   assert.doesNotMatch(html, /data-question="ship"/)
   assert.match(html, /data-quiz-id="inner"/)
@@ -211,7 +213,7 @@ test("publish and the page agree on which polls are questions, past a comment ca
   const { html } = await dropDetail(await findDrop(made.id), who, "https://drop.example")
   assert.match(
     html,
-    /<button type="button" data-question="layout"><span class="drop-question-n">Question 1<\/span><span class="drop-question-text">Which layout\?<\/span>/,
+    /<button type="button" data-question="layout"[^>]*><span class="drop-question-n">Question 1<\/span><span class="drop-question-text">Which layout\?<\/span>/,
   )
   assert.doesNotMatch(html, /data-quiz-id="layout"/)
 })
