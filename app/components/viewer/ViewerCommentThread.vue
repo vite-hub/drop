@@ -210,6 +210,7 @@ const edit = (messageId: string, text: string, ids: string[]) =>
         v-model:files="files"
         v-model:mentions="mentions"
         :accept="accept"
+        edit-images
         allow-empty
         :autofocus="false"
         :error="error || problem"
