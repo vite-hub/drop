@@ -4,6 +4,7 @@ import { afterEach, beforeEach, test, vi } from "vite-plus/test"
 import { createMcpHandler } from "nitro-mcp-toolkit"
 import { commentActions, commentsRuntime } from "vite-hub/comments/server"
 import { H3Event, toResponse } from "vite-hub/server"
+import { createCommentsHandler } from "vite-hub/comments/runtime"
 import { flushComments, insertDrop, migrate, reset, settle, sql, state } from "../cost/harness.mjs"
 
 const { default: agentGet } = await import("../../server/api/drops/[id]/agent/index.get.ts")
@@ -33,6 +34,7 @@ const { default: updateDrop } = await import("../../server/mcp/tools/update_drop
 const { default: listDrops } = await import("../../server/mcp/tools/list_drops.ts")
 const { default: inboxList } = await import("../../server/mcp/tools/inbox_list.ts")
 const { siteCommentTools } = await import("../../server/mcp/site-comments.ts")
+const { default: comments } = await import("../../server/comments.ts")
 const { computer } = await import("./people.mjs")
 const { listActivity } = await import("../../server/utils/activity.ts")
 const { requireBlobAccess } = await import("../../server/utils/content-access.ts")
@@ -188,7 +190,7 @@ const publishAs = (who, id, session) =>
     ...(session ? { agent: { harness: "Codex", session: { thread: session } } } : {}),
   })
 
-test("a member gets 403 on every route, and another admin finds nothing", async () => {
+test("a member gets 403 on every route", async () => {
   const { body } = await send()
   const all = (who) =>
     Promise.all([conversation(who), send({}, who), cancel(body.message.id, who), pick("stolen", who)])
@@ -196,14 +198,79 @@ test("a member gets 403 on every route, and another admin finds nothing", async 
     assert.equal(status, 403)
     assert.equal(refused.data.code, "ADMIN_REQUIRED")
   }
-  for (const { status, text } of await all(boss)) {
-    assert.equal(status, 404)
-    assert.ok(!text.includes(SECRET))
-  }
   const { thread, statuses, responsible } = (await conversation()).body
   assert.equal(thread.length, 1)
   assert.equal(statuses[body.message.id].status, "sent")
   assert.equal(responsible, null)
+})
+
+test("another admin has their own conversation, and can't read, cancel or answer the owner's", async () => {
+  const requestId = crypto.randomUUID()
+  const { message } = (await send({ requestId })).body
+  const theirs = { ...boss, actorKind: "agent", actorName: "Codex" }
+  assert.deepEqual((await conversation(boss)).body.thread, [])
+  assert.deepEqual((await conversation(boss)).body.statuses, {})
+  const fake = "message_none"
+  const tried = async (id) => [
+    (await cancel(id, boss)).status,
+    (await call(theirs, readDrop, { id: "doc", message: id })).content[0].text,
+    (await call(theirs, replyTool, { id: "doc", message: id, body: "Hi" })).content[0].text,
+  ]
+  const refused = await tried(message.id)
+  assert.deepEqual(refused, await tried(fake))
+  assert.equal(refused[0], 404)
+  const reused = await send({ requestId, body: "Mine" }, boss)
+  assert.equal(reused.status, 409)
+  assert.ok(!reused.text.includes(SECRET))
+  assert.equal((await pick("theirs", boss)).status, 200)
+
+  const own = await send({ body: "From another admin" }, boss)
+  assert.equal(own.status, 200)
+  const read = (await conversation(boss)).body
+  assert.deepEqual(read.thread, [own.body.message])
+  assert.equal(read.responsible.session, "theirs")
+  assert.equal((await call(theirs, readDrop, { id: "doc", message: own.body.message.id })).isError, undefined)
+  assert.ok((await call(agent, readDrop, { id: "doc", message: own.body.message.id })).isError)
+  const mine = (await conversation()).body
+  assert.deepEqual(mine.thread, [message])
+  assert.equal(mine.responsible, null)
+  assert.deepEqual(
+    events().map(({ owner_id, session }) => [owner_id, session]),
+    [
+      ["ada", null],
+      ["boss", "theirs"],
+    ],
+  )
+  assert.deepEqual(
+    (await feed()).map(({ messageId }) => messageId),
+    [message.id],
+  )
+})
+
+test("the Comments API gives each admin only their own private threads on a drop, the owner included", async () => {
+  const api = createCommentsHandler({ comments, realtime: false })
+  const fetchAs = async (who, path) => {
+    state.who = who
+    const response = await api.fetch(new Request(`${ORIGIN}/_vitehub/comments${path}`))
+    return { status: response.status, body: await response.json() }
+  }
+  const listed = async (who) => {
+    const { status, body } = await fetchAs(who, "/threads?subjectKind=agent&subjectId=doc")
+    return status === 200 ? body.data.map(({ author }) => author.id) : status
+  }
+  const mine = await send({ body: "From the owner" })
+  const theirs = await send({ body: "From another admin" }, boss)
+  const threadOf = (message) =>
+    sql.prepare("SELECT thread_id AS id FROM vitehub_comment_messages WHERE id = ?").get(message.body.message.id).id
+
+  assert.deepEqual(await listed(ada), ["ada"])
+  assert.deepEqual(await listed(boss), ["boss"])
+  const author = async (who, message) => (await fetchAs(who, `/threads/${threadOf(message)}`)).body.data?.author.id
+  assert.equal(await author(ada, theirs), undefined)
+  assert.equal(await author(boss, mine), undefined)
+  assert.equal(await author(ada, mine), "ada")
+  assert.equal(await author(boss, theirs), "boss")
+  assert.equal(await listed(mate), 403)
 })
 
 test("an owner's message reads back as sent, and gives one feed event with ids only", async () => {

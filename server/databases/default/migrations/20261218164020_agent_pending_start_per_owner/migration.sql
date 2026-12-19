@@ -1,0 +1,2 @@
+DROP INDEX `agent_feed_events_pending_start`;--> statement-breakpoint
+CREATE UNIQUE INDEX `agent_feed_events_pending_start` ON `agent_feed_events` (`drop_id`,`owner_id`) WHERE "agent_feed_events"."kind" = 'start' and "agent_feed_events"."status" in ('sent', 'queued', 'working');

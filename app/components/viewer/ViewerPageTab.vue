@@ -80,6 +80,61 @@ watch(
   },
 )
 
+const atTop = usePageCardAtTop()
+const top = computed(() => state.value === "open" && atTop.value)
+const card = useTemplateRef<HTMLElement>("card")
+const dock = computed(() => root.value?.closest<HTMLElement>(".review-dock") ?? null)
+const topOffset = ref(0)
+function measureTop() {
+  if (dock.value) topOffset.value = 16 - dock.value.offsetTop
+}
+const container = () => (dock.value?.offsetParent instanceof HTMLElement ? dock.value.offsetParent : null)
+useResizeObserver(() => (top.value ? [dock.value, container()] : []), measureTop)
+watch(top, (on) => on && nextTick(measureTop), { immediate: true })
+
+const motion = usePreferredReducedMotion()
+const drag = ref<{ pointer: number; from: number; by: number; moved: boolean } | null>(null)
+function grab(event: PointerEvent) {
+  if (state.value !== "open" || event.button !== 0 || !event.isPrimary || !(event.target instanceof Element)) return
+  if (event.target.closest("button, a, input, select, label, [contenteditable], [role=button], [role=listbox]")) return
+  const field = event.target.closest("textarea")
+  if (field?.value) return
+  drag.value = { pointer: event.pointerId, from: event.clientY, by: 0, moved: false }
+}
+useEventListener("pointermove", (event: PointerEvent) => {
+  const held = drag.value
+  if (!held || event.pointerId !== held.pointer) return
+  if (!held.moved && !(event.buttons & 1)) return void (drag.value = null)
+  held.by = event.clientY - held.from
+  if (!held.moved && Math.abs(held.by) < 6) return
+  if (!held.moved) {
+    held.moved = true
+    card.value?.setPointerCapture(held.pointer)
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+    getSelection()?.removeAllRanges()
+  }
+  event.preventDefault()
+})
+useEventListener(["pointerup", "pointercancel"], async (event: PointerEvent) => {
+  const held = drag.value
+  if (!held || event.pointerId !== held.pointer) return
+  const box = card.value
+  const before = box?.getBoundingClientRect().top ?? 0
+  drag.value = null
+  if (!held.moved || !box || event.type === "pointercancel") return
+  const frame = (container() ?? document.documentElement).getBoundingClientRect()
+  atTop.value = event.clientY < frame.top + frame.height / 2
+  await nextTick()
+  measureTop()
+  await nextTick()
+  const shift = before - box.getBoundingClientRect().top
+  if (shift && motion.value !== "reduce")
+    box.animate([{ translate: `0 ${shift}px` }, { translate: "0 0" }], {
+      duration: 200,
+      easing: "cubic-bezier(0.23, 1, 0.32, 1)",
+    })
+})
+
 defineExpose({ focus, close, composing })
 </script>
 
@@ -89,10 +144,13 @@ defineExpose({ focus, close, composing })
     ref="root"
     class="pointer-events-none flex min-w-0 justify-center"
     :class="state === 'open' && 'order-first basis-full'"
+    :style="top ? { top: `${topOffset}px` } : undefined"
     data-page-tab
     :data-state="state"
+    :data-top="top || undefined"
   >
     <section
+      ref="card"
       aria-label="Comments on the whole page"
       class="pointer-events-auto flex min-w-0 flex-col overflow-hidden bg-default"
       :class="
@@ -101,7 +159,10 @@ defineExpose({ focus, close, composing })
           : 'page-tab'
       "
       :inert="state === 'none'"
+      :style="drag?.moved ? { translate: `0 ${drag.by}px`, transition: 'none', cursor: 'grabbing' } : undefined"
+      :data-dragging="drag?.moved || undefined"
       @keydown.esc="escape"
+      @pointerdown="grab"
     >
       <CommentTrigger
         v-if="!mode"
@@ -184,6 +245,16 @@ defineExpose({ focus, close, composing })
   padding-bottom: var(--tab-tuck, 0px);
   border: 1px solid var(--ui-border);
   border-radius: 8px;
+}
+
+/* At the top it leaves the dock's flow, so the pill doesn't keep an empty row where the card was. */
+[data-top] {
+  position: absolute;
+  inset-inline: 0;
+}
+
+[data-dragging] {
+  user-select: none;
 }
 
 .page-card {

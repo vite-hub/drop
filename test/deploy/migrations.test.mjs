@@ -127,6 +127,7 @@ test.each(["fresh database", "existing Wrangler ledger", "ledger with pins"])(
     // Reads drops.session_publisher_id, which 0017_comment_sends adds.
     const sessionsMigration = "0071_drop_agent_sessions.sql"
     const sessionTriggerMigration = "0072_page_actions_and_start.sql"
+    const pendingStartMigration = "0078_agent_pending_start_per_owner.sql"
     const applied =
       scenario === "fresh database"
         ? []
@@ -136,6 +137,7 @@ test.each(["fresh database", "existing Wrangler ledger", "ledger with pins"])(
               name !== liveKeyMigration &&
               name !== sessionsMigration &&
               name !== sessionTriggerMigration &&
+              name !== pendingStartMigration &&
               name !== (scenario === "ledger with pins" ? "0017_comment_sends.sql" : pinsMigration),
           )
     const expected = entries.filter((entry) => !applied.includes(entry))
@@ -844,6 +846,30 @@ test("page buttons and folder projects start empty on existing drops, and a drop
     }
     db.exec("UPDATE agent_feed_events SET status = 'failed' WHERE kind = 'start'")
     start.run()
+  } finally {
+    db.close()
+  }
+})
+
+test("the released Worker still picks a session while a deploy has migrated but not yet switched Workers", () => {
+  const db = new DatabaseSync(":memory:")
+  try {
+    for (const migration of dropMigrations()) db.exec(migration.sql)
+    db.exec(`INSERT INTO user (id, name, email) VALUES ('ada', 'Ada', 'ada@example.com');
+      INSERT INTO drops (id, owner_id, kind, title, filename, actor_kind, actor_name, created_at, updated_at)
+        VALUES ('doc', 'ada', 'html', 'Doc', 'doc.html', 'browser', 'Ada', 1, 1)`)
+    const pick = db.prepare(`INSERT INTO drop_agent_sessions (drop_id, owner_id, session, picked_by, picked_at)
+      VALUES ('doc', 'ada', ?, 'owner', ?)
+      ON CONFLICT (drop_id, session) DO UPDATE SET picked_by = excluded.picked_by, picked_at = excluded.picked_at`)
+    pick.run("one", 1)
+    pick.run("one", 2)
+    assert.deepEqual(
+      { ...db.prepare("SELECT session, picked_at FROM drop_agent_sessions").get() },
+      {
+        session: "one",
+        picked_at: 2,
+      },
+    )
   } finally {
     db.close()
   }
