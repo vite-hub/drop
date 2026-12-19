@@ -148,7 +148,6 @@ textarea[readonly] { cursor: progress; opacity: .7; }
 .draft-shot:disabled { cursor: progress; }
 .draft-shot:disabled .crop, .draft-shot:disabled .shot-copy { visibility: hidden; }
 .draft-shot:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
-.draft-shot .shot-copy { pointer-events: none; }
 .pop:has(.draft-shot:not([hidden])) textarea { height: 46px; }
 .files:empty { display: none; }
 .file { position: relative; width: 52px; height: 52px; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; background: var(--soft); }
