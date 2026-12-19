@@ -202,7 +202,7 @@ const { drizzleAdapter } = await import("better-auth/adapters/drizzle")
 // Imported once `state` exists: the stubs it loads read `globalThis.dropTest`.
 const { guestAccounts, guestUserHook } = await import("../../server/utils/guests.ts")
 const { default: database } = await import("../../server/databases/default/index.ts")
-export const guestAuth = () =>
+const guestAuth = () =>
   betterAuth({
     baseURL: "https://drop.example",
     secret: "test-only-secret-at-least-thirty-two-characters",
