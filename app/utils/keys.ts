@@ -17,7 +17,6 @@ export const keys = {
   dropSearch: "drop-search",
   people: (id: string) => `people:${id}`,
   agents: "agents",
-  agentMachines: "agent-machines",
   skills: "skills",
   mcpCatalog: "mcp-catalog",
   oauthClient: "oauth-client",
