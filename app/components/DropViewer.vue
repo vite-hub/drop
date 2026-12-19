@@ -2483,7 +2483,14 @@ async function focusComment(comment: DropComment, { keepFocus: preserveFocus = f
     }
   }
   if (!inline) {
-    popover.value = { type: "thread", id: comment.id, requestId: comment.requestId, x: 0, y: 0, keepFocus: preserveFocus }
+    popover.value = {
+      type: "thread",
+      id: comment.id,
+      requestId: comment.requestId,
+      x: 0,
+      y: 0,
+      keepFocus: preserveFocus,
+    }
     showComments()
   }
   const opened = popover.value

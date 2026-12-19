@@ -101,7 +101,8 @@ async function open(browser) {
   return { page, posts }
 }
 
-const rows = (page) => page.locator("button[data-thread-id]").evaluateAll((items) => items.map((item) => item.dataset.threadId))
+const rows = (page) =>
+  page.locator("button[data-thread-id]").evaluateAll((items) => items.map((item) => item.dataset.threadId))
 
 test("the chips filter the PR's threads and Drop's own", { timeout: 60_000 }, async () => {
   const browser = await chromium.launch()
