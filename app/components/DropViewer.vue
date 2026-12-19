@@ -11,6 +11,7 @@ import type { VideoFrame } from "~/components/viewer/ViewerVideo.vue"
 import { breakpointsTailwind, promiseTimeout } from "@vueuse/core"
 import type { EditPreviewTarget, ReadEditPoint, ViewerVariants } from "~/composables/useViewerFrame"
 import type { ViewerTool } from "~/composables/useViewerAnnotations"
+import type { PromptSlot } from "~/utils/agent-status"
 import { absoluteFileLinks } from "#shared/embedded-images"
 import { expiryLabel } from "#shared/expiry"
 import { dropPath } from "#shared/links"
@@ -1977,7 +1978,7 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
   if (inboxDropPath) groups.push([{ label: "Open drop", icon: "i-mingcute-arrow-right-up-line", to: inboxDropPath }])
   let group = ""
   for (const action of actions) {
-    if (inBar(action)) continue
+    if (inBar(action) && !(action.id === "copy-prompt" && promptInMenu(pillLayout.value, promptState.value))) continue
     if (action.group !== group) groups.push([])
     groups.at(-1)?.push(action.item)
     group = action.group
@@ -3097,7 +3098,7 @@ const siteFields = provideSiteCommentFields(
   () => drop.value,
   () => site?.address.value?.origin,
 )
-provideDropComments({
+const { user: commentUser } = provideDropComments({
   fields: siteFields,
   source: () => panelComments.value,
   scope: () => activityScope.value,
@@ -3189,6 +3190,16 @@ const hasPageComments = computed(() => pageTabShown.value && wholePage.value.len
 const pillNeeded = computed(() => reviewing.value || Boolean(variants.value && !lightbox.value && !shownVersion.value))
 const pillFolded = computed(() => zenOn.value && !pillNeeded.value)
 const commentTrack = computed(() => hasComments.value && !trashed.value && !marking.value)
+const agentListens = computed(() => agentOwner.value && Boolean(drop.value.everyplace))
+const { conversation: agentState, start: startAgent } = useAgentConversation(
+  () => drop.value.id,
+  () => agentListens.value && commentTrack.value && Boolean(showCopyPrompt.value) && !agentShown.value,
+  () => commentUser.value!,
+)
+const promptState = computed<PromptSlot>(() => (agentListens.value ? promptSlot(agentState.value) : { kind: "copy" }))
+const agentInBar = computed(
+  () => promptState.value.kind !== "copy" && barActions.value.some((action) => action.id === "copy-prompt"),
+)
 watchEffect(() => {
   recovery.docked.value = Boolean(
     commentTrack.value && deliveryCount.value && (!pillFolded.value || peek.value) && !siteRef.value?.capturing,
@@ -3943,6 +3954,7 @@ watch(
               ref="siteRef"
               :address="site?.address.value?.href"
               :build="site?.build.value"
+              :agent="agentInBar"
               :comments="comments"
               :dock-top="reviewDock?.top"
               :drop="drop"
@@ -4371,8 +4383,15 @@ watch(
                 @click="reviewTab === 'review' ? closeReview() : showReview()"
               />
               <template v-for="action in barActions" :key="action.id">
+                <LazyViewerAgentBar
+                  v-if="action.id === 'copy-prompt' && agentState && promptState.kind !== 'copy'"
+                  :state="promptState"
+                  :conversation="agentState"
+                  :submit="startAgent"
+                  @open="showAgent(undefined, false)"
+                />
                 <ViewerCopyPrompt
-                  v-if="action.id === 'copy-prompt'"
+                  v-else-if="action.id === 'copy-prompt'"
                   :count="waiting.length"
                   :errors="pageErrors.length"
                   :value="prompt"

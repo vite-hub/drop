@@ -106,6 +106,7 @@ const VITEHUB: Record<Host, NonNullable<NuxtConfig["vitehub"]>> = {
       cron: {
         cleanup: "0 0 * * *",
         "agent-drafts": "0 0 * * *",
+        "agent-feed": "0 0 * * *",
         "activity-events": "0 0 * * *",
         ...(webhookHosts ? { "events/sweep": "0 0 * * *" } : {}),
       },
