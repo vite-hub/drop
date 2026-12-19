@@ -1,5 +1,6 @@
 import { and, desc, eq, isNotNull, sql } from "drizzle-orm"
 import { db } from "vite-hub/database"
+import { HTTPError } from "vite-hub/server"
 import type { ResponsibleSession } from "#shared/agent-thread"
 import { dropAgentSessions } from "../databases/default/index"
 import { notifyAgent } from "./agent-notices"
@@ -44,18 +45,22 @@ export async function pickAgentSession(drop: Owned, who: Pick<Identity, "actorKi
   await db.batch([
     db.update(dropAgentSessions).set({ pickedBy: null, pickedAt: null }).where(ofOwner(drop)),
     db
+      .update(dropAgentSessions)
+      .set(pick)
+      .where(and(ofOwner(drop), eq(dropAgentSessions.session, session))),
+    db
       .insert(dropAgentSessions)
       .values({ dropId: drop.id, ownerId: drop.ownerId, session, ...pick })
-      .onConflictDoUpdate({
-        target: [dropAgentSessions.dropId, dropAgentSessions.ownerId, dropAgentSessions.session],
-        set: pick,
-      }),
+      .onConflictDoNothing(),
     db
       .delete(dropAgentSessions)
       .where(
         and(ofOwner(drop), sql`${dropAgentSessions.pickedAt} IS NULL AND ${dropAgentSessions.lastPublishedAt} IS NULL`),
       ),
   ])
+  const responsible = await responsibleSession(drop)
+  if (responsible?.session !== session)
+    throw new HTTPError({ status: 409, statusText: "Another admin's session has that id on this drop." })
   await notifyAgent(drop)
-  return (await responsibleSession(drop))!
+  return responsible
 }
