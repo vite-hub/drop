@@ -22,7 +22,7 @@ beforeEach(() => {
 afterEach(settle)
 
 const call = mcp([updateDrop])
-const conversation = async (id = "doc") => (await ask(ada, agentGet, `/api/drops/${id}/agent`, { id })).body
+const conversation = async (id = "doc", who = ada) => (await ask(who, agentGet, `/api/drops/${id}/agent`, { id })).body
 const start = (body = {}, who = ada, id = "doc") =>
   ask(who, startPost, `/api/drops/${id}/agent/start`, {
     method: "POST",
@@ -46,7 +46,7 @@ const ack = async (event, status, session) => {
 const agentOf = (project) => JSON.stringify({ harness: "Codex", session: { thread: "old", project } })
 
 test("the suggested project is the last one the owner published from, then the nearest folder's, then none", async () => {
-  assert.deepEqual((await conversation()).start, { project: null, last: null, allowed: true })
+  assert.deepEqual((await conversation()).start, { project: null, projects: [], last: null, allowed: true })
   sql.exec("UPDATE drops SET parent_id = 'near' WHERE id = 'doc'")
   assert.equal((await patch("top", { agentProject: "top-project" })).status, 200)
   assert.equal((await conversation()).start.project, "top-project")
@@ -58,6 +58,17 @@ test("the suggested project is the last one the owner published from, then the n
   insertVersion("doc", 1, { agent: agentOf("own"), publisher_id: "ada" })
   sql.prepare("UPDATE drops SET agent = ?, publisher_id = 'mate', version = 2 WHERE id = 'doc'").run(agentOf("theirs"))
   assert.equal((await conversation()).start.project, "own")
+})
+
+test("the start form lists the projects the owner's computers name, once each, and the session starts in the chosen one", async () => {
+  await computer("old").take()
+  assert.deepEqual((await conversation()).start.projects, [])
+  await computer("one", { projects: ["reports", "site"] }).take()
+  await computer("two", { projects: ["site", "docs"] }).take()
+  await computer("bob's", { owner: "boss", projects: ["secret"] }).take()
+  assert.deepEqual((await conversation()).start.projects, ["reports", "site", "docs"])
+  assert.equal((await start({ project: "docs" })).status, 200)
+  assert.equal((await computer("two", { projects: ["site", "docs"] }).take())[0].project, "docs")
 })
 
 test("only its admin owner gives a folder a project, and reads it back", async () => {
@@ -74,13 +85,50 @@ test("only its admin owner gives a folder a project, and reads it back", async (
   assert.equal(sql.prepare("SELECT agent_project FROM drops WHERE id = 'top'").get().agent_project, null)
 })
 
-test("only the admin who owns the drop starts a session", async () => {
-  for (const who of [mate, boss, guest]) assert.ok([401, 403, 404].includes((await start({}, who)).status))
+test("only an admin who may comment on the drop starts a session", async () => {
+  for (const who of [mate, guest]) assert.ok([401, 403, 404].includes((await start({}, who)).status))
   assert.equal((await start({ project: "" })).status, 400)
   assert.equal((await start({ project: "x".repeat(201) })).status, 400)
   sql.exec("UPDATE drops SET trashed_at = 1 WHERE id = 'doc'")
   assert.equal((await start()).status, 409)
+  assert.equal((await start({}, boss)).status, 404)
   assert.deepEqual(events(), [])
+})
+
+test("another admin's start goes to their own computers, and each of them sees only their own start", async () => {
+  const theirs = computer("boss's", { owner: "boss", projects: ["boss-work"] })
+  await theirs.take()
+  await computer("one", { projects: ["reports"] }).take()
+  assert.deepEqual((await conversation("doc", boss)).start, {
+    project: null,
+    projects: ["boss-work"],
+    last: null,
+    allowed: true,
+  })
+  const requestId = crypto.randomUUID()
+  const mine = await start({ requestId })
+  assert.equal(mine.status, 200)
+  const asked = await start({ requestId, project: "boss-work" }, boss)
+  assert.equal(asked.status, 200)
+  assert.equal(asked.body.project, "boss-work")
+  assert.deepEqual(
+    events().map(({ owner_id, project }) => [owner_id, project]),
+    [
+      ["ada", "reports"],
+      ["boss", "boss-work"],
+    ],
+  )
+  assert.deepEqual(
+    (await theirs.take()).map(({ project }) => project),
+    ["boss-work"],
+  )
+  assert.deepEqual(
+    (await laptop.take()).map(({ project }) => project),
+    ["reports"],
+  )
+  assert.deepEqual((await conversation()).start.last, mine.body.last)
+  assert.deepEqual((await conversation("doc", boss)).start.last, asked.body.last)
+  assert.deepEqual((await start({ requestId })).body, mine.body)
 })
 
 test("a start gives one event with the project, and a second one waits for the first", async () => {
@@ -194,7 +242,9 @@ test("a started session that replied or published before it ended reads as repli
   await ack(again, "delivered", "B")
   // A claude run is acked delivered only once it exits, after it published.
   sql.exec("UPDATE agent_feed_events SET created_at = created_at - 2000")
-  sql.prepare("UPDATE drop_agent_sessions SET last_published_at = ? WHERE session = 'B'").run(Date.now() - 1000)
+  sql
+    .prepare("UPDATE drops SET agent = ?, version = version + 1, updated_at = ? WHERE id = 'doc'")
+    .run(JSON.stringify({ harness: "Codex", session: { thread: "B" } }), Date.now() - 1000)
   await ack(again, "ended")
   assert.equal((await conversation()).start.last.status, "replied")
 
@@ -208,6 +258,83 @@ test("a started session that replied or published before it ended reads as repli
   await connect.replied(earlier.messageId)
   await ack(third, "ended")
   assert.equal((await conversation()).start.last.status, "replied")
+})
+
+test("an admin on someone else's drop sees only their own latest notice in the bar", async () => {
+  await pick("A")
+  await send()
+  const [message] = await laptop.take(0)
+  await ack(message, "working")
+  assert.equal((await conversation()).notice.status, "working")
+  assert.equal((await conversation("doc", boss)).notice, null)
+})
+
+test("a start reads as replied only from its own admin's replies and publishes", async () => {
+  const theirs = computer("boss's", { owner: "boss" })
+  const ackAs = (machine, event, status, session) => machine.ack({ id: event.id, status, ...(session && { session }) })
+  const sendAs = (who) =>
+    ask(who, messagePost, "/api/drops/doc/agent/messages", {
+      method: "POST",
+      body: { body: "Hello", requestId: crypto.randomUUID() },
+      id: "doc",
+    })
+  const lastOf = async (who) => (await conversation("doc", who)).start.last.status
+
+  await start({}, boss)
+  const [bossStart] = await theirs.take(0)
+  await ackAs(theirs, bossStart, "delivered", "B")
+  await start()
+  const [adaStart] = await laptop.take(0)
+  await ack(adaStart, "delivered", "A")
+  await sendAs(ada)
+  const [adaMessage] = await laptop.take(adaStart.seq)
+  await ack(adaMessage, "working")
+  await connect.replied(adaMessage.messageId)
+  await ackAs(theirs, bossStart, "ended")
+  assert.equal(await lastOf(boss), "ended")
+
+  sql.exec("DELETE FROM agent_feed_events; DELETE FROM drop_agent_sessions")
+  await start({}, boss)
+  const [bossAgain] = await theirs.take(0)
+  await ackAs(theirs, bossAgain, "delivered", "B")
+  await start()
+  const [adaAgain] = await laptop.take(0)
+  await ack(adaAgain, "delivered", "A")
+  await sendAs(boss)
+  const [bossMessage] = await theirs.take(bossAgain.seq)
+  await ackAs(theirs, bossMessage, "working")
+  await connect.replied(bossMessage.messageId)
+  await ack(adaAgain, "ended")
+  assert.equal(await lastOf(ada), "ended")
+
+  sql.exec("DELETE FROM agent_feed_events; DELETE FROM drop_agent_sessions")
+  await start({}, boss)
+  const [published] = await theirs.take(0)
+  await ackAs(theirs, published, "delivered", "B")
+  sql
+    .prepare(
+      "UPDATE drops SET publisher_id = 'boss', agent = ?, version = version + 1, updated_at = ? WHERE id = 'doc'",
+    )
+    .run(JSON.stringify({ harness: "Codex", session: { thread: "B" } }), Date.now())
+  await ackAs(theirs, published, "ended")
+  assert.equal(await lastOf(boss), "replied")
+})
+
+test("an admin who names another admin's session on the same drop is refused, and the other's pick stays", async () => {
+  const pickAs = (who, session) =>
+    ask(who, sessionPut, "/api/drops/doc/agent/session", { method: "PUT", body: { session }, id: "doc" })
+  const picks = () =>
+    sql
+      .prepare("SELECT owner_id, session, picked_at FROM drop_agent_sessions WHERE picked_at IS NOT NULL")
+      .all()
+      .map((row) => ({ ...row }))
+  await pickAs(ada, "shared")
+  const before = picks()
+  assert.equal((await pickAs(boss, "shared")).status, 409)
+  assert.deepEqual(picks(), before)
+  assert.equal((await conversation()).responsible.session, "shared")
+  assert.equal((await pickAs(boss, "theirs")).status, 200)
+  assert.equal((await conversation("doc", boss)).responsible.session, "theirs")
 })
 
 test("a message whose turn ended without a reply lets the owner start a session", async () => {

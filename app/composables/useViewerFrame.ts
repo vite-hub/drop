@@ -712,6 +712,7 @@ export function useViewerFrame(options: {
       case "mark-retry":
       case "moves":
       case "move-over":
+      case "drawing":
       case "draft-place":
       case "page-click":
         annotations.receive(message, box)
