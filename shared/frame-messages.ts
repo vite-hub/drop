@@ -47,6 +47,7 @@ export const FrameMessage = v.variant("type", [
   v.object({ type: v.literal("frame-request"), id: v.string(), ...path }),
   v.object({ type: v.literal("page"), page: v.string(), html: v.optional(v.string()) }),
   v.object({ type: v.literal("copy"), text: v.string() }),
+  v.object({ type: v.literal("tour"), href: v.pipe(v.string(), v.maxLength(4096)) }),
   v.object({
     type: v.literal("download-png"),
     name: v.pipe(v.string(), v.regex(/^[a-z0-9][a-z0-9-]{0,119}\.png$/)),

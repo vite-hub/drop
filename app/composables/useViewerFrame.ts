@@ -94,6 +94,7 @@ export function useViewerFrame(options: {
   neighbours?: () => readonly DropDetail[]
   heading?: (id: string, copy: boolean) => void
   question?: (id: string) => void
+  tour?: (href: string) => void
   questions?: (placed: string[], shown: string[]) => void
   editable?: Ref<boolean>
   editLayout?: (layout: Extract<FrameMessage, { type: "edit-layout" }>) => void
@@ -563,6 +564,9 @@ export function useViewerFrame(options: {
         return void copy(message.text)
       case "heading":
         if (drop.value.kind === "markdown") options.heading?.(message.id, message.copy === true)
+        return
+      case "tour":
+        if (drop.value.kind === "markdown") options.tour?.(message.href)
         return
       case "question":
         if (drop.value.kind === "markdown") options.question?.(message.id)

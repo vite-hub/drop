@@ -1028,6 +1028,24 @@ test("Drop's frame gets the element under a box it asks the script about, once i
   }
 }, 30_000)
 
+test("a tour link with a step starts the tour on the first step inside the preview", async () => {
+  const browser = await chromium.launch()
+  try {
+    const key = crypto.randomUUID()
+    const steps = [{ after: SITE + "/", before: "https://main.example/", title: "Step 0", target: "h1", alt: "Before" }]
+    const { page } = await open(browser, "", {
+      path: "/#drop-tour=" + key + "&step=0",
+      api: { "/api/review/tour": (route) => route.fulfill({ headers: CORS, json: { steps } }) },
+    })
+    page.setDefaultTimeout(3000)
+    const tour = page.locator("drop-review .tour")
+    await tour.getByText("Step 0").waitFor()
+    assert.ok(await tour.isVisible())
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
 test("the preview tour follows the live element, crosses pages and can be closed or restarted", async () => {
   const browser = await chromium.launch()
   try {

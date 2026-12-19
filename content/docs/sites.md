@@ -61,7 +61,7 @@ In **Review overview**, sign in and choose **Follow comments** beside **Comments
 
 ## Walk through changes {#tours}
 
-A Drop doc with `::before-after` comparisons has an **Open preview tour** link. Follow it and choose **Start Tour** in the comments bar. Connect to the site review if asked. The preview needs to be running with [the script](#install) or the [extension](/docs/extension).
+A Drop doc with `::before-after` comparisons has a **Start Tour** link. Follow it and the tour starts in the preview. On a preview opened with that link, **Start Tour** is also in the comments bar. Connect to the site review if asked. The preview needs to be running with [the script](#install) or the [extension](/docs/extension).
 
 Each link starts with the highest-priority change on that preview. The extension needs an existing review or notes for that site. Starting a tour never creates private notes. If **Start Tour** is missing, update the extension. On a site with the script installed, you can also turn off the extension for that site and reload. In Firefox, enable **On this site** to keep the toolbar across pages.
 

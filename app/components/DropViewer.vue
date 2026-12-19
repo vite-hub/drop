@@ -1055,6 +1055,7 @@ const { docFrames, contentOrigin, frameScheme, pageScheme, ready, send, unplaced
     unreadMessages,
     neighbours: () => inboxNeighbours?.value ?? inFolder.neighbours.value,
     question: (id) => openQuestion(id),
+    tour: startTour,
     questions: (placed, shown) => (docQuestions.value = { placed, shown }),
     editable: clickToEdit,
     editLayout({ top, left, width, blockTop }) {
@@ -3597,6 +3598,11 @@ function nextQuestion() {
   if (next) send({ type: "focus-draft", selector: `[data-question="${CSS.escape(next.id)}"]` })
   else answerQuestion()
 }
+async function startTour(href: string) {
+  const opened = await openReview({ tour: href }).catch(() => null)
+  await (opened ? navigateTo(opened.to) : navigateTo(href, { external: true, open: { target: "_blank" } }))
+}
+
 function openQuestion(id: string) {
   const index = decisions.value?.findIndex((decision) => decision.id === id) ?? -1
   if (index < 0) return
