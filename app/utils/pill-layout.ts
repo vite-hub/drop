@@ -87,6 +87,3 @@ export function currentPill(saved: PillLayout, inbox = false): PillLayout {
 export function pillShortcut(event: Pick<KeyboardEvent, "key" | "shiftKey">) {
   return /^[a-z]$/i.test(event.key) ? (event.shiftKey ? "Shift+" : "") + event.key.toUpperCase() : undefined
 }
-
-export const promptInMenu = (layout: Pick<PillLayout, "bar">, slot: { kind: string }) =>
-  slot.kind !== "copy" || !layout.bar.includes("copy-prompt")

@@ -15,14 +15,12 @@ const props = defineProps<{
 const emit = defineEmits<{
   copyLink: [comment: DropComment]
   copyPrompt: [comment: DropComment]
-  sendToAgent: [comment: DropComment]
   copyImage: [comment: DropComment, url: string]
   focus: [comment: DropComment]
   resolve: [id: string, resolved: boolean]
 }>()
 
 const { canResolve } = injectDropComments()!
-const agentOwner = useAgentOwner()
 const filter = ref<"open" | "resolved">("open")
 const openCount = computed(() => props.comments.filter((comment) => !comment.resolved).length)
 const resolvedCount = computed(() => props.comments.length - openCount.value)
@@ -113,9 +111,7 @@ function pageLabel(url: URL) {
             :class="
               !comment.delivery && [
                 screenshots.get(comment.id) ? 'pr-16 pointer-coarse:pr-20' : 'pr-8 pointer-coarse:pr-10',
-                ['', 'mr-8 pointer-coarse:mr-11', 'mr-16 pointer-coarse:mr-22'][
-                  Number(awaitsAgent(comment)) + Number(agentOwner && needsLook(comment))
-                ],
+                awaitsAgent(comment) && 'mr-8 pointer-coarse:mr-11',
               ]
             "
             type="button"
@@ -155,16 +151,6 @@ function pageLabel(url: URL) {
                 size="xs"
                 variant="ghost"
                 @click="emit('copyPrompt', comment)"
-              />
-            </UiTooltip>
-            <UiTooltip v-if="agentOwner && needsLook(comment)" text="Send to agent">
-              <UiButton
-                :aria-label="`Send comment #${comment.n} to agent`"
-                class="touch-manipulation text-muted pointer-coarse:size-11"
-                icon="i-mingcute-ai-line"
-                size="xs"
-                variant="ghost"
-                @click="emit('sendToAgent', comment)"
               />
             </UiTooltip>
             <UiTooltip v-if="screenshots.get(comment.id)" text="Copy full screenshot">

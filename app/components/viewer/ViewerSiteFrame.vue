@@ -11,7 +11,6 @@ const props = defineProps<{
   build?: string
   reviewing: boolean
   dockTop?: number
-  agent?: boolean
 }>()
 const emit = defineEmits<{
   close: []
@@ -61,11 +60,11 @@ const { bottom: frameBottom } = useElementBounding(siteFrame)
 const dockCover = computed(() => (props.dockTop ? Math.max(0, Math.round(frameBottom.value - props.dockTop)) : 0))
 function hello() {
   siteFrame.value?.contentWindow?.postMessage(
-    { __drop: true, type: "hello", bar: dockCover.value, agent: props.agent },
+    { __drop: true, type: "hello", bar: dockCover.value },
     new URL(props.address).origin,
   )
 }
-watch([dockCover, () => props.agent], hello)
+watch(dockCover, hello)
 onMounted(() => {
   if (!siteFrame.value?.contentDocument) hello()
 })

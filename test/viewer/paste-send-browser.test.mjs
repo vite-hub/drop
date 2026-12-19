@@ -66,7 +66,6 @@ const entry = `
   window.useHead = () => {}
   window.useInboxDelivery = () => ({ account: () => undefined })
   window.useNotify = () => ({ done: () => {} })
-  window.useAgentOwner = () => Vue.ref(false)
   window.useConfirm = () => async () => false
   window.useVersionTo = () => () => ""
   window.injectDrop = () => ({ drop: { data: Vue.ref({ kind: "markdown", versions: [] }) } })

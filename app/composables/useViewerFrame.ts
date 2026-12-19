@@ -109,8 +109,6 @@ export function useViewerFrame(options: {
   docIntent?: (what: "markdown" | "folder") => void
   docCopied?: (ok: boolean, error?: string) => void
   openDrop?: (id: string) => void
-  agentAction?: (id: string) => void
-  agentSuggest?: (text: string) => void
   palette?: () => void
   toggleZen?: () => void
   escape?: () => boolean
@@ -663,12 +661,6 @@ export function useViewerFrame(options: {
         return
       case "variants":
         if (options.variantBar && ready.value) variants.value = { ...message }
-        return
-      case "agent-action":
-        if (drop.value.kind === "html") options.agentAction?.(message.id)
-        return
-      case "agent-suggest":
-        if (drop.value.kind === "html") options.agentSuggest?.(message.text)
         return
       case "touch":
         return options.touch?.(message, box)
