@@ -90,9 +90,9 @@ function escape(event: KeyboardEvent) {
             ? emit('diff')
             : $event === 'timeline'
               ? emit('timeline')
-            : $event === 'agent'
-              ? emit('agent')
-              : emit('comments')
+              : $event === 'agent'
+                ? emit('agent')
+                : emit('comments')
     "
     @update:panel-open="emit('close')"
   >
