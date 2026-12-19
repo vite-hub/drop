@@ -562,20 +562,10 @@ test("page tokens are OAuth tokens for the page's review only, hide the drop, an
   })
 })
 
-test("sealed page tokens minted before the OAuth tokens still work until they expire", async () => {
+test("sealed page tokens minted before the OAuth tokens are rejected", async () => {
   const event = request("/")
   const old = (claims) => seal(event, "token", { d: "site", n: "Ada", o: SITE, ...claims })
-  const value = await old({ u: "ada", e: 2_000 + 12 * 3_600_000 })
-  assert.ok(await readReviewToken(event, value, 2_000))
-  assert.equal(await readReviewToken(event, value, 2_000 + 12 * 3_600_000), null, "expired")
-  const bytes = Buffer.from(value, "base64url")
-  bytes[bytes.length - 1] ^= 1
-  assert.equal(await readReviewToken(event, bytes.toString("base64url"), 2_000), null, "a changed token")
-  const secret = state.authSecret
-  state.authSecret = "another-secret"
-  assert.equal(await readReviewToken(event, value, 2_000), null, "another Drop's secret")
-  state.authSecret = secret
-
+  assert.equal(await readReviewToken(event, await old({ u: "ada", e: Date.now() + 60_000 })), null)
   site()
   state.who = null
   const guest = await old({
@@ -584,10 +574,7 @@ test("sealed page tokens minted before the OAuth tokens still work until they ex
     n: "Ole (guest)",
     e: Date.now() + 60_000,
   })
-  assert.equal((await comment(guest, { body: "From an old token" })).status, 200)
-  const [thread] = (await json(await count(guest, "/pricing?plan=pro"))).threads
-  assert.deepEqual([thread.body, thread.mine], ["From an old token", true])
-  assert.equal((await count(await old({ u: null, g: "guest:x", e: Date.now() - 1 }), "/")).status, 401, "expired")
+  assert.equal((await comment(guest, { body: "From an old token" })).status, 401)
 })
 
 test("a guest's page token is theirs alone, and can't be moved to another guest", async () => {

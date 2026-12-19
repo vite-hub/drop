@@ -352,17 +352,16 @@ test("the extension's review session is an OAuth token for the review API only, 
   assert.equal(await readReviewToken(request("/"), `${head}.${body}.${signature.slice(0, -2)}AA`), null)
 })
 
-test("sealed extension sessions minted before the OAuth tokens still work until they expire", async () => {
+test("sealed extension sessions minted before the OAuth tokens are rejected", async () => {
   review("site")
   const grant = await liveNotesGrant(request("/"), adaId, { clientId })
   const old = (e, extra = {}) =>
     seal(request("/"), "token", { d: "site", u: adaId, n: "Ada", o: SITE, e, x: 1, grant, ...extra })
   const token = await old(Date.now() + 300_000)
-  assert.equal((await readReviewToken(request("/"), token)).x, 1)
+  assert.equal(await readReviewToken(request("/"), token), null)
   const comments = (bearerToken) =>
     answer(commentsGet, request("/api/review/comments?page=/", { headers: bearer(bearerToken) }))
-  assert.equal((await comments(token)).status, 200)
-  assert.equal((await comments(await old(Date.now() - 1))).status, 401, "expired")
+  assert.equal((await comments(token)).status, 401)
   assert.equal((await comments(await old(Date.now() + 300_000, { grant: "gone" }))).status, 401, "revoked grant")
 })
 
