@@ -238,7 +238,6 @@ export function createCommentsOutbox(
         if (!who) return
         const transport = dropTransport({
           fetch: $fetch,
-          held: who.held,
           ...(who.account === GUEST_ACCOUNT ? {} : { as: who.account }),
           async created(requestId, drop, comment, threadId) {
             sentHere.add(requestId)

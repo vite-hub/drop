@@ -601,6 +601,40 @@ test("missing earlier-version anchors stay unplaced while overlays are hidden or
   }
 }, 30_000)
 
+test("words selected inside text the page is editing get no Comment or Suggest bar", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, frame } = await open(browser, 1440)
+    const select = (selector) =>
+      frame.evaluate((selector) => {
+        const p = document.querySelector(selector)
+        const range = document.createRange()
+        range.selectNodeContents(p)
+        getSelection().removeAllRanges()
+        getSelection().addRange(range)
+        document.dispatchEvent(new MouseEvent("mouseup"))
+      }, selector)
+    await frame.evaluate(() => {
+      const p = document.createElement("p")
+      p.id = "price"
+      p.textContent = "39 per surveyor, monthly"
+      p.contentEditable = "plaintext-only"
+      document.querySelector("main > article").append(p)
+    })
+    await select("#price")
+    await select("main > article > p:first-of-type")
+    await page.waitForFunction(() =>
+      window.posts.some((m) => m.type === "selection" && m.quote?.startsWith("Drop keeps")),
+    )
+    assert.deepEqual(
+      await page.evaluate(() => window.posts.filter((m) => m.type === "selection" && m.quote?.includes("surveyor"))),
+      [],
+    )
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
 test("a comment stays on the selected occurrence of repeated words after the paragraph is replaced", async () => {
   const browser = await chromium.launch()
   try {

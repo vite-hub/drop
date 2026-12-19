@@ -3,22 +3,43 @@ import { Workbench } from "vite-hub/ui"
 import "vite-hub/ui/styles/core.css"
 
 type Tab = "review" | "diff" | "comments" | "agent"
-const props = defineProps<{ tab: Tab | null; review: boolean; hasComments: boolean; agent: boolean }>()
+const props = defineProps<{
+  tab: Tab | null
+  review: boolean
+  hasComments: boolean
+  agent: boolean
+  home?: string
+}>()
 const emit = defineEmits<{ close: []; review: []; diff: []; comments: []; agent: [] }>()
 const Icon = resolveComponent("Icon")
 const all = [
-  { id: "review", label: "GitHub Review", icon: () => h(Icon, { name: "i-mingcute-github-line" }), pinned: true },
-  { id: "diff", label: "Diff", icon: () => h(Icon, { name: "i-mingcute-code-line" }), pinned: true },
-  { id: "comments", label: "All comments", icon: () => h(Icon, { name: "i-mingcute-chat-1-line" }), pinned: true },
-  { id: "agent", label: "Agent", icon: () => h(Icon, { name: "i-mingcute-ai-line" }), pinned: true },
+  { id: "review", label: "GitHub Review", icon: () => h(Icon, { name: "i-mingcute-github-line" }) },
+  { id: "diff", label: "Diff", icon: () => h(Icon, { name: "i-mingcute-code-line" }) },
+  { id: "comments", label: "All comments", icon: () => h(Icon, { name: "i-mingcute-chat-1-line" }) },
+  { id: "agent", label: "Agent", icon: () => h(Icon, { name: "i-mingcute-ai-line" }) },
 ]
-const surfaces = computed(() =>
-  props.review || props.agent
-    ? all.filter(({ id }) =>
-        id === "review" || id === "diff" ? props.review : id === "comments" ? props.hasComments : props.agent,
-      )
-    : [],
+const homeSurface = computed(() =>
+  props.home
+    ? {
+        id: "home",
+        label: props.home === "site" ? "Preview" : "Document",
+        icon: () => h(Icon, { name: props.home === "site" ? "i-mingcute-eye-2-line" : "i-mingcute-document-2-line" }),
+        mainOnly: props.home === "site",
+      }
+    : undefined,
 )
+const surfaces = computed(() => [
+  ...(homeSurface.value ? [homeSurface.value] : []),
+  ...(props.review || props.agent
+    ? all
+        .filter(({ id }) =>
+          id === "review" || id === "diff" ? props.review : id === "comments" ? props.hasComments : props.agent,
+        )
+        .map((surface) => ({ ...surface, pinned: !props.home }))
+    : []),
+])
+const workbench = useTemplateRef<{ locateSurface: (id: string) => { kind: string } | null }>("workbench")
+const panelOpen = computed(() => !!props.tab && workbench.value?.locateSurface(props.tab)?.kind !== "column")
 watch(
   () => props.tab,
   (tab, previous) => {
@@ -41,12 +62,14 @@ function escape(event: KeyboardEvent) {
 <template>
   <Workbench
     id="drop-review"
+    ref="workbench"
     :surfaces="surfaces"
+    :home="homeSurface?.id"
     panel-label="Review panel"
     :default-width="384"
-    storage-key="drop-review"
-    :surface="tab ?? surfaces[0]?.id ?? 'review'"
-    :panel-open="!!tab"
+    :storage-key="home ? `drop-review-columns-${home}` : 'drop-review'"
+    :surface="tab ?? surfaces.find(({ id }) => id !== 'home')?.id ?? 'review'"
+    :panel-open="panelOpen"
     keep-mounted
     @keydown.esc="escape"
     @update:surface="
@@ -60,7 +83,8 @@ function escape(event: KeyboardEvent) {
     "
     @update:panel-open="emit('close')"
   >
-    <slot />
+    <slot v-if="!home" />
+    <template v-if="home" #surface-home><slot /></template>
     <template #surface-review>
       <div class="min-h-0 flex-1 overflow-y-auto"><slot name="review" /></div>
     </template>

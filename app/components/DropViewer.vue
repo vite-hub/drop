@@ -2254,6 +2254,7 @@ function finishMove() {
   annotations.finishing.value = true
   send({ type: "move", do: "done" })
 }
+watch(annotations.moveCommentRequests, finishMove)
 const stepMove = (step: "undo" | "redo") => moving.value && send({ type: "move", do: step })
 function colorMark(color: MarkColor) {
   pen.color = color
@@ -3805,6 +3806,7 @@ watch(
     :review="!!githubReview && !trashed"
     :has-comments="hasComments"
     :agent="!!agentOwner && !trashed"
+    :home="drop.githubReview ? drop.kind : undefined"
     @review="showReview()"
     @diff="showReview('diff')"
     @comments="showComments"
