@@ -13,7 +13,7 @@ import { appPageLinks, MAX_LISTED_PAGES } from "#shared/project-bundle"
 import { answersOf, pollNotes, quizBlocks, quizResults } from "../../utils/answers"
 import { readBoard } from "../../utils/boards"
 import { agentFile } from "../../utils/agent-file"
-import { readAgentMessage, requireAgentOwner, waitingMessages } from "../../utils/agent-thread"
+import { readAgentMessage, requireAgentView, waitingMessages } from "../../utils/agent-thread"
 import { listComments, toolbarThreadsOn } from "../../utils/comments"
 import { type ChildReview, type DropRow, childReviews, dropDetail, permissions } from "../../utils/drops"
 import { type Identity, requireIdentity } from "../../utils/identity"
@@ -190,7 +190,7 @@ export default defineMcpTool({
         status: 404,
         message: `No drop found or access denied. Check the link and sign in with the account it was shared with. If needed, ask the owner for access.`,
       })
-    if (message) return privateMessage(requireAgentOwner(drop, who), who, message, event.url.origin)
+    if (message) return privateMessage(requireAgentView(drop, who), who, message, event.url.origin)
     const [watch] = await Promise.all([
       ownWatch(event, drop, who, undefined, harness),
       countView(event, drop, who, "beacon"),
@@ -213,9 +213,9 @@ export default defineMcpTool({
         ownerLastOpenedAt: drop.ownerLastOpenedAt === null ? null : new Date(drop.ownerLastOpenedAt).toISOString(),
       }),
     }
-    const ownAgent = who.role === "admin" && permissions(drop, who).owner
-    const waiting = ownAgent ? await waitingMessages(drop) : []
-    const pageActions = ownAgent && drop.pageActions?.length ? drop.pageActions : null
+    const ownAgent = who.role === "admin" && (permissions(drop, who).owner || permissions(drop, who).comment)
+    const waiting = ownAgent ? await waitingMessages(requireAgentView(drop, who)) : []
+    const pageActions = ownAgent && permissions(drop, who).owner && drop.pageActions?.length ? drop.pageActions : null
     const privateMessages = waiting.length ? { privateMessages: waiting } : {}
     const privateSections = waiting.length
       ? [

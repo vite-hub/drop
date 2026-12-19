@@ -49,6 +49,7 @@ export interface ResponsibleSession {
 
 export interface AgentStart {
   project: string | null
+  projects: string[]
   last: { status: AgentMessageStatus["status"]; at: number; session?: string } | null
 }
 
