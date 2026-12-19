@@ -34,6 +34,12 @@ export interface AgentMessageStatus {
   at: number
 }
 
+export interface AgentAnswerStatus extends AgentMessageStatus {
+  questionId: string
+  question: string | null
+  sentAt: number
+}
+
 export interface ResponsibleSession {
   session: string
   harness?: string
@@ -49,10 +55,11 @@ export interface AgentStart {
 export interface AgentConversation {
   thread: AgentMessage[]
   statuses: Record<string, AgentMessageStatus>
+  answers: AgentAnswerStatus[]
   notice: AgentMessageStatus | null
   responsible: ResponsibleSession | null
   sessions: { session: string; harness?: string; lastPublishedAt: number }[]
-  machine: { online: boolean; canStart: boolean }
+  machine: { online: boolean; canStart: boolean; signIn: boolean }
   version: number
   pageActions: PageAction[]
   start: AgentStart & { allowed: boolean }

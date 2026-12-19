@@ -647,7 +647,7 @@ export interface ConnectedAgent {
   name: string
   extension: boolean
   connectedAt: number | null
-  everyplace?: { scope: "notes" | "feed" | "full"; listening: boolean }
+  everyplace?: { scope: "notes" | "feed" | "full"; listening: boolean; signIn: boolean }
 }
 
 export interface Viewer {

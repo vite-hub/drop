@@ -30,9 +30,14 @@ const label = computed(() => {
 const tip = computed(() => {
   if (status.value === "starting") return "Starting a session on your computer"
   if (!status.value) return "A session answers for this drop"
-  return agentStatusLine(status.value, conversation.machine.online)
+  return agentStatusLine(status.value, conversation.machine.online, conversation.machine.signIn)
 })
-const failed = computed(() => status.value === "failed" || status.value === "gone" || status.value === "ended")
+const failed = computed(
+  () =>
+    status.value !== null &&
+    status.value !== "starting" &&
+    (status.value === "ended" || isFailing(status.value, conversation.machine.signIn)),
+)
 </script>
 
 <template>
@@ -51,6 +56,7 @@ const failed = computed(() => status.value === "failed" || status.value === "gon
         <ViewerAgentStart
           :can-start="conversation.machine.canStart"
           :online="conversation.machine.online"
+          :sign-in="conversation.machine.signIn"
           :since="conversation.responsible?.at ?? 0"
           :start="conversation.start"
           :started="false"
