@@ -46,26 +46,6 @@ export const agentFeedEvents = sqliteTable(
   ],
 )
 
-export const agentMachines = sqliteTable(
-  "agent_machines",
-  {
-    ownerId: text("owner_id")
-      .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
-    machine: text("machine").notNull(),
-    lastPollAt: integer("last_poll_at").notNull(),
-    enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
-    allowStart: integer("allow_start", { mode: "boolean" }).notNull().default(true),
-    starts: integer("starts", { mode: "boolean" }),
-    clientId: text("client_id"),
-    machineId: text("machine_id"),
-  },
-  (table) => [
-    primaryKey({ columns: [table.ownerId, table.machine] }),
-    uniqueIndex("agent_machines_machine_id").on(table.ownerId, table.machineId),
-  ],
-)
-
 export const dropAgentSessions = sqliteTable(
   "drop_agent_sessions",
   {
