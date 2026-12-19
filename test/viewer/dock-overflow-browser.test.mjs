@@ -29,7 +29,7 @@ const frameHtml = injectRuntime(
 
 // Mount the real dock, ⋯ menu, whole-page tab and nested preview toolbar with their production CSS.
 const require = createRequire(import.meta.url)
-const root = fileURLToPath(new URL("../../", import.meta.url))
+const root = fileURLToPath(new URL("../../", import.meta.url)).replaceAll("\\", "/")
 const components = new Map()
 const candidates = [
   "grid-cols-[1fr]",
@@ -133,6 +133,7 @@ const entry = `
   window.writeAnswer = writeAnswer
   window.useViewerPopoverReturn = useViewerPopoverReturn
   window.useHead = () => {}
+  window.usePageCardAtTop = () => Vue.ref(false)
   window.useInboxDelivery = () => ({ account: () => undefined })
   window.useMe = () => ({ data: Vue.ref({ name: "Maxi", image: null }) })
   window.canvasViewOn = () => null
