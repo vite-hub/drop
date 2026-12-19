@@ -1,29 +1,30 @@
 <script setup lang="ts">
 import type { NuxtError } from "#app"
-const props = defineProps<{ error: NuxtError }>()
-const { pathname: path, search } = useRequestURL()
-const retryPath = `${path.startsWith("//") ? `/.${path}` : path}${search}`
-const target = path.startsWith("/f/") || path.startsWith("/d/") ? path : ""
-const missing = computed(() => props.error.status === 404)
 
-function retry() {
-  window.location.reload()
-}
+defineProps<{ error: NuxtError }>()
+const reload = () => window.location.reload()
+const ErrorFallback = defineComponent({
+  setup() {
+    const offline = typeof navigator !== "undefined" && navigator.onLine === false
+    return () =>
+      h("div", { class: "grid min-h-dvh place-items-center px-6 text-center" }, [
+        h("div", { class: "space-y-4" }, [
+          h("h1", { class: "text-xl font-semibold" }, offline ? "You're offline" : "Could not open this page."),
+          h("div", { class: "flex justify-center gap-3" }, [
+            h("button", { type: "button", class: "underline", onClick: reload }, "Try again"),
+            h("a", { href: "/", class: "underline" }, "Home"),
+          ]),
+        ]),
+      ])
+  },
+})
+const AsyncErrorView = defineAsyncComponent({
+  loader: () => import("~/components/ErrorView.vue"),
+  errorComponent: ErrorFallback,
+})
 </script>
 <template>
-  <NuxtLayout
-    ><div class="grid min-h-dvh place-items-center px-6 text-center">
-      <div class="space-y-4">
-        <h1 class="text-xl font-semibold">
-          {{ missing ? "This content is unavailable." : "Could not open this page." }}
-        </h1>
-        <div class="flex justify-center gap-3">
-          <UiButton v-if="!missing" :to="retryPath" external label="Try again" @click.prevent="retry" /><UiButton
-            to="/"
-            label="Home"
-            variant="outline"
-          /><UiButton v-if="target" :to="{ path: '/report', query: { target } }" label="Report" variant="ghost" />
-        </div>
-      </div></div
-  ></NuxtLayout>
+  <NuxtLayout>
+    <AsyncErrorView :error="error" />
+  </NuxtLayout>
 </template>
