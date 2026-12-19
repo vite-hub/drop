@@ -71,6 +71,32 @@ test("a shared doc's page and the APIs it calls wait for few round trips, one af
   assert.deepEqual({ ...counts, page }, { link: 1, detail: 2, comments: 2, image: 1, page: 2 })
 })
 
+test("an admin's own drop says whether Everyplace is connected, in the same round trips, and no one else's asks", async () => {
+  publicDoc()
+  await get(commentsHandler, LINK)
+  const oauth = () => queries.filter(({ query }) => /oauth_consent/.test(query)).length
+  state.who = who
+  await get(detailHandler, LINK)
+  queries.length = 0
+  const member = await roundTrips(() => get(detailHandler, LINK))
+  assert.equal(oauth(), 0)
+  state.who = { ...who, role: "admin" }
+  let detail
+  const without = await roundTrips(async () => (detail = await get(detailHandler, LINK)))
+  assert.equal(detail.everyplace, undefined)
+  sql.exec(
+    "INSERT INTO oauth_client (id, client_id, name, redirect_uris) VALUES ('c', 'everyplace', 'Everyplace', '[]')",
+  )
+  sql.exec("INSERT INTO oauth_consent (id, client_id, user_id, scopes) VALUES ('k', 'everyplace', 'owner', 'openid')")
+  const connected = await roundTrips(async () => (detail = await get(detailHandler, LINK)))
+  assert.equal(detail.everyplace, true)
+  assert.deepEqual({ without, connected }, { without: member, connected: member })
+  queries.length = 0
+  state.who = { ...who, userId: "reader", role: "admin" }
+  assert.equal((await get(detailHandler, LINK)).everyplace, undefined)
+  assert.equal(oauth(), 0)
+})
+
 test("an image in a folder brings the folder's images without another round trip", async () => {
   insertDrop("folder", { kind: "folder", blob_key: null, share: "public" })
   for (const id of ["shot1", "shot2"])

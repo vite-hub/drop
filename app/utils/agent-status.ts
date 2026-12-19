@@ -1,4 +1,4 @@
-import type { AgentMessage, AgentMessageStatus } from "#shared/agent-thread"
+import type { AgentConversation, AgentMessage, AgentMessageStatus } from "#shared/agent-thread"
 
 type Status = AgentMessageStatus["status"]
 
@@ -28,6 +28,15 @@ export const isFinalStatus = (status: Status) => ["replied", "failed", "gone", "
 export const canSuggest = (body: string, suggested: string) => !body || body === suggested
 
 export const isPendingStart = (status: Status) => ["sent", "queued", "working"].includes(status)
+
+export type PromptSlot = { kind: "copy" } | { kind: "start" } | { kind: "status"; status: Status | "starting" | null }
+
+export function promptSlot(agent?: Pick<AgentConversation, "machine" | "start" | "notice">): PromptSlot {
+  if (!agent?.machine.online) return { kind: "copy" }
+  if (agent.start.last && isPendingStart(agent.start.last.status)) return { kind: "status", status: "starting" }
+  if (!agent.start.allowed) return { kind: "status", status: agent.notice?.status ?? null }
+  return agent.machine.canStart ? { kind: "start" } : { kind: "copy" }
+}
 
 export function shortSession(session: string) {
   const id = session.split(/[/:]|%3A/i).at(-1)!

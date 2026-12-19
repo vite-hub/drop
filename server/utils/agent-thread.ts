@@ -8,6 +8,7 @@ import {
   AgentActionSchema,
   type AgentConversation,
   type AgentMessage,
+  type AgentMessageStatus,
   AgentMessageSchema,
   StoredMessageContext,
 } from "#shared/agent-thread"
@@ -103,6 +104,10 @@ export async function agentConversation(drop: DropRow, who: Identity): Promise<A
       }),
     ),
     answers,
+    notice: [...statuses.values()].reduce<AgentMessageStatus | null>(
+      (last, status) => (last && last.at >= status.at ? last : status),
+      null,
+    ),
     responsible,
     sessions,
     machine,

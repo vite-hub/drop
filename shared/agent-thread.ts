@@ -56,6 +56,7 @@ export interface AgentConversation {
   thread: AgentMessage[]
   statuses: Record<string, AgentMessageStatus>
   answers: AgentAnswerStatus[]
+  notice: AgentMessageStatus | null
   responsible: ResponsibleSession | null
   sessions: { session: string; harness?: string; lastPublishedAt: number }[]
   machine: { online: boolean; canStart: boolean; signIn: boolean }

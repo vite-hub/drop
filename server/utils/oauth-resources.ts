@@ -9,6 +9,15 @@ export const NOTES_TOKEN_SECONDS = 300
 
 export const EVERYPLACE = "Everyplace"
 
+export const everyplaceConnected = (userId: string) =>
+  db
+    .select({ id: oauthConsent.id })
+    .from(oauthConsent)
+    .innerJoin(oauthClient, eq(oauthClient.clientId, oauthConsent.clientId))
+    .where(and(eq(oauthConsent.userId, userId), eq(oauthClient.name, EVERYPLACE)))
+    .limit(1)
+    .then((rows) => rows.length > 0)
+
 export const notesResource = (origin: string) => `${origin}${NOTES_PATH}`
 
 export const agentFeedResource = (origin: string) => `${origin}${FEED_PATH}`
