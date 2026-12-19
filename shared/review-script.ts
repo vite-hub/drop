@@ -842,8 +842,8 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   };
   let step = -1, pausedStep = -1;
   const tourLink = new URLSearchParams(location.hash.slice(1));
-  const tourKey = tourLink.get("drop-tour");
-  const hasTour = location.hash.startsWith("#drop-tour=") && !!tourKey && /^[a-zA-Z0-9_-]{1,3072}$/.test(tourKey);
+  let tourKey = tourLink.get("drop-tour");
+  let hasTour = location.hash.startsWith("#drop-tour=") && !!tourKey && /^[a-zA-Z0-9_-]{1,3072}$/.test(tourKey);
   const actions = ViteHubPagePill.mountViteHubPageActions({
     bar: actionsBar,
     menu: moreBar,
@@ -3304,6 +3304,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     void refresh();
     const index = tourLink.get("step");
     if (hasTour && session && /^\d+$/.test(index)) void startTour(Number(index), true);
+    else if (!hasTour && session) void findTour();
   }
   ${page ? "beginReview();" : "render(); restoreDraft(); newFields.load(selectedTarget()?.fields); void resume().then(beginReview);"}
 })();`

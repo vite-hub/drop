@@ -648,7 +648,7 @@ export async function renderMarkdownBody(
       for (const step of tour) {
         const link = new URL(step.after)
         if (links.has(link.origin)) continue
-        link.hash = "drop-tour=" + (await seal(event, "tour", { key: blobKey, origin: link.origin }))
+        link.hash = "drop-tour=" + (await seal(event, "tour", { key: blobKey, origin: link.origin })) + "&step=0"
         links.set(link.origin, link.href)
       }
     }
@@ -658,9 +658,7 @@ export async function renderMarkdownBody(
       const step = changes.get(node)
       const link = step && links.get(new URL(step.after).origin)
       if (!link) return compare
-      return (
-        compare + `<p><a href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">Open preview tour</a></p>`
-      )
+      return compare + `<p><a href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">Start Tour</a></p>`
     }
     const content = await renderHtmlFromDocument(document, {
       components: {

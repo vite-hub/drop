@@ -1524,6 +1524,9 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
       if (to && to.matches("h1, h2, h3, h4, h5, h6")) post({ type: "heading", id });
       return;
     }
+    // A tour link starts the tour in Drop's preview of that site, and the link stays a plain one when Drop has none.
+    const tour = !img && target && target.closest('a[href*="#drop-tour="]');
+    if (tour && !host.contains(tour) && /^https?:$/.test(tour.protocol)) { e.preventDefault(); post({ type: "tour", href: tour.href }); return; }
     // A link to another site would load it inside the frame, where most sites (GitHub among them) refuse to show.
     const away = !img && target && target.closest("a[href]");
     if (away && !host.contains(away) && !away.target && /^https?:$/.test(away.protocol) && away.origin !== location.origin) {
