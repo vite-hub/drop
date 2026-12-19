@@ -785,7 +785,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   // it again with the note.
   let sending = null, sendingBox = false;
   let folder = null, folderFor = null, folderReads = 0, approving = null;
-  let threads = [], openCount = 0, commentsTitle = "Comment on the page", waitingAll = 0, unseen = null, openN = null, hoverN = null, listOnly = null, pinsShown = true, here = "", counted = "";
+  let threads = [], openCount = 0, commentsTitle = "Comment on the page", waitingAll = 0, dropAgent = false, unseen = null, openN = null, hoverN = null, listOnly = null, pinsShown = true, here = "", counted = "";
   let listPointer = false;
   let strokes = [], forgetStroke = () => {}, still = null, inkAt = { x: 0, y: 0 };
   const pinFor = new Map(), elementFor = new Map(), imageUrls = new Map(), shownImages = new Set();
@@ -830,7 +830,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       ...(waitingAll || threads.some((item) => item.waiting) ? [
         // Copy prompt shows while a thread anywhere on the site waits for an answer, as Drop's prompt counts them, not
         // only this page's: an agent's reply ends the wait.
-        { id: "prompt", label: "Copy prompt", icon: ICON.prompt, group: "Comments", bar: ${page}, title: "Copy a prompt for all comments waiting for an answer", press: () => copyPrompt() },
+        { id: "prompt", label: "Copy prompt", icon: ICON.prompt, group: "Comments", bar: ${page} && !dropAgent, title: "Copy a prompt for all comments waiting for an answer", press: () => copyPrompt() },
       ] : []),
       { id: "comments", label: step >= 0 ? "Select area" : "Comments", icon: step >= 0 ? "M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6" : !draw.hidden || !pop.hidden ? ICON.commenting : ICON.comment, group: "Comments", bar: true, named: true, pressed: !draw.hidden || !pop.hidden, count: openCount, title: commentsTitle, press: () => pressComment(false) },
       ...(${allowsWholePage} && step >= 0 ? [
@@ -3216,7 +3216,10 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       reportLocation();
       navigation.addEventListener("currententrychange", reportLocation, { signal });
     }
-    if (m.type === "hello") clearDropBar(m.bar);
+    if (m.type === "hello") {
+      clearDropBar(m.bar);
+      if (dropAgent !== (m.agent === true)) { dropAgent = m.agent === true; actions.update(); }
+    }
   });
   if (parent !== window) parent.postMessage({ __drop: true, type: "review-ready" }, drop);
 
