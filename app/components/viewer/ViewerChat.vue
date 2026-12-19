@@ -10,7 +10,7 @@ import {
 } from "vite-hub/ui"
 import "vite-hub/ui/styles/chat.css"
 import type { DropComment } from "#shared/types"
-import { chatItems } from "~/utils/chat"
+import { chatItems, type ChatItem } from "~/utils/chat"
 
 const props = defineProps<{
   comments: DropComment[]
@@ -22,7 +22,6 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   openComment: [comment: DropComment]
-  answer: [index: number, option: number]
   draftChange: [id: string, pending: boolean]
 }>()
 
@@ -41,21 +40,34 @@ function dayLabel(at: number) {
   const days = Math.round((new Date(at).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 86_400_000)
   return days > -2 ? relative.format(days, "day").replace(/^./, (c) => c.toUpperCase()) : day.format(at)
 }
-const rows = computed(() =>
-  items.value.map((item, index) => {
-    const before = items.value[index - 1]
-    const newDay = !before || new Date(before.at).toDateString() !== new Date(item.at).toDateString()
-    const turn = before?.kind !== "message" || item.kind !== "message" || before.mine !== item.mine
-    return {
-      item,
-      day: newDay ? dayLabel(item.at) : undefined,
-      sender:
-        item.kind === "message" && !item.mine && (newDay || turn || before?.from !== item.from) ? item.from : undefined,
-      gap: Boolean(before) && turn,
-    }
-  }),
-)
-const ids = computed(() => items.value.map(({ id }) => id))
+const firstQuestion = computed(() => items.value.find((item) => item.kind === "question" && !item.replaced)?.id)
+const same = (before: ChatItem | undefined, item: ChatItem | undefined) =>
+  before?.kind === "message" &&
+  item?.kind === "message" &&
+  before.mine === item.mine &&
+  before.from === item.from &&
+  new Date(before.at).toDateString() === new Date(item.at).toDateString()
+// One Decision card holds every current question, so only the first of them gets a row.
+const rows = computed(() => {
+  return items.value
+    .map((item, index) => {
+      const before = items.value[index - 1]
+      const newDay = !before || new Date(before.at).toDateString() !== new Date(item.at).toDateString()
+      const turn = before?.kind !== "message" || item.kind !== "message" || before.mine !== item.mine
+      return {
+        item,
+        day: newDay ? dayLabel(item.at) : undefined,
+        sender:
+          item.kind === "message" && !item.mine && (newDay || turn || before?.from !== item.from)
+            ? item.from
+            : undefined,
+        gap: Boolean(before) && turn,
+        joined: { before: same(before, item), after: same(item, items.value[index + 1]) },
+      }
+    })
+    .filter(({ item }) => item.kind === "message" || item.replaced || item.id === firstQuestion.value)
+})
+const ids = computed(() => rows.value.map(({ item }) => item.id))
 const isImage = (type: string) => type.startsWith("image/")
 
 const composer = useTemplateRef<{ focus: () => void }>("composer")
@@ -70,7 +82,7 @@ defineExpose({ focus: () => composer.value?.focus() })
           <p v-if="!items.length" class="m-auto max-w-xs p-6 text-center text-sm text-balance text-muted">
             No messages yet. What you write here is a comment on the whole drop.
           </p>
-          <MessageScrollerItem v-for="{ item, day, sender, gap } in rows" :key="item.id" :message-id="item.id">
+          <MessageScrollerItem v-for="{ item, day, sender, gap, joined } in rows" :key="item.id" :message-id="item.id">
             <p v-if="day" class="mt-2 mb-1 text-center text-xs text-muted">{{ day }}</p>
             <p v-if="sender" class="mt-2 px-3 text-xs text-muted">{{ sender }}</p>
             <Bubble
@@ -80,8 +92,12 @@ defineExpose({ focus: () => composer.value?.focus() })
               :variant="item.mine ? 'solid' : 'soft'"
             >
               <BubbleContent
-                class="max-w-full! rounded-2xl! px-[11px]! py-[7px]! whitespace-pre-wrap"
-                :class="item.mine ? 'rounded-br-[5px]!' : 'rounded-bl-[5px]!'"
+                class="max-w-full! px-[11px]! py-[7px]! whitespace-pre-wrap"
+                :class="[
+                  item.mine
+                    ? [joined.before && 'rounded-tr-[4px]!', joined.after && 'rounded-br-[4px]!']
+                    : [joined.before && 'rounded-tl-[4px]!', joined.after && 'rounded-bl-[4px]!'],
+                ]"
               >
                 <button
                   v-if="item.ref"
@@ -105,35 +121,26 @@ defineExpose({ focus: () => composer.value?.focus() })
               </BubbleContent>
             </Bubble>
             <section
-              v-else
+              v-else-if="item.replaced"
               :aria-label="item.question"
-              class="my-1.5 grid w-[92%] gap-1.5 rounded-[14px] border border-default bg-default p-2.5"
-              :class="item.replaced && 'opacity-55'"
+              class="my-1.5 grid w-[92%] gap-1.5 rounded-[14px] border border-default bg-default p-2.5 opacity-55"
             >
               <h4 class="text-[13px] font-semibold text-highlighted">{{ item.question }}</h4>
-              <button
+              <span
                 v-for="(option, n) in item.options"
                 :key="n"
-                :aria-pressed="item.picked.includes(n)"
-                class="flex items-center gap-2 rounded-[9px] border bg-default px-2 py-1.5 text-left text-sm enabled:hover:bg-muted disabled:cursor-default"
-                :class="item.picked.includes(n) ? 'border-inverted' : 'border-default'"
-                :disabled="item.replaced || readonly || item.index === undefined"
-                type="button"
-                @click="item.index !== undefined && emit('answer', item.index, n)"
+                class="flex items-start gap-2 rounded-[9px] border border-inverted bg-default px-2.5 py-1.5 text-sm"
               >
-                <b class="grid size-5 shrink-0 place-items-center rounded-md bg-muted text-[11px] font-medium">{{
+                <b class="mt-px grid size-5 shrink-0 place-items-center rounded-md bg-muted text-[11px] font-medium">{{
                   n + 1
                 }}</b>
-                {{ option }}
-              </button>
-              <span class="text-xs" :class="item.replaced ? 'text-warning' : 'text-muted'">{{
-                item.replaced
-                  ? "Replaced by a newer question"
-                  : item.picked.length
-                    ? "Answered"
-                    : "The agent asks · answer here or comment on the content"
-              }}</span>
+                <span class="min-w-0 [overflow-wrap:anywhere]">{{ option }}</span>
+              </span>
+              <span class="text-xs text-warning">Replaced by a newer question</span>
             </section>
+            <div v-else-if="item.id === firstQuestion" class="my-1.5 w-full">
+              <slot name="decision" />
+            </div>
           </MessageScrollerItem>
         </MessageScrollerContent>
       </MessageScrollerViewport>

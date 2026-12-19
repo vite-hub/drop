@@ -3603,10 +3603,6 @@ function decisionKey(key: string) {
   void decide(index, toggleOption(shown, currentPicks.value[index] ?? null, number - 1))
   return true
 }
-function answerInChat(index: number, option: number) {
-  const asked = decisions.value?.[index]
-  if (asked && canDecide.value) void decide(index, toggleOption(asked, currentPicks.value[index] ?? null, option))
-}
 const decisionRef = useTemplateRef<InstanceType<typeof ViewerDecision>>("decisionRef")
 let pendingQuestion: { questions: typeof decisions.value; index: number; option?: number } | undefined
 const questionsInChat = computed(() => chatAvailable.value && !trashed.value)
@@ -4692,10 +4688,30 @@ watch(
         :owner="drop.isOwner"
         :readonly="!canDecide"
         :variants="variants?.variants"
-        @answer="answerInChat"
         @draft-change="trackPageDraft"
         @open-comment="focusComment"
-      />
+      >
+        <template #decision>
+          <LazyViewerDecision
+            v-if="decisions && questionsInChat"
+            :key="`${drop.id}:${drop.version}:${decisionsRevision ?? 0}`"
+            ref="decisionRef"
+            :draft-scope="draftScope"
+            :busy="deciding"
+            :decisions="decisions"
+            :picks="currentPicks"
+            :readonly="!canDecide"
+            :manage="drop.isOwner"
+            :resolutions="currentResolutions"
+            :threads="currentThreads"
+            :version="drop.version"
+            :votes="currentVotes"
+            @answer="decide"
+            @edit="editAnswerMessage"
+            @resolve="resolveQuestionThread"
+          />
+        </template>
+      </LazyViewerChat>
     </template>
   </ViewerReviewLayout>
 
