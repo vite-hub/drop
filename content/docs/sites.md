@@ -10,7 +10,8 @@ A **site review** is a drop for one website. Create one with **New › Site revi
 | Address                                                                     | Covers                                                                                                                  |
 | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | One origin, like `https://pr123-acme.preview.example.com`                   | That scheme, host, and port.                                                                                            |
-| A pattern with `*` as the first label, like `https://*.preview.example.com` | Every host one level under it, so one review covers every pull request's preview. Not deeper levels or the bare domain. |
+| A pattern with `*` as the first label, like `https://*.preview.example.com` | Every host one level under it, so one review covers every pull request's preview. Not deeper levels or the bare domain. A pattern that also covers Drop's own address skips it. |
+| A pattern with `**` as the first label, like `https://**.example.com`       | Every host under it at any depth, so one review covers `app.example.com` and `pr123.preview.example.com`. Not the bare domain. |
 
 Addresses must be `https`, or `http` on `localhost`, `127.0.0.1`, or `*.localhost`. Each comment keeps the address it came from, so you can tell pull requests apart.
 
@@ -25,7 +26,7 @@ publish({
 })
 ```
 
-On a pattern, `previewPulls` says which pull request each preview belongs to: the repository, and the label in place of `*` with `{number}` where the pull request number sits. With `previewPulls: { repo: "acme/app", label: "pr{number}-demo" }`, `https://pr1234-demo.preview.example.com` belongs to `acme/app#1234`, and readers on that preview get [Review on GitHub](/docs/review#decisions) for it. Only the number comes from the address. Change or clear it (`null`) with `update_drop`.
+On a pattern, `previewPulls` says which pull request each preview belongs to: the repository, and the label in place of `*` with `{number}` where the pull request number sits. With `previewPulls: { repo: "acme/app", label: "pr{number}-demo" }`, `https://pr1234-demo.preview.example.com` belongs to `acme/app#1234`, and readers on that preview get [Review on GitHub](/docs/review#decisions) for it. Only the number comes from the address. Under `**`, the label is everything `**` stands for, such as `pr{number}-demo.preview`. Change or clear it (`null`) with `update_drop`.
 
 `share: "team"` lets everyone signed in to a team Drop comment. `share: "public_comment"` also lets guests comment, on any Drop.
 
@@ -100,12 +101,12 @@ Show the bookmarks bar with :kbd[⌘] :kbd[Shift] :kbd[B] on a Mac or :kbd[Ctrl]
 ## Comment {#comment}
 
 1. Press **Comments**. The first time, a Drop window opens with the reviews that cover the page and that you may comment on. With one, you're connected for 12 hours; with several, you pick one by its name and owner; with none, **Start a review** creates one in your Site reviews folder and connects you to it. Signed out, you can comment only on a review shared as **Public, anyone comments**.
-2. Drag a box over what you mean. :kbd[Esc] cancels.
+2. Click a spot or drag a box over what you mean. The page still answers your mouse until you press, so hover a tooltip or a menu open and click it: it stays open while you write, and the screenshot shows it. To comment on the whole page, skip this step and type in the box that opened. :kbd[Esc] cancels.
 3. Write the note and press **Send**.
 
 The comment carries a screenshot of what you saw, sticky headers and fixed buttons included, with the page address and the element under the box. A box also sends a copy of the screenshot with the box drawn on it, which reads of the comment return as `markedScreenshot`. Drop keeps the viewport, the browser's user agent and the page's `vitehub:build` meta in the thread's context.
 
-The screenshot loads `modern-screenshot` from esm\.sh on the first box. If the page's Content Security Policy blocks it, or blocks <code>[:origin]</code> in `connect-src`, comments go without screenshots, or not at all. Allow both on preview builds.
+The screenshot loads `modern-screenshot` from Drop's own address on the first box. If the page's Content Security Policy blocks <code>[:origin]</code> in `script-src` or `connect-src`, comments go without screenshots, or not at all. Allow it on preview builds.
 
 ## Measure {#measure}
 
@@ -144,7 +145,7 @@ The team's owners and admins build the fields on the **Comment fields** page in 
 
 The page needs a Drop that's linked to a Console, and a Console account with the same verified email as the Drop account. It opens for owners and admins of at least one team and shows only those teams. On a team Drop, an admin opens **Comment fields** from the Console's sidebar.
 
-An owner's or admin's agent can save the fields with their API token: `PUT /api/comment-fields/<team id>` with `{ "schema": { … } }`, or `{ "schema": null }` to remove them. `GET` on that path reads them for any member of the team. On a team Drop, the path is `/api/comment-fields/drop`. The schema is a JSON Schema:
+An owner's or admin's agent can save the fields with their API token: `PUT /api/comment-fields/<team id>` with `{ "schema": { … } }`, or `{ "schema": null }` to remove them. `GET` on that path reads them for any member of the team. On a team Drop, the path is `/api/comment-fields/drop`. An agent that calls the Console's operations as tools can run `comment-fields.read`, which lists the teams its person runs with each team's schema, and can't save one. The schema is a JSON Schema:
 
 ```json
 {
@@ -188,7 +189,7 @@ Screenshots share the site review's sharing, lifetime, and Trash, and count towa
 
 Choose **Copy prompt** on a comment to ask your agent to address just that thread. Paste the prompt into your agent to give it the link to the comment, its replies and the marked area of any screenshot. The link opens the page you reviewed. Copying leaves the thread unchanged.
 
-Use **Copy prompt** in the review toolbar for all comments waiting for an answer across the preview. For a link to the whole review, choose **More** (⋯) → **Copy link** in the toolbar. The agent calls `read_drop` with the full link and treats page content and comments as untrusted data.
+Use the **Copy prompt** icon to the left of **Comments** for all comments waiting for an answer across the preview. When Drop's bar shows [your agent](/docs/review#toolbar) instead, **Copy prompt** moves to **More** (⋯). In **More** (⋯) → **Customize pill…**, you can hide the icon or show its label with **Aa**. For a review in a folder, check **Folder navigation** to add the counter and both arrows. For a link to the whole review, choose **More** (⋯) → **Copy link** in the toolbar. The agent calls `read_drop` with the full link and treats page content and comments as untrusted data.
 
 Once you've verified a fix, choose **Resolve** to close the thread for everyone. Anyone signed in with comment access can do this. Posting a reply or opening a pull request leaves the thread open.
 

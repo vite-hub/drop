@@ -1,4 +1,5 @@
 import { type H3Event, HTTPError } from "vite-hub/server"
+import { docHeaderLabelHtml, type DocHeaderLabel } from "#shared/doc-header"
 import { draftRanges } from "#shared/draft-blocks"
 import { splitFrontmatter } from "#shared/frontmatter"
 import type { ComarkPlugin, Node } from "@comark/html/parse"
@@ -22,7 +23,7 @@ import { TYPESET_CSS } from "#shared/typeset"
 import { textValue } from "#shared/utils/text"
 import { loadHighlighter } from "#shared/highlighter"
 import { logError } from "./logs"
-import { tourStep, type TourStep } from "./before-after"
+import { readBeforeAfter, tourStep, type TourStep } from "./before-after"
 import { cachedMarkdown } from "./markdown-cache"
 import { FAVICON_PATH, faviconUrl, linkText } from "#shared/resources"
 import { TALL_IMAGES_SCRIPT } from "#shared/tall-images"
@@ -105,20 +106,38 @@ const parse = createMarkdownParser({ plugins: renderPlugins, registerDefaultPlug
 const QUIZ_POLL = "::poll\nA question\n\n- [ ] One\n- [ ] Two\n::\n"
 const FILE_BROWSER = "::files\n```text [example.txt]\nExample\n```\n::\n"
 
-export const RENDERER_SCRIPTS = [
-  ...new Set([
-    calendarScript,
-    mermaidScript,
-    ...scriptsOf(await renderHtmlFromDocument({ nodes: [["zoom-runtime", {}]] }, { components: preset.components })),
-    ...scriptsOf(await renderHtmlFromDocument(await parse(QUIZ_POLL), { components: preset.components })),
-    ...scriptsOf(await renderHtmlFromDocument(await parse(FILE_BROWSER), { components: preset.components })),
-    ...annotateScripts,
-    ...diffScripts,
-    ...propertiesScripts,
-    ...outlineScripts,
-    TALL_IMAGES_SCRIPT,
-  ]),
-]
+let cachedRendererScripts: Promise<readonly string[]> | undefined
+
+export function rendererScripts(): Promise<readonly string[]> {
+  return (cachedRendererScripts ??= (async () => {
+    const [zoomHtml, pollDoc, filesDoc] = await Promise.all([
+      renderHtmlFromDocument({ nodes: [["zoom-runtime", {}]] }, { components: preset.components }),
+      parse(QUIZ_POLL),
+      parse(FILE_BROWSER),
+    ])
+    const [pollHtml, filesHtml] = await Promise.all([
+      renderHtmlFromDocument(pollDoc, { components: preset.components }),
+      renderHtmlFromDocument(filesDoc, { components: preset.components }),
+    ])
+    return [
+      ...new Set([
+        calendarScript,
+        mermaidScript,
+        ...scriptsOf(zoomHtml),
+        ...scriptsOf(pollHtml),
+        ...scriptsOf(filesHtml),
+        ...annotateScripts,
+        ...diffScripts,
+        ...propertiesScripts,
+        ...outlineScripts,
+        TALL_IMAGES_SCRIPT,
+      ]),
+    ]
+  })().catch((error) => {
+    cachedRendererScripts = undefined
+    throw error
+  }))
+}
 
 const LEGACY_BLOCK = /^(\s*:{2,}(screenshot|compare)\{)(.*)$/gm
 const renameLegacyProps = (markdown: string) =>
@@ -501,14 +520,12 @@ const checkTours: ComarkPlugin<{ issues?: string[] }> = {
       tree,
       (node) => Array.isArray(node) && node[0] === "before-after",
       (node) => {
-        if (!Array.isArray(node)) return
+        if (!Array.isArray(node) || node[0] !== "before-after") return
         index++
-        if (!roots.has(node) || !tourStep(node)) {
-          const issues = (tree.meta.issues ??= [])
-          issues.push(
-            `\`::before-after\` ${index} needs a top-level block, a target selector and two screenshots with different page hrefs. Use a numeric priority and leave the after page’s fragment free for the tour.`,
-          )
-        }
+        const issues = (tree.meta.issues ??= [])
+        const block = `\`::before-after\` ${index}`
+        if (!roots.has(node)) issues.push(`${block} is inside another block. Move it to the top level of the doc.`)
+        for (const { message } of readBeforeAfter(node).issues) issues.push(message.replace("before-after", block))
         const [, { title }, ...shots] = node
         return ["compare", { title }, ...shots]
       },
@@ -743,10 +760,14 @@ const PROPERTIES_BOX = /<dl class="cfm"[^>]*>/
 const CHIP_STYLES = /<style data-comark-chips[^>]*>[\s\S]*?<\/style>/
 const PROPERTIES_STYLES = /<style data-comark-properties[^>]*>[\s\S]*?<\/style>/
 
-export async function withDocProperties(html: string, doc: { resources: DropResource[]; updatedAt: number }) {
+export async function withDocProperties(
+  html: string,
+  doc: { resources: DropResource[]; updatedAt: number; label?: DocHeaderLabel | null },
+) {
   const open = html.search(PROPERTIES_BOX)
   const close = open === -1 ? -1 : html.indexOf("</dl>", open)
   const box = open === -1 ? "" : html.slice(open, close)
+  const labelHtml = doc.label ? docHeaderLabelHtml(doc.label) : ""
   const links = doc.resources.filter((resource) => !box.includes(`href="${escapeHtml(resource.url)}"`))
   // SAFETY: chipNode builds an element node, [tag, attributes, ...children], as PropertyNode describes.
   const chips = links.map(
@@ -771,7 +792,10 @@ export async function withDocProperties(html: string, doc: { resources: DropReso
     { components: preset.components },
   )
   const own = CHIP_STYLES.test(html)
-  if (open === -1) return (own ? rendered.replace(CHIP_STYLES, "") : rendered) + html
+  if (open === -1) {
+    const withLabel = labelHtml ? rendered.replace(PROPERTIES_BOX, (match) => match + labelHtml) : rendered
+    return (own ? withLabel.replace(CHIP_STYLES, "") : withLabel) + html
+  }
   const opening = PROPERTIES_BOX.exec(rendered)!
   const start = opening.index + opening[0].length
   const end = rendered.lastIndexOf("</dl>")
@@ -779,10 +803,11 @@ export async function withDocProperties(html: string, doc: { resources: DropReso
   const dated = box.includes("<time")
   const runtime = dated ? "" : rendered.slice(0, opening.index).replace(PROPERTIES_STYLES, "")
   const after = dated ? "" : rendered.slice(end + "</dl>".length)
+  const existingBox = labelHtml ? box.replace(PROPERTIES_BOX, (match) => match + labelHtml) : box
   return (
     html.slice(0, open) +
     runtime +
-    html.slice(open, close) +
+    existingBox +
     (own ? added.replace(CHIP_STYLES, "") : added) +
     "</dl>" +
     after +

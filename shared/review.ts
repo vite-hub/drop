@@ -26,27 +26,32 @@ function exactOrigin(url: string): string | null {
 
 export function siteAddress(url: string): string | null {
   const text = url.trim()
-  const wild = text.match(/^(https?:\/\/)\*\.([^/?#*]+)(?:[/?#][^*]*)?$/i)
+  const wild = text.match(/^(https?:\/\/)(\*\*?)\.([^/?#*]+)(?:[/?#][^*]*)?$/i)
   if (!wild) return text.includes("*") ? null : exactOrigin(text)
-  const sample = exactOrigin(`${wild[1]}x.${wild[2]}`)
+  const sample = exactOrigin(`${wild[1]}x.${wild[3]}`)
   if (!sample) return null
   const host = new URL(sample).hostname
   const rest = host.slice(2).split(".")
   if (!host.startsWith("x.") || /^\d+$/.test(rest.at(-1)!) || (rest.length < 2 && host !== "x.localhost")) return null
-  return sample.replace("://x.", "://*.")
+  if (wild[2] === "**" && !rest.at(-1)) return null
+  return sample.replace("://x.", `://${wild[2]}.`)
 }
 
 export const SITE_ADDRESS_RULE =
-  "Use https, or http on localhost. A pattern starts with *. and covers one label, like https://*.preview.example.com."
+  "Use https, or http on localhost. A pattern starts with *. for one label, like https://*.preview.example.com, or with **. for any depth."
 
-export function siteMatches(address: string, origin: string): boolean {
-  if (exactOrigin(origin) !== origin) return false
-  if (!address.includes("*")) return address === origin
-  const [prefix, suffix] = address.split("*.")
-  if (prefix === undefined || suffix === undefined || !origin.startsWith(prefix) || !origin.endsWith(`.${suffix}`))
-    return false
-  return LABEL.test(origin.slice(prefix.length, origin.length - suffix.length - 1))
+export function previewLabel(siteUrl: string, origin: string): string | null {
+  const wild = siteUrl.match(/^(https?:\/\/)(\*\*?)\.(.+)$/)
+  if (!wild || exactOrigin(origin) !== origin) return null
+  const prefix = wild[1]!
+  const suffix = `.${wild[3]}`
+  if (!origin.startsWith(prefix) || !origin.endsWith(suffix)) return null
+  const label = origin.slice(prefix.length, origin.length - suffix.length)
+  return (wild[2] === "**" ? label.split(".") : [label]).every((part) => LABEL.test(part)) ? label : null
 }
+
+export const siteMatches = (address: string, origin: string): boolean =>
+  isSitePattern(address) ? previewLabel(address, origin) !== null : exactOrigin(origin) === origin && address === origin
 
 export function siteCovers(siteUrl: string | null | undefined, address: string): boolean {
   const origin = exactOrigin(address)
@@ -54,7 +59,7 @@ export function siteCovers(siteUrl: string | null | undefined, address: string):
 }
 
 export function previewOrigin(siteUrl: string, label: string) {
-  const origin = siteUrl.replace("*", () => label)
+  const origin = siteUrl.replace(/\*+/, () => label)
   return siteMatches(siteUrl, origin) ? origin : null
 }
 
@@ -66,7 +71,7 @@ export function sitePageUrl(siteUrl: string | null | undefined, page: string | n
 
 export function reviewQuery(siteUrl: string, address: URL, build?: ReviewBuild) {
   const query = new URLSearchParams()
-  if (isSitePattern(siteUrl)) query.set("preview", address.hostname.split(".")[0]!)
+  if (isSitePattern(siteUrl)) query.set("preview", previewLabel(siteUrl, address.origin) ?? address.hostname)
   const path = address.pathname + address.search + address.hash
   if (path !== "/") query.set("path", path)
   if (build?.pr) query.set("pr", build.pr)
@@ -74,15 +79,21 @@ export function reviewQuery(siteUrl: string, address: URL, build?: ReviewBuild) 
   return query
 }
 
+const MAX_PATTERN_LABELS = 10
+
 export function siteAddressesFor(origin: string): string[] {
   if (exactOrigin(origin) !== origin) return []
   const { protocol, hostname, port } = new URL(origin)
-  const dot = hostname.indexOf(".")
-  const pattern =
-    dot > 0 && !hostname.startsWith("[")
-      ? siteAddress(`${protocol}//*.${hostname.slice(dot + 1)}${port ? `:${port}` : ""}`)
-      : null
-  return pattern ? [origin, pattern] : [origin]
+  if (hostname.startsWith("[")) return [origin]
+  const labels = hostname.split(".")
+  const patterns = labels.slice(1).flatMap((_, at) => {
+    const parent = `${labels.slice(at + 1).join(".")}${port ? `:${port}` : ""}`
+    return [
+      at ? null : siteAddress(`${protocol}//*.${parent}`),
+      labels.length > MAX_PATTERN_LABELS ? null : siteAddress(`${protocol}//**.${parent}`),
+    ]
+  })
+  return [origin, ...patterns.filter((pattern) => pattern !== null)]
 }
 
 export const isSitePattern = (address: string) => address.includes("*")
@@ -95,7 +106,7 @@ export function previewPullsProblem(siteUrl: string, { repo, label }: PreviewPul
   if (!GITHUB_REPO.test(repo)) return `${repo} isn't a GitHub repository: write it as owner/name.`
   const [before, after, extra] = label.split("{number}")
   if (after === undefined || extra !== undefined) return "Put {number} in the label exactly once, like pr{number}-demo."
-  if (![1, 15].every((digits) => LABEL.test(before + "9".repeat(digits) + after)))
+  if (![1, 15].every((digits) => previewOrigin(siteUrl, before + "9".repeat(digits) + after)))
     return `${label} doesn't make a host label: use lowercase letters, digits and inner dashes around {number}.`
   return null
 }
@@ -105,8 +116,8 @@ export function previewPull(
   { repo, label: template }: PreviewPulls,
   origin: string,
 ): GitHubPull | null {
-  if (!isSitePattern(siteUrl) || !siteMatches(siteUrl, origin)) return null
-  const label = origin.slice(siteUrl.indexOf("*")).split(".")[0]!
+  const label = previewLabel(siteUrl, origin)
+  if (label === null) return null
   const [before = "", after = ""] = template.split("{number}")
   if (label.length < before.length + after.length || !label.startsWith(before) || !label.endsWith(after)) return null
   const number = label.slice(before.length, label.length - after.length)

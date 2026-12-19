@@ -32,9 +32,6 @@ const require = createRequire(import.meta.url)
 const root = fileURLToPath(new URL("../../", import.meta.url)).replaceAll("\\", "/")
 const components = new Map()
 const candidates = [
-  "w-96",
-  "max-sm:w-full",
-  "w-0",
   "grid-cols-[1fr]",
   "grid-cols-[0fr]",
   "max-sm:hidden",
@@ -56,8 +53,10 @@ for (const name of [
   "ViewerReviewDock",
   "ViewerDecision",
   "ViewerGitHubReview",
+  "ViewerReviewLayout",
   "ViewerMoreMenu",
   "ViewerPageComposer",
+  "ViewerPhoneBar",
   "ViewerPageTab",
   "ViewerToolbar",
   "ViewerVariants",
@@ -110,10 +109,12 @@ const entry = `
   import Decision from "ViewerDecision"
   import { DialogRoot, DialogPortal, DialogContent, DialogTitle, DialogDescription } from "reka-ui"
   import Comments from "ViewerCommentsSegment"
+  import Layout from "ViewerReviewLayout"
   import Review from "ViewerGitHubReview"
   import More from "ViewerMoreMenu"
   import Composer from "ViewerPageComposer"
   import PageTab from "ViewerPageTab"
+  import PhoneBar from "ViewerPhoneBar"
   import Toolbar from "ViewerToolbar"
   import Variants from "ViewerVariants"
   import ItemsTab from "ViewerItemsTab"
@@ -133,6 +134,7 @@ const entry = `
   window.useViewerPopoverReturn = useViewerPopoverReturn
   window.useHead = () => {}
   window.useInboxDelivery = () => ({ account: () => undefined })
+  window.useMe = () => ({ data: Vue.ref({ name: "Maxi", image: null }) })
   window.canvasViewOn = () => null
   window.sent = []
   window.toasts = []
@@ -143,7 +145,10 @@ const entry = `
     return {
       picks,
       problem: Vue.ref(),
-      files: Vue.computed(() => picks.value.map(pick => pick.file)),
+      files: Vue.computed({
+        get: () => picks.value.map(pick => pick.file),
+        set: files => { picks.value = files.map(file => ({ file, url: "" })) },
+      }),
       add: files => { picks.value = [...picks.value, ...files.map(file => ({ file, url: "" }))] },
       remove: pick => { picks.value = picks.value.filter(item => item !== pick) },
       clear: () => { picks.value = [] },
@@ -153,7 +158,11 @@ const entry = `
     }
   }
   window.useNotify = () => ({ done: title => window.toasts.push(title) })
+  window.injectSiteCommentFields = () => undefined
   window.injectDropComments = () => ({
+    user: { id: "me", name: "Me" },
+    people: Vue.ref([]),
+    users: async () => [],
     addPageComment: async (body, files) => {
       if (window.failSend) return { error: "Offline. Try again." }
       window.sent.push({ kind: "page", body, files: files.length, ...(appPage.value ? { page: appPage.value } : {}) })
@@ -183,14 +192,19 @@ const entry = `
       const params = new URL(location.href).searchParams
       if (params.has("github")) {
         window.useNotify = () => ({ say() {} })
-        const tab = Vue.ref(params.has("opened") ? "review" : null)
+        window.keys = { pullDrops: id => "pull-drops:" + id }
+        window.useApi = () => ({ data: Vue.ref([]), refresh: async () => {} })
+        const tab = Vue.ref(null)
         return () => Vue.h("div", { style: "display:flex;height:100dvh" }, [
-          Vue.h("main", { style: "flex:1" }, Vue.h("button", { onClick: () => tab.value = "review" }, "Review")),
-          Vue.h(Review, {
-            tab: tab.value, hasComments: !params.has("folder"), dropId: "doc", review: { connected: true, repo: "owner/repo", number: 12 },
-            refreshTarget: async () => {}, onReview: () => tab.value = "review",
+          Vue.h(Layout, {
+            tab: tab.value, review: true, agent: false, hasComments: !params.has("folder"), onReview: () => tab.value = "review", onDiff: () => tab.value = "diff",
             onComments: () => tab.value = "comments", onClose: () => tab.value = null,
-          }, () => Vue.h("textarea", { "aria-label": "Comment draft" })),
+          }, {
+            default: () => Vue.h("main", { style: "flex:1" }, Vue.h("button", { onClick: () => tab.value = "review" }, "Review")),
+            review: () => Vue.h(Review, { dropId: "doc", review: { connected: true, repo: "owner/repo", number: 12 }, open: true, refreshTarget: async () => {} }),
+            diff: () => Vue.h("p", "Diff"),
+            comments: () => Vue.h("textarea", { "aria-label": "Comment draft" }),
+          }),
         ])
       }
       const withPrompt = params.has("prompt")
@@ -331,6 +345,11 @@ const entry = `
           toolbar: () => Vue.h("button", { ref: tool }, "More"),
         })
       }
+      // With ?phone, the dock is a phone's: no pill, and the comment bar on the bottom edge.
+      if (params.has("phone")) return () => Vue.h(Dock, { open: false, heading: "none", label: "Comments", overlay: true, docked: true, bare: true }, {
+        toolbar: () => button("Tools"),
+        bar: () => Vue.h(PhoneBar, { count: 2, open: false, onMore: () => { window.more = (window.more ?? 0) + 1 } }),
+      })
       const hasCanvas = params.has("canvas")
       const inFolder = params.has("folder")
       const folderItems = ["Plan", "Pull request", "Notes"].map((title, index) => ({
@@ -390,9 +409,8 @@ const entry = `
         } : {}),
         toolbar: () => withPrompt ? [
           ...["Drop", "View", "Mark"].map(label => Vue.h("button", { style: { width: "44px" } }, label)),
-          Vue.h(Comments, { on: commenting.value, count: 1, unseen: Number(params.get("unseen")), listOpen: false, canUseMode: true, pins: true, pinsShown: true, onToggle: () => { commenting.value = !commenting.value } }, {
-            tools: () => Vue.h("button", { "aria-label": "Copy prompt" }),
-          }),
+          Vue.h("button", { "aria-label": "Copy prompt", "data-pill-icon": "", "data-usage": "copy-prompt" }),
+          Vue.h(Comments, { on: commenting.value, count: 1, unseen: Number(params.get("unseen")), listOpen: false, canUseMode: true, pins: true, pinsShown: true, onToggle: () => { commenting.value = !commenting.value } }),
           ...["Share", "Tools", "More"].map(label => Vue.h("button", { style: { width: "44px" } }, label)),
         ] : [
           ...(hasCanvas ? [] : [Vue.h(Comments, { on: false, count: 0, canUseMode: false, listOpen: showList.value, onToggle: showComments })]),
@@ -526,12 +544,12 @@ test("GitHub review on folders only offers the review form", async () => {
   const browser = await chromium.launch()
   try {
     const page = await browser.newPage()
-    // The lazy panel can mount after the user has already opened Review.
-    await openDock(page, "?github&folder&opened")
+    await openDock(page, "?github&folder")
+    await page.getByRole("button", { name: "Review", exact: true }).click()
     const review = page.getByRole("tab", { name: "GitHub Review" })
     await review.waitFor()
     assert.equal(await review.evaluate((el) => el === document.activeElement), true)
-    assert.equal(await page.getByRole("tab").count(), 1)
+    assert.deepEqual(await page.getByRole("tab").allTextContents(), ["GitHub Review", "Diff"])
     assert.equal(await page.getByLabel("Comment draft").count(), 0)
   } finally {
     await browser.close()
@@ -548,21 +566,33 @@ test("GitHub review pushes the document aside and keeps both drafts across tabs"
     await page.getByRole("button", { name: "Review", exact: true }).click()
     const review = page.getByRole("tab", { name: "GitHub Review" })
     await review.waitFor()
-    assert.equal(await width(), 1200 - 384)
+    const pushed = await width()
+    assert.ok(pushed <= 1200 - 384)
+    assert.equal(await page.getByRole("complementary", { name: "Review panel" }).evaluate((el) => el.clientWidth), 384)
     assert.equal(await review.evaluate((el) => el === document.activeElement), true)
+    await page.getByRole("separator").press("ArrowLeft")
+    assert.equal(await width(), pushed - 16)
     await page.getByLabel("Message").fill("Ready")
     await page.getByRole("tab", { name: "All comments" }).click()
     await page.getByLabel("Comment draft").fill("Check this")
     await review.click()
     assert.equal(await page.getByLabel("Message").inputValue(), "Ready")
     await page.keyboard.press("ArrowRight")
+    await page.getByRole("tab", { name: "Diff", selected: true }).waitFor()
+    await page.keyboard.press("ArrowRight")
     assert.equal(await page.getByRole("textbox", { name: "Comment draft" }).inputValue(), "Check this")
+    await page.getByRole("button", { name: "Close review panel" }).click()
+    assert.equal(await width(), 1200)
+    await page.getByRole("button", { name: "Review", exact: true }).click()
+    await review.waitFor()
     await page.keyboard.press("Escape")
     assert.equal(await width(), 1200)
     await page.setViewportSize({ width: 320, height: 640 })
     await page.getByRole("button", { name: "Review", exact: true }).click()
     assert.equal(
-      await page.locator("#drop-review").evaluate((el) => el.clientWidth === 320 && el.scrollWidth === 320),
+      await page
+        .getByRole("complementary", { name: "Review panel" })
+        .evaluate((el) => el.clientWidth === 320 && el.scrollWidth === 320),
       true,
     )
   } finally {
@@ -932,6 +962,26 @@ test("a question thread says who wrote each message and when: minutes ago within
   }
 })
 
+test("Resolve thread is as tall as the answer box beside it, with a mouse and on touch", async () => {
+  const browser = await chromium.launch()
+  try {
+    for (const hasTouch of [false, true]) {
+      const page = await browser.newPage({ hasTouch })
+      await openDock(page, "?decision&thread")
+      const [resolve, composer] = await Promise.all(
+        [".panel[data-open] .resolve", ".panel[data-open] .composer"].map((selector) =>
+          page.locator(selector).boundingBox(),
+        ),
+      )
+      assert.equal(resolve.height, composer.height, `same height${hasTouch ? " on touch" : ""}`)
+      assert.equal(resolve.y, composer.y, `same top${hasTouch ? " on touch" : ""}`)
+      await page.close()
+    }
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
 test("each question row starts with its number and keeps its circle on the first line", async () => {
   const browser = await chromium.launch()
   try {
@@ -1013,14 +1063,14 @@ test("an answered question shows each option's share and the faces of the people
           ),
         })),
       )
-    // The first to answer: the whole bar and their own face on their pick.
+    // The first to answer: the whole bar and their own face on their pick, and no percent, since one answer is all of them.
     await openDock(page, "?decision&rich&saves&votes")
     await page.locator("[data-decision] .panel[data-open] .opt").nth(1).click()
     const width = (await page.locator("[data-decision] .panel[data-open] .opt").nth(1).boundingBox()).width
     const first = await rows()
     assert.deepEqual(
       first.map((row) => row.share),
-      ["0%", "100%", "0%", "0%"],
+      [undefined, undefined, undefined, undefined],
     )
     assert.deepEqual(
       first.map((row) => parseFloat(row.fill)),
@@ -1838,6 +1888,75 @@ test("the phone canvas dock reports its top as a bottom ViteHub mark appears, mo
   }
 })
 
+test("deep subtree mutations do not trigger dock pill layout reads, while direct html pill changes do", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 393, height: 852 }, hasTouch: true })
+    await openDock(page, "?canvas&noMark")
+    const toolbar = page.getByRole("group", { name: "Document tools" })
+    await toolbar.getByRole("button", { name: "Zoom, 100%", exact: true }).waitFor()
+    await page.waitForTimeout(100)
+
+    await page.evaluate(() => {
+      const bar = document.querySelector(".review-toolbar")
+      const original = bar.getBoundingClientRect.bind(bar)
+      window.__toolbarRectReads = 0
+      bar.getBoundingClientRect = () => {
+        window.__toolbarRectReads++
+        return original()
+      }
+    })
+
+    // Unrelated deep subtree churn (including a nested pill-like element inside body) must not call update().
+    await page.evaluate(() => {
+      const host = document.createElement("div")
+      host.id = "noise"
+      document.body.appendChild(host)
+      const nestedPill = document.createElement("vitehub-pill")
+      nestedPill.setAttribute("edge", "bottom")
+      host.appendChild(nestedPill)
+      nestedPill.setAttribute("edge", "right")
+      for (let i = 0; i < 20; i++) {
+        const item = document.createElement("span")
+        item.textContent = String(i)
+        host.appendChild(item)
+      }
+      host.remove()
+    })
+    await page.waitForTimeout(100)
+    assert.equal(await page.evaluate(() => window.__toolbarRectReads), 0)
+
+    // A direct <html> pill addition, edge update, and removal still trigger toolbar measurement.
+    await page.evaluate(() => {
+      const mark = document.createElement("vitehub-pill")
+      mark.setAttribute("edge", "bottom")
+      window.__detachedPill = mark
+      document.documentElement.appendChild(mark)
+    })
+    await page.waitForFunction(() => window.__toolbarRectReads > 0, null, { timeout: 3000 })
+
+    await page.evaluate(() => {
+      window.__toolbarRectReads = 0
+      window.__detachedPill.setAttribute("edge", "right")
+    })
+    await page.waitForFunction(() => window.__toolbarRectReads > 0, null, { timeout: 3000 })
+
+    // Once removed, mutating the detached pill must not trigger updates (child observer disconnected).
+    await page.evaluate(() => {
+      window.__detachedPill.remove()
+    })
+    await page.waitForTimeout(100)
+    await page.evaluate(() => {
+      window.__toolbarRectReads = 0
+      window.__detachedPill.setAttribute("edge", "bottom")
+    })
+    await page.waitForTimeout(100)
+    assert.equal(await page.evaluate(() => window.__toolbarRectReads), 0)
+  } finally {
+    await browser.close()
+  }
+})
+
 test("with a phone's keyboard up, the canvas dock rests on the keyboard, not above a bottom ViteHub mark's room", async () => {
   const browser = await chromium.launch()
   try {
@@ -1989,6 +2108,71 @@ async function openDock(page, path = "") {
   )
   await page.goto(`https://drop.test/${path}`)
 }
+
+test("on a phone, ViteHub's mark and the comment bar each keep their own corner, and a paste sends as in every comment box", async () => {
+  const browser = await chromium.launch()
+  try {
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      reducedMotion: "reduce",
+    })
+    await context.grantPermissions(["clipboard-read", "clipboard-write"])
+    const page = await context.newPage()
+    page.setDefaultTimeout(5000)
+    await openDock(page, "?phone&noMark&vitehub")
+    const mark = page.locator("vitehub-pill").getByRole("button", { name: "Show ViteHub tools" })
+    const more = page.locator("[data-phone-bar] [data-usage=more]")
+    const send = page.locator("[data-phone-bar]").getByRole("button", { name: "Send comment" })
+    await mark.waitFor()
+    const meets = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+    const centre = (box) => [box.x + box.width / 2, box.y + box.height / 2]
+    const on = ([x, y]) =>
+      page.evaluate(
+        ([x, y]) => document.elementFromPoint(x, y)?.closest("vitehub-pill, [data-usage]")?.localName,
+        [x, y],
+      )
+    // The dock reads the mark's corner after the mark appears.
+    await expect
+      .poll(async () => meets(await mark.boundingBox(), await more.boundingBox()), { timeout: 3000 })
+      .toBe(false)
+    const boxes = { mark: await mark.boundingBox(), more: await more.boundingBox(), send: await send.boundingBox() }
+    const where = JSON.stringify(boxes)
+    assert.ok(boxes.mark.x >= 0 && boxes.mark.x + boxes.mark.width <= 390, `the mark is on screen: ${where}`)
+    assert.ok(boxes.mark.y + boxes.mark.height <= 844, `the mark is above the bottom edge: ${where}`)
+    assert.ok(!meets(boxes.mark, boxes.send), `the mark leaves Send alone: ${where}`)
+    assert.ok(boxes.more.width >= 44 && boxes.more.height >= 44, `More keeps a full touch target: ${where}`)
+    assert.equal(await on(centre(boxes.mark)), "vitehub-pill", "nothing covers the mark")
+    assert.equal(await on(centre(boxes.more)), "button", "the mark doesn't cover More")
+    await more.tap()
+    assert.equal(await page.evaluate(() => window.more), 1, "a tap on More opens Drop's sheet, not ViteHub's tools")
+
+    const field = page.locator("[data-phone-bar]").getByRole("textbox", { name: "Comment on this item" })
+    assert.equal(await field.evaluate((node) => node.closest("[data-slot=comment-composer]") !== null), true)
+    await field.focus()
+    await page.evaluate(() => navigator.clipboard.writeText("The price wraps\non a phone."))
+    await page.keyboard.press("Control+V")
+    await page.waitForFunction(() => window.sent.length === 1)
+    assert.deepEqual(await page.evaluate(() => window.sent), [
+      { kind: "page", body: "The price wraps\non a phone.", files: 0 },
+    ])
+    assert.equal(await field.inputValue(), "")
+
+    await page.evaluate(() => navigator.clipboard.writeText("https://example.org/help"))
+    await page.keyboard.press("Control+V")
+    await page.waitForTimeout(150)
+    assert.equal(await field.inputValue(), "https://example.org/help", "a pasted link waits in the box")
+    await field.evaluate((node) => {
+      const clipboardData = new DataTransfer()
+      clipboardData.items.add(new File(["png"], "shot.png", { type: "image/png" }))
+      node.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }))
+    })
+    await page.waitForTimeout(150)
+    assert.equal(await page.evaluate(() => window.sent.length), 1, "a pasted link or image sends nothing")
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
 
 test("revealing Zen tools preserves a tooltip while starting a comment", async () => {
   const browser = await chromium.launch()
@@ -2205,6 +2389,8 @@ test("comment tools wrap independently on phones and share a track on wider dock
       .getByRole("button")
       .evaluateAll((buttons) => new Set(buttons.map((button) => button.getBoundingClientRect().top)).size)
     assert.equal(rows, 2)
+    const comments = toolbar.getByRole("button", { name: /^Comments/ })
+    assert.ok((await copy.boundingBox()).x < (await comments.boundingBox()).x)
     const track = toolbar.locator(".comment-track")
     assert.equal(await track.evaluate((el) => getComputedStyle(el).display), "contents")
     await page.setViewportSize({ width: 1280, height: 600 })
@@ -2447,7 +2633,7 @@ test("switching between All comments and Whole page leaves one card open and kee
   }
 }, 30_000)
 
-test("switching to the list preserves the page draft and an offline send is acknowledged as queued", async () => {
+test("switching to the list preserves the page draft, and an offline send shows no toast", async () => {
   const browser = await chromium.launch()
   try {
     const page = await browser.newPage({ viewport: { width: 1000, height: 700 }, reducedMotion: "reduce" })
@@ -2462,7 +2648,7 @@ test("switching to the list preserves the page draft and an offline send is ackn
       transfer.items.add(new File(["image"], "draft.png", { type: "image/png" }))
       return transfer
     })
-    await page.locator("[data-page-composer]").dispatchEvent("drop", { dataTransfer })
+    await page.locator('[data-page-composer] [data-slot="comment-composer"]').dispatchEvent("drop", { dataTransfer })
     await page.getByRole("button", { name: "Comments", exact: true }).click()
     const list = page.getByRole("region", { name: "Comments", exact: true })
     await list.waitFor()
@@ -2473,9 +2659,11 @@ test("switching to the list preserves the page draft and an offline send is ackn
     assert.equal(await field.inputValue(), "Unsent\npage draft")
     await page.evaluate(() => (window.queueSend = true))
     await field.press("Enter")
-    await page.waitForFunction(() => window.toasts.length === 1)
+    await page.waitForFunction(() => window.sent.length === 1)
     assert.deepEqual(await page.evaluate(() => window.sent), [{ kind: "page", body: "Unsent\npage draft", files: 1 }])
-    assert.deepEqual(await page.evaluate(() => window.toasts), ["Comment queued"])
+    await field.waitFor()
+    assert.equal(await field.inputValue(), "")
+    assert.deepEqual(await page.evaluate(() => window.toasts), [])
   } finally {
     await browser.close()
   }
@@ -2497,7 +2685,7 @@ test("switching app pages keeps each comment draft and its attachments on the or
       transfer.items.add(new File(["image"], "home.png", { type: "image/png" }))
       return transfer
     })
-    await page.locator("[data-page-composer]").dispatchEvent("drop", { dataTransfer })
+    await page.locator('[data-page-composer] [data-slot="comment-composer"]').dispatchEvent("drop", { dataTransfer })
     await page.getByRole("button", { name: "Comments", exact: true }).click()
     await list.waitFor()
     await page.evaluate(() => window.changeAppPage("about.html"))

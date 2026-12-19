@@ -1,8 +1,8 @@
 import { defineConsoleAuthorize } from "vite-hub/console/auth"
 import { H3Event } from "vite-hub/server"
-import { contentHost } from "./utils/content-origin"
 
 export default defineConsoleAuthorize(async (context) => {
+  const { contentHost } = await import("./utils/content-origin")
   if (contentHost(new H3Event(context.request))) return new Response(null, { status: 404 })
   switch (context.via) {
     case "console": {
@@ -27,7 +27,7 @@ export default defineConsoleAuthorize(async (context) => {
     case "cli":
       return true
     case "agent":
-      return false
+      return { sections: ["comment-fields:read"] }
     default:
       return true
   }

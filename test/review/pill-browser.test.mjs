@@ -8,7 +8,7 @@ import { compileScript, parse } from "vue/compiler-sfc"
 import { transpileModule, ModuleKind } from "typescript"
 import { REVIEW_SCRIPT } from "../../shared/review-script.ts"
 import { reviewQuery } from "../../shared/review.ts"
-import { pickFromMenu } from "./pill-menu.mjs"
+import { pickFromMenu, pinAction } from "./pill-menu.mjs"
 
 // Mount the real copy page in Drop's popup, with only Nuxt's shell and API replaced.
 const require = createRequire(import.meta.url)
@@ -241,7 +241,6 @@ test("keyboard More and Marker preserve a site's auto popover", async () => {
     await more.press("Enter")
     await expect.poll(() => more.getAttribute("aria-expanded")).toBe("true")
     assert.equal(await sitePopover.isVisible(), true)
-    await page.keyboard.press("ArrowDown")
     await page.keyboard.press("Enter")
     await page.locator("drop-review .paint").waitFor()
     assert.equal(await sitePopover.isVisible(), true)
@@ -464,19 +463,20 @@ test("the toolbar's Open in Drop opens the review in a new tab, with the token D
 })
 
 const barActions = (pill) =>
-  pill.locator("[data-action]").evaluateAll((buttons) => buttons.map((button) => button.dataset.action))
+  pill.locator("[data-action]:visible").evaluateAll((buttons) => buttons.map((button) => button.dataset.action))
 const menuItems = (pill) => pill.locator("[data-item]").evaluateAll((items) => items.map((item) => item.dataset.item))
 
-test("the bar starts with Comments and Share, and every other control is in the More menu", async () => {
+test("the prompt icon sits before Comments while there is feedback to copy", async () => {
   const browser = await chromium.launch()
   try {
     const { context, pill } = await open(browser, "", { threads: [{ ...THREADS[0], waiting: true }] })
     await pill.locator("[data-action=comments] .count").waitFor()
-    assert.deepEqual(await barActions(pill), ["comments", "prompt", "share"])
+    assert.deepEqual(await barActions(pill), ["prompt", "comments", "share"])
+    assert.equal(await pill.locator("[data-action=prompt]").textContent(), "")
     assert.equal(await pill.locator("[data-action=comments]").getAttribute("aria-label"), "Comments, 1")
     assert.equal(await pill.locator("[data-action=comments]").getAttribute("aria-pressed"), "false")
     await pill.getByRole("button", { name: "More", exact: true }).click()
-    assert.deepEqual(await menuItems(pill), ["page", "mark", "measure", "pins", "list", "copy", "open", "customize"])
+    assert.deepEqual(await menuItems(pill), ["mark", "measure", "pins", "list", "copy", "open", "customize"])
     assert.equal(await pill.locator("[data-item=measure] kbd").textContent(), "S")
     await context.close()
   } finally {
@@ -536,7 +536,7 @@ test("canceling a comment returns focus to More when Comments is in the menu", a
   }
 })
 
-test("the folder's Previous and Next stay in the bar and stop at the ends", async () => {
+test("folder navigation starts in More and pins the counter and both arrows together", async () => {
   const browser = await chromium.launch()
   try {
     // The first item is a document with no pull request, so it has no Approve.
@@ -547,6 +547,9 @@ test("the folder's Previous and Next stay in the bar and stop at the ends", asyn
       const { context, pill } = await open(browser, "", {
         api: { "/api/review/folder": (route) => reply(route, { ...FOLDER(), at }) },
       })
+      await pill.locator("[slot=folder]:not([hidden])").waitFor({ state: "attached" })
+      assert.equal(await pill.locator("[slot=folder]").isVisible(), false)
+      await pinAction(pill, "folder")
       await pill.locator("[slot=folder]").waitFor()
       assert.deepEqual(await barActions(pill), bar)
       assert.equal(await pill.locator("[data-action=prev]").isDisabled(), disabled.prev)
@@ -799,6 +802,7 @@ test(
           },
         },
       })
+      await pinAction(pill, "folder")
       const slot = pill.locator("[slot=folder]")
       const spot = slot.locator("[data-act=items]")
       await slot.waitFor()
@@ -953,6 +957,7 @@ test("the folder stays hidden outside a folder, while marking, and in Drop's own
     await none.context.close()
 
     const marking = await open(browser, "", { api: { "/api/review/folder": (route) => reply(route, FOLDER()) } })
+    await pinAction(marking.pill, "folder")
     await marking.pill.locator("[slot=folder]").waitFor()
     await pickFromMenu(marking.pill, "mark")
     await marking.page.keyboard.press("a")
@@ -966,6 +971,7 @@ test("the folder stays hidden outside a folder, while marking, and in Drop's own
       frame: true,
       api: { "/api/review/folder": (route) => reply(route, FOLDER()) },
     })
+    await pinAction(framed.pill, "folder")
     await framed.pill.locator("[slot=folder]").waitFor()
     await framed.page.evaluate((site) => {
       document.querySelector("iframe").contentWindow.postMessage({ __drop: true, type: "hello" }, site)
@@ -1218,6 +1224,32 @@ test("a reply typed while the tour loads stays in the thread", async () => {
     assert.ok(await reply.isVisible())
     assert.equal(await reply.inputValue(), "Keep this reply")
     assert.ok(await ui.locator(".tour").isHidden())
+  } finally {
+    await browser.close()
+  }
+})
+
+test("in Drop's review frame Copy prompt moves into More while Drop's bar shows the agent", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, pill } = await open(browser, "", { frame: true, threads: [{ ...THREADS[0], waiting: true }] })
+    const hello = (agent) =>
+      page.evaluate(
+        ({ site, agent }) =>
+          document
+            .querySelector("iframe")
+            .contentWindow.postMessage({ __drop: true, type: "hello", bar: 0, agent }, site),
+        { site: SITE, agent },
+      )
+    await hello(false)
+    await pill.locator("[data-action=comments] .count").waitFor()
+    await expect.poll(() => barActions(pill)).toContain("prompt")
+    await hello(true)
+    await expect.poll(() => barActions(pill)).not.toContain("prompt")
+    await pill.getByRole("button", { name: "More", exact: true }).click()
+    assert.ok((await menuItems(pill)).includes("prompt"))
+    await hello(false)
+    await expect.poll(() => barActions(pill)).toContain("prompt")
   } finally {
     await browser.close()
   }

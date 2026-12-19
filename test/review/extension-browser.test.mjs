@@ -3,7 +3,7 @@ import { chromium, firefox } from "playwright"
 import { expect, test } from "vite-plus/test"
 import { commentIconPath } from "vite-hub/ui"
 import { reviewScript } from "../../shared/review-script.ts"
-import { pickFromMenu } from "./pill-menu.mjs"
+import { pickFromMenu, pinAction } from "./pill-menu.mjs"
 
 const SITE = "https://shop.example.com"
 const SCRIPT = reviewScript({ host: "extension" })
@@ -131,6 +131,15 @@ test("the extension can still send area comments to a Drop that doesn't advertis
     const preview = draft.getByRole("button", { name: "View and draw on screenshot" })
     await expect.poll(() => preview.isEnabled()).toBe(true)
     const before = await preview.boundingBox()
+    const badge = await preview.locator(".shot-copy").boundingBox()
+    const cursorAtBadge = await page.evaluate(
+      ({ x, y }) => {
+        const hit = document.querySelector("drop-review").shadowRoot.elementFromPoint(x, y)
+        return hit && getComputedStyle(hit).cursor
+      },
+      { x: badge.x + badge.width / 2, y: badge.y + badge.height / 2 },
+    )
+    assert.equal(cursorAtBadge, "pointer", "the draw badge shows a button cursor, not the zoom one")
     const note = draft.getByRole("textbox", { name: "Comment" })
     await note.fill("A longer comment that spans several lines. ".repeat(10))
     await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
@@ -229,10 +238,13 @@ test("the draft shows the clean capture, allows more ink, and sends the edited p
     const original = await img.getAttribute("src")
     const dialog = ui.getByRole("dialog", { name: "Draw on screenshot" })
     await dialog.waitFor()
+    // The screenshot sits beside the comment, so strokes are placed by where it is, not by the viewport.
+    const shot = await dialog.locator("img").boundingBox()
+    const at = (fx, fy) => [shot.x + shot.width * fx, shot.y + shot.height * fy]
     for (const key of ["Enter", "Space"]) {
-      await page.mouse.move(260, 100)
+      await page.mouse.move(...at(0.2, 0.15))
       await page.mouse.down()
-      await page.mouse.move(300, 180, { steps: 4 })
+      await page.mouse.move(...at(0.25, 0.3), { steps: 4 })
       await page.mouse.up()
       await dialog.getByRole("button", { name: "Cancel" }).press(key)
       assert.equal(await dialog.isVisible(), false)
@@ -241,9 +253,9 @@ test("the draft shows the clean capture, allows more ink, and sends the edited p
       await preview.click()
     }
     await dialog.locator('[data-tip="pen"]').click()
-    await page.mouse.move(350, 240)
+    await page.mouse.move(...at(0.3, 0.4))
     await page.mouse.down()
-    await page.mouse.move(550, 240, { steps: 10 })
+    await page.mouse.move(...at(0.7, 0.4), { steps: 10 })
     await page.mouse.up()
     await dialog.getByRole("button", { name: "Done" }).click()
     await expect.poll(() => img.getAttribute("src")).not.toBe(original)
@@ -255,7 +267,8 @@ test("the draft shows the clean capture, allows more ink, and sends the edited p
       const pixels = await createImageBitmap(blob)
       const ctx = new OffscreenCanvas(pixels.width, pixels.height).getContext("2d")
       ctx.drawImage(pixels, 0, 0)
-      if (ctx.getImageData(450, 240, 1, 1).data[0] < 40) throw new Error("Missing stroke")
+      if (ctx.getImageData(Math.round(pixels.width * 0.5), Math.round(pixels.height * 0.4), 1, 1).data[0] < 40)
+        throw new Error("Missing stroke")
       return btoa(String.fromCharCode(...new Uint8Array(await blob.arrayBuffer())))
     })
     await ui.getByRole("button", { name: "Send" }).click()
@@ -268,6 +281,62 @@ test("the draft shows the clean capture, allows more ink, and sends the edited p
     await browser.close()
   }
 }, 30_000)
+
+test("the screenshot editor is an overlay beside the comment that keeps the drawing however it closes", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, ui } = await open(browser)
+    await inject(page)
+    await compose(page, ui, "First words")
+    const draft = ui.locator(".pop")
+    const preview = draft.getByRole("button", { name: "View and draw on screenshot" })
+    await expect.poll(() => preview.isEnabled()).toBe(true)
+    const dialog = ui.getByRole("dialog", { name: "Draw on screenshot" })
+    const note = dialog.getByRole("textbox", { name: "Comment" })
+    const draw = async () => {
+      const shot = await dialog.locator("img").boundingBox()
+      await dialog.locator('[data-tip="pen"]').click()
+      await page.mouse.move(shot.x + shot.width * 0.3, shot.y + shot.height * 0.4)
+      await page.mouse.down()
+      await page.mouse.move(shot.x + shot.width * 0.7, shot.y + shot.height * 0.4, { steps: 8 })
+      await page.mouse.up()
+    }
+    // The comment is the same one as the draft's, in both places.
+    await preview.click()
+    await dialog.waitFor()
+    assert.equal(await note.inputValue(), "First words")
+    await note.fill("Changed here")
+    // Esc keeps the drawing on the screenshot.
+    const original = await preview.locator("img").getAttribute("src")
+    await draw()
+    await page.keyboard.press("Escape")
+    assert.equal(await dialog.isVisible(), false)
+    await expect.poll(() => preview.locator("img").getAttribute("src")).not.toBe(original)
+    assert.equal(await draft.getByRole("textbox", { name: "Comment" }).inputValue(), "Changed here")
+    // So do the X and a click on the dark area.
+    for (const close of [() => dialog.getByRole("button", { name: "Close" }).click(), () => page.mouse.click(8, 8)]) {
+      await expect.poll(() => preview.isEnabled()).toBe(true)
+      const before = await preview.locator("img").getAttribute("src")
+      await preview.click()
+      await dialog.waitFor()
+      await draw()
+      await close()
+      assert.equal(await dialog.isVisible(), false)
+      await expect.poll(() => preview.locator("img").getAttribute("src")).not.toBe(before)
+    }
+    // Send in the editor sends the comment with the screenshot.
+    await expect.poll(() => preview.isEnabled()).toBe(true)
+    await preview.click()
+    await dialog.waitFor()
+    await note.fill("Sent from the editor")
+    await dialog.getByRole("button", { name: "Send" }).click()
+    await expect
+      .poll(async () => (await sent(page, "upload")).map((m) => m.data.body))
+      .toEqual(["Sent from the editor"])
+  } finally {
+    await browser.close()
+  }
+}, 40_000)
 
 test("the extension's Comments names the page's open comments, not what's new on the whole review", async () => {
   const browser = await chromium.launch()
@@ -443,12 +512,14 @@ test("Copy prompt in the extension copies in the press, with a window fallback f
       window.promptAnswer = { status: 200, type: "application/json", text: JSON.stringify({ prompt: "Resolve #1" }) }
     })
     await inject(page)
-    const copy = ui.getByRole("button", { name: "Copy prompt" })
-    await copy.click()
+    assert.equal(await ui.locator("[data-action=prompt]").count(), 0)
+    await pickFromMenu(ui, "prompt")
     await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("Resolve #1")
     await ui.getByText("Prompt copied.").waitFor()
     assert.deepEqual(await sent(page, "open"), [])
 
+    await pinAction(ui, "prompt")
+    const copy = ui.getByRole("button", { name: "Copy prompt" })
     // An older Drop has no /api/review/prompt: its window copies, as before.
     await page.evaluate(() => {
       window.promptAnswer = { status: 404, type: "application/json", text: "{}" }
@@ -561,7 +632,7 @@ test("a failed Copy prompt request opens no window after the extension leaves th
       })
     })
     await inject(page)
-    await ui.getByRole("button", { name: "Copy prompt" }).click()
+    await pickFromMenu(ui, "prompt")
     await page.waitForFunction(() => window.sent.some((message) => message.path === "/api/review/prompt"))
     await page.evaluate(async () => {
       window.stopPill.abort()
@@ -574,7 +645,7 @@ test("a failed Copy prompt request opens no window after the extension leaves th
   }
 }, 30_000)
 
-test("the extension keeps approval without folder navigation and puts Share in More", async () => {
+test("the extension starts with Approve and lets reviewers add folder navigation from More", async () => {
   const browser = await chromium.launch()
   try {
     const { page, elsewhere, ui } = await open(browser)
@@ -587,7 +658,7 @@ test("the extension keeps approval without folder navigation and puts Share in M
     await inject(page)
     await ui.getByRole("button", { name: "Approve" }).waitFor()
     assert.equal(await ui.locator("[slot=folder]").isVisible(), false)
-    assert.equal(await ui.locator("[data-action=prev], [data-action=next], [data-action=share]").count(), 0)
+    assert.equal(await ui.locator("[data-action=share]").count(), 0)
     await page.keyboard.press("[")
     assert.equal(await ui.locator("#folder-items").isVisible(), false)
     const more = ui.getByRole("button", { name: "More", exact: true })
@@ -599,6 +670,16 @@ test("the extension keeps approval without folder navigation and puts Share in M
     assert.equal(await more.evaluate((button) => button.matches(":focus")), true)
     await pickFromMenu(ui, "share")
     assert.equal((await sent(page, "open"))[0].what, "share")
+
+    await pickFromMenu(ui, "folder")
+    await ui.locator("#folder-items").waitFor()
+    await page.keyboard.press("Escape")
+    assert.equal(await more.evaluate((button) => button.matches(":focus")), true)
+    await pinAction(ui, "folder")
+    assert.equal(await ui.locator("[data-act=items]").textContent(), "1/ 2")
+    await page.keyboard.press("[")
+    await ui.locator("#folder-items").waitFor()
+    await page.keyboard.press("Escape")
 
     // A click or an A the page's script makes approves nothing.
     await page.evaluate(() => {
@@ -783,7 +864,7 @@ for (const [name, type] of [
       const { page, ui } = await open(browser)
       if (type === chromium) await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
       await inject(page)
-      await pickFromMenu(ui, "page")
+      await ui.locator("[data-action=comments]").click()
       const note = ui.getByPlaceholder("Comment on the whole page")
       await note.waitFor()
       assert.ok(await note.evaluate((field) => field.matches(":focus")))
@@ -935,3 +1016,119 @@ test("starting a tour without a review never creates private notes", async () =>
     await browser.close()
   }
 })
+
+for (const [name, engine] of [
+  ["Chromium", chromium],
+  ["Firefox", firefox],
+]) {
+  test(`${name}: a tooltip opened by hover stays open under Comments, in the screenshot and while the note is written`, async () => {
+    const browser = await engine.launch()
+    try {
+      const { page, ui } = await open(browser, { wholePageComments: false })
+      await page.evaluate(() => {
+        const bar = document.createElement("button")
+        bar.id = "bar"
+        bar.textContent = "November"
+        bar.style.cssText = "position:absolute;left:300px;top:200px;width:120px;height:40px"
+        const tip = document.createElement("div")
+        tip.id = "tip"
+        tip.hidden = true
+        tip.textContent = "+12.42 %"
+        document.body.append(bar, tip)
+        bar.addEventListener("mouseenter", () => (tip.hidden = false))
+        bar.addEventListener("mouseleave", () => (tip.hidden = true))
+        window.heard = []
+        for (const type of ["pointerdown", "mousedown", "mouseup", "click", "auxclick", "contextmenu", "focus"])
+          bar.addEventListener(type, () => window.heard.push(type))
+        const send = window.fakeHost.send
+        window.fakeHost.send = (message) => {
+          if (message.type === "capture") window.tipInShot = !tip.hidden
+          return send(message)
+        }
+      })
+      await inject(page)
+      const tipOpen = () => page.evaluate(() => !document.getElementById("tip").hidden)
+      await ui.getByRole("button", { name: /^Comments\b/ }).click()
+      await page.mouse.move(360, 220, { steps: 3 })
+      assert.equal(await tipOpen(), true, "the page still hears the hover under Comments")
+      assert.deepEqual(await ui.locator(".aim").boundingBox(), await page.locator("#bar").boundingBox())
+      await page.mouse.click(360, 220, { button: "middle" })
+      await page.mouse.click(360, 220, { button: "right" })
+      assert.deepEqual(await page.evaluate(() => window.heard), [], "the other buttons do nothing while picking")
+
+      await page.mouse.click(360, 220)
+      const note = ui.getByRole("textbox", { name: "Comment" })
+      await note.waitFor()
+      await expect.poll(() => page.evaluate(() => window.tipInShot)).toBe(true)
+      await page.mouse.move(700, 500, { steps: 3 })
+      assert.equal(await tipOpen(), true, "the tooltip stays while the note is written")
+      assert.deepEqual(await page.evaluate(() => window.heard), [], "the press is Drop's, not the page's")
+      assert.equal(await note.evaluate((el) => el.getRootNode().activeElement === el), true)
+
+      await page.keyboard.press("Escape")
+      assert.equal(await tipOpen(), false, "the page hears the pointer leave once the note closes")
+      await page.mouse.click(360, 220)
+      assert.deepEqual(await page.evaluate(() => window.heard), [
+        "pointerdown",
+        "mousedown",
+        "focus",
+        "mouseup",
+        "click",
+      ])
+    } finally {
+      await browser.close()
+    }
+  }, 30_000)
+}
+
+test("a drag that ends over the docked note still picks its area", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, ui } = await open(browser)
+    await inject(page)
+    await ui.getByRole("button", { name: /^Comments\b/ }).click()
+    const note = ui.getByRole("textbox", { name: "Comment" })
+    const at = await note.boundingBox()
+    await page.mouse.move(120, 60)
+    await page.mouse.down()
+    await page.mouse.move(at.x + 20, at.y + 10, { steps: 5 })
+    await page.mouse.up()
+    const area = await ui.locator(".box").boundingBox()
+    assert.deepEqual([area.x, area.y], [120, 60])
+    assert.equal(await note.isVisible(), true, "the note is still open for the area")
+    assert.equal(await ui.locator(".draw").isHidden(), true)
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+for (const where of ["the page", "a web component"]) {
+  test(`a click over a frame embedded in ${where} comments on it instead of reaching it`, async () => {
+    const browser = await chromium.launch()
+    try {
+      const { page, ui } = await open(browser, { wholePageComments: false })
+      await page.evaluate((nested) => {
+        const frame = document.createElement("iframe")
+        frame.srcdoc = '<body onclick="parent.frameClicked = true">Embedded chart</body>'
+        frame.style.cssText = "width:300px;height:200px;border:0"
+        const embed = document.createElement("div")
+        embed.id = "embed"
+        embed.style.cssText = "position:absolute;left:300px;top:200px;width:300px;height:200px"
+        if (nested) embed.attachShadow({ mode: "open" }).append(frame)
+        else embed.append(frame)
+        document.body.append(embed)
+      }, where !== "the page")
+      await inject(page)
+      await ui.getByRole("button", { name: /^Comments\b/ }).click()
+      await page.mouse.move(200, 150)
+      await page.mouse.move(450, 300, { steps: 5 })
+      await page.mouse.click(450, 300)
+      await ui.getByRole("textbox", { name: "Comment" }).fill("Wrong axis")
+      await ui.getByRole("button", { name: "Send" }).click()
+      await expect.poll(async () => (await sent(page, "upload"))[0]?.data.selector).toMatch(/embed/)
+      assert.equal(await page.evaluate(() => window.frameClicked), undefined)
+    } finally {
+      await browser.close()
+    }
+  }, 30_000)
+}

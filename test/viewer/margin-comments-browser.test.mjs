@@ -601,6 +601,40 @@ test("missing earlier-version anchors stay unplaced while overlays are hidden or
   }
 }, 30_000)
 
+test("words selected inside text the page is editing get no Comment or Suggest bar", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, frame } = await open(browser, 1440)
+    const select = (selector) =>
+      frame.evaluate((selector) => {
+        const p = document.querySelector(selector)
+        const range = document.createRange()
+        range.selectNodeContents(p)
+        getSelection().removeAllRanges()
+        getSelection().addRange(range)
+        document.dispatchEvent(new MouseEvent("mouseup"))
+      }, selector)
+    await frame.evaluate(() => {
+      const p = document.createElement("p")
+      p.id = "price"
+      p.textContent = "39 per surveyor, monthly"
+      p.contentEditable = "plaintext-only"
+      document.querySelector("main > article").append(p)
+    })
+    await select("#price")
+    await select("main > article > p:first-of-type")
+    await page.waitForFunction(() =>
+      window.posts.some((m) => m.type === "selection" && m.quote?.startsWith("Drop keeps")),
+    )
+    assert.deepEqual(
+      await page.evaluate(() => window.posts.filter((m) => m.type === "selection" && m.quote?.includes("surveyor"))),
+      [],
+    )
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
 test("a comment stays on the selected occurrence of repeated words after the paragraph is replaced", async () => {
   const browser = await chromium.launch()
   try {
@@ -676,3 +710,63 @@ test("a truncated quote keeps the next selected character as context", async () 
     await browser.close()
   }
 })
+
+test("rendering many margin cards batches height reads instead of forcing a layout per card", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, frame } = await open(browser, 1440)
+    // Keep document height stable so adding 12 cards doesn't toggle a vertical scrollbar and trigger a second render.
+    await frame.evaluate(() => {
+      document.body.style.minHeight = "2000px"
+    })
+    await frame.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    const many = [
+      "The comments move",
+      "own tables",
+      "both products",
+      "share one store",
+      "one set of numbers",
+      "behind the new API",
+      "keeps the numbering",
+      "comment #12 stays #12",
+      "returns the same shape",
+      "Resolved threads move",
+      "nothing shows them",
+      "compare both stores",
+    ].map((quote, i) => text(`m${i + 1}`, quote))
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send("Performance.enable")
+    const layouts = async () =>
+      (await cdp.send("Performance.getMetrics")).metrics.find((m) => m.name === "LayoutCount").value
+    // The comment layer can lay out again a little after it draws, so each count waits until no more layouts come.
+    const settled = async () => {
+      for (let last = await layouts(); ;) {
+        await page.waitForTimeout(200)
+        const now = await layouts()
+        if (now === last) return now
+        last = now
+      }
+    }
+    const renderLayouts = async (list) => {
+      const before = await settled()
+      await page.evaluate(
+        (markers) =>
+          document.querySelector("iframe").contentWindow.postMessage({ __drop: true, type: "markers", markers }, "*"),
+        list,
+      )
+      await frame.waitForFunction(
+        (n) => document.querySelector("drop-comments").shadowRoot.querySelectorAll(".rail .cr-card").length === n,
+        list.length,
+      )
+      return (await settled()) - before
+    }
+    const two = await renderLayouts(many.slice(0, 2))
+    const twelve = await renderLayouts(many)
+    const cards = (await drawn(frame)).cards
+    assert.equal(cards.length, 12)
+    for (let i = 1; i < cards.length; i++) assert.ok(cards[i].top >= cards[i - 1].bottom + 7)
+    assert.ok(twelve <= two + 2, `12 margin cards caused ${twelve} layouts vs ${two} for 2 cards`)
+  } finally {
+    await browser.close()
+  }
+}, 30_000)

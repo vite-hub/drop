@@ -13,7 +13,7 @@ import {
 } from "vite-hub/ui/headless"
 import DROP_MARK from "./drop-mark.svg?raw"
 import { COMMENT_ICON_SVG } from "./comment-icon"
-import { ELEMENT_NAMING, INK, KEY_SCROLL, PALETTE_KEY } from "./plan-runtime"
+import { ELEMENT_NAMING, HOVER_LEAVE, INK, KEY_SCROLL, PALETTE_KEY } from "./plan-runtime"
 import { MEASURE, MEASURE_CSS, measureColors } from "./measure"
 import { REPLY_FACES, replyFacesCss } from "./reply-faces"
 import { MARK_COLORS, MARK_TIPS } from "./utils/marker"
@@ -45,15 +45,19 @@ const STYLE =
 .icon { display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
 .icon:hover { color: var(--fg); }
 .draw { position: fixed; inset: 0; cursor: crosshair; touch-action: none; background: rgb(0 0 0 / .04); }
+/* Where a mouse hovers, the page keeps the pointer until the press, so its tooltips and menus open under Comments. */
+@media (hover: hover) and (pointer: fine) { .draw:not(.cover) { pointer-events: none; } }
 .gauge { position: fixed; inset: 0; cursor: default; touch-action: none; }
 .hint { position: fixed; left: 50%; top: 16px; transform: translateX(-50%); padding: 6px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); box-shadow: 0 4px 16px rgb(0 0 0 / .12); white-space: nowrap; }
 .box { position: fixed; border: 2px solid var(--mark); border-radius: 4px; background: color-mix(in oklab, var(--mark) 16%, transparent); pointer-events: none; }
-.mark { position: fixed; border: 1.5px dashed var(--mark); border-radius: 4px; pointer-events: none; }
+.mark, .aim { position: fixed; border: 1.5px dashed var(--mark); border-radius: 4px; pointer-events: none; }
 .card { position: fixed; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); box-shadow: 0 2px 4px rgb(0 0 0 / .06), 0 10px 24px -6px rgb(0 0 0 / .18); overflow: hidden; }
 /* As Drop's cards: the corner nearest the pin is the tight one. The new-comment bubble is its own frame, an edge drawn
    as a ring, with the field inside it edgeless. */
 .pop { width: min(288px, 100dvw - 16px); max-height: calc(100dvh - 16px); overflow-y: auto; border: 0; border-radius: 6px 18px 18px 18px; box-shadow: 0 0 0 1px var(--border), 0 2px 4px rgb(0 0 0 / .06), 0 10px 24px -6px rgb(0 0 0 / .18); }
 .pop.above { border-radius: 18px 18px 18px 6px; }
+/* The whole-page box takes the hidden pill's place, at the bottom centre. */
+.pop.docked { width: min(360px, 100dvw - 16px); border-radius: 18px; }
 .pop:has(textarea:focus-visible) { box-shadow: 0 0 0 1px var(--ring), 0 2px 4px rgb(0 0 0 / .06), 0 10px 24px -6px rgb(0 0 0 / .18); }
 .pop .field { border: 0; background: none; }
 .thread { width: min(340px, 100dvw - 16px); max-height: min(448px, 100dvh - 32px); border-radius: 16px; font-size: 13px; line-height: 1.5; }
@@ -79,6 +83,7 @@ const STYLE =
 .meta b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .meta time { color: var(--muted); font-size: 12px; white-space: nowrap; }
 .text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.text a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .where { margin: 0 0 6px; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .avatar { display: inline-grid; place-items: center; width: 22px; height: 22px; flex: none; overflow: hidden; border-radius: 11px; background: var(--primary); color: var(--primary-fg); font: 600 10px/1 ui-sans-serif, system-ui, sans-serif; }
 .avatar img { width: 100%; height: 100%; object-fit: cover; }
@@ -143,7 +148,6 @@ textarea[readonly] { cursor: progress; opacity: .7; }
 .draft-shot:disabled { cursor: progress; }
 .draft-shot:disabled .crop, .draft-shot:disabled .shot-copy { visibility: hidden; }
 .draft-shot:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
-.draft-shot .shot-copy { pointer-events: none; }
 .pop:has(.draft-shot:not([hidden])) textarea { height: 46px; }
 .files:empty { display: none; }
 .file { position: relative; width: 52px; height: 52px; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; background: var(--soft); }
@@ -151,8 +155,24 @@ textarea[readonly] { cursor: progress; opacity: .7; }
 .file .view { display: block; width: 100%; height: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
 .file .view:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .editor, .zoom { position: fixed; inset: 0; width: auto; height: auto; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: none; color: var(--fg); overflow: hidden; cursor: zoom-out; }
-.editor { background: var(--bg); cursor: auto; }
+.editor { background: rgb(0 0 0 / .45); cursor: auto; }
+/* The panel is the editor's frame: the screenshot goes over its stage, the comment sits beside it, and the dark area around closes it. */
+.editor-panel { position: absolute; inset: 5% 5% max(5%, 72px); display: flex; border-radius: 14px; background: var(--bg); box-shadow: 0 0 0 1px var(--border), 0 24px 64px -12px rgb(0 0 0 / .4); overflow: hidden; }
+.editor-stage { flex: 1; min-width: 0; background: var(--soft); }
+.editor-aside { display: flex; flex-direction: column; gap: 10px; width: min(300px, 40%); padding: 16px; border-left: 1px solid var(--border); }
+.editor-aside label { display: grid; gap: 6px; font-weight: 600; }
+.editor-aside textarea { box-sizing: border-box; width: 100%; min-height: 140px; max-height: none; resize: vertical; }
+.editor-aside .btn { align-self: flex-end; margin-top: auto; }
+.editor-x { position: absolute; top: 12px; right: calc(min(300px, 40%) + 12px); z-index: 1; border-radius: 50%; background: var(--bg); box-shadow: 0 0 0 1px var(--border); }
+@media (max-width: 640px) {
+  .editor-panel { inset: 0 0 72px; flex-direction: column; border-radius: 0; }
+  .editor-stage { flex: 1 1 0; }
+  .editor-aside { width: auto; padding: 12px; border-left: 0; border-top: 1px solid var(--border); }
+  .editor-aside textarea { min-height: 64px; }
+  .editor-x { right: 12px; }
+}
 .editor > img { position: absolute; pointer-events: none; }
+.editor > .selection { position: absolute; }
 .editor .paint { clip-path: inset(0); }
 .editor .hint { display: none; }
 .zoom[open] { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
@@ -258,7 +278,8 @@ drop-review-pill:is([edge=left], [edge=right]) .seg .sep { width: 16px; height: 
 .seg .people [data-act=people]:hover { background: var(--vitehub-pill-hover); }
 .people[data-cursors-hidden] .face:not(.agent) { box-shadow: 0 0 0 1.5px var(--vitehub-pill-line); }
 @media (prefers-reduced-motion: reduce) { .people .face { transition: none; } }
-:is(.folder, .pill-actions):has(~ .bar[hidden]) { display: none !important; }
+.pill-actions:has(~ .bar[hidden]) { display: none !important; }
+.folder button:disabled { opacity: .35; cursor: default; }
 .folder .spot { padding: 0 6px; min-width: 5ch; color: var(--vitehub-pill-strong); font-variant-numeric: tabular-nums; }
 .folder .spot .of { margin-left: 3px; color: var(--vitehub-pill-muted); }
 .folder .spot[aria-expanded=true] { background: var(--vitehub-pill-hover); color: var(--vitehub-pill-strong); box-shadow: inset 0 0 0 1px var(--vitehub-pill-line); }
@@ -333,6 +354,8 @@ const TOOLS =
 const FOLDER =
   `<div class="seg folder" slot="folder" role="group" aria-label="Folder" hidden>` +
   `<button type="button" class="spot" data-act="items" aria-haspopup="true" aria-expanded="false" aria-controls="folder-items" aria-keyshortcuts="["></button>` +
+  `<button type="button" class="icon" data-action="prev" aria-label="Previous" aria-keyshortcuts="K" title="Previous (K)">${svg('<path d="M64 160l64-64 64 64"/>')}</button>` +
+  `<button type="button" class="icon" data-action="next" aria-label="Next" aria-keyshortcuts="J" title="Next (J)">${svg('<path d="M64 96l64 64 64-64"/>')}</button>` +
   `</div>`
 
 const MARKUP = `<div class="ui">
@@ -343,7 +366,7 @@ const MARKUP = `<div class="ui">
 ${FOLDER}
 <span class="pill-actions" slot="actions"></span>
 <div class="seg bar" slot="review"><div class="people" role="group" aria-label="People here" hidden><button type="button" data-act="people" aria-pressed="true"></button></div><span class="more"></span></div>
-<div class="draw" hidden><div class="hint">Click a spot or drag over an area. Esc cancels.</div></div>
+<div class="draw" hidden><div class="hint">Click a spot or drag over an area. Esc cancels.</div><div class="aim" hidden></div></div>
 <div class="box" hidden></div>
 <div class="paint" hidden><div class="hint">Draw on what should change. Shift draws straight, Enter when done, Esc cancels.</div></div>
 ${TOOLS}
@@ -366,7 +389,17 @@ ${TOUR_HTML}
 <div class="card list" role="dialog" aria-label="Comments on this page" hidden><div class="title" hidden></div><div class="items"></div><button class="history" type="button" aria-expanded="false" hidden></button></div>
 <nav class="links" id="folder-items" aria-label="Items in this folder" hidden></nav>
 <div class="toast" role="status" hidden></div>
-<dialog class="editor" aria-label="Draw on screenshot"><img alt="Screenshot"><span class="selection"></span></dialog>
+<dialog class="editor" aria-label="Draw on screenshot">
+  <div class="editor-panel">
+    <div class="editor-stage"></div>
+    <aside class="editor-aside">
+      <label>Comment<textarea rows="6" maxlength="4000" placeholder="Say what should change"></textarea></label>
+      <button class="btn primary" type="button" data-act="editor-send">Send</button>
+    </aside>
+    <button class="icon editor-x" type="button" aria-label="Close" title="Close (Esc)">${ICONS.close}</button>
+  </div>
+  <img alt="Screenshot"><span class="selection"></span>
+</dialog>
 <dialog class="zoom" aria-label="Image">
   <div class="zoom-bg"></div>
   <div class="zoom-head"><span></span><button class="icon" type="button" aria-label="Close image">${ICONS.close}</button></div>
@@ -660,6 +693,7 @@ const EXTENSION_UNFOLD = String.raw`// The content script keeps drafts only for 
       area = saved.area;
       area.savedFields = saved.fields;
       pill.hidden = true;
+      draw.hidden = !area.pick;
       if (area.boxed) { place(box, area.rect); box.hidden = false; }
       showComposer();
       if (!area.wholePage) {
@@ -712,7 +746,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   // The segments' buttons look like the pill's own, from the same styles.
   root.innerHTML = "<style>" + ${JSON.stringify(STYLE)} + ".seg{" + ViteHubPagePill.viteHubPillButtonStyles + "}</style>" + ${JSON.stringify(MARKUP)};
   const $ = (selector, from) => (from || root).querySelector(selector);
-  const bar = $(".bar"), draw = $(".draw"), box = $(".box"), pop = $(".pop"), toast = $(".toast"), mark = $(".mark");
+  const bar = $(".bar"), draw = $(".draw"), aim = $(".aim"), box = $(".box"), pop = $(".pop"), toast = $(".toast"), mark = $(".mark");
   const pinLayer = $(".pins"), thread = $(".thread"), list = $(".list"), listItems = $(".items", list);
   const peopleGroup = $(".people", bar), peopleButton = $("[data-act=people]", peopleGroup);
   const historyToggle = $(".history", list);
@@ -721,6 +755,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   const gauge = $(".gauge");
 
   const folderSeg = $(".folder"), folderList = $("#folder-items"), spot = $("[data-act=items]", folderSeg);
+  const folderPrev = $("[data-action=prev]", folderSeg), folderNext = $("[data-action=next]", folderSeg);
 
   // In Drop's site review, Drop's own bar covers this much of the frame's bottom; the pill and its cards stay above.
   let barClear = 0, placed;
@@ -753,7 +788,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     name: "drop-review-pill",
     label: "Drop review tools",
     mark: document.importNode(dropMark, true),
-    slots: ["folder", "actions", "review", "highlight"],
+    slots: ["actions", "review", "highlight"],
     storage: { collapsed: ${JSON.stringify(page ? "drop-review-collapsed" : "drop-review-extension-collapsed")}, dock: "drop-review-dock" },
     initial: {
       dock: ViteHubPagePill.readViteHubPageDock(startDock),
@@ -764,14 +799,19 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     signal,
   });
   const actionsBar = $(".pill-actions");
-  pill.append(folderSeg, actionsBar, bar, tools);
+  const folderSlot = document.createElement("slot");
+  folderSlot.name = folderSeg.slot;
+  actionsBar.append(folderSeg);
+  pill.append(actionsBar, bar, tools);
   ${page ? "" : EXTENSION_UNFOLD}
   let area = null, start = null, busy = false, toastTimer = 0;
+  // The page's hover while a comment is written: what the pointer was over at the press, and where it went since.
+  let hold = null;
   // The comment on its way to Drop. Its pin shows at once while the composer waits hidden, so a failed send can open
   // it again with the note.
   let sending = null, sendingBox = false;
   let folder = null, folderFor = null, folderReads = 0, approving = null;
-  let threads = [], openCount = 0, commentsTitle = "Comment on the page", waitingAll = 0, unseen = null, openN = null, hoverN = null, listOnly = null, pinsShown = true, here = "", counted = "";
+  let threads = [], openCount = 0, commentsTitle = "Comment on the page", waitingAll = 0, dropAgent = false, unseen = null, openN = null, hoverN = null, listOnly = null, pinsShown = true, here = "", counted = "";
   let listPointer = false;
   let strokes = [], forgetStroke = () => {}, still = null, inkAt = { x: 0, y: 0 };
   const pinFor = new Map(), elementFor = new Map(), imageUrls = new Map(), shownImages = new Set();
@@ -779,13 +819,11 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   const ICON = {
     comment: { fill: ${JSON.stringify(commentIconPath())} },
     commenting: { fill: ${JSON.stringify(commentIconPath(true))} },
-    prompt: "M9 2h6a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2",
+    prompt: "M10 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2zM4 16a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2",
     share: "M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8M16 6l-4-4-4 4M12 2v13",
-    up: "m18 15-6-6-6 6",
-    down: "m6 9 6 6 6-6",
     check: "M20 6 9 17l-5-5",
   };
-  // Site reviews can step through a folder. The extension stays on the current site and keeps PR approval.
+  // The counter and both arrows move together. Approval is independent of navigation.
   const approvalTitle = (item) => {
     const by = item.approved && folder.approval && folder.approval.by ? " by " + folder.approval.by : "";
     return folder.canApprove === true ? (item.approved ? "Approved" + by + " · undo (A)" : "Approve (A)") : "Approved" + by;
@@ -796,10 +834,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     if (!item) return [];
     const can = folder.canApprove === true;
     return [
-      ...(${page} ? [
-        { id: "prev", label: "Previous", icon: ICON.up, keys: "K", group: "Folder review", bar: true, disabled: folder.at <= 0, press: () => stepFolder(-1) },
-        { id: "next", label: "Next", icon: ICON.down, keys: "J", group: "Folder review", bar: true, disabled: folder.at >= folder.items.length - 1, press: () => stepFolder(1) },
-      ] : []),
+      { id: "folder", label: "Folder navigation", slot: folderSlot, press: toggleFolderList },
       ...(item.pr && (can || item.approved) ? [
         { id: "approve", label: "Approve", icon: ICON.check, keys: "A", group: "Folder review", bar: true, named: true, pressed: Boolean(item.approved), disabled: !can, title: approvalTitle(item), press: () => void approveItem() },
       ] : []),
@@ -818,14 +853,14 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     actions: () => [
       ...folderActions(),
       ...(hasTour && step < 0 ? [{ id: "tour", label: pausedStep < 0 ? "Start Tour" : "Resume Tour", icon: "M6 4l14 8-14 8z", group: "Comments", bar: true, named: true, press: () => void startTour(pausedStep) }] : []),
-      { id: "comments", label: step >= 0 ? "Select area" : "Comments", icon: step >= 0 ? "M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6" : !draw.hidden || !pop.hidden ? ICON.commenting : ICON.comment, group: "Comments", bar: true, named: true, pressed: !draw.hidden || !pop.hidden, count: openCount, title: commentsTitle, press: () => pressComment(false) },
-      ...(${allowsWholePage} ? [
-        { id: "page", label: step >= 0 ? "General comment" : "Comment on the whole page", icon: ICON.comment, group: "Comments", bar: step >= 0, named: step >= 0, press: () => pressComment(true) },
-      ] : []),
       ...(waitingAll || threads.some((item) => item.waiting) ? [
         // Copy prompt shows while a thread anywhere on the site waits for an answer, as Drop's prompt counts them, not
         // only this page's: an agent's reply ends the wait.
-        { id: "prompt", label: "Copy prompt", icon: ICON.prompt, group: "Comments", bar: true, named: true, title: "Copy a prompt for all comments waiting for an answer", press: () => copyPrompt() },
+        { id: "prompt", label: "Copy prompt", icon: ICON.prompt, group: "Comments", bar: ${page} && !dropAgent, title: "Copy a prompt for all comments waiting for an answer", press: () => copyPrompt() },
+      ] : []),
+      { id: "comments", label: step >= 0 ? "Select area" : "Comments", icon: step >= 0 ? "M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6" : !draw.hidden || !pop.hidden ? ICON.commenting : ICON.comment, group: "Comments", bar: true, named: true, pressed: !draw.hidden || !pop.hidden, count: openCount, title: commentsTitle, press: () => pressComment(false) },
+      ...(${allowsWholePage} && step >= 0 ? [
+        { id: "page", label: "General comment", icon: ICON.comment, group: "Comments", bar: true, named: true, press: () => pressComment(true) },
       ] : []),
       ...(session ? [{ id: "share", label: "Share", icon: ICON.share, bar: ${page}, named: true, title: "Share this review in Drop", press: shareReview }] : []),
       { id: "mark", label: "Marker", icon: "m9 11-6 6v3h9l3-3M22 12l-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4", press: () => void markFromMenu() },
@@ -1010,6 +1045,22 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     if (className) node.className = className;
     if (text !== undefined) node.textContent = text;
     return node;
+  }
+  // A message's text with its web addresses as links, such as the ticket an agent filed.
+  function linked(body) {
+    const text = el("p", "text");
+    let at = 0;
+    linkify.find(body, "url").forEach((link) => {
+      if (!/^https?:/i.test(link.href)) return;
+      const anchor = el("a", "", link.value);
+      anchor.href = link.href;
+      anchor.target = "_blank";
+      anchor.rel = "noopener noreferrer";
+      text.append(body.slice(at, link.start), anchor);
+      at = link.end;
+    });
+    text.append(body.slice(at));
+    return text;
   }
 
   // Throttle missing targets on pages that re-render every frame (drop#163).
@@ -1336,7 +1387,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       const gone = away(message) ? "Outdated: the page no longer has " : "Was on ";
       item.appendChild(el("p", "where", gone + message.element.label));
     }
-    item.appendChild(el("p", "text", message.body));
+    item.appendChild(linked(message.body));
     if (first && message.fields) {
       const chips = el("div", "chips");
       Object.keys(message.fields).forEach((name) => {
@@ -1606,6 +1657,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
 
   // ---- Folder: a review that sits in a folder is one of its items, in the folder page's order ----
 
+  const focusFolder = () => (folderSlot.isConnected ? spot : moreButton).focus({ preventScroll: true });
   const itemUrl = (item) => drop + "/review/open#doc=" + encodeURIComponent(item.open);
   // fresh reads the primary: after a notice, a replica may still hold the old approval.
   async function loadFolder(fresh) {
@@ -1636,9 +1688,11 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     paintFolder();
   }
   function paintFolder() {
-    folderSeg.hidden = !${page} || !folderItem();
+    folderSeg.hidden = !folderItem();
     if (folderSeg.hidden) { actions.update(); return closeFolderList(); }
     const at = folder.at, total = folder.items.length, shown = !folderList.hidden;
+    folderPrev.disabled = at === 0;
+    folderNext.disabled = at === total - 1;
     spot.replaceChildren(String(at + 1), el("span", "of", "/ " + total));
     spot.title = folder.folder.title + " · " + (at + 1) + " of " + total + " · " + (shown ? "Hide" : "Show") + " the list ([)";
     spot.setAttribute("aria-label", folder.folder.title + ", " + (at + 1) + " of " + total + ". " + (shown ? "Hide" : "Show") + " the list");
@@ -1661,7 +1715,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     if (index === folder.at) {
       anchor.setAttribute("aria-current", "page");
       anchor.setAttribute("role", "button");
-      const close = (e) => { e.preventDefault(); closeFolderList(); spot.focus(); };
+      const close = (e) => { e.preventDefault(); closeFolderList(); focusFolder(); };
       anchor.addEventListener("click", close);
       anchor.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") close(e); });
     }
@@ -1691,7 +1745,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     if (current) { current.scrollIntoView({ block: "nearest" }); current.focus({ preventScroll: true }); }
   }
   function stepFolder(by) {
-    const item = folder && !folderSeg.hidden && folder.items[folder.at + by];
+    const item = folder && folderSlot.isConnected && folder.items[folder.at + by];
     if (item) void leaveFor(itemUrl(item));
   }
   // A step waits for the approval in flight: leaving the page could cancel its request.
@@ -1723,6 +1777,8 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       }
     }
   }
+  folderPrev.addEventListener("click", () => stepFolder(-1));
+  folderNext.addEventListener("click", () => stepFolder(1));
   spot.addEventListener("click", toggleFolderList);
   // J and K step, [ opens the list, A approves, L copies the review's link: on the bare page or in the toolbar, never
   // while typing or drawing, and after the page had its chance at the key.
@@ -1731,7 +1787,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     if (!folderItem() || event.defaultPrevented || event.isComposing || event.repeat || event.metaKey || event.ctrlKey) return;
     if (!paint.hidden || !draw.hidden || !pop.hidden) return;
     const key = event.key === "[" ? "[" : event.altKey || event.shiftKey ? "" : event.key.toLowerCase();
-    if (folderSeg.hidden && key !== "a" && key !== "l") return;
+    if (!folderSlot.isConnected && key !== "a" && key !== "l") return;
     const run = Object.hasOwn(FOLDER_KEYS, key) ? FOLDER_KEYS[key] : null;
     if (!run || (key === "a" && trustedOnly && !event.isTrusted)) return;
     if (event.currentTarget === host) {
@@ -1844,6 +1900,8 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       files: () => attachments.files.value.map((item) => item.file),
       reset() { draft.reset(); attachments.clear(); paint(); note.value = ""; fit(); show(""); },
       // Whether this submit may send; each press counts once.
+      // Sends for a press or key the reviewer made, never for a script's.
+      submit(e) { if (trustedOnly && !e.isTrusted) return; armed = true; form.requestSubmit(); },
       sendable() { const ok = armed || !trustedOnly; armed = false; return ok; },
     };
   }
@@ -2049,17 +2107,24 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     ${page ? "" : `if (bridge.commentError) return say(bridge.commentError);`}
     ${signInFirst}
     if (sending) return say("Sending your comment…");
+    // A tour keeps its own General comment button, so Select area only picks.
+    const touring = step >= 0;
     cancel();
     closeThread();
     list.hidden = true;
     pill.hidden = true;
-    if (wholePage) {
-      area = { wholePage: true };
+    if (!wholePage) {
+      warmCapture();
+      draw.classList.toggle("cover", Boolean(document.querySelector(":is(" + FRAMES + "):hover")));
+      aim.hidden = true;
+      draw.hidden = false;
+      actions.update();
+    }
+    // Comments opens the box for the whole page; a click or a drag on the page pins the same note there instead.
+    if (wholePage || (!touring && ${allowsWholePage})) {
+      area = { wholePage: true, pick: !wholePage };
       return showComposer();
     }
-    warmCapture();
-    draw.hidden = false;
-    actions.update();
     layout();
   }
   function cancel(restoreFocus = true) {
@@ -2073,6 +2138,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     newBox.draft.reset();
     clearPreview();
     area = null; start = null; strokes = []; still = null; captureRun++;
+    releasePage();
     forgetStroke();
     layout();
     actions.update();
@@ -2085,19 +2151,17 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     draw.setPointerCapture(e.pointerId);
     start = { x: e.clientX, y: e.clientY };
   });
-  draw.addEventListener("pointermove", (e) => {
-    if (!start) return;
+  function dragArea(e) {
     const r = rectOf(start, { x: e.clientX, y: e.clientY });
     box.hidden = Math.max(r.width, r.height) < 6;
     place(box, r);
-  });
-  draw.addEventListener("pointerup", (e) => {
-    if (!start) return;
+  }
+  function pick(e) {
     let r = rectOf(start, { x: e.clientX, y: e.clientY });
     const point = r.width < 6 && r.height < 6 ? { x: e.clientX, y: e.clientY } : null;
     start = null;
     // Drawn over nothing in particular: a thin line. Keep drawing.
-    if (!point && (r.width < 6 || r.height < 6)) { box.hidden = true; return; }
+    if (!point && (r.width < 6 || r.height < 6)) { box.hidden = true; setTimeout(releasePage); return; }
     draw.hidden = true;
     let target;
     if (point) {
@@ -2111,7 +2175,94 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     box.hidden = Boolean(point);
     place(box, r);
     composeSelection(r, target, point);
-  });
+  }
+  draw.addEventListener("pointermove", (e) => { if (start) dragArea(e); else aimAt(e); });
+  draw.addEventListener("pointerup", (e) => { if (start) pick(e); });
+  draw.addEventListener("pointercancel", () => { start = null; box.hidden = true; });
+
+  // Where a mouse hovers, the layer lets the pointer through until the press (.draw in the styles), so a chart's
+  // tooltip or a menu that opens on hover can be opened and commented on. The press is Drop's: the page hears none of
+  // it, and until the note closes it hears no pointer or focus either, so what the hover opened stays as the screenshot
+  // has it.
+  const FRAMES = "iframe, frame, embed, object";
+  const HELD = ["pointerdown", "pointerup", "pointermove", "pointerover", "pointerout", "pointerenter", "pointerleave", "pointercancel",
+    "mousedown", "mouseup", "mousemove", "mouseover", "mouseout", "mouseenter", "mouseleave", "touchstart", "touchmove", "touchend", "touchcancel",
+    "focus", "blur", "focusin", "focusout"];
+  const onPage = (e) => e.isTrusted && !e.composedPath().includes(host);
+  ${HOVER_LEAVE}
+  // Released after the event that ended the press, so the page hears none of its tail.
+  function releasePage() {
+    const was = hold;
+    hold = null;
+    if (!was || !was.at) return;
+    if (was.at === "out") leaveHover(was.over, null, -1, -1);
+    else leaveHover(was.over, elementAt(was.at.x, was.at.y), was.at.x, was.at.y);
+  }
+  // The outline of what a click would comment on. A frame keeps the pointer's events to itself, so over one the layer
+  // takes the pointer again.
+  function aimAt(e) {
+    const el = elementAt(e.clientX, e.clientY);
+    let inner = el;
+    for (let next; inner.shadowRoot && (next = inner.shadowRoot.elementsFromPoint(e.clientX, e.clientY).find((node) => inner.shadowRoot.contains(node)));) inner = next;
+    draw.classList.toggle("cover", inner.matches(FRAMES));
+    aim.hidden = el === document.body;
+    place(aim, el.getBoundingClientRect());
+  }
+  // The click that ends a pick is Drop's too: it follows no link, and it doesn't dismiss the note it just opened.
+  let picked = false;
+  addEventListener("pointerdown", (e) => {
+    picked = false;
+    if (!onPage(e)) return;
+    // A press on the page while the note is open ends the hold: the page hears this press whole.
+    if (draw.hidden) { if (e.isTrusted) releasePage(); return; }
+    if (e.button !== 0) return;
+    hold = { over: Array.from(document.querySelectorAll(":hover")), at: null };
+    aim.hidden = true;
+    start = { x: e.clientX, y: e.clientY };
+  }, true);
+  // A drag that began on the page goes on over Drop's own note, and can end there.
+  for (const type of ["pointermove", "pointerover"]) {
+    addEventListener(type, (e) => {
+      if (hold && e.isTrusted && type === "pointermove") hold.at = { x: e.clientX, y: e.clientY };
+      if (draw.hidden || !e.isTrusted) return;
+      if (start && hold) dragArea(e);
+      else if (onPage(e)) aimAt(e);
+      else aim.hidden = true;
+    }, true);
+  }
+  addEventListener("pointerout", (e) => {
+    if (e.relatedTarget) return;
+    aim.hidden = true;
+    if (hold && e.isTrusted) hold.at = "out";
+  }, true);
+  addEventListener("pointerup", (e) => { if (start && hold && e.isTrusted) { picked = true; pick(e); } }, true);
+  addEventListener("pointercancel", (e) => { if (start && hold && e.isTrusted) { start = null; box.hidden = true; setTimeout(releasePage); } }, true);
+  addEventListener("click", (e) => {
+    if (!picked || !e.isTrusted) return;
+    picked = false;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, true);
+  // The other buttons do nothing while picking, as when the layer covered the page: a middle click opens no link and
+  // moves no focus.
+  for (const type of ["pointerdown", "pointerup", "mousedown", "mouseup", "auxclick", "contextmenu"]) {
+    addEventListener(type, (e) => {
+      if (draw.hidden || !e.button || !onPage(e)) return;
+      if (type === "mousedown" || type === "auxclick") e.preventDefault();
+      e.stopImmediatePropagation();
+    }, true);
+  }
+  // The window's own focus and blur (another tab, another app) are not the pointer's, so they pass.
+  for (const type of HELD) {
+    addEventListener(type, (e) => {
+      if (!hold || e.target === window || !onPage(e)) return;
+      // The press takes no focus from the page and selects none of its text.
+      if (type === "mousedown" && start) e.preventDefault();
+      // Drop's listener for the others' view of this pointer is added after this one, which would stop it.
+      if (type === "pointermove") pointerMoved(e);
+      e.stopImmediatePropagation();
+    }, { capture: true, passive: type.startsWith("touch") });
+  }
   function composeSelection(r, target, point) {
     // The screenshot is of this moment, so it still matches the box if the reviewer scrolls while writing.
     ${
@@ -2122,8 +2273,6 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     compose(r, target, point, captureInView(matches, capture), capture, matches);`
     }
   }
-  draw.addEventListener("pointercancel", () => { start = null; box.hidden = true; });
-
   // Where a point sits in an element's box, in thousandths.
   const spotIn = (er, at) => ({ x: er.width ? clamp(((at.x - er.left) / er.width) * 1000) : 0, y: er.height ? clamp(((at.y - er.top) / er.height) * 1000) : 0 });
 
@@ -2154,10 +2303,13 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     layout();
   }
   function positionComposer(rect) {
+    const docked = !rect && Boolean(area && area.pick);
+    pop.classList.toggle("docked", docked);
+    pop.style.bottom = docked ? Math.max(16, barClear) + "px" : "";
     if (!rect) {
       pop.classList.remove("above");
       pop.style.left = (innerWidth - pop.offsetWidth) / 2 + "px";
-      pop.style.top = (innerHeight - pop.offsetHeight) / 2 + "px";
+      pop.style.top = docked ? "auto" : (innerHeight - pop.offsetHeight) / 2 + "px";
       return;
     }
     const place = placeCard({
@@ -2181,9 +2333,12 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   // Use the same pens on the captured pixels. Neither scrolling the site nor editing changes the pin's target.
   draftPreview.onclick = () => {
     if (busy) return;
-    const scale = Math.min(innerWidth / thumb.naturalWidth, innerHeight / thumb.naturalHeight);
+    editor.showModal();
+    const stage = $(".editor-stage", editor).getBoundingClientRect(), pad = 16;
+    const scale = Math.min((stage.width - pad * 2) / thumb.naturalWidth, (stage.height - pad * 2) / thumb.naturalHeight);
     const width = thumb.naturalWidth * scale, height = thumb.naturalHeight * scale;
-    const left = (innerWidth - width) / 2, top = (innerHeight - height) / 2;
+    const left = stage.left + (stage.width - width) / 2, top = stage.top + (stage.height - height) / 2;
+    editorNote.value = newBox.note.value;
     frozen.src = thumb.src;
     place(frozen, { left, top, width, height });
     const { ox, oy, ow, oh } = areaFields(area);
@@ -2198,7 +2353,6 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     bar.hidden = true;
     tools.hidden = paint.hidden = inked.hidden = pill.hidden = false;
     paintTools();
-    editor.showModal();
     $("[data-tip][aria-pressed=true]", tools).focus();
   };
   function closeEditor() {
@@ -2215,7 +2369,18 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     $(".ui").appendChild(pill);
     draftPreview.focus({ preventScroll: true });
   }
-  editor.oncancel = (e) => { e.preventDefault(); closeEditor(); };
+  // Leaving the editor any way but Cancel keeps what was drawn: it goes onto the screenshot, as Done does.
+  const dismissEditor = () => (strokes.length || typingLabel() ? finishMark() : closeEditor());
+  const editorNote = $(".editor-aside textarea", editor);
+  editor.oncancel = (e) => { e.preventDefault(); dismissEditor(); };
+  editor.addEventListener("click", (e) => { if (e.target === editor) dismissEditor(); });
+  $(".editor-x", editor).addEventListener("click", dismissEditor);
+  editorNote.addEventListener("input", () => {
+    newBox.note.value = editorNote.value;
+    newBox.note.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const sendFromEditor = (e) => { dismissEditor(); newBox.submit(e); };
+  $("[data-act=editor-send]", editor).addEventListener("click", sendFromEditor);
 
   function paintTools() {
     const sizes = TIPS[tip.name].sizes;
@@ -2371,6 +2536,13 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     }
     // While someone draws, the tips' keys, [ and ] for the size, Undo, Enter, and Esc are Highlight's, not the page's.
     if (!paint.hidden) {
+      // The comment beside the screenshot types like any field; only Esc and ⌘Enter are the editor's.
+      if (editor.open && root.activeElement === editorNote) {
+        e.stopPropagation();
+        if (e.key === "Escape") { e.preventDefault(); dismissEditor(); }
+        else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); sendFromEditor(e); }
+        return;
+      }
       // A label being typed takes the keys, but ⌘Enter puts it down and sends, and ⌘K opens Drop's palette.
       if (typingLabel()) {
         if (paletteToDrop(e)) return e.stopPropagation();
@@ -2383,7 +2555,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       }
       const key = e.key.toLowerCase(), command = e.metaKey || e.ctrlKey;
       const named = Object.keys(TIPS).find((name) => TIPS[name].key.toLowerCase() === key);
-      if (e.key === "Escape") editor.open ? closeEditor() : cancel();
+      if (e.key === "Escape") editor.open ? dismissEditor() : cancel();
       else if (e.key === "Enter") finishMark();
       else if (command && key === "z") undoMark();
       else if (command || e.altKey) return;
@@ -2406,7 +2578,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     else if (!list.hidden) { e.stopPropagation(); list.hidden = true; focusComments(); }
     else if (!folderList.hidden) {
       e.stopPropagation();
-      if (root.activeElement && folderList.contains(root.activeElement)) spot.focus({ preventScroll: true });
+      if (root.activeElement && folderList.contains(root.activeElement)) focusFolder();
       closeFolderList();
     }
   }, true);
@@ -2463,7 +2635,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     redrawGauge();
   });
   // The drawings are where the elements are now: the page scrolls under the layer, a box inside it too.
-  addEventListener("scroll", () => { if (!gauge.hidden) redrawGauge(); }, { capture: true, passive: true });
+  addEventListener("scroll", () => { aim.hidden = true; if (!gauge.hidden) redrawGauge(); }, { capture: true, passive: true });
   addEventListener("resize", () => { if (!gauge.hidden) redrawGauge(); });
   function stopForTopLayer() {
     measure(false);
@@ -2648,7 +2820,8 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     };
     elementFor.delete(0);
     sendingBox = !box.hidden;
-    pop.hidden = true; box.hidden = true; pill.hidden = bar.hidden = false;
+    pop.hidden = true; box.hidden = true; draw.hidden = true; pill.hidden = bar.hidden = false;
+    releasePage();
     threads = [sending].concat(threads);
     render();
     actions.update();
@@ -2664,7 +2837,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   // The send didn't go through: the pin goes and the composer comes back with the note, to show why.
   function unsend() {
     if (!forgetSending()) return;
-    pop.hidden = false; box.hidden = !sendingBox; pill.hidden = true;
+    pop.hidden = false; box.hidden = !sendingBox; draw.hidden = !area?.pick; pill.hidden = true;
     render();
     newBox.note.focus({ preventScroll: true });
   }
@@ -3010,13 +3183,17 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     if (presence) presence.room.setLocal("active", active);
   }
   every(checkActive, 5000);
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") lastInput = Date.now(); checkActive(); }, { signal });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { lastInput = Date.now(); if (hasActiveLayout()) schedule(); } checkActive(); }, { signal });
 
   // Pins follow their elements: on scroll anywhere, on resize, and when the page changes under them.
-  addEventListener("scroll", schedule, { capture: true, passive: true });
-  addEventListener("resize", schedule, { passive: true });
+  const hasActiveLayout = () => threads.some((item) => !item.resolved) || openN !== null || hoverN !== null || !list.hidden || Boolean(sending) || step >= 0 || !inked.hidden;
+  const scheduleIfActive = () => { if (hasActiveLayout()) schedule(); };
+  addEventListener("scroll", scheduleIfActive, { capture: true, passive: true });
+  addEventListener("resize", scheduleIfActive, { passive: true });
+  const OBSERVED_ATTRIBUTES = ["class", "style", "hidden", "open", "id", ...commentTargets.attributes];
+  let mutateTimer = 0;
   const observer = new MutationObserver((records) => {
-    if (!threads.length && !sending && step < 0) return;
+    if (!hasActiveLayout()) return;
     const changes = records.filter((record) => host !== record.target && !host.contains(record.target));
     if (!changes.length) return;
     const labels = changes.filter((record) => record.type !== "attributes" || record.attributeName === "alt");
@@ -3024,16 +3201,22 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     for (const [n, known] of elementFor)
       if ((views && known.dynamic) || (known.el && labels.some((record) => known.el.contains(record.target)))) elementFor.delete(n);
     changedAt = performance.now();
-    schedule();
+    if (document.visibilityState === "hidden") return;
+    if (!mutateTimer) {
+      mutateTimer = setTimeout(() => {
+        mutateTimer = 0;
+        if (hasActiveLayout() && document.visibilityState !== "hidden") schedule();
+      }, 50);
+    }
   });
-  observer.observe(document.documentElement, { childList: true, characterData: true, attributes: true, subtree: true });
+  observer.observe(document.documentElement, { childList: true, characterData: true, attributes: true, subtree: true, attributeFilter: OBSERVED_ATTRIBUTES });
   // A single-page app changes the address without a load: each new page has its own threads.
   every(() => {
     syncPresencePage();
     if (session && pageKey() !== here) {
       closeThread(); elementFor.clear(); void refresh();
     }
-    else schedule();
+    else if (document.visibilityState !== "hidden" && hasActiveLayout()) schedule();
   }, 1000);
   // Other reviewers' new threads and replies show up while someone looks.
   every(() => { if (session && document.visibilityState === "visible" && !busy) void refresh(); }, 30000);
@@ -3081,7 +3264,10 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       reportLocation();
       navigation.addEventListener("currententrychange", reportLocation, { signal });
     }
-    if (m.type === "hello") clearDropBar(m.bar);
+    if (m.type === "hello") {
+      clearDropBar(m.bar);
+      if (dropAgent !== (m.agent === true)) { dropAgent = m.agent === true; actions.update(); }
+    }
   });
   if (parent !== window) parent.postMessage({ __drop: true, type: "review-ready" }, drop);
 
@@ -3105,7 +3291,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     leavePresence();
     cursors.set([]);
     captureRun++;
-    clearTimeout(toastTimer); clearTimeout(pointerTimer);
+    clearTimeout(toastTimer); clearTimeout(pointerTimer); clearTimeout(mutateTimer);
     cancelAnimationFrame(frame); cancelAnimationFrame(gaugeFrame);
     imageUrls.forEach((loading) => loading.then((url) => URL.revokeObjectURL(url), () => {}));
     imageUrls.clear();

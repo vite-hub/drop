@@ -6,8 +6,8 @@ import { routeId } from "../../../utils/params"
 import { countView } from "../../../utils/views"
 
 export default defineHandler(async (event) => {
-  const drop = await findDrop(await routeId(event), event)
-  const who = await identify(event)
+  const id = await routeId(event)
+  const [drop, who] = await Promise.all([findDrop(id, event), identify(event)])
   if (drop && permissions(drop, who).view)
     await Promise.all([
       recordVisit(event, drop, who, "beacon"),

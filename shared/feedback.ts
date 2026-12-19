@@ -1,6 +1,7 @@
 import type { DropComment, DropDetail, DropRuntimeError, SiteReviewItem } from "./types"
 import { errorsSection } from "./runtime-errors"
 import { suggestionLine } from "./suggestion"
+import { changeLines, moveGuide, noWords } from "./move-changes"
 import { writtenBy } from "./agents"
 import { formatElementReference, formatSiteElementReference } from "./element-reference"
 import { dropPath } from "./links"
@@ -16,8 +17,7 @@ function images(
   return screenshot + (files.length ? `\n${indent}Images: ${files.join(" ")}` : "")
 }
 
-const commentBody = (comment: DropComment) =>
-  comment.body || (comment.suggestion == null ? "(no words, only the image)" : "(no note)")
+const commentBody = (comment: DropComment) => comment.body || noWords(comment)
 
 export const openComments = (comments: DropComment[]) =>
   comments.filter((comment) => !comment.resolved).sort((a, b) => a.n - b.n)
@@ -27,9 +27,10 @@ export const commentList = (comments: DropComment[], url: string, version: numbe
   return comments
     .map(
       (comment) =>
-        `${comment.n}. ${reference(comment).replace(/\n/g, "\n   ")}${suggestionLine(comment.suggestion)}\n   ${commentBody(comment).replace(/\n/g, "\n   ")} (${writtenBy(comment)}${comment.version < version ? `, on v${comment.version}` : ""})${comment.resolved ? " [resolved]" : ""}${images(comment, url)}${comment.replies.map((reply) => `\n   ↳ ${writtenBy(reply)}: ${reply.body.replace(/\n/g, "\n     ")}${images(reply, url, "     ")}`).join("")}`,
+        `${comment.n}. ${reference(comment).replace(/\n/g, "\n   ")}${suggestionLine(comment.suggestion)}${changeLines(comment)}\n   ${commentBody(comment).replace(/\n/g, "\n   ")} (${writtenBy(comment)}${comment.version < version ? `, on v${comment.version}` : ""})${comment.resolved ? " [resolved]" : ""}${images(comment, url)}${comment.replies.map((reply) => `\n   ↳ ${writtenBy(reply)}: ${reply.body.replace(/\n/g, "\n     ")}${images(reply, url, "     ")}`).join("")}`,
     )
     .join("\n")
+    .concat(moveGuide(comments))
 }
 
 export const markdownWithComments = (markdown: string, comments: DropComment[], url: string, version: number) =>

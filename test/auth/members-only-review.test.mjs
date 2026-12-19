@@ -92,6 +92,7 @@ test("a members-only Drop gates ViteHub's data routes, and leaves its signed and
     "/_vitehub/realtime/latest/abc",
     "/_vitehub/realtime/presence/abc",
     "/api/_vitehub/realtime/presence/abc",
+    "/_vitehub/realtime/agent/abc",
     "/_vitehub/rpc/comment-fields.read",
     "/_vitehub/comments/assets/overlay.js",
     "/_vitehub/console/assets/page-tool.js",
@@ -99,34 +100,36 @@ test("a members-only Drop gates ViteHub's data routes, and leaves its signed and
     assert.equal((await request(path)).status, 200, path)
 })
 
-test("a members-only Drop lets internal Inbox notices reach the Durable Object route", async () => {
-  const path = "/_vitehub/realtime/inbox/items"
-  const delivered = []
-  const receiver = new H3().use(membersOnly).post(path, async (event) => {
-    delivered.push(await event.req.json())
-    return { delivered: 1 }
-  })
-  const notice = { body: { type: "inbox" }, user: ["recipient"] }
-  const headers = { "x-vitehub-realtime-request": "1", "content-type": "application/json" }
-  const send = (context, url = `https://vitehub.internal${path}?notice=1`, requestHeaders = headers) =>
-    receiver.fetch(
-      Object.assign(new Request(url, { method: "POST", headers: requestHeaders, body: JSON.stringify(notice) }), {
-        runtime: { name: "cloudflare", cloudflare: { context } },
-      }),
-    )
-  const worker = { waitUntil() {} }
-  const durable = { ...worker, storage: {} }
-  assert.equal((await send(worker)).status, 401)
-  assert.equal((await send(durable, `https://drop.quiver.dk${path}?notice=1`)).status, 401)
-  assert.equal((await send(durable, `https://vitehub.internal${path}`)).status, 401)
-  assert.equal((await send(durable, undefined, { "content-type": "application/json" })).status, 401)
-  assert.equal((await request(`${path}?notices=1`)).status, 401)
-  assert.deepEqual(delivered, [])
-  const response = await send(durable)
-  assert.equal(response.status, 200)
-  assert.deepEqual(await response.json(), { delivered: 1 })
-  assert.deepEqual(delivered, [notice])
-})
+test.for(["/_vitehub/realtime/inbox/items", "/_vitehub/realtime/conversation/abc"])(
+  "a members-only Drop lets internal notices reach the Durable Object route %s",
+  async (path) => {
+    const delivered = []
+    const receiver = new H3().use(membersOnly).post(path, async (event) => {
+      delivered.push(await event.req.json())
+      return { delivered: 1 }
+    })
+    const notice = { body: { type: "inbox" }, user: ["recipient"] }
+    const headers = { "x-vitehub-realtime-request": "1", "content-type": "application/json" }
+    const send = (context, url = `https://vitehub.internal${path}?notice=1`, requestHeaders = headers) =>
+      receiver.fetch(
+        Object.assign(new Request(url, { method: "POST", headers: requestHeaders, body: JSON.stringify(notice) }), {
+          runtime: { name: "cloudflare", cloudflare: { context } },
+        }),
+      )
+    const worker = { waitUntil() {} }
+    const durable = { ...worker, storage: {} }
+    assert.equal((await send(worker)).status, 401)
+    assert.equal((await send(durable, `https://drop.quiver.dk${path}?notice=1`)).status, 401)
+    assert.equal((await send(durable, `https://vitehub.internal${path}`)).status, 401)
+    assert.equal((await send(durable, undefined, { "content-type": "application/json" })).status, 401)
+    assert.equal((await request(`${path}?notices=1`)).status, 401)
+    assert.deepEqual(delivered, [])
+    const response = await send(durable)
+    assert.equal(response.status, 200)
+    assert.deepEqual(await response.json(), { delivered: 1 })
+    assert.deepEqual(delivered, [notice])
+  },
+)
 
 test("a members-only Drop logs a signed-out reader's browser error", async () => {
   const plugins = [vitehub({ host: "node", observability: { browserErrors: true } })].flat(Infinity)

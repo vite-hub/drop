@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { InlineEdit } from "vite-hub/ui"
 import "vite-hub/ui/styles/core.css"
-import { appLocation, appPageFor, pageUrl } from "#shared/project-bundle"
+import { appLocation, appPageFor, pageUrl } from "#shared/project-url"
 import type { DropSummary } from "#shared/types"
 
 const props = defineProps<{ drop: DropSummary }>()

@@ -1,7 +1,20 @@
 import assert from "node:assert/strict"
 import { test, vi } from "vite-plus/test"
-import { computed, effectScope, nextTick, onScopeDispose, ref, shallowReactive, shallowRef, watch } from "vue"
+import {
+  computed,
+  effectScope,
+  nextTick,
+  onScopeDispose,
+  ref,
+  shallowReactive,
+  shallowRef,
+  watch,
+  watchEffect,
+} from "vue"
 import { arrangeDocFrames, useDocFrames } from "../../app/composables/useDocFrames.ts"
+import { useDropFrame } from "../../app/composables/useDropFrame.ts"
+import { useViewerFrame } from "../../app/composables/useViewerFrame.ts"
+import * as documents from "../../shared/documents.ts"
 
 const doc = (id) => ({ id, srcdoc: `<h1>${id}</h1>` })
 
@@ -237,4 +250,182 @@ test("a version that arrives while the one before it fades in replaces that one,
   const v3 = frames.show({ id: "a", srcdoc: "<h1>a, version 3</h1>" })
   assert.equal(v3.leaving, v2, "version 2, already in view, stays on top until version 3 loads")
   assert.ok(!frames.frame(v1), "version 1's frame is released")
+})
+
+test("useDropFrame skips layout reads on non-geometry messages and caches them once on geometry reads", () => {
+  const scope = effectScope()
+  let receive
+  const getBoundingClientRect = vi.fn(() => ({ left: 10, top: 20, width: 200, height: 100 }))
+  let offsetReads = 0
+  const contentWindow = { postMessage: vi.fn() }
+  const frameEl = {
+    contentWindow,
+    getBoundingClientRect,
+    get offsetWidth() {
+      offsetReads++
+      return 400
+    },
+  }
+  for (const [name, value] of Object.entries({
+    ref,
+    watch,
+    nextTick,
+    toValue: (value) => (typeof value === "function" ? value() : (value?.value ?? value)),
+    useEventListener: (_type, callback) => (receive = callback),
+  }))
+    vi.stubGlobal(name, value)
+  try {
+    const received = []
+    const frameRef = shallowRef(frameEl)
+    scope.run(() =>
+      useDropFrame(
+        frameRef,
+        undefined,
+        () => [],
+        (message, box) => {
+          received.push(message.type)
+          if (message.type === "draft-rect") {
+            assert.equal(box.left, 10)
+            assert.equal(box.top, 20)
+            assert.equal(box.scale, 0.5)
+          }
+        },
+      ),
+    )
+    receive({ source: contentWindow, data: { __drop: true, type: "ready" } })
+    receive({ source: contentWindow, data: { __drop: true, type: "pointer", at: { selector: "p", x: 1, y: 2 } } })
+    receive({
+      source: contentWindow,
+      data: {
+        __drop: true,
+        type: "variants",
+        variants: [{ id: "a", label: "A", note: "" }],
+        current: 0,
+        canvas: false,
+        zoom: 1,
+      },
+    })
+    receive({ source: contentWindow, data: { __drop: true, type: "marks", count: 2 } })
+    receive({
+      source: contentWindow,
+      data: { __drop: true, type: "media-time", index: 0, source: "a.mp4", at: 1, duration: 10 },
+    })
+    assert.deepEqual(received, ["ready", "pointer", "variants", "marks", "media-time"])
+    assert.equal(getBoundingClientRect.mock.calls.length, 0, "non-geometry messages must not force layout")
+    assert.equal(offsetReads, 0)
+
+    receive({
+      source: contentWindow,
+      data: { __drop: true, type: "draft-rect", rect: { left: 0, top: 0, right: 10, bottom: 10 } },
+    })
+    assert.equal(getBoundingClientRect.mock.calls.length, 1, "geometry reads measure once per message")
+    assert.equal(offsetReads, 1)
+  } finally {
+    scope.stop()
+    vi.unstubAllGlobals()
+  }
+})
+
+test("unchanged spare frames match by cacheKey without reading or rebuilding srcdoc", async () => {
+  const frames = pool()
+  let reads = 0
+  const cachedSpare = (id, cacheKey, html) => ({
+    id,
+    cacheKey,
+    get srcdoc() {
+      reads++
+      return html
+    },
+  })
+  frames.show(doc("a"), [cachedSpare("b", "b@1", "<h1>b</h1>")])
+  const firstReads = reads
+  const spareKey = frames.state.list[1].key
+  frames.show(doc("a"), [cachedSpare("b", "b@1", "<h1>b</h1>")])
+  assert.equal(frames.state.list[1].key, spareKey)
+  assert.equal(reads, firstReads, "matching cacheKey must not compare srcdoc")
+  frames.show(doc("a"), [cachedSpare("b", "b@2", "<h1>b v2</h1>")])
+  assert.notEqual(frames.state.list[1].key, spareKey, "a changed cacheKey replaces the spare")
+
+  const scope = effectScope()
+  const dark = ref("light")
+  const drop = ref({ id: "a", kind: "markdown", version: 1, content: "# A", html: "<h1>A</h1>" })
+  const neighbour = ref({ id: "b", kind: "markdown", version: 1, content: "# B", html: "<h1>B</h1>" })
+  let readSpares
+  for (const [name, value] of Object.entries({
+    computed,
+    ref,
+    shallowRef,
+    watch,
+    watchEffect,
+    onMounted: () => {},
+    onScopeDispose,
+    useCopy: () => ({ copy: () => {} }),
+    useColorMode: () => dark,
+    useMounted: () => ref(true),
+    useRequestURL: () => new URL("http://localhost"),
+    useAttachmentData: () => ({ ready: ref(true), deferred: ref(true), inline: (html) => html }),
+    deferAttachments: (item) => item.html ?? "",
+    useDocEmbeds: () => ({ reloaded: () => {} }),
+    useDebounceFn: (fn) => fn,
+    useEventListener: () => {},
+    useToast: () => ({ add: () => {} }),
+    useViewerQuiz: () => ({ receive: () => {} }),
+    useDropFrame: () => ({ ready: ref(false), send: () => {} }),
+    useDocFrames: (_current, spares) => {
+      readSpares = spares
+      return { element: ref(null), spareElements: () => [] }
+    },
+  }))
+    vi.stubGlobal(name, value)
+  const planSpy = vi.spyOn(documents, "planDocument")
+  try {
+    scope.run(() =>
+      useViewerFrame({
+        drop,
+        frame: ref(null),
+        app: { files: ref({}), pages: ref([]), page: ref(""), location: ref("/") },
+        pinned: ref([]),
+        inset: ref(0),
+        bottom: ref(0),
+        width: ref("readable"),
+        zen: ref(false),
+        neighbours: () => [neighbour.value],
+        annotations: {
+          frameTool: ref("browse"),
+          penStyle: ref({}),
+          overlays: {},
+          draftingArea: ref(null),
+          popover: ref(null),
+          onCancelShot: () => {},
+        },
+      }),
+    )
+    await vi.dynamicImportSettled()
+    await nextTick()
+    planSpy.mockClear()
+
+    const spareCalls = () => planSpy.mock.calls.filter(([, content]) => content === "# B").length
+
+    const first = readSpares()
+    assert.equal(first.length, 1)
+    assert.equal(spareCalls(), 1, "first spare build calls planDocument once")
+
+    const second = readSpares()
+    assert.equal(second[0].srcdoc, first[0].srcdoc)
+    assert.equal(spareCalls(), 1, "unchanged spare reuses cached srcdoc without rebuilding")
+
+    neighbour.value = { ...neighbour.value, version: 2, html: "<h1>B v2</h1>" }
+    const third = readSpares()
+    assert.equal(spareCalls(), 2, "new version invalidates spare cache")
+    assert.notEqual(third[0].cacheKey, first[0].cacheKey)
+
+    dark.value = "dark"
+    const fourth = readSpares()
+    assert.equal(spareCalls(), 3, "theme change invalidates spare cache")
+    assert.notEqual(fourth[0].cacheKey, third[0].cacheKey)
+  } finally {
+    planSpy.mockRestore()
+    scope.stop()
+    vi.unstubAllGlobals()
+  }
 })

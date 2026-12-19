@@ -24,7 +24,7 @@ const dropLink = (kind: string) =>
   defineCommentSubject({
     kind,
     scope: (id) => `${kind}:${id}`,
-    emptyBody: ({ metadata }) => (metadata?.suggestion ?? null) !== null,
+    emptyBody: ({ metadata }) => (metadata?.suggestion ?? null) !== null || (metadata?.changes ?? null) !== null,
     link: (thread) => `/drops/${thread.subject.id}?comment=${thread.n}`,
   })
 
@@ -221,12 +221,9 @@ export default defineComments({
     if (!written) return
     waitUntil(deliverComment(thread, message))
     const dropId = written.subject.id
-    await Promise.all([
-      noticeComments(undefined, { id: dropId }, [written]),
-      message.actor
-        ? undefined
-        : tellCardSession(message.author.id, dropId, written.version, { kind: "comment", messageId: message.id }),
-    ])
+    waitUntil(noticeComments(undefined, { id: dropId }, [written]))
+    if (!message.actor)
+      await tellCardSession(message.author.id, dropId, written.version, { kind: "comment", messageId: message.id })
   },
 
   async storeAttachment(file, { user, subject }) {
@@ -236,9 +233,11 @@ export default defineComments({
   },
 
   async readAttachment(key, { user }) {
-    const [{ pageImageType }, { findDrop, permissions }] = await Promise.all([
+    const [{ pageImageType }, { findDrop, permissions }, { parentNode }, { expiryPolicy }] = await Promise.all([
       import("./utils/comment-images"),
       import("./utils/drops"),
+      import("./utils/nodes"),
+      import("./utils/expiry"),
     ])
     const pageType = pageImageType(key)
     if (pageType) {
@@ -250,7 +249,12 @@ export default defineComments({
     const who = identityIn(user)
     if (!permissions(row, who).view) return null
     if (row.parentId) {
-      const parent = await findDrop(row.parentId)
+      const rawParent = row.ancestors?.[0]
+      if (!rawParent || rawParent.id !== row.parentId) return null
+      const parent =
+        rawParent.ownerId === row.ownerId
+          ? { ...parentNode(row, expiryPolicy().days)!, ownerBanned: row.ownerBanned }
+          : await findDrop(row.parentId)
       if (!parent || !permissions(parent, who).view) return null
     }
     const [error, file] = await blob.get(row.blobKey)

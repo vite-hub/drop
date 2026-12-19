@@ -5,7 +5,9 @@ import { afterEach, beforeEach, test, vi } from "vite-plus/test"
 import { insertDrop, migrate, objects, reset, sql, state, who } from "../cost/harness.mjs"
 
 const { default: commentsPost } = await import("../../server/api/drops/[id]/comments.post.ts")
+const { default: reviewGet } = await import("../../server/api/drops/[id]/github-review.get.ts")
 const { default: reviewPost } = await import("../../server/api/drops/[id]/github-review.post.ts")
+const { default: diffGet } = await import("../../server/api/drops/[id]/github-diff.get.ts")
 const { default: connectGet } = await import("../../server/api/github-review/connect.get.ts")
 const { default: imageGet } = await import("../../server/api/review-images/[ticket].get.ts")
 const { default: callbackGet } = await import("../../server/api/github-review/callback.get.ts")
@@ -118,7 +120,6 @@ test("with no pull request in its resources, a drop takes the one its nearest fo
   insertDrop("doc", { parent_id: "inner" })
   const pull = await pullRequestFor(await findDrop("doc"), who)
   assert.equal(pull.url, PR)
-  assert.equal(pull.folderId, "inner")
   insertDrop("loose", {})
   assert.equal(await pullRequestFor(await findDrop("loose"), who), null)
 })
@@ -311,26 +312,45 @@ test("without a connected GitHub account, sending asks to connect", async () => 
   )
 })
 
-test("through a folder's link, the review holds the comments on every drop in that folder, by drop", async () => {
+test("through a folder's link, each drop's review holds only its own comments", async () => {
   insertDrop("folder", { kind: "folder", blob_key: null })
   insertDrop("pr-link", { kind: "link", parent_id: "folder", blob_key: null, site_url: PR })
   insertDrop("first", { title: "First", slug: "first", parent_id: "folder" })
   insertDrop("second", { title: "Second", slug: "second", parent_id: "folder" })
-  insertDrop("same", { parent_id: "folder", resources: JSON.stringify([{ url: PR.replace("acme", "Acme") }]) })
+  await connect()
+  await comment("first", "On the first")
+  await comment("second", "On the second")
+  const history = reviewHistory()
+  assert.equal((await review("first", { event: "COMMENT" })).comments, 1)
+  assert.equal((await review("second", { event: "COMMENT" })).comments, 1)
+  assert.equal((await review("folder", { event: "APPROVE", message: "Ship it" })).comments, 0)
+  assert.match(history[0].body, /> On the first[^]*From <a href="[^"]*\/first">First<\/a>/)
+  assert.doesNotMatch(history[0].body, /On the second/)
+  assert.match(history[1].body, /> On the second[^]*From <a href="[^"]*\/second">Second<\/a>/)
+  assert.doesNotMatch(history[1].body, /On the first/)
+  assert.match(history[2].body, /^Ship it\n/)
+  assert.doesNotMatch(history[2].body, /On the/)
+})
+
+test("a drop lists the drops that share its pull request, with what is left to send on each", async () => {
+  insertDrop("folder", { kind: "folder", blob_key: null })
+  insertDrop("pr-link", { kind: "link", parent_id: "folder", blob_key: null, site_url: PR })
+  insertDrop("first", { title: "First", slug: "first", parent_id: "folder" })
+  insertDrop("second", { title: "Second", slug: "second", parent_id: "folder" })
   insertDrop("other", { parent_id: "folder", resources: JSON.stringify([{ url: OTHER_PR }]) })
   await connect()
   await comment("first", "On the first")
   await comment("second", "On the second")
-  await comment("same", "Explicitly on the same PR")
+  await comment("second", "Also on the second")
   await comment("other", "Only for the other PR")
-  const history = reviewHistory()
-  const sent = await review("first", { event: "COMMENT" })
-  assert.equal(sent.comments, 3)
-  const [{ body }] = history
-  assert.match(body, /> On the first[^]*From <a href="[^"]*\/first">First<\/a>/)
-  assert.match(body, /> On the second[^]*From <a href="[^"]*\/second">Second<\/a>/)
-  assert.match(body, /> Explicitly on the same PR/)
-  assert.doesNotMatch(body, /Only for the other PR/)
+  reviewHistory()
+  const list = () => within(reviewGet, request("/api/drops/first/github-review", { params: { id: "first" } }))
+  const state = (rows) => Object.fromEntries(rows.map((row) => [row.id, [row.pending, row.reviewed]]))
+  assert.deepEqual(state(await list()), { first: [1, false], second: [2, false] })
+  await review("first", { event: "COMMENT" })
+  const after = await list()
+  assert.deepEqual(state(after), { first: [0, true], second: [2, false] })
+  assert.match(after.find((row) => row.id === "second").path, /^\/d\/[^/]+\/second$/)
 })
 
 test("a changed folder PR rejects a stale verdict without calling GitHub", async () => {
@@ -542,6 +562,52 @@ test("comments on diff rows of the reviewed pull request go to GitHub as line co
   assert.match(body, /<!-- drop-review:v1:(?: \S+){6} -->$/)
 })
 
+const diff = (id) => within(diffGet, request(`/api/drops/${id}/github-diff`, { params: { id } }))
+
+test("the diff of a drop's pull request lists GitHub's files in order, with the drop's comments on their lines", async () => {
+  await pullDrop()
+  vi.stubGlobal("fetch", async (url) => {
+    const { pathname } = new URL(url)
+    if (!pathname.includes("/compare/")) return diffResponse(url)
+    return Response.json({
+      files: [
+        { filename: "server/api/drops.get.ts", status: "modified", patch },
+        { filename: "docs/new.png", status: "renamed", previous_filename: "docs/old.png" },
+      ],
+    })
+  })
+  const { files, comments } = await diff("doc")
+  assert.deepEqual(files, [
+    { path: "server/api/drops.get.ts", patch, status: "modified", previousPath: undefined },
+    { path: "docs/new.png", patch: undefined, status: "renamed", previousPath: "docs/old.png" },
+  ])
+  assert.deepEqual(comments, [
+    { n: 1, path: "server/api/drops.get.ts", side: "additions", lineNumber: 12 },
+    { n: 2, path: "server/api/drops.get.ts", side: "deletions", lineNumber: 13 },
+    { n: 3, path: "server/api/drops.get.ts", side: "additions", lineNumber: 13 },
+  ])
+})
+
+test("a comment on a pasted row the pull request no longer has stays off the diff", async () => {
+  await pullDrop()
+  const currentPatch = patch.replace("+12,3", "+12,4").replace("+  const limit", "+  audit(user)\n+  const limit")
+  vi.stubGlobal("fetch", async (url) => diffResponse(url, currentPatch))
+  assert.deepEqual(
+    (await diff("doc")).comments.map(({ n }) => n),
+    [1, 2],
+  )
+})
+
+test("the diff asks a person who has not connected GitHub to connect, and has nothing for a drop without a pull request", async () => {
+  insertDrop("doc", { resources: JSON.stringify([{ url: PR }]) })
+  insertDrop("plain")
+  await assert.rejects(diff("doc"), { status: 409, statusText: "Connect GitHub first." })
+  await connect()
+  await assert.rejects(diff("plain"), { status: 404 })
+  state.who = { ...who, role: "admin", actorKind: "agent", actorName: "Claude Code" }
+  await assert.rejects(diff("doc"), { status: 403 })
+})
+
 test("a stale pasted row stays in the review body even when its coordinate is still valid", async () => {
   await pullDrop()
   const history = []
@@ -637,6 +703,11 @@ test("a preview's pull request is the number in its label, in the configured rep
   ])
     assert.equal(previewPull(SITE, PULLS, origin), null, origin)
   assert.equal(previewPull("https://pr12-demo.preview.example.com", PULLS, PREVIEW), null)
+  const deep = { repo: "acme/app", label: "pr{number}-demo.preview" }
+  assert.equal(previewPull("https://**.example.com", deep, PREVIEW).number, 12)
+  assert.equal(previewPull("https://**.example.com", PULLS, PREVIEW), null)
+  assert.equal(previewPullsProblem("https://**.example.com", deep), null)
+  assert.match(previewPullsProblem(SITE, deep), /host label/)
 })
 
 test("a preview label template needs {number} once among label characters, and an owner/name repository", () => {

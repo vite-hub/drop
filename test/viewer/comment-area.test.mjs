@@ -14,7 +14,7 @@ import {
   watch,
   watchEffect,
 } from "vue"
-import { createEventHook, createInjectionState, useFileDialog } from "@vueuse/core"
+import { createEventHook, createInjectionState, useEventListener, useFileDialog, useTimeoutFn } from "@vueuse/core"
 import { useViewerAnnotations } from "../../app/composables/useViewerAnnotations.ts"
 import { useViewerFrame } from "../../app/composables/useViewerFrame.ts"
 import { useImagePicks } from "../../app/composables/useImagePicks.ts"
@@ -31,7 +31,9 @@ for (const [name, value] of Object.entries({
   onScopeDispose,
   createEventHook,
   createInjectionState,
+  useEventListener,
   useFileDialog,
+  useTimeoutFn,
   useImagePicks,
   MARK_COLORS,
   MARK_TIPS,
@@ -108,15 +110,10 @@ test("entering a prototype canvas clears inspection and blocks toolbar and frame
 })
 const frame = { left: 0, top: 0, scale: 1 }
 
-test("frame shortcut overrides leave app browse and active Marker controls intact", () => {
-  const pressed = []
-  const overridden = new Set(["z", "b", "s", "u", "x"])
-  const annotations = viewer("app", {
-    onShortcut: (key, action) => {
-      if (action()) pressed.push(key)
-    },
-  })
+// useViewerFrame over a stubbed frame: receive hands it a message from the page, sent lists what it sends there.
+async function withFrame(annotations, options, run, ready = false) {
   let receive
+  const sent = []
   const globals = {
     useCopy: () => ({ copy: () => {} }),
     useColorMode: () => ref("light"),
@@ -132,9 +129,10 @@ test("frame shortcut overrides leave app browse and active Marker controls intac
     useViewerQuiz: () => ({ receive: () => {} }),
     useDropFrame: (_frame, _origin, _spares, handler) => {
       receive = handler
-      return { ready: ref(false), send: () => {} }
+      return { ready: ref(ready), send: (message) => sent.push(message) }
     },
   }
+  const previous = Object.fromEntries(Object.keys(globals).map((name) => [name, globalThis[name]]))
   for (const [name, value] of Object.entries(globals)) vi.stubGlobal(name, value)
   try {
     scopes.at(-1).run(() =>
@@ -147,10 +145,28 @@ test("frame shortcut overrides leave app browse and active Marker controls intac
         bottom: ref(0),
         width: ref("readable"),
         annotations,
-        toggleZen: () => pressed.push("z"),
-        skipLegacyShortcut: (key, tool) => overridden.has(key) && !(tool === "mark" && key === "b"),
+        ...options,
       }),
     )
+    await run((message) => receive(message, frame), sent)
+  } finally {
+    for (const [name, value] of Object.entries(previous)) vi.stubGlobal(name, value)
+  }
+}
+
+test("frame shortcut overrides leave app browse and active Marker controls intact", async () => {
+  const pressed = []
+  const overridden = new Set(["z", "b", "s", "u", "x"])
+  const annotations = viewer("app", {
+    onShortcut: (key, action) => {
+      if (action()) pressed.push(key)
+    },
+  })
+  const options = {
+    toggleZen: () => pressed.push("z"),
+    skipLegacyShortcut: (key, tool) => overridden.has(key) && !(tool === "mark" && key === "b"),
+  }
+  await withFrame(annotations, options, (receive) => {
     receive({ type: "key", key: "z", tool: "browse" }, frame)
     receive({ type: "key", key: "b", tool: "browse" }, frame)
     assert.deepEqual(pressed, [])
@@ -175,9 +191,38 @@ test("frame shortcut overrides leave app browse and active Marker controls intac
     assert.equal(annotations.finishing.value, false)
     assert.equal(annotations.frameTool.value, "mark")
     assert.equal(annotations.marks.value, 1)
-  } finally {
-    for (const name of Object.keys(globals)) vi.stubGlobal(name, undefined)
-  }
+  })
+})
+
+test("Comment while moving asks to finish the move instead of dropping it", () => {
+  const state = viewer("html")
+  state.move()
+  state.receive({ type: "moves", undo: true, redo: false }, frame)
+  const asked = state.moveCommentRequests.value
+  state.setTool("comment")
+  assert.equal(state.frameTool.value, "move")
+  assert.equal(state.moveCommentRequests.value, asked + 1)
+
+  // With nothing moved there is nothing to keep, so Comment switches tools as before.
+  state.receive({ type: "moves", undo: false, redo: false }, frame)
+  state.setTool("comment")
+  assert.equal(state.frameTool.value, "comment")
+})
+
+test("Move covers the page before its tool has loaded", async () => {
+  const annotations = viewer("html")
+  await withFrame(
+    annotations,
+    {},
+    async (_receive, sent) => {
+      annotations.move()
+      await vi.waitFor(() => assert.ok(sent.at(-1)?.move))
+      const asked = sent.filter((message) => message.type === "tool" && message.tool === "move")
+      assert.deepEqual(asked[0], { type: "tool", tool: "move" })
+      assert.equal(typeof asked.at(-1).move.code, "string")
+    },
+    true,
+  )
 })
 
 const area = {
@@ -486,4 +531,66 @@ test("a reloaded frame's first shot replaces the old capture without cancelling 
   // The frame reloads before shot 1 arrives, and numbers its next shot 1 again.
   state.receive({ ...area, shot: 1 }, frame)
   assert.deepEqual(cancelled, [])
+})
+
+test("pressing the selection bar holds a text selection past an iframe clear, then cleans up if the tap cancels", () => {
+  vi.useFakeTimers()
+  const listeners = new Map()
+  const fakeWindow = {
+    addEventListener(type, fn) {
+      listeners.set(type, fn)
+    },
+    removeEventListener(type, fn) {
+      if (listeners.get(type) === fn) listeners.delete(type)
+    },
+  }
+  const previousWindow = globalThis.window
+  vi.stubGlobal("window", fakeWindow)
+  try {
+    const state = viewer()
+    const selected = {
+      type: "selection",
+      quote: "Webhook",
+      selector: "h2",
+      label: "Webhook de Drop",
+      rect: { top: 80, left: 40, bottom: 100, right: 140 },
+    }
+
+    // A slow press keeps the selection until commentOnSelection runs, then allows the follow-up clear to reset hasSelection.
+    state.receive(selected, frame)
+    state.pressSelectionBar()
+    state.receive({ type: "selection", clear: true }, frame)
+    assert.equal(state.selection.value?.quote, "Webhook")
+    assert.equal(state.hasSelection.value, true)
+    listeners.get("pointerup")?.()
+    state.commentOnSelection()
+    assert.equal(state.popover.value?.type, "new")
+    assert.equal(state.popover.value?.pending.quote, "Webhook")
+    state.receive({ type: "selection", clear: true }, frame)
+    assert.equal(state.hasSelection.value, false)
+
+    // A cancelled tap that already received a clear drops the selection 300ms after pointerup.
+    state.popover.value = null
+    state.receive(selected, frame)
+    state.pressSelectionBar()
+    state.receive({ type: "selection", clear: true }, frame)
+    listeners.get("pointerup")?.()
+    assert.equal(state.selection.value?.quote, "Webhook")
+    vi.advanceTimersByTime(299)
+    assert.equal(state.selection.value?.quote, "Webhook")
+    vi.advanceTimersByTime(1)
+    assert.equal(state.selection.value, null)
+    assert.equal(state.hasSelection.value, false)
+
+    // A cancelled tap with no clear from the iframe leaves the selection open.
+    state.receive(selected, frame)
+    state.pressSelectionBar()
+    listeners.get("pointercancel")?.()
+    vi.advanceTimersByTime(300)
+    assert.equal(state.selection.value?.quote, "Webhook")
+    assert.equal(state.hasSelection.value, true)
+  } finally {
+    vi.stubGlobal("window", previousWindow)
+    vi.useRealTimers()
+  }
 })

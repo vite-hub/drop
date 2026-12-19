@@ -4,6 +4,7 @@ import { Editor, Extension } from "@tiptap/vue-3"
 import { createEditorCodec } from "comark-ui/editor"
 import { LIVE_EDITOR_KIT } from "#shared/live-editor"
 import type { DraftPlace } from "~/composables/useViewerFrame"
+import "comark-ui/typeset.css"
 import "#shared/typeset.css"
 
 const props = defineProps<{

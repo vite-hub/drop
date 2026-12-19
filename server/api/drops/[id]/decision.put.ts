@@ -29,8 +29,6 @@ export default defineHandler(async (event) => {
     throw new HTTPError({ status: 404, statusText: "This drop is private, or it was deleted." })
   const key = deliveryKey(event, who)
   const version = event.url.searchParams.get("v")
-  if (!key && version !== null && version !== String(drop.version))
-    throw new HTTPError({ status: 409, statusText: "A newer revision is available. Open it before deciding." })
   const { input, images } = await readCommentBody(event, Body)
   const { question, ...answer } = input
   if (!key) return changePick(event, drop, who, question, answer, images)

@@ -7,6 +7,7 @@ const props = defineProps<{
   address?: string
   build?: string
   dockTop?: number
+  agent?: boolean
   reviewing: boolean
   comments: DropComment[]
   screenshots: Map<string, SiteReviewItem["screenshot"]>
@@ -61,7 +62,7 @@ const typed = ref("")
 const addressCovered = computed(() => siteCovers(props.drop.siteUrl, typed.value))
 const addressError = ref("")
 watch(typed, () => (addressError.value = ""))
-const example = computed(() => props.drop.siteUrl?.replace("*", "pr123") ?? "")
+const example = computed(() => props.drop.siteUrl?.replace(/\*+/, "pr123") ?? "")
 
 const siteFrame = useTemplateRef<{
   pending: boolean
@@ -102,6 +103,7 @@ function openHere(event: SubmitEvent) {
     ref="siteFrame"
     :address="framed"
     :build="build"
+    :agent="agent"
     :dock-top="dockTop"
     :drop="drop"
     :reviewing="reviewing"

@@ -163,15 +163,23 @@ export function usePresence(
     { flush: "sync" },
   )
 
-  const people = computed<PresencePerson[]>(() => {
+  const peerStates = computed(() => {
     void tick.value
     const current = room.value
-    if (!current) return []
-    const states = current.states()
+    if (!current) return null
+    const states = new Map<number, ReturnType<typeof stateOf>>()
+    for (const [clientId, raw] of current.states()) states.set(clientId, stateOf(raw))
+    return { current, people: current.people(), states }
+  })
+
+  const people = computed<PresencePerson[]>(() => {
+    const snapshot = peerStates.value
+    if (!snapshot) return []
+    const { current, people: peers, states } = snapshot
     const byId = new Map<string, PresencePerson>()
-    for (const person of current.people()) {
+    for (const person of peers) {
       if (person.clientId === current.clientId || person.id === me.value?.id) continue
-      const state = stateOf(states.get(person.clientId))
+      const state = states.get(person.clientId) ?? {}
       if (state.active === false) continue
       const typing = (state.at ?? null) === options.at() ? state.typing : null
       if (byId.has(person.id) && !typing) continue
@@ -193,15 +201,15 @@ export function usePresence(
   })
 
   const cursors = computed<PresenceCursor[]>(() => {
-    void tick.value
-    const current = room.value
-    if (!current) return []
+    const snapshot = peerStates.value
+    if (!snapshot) return []
+    const { people: peers, states } = snapshot
     const here = options.at()
     const list: PresenceCursor[] = []
-    const byClient = new Map(current.people().map((person) => [person.clientId, person]))
-    for (const [clientId, raw] of current.states()) {
+    const byClient = new Map(peers.map((person) => [person.clientId, person]))
+    for (const [clientId, state] of states) {
       const person = byClient.get(clientId)
-      const { at, cursor, typing, selection, active: online } = stateOf(raw)
+      const { at, cursor, typing, selection, active: online } = state
       const draft = typing && "spot" in typing && online !== false ? typing.spot : null
       if (!draft && !showCursors.value) continue
       const spot = draft ?? cursor
@@ -252,10 +260,12 @@ export function usePresence(
   }
 
   const commentsChange = computed(() => {
-    void tick.value
-    const current = room.value
-    if (!current) return ""
-    return [...current.states().values()].map((state) => stateOf(state).comments ?? "").join()
+    const snapshot = peerStates.value
+    if (!snapshot) return ""
+    return [...snapshot.states]
+      .filter(([clientId]) => clientId !== snapshot.current.clientId)
+      .map(([, state]) => state.comments ?? "")
+      .join()
   })
 
   return {

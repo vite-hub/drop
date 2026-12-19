@@ -19,6 +19,8 @@ For drop.vitehub.dev, the Drop plugin adds the server and the [skills](#skill) i
 
 To answer a drop's comments, open the drop and select [**Copy prompt** in the review toolbar](/docs/review#comments). Paste it into your connected Claude Code or Codex session so the agent can read the drop and address the open threads.
 
+On your own drops, when [Everyplace](#computers) is connected and one of your computers is listening, the toolbar shows your agent there instead: its status, such as **Agent working**, or **Start agent** when no session answers yet. **Copy prompt** moves to **More** (⋯).
+
 ### Executor {#executor}
 
 Drop is on Executor Explore as [`@vitehub.dev/drop`](https://executor.sh/explore/vitehub.dev/drop). Install it, connect an account and sign in with GitHub to give your Executor agents Drop's tools and skills. Its [source](https://github.com/vite-hub/drop/tree/main/executor-app) is in this repository.
@@ -124,7 +126,11 @@ Send `agent` on every write that accepts it, including each draft, comment, repl
 
 ### Publishing a revision
 
-Pass `previous` and `base`, the version you read. When `read_drop` returns a `revision`, pass it alongside `base`. Inline Markdown edits can change the text within a version. If you get a conflict, read the drop again and incorporate the latest edits. A stale `base` fails instead of overwriting a newer version. Omit `share` to keep access unchanged on a new version. New top-level drops default to `public` on both personal and team hosts. Anyone with the link can read the drop. Teammates also find it in the Team tab. For internal work on a team host, use `share: "team"` outside public folders. Use `share: "private"` outside shared folders for sensitive work. Check the returned `share` and `waitingForReview` before sending the link.
+Pass `previous` and `base`, the version you read. When `read_drop` returns a `revision`, pass it alongside `base`. Inline Markdown edits can change the text within a version. If you get a conflict, read the drop again and incorporate the latest edits. A stale `base` fails instead of overwriting a newer version.
+
+For a small change to a large Markdown or HTML doc, pass `edits` instead of `markdown` or `html`: a list of `{ find, replace }` pairs that Drop applies in order to the latest version, so the whole text never passes through the agent. Each `find` must be in the doc exactly once when its turn comes, and an empty `replace` deletes it. When one fails, the error names it and nothing is published.
+
+Omit `share` to keep access unchanged on a new version. New top-level drops default to `public` on both personal and team hosts. Anyone with the link can read the drop. Teammates also find it in the Team tab. For internal work on a team host, use `share: "team"` outside public folders. Use `share: "private"` outside shared folders for sensitive work. Check the returned `share` and `waitingForReview` before sending the link.
 
 ## The Inbox {#inbox}
 
@@ -233,9 +239,19 @@ To retrieve only a file's bytes, call `read_file` with its drop id or `/d/` link
 
 File reads use the same access checks as opening the drop. They require no browser session or share change. Private files stay private, links to a drop in the Trash stop working, and owners can still read their own Trash until it is permanently deleted. Whether an agent can display an image, parse a PDF, or inspect a video depends on its client's format support.
 
+## Your computers {#computers}
+
+An admin can connect the computers that run their agent sessions through [Everyplace](https://everyplace.dev/link), so messages and answers left in Drop reach the session that made them. Drop only learns the session's id, never what the session is doing.
+
+Once connected, the Agents page lists **Everyplace** once, however many computers you connected. The row says what Everyplace may do and whether a computer is listening now. Turning a computer off, renaming it or letting it start sessions happens in Everyplace, through **Manage in Everyplace**. While no computer may start sessions, a drop's Agent panel says so instead of offering **Start a session**.
+
+**Disconnect** revokes every Everyplace grant at once. Your computers stop getting messages and have to be connected again from Everyplace.
+
 ## Private messages to your agent {#private-messages}
 
 An admin can write privately to the agent session responsible for a drop they own. Nobody else sees the messages, the replies or that they exist.
+
+A message for a Claude Code or Codex session that is still busy waits in a queue on your computer, and you can cancel it until it goes out. T3 Code keeps its own queue, so a message it has taken can no longer be cancelled. When the woken session ends its turn without replying, the message says so and offers **Send again**, and the panel offers **Start a session**.
 
 An agent finds them with a plain `read_drop`. When your user owns the drop as an admin, the result lists every private message that nobody has answered and your user hasn't cancelled, under `privateMessages`, each with its `messageId` and when it was sent. Read one with `read_drop` and `message` set to that id. Answer it with `reply`, using the drop's `id` and the same `message`.
 
@@ -273,7 +289,7 @@ Drop ignores either message when it carries any other field.
 
 ### Start a session {#start-session}
 
-When no session is responsible for a drop, or your machine reported that it's gone, its admin owner can ask their machine to start a new one in a project. The new session then gets the drop's later messages. A drop has one pending start at a time.
+When no session is responsible for a drop, or your computer reported that it's gone, its admin owner can ask their computer to start a new one in a project. The new session then gets the drop's later messages. A drop has one pending start at a time.
 
 Drop suggests the project from `agent.session.project` in the owner's last publish of that drop. Without one, it takes the nearest folder above the drop that the same owner has given a project. Set a folder's project with `update_drop` and `agentProject`, a project name or folder path of up to 200 characters. An empty string clears it. Only an admin can set it, on a folder they own.
 

@@ -7,10 +7,9 @@ description: Drop's extension for Chrome and Firefox puts the review toolbar on 
 
 The **Drop extension** puts Drop's review toolbar on any website you open, even one you don't run. Click something on the page, write a note and press **Send** to save it with a screenshot. To close the box without sending, click outside it or press :kbd[Esc].
 
-It's the same toolbar people get on a [live site review](/docs/sites), with **Comments** and **Copy prompt** on the bar, and **Marker**, **Measure**, **Hide pins**, **All comments**, **Copy link**, and **Open in Drop** under **More** (⋯). Anyone can use it on any page with no site script required. Pressing **Copy prompt** in the extension copies the prompt for open threads directly to your clipboard in one click.
+The toolbar starts with **Comments**. Open **More** (⋯) for **Share**, **Marker**, **Measure** and the other tools. When comments are waiting for an answer, **More** → **Copy prompt** copies a prompt for your agent.
 
-::docs-figure{name="extension/wiki-comment"}
-::
+Choose **More** → **Customize pill…** to put **Copy prompt** on the bar. **Aa** shows or hides its label. If the review belongs to a folder, check **Folder navigation** to show your position and the previous and next buttons.
 
 ## Install {#install}
 
@@ -21,7 +20,9 @@ It's the same toolbar people get on a [live site review](/docs/sites), with **Co
 
 On the **welcome page**, choose your Drop and connect your account. Once connected, press **Done** or open **Try an example page**. You can also skip connecting until you send your first comment.
 
-To leave your first comment, open a page and click **Drop** next to the address bar. If you haven't pinned it, look in the Extensions menu. Choose **Comments** at the bottom of the page, click what you want to comment on, write your comment and press **Send**.
+To leave your first comment, open a page and click **Drop** next to the address bar. If you haven't pinned it, look in the Extensions menu. Choose **Comments** at the bottom of the page, click what you want to comment on, write your comment and press **Send**. To comment on the whole page instead, type in the box that opens above the bottom edge without clicking the page.
+
+The page still answers your mouse while you choose. To comment on a chart's tooltip or a menu that opens on hover, hover it open and click it. It stays open while you write, and the screenshot shows it.
 
 ## Connect your account {#connect}
 

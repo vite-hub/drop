@@ -804,7 +804,7 @@ function nextOpen(from: number) {
                             >
                           </span>
                           <span
-                            v-if="results[index]"
+                            v-if="results[index] && results[index]!.total > 1"
                             class="count"
                             :data-none="votersOf(index, at).length ? undefined : ''"
                             >{{ share(index, at) }}</span
@@ -1724,15 +1724,16 @@ textarea::placeholder {
   background: var(--ui-bg-elevated);
   color: var(--ui-text-dimmed);
 }
-/* Scoped to the answer box: a bare .done also matched an answered row's circle. Both buttons sit beside the box, in
-   line with its first line. */
+/* Scoped to the answer box: a bare .done also matched an answered row's circle. Both buttons sit beside the box, as
+   tall as its single line: the 32px line plus the border, 40px with touch-sized buttons. */
 .own :is(.done, .resolve) {
   flex: none;
-  margin-top: 5px;
+  height: 34px;
+  margin-top: 2px;
 }
 @media (pointer: coarse) {
   .own :is(.done, .resolve) {
-    margin-top: 8px;
+    height: 40px;
   }
   .resolve {
     position: relative;

@@ -10,7 +10,7 @@ import { pullRequestOf } from "#shared/resources"
 import { previewPull } from "#shared/review"
 import { COMMENT_IMAGE_TYPES } from "#shared/schemas"
 import { isPublic } from "#shared/share"
-import type { GitHubPull, GitHubReviewLink } from "#shared/types"
+import type { GitHubPull, GitHubReviewLink, PullDiff, PullDrop } from "#shared/types"
 import { account, drops } from "../databases/default/index"
 import { threadsFor } from "./comments"
 import { type DropRow, findDrop, findDrops, listFolder, permissions, readText, toSummary } from "./drops"
@@ -35,7 +35,14 @@ const PullRevision = v.object({
   head: Commit,
 })
 const Comparison = v.object({
-  files: v.array(v.object({ filename: v.string(), patch: v.optional(v.string()) })),
+  files: v.array(
+    v.object({
+      filename: v.string(),
+      patch: v.optional(v.string()),
+      status: v.optional(v.string()),
+      previous_filename: v.optional(v.string()),
+    }),
+  ),
 })
 
 function reviewClient(event?: H3Event) {
@@ -135,7 +142,7 @@ export function reviewFailure(status: number, message: string) {
 }
 
 type Target = Pick<GitHubPull, "repo" | "number">
-type Pull = Target & { url: string; folderId?: string; preview?: string }
+type Pull = Target & { url: string; preview?: string }
 
 const samePull = (left: Target, right: Target) =>
   left.number === right.number && left.repo.toLowerCase() === right.repo.toLowerCase()
@@ -192,7 +199,7 @@ export async function pullRequestFor(
     .sort((a, b) => a.createdAt - b.createdAt)
   for (const folder of folders) {
     const pull = firstPull(links.filter((link) => link.parentId === folder.id).map((link) => link.siteUrl))
-    if (pull) return { ...pull, folderId: folder.id }
+    if (pull) return pull
   }
   return null
 }
@@ -281,6 +288,11 @@ async function tokenFor(event: H3Event, userId: string, now = Date.now()) {
   if (error) throw connectAgain()
   await saveGrant(event, userId, grant)
   return { token: grant.token, id: grant.id }
+}
+
+export async function githubFor(event: H3Event, userId: string) {
+  const { token, id } = await tokenFor(event, userId)
+  return { github: requireGitHubReview(event).provider({ token }), id }
 }
 
 export function lastReviewAt(reviews: GitHubReview[], githubId: number) {
@@ -388,6 +400,39 @@ function patchLines(patch: string) {
   return lines
 }
 
+export async function pullDiff(event: H3Event, row: DropRow, who: Identity, preview?: string): Promise<PullDiff> {
+  const pull = await pullRequestFor(row, who, event, preview)
+  if (!pull) throw new HTTPError({ status: 404, statusText: "This drop has no pull request." })
+  const { token } = await tokenFor(event, who.userId)
+  const github = pullRequests(requireGitHubReview(event).provider({ token }))
+  const { files } = await github
+    .pull(pull.repo, pull.number)
+    .then((details) => github.comparison(pull.repo, details))
+    .catch(githubFailure)
+  const onRows =
+    row.kind === "markdown" && row.blobKey
+      ? (await threadsFor(row)).threads
+          .filter((thread) => thread.version === row.version && DIFF_ROW.test(thread.meta.selector))
+          .sort((a, b) => a.n - b.n)
+      : []
+  const lineOf = onRows.length ? await renderedLines(row.blobKey!, pull, event).catch(() => undefined) : undefined
+  const patches = new Map(files.flatMap(({ filename, patch }) => (patch ? [[filename, patchLines(patch)]] : [])))
+  return {
+    files: files.map((file) => ({
+      path: file.filename,
+      patch: file.patch,
+      status: file.status,
+      previousPath: file.previous_filename,
+    })),
+    comments: onRows.flatMap((thread) => {
+      const anchor = lineOf?.(thread.meta.selector)
+      if (!anchor || patches.get(anchor.path)?.get(`${anchor.change}${anchor.line}`) !== anchor.text) return []
+      const side = anchor.side === "LEFT" ? "deletions" : "additions"
+      return [{ n: thread.n, path: anchor.path, side, lineNumber: anchor.line }]
+    }),
+  }
+}
+
 const coverageMarker = /(?:^|\n)<!-- drop-review:v1:((?: [\w-]+)*) -->\s*$/
 
 function reviewCoverage(reviews: GitHubReview[], githubId: number) {
@@ -402,27 +447,27 @@ function reviewCoverage(reviews: GitHubReview[], githubId: number) {
   return { sent, since: lastReviewAt(external, githubId) }
 }
 
-async function commentsSince(
-  rows: DropRow[],
-  who: Identity,
-  { sent, since }: ReturnType<typeof reviewCoverage>,
-  pull: Pull,
-  event: H3Event,
-) {
+type Coverage = ReturnType<typeof reviewCoverage>
+type Threads = Awaited<ReturnType<typeof threadsFor>>["threads"]
+
+const unsentIn = (threads: Threads, who: Identity, { sent, since }: Coverage, preview?: string) =>
+  threads
+    .filter((thread) => !preview || thread.meta.page?.startsWith(`${preview}/`))
+    .sort((a, b) => a.n - b.n)
+    .flatMap((thread) => {
+      const messages = thread.messages.filter(
+        (message) =>
+          message.author.id === who.userId && !message.actor && message.createdAt > since && !sent.has(message.id),
+      )
+      return messages.length && !thread.meta.requestPending ? [{ thread, messages }] : []
+    })
+
+async function commentsSince(rows: DropRow[], who: Identity, coverage: Coverage, pull: Pull, event: H3Event) {
   const origin = event.url.origin
   const items = await Promise.all(
     rows.map(async (row) => {
       const { threads, attachments } = await threadsFor(row)
-      const written = threads
-        .filter((thread) => !pull.preview || thread.meta.page?.startsWith(`${pull.preview}/`))
-        .sort((a, b) => a.n - b.n)
-        .flatMap((thread) => {
-          const messages = thread.messages.filter(
-            (message) =>
-              message.author.id === who.userId && !message.actor && message.createdAt > since && !sent.has(message.id),
-          )
-          return messages.length && !thread.meta.requestPending ? [{ thread, messages }] : []
-        })
+      const written = unsentIn(threads, who, coverage, pull.preview)
       const shotIds = new Set(written.map(({ thread }) => thread.meta.dropId))
       shotIds.delete(row.id)
       const captures = row.kind === "site" && shotIds.size ? await findDrops([...shotIds], event) : undefined
@@ -517,19 +562,40 @@ export function reviewBody(message: string, items: ReviewItem[]) {
   return parts.join("\n\n")
 }
 
-async function reviewedDrops(event: H3Event, row: DropRow, pull: Pull, who: Identity) {
-  const folder = pull.folderId ? await findDrop(pull.folderId, event) : null
-  if (!folder || !permissions(folder, who).view) return [row]
-  const children = await listFolder(folder, event, { who })
-  const ids = children.filter((child) => child.kind !== "folder" && child.kind !== "link").map((child) => child.id)
-  const found = await findDrops(ids, event)
-  found.delete(row.id)
+export async function pullDrops(event: H3Event, row: DropRow, who: Identity, preview?: string): Promise<PullDrop[]> {
+  const pull = await pullRequestFor(row, who, event, preview)
+  if (!pull) return []
+  const folder = row.kind === "folder" ? row : row.parentId ? await findDrop(row.parentId, event) : null
+  const inside = folder && permissions(folder, who).view ? await listFolder(folder, event, { who }) : []
+  const found = await findDrops(
+    inside.filter((child) => child.kind !== "folder" && child.kind !== "link").map((child) => child.id),
+    event,
+  )
+  const linked = folder && (await pullRequestFor(folder, who, event))
   const rows = [...found.values()].filter((child) => {
+    if (child.id === row.id) return true
     if (child.expired || child.trashedAt || !permissions(child, who).view) return false
     const own = explicitPull(child)
-    return !own || samePull(own, pull)
+    if (own) return samePull(own, pull)
+    return !previewPullsOf(child) && !!linked && samePull(linked, pull)
   })
-  return row.kind === "folder" ? rows : [row, ...rows]
+  if (row.kind !== "folder" && !found.has(row.id)) rows.unshift(row)
+  const { github: provider, id } = await githubFor(event, who.userId)
+  const github = pullRequests(provider)
+  const coverage = reviewCoverage(await github.reviews(pull.repo, pull.number), id)
+  return Promise.all(
+    rows.map(async (child) => {
+      const { threads } = await threadsFor(child)
+      return {
+        id: child.id,
+        title: child.title,
+        kind: child.kind,
+        path: dropPath(toSummary(child)),
+        pending: unsentIn(threads, who, coverage, child.id === row.id ? pull.preview : undefined).length,
+        reviewed: threads.some((thread) => thread.messages.some((message) => coverage.sent.has(message.id))),
+      }
+    }),
+  )
 }
 
 export async function sendReview(
@@ -545,13 +611,10 @@ export async function sendReview(
       statusText: "The linked pull request changed. Check the target before sending again.",
       data: { targetChanged: true },
     })
-  const { token, id } = await tokenFor(event, who.userId)
-  const github = pullRequests(requireGitHubReview(event).provider({ token }))
-  const [reviews, rows] = await Promise.all([
-    github.reviews(pull.repo, pull.number),
-    reviewedDrops(event, row, pull, who),
-  ])
-  const found = await commentsSince(rows, who, reviewCoverage(reviews, id), pull, event)
+  const { github: provider, id } = await githubFor(event, who.userId)
+  const github = pullRequests(provider)
+  const reviews = await github.reviews(pull.repo, pull.number)
+  const found = await commentsSince([row], who, reviewCoverage(reviews, id), pull, event)
   let pulled: ReturnType<typeof github.pull> | undefined
   const pullOf = () => (pulled ??= github.pull(pull.repo, pull.number))
   const hidesScreenshots = found.some(

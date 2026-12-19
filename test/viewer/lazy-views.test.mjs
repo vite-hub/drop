@@ -7,6 +7,7 @@ import { parse } from "vue/compiler-sfc"
 // A doc reader never sees these views, so naming one without `Lazy` puts it back on every doc page (~22 KB gzip).
 const VIEWS = [
   "ViewerBoard",
+  "ViewerComments",
   "ViewerDecision",
   "ViewerDiff",
   "ViewerEditNote",
@@ -16,6 +17,8 @@ const VIEWS = [
   "ViewerActivity",
   "ViewerLightbox",
   "ViewerMarkTools",
+  "ViewerPinComposer",
+  "ViewerPullDiff",
   "ViewerShare",
   "ViewerSite",
   "ViewerVariants",
@@ -29,5 +32,21 @@ test("the drop viewer loads the views a doc doesn't use only when it shows them"
   for (const view of VIEWS) {
     assert.match(template.content, new RegExp(`<Lazy${view}\\b`), `${view} is shown lazily`)
     assert.doesNotMatch(template.content, new RegExp(`<${view}\\b`), `${view} isn't imported with the page`)
+  }
+})
+
+test("layouts and public drop pages lazy-load modals and presentation mode", () => {
+  const checks = [
+    ["../../app/layouts/dashboard.vue", ["SearchPalette", "ShortcutsModal"]],
+    ["../../app/pages/d/[id]/[[slug]].vue", ["ViewerPresent", "ShortcutsModal"]],
+  ]
+  for (const [file, names] of checks) {
+    const source = readFileSync(new URL(file, import.meta.url), "utf8")
+    const { template } = parse(source).descriptor
+    assert.ok(template)
+    for (const name of names) {
+      assert.match(template.content, new RegExp(`<Lazy${name}\\b`), `${name} is shown lazily in ${file}`)
+      assert.doesNotMatch(template.content, new RegExp(`<${name}\\b`), `${name} isn't eagerly imported in ${file}`)
+    }
   }
 })

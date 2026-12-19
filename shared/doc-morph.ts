@@ -17,6 +17,7 @@ export const DOC_MORPH_SCRIPT = String.raw`(() => {
     if (!block.matches("dl.cfm")) return block.outerHTML;
     const copy = block.cloneNode(true);
     copy.querySelector(DATE)?.remove();
+    copy.querySelector(":scope > drop-doc-label")?.remove();
     return copy.outerHTML;
   };
   // Pairs of [before, after] indexes that stay: the longest common run of blocks, past a shared start and end.

@@ -4,7 +4,7 @@ import { type H3Event, HTTPError } from "vite-hub/server"
 import * as v from "valibot"
 import { chunkParameters, db } from "vite-hub/database"
 import type { AgentMetadata } from "#shared/agent"
-import { choiceAt } from "#shared/poll-results"
+import { choiceAt, questionSeal } from "#shared/poll-results"
 import { MAX_COMMENT_IMAGES } from "#shared/schemas"
 import type {
   CommentAttachment,
@@ -471,9 +471,21 @@ export type Answer = { options: number[]; text?: string; images?: string[]; mess
 const stale = () =>
   new HTTPError({ status: 409, statusText: "A newer revision is available. Open it before deciding." })
 
+const changed = () =>
+  new HTTPError({
+    status: 409,
+    statusText: "This question changed in the newer revision. Read it again, then send your answer.",
+  })
+
 async function pickBefore(dropId: string, id: string, voter: string) {
   const [row] = await db
-    .select({ text: dropPicks.text, images: dropPicks.images, at: dropPicks.at, version: dropPicks.version })
+    .select({
+      choices: dropPicks.choices,
+      text: dropPicks.text,
+      images: dropPicks.images,
+      at: dropPicks.at,
+      version: dropPicks.version,
+    })
     .from(dropPicks)
     .where(and(eq(dropPicks.dropId, dropId), eq(dropPicks.questionId, id), eq(dropPicks.voter, voter)))
   return row
@@ -502,16 +514,48 @@ export async function changePick(
   const version = drop.version
   const revision = drop.decisionsRevisedAt ?? 0
   const binding = event.url.searchParams.get("v")
-  if (
-    (binding !== null && binding !== String(version)) ||
-    (event.url.searchParams.get("revision") ?? "0") !== String(revision)
-  )
-    throw stale()
+  const bound =
+    (binding === null || binding === String(version)) &&
+    (event.url.searchParams.get("revision") ?? "0") === String(revision)
+  const seen = event.url.searchParams.get("seen")
+  if (!bound && (!answer || !seen)) throw stale()
   const decision = drop.decisions?.find((question) => question.id === id)
-  if (!decision) throw new HTTPError({ status: 400, statusText: "This drop has no such question." })
+  if (!decision) {
+    if (bound) throw new HTTPError({ status: 400, statusText: "This drop has no such question." })
+    throw new HTTPError({ status: 409, statusText: "The newer revision no longer asks this question." })
+  }
   const voter = voterFor(Boolean(decision.decide), who)
   const current = and(eq(drops.id, drop.id), eq(drops.version, version), eq(revisedAt, revision))!
-  const notifySession = () => tellCardSession(who.userId, drop.id, version, { kind: "decision", questionId: id })
+  const notifySession = (since?: number) =>
+    tellCardSession(who.userId, drop.id, version, { kind: "decision", questionId: id, since })
+  const post = async (body: string, images: string[], at?: number) => {
+    const message = await addMessage(drop, who, decision, body, { at, images, requestId })
+    await notifySession()
+    await noticeApproval(event, drop)
+    return { message, ...(await answerState(drop, who, decision)) }
+  }
+  if (!bound && answer) {
+    const seal = await questionSeal(decision)
+    const carries = seen === seal && drop.kind !== "board" && binding !== null && binding !== String(version)
+    if (!carries) {
+      const said = answer.text?.trim()
+      if (!answer.message || seen?.[0] !== seal[0] || (!said && !files.length))
+        throw seen === seal ? stale() : changed()
+      if (files.length > MAX_COMMENT_IMAGES)
+        throw new HTTPError({ status: 400, statusText: `An answer takes at most ${MAX_COMMENT_IMAGES} images.` })
+      if (files.length && drop.kind === "folder")
+        throw new HTTPError({ status: 400, statusText: "Answers on folders take no images." })
+      const added = files.length
+        ? (await storeImages(await imageParent(drop), files, who.name)).map((row) => row.id)
+        : []
+      if (said)
+        await db
+          .update(dropPicks)
+          .set({ text: said })
+          .where(and(eq(dropPicks.dropId, drop.id), eq(dropPicks.questionId, id), eq(dropPicks.voter, voter)))
+      return post(said ?? "", added)
+    }
+  }
   if (answer === null) {
     const [matched, removed] = await db.batch([
       db.select({ id: drops.id }).from(drops).where(current),
@@ -557,16 +601,22 @@ export async function changePick(
   const added = files.length ? (await storeImages(await imageParent(drop), files, who.name)).map((row) => row.id) : []
   const images = answer.message ? kept : [...kept, ...added]
   const at = Math.max(Date.now(), revision)
+  const unchanged =
+    standing &&
+    !(answer.message && (said || added.length)) &&
+    !added.length &&
+    before.version === version &&
+    (before.text ?? undefined) === text &&
+    JSON.stringify(before.choices) === JSON.stringify(choices) &&
+    JSON.stringify(previousImages) === JSON.stringify(images)
+  const pickAt = unchanged ? before.at : at
   if (!choices.length && !text && !images.length) {
     const [matched] = await db.select({ id: drops.id }).from(drops).where(current)
     if (!matched) {
       await deleteImages(added)
       throw stale()
     }
-    const message = await addMessage(drop, who, decision, "", { at, images: added, requestId })
-    await notifySession()
-    await noticeApproval(event, drop)
-    return { message, ...(await answerState(drop, who, decision)) }
+    return post("", added, at)
   }
   const saved = await db
     .insert(dropPicks)
@@ -582,7 +632,7 @@ export async function changePick(
           images: sql<string | null>`${images.length ? JSON.stringify(images) : null}`.as("images"),
           question: sql<string>`${decision.question}`.as("question"),
           version: drops.version,
-          at: sql<number>`${at}`.as("at"),
+          at: sql<number>`${pickAt}`.as("at"),
         })
         .from(drops)
         .where(current),
@@ -596,7 +646,7 @@ export async function changePick(
         images: images.length ? images : null,
         question: decision.question,
         version,
-        at,
+        at: pickAt,
       },
     })
     .returning({ dropId: dropPicks.dropId })
@@ -609,7 +659,7 @@ export async function changePick(
     answer.message && (said || added.length)
       ? await addMessage(drop, who, decision, said ?? "", { at, images: added, requestId })
       : undefined
-  await notifySession()
+  await notifySession(unchanged ? pickAt : undefined)
   await noticeApproval(event, drop)
   const attached = await answerImagesById(images)
   const shown = images.flatMap((image) => attached.get(image) ?? [])
@@ -620,7 +670,7 @@ export async function changePick(
     ...(shown.length ? { images: shown } : {}),
     question: decision.question,
     version,
-    at,
+    at: pickAt,
     by: who.name,
     ...(decision.decide ? {} : { mine: true as const }),
     ...(message ? { message } : {}),

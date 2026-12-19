@@ -95,11 +95,15 @@ function refusal(error: unknown) {
   const status = statusOf(error)
   const response = answerOf(error)
   const retryAfter = response && retryAfterOf(response)
-  return Object.assign(new Error(errorText(error, "Couldn't send it. It waits and tries again.")), {
-    ...(status ? { status } : {}),
-    ...(retryAfter !== undefined ? { retryAfter } : {}),
-    cause: error,
-  })
+  const kept = status && status < 500 && ![401, 408, 429].includes(status)
+  return Object.assign(
+    new Error(errorText(error, kept ? "Drop refused it." : "Couldn't send it. It waits and tries again.")),
+    {
+      ...(status ? { status } : {}),
+      ...(retryAfter !== undefined ? { retryAfter } : {}),
+      cause: error,
+    },
+  )
 }
 
 export const GUEST_ACCOUNT = "guest"
@@ -110,7 +114,6 @@ interface DropTransportHost {
   created: (requestId: string, drop: string, comment: DropComment | null, threadId: string) => void | Promise<void>
   replied: (requestId: string, drop: string | undefined, threadId: string, reply: CommentReply) => void
   refused: (error: unknown) => void
-  held?: boolean
 }
 
 const unused = () => Promise.reject(new Error("Drop's outbox only sends new comments and replies."))
@@ -118,7 +121,6 @@ const unused = () => Promise.reject(new Error("Drop's outbox only sends new comm
 export function dropTransport(host: DropTransportHost): CommentsTransport {
   const as = host.as ? { as: host.as } : {}
   const send = async <T>(request: () => Promise<T>) => {
-    if (host.held) throw Object.assign(new Error("Sign in again to send it."), { status: 401 })
     try {
       return await request()
     } catch (error) {
@@ -235,6 +237,7 @@ function emptyComment(id: string): DropComment {
     at: null,
     pdfPage: null,
     ink: null,
+    changes: null,
     label: null,
     page: null,
     body: "",
@@ -417,6 +420,7 @@ function pendingComment(entry: CommentsOutboxEntry, target: Target, view: Outbox
     at: place.at ?? null,
     pdfPage: place.pdfPage ?? null,
     ink: place.ink ?? null,
+    changes: place.changes ?? null,
     label: place.label ?? null,
     page: place.page ?? null,
     build: place.build,

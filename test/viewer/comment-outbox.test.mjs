@@ -40,6 +40,8 @@ const saved = new Map()
 let answer
 const ada = { id: "ada", name: "Ada", image: null }
 const me = ref(ada)
+// Set while a second tab starts, so that tab sees its own identity.
+let tabMe
 const identityStatus = ref("success")
 const resolveIdentity = vi.fn()
 const returning = ref("1")
@@ -74,7 +76,7 @@ for (const [name, value] of Object.entries({
     setItem: (key, value) => void saved.set(key, String(value)),
     removeItem: (key) => void saved.delete(key),
   },
-  useMe: () => ({ data: me, status: identityStatus }),
+  useMe: () => ({ data: tabMe ?? me, status: identityStatus }),
   useRoute: () => ({ query: {} }),
   useNotify: () => ({ problem: () => "problem", alert() {}, fail() {} }),
   onMounted: () => {},
@@ -536,6 +538,50 @@ test(
   },
 )
 
+test("a comment the server refused for good isn't sent again, and discarding it leaves no copy", async () => {
+  const store = durableStore()
+  app = scoped(() => createCommentsOutbox({ store })).value
+  await vi.waitFor(() => app.writable())
+  answer = () => Promise.reject(Object.assign(new Error("Importance is required."), { status: 400 }))
+  const { state } = open()
+  await state.addComment(place, "Missing a field")
+  await vi.waitFor(() => assert.equal(app.entries.value[0]?.status, "failed"))
+  const [refused] = app.entries.value
+  assert.equal(refused.error.why, "Drop refused it.", "it doesn't promise another try")
+  assert.equal(refused.retryAt, undefined, "nothing schedules another try")
+
+  assert.equal(await app.discard(refused.id), true)
+  assert.equal(app.entries.value.length, 0)
+  assert.deepEqual(await store.list("ada"), [])
+
+  const reloaded = scoped(() => createCommentsOutbox({ store })).value
+  await vi.waitFor(() => reloaded.writable())
+  assert.equal(reloaded.entries.value.length, 0, "a reload doesn't bring it back")
+  assert.equal(fetches.length, 1)
+})
+
+test(
+  "a comment waiting after a network error can be discarded and is never sent later",
+  { timeout: 10_000 },
+  async () => {
+    answer = offline
+    const { state } = open()
+    await state.addComment(place, "Maybe saved")
+    await vi.waitFor(() => assert.ok(app.entries.value[0]?.retryAt), { timeout: 5_000 })
+    assert.equal(app.entries.value[0].uncertain, true)
+    const sends = fetches.length
+
+    assert.equal(await app.discard(app.entries.value[0].id), true)
+    assert.equal(app.entries.value.length, 0)
+
+    answer = (_url, body) => comment("c1", body.body, body.requestId)
+    await app.retry()
+    await new Promise((resolve) => setTimeout(resolve, 2_500))
+    assert.equal(fetches.length, sends, "it isn't sent after it was discarded")
+    assert.equal(app.entries.value.length, 0)
+  },
+)
+
 test("signing out with an unsent comment asks, stays on no, and discards it on yes", async () => {
   answer = offline
   const { state } = open()
@@ -785,6 +831,72 @@ test("a comment another tab sent loads in this tab's list", { timeout: 10_000 },
   await vi.waitFor(() => assert.ok(pageRefreshes.includes("comments:doc")), { timeout: 5_000 })
 })
 
+test(
+  "a signed-out tab can't hold the comments of the person signed in in another tab",
+  { timeout: 10_000 },
+  async () => {
+    // Tab B still shows a signed-out page, and remembers Ada as the last author. Tab A is Ada, and sends while offline.
+    const store = durableStore()
+    const bus = new Set()
+    const queues = new Map()
+    const online = { value: false, listeners: new Set() }
+    const tab = () => {
+      const own = new Set()
+      // Web Locks: one holder per name, the next waits for it.
+      const exclusive = (name, run) => {
+        const result = (queues.get(name) ?? Promise.resolve()).then(run)
+        queues.set(
+          name,
+          result.catch(() => {}),
+        )
+        return result
+      }
+      return {
+        listen(listener) {
+          online.listeners.add(listener)
+          return () => online.listeners.delete(listener)
+        },
+        isVisible: () => true,
+        isOnline: () => online.value,
+        lock: exclusive,
+        lead(name, task) {
+          const controller = new AbortController()
+          void exclusive(name, () => (controller.signal.aborted ? undefined : task(controller.signal)))
+          return () => controller.abort()
+        },
+        post: (message) => bus.forEach((listener) => !own.has(listener) && listener(message)),
+        receive(listener) {
+          bus.add(listener)
+          own.add(listener)
+          return () => bus.delete(listener)
+        },
+        schedule(task, ms) {
+          const timer = setTimeout(task, ms)
+          return () => clearTimeout(timer)
+        },
+        random: () => 0.5,
+      }
+    }
+    saved.set("drop-comments-author", JSON.stringify({ id: "ada" }))
+    tabMe = ref(null)
+    const signedOutTab = scoped(() => createCommentsOutbox({ store, environment: tab() })).value
+    tabMe = undefined
+    await new Promise((resolve) => setTimeout(resolve))
+    app = scoped(() => createCommentsOutbox({ store, environment: tab() })).value
+    await vi.waitFor(() => app.writable())
+    answer = (_url, body) => comment("c1", body.body, body.requestId)
+    const { state } = open()
+    await state.addComment(place, "The chart is cut off")
+
+    // The browser comes back online, and the signed-out tab hears it first.
+    online.value = true
+    for (const listener of online.listeners) listener("online")
+    await vi.waitFor(() => assert.equal(fetches.length, 1), { timeout: 5_000 })
+    await vi.waitFor(() => assert.equal(app.entries.value.length, 0), { timeout: 5_000 })
+    assert.deepEqual(signedOutTab.heldIds.value, [])
+  },
+)
+
 test("a guest's comment says nobody's name", { timeout: 10_000 }, async () => {
   me.value = null
   // The guests' outbox takes over once Vue runs the watcher.
@@ -936,4 +1048,69 @@ test("a queued selection and its server copy expose the same text anchor and kee
   const thread = toThread({ ...comment("saved", "Which one?"), ...input, updatedAt: 12 }, { kind: "drop", id: "doc" })
   assert.deepEqual(thread.anchor, expected)
   assert.equal(thread.updatedAt, 12)
+})
+
+test("preferPrimaryComments upgrades both comments and siteReview once without permanently flipping to primary", () => {
+  vi.useFakeTimers({ toFake: ["Date"] })
+  try {
+    const { state } = open("site-doc")
+    const call = (request) => {
+      const ctx = { request, options: { method: "GET" } }
+      state.commentRead(ctx)
+      return { request: ctx.request, method: ctx.options.method }
+    }
+
+    assert.deepEqual(call("/api/drops/site-doc/comments"), {
+      request: "/api/drops/site-doc/comments",
+      method: "GET",
+    })
+
+    state.preferPrimaryComments()
+    // Both consumers get primary read once in the same refresh cycle (siteReview is not starved).
+    assert.deepEqual(call("/api/drops/site-doc/comments"), {
+      request: "/api/drops/site-doc/comments/refresh",
+      method: "POST",
+    })
+    assert.deepEqual(call("/api/drops/site-doc/review"), {
+      request: "/api/drops/site-doc/review/refresh",
+      method: "POST",
+    })
+    // Subsequent calls revert to GET, even within the window.
+    assert.deepEqual(call("/api/drops/site-doc/comments"), {
+      request: "/api/drops/site-doc/comments",
+      method: "GET",
+    })
+    assert.deepEqual(call("/api/drops/site-doc/review"), {
+      request: "/api/drops/site-doc/review",
+      method: "GET",
+    })
+
+    // Window expiry also resets unused consumers.
+    state.preferPrimaryComments()
+    vi.advanceTimersByTime(2_500)
+    assert.deepEqual(call("/api/drops/site-doc/comments"), {
+      request: "/api/drops/site-doc/comments",
+      method: "GET",
+    })
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test("wroteRecently stays true for the suppression window after a local write and then expires", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] })
+  try {
+    const { state } = open("doc")
+    assert.equal(state.wroteRecently(), false)
+    answer = () => ({ ok: true, resolvedAt: 1, resolvedBy: ada })
+    state.comments.data.value = [comment("c1", "Note")]
+    await state.resolveComment("c1", true)
+    assert.equal(state.wroteRecently(), true)
+    vi.advanceTimersByTime(2_999)
+    assert.equal(state.wroteRecently(), true)
+    vi.advanceTimersByTime(1)
+    assert.equal(state.wroteRecently(), false)
+  } finally {
+    vi.useRealTimers()
+  }
 })

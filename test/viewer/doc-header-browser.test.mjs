@@ -75,12 +75,16 @@ const PNG = Buffer.from(
 
 async function open(
   browser,
-  { resources = [{ url: "https://github.com/acme/app/pull/212", title: "PR #212" }], signIn = false } = {},
+  {
+    resources = [{ url: "https://github.com/acme/app/pull/212", title: "PR #212" }],
+    label = null,
+    signIn = false,
+  } = {},
 ) {
   const source = "---\nstatus: Ready\n---\n\n# Plan\n\nLaunch on November 18.\n"
   const { html } = await renderMarkdownCached("doc-header.md", async () => source)
-  const body = absoluteFavicons(
-    await withDocProperties(html, { resources, updatedAt: Date.UTC(2026, 10, 16) }),
+  const body = await absoluteFavicons(
+    await withDocProperties(html, { resources, updatedAt: Date.UTC(2026, 10, 16), label }),
     "https://drop.test",
   )
   const escaped = planDocument("markdown", source, false, body).replaceAll("&", "&amp;").replaceAll('"', "&quot;")
@@ -715,3 +719,36 @@ test("Copy writes from the frame in Firefox", { timeout: 30000 }, async () => {
     await browser.close()
   }
 })
+
+test(
+  "a server-rendered label keeps the doc heading still on a phone when doc-header arrives",
+  { timeout: 30000 },
+  async () => {
+    const label = {
+      id: "DROA-42",
+      name: "drop",
+      color: "#80c639",
+      icon: null,
+      description: null,
+    }
+    const browser = await chromium.launch()
+    try {
+      const { page, frame } = await open(browser, { resources: [], label })
+      await page.setViewportSize({ width: 390, height: 844 })
+      const before = await frame.locator("h1").boundingBox()
+      await page.evaluate((header) => window.tell({ ...header, related: [], label: header.label }), {
+        ...HEADER,
+        label,
+      })
+      await frame.getByRole("button", { name: "Copy as Markdown" }).waitFor()
+      const after = await frame.locator("h1").boundingBox()
+      assert.equal(Math.round(after.y), Math.round(before.y), "heading did not shift when doc-header arrived")
+      assert.equal(await frame.locator("drop-doc-label").count(), 1)
+
+      await page.evaluate((header) => window.tell({ ...header, related: [], label: null }), HEADER)
+      await frame.locator("drop-doc-label").waitFor({ state: "detached" })
+    } finally {
+      await browser.close()
+    }
+  },
+)

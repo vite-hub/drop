@@ -65,12 +65,16 @@ export function useTabCapture() {
     const sh = Math.min(videoHeight - sy, Math.round(area.height * scale))
     if (sw < 1 || sh < 1) throw new Error("The shared window doesn't show this page. Share this tab or this window.")
     const canvas = document.createElement("canvas")
-    canvas.width = sw
-    canvas.height = sh
-    canvas.getContext("2d")!.drawImage(video, sx, sy, sw, sh, 0, 0, sw, sh)
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/webp", 0.9))
-    if (!blob) throw new Error("Couldn't encode the screenshot.")
-    return blob
+    try {
+      canvas.width = sw
+      canvas.height = sh
+      canvas.getContext("2d")!.drawImage(video, sx, sy, sw, sh, 0, 0, sw, sh)
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/webp", 0.9))
+      if (!blob) throw new Error("Couldn't encode the screenshot.")
+      return blob
+    } finally {
+      canvas.width = canvas.height = 0
+    }
   }
 
   onBeforeUnmount(stop)

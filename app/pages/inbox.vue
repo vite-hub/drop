@@ -64,7 +64,6 @@ const empty = computed(
 
 const wide = useBreakpoints(breakpointsTailwind, { ssrWidth: 1280 }).greaterOrEqual("lg")
 const showList = computed(() => wide.value || !detail.value)
-const showDetail = computed(() => wide.value || detail.value)
 
 const go = (query: Record<string, string>, replace = false) => navigateTo({ path: "/inbox", query }, { replace })
 const open = (item: InboxItem) => go({ ...viewQuery.value, ...inboxQuery(item) })
@@ -250,7 +249,7 @@ const undoAvailable = computed(() => Boolean(recent.value && !saving.value && !c
 function runUndo() {
   if (
     !undoAvailable.value ||
-    document.querySelector('[aria-modal="true"], :modal, [data-marker], [data-pill-customize]')
+    document.querySelector('[aria-modal="true"], :modal, [data-marker], [data-move-tools], [data-pill-customize]')
   )
     return false
   void undoDone()
@@ -429,12 +428,12 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? close() : und
       ViteHub Console · Feedback on /inbox
     </p>
     <WorkspacePanel
-      v-if="showList"
       id="inbox-list"
+      class="lg:w-(--w) lg:flex-none lg:border-r lg:border-default"
+      :class="detail && 'max-lg:hidden'"
       :default-size="24"
       :max-size="40"
       :min-size="18"
-      :split="wide"
       :resizable="wide && detail"
       :ui="{ body: 'p-0 sm:p-0 gap-0 overflow-hidden' }"
     >
@@ -506,7 +505,7 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? close() : und
             >
               <li v-for="index in 5" :key="index"><UiSkeleton class="h-16 w-full rounded-lg" /></li>
             </ul>
-            <InboxEnd v-else-if="empty && !wide" />
+            <InboxEnd v-else-if="empty" class="lg:hidden" />
             <p v-else-if="!items.length && (done || folder) && !next" class="px-3 py-12 text-center text-sm text-muted">
               {{ folder ? "Nothing from this folder." : "Nothing marked as done yet." }}
             </p>
@@ -531,12 +530,12 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? close() : und
     </WorkspacePanel>
 
     <div
-      v-if="showDetail"
-      class="relative flex min-h-0 min-w-0 flex-1 overflow-clip bg-default"
-      :class="!showList && 'flex-col'"
+      class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-clip bg-default lg:flex-row"
+      :class="!detail && 'max-lg:hidden'"
     >
       <ViewerTopNav
-        v-if="!showList"
+        v-if="detail"
+        class="lg:hidden"
         :at="atEnd ? rows.length : rowIndex"
         :back="backLabel"
         :items="composing || release ? [] : dots"

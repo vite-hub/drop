@@ -3,7 +3,15 @@ import { readFileSync } from "node:fs"
 import { ModuleKind, transpileModule } from "typescript"
 import { test, vi } from "vite-plus/test"
 import { useIntervalFn } from "@vueuse/core"
-import { isFinalStatus, isPendingStart } from "../../app/utils/agent-status.ts"
+import {
+  activeMessageSession,
+  agentStatusLine,
+  answerStatusLine,
+  isFinalStatus,
+  isFailing,
+  isPendingStart,
+  shortSession,
+} from "../../app/utils/agent-status.ts"
 import * as comments from "vite-hub/comments/client"
 import * as ui from "vite-hub/ui"
 import * as headless from "vite-hub/ui/headless"
@@ -13,8 +21,9 @@ import { renderToString } from "vue/server-renderer"
 import * as feedback from "../../shared/feedback.ts"
 import * as linkEmbed from "../../shared/link-embed.ts"
 import * as schemas from "../../shared/schemas.ts"
-import { needsLook, toThread } from "../../app/utils/comment-threads.ts"
-import { COMMENT_ICON } from "../../app/utils/format.ts"
+import * as agents from "../../shared/agents.ts"
+import { needsLook, toMessage, toThread } from "../../app/utils/comment-threads.ts"
+import { COMMENT_ICON, timeAgo } from "../../app/utils/format.ts"
 
 const read = (path) => readFileSync(new URL(`../../app/${path}`, import.meta.url), "utf8")
 const modules = {
@@ -22,6 +31,7 @@ const modules = {
   "vite-hub/ui": ui,
   "vite-hub/ui/headless": headless,
   "vite-hub/comments/client": comments,
+  "#shared/agents": agents,
   "#shared/feedback": feedback,
   "#shared/link-embed": linkEmbed,
   "#shared/schemas": schemas,
@@ -72,7 +82,7 @@ const READERS = {
   guest: { me: null, isOwner: false },
 }
 
-async function render(path, props, { me, ...access }) {
+async function render(path, props, { me, ...access }, extra = {}, components = {}) {
   const drop = {
     id: "drop",
     kind: "html",
@@ -106,6 +116,7 @@ async function render(path, props, { me, ...access }) {
       users: async () => [],
       thread: (comment) => toThread(comment, { kind: "drop", id: "drop" }),
     }),
+    ...extra,
   }
   const { useAgentOwner } = load(read("composables/useAgentOwner.ts"), auto)
   const app = vue.createSSRApp(load(compile(path), { ...auto, useAgentOwner }).default, props)
@@ -117,6 +128,7 @@ async function render(path, props, { me, ...access }) {
     ),
   )
   for (const name of ["UiButton", "UiTooltip", "Icon", "AgentDetails"]) app.component(name, () => null)
+  for (const [name, component] of Object.entries(components)) app.component(name, component)
   return renderToString(app)
 }
 
@@ -150,6 +162,8 @@ test("the live view frames Everyplace with the local network features delegated"
   assert.match(frame, / referrerpolicy="origin"/)
 })
 
+const withoutRealtime = { useRuntimeConfig: () => ({ public: { realtime: false } }), useThrottleFn: (run) => run }
+
 test("the visible Agent tab refreshes empty and replied conversations until hidden", async () => {
   const shown = vue.ref(true)
   const fetch = vi
@@ -161,11 +175,13 @@ test("the visible Agent tab refreshes empty and replied conversations until hidd
     computed: vue.computed,
     ref: vue.ref,
     shallowRef: vue.shallowRef,
+    toValue: vue.toValue,
     watch: vue.watch,
     useDocumentVisibility: () => vue.ref("visible"),
     useIntervalFn,
     isFinalStatus,
     isPendingStart,
+    ...withoutRealtime,
     $fetch: fetch,
   })
   const scope = vue.effectScope()
@@ -210,11 +226,13 @@ test("after a delivered start the panel keeps refreshing, and follows the new se
     computed: vue.computed,
     ref: vue.ref,
     shallowRef: vue.shallowRef,
+    toValue: vue.toValue,
     watch: vue.watch,
     useDocumentVisibility: () => vue.ref("visible"),
     useIntervalFn: followingInterval,
     isFinalStatus,
     isPendingStart,
+    ...withoutRealtime,
     $fetch: fetch,
   })
   const scope = vue.effectScope()
@@ -234,4 +252,89 @@ test("after a delivered start the panel keeps refreshing, and follows the new se
     scope.stop()
     vi.useRealTimers()
   }
+})
+
+const renderAgent = (thread, statuses, { answers = [], signIn = false } = {}) =>
+  render(
+    "components/viewer/ViewerAgent.vue",
+    { drop: "drop", comments: [], shown: false },
+    READERS["admin owner"],
+    {
+      nextTick: vue.nextTick,
+      useNotify: () => ({ alert() {} }),
+      useRelativeNow: () => vue.ref(0),
+      useAgentConversation: () => ({
+        conversation: vue.ref({
+          thread,
+          statuses,
+          answers,
+          machine: { online: !signIn, signIn },
+          sessions: [],
+          start: { last: null },
+        }),
+        following: vue.ref(null),
+        problem: vue.ref(null),
+      }),
+      useAgentAction: () => ({ action: vue.ref(null), error: vue.ref(null), pressing: vue.ref(false) }),
+      activeMessageSession,
+      agentStatusLine,
+      answerStatusLine,
+      isFailing,
+      isPendingStart,
+      shortSession,
+      timeAgo,
+      toMessage,
+    },
+    { UiButton: (attrs) => vue.h("button", attrs.label) },
+  )
+
+test("a message with images that ended without a reply can be sent again", async () => {
+  const message = {
+    ...COMMENT,
+    id: "m",
+    attachments: [{ id: "a", filename: "shot.png", contentType: "image/png", size: 3, url: "/files/a" }],
+  }
+  const html = await renderAgent([message], { m: { status: "ended", at: 1 } })
+  assert.match(html, /The session ended without replying/)
+  assert.match(html, /<button[^>]*>Send again<\/button>/)
+})
+
+test("a queued message can be cancelled only while the computer still holds it", async () => {
+  const html = await renderAgent(
+    ["a", "b", "c", "d"].map((id) => ({ ...COMMENT, id, attachments: [] })),
+    {
+      a: { status: "sent", at: 1 },
+      b: { status: "queued", via: "claude", at: 1 },
+      c: { status: "queued", via: "t3", at: 1 },
+      d: { status: "queued", at: 1 },
+    },
+  )
+  assert.equal(html.match(/<button[^>]*>Cancel<\/button>/g)?.length, 2)
+})
+
+test("while Everyplace must sign in again, a sent message and a sent answer read as not delivered", async () => {
+  const answer = { questionId: "color", question: "Which color?", status: "sent", at: 2, sentAt: 2 }
+  const html = await renderAgent(
+    [{ ...COMMENT, id: "m", attachments: [] }],
+    { m: { status: "sent", at: 1 } },
+    {
+      answers: [answer],
+      signIn: true,
+    },
+  )
+  assert.match(html, /Reconnect Everyplace/)
+  assert.equal(html.match(/Not delivered: reconnect Everyplace/g)?.length, 2)
+  assert.match(html, /Your answer to “Which color\?”/)
+  assert.ok(html.indexOf("Which color") > html.indexOf("<li"))
+})
+
+test("an answer's notice shows its status like a message", async () => {
+  const answer = { questionId: "color", question: "Which color?", status: "working", at: 2, sentAt: 2 }
+  const html = await renderAgent([], {}, { answers: [answer] })
+  assert.match(html, /Your answer to “Which color\?”/)
+  assert.match(html, /· Working/)
+  assert.doesNotMatch(html, /No messages yet/)
+  const read = await renderAgent([], {}, { answers: [{ ...answer, status: "ended" }] })
+  assert.match(read, /Read by the session/)
+  assert.doesNotMatch(read, /without replying|Send again/)
 })

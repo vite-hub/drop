@@ -3,7 +3,7 @@ import * as v from "valibot"
 import { DRAFT_ID, DraftAnchor } from "./draft-blocks"
 import { MAX_PAGE_PROMPT, PageActionId } from "./page-actions"
 import { MAX_QUIZ_BLOCKS, QuizAnswerInput, QuizId } from "./quiz"
-import { ImageKeySchema, MAX_ANSWER_TEXT, QuoteContextSchema, ReviewElementFields } from "./schemas"
+import { ImageKeySchema, MAX_ANSWER_TEXT, MoveChangesSchema, QuoteContextSchema, ReviewElementFields } from "./schemas"
 
 export const PresenceSelection = v.pipe(
   v.object({
@@ -163,6 +163,7 @@ export const FrameMessage = v.variant("type", [
     type: v.literal("image"),
     src: v.string(),
     alt: v.string(),
+    embed: v.optional(v.string()),
     imageKey: ImageKeySchema,
     selector: v.string(),
     label: v.string(),
@@ -183,11 +184,14 @@ export const FrameMessage = v.variant("type", [
     shot: v.optional(v.number()),
     quote: v.optional(v.pipe(v.string(), v.maxLength(2000))),
     ink: v.optional(v.fallback(v.nullable(InkSchema), null)),
+    changes: v.optional(MoveChangesSchema),
   }),
   v.object({ type: v.literal("area-shot"), shot: v.number(), image: v.nullable(v.blob()) }),
-  v.object({ type: v.literal("tool"), tool: v.picklist(["browse", "comment", "measure", "mark"]) }),
+  v.object({ type: v.literal("tool"), tool: v.picklist(["browse", "comment", "measure", "mark", "move"]) }),
   v.object({ type: v.literal("marks"), count: v.pipe(v.number(), v.integer(), v.minValue(0)) }),
   v.object({ type: v.literal("mark-retry") }),
+  v.object({ type: v.literal("moves"), undo: v.boolean(), redo: v.boolean() }),
+  v.object({ type: v.literal("move-over") }),
   v.object({
     type: v.literal("marker"),
     id: v.string(),
@@ -231,6 +235,7 @@ export const FrameMessage = v.variant("type", [
       "j",
       "k",
       "l",
+      "m",
       "d",
       "D",
       "[",
@@ -239,7 +244,7 @@ export const FrameMessage = v.variant("type", [
       "ArrowRight",
       ...(["1", "2", "3", "4", "5", "6", "7", "8", "9"] as const),
     ]),
-    tool: v.optional(v.picklist(["browse", "comment", "measure", "mark"])),
+    tool: v.optional(v.picklist(["browse", "comment", "measure", "mark", "move"])),
   }),
   v.object({
     type: v.literal("runtime-error"),
@@ -278,7 +283,7 @@ export type EmbedPin = { n: number; x: number; y: number; w?: number; h?: number
 export type EmbedData =
   | { kind: "html"; html: string }
   | { kind: "pdf"; pages: number; title: string; href: string }
-  | { kind: "image"; src: string }
+  | { kind: "image"; data: Blob }
   | { kind: "video"; data: Blob; mime: string }
   | { error: string; href?: string }
 type EmbedPage = {

@@ -1,13 +1,16 @@
 <script setup lang="ts">
 import type { AgentConversation } from "#shared/agent-thread"
 
-const { start, online, since, started, submit } = defineProps<{
+const { start, online, canStart, signIn, since, started, submit } = defineProps<{
   start: AgentConversation["start"]
   online: boolean
+  canStart: boolean
+  signIn: boolean
   since: number
   started: boolean
   submit: (project: string, requestId: string) => Promise<void>
 }>()
+const { everyplaceOrigin } = useRuntimeConfig().public
 const typed = ref<string>()
 const project = computed({
   get: () => typed.value ?? start.project ?? "",
@@ -19,13 +22,11 @@ const id = useId()
 let requestId: string | undefined
 
 const pending = computed(() => (start.last && isPendingStart(start.last.status) ? start.last.status : null))
-const failed = computed(
-  () =>
-    start.last &&
-    ["failed", "gone"].includes(start.last.status) &&
-    start.last.at > since &&
-    "Your computer couldn’t start a session.",
-)
+const failed = computed(() => {
+  if (!start.last || start.last.at <= since) return
+  if (start.last.status === "ended") return `${agentStatusLine("ended", online)}.`
+  return ["failed", "gone"].includes(start.last.status) && "Your computer couldn’t start a session."
+})
 const waiting = computed(() =>
   pending.value === "sent" && !online
     ? "Waiting for your computer to start a session"
@@ -56,6 +57,18 @@ async function go() {
     class="shrink-0 border-t border-default px-3 py-2 text-xs"
   >
     <p v-if="started" class="text-muted" role="status">Session started. It answers for this drop now.</p>
+    <p v-else-if="signIn && (!pending || pending === 'sent')" class="text-pretty text-error" role="alert">
+      Your computer can’t start sessions right now.
+      <a class="underline underline-offset-4" :href="`${everyplaceOrigin}/link`" rel="noopener" target="_blank"
+        >Reconnect Everyplace.</a
+      >
+    </p>
+    <p v-else-if="!canStart && (!pending || pending === 'sent')" class="text-pretty text-muted">
+      Your computer can’t start sessions.
+      <a class="underline underline-offset-4" :href="`${everyplaceOrigin}/link`" rel="noopener" target="_blank"
+        >Change it in Everyplace.</a
+      >
+    </p>
     <p v-else-if="pending" class="flex items-center gap-1.5 text-muted" role="status">
       <Icon aria-hidden="true" class="size-3.5 shrink-0 motion-safe:animate-spin" name="i-mingcute-loading-line" />
       {{ waiting }}

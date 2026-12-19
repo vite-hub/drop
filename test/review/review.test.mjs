@@ -1,8 +1,8 @@
 import assert from "node:assert/strict"
-import { beforeEach, test, vi } from "vite-plus/test"
+import { afterEach, beforeEach, test, vi } from "vite-plus/test"
 import { H3Event, toResponse } from "vite-hub/server"
 import { createMcpHandler } from "nitro-mcp-toolkit"
-import { insertDrop, migrate, objects, reset, sql, state, threads, who } from "../cost/harness.mjs"
+import { flushComments, insertDrop, migrate, objects, reset, sql, state, threads, who } from "../cost/harness.mjs"
 import {
   commentPrompt,
   feedbackMarkdown,
@@ -10,7 +10,8 @@ import {
   feedbackUrl,
   waitingForAnswer,
 } from "../../shared/feedback.ts"
-const { reviewBookmarklet, siteAddress, siteAddressesFor, siteMatches } = await import("../../shared/review.ts")
+const { previewLabel, previewOrigin, reviewBookmarklet, reviewQuery, siteAddress, siteAddressesFor, siteMatches } =
+  await import("../../shared/review.ts")
 const { REVIEW_SCRIPT } = await import("../../shared/review-script.ts")
 const { readReviewToken, reviewThreads, sealChoice, signReviewToken } = await import("../../server/utils/review.ts")
 const { presenceRoom } = await import("../../server/utils/presence.ts")
@@ -42,6 +43,7 @@ const { default: embeddedPost } = await import("../../server/api/drops/[id]/revi
 const { default: dropComments } = await import("../../server/api/drops/[id]/comments.get.ts")
 const { default: dropCommentsPost } = await import("../../server/api/drops/[id]/comments.post.ts")
 const { default: reviewScript } = await import("../../server/routes/review.js.get.ts")
+const { default: reviewPresenceScript } = await import("../../server/routes/review-presence.js.get.ts")
 const { default: publish } = await import("../../server/mcp/tools/publish.ts")
 const { default: readDrop } = await import("../../server/mcp/tools/read_drop.ts")
 const { default: readFile } = await import("../../server/mcp/tools/read_file.ts")
@@ -54,6 +56,7 @@ const PATTERN = "https://*.preview.example.com"
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13])
 
 migrate()
+afterEach(flushComments)
 beforeEach(() => {
   reset()
   state.authSecret = "test-secret"
@@ -216,6 +219,9 @@ test("a site's address is one origin, or a pattern of one label: https, or http 
     "not a url",
     "https://*.dk",
     "https://*.*.example.com",
+    "https://**.com",
+    "https://***.example.com",
+    "https://**example.com",
     "https://pr.*.example.com",
     "https://*.0.0.1",
     "https://*.example.com@evil.com",
@@ -242,12 +248,36 @@ test("a site's address is one origin, or a pattern of one label: https, or http 
     assert.equal(siteMatches(PATTERN, origin), false, origin)
   assert.equal(siteMatches(SITE, "https://pr13-acme.preview.example.com"), false)
 
-  assert.deepEqual(siteAddressesFor(SITE), [SITE, PATTERN])
+  const DEEP = "https://**.example.com"
+  assert.equal(siteAddress("https://**.Example.com/dashboard"), DEEP)
+  for (const origin of [SITE, "https://app.example.com", "https://a.b.preview.example.com"])
+    assert.ok(siteMatches(DEEP, origin), origin)
+  for (const origin of [
+    "https://example.com",
+    "https://xexample.com",
+    "https://a..example.com",
+    "https://app.example.com.evil.com",
+  ])
+    assert.equal(siteMatches(DEEP, origin), false, origin)
+  assert.equal(previewLabel(DEEP, SITE), "pr12-acme.preview")
+  assert.equal(previewOrigin(DEEP, "pr12-acme.preview"), SITE)
+  assert.equal(previewOrigin(PATTERN, "pr12-acme.preview"), null)
+  assert.equal(reviewQuery(DEEP, new URL(`${SITE}/pricing`)).toString(), "preview=pr12-acme.preview&path=%2Fpricing")
+
+  assert.deepEqual(siteAddressesFor(SITE), [SITE, PATTERN, "https://**.preview.example.com", DEEP])
   assert.deepEqual(
     siteAddressesFor("https://example.com"),
     ["https://example.com"],
     "no pattern covers a whole top-level domain",
   )
+  const deepHost = `https://${"a.".repeat(120)}example.com`
+  assert.deepEqual(
+    siteAddressesFor(deepHost),
+    [deepHost, `https://*.${"a.".repeat(119)}example.com`],
+    "a very deep host gets its one-label pattern but no deep ones",
+  )
+  assert.equal(siteAddress("https://**.example.com."), null, "a deep pattern can't end in a trailing dot")
+  assert.deepEqual(siteAddressesFor("https://a.example.com."), ["https://a.example.com.", "https://*.example.com."])
   assert.deepEqual(siteAddressesFor("http://127.0.0.1:5173"), ["http://127.0.0.1:5173"])
   assert.deepEqual(siteAddressesFor("null"), [])
 })
@@ -378,24 +408,25 @@ test("people create a site review in the app, in Site reviews or a folder they p
 test("a site review can't be Drop itself or where Drop shows drops", async () => {
   state.who = who
   state.contentOrigin = "https://*-drop.example.com"
-  for (const url of [
-    "https://drop.example",
-    "https://abcdefghijklmnopqrstuvwxyz-drop.example.com",
-    "https://*.example.com",
-  ]) {
+  for (const url of ["https://drop.example", "https://abcdefghijklmnopqrstuvwxyz-drop.example.com"]) {
     const response = await answer(newSite, post("/api/sites", { url }))
     assert.equal(response.status, 400, url)
     assert.match((await json(response)).message, /Drop itself/)
   }
-  // Other sites under the same zone are fine: only the content origin's shape is refused.
   assert.equal((await answer(newSite, post("/api/sites", { url: "https://staging.example.com" }))).status, 200)
   state.contentOrigin = "https://usercontent.example.org"
   assert.equal((await answer(newSite, post("/api/sites", { url: "https://usercontent.example.org" }))).status, 400)
-  assert.equal((await answer(newSite, post("/api/sites", { url: "https://*.example.org" }))).status, 400)
+})
 
-  // A site drop from before the rule still can't take comments from inside Drop for Drop's own address.
-  site("old", { site_url: "https://*.example" })
-  assert.equal((await embedded("old", {}, { origin: "https://drop.example" })).status, 400)
+test("a wildcard that also covers Drop reviews every other host under it", async () => {
+  state.who = who
+  state.contentOrigin = "https://usercontent.example.org"
+  assert.equal((await answer(newSite, post("/api/sites", { url: "https://*.example.org" }))).status, 200)
+  assert.equal((await token("https://shop.example.org")).status, 200)
+  assert.deepEqual((await sites("https://usercontent.example.org")).body.sites, [])
+  site("wide", { site_url: "https://*.example" })
+  assert.deepEqual((await sites("https://drop.example")).body.sites, [])
+  assert.equal((await embedded("wide", {}, { origin: "https://drop.example" })).status, 400)
 })
 
 test("the connect popup finds the reviews that cover the page, only the ones the person may comment on", async () => {
@@ -1048,20 +1079,21 @@ test("comments, MCP replies and batch resolutions notify both the site and captu
   assert.equal((await embedded("previews", {}, { screenshot: PNG })).status, 200)
   const image = sql.prepare("SELECT id FROM drops WHERE kind = 'image'").get()
   const rooms = await Promise.all(["previews", image.id].map((id) => presenceRoom(request("/"), { id })))
-  const expectNotices = () => {
+  const expectNotices = async () => {
+    await flushComments()
     assert.deepEqual(state.notices.map(({ room }) => room).sort(), rooms.toSorted())
     assert.ok(state.notices.every(({ body }) => body.type === "comments"))
     state.notices.length = 0
   }
   // The reviewer's own comment tells both rooms too, so pages whose reader can't join a room still hear of it.
-  expectNotices()
+  await expectNotices()
   state.who = { ...who, actorKind: "agent" }
   for (const id of ["previews", image.id]) {
     assert.equal((await call(replyTool, { id, comment: 1, body: "Investigating" })).structuredContent.comment, 1)
-    expectNotices()
+    await expectNotices()
   }
   assert.deepEqual((await call(updateDrop, { id: "previews", resolves: [1] })).structuredContent.resolved, [1])
-  expectNotices()
+  await expectNotices()
 })
 
 test("Open in Drop and Copy link reach the review only for people who could open it without its link", async () => {
@@ -1746,15 +1778,42 @@ test("review.js is one cacheable script with no key, inert until someone presses
   const response = reviewScript(request("/review.js"))
   assert.equal(response.headers.get("content-type"), "text/javascript; charset=utf-8")
   assert.equal(response.headers.get("cross-origin-resource-policy"), "cross-origin")
-  assert.match(response.headers.get("cache-control"), /public/)
+  assert.match(response.headers.get("cache-control"), /public.*stale-while-revalidate=/)
+  const etag = response.headers.get("etag")
+  assert.ok(etag)
+  const notModified = reviewScript(request("/review.js", { headers: { "if-none-match": etag } }))
+  assert.equal(notModified.status, 304)
+  assert.equal(notModified.headers.get("etag"), etag)
+  assert.equal(await notModified.text(), "")
+  assert.equal(reviewScript(request("/review.js", { headers: { "if-none-match": `W/${etag}` } })).status, 304)
+  assert.equal(reviewScript(request("/review.js", { headers: { "if-none-match": '"different"' } })).status, 200)
   const source = await response.text()
   assert.doesNotThrow(() => new Function(source))
   assert.equal(source, REVIEW_SCRIPT)
-  assert.match(source, /esm\.sh\/modern-screenshot@\d+\.\d+\.\d+/)
+  assert.doesNotMatch(source, /esm\.sh/)
+  assert.match(source, /\/vendor\/modern-screenshot\/index\.mjs\?v=\d+\.\d+\.\d+/)
   assert.match(source, /credentials: "omit"/)
   assert.match(source, /window\.__dropReview \|\| document\.querySelector\("drop-review"\)\) return/)
   assert.match(source, /onCloneEachNode/, "sticky and fixed elements are pinned in the screenshot")
   assert.match(source, /"\/review\/connect\?origin=" \+ encodeURIComponent\(location\.origin\)/)
+
+  const presence = reviewPresenceScript(request("/review-presence.js"))
+  assert.equal(presence.status, 200)
+  assert.equal(presence.headers.get("content-type"), "text/javascript; charset=utf-8")
+  assert.equal(presence.headers.get("access-control-allow-origin"), "*")
+  assert.match(presence.headers.get("cache-control"), /public.*stale-while-revalidate=/)
+  const presenceEtag = presence.headers.get("etag")
+  assert.ok(presenceEtag)
+  const presenceNotModified = reviewPresenceScript(
+    request("/review-presence.js", { headers: { "if-none-match": presenceEtag } }),
+  )
+  assert.equal(presenceNotModified.status, 304)
+  assert.equal(presenceNotModified.headers.get("etag"), presenceEtag)
+  assert.equal(await presenceNotModified.text(), "")
+  assert.equal(
+    reviewPresenceScript(request("/review-presence.js", { headers: { "if-none-match": '"stale"' } })).status,
+    200,
+  )
 
   const bookmarklet = reviewBookmarklet("https://drop.example")
   assert.match(bookmarklet, /^javascript:\(function\(\)\{.*\}\)\(\)$/)
@@ -2021,6 +2080,58 @@ test("suggestions without a comment body survive thread storage, including delet
     null,
   )
   assert.equal((await answer(dropCommentsPost, write({}))).status, 400)
+})
+
+test("what Move changed travels with the comment, and the agent reads it as sentences", async () => {
+  insertDrop("doc")
+  state.who = who
+  const write = (input) =>
+    request("/api/drops/doc/comments", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ kind: "area", selector: "main > h1", ox: 0, oy: 0, ow: 1000, oh: 1000, ...input }),
+      id: "doc",
+    })
+  const change = {
+    target: { selector: "main > h1", label: 'h1 "Old title"', tag: "h1" },
+    text: { from: "Old title", to: "New title" },
+    box: { before: { x: 0, y: 0, w: 400, h: 40 } },
+    viewport: { w: 1280, h: 720 },
+  }
+  const posted = await dropCommentsPost(write({ changes: [change] }))
+  assert.equal(posted.body, "", "the changes say it: no note is needed")
+  assert.deepEqual(posted.changes, [change])
+  const [listed] = await dropComments(request("/api/drops/doc/comments", { id: "doc" }))
+  assert.deepEqual(listed.changes, [change])
+
+  const read = await call(readDrop, { id: "doc" })
+  const text = read.content[0].text
+  assert.match(text, /Changed in Move: .*"Old title".*"New title"/s)
+  assert.match(text, /\(no note\)/)
+  assert.equal(text.match(/nothing was saved/g).length, 1, "how to read Move changes is said once")
+  assert.equal(read.structuredContent.comments[0].changes.length, 1)
+  const copied = feedbackMarkdown("Doc", "https://drop.example/d/doc", [listed], 1)
+  assert.match(copied, /Changed in Move: /)
+  assert.match(copied, /Numbers on the picture/)
+  const two = feedbackMarkdown("Doc", "https://drop.example/d/doc", [{ ...listed, changes: [change, change] }], 1)
+  assert.match(two, /Changed in Move \(1\): .*Changed in Move \(2\): /s, "several changes carry the picture's numbers")
+  assert.match(copied, /nothing was saved/)
+
+  // Changes come only from Move, which sends them on the area it covers.
+  assert.equal((await answer(dropCommentsPost, write({ changes: [] }))).status, 400)
+  assert.equal((await answer(dropCommentsPost, write({ changes: [change], ow: undefined, oh: undefined }))).status, 400)
+  assert.equal(
+    (await answer(dropCommentsPost, write({ changes: Array.from({ length: 21 }, () => change) }))).status,
+    400,
+  )
+  // A stored change this version can no longer read doesn't take the thread with it.
+  sql
+    .prepare(
+      "UPDATE vitehub_comment_threads SET metadata = json_set(metadata, '$.changes', '[{\"was\":1}]') WHERE id = ?",
+    )
+    .run(posted.id)
+  const [old] = await dropComments(request("/api/drops/doc/comments", { id: "doc" }))
+  assert.equal(old.changes, null)
 })
 
 test("deleting a screenshot takes its own comments, and deleting the site takes them all", async () => {
