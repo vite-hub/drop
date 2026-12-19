@@ -211,6 +211,10 @@ export function useViewerAnnotations(options: {
     if ((next === "comment" || next === "mark") && !canDrawArea.value) return
     if (next === "measure" && !inspectsPage.value) return
     if (next === "move" && !canMove.value) return
+    if (tool.value === "move" && next === "comment" && moves.undo) {
+      moveCommentRequests.value++
+      return true
+    }
     if (options.reviewOpen && next !== "comment") options.reviewOpen.value = false
     awaited = null
     focusGeneration++
@@ -251,6 +255,7 @@ export function useViewerAnnotations(options: {
   }))
   const marks = ref(0)
   const finishing = ref(false)
+  const moveCommentRequests = ref(0)
   const moves = reactive({ undo: false, redo: false })
   watch(tool, () => {
     finishing.value = false
@@ -511,6 +516,7 @@ export function useViewerAnnotations(options: {
     penStyle,
     marks,
     finishing,
+    moveCommentRequests,
     canMove,
     moves,
     move,

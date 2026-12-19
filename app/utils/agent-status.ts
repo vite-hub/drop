@@ -5,17 +5,26 @@ type Status = AgentMessageStatus["status"]
 const LINES: Record<Status, string> = {
   sent: "Sent",
   delivered: "Delivered",
-  queued: "Queued behind the session’s current work",
+  queued: "Queued while the session is busy",
   working: "Working",
   replied: "Replied",
-  failed: "Could not be delivered",
+  failed: "Not delivered",
   gone: "The session is gone",
   cancelled: "Cancelled",
   ended: "The session ended without replying",
 }
 
-export const agentStatusLine = (status: Status, online: boolean) =>
-  status === "sent" && !online ? "Waiting for your computer" : LINES[status]
+export function agentStatusLine(status: Status, online: boolean, signIn = false) {
+  if (status !== "sent") return LINES[status]
+  if (signIn) return "Not delivered: reconnect Everyplace"
+  return online ? LINES.sent : "Waiting for your computer"
+}
+
+export const answerStatusLine = (status: Status, online: boolean, signIn: boolean) =>
+  status === "ended" ? "Read by the session" : agentStatusLine(status, online, signIn)
+
+export const isFailing = (status: Status, signIn: boolean) =>
+  status === "failed" || status === "gone" || (status === "sent" && signIn)
 
 export const isFinalStatus = (status: Status) => ["replied", "failed", "gone", "cancelled", "ended"].includes(status)
 
