@@ -180,6 +180,7 @@ export const FrameMessage = v.variant("type", [
   v.object({ type: v.literal("mark-retry") }),
   v.object({ type: v.literal("moves"), undo: v.boolean(), redo: v.boolean() }),
   v.object({ type: v.literal("move-over") }),
+  v.object({ type: v.literal("drawing"), on: v.boolean() }),
   v.object({
     type: v.literal("marker"),
     id: v.string(),

@@ -31,6 +31,9 @@ export const useDeviceSize = () =>
     sameSite: "lax",
   })
 
+export const usePageCardAtTop = () =>
+  useCookie<boolean>("drop-page-card-top", { default: () => false, maxAge: year, sameSite: "lax" })
+
 export const useGetStartedHidden = () =>
   useCookie<boolean>("drop-get-started-hidden", { default: () => false, maxAge: year, sameSite: "lax" })
 

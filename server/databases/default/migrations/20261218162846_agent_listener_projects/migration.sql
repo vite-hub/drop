@@ -1,0 +1,1 @@
+ALTER TABLE `agent_feed_listeners` ADD `projects` text;
