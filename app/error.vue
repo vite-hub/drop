@@ -11,11 +11,13 @@ const here = `${path.startsWith("//") ? `/.${path}` : path}${search}`
 const target = path.match(/^\/[df]\/[^/]+/)?.[0] ?? ""
 const online = useOnline()
 const { data: me } = useMe()
+const { data: method } = useSignInMethod()
 const code = computed(() => apiFailureDetails(props.error).code)
 const page = computed(() =>
   errorPage({ status: props.error.status, message: props.error.message }, here, {
     online: online.value,
     signedIn: Boolean(me.value),
+    authProxy: Boolean(method.value?.proxy),
   }),
 )
 const report = computed(() => ({
