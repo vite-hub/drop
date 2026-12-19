@@ -4,6 +4,7 @@ import { NOTICE_STATUSES } from "everyplace-connect/protocol"
 import {
   activeMessageSession,
   agentStatusLine,
+  answerStatusLine,
   isFinalStatus,
   isFailing,
   sendAgainInput,
@@ -41,6 +42,12 @@ test("a sent message fails at once while Everyplace must sign in again", () => {
     assert.equal(agentStatusLine(status, false, true), LINES[status])
   assert.deepEqual(NOTICE_STATUSES.filter((status) => isFailing(status, false)).toSorted(), ["failed", "gone"])
   assert.deepEqual(NOTICE_STATUSES.filter((status) => isFailing(status, true)).toSorted(), ["failed", "gone", "sent"])
+})
+
+test("an answer a session took and finished reads as read, since a session never replies to one", () => {
+  assert.equal(answerStatusLine("ended", true, false), "Read by the session")
+  for (const status of NOTICE_STATUSES.filter((item) => item !== "ended"))
+    assert.equal(answerStatusLine(status, false, true), agentStatusLine(status, false, true))
 })
 
 test("statuses refresh until nothing more can happen to the message", () => {

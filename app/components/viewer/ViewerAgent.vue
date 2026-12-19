@@ -93,7 +93,11 @@ const rows = computed(() =>
   }),
 )
 const answers = computed(() =>
-  (conversation.value?.answers ?? []).map((answer) => ({ ...answer, ...lineOf(answer.status) })),
+  (conversation.value?.answers ?? []).map((answer) => ({
+    ...answer,
+    ...lineOf(answer.status),
+    line: answerStatusLine(answer.status, machine.value!.online, machine.value!.signIn),
+  })),
 )
 const items = computed(() =>
   [

@@ -6,6 +6,7 @@ import { useIntervalFn } from "@vueuse/core"
 import {
   activeMessageSession,
   agentStatusLine,
+  answerStatusLine,
   isFinalStatus,
   isFailing,
   isPendingStart,
@@ -277,6 +278,7 @@ const renderAgent = (thread, statuses, { answers = [], signIn = false } = {}) =>
       useAgentAction: () => ({ action: vue.ref(null), error: vue.ref(null), pressing: vue.ref(false) }),
       activeMessageSession,
       agentStatusLine,
+      answerStatusLine,
       isFailing,
       isPendingStart,
       shortSession,
@@ -332,4 +334,7 @@ test("an answer's notice shows its status like a message", async () => {
   assert.match(html, /Your answer to “Which color\?”/)
   assert.match(html, /· Working/)
   assert.doesNotMatch(html, /No messages yet/)
+  const read = await renderAgent([], {}, { answers: [{ ...answer, status: "ended" }] })
+  assert.match(read, /Read by the session/)
+  assert.doesNotMatch(read, /without replying|Send again/)
 })

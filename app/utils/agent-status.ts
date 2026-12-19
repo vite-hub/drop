@@ -20,6 +20,9 @@ export function agentStatusLine(status: Status, online: boolean, signIn = false)
   return online ? LINES.sent : "Waiting for your computer"
 }
 
+export const answerStatusLine = (status: Status, online: boolean, signIn: boolean) =>
+  status === "ended" ? "Read by the session" : agentStatusLine(status, online, signIn)
+
 export const isFailing = (status: Status, signIn: boolean) =>
   status === "failed" || status === "gone" || (status === "sent" && signIn)
 
