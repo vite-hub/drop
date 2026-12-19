@@ -118,7 +118,7 @@
     "media-chrome": "^4.19.5",
     "medium-zoom": "1.1.2",
     "modern-tar": "0.8.6",
-    "movemode": "0.0.2",
+    "movemode": "0.0.3",
     "mrmime": "^2.0.1",
     "nitro-mcp-toolkit": "0.4.0",
     "nuxt": "npm:nuxt-nightly@5.0.0-2611241632-f471666",

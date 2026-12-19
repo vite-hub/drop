@@ -2058,6 +2058,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
         layer: moveLayer, labelOf,
         pathOf: (el) => pathOf(el),
         isPage: (el) => isDocumentHit(el, host),
+        snap: 3,
         onChange: (state) => post({ type: "moves", undo: state.undo, redo: state.redo }),
         onLeave: () => post({ type: "key", key: "Escape" }),
       });

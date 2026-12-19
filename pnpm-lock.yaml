@@ -333,8 +333,8 @@ importers:
         specifier: 0.8.6
         version: 0.8.6
       movemode:
-        specifier: 0.0.2
-        version: 0.0.2(typescript@6.0.3)
+        specifier: 0.0.3
+        version: 0.0.3(typescript@6.0.3)
       mrmime:
         specifier: ^2.0.1
         version: 2.0.1
@@ -8832,8 +8832,8 @@ packages:
     resolution: {integrity: sha512-LYSks0tNVqbtez/9OB0YFP6qLRSqkdAxJWOQpVaR67lNTbj2zNLyYpowkRMia5lXLCZKzxwoxkxH2MbbBR2aEg==}
     engines: {node: '>=18.0.0'}
 
-  movemode@0.0.2:
-    resolution: {integrity: sha512-OQC2NNqPkywdTeoMLmkIoAMsuzzPn1CZXupKwnDoWHt5XKpCQ2esvdtX+OhfFaioDMUUqUaQBDnBhf8nUsuzYg==}
+  movemode@0.0.3:
+    resolution: {integrity: sha512-56UlATBWas0swnIPU9wp3ea+kCMQuMuTDEggp/A+eEmR1Exb1yE1NQzGuFueIKL6Eh2iLqdL4A2WdM6XALqexQ==}
     engines: {node: '>=22.12.0'}
 
   mrmime@2.0.1:
@@ -19661,7 +19661,7 @@ snapshots:
 
   modern-tar@0.8.6: {}
 
-  movemode@0.0.2(typescript@6.0.3):
+  movemode@0.0.3(typescript@6.0.3):
     dependencies:
       valibot: 1.6.0(typescript@6.0.3)
     transitivePeerDependencies:
