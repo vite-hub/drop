@@ -239,11 +239,11 @@ File reads use the same access checks as opening the drop. They require no brows
 
 ## Your computers {#computers}
 
-An admin can connect the computer that runs their agent sessions, so messages and answers left in Drop reach the session that made them. On the Agents page, under **Your computers**, choose **Connect with Everyplace** and allow it. Drop only learns the session's id, never what the session is doing.
+An admin can connect the computers that run their agent sessions through [Everyplace](https://everyplace.dev/link), so messages and answers left in Drop reach the session that made them. Drop only learns the session's id, never what the session is doing.
 
-Each computer has a switch to turn it off, which pauses its messages until you turn it on again, and a switch for **Can start new sessions**. Drop can only turn starting off. A computer that has turned it off itself keeps it off. While no computer may start sessions, a drop's Agent panel says so instead of offering **Start a session**. **Disconnect** removes the computer and revokes its access, so it has to be connected again.
+Once connected, the Agents page lists **Everyplace** once, however many computers you connected. The row says what Everyplace may do and whether a computer is listening now. Turning a computer off, renaming it or letting it start sessions happens in Everyplace, through **Manage in Everyplace**. While no computer may start sessions, a drop's Agent panel says so instead of offering **Start a session**.
 
-Two computers with the same name get a row each. The second shows as the name with **(2)**, so you can turn off or disconnect one and keep the other.
+**Disconnect** revokes every Everyplace grant at once. Your computers stop getting messages and have to be connected again from Everyplace.
 
 ## Private messages to your agent {#private-messages}
 
@@ -287,7 +287,7 @@ Drop ignores either message when it carries any other field.
 
 ### Start a session {#start-session}
 
-When no session is responsible for a drop, or your machine reported that it's gone, its admin owner can ask their machine to start a new one in a project. The new session then gets the drop's later messages. A drop has one pending start at a time.
+When no session is responsible for a drop, or your computer reported that it's gone, its admin owner can ask their computer to start a new one in a project. The new session then gets the drop's later messages. A drop has one pending start at a time.
 
 Drop suggests the project from `agent.session.project` in the owner's last publish of that drop. Without one, it takes the nearest folder above the drop that the same owner has given a project. Set a folder's project with `update_drop` and `agentProject`, a project name or folder path of up to 200 characters. An empty string clears it. Only an admin can set it, on a folder they own.
 
