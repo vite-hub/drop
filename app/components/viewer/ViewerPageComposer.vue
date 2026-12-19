@@ -2,6 +2,7 @@
 import { CommentComposer, type CommentComposerSubmit } from "vite-hub/ui"
 import { COMMENT_IMAGE_TYPES } from "#shared/schemas"
 
+const { label = "Comment on this item", placeholder } = defineProps<{ label?: string; placeholder?: string }>()
 const emit = defineEmits<{ draftChange: [id: string, pending: boolean] }>()
 const draftId = useId()
 const { addPageComment, people, user, users } = injectDropComments()!
@@ -48,7 +49,7 @@ defineExpose({ focus: () => root.value?.querySelector("textarea")?.focus({ preve
 </script>
 
 <template>
-  <section ref="root" aria-label="Comment on this item" class="flex flex-col" data-page-composer>
+  <section ref="root" :aria-label="label" class="flex flex-col" data-page-composer>
     <LazyViewerCommentFields v-if="fields?.schema.value && !empty" class="px-3 pt-1.5" />
     <CommentComposer
       v-model="body"
@@ -62,9 +63,10 @@ defineExpose({ focus: () => root.value?.querySelector("textarea")?.focus({ preve
       :error="error || images.problem.value"
       frame="none"
       :guard="false"
-      label="Comment on this item"
+      :label="label"
       layout="row"
       :people="people"
+      :placeholder="placeholder"
       submit-label="Send comment"
       :user="user"
       :users="users"

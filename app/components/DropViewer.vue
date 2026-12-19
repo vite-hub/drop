@@ -12,7 +12,6 @@ import type { VideoFrame } from "~/components/viewer/ViewerVideo.vue"
 import { breakpointsTailwind, promiseTimeout } from "@vueuse/core"
 import type { EditPreviewTarget, ReadEditPoint, ViewerVariants } from "~/composables/useViewerFrame"
 import type { ViewerTool } from "~/composables/useViewerAnnotations"
-import type { PromptSlot } from "~/utils/agent-status"
 import { absoluteFileLinks } from "#shared/embedded-images"
 import { expiryLabel } from "#shared/expiry"
 import { dropPath } from "#shared/links"
@@ -167,11 +166,11 @@ onMounted(() => {
   )
 })
 const commentsOpen = ref(false)
-const agentOwner = useAgentOwner()
-const panelTab = ref<"comments" | "agent">("comments")
-const agentOpened = ref(false)
+const chatAvailable = computed(() => hasComments.value && drop.value.canComment)
+const panelTab = ref<"comments" | "chat">("comments")
+const chatOpened = ref(false)
 const listShown = computed(() => commentsOpen.value && panelTab.value === "comments")
-const agentShown = computed(() => reviewTab.value === "agent")
+const chatShown = computed(() => reviewTab.value === "chat")
 const unseen = ref(drop.value.unseen?.count ?? 0)
 let unseenRequest = 0
 const unreadMessages = ref(new Set(drop.value.unseen?.messages))
@@ -195,12 +194,7 @@ const siteRef = useTemplateRef<{
   showPreview: () => void
 }>("siteRef")
 const commentsRef = useTemplateRef<{ focusComposer: () => void; focusComment: (id: string) => void }>("commentsRef")
-const agentRef = useTemplateRef<{
-  focus: () => void
-  attach: (comment: DropComment) => void
-  ask: (id: string) => Promise<void>
-  suggest: (text: string) => void
-}>("agentRef")
+const chatRef = useTemplateRef<{ focus: () => void }>("chatRef")
 const reviewDock = useTemplateRef<InstanceType<typeof ViewerReviewDock>>("reviewDock")
 const moreMenu = useTemplateRef<InstanceType<typeof ViewerMoreMenu>>("moreMenu")
 function restoreToolFocus(invoker?: HTMLElement) {
@@ -229,40 +223,32 @@ async function closeReview() {
   await nextTick()
   restoreToolFocus(reviewDock.value?.toolbar?.querySelector<HTMLElement>('[data-usage="github-review"]') ?? undefined)
 }
-function showPanel(tab: "comments" | "agent") {
+function showPanel(tab: "comments" | "chat") {
   reviewOpen.value = false
   pageTab.value?.close("never")
   shareOpen.value = false
   tool.value = "browse"
   panelTab.value = tab
-  if (tab === "agent") agentOpened.value = true
+  if (tab === "chat") chatOpened.value = true
   commentsOpen.value = true
   detailsPop.value = false
 }
 function showComments() {
   if (hasComments.value) showPanel("comments")
 }
-async function showAgent(comment?: DropComment, focus = true) {
+async function showChat(focus = true) {
   if (!(await leaveText())) return
   popover.value = lightbox.value = null
   commentMode.value = false
   await nextTick()
-  showPanel("agent")
-  const agent = await until(agentRef).toBeTruthy()
+  showPanel("chat")
+  const chat = await until(chatRef).toBeTruthy()
   await whenHeld()
-  if (comment) agent.attach(comment)
-  if (focus) agent.focus()
-  return agent
+  if (focus) chat.focus()
 }
-const agentPage = useAgentPage({
-  owner: agentOwner,
-  shown: agentShown,
-  panel: agentRef,
-  open: () => showAgent(undefined, false),
-})
-function toggleAgent() {
-  if (agentShown.value) closeComments()
-  else void showAgent()
+function toggleChat() {
+  if (chatShown.value) closeComments()
+  else void showChat()
 }
 function hideComments() {
   if (popover.value?.type === "thread") popover.value = null
@@ -1094,8 +1080,6 @@ const { docFrames, contentOrigin, frameScheme, pageScheme, ready, send, unplaced
       if (!ok) reportClientError("copy", new Error(`The doc header's Copy: ${error ?? "refused"}`))
     },
     openDrop: (id) => void router.push(`/drops/${id}`),
-    agentAction: agentPage.action,
-    agentSuggest: agentPage.suggest,
     palette: usePaletteOpener(),
     toggleZen: zenShortcut,
     escape: leaveZen,
@@ -1874,13 +1858,13 @@ const pillActions = computed(() => {
           },
         ]
       : []
-  if (agentOwner.value)
+  if (chatAvailable.value && !trashed.value)
     review.push({
       type: "checkbox",
-      label: "Agent",
-      icon: "i-mingcute-ai-line",
-      checked: agentShown.value,
-      ...pick("agent", toggleAgent),
+      label: "Chat",
+      icon: "i-mingcute-chat-1-line",
+      checked: chatShown.value,
+      ...pick("agent", toggleChat),
     })
   const danger: DropdownMenuItem[] = [
     ...(visitor.value
@@ -1982,7 +1966,7 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
   if (inboxDropPath) groups.push([{ label: "Open drop", icon: "i-mingcute-arrow-right-up-line", to: inboxDropPath }])
   let group = ""
   for (const action of actions) {
-    if (inBar(action) && !(action.id === "copy-prompt" && promptInMenu(pillLayout.value, promptState.value))) continue
+    if (inBar(action)) continue
     if (action.group !== group) groups.push([])
     groups.at(-1)?.push(action.item)
     group = action.group
@@ -2719,16 +2703,17 @@ function dropPalette() {
       ]
     : []
 
-  const agent: CommandPaletteItem[] = agentOwner.value
-    ? [
-        {
-          label: "Message your agent",
-          icon: "i-mingcute-ai-line",
-          active: agentShown.value,
-          onSelect: usage.palette("agent", toggleAgent),
-        },
-      ]
-    : []
+  const chat: CommandPaletteItem[] =
+    chatAvailable.value && !trashed.value
+      ? [
+          {
+            label: "Chat",
+            icon: "i-mingcute-chat-1-line",
+            active: chatShown.value,
+            onSelect: usage.palette("agent", toggleChat),
+          },
+        ]
+      : []
 
   const marker: CommandPaletteItem[] =
     hasComments.value && canMark.value && !lightbox.value
@@ -3005,7 +2990,7 @@ function dropPalette() {
   return {
     groups: [
       { id: "actions", label: title, items: actions },
-      { id: "comments", label: "Comments", items: [...commenting, ...agent] },
+      { id: "comments", label: "Comments", items: [...commenting, ...chat] },
       { id: "marker", label: "Marker", items: marker },
       { id: "view", label: "View", items: views },
       { id: "lifetime", label: "Lifetime", items: lifetimes },
@@ -3121,7 +3106,7 @@ provideGitHubComments({
   },
   subject: () => commentSubject(drop.value),
 })
-const { user: commentUser } = provideDropComments({
+provideDropComments({
   fields: siteFields,
   source: () => panelComments.value,
   scope: () => activityScope.value,
@@ -3180,7 +3165,9 @@ const reviewing = computed(
 )
 const dockOpen = computed(() => commentsOpen.value && !trashed.value && !floating.value && !awaitingSpot.value)
 const sideReview = computed(() => !trashed.value && !lightbox.value && githubReview.value)
-const sidePanel = computed(() => Boolean(sideReview.value) || (agentOwner.value && !trashed.value && !lightbox.value))
+const sidePanel = computed(
+  () => Boolean(sideReview.value) || (chatAvailable.value && !trashed.value && !lightbox.value),
+)
 const reviewTab = computed(() => {
   if (!sidePanel.value) return null
   if (reviewOpen.value) return reviewView.value
@@ -3213,16 +3200,6 @@ const hasPageComments = computed(() => pageTabShown.value && wholePage.value.len
 const pillNeeded = computed(() => reviewing.value || Boolean(variants.value && !lightbox.value && !shownVersion.value))
 const pillFolded = computed(() => zenOn.value && !pillNeeded.value)
 const commentTrack = computed(() => hasComments.value && !trashed.value && !marking.value)
-const agentListens = computed(() => agentOwner.value && Boolean(drop.value.everyplace))
-const { conversation: agentState, start: startAgent } = useAgentConversation(
-  () => drop.value.id,
-  () => agentListens.value && commentTrack.value && Boolean(showCopyPrompt.value) && !agentShown.value,
-  () => commentUser.value!,
-)
-const promptState = computed<PromptSlot>(() => (agentListens.value ? promptSlot(agentState.value) : { kind: "copy" }))
-const agentInBar = computed(
-  () => promptState.value.kind !== "copy" && barActions.value.some((action) => action.id === "copy-prompt"),
-)
 watchEffect(() => {
   recovery.docked.value = Boolean(
     commentTrack.value && deliveryCount.value && (!pillFolded.value || peek.value) && !siteRef.value?.capturing,
@@ -3247,6 +3224,12 @@ const decisions = computed(() =>
   drop.value.decisions?.length && !writing.value && !editing.value && !trashed.value && !older.value
     ? drop.value.decisions
     : null,
+)
+const decisionsAskedAt = computed(
+  () =>
+    drop.value.decisionsRevisedAt ??
+    drop.value.versions.find(({ version }) => version === drop.value.version)?.createdAt ??
+    drop.value.updatedAt,
 )
 const decisionsRevision = computed(() =>
   drop.value.kind === "board" && boardRevision.value !== undefined
@@ -3616,6 +3599,10 @@ function decisionKey(key: string) {
   void decide(index, toggleOption(shown, currentPicks.value[index] ?? null, number - 1))
   return true
 }
+function answerInChat(index: number, option: number) {
+  const asked = decisions.value?.[index]
+  if (asked && canDecide.value) void decide(index, toggleOption(asked, currentPicks.value[index] ?? null, option))
+}
 const decisionRef = useTemplateRef<InstanceType<typeof ViewerDecision>>("decisionRef")
 let pendingQuestion: { questions: typeof decisions.value; index: number; option?: number } | undefined
 function showQuestion(index: number, option?: number) {
@@ -3801,7 +3788,7 @@ watch(
     annotations.finishing.value = false
     popover.value = selection.value = lightbox.value = null
     tool.value = "browse"
-    commentsOpen.value = commentMode.value = agentOpened.value = false
+    commentsOpen.value = commentMode.value = chatOpened.value = false
     reviewOpen.value = diffOpened.value = false
     reviewView.value = "review"
     panelTab.value = "comments"
@@ -3862,7 +3849,7 @@ watch(
       v-if="!popover && !siteRef?.pending"
       v-show="panelTab === 'comments'"
       ref="commentsRef"
-      :class="(agentOwner || sidePanel) && '[&_[data-slot=comment-panel-title]]:sr-only'"
+      :class="sidePanel && '[&_[data-slot=comment-panel-title]]:sr-only'"
       v-model:status="commentsStatus"
       :can-comment="canCommentOnPage"
       :comments="panelComments"
@@ -3881,7 +3868,7 @@ watch(
           <DropCopyButton aria-label="Copy feedback for your agent" size="sm" :value="feedback" />
         </UiTooltip>
         <UiButton
-          v-if="!sideReview && !agentOwner"
+          v-if="!sidePanel"
           aria-label="Collapse comments"
           icon="i-mingcute-down-line"
           size="sm"
@@ -3915,7 +3902,6 @@ watch(
       @copy-image="copyCommentImage"
       @copy-link="copyCommentLink"
       @copy-prompt="copyCommentPrompt"
-      @send-to-agent="showAgent"
       @delete="removeComment"
       @delete-reply="(id, replyId) => state.removeReply(id, replyId)"
       @resolve="resolve"
@@ -3928,7 +3914,7 @@ watch(
     :tab="reviewTab"
     :review="!!githubReview && !trashed"
     :has-comments="hasComments"
-    :agent="!!agentOwner && !trashed"
+    :chat="chatAvailable && !trashed"
     :preview="!!tourHref"
     :home="drop.githubReview ? drop.kind : undefined"
     @preview="showReview('preview')"
@@ -3936,7 +3922,7 @@ watch(
     @diff="showReview('diff')"
     @timeline="showReview('timeline')"
     @comments="showComments"
-    @agent="showAgent(undefined, false)"
+    @chat="showChat(false)"
     @close="closeReview"
   >
     <WorkspacePanel
@@ -4081,7 +4067,6 @@ watch(
               ref="siteRef"
               :address="site?.address.value?.href"
               :build="site?.build.value"
-              :agent="agentInBar"
               :comments="comments"
               :dock-top="reviewDock?.top"
               :drop="drop"
@@ -4094,7 +4079,6 @@ watch(
               @navigate="navigateSite"
               @copy-link="copyCommentLink"
               @copy-prompt="copyCommentPrompt"
-              @send-to-agent="showAgent"
               @focus="focusComment"
               @resolve="resolve"
             />
@@ -4254,8 +4238,8 @@ watch(
             :class="{ invisible: siteRef?.capturing || (variants?.immersive && !variants.canvas && !reviewing) }"
             :editing="editing || !!editPoint"
             :open="dockOpen && !reviewTab && (panelTab === 'comments' || !!popover || !!siteRef?.pending)"
-            :label="panelTab === 'agent' ? 'Agent' : 'Comments'"
-            :keep-focus="keepThreadFocus || panelTab === 'agent'"
+            :label="panelTab === 'chat' ? 'Chat' : 'Comments'"
+            :keep-focus="keepThreadFocus || panelTab === 'chat'"
             :overlay="Boolean(lightbox)"
             :settle="whenHeld"
             :heading="popover?.type === 'new' || siteRef?.pending ? 'row' : 'none'"
@@ -4366,13 +4350,6 @@ watch(
             <template #panel>
               <ReuseCommentTarget v-if="!popover || popover.type === 'thread'" />
               <ReuseComposer v-if="!floating" />
-              <LazyViewerPanelTabs
-                v-if="agentOwner && !popover && !siteRef?.pending"
-                :comments="hasComments ? openCount : undefined"
-                :tab="panelTab"
-                @close="closeComments"
-                @update:tab="$event === 'agent' ? showAgent() : showPanel($event)"
-              />
               <ReuseList v-if="!sidePanel" />
             </template>
             <template v-if="(coarse && selectionBarShown) || questionsButton" #float>
@@ -4514,15 +4491,8 @@ watch(
                 @click="reviewTab === 'review' ? closeReview() : showReview()"
               />
               <template v-for="action in barActions" :key="action.id">
-                <LazyViewerAgentBar
-                  v-if="action.id === 'copy-prompt' && agentState && promptState.kind !== 'copy'"
-                  :state="promptState"
-                  :conversation="agentState"
-                  :submit="startAgent"
-                  @open="showAgent(undefined, false)"
-                />
                 <ViewerCopyPrompt
-                  v-else-if="action.id === 'copy-prompt'"
+                  v-if="action.id === 'copy-prompt'"
                   :count="waiting.length"
                   :errors="pageErrors.length"
                   :value="prompt"
@@ -4685,7 +4655,6 @@ watch(
             @cancel="showComments"
             @copy-link="copyCommentLink"
             @copy-prompt="copyCommentPrompt"
-            @send-to-agent="showAgent"
             @delete="removeComment"
             @delete-reply="(id, replyId) => state.removeReply(id, replyId)"
             @resolve="resolve"
@@ -4705,14 +4674,19 @@ watch(
       />
     </template>
     <template #comments><ReuseList v-if="sidePanel" /></template>
-    <template #agent>
-      <LazyViewerAgent
-        v-if="agentOpened"
+    <template #chat>
+      <LazyViewerChat
+        v-if="chatOpened"
         :key="drop.id"
-        ref="agentRef"
+        ref="chatRef"
+        :asked-at="decisionsAskedAt"
         :comments="comments"
-        :drop="drop.id"
-        :shown="agentShown"
+        :decisions="decisions ?? []"
+        :owner="drop.isOwner"
+        :readonly="!canDecide"
+        :variants="variants?.variants"
+        @answer="answerInChat"
+        @draft-change="trackPageDraft"
         @open-comment="focusComment"
       />
     </template>
