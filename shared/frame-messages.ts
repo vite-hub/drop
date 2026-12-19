@@ -3,7 +3,7 @@ import * as v from "valibot"
 import { DRAFT_ID, DraftAnchor } from "./draft-blocks"
 import { MAX_PAGE_PROMPT, PageActionId } from "./page-actions"
 import { MAX_QUIZ_BLOCKS, QuizAnswerInput, QuizId } from "./quiz"
-import { ImageKeySchema, MoveChangesSchema, QuoteContextSchema, ReviewElementFields } from "./schemas"
+import { ImageKeySchema, MAX_ANSWER_TEXT, MoveChangesSchema, QuoteContextSchema, ReviewElementFields } from "./schemas"
 
 export const PresenceSelection = v.pipe(
   v.object({
@@ -53,7 +53,19 @@ export const FrameMessage = v.variant("type", [
     image: v.pipe(v.blob(), v.mimeType(["image/png"]), v.minSize(8), v.maxSize(16 * 1024 * 1024)),
   }),
   v.object({ type: v.literal("heading"), id: v.pipe(v.string(), v.maxLength(300)), copy: v.optional(v.boolean()) }),
-  v.object({ type: v.literal("question"), id: v.pipe(v.string(), v.maxLength(300)) }),
+  v.object({
+    type: v.literal("question"),
+    id: v.pipe(v.string(), v.maxLength(300)),
+    inline: v.optional(v.boolean()),
+    close: v.optional(v.boolean()),
+  }),
+  v.object({
+    type: v.literal("question-input"),
+    id: v.pipe(v.string(), v.maxLength(300)),
+    version: v.pipe(v.number(), v.integer()),
+    action: v.picklist(["answer", "draft"]),
+    value: v.union([v.pipe(v.number(), v.integer(), v.minValue(0)), v.pipe(v.string(), v.maxLength(MAX_ANSWER_TEXT))]),
+  }),
   v.object({
     type: v.literal("questions"),
     placed: v.pipe(v.array(v.pipe(v.string(), v.maxLength(300))), v.maxLength(200)),
