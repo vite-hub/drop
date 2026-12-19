@@ -54,7 +54,9 @@ export function useAgentConversation(drop: MaybeRefOrGetter<string>, shown: () =
     () =>
       starting.value ||
       Boolean(following.value) ||
-      Object.values(conversation.value?.statuses ?? {}).some(({ status }) => !isFinalStatus(status)),
+      [...Object.values(conversation.value?.statuses ?? {}), ...(conversation.value?.answers ?? [])].some(
+        ({ status }) => !isFinalStatus(status),
+      ),
   )
   const { realtime } = useRuntimeConfig().public
   const connected = ref(false)

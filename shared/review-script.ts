@@ -155,8 +155,24 @@ textarea[readonly] { cursor: progress; opacity: .7; }
 .file .view { display: block; width: 100%; height: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
 .file .view:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .editor, .zoom { position: fixed; inset: 0; width: auto; height: auto; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: none; color: var(--fg); overflow: hidden; cursor: zoom-out; }
-.editor { background: var(--bg); cursor: auto; }
+.editor { background: rgb(0 0 0 / .45); cursor: auto; }
+/* The panel is the editor's frame: the screenshot goes over its stage, the comment sits beside it, and the dark area around closes it. */
+.editor-panel { position: absolute; inset: 5% 5% max(5%, 72px); display: flex; border-radius: 14px; background: var(--bg); box-shadow: 0 0 0 1px var(--border), 0 24px 64px -12px rgb(0 0 0 / .4); overflow: hidden; }
+.editor-stage { flex: 1; min-width: 0; background: var(--soft); }
+.editor-aside { display: flex; flex-direction: column; gap: 10px; width: min(300px, 40%); padding: 16px; border-left: 1px solid var(--border); }
+.editor-aside label { display: grid; gap: 6px; font-weight: 600; }
+.editor-aside textarea { box-sizing: border-box; width: 100%; min-height: 140px; max-height: none; resize: vertical; }
+.editor-aside .btn { align-self: flex-end; margin-top: auto; }
+.editor-x { position: absolute; top: 12px; right: calc(min(300px, 40%) + 12px); z-index: 1; border-radius: 50%; background: var(--bg); box-shadow: 0 0 0 1px var(--border); }
+@media (max-width: 640px) {
+  .editor-panel { inset: 0 0 72px; flex-direction: column; border-radius: 0; }
+  .editor-stage { flex: 1 1 0; }
+  .editor-aside { width: auto; padding: 12px; border-left: 0; border-top: 1px solid var(--border); }
+  .editor-aside textarea { min-height: 64px; }
+  .editor-x { right: 12px; }
+}
 .editor > img { position: absolute; pointer-events: none; }
+.editor > .selection { position: absolute; }
 .editor .paint { clip-path: inset(0); }
 .editor .hint { display: none; }
 .zoom[open] { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
@@ -373,7 +389,17 @@ ${TOUR_HTML}
 <div class="card list" role="dialog" aria-label="Comments on this page" hidden><div class="title" hidden></div><div class="items"></div><button class="history" type="button" aria-expanded="false" hidden></button></div>
 <nav class="links" id="folder-items" aria-label="Items in this folder" hidden></nav>
 <div class="toast" role="status" hidden></div>
-<dialog class="editor" aria-label="Draw on screenshot"><img alt="Screenshot"><span class="selection"></span></dialog>
+<dialog class="editor" aria-label="Draw on screenshot">
+  <div class="editor-panel">
+    <div class="editor-stage"></div>
+    <aside class="editor-aside">
+      <label>Comment<textarea rows="6" maxlength="4000" placeholder="Say what should change"></textarea></label>
+      <button class="btn primary" type="button" data-act="editor-send">Send</button>
+    </aside>
+    <button class="icon editor-x" type="button" aria-label="Close" title="Close (Esc)">${ICONS.close}</button>
+  </div>
+  <img alt="Screenshot"><span class="selection"></span>
+</dialog>
 <dialog class="zoom" aria-label="Image">
   <div class="zoom-bg"></div>
   <div class="zoom-head"><span></span><button class="icon" type="button" aria-label="Close image">${ICONS.close}</button></div>
@@ -1874,6 +1900,8 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       files: () => attachments.files.value.map((item) => item.file),
       reset() { draft.reset(); attachments.clear(); paint(); note.value = ""; fit(); show(""); },
       // Whether this submit may send; each press counts once.
+      // Sends for a press or key the reviewer made, never for a script's.
+      submit(e) { if (trustedOnly && !e.isTrusted) return; armed = true; form.requestSubmit(); },
       sendable() { const ok = armed || !trustedOnly; armed = false; return ok; },
     };
   }
@@ -2305,9 +2333,12 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   // Use the same pens on the captured pixels. Neither scrolling the site nor editing changes the pin's target.
   draftPreview.onclick = () => {
     if (busy) return;
-    const scale = Math.min(innerWidth / thumb.naturalWidth, innerHeight / thumb.naturalHeight);
+    editor.showModal();
+    const stage = $(".editor-stage", editor).getBoundingClientRect(), pad = 16;
+    const scale = Math.min((stage.width - pad * 2) / thumb.naturalWidth, (stage.height - pad * 2) / thumb.naturalHeight);
     const width = thumb.naturalWidth * scale, height = thumb.naturalHeight * scale;
-    const left = (innerWidth - width) / 2, top = (innerHeight - height) / 2;
+    const left = stage.left + (stage.width - width) / 2, top = stage.top + (stage.height - height) / 2;
+    editorNote.value = newBox.note.value;
     frozen.src = thumb.src;
     place(frozen, { left, top, width, height });
     const { ox, oy, ow, oh } = areaFields(area);
@@ -2322,7 +2353,6 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     bar.hidden = true;
     tools.hidden = paint.hidden = inked.hidden = pill.hidden = false;
     paintTools();
-    editor.showModal();
     $("[data-tip][aria-pressed=true]", tools).focus();
   };
   function closeEditor() {
@@ -2339,7 +2369,18 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     $(".ui").appendChild(pill);
     draftPreview.focus({ preventScroll: true });
   }
-  editor.oncancel = (e) => { e.preventDefault(); closeEditor(); };
+  // Leaving the editor any way but Cancel keeps what was drawn: it goes onto the screenshot, as Done does.
+  const dismissEditor = () => (strokes.length || typingLabel() ? finishMark() : closeEditor());
+  const editorNote = $(".editor-aside textarea", editor);
+  editor.oncancel = (e) => { e.preventDefault(); dismissEditor(); };
+  editor.addEventListener("click", (e) => { if (e.target === editor) dismissEditor(); });
+  $(".editor-x", editor).addEventListener("click", dismissEditor);
+  editorNote.addEventListener("input", () => {
+    newBox.note.value = editorNote.value;
+    newBox.note.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const sendFromEditor = (e) => { dismissEditor(); newBox.submit(e); };
+  $("[data-act=editor-send]", editor).addEventListener("click", sendFromEditor);
 
   function paintTools() {
     const sizes = TIPS[tip.name].sizes;
@@ -2495,6 +2536,13 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     }
     // While someone draws, the tips' keys, [ and ] for the size, Undo, Enter, and Esc are Highlight's, not the page's.
     if (!paint.hidden) {
+      // The comment beside the screenshot types like any field; only Esc and ⌘Enter are the editor's.
+      if (editor.open && root.activeElement === editorNote) {
+        e.stopPropagation();
+        if (e.key === "Escape") { e.preventDefault(); dismissEditor(); }
+        else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); sendFromEditor(e); }
+        return;
+      }
       // A label being typed takes the keys, but ⌘Enter puts it down and sends, and ⌘K opens Drop's palette.
       if (typingLabel()) {
         if (paletteToDrop(e)) return e.stopPropagation();
@@ -2507,7 +2555,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       }
       const key = e.key.toLowerCase(), command = e.metaKey || e.ctrlKey;
       const named = Object.keys(TIPS).find((name) => TIPS[name].key.toLowerCase() === key);
-      if (e.key === "Escape") editor.open ? closeEditor() : cancel();
+      if (e.key === "Escape") editor.open ? dismissEditor() : cancel();
       else if (e.key === "Enter") finishMark();
       else if (command && key === "z") undoMark();
       else if (command || e.altKey) return;

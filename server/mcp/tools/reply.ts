@@ -2,7 +2,7 @@ import { toStandardJsonSchema } from "@valibot/to-json-schema"
 import { HTTPError } from "vite-hub/server"
 import { defineMcpTool } from "nitro-mcp-toolkit"
 import * as v from "valibot"
-import { answerAgentMessage, requireAgentOwner } from "../../utils/agent-thread"
+import { answerAgentMessage, requireAgentView } from "../../utils/agent-thread"
 import { addReply, findCommentByNumber, findThread, openByPage, setResolved, wroteThread } from "../../utils/comments"
 import { permissions } from "../../utils/drops"
 import { feedbackThreadNumber } from "#shared/feedback"
@@ -87,7 +87,7 @@ export default defineMcpTool({
     if (message !== undefined) {
       if (resolve)
         throw new HTTPError({ status: 400, message: "A private message can't be resolved. Nothing was sent." })
-      const reply = await answerAgentMessage(requireAgentOwner(drop, who), who, message, text, declared)
+      const reply = await answerAgentMessage(requireAgentView(drop, who), who, message, text, declared)
       logDrop(event, drop, { change: "agent-reply" })
       return {
         content: [
