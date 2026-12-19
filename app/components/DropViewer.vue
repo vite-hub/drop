@@ -2472,7 +2472,7 @@ function navigateSite(url?: URL, initial?: boolean) {
   site?.select(url)
 }
 
-async function focusComment(comment: DropComment, { keepFocus: preserveFocus = false } = {}) {
+async function focusComment(comment: DropComment, { keepFocus: preserveFocus = false, inline = false } = {}) {
   if (site) {
     const target = sitePageUrl(drop.value.siteUrl, comment.page)
     if (target) {
@@ -2480,9 +2480,11 @@ async function focusComment(comment: DropComment, { keepFocus: preserveFocus = f
       site.select(target, comment)
     }
   }
-  popover.value = { type: "thread", id: comment.id, requestId: comment.requestId, x: 0, y: 0, keepFocus: preserveFocus }
+  if (!inline) {
+    popover.value = { type: "thread", id: comment.id, requestId: comment.requestId, x: 0, y: 0, keepFocus: preserveFocus }
+    showComments()
+  }
   const opened = popover.value
-  showComments()
   if (isApp.value && comment.page && comment.page !== page.value) {
     page.value = comment.page
     await nextTick()
@@ -2503,7 +2505,7 @@ async function focusComment(comment: DropComment, { keepFocus: preserveFocus = f
     })
     if (!still || popover.value !== opened) return
     showFrame(still)
-    popover.value = { ...opened }
+    if (opened) popover.value = { ...opened }
     return
   }
   if (comment.pdfPage !== null && pdf.value) {
@@ -2516,7 +2518,7 @@ async function focusComment(comment: DropComment, { keepFocus: preserveFocus = f
     })
     if (!still || popover.value !== opened) return
     showPage(still)
-    popover.value = { ...opened }
+    if (opened) popover.value = { ...opened }
     return
   }
   await nextTick()
@@ -3749,6 +3751,7 @@ watch(
       :unlisted-here="unlistedHere"
       @clear-scope="activityScope = null"
       @focus="focusComment"
+      @locate="(comment) => focusComment(comment, { inline: true })"
     >
       <template #actions>
         <UiTooltip v-if="(comments.length || pageErrors.length) && !popover" text="Copy feedback for your agent">

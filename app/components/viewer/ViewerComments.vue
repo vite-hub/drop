@@ -17,7 +17,7 @@ const props = defineProps<{
   scopeCount?: number
 }>()
 const status = defineModel<"open" | "resolved">("status", { required: true })
-const emit = defineEmits<{ focus: [comment: DropComment]; clearScope: [] }>()
+const emit = defineEmits<{ focus: [comment: DropComment]; locate: [comment: DropComment]; clearScope: [] }>()
 const { comments: state, user, people, upload, attachmentUrl, can: dropCan } = injectDropComments()!
 const github = injectGitHubComments()
 const linked = computed(() => Boolean(github?.linked.value))
@@ -78,9 +78,10 @@ const shotOf = (id: string) =>
     ?.attachments.find((file) => file.contentType.startsWith("image/") && file.filename.startsWith("screenshot."))
 
 function select(thread: { id: string }) {
-  if (linked.value) return
   const comment = props.comments.find((item) => item.id === thread.id)
-  if (comment) emit("focus", comment)
+  if (!comment) return
+  if (linked.value) emit("locate", comment)
+  else emit("focus", comment)
 }
 </script>
 
@@ -126,7 +127,7 @@ function select(thread: { id: string }) {
       :unnumbered="linked"
       :people="people"
       :read-only="!canComment"
-      :thread="null"
+      :thread="linked ? undefined : null"
       :upload="upload"
       variant="docked"
       @select="select"
