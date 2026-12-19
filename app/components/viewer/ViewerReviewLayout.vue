@@ -31,9 +31,12 @@ const homeSurface = computed(() =>
       }
     : undefined,
 )
+// Workbench's keep-mounted panels don't hydrate (the server's Teleport markers differ), so a drop whose only
+// surfaces are Chat and All comments adds them after mount. Review and preview layouts keep their server render.
+const mounted = useMounted()
 const surfaces = computed(() => [
   ...(homeSurface.value ? [homeSurface.value] : []),
-  ...(props.review || props.chat || props.preview
+  ...(props.review || props.preview || (props.chat && mounted.value)
     ? all
         .filter(({ id }) =>
           id === "preview"
