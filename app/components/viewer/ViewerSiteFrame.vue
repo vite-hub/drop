@@ -202,7 +202,7 @@ async function up() {
       return
     }
     if (!capture.active.value) await capture.start()
-    if (!props.reviewing) return
+    if (!props.reviewing || !capture.active.value) return
     await nextTick()
     await new Promise(requestAnimationFrame)
     const blob = await capture.grab({
