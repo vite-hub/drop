@@ -20,7 +20,11 @@ async function shippedMigrations() {
     databaseId: "test-database",
     cloudflare: { http: true },
     migrateOnStart: {
-      allowDataLoss: ["20261218192509_drop_agent_machines", "20261219143013_drop_agent_sessions_and_feed"],
+      allowDataLoss: [
+        "20261218192509_drop_agent_machines",
+        "20261219123840_drop_webhook_attempts",
+        "20261219143013_drop_agent_sessions_and_feed",
+      ],
     },
   })
   await plugin.configResolved({ command: "build", plugins: [], root })
@@ -63,7 +67,8 @@ test("an empty D1 database takes every Drop migration when the server starts", a
       "0004_drop_comments_on_vitehub.sql",
       "0009_drop_comments_release_upgrade.sql",
       "0079_drop_agent_machines.sql",
-      "0081_drop_agent_sessions_and_feed.sql",
+      "0081_drop_webhook_attempts.sql",
+      "0082_drop_agent_sessions_and_feed.sql",
     ],
   )
 
@@ -93,6 +98,7 @@ test("an empty D1 database takes every Drop migration when the server starts", a
   )
   assert.equal(log.length, expected.length)
   const created = tables(database)
+  assert.ok(!created.includes("webhook_attempts"))
   for (const table of [
     "session",
     "jwks",

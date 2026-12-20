@@ -3,7 +3,7 @@
   "dialect": "sqlite",
   "id": "5ab84779-d242-4260-9ed6-7c14b800dfb4",
   "prevIds": [
-    "2018b4bb-a1e2-4bd9-b018-c9c4f71e3c4e"
+    "c9790ceb-9ecf-48a7-9002-fe7a501fddbd"
   ],
   "ddl": [
     {
@@ -244,10 +244,6 @@
     },
     {
       "name": "watch_events",
-      "entityType": "tables"
-    },
-    {
-      "name": "webhook_attempts",
       "entityType": "tables"
     },
     {
@@ -5457,56 +5453,6 @@
       "entityType": "columns"
     },
     {
-      "table": "webhook_attempts",
-      "name": "id",
-      "type": "integer",
-      "notNull": false,
-      "autoincrement": true,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "webhook_attempts",
-      "name": "owner_key",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "webhook_attempts",
-      "name": "actor_id",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "webhook_attempts",
-      "name": "host",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "webhook_attempts",
-      "name": "at",
-      "type": "integer",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
       "table": "webhook_audit",
       "name": "id",
       "type": "integer",
@@ -7177,46 +7123,6 @@
       "entityType": "indexes"
     },
     {
-      "table": "webhook_attempts",
-      "name": "webhook_attempts_owner_idx",
-      "columns": [
-        {
-          "value": "owner_key",
-          "isExpression": false
-        },
-        {
-          "value": "at",
-          "isExpression": false
-        }
-      ],
-      "isUnique": false,
-      "where": null,
-      "origin": "manual",
-      "entityType": "indexes"
-    },
-    {
-      "table": "webhook_attempts",
-      "name": "webhook_attempts_actor_idx",
-      "columns": [
-        {
-          "value": "actor_id",
-          "isExpression": false
-        },
-        {
-          "value": "host",
-          "isExpression": false
-        },
-        {
-          "value": "at",
-          "isExpression": false
-        }
-      ],
-      "isUnique": false,
-      "where": null,
-      "origin": "manual",
-      "entityType": "indexes"
-    },
-    {
       "table": "webhook_audit",
       "name": "webhook_audit_webhook_idx",
       "columns": [
@@ -8666,15 +8572,6 @@
       "name": "watch_events_pk",
       "columns": [
         "seq"
-      ],
-      "nameExplicit": false,
-      "entityType": "pks"
-    },
-    {
-      "table": "webhook_attempts",
-      "name": "webhook_attempts_pk",
-      "columns": [
-        "id"
       ],
       "nameExplicit": false,
       "entityType": "pks"
