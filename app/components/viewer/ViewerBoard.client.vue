@@ -262,9 +262,11 @@ function sync(
   let stopped = false
   const saveDelay = ref(700)
   const saveTimer = useTimeoutFn(() => (busy = busy.then(save)), saveDelay, { immediate: false })
+  let imageRevision = 0
   const imageDelay = ref(4000)
   const imageTimer = useTimeoutFn(() => void images(), imageDelay, { immediate: false })
   const imagesSoon = () => {
+    imageRevision++
     imageTimer.stop()
     imageDelay.value = 4000
     if (!stopped) imageTimer.start()
@@ -428,7 +430,8 @@ function sync(
   )
 
   async function images() {
-    if (!canEdit) return
+    if (!canEdit || queued.size) return
+    const revision = imageRevision
     const elements = api.getSceneElements()
     if (!elements.length) return
     const render = async (frame: (typeof elements)[number] | null) => {
@@ -449,8 +452,12 @@ function sync(
     }
     try {
       const frames = elements.filter((element) => element.type === "frame").slice(0, 20)
-      const out = [{ frame: "overview", png: await render(null) }]
-      for (const frame of frames) out.push({ frame: frame.id, png: await render(frame) })
+      const out = []
+      for (const frame of [null, ...frames]) {
+        const png = await render(frame)
+        if (stopped || queued.size || revision !== imageRevision) return
+        out.push({ frame: frame?.id ?? "overview", png })
+      }
       // doctor-disable-next-line nuxt/fetch/no-raw-fetch-in-setup -- an upload, from Excalidraw's callbacks in the browser
       await $fetch(`/api/drops/${id}/board/images`, { method: "POST", body: { images: out } })
     } catch (error) {
