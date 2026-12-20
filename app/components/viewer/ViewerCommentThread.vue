@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { CommentComposer, type CommentComposerSubmit, CommentThread } from "vite-hub/ui"
+import { CommentComposer, type CommentComposerSubmit } from "@vite-hub/ui-composer"
+import { CommentThread } from "vite-hub/ui"
 import { type CommentCan, commentPlaceholder } from "vite-hub/ui/headless"
 import type { DropdownMenuItem } from "~/utils/controls"
 import { awaitsAgent } from "#shared/feedback"
@@ -31,7 +32,6 @@ const emit = defineEmits<{
   deleteReply: [id: string, replyId: string]
   copyLink: [comment: DropComment]
   copyPrompt: [comment: DropComment]
-  sendToAgent: [comment: DropComment]
   copyImage: [comment: DropComment, url: string]
   suggest: [text: string]
   accept: [id: string]
@@ -102,7 +102,6 @@ defineExpose({
 
 const thread = computed(() => (props.comment ? dropComments.thread(props.comment) : undefined))
 const confirm = useConfirm()
-const agentOwner = useAgentOwner()
 const menu = computed<DropdownMenuItem[][]>(() => {
   const comment = props.comment
   const current = thread.value
@@ -118,12 +117,6 @@ const menu = computed<DropdownMenuItem[][]>(() => {
         label: "Copy prompt",
         icon: "i-mingcute-copy-2-line",
         onSelect: () => emit("copyPrompt", comment),
-      })
-    if (agentOwner.value && needsLook(comment))
-      actions.push({
-        label: "Send to agent",
-        icon: "i-mingcute-ai-line",
-        onSelect: () => emit("sendToAgent", comment),
       })
     const drop = state.drop.data.value
     const url = props.screenshot?.url ?? (drop?.siteScreenshot ? drop.url : null)
@@ -210,9 +203,11 @@ const edit = (messageId: string, text: string, ids: string[]) =>
         v-model:files="files"
         v-model:mentions="mentions"
         :accept="accept"
+        edit-images
+        :busy="draft?.images.blockEditorSubmit?.value"
         allow-empty
         :autofocus="false"
-        :error="error || problem"
+        :error="problem || error"
         :guard="false"
         layout="row"
         size="sm"

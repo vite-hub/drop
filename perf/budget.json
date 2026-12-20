@@ -24,20 +24,20 @@
     },
     "/drops": {
       "jsRawBytes": 1172000,
-      "jsGzipBytes": 413600,
+      "jsGzipBytes": 413700,
       "cssBytes": 140000,
       "totalBytes": 1454900
     },
     "/d/[id]/[[slug]]": {
       "jsRawBytes": 1968000,
       "jsGzipBytes": 677500,
-      "cssBytes": 325000,
+      "cssBytes": 329000,
       "totalBytes": 2311000
     },
     "/drops/[id]": {
       "jsRawBytes": 1960000,
       "jsGzipBytes": 673000,
-      "cssBytes": 325000,
+      "cssBytes": 329000,
       "totalBytes": 2302500
     }
   },

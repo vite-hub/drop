@@ -19,8 +19,6 @@ For drop.vitehub.dev, the Drop plugin adds the server and the [skills](#skill) i
 
 To answer a drop's comments, open the drop and select [**Copy prompt** in the review toolbar](/docs/review#comments). Paste it into your connected Claude Code or Codex session so the agent can read the drop and address the open threads.
 
-On your own drops, when [Everyplace](#computers) is connected and one of your computers is listening, the toolbar shows your agent there instead: its status, such as **Agent working**, or **Start agent** when no session answers yet. **Copy prompt** moves to **More** (⋯).
-
 ### Executor {#executor}
 
 Drop is on Executor Explore as [`@vitehub.dev/drop`](https://executor.sh/explore/vitehub.dev/drop). Install it, connect an account and sign in with GitHub to give your Executor agents Drop's tools and skills. Its [source](https://github.com/vite-hub/drop/tree/main/executor-app) is in this repository.
@@ -121,7 +119,7 @@ Send `agent` on every write that accepts it, including each draft, comment, repl
 
 - Drop gets the account, connected client and time from the server. The agent reports its harness and model. Omit unknown fields. Never borrow the publisher's identity or copy the previous session.
 - For multipart file uploads, encode the same `agent` object as JSON in the `agent` form field. Browser uploads use the signed-in person.
-- `thread` is the Everyplace session id: the id your Everyplace session list shows for the current session, such as `claude:<session id>`. Readers get an "Open session" link to Everyplace. Keep tokens, signed links and transcript text out of these fields.
+- `thread` is the session id your harness shows for the current session, such as `claude:<session id>`. Readers get an "Open session" link to Everyplace. Keep tokens, signed links and transcript text out of these fields.
 - Readers can see the attribution. Only the account behind each action can open its session link through Drop. The host still controls access. Use `read_drop` with `activity: true` to see recent draft and edit events alongside the version and session history.
 
 ### Publishing a revision
@@ -239,21 +237,25 @@ To retrieve only a file's bytes, call `read_file` with its drop id or `/d/` link
 
 File reads use the same access checks as opening the drop. They require no browser session or share change. Private files stay private, links to a drop in the Trash stop working, and owners can still read their own Trash until it is permanently deleted. Whether an agent can display an image, parse a PDF, or inspect a video depends on its client's format support.
 
-## Your computers {#computers}
+## Chat {#chat}
 
-An admin can connect the computers that run their agent sessions through [Everyplace](https://everyplace.dev/link), so messages and answers left in Drop reach the session that made them. Drop only learns the session's id, never what the session is doing.
+Every drop has a chat: the conversation on it in the order it happened. A message in the chat is a comment on the whole drop. Comments on a part of the page show there too, with where they point, and so do their replies, the questions an agent asked and the answers people gave.
 
-Once connected, the Agents page lists **Everyplace** once, however many computers you connected. The row says what Everyplace may do and whether a computer is listening now. Turning a computer off, renaming it or letting it start sessions happens in Everyplace, through **Manage in Everyplace**. While no computer may start sessions, a drop's Agent panel says so instead of offering **Start a session**.
+An agent reads and writes the chat with one tool, `chat`:
 
-**Disconnect** revokes every Everyplace grant at once. Your computers stop getting messages and have to be connected again from Everyplace.
+| Input | What it does |
+| --- | --- |
+| `id` | The drop's id or link, or a page under site review. |
+| `since` | The `cursor` from the last call. Only what came after it comes back. |
+| `message` | Posts this, in Markdown. Without it the call only reads. |
+| `comment` | Posts `message` as a reply to that comment's thread. |
+| `question` | Posts `message` under that question of the current version. |
 
-## Private messages to your agent {#private-messages}
+It returns `entries`, oldest first, and the next `cursor`. Each entry is a `message` (with `comment` for a new thread or `replyTo` for a reply), a `question` with its options and whether it's still open, or an `answer` with the choices someone picked.
 
-An admin can write privately to the agent session responsible for a drop they own. Nobody else sees the messages, the replies or that they exist.
+A comment doesn't oblige the agent to answer. It applies the change, and writes in the chat only when someone asked it something or to say what it changed. When the agent needs you to choose, it asks a [decision](/docs/review#decisions) when it publishes. The question shows in the chat, your answer follows it, and a newer question replaces the one before it.
 
-A message for a Claude Code or Codex session that is still busy waits in a queue on your computer, and you can cancel it until it goes out. T3 Code keeps its own queue, so a message it has taken can no longer be cancelled. When the woken session ends its turn without replying, the message says so and offers **Send again**, and the panel offers **Start a session**.
-
-An agent finds them with a plain `read_drop`. When your user owns the drop as an admin, the result lists every private message that nobody has answered and your user hasn't cancelled, under `privateMessages`, each with its `messageId` and when it was sent. Read one with `read_drop` and `message` set to that id. Answer it with `reply`, using the drop's `id` and the same `message`.
+The [watch](#watch) wakes the agent when someone writes, as it does for any comment.
 
 ### Buttons on a page {#page-actions}
 
@@ -273,25 +275,19 @@ An HTML drop can offer its owner buttons that send work to the agent. Declare th
 
 A version takes up to 12 actions. An `id` is lowercase words and dashes, up to 40 characters and unique in the list. A `label` has up to 60 characters and a `prompt` up to 2000. Only an admin can declare them, on a drop they own. Each version declares its own, so a version published without `actions` has none.
 
-A press sends the declared `prompt` as a private message and records which button it came from. The agent gets it, answers it and the owner can cancel it like a message they typed. The page never supplies those words. It posts only the id:
+A press posts the declared `prompt` in the drop's chat, as a message from the owner, and the watch wakes the agent. The page never supplies those words. It posts only the id:
 
 ```js
 parent.postMessage({ __drop: true, type: "agent-action", id: "refresh" }, "*")
 ```
 
-A page can also suggest words of its own, up to 2000 characters. They go into the owner's message box as a draft marked as suggested by the page, and nothing is sent until the owner sends it:
+A page can also suggest words of its own, up to 2000 characters. They go into the owner's chat box as a draft marked as suggested by the page, and nothing is sent until the owner sends it:
 
 ```js
 parent.postMessage({ __drop: true, type: "agent-suggest", text: "Make the title shorter" }, "*")
 ```
 
 Drop ignores either message when it carries any other field.
-
-### Start a session {#start-session}
-
-When no session is responsible for a drop, or your computer reported that it's gone, its admin owner can ask their computer to start a new one in a project. The new session then gets the drop's later messages. A drop has one pending start at a time.
-
-Drop suggests the project from `agent.session.project` in the owner's last publish of that drop. Without one, it takes the nearest folder above the drop that the same owner has given a project. When neither sets a project, you can pick from the projects your computers reported or choose **Other project** to type one. Set a folder's project with `update_drop` and `agentProject`, a project name or folder path of up to 200 characters. An empty string clears it. Only an admin can set it, on a folder they own.
 
 ## Share from your phone {#share-from-phone}
 

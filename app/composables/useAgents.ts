@@ -11,9 +11,8 @@ export function useAgents() {
     if (
       !(await confirm({
         title: `Disconnect ${agent.name}?`,
-        description: agent.everyplace
-          ? "Your computer won’t get messages from Drop until you reconnect Everyplace."
-          : "It has to ask again before it can drop for you. A token it already holds expires within the hour.",
+        description:
+          "It has to ask again before it can drop for you. A token it already holds expires within the hour.",
         confirmLabel: "Disconnect",
         destructive: true,
       }))

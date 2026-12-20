@@ -84,5 +84,6 @@
   "20261218192509_drop_agent_machines": "0079_drop_agent_machines.sql",
   "20261219123839_anonymous_guests": "0080_anonymous_guests.sql",
   "20261219123840_drop_webhook_attempts": "0081_drop_webhook_attempts.sql",
-  "20261219123841_device_login": "0082_device_login.sql"
+  "20261219143013_drop_agent_sessions_and_feed": "0082_drop_agent_sessions_and_feed.sql",
+  "20261219143014_device_login": "0083_device_login.sql"
 }

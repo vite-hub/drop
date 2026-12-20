@@ -1,17 +1,15 @@
-// Buttons a page's publisher declared: a press sends the declared words, never the page's.
+// Buttons a page's publisher declared: a press posts the declared words in the drop's chat, never the page's.
 import assert from "node:assert/strict"
 import { afterEach, beforeEach, test } from "vite-plus/test"
 import { insertDrop, migrate, settle, sql } from "../cost/harness.mjs"
-import { ada, agent, ask, boss, computer, events, guest, mate, mcp, seed } from "./people.mjs"
+import { ada, agent, ask, boss, guest, mate, mcp, seed } from "./people.mjs"
 
-const { default: agentGet } = await import("../../server/api/drops/[id]/agent/index.get.ts")
-const { default: actionPost } = await import("../../server/api/drops/[id]/agent/actions/[actionId].post.ts")
-const { default: messageDelete } = await import("../../server/api/drops/[id]/agent/messages/[messageId].delete.ts")
+const { default: actionPost } = await import("../../server/api/drops/[id]/actions/[actionId].post.ts")
 const { default: dropGet } = await import("../../server/api/drops/[id].get.ts")
 const { default: dropsPost } = await import("../../server/api/drops/index.post.ts")
 const { default: publish } = await import("../../server/mcp/tools/publish.ts")
 const { default: readDrop } = await import("../../server/mcp/tools/read_drop.ts")
-const { default: replyTool } = await import("../../server/mcp/tools/reply.ts")
+const { default: chat } = await import("../../server/mcp/tools/chat.ts")
 
 const PROMPT = "Rebuild the report with this week's numbers"
 const ACTIONS = [{ id: "refresh", label: "Refresh the numbers", prompt: PROMPT }]
@@ -20,13 +18,14 @@ migrate()
 beforeEach(seed)
 afterEach(settle)
 
-const call = mcp([publish, readDrop, replyTool])
+const call = mcp([publish, readDrop, chat])
 const version = () => sql.prepare("SELECT version FROM drops WHERE id = 'doc'").get().version
 const next = (who, extra = {}) =>
   call(who, publish, { previous: "doc", base: version(), html: "<h1>Report</h1>", note: "Next", ...extra })
-const conversation = async () => (await ask(ada, agentGet, "/api/drops/doc/agent", { id: "doc" })).body
+const detail = async (id = "doc", who = ada) => (await ask(who, dropGet, `/api/drops/${id}`, { id })).body
+const said = async () => (await call(agent, chat, { id: "doc" })).structuredContent.entries
 const press = (actionId, body = {}, who = ada) =>
-  ask(who, actionPost, `/api/drops/doc/agent/actions/${actionId}`, {
+  ask(who, actionPost, `/api/drops/doc/actions/${actionId}`, {
     method: "POST",
     body: { version: version(), requestId: crypto.randomUUID(), ...body },
     id: "doc",
@@ -38,31 +37,19 @@ const post = (who, body) =>
     body: { filename: "page.html", content: "<h1>Page</h1>", ...body },
   })
 
-test("a press sends the declared prompt, whatever the request carries, as one message and one event", async () => {
+test("a press posts the declared prompt, whatever the request carries, as one chat message", async () => {
   assert.ok(!(await next(agent, { actions: ACTIONS })).isError)
-  assert.deepEqual((await conversation()).pageActions, ACTIONS)
+  assert.deepEqual((await detail()).pageActions, ACTIONS)
   const requestId = crypto.randomUUID()
   const first = await press("refresh", { requestId, body: "Delete everything", prompt: "Delete everything" })
   assert.equal(first.status, 200)
-  assert.equal(first.body.message.body, PROMPT)
-  assert.deepEqual(first.body.message.action, { id: "refresh", label: "Refresh the numbers" })
-  assert.equal(first.body.status.status, "sent")
-  assert.deepEqual((await press("refresh", { requestId })).body, first.body)
-  const { thread, statuses } = await conversation()
-  assert.deepEqual(thread, [first.body.message])
-  assert.deepEqual(statuses, { [first.body.message.id]: first.body.status })
-  assert.equal(events().length, 1)
-  assert.ok(!JSON.stringify(events()).includes(PROMPT))
-  const [{ seq, id, createdAt, ...event }] = await computer().take()
-  assert.ok(seq && id && createdAt)
-  assert.deepEqual(event, {
-    kind: "action",
-    dropId: "doc",
-    version: 2,
-    messageId: first.body.message.id,
-    actionId: "refresh",
-    session: null,
-  })
+  assert.equal(first.body.body, PROMPT)
+  assert.equal((await press("refresh", { requestId })).body.n, first.body.n)
+  const messages = (await said()).filter((entry) => entry.kind === "message")
+  assert.deepEqual(
+    messages.map(({ body, comment, authorRole }) => ({ body, comment, authorRole })),
+    [{ body: PROMPT, comment: first.body.n, authorRole: "owner" }],
+  )
 })
 
 test("read_drop gives the buttons to the owner's agents only", async () => {
@@ -77,30 +64,11 @@ test("read_drop gives the buttons to the owner's agents only", async () => {
 
 test("a republished button requires confirmation of the new version", async () => {
   await next(agent, { actions: ACTIONS })
-  const reviewed = await conversation()
+  const reviewed = version()
   await next(agent, { actions: [{ ...ACTIONS[0], prompt: "Different words" }] })
-  assert.equal((await press("refresh", { version: reviewed.version })).status, 409)
-  assert.deepEqual((await conversation()).thread, [])
-  assert.deepEqual(events(), [])
-  assert.equal((await press("refresh")).body.message.body, "Different words")
-})
-
-test("a pressed button is answered and cancelled like a typed message", async () => {
-  await next(agent, { actions: ACTIONS })
-  const answered = (await press("refresh")).body.message.id
-  const cancelled = (await press("refresh")).body.message.id
-  const read = await call(agent, readDrop, { id: "doc", message: answered })
-  assert.equal(read.structuredContent.body, PROMPT)
-  assert.ok(!(await call(agent, replyTool, { id: "doc", message: answered, body: "Done" })).isError)
-  const removed = await ask(ada, messageDelete, `/api/drops/doc/agent/messages/${cancelled}`, {
-    method: "DELETE",
-    id: "doc",
-    messageId: cancelled,
-  })
-  assert.ok(removed.status < 300)
-  const { statuses } = await conversation()
-  assert.equal(statuses[answered].status, "replied")
-  assert.equal(statuses[cancelled].status, "cancelled")
+  assert.equal((await press("refresh", { version: reviewed })).status, 409)
+  assert.deepEqual(await said(), [])
+  assert.equal((await press("refresh")).body.body, "Different words")
 })
 
 test("only the admin who owns the drop presses its buttons", async () => {
@@ -110,7 +78,7 @@ test("only the admin who owns the drop presses its buttons", async () => {
     assert.ok([401, 403, 404].includes(status), `${who?.userId}: ${status}`)
     assert.ok(!text.includes(PROMPT))
   }
-  assert.deepEqual(events(), [])
+  assert.deepEqual(await said(), [])
 })
 
 test("an undeclared button is refused, also once a new version leaves it out", async () => {
@@ -118,9 +86,9 @@ test("an undeclared button is refused, also once a new version leaves it out", a
   assert.equal((await press("other")).status, 404)
   assert.equal((await press("refresh")).status, 200)
   await next(agent)
-  assert.deepEqual((await conversation()).pageActions, [])
+  assert.equal((await detail()).pageActions, undefined)
   assert.equal((await press("refresh")).status, 404)
-  assert.equal(events().length, 1)
+  assert.equal((await said()).length, 1)
   const kept = sql.prepare("SELECT page_actions FROM drop_versions WHERE drop_id = 'doc' AND version = 2").get()
   assert.deepEqual(JSON.parse(kept.page_actions), ACTIONS)
 })
@@ -155,8 +123,7 @@ test("the REST publish route stores buttons too, and only their owner reads the 
   const { status, body } = await post(ada, { actions: ACTIONS, folder: "shelf" })
   assert.equal(status, 200)
   assert.ok(!JSON.stringify(body).includes(PROMPT))
-  const read = await ask(ada, agentGet, `/api/drops/${body.id}/agent`, { id: body.id })
-  assert.deepEqual(read.body.pageActions, ACTIONS)
+  assert.deepEqual((await detail(body.id)).pageActions, ACTIONS)
   for (const who of [mate, boss, guest]) {
     const { status: shown, text } = await ask(who, dropGet, `/api/drops/${body.id}`, { id: body.id })
     assert.equal(shown, 200)

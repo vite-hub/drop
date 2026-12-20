@@ -2,13 +2,13 @@
 import { Workbench } from "vite-hub/ui"
 import "vite-hub/ui/styles/core.css"
 
-type Tab = "preview" | "review" | "ticket" | "diff" | "timeline" | "comments" | "agent"
+type Tab = "preview" | "review" | "ticket" | "diff" | "timeline" | "comments" | "chat"
 const props = defineProps<{
   tab: Tab | null
   review: boolean
   ticket: boolean
   hasComments: boolean
-  agent: boolean
+  chat: boolean
   preview?: boolean
   home?: string
 }>()
@@ -20,17 +20,17 @@ const emit = defineEmits<{
   diff: []
   timeline: []
   comments: []
-  agent: []
+  chat: []
 }>()
 const Icon = resolveComponent("Icon")
 const all = [
+  { id: "chat", label: "Chat", icon: () => h(Icon, { name: "i-mingcute-chat-1-line" }) },
   { id: "preview", label: "Preview", icon: () => h(Icon, { name: "i-mingcute-eye-2-line" }) },
   { id: "review", label: "Pull request", icon: () => h(Icon, { name: "i-mingcute-github-line" }) },
   { id: "ticket", label: "Ticket", icon: () => h(Icon, { name: "i-mingcute-flag-1-line" }) },
   { id: "diff", label: "Diff", icon: () => h(Icon, { name: "i-mingcute-code-line" }) },
   { id: "comments", label: "All comments", icon: () => h(Icon, { name: "i-mingcute-chat-1-line" }) },
   { id: "timeline", label: "Timeline", icon: () => h(Icon, { name: "i-mingcute-history-line" }) },
-  { id: "agent", label: "Agent", icon: () => h(Icon, { name: "i-mingcute-ai-line" }) },
 ]
 const homeSurface = computed(() =>
   props.home
@@ -42,9 +42,10 @@ const homeSurface = computed(() =>
       }
     : undefined,
 )
+const mounted = useMounted()
 const surfaces = computed(() => [
   ...(homeSurface.value ? [homeSurface.value] : []),
-  ...(props.review || props.ticket || props.agent || props.preview
+  ...(props.review || props.ticket || props.preview || (props.chat && mounted.value)
     ? all
         .filter(({ id }) =>
           id === "preview"
@@ -55,7 +56,7 @@ const surfaces = computed(() => [
                 ? props.ticket
                 : id === "comments"
                   ? props.hasComments
-                  : props.agent,
+                  : props.chat,
         )
         .map((surface) => ({ ...surface, pinned: !props.home }))
     : []),
@@ -105,8 +106,8 @@ function escape(event: KeyboardEvent) {
               ? emit('diff')
               : $event === 'timeline'
                 ? emit('timeline')
-                : $event === 'agent'
-                  ? emit('agent')
+                : $event === 'chat'
+                  ? emit('chat')
                   : emit('comments')
     "
     @update:panel-open="emit('close')"
@@ -121,6 +122,6 @@ function escape(event: KeyboardEvent) {
     <template v-if="ticket" #surface-ticket><slot name="ticket" /></template>
     <template v-if="review" #surface-timeline><slot name="timeline" /></template>
     <template v-if="hasComments" #surface-comments><slot name="comments" /></template>
-    <template v-if="agent" #surface-agent><slot name="agent" /></template>
+    <template v-if="chat" #surface-chat><slot name="chat" /></template>
   </Workbench>
 </template>
