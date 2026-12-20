@@ -106,15 +106,12 @@ test("every Inbox route, tool, command and UI call reaches an operation or says 
     cli: [
       ...cliSurface(
         Object.entries(COMMANDS).flatMap(([command, operation]) =>
-          operation ? [{ command: [command], operation }] : [],
+          typeof operation === "string" ? [{ command: [command], operation }] : [],
         ),
       ),
       ...Object.entries(COMMANDS)
-        .filter(([, operation]) => !operation)
-        .map(([command]) => ({
-          id: command,
-          only: "Not an Inbox operation: it uploads a file through the files route.",
-        })),
+        .filter(([, operation]) => typeof operation !== "string")
+        .map(([id, reason]) => ({ id, ...reason })),
     ],
     ui: uiSurface(ui),
   })
