@@ -134,6 +134,23 @@ test(
         }),
         true,
       )
+      assert.deepEqual(
+        await page.evaluate(async () => {
+          const pending = Promise.withResolvers()
+          const draw = window.drawPage
+          window.drawPage = async (...args) => {
+            window.drawPage = draw
+            const canvas = await draw(...args)
+            return new Promise((resolve) => pending.resolve(() => resolve(canvas)))
+          }
+          const first = snapshot()
+          const finish = await pending.promise
+          const latest = await snapshot()
+          finish()
+          return [(await first) === null, window.openObjectUrls.has(latest.src)]
+        }),
+        [true, true],
+      )
       const workers = page.workers().length
       await page.evaluate(() => {
         window.reportClientError = (_, error) => {

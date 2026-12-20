@@ -158,12 +158,15 @@ function pageBox(page: number) {
   return { div, x, y, width: div.clientWidth, height: div.clientHeight }
 }
 
+let capture = 0
 async function pageAt(page = current.value): Promise<PdfPage | null> {
+  const request = ++capture
   await until(() => loaded.value || failed.value).toBe(true, { timeout: 15000 })
-  if (!pdf || !viewer || failed.value || lifecycle.signal.aborted) return null
+  if (!pdf || !viewer || failed.value || lifecycle.signal.aborted || request !== capture) return null
+  const source = pdf
   go(page)
   await nextTick()
-  const canvas = await drawPage(pdf, page, { longest: 2000 })
+  const canvas = await drawPage(source, page, { longest: 2000 })
   let blob: Blob
   try {
     blob = await new Promise<Blob>((resolve, reject) =>
@@ -172,7 +175,7 @@ async function pageAt(page = current.value): Promise<PdfPage | null> {
   } finally {
     canvas.width = canvas.height = 0
   }
-  if (lifecycle.signal.aborted) return null
+  if (lifecycle.signal.aborted || source !== pdf || request !== capture) return null
   revokePreview()
   previewUrl = URL.createObjectURL(blob)
   const box = pageBox(page)
