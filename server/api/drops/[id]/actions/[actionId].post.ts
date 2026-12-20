@@ -8,7 +8,6 @@ import { postComment } from "../../../../utils/post-comment"
 
 const Press = v.object({ requestId: v.pipe(v.string(), v.uuid()), version: v.pipe(v.number(), v.integer()) })
 
-/** A press on a page's button posts the prompt its publisher declared in the drop's chat, never words from the page. */
 export default defineHandler(async (event) => {
   const [{ id, actionId }, who] = await Promise.all([routeAction(event), requireAdmin(event)])
   const drop = await findDrop(id, event)

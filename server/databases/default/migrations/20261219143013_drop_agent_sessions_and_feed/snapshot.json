@@ -3,7 +3,7 @@
   "dialect": "sqlite",
   "id": "5ab84779-d242-4260-9ed6-7c14b800dfb4",
   "prevIds": [
-    "248c7d18-aeb1-4867-a78d-78e307c4e709"
+    "2018b4bb-a1e2-4bd9-b018-c9c4f71e3c4e"
   ],
   "ddl": [
     {
@@ -4773,6 +4773,16 @@
       "notNull": false,
       "autoincrement": false,
       "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "user",
+      "name": "is_anonymous",
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": false,
+      "default": "false",
       "generated": null,
       "entityType": "columns"
     },

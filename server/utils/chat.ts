@@ -32,7 +32,6 @@ export type ChatEntry =
 
 export const CHAT_LIMIT = 200
 
-/** Everything said on a drop, oldest first: messages, comments and replies, questions and their answers. */
 export async function chatOf(drop: DropRow, who: Identity, since = 0) {
   const current = drop.head ?? drop
   const [comments, asked, older] = await Promise.all([
@@ -97,7 +96,6 @@ function fromComment(comment: DropComment, ownerId: string): ChatEntry[] {
 
 type Asked = { id: string; question: string; options: { title: string }[]; resolved?: unknown; pick?: unknown }
 
-/** A question is said when the first version in its latest run of versions asked it. */
 function questionsOf(
   current: Pick<DropRow, "version" | "createdAt">,
   older: { version: number; createdAt: number; decisions: Asked[] | null }[],

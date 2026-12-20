@@ -3,11 +3,16 @@ import type { H3Event } from "vite-hub/server"
 import type { McpOAuthOptions } from "vite-hub/auth/mcp"
 import { db } from "vite-hub/database"
 import { NOTES_PATH } from "#shared/oauth-consent"
+import { REVIEW_TOKEN_HOURS } from "#shared/review"
 import { oauthAccessToken, oauthClient, oauthConsent, oauthRefreshToken } from "../databases/default/index"
 
 export const NOTES_TOKEN_SECONDS = 300
 
 export const notesResource = (origin: string) => `${origin}${NOTES_PATH}`
+
+export const reviewResource = (origin: string) => `${origin}/api/review`
+
+export const reviewPageResource = (origin: string) => `${origin}/api/review/page`
 
 export async function liveNotesGrant(
   event: H3Event,
@@ -57,7 +62,12 @@ export function dropOAuth(origin: string): McpOAuthOptions {
     provider: {
       codeExpiresIn: 30 * 60,
       enforcePerClientResources: false,
-      resources: [mcp, { identifier: notes, accessTokenTtl: NOTES_TOKEN_SECONDS }],
+      resources: [
+        mcp,
+        { identifier: notes, accessTokenTtl: NOTES_TOKEN_SECONDS },
+        { identifier: reviewResource(origin), accessTokenTtl: NOTES_TOKEN_SECONDS },
+        { identifier: reviewPageResource(origin), accessTokenTtl: REVIEW_TOKEN_HOURS * 3600 },
+      ],
       customIdTokenClaims: ({ user, scopes }) => ({
         ...(scopes.includes("profile") ? { name: user.name } : {}),
         ...(scopes.includes("email") ? { email: user.email } : {}),

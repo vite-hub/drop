@@ -46,7 +46,7 @@ const render = (props) => {
   modules["vite-hub/ui"] = ui
   return renderToString(
     vue.createSSRApp(() =>
-      vue.h(layout(), { tab: null, review: true, hasComments: true, agent: false, ...props }, () =>
+      vue.h(layout(), { tab: null, review: true, hasComments: true, ticket: false, chat: false, ...props }, () =>
         vue.h("p", "The Drop"),
       ),
     ),
@@ -66,6 +66,15 @@ test("a doc with a tour link gets the preview next to it, and only then", async 
   assert.doesNotMatch(await render({ home: "markdown" }), /data-tab="preview"/)
 })
 
+test("the Ticket tab follows the closing issue, independently of chat", async () => {
+  const both = await render({ ticket: true, chat: true })
+  assert.match(both, /data-tab="ticket"/)
+  assert.match(both, /data-tab="chat"/)
+  assert.match(await render({ ticket: true, chat: false }), /data-tab="ticket"/)
+  assert.match(await render({ review: false, ticket: true, chat: false }), /data-tab="ticket"/)
+  assert.doesNotMatch(await render({ ticket: false, chat: true }), /data-tab="ticket"/)
+})
+
 test("columns are stored per Drop kind, apart from the old panel layout", async () => {
   const seen = (props) => {
     const keys = []
@@ -75,7 +84,7 @@ test("columns are stored per Drop kind, apart from the old panel layout", async 
     })
     modules["vite-hub/ui"] = { Workbench: Stub }
     return renderToString(
-      vue.createSSRApp(() => vue.h(layout(), { tab: null, review: true, hasComments: false, agent: false, ...props })),
+      vue.createSSRApp(() => vue.h(layout(), { tab: null, review: true, hasComments: false, ticket: false, chat: false, ...props })),
     ).then(() => keys[0])
   }
   assert.equal((await seen({ home: "site" })).storageKey, "drop-review-columns-site")

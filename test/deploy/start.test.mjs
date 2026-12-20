@@ -22,7 +22,7 @@ test("an older missing migration applies to a database with pins", async () => {
   const liveKey = entries.find(({ name }) => name === "0020_comment_sends_live_key.sql")
   const sessions = entries.find(({ name }) => name === "0071_drop_agent_sessions.sql")
   // Drops the tables 0071 creates, so a database without 0071 lacks it too.
-  const sessionsGone = entries.find(({ name }) => name === "0080_drop_agent_sessions_and_feed.sql")
+  const sessionsGone = entries.find(({ name }) => name === "0081_drop_agent_sessions_and_feed.sql")
   assert.ok(handoffs && liveKey && sessions && sessionsGone)
   const pins = "SELECT user_id, drop_id, at FROM drop_pins"
   const sends = "SELECT count(*) AS n FROM vitehub_comment_sends"

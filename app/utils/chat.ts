@@ -29,7 +29,6 @@ export type ChatQuestion = {
 
 export type ChatItem = ChatMessage | ChatQuestion
 
-/** The variant a comment sits in, when its selector starts inside a prototype's `#v-…` section. */
 export function variantOf(selector: string, variants: readonly Variant[]) {
   return variants.find(({ id }) => selector.startsWith(`#${id}`) && !/[\w-]/.test(selector.charAt(id.length + 1)))
 }
@@ -53,10 +52,6 @@ const answer = (pick: DropPick, mine: boolean): ChatMessage => ({
   attachments: pick.images ?? [],
 })
 
-/**
- * Drop's chat, oldest first: every comment and reply, each question the agent asked with its answer right below, and
- * the talk under each question. Comments placed on the content keep a label that says which one they are.
- */
 export function chatItems(input: {
   comments: readonly DropComment[]
   decisions: readonly Decision[]

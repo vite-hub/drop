@@ -2,7 +2,6 @@ import { integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core"
 import { drops } from "./drops"
 import { user } from "./index"
 
-// Unused since agent sessions were replaced by the chat: AGENTS.md says why the table stays.
 export const dropAgentSessions = sqliteTable(
   "drop_agent_sessions",
   {

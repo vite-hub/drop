@@ -17,7 +17,6 @@ const props = defineProps<{
   decisions: Parameters<typeof chatItems>[0]["decisions"]
   askedAt: number
   owner: boolean
-  readonly: boolean
   variants?: { id: string; label: string }[]
 }>()
 const emit = defineEmits<{
@@ -47,7 +46,6 @@ const same = (before: ChatItem | undefined, item: ChatItem | undefined) =>
   before.mine === item.mine &&
   before.from === item.from &&
   new Date(before.at).toDateString() === new Date(item.at).toDateString()
-// One Decision card holds every current question, so only the first of them gets a row.
 const rows = computed(() => {
   return items.value
     .map((item, index) => {

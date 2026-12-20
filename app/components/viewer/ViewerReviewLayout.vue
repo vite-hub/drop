@@ -2,21 +2,32 @@
 import { Workbench } from "vite-hub/ui"
 import "vite-hub/ui/styles/core.css"
 
-type Tab = "preview" | "review" | "diff" | "timeline" | "comments" | "chat"
+type Tab = "preview" | "review" | "ticket" | "diff" | "timeline" | "comments" | "chat"
 const props = defineProps<{
   tab: Tab | null
   review: boolean
+  ticket: boolean
   hasComments: boolean
   chat: boolean
   preview?: boolean
   home?: string
 }>()
-const emit = defineEmits<{ close: []; preview: []; review: []; diff: []; timeline: []; comments: []; chat: [] }>()
+const emit = defineEmits<{
+  close: []
+  preview: []
+  review: []
+  ticket: []
+  diff: []
+  timeline: []
+  comments: []
+  chat: []
+}>()
 const Icon = resolveComponent("Icon")
 const all = [
   { id: "chat", label: "Chat", icon: () => h(Icon, { name: "i-mingcute-chat-1-line" }) },
   { id: "preview", label: "Preview", icon: () => h(Icon, { name: "i-mingcute-eye-2-line" }) },
   { id: "review", label: "Pull request", icon: () => h(Icon, { name: "i-mingcute-github-line" }) },
+  { id: "ticket", label: "Ticket", icon: () => h(Icon, { name: "i-mingcute-flag-1-line" }) },
   { id: "diff", label: "Diff", icon: () => h(Icon, { name: "i-mingcute-code-line" }) },
   { id: "comments", label: "All comments", icon: () => h(Icon, { name: "i-mingcute-chat-1-line" }) },
   { id: "timeline", label: "Timeline", icon: () => h(Icon, { name: "i-mingcute-history-line" }) },
@@ -31,21 +42,21 @@ const homeSurface = computed(() =>
       }
     : undefined,
 )
-// Workbench's keep-mounted panels don't hydrate (the server's Teleport markers differ), so a drop whose only
-// surfaces are Chat and All comments adds them after mount. Review and preview layouts keep their server render.
 const mounted = useMounted()
 const surfaces = computed(() => [
   ...(homeSurface.value ? [homeSurface.value] : []),
-  ...(props.review || props.preview || (props.chat && mounted.value)
+  ...(props.review || props.ticket || props.preview || (props.chat && mounted.value)
     ? all
         .filter(({ id }) =>
           id === "preview"
             ? props.preview
             : id === "review" || id === "diff" || id === "timeline"
               ? props.review
-              : id === "comments"
-                ? props.hasComments
-                : props.chat,
+              : id === "ticket"
+                ? props.ticket
+                : id === "comments"
+                  ? props.hasComments
+                  : props.chat,
         )
         .map((surface) => ({ ...surface, pinned: !props.home }))
     : []),
@@ -89,13 +100,15 @@ function escape(event: KeyboardEvent) {
         ? emit('preview')
         : $event === 'review'
           ? emit('review')
-          : $event === 'diff'
-            ? emit('diff')
-            : $event === 'timeline'
-              ? emit('timeline')
-              : $event === 'chat'
-                ? emit('chat')
-                : emit('comments')
+          : $event === 'ticket'
+            ? emit('ticket')
+            : $event === 'diff'
+              ? emit('diff')
+              : $event === 'timeline'
+                ? emit('timeline')
+                : $event === 'chat'
+                  ? emit('chat')
+                  : emit('comments')
     "
     @update:panel-open="emit('close')"
   >
@@ -106,6 +119,7 @@ function escape(event: KeyboardEvent) {
       <div class="min-h-0 flex-1 overflow-y-auto"><slot name="review" /></div>
     </template>
     <template v-if="review" #surface-diff><slot name="diff" /></template>
+    <template v-if="ticket" #surface-ticket><slot name="ticket" /></template>
     <template v-if="review" #surface-timeline><slot name="timeline" /></template>
     <template v-if="hasComments" #surface-comments><slot name="comments" /></template>
     <template v-if="chat" #surface-chat><slot name="chat" /></template>
