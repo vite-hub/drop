@@ -13,6 +13,8 @@ export default defineHandler(async (event) => {
   const html = await response.text()
   const page = html.match(/<article\b[\s\S]*<\/article>/)?.[0] ?? html.match(/<main\b[\s\S]*<\/main>/)?.[0]
   if (!page) return
+  const headers = { "Content-Type": "text/markdown; charset=utf-8", "Cache-Control": "public, max-age=300" }
+  if (event.req.method === "HEAD") return new Response(null, { headers })
   const linked = page.replace(
     /href="(\/docs(?:\/[^"#?]*)?)([#?][^"]*)?"/g,
     (_, to: string, rest = "") => `href="${to.replace(/\/$/, "")}.md${rest}"`,
@@ -22,7 +24,5 @@ export default defineHandler(async (event) => {
     clean: { selfLinkHeadings: true },
     filter: { exclude: ["figure", "button", "nav", "svg"] },
   })
-  return new Response(event.req.method === "HEAD" ? null : `${markdown}\n`, {
-    headers: { "Content-Type": "text/markdown; charset=utf-8", "Cache-Control": "public, max-age=300" },
-  })
+  return new Response(`${markdown}\n`, { headers })
 })

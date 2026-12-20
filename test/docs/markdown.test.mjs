@@ -1,7 +1,9 @@
 import assert from "node:assert/strict"
 import { defineMiddleware, H3 } from "vite-hub/server"
 import { defineContentMarkdownHandler } from "vite-hub/content/markdown"
-import { test } from "vite-plus/test"
+import { test, vi } from "vite-plus/test"
+
+vi.mock("mdream", { spy: true })
 
 const { default: docsMarkdown } = await import("../../server/middleware/0.08.docs-markdown.ts")
 
@@ -55,6 +57,19 @@ codex mcp add drop
 `,
   )
   assert.equal((await app.fetch(new Request("https://drop.example/docs/nope.md"))).status, 404)
+})
+
+test("HEAD checks that the docs page exists without converting its HTML to Markdown", async () => {
+  const convert = vi.mocked((await import("mdream")).htmlToMarkdown).mockClear()
+  const head = (path) => app.fetch(new Request(`https://drop.example/docs/${path}.md`, { method: "HEAD" }))
+  const response = await head("agents")
+  assert.equal(response.status, 200)
+  assert.equal(response.headers.get("content-type"), "text/markdown; charset=utf-8")
+  assert.equal(response.headers.get("cache-control"), "public, max-age=300")
+  assert.equal(response.body, null)
+  assert.equal((await head("self-host")).status, 404)
+  assert.equal((await head("nope")).status, 404)
+  assert.equal(convert.mock.calls.length, 0)
 })
 
 test("Content negotiates the docs copy using client order at equal quality", async () => {
