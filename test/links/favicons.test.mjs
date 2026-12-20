@@ -59,9 +59,11 @@ test("DuckDuckGo finds a public preview Google has never crawled, and Google win
 
 test("Google's icon does not wait for DuckDuckGo", async () => {
   const fallback = Promise.withResolvers()
-  vi.stubGlobal("fetch", async (url) => {
+  const cancelled = vi.fn()
+  vi.stubGlobal("fetch", async (url, { signal }) => {
     const host = new URL(url).hostname
     asked.push(host)
+    if (host === "icons.duckduckgo.com") signal.addEventListener("abort", cancelled)
     return host === "www.google.com"
       ? new Response(PNG, { headers: { "content-type": "image/png" } })
       : fallback.promise
@@ -71,10 +73,24 @@ test("Google's icon does not wait for DuckDuckGo", async () => {
     const icon = await Promise.race([lookup, new Promise((resolve) => setImmediate(() => resolve(null)))])
     assert.deepEqual(asked, ["www.google.com", "icons.duckduckgo.com"])
     assert.equal(icon?.type, "image/png")
+    assert.equal(cancelled.mock.calls.length, 1)
   } finally {
     fallback.resolve(new Response(null, { status: 404 }))
     await lookup
   }
+})
+
+test("unusable favicon responses stop downloading and leave the fallback available", async () => {
+  const cancelled = vi.fn()
+  vi.stubGlobal("fetch", async (url) => {
+    if (new URL(url).hostname === "icons.duckduckgo.com")
+      return new Response(PNG, { headers: { "content-type": "image/png" } })
+    const body = new ReadableStream({ cancel: cancelled })
+    return new Response(body, { status: 404 })
+  })
+  const icon = await siteIcon("missing.favicon-fixture.com")
+  assert.equal(icon.type, "image/png")
+  assert.equal(cancelled.mock.calls.length, 1)
 })
 
 test("a site under a public suffix never takes the suffix's icon, and gets its own letter tile", async () => {
