@@ -13,6 +13,7 @@ import {
 } from "vue"
 import { arrangeDocFrames, useDocFrames } from "../../app/composables/useDocFrames.ts"
 import { useDropFrame } from "../../app/composables/useDropFrame.ts"
+import { useAttachmentData } from "../../app/composables/useAttachmentData.ts"
 import { useViewerFrame } from "../../app/composables/useViewerFrame.ts"
 import * as documents from "../../shared/documents.ts"
 
@@ -345,10 +346,11 @@ test("unchanged spare frames match by cacheKey without reading or rebuilding src
   assert.equal(reads, firstReads, "matching cacheKey must not compare srcdoc")
   frames.show(doc("a"), [cachedSpare("b", "b@2", "<h1>b v2</h1>")])
   assert.notEqual(frames.state.list[1].key, spareKey, "a changed cacheKey replaces the spare")
+})
 
+function mountViewer(drop) {
   const scope = effectScope()
   const dark = ref("light")
-  const drop = ref({ id: "a", kind: "markdown", version: 1, content: "# A", html: "<h1>A</h1>" })
   const neighbour = ref({ id: "b", kind: "markdown", version: 1, content: "# B", html: "<h1>B</h1>" })
   const deferAttachments = vi.fn((item) => item.html ?? "")
   let readSpares
@@ -364,7 +366,7 @@ test("unchanged spare frames match by cacheKey without reading or rebuilding src
     useColorMode: () => dark,
     useMounted: () => ref(true),
     useRequestURL: () => new URL("http://localhost"),
-    useAttachmentData: () => ({ ready: ref(true), deferred: ref(true), inline: (html) => html }),
+    useAttachmentData,
     deferAttachments,
     useDocEmbeds: () => ({ reloaded: () => {} }),
     useDebounceFn: (fn) => fn,
@@ -378,29 +380,66 @@ test("unchanged spare frames match by cacheKey without reading or rebuilding src
     },
   }))
     vi.stubGlobal(name, value)
-  const planSpy = vi.spyOn(documents, "planDocument")
+  const viewer = scope.run(() =>
+    useViewerFrame({
+      drop,
+      frame: ref(null),
+      app: { files: ref({}), pages: ref([]), page: ref(""), location: ref("/") },
+      pinned: ref([]),
+      inset: ref(0),
+      bottom: ref(0),
+      width: ref("readable"),
+      zen: ref(false),
+      neighbours: () => [neighbour.value],
+      annotations: {
+        frameTool: ref("browse"),
+        penStyle: ref({}),
+        overlays: {},
+        draftingArea: ref(null),
+        popover: ref(null),
+        onCancelShot: () => {},
+      },
+    }),
+  )
+  return { scope, dark, viewer, neighbour, deferAttachments, readSpares }
+}
+
+test("an HTML update waits for the new image before replacing the visible frame", async () => {
+  const image = Promise.withResolvers()
+  vi.stubGlobal("keys", { image: (path) => path })
+  vi.stubGlobal("readKept", () => image.promise)
+  vi.stubGlobal("blobDataUrl", async () => "data:image/png;base64,QQ==")
+  const drop = ref({ id: "a", kind: "html", version: 1, content: "<p>First version</p>" })
+  const { scope, viewer } = mountViewer(drop)
   try {
-    scope.run(() =>
-      useViewerFrame({
-        drop,
-        frame: ref(null),
-        app: { files: ref({}), pages: ref([]), page: ref(""), location: ref("/") },
-        pinned: ref([]),
-        inset: ref(0),
-        bottom: ref(0),
-        width: ref("readable"),
-        zen: ref(false),
-        neighbours: () => [neighbour.value],
-        annotations: {
-          frameTool: ref("browse"),
-          penStyle: ref({}),
-          overlays: {},
-          draftingArea: ref(null),
-          popover: ref(null),
-          onCancelShot: () => {},
-        },
-      }),
-    )
+    await vi.dynamicImportSettled()
+    const updates = []
+    scope.run(() => watch(viewer.srcdoc, (html) => updates.push(html.includes("data:image/png;base64,QQ=="))))
+    assert.match(viewer.srcdoc.value, /First version/)
+    drop.value = { ...drop.value, version: 2, content: '<img src="/f/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa.png">' }
+    await nextTick()
+    assert.deepEqual(updates, [], "the previous frame stays visible during the read")
+    image.resolve(new Blob(["A"]))
+    await vi.waitFor(() => assert.deepEqual(updates, [true]))
+
+    const next = Promise.withResolvers()
+    vi.stubGlobal("readKept", () => next.promise)
+    drop.value = { ...drop.value, id: "b" }
+    await nextTick()
+    assert.equal(viewer.srcdoc.value, "", "a different document never borrows the previous frame")
+    next.resolve(new Blob(["A"]))
+    await vi.waitFor(() => assert.deepEqual(updates, [true, false, true]))
+  } finally {
+    scope.stop()
+    vi.unstubAllGlobals()
+  }
+})
+
+test("the viewer reuses unchanged spare documents until their version or theme changes", async () => {
+  const drop = ref({ id: "a", kind: "markdown", version: 1, content: "# A", html: "<h1>A</h1>" })
+  const planSpy = vi.spyOn(documents, "planDocument")
+  const { scope, dark, neighbour, deferAttachments, readSpares } = mountViewer(drop)
+  try {
     await vi.dynamicImportSettled()
     await nextTick()
     assert.equal(deferAttachments.mock.calls.length, 1, "the current frame and live updates share one body")

@@ -67,6 +67,7 @@ export function useAttachmentData(drop: Ref<DropDetail>) {
         data.value = {}
         return
       }
+      data.value = null
       if (import.meta.server) return
       let stale = false
       onCleanup(() => (stale = true))
@@ -78,7 +79,7 @@ export function useAttachmentData(drop: Ref<DropDetail>) {
       )
       if (!stale) data.value = Object.fromEntries(entries.filter((entry) => entry !== null))
     },
-    { immediate: true },
+    { immediate: true, flush: "sync" },
   )
   const inline = (source: string) =>
     data.value ? source.replace(FILE_LINK, (match, path: string) => data.value![path] ?? match) : source
