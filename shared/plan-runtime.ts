@@ -2765,7 +2765,9 @@ export const SWAP_IMAGE_SCRIPT = String.raw`(() => {
     URL.revokeObjectURL(objectUrl);
     objectUrl = null;
   };
-  addEventListener("pagehide", revoke);
+  addEventListener("pagehide", (event) => {
+    if (!event.persisted) revoke();
+  });
   window.addEventListener("message", (e) => {
     const m = e.data;
     if (e.source !== parent || !m || !m.__drop || m.type !== "swap-image") return;

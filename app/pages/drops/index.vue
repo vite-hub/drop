@@ -180,9 +180,14 @@ async function trashOne(drop: DropSummary) {
 
 const preview = useResizeHandle(useFolderPreviewWidth(), { min: 18, max: 40, initial: 22 })
 
-const { pending, uploading, openPicker, isOverDropZone } = useUploads(useTemplateRef("root"), { wide, selected })
-const showsUploads = computed(() => uploading.value > 0 && !place.value && !searching.value)
-const dropping = computed(() => isOverDropZone.value && place.value !== "trash" && place.value !== "with-me")
+const canUpload = () => !place.value
+const { pending, uploading, openPicker, isOverDropZone } = useUploads(useTemplateRef("root"), {
+  enabled: canUpload,
+  wide,
+  selected,
+})
+const showsUploads = computed(() => uploading.value > 0 && canUpload() && !searching.value)
+const dropping = computed(() => isOverDropZone.value && canUpload())
 
 async function newTeamFolder() {
   const input = await folderDialog({ offerTeam: true, team: true })
