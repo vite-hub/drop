@@ -1,5 +1,5 @@
-import { and, eq, inArray, isNull, lte, sql } from "drizzle-orm"
-import { chunkParameters, db } from "vite-hub/database"
+import { and, eq, getColumns, inArray, isNull, lte, sql } from "drizzle-orm"
+import { db } from "vite-hub/database"
 import type { DropPeek, DropPeeks } from "#shared/types"
 import { dropTexts, drops } from "../../databases/default/index"
 import { ancestorsOf } from "../nodes"
@@ -9,6 +9,7 @@ export const PEEK_TEXT = 360
 export const PEEK_INSIDE = 3
 const MAX_PEEKS = 90
 
+const excerpt = sql<string | null>`substr(${dropTexts.text}, 1, ${PEEK_TEXT})`
 const CALLOUT = /\[!(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]/gi
 const hasText = (kind: string) => SEARCH_KINDS.some((searched) => searched === kind)
 
@@ -24,27 +25,21 @@ export async function peeksOf(ownerId: string, ids: string[]): Promise<DropPeeks
       kind: drops.kind,
       title: drops.title,
       blobKey: drops.blobKey,
+      text: excerpt,
     })
     .from(drops)
+    .leftJoin(dropTexts, eq(dropTexts.dropId, drops.id))
     .where(and(eq(drops.ownerId, ownerId), inArray(drops.id, wanted), isNull(drops.quarantinedAt)))
   const ancestors = await ancestorsOf(requested)
   const rows = requested.filter((row) => !ancestors.get(row.id)?.some((parent) => parent.quarantinedAt))
   const folders = rows.flatMap((row) => (row.kind === "folder" ? [row.id] : []))
   const inside = folders.length ? await newestInside(ownerId, folders) : []
-  const texted = [...rows, ...inside].flatMap((row) => (hasText(row.kind) ? [row.id] : []))
-  const texts = new Map<string, string>()
-  for (const chunk of chunkParameters(texted, { reserved: 10 }))
-    for (const row of await db
-      .select({ id: dropTexts.dropId, text: sql<string>`substr(${dropTexts.text}, 1, ${PEEK_TEXT})` })
-      .from(dropTexts)
-      .where(inArray(dropTexts.dropId, chunk)))
-      if (row.text) texts.set(row.id, row.text.replace(CALLOUT, " ").replace(/\s+/g, " ").trim())
-  const peek = (row: { id: string; kind: DropPeek["kind"]; title: string; blobKey: string | null }): DropPeek => ({
+  const peek = (row: Pick<(typeof rows)[number], "id" | "kind" | "title" | "blobKey" | "text">): DropPeek => ({
     id: row.id,
     kind: row.kind,
     title: row.title,
     ...(row.kind === "image" && row.blobKey ? { thumbnail: `/f/${row.blobKey}` } : {}),
-    ...(texts.has(row.id) ? { text: texts.get(row.id) } : {}),
+    ...(hasText(row.kind) && row.text ? { text: row.text.replace(CALLOUT, " ").replace(/\s+/g, " ").trim() } : {}),
   })
   return Object.fromEntries(
     rows.map((row) => [
@@ -80,8 +75,9 @@ function newestInside(ownerId: string, folders: string[]) {
     )
     .as("ranked")
   return db
-    .select()
+    .select({ ...getColumns(ranked), text: excerpt })
     .from(ranked)
+    .leftJoin(dropTexts, eq(dropTexts.dropId, ranked.id))
     .where(lte(ranked.rank, PEEK_INSIDE))
     .orderBy(ranked.parentId, sql`${ranked.rank}`)
 }

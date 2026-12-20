@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { beforeEach, test } from "vite-plus/test"
-import { sql, migrate, reset, insertDrop } from "../cost/harness.mjs"
+import { sql, migrate, reset, insertDrop, roundTrips } from "../cost/harness.mjs"
 const { peeksOf, PEEK_INSIDE, PEEK_TEXT } = await import("../../server/utils/drops/peeks.ts")
 
 migrate()
@@ -83,4 +83,17 @@ test("only the caller's own drops peek, and nothing changes when they do", async
   assert.deepEqual(Object.keys(peeks), ["mine"])
   const row = sql.prepare("SELECT last_accessed_at FROM drops WHERE id = 'mine'").get()
   assert.equal(row.last_accessed_at, 5, "a peek doesn't count as opening the drop")
+})
+
+test("previews fetch excerpts with the cards, even across a full batch of folders", async () => {
+  const folders = Array.from({ length: 90 }, (_, i) => `box${i}`)
+  for (const id of folders) {
+    insertDrop(id, { kind: "folder", blob_key: null })
+    for (let n = 0; n < PEEK_INSIDE; n++) {
+      const child = `${id}-${n}`
+      insertDrop(child, { parent_id: id })
+      text(child, "Inside")
+    }
+  }
+  assert.equal(await roundTrips(() => peeksOf("owner", folders)), 2)
 })
