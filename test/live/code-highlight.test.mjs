@@ -101,3 +101,45 @@ test("the editor checks for new code languages on edits but not on cursor moves"
   assert.equal(edits.mock.calls.length, 1)
   edits.mockRestore()
 })
+
+test("switching documents while a language loads highlights the new editor", async () => {
+  const block = schema.nodes.codeBlock.create({ language: "python" }, schema.text("return 42"))
+  const document = schema.nodes.doc.create(null, [block, block])
+  const [plugin] = CodeHighlight.config.addProseMirrorPlugins()
+  const open = () => {
+    const view = { state: EditorState.create({ doc: document, plugins: [plugin] }), dispatch: vi.fn() }
+    plugin.spec.view(view)
+    return view
+  }
+  const first = open()
+  first.isDestroyed = true
+  const next = open()
+  await prepareLanguage("python")
+  assert.equal(first.dispatch.mock.calls.length, 0)
+  assert.equal(next.dispatch.mock.calls.length, 1)
+  const updated = next.state.apply(next.dispatch.mock.calls[0][0])
+  assert.ok(plugin.getState(updated).find().length)
+})
+
+test("a failed language load can be retried on the next edit", async () => {
+  const { shiki } = await loadHighlighter("js", ["github-light", "github-dark"])
+  const load = vi.spyOn(shiki, "loadLanguage").mockRejectedValueOnce(new Error("offline"))
+  vi.stubGlobal("reportClientError", vi.fn())
+  try {
+    const block = schema.nodes.codeBlock.create({ language: "sql" }, schema.text("SELECT 1"))
+    const initial = EditorState.create({ doc: schema.nodes.doc.create(null, block) })
+    const [plugin] = CodeHighlight.config.addProseMirrorPlugins()
+    const view = { state: initial, dispatch: vi.fn() }
+    const listener = plugin.spec.view(view)
+    await prepareLanguage("sql")
+    assert.equal(view.dispatch.mock.calls.length, 0)
+    view.state = initial.apply(initial.tr.insertText("0", 9))
+    listener.update(view, initial)
+    await prepareLanguage("sql")
+    assert.equal(load.mock.calls.length, 2)
+    assert.equal(view.dispatch.mock.calls.length, 1)
+  } finally {
+    load.mockRestore()
+    vi.unstubAllGlobals()
+  }
+})
