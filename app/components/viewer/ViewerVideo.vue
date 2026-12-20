@@ -165,6 +165,7 @@ async function frameAt(at?: number): Promise<VideoFrame | null> {
   const request = new AbortController()
   capture = request
   try {
+    if (!failed && element.networkState === HTMLMediaElement.NETWORK_NO_SOURCE) element.load()
     if (!failed) await seek(element, at ?? element.currentTime, request.signal)
     if (failed) throw new Error("The video couldn't be loaded.")
     if (request.signal.aborted) return null
