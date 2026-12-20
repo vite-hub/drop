@@ -156,6 +156,6 @@ footer span{border:1px solid #27272a;background:#18181b;border-radius:999px;padd
 
 const CARD_VERSION = 1
 
-export async function ogCardKey(id: string, card: OgCard) {
+export async function ogCardKey(id: string, card: OgCard & { blobKey?: string }) {
   return `og:${id}:${hex((await sha256(new TextEncoder().encode(JSON.stringify([CARD_VERSION, card])))).slice(0, 8))}`
 }
