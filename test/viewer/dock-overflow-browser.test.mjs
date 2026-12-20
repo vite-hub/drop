@@ -29,7 +29,7 @@ const frameHtml = injectRuntime(
 
 // Mount the real dock, ⋯ menu, whole-page tab and nested preview toolbar with their production CSS.
 const require = createRequire(import.meta.url)
-const root = fileURLToPath(new URL("../../", import.meta.url))
+const root = fileURLToPath(new URL("../../", import.meta.url)).replaceAll("\\", "/")
 const components = new Map()
 const candidates = [
   "grid-cols-[1fr]",
@@ -133,6 +133,7 @@ const entry = `
   window.writeAnswer = writeAnswer
   window.useViewerPopoverReturn = useViewerPopoverReturn
   window.useHead = () => {}
+  window.usePageCardAtTop = () => Vue.ref(false)
   window.useInboxDelivery = () => ({ account: () => undefined })
   window.useMe = () => ({ data: Vue.ref({ name: "Maxi", image: null }) })
   window.canvasViewOn = () => null
@@ -546,10 +547,10 @@ test("GitHub review on folders only offers the review form", async () => {
     const page = await browser.newPage()
     await openDock(page, "?github&folder")
     await page.getByRole("button", { name: "Review", exact: true }).click()
-    const review = page.getByRole("tab", { name: "GitHub Review" })
+    const review = page.getByRole("tab", { name: "Pull request" })
     await review.waitFor()
     assert.equal(await review.evaluate((el) => el === document.activeElement), true)
-    assert.deepEqual(await page.getByRole("tab").allTextContents(), ["GitHub Review", "Diff"])
+    assert.deepEqual(await page.getByRole("tab").allTextContents(), ["Pull request", "Diff", "Timeline"])
     assert.equal(await page.getByLabel("Comment draft").count(), 0)
   } finally {
     await browser.close()
@@ -564,7 +565,7 @@ test("GitHub review pushes the document aside and keeps both drafts across tabs"
     const width = () => page.locator("main").evaluate((el) => el.clientWidth)
     assert.equal(await width(), 1200)
     await page.getByRole("button", { name: "Review", exact: true }).click()
-    const review = page.getByRole("tab", { name: "GitHub Review" })
+    const review = page.getByRole("tab", { name: "Pull request" })
     await review.waitFor()
     const pushed = await width()
     assert.ok(pushed <= 1200 - 384)

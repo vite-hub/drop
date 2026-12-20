@@ -2,23 +2,66 @@
 import { Workbench } from "vite-hub/ui"
 import "vite-hub/ui/styles/core.css"
 
-type Tab = "review" | "diff" | "comments" | "agent"
-const props = defineProps<{ tab: Tab | null; review: boolean; hasComments: boolean; agent: boolean }>()
-const emit = defineEmits<{ close: []; review: []; diff: []; comments: []; agent: [] }>()
+type Tab = "preview" | "review" | "ticket" | "diff" | "timeline" | "comments" | "agent"
+const props = defineProps<{
+  tab: Tab | null
+  review: boolean
+  ticket: boolean
+  hasComments: boolean
+  agent: boolean
+  preview?: boolean
+  home?: string
+}>()
+const emit = defineEmits<{
+  close: []
+  preview: []
+  review: []
+  ticket: []
+  diff: []
+  timeline: []
+  comments: []
+  agent: []
+}>()
 const Icon = resolveComponent("Icon")
 const all = [
-  { id: "review", label: "GitHub Review", icon: () => h(Icon, { name: "i-mingcute-github-line" }), pinned: true },
-  { id: "diff", label: "Diff", icon: () => h(Icon, { name: "i-mingcute-code-line" }), pinned: true },
-  { id: "comments", label: "All comments", icon: () => h(Icon, { name: "i-mingcute-chat-1-line" }), pinned: true },
-  { id: "agent", label: "Agent", icon: () => h(Icon, { name: "i-mingcute-ai-line" }), pinned: true },
+  { id: "preview", label: "Preview", icon: () => h(Icon, { name: "i-mingcute-eye-2-line" }) },
+  { id: "review", label: "Pull request", icon: () => h(Icon, { name: "i-mingcute-github-line" }) },
+  { id: "ticket", label: "Ticket", icon: () => h(Icon, { name: "i-mingcute-flag-1-line" }) },
+  { id: "diff", label: "Diff", icon: () => h(Icon, { name: "i-mingcute-code-line" }) },
+  { id: "comments", label: "All comments", icon: () => h(Icon, { name: "i-mingcute-chat-1-line" }) },
+  { id: "timeline", label: "Timeline", icon: () => h(Icon, { name: "i-mingcute-history-line" }) },
+  { id: "agent", label: "Agent", icon: () => h(Icon, { name: "i-mingcute-ai-line" }) },
 ]
-const surfaces = computed(() =>
-  props.review || props.agent
-    ? all.filter(({ id }) =>
-        id === "review" || id === "diff" ? props.review : id === "comments" ? props.hasComments : props.agent,
-      )
-    : [],
+const homeSurface = computed(() =>
+  props.home
+    ? {
+        id: "home",
+        label: props.home === "site" ? "Preview" : "Document",
+        icon: () => h(Icon, { name: props.home === "site" ? "i-mingcute-eye-2-line" : "i-mingcute-document-2-line" }),
+        mainOnly: props.home === "site",
+      }
+    : undefined,
 )
+const surfaces = computed(() => [
+  ...(homeSurface.value ? [homeSurface.value] : []),
+  ...(props.review || props.ticket || props.agent || props.preview
+    ? all
+        .filter(({ id }) =>
+          id === "preview"
+            ? props.preview
+            : id === "review" || id === "diff" || id === "timeline"
+              ? props.review
+              : id === "ticket"
+                ? props.ticket
+                : id === "comments"
+                  ? props.hasComments
+                  : props.agent,
+        )
+        .map((surface) => ({ ...surface, pinned: !props.home }))
+    : []),
+])
+const workbench = useTemplateRef<{ locateSurface: (id: string) => { kind: string } | null }>("workbench")
+const panelOpen = computed(() => !!props.tab && workbench.value?.locateSurface(props.tab)?.kind !== "column")
 watch(
   () => props.tab,
   (tab, previous) => {
@@ -41,30 +84,42 @@ function escape(event: KeyboardEvent) {
 <template>
   <Workbench
     id="drop-review"
+    ref="workbench"
     :surfaces="surfaces"
+    :home="homeSurface?.id"
     panel-label="Review panel"
     :default-width="384"
-    storage-key="drop-review"
-    :surface="tab ?? surfaces[0]?.id ?? 'review'"
-    :panel-open="!!tab"
+    :storage-key="home ? `drop-review-columns-${home}` : 'drop-review'"
+    :surface="tab ?? surfaces.find(({ id }) => id !== 'home')?.id ?? 'review'"
+    :panel-open="panelOpen"
     keep-mounted
     @keydown.esc="escape"
     @update:surface="
-      $event === 'review'
-        ? emit('review')
-        : $event === 'diff'
-          ? emit('diff')
-          : $event === 'agent'
-            ? emit('agent')
-            : emit('comments')
+      $event === 'preview'
+        ? emit('preview')
+        : $event === 'review'
+          ? emit('review')
+          : $event === 'ticket'
+            ? emit('ticket')
+            : $event === 'diff'
+              ? emit('diff')
+              : $event === 'timeline'
+                ? emit('timeline')
+                : $event === 'agent'
+                  ? emit('agent')
+                  : emit('comments')
     "
     @update:panel-open="emit('close')"
   >
-    <slot />
+    <slot v-if="!home" />
+    <template v-if="home" #surface-home><slot /></template>
+    <template v-if="preview" #surface-preview><slot name="preview" /></template>
     <template #surface-review>
       <div class="min-h-0 flex-1 overflow-y-auto"><slot name="review" /></div>
     </template>
     <template v-if="review" #surface-diff><slot name="diff" /></template>
+    <template v-if="ticket" #surface-ticket><slot name="ticket" /></template>
+    <template v-if="review" #surface-timeline><slot name="timeline" /></template>
     <template v-if="hasComments" #surface-comments><slot name="comments" /></template>
     <template v-if="agent" #surface-agent><slot name="agent" /></template>
   </Workbench>

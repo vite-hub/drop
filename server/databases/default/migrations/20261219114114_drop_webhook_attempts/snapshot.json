@@ -3,7 +3,7 @@
   "dialect": "sqlite",
   "id": "c9790ceb-9ecf-48a7-9002-fe7a501fddbd",
   "prevIds": [
-    "32af19d3-0dd0-4e83-883d-2f70a176cd47"
+    "248c7d18-aeb1-4867-a78d-78e307c4e709"
   ],
   "ddl": [
     {
@@ -24,10 +24,6 @@
     },
     {
       "name": "agent_feed_listeners",
-      "entityType": "tables"
-    },
-    {
-      "name": "agent_machines",
       "entityType": "tables"
     },
     {
@@ -779,78 +775,8 @@
       "entityType": "columns"
     },
     {
-      "table": "agent_machines",
-      "name": "owner_id",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "agent_machines",
-      "name": "machine",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "agent_machines",
-      "name": "last_poll_at",
-      "type": "integer",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "agent_machines",
-      "name": "enabled",
-      "type": "integer",
-      "notNull": true,
-      "autoincrement": false,
-      "default": "true",
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "agent_machines",
-      "name": "allow_start",
-      "type": "integer",
-      "notNull": true,
-      "autoincrement": false,
-      "default": "true",
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "agent_machines",
-      "name": "starts",
-      "type": "integer",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "agent_machines",
-      "name": "client_id",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "agent_machines",
-      "name": "machine_id",
+      "table": "agent_feed_listeners",
+      "name": "projects",
       "type": "text",
       "notNull": false,
       "autoincrement": false,
@@ -6399,28 +6325,14 @@
         {
           "value": "drop_id",
           "isExpression": false
+        },
+        {
+          "value": "owner_id",
+          "isExpression": false
         }
       ],
       "isUnique": true,
       "where": "\"agent_feed_events\".\"kind\" = 'start' and \"agent_feed_events\".\"status\" in ('sent', 'queued', 'working')",
-      "origin": "manual",
-      "entityType": "indexes"
-    },
-    {
-      "table": "agent_machines",
-      "name": "agent_machines_machine_id",
-      "columns": [
-        {
-          "value": "owner_id",
-          "isExpression": false
-        },
-        {
-          "value": "machine_id",
-          "isExpression": false
-        }
-      ],
-      "isUnique": true,
-      "where": null,
       "origin": "manual",
       "entityType": "indexes"
     },
@@ -7745,21 +7657,6 @@
       "entityType": "fks"
     },
     {
-      "table": "agent_machines",
-      "name": "fk_agent_machines_owner_id_user_id_fk",
-      "columns": [
-        "owner_id"
-      ],
-      "tableTo": "user",
-      "columnsTo": [
-        "id"
-      ],
-      "onUpdate": "NO ACTION",
-      "onDelete": "CASCADE",
-      "nameExplicit": false,
-      "entityType": "fks"
-    },
-    {
       "table": "comment_attachments",
       "name": "comment_attachments_drop_id_drops_id_fk",
       "columns": [
@@ -8575,16 +8472,6 @@
       "columns": [
         "owner_id",
         "listener"
-      ],
-      "nameExplicit": false,
-      "entityType": "pks"
-    },
-    {
-      "table": "agent_machines",
-      "name": "agent_machines_pk",
-      "columns": [
-        "owner_id",
-        "machine"
       ],
       "nameExplicit": false,
       "entityType": "pks"

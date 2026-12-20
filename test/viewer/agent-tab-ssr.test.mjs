@@ -6,7 +6,9 @@ import { useIntervalFn } from "@vueuse/core"
 import {
   activeMessageSession,
   agentStatusLine,
+  answerStatusLine,
   isFinalStatus,
+  isFailing,
   isPendingStart,
   shortSession,
 } from "../../app/utils/agent-status.ts"
@@ -34,8 +36,11 @@ const modules = {
   "#shared/link-embed": linkEmbed,
   "#shared/schemas": schemas,
 }
-function load(code, bindings) {
-  const { outputText } = transpileModule(code, { compilerOptions: { module: ModuleKind.CommonJS } })
+function load(code, bindings, { server = false } = {}) {
+  const { outputText } = transpileModule(
+    code.replaceAll("import.meta.server", String(server)).replaceAll("import.meta.client", String(!server)),
+    { compilerOptions: { module: ModuleKind.CommonJS } },
+  )
   const exports = {}
   new Function("require", "exports", ...Object.keys(bindings), outputText)(
     (id) => modules[id],
@@ -116,8 +121,8 @@ async function render(path, props, { me, ...access }, extra = {}, components = {
     }),
     ...extra,
   }
-  const { useAgentOwner } = load(read("composables/useAgentOwner.ts"), auto)
-  const app = vue.createSSRApp(load(compile(path), { ...auto, useAgentOwner }).default, props)
+  const { useAgentOwner } = load(read("composables/useAgentOwner.ts"), auto, { server: true })
+  const app = vue.createSSRApp(load(compile(path), { ...auto, useAgentOwner }, { server: true }).default, props)
   app.component("UiTabs", (attrs) => vue.h("div", attrs.items.map((item) => item.label).join(" ")))
   app.component("UiDropdownMenu", (attrs) =>
     vue.h(
@@ -252,7 +257,7 @@ test("after a delivered start the panel keeps refreshing, and follows the new se
   }
 })
 
-const renderAgent = (thread, statuses) =>
+const renderAgent = (thread, statuses, { answers = [], signIn = false } = {}) =>
   render(
     "components/viewer/ViewerAgent.vue",
     { drop: "drop", comments: [], shown: false },
@@ -262,13 +267,22 @@ const renderAgent = (thread, statuses) =>
       useNotify: () => ({ alert() {} }),
       useRelativeNow: () => vue.ref(0),
       useAgentConversation: () => ({
-        conversation: vue.ref({ thread, statuses, machine: { online: true }, sessions: [], start: { last: null } }),
+        conversation: vue.ref({
+          thread,
+          statuses,
+          answers,
+          machine: { online: !signIn, signIn },
+          sessions: [],
+          start: { last: null },
+        }),
         following: vue.ref(null),
         problem: vue.ref(null),
       }),
       useAgentAction: () => ({ action: vue.ref(null), error: vue.ref(null), pressing: vue.ref(false) }),
       activeMessageSession,
       agentStatusLine,
+      answerStatusLine,
+      isFailing,
       isPendingStart,
       shortSession,
       timeAgo,
@@ -299,4 +313,31 @@ test("a queued message can be cancelled only while the computer still holds it",
     },
   )
   assert.equal(html.match(/<button[^>]*>Cancel<\/button>/g)?.length, 2)
+})
+
+test("while Everyplace must sign in again, a sent message and a sent answer read as not delivered", async () => {
+  const answer = { questionId: "color", question: "Which color?", status: "sent", at: 2, sentAt: 2 }
+  const html = await renderAgent(
+    [{ ...COMMENT, id: "m", attachments: [] }],
+    { m: { status: "sent", at: 1 } },
+    {
+      answers: [answer],
+      signIn: true,
+    },
+  )
+  assert.match(html, /Reconnect Everyplace/)
+  assert.equal(html.match(/Not delivered: reconnect Everyplace/g)?.length, 2)
+  assert.match(html, /Your answer to “Which color\?”/)
+  assert.ok(html.indexOf("Which color") > html.indexOf("<li"))
+})
+
+test("an answer's notice shows its status like a message", async () => {
+  const answer = { questionId: "color", question: "Which color?", status: "working", at: 2, sentAt: 2 }
+  const html = await renderAgent([], {}, { answers: [answer] })
+  assert.match(html, /Your answer to “Which color\?”/)
+  assert.match(html, /· Working/)
+  assert.doesNotMatch(html, /No messages yet/)
+  const read = await renderAgent([], {}, { answers: [{ ...answer, status: "ended" }] })
+  assert.match(read, /Read by the session/)
+  assert.doesNotMatch(read, /without replying|Send again/)
 })

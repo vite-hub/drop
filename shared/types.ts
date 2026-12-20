@@ -1,3 +1,4 @@
+import type { Ticket } from "@vite-hub/forge/tickets"
 import type { FieldValues } from "./comment-fields"
 import type { CommentDelivery } from "vite-hub/comments/client"
 import type { AgentMetadata } from "./agent"
@@ -340,6 +341,8 @@ export interface GitHubActor {
 type GitHubReviewState = "approved" | "changes_requested" | "commented" | "pending" | "dismissed" | "unknown"
 type GitHubCheckState = "pending" | "success" | "failure" | "neutral" | "unknown"
 
+export type PullTicket = Omit<Ticket, "createdAt" | "updatedAt">
+
 export interface GitHubPullDetails {
   number: number
   title: string
@@ -647,7 +650,7 @@ export interface ConnectedAgent {
   name: string
   extension: boolean
   connectedAt: number | null
-  everyplace?: { scope: "notes" | "feed" | "full"; listening: boolean }
+  everyplace?: { scope: "notes" | "feed" | "full"; listening: boolean; signIn: boolean }
 }
 
 export interface Viewer {

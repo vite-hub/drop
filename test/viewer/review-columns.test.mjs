@@ -1,0 +1,87 @@
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { ModuleKind, transpileModule } from "typescript"
+import { test } from "vite-plus/test"
+import * as ui from "vite-hub/ui"
+import * as vue from "vue"
+import { compileScript, parse } from "vue/compiler-sfc"
+import { renderToString } from "vue/server-renderer"
+
+const path = new URL("../../app/components/viewer/ViewerReviewLayout.vue", import.meta.url)
+const { outputText } = transpileModule(
+  compileScript(parse(readFileSync(path, "utf8")).descriptor, {
+    id: "layout",
+    inlineTemplate: true,
+    templateOptions: { ssr: false },
+  }).content,
+  { compilerOptions: { module: ModuleKind.CommonJS } },
+)
+const modules = { vue, "vite-hub/ui": ui }
+const layout = () => {
+  const exports = {}
+  new Function("require", "exports", "resolveComponent", "h", "computed", "watch", "useTemplateRef", outputText)(
+    (id) => modules[id],
+    exports,
+    () => "span",
+    vue.h,
+    vue.computed,
+    vue.watch,
+    vue.useTemplateRef,
+  )
+  return exports.default
+}
+
+const render = (props) => {
+  modules["vite-hub/ui"] = ui
+  return renderToString(
+    vue.createSSRApp(() =>
+      vue.h(layout(), { tab: null, review: true, hasComments: true, agent: false, ...props }, () =>
+        vue.h("p", "The Drop"),
+      ),
+    ),
+  )
+}
+
+test("a Drop linked to a pull request opens in columns, with the preview as the home column", async () => {
+  const html = await render({ home: "site" })
+  assert.match(html, /The Drop/)
+  assert.match(html, /data-slot="workbench-columns"/)
+  assert.doesNotMatch(html, /data-tab="home"/, "the home column is not a panel tab")
+  assert.match(html, /data-tab="review"/)
+})
+
+test("a doc with a tour link gets the preview next to it, and only then", async () => {
+  assert.match(await render({ home: "markdown", preview: true, tab: "preview" }), /data-tab="preview"/)
+  assert.doesNotMatch(await render({ home: "markdown" }), /data-tab="preview"/)
+})
+
+test("the Ticket tab follows the closing issue, not the agent", async () => {
+  assert.match(await render({ ticket: true, agent: false }), /data-tab="ticket"/)
+  assert.match(await render({ review: false, ticket: true, agent: false }), /data-tab="ticket"/)
+  assert.doesNotMatch(await render({ ticket: false, agent: true }), /data-tab="ticket"/)
+})
+
+test("columns are stored per Drop kind, apart from the old panel layout", async () => {
+  const seen = (props) => {
+    const keys = []
+    const Stub = vue.defineComponent({
+      props: ["storageKey", "surfaces", "home"],
+      setup: (p) => (keys.push(p), () => null),
+    })
+    modules["vite-hub/ui"] = { Workbench: Stub }
+    return renderToString(
+      vue.createSSRApp(() => vue.h(layout(), { tab: null, review: true, hasComments: false, agent: false, ...props })),
+    ).then(() => keys[0])
+  }
+  assert.equal((await seen({ home: "site" })).storageKey, "drop-review-columns-site")
+  assert.equal((await seen({ home: "doc" })).storageKey, "drop-review-columns-doc")
+  assert.equal((await seen({})).storageKey, "drop-review")
+  const { surfaces, home } = await seen({ home: "site" })
+  assert.equal(home, "home")
+  assert.equal(surfaces.find((surface) => surface.id === "home").mainOnly, true, "the preview refuses the panel")
+  assert.equal((await seen({ home: "doc" })).surfaces.find((surface) => surface.id === "home").mainOnly, false)
+})
+
+test("a Drop with no pull request, or a reader who is sent no link, keeps the panel layout", async () => {
+  assert.doesNotMatch(await render({}), /workbench-columns/)
+})

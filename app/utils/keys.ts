@@ -31,7 +31,10 @@ export const keys = {
   version: (id: string, version: number) => `version:${id}@${version}`,
   review: (id: string) => `review:${id}`,
   pullDiff: (id: string, pull: string) => `pull-diff:${id}:${pull}`,
+  pullComments: (id: string, preview?: string) => `pull-comments:${id}:${preview ?? ""}`,
   pullDrops: (id: string) => `pull-drops:${id}`,
+  pullTicket: (id: string, pull: string) => `pull-ticket:${id}:${pull}`,
+  pullRead: (id: string, pull: string) => `pull-read:${id}:${pull}`,
   dropLink: (id: string, version?: number) => `drop-link:${id}:${version ?? ""}`,
   image: (url: string) => `image:${url}`,
 } as const

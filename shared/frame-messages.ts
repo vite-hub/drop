@@ -3,7 +3,7 @@ import * as v from "valibot"
 import { DRAFT_ID, DraftAnchor } from "./draft-blocks"
 import { MAX_PAGE_PROMPT, PageActionId } from "./page-actions"
 import { MAX_QUIZ_BLOCKS, QuizAnswerInput, QuizId } from "./quiz"
-import { ImageKeySchema, MoveChangesSchema, QuoteContextSchema, ReviewElementFields } from "./schemas"
+import { ImageKeySchema, MAX_ANSWER_TEXT, MoveChangesSchema, QuoteContextSchema, ReviewElementFields } from "./schemas"
 
 export const PresenceSelection = v.pipe(
   v.object({
@@ -47,13 +47,26 @@ export const FrameMessage = v.variant("type", [
   v.object({ type: v.literal("frame-request"), id: v.string(), ...path }),
   v.object({ type: v.literal("page"), page: v.string(), html: v.optional(v.string()) }),
   v.object({ type: v.literal("copy"), text: v.string() }),
+  v.object({ type: v.literal("tour"), href: v.pipe(v.string(), v.maxLength(4096)) }),
   v.object({
     type: v.literal("download-png"),
     name: v.pipe(v.string(), v.regex(/^[a-z0-9][a-z0-9-]{0,119}\.png$/)),
     image: v.pipe(v.blob(), v.mimeType(["image/png"]), v.minSize(8), v.maxSize(16 * 1024 * 1024)),
   }),
   v.object({ type: v.literal("heading"), id: v.pipe(v.string(), v.maxLength(300)), copy: v.optional(v.boolean()) }),
-  v.object({ type: v.literal("question"), id: v.pipe(v.string(), v.maxLength(300)) }),
+  v.object({
+    type: v.literal("question"),
+    id: v.pipe(v.string(), v.maxLength(300)),
+    inline: v.optional(v.boolean()),
+    close: v.optional(v.boolean()),
+  }),
+  v.object({
+    type: v.literal("question-input"),
+    id: v.pipe(v.string(), v.maxLength(300)),
+    version: v.pipe(v.number(), v.integer()),
+    action: v.picklist(["answer", "draft"]),
+    value: v.union([v.pipe(v.number(), v.integer(), v.minValue(0)), v.pipe(v.string(), v.maxLength(MAX_ANSWER_TEXT))]),
+  }),
   v.object({
     type: v.literal("questions"),
     placed: v.pipe(v.array(v.pipe(v.string(), v.maxLength(300))), v.maxLength(200)),
@@ -180,6 +193,7 @@ export const FrameMessage = v.variant("type", [
   v.object({ type: v.literal("mark-retry") }),
   v.object({ type: v.literal("moves"), undo: v.boolean(), redo: v.boolean() }),
   v.object({ type: v.literal("move-over") }),
+  v.object({ type: v.literal("drawing"), on: v.boolean() }),
   v.object({
     type: v.literal("marker"),
     id: v.string(),

@@ -93,7 +93,8 @@ export function useViewerFrame(options: {
   unreadMessages?: Ref<Set<string>>
   neighbours?: () => readonly DropDetail[]
   heading?: (id: string, copy: boolean) => void
-  question?: (id: string) => void
+  question?: (message: Extract<FrameMessage, { type: "question" | "question-input" }>) => void
+  tour?: (href: string) => void
   questions?: (placed: string[], shown: string[]) => void
   editable?: Ref<boolean>
   editLayout?: (layout: Extract<FrameMessage, { type: "edit-layout" }>) => void
@@ -564,8 +565,12 @@ export function useViewerFrame(options: {
       case "heading":
         if (drop.value.kind === "markdown") options.heading?.(message.id, message.copy === true)
         return
+      case "tour":
+        if (drop.value.kind === "markdown") options.tour?.(message.href)
+        return
       case "question":
-        if (drop.value.kind === "markdown") options.question?.(message.id)
+      case "question-input":
+        if (drop.value.kind === "markdown") options.question?.(message)
         return
       case "questions":
         if (drop.value.kind === "markdown") options.questions?.(message.placed, message.shown)
@@ -708,6 +713,7 @@ export function useViewerFrame(options: {
       case "mark-retry":
       case "moves":
       case "move-over":
+      case "drawing":
       case "draft-place":
       case "page-click":
         annotations.receive(message, box)
