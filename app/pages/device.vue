@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { consentGrants, grantKind } from "#shared/oauth-consent"
 import { signInPath } from "#shared/sign-in"
 
 useSeoMeta({ title: "Sign in a terminal", robots: "noindex" })
@@ -14,18 +15,19 @@ const userCode = (textValue(route.query.user_code) ?? "").replaceAll(/[^A-Za-z0-
 const shown = userCode.length === 8 ? `${userCode.slice(0, 4)}-${userCode.slice(4)}` : userCode
 
 const request = ref<"checking" | "ready" | "invalid">("checking")
+const grant = shallowRef<(typeof consentGrants)[keyof typeof consentGrants]>()
 const agentName = ref("A command on your computer")
 const pending = ref<"github" | "allow" | "deny" | null>(null)
 const finished = ref<"allowed" | "denied">()
 const error = ref("")
 
-// Opening the code claims it for this session, so only this browser can allow or deny it.
 watch(
   [ready, loggedIn],
   async ([isReady, isSignedIn]) => {
     if (!isReady || !isSignedIn || request.value !== "checking") return
     const { data } = userCode ? await auth.device({ query: { user_code: userCode } }) : { data: null }
     if (data?.status !== "pending" || !data.client_id) return void (request.value = "invalid")
+    grant.value = consentGrants[grantKind(data.resource)]
     const { data: client } = await auth.oauth2.publicClient({ query: { client_id: data.client_id } })
     if (client?.client_name) agentName.value = client.client_name
     request.value = "ready"
@@ -81,7 +83,7 @@ async function answer(allow: boolean) {
           </p>
         </template>
 
-        <template v-else-if="!ready">
+        <template v-else-if="!ready || (loggedIn && request === 'checking')">
           <UiSkeleton class="h-6 w-2/3" />
           <UiSkeleton class="mt-3 h-4 w-full" />
           <UiSkeleton class="mt-6 h-9 w-full" />
@@ -90,7 +92,7 @@ async function answer(allow: boolean) {
         <template v-else-if="!loggedIn">
           <h1 class="text-lg font-semibold tracking-tight text-highlighted">Sign in a terminal to Drop</h1>
           <p class="mt-2 text-sm leading-relaxed text-muted">
-            Sign in to choose whether it can read and answer your Inbox.
+            Sign in to review the permissions this terminal is requesting.
           </p>
           <UiButton
             block
@@ -113,10 +115,13 @@ async function answer(allow: boolean) {
           </p>
         </template>
 
-        <template v-else>
+        <template v-else-if="grant">
           <h1 class="text-lg leading-snug font-semibold tracking-tight text-highlighted">
-            Allow {{ agentName }} to use Drop?
+            {{ grant.title(agentName) }}
           </h1>
+          <ul class="mt-3 list-disc space-y-1 pl-5 text-sm">
+            <li v-for="item in grant.items" :key="item">{{ item }}</li>
+          </ul>
           <p class="mt-3 text-sm leading-relaxed text-muted">
             It acts as {{ user?.email ?? user?.name ?? "you" }}. Allow it only if you just ran
             <code class="font-mono">inbox login</code> and the terminal shows this code.

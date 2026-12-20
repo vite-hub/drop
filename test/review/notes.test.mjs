@@ -14,8 +14,9 @@ import { beforeEach, test } from "vite-plus/test"
 import { insertDrop, migrate, queries, reset, sql, state } from "../cost/harness.mjs"
 
 const { default: schema } = await import("../../server/databases/default/index.ts")
-const { dropOAuth } = await import("../../server/utils/oauth-resources.ts")
-const { readReviewToken, signReviewToken } = await import("../../server/utils/review.ts")
+const { dropOAuth, liveNotesGrant } = await import("../../server/utils/oauth-resources.ts")
+const { reviewTokens } = await import("../../server/utils/review-tokens.ts")
+const { readReviewToken, seal, signReviewToken } = await import("../../server/utils/review.ts")
 const { getUsage } = await import("../../server/utils/quotas.ts")
 const { listFolder } = await import("../../server/utils/drops.ts")
 const { presenceIdentity, presenceOrigin, presenceRoom } = await import("../../server/utils/presence.ts")
@@ -50,7 +51,7 @@ const auth = betterAuth({
   secret: "test-only-secret-at-least-thirty-two-characters",
   database: drizzleAdapter(state.db, { provider: "sqlite", schema: schema.schema }),
   emailAndPassword: { enabled: true },
-  plugins: [...mcpOAuth(dropOAuth(DROP))],
+  plugins: [...mcpOAuth(dropOAuth(DROP)), reviewTokens()],
 })
 state.auth = auth
 
@@ -325,6 +326,45 @@ test("a review session opens on a review the person may comment on, never someon
   assert.equal((await openSession({ origin: SITE, target: "theirs" })).status, 200)
   insertDrop("their-notes", { kind: "site", blob_key: null, site_url: SITE, visibility: "team", role: "notes" })
   assert.equal((await openSession({ origin: SITE, target: "their-notes" })).status, 404)
+})
+
+test("the extension's review session is an OAuth token for the review API only, with no scopes", async () => {
+  review("site")
+  const { token, expiresAt } = (await openSession({ origin: SITE, target: "site" })).body
+  const claims = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString())
+  assert.equal(claims.aud, `${DROP}/api/review`)
+  assert.equal(claims.azp, clientId)
+  assert.equal(claims.sub, adaId)
+  assert.equal(claims.scope, "")
+  assert.deepEqual(claims.drop_review, { d: "site", n: "Ada", o: SITE, grant: claims.drop_review.grant })
+  assert.equal(expiresAt, claims.exp * 1000)
+  assert.equal((await listTargets(SITE, token)).status, 401, "it isn't a notes token")
+  const comments = (bearerToken) =>
+    answer(commentsGet, request("/api/review/comments?page=/", { headers: bearer(bearerToken) }))
+  assert.equal((await comments(token)).status, 200)
+  assert.equal((await comments(notesToken)).status, 401, "a notes token isn't a review session")
+  assert.equal((await comments(mcpToken)).status, 401)
+  assert.equal(await readReviewToken(request("/"), token, expiresAt), null, "expired")
+  const [head, body, signature] = token.split(".")
+  const forged = { ...claims, drop_review: { ...claims.drop_review, d: "other" } }
+  const swapped = `${head}.${Buffer.from(JSON.stringify(forged)).toString("base64url")}.${signature}`
+  assert.equal(await readReviewToken(request("/"), swapped), null, "a changed claim")
+  const altered = (signature[0] === "A" ? "B" : "A") + signature.slice(1)
+  assert.equal(await readReviewToken(request("/"), `${head}.${body}.${altered}`), null)
+})
+
+test("sealed extension sessions minted before the OAuth tokens still work until they expire", async () => {
+  review("site")
+  const grant = await liveNotesGrant(request("/"), adaId, { clientId })
+  const old = (e, extra = {}) =>
+    seal(request("/"), "token", { d: "site", u: adaId, n: "Ada", o: SITE, e, x: 1, grant, ...extra })
+  const token = await old(Date.now() + 300_000)
+  assert.equal((await readReviewToken(request("/"), token)).x, 1)
+  const comments = (bearerToken) =>
+    answer(commentsGet, request("/api/review/comments?page=/", { headers: bearer(bearerToken) }))
+  assert.equal((await comments(token)).status, 200)
+  assert.equal((await comments(await old(Date.now() - 1))).status, 401, "expired")
+  assert.equal((await comments(await old(Date.now() + 300_000, { grant: "gone" }))).status, 401, "revoked grant")
 })
 
 test("a review in a team folder takes comments from a teammate's extension", async () => {

@@ -30,6 +30,8 @@ import {
 } from "./utils/teams"
 import { lazyClient } from "./utils/lazy-client"
 import { dropOAuth } from "./utils/oauth-resources"
+import { guestAccounts, guestUserHook } from "./utils/guests"
+import { reviewTokens } from "./utils/review-tokens"
 import { teamLimitAdapter } from "./utils/team-limit-adapter"
 import { TIERS } from "#shared/quotas"
 
@@ -92,6 +94,8 @@ export default defineAuth(({ env, requestOrigin }) => {
       "/admin/set-role",
       "/admin/impersonate-user",
       "/admin/stop-impersonating",
+      "/sign-in/anonymous",
+      "/delete-anonymous-user",
       ...(proxied ? ["/sign-in/social", "/callback/github", "/link-social"] : []),
     ],
     access: { signIn: { errorCallbackURL: "/?auth_error=1", provider: "github" }, afterSignIn: "/drops" },
@@ -142,6 +146,7 @@ export default defineAuth(({ env, requestOrigin }) => {
         },
       },
       user: {
+        create: { before: guestUserHook },
         delete: {
           before: async (user, context) => {
             try {
@@ -166,6 +171,7 @@ export default defineAuth(({ env, requestOrigin }) => {
     plugins: [
       proxyAuth(),
       admin({ ac, roles, defaultRole: "member" }),
+      guestAccounts,
       ...(teams ? [teamsPlugin(teamOptions)] : []),
       ...(teamBilling
         ? [
@@ -191,10 +197,9 @@ export default defineAuth(({ env, requestOrigin }) => {
           ]
         : []),
       ...mcpOAuth(dropOAuth(requestOrigin)),
-      // `scripts/inbox.mjs login` asks for a code here and a person approves it at /device. Its token comes from
-      // /oauth2/token like any MCP token; the plugin's own /device/token would mint a browser session, so it is off.
       oauthDeviceAuthorization({ verificationUri: "/device", expiresIn: "10m" }),
       deviceConsent(),
+      reviewTokens(),
       oauthLog(),
     ],
   }

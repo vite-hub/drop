@@ -43,6 +43,7 @@ import type { DropRow } from "./drops/types"
 import { type Identity, identityOf, sessionOf } from "./identity"
 import { logAudit } from "./logs"
 import { keyedName, seal, unseal } from "./review"
+import { sameSecret } from "./same-secret"
 import { isTeamDrop, runsTeam, settingsRole, teamOf, teamsEnabled } from "./teams"
 import { installationHosts, openEndpoint, resumeEndpoint, retireEndpoint } from "./webhook-endpoints"
 import { postWebhook, type WebhookResponse } from "./webhook-transport"
@@ -462,7 +463,7 @@ export async function verifyWebhookCode(event: H3Event, who: Identity, id: strin
     .returning({ hash: webhooks.codeHash, revision: webhooks.revision, attempts: webhooks.codeAttempts })
   if (!claimed) throw fail(409, "WEBHOOK_CODE_EXPIRED", "This code expired or ran out of tries. Send a new test.")
   const hash = await codeHash(event, { id, revision: claimed.revision }, code)
-  if (hash !== claimed.hash) {
+  if (!sameSecret(hash, claimed.hash)) {
     await audit(event, who, row, "code_rejected", { attempt: claimed.attempts })
     const left = WEBHOOK_LIMITS.codeAttempts - claimed.attempts
     throw fail(400, "WEBHOOK_CODE_WRONG", left ? `That's not the code. ${left} tries left.` : "That's not the code.")
@@ -540,7 +541,10 @@ export async function startWebhook(event: H3Event, who: Identity, id: string, fr
     throw fail(409, "WEBHOOK_CHANGED", "Someone changed this webhook meanwhile. Reload and try again.")
   }
   await audit(event, who, row, from === "draft" ? "activated" : "resumed", { revision: row.revision })
-  return { webhook: await viewOf(id), secret: !row.secretShown && bound.secret === row.secret ? target.secret : null }
+  return {
+    webhook: await viewOf(id),
+    secret: !row.secretShown && sameSecret(bound.secret, row.secret) ? target.secret : null,
+  }
 }
 
 async function bindEndpoint(row: Row, managerId: string, target: Parameters<typeof openEndpoint>[2], activation: SQL) {

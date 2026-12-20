@@ -168,7 +168,6 @@ export const oauthClientAssertion = sqliteTable("oauth_client_assertion", {
   expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
 })
 
-/** Better Auth's device authorization plugin: one row for each sign-in that waits for a person to approve it. */
 export const deviceCode = sqliteTable("device_code", {
   id: text("id").primaryKey(),
   deviceCode: text("device_code").notNull().unique(),

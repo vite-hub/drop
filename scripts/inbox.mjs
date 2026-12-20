@@ -46,14 +46,15 @@ export const COMMANDS = {
   unfollow: "inbox.follow",
   send: "inbox.send",
   reply: "inbox.send",
-  publish: null,
+  publish: { only: "Uploads a file through the files route." },
+  login: { only: "Authorizes the script through device login." },
+  logout: { only: "Clears the local sign-in." },
 }
 
 class UsageError extends Error {}
 
 const DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
 
-/** The sign-in `login` saves, one per Drop, in a file only this person can read. */
 export function fileStore(env) {
   const file = join(env.XDG_CONFIG_HOME || join(env.HOME || homedir(), ".config"), "drop", "inbox.json")
   const read = () => {
@@ -104,14 +105,12 @@ const saved = (clientId, { data }, now) => ({
   expiresAt: now() + (data.expires_in ?? 3600) * 1000,
 })
 
-/** Signs in with RFC 8628: the script prints a link and a code, a person approves them in the browser. */
 async function login({ base, fetch, store, out, wait, now }) {
   const origin = base.origin
   let clientId = store.get(origin)?.clientId
   if (!clientId) {
     const registered = await oauth(fetch, base, "oauth2/register", {
       client_name: "Drop inbox script",
-      // Registration asks for one, and a device sign-in never uses it.
       redirect_uris: ["http://127.0.0.1/"],
       token_endpoint_auth_method: "none",
       grant_types: [DEVICE_GRANT, "refresh_token"],
@@ -162,7 +161,6 @@ async function login({ base, fetch, store, out, wait, now }) {
   throw new Error("Nobody approved this script in time. Run inbox login again.")
 }
 
-/** The saved sign-in's access token, refreshed when it is about to expire. */
 async function savedToken({ base, fetch, store, now }) {
   const current = store.get(base.origin)
   if (!current) return undefined
@@ -250,8 +248,7 @@ export async function run(
   })
   const [command, ...args] = positionals
   if (!command || command === "help" || values.help) return void out(HELP)
-  if (!Object.hasOwn(COMMANDS, command) && command !== "login" && command !== "logout")
-    throw new UsageError(`Unknown command "${command}". Run: inbox help`)
+  if (!Object.hasOwn(COMMANDS, command)) throw new UsageError(`Unknown command "${command}". Run: inbox help`)
   const base = endpoint(env)
   if (command === "login") return login({ base, fetch, store, out, wait, now })
   if (command === "logout") {

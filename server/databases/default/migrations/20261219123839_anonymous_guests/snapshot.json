@@ -1,7 +1,7 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "bb270627-2927-4328-8842-fcd14ebb3c00",
+  "id": "2018b4bb-a1e2-4bd9-b018-c9c4f71e3c4e",
   "prevIds": [
     "248c7d18-aeb1-4867-a78d-78e307c4e709"
   ],
@@ -56,10 +56,6 @@
     },
     {
       "name": "comment_resolution_sessions",
-      "entityType": "tables"
-    },
-    {
-      "name": "device_code",
       "entityType": "tables"
     },
     {
@@ -1127,126 +1123,6 @@
       "name": "url",
       "type": "text",
       "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "device_code",
-      "name": "id",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "device_code",
-      "name": "device_code",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "device_code",
-      "name": "user_code",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "device_code",
-      "name": "user_id",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "device_code",
-      "name": "expires_at",
-      "type": "integer",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "device_code",
-      "name": "status",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "device_code",
-      "name": "last_polled_at",
-      "type": "integer",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "device_code",
-      "name": "polling_interval",
-      "type": "integer",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "device_code",
-      "name": "client_id",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "device_code",
-      "name": "scope",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "device_code",
-      "name": "resources",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "device_code",
-      "name": "oauth_client_id",
-      "type": "text",
-      "notNull": false,
       "autoincrement": false,
       "default": null,
       "generated": null,
@@ -5214,6 +5090,16 @@
     },
     {
       "table": "user",
+      "name": "is_anonymous",
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": false,
+      "default": "false",
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "user",
       "name": "created_at",
       "type": "integer",
       "notNull": true,
@@ -8981,15 +8867,6 @@
       "entityType": "pks"
     },
     {
-      "table": "device_code",
-      "name": "device_code_pk",
-      "columns": [
-        "id"
-      ],
-      "nameExplicit": false,
-      "entityType": "pks"
-    },
-    {
       "table": "drop_actions",
       "name": "drop_actions_pk",
       "columns": [
@@ -9345,24 +9222,6 @@
       "name": "blob_cleanup_blob_key_unique",
       "columns": [
         "blob_key"
-      ],
-      "nameExplicit": false,
-      "entityType": "uniques"
-    },
-    {
-      "table": "device_code",
-      "name": "device_code_device_code_unique",
-      "columns": [
-        "device_code"
-      ],
-      "nameExplicit": false,
-      "entityType": "uniques"
-    },
-    {
-      "table": "device_code",
-      "name": "device_code_user_code_unique",
-      "columns": [
-        "user_code"
       ],
       "nameExplicit": false,
       "entityType": "uniques"

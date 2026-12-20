@@ -53,7 +53,7 @@ const commentOn = (data, headers = {}) =>
 const replyIn = (thread, data, headers = {}) =>
   request(`/api/comments/${thread}/replies`, { method: "POST", body: form(data), id: thread, headers })
 const images = () => sql.prepare("SELECT count(*) AS n FROM drops WHERE parent_id = 'doc' AND kind = 'image'").get().n
-/** The browser's guest cookie from what a request set, as the browser sends it back. */
+/** The browser's guest session cookie from what a request set, as the browser sends it back. */
 const cookieOf = (event) => event.context.dropSessionCookies?.[0]?.split(";")[0]
 
 test("a retry pinned to an older displayed revision stays there after publish", async () => {
@@ -129,8 +129,9 @@ test("a guest's resend is theirs: the same thread, with mine, from their browser
   const read = request("/api/drops/doc/comments")
   await dropComments(read)
   const cookie = cookieOf(read)
-  assert.match(cookie, /^__Host-drop_guest=[\da-f]{32}$/)
-  assert.match(read.context.dropSessionCookies[0], /HttpOnly; SameSite=Lax; Secure$/)
+  assert.match(cookie, /session_token=/)
+  assert.match(read.context.dropSessionCookies[0], /HttpOnly/)
+  assert.match(read.context.dropSessionCookies[0], /Secure/)
 
   const first = await dropCommentsPost(commentOn(page({ requestId: KEY }), { cookie }))
   const again = await dropCommentsPost(commentOn(page({ requestId: KEY }), { cookie }))

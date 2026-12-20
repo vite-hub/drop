@@ -6,6 +6,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
 import { pathToFileURL } from "node:url"
+import { createAuthMiddleware } from "better-auth/api"
 import { betterAuth } from "better-auth"
 import { getMigrations } from "better-auth/db/migration"
 import { oauthDeviceAuthorization } from "@better-auth/oauth-provider"
@@ -26,6 +27,10 @@ const origin = "https://drop.example.com"
 const mcp = `${origin}/mcp`
 
 // One Auth for the file: `mcpOAuth()` seeds its resources once for each process, so a second database would lack them.
+const approved = Promise.withResolvers()
+const finish = Promise.withResolvers()
+let pauseApproval = false
+
 async function setUp() {
   const options = {
     database: new DatabaseSync(":memory:"),
@@ -36,6 +41,20 @@ async function setUp() {
     plugins: [
       ...mcpOAuth({ resource: mcp, loginPage: "/oauth" }),
       oauthDeviceAuthorization({ verificationUri: "/device", expiresIn: "10m" }),
+      {
+        id: "pause-approval",
+        hooks: {
+          after: [
+            {
+              matcher: (ctx) => pauseApproval && ctx.path === "/device/approve",
+              handler: createAuthMiddleware(async () => {
+                approved.resolve()
+                await finish.promise
+              }),
+            },
+          ],
+        },
+      },
       deviceConsent(),
     ],
   }
@@ -84,13 +103,13 @@ function script(world, { answer = "approve", now = Date.now } = {}) {
     const userCode = lines.join("\n").match(/code (\w{4}-?\w{4})/)?.[1]
     if (!userCode) return
     const opened = await world.browser(`/device?user_code=${userCode}`)
-    assert.equal((await opened.json()).status, "pending")
+    expect(await opened.json()).toMatchObject({ status: "pending", resource: mcp })
     const done = await world.browser(`/device/${answer}`, { userCode })
     assert.equal(done.status, 200, await done.clone().text())
   }
   const call = (argv, extra = {}) =>
     run(argv, { env, fetch: world.fetch, out: (text) => lines.push(text), wait: extra.wait ?? wait, now, ...extra })
-  return { call, lines, env, dir }
+  return { call, lines, env, dir, wait }
 }
 
 test("login prints a link and a code, and the approved token passes Drop's MCP token check", async () => {
@@ -155,4 +174,25 @@ test("DROP_TOKEN still wins over a saved sign-in", async () => {
   await cli.call(["login"])
   await run(["list"], { env: { ...cli.env, DROP_TOKEN: "pasted" }, fetch: world.fetch, out() {} })
   expect(world.inbox.at(-1).authorization).toBe("Bearer pasted")
+})
+
+test("polling while approval is finishing issues a token with consent", async () => {
+  const cli = script(world)
+  pauseApproval = true
+  let approval
+  try {
+    await cli.call(["login"], {
+      wait: () => {
+        approval = cli.wait()
+        return Promise.race([approved.promise, approval])
+      },
+    })
+    const { accessToken } = fileStore(cli.env).get(origin)
+    const [error] = await verifyAppAccessToken(accessToken, origin, new URL(`${origin}/api/inbox`), world.auth)
+    expect(error).toBeUndefined()
+  } finally {
+    pauseApproval = false
+    finish.resolve()
+    await approval
+  }
 })

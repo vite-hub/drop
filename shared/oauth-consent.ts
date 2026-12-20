@@ -29,3 +29,28 @@ export function grantKind(resource: unknown): "notes" | "feed" | "full" {
   )
   return kinds.size === 1 ? [...kinds][0]! : "full"
 }
+
+const SIGN_IN = "Sign in to choose whether it can drop docs and apps for you and read their comments."
+export const consentGrants = {
+  notes: {
+    title: (name: string) => `Allow ${name} to save your comments?`,
+    signIn: SIGN_IN,
+    items: ["Save your comments and their screenshots", "Read comments on the sites you open"],
+  },
+  feed: {
+    title: (name: string) => `Connect ${name} to your agents' messages?`,
+    signIn: "Sign in to choose whether it can tell which session your messages and answers are for.",
+    items: ["See which session your messages and answers are for", "Confirm when they arrive"],
+    note: "It can't read your drops or publish.",
+  },
+  full: {
+    title: (name: string) => `Allow ${name} to use Drop?`,
+    signIn: SIGN_IN,
+    items: [
+      "Publish docs and apps and choose who can open them",
+      "Read your drops and their comments",
+      "Publish new versions",
+      "Read and answer Inbox messages",
+    ],
+  },
+}

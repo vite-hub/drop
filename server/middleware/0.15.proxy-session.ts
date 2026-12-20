@@ -3,7 +3,8 @@ import { applySetCookies, getSessionCookie } from "better-auth/cookies"
 import { defineHandler, type H3Event, HTTPError } from "vite-hub/server"
 import { PROXY_SIGN_OUT_HANDOFF_HEADER } from "../../shared/sign-in"
 import { authError } from "../utils/auth-errors"
-import { sessionOf } from "../utils/identity"
+import { adoptGuest, legacyGuest } from "../utils/guests"
+import { authFor, sessionOf } from "../utils/identity"
 import { requestLog } from "../utils/logs"
 import { oneSignInAtATime, oneSignInPerIdentity, PROXY_TOKEN_HEADER } from "../utils/proxy-auth"
 import { DROP_SECURE_COOKIE_PREFIX, isProxyMember, readAuthProxyConfig } from "../utils/proxy-auth-config"
@@ -19,18 +20,31 @@ export default defineHandler(async (event) => {
   if (!token) return
   if (path !== "/signin/start" || sentPath(event) !== path) return withoutToken(event)
   if (!(await isProxyMember(token))) throw authError("GITHUB_MEMBERSHIP_REQUIRED")
+  const guest = await priorGuest(event)
   const session = await proxySignIn(event, token).catch((error: unknown) => {
     if (!(error instanceof APIError)) throw error
     const code = typeof error.body?.code === "string" ? error.body.code : undefined
     throw new HTTPError({ status: error.statusCode, statusText: error.message, ...(code ? { data: { code } } : {}) })
   })
-  if (!session) {
+  if (!session || session.user.isAnonymous) {
     requestLog(event)?.set({ auth: { signIn: "proxy failed", cause: "Better Auth refused the forwarded identity" } })
     throw authError("PROXY_SIGN_IN_FAILED")
   }
 
+  if (guest) await adoptGuest(guest, session.user)
   withoutToken(event, event.context.dropSessionCookies)
 })
+
+async function priorGuest(event: H3Event) {
+  const headers = new Headers(event.req.headers)
+  headers.delete(PROXY_TOKEN_HEADER)
+  if (getSessionCookie(headers, { cookiePrefix: DROP_SECURE_COOKIE_PREFIX }) || getSessionCookie(headers)) {
+    const previous = await authFor(event).api.getSession({ headers, query: { disableRefresh: true } })
+    if (previous?.user.isAnonymous) return previous.user.id
+    if (previous) return null
+  }
+  return legacyGuest(headers.get("cookie"), event.url.protocol === "https:")
+}
 
 async function proxySignIn(event: H3Event, token: string) {
   const { headers } = event.req
