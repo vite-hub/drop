@@ -1055,7 +1055,16 @@ export function liveEditable(row: DropRow, who: Identity | null) {
 export async function versionsOf(row: DropRow, who: Identity | null = null): Promise<DropVersion[]> {
   const head = row.head ?? row.raw ?? row
   const older = await db
-    .select()
+    .select({
+      title: dropVersions.title,
+      version: dropVersions.version,
+      createdAt: dropVersions.createdAt,
+      note: dropVersions.note,
+      actorKind: dropVersions.actorKind,
+      actorName: dropVersions.actorName,
+      agent: dropVersions.agent,
+      publisherId: dropVersions.publisherId,
+    })
     .from(dropVersions)
     .where(eq(dropVersions.dropId, row.id))
     .orderBy(desc(dropVersions.version))
@@ -1367,16 +1376,16 @@ const notCommentImage = sql`NOT EXISTS (SELECT 1 FROM comment_attachments WHERE 
 
 async function attachmentsOf(row: DropRow, origin: string): Promise<DropAttachment[]> {
   const rows = await db
-    .select()
+    .select({
+      id: drops.id,
+      kind: drops.kind,
+      title: drops.title,
+      filename: drops.filename,
+      size: drops.size,
+      blobKey: drops.blobKey,
+    })
     .from(drops)
     .where(and(eq(drops.parentId, row.id), isNotNull(drops.blobKey), eq(drops.draftImage, false), notCommentImage))
     .limit(100)
-  return rows.map((item) => ({
-    id: item.id,
-    kind: item.kind,
-    title: item.title,
-    filename: item.filename,
-    size: item.size,
-    url: new URL(`/f/${item.blobKey}`, origin).href,
-  }))
+  return rows.map(({ blobKey, ...file }) => ({ ...file, url: new URL(`/f/${blobKey}`, origin).href }))
 }
