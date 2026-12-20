@@ -73,8 +73,10 @@ test("the start form lists the projects the owner's computers name, once each, a
 
 test("a computer may name its projects owner/repo, but never as a path", async () => {
   await computer("one", { projects: ["acme/app", "reports"] }).take()
-  for (const path of ["/abs/path", "../escape", "a\\b"]) await computer(path, { projects: [path] }).take()
-  assert.deepEqual((await conversation()).start.projects, ["acme/app", "reports"])
+  for (const [index, path] of ["/abs/path", "../escape", "a/b/c", "a\\b"].entries()) {
+    await computer(`bad-${index}`, { projects: [path] }).take()
+    assert.deepEqual((await conversation()).start.projects, ["acme/app", "reports"])
+  }
   assert.equal((await start({ project: "acme/app" })).status, 200)
   assert.equal((await computer("one", { projects: ["acme/app", "reports"] }).take())[0].project, "acme/app")
 })
