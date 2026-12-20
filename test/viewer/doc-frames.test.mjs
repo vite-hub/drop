@@ -350,6 +350,7 @@ test("unchanged spare frames match by cacheKey without reading or rebuilding src
   const dark = ref("light")
   const drop = ref({ id: "a", kind: "markdown", version: 1, content: "# A", html: "<h1>A</h1>" })
   const neighbour = ref({ id: "b", kind: "markdown", version: 1, content: "# B", html: "<h1>B</h1>" })
+  const deferAttachments = vi.fn((item) => item.html ?? "")
   let readSpares
   for (const [name, value] of Object.entries({
     computed,
@@ -364,7 +365,7 @@ test("unchanged spare frames match by cacheKey without reading or rebuilding src
     useMounted: () => ref(true),
     useRequestURL: () => new URL("http://localhost"),
     useAttachmentData: () => ({ ready: ref(true), deferred: ref(true), inline: (html) => html }),
-    deferAttachments: (item) => item.html ?? "",
+    deferAttachments,
     useDocEmbeds: () => ({ reloaded: () => {} }),
     useDebounceFn: (fn) => fn,
     useEventListener: () => {},
@@ -402,6 +403,13 @@ test("unchanged spare frames match by cacheKey without reading or rebuilding src
     )
     await vi.dynamicImportSettled()
     await nextTick()
+    assert.equal(deferAttachments.mock.calls.length, 1, "the current frame and live updates share one body")
+    assert.equal(planSpy.mock.calls.at(-1)[3], drop.value.html)
+
+    drop.value.html = "<h1>A v2</h1>"
+    await nextTick()
+    assert.equal(deferAttachments.mock.calls.length, 2)
+    assert.equal(planSpy.mock.calls.at(-1)[3], drop.value.html)
     planSpy.mockClear()
 
     const spareCalls = () => planSpy.mock.calls.filter(([, content]) => content === "# B").length
@@ -420,6 +428,8 @@ test("unchanged spare frames match by cacheKey without reading or rebuilding src
     assert.notEqual(third[0].cacheKey, first[0].cacheKey)
 
     dark.value = "dark"
+    await nextTick()
+    assert.equal(deferAttachments.mock.calls.filter(([item]) => item.id === "a").length, 2)
     const fourth = readSpares()
     assert.equal(spareCalls(), 3, "theme change invalidates spare cache")
     assert.notEqual(fourth[0].cacheKey, third[0].cacheKey)
