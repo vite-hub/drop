@@ -2,7 +2,7 @@ const asset = new URL(self.location.href).searchParams.get("reader")
 const version = "inbox-reader:" + asset
 const reader = "/inbox-offline-reader.js"
 const SLOW = 3000
-let late
+const late = new Set()
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -37,9 +37,10 @@ self.addEventListener("fetch", (event) => {
     return
   }
   if (request.mode !== "navigate" || url.pathname !== "/inbox") return
-  if (late?.url === request.url) {
-    event.respondWith(late.response)
-    late = undefined
+  for (const reply of late) {
+    if (reply.url !== request.url || (event.clientId && reply.id !== event.clientId)) continue
+    late.delete(reply)
+    event.respondWith(reply.response)
     return
   }
   let offline = false
@@ -52,16 +53,18 @@ self.addEventListener("fetch", (event) => {
     }),
   )
   const openLate = async () => {
+    let reply
     try {
       const answer = await response
       const client = offline && (await self.clients.get(event.resultingClientId))
       if (!client) return
-      late = { url: request.url, response: answer }
+      reply = { id: client.id, url: request.url, response: answer }
+      late.add(reply)
       await client.navigate(request.url)
     } catch {
       // The offline page stays open with its own link to try again.
     } finally {
-      late = undefined
+      late.delete(reply)
     }
   }
   event.waitUntil(openLate())

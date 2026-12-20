@@ -29,7 +29,7 @@ void test("offline reload shows only saved text and never replaces an authentica
   const server = createServer((request, response) => {
     const asset = assets.get(request.url.split("?")[0])
     if (asset) return response.writeHead(200, { "Content-Type": "application/javascript" }).end(asset)
-    if (hanging) return hanging.push(response)
+    if (hanging) return hanging.push([request.url, response])
     if (refused) return response.writeHead(403).end("Access refused")
     return response
       .writeHead(200, { "Content-Type": "text/html", "Cache-Control": "no-store" })
@@ -69,16 +69,22 @@ void test("offline reload shows only saved text and never replaces an authentica
   assert.equal(await page.getByText("Offline text").isVisible(), true)
   assert.equal(await page.getByText("Private SSR").count(), 0)
 
+  const other = await context.newPage()
   hanging = []
   await page.evaluate(() => (window.before = true))
   await context.setOffline(false)
+  await other.goto("http://127.0.0.1:42961/inbox?view=done")
   await page.waitForFunction(() => !window.before, undefined, { timeout: 10_000 })
   await page.getByText("Open me").waitFor({ timeout: 10_000 })
   assert.equal(await page.getByText("Private SSR").count(), 0)
-  const [slow] = hanging
+  const replies = hanging
   hanging = undefined
-  slow.writeHead(200, { "Content-Type": "text/html", "Cache-Control": "no-store" }).end("The late answer")
-  await page.getByText("The late answer").waitFor({ timeout: 5000 })
+  for (const [url, response] of replies) {
+    response.writeHead(200, { "Content-Type": "text/html", "Cache-Control": "no-store" }).end(`Late answer for ${url}`)
+  }
+  await page.getByText("Late answer for /inbox", { exact: true }).waitFor({ timeout: 5000 })
+  await other.getByText("Late answer for /inbox?view=done", { exact: true }).waitFor({ timeout: 5000 })
+  await other.close()
 
   await context.setOffline(true)
   await page.reload()
