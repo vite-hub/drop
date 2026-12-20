@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CommentCardComposer, type CommentComposerSubmit } from "vite-hub/ui"
+import { CommentCardComposer, type CommentComposerSubmit } from "@vite-hub/ui-composer"
 import { COMMENT_IMAGE_TYPES } from "#shared/schemas"
 
 const emit = defineEmits<{ submit: [body: string, files: File[], mentions: string[]]; cancel: [] }>()

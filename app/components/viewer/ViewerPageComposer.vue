@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CommentComposer, type CommentComposerSubmit } from "vite-hub/ui"
+import { CommentComposer, type CommentComposerSubmit } from "@vite-hub/ui-composer"
 import { COMMENT_IMAGE_TYPES } from "#shared/schemas"
 
 const emit = defineEmits<{ draftChange: [id: string, pending: boolean] }>()
