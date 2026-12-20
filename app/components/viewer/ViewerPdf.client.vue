@@ -57,7 +57,10 @@ async function load(src: string) {
     reportClientError("pdf", error)
   })
   if (lifecycle.signal.aborted || task !== opened) return void opened.destroy()
-  if (!next) return
+  if (!next) {
+    task = null
+    return opened.destroy()
+  }
   const old = pdf
   pdf = next
   failed.value = false

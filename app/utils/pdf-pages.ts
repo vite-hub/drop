@@ -21,7 +21,13 @@ export function pdfjs() {
 
 export async function openPdf(src: string): Promise<PDFDocumentProxy> {
   const lib = await pdfjs()
-  return lib.getDocument({ url: src, wasmUrl: PDF_WASM_URL }).promise
+  const task = lib.getDocument({ url: src, wasmUrl: PDF_WASM_URL })
+  try {
+    return await task.promise
+  } catch (error) {
+    await task.destroy()
+    throw error
+  }
 }
 
 export async function drawPage(

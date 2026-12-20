@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { chromium } from "playwright"
 import { createServer } from "vite-plus"
-import { test } from "vite-plus/test"
+import { expect, test } from "vite-plus/test"
 
 const root = fileURLToPath(new URL("../../node_modules/.cache/pdf-pages-browser/", import.meta.url))
 const pdfPages = fileURLToPath(new URL("../../app/utils/pdf-pages.ts", import.meta.url))
@@ -32,8 +32,14 @@ test(
       await server.listen()
       const page = await browser.newPage()
       await page.route("**/fixture.pdf", (route) => route.fulfill({ contentType: "application/pdf", body: fixture }))
+      await page.route("**/broken.pdf", (route) => route.fulfill({ contentType: "application/pdf", body: "invalid" }))
       await page.goto(server.resolvedUrls.local[0])
       await page.waitForFunction(() => typeof window.openPdf === "function")
+      await assert.rejects(
+        page.evaluate(() => openPdf("/broken.pdf")),
+        /InvalidPDFException/,
+      )
+      await expect.poll(() => page.workers().length).toBe(0)
       const result = await page.evaluate(async () => {
         const pdf = await openPdf("/fixture.pdf")
         const first = await renderPage(pdf, 1)
