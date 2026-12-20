@@ -64,7 +64,7 @@ const d1 = (fallback: string) => ({
 
 const webhookHosts = host !== "deno" && process.env.DROP_WEBHOOK_HOSTS?.trim()
 const webhookQueue = webhookHosts ? { queue: true } : {}
-const allowDataLoss = ["20261218192509_drop_agent_machines"]
+const allowDataLoss = ["20261218192509_drop_agent_machines", "20261219123840_drop_webhook_attempts"]
 const webhookPlugin = {
   name: "drop-webhooks",
   vitehub: {

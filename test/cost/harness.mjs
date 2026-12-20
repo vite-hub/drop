@@ -196,6 +196,26 @@ export const state = (globalThis.dropTest = {
     },
   },
 })
+// Better Auth with Drop's anonymous guests and review tokens, for server code that signs a guest in or mints a review
+// token when no test set `state.auth`.
+const { betterAuth } = await import("better-auth")
+const { drizzleAdapter } = await import("better-auth/adapters/drizzle")
+const { mcpOAuth } = await import("@vite-hub/auth/mcp")
+// Imported once `state` exists: the stubs they load read `globalThis.dropTest`.
+const { guestAccounts, guestUserHook } = await import("../../server/utils/guests.ts")
+const { dropOAuth } = await import("../../server/utils/oauth-resources.ts")
+const { reviewTokens } = await import("../../server/utils/review-tokens.ts")
+const { default: database } = await import("../../server/databases/default/index.ts")
+const guestAuth = () =>
+  betterAuth({
+    baseURL: "https://drop.example",
+    secret: "test-only-secret-at-least-thirty-two-characters",
+    database: drizzleAdapter(db, { provider: "sqlite", schema: database.schema }),
+    emailAndPassword: { enabled: true },
+    databaseHooks: { user: { create: { before: guestUserHook } } },
+    plugins: [guestAccounts, ...mcpOAuth(dropOAuth("https://drop.example")), reviewTokens()],
+  })
+state.guestAuth = guestAuth()
 const { default: comments } = await import("../../server/comments.ts")
 /**
  * Applies the migrations, and gives Drop's Comments (server/comments.ts) the database, as ViteHub does at start.

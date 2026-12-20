@@ -153,10 +153,10 @@ test("registrations and tests share an hourly budget that deleting doesn't reset
   const webhook = await draft()
   for (let i = 0; i < 4; i++) await hooks.testWebhook(request(), state.who, webhook.id, receiver())
   await hooks.deleteWebhook(request(), state.who, webhook.id)
-  await assert.rejects(draft(), refused("WEBHOOK_BUSY"))
-  assert.deepEqual(state.bursts.map(({ bucket, window }) => [bucket, window]).slice(-2), [
-    ["webhook-owner", "1h"],
-    ["webhook-host", "1h"],
+  for (let i = 0; i < 5; i++) await assert.rejects(draft(), refused("WEBHOOK_BUSY"))
+  assert.deepEqual(state.bursts.map(({ bucket, window, algorithm }) => [bucket, window, algorithm]).slice(-2), [
+    ["webhook-owner", "1h", "sliding-window"],
+    ["webhook-host", "1h", "sliding-window"],
   ])
   await draft({ url: "https://other.example/x" })
   state.burstCounts = new Map()

@@ -82,5 +82,6 @@
   "20261218162846_agent_listener_projects": "0077_agent_listener_projects.sql",
   "20261218164020_agent_pending_start_per_owner": "0078_agent_pending_start_per_owner.sql",
   "20261218192509_drop_agent_machines": "0079_drop_agent_machines.sql",
-  "20261219114114_drop_webhook_attempts": "0080_drop_webhook_attempts.sql"
+  "20261219123839_anonymous_guests": "0080_anonymous_guests.sql",
+  "20261219123840_drop_webhook_attempts": "0081_drop_webhook_attempts.sql"
 }
