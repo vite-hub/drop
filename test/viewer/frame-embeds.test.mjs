@@ -24,11 +24,32 @@ const PAGE_LINKS = [{ x: 118, y: 91, w: 327, h: 25, href: "https://example.com/"
 let scope
 let debounce = (fn) => fn
 
-test("the Markdown frame's inline scripts parse with embed boxes", () => {
-  const html = planDocument("markdown", "", false, RENDERED)
-  const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)]
-  assert.ok(scripts.some(([, source]) => source.includes("embed-page-data")))
-  for (const [, source] of scripts) assert.doesNotThrow(() => new Script(source))
+test("the Markdown frame only includes the media handlers its rendered HTML needs", () => {
+  const image = '<img data-drop-image="/f/photo.png">'
+  const video = '<video data-drop-media="/f/clip.mp4"></video>'
+  const pdf = `<figure class="drop-embed" data-drop-file="${ATTACHED}"></figure>`
+  for (const [body, files, embeds] of [
+    ["<p>Text only</p>", false, false],
+    [image, true, false],
+    [video, true, false],
+    [pdf, false, true],
+    [RENDERED, false, true],
+    [image + RENDERED, true, true],
+  ]) {
+    const html = planDocument("markdown", "", false, body)
+    const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)]
+    assert.equal(
+      scripts.some(([, source]) => source.includes("file-data")),
+      files,
+      body,
+    )
+    assert.equal(
+      scripts.some(([, source]) => source.includes("embed-page-data")),
+      embeds,
+      body,
+    )
+    for (const [, source] of scripts) assert.doesNotThrow(() => new Script(source))
+  }
 })
 
 afterEach(() => {
