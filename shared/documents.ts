@@ -73,7 +73,8 @@ const DEFERRED_FILES_SCRIPT = String.raw`(() => {
   const waiting = document.querySelectorAll("img[data-drop-image], [data-drop-media]");
   if (!waiting.length) return;
   const asked = new Set();
-  const arrived = new Set();
+  const pathOf = (element) => element.dataset.dropImage || element.dataset.dropMedia;
+  const pending = Map.groupBy(waiting, pathOf);
   const objectUrls = new Set();
   addEventListener("pagehide", (event) => {
     if (event.persisted) return;
@@ -86,7 +87,7 @@ const DEFERRED_FILES_SCRIPT = String.raw`(() => {
     const paths = [];
     for (const element of elements) {
       near.unobserve(element);
-      const path = element.dataset.dropImage || element.dataset.dropMedia;
+      const path = pathOf(element);
       if (path && !asked.has(path)) { asked.add(path); paths.push(path); }
     }
     // The viewer takes at most 100 paths a message (shared/frame-messages.ts).
@@ -97,13 +98,16 @@ const DEFERRED_FILES_SCRIPT = String.raw`(() => {
     ask(entries.filter((entry) => entry.isIntersecting).map((entry) => entry.target));
   }, { root: document, rootMargin: "150% 0px" });
   waiting.forEach((element) => near.observe(element));
+  let zoomed = [];
   const loadZoomImage = ({ detail }) => {
     const content = detail.content;
     const selector = "img[data-drop-image]";
-    ask(content.matches(selector) ? [content] : content.querySelectorAll(selector));
+    zoomed = content.matches(selector) ? [content] : content.querySelectorAll(selector);
+    ask(zoomed);
   };
   document.addEventListener("comark-zoom:open", loadZoomImage);
   document.addEventListener("comark-zoom:change", loadZoomImage);
+  document.addEventListener("comark-zoom:close", () => { zoomed = []; });
   // Export as PDF (plan-runtime) asks for the rest and prints once every file asked for is here and every video shows a frame.
   let onArrive = () => {};
   let printing = false;
@@ -120,7 +124,7 @@ const DEFERRED_FILES_SCRIPT = String.raw`(() => {
     e.detail.waitUntil(new Promise((resolve) => {
       onArrive = () => {
         e.detail.progress();
-        if (!loading.size && [...asked].every((path) => arrived.has(path))) resolve();
+        if (!loading.size && !pending.size) resolve();
       };
       onArrive();
     }));
@@ -141,10 +145,12 @@ const DEFERRED_FILES_SCRIPT = String.raw`(() => {
   addEventListener("message", (e) => {
     const m = e.data;
     if (!m || !m.__drop || e.source !== parent || m.type !== "file-data") return;
-    arrived.add(m.path);
+    const elements = pending.get(m.path);
+    if (!elements) return;
+    pending.delete(m.path);
     if (m.data instanceof Blob) {
       let url;
-      for (const media of document.querySelectorAll("[data-drop-media]")) {
+      for (const media of elements) {
         if (media.dataset.dropMedia !== m.path) continue;
         if (!url) {
           url = URL.createObjectURL(m.data);
@@ -161,7 +167,7 @@ const DEFERRED_FILES_SCRIPT = String.raw`(() => {
     }
     onArrive();
     if (!String(m.data).startsWith("data:image/")) return;
-    for (const image of document.querySelectorAll("img[data-drop-image]")) {
+    for (const image of [...elements, ...zoomed]) {
       if (image.dataset.dropImage !== m.path) continue;
       image.src = m.data;
       image.removeAttribute("data-drop-image");
