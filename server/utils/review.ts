@@ -164,7 +164,6 @@ export async function signReviewToken(event: H3Event, claims: PageReview) {
     userId: claims.u ?? claims.g,
     review: claims.u === null ? { ...review, g: 1 } : review,
   })
-  // Reviewed sites must not see the drop or the cross-site OAuth subject.
   const token = PAGE_PREFIX + (await seal(event, "review-page", { jwt }))
   return { token, expiresAt }
 }
