@@ -1,9 +1,16 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
+import { createRequire } from "node:module"
 import { chromium } from "playwright"
 import { ModuleKind, transpileModule } from "typescript"
 import { test } from "vite-plus/test"
 
+const require = createRequire(import.meta.url)
+const viewer = readFileSync(new URL("../../app/components/DropViewer.vue", import.meta.url), "utf8")
+const start = viewer.indexOf("watchSyncEffect(", viewer.indexOf("const frameComments ="))
+const preview = transpileModule(viewer.slice(start, viewer.indexOf("const pdfRef =")), {
+  compilerOptions: { module: ModuleKind.ESNext },
+})
 const source = readFileSync(new URL("../../app/components/viewer/ViewerVideo.vue", import.meta.url), "utf8")
 const handlers =
   source.slice(source.indexOf("let capture:"), source.indexOf("let savedAt")) +
@@ -23,6 +30,7 @@ test("a failed video releases the comment button without capturing its replaceme
       document.querySelector("video").load()
       await failed
     })
+    await page.addScriptTag({ path: require.resolve("vue/dist/vue.global.prod.js") })
     await page.addScriptTag({
       content: `
         const video = { value: document.querySelector("video") }
@@ -37,6 +45,13 @@ test("a failed video releases the comment button without capturing its replaceme
         const emit = (_, frame) => captured.push(frame)
         const notify = { alert: (message) => alerts.push(message) }
         ${outputText}
+        const scope = Vue.effectScope()
+        const lightbox = Vue.ref(null)
+        const openStill = scope.run(() => {
+          const { watchSyncEffect } = Vue
+          ${preview.outputText}
+          return showFrame
+        })
       `,
     })
     await page.evaluate(() => commentOnFrame())
@@ -63,6 +78,31 @@ test("a failed video releases the comment button without capturing its replaceme
     }, clip)
     assert.deepEqual(await page.evaluate(() => [captured.length, alerts.length]), [1, 3])
     assert.deepEqual(await page.evaluate(() => captured.map((frame) => frame.file.type)), ["image/png"])
+    const previews = await page.evaluate(async () => {
+      const frame = captured[0]
+      const show = () => {
+        openStill(frame)
+        return lightbox.value.src
+      }
+      const readable = (src) =>
+        fetch(src).then(
+          () => true,
+          () => false,
+        )
+      const first = show()
+      const image = new Image()
+      image.src = first
+      await image.decode()
+      const second = show()
+      const replaced = await readable(first)
+      const current = await readable(second)
+      lightbox.value = null
+      const closed = await readable(second)
+      const last = show()
+      scope.stop()
+      return { replaced, current, closed, unmounted: await readable(last) }
+    })
+    assert.deepEqual(previews, { replaced: false, current: true, closed: false, unmounted: false })
     const cancelled = await page.evaluate(() => {
       const pending = frameAt(0.1)
       unmount()
