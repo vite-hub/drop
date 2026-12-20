@@ -40,10 +40,18 @@ test("a public drop's card shows its title and first words, and renders once", a
   const again = await card("loan.png")
   assert.equal(again.headers.get("content-type"), "image/png")
   assert.equal(state.ogRenders.length, 1, "the cached card answers")
+  assert.equal(calls.get, 1, "only the first request reads the document")
 
   sql.prepare("UPDATE drops SET title = 'Hipoteca, revisada' WHERE id = 'loan'").run()
   await card("loan.png")
   assert.equal(state.ogRenders.length, 2, "a renamed drop gets a new card")
+
+  objects.set("edited.md", { body: new Blob(["# New heading"]), uploadedAt: new Date() })
+  sql.prepare("UPDATE drops SET blob_key = 'edited.md' WHERE id = 'loan'").run()
+  await card("loan.png")
+  assert.match(state.ogRenders[2].html, /<h1>New heading<\/h1>/)
+  sql.prepare("UPDATE drops SET share = 'private' WHERE id = 'loan'").run()
+  assert.equal((await card("loan.png")).headers.get("location"), "/og.png")
 })
 
 test("a page's card leads with its first heading, not the title it was published as", async () => {
@@ -65,6 +73,10 @@ test("a page's card leads with its first heading, not the title it was published
   assert.match(html, /<main><h1>Software made just for you<\/h1>/)
   assert.match(html, /<p>We build it in days &amp; not months\.<\/p>/)
   assert.doesNotMatch(html, /wireframe\.html/)
+  objects.delete("wireframe.html")
+  assert.equal(await (await card("wireframe.png")).text(), "card")
+  assert.equal(calls.get, 1)
+  assert.equal(state.ogRenders.length, 1)
 })
 
 test("the HTML lead ignores inert headings and keeps later headings in the excerpt", () => {
@@ -104,6 +116,9 @@ test("a failed source read falls back to the published title and indexed excerpt
   const response = await card("unavailable.png")
   assert.equal(response.headers.get("content-type"), "image/png")
   assert.match(state.ogRenders[0].html, /<main><h1>Published title<\/h1><p>Indexed excerpt\.<\/p>/)
+  objects.set("unavailable.md", { body: new Blob(["# Recovered"]), uploadedAt: new Date() })
+  await card("unavailable.png")
+  assert.match(state.ogRenders[1].html, /<h1>Recovered<\/h1>/)
 })
 
 test("anything a stranger can't open gets the generic card, the same as a missing drop", async () => {
