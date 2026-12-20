@@ -5,7 +5,7 @@ import { EditorState, TextSelection } from "@tiptap/pm/state"
 import { test, vi } from "vite-plus/test"
 import { loadHighlighter } from "../../shared/highlighter.ts"
 
-const { decorate, prepareLanguage } = await import("../../app/utils/code-highlight.ts")
+const { CodeHighlight, decorate, prepareLanguage } = await import("../../app/utils/code-highlight.ts")
 
 const schema = getSchema([StarterKit])
 const BLOCKS = 30
@@ -78,4 +78,26 @@ test("only the code blocks a transaction touches are tokenised again, and the de
 
   spy.mockRestore()
   check()
+})
+
+test("the editor checks for new code languages on edits but not on cursor moves", async () => {
+  await prepareLanguage("javascript")
+  const [plugin] = CodeHighlight.config.addProseMirrorPlugins()
+  const view = { state: EditorState.create({ doc: doc() }) }
+  const initial = view.state
+  const scans = vi.spyOn(initial.doc, "descendants")
+  const listener = plugin.spec.view(view)
+  assert.equal(scans.mock.calls.length, 1)
+
+  view.state = initial.apply(initial.tr.setSelection(TextSelection.create(initial.doc, 3)))
+  listener.update(view, initial)
+  assert.equal(scans.mock.calls.length, 1)
+  scans.mockRestore()
+
+  const previous = view.state
+  view.state = previous.apply(previous.tr.insertText("a"))
+  const edits = vi.spyOn(view.state.doc, "descendants")
+  listener.update(view, previous)
+  assert.equal(edits.mock.calls.length, 1)
+  edits.mockRestore()
 })

@@ -83,7 +83,11 @@ export const CodeHighlight = Extension.create({
               return false
             })
           load()
-          return { update: load }
+          return {
+            update(current, previous) {
+              if (current.state.doc !== previous.doc) load()
+            },
+          }
         },
       }),
     ]
