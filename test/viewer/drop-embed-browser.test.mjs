@@ -287,6 +287,11 @@ test("a PDF, image or video drop and an attached PDF show in the doc's flow, the
     )
     const firstImage = await image.evaluate((element) => element.src)
     assert.match(firstImage, /^blob:null\//)
+    await doc.evaluate(async (url) => {
+      dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }))
+      dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }))
+      await fetch(url)
+    }, firstImage)
     // Swapping an embedded image revokes its previous object URL.
     await page.evaluate((link) => {
       frames[0].postMessage(

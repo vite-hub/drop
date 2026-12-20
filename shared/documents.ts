@@ -192,7 +192,10 @@ const EMBEDS_SCRIPT = String.raw`(() => {
   // An embedded image's or video's bytes load from an object URL, let go once its box shows something else or the doc goes.
   const objectUrls = new Map();
   const letGo = (box) => { if (objectUrls.has(box)) { URL.revokeObjectURL(objectUrls.get(box)); objectUrls.delete(box); } };
-  addEventListener("pagehide", () => { for (const box of [...objectUrls.keys()]) letGo(box); });
+  addEventListener("pagehide", (event) => {
+    if (event.persisted) return;
+    for (const box of objectUrls.keys()) letGo(box);
+  });
   const ask = (elements) => {
     const links = [];
     for (const box of elements) {
