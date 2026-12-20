@@ -915,10 +915,26 @@ export async function publishApp(
             })
             .where(and(eq(drops.id, id), eq(drops.version, row.version)))
           const won = and(eq(drops.id, id), eq(drops.publishToken, token))
-          const replace = db
-            .delete(dropFiles)
-            .where(and(eq(dropFiles.dropId, id), exists(db.select({ id: drops.id }).from(drops).where(won))))
-          const inserts = fileRows.map((file) =>
+          const changed = new Map(fileRows.map((file) => [file.path, file]))
+          const removed: string[] = []
+          for (const file of old) {
+            const nextFile = changed.get(file.path)
+            if (nextFile?.blobKey === file.blobKey && nextFile.size === file.size) changed.delete(file.path)
+            else removed.push(file.path)
+          }
+          const batches = removed.length === old.length ? [undefined] : chunkParameters(removed, { reserved: 3 })
+          const deletes = batches.map((chunk) =>
+            db
+              .delete(dropFiles)
+              .where(
+                and(
+                  eq(dropFiles.dropId, id),
+                  chunk && inArray(dropFiles.path, chunk),
+                  exists(db.select({ id: drops.id }).from(drops).where(won)),
+                ),
+              ),
+          )
+          const inserts = [...changed.values()].map((file) =>
             db.insert(dropFiles).select((qb) =>
               qb
                 .select({
@@ -932,7 +948,7 @@ export async function publishApp(
             ),
           )
           await quota.commit(
-            [...consume, update, replace, ...inserts],
+            [...consume, update, ...deletes, ...inserts],
             exists(db.select({ id: drops.id }).from(drops).where(won)),
           )
           committedPublish = true
