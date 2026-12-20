@@ -1,3 +1,4 @@
+import { createAuthMiddleware } from "better-auth/api"
 import { anonymous } from "better-auth/plugins"
 import { parseCookies } from "better-auth/cookies"
 import type { GenericEndpointContext, User } from "better-auth"
@@ -21,7 +22,7 @@ const legacyCookie = (https: boolean) => (https ? "__Host-drop_guest" : "drop_gu
 
 export const guestIdOf = async (key: string) => `guest:${hex(await sha256(new TextEncoder().encode(key))).slice(0, 32)}`
 
-async function legacyGuest(cookies: string | null | undefined, https: boolean) {
+export async function legacyGuest(cookies: string | null | undefined, https: boolean) {
   if (Date.now() > LEGACY_COOKIE_LAST_ALIVE) return null
   const key = parseCookies(cookies ?? "").get(legacyCookie(https))
   return key && KEY.test(key) ? guestIdOf(key) : null
@@ -33,7 +34,7 @@ async function guestUserId(context: GenericEndpointContext | null) {
     `guest:${hex(crypto.getRandomValues(new Uint8Array(16)))}`
   )
 }
-async function adoptGuest(guest: string, person: User) {
+export async function adoptGuest(guest: string, person: User) {
   const threads = commentsSchema.vitehubCommentThreads
   const messages = commentsSchema.vitehubCommentMessages
   const author = { authorId: person.id, authorName: person.name, authorImage: person.image ?? null }
@@ -46,6 +47,19 @@ async function adoptGuest(guest: string, person: User) {
 export const guestAccounts = anonymous({
   generateName: () => "Guest",
   onLinkAccount: ({ anonymousUser, newUser }) => adoptGuest(anonymousUser.user.id, newUser.user),
+})
+
+guestAccounts.hooks.after.push({
+  matcher: (ctx) => guestAccounts.hooks.after[0]?.matcher(ctx) ?? false,
+  handler: createAuthMiddleware(async (ctx) => {
+    const person = ctx.context.newSession?.user
+    if (!person || person.isAnonymous) return
+    const guest = await legacyGuest(ctx.headers?.get("cookie"), ctx.context.baseURL.startsWith("https:"))
+    if (!guest || guest === ctx.context.session?.user.id) return
+    await adoptGuest(guest, person)
+    const previous = await ctx.context.internalAdapter.findUserById(guest)
+    if (previous && Reflect.get(previous, "isAnonymous")) await ctx.context.internalAdapter.deleteUser(guest)
+  }),
 })
 
 export const guestUserHook = async (
