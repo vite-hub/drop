@@ -97,6 +97,7 @@ function viewer(kind, fetch = async () => ({ kind: "html", content: PRIVATE_HTML
     useAttachmentData: () => ({
       ready: ref(true),
       deferred: ref(false),
+      load: request,
       inline: (html) => html,
       // The doc's PDF boxes on this Drop: the first is among the 10 it shows, the second past them.
       pdfs: ref([ATTACHED]),
@@ -113,7 +114,7 @@ function viewer(kind, fetch = async () => ({ kind: "html", content: PRIVATE_HTML
         ready,
         send: (message) => {
           if (message.type === "editable") states.push(message.on)
-          if (["embed-data", "embed-page-data", "markers"].includes(message.type)) sent.push(message)
+          if (["embed-data", "embed-page-data", "file-data", "markers"].includes(message.type)) sent.push(message)
         },
       }
     },
@@ -256,6 +257,23 @@ for (const kind of ["html", "app"])
     assert.equal(request.mock.calls.length, 0)
     assert.deepEqual(sent, [])
   })
+
+test("the viewer reports missing files for print and keeps late downloads out of the next doc", async () => {
+  const old = Promise.withResolvers()
+  const { drop, receive, sent } = viewer("markdown", (path) =>
+    path === "/f/old.mp4" ? old.promise : Promise.resolve(path === "/f/pic.png" ? PAGE.src : null),
+  )
+  receive({ type: "files", paths: ["/f/old.mp4"] })
+  drop.value = { ...drop.value, id: "next" }
+  await nextTick()
+  receive({ type: "files", paths: ["/f/pic.png", "/f/missing.png"] })
+  old.resolve(new Blob(["old"]))
+  await old.promise
+  assert.deepEqual(sent, [
+    { type: "file-data", path: "/f/pic.png", data: PAGE.src },
+    { type: "file-data", path: "/f/missing.png", data: null },
+  ])
+})
 
 test("Markdown frames may fetch only links in their server-rendered embed boxes", async () => {
   const { receive, request, sent } = viewer("markdown")
