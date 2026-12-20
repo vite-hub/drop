@@ -1270,6 +1270,7 @@ async function bodyOf(
   labelPromise?: Promise<DropLabel | null>,
 ): Promise<Partial<DropDetail>> {
   const detail: Partial<DropDetail> = {}
+  let cachedExcerpt: string | null | undefined
   if (row.kind === "folder") {
     detail.children = await listFolder(row, event, { who })
     detail.items = detail.children.length
@@ -1294,6 +1295,7 @@ async function bodyOf(
         labelPromise,
       ])
       detail.content = rendered.source
+      cachedExcerpt = rendered.excerpt
       const { absoluteFavicons } = await import("../favicons")
       const { withPullRequestStates } = await import("../pull-request-state")
       detail.html = await absoluteFavicons(
@@ -1317,8 +1319,10 @@ async function bodyOf(
     }
     detail.url = new URL(`/f/${row.blobKey}?raw`, origin).href
   }
-  const { dropExcerpt } = await import("../og")
-  detail.excerpt = await dropExcerpt(row, detail.content)
+  if (cachedExcerpt === undefined) {
+    const { dropExcerpt } = await import("../og")
+    detail.excerpt = await dropExcerpt(row, detail.content)
+  } else detail.excerpt = cachedExcerpt ?? undefined
   return detail
 }
 

@@ -12,11 +12,12 @@ interface MarkdownRender {
   title: string
   html: string
   source: string
+  excerpt?: string | null
   tour?: TourStep[]
   retry?: true
   failed?: true
 }
-type Render = (text: string) => Promise<Omit<MarkdownRender, "source">>
+type Render = (text: string) => Promise<Omit<MarkdownRender, "source" | "excerpt">>
 
 const cached = defineCachedFunction(
   async (
@@ -26,7 +27,8 @@ const cached = defineCachedFunction(
     render: Render,
   ): Promise<MarkdownRender> => {
     const text = await source()
-    return { ...(await render(text)), source: text }
+    const { docLead } = await import("./og")
+    return { ...(await render(text)), source: text, excerpt: docLead("markdown", text).excerpt ?? null }
   },
   {
     name: "markdown",
