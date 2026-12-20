@@ -56,7 +56,6 @@ import type {
 } from "#shared/types"
 import { CommentSelectionBar, createCommentVisibility } from "vite-hub/ui"
 // Workaround: vite-hub/vitehub#7447
-// Keep the editor preview limited to composers and review styles until it includes Workbench columns.
 import "@vite-hub/ui-composer/styles/review.css"
 
 const {

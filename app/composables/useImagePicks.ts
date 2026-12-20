@@ -15,6 +15,7 @@ export function useImagePicks() {
   const attachments = useAgentAttachments(options)
   const edits = useAgentAttachments(options)
   const blockEditorSubmit = ref(false)
+  const unblockEditorSubmit = useTimeoutFn(() => (blockEditorSubmit.value = false), 0, { immediate: false })
   const picks = attachments.files
   const remove = (pick: PendingAttachment) => attachments.remove(pick.id)
 
@@ -52,17 +53,14 @@ export function useImagePicks() {
     files: computed({
       get: () => picks.value.map((pick) => pick.file),
       set: (next: File[]) => {
-        // The editor replaces a file in place. Validate before releasing the old preview,
-        // even when the draft already holds the maximum number of pictures.
         const current = picks.value
         if (next.length === current.length && next.some((file, i) => file !== current[i]?.file)) {
           problem.value = undefined
           edits.add(next.filter((file, i) => file !== current[i]?.file))
           if (problem.value) {
             edits.clear()
-            // Send requests form submission after nextTick in this same event turn.
             blockEditorSubmit.value = true
-            setTimeout(() => (blockEditorSubmit.value = false), 0)
+            unblockEditorSubmit.start()
             return
           }
           const replaced = current.filter((pick, i) => pick.file !== next[i])
