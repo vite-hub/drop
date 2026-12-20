@@ -71,6 +71,7 @@ function viewer(kind, fetch = async () => ({ kind: "html", content: PRIVATE_HTML
   const editable = ref(false)
   const clicks = []
   const ask = vi.fn()
+  const annotation = vi.fn()
   const states = []
   const sent = []
   const request = vi.fn(fetch)
@@ -168,6 +169,7 @@ function viewer(kind, fetch = async () => ({ kind: "html", content: PRIVATE_HTML
       bottom: ref(0),
       width: ref("readable"),
       annotations: {
+        receive: annotation,
         frameTool: ref("browse"),
         penStyle: ref({}),
         overlays: {},
@@ -178,7 +180,7 @@ function viewer(kind, fetch = async () => ({ kind: "html", content: PRIVATE_HTML
       errors,
     }),
   )
-  return { drop, sent, request, receive, pdfs, drawn, ready, editable, states, clicks, ask }
+  return { drop, sent, request, receive, pdfs, drawn, ready, editable, states, clicks, ask, annotation }
 }
 
 test("markers resend when a cold agent logo loads without a comment update", async () => {
@@ -399,6 +401,34 @@ function versioned() {
   }
   return { state, fetch }
 }
+
+test("opening an embedded image uses the version shown even if an older download finishes last", async () => {
+  const started = Promise.withResolvers()
+  const first = Promise.withResolvers()
+  let url = DROPS.image.url
+  const { receive, sent, annotation } = viewer("markdown", async (path) => {
+    if (path === `/api/drops/${LINK}`) return { ...DROPS.image, url }
+    if (path === DROPS.image.url) {
+      started.resolve()
+      return first.promise
+    }
+    return new Blob(["new"], { type: "image/png" })
+  })
+
+  receive({ type: "embeds", links: [LINK] })
+  await started.promise
+  url = "https://drop.example.com/f/new.png"
+  receive({ type: "ready" })
+  receive({ type: "embeds", links: [LINK] })
+  await vi.waitFor(() => assert.equal(sent.length, 1))
+  assert.equal(await sent[0].data.text(), "new")
+  first.resolve(new Blob(["old"], { type: "image/png" }))
+  await new Promise((resolve) => setImmediate(resolve))
+
+  receive({ type: "image", src: "blob:current", embed: LINK })
+  assert.equal(annotation.mock.lastCall[0].src, url)
+  assert.equal(sent.length, 1)
+})
 
 test("after a new version of an embedded PDF drop, the reloaded doc draws its pages from the new file", async () => {
   const { state, fetch } = versioned()

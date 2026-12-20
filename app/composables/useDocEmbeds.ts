@@ -99,7 +99,7 @@ export function useDocEmbeds(
       if (found.kind === "html" && found.content) return { data: { kind: "html", html: found.content } }
       if (found.kind === "image" && found.url) {
         const data = await readBlob(found.url)
-        imageUrls.set(link, found.url)
+        if (asked === generation) imageUrls.set(link, found.url)
         return { data: { kind: "image", data }, src: found.url }
       }
       if (video && found.url) return { data: { kind: "video", data: await readBlob(found.url), mime: video } }
