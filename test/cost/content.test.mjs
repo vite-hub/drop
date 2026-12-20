@@ -350,6 +350,7 @@ test("app publishing keeps only the latest file set", async () => {
   const keys = () => [...state.objects.keys()]
   const firstKeys = keys()
   const keepKey = firstKeys.find((key) => key.endsWith("/keep.css"))
+  queries.length = 0
   const next = await publishApp(who, {
     id: first.id,
     files: { "index.html": "second", "new.js": "new" },
@@ -360,6 +361,7 @@ test("app publishing keeps only the latest file set", async () => {
   // Replaced and removed files lose their blobs; the untouched one keeps its blob and isn't written again.
   assert.ok(firstKeys.filter((key) => key !== keepKey).every((key) => !state.objects.has(key)))
   assert.ok(state.objects.has(keepKey))
+  assert.ok(!queries.some(({ params }) => params.includes(keepKey)), "the unchanged file row stays in place")
   const detail = await dropDetail(await findDrop(first.id), who, "https://drop.example")
   assert.deepEqual(detail.files, { "index.html": "second", "keep.css": "a{}", "new.js": "new" })
   assert.equal(detail.versions.length, 1)
