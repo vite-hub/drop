@@ -7,6 +7,8 @@ const DOCUMENT_PATH =
 const markdownContentSecurityPolicy = (scriptHashes: string[]) =>
   `default-src 'none'; img-src https: data:; media-src https:; script-src 'self' ${scriptHashes.map((hash) => `'sha256-${hash}'`).join(" ")}; style-src 'unsafe-inline'; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`
 
+let markdownPolicy: string | undefined
+
 export default defineHandler(async (event) => {
   if (!["GET", "HEAD"].includes(event.req.method) || event.url.searchParams.has("raw")) return
 
@@ -18,15 +20,16 @@ export default defineHandler(async (event) => {
 
   const { requireBlobAccess } = await import("../utils/content-access")
   await requireBlobAccess(event, key)
+  const head = event.req.method === "HEAD"
   const readSource = async () => {
-    const [error, source] = await blob.get(key)
+    const [error, source] = isHtml && head ? await blob.head(key) : await blob.get(key)
     if (error?.code === "BLOB_NOT_FOUND") throw new HTTPError({ status: 404, statusText: "Not found" })
     if (error) {
       useLogger(event).error(error, { action: "storage" })
       throw new HTTPError({ status: 503, statusText: "File storage is temporarily unavailable." })
     }
     if (!source) throw new HTTPError({ status: 404, statusText: "Not found" })
-    return source.text()
+    return "text" in source ? source.text() : ""
   }
 
   event.res.headers.set("Cache-Control", "private, no-store")
@@ -37,14 +40,20 @@ export default defineHandler(async (event) => {
     const { htmlLanding, HTML_CONTENT_SECURITY_POLICY } = await import("#shared/html-landing")
     event.res.headers.set("Content-Security-Policy", HTML_CONTENT_SECURITY_POLICY)
     const text = await readSource()
-    return event.req.method === "HEAD" ? "" : htmlLanding(text, event.url.pathname)
+    return head ? "" : htmlLanding(text, event.url.pathname)
   }
-  const { renderMarkdownDocument, rendererScripts } = await import("../utils/markdown-document")
-  const { base64, sha256 } = await import("#shared/utils/bytes")
-  const scriptHashes = await Promise.all(
-    (await rendererScripts()).map(async (script) => base64(await sha256(new TextEncoder().encode(script)))),
-  )
-  event.res.headers.set("Content-Security-Policy", markdownContentSecurityPolicy(scriptHashes))
-  const rendered = await renderMarkdownDocument(readSource, event.url.pathname, key, event)
-  return event.req.method === "HEAD" ? "" : rendered
+  const { renderMarkdownCached, renderMarkdownDocument, rendererScripts } = await import("../utils/markdown-document")
+  if (!markdownPolicy) {
+    const { base64, sha256 } = await import("#shared/utils/bytes")
+    const scriptHashes = await Promise.all(
+      (await rendererScripts()).map(async (script) => base64(await sha256(new TextEncoder().encode(script)))),
+    )
+    markdownPolicy = markdownContentSecurityPolicy(scriptHashes)
+  }
+  event.res.headers.set("Content-Security-Policy", markdownPolicy)
+  if (head) {
+    await renderMarkdownCached(key, readSource, event)
+    return ""
+  }
+  return renderMarkdownDocument(readSource, event.url.pathname, key, event)
 })

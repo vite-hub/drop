@@ -140,6 +140,11 @@ test("a warm markdown file and detail render never fetch R2 source", async () =>
   const request = event(`/f/${key}`)
   const document = await markdownMiddleware(request)
   assert.match(document, /Source/)
+  const head = event(`/f/${key}`, "HEAD")
+  assert.equal(await markdownMiddleware(head), "")
+  const policy = request.res.headers.get("Content-Security-Policy")
+  assert.match(policy, /script-src 'self' 'sha256-/)
+  assert.equal(head.res.headers.get("Content-Security-Policy"), policy)
   assert.equal(calls.get, 1)
   assert.equal(calls.head, 0)
   assert.equal(request.res.headers.get("Cache-Control"), "private, no-store")
@@ -283,11 +288,18 @@ test("code-image quarantine uses an indexed target lookup independent of other r
   assert.equal(calls.head, 0)
 })
 
-test("an HTML file's HEAD sends no body", async () => {
+test("an HTML file's HEAD checks existence without downloading the file", async () => {
   const key = "00000000-0000-4000-8000-000000000001.html"
   insertDrop("html", { kind: "html", blob_key: key })
-  assert.match(await markdownMiddleware(event(`/f/${key}`)), /<iframe/)
-  assert.equal(await markdownMiddleware(event(`/f/${key}`, "HEAD")), "")
+  const get = event(`/f/${key}`)
+  assert.match(await markdownMiddleware(get), /<iframe/)
+  const head = event(`/f/${key}`, "HEAD")
+  assert.equal(await markdownMiddleware(head), "")
+  assert.deepEqual([...head.res.headers], [...get.res.headers])
+  assert.equal(calls.get, 1)
+  assert.equal(calls.head, 1)
+  state.objects.delete(key)
+  await missing(() => markdownMiddleware(event(`/f/${key}`, "HEAD")))
 })
 
 test("failed blob deletion never turns a private file public, and retries remove its cache", async () => {
