@@ -162,8 +162,7 @@ export async function reviewSession(
   const key = sessionKey(id, origin, target)
   const cached = live(key)
   if (cached) return cached
-  const pending = opening.get(key)
-  if (pending) {
+  for (let pending = opening.get(key); pending; pending = opening.get(key)) {
     const found = await pending
     if (found || !create) return found
   }

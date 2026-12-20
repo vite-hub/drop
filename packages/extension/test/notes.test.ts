@@ -69,6 +69,19 @@ describe("review sessions", () => {
     expect(drop.counts.session).toBe(1)
   })
 
+  test("tabs waiting for a missing notes session share the request to create it", async () => {
+    const notes = await import("../lib/notes")
+    const [lookup, first, second] = await Promise.all([
+      notes.reviewSession(site, "notes"),
+      notes.reviewSession(site, "notes", { create: true }),
+      notes.reviewSession(site, "notes", { create: true }),
+    ])
+    expect(lookup).toBeNull()
+    expect(first).not.toBeNull()
+    expect(second).toBe(first)
+    expect(drop.counts.session).toBe(2)
+  })
+
   test("unlinking forgets every session", async () => {
     const notes = await import("../lib/notes")
     const oauth = await import("../lib/oauth")
