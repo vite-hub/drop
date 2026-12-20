@@ -48,6 +48,7 @@ function revokePreview() {
 }
 
 async function load(src: string) {
+  if (task && task !== pdf?.loadingTask) void task.destroy()
   task = lib!.getDocument({ url: src, wasmUrl: PDF_WASM_URL })
   const opened = task
   const next = await opened.promise.catch((error: unknown) => {
@@ -56,7 +57,7 @@ async function load(src: string) {
     failed.value = !pdf
     reportClientError("pdf", error)
   })
-  if (lifecycle.signal.aborted || task !== opened) return void opened.destroy()
+  if (lifecycle.signal.aborted || task !== opened) return
   if (!next) {
     task = null
     return opened.destroy()
