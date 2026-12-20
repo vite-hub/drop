@@ -53,11 +53,12 @@ URL.revokeObjectURL = (url) => {
 }
 const component = Vue.ref()
 const visible = Vue.ref(true)
+window.pdfComments = Vue.shallowRef([])
 window.pdfSource = Vue.ref("/fixture.pdf")
 window.unmount = async () => { visible.value = false; await Vue.nextTick() }
 window.snapshot = () => component.value.pageAt()
 const app = Vue.createApp({ render: () => visible.value ? Vue.h(Viewer, {
-  ref: component, src: window.pdfSource.value, title: "JPEG2000", canComment: true,
+  comments: window.pdfComments.value, ref: component, src: window.pdfSource.value, title: "JPEG2000", canComment: true,
 }) : null })
 for (const name of ["UiTooltip", "UiButton", "UiSeparator", "Icon"]) {
   app.component(name, { setup: (_, { slots }) => () => Vue.h("span", slots.default?.()) })
@@ -111,6 +112,46 @@ test(
         const pixel = canvas.getContext("2d").getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data
         return pixel[0] > 180 && pixel[1] < 100 && pixel[2] < 100
       })
+      assert.deepEqual(
+        await page.evaluate(async () => {
+          const sheet = document.querySelector(".page")
+          const style = window.getComputedStyle
+          let reads = 0
+          window.getComputedStyle = (element, ...args) => {
+            if (element === sheet) reads++
+            return style(element, ...args)
+          }
+          try {
+            window.pdfComments.value = [250, 750].map((x, i) => ({
+              id: String(i),
+              n: i + 1,
+              pdfPage: 1,
+              ox: x,
+              oy: 500,
+              ow: 100,
+              oh: 200,
+            }))
+            await window.nextTick()
+            const pins = [...document.querySelectorAll(".pdf-pin")]
+            const areas = [...document.querySelectorAll(".pdf-area")]
+            return {
+              reads,
+              pins: pins.length,
+              areas: areas.length,
+              aligned: pins.every(
+                (pin, i) => pin.style.left === areas[i].style.left && pin.style.top === areas[i].style.top,
+              ),
+              spaced:
+                Math.abs(parseFloat(pins[1].style.left) - parseFloat(pins[0].style.left) - sheet.clientWidth / 2) <
+                0.01,
+            }
+          } finally {
+            window.getComputedStyle = style
+            window.pdfComments.value = []
+          }
+        }),
+        { reads: 1, pins: 2, areas: 2, aligned: true, spaced: true },
+      )
       assert.equal(
         await page.evaluate(async () => {
           const still = await snapshot()
