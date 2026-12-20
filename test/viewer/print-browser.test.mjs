@@ -492,6 +492,7 @@ test("Export as PDF asks for a long doc's files and drops in batches the viewer 
   const doc =
     `<h1>Plan</h1>${FILLER.repeat(3)}` +
     paths.map((path) => `<p><img src="${PENDING}" data-drop-image="${path}" alt=""></p>`).join("") +
+    `<p><img src="${PENDING}" data-drop-image="${paths[0]}" alt="Repeated"></p>` +
     links.map((link) => `<figure class="drop-embed" data-drop-embed="${link}"></figure>`).join("")
   const browser = await chromium.launch()
   try {
@@ -500,6 +501,7 @@ test("Export as PDF asks for a long doc's files and drops in batches the viewer 
     await frame.waitForFunction(() => window.printed.length > 0, null, { timeout: 20_000 })
     assert.deepEqual(await page.evaluate(() => window.rejected), [])
     assert.deepEqual(asked(await page.evaluate(() => window.posts)), { files: [...paths].sort(), embeds: links })
+    assert.equal(await frame.locator('img[alt="Repeated"]').getAttribute("src"), PNG)
     const [printed] = await frame.evaluate(() => window.printed)
     assert.deepEqual(
       { placeholders: printed.placeholders, unfilled: printed.unfilled, framesLoaded: printed.framesLoaded },
