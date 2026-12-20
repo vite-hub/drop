@@ -18,6 +18,7 @@ interface Pill {
   stop?: AbortController
   drafts: Map<string, unknown>
   mounting: boolean
+  rulesVersion: number
   pages?: Requests["destination.get"][1]["pages"]
   changed?: boolean
 }
@@ -118,10 +119,12 @@ async function rulesChanged(pill: Pill) {
     return
   }
   if (!pill.host?.isConnected) return
-  const destination = await send("destination.get", {})
   const review = globalThis.__dropReviewHost
+  const version = ++pill.rulesVersion
+  const destination = await send("destination.get", {})
+  if (!review || review.signal.aborted || version !== pill.rulesVersion) return
   pill.pages = destination.pages
-  if (review && destination.drop !== review.drop) await reload(pill)
+  if (destination.drop !== review.drop) await reload(pill)
 }
 
 function close(pill: Pill) {
@@ -142,7 +145,7 @@ export default defineContentScript({
       else void mount(globalThis.__dropExtension)
       return
     }
-    const pill: Pill = { mounting: false, drafts: new Map() }
+    const pill: Pill = { mounting: false, rulesVersion: 0, drafts: new Map() }
     globalThis.__dropExtension = pill
     browser.runtime.onMessage.addListener((message: unknown, _sender, reply: (shown: boolean) => void) => {
       if (typeof message !== "object" || message === null || !("type" in message)) return undefined

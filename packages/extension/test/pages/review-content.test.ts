@@ -33,6 +33,37 @@ test("does not mount when ViteHub's pill arrives while targets are loading", asy
   expect(mountReview).not.toHaveBeenCalled()
 })
 
+function mockToolbar() {
+  vi.mocked(mountReview).mockImplementation(() => {
+    const element = document.createElement("drop-review")
+    document.documentElement.append(element)
+    globalThis.__dropReviewHost!.signal.addEventListener("abort", () => element.remove())
+  })
+}
+
+test.each(["close", "refresh"])("an old destination reply cannot undo a toolbar %s", async (action) => {
+  vi.stubGlobal("defineContentScript", defineContentScript)
+  const { fakeBrowser } = await import("wxt/testing/fake-browser")
+  const { default: script } = await import("../../entrypoints/review.content")
+  const team = { drop: "https://team.example", connection: null, targets: [] }
+  vi.mocked(send).mockResolvedValue(team)
+  mockToolbar()
+  Reflect.apply(script.main, script, [])
+  await vi.waitFor(() => expect(mountReview).toHaveBeenCalledOnce())
+
+  const pending = Promise.withResolvers<{ drop: string }>()
+  vi.mocked(send).mockClear().mockReturnValueOnce(pending.promise)
+  const message = (type: string) => fakeBrowser.runtime.onMessage.trigger({ type }, {}, vi.fn())
+  void message("pill.rules")
+  expect(send).toHaveBeenLastCalledWith("destination.get", {})
+  void message(action === "close" ? "pill.toggle" : "pill.rules")
+  pending.resolve({ drop: "https://personal.example" })
+  await pending.promise
+
+  expect(send).not.toHaveBeenCalledWith("notes.targets", {})
+  expect(document.querySelectorAll("drop-review")).toHaveLength(action === "close" ? 0 : 1)
+})
+
 test("a page exception replaces the toolbar only when crossing between Drops", async () => {
   vi.stubGlobal("defineContentScript", defineContentScript)
   const { default: script } = await import("../../entrypoints/review.content")
@@ -40,11 +71,7 @@ test("a page exception replaces the toolbar only when crossing between Drops", a
   vi.mocked(send)
     .mockResolvedValueOnce({ ...common, drop: "https://team.example", pages: { only: false, paths: ["/mine"] } })
     .mockResolvedValueOnce({ ...common, drop: "https://personal.example", pages: { only: true, paths: ["/mine"] } })
-  vi.mocked(mountReview).mockImplementation(() => {
-    const element = document.createElement("drop-review")
-    document.documentElement.append(element)
-    globalThis.__dropReviewHost!.signal.addEventListener("abort", () => element.remove())
-  })
+  mockToolbar()
   Reflect.apply(script.main, script, [])
   await vi.waitFor(() => expect(mountReview).toHaveBeenCalledOnce())
   const team = globalThis.__dropReviewHost!
