@@ -4,6 +4,7 @@ import { defineCachedFunction } from "nitro/cache"
 import { useStorage } from "nitro/storage"
 import { resolveCacheKeys } from "ocache"
 import { version as comarkUiVersion } from "comark-ui/package.json"
+import { excerptOf, markdownLead } from "./document-text"
 
 export const MARKDOWN_CACHE_TTL = 60 * 60 * 24 * 30
 export const FAILED_RENDER_TTL = 5 * 60
@@ -27,8 +28,7 @@ const cached = defineCachedFunction(
     render: Render,
   ): Promise<MarkdownRender> => {
     const text = await source()
-    const { docLead } = await import("./og")
-    return { ...(await render(text)), source: text, excerpt: docLead("markdown", text).excerpt ?? null }
+    return { ...(await render(text)), source: text, excerpt: excerptOf(markdownLead(text).rest) ?? null }
   },
   {
     name: "markdown",
