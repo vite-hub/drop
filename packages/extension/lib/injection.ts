@@ -63,28 +63,26 @@ async function hasMountedPill(tabId: number) {
   }
 }
 
-export async function openTabs() {
-  return (await session.get("open")) ?? {}
+export function openOrigin(tabId: number) {
+  return session.get(`open:${tabId}`)
 }
 
 export async function markClosed(tabId: number) {
-  const { [String(tabId)]: _closed, ...rest } = await openTabs()
-  await session.set("open", rest)
+  await session.remove(`open:${tabId}`)
   await fold(tabId, false)
 }
 
 export async function folded(tabId: number) {
-  return String(tabId) in ((await session.get("folded")) ?? {})
+  return (await session.get(`folded:${tabId}`)) ?? false
 }
 
-async function fold(tabId: number, on: boolean) {
-  const { [String(tabId)]: _was, ...rest } = (await session.get("folded")) ?? {}
-  await session.set("folded", on ? { ...rest, [String(tabId)]: true } : rest)
+function fold(tabId: number, on: boolean) {
+  return on ? session.set(`folded:${tabId}`, true) : session.remove(`folded:${tabId}`)
 }
 
 export async function markOpen(tabId: number, origin: string) {
   await fold(tabId, false)
-  await session.set("open", { ...(await openTabs()), [String(tabId)]: origin })
+  await session.set(`open:${tabId}`, origin)
 }
 
 export async function inject(
@@ -130,7 +128,7 @@ export async function onTabLoaded(
   policy: Policy,
   settings: Settings,
 ) {
-  const manual = (await openTabs())[String(tabId)]
+  const manual = await openOrigin(tabId)
   const origin = originOf(tab.url ?? (manual ? await probe(tabId) : undefined))
   const wasOpen = origin !== undefined && manual === origin
   if (manual && !wasOpen) await markClosed(tabId)

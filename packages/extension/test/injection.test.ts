@@ -53,13 +53,13 @@ const elsewhere = async () =>
 
 describe("inject", () => {
   test("mounts the review script on a site and remembers the tab", async () => {
-    const { inject, openTabs, REVIEW_SCRIPT } = await import("../lib/injection")
+    const { inject, openOrigin, REVIEW_SCRIPT } = await import("../lib/injection")
     expect(await inject(1, policy)).toEqual({ ok: true, origin: "https://example.com" })
     expect(fakeBrowser.scripting.executeScript).toHaveBeenLastCalledWith({
       target: { tabId: 1 },
       files: [REVIEW_SCRIPT],
     })
-    expect(await openTabs()).toEqual({ 1: "https://example.com" })
+    expect(await openOrigin(1)).toBe("https://example.com")
   })
 
   test("never on the Drop or its drops' content origins", async () => {
@@ -85,6 +85,42 @@ describe("inject", () => {
 describe("after a load", () => {
   const press = { hand: "press" as const, kept: [] }
 
+  describe("with two tabs", () => {
+    beforeEach(() => {
+      pages[4] = "https://example.org/b"
+      granted.add(4)
+    })
+
+    test("opening two tabs together keeps both pills open on reload", async () => {
+      const { inject, onTabLoaded } = await import("../lib/injection")
+      await Promise.all([inject(1, policy), inject(4, policy)])
+      injected = []
+      await onTabLoaded(1, { url: pages[1] }, policy, press)
+      await onTabLoaded(4, { url: pages[4] }, policy, press)
+      expect(injected).toEqual([1, 4])
+    })
+
+    test("two kept sites loading together both start folded", async () => {
+      const { folded, onTabLoaded } = await import("../lib/injection")
+      const kept = { hand: "press" as const, kept: ["https://example.com", "https://example.org"] }
+      await Promise.all([
+        onTabLoaded(1, { url: pages[1] }, policy, kept),
+        onTabLoaded(4, { url: pages[4] }, policy, kept),
+      ])
+      expect([await folded(1), await folded(4)]).toEqual([true, true])
+    })
+
+    test("closing two tabs together forgets both manual choices", async () => {
+      const { markClosed, markOpen, onTabLoaded } = await import("../lib/injection")
+      await markOpen(1, "https://example.com")
+      await markOpen(4, "https://example.org")
+      await Promise.all([markClosed(1), markClosed(4)])
+      await onTabLoaded(1, { url: pages[1] }, policy, press)
+      await onTabLoaded(4, { url: pages[4] }, policy, press)
+      expect(injected).toEqual([])
+    })
+  })
+
   test("a tab nobody pressed gets nothing, not even a probe", async () => {
     const { onTabLoaded } = await import("../lib/injection")
     expect(await onTabLoaded(1, { url: "https://example.com/a" }, policy, press)).toBeUndefined()
@@ -93,12 +129,12 @@ describe("after a load", () => {
   })
 
   test("an open pill comes back while the grant holds, and closes when it's gone", async () => {
-    const { inject, onTabLoaded, openTabs } = await import("../lib/injection")
+    const { inject, onTabLoaded, openOrigin } = await import("../lib/injection")
     await inject(1, policy)
     expect(await onTabLoaded(1, {}, policy, press)).toMatchObject({ ok: true })
     granted.delete(1)
     expect(await onTabLoaded(1, {}, policy, press)).toBeUndefined()
-    expect(await openTabs()).toEqual({})
+    expect(await openOrigin(1)).toBeUndefined()
   })
 
   test("a kept site matches its exact origin", async () => {
@@ -124,15 +160,15 @@ describe("after a load", () => {
   })
 
   test("a kept-site mount does not follow a tab across ports or survive disabling the setting", async () => {
-    const { inject, onTabLoaded, openTabs } = await import("../lib/injection")
+    const { inject, onTabLoaded, openOrigin } = await import("../lib/injection")
     const kept = { hand: "press" as const, kept: ["https://example.com"] }
     expect(await onTabLoaded(1, { url: pages[1] }, policy, kept)).toMatchObject({ ok: true })
-    expect(await openTabs()).toEqual({})
+    expect(await openOrigin(1)).toBeUndefined()
     expect(await onTabLoaded(1, { url: pages[1] }, policy, press)).toBeUndefined()
     await inject(1, policy)
     pages[1] = "https://example.com:8443/"
     expect(await onTabLoaded(1, { url: pages[1] }, policy, kept)).toBeUndefined()
-    expect(await openTabs()).toEqual({})
+    expect(await openOrigin(1)).toBeUndefined()
   })
 
   test("a hand that shows by itself starts folded; a press opens it, and a reload keeps what the tab had", async () => {
