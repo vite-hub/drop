@@ -4,6 +4,7 @@ import { db } from "vite-hub/database"
 import { drops, dropTexts, dropVersions } from "../databases/default/index"
 import { boardText, parseBoard } from "#shared/board"
 import { splitFrontmatter } from "#shared/frontmatter"
+import { markdownBodyText } from "./document-text"
 import { DROP_KINDS } from "#shared/types"
 
 export const MAX_SEARCH_TEXT = 64_000
@@ -17,13 +18,6 @@ const ENTITIES = new Map([
   ["apos", "'"],
   ["nbsp", " "],
 ])
-
-export const markdownBodyText = (body: string) =>
-  body
-    .replace(/<!--[\s\S]*?-->/g, " ")
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/^\s{0,3}(?:#{1,6}|>+|[-*+]|\d+[.)]|`{3,}\w*|~{3,}\w*)\s?/gm, "")
-    .replace(/[*_~`|]+/g, " ")
 
 export function searchableText(kind: string, source: string) {
   let text = source

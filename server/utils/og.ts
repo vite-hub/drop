@@ -3,23 +3,11 @@ import { db } from "vite-hub/database"
 import { hex, sha256 } from "#shared/utils/bytes"
 import { dropTexts } from "../databases/default/index"
 import type { DropKind } from "#shared/types"
-import { markdownBodyText, SEARCH_KINDS } from "./search"
+import { SEARCH_KINDS } from "./search"
 import type { DropRow } from "./drops/types"
 import { escapeUTF8 as escapeHtml } from "entities"
-import { splitFrontmatter } from "#shared/frontmatter"
+import { clip, EXCERPT_LENGTH, excerptOf, markdownLead, plainLine } from "./document-text"
 import { defaultTreeAdapter, parse, type DefaultTreeAdapterTypes } from "parse5"
-
-const EXCERPT_LENGTH = 200
-
-const clip = (text: string, length: number) => {
-  const line = text
-    .replace(/\[!(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]/gi, " ")
-    .replace(/\s+/g, " ")
-    .replace(/ ([,.;:!?)])/g, "$1")
-    .trim()
-  if (line.length <= length) return line
-  return `${line.slice(0, length).replace(/\s+\S*$/, "")}…`
-}
 
 export async function dropExcerpt(row: DropRow, source?: string) {
   let text: string | null | undefined
@@ -36,12 +24,10 @@ export async function dropExcerpt(row: DropRow, source?: string) {
       .limit(1)
     text = found?.text
   }
-  return text ? clip(text, EXCERPT_LENGTH) || undefined : undefined
+  return text ? excerptOf(text) : undefined
 }
 
 const NON_CONTENT_TAGS = new Set(["head", "script", "style", "template", "svg", "title", "textarea"])
-
-const plainLine = (text: string) => text.replace(/\s+/g, " ").trim()
 
 function htmlLead(source: string) {
   type Node = DefaultTreeAdapterTypes.Node
@@ -69,18 +55,9 @@ function htmlLead(source: string) {
   return { headline: heading && plainLine(heading.join(" ")), rest: rest.join(" ") }
 }
 
-function markdownLead(source: string) {
-  const { body } = splitFrontmatter(source.replace(/^\uFEFF/, ""))
-  const heading = /^(?:[ \t]*(?:\r\n?|\n))* {0,3}#(?=[ \t\r\n]|$)([^\r\n]*)(?:\r\n?|\n|$)/.exec(body)
-  return {
-    headline: heading && plainLine(markdownBodyText(heading[1]!.replace(/[ \t]+#+[ \t]*$/, ""))),
-    rest: markdownBodyText(heading ? body.slice(heading[0].length) : body),
-  }
-}
-
 export function docLead(kind: "markdown" | "html", source: string) {
   const { headline, rest } = kind === "html" ? htmlLead(source) : markdownLead(source)
-  return { headline: headline || undefined, excerpt: clip(rest, EXCERPT_LENGTH) || undefined }
+  return { headline: headline || undefined, excerpt: excerptOf(rest) }
 }
 
 const CARD_KINDS: Record<DropKind, string> = {

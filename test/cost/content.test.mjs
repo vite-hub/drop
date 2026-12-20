@@ -117,13 +117,26 @@ test("a renamed browser publisher keeps their original actor label without a sec
 test("a warm markdown file and detail render never fetch R2 source", async () => {
   const key = "00000000-0000-4000-8000-000000000001.md"
   insertDrop("doc", { blob_key: key })
+  state.objects.set(key, { body: new Blob(["# Source\n\nRead the **first** paragraph."]), uploadedAt: new Date() })
   const row = await findDrop("doc")
   const first = await dropDetail(row, null, "https://drop.example")
+  assert.equal(first.excerpt, "Read the first paragraph.")
+  const [cacheKey] = await resolveCacheKeys({
+    options: { base: "", group: "nitro/functions", name: "markdown", getKey: () => key },
+  })
+  const cached = state.entries.get(cacheKey).value
+  assert.equal(cached.excerpt, first.excerpt)
+  cached.excerpt = "Already extracted."
   assert.equal(calls.get, 1)
   state.objects.delete(key) // A warm render remains usable through a source-store outage.
   const second = await dropDetail(row, null, "https://drop.example")
   assert.equal(second.content, first.content)
   assert.equal(second.html, first.html)
+  assert.equal(second.excerpt, "Already extracted.")
+  cached.excerpt = null
+  assert.equal((await dropDetail(row, null, "https://drop.example")).excerpt, undefined)
+  delete cached.excerpt
+  assert.equal((await dropDetail(row, null, "https://drop.example")).excerpt, first.excerpt)
   const request = event(`/f/${key}`)
   const document = await markdownMiddleware(request)
   assert.match(document, /Source/)
