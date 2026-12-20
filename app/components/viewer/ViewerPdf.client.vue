@@ -208,24 +208,33 @@ async function commentOnPage() {
 
 const pins = computed(() => {
   void layout.value
-  if (!loaded.value) return []
-  return (props.comments ?? []).flatMap((comment) => {
+  if (!loaded.value || !props.comments?.length) return []
+  const boxes = new Map<number, PdfPage["rect"]>()
+  return props.comments.flatMap((comment) => {
     if (comment.pdfPage === null) return []
-    const box = pageBox(comment.pdfPage)
-    if (!box) return []
-    const left = box.div.offsetLeft + box.x,
-      top = box.div.offsetTop + box.y
+    let box = boxes.get(comment.pdfPage)
+    if (!box) {
+      const page = pageBox(comment.pdfPage)
+      if (!page) return []
+      box = {
+        left: page.div.offsetLeft + page.x,
+        top: page.div.offsetTop + page.y,
+        width: page.width,
+        height: page.height,
+      }
+      boxes.set(comment.pdfPage, box)
+    }
+    const pin = {
+      left: `${box.left + (comment.ox / 1000) * box.width}px`,
+      top: `${box.top + (comment.oy / 1000) * box.height}px`,
+    }
     return [
       {
         comment,
-        pin: {
-          left: `${left + (comment.ox / 1000) * box.width}px`,
-          top: `${top + (comment.oy / 1000) * box.height}px`,
-        },
+        pin,
         area: comment.ow
           ? {
-              left: `${left + (comment.ox / 1000) * box.width}px`,
-              top: `${top + (comment.oy / 1000) * box.height}px`,
+              ...pin,
               width: `${(comment.ow / 1000) * box.width}px`,
               height: `${(comment.oh / 1000) * box.height}px`,
             }
