@@ -1,3 +1,4 @@
+import * as v from "valibot"
 import assert from "node:assert/strict"
 import { afterEach, beforeEach, test, vi } from "vite-plus/test"
 import { H3Event, toResponse } from "vite-hub/server"
@@ -13,7 +14,7 @@ import {
 const { previewLabel, previewOrigin, reviewBookmarklet, reviewQuery, siteAddress, siteAddressesFor, siteMatches } =
   await import("../../shared/review.ts")
 const { REVIEW_SCRIPT } = await import("../../shared/review-script.ts")
-const { readReviewToken, reviewThreads, seal, sealChoice, signReviewToken } =
+const { readReviewToken, reviewThreads, seal, sealChoice, signReviewToken, unseal } =
   await import("../../server/utils/review.ts")
 const { presenceRoom } = await import("../../server/utils/presence.ts")
 const { default: sitesPost } = await import("../../server/api/review/sites.post.ts")
@@ -496,9 +497,7 @@ test("a token is for the picked review and the page's origin only", async () => 
     "the page's own origin, not the pattern",
   )
 
-  // The page can read the token's claims, but not which drop it opens.
-  const payload = Buffer.from(guest.body.token.split(".")[1], "base64url").toString()
-  assert.doesNotMatch(payload, /previews/)
+  assert.ok(guest.body.token.startsWith("page."))
 
   // A choice works for its origin and its person only, and never as a token.
   const { body } = await sites(SITE)
@@ -524,7 +523,11 @@ test("a token is for the picked review and the page's origin only", async () => 
 test("page tokens are OAuth tokens for the page's review only, hide the drop, and expire", async () => {
   const event = request("/")
   const { token: value, expiresAt } = await signReviewToken(event, { d: "site", u: "ada", n: "Ada", o: SITE })
-  const [head, body, signature] = value.split(".")
+  assert.ok(value.startsWith("page."))
+  const { jwt } = await unseal(event, "review-page", v.object({ jwt: v.string() }), value.slice(5))
+  assert.equal(await readReviewToken(event, jwt), null, "a bare page JWT is not a session")
+  const wrap = async (jwt) => `page.${await seal(event, "review-page", { jwt })}`
+  const [head, body, signature] = jwt.split(".")
   const payload = JSON.parse(Buffer.from(body, "base64url").toString())
   assert.equal(payload.aud, "https://drop.example/api/review/page")
   assert.equal(payload.azp, "drop-review-page")
@@ -532,7 +535,7 @@ test("page tokens are OAuth tokens for the page's review only, hide the drop, an
   assert.equal(payload.scope, "")
   assert.equal(expiresAt, payload.exp * 1000)
   assert.equal(payload.exp - payload.iat, 12 * 3600)
-  assert.doesNotMatch(JSON.stringify(payload), /"site"/, "the page can't read which drop")
+  assert.equal(payload.drop_review.d, "site")
   const claims = await readReviewToken(event, value)
   assert.deepEqual(
     { d: claims.d, u: claims.u, n: claims.n, o: claims.o, x: claims.x },
@@ -552,9 +555,9 @@ test("page tokens are OAuth tokens for the page's review only, hide the drop, an
     vi.useRealTimers()
   }
   const forged = Buffer.from(JSON.stringify({ ...payload, sub: "owner" })).toString("base64url")
-  assert.equal(await readReviewToken(event, `${head}.${forged}.${signature}`), null, "a changed claim")
+  assert.equal(await readReviewToken(event, await wrap(`${head}.${forged}.${signature}`)), null, "a changed claim")
   const altered = (signature[0] === "A" ? "B" : "A") + signature.slice(1)
-  assert.equal(await readReviewToken(event, `${head}.${body}.${altered}`), null)
+  assert.equal(await readReviewToken(event, await wrap(`${head}.${body}.${altered}`)), null)
   assert.equal(await readReviewToken(event, `${value}:x`), null)
   const choice = await sealChoice(event, { id: "site" }, SITE, null)
   assert.equal(await readReviewToken(event, choice), null, "a choice isn't a token")
@@ -601,7 +604,20 @@ test("a guest's page token is theirs alone, and can't be moved to another guest"
   assert.match(oleClaims.g, /^guest:[\da-f]{32}$/)
   assert.notEqual(oleClaims.g, boClaims.g)
   assert.equal(oleClaims.u, null, "a guest is nobody's account")
-  assert.equal(JSON.parse(Buffer.from(ole.split(".")[1], "base64url").toString()).sub, oleClaims.g)
+  const other = "https://unrelated.example"
+  site("other", { site_url: other })
+  const choice = (await sites(other)).body.sites[0].choice
+  const event = post("/api/review/token", { origin: other, choice, name: "Another name" })
+  event.context.dropGuest = oleClaims.g
+  const second = (await json(await answer(tokenPost, event))).token
+  for (const value of [ole, second]) {
+    assert.ok(value.startsWith("page."))
+    assert.equal(value.includes(oleClaims.g), false)
+    assert.equal((await readReviewToken(request("/"), value)).g, oleClaims.g)
+  }
+  assert.equal((await comment(second, { body: "Another site" }, { origin: other })).status, 200)
+  const result = await json(await count(second, "/pricing?plan=pro", other))
+  assert.equal(result.threads[0].mine, true)
 
   await comment(ole, { body: "From Ole" })
   const threads = async (bearer) =>
@@ -609,9 +625,11 @@ test("a guest's page token is theirs alone, and can't be moved to another guest"
   assert.deepEqual(await threads(ole), [["From Ole", true]])
   assert.deepEqual(await threads(bo), [["From Ole", false]], "another guest's comment isn't Bo's")
 
-  const [head, body, signature] = ole.split(".")
+  const { jwt } = await unseal(event, "review-page", v.object({ jwt: v.string() }), ole.slice(5))
+  const [head, body, signature] = jwt.split(".")
   const payload = JSON.parse(Buffer.from(body, "base64url").toString())
-  const moved = `${head}.${Buffer.from(JSON.stringify({ ...payload, sub: boClaims.g })).toString("base64url")}.${signature}`
+  const forged = Buffer.from(JSON.stringify({ ...payload, sub: boClaims.g })).toString("base64url")
+  const moved = "page." + (await seal(event, "review-page", { jwt: `${head}.${forged}.${signature}` }))
   assert.equal(await readReviewToken(request("/"), moved), null)
   assert.equal((await count(moved, "/pricing?plan=pro")).status, 401)
 })

@@ -118,7 +118,7 @@ export async function keyedName(event: H3Event | undefined, purpose: string, val
 
 type SealPurpose =
   | "token"
-  | "review-drop"
+  | "review-page"
   | "choice"
   | "doc"
   | "folder-doc"
@@ -152,34 +152,38 @@ export async function unseal<T extends v.GenericSchema>(
   return error ? null : value
 }
 
-const ReviewDrop = v.object({ d: v.string() })
+const PageToken = v.object({ jwt: v.string() })
+const PAGE_PREFIX = "page."
 
 type PageReview = Pick<ReviewClaims, "d" | "n" | "o" | "a"> & ({ u: string; g?: undefined } | { u: null; g: string })
 
 export async function signReviewToken(event: H3Event, claims: PageReview) {
   const { d, n, o, a } = claims
-  const review = { d: await seal(event, "review-drop", { d }), n, o, ...(a ? { a } : {}) }
-  return claims.u === null
-    ? issuePageReviewToken(event, { userId: claims.g, review: { ...review, g: 1 } })
-    : issuePageReviewToken(event, { userId: claims.u, review })
+  const review = { d, n, o, ...(a ? { a } : {}) }
+  const { token: jwt, expiresAt } = await issuePageReviewToken(event, {
+    userId: claims.u ?? claims.g,
+    review: claims.u === null ? { ...review, g: 1 } : review,
+  })
+  // Reviewed sites must not see the drop or the cross-site OAuth subject.
+  const token = PAGE_PREFIX + (await seal(event, "review-page", { jwt }))
+  return { token, expiresAt }
 }
 
-const isJwt = (token: string) => /^eyJ[\w-]*\.[\w-]+\.[\w-]+$/.test(token)
-
-async function oauthReviewClaims(event: H3Event, token: string): Promise<ReviewClaims | null> {
-  const verified = await verifyReviewToken(event, token)
-  if (!verified) return null
+async function tokenClaims(event: H3Event, token: string): Promise<ReviewClaims | null> {
+  const page = token.startsWith(PAGE_PREFIX)
+  if (!page && !/^eyJ[\w-]*\.[\w-]+\.[\w-]+$/.test(token)) return unseal(event, "token", ReviewClaims, token)
+  const jwt = page ? (await unseal(event, "review-page", PageToken, token.slice(PAGE_PREFIX.length)))?.jwt : token
+  if (!jwt) return null
+  const verified = await verifyReviewToken(event, jwt)
+  if (!verified || verified.extension === page) return null
   const { sub, e, extension, review } = verified
-  const { g, d, ...rest } = review
-  if (extension) return { ...rest, d, u: sub, e, x: 1 }
-  const drop = await unseal(event, "review-drop", ReviewDrop, d)
-  return drop && { ...rest, d: drop.d, ...(g ? { u: null, g: sub } : { u: sub }), e }
+  const { g, ...rest } = review
+  if (extension) return { ...rest, u: sub, e, x: 1 }
+  return { ...rest, ...(g ? { u: null, g: sub } : { u: sub }), e }
 }
 
 export async function readReviewToken(event: H3Event, token: string, now = Date.now()): Promise<ReviewClaims | null> {
-  const claims = isJwt(token)
-    ? await oauthReviewClaims(event, token)
-    : await unseal(event, "token", ReviewClaims, token)
+  const claims = await tokenClaims(event, token)
   if (!claims || claims.e <= now) return null
   if (claims.x && !(await activeReviewGrant(event, claims, now))) return null
   return claims
