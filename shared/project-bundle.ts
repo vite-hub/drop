@@ -1,4 +1,4 @@
-import { decodeHTMLAttribute } from "entities"
+import { decodeHTMLAttribute, escapeAttribute } from "entities"
 import { lookup } from "mrmime"
 import { prependToHead } from "./html-head.ts"
 import { appLocation, appPageFor, pageAt, pageUrl } from "./project-url.ts"
@@ -175,12 +175,19 @@ export function buildProjectDocument(files: ProjectFiles, page: string): string 
     return `<!doctype html><html><head></head><body style="margin:0;min-height:100vh;display:grid;place-items:center;font-family:var(--font-sans);color:var(--muted-foreground)">${page} isn't in this project.</body></html>`
   }
   const html = source
-    .replace(/<link\b[^>]*\brel=["']?stylesheet["']?[^>]*>/gi, (tag) => {
-      const href = tag.match(/\bhref=["']([^"']+)["']/i)?.[1]
+    .replace(/<link(?=[\t\n\f\r />])((?:"[^"]*"|'[^']*'|[^'">])*)>/gi, (tag, attrs: string) => {
+      const attributes = tagAttributes(attrs)
+      const rel = attributes
+        .get("rel")
+        ?.toLowerCase()
+        .split(/[\t\n\f\r ]+/)
+      if (!rel?.includes("stylesheet") || rel.includes("alternate")) return tag
+      const href = attributes.get("href")
       const target = href ? resolvePath(page, href) : null
-      return target && files[target] !== undefined
-        ? `<style data-file="${target}">${inlineCss(files, target, files[target])}</style>`
-        : tag
+      if (!target || files[target] === undefined) return tag
+      const media = attributes.get("media")
+      const condition = media ? ` media="${escapeAttribute(media)}"` : ""
+      return `<style data-file="${escapeAttribute(target)}"${condition}>${inlineCss(files, target, files[target])}</style>`
     })
     .replace(
       /<script\b([^>]*)\bsrc=["']([^"']+)["']([^>]*)><\/script>/gi,
@@ -227,7 +234,7 @@ const SCRIPT_OR_COMMENT =
 const SCRIPT_TYPES =
   /^(?:|module|importmap|speculationrules|application\/(?:x-)?(?:java|ecma)script|text\/(?:(?:x-)?(?:java|ecma)script|javascript1\.[0-5]|jscript|livescript))$/i
 
-function scriptAttributes(attributes: string) {
+function tagAttributes(attributes: string) {
   const values = new Map<string, string>()
   for (const [, name, double, single, bare] of attributes.matchAll(
     /([^\t\n\f\r /=>]+)(?:[\t\n\f\r ]*=[\t\n\f\r ]*(?:"([^"]*)"|'([^']*)'|([^\t\n\f\r >]+)))?/g,
@@ -245,7 +252,7 @@ export function appLinkIssues(sent: ProjectFiles, paths: string[]): string[] {
     ([path, text]) =>
       /\.html?$/i.test(path) &&
       [...text.matchAll(SCRIPT_OR_COMMENT)].some(
-        ([, attrs]) => attrs !== undefined && scriptAttributes(attrs).get("type")?.toLowerCase() === "importmap",
+        ([, attrs]) => attrs !== undefined && tagAttributes(attrs).get("type")?.toLowerCase() === "importmap",
       ),
   )
   const issues = new Set<string>()
@@ -262,7 +269,7 @@ export function appLinkIssues(sent: ProjectFiles, paths: string[]): string[] {
     if (path.endsWith(".html") || path.endsWith(".htm")) {
       const html = text.replace(SCRIPT_OR_COMMENT, (_tag, attrs: string | undefined, body: string) => {
         if (attrs === undefined) return ""
-        const attributes = scriptAttributes(attrs)
+        const attributes = tagAttributes(attrs)
         const type = attributes.get("type") ?? ""
         const ess = type.replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, "")
         if (!SCRIPT_TYPES.test(ess)) return ""

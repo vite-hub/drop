@@ -71,6 +71,34 @@ test.each([
   60_000,
 )
 
+test("bundled stylesheets apply only when their media queries match", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 640, height: 480 } })
+    const html = buildProjectDocument(
+      {
+        "index.html": `<!doctype html>
+          <link rel="stylesheet" href="wide.css" media="(width > 800px)">
+          <link rel="stylesheet " href="print.css" media=print>
+          <main>Report</main>`,
+        "wide.css": "main { display: grid }",
+        "print.css": "main { display: none }",
+      },
+      "index.html",
+    )
+    assert.ok(html.includes('<style data-file="print.css" media="print">'))
+    await page.setContent(html)
+    const display = () => page.locator("main").evaluate((el) => getComputedStyle(el).display)
+    assert.equal(await display(), "block")
+    await page.setViewportSize({ width: 960, height: 480 })
+    assert.equal(await display(), "grid")
+    await page.emulateMedia({ media: "print" })
+    assert.equal(await display(), "none")
+  } finally {
+    await browser.close()
+  }
+}, 60_000)
+
 test("a chunk missing from the app warns, whichever way minified code imports it", () => {
   const paths = ["index.html", "assets/index-1.js"]
   const sent = {
