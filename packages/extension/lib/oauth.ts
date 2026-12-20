@@ -110,7 +110,7 @@ async function postToken(endpoint: string, form: Record<string, string>) {
 }
 
 let writes: Promise<unknown> = Promise.resolve()
-function serial<T>(task: () => Promise<T>): Promise<T> {
+export function serializeLinkWrite<T>(task: () => Promise<T>): Promise<T> {
   const run = writes.then(task, task)
   writes = run.catch(() => {})
   return run
@@ -164,7 +164,7 @@ async function save(drop: string, clientId: string, tokens: TokenResponse, start
     token: tokens.access_token,
     expiresAt: Date.now() + tokens.expires_in * 1000,
   }
-  return serial(async () => {
+  return serializeLinkWrite(async () => {
     const changed = previous ? (await linked(drop))?.id !== previous.id : started !== generation(drop)
     if (changed || !(await deployments()).some((item) => item.drop === drop)) throw new Unlinked("The link changed.")
     hold(access.token, saved.refreshToken)
@@ -289,7 +289,7 @@ export async function requireLink(expected?: string) {
 }
 
 export async function setDeployment(drop?: string) {
-  await serial(async () => {
+  await serializeLinkWrite(async () => {
     const current = await currentDrop()
     if (current === (drop ?? DEFAULT_DROP)) return
     if (!(await local.get("drops")) && (await linked(current))) await local.set("drops", await deployments())
@@ -308,7 +308,7 @@ export async function unlink({
   revoke?: boolean
   expected?: string
 } = {}) {
-  const current = await serial(async () => {
+  const current = await serializeLinkWrite(async () => {
     const address = drop ?? (await currentDrop())
     const stored = await linked(address)
     if (expected !== undefined && stored?.id !== expected) return
