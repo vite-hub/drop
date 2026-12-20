@@ -349,7 +349,8 @@ test("the extension's review session is an OAuth token for the review API only, 
   const forged = { ...claims, drop_review: { ...claims.drop_review, d: "other" } }
   const swapped = `${head}.${Buffer.from(JSON.stringify(forged)).toString("base64url")}.${signature}`
   assert.equal(await readReviewToken(request("/"), swapped), null, "a changed claim")
-  assert.equal(await readReviewToken(request("/"), `${head}.${body}.${signature.slice(0, -2)}AA`), null)
+  const altered = (signature[0] === "A" ? "B" : "A") + signature.slice(1)
+  assert.equal(await readReviewToken(request("/"), `${head}.${body}.${altered}`), null)
 })
 
 test("sealed extension sessions minted before the OAuth tokens still work until they expire", async () => {

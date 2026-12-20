@@ -553,7 +553,8 @@ test("page tokens are OAuth tokens for the page's review only, hide the drop, an
   }
   const forged = Buffer.from(JSON.stringify({ ...payload, sub: "owner" })).toString("base64url")
   assert.equal(await readReviewToken(event, `${head}.${forged}.${signature}`), null, "a changed claim")
-  assert.equal(await readReviewToken(event, `${head}.${body}.${signature.slice(0, -2)}AA`), null)
+  const altered = (signature[0] === "A" ? "B" : "A") + signature.slice(1)
+  assert.equal(await readReviewToken(event, `${head}.${body}.${altered}`), null)
   assert.equal(await readReviewToken(event, `${value}:x`), null)
   const choice = await sealChoice(event, { id: "site" }, SITE, null)
   assert.equal(await readReviewToken(event, choice), null, "a choice isn't a token")
