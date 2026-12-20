@@ -1,79 +1,11 @@
 import assert from "node:assert/strict"
-import { H3Event } from "vite-hub/server"
-import { afterEach, beforeEach, test, vi } from "vite-plus/test"
-import { insertDrop, migrate, reset, sql, state, who } from "../cost/harness.mjs"
+import { test } from "vite-plus/test"
+import { insertDrop } from "../cost/harness.mjs"
+import { PR, THREADS, connect, linked, mona, runDropRoute, setupGitHubReview, stubGitHub } from "./harness.mjs"
 
 const { default: threadPost } = await import("../../server/api/drops/[id]/github-thread.post.ts")
-const { authRequest } = await import("../../server/utils/logs.ts")
-const { saveGrant } = await import("../../server/utils/github-review.ts")
 
-migrate()
-
-const PR = "https://github.com/acme/app/pull/12"
-const mona = { login: "mona", id: 7, avatar_url: "https://avatars.example/mona", html_url: "https://github.com/mona" }
-const hubot = {
-  login: "hubot",
-  id: 8,
-  avatar_url: "https://avatars.example/hubot",
-  html_url: "https://github.com/hubot",
-}
-
-const THREADS = {
-  data: {
-    repository: {
-      pullRequest: {
-        reviewThreads: {
-          pageInfo: { hasNextPage: false, endCursor: null },
-          nodes: [
-            {
-              id: "PRRT_1",
-              isResolved: true,
-              isOutdated: false,
-              path: "src/app.ts",
-              line: 14,
-              startLine: null,
-              diffSide: "RIGHT",
-              comments: {
-                nodes: [
-                  {
-                    databaseId: 100,
-                    body: "Rename this",
-                    author: { __typename: "User", login: "hubot", databaseId: 8, avatarUrl: hubot.avatar_url },
-                    path: "src/app.ts",
-                    line: 14,
-                    replyTo: null,
-                    createdAt: "2026-12-01T12:00:00Z",
-                    url: `${PR}#discussion_r100`,
-                  },
-                  {
-                    databaseId: 101,
-                    body: "Done",
-                    author: { __typename: "User", login: "mona", databaseId: 7, avatarUrl: mona.avatar_url },
-                    path: "src/app.ts",
-                    line: 14,
-                    replyTo: { databaseId: 100 },
-                    createdAt: "2026-12-01T12:30:00Z",
-                    url: `${PR}#discussion_r101`,
-                  },
-                ],
-              },
-            },
-          ],
-        },
-      },
-    },
-  },
-}
-
-beforeEach(() => {
-  reset()
-  sql.exec("DELETE FROM account")
-  state.githubClientId = "Iv1.client"
-  state.githubClientSecret = "client-secret"
-  state.who = { ...who, role: "admin" }
-})
-
-afterEach(() => vi.unstubAllGlobals())
+setupGitHubReview()
 
 const reply = (id, body) => ({
   id,
@@ -89,10 +21,7 @@ const reply = (id, body) => ({
 /** Answers GitHub's thread list, and records what the route wrote. */
 function github() {
   const writes = []
-  vi.stubGlobal("fetch", async (input, init) => {
-    const req = new Request(input, init)
-    const { pathname } = new URL(req.url)
-    assert.equal(req.headers.get("authorization"), "Bearer gho_person")
+  stubGitHub(async (req, { pathname }) => {
     const text = await req.text()
     if (pathname === "/graphql" && !text.includes("mutation")) return Response.json(THREADS)
     writes.push([req.method, pathname, text])
@@ -108,33 +37,12 @@ function github() {
   return writes
 }
 
-function post(change, id = "doc") {
-  const event = new H3Event(
-    new Request(`https://drop.example/api/drops/${id}/github-thread`, {
-      method: "POST",
-      body: JSON.stringify({ change }),
-      headers: { "content-type": "application/json" },
-    }),
-  )
-  event.context.log = { set() {}, error() {}, warn() {} }
-  event.context.params = { id }
-  return authRequest.run(event, () => threadPost(event))
-}
-
-const connect = () =>
-  saveGrant(new H3Event(new Request("https://drop.example/")), "owner", {
-    token: "gho_person",
-    expiresAt: undefined,
-    refreshToken: undefined,
-    refreshTokenExpiresAt: undefined,
-    login: "owner",
-    id: 42,
+const post = (change, id = "doc") =>
+  runDropRoute(threadPost, "github-thread", id, {
+    method: "POST",
+    body: JSON.stringify({ change }),
+    headers: { "content-type": "application/json" },
   })
-
-async function linked() {
-  insertDrop("doc", { resources: JSON.stringify([{ url: PR }]) })
-  await connect()
-}
 
 test("a reply to a conversation on a line is posted under its first comment through the reader's GitHub connection", async () => {
   await linked()
