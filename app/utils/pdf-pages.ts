@@ -19,14 +19,20 @@ export function pdfjs() {
   return library
 }
 
-export async function openPdf(src: string): Promise<PDFDocumentProxy> {
+export async function openPdf(src: string, signal?: AbortSignal): Promise<PDFDocumentProxy> {
   const lib = await pdfjs()
+  signal?.throwIfAborted()
   const task = lib.getDocument({ url: src, wasmUrl: PDF_WASM_URL })
+  const cancelled = Promise.withResolvers<never>()
+  const cancel = () => cancelled.reject(signal?.reason)
+  signal?.addEventListener("abort", cancel)
   try {
-    return await task.promise
+    return await Promise.race([task.promise, cancelled.promise])
   } catch (error) {
     await task.destroy()
     throw error
+  } finally {
+    signal?.removeEventListener("abort", cancel)
   }
 }
 

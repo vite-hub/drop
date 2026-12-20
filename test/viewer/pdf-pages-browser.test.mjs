@@ -40,6 +40,21 @@ test(
         /InvalidPDFException/,
       )
       await expect.poll(() => page.workers().length).toBe(0)
+      const requested = Promise.withResolvers()
+      await page.route("**/stalled.pdf", (route) => requested.resolve(route))
+      await page.evaluate(() => {
+        window.controller = new AbortController()
+        window.loading = openPdf("/stalled.pdf", window.controller.signal).catch((error) => error.name)
+      })
+      const route = await requested.promise
+      assert.equal(page.workers().length, 1)
+      const error = await page.evaluate(() => {
+        window.controller.abort()
+        return window.loading
+      })
+      assert.equal(error, "AbortError")
+      await expect.poll(() => page.workers().length).toBe(0)
+      await route.abort()
       const result = await page.evaluate(async () => {
         const pdf = await openPdf("/fixture.pdf")
         const first = await renderPage(pdf, 1)

@@ -534,6 +534,23 @@ test("pages still queued when the frame reloads are neither opened nor drawn", a
   assert.equal(pdfs.length, 1)
 })
 
+test("a stalled PDF does not block the next version of a document", async () => {
+  const { drop, receive, sent } = viewer("markdown", reader(DROPS.pdf))
+  const stalled = Promise.withResolvers()
+  const open = vi.fn(globalThis.openPdf).mockImplementationOnce((_src, signal) => {
+    signal?.addEventListener("abort", () => stalled.reject(signal.reason))
+    return stalled.promise
+  })
+  vi.stubGlobal("openPdf", open)
+  receive({ type: "embed-page", link: LINK, page: 1 })
+  await vi.waitFor(() => assert.equal(open.mock.calls.length, 1))
+  drop.value = { ...drop.value, version: 2 }
+  await nextTick()
+  receive({ type: "embed-page", link: LINK, page: 2 })
+  await vi.waitFor(() => assert.equal(sent.length, 1))
+  assert.equal(sent[0].page, 2)
+})
+
 test("a new version of the doc closes the PDFs it had open", async () => {
   const { drop, receive, sent, pdfs } = viewer("markdown", reader(DROPS.pdf))
   receive({ type: "embed-page", link: LINK, page: 1 })
@@ -557,7 +574,7 @@ test("a PDF of 42 pages draws its page 42, and the viewer closes its PDFs when t
 })
 
 test("a page asked for again is drawn once, until the doc loads again", async () => {
-  const { receive, sent, drawn } = viewer("markdown", reader(DROPS.pdf))
+  const { receive, sent, drawn, pdfs } = viewer("markdown", reader(DROPS.pdf))
   receive({ type: "embed-page", link: LINK, page: 1 })
   receive({ type: "embed-page", link: LINK, page: 1 })
   await vi.waitFor(() => assert.equal(sent.length, 1))
@@ -570,6 +587,7 @@ test("a page asked for again is drawn once, until the doc loads again", async ()
   receive({ type: "embed-page", link: LINK, page: 1 })
   await vi.waitFor(() => assert.equal(sent.length, 2))
   assert.deepEqual(drawn, [1, 1])
+  assert.equal(pdfs.length, 1, "reloading the same version reuses the open PDF")
 })
 
 test("a page the viewer can't draw answers with why, so the doc stops waiting for it", async () => {
