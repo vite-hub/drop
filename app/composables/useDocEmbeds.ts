@@ -35,6 +35,7 @@ export function useDocEmbeds(
   })
 
   const pdfs = new Map<string, PDFDocumentProxy>()
+  let downloads = new AbortController()
   let generation = 0
   let queue: Promise<unknown> = Promise.resolve()
   function withPdf<T>(src: string, use: (pdf: PDFDocumentProxy) => Promise<T>): Promise<T> {
@@ -43,7 +44,7 @@ export function useDocEmbeds(
       if (asked !== generation) throw STALE
       let pdf = pdfs.get(src)
       pdfs.delete(src)
-      pdf ??= await openPdf(src)
+      pdf ??= await openPdf(src, downloads.signal)
       pdfs.set(src, pdf)
       for (const [old, stale] of pdfs) {
         if (pdfs.size <= OPEN_PDFS) break
@@ -67,6 +68,8 @@ export function useDocEmbeds(
   }
   function forget() {
     reloaded()
+    downloads.abort(STALE)
+    downloads = new AbortController()
     queue = queue.then(() => {
       const open = [...pdfs.values()]
       pdfs.clear()
