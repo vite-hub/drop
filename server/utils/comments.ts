@@ -120,7 +120,7 @@ export function dropThread(thread: CommentThread): DropThread | null {
     : null
 }
 
-export function commentsFailure(error: Error & { code: string }) {
+function commentsFailure(error: Error & { code: string }) {
   if (error.code === "COMMENTS_INVALID_INPUT")
     return new HTTPError({ status: 400, statusText: error.message, cause: error })
   return new HTTPError({ status: 503, statusText: "Comments are temporarily unavailable.", cause: error })
@@ -237,12 +237,7 @@ async function messageSessionsFor(messages: CommentMessage[], reader: Reader) {
   return sessions
 }
 
-export const toReply = (
-  message: CommentMessage,
-  reader: Reader,
-  attachments: Attachments,
-  thread?: string,
-): CommentReply => ({
+const toReply = (message: CommentMessage, reader: Reader, attachments: Attachments, thread?: string): CommentReply => ({
   id: message.id,
   body: message.body,
   authorId: message.author.id,

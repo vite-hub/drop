@@ -3,7 +3,7 @@ import type { CommentAttachment, DropComment, DropDecision, DropPick, DropPickMe
 type Decision = DropDecision & { pick: DropPick | null; thread: DropPickMessage[] }
 type Variant = { id: string; label: string }
 
-export type ChatMessage = {
+type ChatMessage = {
   kind: "message"
   id: string
   at: number
@@ -15,7 +15,7 @@ export type ChatMessage = {
   ref?: { label: string; comment: DropComment }
 }
 
-export type ChatQuestion = {
+type ChatQuestion = {
   kind: "question"
   id: string
   at: number

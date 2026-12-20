@@ -31,7 +31,7 @@ export type ChatEntry =
   | { kind: "question"; version: number; at: number; question: string; body: string; options: string[]; open: boolean }
   | (Said & { kind: "answer"; version: number; body: string; question: string; choices: string[]; text?: string })
 
-export const CHAT_LIMIT = 200
+const CHAT_LIMIT = 200
 
 export async function chatOf(drop: DropRow, who: Identity, since = 0) {
   const current = drop.head ?? drop
