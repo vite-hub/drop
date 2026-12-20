@@ -55,6 +55,12 @@ test("a doc with a tour link gets the preview next to it, and only then", async 
   assert.doesNotMatch(await render({ home: "markdown" }), /data-tab="preview"/)
 })
 
+test("the Ticket tab follows the closing issue, not the agent", async () => {
+  assert.match(await render({ ticket: true, agent: false }), /data-tab="ticket"/)
+  assert.match(await render({ review: false, ticket: true, agent: false }), /data-tab="ticket"/)
+  assert.doesNotMatch(await render({ ticket: false, agent: true }), /data-tab="ticket"/)
+})
+
 test("columns are stored per Drop kind, apart from the old panel layout", async () => {
   const seen = (props) => {
     const keys = []

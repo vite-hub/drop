@@ -1,38 +1,81 @@
-import { getOAuthProviderApi, type OAuthOptions, type OAuthProviderApi, type Scope } from "@better-auth/oauth-provider"
+import {
+  extendOAuthProvider,
+  getOAuthProviderApi,
+  type OAuthOptions,
+  type OAuthProviderApi,
+  type OAuthProviderExtension,
+  type Scope,
+} from "@better-auth/oauth-provider"
 import type { BetterAuthPlugin } from "better-auth"
 import { APIError, createAuthEndpoint } from "better-auth/api"
 import * as v from "valibot"
 import type { H3Event } from "vite-hub/server"
+import { REVIEW_TOKEN_HOURS } from "#shared/review"
 import { authFor } from "./identity"
-import { reviewResource } from "./oauth-resources"
+import { reviewPageResource, reviewResource } from "./oauth-resources"
 
 const REVIEW_GRANT = "urn:drop:grant-type:review-session"
+const PAGE_GRANT = "urn:drop:grant-type:review-page"
+const PAGE_CLIENT = "drop-review-page"
+const PAGE_TOKEN_SECONDS = REVIEW_TOKEN_HOURS * 3600
 const CLAIM = "drop_review"
 
-const Binding = v.object({ d: v.string(), n: v.string(), o: v.string(), grant: v.string() })
+const Binding = v.object({
+  d: v.string(),
+  n: v.string(),
+  o: v.string(),
+  grant: v.optional(v.string()),
+  a: v.optional(v.literal(1)),
+  g: v.optional(v.literal(1)),
+})
 const Issue = v.object({ clientId: v.string(), userId: v.string(), resource: v.string(), review: Binding })
-const Verify = v.object({ token: v.string(), resource: v.string() })
+const Verify = v.object({ token: v.string(), resources: v.array(v.string()) })
 const Verified = v.object({
   sub: v.string(),
   exp: v.number(),
+  azp: v.string(),
   aud: v.union([v.string(), v.array(v.string())]),
   [CLAIM]: Binding,
 })
 
-function providerOf(ctx: Parameters<typeof getOAuthProviderApi>[0], grant?: string): OAuthProviderApi {
+const pageClient: OAuthProviderExtension = {
+  clientDiscovery: {
+    id: PAGE_CLIENT,
+    matches: (clientId) => clientId === PAGE_CLIENT,
+    resolve: () => ({
+      clientId: PAGE_CLIENT,
+      name: "Drop site review",
+      disabled: false,
+      tokenEndpointAuthMethod: "none",
+      grantTypes: [PAGE_GRANT],
+      redirectUris: [],
+    }),
+  },
+}
+
+function providerOf(
+  ctx: Parameters<typeof getOAuthProviderApi>[0],
+  grant?: string,
+  expiresIn?: number,
+): OAuthProviderApi {
   // SAFETY: Better Auth returns the registered plugin object, and oauthProvider() keeps its options on `options`.
   const plugin = ctx.context.getPlugin("oauth-provider") as { options: OAuthOptions<Scope[]> } | null
   if (!plugin) throw new APIError("INTERNAL_SERVER_ERROR", { message: "Review tokens need the OAuth provider." })
-  return getOAuthProviderApi(ctx, plugin.options, grant)
+  const options = expiresIn ? { ...plugin.options, accessTokenExpiresIn: expiresIn } : plugin.options
+  return getOAuthProviderApi(ctx, options, grant)
 }
 
 export const reviewTokens = () =>
   ({
     id: "drop-review-tokens",
+    init(ctx) {
+      extendOAuthProvider(ctx, pageClient)
+    },
     endpoints: {
       issueReviewToken: createAuthEndpoint.serverOnly({ method: "POST", body: Issue }, async (ctx) => {
         const { clientId, userId, resource, review } = ctx.body
-        const provider = providerOf(ctx, REVIEW_GRANT)
+        const page = clientId === PAGE_CLIENT
+        const provider = page ? providerOf(ctx, PAGE_GRANT, PAGE_TOKEN_SECONDS) : providerOf(ctx, REVIEW_GRANT)
         const [client, user] = await Promise.all([
           provider.getClient(clientId),
           ctx.context.internalAdapter.findUserById(userId),
@@ -47,25 +90,36 @@ export const reviewTokens = () =>
         })
       }),
       verifyReviewToken: createAuthEndpoint.serverOnly({ method: "POST", body: Verify }, async (ctx) => {
-        const { token, resource } = ctx.body
+        const { token, resources } = ctx.body
         const active = await Promise.resolve(providerOf(ctx).requireActiveAccessToken(token)).catch(() => null)
         const payload = v.safeParse(Verified, active)
         if (!payload.success) return null
         const audience = [payload.output.aud].flat()
-        return audience.length === 1 && audience[0] === resource ? payload.output : null
+        const [only] = audience
+        return audience.length === 1 && only && resources.includes(only) ? { ...payload.output, aud: only } : null
       }),
     },
   }) satisfies BetterAuthPlugin
 
-export async function issueReviewToken(event: H3Event, input: Omit<v.InferInput<typeof Issue>, "resource">) {
+type Review = v.InferInput<typeof Binding>
+
+export async function issueReviewToken(event: H3Event, input: { clientId: string; userId: string; review: Review }) {
   const body = { ...input, resource: reviewResource(event.url.origin) }
   const { access_token, expires_at } = await authFor(event).api.issueReviewToken({ body })
   return { token: access_token, expiresAt: expires_at * 1000 }
 }
 
+export async function issuePageReviewToken(event: H3Event, input: { userId: string; review: Review }) {
+  const resource = reviewPageResource(event.url.origin)
+  const body = { ...input, clientId: PAGE_CLIENT, resource }
+  const { access_token, expires_at } = await authFor(event).api.issueReviewToken({ body })
+  return { token: access_token, expiresAt: expires_at * 1000 }
+}
+
 export async function verifyReviewToken(event: H3Event, token: string) {
-  const payload = await authFor(event).api.verifyReviewToken({
-    body: { token, resource: reviewResource(event.url.origin) },
-  })
-  return payload && { ...payload[CLAIM], u: payload.sub, e: payload.exp * 1000, x: 1 as const }
+  const extension = reviewResource(event.url.origin)
+  const page = reviewPageResource(event.url.origin)
+  const payload = await authFor(event).api.verifyReviewToken({ body: { token, resources: [extension, page] } })
+  if (!payload || (payload.aud === page) !== (payload.azp === PAGE_CLIENT)) return null
+  return { review: payload[CLAIM], sub: payload.sub, e: payload.exp * 1000, extension: payload.aud === extension }
 }

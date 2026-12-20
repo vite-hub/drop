@@ -5,6 +5,7 @@ import { insertDrop, migrate, reset, sql, state, who } from "../cost/harness.mjs
 const { presenceAllows, presenceIdentity, presenceOrigin, presenceRoom, presenceTicket } =
   await import("../../server/utils/presence.ts")
 const { signReviewToken } = await import("../../server/utils/review.ts")
+const { guestOf } = await import("../../server/utils/guests.ts")
 const { default: ticketPost } = await import("../../server/api/review/presence.post.ts")
 const { default: ticketPreflight } = await import("../../server/api/review/presence.options.ts")
 const { default: dropPresence } = await import("../../server/api/drops/[id]/presence.get.ts")
@@ -145,7 +146,13 @@ test("review.js trades its token for a short ticket, only for signed-in people w
 
   // On a review anyone may comment on, Ada gets a ticket because she comments; a guest has no name to show.
   site("open", { access: "comment" })
-  const { token: guestToken } = await signReviewToken(event("/"), { d: "open", u: null, n: "Bo (guest)", o: SITE })
+  const { token: guestToken } = await signReviewToken(event("/"), {
+    d: "open",
+    u: null,
+    g: await guestOf(event("/"), { mint: true }),
+    n: "Bo (guest)",
+    o: SITE,
+  })
   assert.equal((await ticket(guestToken)).status, 404)
   const { token: openToken } = await signReviewToken(event("/"), { d: "open", u: "ada", n: "Ada", o: SITE })
   assert.equal((await ticket(openToken)).status, 200)

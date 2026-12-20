@@ -4,6 +4,7 @@ import type { McpOAuthOptions } from "vite-hub/auth/mcp"
 import { db } from "vite-hub/database"
 import * as v from "valibot"
 import { FEED_PATH, grantKind, NOTES_PATH } from "#shared/oauth-consent"
+import { REVIEW_TOKEN_HOURS } from "#shared/review"
 import { oauthAccessToken, oauthClient, oauthConsent, oauthRefreshToken } from "../databases/default/index"
 
 export const NOTES_TOKEN_SECONDS = 300
@@ -22,6 +23,8 @@ export const everyplaceConnected = (userId: string) =>
 export const notesResource = (origin: string) => `${origin}${NOTES_PATH}`
 
 export const reviewResource = (origin: string) => `${origin}/api/review`
+
+export const reviewPageResource = (origin: string) => `${origin}/api/review/page`
 
 export const agentFeedResource = (origin: string) => `${origin}${FEED_PATH}`
 
@@ -104,6 +107,7 @@ export function dropOAuth(origin: string): McpOAuthOptions {
         { identifier: notes, accessTokenTtl: NOTES_TOKEN_SECONDS },
         feed,
         { identifier: reviewResource(origin), accessTokenTtl: NOTES_TOKEN_SECONDS },
+        { identifier: reviewPageResource(origin), accessTokenTtl: REVIEW_TOKEN_HOURS * 3600 },
       ],
       customIdTokenClaims: ({ user, scopes }) => ({
         ...(scopes.includes("profile") ? { name: user.name } : {}),

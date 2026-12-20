@@ -98,6 +98,7 @@ async function resolveIdentity(event: H3Event): Promise<Identity | null> {
     return null
   }
   const { user } = caller
+  if (user.isAnonymous) return null
   if (caller.kind === "browser" && user.banned) {
     logDenied(event, "banned")
     return null
@@ -118,7 +119,7 @@ const SESSION_COOKIE = /(?:^|;)\s*[^=;\s]+\.session_token=[^;\s]/
 
 export async function identityOf(userId: string): Promise<Identity | null> {
   const [person] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
-  if (!person || person.banned) return null
+  if (!person || person.banned || person.isAnonymous) return null
   const [member, teams] = await Promise.all([isMember(person.id), teamsOf(person.id)])
   if (!member) return null
   return {
