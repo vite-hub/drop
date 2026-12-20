@@ -175,6 +175,32 @@ for (const change of ["close", "save"])
     }
   })
 
+test("a slow board preview cannot overwrite the next saved scene", async () => {
+  vi.useFakeTimers()
+  const scene = [{ id: "one", version: 1 }]
+  const api = { getSceneElements: () => scene, getSceneElementsIncludingDeleted: () => scene, getFiles: () => ({}) }
+  const exportToBlob = async () => new Blob([String(scene[0].version)])
+  const first = Promise.withResolvers()
+  const writes = []
+  const { sync } = viewerSync({}, async (url, options) => {
+    if (url.endsWith("/images")) {
+      const version = atob(options.body.images[0].png)
+      if (version === "1") await first.promise
+      writes.push(version)
+    }
+    return { snapshot: { elements: scene } }
+  })
+  const board = sync({ restoreElements: (elements) => elements, exportToBlob }, api, scene, true)
+  await vi.advanceTimersByTimeAsync(1500)
+  scene[0].version++
+  board.onChange(scene)
+  await vi.advanceTimersByTimeAsync(4700)
+  first.resolve()
+  await vi.advanceTimersByTimeAsync(0)
+  assert.deepEqual(writes, ["1", "2"])
+  await board.stop()
+})
+
 for (const status of [429, 503, 403, 413])
   test(`board sync ${status}: retries transient failures and parks permanent refusals`, async () => {
     vi.useFakeTimers()

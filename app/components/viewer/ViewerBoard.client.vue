@@ -242,6 +242,8 @@ function layerIndexRepairs(stored: BoardElement[], restored: ReturnType<typeof r
   return repairs
 }
 
+let imageQueue = Promise.resolve()
+
 function sync(
   ex: Excalidraw,
   api: Api,
@@ -264,7 +266,18 @@ function sync(
   const saveTimer = useTimeoutFn(() => (busy = busy.then(save)), saveDelay, { immediate: false })
   let imageRevision = 0
   const imageDelay = ref(4000)
-  const imageTimer = useTimeoutFn(() => void images(), imageDelay, { immediate: false })
+  const imageTimer = useTimeoutFn(
+    () => {
+      const revision = imageRevision
+      imageQueue = imageQueue
+        .then(() => images(revision))
+        .catch((error: unknown) => {
+          reportClientError("board-images", error, { drop: id })
+        })
+    },
+    imageDelay,
+    { immediate: false },
+  )
   const imagesSoon = () => {
     imageRevision++
     imageTimer.stop()
@@ -429,9 +442,9 @@ function sync(
     { once: true, immediate: !keepView },
   )
 
-  async function images() {
-    if (!canEdit || queued.size) return
-    const revision = imageRevision
+  async function images(revision: number) {
+    const stale = () => stopped || queued.size > 0 || revision !== imageRevision
+    if (!canEdit || stale()) return
     const elements = api.getSceneElements()
     if (!elements.length) return
     const render = async (frame: (typeof elements)[number] | null) => {
@@ -450,19 +463,15 @@ function sync(
       })
       return base64(new Uint8Array(await blob.arrayBuffer()))
     }
-    try {
-      const frames = elements.filter((element) => element.type === "frame").slice(0, 20)
-      const out = []
-      for (const frame of [null, ...frames]) {
-        const png = await render(frame)
-        if (stopped || queued.size || revision !== imageRevision) return
-        out.push({ frame: frame?.id ?? "overview", png })
-      }
-      // doctor-disable-next-line nuxt/fetch/no-raw-fetch-in-setup -- an upload, from Excalidraw's callbacks in the browser
-      await $fetch(`/api/drops/${id}/board/images`, { method: "POST", body: { images: out } })
-    } catch (error) {
-      reportClientError("board-images", error, { drop: id })
+    const frames = elements.filter((element) => element.type === "frame").slice(0, 20)
+    const out = []
+    for (const frame of [null, ...frames]) {
+      const png = await render(frame)
+      if (stale()) return
+      out.push({ frame: frame?.id ?? "overview", png })
     }
+    // doctor-disable-next-line nuxt/fetch/no-raw-fetch-in-setup -- an upload, from Excalidraw's callbacks in the browser
+    await $fetch(`/api/drops/${id}/board/images`, { method: "POST", body: { images: out } })
   }
   if (canEdit) {
     imageDelay.value = 1500
