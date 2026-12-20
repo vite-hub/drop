@@ -6,6 +6,7 @@ import { useRafFn, useTimeoutFn } from "@vueuse/core"
 import { afterEach, test, vi } from "vite-plus/test"
 import { ref } from "vue"
 import { saveRetryDelay } from "../../app/utils/backoff.ts"
+import { base64 } from "../../shared/utils/bytes.ts"
 import { emptyBoard, mergeElements } from "../../shared/board.ts"
 
 test("a board save that keeps failing waits twice as long each time, then keeps trying once a minute", () => {
@@ -37,6 +38,7 @@ function viewerSync(unsaved, fetch, emit = () => {}) {
     "useTimeoutFn",
     "useIntervalFn",
     "useRafFn",
+    "base64",
     `${code}; return { sync, restoreSnapshot }`,
   )(
     { drop: { id: "board" } },
@@ -60,6 +62,7 @@ function viewerSync(unsaved, fetch, emit = () => {}) {
       return { pause: () => clearInterval(timer) }
     },
     useRafFn,
+    base64,
   )
 }
 
@@ -112,6 +115,90 @@ test("an imported board saves its normalized layer indices with the first reorde
   assert.deepEqual(restoreSnapshot(ex, stored.elements), scene)
   assert.deepEqual(emit.mock.lastCall, ["revision", 42])
   board.stop()
+})
+
+test("a rejected edit stays out of board previews until a later save succeeds", async () => {
+  vi.useFakeTimers()
+  const scene = [{ id: "one", version: 1 }]
+  const api = { getSceneElements: () => scene, getSceneElementsIncludingDeleted: () => scene, getFiles: () => ({}) }
+  const exportToBlob = vi.fn(async () => new Blob(["png"]))
+  const save = vi.fn().mockRejectedValueOnce({ status: 413 }).mockResolvedValue({})
+  const previews = vi.fn()
+  const { sync } = viewerSync({}, async (url, options) => {
+    if (url.endsWith("/images")) return previews(options.body)
+    if (options.method === "POST") return save()
+    return { snapshot: { elements: scene } }
+  })
+  const board = sync({ restoreElements: (elements) => elements, exportToBlob }, api, [], true)
+  board.onChange(scene)
+  await vi.advanceTimersByTimeAsync(1500)
+  assert.equal(exportToBlob.mock.calls.length, 0)
+  assert.equal(previews.mock.calls.length, 0)
+  scene[0].version++
+  board.onChange(scene)
+  await vi.advanceTimersByTimeAsync(4700)
+  assert.equal(save.mock.calls.length, 2)
+  assert.deepEqual(previews.mock.lastCall, [{ images: [{ frame: "overview", png: "cG5n" }] }])
+  await board.stop()
+})
+
+for (const change of ["close", "save"])
+  test(`a board ${change} during export skips the previous scene's remaining frames and upload`, async () => {
+    vi.useFakeTimers()
+    const scene = Array.from({ length: 20 }, (_, i) => ({ id: String(i), type: "frame", version: 1 }))
+    const api = { getSceneElements: () => scene, getSceneElementsIncludingDeleted: () => scene, getFiles: () => ({}) }
+    const overview = Promise.withResolvers()
+    const exportToBlob = vi.fn(() => overview.promise)
+    const previews = vi.fn()
+    const { sync } = viewerSync({}, async (url, options) => {
+      if (url.endsWith("/images")) return previews(options.body)
+      return { snapshot: { elements: scene } }
+    })
+    const board = sync({ restoreElements: (elements) => elements, exportToBlob }, api, scene, true)
+    await vi.advanceTimersByTimeAsync(1500)
+    assert.equal(exportToBlob.mock.calls.length, 1)
+    if (change === "close") await board.stop()
+    else {
+      scene[0].version++
+      board.onChange(scene)
+      await vi.advanceTimersByTimeAsync(700)
+    }
+    overview.resolve(new Blob(["png"]))
+    await vi.advanceTimersByTimeAsync(0)
+    assert.equal(exportToBlob.mock.calls.length, 1)
+    assert.equal(previews.mock.calls.length, 0)
+    if (change === "save") {
+      await vi.advanceTimersByTimeAsync(4000)
+      assert.equal(previews.mock.calls.length, 1)
+      assert.equal(previews.mock.lastCall[0].images.length, 21)
+      await board.stop()
+    }
+  })
+
+test("a slow board preview cannot overwrite the next saved scene", async () => {
+  vi.useFakeTimers()
+  const scene = [{ id: "one", version: 1 }]
+  const api = { getSceneElements: () => scene, getSceneElementsIncludingDeleted: () => scene, getFiles: () => ({}) }
+  const exportToBlob = async () => new Blob([String(scene[0].version)])
+  const first = Promise.withResolvers()
+  const writes = []
+  const { sync } = viewerSync({}, async (url, options) => {
+    if (url.endsWith("/images")) {
+      const version = atob(options.body.images[0].png)
+      if (version === "1") await first.promise
+      writes.push(version)
+    }
+    return { snapshot: { elements: scene } }
+  })
+  const board = sync({ restoreElements: (elements) => elements, exportToBlob }, api, scene, true)
+  await vi.advanceTimersByTimeAsync(1500)
+  scene[0].version++
+  board.onChange(scene)
+  await vi.advanceTimersByTimeAsync(4700)
+  first.resolve()
+  await vi.advanceTimersByTimeAsync(0)
+  assert.deepEqual(writes, ["1", "2"])
+  await board.stop()
 })
 
 for (const status of [429, 503, 403, 413])
