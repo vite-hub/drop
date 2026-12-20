@@ -419,9 +419,14 @@ await step("3. Markdown: a whole-page draft holds a publish until the card close
   check((await field.inputValue()) === "", "the old draft cannot be sent on the new version")
 })
 
+async function openChat(page) {
+  await page.locator(BAR).getByRole("button", { name: "Chat", exact: true }).click({ timeout: WAIT })
+}
+
 await step("4. Markdown: a draft answer holds a publish until the question folds", async (check) => {
   const poll = "\n\n::poll{#layout}\nWhich layout?\n\n- [ ] Tabs\n- [ ] Sidebar\n::"
   const { reader, writer, next } = await openReaders(V1, { poll })
+  await openChat(writer)
   const field = writer.getByRole("textbox", { name: "Your own answer" })
   const draft = "A different layout for the first version"
   await field.fill(draft)
@@ -431,6 +436,22 @@ await step("4. Markdown: a draft answer holds a publish until the question folds
   check((await field.inputValue()) === draft, "the draft answer is untouched")
   await writer.getByRole("button", { name: "Fold", exact: true }).click()
   check(await shows(writer, V2), "the new version shows after folding the question")
+})
+
+await step("4b. Markdown: a second multi-select poll opens its own row in new and open Chat", async (check) => {
+  const poll = ["layout", "colors"]
+    .map((id) => `\n\n::poll{#${id} multiple}\nChoose ${id}\n\n- [ ] One\n- [ ] Two\n::`)
+    .join("")
+  // Trailing polls only appear in Chat. Mid-document polls also have inline buttons.
+  const { writer } = await openReaders(V1 + poll + "\n\nAfter the questions.")
+  const frame = writer.frameLocator('iframe[title="Live plan"]:not([inert])')
+  const target = frame.locator('[data-question="colors"]')
+  const row = writer.getByRole("button", { name: /Choose colors/, expanded: true })
+  await target.click({ timeout: WAIT })
+  check(await until(() => row.isVisible()), "the second row opens on first mount")
+  await writer.getByRole("button", { name: /Choose layout/, expanded: false }).click({ timeout: WAIT })
+  await target.click({ timeout: WAIT })
+  check(await until(() => row.isVisible()), "the second row opens again with Chat already mounted")
 })
 
 await step("5. Markdown: a dismissed editor stays closed after a publish", async (check) => {
@@ -1568,6 +1589,7 @@ if (errors.length) console.log(`Page errors:\n${[...new Set(errors)].map((line) 
 await step("17. Markdown: remove a pasted image-only decision message", async (check) => {
   const poll = "\n\n::poll{#layout decide}\nWhich layout?\n\n- [ ] Tabs\n- [ ] Sidebar\n::"
   const { writer } = await openReaders(V1, { poll })
+  await openChat(writer)
   const field = writer.getByRole("textbox", { name: "Your own answer" })
   await field.fill("")
   await field.evaluate(
@@ -1583,14 +1605,16 @@ await step("17. Markdown: remove a pasted image-only decision message", async (c
   const remove = writer.getByRole("button", { name: "Remove your image message" })
   await remove.waitFor({ timeout: WAIT })
   const image = writer.getByRole("img", { name: "reply.png" })
-  await image.waitFor({ timeout: WAIT })
+  // The decision thread and the Chat timeline both show the attachment.
+  await image.first().waitFor({ timeout: WAIT })
   const patched = writer.waitForResponse(
     (response) => response.request().method() === "PATCH" && new URL(response.url()).pathname.includes("/decision/"),
   )
   await remove.click()
   check((await patched).ok(), "the viewer removes the saved message")
-  await image.waitFor({ state: "detached", timeout: WAIT })
+  await image.first().waitFor({ state: "detached", timeout: WAIT })
   await writer.reload()
+  await openChat(writer)
   await field.waitFor({ timeout: WAIT })
   check((await image.count()) === 0, "the image stays removed after reload")
 })
@@ -1840,9 +1864,9 @@ await step("20. Markdown: answering a question on a phone keeps the comment bein
   const draft = "An unsent page comment"
   await field.fill(draft, { timeout: WAIT })
   await (await openSheet(page)).getByRole("button", { name: "1 question to answer" }).click({ timeout: WAIT })
-  const dialog = page.getByRole("dialog", { name: "Question", exact: true })
-  await dialog.getByRole("button", { name: "Close", exact: true }).click({ timeout: WAIT })
-  await dialog.waitFor({ state: "hidden", timeout: WAIT })
+  const chat = page.getByRole("log", { name: "Chat" })
+  await chat.getByRole("button", { name: /Tabs/ }).press("Escape", { timeout: WAIT })
+  await chat.waitFor({ state: "hidden", timeout: WAIT })
   const more = phoneBar(page).getByRole("button", { name: /^More/ })
   check(await until(() => more.evaluate((element) => element === document.activeElement)), "focus returns to More")
   check((await field.inputValue({ timeout: WAIT })) === draft, "the page comment draft is retained")
@@ -1854,9 +1878,10 @@ await step("21. Answered questions keep number shortcuts and open from More in I
   await api(owner, `/api/drops/${doc.id}/decision`, { question: "layout", options: [1] }, "PUT")
   const page = await tab(owner)
   await open(page, `/drops/${doc.id}`)
+  await openChat(page)
   const sidebar = page.getByRole("button", { name: /Sidebar/, pressed: true })
   await sidebar.waitFor({ timeout: WAIT })
-  await page.locator("body").press("1")
+  await sidebar.press("1")
   const tabs = page.getByRole("button", { name: /Tabs/, pressed: true })
   check(await until(() => tabs.isVisible()), "1 selects the first option even when the question already has an answer")
 
@@ -1866,9 +1891,9 @@ await step("21. Answered questions keep number shortcuts and open from More in I
   await field.waitFor({ timeout: WAIT })
   check(await page.locator(BAR).isHidden(), "the docked bar takes the toolbar's place")
   await (await openSheet(page)).getByRole("button", { name: "View answer" }).click({ timeout: WAIT })
-  const question = page.getByRole("dialog", { name: "Question", exact: true })
-  await question.getByRole("button", { name: "Close", exact: true }).click()
-  await question.waitFor({ state: "hidden" })
+  const chat = page.getByRole("log", { name: "Chat" })
+  await chat.getByRole("button", { name: /Tabs/ }).press("Escape", { timeout: WAIT })
+  await chat.waitFor({ state: "hidden", timeout: WAIT })
   await phoneBar(page).locator('[data-usage="more"]:focus').waitFor({ timeout: WAIT })
   await page.close()
 })
@@ -2443,6 +2468,29 @@ await step("29. A page prefix in the search palette opens that page on Enter", a
   check((await options.nth(1).innerText()).includes("Show every drop matching “inb”"), "full search is one arrow away")
   await input.press("Enter")
   await page.waitForURL((url) => url.pathname === "/inbox")
+  await page.close()
+})
+
+await step("30. Dropping a file starts an upload only in your own Drops", async (check) => {
+  const page = await tab(owner)
+  const uploads = []
+  await page.route("**/api/files", (route) => {
+    if (route.request().method() === "POST") uploads.push(page.url())
+    return route.abort()
+  })
+  for (const path of ["/drops?tab=trash", "/drops?tab=with-me", "/drops"]) {
+    await open(page, path, "#drops")
+    await page
+      .locator('#drops [role="radiogroup"], #drops h1')
+      .first()
+      .evaluate((target) => {
+        const dataTransfer = new DataTransfer()
+        dataTransfer.items.add(new File(["hello"], "note.txt", { type: "text/plain" }))
+        target.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer }))
+      })
+  }
+  check(await until(() => uploads.includes(page.url())), "your own Drops starts the upload")
+  check(uploads.length === 1, "Trash and Shared with me ignore the file")
   await page.close()
 })
 

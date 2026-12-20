@@ -7,10 +7,8 @@ import {
   PILL_ACTIONS,
   PILL_DEFAULT,
   pillShortcut,
-  promptInMenu,
   reorderPill,
 } from "../../app/utils/pill-layout.ts"
-import { promptSlot } from "../../app/utils/agent-status.ts"
 
 const rows = (...ids) => ids.map((id) => ({ id }))
 
@@ -50,7 +48,7 @@ test("Draft stays in the menu by default, and a saved copy of the old default mo
     bar: ["comments", "share", "draft", "done"],
     named: ["comments", "share", "draft", "done"],
   }
-  assert.deepEqual(currentPill(saved).bar, ["copy-prompt", "comments", "share", "done"])
+  assert.deepEqual(currentPill(saved).bar, ["copy-prompt", "comments", "share", "agent", "done"])
   assert.deepEqual(currentPill(saved).named, ["comments", "share", "done"])
   for (const custom of [
     { ...saved, named: saved.named.filter((id) => id !== "share") },
@@ -60,6 +58,17 @@ test("Draft stays in the menu by default, and a saved copy of the old default mo
     assert.ok(currentPill(custom).bar.includes("draft"))
   const chosen = { ...saved, bar: ["share", "draft"], named: ["draft"] }
   assert.deepEqual(currentPill(chosen).bar, ["copy-prompt", "share", "draft"])
+})
+
+test("Chat joins the pill for a saved copy of the old default and for nobody who customized it", () => {
+  assert.deepEqual(PILL_DEFAULT.bar, ["copy-prompt", "comments", "share", "agent", "done"])
+  const saved = {
+    order: PILL_ACTIONS.filter((id) => id !== "copy-prompt"),
+    bar: ["comments", "share", "done"],
+    named: ["comments", "share", "done"],
+  }
+  assert.deepEqual(currentPill(saved).bar, ["copy-prompt", "comments", "share", "agent", "done"])
+  assert.deepEqual(currentPill({ ...saved, bar: ["comments", "done"] }).bar, ["copy-prompt", "comments", "done"])
 })
 
 test("Done is unbound until the user picks a letter or Shift and a letter", () => {
@@ -79,39 +88,4 @@ test("Copy prompt starts as an icon before Comments and respects a saved layout"
   assert.ok(!INBOX_PILL_DEFAULT.bar.includes("copy-prompt"))
   const hidden = { ...upgraded, bar: saved.bar }
   assert.deepEqual(currentPill(hidden), hidden)
-})
-
-const agent = ({ online = true, canStart = true, allowed = true, last = null, notice = null } = {}) => ({
-  machine: { online, canStart },
-  start: { project: "drop", last, allowed },
-  notice,
-})
-
-test("while a computer listens through Everyplace, the prompt's slot shows the agent and Copy prompt moves to the menu", () => {
-  assert.deepEqual(promptSlot(agent({ allowed: false, notice: { status: "working", at: 2 } })), {
-    kind: "status",
-    status: "working",
-  })
-  assert.deepEqual(promptSlot(agent({ allowed: false, notice: { status: "failed", at: 2 } })), {
-    kind: "status",
-    status: "failed",
-  })
-  assert.deepEqual(promptSlot(agent({ allowed: false })), { kind: "status", status: null })
-  assert.deepEqual(promptSlot(agent({ last: { status: "queued", at: 1 } })), { kind: "status", status: "starting" })
-  assert.deepEqual(promptSlot(agent()), { kind: "start" })
-  assert.equal(promptInMenu(PILL_DEFAULT, promptSlot(agent())), true)
-  assert.equal(promptInMenu(PILL_DEFAULT, promptSlot(agent({ allowed: false }))), true)
-})
-
-test("without Everyplace, with nobody listening or with computers that can't start sessions, Copy prompt keeps its slot", () => {
-  for (const slot of [
-    promptSlot(undefined),
-    promptSlot(agent({ online: false })),
-    promptSlot(agent({ online: false, allowed: false, notice: { status: "sent", at: 1 } })),
-    promptSlot(agent({ canStart: false })),
-  ]) {
-    assert.deepEqual(slot, { kind: "copy" })
-    assert.equal(promptInMenu(PILL_DEFAULT, slot), false)
-  }
-  assert.equal(promptInMenu({ bar: ["comments"] }, { kind: "copy" }), true)
 })

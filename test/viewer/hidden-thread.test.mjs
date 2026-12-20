@@ -12,7 +12,7 @@ const close = source.match(/function closeComments\(\) \{[\s\S]*?\n\}/)[0]
 const show = ["showPanel", "showComments"]
   .map((name) => source.match(new RegExp(`function ${name}\\([\\s\\S]*?\\n\\}`))[0])
   .join("\n")
-  .replace('tab: "comments" | "agent"', "tab")
+  .replace('tab: "comments" | "chat"', "tab")
 const toggleArea = source.match(/function toggleCommentArea\(\) \{[\s\S]*?\n\}/)[0]
 const annotationSource = readFileSync(new URL("../../app/composables/useViewerAnnotations.ts", import.meta.url), "utf8")
 const select = annotationSource.match(/function commentOnSelection\(suggest = false\) \{[\s\S]*?\n  \}/)[0]

@@ -2,56 +2,17 @@ import { and, eq, gt, isNotNull, isNull, like, or } from "drizzle-orm"
 import type { H3Event } from "vite-hub/server"
 import type { McpOAuthOptions } from "vite-hub/auth/mcp"
 import { db } from "vite-hub/database"
-import * as v from "valibot"
-import { FEED_PATH, grantKind, NOTES_PATH } from "#shared/oauth-consent"
+import { NOTES_PATH } from "#shared/oauth-consent"
 import { REVIEW_TOKEN_HOURS } from "#shared/review"
 import { oauthAccessToken, oauthClient, oauthConsent, oauthRefreshToken } from "../databases/default/index"
 
 export const NOTES_TOKEN_SECONDS = 300
-
-export const EVERYPLACE = "Everyplace"
-
-export const everyplaceConnected = (userId: string) =>
-  db
-    .select({ id: oauthConsent.id })
-    .from(oauthConsent)
-    .innerJoin(oauthClient, eq(oauthClient.clientId, oauthConsent.clientId))
-    .where(and(eq(oauthConsent.userId, userId), eq(oauthClient.name, EVERYPLACE)))
-    .limit(1)
-    .then((rows) => rows.length > 0)
 
 export const notesResource = (origin: string) => `${origin}${NOTES_PATH}`
 
 export const reviewResource = (origin: string) => `${origin}/api/review`
 
 export const reviewPageResource = (origin: string) => `${origin}/api/review/page`
-
-export const agentFeedResource = (origin: string) => `${origin}${FEED_PATH}`
-
-export async function everyplaceGrant(userId: string, now = Date.now()) {
-  const rows = await db
-    .select({
-      resources: oauthRefreshToken.resources,
-      revoked: oauthRefreshToken.revoked,
-      expiresAt: oauthRefreshToken.expiresAt,
-    })
-    .from(oauthConsent)
-    .innerJoin(oauthClient, and(eq(oauthClient.clientId, oauthConsent.clientId), eq(oauthClient.name, EVERYPLACE)))
-    .innerJoin(
-      oauthRefreshToken,
-      and(eq(oauthRefreshToken.clientId, oauthConsent.clientId), eq(oauthRefreshToken.userId, userId)),
-    )
-    .where(eq(oauthConsent.userId, userId))
-  const tokens = rows.map(({ resources, revoked, expiresAt }) => ({
-    resources: resources ? v.parse(v.array(v.string()), JSON.parse(resources)) : [],
-    live: revoked === null && (expiresAt === null || expiresAt.getTime() > now),
-  }))
-  const feed = tokens.filter(({ resources }) => resources.some((resource) => grantKind(resource) === "feed"))
-  return {
-    scope: grantKind(tokens.filter(({ live }) => live).flatMap(({ resources }) => resources)),
-    signIn: feed.length > 0 && !feed.some(({ live }) => live),
-  }
-}
 
 export async function liveNotesGrant(
   event: H3Event,
@@ -95,9 +56,8 @@ export async function revokeAgentClient(userId: string, clientId: string) {
 export function dropOAuth(origin: string): McpOAuthOptions {
   const mcp = `${origin}/mcp`
   const notes = notesResource(origin)
-  const feed = agentFeedResource(origin)
   return {
-    resource: [mcp, notes, feed],
+    resource: [mcp, notes],
     loginPage: "/oauth",
     provider: {
       codeExpiresIn: 30 * 60,
@@ -105,7 +65,6 @@ export function dropOAuth(origin: string): McpOAuthOptions {
       resources: [
         mcp,
         { identifier: notes, accessTokenTtl: NOTES_TOKEN_SECONDS },
-        feed,
         { identifier: reviewResource(origin), accessTokenTtl: NOTES_TOKEN_SECONDS },
         { identifier: reviewPageResource(origin), accessTokenTtl: REVIEW_TOKEN_HOURS * 3600 },
       ],

@@ -3,14 +3,14 @@ import { commentsSchema } from "vite-hub/comments/database"
 import type { DropAction, DropChoice } from "../../../shared/types.ts"
 import { sql } from "drizzle-orm"
 import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core"
-import { agentFeedEvents, agentFeedListeners, dropAgentSessions } from "./agent-feed"
+import { dropAgentSessions } from "./agent-feed"
 import { quotaReservations } from "./quotas"
 import { abuseReports } from "./trust"
 import { skillSettings } from "./skills"
 import { uiUsage } from "./usage"
 import { reviewSubmissions } from "./review-submissions"
 import { commentFieldSchemas, invitation, member, organization, subscription } from "./teams"
-import { activityCursor, webhookAttempts, webhookAudit, webhookPolicies, webhookSends, webhooks } from "./webhooks"
+import { activityCursor, webhookAudit, webhookPolicies, webhookSends, webhooks } from "./webhooks"
 import {
   blobCleanup,
   codeImages,
@@ -28,6 +28,7 @@ import {
   suggestionAcceptances,
 } from "./drops"
 import {
+  deviceCode,
   jwks,
   oauthAccessToken,
   oauthClient,
@@ -471,12 +472,9 @@ export const rateLimit = sqliteTable("rate_limit", {
 })
 
 export {
-  agentFeedEvents,
-  agentFeedListeners,
   dropAgentSessions,
   commentFieldSchemas,
   activityCursor,
-  webhookAttempts,
   webhookAudit,
   webhookPolicies,
   webhookSends,
@@ -504,6 +502,7 @@ export {
   dropVersions,
   dropVisits,
   suggestionAcceptances,
+  deviceCode,
   jwks,
   oauthAccessToken,
   oauthClient,
@@ -516,8 +515,6 @@ export {
 
 export default defineDatabase({
   schema: {
-    agentFeedEvents,
-    agentFeedListeners,
     dropAgentSessions,
     appUploads,
     quotaReservations,
@@ -535,7 +532,6 @@ export default defineDatabase({
     commentResolutionSessions,
     watchEvents,
     activityCursor,
-    webhookAttempts,
     webhookAudit,
     webhookPolicies,
     webhookSends,
@@ -563,6 +559,7 @@ export default defineDatabase({
     dropVersions,
     dropVisits,
     suggestionAcceptances,
+    deviceCode,
     invitation,
     jwks,
     member,

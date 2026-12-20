@@ -75,7 +75,6 @@ const entry = `
   window.usePaletteOpener = () => () => window.paletteOpened++
   window.injectDrop = () => undefined
   window.injectSiteCommentFields = () => ({ schema: Vue.ref(null), missing: Vue.ref([]), take: () => ({}) })
-  window.useAgentOwner = () => Vue.ref(false)
   window.injectDropComments = () => ({ canResolve: () => false })
   window.useTabCapture = () => ({ active: Vue.ref(false), exact: Vue.ref(true) })
   window.injectReviewDraft = () => ({ body: Vue.ref(""), clear() {}, images: { picks: Vue.ref([]) }, scope: Vue.ref("site") })

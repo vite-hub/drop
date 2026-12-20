@@ -7,7 +7,6 @@ const props = defineProps<{
   address?: string
   build?: string
   dockTop?: number
-  agent?: boolean
   reviewing: boolean
   comments: DropComment[]
   screenshots: Map<string, SiteReviewItem["screenshot"]>
@@ -19,7 +18,6 @@ const emit = defineEmits<{
   browse: []
   copyLink: [comment: DropComment]
   copyPrompt: [comment: DropComment]
-  sendToAgent: [comment: DropComment]
   copyImage: [comment: DropComment, url: string]
   focus: [comment: DropComment]
   resolve: [id: string, resolved: boolean]
@@ -103,7 +101,6 @@ function openHere(event: SubmitEvent) {
     ref="siteFrame"
     :address="framed"
     :build="build"
-    :agent="agent"
     :dock-top="dockTop"
     :drop="drop"
     :reviewing="reviewing"
@@ -269,7 +266,6 @@ function openHere(event: SubmitEvent) {
         @copy-image="(comment, url) => emit('copyImage', comment, url)"
         @copy-link="emit('copyLink', $event)"
         @copy-prompt="emit('copyPrompt', $event)"
-        @send-to-agent="emit('sendToAgent', $event)"
         @focus="emit('focus', $event)"
         @resolve="(id, resolved) => emit('resolve', id, resolved)"
       >

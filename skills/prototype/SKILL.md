@@ -15,7 +15,7 @@ Done when the question fits in one sentence and you can list what stays fixed.
 
 ## 2. Pick the directions
 
-Choose 3 to 6 directions that differ in their idea: layout, metaphor, density, interaction. Two colour schemes of one layout are one direction. Name each item `Thing · variation`, such as `Pricing card · compact` or `Hero · split image`, and give it a one-line note that says what it tries. People and agents point at items by that name ("make Hero · split image denser"), so keep names unique and sayable; `Variant B` says nothing. If two notes could swap names, replace one of them.
+Choose 3 to 6 directions that differ in their idea: layout, metaphor, density, interaction. Each one must be a genuinely different answer to the question, one a reviewer could prefer for a reason the others don't offer. Two colour schemes of one layout are one direction, and so are two spacings of one idea. Name each item `Thing · variation`, such as `Pricing card · compact` or `Hero · split image`, and give it a one-line note that says what it tries. People and agents point at items by that name ("make Hero · split image denser"), so keep names unique and sayable; `Variant B` says nothing. If two notes could swap names, replace one of them.
 
 Done when every item has a name and a note no other item could carry.
 
@@ -92,25 +92,29 @@ Check the audience before publishing. On personal and team hosts, anyone with th
 
 Call `list_folders` and use a folder that fits the audience and purpose. Publish ONE page with `publish`: `html`, a `title`, a `slug`, `lifetime: "temporary"` unless it goes in a folder, and a `changelog` that names the question the items answer. Fix any warnings from `publish` and submit corrections with `previous` and `base`. Only open the prototype if the user asks for a visual check. One page holds every item; a doc of links or one drop per item splits the comments and the comparison.
 
-Give the user that link first, then tell reviewers how to answer: the page opens on the canvas; click a name to copy it, double-click it (or press 1–9) to open the item full size and ← → to step, Esc to go back; comment on the parts they like or dislike, and say in a comment which item to keep or what to combine.
+Give the user that link first, then tell reviewers how to answer: the page opens on the canvas; click a name to copy it, double-click it (or press 1–9) to open the item full size and ← → to step, Esc to go back; comment on the parts they like or dislike.
+
+Ask which one they like as a decision in the same publish, so it shows in the drop's chat: a `::poll` that asks "Which do you like?" with one option per item, named as on the canvas (`1. Pricing · three tiers`, `2. Pricing · mobile stack`…). Each round's publish asks again with the items still in play; the new question replaces the old one.
 
 ## 5. Read the round
 
-Call `read_drop`. Sort every open comment into its item: the item's id shows as `#v-…` at the start of the selector, and otherwise the quoted text or the element's first words are in that item's section of your source. A comment on the whole page that names no item blocks you: `reply` asking which one it means.
+Call `read_drop`, and `chat` for the answer to the decision and messages in order. Sort every open comment into its item: the item's id shows as `#v-…` at the start of the selector, and otherwise the quoted text or the element's first words are in that item's section of your source. A message on the whole page that names no item blocks you: ask in `chat` which one it means.
 
-For each item decide: keep, drop, change, or try another. Done when every open comment sits under an item or has a question waiting for an answer.
+For each item decide: keep, change, or try another. An item nobody commented on or picked goes. Done when every open comment sits under an item or has a question waiting for an answer.
 
 ## 6. Publish the next round
 
 - "Change this one": edit that section in place. Keep its `id` and name, so its comments stay pinned and its spot on the canvas stays.
 - "Try another": add a new section with a new `id` and name, and keep the original.
-- "Drop it": remove only that section.
+- "Drop it", or no comment and no vote this round: remove that section.
 
-Publish with `previous`, a `changelog` that says what the reviewers' comments changed, and `resolves` with the comments you addressed. Repeat from step 5 until the user picks one.
+Iterate only on the items people commented on or picked. A round that keeps every item tells the reviewers nothing.
+
+Publish with `previous`, a `changelog` that says what the reviewers' comments changed, `resolves` with the comments you addressed, and the decision again with the remaining items. Apply comments without answering each one; write in `chat` only to answer a question or say what changed. Repeat from step 5 until the user picks one.
 
 ## 7. Capture the verdict
 
-Publish a last version, or reply in the deciding comment, with the verdict: the item chosen, why, and what was rejected. Then tell the user the verdict and what to carry into the real code. Port the idea into the codebase's own components and styles; the prototype's markup stays in Drop.
+Publish a last version, or write in `chat`, with the verdict: the item chosen, why, and what was rejected. Then tell the user the verdict and what to carry into the real code. Port the idea into the codebase's own components and styles; the prototype's markup stays in Drop.
 
 ## A prototype that needs several files
 

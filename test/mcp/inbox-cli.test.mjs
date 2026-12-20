@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { execFile } from "node:child_process"
+import { tmpdir } from "node:os"
 import { promisify } from "node:util"
 import { test } from "vite-plus/test"
 import { run } from "../../scripts/inbox.mjs"
@@ -114,7 +115,7 @@ test("send needs an address unless it is a review to yourself, and a body", asyn
 })
 
 test("it refuses to run without a token, over clear http, or with the token as an argument", async () => {
-  await assert.rejects(cli(["list"], { vars: { DROP_URL: "https://drop.example" } }).done, /DROP_TOKEN/)
+  await assert.rejects(cli(["list"], { vars: { DROP_URL: "https://drop.example" } }).done, /inbox login.*DROP_TOKEN/)
   const clear = cli(["list"], { vars: { ...env, DROP_URL: "http://drop.example" } })
   await assert.rejects(clear.done, /https/)
   assert.equal(clear.requests.length, 0)
@@ -150,8 +151,8 @@ test("the executable runs from a shell: help needs no token", async () => {
   const { stdout } = await promisify(execFile)(process.execPath, ["scripts/inbox.mjs", "help"], { env: {} })
   assert.match(stdout, /Usage: node scripts\/inbox\.mjs/)
   await assert.rejects(
-    promisify(execFile)(process.execPath, ["scripts/inbox.mjs", "list"], { env: {} }),
-    (error) => error.code === 2 && /DROP_TOKEN/.test(error.stderr),
+    promisify(execFile)(process.execPath, ["scripts/inbox.mjs", "list"], { env: { XDG_CONFIG_HOME: tmpdir() } }),
+    (error) => error.code === 2 && /inbox login/.test(error.stderr) && /DROP_TOKEN/.test(error.stderr),
   )
 })
 

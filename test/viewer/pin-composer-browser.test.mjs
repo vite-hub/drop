@@ -53,7 +53,7 @@ writeFileSync(
   import Panel from "./panel.js"
   import { createInjectionState, useTimeoutFn } from "@vueuse/core"
   import { usePasteSend } from "${fileURLToPath(new URL("../../app/composables/usePasteSend.ts", import.meta.url))}"
-  import "vite-hub/ui/styles/review.css"
+  import "@vite-hub/ui-composer/styles/review.css"
   import "./composer.css"
   Object.assign(window, Vue, { usePasteSend, useTimeoutFn })
   const picks = Vue.shallowRef([])
@@ -82,7 +82,6 @@ writeFileSync(
   window.injectDrop = () => ({})
   window.injectSiteCommentFields = () => undefined
   window.injectGitHubComments = () => undefined
-  window.useAgentOwner = () => Vue.ref(false)
   window.useConfirm = () => async () => false
   window.useCommentsRecovery = () => ({ open: Vue.ref(false) })
   window.guest = false

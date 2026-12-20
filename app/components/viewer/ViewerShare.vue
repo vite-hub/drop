@@ -115,7 +115,6 @@ const focusReturn = useViewerPopoverReturn(() => emit("restoreFocus", returnFocu
             </p>
           </div>
         </div>
-        <ViewerInviteAgent v-if="me" :own="Boolean(drop.mine)" :url="url" />
       </div>
     </template>
   </UiPopover>

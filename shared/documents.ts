@@ -192,7 +192,10 @@ const EMBEDS_SCRIPT = String.raw`(() => {
   // An embedded image's or video's bytes load from an object URL, let go once its box shows something else or the doc goes.
   const objectUrls = new Map();
   const letGo = (box) => { if (objectUrls.has(box)) { URL.revokeObjectURL(objectUrls.get(box)); objectUrls.delete(box); } };
-  addEventListener("pagehide", () => { for (const box of [...objectUrls.keys()]) letGo(box); });
+  addEventListener("pagehide", (event) => {
+    if (event.persisted) return;
+    for (const box of objectUrls.keys()) letGo(box);
+  });
   const ask = (elements) => {
     const links = [];
     for (const box of elements) {
@@ -524,9 +527,11 @@ export function planDocument(
       dark,
     )
   }
+  const files = /data-drop-(?:image|media)\b/i.test(html) ? DEFERRED_FILES_SCRIPT : ""
+  const embeds = /data-drop-(?:embed|file)\b/i.test(html) ? EMBEDS_SCRIPT : ""
   const relay = globalThis.location ? ` data-quiz-relay="${escapeHtml(globalThis.location.origin)}"` : ""
   return injectRuntime(
-    `<!doctype html><html lang="en"${relay}${zen ? ' class="drop-zen"' : ""} style="--drop-column: ${DOC_WIDTHS[width]}"><head><meta charset="utf-8"><style>${TYPESET_CSS}${THEME_CSS}${DOCUMENT_EXTRA_CSS}${DOC_HEADER_CSS}</style></head><body><main><article class="typeset">${html}</article></main><script>${OUTLINE_HEADING_SCRIPT};${QUESTION_CONTEXT_SCRIPT};${FILE_BROWSER_SCRIPT};${TALL_IMAGES_SCRIPT};${DEFERRED_FILES_SCRIPT};${EMBEDS_SCRIPT};${DOC_HEADER_SCRIPT};${DOC_MORPH_SCRIPT}</script></body></html>`,
+    `<!doctype html><html lang="en"${relay}${zen ? ' class="drop-zen"' : ""} style="--drop-column: ${DOC_WIDTHS[width]}"><head><meta charset="utf-8"><style>${TYPESET_CSS}${THEME_CSS}${DOCUMENT_EXTRA_CSS}${DOC_HEADER_CSS}</style></head><body><main><article class="typeset">${html}</article></main><script>${OUTLINE_HEADING_SCRIPT};${QUESTION_CONTEXT_SCRIPT};${FILE_BROWSER_SCRIPT};${TALL_IMAGES_SCRIPT};${files};${embeds};${DOC_HEADER_SCRIPT};${DOC_MORPH_SCRIPT}</script></body></html>`,
     dark,
     inset,
   )
