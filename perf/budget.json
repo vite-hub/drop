@@ -3,7 +3,7 @@
   "workerStartupGraph": {
     "files": 132,
     "rawBytes": 4492000,
-    "gzipBytes": 1211000
+    "gzipBytes": 1212000
   },
   "workerUpload": {
     "rawKiB": 33400,
