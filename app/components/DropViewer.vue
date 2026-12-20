@@ -3030,9 +3030,13 @@ const imageComments = computed(() =>
 
 const videoRef = useTemplateRef<{ frameAt: (at?: number) => Promise<VideoFrame | null> }>("videoRef")
 const frameComments = computed(() => (video.value ? pageComments.value.filter((comment) => comment.at !== null) : []))
+watchSyncEffect((onCleanup) => {
+  const frame = lightbox.value
+  if (frame?.at !== undefined) onCleanup(() => URL.revokeObjectURL(frame.src))
+})
 function showFrame(still: VideoFrame) {
   lightbox.value = {
-    src: still.src,
+    src: URL.createObjectURL(still.file),
     alt: `Frame at ${clock(still.at)}`,
     selector: "video",
     label: `the frame at ${clock(still.at)}`,

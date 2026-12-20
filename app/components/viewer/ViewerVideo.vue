@@ -4,7 +4,6 @@ import { clock } from "#shared/video-time"
 import { mediaSpotFor, readMediaSpots, saveMediaSpot } from "~/lib/media-resume.client"
 
 export type VideoFrame = {
-  src: string
   file: File
   at: number
   rect: { left: number; top: number; width: number; height: number }
@@ -150,13 +149,6 @@ async function pngOf(element: HTMLVideoElement): Promise<Blob> {
     canvas.width = canvas.height = 0
   }
 }
-const dataUrl = (blob: Blob) =>
-  new Promise<string>((resolve, reject) => {
-    const reader = new FileReader()
-    reader.addEventListener("load", () => resolve(String(reader.result)))
-    reader.addEventListener("error", () => reject(reader.error))
-    reader.readAsDataURL(blob)
-  })
 
 async function frameAt(at?: number): Promise<VideoFrame | null> {
   const element = video.value
@@ -171,22 +163,20 @@ async function frameAt(at?: number): Promise<VideoFrame | null> {
     if (request.signal.aborted) return null
     const time = element.currentTime
     const blob = await pngOf(element)
-    const src = await dataUrl(blob)
     if (request.signal.aborted) return null
-    return frameOf(element, time, blob, src)
+    return frameOf(element, time, blob)
   } finally {
     request.abort()
     if (capture === request) capture = undefined
   }
 }
 
-function frameOf(element: HTMLVideoElement, time: number, blob: Blob, src: string): VideoFrame {
+function frameOf(element: HTMLVideoElement, time: number, blob: Blob): VideoFrame {
   const box = element.getBoundingClientRect()
   const scale = Math.min(box.width / element.videoWidth, box.height / element.videoHeight)
   const width = element.videoWidth * scale,
     height = element.videoHeight * scale
   return {
-    src,
     file: new File([blob], `frame-${clock(time).replaceAll(":", "-")}.png`, { type: "image/png" }),
     at: time,
     rect: { left: box.left + (box.width - width) / 2, top: box.top + (box.height - height) / 2, width, height },
