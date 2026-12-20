@@ -630,10 +630,15 @@ export function useViewerFrame(options: {
         return options.presence?.activity()
       case "media-time":
         return saveMediaSpot(mediaScope.value, message.index, message.source, message.at, message.duration)
-      case "files":
+      case "files": {
+        const shown = frame.value
+        const { id } = drop.value
         for (const path of message.paths)
-          void attached.load(path).then((data) => data && send({ type: "file-data", path, data }))
+          void attached
+            .load(path)
+            .then((data) => frame.value === shown && drop.value.id === id && send({ type: "file-data", path, data }))
         return
+      }
       case "embeds":
         return embeds.answer(message.links, send)
       case "embed-page":
