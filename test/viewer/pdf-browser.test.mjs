@@ -152,6 +152,13 @@ test(
         [true, true],
       )
       const workers = page.workers().length
+      const pending = Promise.withResolvers()
+      await page.route("**/pending.pdf", (route) => pending.resolve(route))
+      await page.evaluate(() => {
+        window.pdfSource.value = "/pending.pdf"
+      })
+      const stalled = await pending.promise
+      assert.equal(page.workers().length, workers + 1)
       await page.evaluate(() => {
         window.reportClientError = (_, error) => {
           window.loadError = error.name
@@ -160,6 +167,7 @@ test(
       })
       await page.waitForFunction(() => window.loadError === "InvalidPDFException")
       await expect.poll(() => page.workers().length).toBe(workers)
+      await stalled.abort()
       assert.equal(
         await page.evaluate(async () => {
           const pane = document.querySelector(".pdf-pane")
