@@ -170,6 +170,8 @@ describe("notes API", () => {
     await notes.reviewSession(site, "notes", { create: true })
     expect(notes.indexed(await notes.siteIndex(), site)).toBe(true)
     expect(drop.counts.index).toBe(1)
+    drop.notesDrops.delete(site)
+    expect(notes.indexed(await notes.siteIndex({ fresh: true }), site)).toBe(false)
   })
 
   test("notes created in different tabs both stay in the site index", async () => {
@@ -202,6 +204,9 @@ describe("notes API", () => {
     expect(notes.indexed(await notes.siteIndex(), site)).toBe(true)
     expect(notes.indexed(await notes.siteIndex(), removed)).toBe(false)
     expect(drop.counts.index).toBe(kind === "initial" ? 1 : 2)
+    vi.stubGlobal("fetch", drop.fetch)
+    drop.notesDrops.delete(site)
+    expect(notes.indexed(await notes.siteIndex({ fresh: true }), site)).toBe(false)
   })
 
   test("targets send the site's origin with the access token, and always end with the notes", async () => {

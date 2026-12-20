@@ -79,9 +79,7 @@ async function loadIndex(base: string, id: string, cached: SiteIndex | undefined
         })
   return serializeLinkWrite(async () => {
     await requireLink(id)
-    for (const origin of added) {
-      if (!indexed(next, origin)) next.origins.push(origin)
-    }
+    for (const origin of added) addOrigin(next, origin)
     await stored.set(`index:${id}`, next)
     return next
   })
@@ -109,11 +107,18 @@ export async function lastIndex(from: string, expected?: string) {
 export const indexed = (index: SiteIndex | undefined, origin: string) =>
   !!index && index.origins.some((address) => siteMatches(address, origin))
 
+function addOrigin(index: SiteIndex, origin: string) {
+  if (indexed(index, origin)) return false
+  index.origins.push(origin)
+  delete index.etag
+  return true
+}
+
 function remember(origin: string, id: string) {
   return serializeLinkWrite(async () => {
     const index = await stored.get(`index:${id}`)
-    if (index?.connection === id && !indexed(index, origin)) {
-      await stored.set(`index:${id}`, { ...index, origins: [...index.origins, origin] })
+    if (index?.connection === id && addOrigin(index, origin)) {
+      await stored.set(`index:${id}`, index)
     }
     indexing.get(id)?.added.push(origin)
   })
