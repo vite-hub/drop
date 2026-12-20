@@ -1,13 +1,13 @@
 import { and, eq, gt, inArray, isNotNull, lt, ne, or, type SQL, sql } from "drizzle-orm"
 import * as v from "valibot"
 import { db } from "vite-hub/database"
+import { requireRateLimit } from "vite-hub/rate-limit"
 import { type H3Event, HTTPError } from "vite-hub/server"
 import {
   drops,
   member,
   organization,
   watchEvents,
-  webhookAttempts,
   webhookAudit,
   webhookSends,
   webhookPolicies,
@@ -152,18 +152,30 @@ const within = (next: Scope, previous: Pick<Row, "scopeKind" | "scopeId">) =>
   next.id === previous.scopeId ||
   (previous.scopeKind === "folder" && Boolean(next.row?.ancestors?.some((above) => above.id === previous.scopeId)))
 
-async function spendAttempt(owner: Owner, who: Who, host: string) {
-  const key = ownerKey(owner)
-  const now = Date.now()
-  const since = now - HOUR
-  const spent = await db.all(sql`INSERT INTO ${webhookAttempts} (owner_key, actor_id, host, at)
-    SELECT ${key}, ${who.userId}, ${host}, ${now}
-    WHERE (SELECT count(*) FROM ${webhookAttempts} WHERE owner_key = ${key} AND at > ${since}) < ${WEBHOOK_LIMITS.attemptsPerHour}
-      AND (SELECT count(*) FROM ${webhookAttempts} WHERE actor_id = ${who.userId} AND host = ${host} AND at > ${since})
-        < ${WEBHOOK_LIMITS.attemptsPerHostPerHour}
-    RETURNING id`)
-  if (!spent.length)
-    throw fail(429, "WEBHOOK_BUSY", "That's enough webhook registrations and tests for this hour. Try again later.")
+const BUSY = "That's enough webhook registrations and tests for this hour. Try again later."
+
+async function spendAttempt(event: H3Event, owner: Owner, who: Who, host: string) {
+  const attempt = await requireRateLimit(event, "webhook-owner", {
+    window: "1h",
+    algorithm: "sliding-window",
+    code: "WEBHOOK_BUSY",
+    message: BUSY,
+    key: ownerKey(owner),
+    limit: 10,
+  })
+  try {
+    await requireRateLimit(event, "webhook-host", {
+      window: "1h",
+      algorithm: "sliding-window",
+      code: "WEBHOOK_BUSY",
+      message: BUSY,
+      key: `${who.userId}:${host}`,
+      limit: 5,
+    })
+  } catch (error) {
+    await attempt.refund()
+    throw error
+  }
 }
 
 const Sealed = v.object({ w: v.string(), r: v.number(), k: v.picklist(["url", "secret"]), v: v.string() })
@@ -321,7 +333,7 @@ export async function createWebhook(event: H3Event, who: Identity, input: Webhoo
   const host = requireHost(input.url, policy, event)
   const scope = await resolveScope(input.scope, owner, event)
   await pruneWebhooks()
-  await spendAttempt(owner, who, host)
+  await spendAttempt(event, owner, who, host)
   const row = { id: `wh_${randomHex(12)}`, revision: 1 }
   const [url, secret] = await Promise.all([
     sealFor(row, "url", input.url, event),
@@ -368,7 +380,7 @@ export async function editWebhook(event: H3Event, who: Identity, id: string, inp
   if (wider && row.state === "active") set.cursor = newestSeq
   if (url) {
     const host = requireHost(url, policy, event)
-    await spendAttempt(owner, who, host)
+    await spendAttempt(event, owner, who, host)
     const next = { id: row.id, revision: row.revision + 1 }
     Object.assign(set, {
       host,
@@ -410,7 +422,7 @@ export async function testWebhook(event: H3Event, who: Identity, id: string, fet
   const hosts = allowedHosts(policy, event)
   if (!hosts.includes(row.host))
     throw fail(409, "WEBHOOK_HOST_NOT_ALLOWED", "This Drop no longer trusts this webhook's host.")
-  await spendAttempt(owner, who, row.host)
+  await spendAttempt(event, owner, who, row.host)
   const code = newCode()
   const expiresAt = Date.now() + WEBHOOK_LIMITS.codeMs
   const [set] = await db
@@ -827,7 +839,6 @@ export async function pruneWebhooks(now = Date.now()) {
     )
     .returning()
   for (const row of expired) await audit(undefined, null, row, "expired")
-  await db.delete(webhookAttempts).where(lt(webhookAttempts.at, now - HOUR))
   await db.delete(webhookSends).where(lt(webhookSends.at, now - HOUR))
   return { expired: expired.length }
 }

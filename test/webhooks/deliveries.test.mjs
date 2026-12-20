@@ -33,7 +33,7 @@ let onResponse
 beforeEach(async () => {
   reset()
   sql.exec(
-    "DELETE FROM webhook_sends; DELETE FROM webhooks; DELETE FROM webhook_policies; DELETE FROM webhook_attempts; DELETE FROM webhook_audit; DELETE FROM watch_events; DELETE FROM activity_cursor",
+    "DELETE FROM webhook_sends; DELETE FROM webhooks; DELETE FROM webhook_policies; DELETE FROM webhook_audit; DELETE FROM watch_events; DELETE FROM activity_cursor",
   )
   sql.prepare("INSERT INTO user (id, name, email) VALUES ('mate', 'Mate', 'mate@example.com')").run()
   state.webhookHosts = "hooks.example, other.example"

@@ -1,7 +1,7 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "bb270627-2927-4328-8842-fcd14ebb3c00",
+  "id": "c9790ceb-9ecf-48a7-9002-fe7a501fddbd",
   "prevIds": [
     "2018b4bb-a1e2-4bd9-b018-c9c4f71e3c4e"
   ],
@@ -56,10 +56,6 @@
     },
     {
       "name": "comment_resolution_sessions",
-      "entityType": "tables"
-    },
-    {
-      "name": "device_code",
       "entityType": "tables"
     },
     {
@@ -260,10 +256,6 @@
     },
     {
       "name": "watch_events",
-      "entityType": "tables"
-    },
-    {
-      "name": "webhook_attempts",
       "entityType": "tables"
     },
     {
@@ -1127,126 +1119,6 @@
       "name": "url",
       "type": "text",
       "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "device_code",
-      "name": "id",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "device_code",
-      "name": "device_code",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "device_code",
-      "name": "user_code",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "device_code",
-      "name": "user_id",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "device_code",
-      "name": "expires_at",
-      "type": "integer",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "device_code",
-      "name": "status",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "device_code",
-      "name": "last_polled_at",
-      "type": "integer",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "device_code",
-      "name": "polling_interval",
-      "type": "integer",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "device_code",
-      "name": "client_id",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "device_code",
-      "name": "scope",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "device_code",
-      "name": "resources",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "device_code",
-      "name": "oauth_client_id",
-      "type": "text",
-      "notNull": false,
       "autoincrement": false,
       "default": null,
       "generated": null,
@@ -5893,56 +5765,6 @@
       "entityType": "columns"
     },
     {
-      "table": "webhook_attempts",
-      "name": "id",
-      "type": "integer",
-      "notNull": false,
-      "autoincrement": true,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "webhook_attempts",
-      "name": "owner_key",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "webhook_attempts",
-      "name": "actor_id",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "webhook_attempts",
-      "name": "host",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "webhook_attempts",
-      "name": "at",
-      "type": "integer",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
       "table": "webhook_audit",
       "name": "id",
       "type": "integer",
@@ -7681,46 +7503,6 @@
       "entityType": "indexes"
     },
     {
-      "table": "webhook_attempts",
-      "name": "webhook_attempts_owner_idx",
-      "columns": [
-        {
-          "value": "owner_key",
-          "isExpression": false
-        },
-        {
-          "value": "at",
-          "isExpression": false
-        }
-      ],
-      "isUnique": false,
-      "where": null,
-      "origin": "manual",
-      "entityType": "indexes"
-    },
-    {
-      "table": "webhook_attempts",
-      "name": "webhook_attempts_actor_idx",
-      "columns": [
-        {
-          "value": "actor_id",
-          "isExpression": false
-        },
-        {
-          "value": "host",
-          "isExpression": false
-        },
-        {
-          "value": "at",
-          "isExpression": false
-        }
-      ],
-      "isUnique": false,
-      "where": null,
-      "origin": "manual",
-      "entityType": "indexes"
-    },
-    {
       "table": "webhook_audit",
       "name": "webhook_audit_webhook_idx",
       "columns": [
@@ -8991,15 +8773,6 @@
       "entityType": "pks"
     },
     {
-      "table": "device_code",
-      "name": "device_code_pk",
-      "columns": [
-        "id"
-      ],
-      "nameExplicit": false,
-      "entityType": "pks"
-    },
-    {
       "table": "drop_actions",
       "name": "drop_actions_pk",
       "columns": [
@@ -9288,15 +9061,6 @@
       "entityType": "pks"
     },
     {
-      "table": "webhook_attempts",
-      "name": "webhook_attempts_pk",
-      "columns": [
-        "id"
-      ],
-      "nameExplicit": false,
-      "entityType": "pks"
-    },
-    {
       "table": "webhook_audit",
       "name": "webhook_audit_pk",
       "columns": [
@@ -9355,24 +9119,6 @@
       "name": "blob_cleanup_blob_key_unique",
       "columns": [
         "blob_key"
-      ],
-      "nameExplicit": false,
-      "entityType": "uniques"
-    },
-    {
-      "table": "device_code",
-      "name": "device_code_device_code_unique",
-      "columns": [
-        "device_code"
-      ],
-      "nameExplicit": false,
-      "entityType": "uniques"
-    },
-    {
-      "table": "device_code",
-      "name": "device_code_user_code_unique",
-      "columns": [
-        "user_code"
       ],
       "nameExplicit": false,
       "entityType": "uniques"

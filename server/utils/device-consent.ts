@@ -36,6 +36,7 @@ export function deviceConsent() {
       const consumeWithConsent: DBAdapter["consumeOne"] = async <T>(input: Parameters<DBAdapter["consumeOne"]>[0]) => {
         const record = await consumeOne<T>(input)
         if (input.model === "deviceCode" && record) {
+          // SAFETY: consumeOne returns the row for input.model, which the guard narrows to Better Auth’s deviceCode schema.
           const code = record as T & DeviceGrant
           if (code.userId && code.oauthClientId) await saveConsent(adapter, code)
         }
