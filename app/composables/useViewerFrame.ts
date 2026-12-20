@@ -507,6 +507,7 @@ export function useViewerFrame(options: {
         if (drop.value.kind === "markdown") quiz.receive(message)
         return
       case "runtime-error":
+        if (drop.value.kind === "html" && !attached.ready.value && built?.content) return
         if (!isApp.value && drop.value.kind !== "html" && message.kind !== "load" && message.message)
           reportClientError(`frame-${message.kind}`, message.message, {
             drop: drop.value.id,

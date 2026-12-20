@@ -354,6 +354,7 @@ function mountViewer(drop) {
   const neighbour = ref({ id: "b", kind: "markdown", version: 1, content: "# B", html: "<h1>B</h1>" })
   const deferAttachments = vi.fn((item) => item.html ?? "")
   let readSpares
+  let receive
   for (const [name, value] of Object.entries({
     computed,
     ref,
@@ -373,7 +374,10 @@ function mountViewer(drop) {
     useEventListener: () => {},
     useToast: () => ({ add: () => {} }),
     useViewerQuiz: () => ({ receive: () => {} }),
-    useDropFrame: () => ({ ready: ref(false), send: () => {} }),
+    useDropFrame: (_frame, _origin, _spares, handler) => {
+      receive = handler
+      return { ready: ref(false), send: () => {} }
+    },
     useDocFrames: (_current, spares) => {
       readSpares = spares
       return { element: ref(null), spareElements: () => [] }
@@ -401,7 +405,7 @@ function mountViewer(drop) {
       },
     }),
   )
-  return { scope, dark, viewer, neighbour, deferAttachments, readSpares }
+  return { scope, dark, viewer, neighbour, deferAttachments, readSpares, receive }
 }
 
 test("an HTML update waits for the new image before replacing the visible frame", async () => {
@@ -409,8 +413,10 @@ test("an HTML update waits for the new image before replacing the visible frame"
   vi.stubGlobal("keys", { image: (path) => path })
   vi.stubGlobal("readKept", () => image.promise)
   vi.stubGlobal("blobDataUrl", async () => "data:image/png;base64,QQ==")
-  const drop = ref({ id: "a", kind: "html", version: 1, content: "<p>First version</p>" })
-  const { scope, viewer } = mountViewer(drop)
+  const drop = ref({ id: "a", kind: "html", version: 1, trashedAt: null, content: "<p>First version</p>" })
+  const post = vi.fn(async () => {})
+  vi.stubGlobal("$fetch", post)
+  const { scope, viewer, receive } = mountViewer(drop)
   try {
     await vi.dynamicImportSettled()
     const updates = []
@@ -419,8 +425,19 @@ test("an HTML update waits for the new image before replacing the visible frame"
     drop.value = { ...drop.value, version: 2, content: '<img src="/f/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa.png">' }
     await nextTick()
     assert.deepEqual(updates, [], "the previous frame stays visible during the read")
+    receive({ type: "runtime-error", kind: "error", message: "old timer" })
+    await nextTick()
+    assert.equal(post.mock.calls.length, 0)
     image.resolve(new Blob(["A"]))
     await vi.waitFor(() => assert.deepEqual(updates, [true]))
+
+    receive({ type: "runtime-error", kind: "error", message: "new script" })
+    await nextTick()
+    assert.equal(post.mock.calls.length, 1)
+    const [url, { body }] = post.mock.calls[0]
+    assert.equal(url, "/api/drops/a/errors")
+    assert.equal(body.version, 2)
+    assert.equal(body.errors[0].message, "new script")
 
     const next = Promise.withResolvers()
     vi.stubGlobal("readKept", () => next.promise)
