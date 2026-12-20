@@ -57,6 +57,21 @@ window.pdfComments = Vue.shallowRef([])
 window.pdfSource = Vue.ref("/fixture.pdf")
 window.unmount = async () => { visible.value = false; await Vue.nextTick() }
 window.snapshot = () => component.value.pageAt()
+window.holdSnapshot = async () => {
+  const pending = Promise.withResolvers()
+  const draw = window.drawPage
+  window.drawPage = async (...args) => {
+    window.drawPage = draw
+    const canvas = await draw(...args)
+    return new Promise((resolve) => pending.resolve(() => resolve(canvas)))
+  }
+  const first = snapshot()
+  const finish = await pending.promise
+  return () => {
+    finish()
+    return first
+  }
+}
 const app = Vue.createApp({ render: () => visible.value ? Vue.h(Viewer, {
   comments: window.pdfComments.value, ref: component, src: window.pdfSource.value, title: "JPEG2000", canComment: true,
 }) : null })
@@ -91,7 +106,9 @@ test(
     try {
       await server.listen()
       const page = await browser.newPage()
-      await page.route("**/fixture.pdf", (route) => route.fulfill({ contentType: "application/pdf", body: fixture }))
+      await page.route("**/{fixture,updated}.pdf", (route) =>
+        route.fulfill({ contentType: "application/pdf", body: fixture }),
+      )
       // Serve the same directory registered as a Nitro public asset in nuxt.config.ts.
       await page.route("**/vendor/pdfjs/wasm/*", (route) =>
         route.fulfill({
@@ -177,29 +194,28 @@ test(
       )
       assert.deepEqual(
         await page.evaluate(async () => {
-          const pending = Promise.withResolvers()
-          const draw = window.drawPage
-          window.drawPage = async (...args) => {
-            window.drawPage = draw
-            const canvas = await draw(...args)
-            return new Promise((resolve) => pending.resolve(() => resolve(canvas)))
-          }
-          const first = snapshot()
-          const finish = await pending.promise
+          const finish = await holdSnapshot()
           const latest = await snapshot()
-          finish()
-          return [(await first) === null, window.openObjectUrls.has(latest.src)]
+          return [(await finish()) === null, window.openObjectUrls.has(latest.src)]
         }),
         [true, true],
       )
       const workers = page.workers().length
       const pending = Promise.withResolvers()
       await page.route("**/pending.pdf", (route) => pending.resolve(route))
-      await page.evaluate(() => {
-        window.pdfSource.value = "/pending.pdf"
-      })
+      assert.equal(
+        await page.evaluate(async () => {
+          const finish = await holdSnapshot()
+          window.pdfSource.value = "/pending.pdf"
+          window.pdfComments.value = [{ id: "new", n: 1, pdfPage: 1, ox: 500, oy: 500 }]
+          await window.nextTick()
+          return (await finish()) === null
+        }),
+        true,
+      )
       const stalled = await pending.promise
       assert.equal(page.workers().length, workers + 1)
+      assert.equal(await page.evaluate(() => snapshot()), null)
       await page.evaluate(() => {
         window.reportClientError = (_, error) => {
           window.loadError = error.name
@@ -209,6 +225,13 @@ test(
       await page.waitForFunction(() => window.loadError === "InvalidPDFException")
       await expect.poll(() => page.workers().length).toBe(workers)
       await stalled.abort()
+      assert.equal(await page.evaluate(() => snapshot()), null)
+      assert.equal(await page.locator(".pdf-pin").count(), 0)
+      await page.evaluate(() => {
+        window.pdfSource.value = "/updated.pdf"
+      })
+      await page.locator(".pdf-pin").waitFor()
+      assert.equal(await page.evaluate(async () => (await snapshot()).file.size > 0), true)
       assert.equal(
         await page.evaluate(async () => {
           const pane = document.querySelector(".pdf-pane")
