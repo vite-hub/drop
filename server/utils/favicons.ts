@@ -24,16 +24,27 @@ function base64(bytes: Uint8Array) {
 
 async function ownIcon(host: string): Promise<Favicon | null> {
   const encoded = encodeURIComponent(host)
-  const google = providerIcon(`https://www.google.com/s2/favicons?domain=${encoded}&sz=64`)
-  const duckduckgo = providerIcon(`https://icons.duckduckgo.com/ip3/${encoded}.ico`)
-  return (await google) ?? (await duckduckgo)
+  const timeout = AbortSignal.timeout(4000)
+  const fallback = new AbortController()
+  const google = providerIcon(`https://www.google.com/s2/favicons?domain=${encoded}&sz=64`, timeout)
+  const duckduckgo = providerIcon(
+    `https://icons.duckduckgo.com/ip3/${encoded}.ico`,
+    AbortSignal.any([timeout, fallback.signal]),
+  )
+  const icon = await google
+  if (!icon) return duckduckgo
+  fallback.abort()
+  return icon
 }
 
-async function providerIcon(url: string): Promise<Favicon | null> {
+async function providerIcon(url: string, signal: AbortSignal): Promise<Favicon | null> {
   try {
-    const response = await fetch(url, { signal: AbortSignal.timeout(4000) })
+    const response = await fetch(url, { signal })
     const type = response.headers.get("content-type")?.split(";")[0]?.trim() ?? ""
-    if (!response.ok || !RASTER.has(type)) return null
+    if (!response.ok || !RASTER.has(type)) {
+      void response.body?.cancel().catch(() => {})
+      return null
+    }
     const bytes = new Uint8Array(await response.arrayBuffer())
     return bytes.length && bytes.length <= MAX_BYTES ? { type, body: base64(bytes) } : null
   } catch {
