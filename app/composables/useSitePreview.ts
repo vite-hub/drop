@@ -75,6 +75,11 @@ export function useSitePreview(drop: Ref<DropDetail>, all: Ref<DropComment[]>) {
     }
   })
   const liveCommit = ref<string>()
+  watch(
+    () => requested.value?.origin,
+    () => (liveCommit.value = undefined),
+    { flush: "sync" },
+  )
   function currentBuild() {
     const { pr, commit } = revision.value
     if (pr || commit || liveCommit.value) return { pr, commit: liveCommit.value ?? commit }
@@ -94,7 +99,6 @@ export function useSitePreview(drop: Ref<DropDetail>, all: Ref<DropComment[]>) {
   function select(url?: URL, comment?: DropComment) {
     const query = url && reviewQuery(site.value, url)
     const switching = url?.origin !== address.value?.origin
-    if (switching) liveCommit.value = undefined
     if (url?.href === requested.value?.href) initialLocation.value = undefined
     void setQuery({
       preview: query?.get("preview") ?? undefined,
