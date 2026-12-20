@@ -16,7 +16,9 @@ export const clip = (text: string, length: number) => {
     .replace(/ ([,.;:!?)])/g, "$1")
     .trim()
   if (line.length <= length) return line
-  return `${line.slice(0, length).replace(/\s+\S*$/, "")}…`
+  const space = line.lastIndexOf(" ", length)
+  const prefix = space < 0 ? line.slice(0, length).replace(/[\uD800-\uDBFF]$/, "") : line.slice(0, space)
+  return `${prefix}…`
 }
 
 export const excerptOf = (text: string) => clip(text, EXCERPT_LENGTH) || undefined

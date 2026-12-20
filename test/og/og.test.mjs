@@ -178,6 +178,18 @@ test("the card escapes what the drop's owner wrote and loads local Geist fonts",
   assert.match(html, /https:\/\/drop\.example\/vendor\/fonts\/geist\/geist-latin-wght-normal\.woff2/)
 })
 
+test("a word that ends exactly at the excerpt limit stays visible", () => {
+  const full = "word ".repeat(39) + "final"
+  assert.equal(docLead("markdown", `${full} next`).excerpt, `${full}…`)
+  assert.equal(docLead("markdown", `${full}ly next`).excerpt, `${"word ".repeat(39).trim()}…`)
+})
+
+test("a long unbroken excerpt never ends in half an emoji", () => {
+  const prefix = "文".repeat(198)
+  assert.equal(docLead("html", `<p>${prefix}🌍文</p>`).excerpt, `${prefix}🌍…`)
+  assert.equal(docLead("html", `<p>${prefix}文🌍</p>`).excerpt, `${prefix}文…`)
+})
+
 test("excerpts end on a whole word and come from what each kind says", async () => {
   insertDrop("long", { visibility: "public" })
   const words = Array.from({ length: 80 }, (_, index) => `word${index}`).join(" ")
