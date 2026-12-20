@@ -661,6 +661,7 @@ export async function renderMarkdownBody(
       if (!link) return compare
       return compare + `<p><a href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">Start Tour</a></p>`
     }
+    let renderDraft: NodeHandler | undefined
     const content = await renderHtmlFromDocument(document, {
       components: {
         ...preset.components,
@@ -671,7 +672,10 @@ export async function renderMarkdownBody(
         alert: renderCallout,
         callout: renderCallout,
         caution: renderCallout,
-        draft: draftRenderer(countDraftIds(document.nodes), draftRanges(splitFrontmatter(markdown).body)),
+        draft: (node, state) => {
+          renderDraft ??= draftRenderer(countDraftIds(document.nodes), draftRanges(splitFrontmatter(markdown).body))
+          return renderDraft(node, state)
+        },
         drop: renderDropEmbed,
         embed: renderEmbed,
         important: renderCallout,

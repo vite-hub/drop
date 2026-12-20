@@ -35,7 +35,6 @@ export const blockKey = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{
 interface Block {
   start: number
   end: number
-  key: string
   draft: string | null
 }
 
@@ -68,7 +67,7 @@ function blocksOf(body: string): Block[] {
     if (start < 0) return
     const text = body.slice(start, end)
     const attrs = text.split("\n", 1)[0]?.match(DRAFT_OPEN)?.[1]
-    blocks.push({ start, end, key: plainKey(text), draft: attrs === undefined ? null : draftIdOf(attrs) })
+    blocks.push({ start, end, draft: attrs === undefined ? null : draftIdOf(attrs) })
     start = -1
   }
   for (const line of body.split("\n")) {
@@ -96,10 +95,13 @@ function blocksOf(body: string): Block[] {
   return blocks
 }
 
-function blockAt(blocks: Block[], anchor: DraftAnchor): Block | null {
+function blockAt(body: string, anchor: DraftAnchor): Block | null {
+  const blocks = blocksOf(body)
   if (anchor.kind === "draft") return blocks.find((block) => block.draft === anchor.id) ?? null
   if (!anchor.key) return null
-  const match = blocks.filter((block) => !block.draft && block.key === anchor.key)[anchor.nth]
+  const match = blocks.filter(({ draft, start, end }) => !draft && plainKey(body.slice(start, end)) === anchor.key)[
+    anchor.nth
+  ]
   if (blocks.length === anchor.count && match !== blocks[anchor.index]) return null
   return match ?? null
 }
@@ -156,7 +158,7 @@ export function addDraft(
   notes: string,
   author: string,
 ): { body: string; id: string } | { error: string } {
-  const block = blockAt(blocksOf(body), anchor)
+  const block = blockAt(body, anchor)
   if (!block)
     return { error: "Drop couldn't find that paragraph in the Markdown. Click the text to add the draft directly." }
   const id = nextDraftId(body)
