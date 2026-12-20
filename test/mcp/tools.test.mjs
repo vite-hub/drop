@@ -2891,7 +2891,7 @@ test("a shared Markdown commenter can answer without resolving", async () => {
   assert.equal(threads()[0].messages.length, 1)
   assert.equal((await call(reply, input)).structuredContent.comment, comment.n)
   assert.deepEqual([threads()[0].status, threads()[0].messages.length], ["open", 2])
-  assert.match(reply.description, /If you can't resolve it or aren't sure, omit resolve/)
+  assert.match(reply.description, /Omit resolve unless your answer settles it/)
 })
 
 test("reply with resolve: true after the agent already resolved the comment leaves it resolved, past the reply", async () => {

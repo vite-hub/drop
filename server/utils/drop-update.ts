@@ -3,7 +3,6 @@ import { type H3Event, HTTPError } from "vite-hub/server"
 import type * as v from "valibot"
 import { db } from "vite-hub/database"
 import { agentMetadata } from "#shared/agent"
-import { requireAgentOwner } from "./agent-thread"
 import { recordAction } from "./drop-actions"
 import type { DropPatchSchema } from "#shared/schemas"
 import { isPublic, type Share } from "#shared/share"
@@ -53,11 +52,6 @@ export async function updateDrop(found: DropRow, who: Identity, { agent, ...body
         ? "People describe team folders, in the browser."
         : "Only folders and links have a description.",
     })
-  if (body.agentProject !== undefined) {
-    requireAgentOwner(found, who)
-    if (found.kind !== "folder")
-      throw new HTTPError({ status: 400, statusText: "Only folders have a project for new agent sessions." })
-  }
   if (body.url !== undefined && found.kind !== "link")
     throw new HTTPError({ status: 400, statusText: "Only links have an address to change." })
   if (found.role && body.share !== undefined && body.share !== "private")
@@ -125,8 +119,7 @@ export async function updateDrop(found: DropRow, who: Identity, { agent, ...body
   if (body.lifetime !== undefined)
     await requireKeepSlot(drop.ownerId, { lifetime: body.lifetime }, drop.lifetime === "keep", !drop.parentId)
   const slug = body.slug !== undefined ? { slug: await uniqueSlug(drop.parentId, slugify(body.slug), own.id) } : {}
-  const agentProject = body.agentProject !== undefined ? { agentProject: body.agentProject.trim() || null } : {}
-  const change = { ...share, ...life, ...slug, ...title, ...agentProject }
+  const change = { ...share, ...life, ...slug, ...title }
   if (Object.keys(change).length)
     await db
       .update(drops)

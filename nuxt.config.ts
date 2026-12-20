@@ -64,7 +64,11 @@ const d1 = (fallback: string) => ({
 
 const webhookHosts = host !== "deno" && process.env.DROP_WEBHOOK_HOSTS?.trim()
 const webhookQueue = webhookHosts ? { queue: true } : {}
-const allowDataLoss = ["20261218192509_drop_agent_machines", "20261219123840_drop_webhook_attempts"]
+const allowDataLoss = [
+  "20261218192509_drop_agent_machines",
+  "20261219123840_drop_webhook_attempts",
+  "20261219143013_drop_agent_sessions_and_feed",
+]
 const webhookPlugin = {
   name: "drop-webhooks",
   vitehub: {
@@ -107,7 +111,6 @@ const VITEHUB: Record<Host, NonNullable<NuxtConfig["vitehub"]>> = {
       cron: {
         cleanup: "0 0 * * *",
         "agent-drafts": "0 0 * * *",
-        "agent-feed": "0 0 * * *",
         "activity-events": "0 0 * * *",
         ...(webhookHosts ? { "events/sweep": "0 0 * * *" } : {}),
       },
