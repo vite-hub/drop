@@ -38,7 +38,10 @@ self.addEventListener("fetch", (event) => {
   }
   if (request.mode !== "navigate" || url.pathname !== "/inbox") return
   for (const reply of late) {
-    if (reply.url !== request.url || (event.clientId && reply.id !== event.clientId)) continue
+    if (reply.url !== request.url) continue
+    // A navigation without a client ID needs its own answer. Don't start another slow retry.
+    if (!event.clientId) return event.respondWith(fetch(request).catch(offlinePage))
+    if (reply.id !== event.clientId) continue
     late.delete(reply)
     event.respondWith(reply.response)
     return
