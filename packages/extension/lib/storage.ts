@@ -52,8 +52,8 @@ interface Local {
 }
 
 interface Session {
-  open: Record<string, string>
-  folded: Record<string, true>
+  [open: `open:${number}`]: string
+  [folded: `folded:${number}`]: true
   [access: `access:${string}`]: Access
   [index: `index:${string}`]: SiteIndex
   signIn: number
