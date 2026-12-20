@@ -5,6 +5,7 @@ import { beforeEach, test } from "vite-plus/test"
 import { insertDrop, migrate, reset, sql, state, who } from "../cost/harness.mjs"
 
 const { default: threadGet } = await import("../../server/api/drops/[id]/comments/[threadId].get.ts")
+const { default: pinsGet } = await import("../../server/api/drops/[id]/pdf-pins.get.ts")
 const { default: listGet } = await import("../../server/api/drops/[id]/comments.get.ts")
 const { default: readDrop } = await import("../../server/mcp/tools/read_drop.ts")
 const { addThread, replyTo } = await import("../../server/utils/comments.ts")
@@ -53,6 +54,37 @@ function get(handler, path, params) {
 const one = (drop, threadId) => get(threadGet, `/api/drops/${drop}/comments/${threadId}`, { id: drop, threadId })
 const all = (drop) => get(listGet, `/api/drops/${drop}/comments`, { id: drop })
 const emails = (thread) => [thread.authorEmail, ...thread.replies.map((reply) => reply.authorEmail)]
+
+test("PDF pins expose only the visible page markers in comment order to readers of that file", async () => {
+  insertDrop("deck", { kind: "file", filename: "deck.pdf", visibility: "private" })
+  const pins = (id) => get(pinsGet, `/api/drops/${id}/pdf-pins`, { id })
+  const drop = await findDrop("deck")
+  const pin = (pdfPage, area = {}) =>
+    addThread(drop, {
+      fields: { ...fields, kind: "image", ox: 100, oy: 200, pdfPage, elementX: null, elementY: null, ...area },
+      body: "Shorten this caption",
+      author: { id: "ada", name: "Ada" },
+    })
+  const first = await pin(2)
+  await pin(2, { ow: 300, oh: 50 })
+  const resolved = await pin(1)
+  await comment("deck")
+  const later = await pin(3)
+  await replyTo(first, { id: "owner", name: "owner" }, "Done")
+  sql.prepare("UPDATE vitehub_comment_threads SET status = 'resolved' WHERE id = ?").run(resolved.id)
+  sql.prepare("UPDATE vitehub_comment_threads SET revision = 2 WHERE id = ?").run(later.id)
+  state.who = outsider
+  await assert.rejects(pins("deck"), { status: 404 })
+  state.who = owner
+  await assert.rejects(pins("notes"), { status: 404 })
+  assert.deepEqual(await pins("deck"), {
+    1: [{ n: 3, x: 100, y: 200, resolved: true }],
+    2: [
+      { n: 1, x: 100, y: 200 },
+      { n: 2, x: 100, y: 200, w: 300, h: 50 },
+    ],
+  })
+})
 
 test("one thread reads as it does in the list, resolved or not", async () => {
   const first = await comment("notes")

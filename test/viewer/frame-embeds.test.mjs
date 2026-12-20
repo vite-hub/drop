@@ -295,13 +295,13 @@ const DROPS = {
   doc: { kind: "markdown", filename: "notes.md", title: "Notes" },
   zip: { kind: "file", filename: "data.zip", title: "Data", url: "https://drop.example.com/f/data.zip" },
 }
-const reader = (found, comments = []) =>
+const reader = (found, pins = {}) =>
   async function (url, options) {
     if (url === `/api/drops/${LINK}`) {
       if (!found) throw new Error("Forbidden")
       return found
     }
-    if (url === `/api/drops/${LINK}/comments`) return comments
+    if (url === `/api/drops/${LINK}/pdf-pins`) return pins
     assert.deepEqual(options, { responseType: "blob" })
     return new Blob(["bytes"], { type: url.endsWith(".png") ? "image/png" : "video/mp4" })
   }
@@ -348,32 +348,32 @@ test("a Markdown prototype embed answers with its fallback when the picker chunk
   )
 })
 
-test("a PDF drop's page comes drawn, with its links and its comments on that page as pins, resolved ones marked", async () => {
-  const comment = (n, fields) => ({ n, pdfPage: 2, ox: 100, oy: 200, ow: 0, oh: 0, resolved: false, ...fields })
-  const comments = [
-    comment(1),
-    comment(2, { ow: 300, oh: 50 }),
-    comment(3, { resolved: true }),
-    comment(4, { pdfPage: 1 }),
-    comment(5, { pdfPage: null }),
-  ]
-  const { receive, request, sent, pdfs } = viewer("markdown", reader(DROPS.pdf, comments))
-  receive({ type: "embed-page", link: LINK, page: 2 })
-  await vi.waitFor(() => assert.equal(sent.length, 1))
-  assert.deepEqual(sent[0], {
-    type: "embed-page-data",
-    link: LINK,
-    ...PAGE,
-    page: 2,
-    links: PAGE_LINKS,
-    pins: [
+test("linked PDF pages share one request for pins and draw only their own", async () => {
+  const pins = {
+    1: [{ n: 4, x: 100, y: 200 }],
+    2: [
       { n: 1, x: 100, y: 200 },
       { n: 2, x: 100, y: 200, w: 300, h: 50 },
       { n: 3, x: 100, y: 200, resolved: true },
     ],
-  })
-  // One read of the drop, its comments and its file, with the reader's session.
-  assert.deepEqual(request.mock.calls.map(([url]) => url).sort(), [`/api/drops/${LINK}`, `/api/drops/${LINK}/comments`])
+  }
+  const { receive, request, sent, pdfs } = viewer("markdown", reader({ ...DROPS.pdf, url: "/f/long.pdf" }, pins))
+  for (const page of [2, 1, 3]) receive({ type: "embed-page", link: LINK, page })
+  await vi.waitFor(() => assert.equal(sent.length, 3))
+  for (const page of [2, 1, 3]) {
+    assert.deepEqual(
+      sent.find((message) => message.page === page),
+      {
+        type: "embed-page-data",
+        link: LINK,
+        ...PAGE,
+        page,
+        links: PAGE_LINKS,
+        pins: pins[page] ?? [],
+      },
+    )
+  }
+  assert.deepEqual(request.mock.calls.map(([url]) => url).sort(), [`/api/drops/${LINK}`, `/api/drops/${LINK}/pdf-pins`])
   assert.equal(pdfs.length, 1)
 })
 
@@ -414,7 +414,7 @@ function versioned() {
       await state.held
       return found
     }
-    if (url === `/api/drops/${LINK}/comments`) return []
+    if (url === `/api/drops/${LINK}/pdf-pins`) return {}
     throw new Error(url)
   }
   return { state, fetch }

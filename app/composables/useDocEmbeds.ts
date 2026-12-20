@@ -2,7 +2,7 @@ import type { PDFDocumentProxy } from "pdfjs-dist"
 import { MAX_PDFS } from "#shared/embedded-images"
 import { EMBED_PAGES, type EmbedData, type EmbedMessage, type EmbedPin } from "#shared/frame-messages"
 import { isPdf, videoType } from "#shared/plans"
-import type { DropComment, DropDetail } from "#shared/types"
+import type { DropDetail } from "#shared/types"
 
 const UNREACHABLE = "This drop is private, expired, or deleted, so it can't show here."
 const PAST_CAP = `Only the first ${MAX_PDFS} attached PDFs show inside a doc; open it: `
@@ -12,6 +12,7 @@ const STALE = new Error("The doc's frame asking for this has gone")
 const readBlob = (url: string) => $fetch<Blob>(url, { responseType: "blob" })
 const close = (pdf: PDFDocumentProxy) => pdf.loadingTask.destroy()
 
+type PagePins = Record<number, EmbedPin[]>
 type Read = { data: EmbedData; src?: string }
 
 export function useDocEmbeds(
@@ -55,14 +56,14 @@ export function useDocEmbeds(
     return turn
   }
   const answers = new Map<string, Promise<Read>>()
-  const threads = new Map<string, Promise<DropComment[]>>()
+  const pinRequests = new Map<string, Promise<PagePins>>()
   const imageUrls = new Map<string, string>()
   const drawn = new Set<string>()
   function reloaded() {
     generation++
     drawn.clear()
     answers.clear()
-    threads.clear()
+    pinRequests.clear()
   }
   function forget() {
     reloaded()
@@ -124,20 +125,12 @@ export function useDocEmbeds(
 
   async function pinsOn(link: string, page: number): Promise<EmbedPin[]> {
     if (link.startsWith("/f/")) return []
-    let list = threads.get(link)
-    if (!list) {
-      list = $fetch<DropComment[]>(`/api/drops/${encodeURIComponent(link)}/comments`).catch(() => [])
-      threads.set(link, list)
+    let pages = pinRequests.get(link)
+    if (!pages) {
+      pages = $fetch<PagePins>(`/api/drops/${encodeURIComponent(link)}/pdf-pins`).catch(() => ({}))
+      pinRequests.set(link, pages)
     }
-    return (await list)
-      .filter((comment) => comment.pdfPage === page)
-      .map(({ n, ox, oy, ow, oh, resolved }) => ({
-        n,
-        x: ox,
-        y: oy,
-        ...(ow > 0 && oh > 0 ? { w: ow, h: oh } : {}),
-        ...(resolved ? { resolved: true as const } : {}),
-      }))
+    return (await pages)[page] ?? []
   }
 
   function shownFor(id: string) {

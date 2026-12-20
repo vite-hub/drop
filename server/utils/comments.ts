@@ -13,6 +13,7 @@ import type {
 } from "vite-hub/comments"
 import { declaredAgent, knownAgent } from "#shared/agents"
 import type { AgentMetadata } from "#shared/agent"
+import type { EmbedPin } from "#shared/frame-messages"
 import type { FieldValues } from "#shared/comment-fields"
 import { storedChanges } from "#shared/move-changes"
 import { decodeInk } from "vite-hub/comments/anchor"
@@ -263,6 +264,36 @@ export async function mentionedIn(threads: CommentThread[]): Promise<Named> {
   return new Map((await peopleByIds(ids)).map((person) => [person.id, person]))
 }
 
+function commentBox({ anchor, meta }: DropThread) {
+  const box = "x" in anchor ? anchor : undefined
+  const area = anchor.kind === "area" || anchor.kind === "image" ? anchor : undefined
+  return {
+    ox: box?.x ?? meta.ox,
+    oy: box?.y ?? meta.oy,
+    ow: area?.width ?? meta.ow,
+    oh: area?.height ?? meta.oh,
+  }
+}
+
+export async function pdfPins(row: Commented) {
+  const threads = await threadsOf(ownList(row), row.version, "recent")
+  const pages: Record<number, EmbedPin[]> = {}
+  for (const thread of threads.sort((a, b) => a.n - b.n)) {
+    const page = thread.meta.pdfPage
+    if (page === null) continue
+    const { ox, oy, ow, oh } = commentBox(thread)
+    const pins = (pages[page] ??= [])
+    pins.push({
+      n: thread.n,
+      x: ox,
+      y: oy,
+      ...(ow > 0 && oh > 0 ? { w: ow, h: oh } : {}),
+      ...(thread.status === "resolved" ? { resolved: true } : {}),
+    })
+  }
+  return pages
+}
+
 export function toComment(
   thread: DropThread,
   reader: Reader,
@@ -272,8 +303,6 @@ export function toComment(
 ): DropComment {
   const [first, ...replies] = thread.messages
   const { meta, anchor } = thread
-  const box = "x" in anchor ? anchor : undefined
-  const area = anchor.kind === "area" || anchor.kind === "image" ? anchor : undefined
   const mine = isMine(thread.author, reader)
   const requestId = mine ? (thread.requestId ?? meta.requestId) : undefined
   return {
@@ -285,10 +314,7 @@ export function toComment(
     areaLayout: meta.areaLayout,
     imageKey: anchor.kind === "image" ? anchor.imageKey : undefined,
     selector: anchor.kind === "page" ? meta.selector : anchor.selector,
-    ox: box?.x ?? meta.ox,
-    oy: box?.y ?? meta.oy,
-    ow: area?.width ?? meta.ow,
-    oh: area?.height ?? meta.oh,
+    ...commentBox(thread),
     quote: anchor.kind === "text" ? anchor.exact : meta.quote,
     ...(anchor.kind === "text" && (anchor.prefix || anchor.suffix)
       ? { quoteContext: { prefix: anchor.prefix, suffix: anchor.suffix } }
