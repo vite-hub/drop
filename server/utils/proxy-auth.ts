@@ -7,6 +7,7 @@ import { db } from "vite-hub/database"
 import { account } from "../databases/default/index"
 import { authApiError, isAuthErrorCode } from "./auth-errors"
 import { authRequest, requestLog } from "./logs"
+import { sameSecret } from "./same-secret"
 import { isProxyMember, readAuthProxyConfig } from "./proxy-auth-config"
 
 export const PROXY_TOKEN_HEADER = "x-auth-request-access-token"
@@ -51,7 +52,7 @@ export const proxyAuth = () =>
       }
       const identity = await cachedIdentity(token)
       const stored = await storedAccount(identity)
-      return stored?.accessToken === token ? identity : { ...identity, accessToken: token }
+      return sameSecret(stored?.accessToken, token) ? identity : { ...identity, accessToken: token }
     },
     onRefused({ code, error }) {
       const event = authRequest.getStore()

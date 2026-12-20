@@ -6,11 +6,12 @@ import { admin } from "better-auth/plugins"
 import { createRequestLogger } from "evlog"
 import { H3, H3Event } from "vite-hub/server"
 import { afterEach, beforeEach, test, vi } from "vite-plus/test"
-import { migrate, queries, reset, roundTrips, sql, state } from "../cost/harness.mjs"
+import { insertDrop, migrate, queries, reset, roundTrips, sql, state } from "../cost/harness.mjs"
 
 const { default: schema } = await import("../../server/databases/default/index.ts")
 const { oneSignInAtATime, proxyAuth } = await import("../../server/utils/proxy-auth.ts")
 const { identify } = await import("../../server/utils/identity.ts")
+const { guestAccounts, guestOf } = await import("../../server/utils/guests.ts")
 const { authRequest } = await import("../../server/utils/logs.ts")
 const { isProxyMember, readAuthProxyConfig } = await import("../../server/utils/proxy-auth-config.ts")
 const { default: proxySession } = await import("../../server/middleware/0.15.proxy-session.ts")
@@ -142,7 +143,7 @@ function auth(databaseHooks = {}, advanced) {
     database: drizzleAdapter(state.db, { provider: "sqlite", schema: schema.schema }),
     databaseHooks,
     advanced,
-    plugins: [proxyAuth(), admin()],
+    plugins: [proxyAuth(), admin(), guestAccounts],
   })
 }
 
@@ -737,3 +738,35 @@ for (const [label, started, status] of [
     assert.deepEqual(event.context.log.getContext().auth, { signIn: "start failed", status })
   })
 }
+
+test("proxy sign-in transfers the previous anonymous session's thread and message", async () => {
+  const { default: post } = await import("../../server/api/drops/[id]/comments.post.ts")
+  insertDrop("doc", { visibility: "public", access: "comment" })
+  const guest = new H3Event(new Request("https://drop.example/"))
+  const id = await guestOf(guest, { mint: true })
+  const body = new FormData()
+  body.append("data", JSON.stringify({ kind: "page", selector: "", ox: 0, oy: 0, body: "Like this" }))
+  const comment = new H3Event(
+    new Request("https://drop.example/api/drops/doc/comments", {
+      method: "POST",
+      headers: withCookies(guest),
+      body,
+    }),
+  )
+  comment.context.params = { id: "doc" }
+  await post(comment)
+  const authors = () =>
+    sql
+      .prepare("SELECT author_id FROM vitehub_comment_threads UNION ALL SELECT author_id FROM vitehub_comment_messages")
+      .all()
+      .map((row) => row.author_id)
+  assert.deepEqual(authors(), [id, id])
+
+  github()
+  state.auth = auth()
+  const request = startRequest("test-guest-transfer")
+  request.headers.set("cookie", withCookies(guest).get("cookie"))
+  await proxySession(new H3Event(request))
+  const account = sql.prepare("SELECT id FROM user WHERE email = 'maxi@example.com'").get()
+  assert.deepEqual(authors(), [account.id, account.id])
+})
