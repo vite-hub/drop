@@ -152,7 +152,8 @@ export async function indexMissingTexts(limit = 100) {
   let indexed = 0
   const failed: { drop: string; error: string }[] = []
   for (const doc of missing) {
-    const [error, file] = await blob.get(doc.blobKey!)
+    const key = doc.blobKey!
+    const [error, file] = await blob.get(key)
     if (error && error.code !== "BLOB_NOT_FOUND") {
       failed.push({ drop: doc.id, error: error.message })
       continue
@@ -164,11 +165,17 @@ export async function indexMissingTexts(limit = 100) {
       failed.push({ drop: doc.id, error: failure instanceof Error ? failure.message : String(failure) })
       continue
     }
-    await db
+    const added = await db
       .insert(dropTexts)
-      .values({ dropId: doc.id, text: searchableText(doc.kind, source) })
+      .select((qb) =>
+        qb
+          .select({ dropId: drops.id, text: sql<string>`${searchableText(doc.kind, source)}`.as("text") })
+          .from(drops)
+          .where(and(eq(drops.id, doc.id), eq(drops.blobKey, key))),
+      )
       .onConflictDoNothing()
-    indexed++
+      .returning({ id: dropTexts.dropId })
+    indexed += added.length
   }
   return { indexed, ...(failed.length ? { failed } : {}) }
 }

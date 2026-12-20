@@ -390,6 +390,29 @@ test("the hourly schedule indexes text docs published before search, once each",
   assert.deepEqual(await indexMissingTexts(), { indexed: 0 })
 })
 
+test("indexing skips a file replaced while it was being read", async () => {
+  insertDrop("old")
+  state.holdWrites = () => {
+    sql.prepare("UPDATE drops SET kind = 'image', blob_key = 'new.png' WHERE id = 'old'").run()
+  }
+
+  const result = await indexMissingTexts()
+  assert.equal(textOf("old"), undefined)
+  assert.deepEqual(result, { indexed: 0 })
+})
+
+test("deleting a doc during indexing does not stop the rest of the batch", async () => {
+  insertDrop("gone")
+  insertDrop("next")
+  state.holdWrites = () => {
+    sql.prepare("DELETE FROM drops WHERE id = 'gone'").run()
+  }
+
+  assert.deepEqual(await indexMissingTexts(), { indexed: 1 })
+  assert.equal(textOf("gone"), undefined)
+  assert.equal(typeof textOf("next"), "string")
+})
+
 test("a doc whose file can't be read stays unindexed, and the next run indexes it", async () => {
   insertDrop("flaky", { visibility: "private", title: "Flaky plan" })
   const file = objects.get("flaky.md")
