@@ -603,6 +603,7 @@ function docPollsOf(nodes: MarkdownNode[]) {
 }
 
 export async function docQuestionIds(markdown: string) {
+  if (!/poll/i.test(markdown)) return []
   const { nodes } = await parseForReaders(renameLegacyProps(markdown))
   return [...docPollsOf(nodes).values()].map((poll) => poll.id)
 }
