@@ -1233,7 +1233,8 @@ export async function dropDetail(
   if (decisions?.decisions) detail.decisions = decisions.decisions
   if (decisions?.decisions && row.decisionsRevisedAt) detail.decisionsRevisedAt = row.decisionsRevisedAt
   if (decisions?.previousDecisionAnswers.length) detail.previousDecisionAnswers = decisions.previousDecisionAnswers
-  if (row.pageActions?.length && who?.role === "admin" && permissions(row, who).owner) detail.pageActions = row.pageActions
+  if (row.pageActions?.length && who?.role === "admin" && permissions(row, who).owner)
+    detail.pageActions = row.pageActions
   if (review) detail.approval = review.approval
   if (review?.review) detail.folderReview = review.review
   if (github) detail.githubReview = github

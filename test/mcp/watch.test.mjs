@@ -124,7 +124,10 @@ function assertWatchFeedback(text) {
 function assertWakeGuidance(text) {
   assertWatchFeedback(text)
   assert.match(text, /revise the same drop without waiting for another request/i)
-  assert.match(text, /comment doesn't need an answer.*write in chat only when.*decisions.*blocked.*leave the comment open/i)
+  assert.match(
+    text,
+    /comment doesn't need an answer.*write in chat only when.*decisions.*blocked.*leave the comment open/i,
+  )
   assert.match(text, /one listener per subscription/i)
   assert.match(text, /save.*Next.*poll Next.*before.*read_drop/i)
   assert.match(text, /never.*user answer/i)

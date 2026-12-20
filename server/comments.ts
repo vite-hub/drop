@@ -113,10 +113,7 @@ export async function peopleByIds(ids: readonly string[]): Promise<CommentUser[]
 }
 
 export default defineComments({
-  subjects: [
-    dropLink("drop"),
-    dropLink("site"),
-  ],
+  subjects: [dropLink("drop"), dropLink("site")],
   pageToolsSessionHandoff: true,
 
   siteAccess: "members",

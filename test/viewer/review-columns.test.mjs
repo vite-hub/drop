@@ -84,7 +84,9 @@ test("columns are stored per Drop kind, apart from the old panel layout", async 
     })
     modules["vite-hub/ui"] = { Workbench: Stub }
     return renderToString(
-      vue.createSSRApp(() => vue.h(layout(), { tab: null, review: true, hasComments: false, ticket: false, chat: false, ...props })),
+      vue.createSSRApp(() =>
+        vue.h(layout(), { tab: null, review: true, hasComments: false, ticket: false, chat: false, ...props }),
+      ),
     ).then(() => keys[0])
   }
   assert.equal((await seen({ home: "site" })).storageKey, "drop-review-columns-site")

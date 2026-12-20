@@ -1,7 +1,8 @@
 import { asc, eq } from "drizzle-orm"
 import { db } from "vite-hub/database"
 import { formatElementReference } from "#shared/element-reference"
-import type { CommentAgent, DropComment, DropPick } from "#shared/types"
+import { questionContent } from "#shared/poll-results"
+import type { CommentAgent, DropComment, DropDecision, DropPick } from "#shared/types"
 import { dropVersions } from "../databases/default/index"
 import { messageAuthor } from "../mcp/format"
 import { listComments } from "./comments"
@@ -27,8 +28,8 @@ export type ChatEntry =
       resolved?: true
       replyTo?: { comment: number } | { question: string }
     })
-  | { kind: "question"; at: number; question: string; body: string; options: string[]; open: boolean }
-  | (Said & { kind: "answer"; question: string; choices: string[]; text?: string })
+  | { kind: "question"; version: number; at: number; question: string; body: string; options: string[]; open: boolean }
+  | (Said & { kind: "answer"; version: number; body: string; question: string; choices: string[]; text?: string })
 
 export const CHAT_LIMIT = 200
 
@@ -48,17 +49,15 @@ export async function chatOf(drop: DropRow, who: Identity, since = 0) {
     ...questionsOf(current, older, asked?.decisions ?? []),
     ...(asked?.decisions ?? []).flatMap((decision) => [
       ...answersOf(decision.id, decision.decide ? [decision.pick] : (decision.votes ?? [decision.pick]), who, current),
-      ...decision.thread.map(
-        (message): ChatEntry => ({
-          kind: "message",
-          at: message.at,
-          author: message.by,
-          authorRole: message.agent ? "agent" : message.mine && who.userId === current.ownerId ? "owner" : "other",
-          ...(message.agent ? { agent: message.agent } : {}),
-          body: message.body,
-          replyTo: { question: decision.id },
-        }),
-      ),
+      ...decision.thread.map((message): ChatEntry => ({
+        kind: "message",
+        at: message.at,
+        author: message.by,
+        authorRole: message.agent ? "agent" : message.mine && who.userId === current.ownerId ? "owner" : "other",
+        ...(message.agent ? { agent: message.agent } : {}),
+        body: message.body,
+        replyTo: { question: decision.id },
+      })),
     ]),
     ...(asked?.previousDecisionAnswers ?? []).flatMap((pick) => answersOf(pick.id, [pick], who, current)),
   ]
@@ -82,19 +81,17 @@ function fromComment(comment: DropComment, ownerId: string): ChatEntry[] {
       ...(comment.kind === "page" && !comment.quote ? {} : { on: formatElementReference(comment) }),
       ...(comment.resolved ? { resolved: true as const } : {}),
     },
-    ...comment.replies.map(
-      (reply): ChatEntry => ({
-        kind: "message",
-        at: reply.createdAt,
-        ...said(reply),
-        body: reply.body,
-        replyTo: { comment: comment.n },
-      }),
-    ),
+    ...comment.replies.map((reply): ChatEntry => ({
+      kind: "message",
+      at: reply.createdAt,
+      ...said(reply),
+      body: reply.body,
+      replyTo: { comment: comment.n },
+    })),
   ]
 }
 
-type Asked = { id: string; question: string; options: { title: string }[]; resolved?: unknown; pick?: unknown }
+type Asked = DropDecision & { resolved?: unknown }
 
 function questionsOf(
   current: Pick<DropRow, "version" | "createdAt">,
@@ -102,21 +99,33 @@ function questionsOf(
   open: Asked[],
 ): ChatEntry[] {
   const versions = [...older, { version: current.version, createdAt: current.createdAt, decisions: open }]
-  const said = new Map<string, { at: number; asked: Asked; last: number }>()
-  for (const version of versions)
+  type Poll = Extract<ChatEntry, { kind: "question" }>
+  const polls: Poll[] = []
+  let previous = new Map<string, { content: string; poll: Poll }>()
+  for (const version of versions) {
+    const active = new Map<string, { content: string; poll: Poll }>()
     for (const asked of version.decisions ?? []) {
-      const seen = said.get(asked.id)
-      const runs = seen && seen.last === versions[versions.indexOf(version) - 1]?.version
-      said.set(asked.id, { at: runs ? seen.at : version.createdAt, asked, last: version.version })
+      const content = (asked.decide ? "d" : "p") + questionContent(asked)
+      const seen = previous.get(asked.id)
+      const poll: Poll =
+        seen?.content === content
+          ? seen.poll
+          : {
+              kind: "question",
+              version: version.version,
+              at: version.createdAt,
+              question: asked.id,
+              body: asked.question,
+              options: asked.options.map((option) => option.title),
+              open: false,
+            }
+      if (poll !== seen?.poll) polls.push(poll)
+      poll.open = version.version === current.version && !asked.resolved
+      active.set(asked.id, { content, poll })
     }
-  return [...said.values()].map(({ at, asked, last }) => ({
-    kind: "question",
-    at,
-    question: asked.id,
-    body: asked.question,
-    options: asked.options.map((option) => option.title),
-    open: last === current.version && !asked.resolved,
-  }))
+    previous = active
+  }
+  return polls
 }
 
 function answersOf(
@@ -131,6 +140,8 @@ function answersOf(
           {
             kind: "answer" as const,
             at: pick.at,
+            version: pick.version,
+            body: pick.question,
             author: pick.by,
             authorRole: pick.mine && who.userId === current.ownerId ? ("owner" as const) : ("other" as const),
             question,
@@ -147,10 +158,10 @@ const quoted = (text: string) => text.replaceAll("\n", "\n  ")
 export function chatLine(entry: ChatEntry) {
   const when = new Date(entry.at).toISOString()
   if (entry.kind === "question")
-    return `${when} question #${entry.question}${entry.open ? "" : " (closed)"}: ${quoted(entry.body)}\n  Options: ${entry.options.join(" | ")}`
+    return `${when} question #${entry.question} v${entry.version}${entry.open ? "" : " (closed)"}: ${quoted(entry.body)}\n  Options: ${entry.options.join(" | ")}`
   const who = `[${entry.authorRole}] ${entry.author ?? "Someone"}`
   if (entry.kind === "answer")
-    return `${when} ${who} answered #${entry.question}: ${entry.choices.join(", ") || "(no choice)"}${entry.text ? `\n  ${quoted(entry.text)}` : ""}`
+    return `${when} ${who} answered #${entry.question} v${entry.version} (${quoted(entry.body)}): ${entry.choices.join(", ") || "(no choice)"}${entry.text ? `\n  ${quoted(entry.text)}` : ""}`
   const where = entry.replyTo
     ? "comment" in entry.replyTo
       ? ` in reply to comment ${entry.replyTo.comment}`

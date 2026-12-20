@@ -125,10 +125,7 @@ export default defineMcpTool({
       agent: v.optional(WriterAgentInput),
     }),
   ),
-  handler: async (
-    { id, renew, trash, resolves, resources, previewPulls, agent, note, ...rest },
-    event,
-  ) => {
+  handler: async ({ id, renew, trash, resolves, resources, previewPulls, agent, note, ...rest }, event) => {
     const who = await requireIdentity(event)
     if (rest.slug !== undefined && !slugify(rest.slug))
       throw new HTTPError({ status: 400, message: "Use letters or numbers in the slug." })

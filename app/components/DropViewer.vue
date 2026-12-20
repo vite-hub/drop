@@ -269,7 +269,7 @@ function hideComments() {
 function closeComments() {
   hideComments()
   void nextTick(() => {
-    if (hasComments.value) reviewDock.value?.focusTrigger()
+    if (hasComments.value && panelTab.value !== "chat") reviewDock.value?.focusTrigger()
     else restoreToolFocus()
   })
 }
@@ -3613,7 +3613,7 @@ let pendingQuestion: { questions: typeof decisions.value; index: number; option?
 const questionsInChat = computed(() => chatAvailable.value && !trashed.value)
 function showQuestion(index: number, option?: number) {
   if (questionsInChat.value) void showChat(false)
-  else if (decisionRef.value) decisionRef.value.open(index, option)
+  if (decisionRef.value) decisionRef.value.open(index, option)
   else if (decisions.value) pendingQuestion = { questions: decisions.value, index, option }
 }
 watch(decisionRef, (panel) => {
@@ -4708,6 +4708,7 @@ watch(
         <template #decision>
           <LazyViewerDecision
             v-if="decisions && questionsInChat"
+            v-model:shown="shownQuestion"
             :key="`${drop.id}:${drop.version}:${decisionsRevision ?? 0}`"
             ref="decisionRef"
             :draft-scope="draftScope"

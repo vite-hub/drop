@@ -23,4 +23,3 @@ test("a request with no resource gets the full consent", () => {
   assert.equal(grantKind([]), "full")
   assert.equal(grantKind("not a url"), "full")
 })
-

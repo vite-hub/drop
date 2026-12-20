@@ -89,4 +89,3 @@ export function mcp(tools) {
     return error ? { isError: true, content: [{ text: error.message }] } : result
   }
 }
-
