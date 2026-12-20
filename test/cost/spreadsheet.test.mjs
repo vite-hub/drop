@@ -42,6 +42,15 @@ test("a CSV infers numbers and escapes its text", async () => {
   assert.match(html, />007</)
 })
 
+test("the widest row and the last row can end in zero with blank rows between them", async () => {
+  const csv = "item,,0,\n,,,\n0,,,\n,,,\n"
+  const html = await renderSpreadsheet(new TextEncoder().encode(csv), ".csv")
+  assert.match(html, /<th>C<\/th><\/tr>/)
+  assert.match(html, /<th>2<\/th><td><\/td><td><\/td><td><\/td>/)
+  assert.match(html, /<th>3<\/th><td class="n">0<\/td>/)
+  assert.doesNotMatch(html, /<th>4<\/th>/)
+})
+
 test("a file Drop can't read says so instead of failing the page", async () => {
   assert.match(await renderSpreadsheet(new Uint8Array([1, 2, 3]), ".xlsx"), /could not read this spreadsheet/)
 })
