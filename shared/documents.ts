@@ -213,7 +213,7 @@ const EMBEDS_SCRIPT = String.raw`(() => {
 
   // A PDF's pages: each asked for once it's near the screen, all of them for Export as PDF.
   const pdfs = new Map();
-  const pageOf = new Map();
+  const pageOf = new WeakMap();
   const askPage = (link, n) => {
     const pdf = pdfs.get(link);
     if (!pdf || pdf.asked.has(n)) return;
@@ -278,13 +278,15 @@ const EMBEDS_SCRIPT = String.raw`(() => {
     const title = String(m.title || box.dataset.title || "PDF");
     const href = String(m.href || link);
     const total = Math.max(0, Number(m.pages) || 0);
-    const pdf = pdfs.get(link) || { count: Math.min(total, MAX_PAGES), title, href, asked: new Set(), done: new Set() };
+    const pdf = pdfs.get(link) || { count: Math.min(total, MAX_PAGES), title, href, asked: new Set(), waiting: new Map() };
     pdfs.set(link, pdf);
     box.dataset.kind = "pdf";
     const nodes = [];
     for (let n = 1; n <= pdf.count; n++) {
       const page = document.createElement("div");
       page.className = "drop-embed-page";
+      if (!pdf.waiting.has(n)) pdf.waiting.set(n, []);
+      pdf.waiting.get(n).push(page);
       pageOf.set(page, [link, n]);
       pageNear.observe(page);
       nodes.push(page);
@@ -345,14 +347,14 @@ const EMBEDS_SCRIPT = String.raw`(() => {
     if (m.type === "embed-page-data") {
       const pdf = pdfs.get(m.link);
       const drawn = String(m.src).startsWith("data:image/");
-      if (!pdf || pdf.done.has(m.page) || (!drawn && typeof m.error !== "string")) return;
-      for (const [page, [link, n]] of pageOf) {
-        if (link !== m.link || n !== m.page) continue;
-        if (drawn) showPage(page, pdf, link, m);
+      const copies = pdf?.waiting.get(m.page);
+      if (!copies || (!drawn && typeof m.error !== "string")) return;
+      for (const page of copies) {
+        if (drawn) showPage(page, pdf, m.link, m);
         else { page.style.aspectRatio = "auto"; page.replaceChildren(note("Page " + m.page + " couldn't be drawn.")); }
       }
-      pdf.done.add(m.page);
-      if (pdf.done.size >= pdf.count) arrive(m.link);
+      pdf.waiting.delete(m.page);
+      if (!pdf.waiting.size) arrive(m.link);
       else onArrive();
       return;
     }

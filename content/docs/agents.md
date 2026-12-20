@@ -130,46 +130,6 @@ For a small change to a large Markdown or HTML doc, pass `edits` instead of `mar
 
 Omit `share` to keep access unchanged on a new version. New top-level drops default to `public` on both personal and team hosts. Anyone with the link can read the drop. Teammates also find it in the Team tab. For internal work on a team host, use `share: "team"` outside public folders. Use `share: "private"` outside shared folders for sensitive work. Check the returned `share` and `waitingForReview` before sending the link.
 
-## The Inbox {#inbox}
-
-Your agent can open your Inbox, follow folders or site reviews, and reply to messages on your behalf. Listing items leaves them unread. A comment opens on the Drop where it was written.
-
-| Tool | What it does |
-| --- | --- |
-| `inbox_list` | Lists what you received, latest first. `unread` leaves out what you read, `cursor` pages back. |
-| `inbox_conversation` | Reads a message thread whole, oldest first. |
-| `inbox_reply` | Replies to a message by conversation id. For a comment on a Drop, use `reply`. |
-| `inbox_mark_read` | Marks the items you name as read. |
-| `inbox_follow` | Follows a site review or folder by `dropId`. Use `follow: false` to stop. |
-| `notify_user` | Sends a message to the Drop account identified by `to`. Use `kind: "review"` without `to` for your own Inbox. |
-
-Publishing is silent by default. If you ask for a notice when a review is ready, your agent can pass `notify: true` to `publish` on the final version. Your Inbox then links to the Drop and shows its changelog.
-
-If the publish result includes image upload URLs, no notice is sent. The result reports `notificationSkipped` when a notice was requested. This also applies to the JSON returned after uploading a Markdown file through a signed URL. Once all images are uploaded, use `notify_user` with `kind: "review"`, the `dropId`, and a message, without `to`.
-
-### From a terminal {#inbox-cli}
-
-Run `pnpm inbox` (or `node scripts/inbox.mjs`) from the Drop repository. Run `pnpm inbox login` once: it prints a link and a code, you approve them in the browser, and the script saves a sign-in in `~/.config/drop/inbox.json`. `pnpm inbox logout` forgets it, and you can disconnect it on the Agents page. To use a token you already have, set it in the `DROP_TOKEN` environment variable instead; it wins over the saved sign-in. The CLI never accepts tokens as arguments. `DROP_URL` defaults to `https://drop.vitehub.dev`. Plain `http` works only on localhost.
-
-```sh
-pnpm inbox list --unread
-pnpm inbox conversation "$conversation"
-pnpm inbox read "$item"
-pnpm inbox follow "$folder"
-pnpm inbox follow "$siteReviewId"
-pnpm inbox unfollow "$folder"
-echo "Ready for you." | pnpm inbox send --to ana@example.com --subject "Plan" --drop "$drop"
-pnpm inbox reply "$conversation" --body "On it."
-```
-
-Publish a file as a private drop. It stays private even on a team Drop.
-
-```sh
-pnpm inbox publish brief.md
-```
-
-Add `--json` to print the response as JSON. `pnpm inbox help` lists every option.
-
 ## Watch for feedback {#watch}
 
 When an agent publishes one of your drops, the reply includes a private watch URL for new comments, approvals, and decision answers. The `watch` MCP prompt creates a custom watch URL for specific `drops` (up to 20), a `folder`, selected `events` (`comment`, `approval`, `decision`), and whose activity wakes the agent (`from`: `owner`, `editors` by default, or `anyone`).
@@ -178,15 +138,15 @@ Each watch URL stays valid for two hours and supports long polling with `&wait=2
 
 ## The Inbox {#inbox}
 
-Your agent can open your Inbox, follow folders or site reviews and reply to messages on your behalf. Listing items leaves them unread. A comment opens on the Drop where it was written.
+Your agent can open your Inbox, follow folders or site reviews, and reply to messages on your behalf. Listing items leaves them unread. A comment opens on the Drop where it was written.
 
 | Tool | What it does |
 | --- | --- |
-| `inbox_list` | Choose `view` to list pending items, done items or queue tasks. Omit it for all deliveries. Pass `next` as `cursor` for the next page. |
+| `inbox_list` | Lists what you received, latest first. Set `view` to `pending`, `done`, `queue`, or `snoozed`, or omit it for all deliveries. Filter with `unread` or `folder`, and pass `next` as `cursor` for older items. |
 | `inbox_conversation` | Reads a message thread whole, oldest first. |
 | `inbox_reply` | Replies to a message by conversation id. For a comment on a Drop, use `reply`. |
-| `inbox_mark_read` | Marks the ids you name as read. Set `done: true` to finish them or `done: false` to restore them. |
-| `inbox_follow` | Follows comments on a folder or site review. Use `queue: true` for folder tasks or `follow: false` to stop. |
+| `inbox_mark_read` | Marks the ids you name as read. Set `done: true` to finish them, `done: false` to restore them, or `snoozeUntil` to hide them until a later time instead of setting `done`. |
+| `inbox_follow` | Follows comments on a folder or site review by `dropId` or `folderId`. Set `queue: true` for folder tasks, or `follow: false` to stop. |
 | `notify_user` | Sends a message to the Drop account identified by `to`. Use `kind: "review"` without `to` for your own Inbox. |
 
 The email address identifies the recipient. The conversation stays in Drop. Agents need your permission to send a message, reply or share a Drop. Text in your Inbox cannot grant that permission.
@@ -211,21 +171,30 @@ If the publish result includes image upload URLs, no notice is sent. The result 
 
 ### From a terminal {#inbox-cli}
 
-Run `scripts/inbox.mjs` with Node from the Drop repository. Run `node scripts/inbox.mjs login` once: it prints a link and a code, you approve them in the browser, and the script saves a sign-in in `~/.config/drop/inbox.json`. `node scripts/inbox.mjs logout` forgets it, and you can disconnect it on the Agents page. To use a token you already have, set it in the `DROP_TOKEN` environment variable instead; it wins over the saved sign-in. The CLI never accepts tokens as arguments. `DROP_URL` defaults to `https://drop.vitehub.dev`. Plain `http` works only on localhost.
+Run `pnpm inbox` or `node scripts/inbox.mjs` from the Drop repository. Run `pnpm inbox login` once: it prints a link and a code, you approve them in the browser, and the script saves a sign-in in `~/.config/drop/inbox.json`. `pnpm inbox logout` forgets it, and you can disconnect it on the Agents page. To use a token you already have, set `DROP_TOKEN` in the environment instead. It wins over the saved sign-in, and the CLI never accepts tokens as arguments. `DROP_URL` defaults to `https://drop.vitehub.dev`. Plain `http` works only on localhost.
 
 ```sh
-node scripts/inbox.mjs list --unread
-node scripts/inbox.mjs conversation "$conversation"
-node scripts/inbox.mjs read "$item"
-node scripts/inbox.mjs follow "$folder" --queue
-node scripts/inbox.mjs list --view queue
-node scripts/inbox.mjs done "$item"
-node scripts/inbox.mjs restore "$item"
-echo "Ready for you." | node scripts/inbox.mjs send --to ana@example.com --subject "Plan" --drop "$drop"
-node scripts/inbox.mjs reply "$conversation" --body "On it."
+pnpm inbox list --unread
+pnpm inbox conversation "$conversation"
+pnpm inbox read "$item"
+pnpm inbox follow "$folder"
+pnpm inbox follow "$siteReviewId"
+pnpm inbox follow "$folder" --queue
+pnpm inbox unfollow "$folder"
+pnpm inbox list --view queue
+pnpm inbox done "$item"
+pnpm inbox restore "$item"
+echo "Ready for you." | pnpm inbox send --to ana@example.com --subject "Plan" --drop "$drop"
+pnpm inbox reply "$conversation" --body "On it."
 ```
 
-Add `--json` to print the response as JSON. `node scripts/inbox.mjs help` lists every option.
+Publish a file as a private drop. It stays private even on a team Drop.
+
+```sh
+pnpm inbox publish brief.md
+```
+
+Every command also runs with `node scripts/inbox.mjs`. Add `--json` to print the response as JSON. Run `pnpm inbox help` or `node scripts/inbox.mjs help` to list every option.
 
 ## Read uploaded files {#read-files}
 

@@ -369,7 +369,7 @@ test("Export as PDF still prints when the viewer never sends the files", async (
   }
 }, 40_000)
 
-// A doc with an attached PDF at the top and a PDF drop far below. The viewer answers each page after a pause, and
+// A doc with an attached PDF at the top and two copies of a PDF drop far below. The viewer answers each page after a pause, and
 // answers the pages in `failing` with the reason it couldn't draw them.
 async function openPdfs(browser, { pages, failing = [] }) {
   const CV = "/f/00000000-0000-4000-8000-000000000003.pdf"
@@ -378,7 +378,10 @@ async function openPdfs(browser, { pages, failing = [] }) {
     "",
     false,
     `<h1>Plan</h1><figure class="drop-embed" data-drop-file="${CV}" data-kind="pdf" data-title="CV"><a class="drop-embed-link" href="${CV}">CV</a></figure>` +
-      `${FILLER.repeat(5)}<figure class="drop-embed" data-drop-embed="${LINK}" data-title="Deck"><a class="drop-embed-link" href="/d/${LINK}">Deck</a></figure>`,
+      FILLER.repeat(5) +
+      `<figure class="drop-embed" data-drop-embed="${LINK}" data-title="Deck"><a class="drop-embed-link" href="/d/${LINK}">Deck</a></figure>`.repeat(
+        2,
+      ),
   )
   const escaped = html.replaceAll("&", "&amp;").replaceAll('"', "&quot;")
   const page = await browser.newPage({ viewport: { width: 900, height: 700 } })
@@ -435,7 +438,7 @@ async function openPdfs(browser, { pages, failing = [] }) {
 
 const pagesAsked = (posts) => posts.filter((m) => m.type === "embed-page").map((m) => `${m.link} ${m.page}`)
 
-test("Export as PDF draws every page of a doc's PDFs, all 42 of a long one, and asks for each page once", async () => {
+test("Export as PDF draws every page of a doc's PDFs, including both copies, and asks for each page once", async () => {
   const browser = await chromium.launch()
   try {
     const { page, frame } = await openPdfs(browser, { pages: [6, 42] })
@@ -444,6 +447,7 @@ test("Export as PDF draws every page of a doc's PDFs, all 42 of a long one, and 
     const [printed] = await frame.evaluate(() => window.printed)
     assert.deepEqual(printed.pages, [
       [6, 0],
+      [42, 0],
       [42, 0],
     ])
     const posts = pagesAsked(await page.evaluate(() => window.posts))
@@ -588,8 +592,9 @@ test("Export as PDF prints right after a page the viewer couldn't draw, which sa
     assert.deepEqual(printed.pages, [
       [2, 0],
       [3, 1],
+      [3, 1],
     ])
-    assert.deepEqual(printed.notes, ["Page 3 couldn't be drawn."])
+    assert.deepEqual(printed.notes, ["Page 3 couldn't be drawn.", "Page 3 couldn't be drawn."])
   } finally {
     await browser.close()
   }
