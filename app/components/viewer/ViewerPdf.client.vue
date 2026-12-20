@@ -25,12 +25,15 @@ const container = useTemplateRef<HTMLDivElement>("container")
 const viewerElement = useTemplateRef<HTMLDivElement>("viewerElement")
 const notify = useNotify()
 
+let capture = 0
 let task: PDFDocumentLoadingTask | null = null
 let pdf: PDFDocumentProxy | null = null
 let viewer: PDFViewer | null = null
 let bus: EventBus | null = null
 const lifecycle = new AbortController()
 const loaded = ref(false)
+const displayedSrc = ref<string>()
+const isCurrent = computed(() => displayedSrc.value === props.src)
 const failed = ref(false)
 const pages = ref(0)
 const current = ref(1)
@@ -64,6 +67,7 @@ async function load(src: string) {
   }
   const old = pdf
   pdf = next
+  displayedSrc.value = src
   failed.value = false
   pages.value = next.numPages
   viewer!.setDocument(next)
@@ -114,6 +118,7 @@ watch(
   () => props.src,
   (src) => {
     if (!viewer) return
+    capture++
     keep = loaded.value ? { page: current.value, scale: viewer.currentScaleValue } : null
     return load(src)
   },
@@ -159,11 +164,11 @@ function pageBox(page: number) {
   return { div, x, y, width: div.clientWidth, height: div.clientHeight }
 }
 
-let capture = 0
 async function pageAt(page = current.value): Promise<PdfPage | null> {
   const request = ++capture
   await until(() => loaded.value || failed.value).toBe(true, { timeout: 15000 })
-  if (!pdf || !viewer || failed.value || lifecycle.signal.aborted || request !== capture) return null
+  if (!pdf || !viewer || !isCurrent.value || failed.value || lifecycle.signal.aborted || request !== capture)
+    return null
   const source = pdf
   go(page)
   await nextTick()
@@ -208,7 +213,7 @@ async function commentOnPage() {
 
 const pins = computed(() => {
   void layout.value
-  if (!loaded.value || !props.comments?.length) return []
+  if (!loaded.value || !isCurrent.value || !props.comments?.length) return []
   const boxes = new Map<number, PdfPage["rect"]>()
   return props.comments.flatMap((comment) => {
     if (comment.pdfPage === null) return []
@@ -311,6 +316,7 @@ defineExpose({ pageAt })
           <UiButton
             :aria-label="`Comment on page ${current}`"
             :icon="COMMENT_ICON"
+            :disabled="!isCurrent"
             :loading="taking"
             size="xs"
             variant="ghost"
