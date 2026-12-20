@@ -12,15 +12,16 @@ const THEMES = { light: "github-light", dark: "github-dark" } as const
 // doctor-disable-next-line nuxt/ssr/no-module-scope-request-state -- the live editor's, in the browser only; Shiki's grammars, not a request's data
 let highlighter: Highlighter | undefined
 const loaded = new Set<CodeLanguage>()
-const loading = new Set<CodeLanguage>()
+const loading = new Map<CodeLanguage, Promise<void>>()
 
 async function prepare(lang: CodeLanguage) {
   try {
     highlighter = await loadHighlighter(lang, [THEMES.light, THEMES.dark])
     loaded.add(lang)
-    loading.delete(lang)
   } catch (error) {
     reportClientError("code-highlight", error)
+  } finally {
+    loading.delete(lang)
   }
 }
 
@@ -57,7 +58,13 @@ export function decorate(doc: ProseMirrorNode): DecorationSet {
   return DecorationSet.create(doc, decorations)
 }
 
-export const prepareLanguage = prepare
+export function prepareLanguage(lang: CodeLanguage) {
+  const pending = loading.get(lang)
+  if (pending) return pending
+  const ready = prepare(lang)
+  loading.set(lang, ready)
+  return ready
+}
 
 export const CodeHighlight = Extension.create({
   name: "codeHighlight",
@@ -71,14 +78,18 @@ export const CodeHighlight = Extension.create({
         },
         props: { decorations: (state) => key.getState(state) },
         view(view) {
+          const waiting = new Set<CodeLanguage>()
+          const highlight = async (lang: CodeLanguage) => {
+            waiting.add(lang)
+            await prepareLanguage(lang)
+            waiting.delete(lang)
+            if (!view.isDestroyed && loaded.has(lang)) view.dispatch(view.state.tr.setMeta(key, true))
+          }
           const load = () =>
             view.state.doc.descendants((node) => {
               if (node.type.name !== "codeBlock") return
               const lang = codeLanguage(node.attrs.language)
-              if (lang && !loaded.has(lang) && !loading.has(lang)) {
-                loading.add(lang)
-                void prepare(lang).then(() => !view.isDestroyed && view.dispatch(view.state.tr.setMeta(key, true)))
-              }
+              if (lang && !loaded.has(lang) && !waiting.has(lang)) void highlight(lang)
               return false
             })
           load()
