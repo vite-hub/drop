@@ -119,7 +119,7 @@ pnpm shots
 
 `pnpm shots` starts that production build on a free loopback port, enables demo sign-in and team mode for the fixture only, and removes its temporary SQLite database and storage at the end. You don't need a running Drop or OAuth credentials. Failed capture images are saved in `.cache/shots/`.
 
-Built with [ViteHub](https://vitehub.dev) (auth, database, blob), [Comark](https://github.com/comarkdown/comark), [Shiki](https://shiki.style), [nitro-mcp-toolkit](https://github.com/nuxt-modules/mcp-toolkit), and [evlog](https://www.evlog.dev).
+Built with [ViteHub](https://vitehub.dev) (auth, database, blob), [Comark](https://github.com/comarkdown/comark), [Shiki](https://shiki.style), and [evlog](https://www.evlog.dev).
 
 The hand mark is [Twemoji](https://github.com/twitter/twemoji) via [Iconify](https://iconify.design/), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The `prototype` skill follows the loop of Matt Pocock's [prototype skill](https://github.com/mattpocock/skills/blob/main/skills/engineering/prototype/SKILL.md) (MIT).
 

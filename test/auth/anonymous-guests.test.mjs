@@ -81,7 +81,7 @@ test("guests never share an id, and a stranger reaches no guest", async () => {
   assert.equal(await guestOf(request("/", { headers: { cookie: forged } })), null)
 })
 
-test("a guest who signs up takes their comments to the account", async () => {
+test.each(["session", "legacy cookie"])("signup with only the %s transfers guest comments", async (source) => {
   insertDrop("doc", { visibility: "public", access: "comment" })
   const legacy = await guestIdOf(LEGACY)
   const minted = request("/", { headers: { cookie: `__Host-drop_guest=${LEGACY}` } })
@@ -97,7 +97,11 @@ test("a guest who signs up takes their comments to the account", async () => {
   const signedUp = await state.guestAuth.handler(
     new Request(`${origin}/api/auth/sign-up/email`, {
       method: "POST",
-      headers: { "content-type": "application/json", origin, cookie: sessionCookie(minted) },
+      headers: {
+        "content-type": "application/json",
+        origin,
+        cookie: source === "session" ? sessionCookie(minted) : `__Host-drop_guest=${LEGACY}`,
+      },
       body: JSON.stringify({ email: "ada@example.com", name: "Ada", password: "correct-horse-battery" }),
     }),
   )
