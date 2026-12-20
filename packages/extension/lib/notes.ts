@@ -1,6 +1,7 @@
 import { parseCommentFields } from "../../../shared/comment-fields"
 import { siteMatches } from "../../../shared/review"
 import type { ReviewSession, ReviewTarget } from "../../../shared/review-host"
+import { base64 } from "../../../shared/utils/bytes"
 import { accessToken, EARLY, linked, onUnlink, refresh, requireLink, Unlinked } from "./oauth"
 import { hold, release } from "./secrets"
 import { session as stored, type SiteIndex } from "./storage"
@@ -221,14 +222,6 @@ function reviewUrl(base: string, path: string) {
 
 const TEXT = /^(text\/|application\/(json|[\w.+-]+\+json|javascript|xml))/
 
-function base64(buffer: ArrayBuffer) {
-  const bytes = new Uint8Array(buffer)
-  let binary = ""
-  for (let start = 0; start < bytes.length; start += 0x8000)
-    binary += String.fromCharCode(...bytes.subarray(start, start + 0x8000))
-  return btoa(binary)
-}
-
 export interface HostReply {
   status: number
   type?: string
@@ -293,7 +286,7 @@ async function fetchReview(
     const reply =
       type === undefined || TEXT.test(type)
         ? { status: response.status, ...(type ? { type } : {}), text: await response.text() }
-        : { status: response.status, type, base64: base64(await response.arrayBuffer()) }
+        : { status: response.status, type, base64: base64(new Uint8Array(await response.arrayBuffer())) }
     if (!committed) await requireLink(id)
     return reply
   }

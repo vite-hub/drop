@@ -16,6 +16,7 @@ import { COMMENT_ICON_SVG } from "./comment-icon"
 import { ELEMENT_NAMING, HOVER_LEAVE, INK, KEY_SCROLL, PALETTE_KEY } from "./plan-runtime"
 import { MEASURE, MEASURE_CSS, measureColors } from "./measure"
 import { REPLY_FACES, replyFacesCss } from "./reply-faces"
+import { fromBase64 } from "./utils/bytes"
 import { MARK_COLORS, MARK_TIPS } from "./utils/marker"
 import { MAX_FIELD_TEXT } from "./comment-field-limits.js"
 import { highlightedScreenshot, imageRejection } from "./review-image"
@@ -523,7 +524,7 @@ const EXTENSION_TRANSPORT = String.raw`// One message to the extension's backgro
     if (signal.aborted) throw new Error("");
     return answer;
   }
-  const bytesOf = (base64) => Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+  const bytesOf = ${fromBase64.toString()};
   // Firefox hands a content script page-made Blobs whose bytes it may not slice ("Permission denied to access property
   // constructor"), so the bytes go as the data URL's text.
   const base64Of = (blob) => new Promise((resolve, reject) => {

@@ -9,6 +9,7 @@ import { isSitePattern, reviewBookmarklet, reviewQuery, reviewSnippet } from "#s
 import { PageActionsInput } from "#shared/page-actions"
 import { PositionSchema } from "#shared/schemas"
 import { SHARE_LABELS, SHARES } from "#shared/share"
+import { fromBase64 } from "#shared/utils/bytes"
 import { BoardInput } from "../mcp/board"
 import { dropLine, folderLife, mcpDrop, pagesSection, SHARE_INPUT } from "../mcp/format"
 import { applyChanges, boardChanges, emptyBoard, serializeBoard } from "#shared/board"
@@ -651,7 +652,7 @@ async function publishDrop(
         }
       } else {
         try {
-          bytes = Uint8Array.from(atob(input.file.base64.replace(/\s+/g, "")), (char) => char.charCodeAt(0))
+          bytes = fromBase64(input.file.base64.replace(/\s+/g, ""))
         } catch {
           throw new HTTPError({ status: 400, message: "file.base64 isn't valid base64." })
         }

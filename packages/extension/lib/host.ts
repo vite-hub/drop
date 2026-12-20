@@ -7,6 +7,7 @@ import {
   type ReviewDestination,
 } from "../../../shared/review-host"
 import { siteAddress } from "../../../shared/review"
+import { fromBase64 } from "../../../shared/utils/bytes"
 import { dropFor } from "./destinations"
 import { blocked, type Policy } from "./injection"
 import {
@@ -87,12 +88,10 @@ async function destination(origin: string, drop: string): Promise<ReviewDestinat
   }
 }
 
-const bytes = (base64: string) => Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))
-
 function form(data: unknown, files: HostFile[]) {
   const body = new FormData()
   body.append("data", JSON.stringify(data))
-  for (const file of files) body.append(file.field, new Blob([bytes(file.base64)], { type: file.type }), file.name)
+  for (const file of files) body.append(file.field, new Blob([fromBase64(file.base64)], { type: file.type }), file.name)
   return body
 }
 
