@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { chromium } from "playwright"
 import { createServer } from "vite-plus"
-import { test } from "vite-plus/test"
+import { expect, test } from "vite-plus/test"
 import { compileScript, parse } from "vue/compiler-sfc"
 import { transpileModule, ModuleKind } from "typescript"
 
@@ -53,10 +53,11 @@ URL.revokeObjectURL = (url) => {
 }
 const component = Vue.ref()
 const visible = Vue.ref(true)
+window.pdfSource = Vue.ref("/fixture.pdf")
 window.unmount = async () => { visible.value = false; await Vue.nextTick() }
 window.snapshot = () => component.value.pageAt()
 const app = Vue.createApp({ render: () => visible.value ? Vue.h(Viewer, {
-  ref: component, src: "/fixture.pdf", title: "JPEG2000", canComment: true,
+  ref: component, src: window.pdfSource.value, title: "JPEG2000", canComment: true,
 }) : null })
 for (const name of ["UiTooltip", "UiButton", "UiSeparator", "Icon"]) {
   app.component(name, { setup: (_, { slots }) => () => Vue.h("span", slots.default?.()) })
@@ -102,6 +103,7 @@ test(
           contentType: route.request().url().endsWith(".wasm") ? "application/wasm" : "text/javascript",
         }),
       )
+      await page.route("**/broken.pdf", (route) => route.fulfill({ contentType: "application/pdf", body: "invalid" }))
       await page.goto(server.resolvedUrls.local[0])
       await page.waitForFunction(() => {
         const canvas = document.querySelector(".page canvas")
@@ -132,6 +134,15 @@ test(
         }),
         true,
       )
+      const workers = page.workers().length
+      await page.evaluate(() => {
+        window.reportClientError = (_, error) => {
+          window.loadError = error.name
+        }
+        window.pdfSource.value = "/broken.pdf"
+      })
+      await page.waitForFunction(() => window.loadError === "InvalidPDFException")
+      await expect.poll(() => page.workers().length).toBe(workers)
       assert.equal(
         await page.evaluate(async () => {
           const pane = document.querySelector(".pdf-pane")
