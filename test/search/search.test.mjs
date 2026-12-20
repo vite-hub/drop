@@ -411,6 +411,8 @@ test("a long search word becomes a LIKE pattern D1 accepts, at most 50 bytes, cu
     assert.doesNotMatch(pattern, /\\%$/)
   }
   assert.equal(likePattern("a".repeat(300)), `%${"a".repeat(48)}%`)
+  assert.equal(likePattern("a".repeat(43), "🌍x"), `%${"a".repeat(43)}%🌍%`)
+  assert.equal(likePattern("a".repeat(46) + "_x"), `%${"a".repeat(46)}\\_%`)
   assert.equal(likePattern("app", "12"), "%app%12%", "later parts may come anywhere after")
   assert.equal(likePattern("a".repeat(47), "12"), `%${"a".repeat(47)}%`, "never ends on a lone separator")
 })
