@@ -79,18 +79,17 @@ import { liveNotesGrant } from "./oauth-resources"
 import { issuePageReviewToken, verifyReviewToken } from "./review-tokens"
 import { findableBy } from "./related"
 
-const ReviewClaims = v.object({
-  d: v.string(),
-  u: v.nullable(v.string()),
-  n: v.string(),
-  o: v.string(),
-  e: v.number(),
-  g: v.optional(v.pipe(v.string(), v.startsWith("guest:"), v.maxLength(80))),
-  x: v.optional(v.literal(1)),
-  a: v.optional(v.literal(1)),
-  grant: v.optional(v.string()),
-})
-export type ReviewClaims = v.InferOutput<typeof ReviewClaims>
+export type ReviewClaims = {
+  d: string
+  u: string | null
+  n: string
+  o: string
+  e: number
+  g?: string
+  x?: 1
+  a?: 1
+  grant?: string
+}
 
 const Choice = v.object({ c: v.string(), o: v.string(), u: v.nullable(v.string()), e: v.number() })
 type Choice = v.InferOutput<typeof Choice>
@@ -117,7 +116,6 @@ export async function keyedName(event: H3Event | undefined, purpose: string, val
 }
 
 type SealPurpose =
-  | "token"
   | "review-page"
   | "choice"
   | "doc"
@@ -170,7 +168,7 @@ export async function signReviewToken(event: H3Event, claims: PageReview) {
 
 async function tokenClaims(event: H3Event, token: string): Promise<ReviewClaims | null> {
   const page = token.startsWith(PAGE_PREFIX)
-  if (!page && !/^eyJ[\w-]*\.[\w-]+\.[\w-]+$/.test(token)) return unseal(event, "token", ReviewClaims, token)
+  if (!page && !/^eyJ[\w-]*\.[\w-]+\.[\w-]+$/.test(token)) return null
   const jwt = page ? (await unseal(event, "review-page", PageToken, token.slice(PAGE_PREFIX.length)))?.jwt : token
   if (!jwt) return null
   const verified = await verifyReviewToken(event, jwt)
