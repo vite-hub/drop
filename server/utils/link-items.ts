@@ -4,11 +4,13 @@ import * as v from "valibot"
 import { db } from "vite-hub/database"
 import { newLink, slugify } from "#shared/links"
 import { linkSource, MAX_RESOURCE_URL, pullRequestOf, resourceUrl } from "#shared/resources"
-import type { DropDecision } from "#shared/types"
+import type { DropDecision, PreviewPulls } from "#shared/types"
+import { siteHost } from "#shared/review"
 import { isPublic, type Share } from "#shared/share"
 import { drops } from "../databases/default/index"
 import { type DropRow, lifetimeFields, publicationFields, type LifetimeInput } from "./drops"
 import type { Identity } from "./identity"
+import { labeler, type Labeler } from "./labels"
 import { notifyQueues } from "./inbox-notices"
 import { logDrop } from "./logs"
 import { nextPlacedAt, touchFolder, uniqueSlug } from "./nodes"
@@ -42,35 +44,54 @@ async function pullRequestTitle(href: string): Promise<string | null> {
 const linkTitle = async (href: string, title?: string) =>
   (title?.trim() || (await pullRequestTitle(href)) || linkSource(href)).slice(0, 160)
 
-export async function createLinkDrop(
+export type UrlDropInput = LifetimeInput & {
+  agent?: AgentMetadata
+  url: string
+  title?: string
+  slug?: string
+  share?: Share
+  folder?: DropRow
+  decisions?: DropDecision[]
+}
+
+export function createLinkDrop(who: Identity, input: UrlDropInput, event?: H3Event) {
+  return createUrlDrop(who, input, null, event)
+}
+
+export async function createUrlDrop(
   who: Identity,
-  input: LifetimeInput & {
-    agent?: AgentMetadata
+  input: UrlDropInput,
+  site: {
     url: string
-    title?: string
-    slug?: string
-    share?: Share
-    folder?: DropRow
-    decisions?: DropDecision[]
-  },
+    folder: DropRow | null
+    previewPulls: PreviewPulls | null
+    role?: "notes"
+    labeler?: Labeler
+  } | null,
   event?: H3Event,
 ) {
-  const href = linkAddress(input.url)
-  const folder = input.folder ?? null
+  const kind = site ? "site" : "link"
+  const href = site ? site.url : linkAddress(input.url)
+  const folder = site ? site.folder : (input.folder ?? null)
   const ownerId = folder && !folder.teamFolder ? folder.ownerId : who.userId
   const life = folder ? lifetimeFields(who, {}, folder, event) : lifetimeFields(who, input, null, event)
   await requireKeepSlot(ownerId, life, false, !folder)
+  const labelled = site && !site.role ? await (site.labeler ?? labeler(undefined))(ownerId) : undefined
   const mode = modeFor(folder, event)
-  const share = shareFor(input.share, { kind: "link", team: mode === "team", nested: !!folder }, event)
-  const title = await linkTitle(href, input.title)
+  const share = site?.role
+    ? "private"
+    : shareFor(input.share, { kind, team: mode === "team", nested: !!input.folder }, event)
+  const linkName = site ? undefined : await linkTitle(href, input.title)
   return withDropQuota(ownerId, { drops: 1, bytes: 0, writes: 0 }, event, async (quota) => {
     const now = Date.now()
+    const filename = site ? siteHost(href) : new URL(href).hostname
+    const title = linkName ?? (input.title?.trim() || filename).slice(0, 160)
     const row: DropRow = {
       id: newLink(),
       ownerId,
-      kind: "link",
+      kind,
       title,
-      filename: new URL(href).hostname,
+      filename,
       blobKey: null,
       contentType: null,
       size: 0,
@@ -88,7 +109,7 @@ export async function createLinkDrop(
       publisherId: who.userId,
       createdAt: now,
       updatedAt: now,
-      placedAt: await nextPlacedAt(input.folder?.id, now),
+      placedAt: await nextPlacedAt(folder?.id, now),
       lastAccessedAt: now,
       ...publicationFields(who, input),
       ...life,
@@ -102,19 +123,19 @@ export async function createLinkDrop(
       draftImage: false,
       teamId: null,
       resources: null,
-      previewPulls: null,
+      previewPulls: site?.previewPulls ?? null,
       server: null,
       connectionApproval: null,
-      role: null,
-      labelKey: null,
-      labelNumber: null,
+      role: site?.role ?? null,
+      labelKey: labelled?.labelKey ?? null,
+      labelNumber: labelled?.labelNumber ?? null,
       decisions: input.decisions ?? null,
       decisionsRevisedAt: null,
       pageActions: null,
       agentProject: null,
     }
     await quota.commit([db.insert(drops).values(row), ...(folder ? [touchFolder(folder.id, now)] : [])])
-    await notifyQueues(event, row.parentId)
+    if (!row.role) await notifyQueues(event, row.parentId)
     logDrop(event, row, { change: "create" })
     return row
   })

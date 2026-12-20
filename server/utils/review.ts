@@ -1,5 +1,5 @@
 import { awaitsAgent, commentPrompt, feedbackPrompt, waitingForAnswer } from "#shared/feedback"
-import { agentMetadata, type AgentMetadata } from "#shared/agent"
+import { agentMetadata } from "#shared/agent"
 import { writtenBy } from "#shared/agents"
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or, type SQL, sql, like } from "drizzle-orm"
 import { defineHandler, type H3Event, HTTPError } from "vite-hub/server"
@@ -13,7 +13,6 @@ import { parseBuildMeta } from "@vite-hub/forge/build"
 import { db } from "vite-hub/database"
 import { useServerEnv } from "vite-hub/env"
 import { seal as sealValue, unseal as unsealValue } from "vite-hub/env/server"
-import { newLink, slugify } from "#shared/links"
 import {
   isSitePattern,
   previewOrigin,
@@ -22,15 +21,14 @@ import {
   SITE_ADDRESS_RULE,
   siteAddress,
   siteAddressesFor,
-  siteHost,
   siteMatches,
   sitePageUrl,
 } from "#shared/review"
 import { appRole } from "#shared/roles"
 import { MAX_FILE_BYTES, type ReviewCommentInput, ReviewCommentSchema } from "#shared/schemas"
-import type { CommentAttachment, DropDecision, PreviewPulls, ReviewThread, SiteReviewItem } from "#shared/types"
-import { labeler, type Labeler } from "./labels"
-import { isPublic, type Share } from "#shared/share"
+import type { CommentAttachment, PreviewPulls, ReviewThread, SiteReviewItem } from "#shared/types"
+import type { Labeler } from "./labels"
+import { isPublic } from "#shared/share"
 import { drops, reviewSubmissions, user } from "../databases/default/index"
 import { checkCommentFields } from "./comment-fields"
 import { type CommentImage, imageDrop, imagesOf, readForm, withImages } from "./comment-images"
@@ -54,27 +52,15 @@ import { guestIdOf } from "./guests"
 import { siteCoversDrop } from "./content-origin"
 import { isExpired, expiryPolicy, renewDrop } from "./expiry"
 import { createFolder } from "./folders"
-import {
-  currentReview,
-  deleteDrop,
-  type DropRow,
-  findDrop,
-  findDropByRef,
-  type LifetimeInput,
-  lifetimeFields,
-  publicationFields,
-  permissions,
-  storageFailure,
-} from "./drops"
+import { currentReview, deleteDrop, type DropRow, findDrop, findDropByRef, permissions, storageFailure } from "./drops"
 import type { Identity } from "./identity"
-import { notifyQueues } from "./inbox-notices"
-import { background, logDrop } from "./logs"
+import { createUrlDrop, type UrlDropInput } from "./link-items"
+import { background } from "./logs"
 import { isMember, membersOnly } from "./members"
 import { teamsOf } from "./teams"
-import { DropQuotaError, requireKeepSlot, withDropQuota } from "./quotas"
-import { modeFor, shareFor } from "./share"
-import { shareReviewFor } from "./trust"
-import { nextPlacedAt, resolveNode, touchFolder, uniqueSlug, walkUp, withAncestors } from "./nodes"
+import { DropQuotaError, withDropQuota } from "./quotas"
+import { modeFor } from "./share"
+import { resolveNode, walkUp, withAncestors } from "./nodes"
 import { liveNotesGrant } from "./oauth-resources"
 import { issuePageReviewToken, verifyReviewToken } from "./review-tokens"
 import { findableBy } from "./related"
@@ -512,16 +498,9 @@ export async function savePreviewPulls(site: Pick<DropRow, "id">, previewPulls: 
 
 export async function createSiteDrop(
   who: Identity,
-  input: LifetimeInput & {
-    agent?: AgentMetadata
-    url: string
+  input: UrlDropInput & {
     previewPulls?: PreviewPulls
-    title?: string
-    slug?: string
-    share?: Share
-    folder?: DropRow
     role?: "notes"
-    decisions?: DropDecision[]
     labeler?: Labeler
   },
   event?: H3Event,
@@ -536,71 +515,12 @@ export async function createSiteDrop(
     })
   const folder =
     input.folder ?? (!input.lifetime || input.lifetime === "review" ? await siteReviewsFolder(who, event) : null)
-  const ownerId = folder && !folder.teamFolder ? folder.ownerId : who.userId
-  const life = folder ? lifetimeFields(who, {}, folder, event) : lifetimeFields(who, input, null, event)
-  await requireKeepSlot(ownerId, life, false, !folder)
-  const labelled = input.role ? undefined : await (input.labeler ?? labeler(undefined))(ownerId)
-  const mode = modeFor(folder, event)
-  const share = input.role
-    ? "private"
-    : shareFor(input.share, { kind: "site", team: mode === "team", nested: !!input.folder }, event)
-  return withDropQuota(ownerId, { drops: 1, bytes: 0, writes: 0 }, event, async (quota) => {
-    const now = Date.now()
-    const host = siteHost(siteUrl)
-    const title = (input.title?.trim() || host).slice(0, 160)
-    const row: DropRow = {
-      id: newLink(),
-      ownerId,
-      kind: "site",
-      title,
-      filename: host,
-      blobKey: null,
-      contentType: null,
-      size: 0,
-      version: 1,
-      slug: await uniqueSlug(folder?.id ?? null, (input.slug && slugify(input.slug)) || slugify(title)),
-      share,
-      publicUntil: null,
-      teamFolder: false,
-      shareReview: isPublic(share) ? await shareReviewFor(ownerId, event) : null,
-      quarantinedAt: null,
-      actorKind: who.actorKind,
-      actorName: who.actorName,
-      agent: who.actorKind === "agent" ? (input.agent ?? null) : null,
-      sessionPublisherId: who.actorKind === "agent" && input.agent?.session ? who.userId : null,
-      publisherId: who.userId,
-      createdAt: now,
-      updatedAt: now,
-      placedAt: await nextPlacedAt(folder?.id, now),
-      lastAccessedAt: now,
-      ...publicationFields(who, input),
-      ...life,
-      note: input.note?.trim() || null,
-      trashedAt: null,
-      trashReason: null,
-      parentId: folder?.id ?? null,
-      parentVersion: null,
-      siteUrl,
-      publishToken: null,
-      draftImage: false,
-      teamId: null,
-      resources: null,
-      previewPulls,
-      server: null,
-      connectionApproval: null,
-      role: input.role ?? null,
-      labelKey: labelled?.labelKey ?? null,
-      labelNumber: labelled?.labelNumber ?? null,
-      decisions: input.decisions ?? null,
-      decisionsRevisedAt: null,
-      pageActions: null,
-      agentProject: null,
-    }
-    await quota.commit([db.insert(drops).values(row), ...(folder ? [touchFolder(folder.id, now)] : [])])
-    if (!row.role) await notifyQueues(event, row.parentId)
-    logDrop(event, row, { change: "create" })
-    return row
-  })
+  return createUrlDrop(
+    who,
+    input,
+    { url: siteUrl, folder, previewPulls, role: input.role, labeler: input.labeler },
+    event,
+  )
 }
 
 type ScreenshotImage = { bytes: Uint8Array; contentType: "image/png" | "image/jpeg" | "image/webp" }
