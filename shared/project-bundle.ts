@@ -177,7 +177,11 @@ export function buildProjectDocument(files: ProjectFiles, page: string): string 
   const html = source
     .replace(/<link(?=[\t\n\f\r />])((?:"[^"]*"|'[^']*'|[^'">])*)>/gi, (tag, attrs: string) => {
       const attributes = tagAttributes(attrs)
-      if (attributes.get("rel")?.toLowerCase() !== "stylesheet") return tag
+      const rel = attributes
+        .get("rel")
+        ?.toLowerCase()
+        .split(/[\t\n\f\r ]+/)
+      if (!rel?.includes("stylesheet") || rel.includes("alternate")) return tag
       const href = attributes.get("href")
       const target = href ? resolvePath(page, href) : null
       if (!target || files[target] === undefined) return tag

@@ -79,13 +79,14 @@ test("bundled stylesheets apply only when their media queries match", async () =
       {
         "index.html": `<!doctype html>
           <link rel="stylesheet" href="wide.css" media="(width > 800px)">
-          <link rel="stylesheet" href="print.css" media=print>
+          <link rel="stylesheet " href="print.css" media=print>
           <main>Report</main>`,
         "wide.css": "main { display: grid }",
         "print.css": "main { display: none }",
       },
       "index.html",
     )
+    assert.ok(html.includes('<style data-file="print.css" media="print">'))
     await page.setContent(html)
     const display = () => page.locator("main").evaluate((el) => getComputedStyle(el).display)
     assert.equal(await display(), "block")
