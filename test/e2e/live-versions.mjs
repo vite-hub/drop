@@ -442,7 +442,8 @@ await step("4b. Markdown: a second multi-select poll opens its own row in new an
   const poll = ["layout", "colors"]
     .map((id) => `\n\n::poll{#${id} multiple}\nChoose ${id}\n\n- [ ] One\n- [ ] Two\n::`)
     .join("")
-  const { writer } = await openReaders(V1, { poll })
+  // Trailing polls only appear in Chat. Mid-document polls also have inline buttons.
+  const { writer } = await openReaders(V1 + poll + "\n\nAfter the questions.")
   const frame = writer.frameLocator('iframe[title="Live plan"]:not([inert])')
   const target = frame.locator('[data-question="colors"]')
   const row = writer.getByRole("button", { name: /Choose colors/, expanded: true })
@@ -1604,13 +1605,14 @@ await step("17. Markdown: remove a pasted image-only decision message", async (c
   const remove = writer.getByRole("button", { name: "Remove your image message" })
   await remove.waitFor({ timeout: WAIT })
   const image = writer.getByRole("img", { name: "reply.png" })
-  await image.waitFor({ timeout: WAIT })
+  // The decision thread and the Chat timeline both show the attachment.
+  await image.first().waitFor({ timeout: WAIT })
   const patched = writer.waitForResponse(
     (response) => response.request().method() === "PATCH" && new URL(response.url()).pathname.includes("/decision/"),
   )
   await remove.click()
   check((await patched).ok(), "the viewer removes the saved message")
-  await image.waitFor({ state: "detached", timeout: WAIT })
+  await image.first().waitFor({ state: "detached", timeout: WAIT })
   await writer.reload()
   await openChat(writer)
   await field.waitFor({ timeout: WAIT })
@@ -1879,7 +1881,7 @@ await step("21. Answered questions keep number shortcuts and open from More in I
   await openChat(page)
   const sidebar = page.getByRole("button", { name: /Sidebar/, pressed: true })
   await sidebar.waitFor({ timeout: WAIT })
-  await page.locator("body").press("1")
+  await sidebar.press("1")
   const tabs = page.getByRole("button", { name: /Tabs/, pressed: true })
   check(await until(() => tabs.isVisible()), "1 selects the first option even when the question already has an answer")
 

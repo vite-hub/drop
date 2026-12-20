@@ -10,7 +10,6 @@ import {
 } from "vite-hub/ui"
 import "vite-hub/ui/styles/chat.css"
 import type { DropComment } from "#shared/types"
-import { chatItems, type ChatItem } from "~/utils/chat"
 
 const props = defineProps<{
   comments: DropComment[]
@@ -40,7 +39,8 @@ function dayLabel(at: number) {
   return days > -2 ? relative.format(days, "day").replace(/^./, (c) => c.toUpperCase()) : day.format(at)
 }
 const firstQuestion = computed(() => items.value.find((item) => item.kind === "question" && !item.replaced)?.id)
-const same = (before: ChatItem | undefined, item: ChatItem | undefined) =>
+type Item = (typeof items.value)[number]
+const same = (before: Item | undefined, item: Item | undefined) =>
   before?.kind === "message" &&
   item?.kind === "message" &&
   before.mine === item.mine &&

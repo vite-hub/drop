@@ -302,7 +302,7 @@ watch(commentMode, (on) => {
   } else if (commentsOpen.value) closeComments()
 })
 const pageTab = useTemplateRef<InstanceType<typeof ViewerPageTab>>("pageTab")
-const pageDrafts = new Set<string>()
+const pageDrafts = reactive(new Set<string>())
 function trackPageDraft(id: string, pending: boolean) {
   if (pending) pageDrafts.add(id)
   else pageDrafts.delete(id)
@@ -348,7 +348,7 @@ const editing = live.editing
 const readerBusy = () =>
   Boolean(
     live.opening.value ||
-    commentsOpen.value ||
+    (commentsOpen.value && (!chatShown.value || pageDrafts.size > 0)) ||
     pageTab.value?.composing ||
     deciding.value ||
     decisionRef.value?.composing ||
@@ -4695,6 +4695,7 @@ watch(
     <template #chat>
       <LazyViewerChat
         v-if="chatOpened"
+        v-show="!phone || chatShown"
         :key="drop.id"
         ref="chatRef"
         :asked-at="decisionsAskedAt"

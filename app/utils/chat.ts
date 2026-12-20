@@ -27,7 +27,7 @@ type ChatQuestion = {
   replaced?: boolean
 }
 
-export type ChatItem = ChatMessage | ChatQuestion
+type ChatItem = ChatMessage | ChatQuestion
 
 export function variantOf(selector: string, variants: readonly Variant[]) {
   return variants.find(({ id }) => selector.startsWith(`#${id}`) && !/[\w-]/.test(selector.charAt(id.length + 1)))
