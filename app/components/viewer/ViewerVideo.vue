@@ -61,9 +61,23 @@ onMounted(() => {
   if (element.readyState >= HTMLMediaElement.HAVE_METADATA) go()
   else element.addEventListener("loadedmetadata", go, { once: true })
 })
+let capture: AbortController | undefined
+let failed = false
+onBeforeUnmount(() => capture?.abort())
+useEventListener(
+  video,
+  "error",
+  () => {
+    failed = true
+    capture?.abort()
+  },
+  { capture: true },
+)
 watch(
   () => props.src,
   () => {
+    capture?.abort()
+    failed = false
     const element = video.value
     if (!element) return
     if (element.readyState < HTMLMediaElement.HAVE_METADATA) return element.load()
@@ -104,14 +118,20 @@ function copyLink() {
   })
 }
 
-async function seek(element: HTMLVideoElement, at: number) {
+async function seek(element: HTMLVideoElement, at: number, signal: AbortSignal) {
+  function wait(event: "loadedmetadata" | "seeked") {
+    const { promise, resolve } = Promise.withResolvers<void>()
+    element.addEventListener(event, () => resolve(), { once: true, signal })
+    signal.addEventListener("abort", () => resolve(), { once: true })
+    return promise
+  }
+
   element.pause()
-  if (element.readyState < HTMLMediaElement.HAVE_METADATA)
-    await new Promise((resolve) => element.addEventListener("loadedmetadata", resolve, { once: true }))
+  if (element.readyState < HTMLMediaElement.HAVE_METADATA) await wait("loadedmetadata")
+  if (signal.aborted) return
   if (Math.abs(element.currentTime - at) > 0.01 || element.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
-    const seeked = new Promise((resolve) => element.addEventListener("seeked", resolve, { once: true }))
     element.currentTime = at
-    await seeked
+    await wait("seeked")
   }
 }
 
@@ -141,15 +161,31 @@ const dataUrl = (blob: Blob) =>
 async function frameAt(at?: number): Promise<VideoFrame | null> {
   const element = video.value
   if (!element) return null
-  await seek(element, at ?? element.currentTime)
-  const blob = await pngOf(element)
-  const time = element.currentTime
+  capture?.abort()
+  const request = new AbortController()
+  capture = request
+  try {
+    if (!failed) await seek(element, at ?? element.currentTime, request.signal)
+    if (failed) throw new Error("The video couldn't be loaded.")
+    if (request.signal.aborted) return null
+    const time = element.currentTime
+    const blob = await pngOf(element)
+    const src = await dataUrl(blob)
+    if (request.signal.aborted) return null
+    return frameOf(element, time, blob, src)
+  } finally {
+    request.abort()
+    if (capture === request) capture = undefined
+  }
+}
+
+function frameOf(element: HTMLVideoElement, time: number, blob: Blob, src: string): VideoFrame {
   const box = element.getBoundingClientRect()
   const scale = Math.min(box.width / element.videoWidth, box.height / element.videoHeight)
   const width = element.videoWidth * scale,
     height = element.videoHeight * scale
   return {
-    src: await dataUrl(blob),
+    src,
     file: new File([blob], `frame-${clock(time).replaceAll(":", "-")}.png`, { type: "image/png" }),
     at: time,
     rect: { left: box.left + (box.width - width) / 2, top: box.top + (box.height - height) / 2, width, height },
