@@ -40,6 +40,7 @@ defineExpose({
       v-model:mentions="mentions"
       :accept="COMMENT_IMAGE_TYPES.join(',')"
       edit-images
+      :busy="draft.images.blockEditorSubmit?.value"
       :error="draft.images.problem.value"
       :user="user"
       :users="lookup"

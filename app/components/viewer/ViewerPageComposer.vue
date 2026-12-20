@@ -58,9 +58,10 @@ defineExpose({ focus: () => root.value?.querySelector("textarea")?.focus({ preve
       allow-empty
       attach-label="Image, or paste one"
       edit-images
+      :busy="images.blockEditorSubmit?.value"
       :autofocus="false"
       bubble-escape
-      :error="error || images.problem.value"
+      :error="images.problem.value || error"
       frame="none"
       :guard="false"
       label="Comment on this item"
