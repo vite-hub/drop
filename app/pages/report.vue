@@ -7,7 +7,7 @@ const route = useRoute("report")
 const state = reactive<InferInput<typeof ReportSchema>>({
   target: textValue(route.query.target) ?? "",
   reason: "other",
-  details: "",
+  details: textValue(route.query.details)?.slice(0, 1000) ?? "",
   email: "",
 })
 const REASON_LABELS: Record<(typeof ReportSchema.entries.reason.options)[number], string> = {

@@ -312,3 +312,23 @@ test("open does not double-read on immediate connect, self-send notice skips ref
     scope.stop()
   }
 })
+
+test("rendering on the server does not join the room or read the conversation", async () => {
+  realtime = true
+  const source = readFileSync(new URL("../../app/composables/useAgentConversation.ts", import.meta.url), "utf8")
+  const { outputText } = transpileModule(source.replaceAll("import.meta.server", "true"), {
+    compilerOptions: { module: ModuleKind.CommonJS },
+  })
+  const exports = {}
+  new Function("require", "exports", outputText)(() => ({ connectRealtimeNotices: connect }), exports)
+  vue.effectScope().run(() =>
+    exports.useAgentConversation(
+      "card",
+      () => true,
+      () => AUTHOR,
+    ),
+  )
+  await Promise.resolve()
+  assert.equal(connect.mock.calls.length, 0)
+  assert.equal(calls.length, 0)
+})

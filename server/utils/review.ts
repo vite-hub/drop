@@ -18,7 +18,6 @@ import {
   isSitePattern,
   previewOrigin,
   previewPullsProblem,
-  REVIEW_TOKEN_HOURS,
   reviewQuery,
   SITE_ADDRESS_RULE,
   siteAddress,
@@ -76,7 +75,8 @@ import { DropQuotaError, requireKeepSlot, withDropQuota } from "./quotas"
 import { modeFor, shareFor } from "./share"
 import { shareReviewFor } from "./trust"
 import { nextPlacedAt, resolveNode, touchFolder, uniqueSlug, walkUp, withAncestors } from "./nodes"
-import { liveNotesGrant, NOTES_TOKEN_SECONDS } from "./oauth-resources"
+import { liveNotesGrant } from "./oauth-resources"
+import { issuePageReviewToken, verifyReviewToken } from "./review-tokens"
 import { findableBy } from "./related"
 
 const ReviewClaims = v.object({
@@ -118,6 +118,7 @@ export async function keyedName(event: H3Event | undefined, purpose: string, val
 
 type SealPurpose =
   | "token"
+  | "review-page"
   | "choice"
   | "doc"
   | "folder-doc"
@@ -151,15 +152,37 @@ export async function unseal<T extends v.GenericSchema>(
   return error ? null : value
 }
 
-const EXTENSION_TOKEN_MS = NOTES_TOKEN_SECONDS * 1000
+const PageToken = v.object({ jwt: v.string() })
+const PAGE_PREFIX = "page."
 
-export async function signReviewToken(event: H3Event, claims: Omit<ReviewClaims, "e">, now = Date.now()) {
-  const full: ReviewClaims = { ...claims, e: now + (claims.x ? EXTENSION_TOKEN_MS : REVIEW_TOKEN_HOURS * 3_600_000) }
-  return { token: await seal(event, "token", full), expiresAt: full.e }
+type PageReview = Pick<ReviewClaims, "d" | "n" | "o" | "a"> & ({ u: string; g?: undefined } | { u: null; g: string })
+
+export async function signReviewToken(event: H3Event, claims: PageReview) {
+  const { d, n, o, a } = claims
+  const review = { d, n, o, ...(a ? { a } : {}) }
+  const { token: jwt, expiresAt } = await issuePageReviewToken(event, {
+    userId: claims.u ?? claims.g,
+    review: claims.u === null ? { ...review, g: 1 } : review,
+  })
+  const token = PAGE_PREFIX + (await seal(event, "review-page", { jwt }))
+  return { token, expiresAt }
+}
+
+async function tokenClaims(event: H3Event, token: string): Promise<ReviewClaims | null> {
+  const page = token.startsWith(PAGE_PREFIX)
+  if (!page && !/^eyJ[\w-]*\.[\w-]+\.[\w-]+$/.test(token)) return unseal(event, "token", ReviewClaims, token)
+  const jwt = page ? (await unseal(event, "review-page", PageToken, token.slice(PAGE_PREFIX.length)))?.jwt : token
+  if (!jwt) return null
+  const verified = await verifyReviewToken(event, jwt)
+  if (!verified || verified.extension === page) return null
+  const { sub, e, extension, review } = verified
+  const { g, ...rest } = review
+  if (extension) return { ...rest, u: sub, e, x: 1 }
+  return { ...rest, ...(g ? { u: null, g: sub } : { u: sub }), e }
 }
 
 export async function readReviewToken(event: H3Event, token: string, now = Date.now()): Promise<ReviewClaims | null> {
-  const claims = await unseal(event, "token", ReviewClaims, token)
+  const claims = await tokenClaims(event, token)
   if (!claims || claims.e <= now) return null
   if (claims.x && !(await activeReviewGrant(event, claims, now))) return null
   return claims
@@ -326,7 +349,7 @@ export async function openDoc(event: H3Event, handle: string, who: Identity, now
 export async function reviewer(claims: Pick<ReviewClaims, "u">): Promise<Identity | null | false> {
   if (!claims.u) return membersOnly() ? false : null
   const [row] = await db.select().from(user).where(eq(user.id, claims.u)).limit(1)
-  if (!row || row.banned) return false
+  if (!row || row.banned || row.isAnonymous) return false
   const [member, teams] = await Promise.all([isMember(row.id), teamsOf(row.id)])
   if (!member) return false
   return {

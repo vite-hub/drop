@@ -4,7 +4,7 @@ import { ReviewOpenSchema } from "#shared/schemas"
 import { authError } from "../../utils/auth-errors"
 import { dropPageUrl, findDrop } from "../../utils/drops"
 import { identify } from "../../utils/identity"
-import { openable, openDoc, readReviewToken, sitePrompt } from "../../utils/review"
+import { openable, openDoc, readReviewToken, sitePrompt, sitesFor } from "../../utils/review"
 
 export default defineValidatedHandler({
   validate: { body: ReviewOpenSchema },
@@ -22,6 +22,15 @@ export default defineValidatedHandler({
         })
       event.res.headers.set("Cache-Control", "no-store")
       return { to: `/drops/${opened.doc.id}${opened.in ? `?in=${opened.in}` : ""}` }
+    }
+    if ("tour" in body) {
+      if (!who) throw authError("REVIEW_SIGN_IN_REQUIRED")
+      const url = new URL(body.tour)
+      const [found] = await sitesFor(url.origin, who, event, "view")
+      if (!found || !found.site.siteUrl)
+        throw new HTTPError({ status: 404, statusText: "Drop has no review of this preview." })
+      event.res.headers.set("Cache-Control", "no-store")
+      return { to: `/drops/${found.site.id}?${reviewQuery(found.site.siteUrl, url)}` }
     }
     const claims = await readReviewToken(event, body.token)
     const site = claims ? await findDrop(claims.d, event) : null

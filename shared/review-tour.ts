@@ -40,7 +40,7 @@ export const TOUR = String.raw`
   const tour = $(".tour"), tourPin = $(".tour-pin"), ring = $(".tour-ring");
   const preview = $(".preview", tour), shot = $("img", preview);
   const nav = $("nav", tour), next = $(".next", tour), back = $(".back", tour), comment = $(".ghost", tour);
-  const tourApi = "/api/review/tour?key=" + encodeURIComponent(tourKey);
+  const tourApi = () => "/api/review/tour?key=" + encodeURIComponent(tourKey);
   const tourRoute = (url) => url.pathname.replace(/\/$/, "");
   let steps = [], scrolled = false, tourPath = "", tourRead = 0;
   function clearShot() {
@@ -69,6 +69,14 @@ export const TOUR = String.raw`
     layout();
     ($("[data-action=tour]", actionsBar.shadowRoot) || moreButton).focus({ preventScroll: true });
   }
+  // A preview opened without a tour link learns from Drop whether a doc has a tour for it.
+  async function findTour() {
+    const { key } = await checked(hostCall("/api/review/tour", "GET")).then((r) => r.json(), () => ({}));
+    if (!key || signal.aborted) return;
+    tourKey = key;
+    hasTour = true;
+    actions.update();
+  }
   async function startTour(resumeStep = -1, landed = false) {
     function canStart() {
       if (busy || sending || !pop.hidden || !paint.hidden || !draw.hidden) return;
@@ -81,7 +89,7 @@ export const TOUR = String.raw`
     try {
       await ensureToken();
       if (read !== tourRead || signal.aborted) return;
-      const { steps: found } = await (await checked(hostCall(tourApi, "GET"))).json();
+      const { steps: found } = await (await checked(hostCall(tourApi(), "GET"))).json();
       if (read !== tourRead || signal.aborted || !canStart()) return;
       pausedStep = -1;
       steps = found;
@@ -135,7 +143,7 @@ export const TOUR = String.raw`
     layout();
     $("strong", tour).focus({ preventScroll: true });
     const read = ++tourRead;
-    checked(hostCall(tourApi + "&image=" + step, "GET")).then((r) => r.blob()).then((blob) => {
+    checked(hostCall(tourApi() + "&image=" + step, "GET")).then((r) => r.blob()).then((blob) => {
       if (read === tourRead && !signal.aborted) shot.src = URL.createObjectURL(blob);
     }).catch(() => { if (read === tourRead) say("Screenshot unavailable. Open Before to see the original page."); });
   }

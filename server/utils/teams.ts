@@ -254,6 +254,7 @@ export const logSubscription = (change: string) => async (data: { subscription: 
 
 export const teamOptions = {
   creatorRole: "owner",
+  allowUserToCreateOrganization: (user) => !Reflect.get(user, "isAnonymous"),
   invitationExpiresIn: 7 * 24 * 60 * 60,
   cancelPendingInvitationsOnReInvite: true,
   membershipLimit: (_user, team) => holdMemberLimit(team.id),

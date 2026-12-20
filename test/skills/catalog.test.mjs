@@ -60,5 +60,5 @@ test("the published evidence skill's live example opens a tour of the after prev
   assert.equal(tour.length, 1)
   assert.equal(tour[0].target, "#status-filter")
   assert.equal(tour[0].after, "https://pr.example/orders")
-  assert.match(html, /Open preview tour/)
+  assert.match(html, /Start Tour/)
 })

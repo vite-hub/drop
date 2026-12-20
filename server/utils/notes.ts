@@ -35,7 +35,7 @@ export async function notesCaller(event: H3Event) {
   if (!grant) throw signedOut()
   const who = await identityOf(caller.user.id)
   if (!who) throw signedOut()
-  return { who, grant }
+  return { who, grant, clientId: caller.clientId }
 }
 
 export function exactOrigin(event: H3Event, origin: string) {

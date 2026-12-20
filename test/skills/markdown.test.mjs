@@ -537,7 +537,7 @@ test("before-after keeps the comparison and links a versioned preview tour in pr
     tour.map((step) => step.target),
     ["#search", "#save"],
   )
-  assert.match(html, /href="https:\/\/pr.example\/orders\?q=a&amp;x=b#drop-tour=[\w-]+"/)
+  assert.match(html, /href="https:\/\/pr.example\/orders\?q=a&amp;x=b#drop-tour=[\w-]+&amp;step=0"/)
   assert.ok(!html.includes(key))
   const draft = await renderMarkdownCached("previews/draft.json", async () => source)
   assert.match(draft.html, /before\.png/)

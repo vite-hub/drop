@@ -51,21 +51,6 @@ export const webhookPolicies = sqliteTable("webhook_policies", {
   updatedAt: integer("updated_at").notNull(),
 })
 
-export const webhookAttempts = sqliteTable(
-  "webhook_attempts",
-  {
-    id: integer("id").primaryKey({ autoIncrement: true }),
-    ownerKey: text("owner_key").notNull(),
-    actorId: text("actor_id").notNull(),
-    host: text("host").notNull(),
-    at: integer("at").notNull(),
-  },
-  (table) => [
-    index("webhook_attempts_owner_idx").on(table.ownerKey, table.at),
-    index("webhook_attempts_actor_idx").on(table.actorId, table.host, table.at),
-  ],
-)
-
 export const webhookAudit = sqliteTable(
   "webhook_audit",
   {

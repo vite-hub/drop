@@ -87,6 +87,11 @@ const githubReview = computed(() => {
   return review && "previews" in review ? undefined : review
 })
 
+const pullTicket = useGitHubTicket(() => {
+  const review = githubReview.value
+  return review && { dropId: drop.value.id, review }
+})
+const ticket = computed(() => pullTicket.data.value?.ticket ?? undefined)
 const siteReview =
   drop.value.kind === "site"
     ? useApi<SiteReviewItem[]>(() => `/api/drops/${drop.value.id}/review`, {
@@ -209,9 +214,11 @@ function restoreToolFocus(invoker?: HTMLElement) {
   dock?.focusTool(invoker?.isConnected ? invoker : dock.toolbar?.querySelector<HTMLElement>('[data-usage="more"]'))
 }
 const reviewOpen = ref(false)
-const reviewView = ref<"review" | "diff">("review")
+const reviewView = ref<"preview" | "review" | "ticket" | "diff" | "timeline">("review")
+const tourHref = ref<string>()
+const tourFrames = ref(0)
 const diffOpened = ref(false)
-async function showReview(view: "review" | "diff" = "review") {
+async function showReview(view: "preview" | "review" | "ticket" | "diff" | "timeline" = "review") {
   if (!(await leaveText())) return
   if (popover.value) await dismissPopover()
   if (commentsOpen.value) hideComments()
@@ -1058,6 +1065,7 @@ const { docFrames, contentOrigin, frameScheme, pageScheme, ready, send, unplaced
     unreadMessages,
     neighbours: () => inboxNeighbours?.value ?? inFolder.neighbours.value,
     question: openQuestion,
+    tour: startTour,
     questions: (placed, shown) => (docQuestions.value = { placed, shown }),
     editable: clickToEdit,
     editLayout({ top, left, width, blockTop }) {
@@ -3655,6 +3663,17 @@ function nextQuestion() {
   if (next) send({ type: "focus-draft", selector: `[data-question="${CSS.escape(next.id)}"]` })
   else answerQuestion()
 }
+async function startTour(href: string) {
+  if (!/^https?:$/.test(URL.parse(href)?.protocol ?? "")) return
+  if (sideReview.value) {
+    tourHref.value = href
+    tourFrames.value++
+    return showReview("preview")
+  }
+  const opened = await openReview({ tour: href }).catch(() => null)
+  await (opened ? navigateTo(opened.to) : navigateTo(href, { external: true, open: { target: "_blank" } }))
+}
+
 let clickedInline = false
 function openQuestion(message: Extract<FrameMessage, { type: "question" | "question-input" }>) {
   const { id } = message
@@ -3914,11 +3933,16 @@ watch(
   <ViewerReviewLayout
     :tab="reviewTab"
     :review="!!githubReview && !trashed"
+    :ticket="!!ticket && !trashed"
     :has-comments="hasComments"
     :agent="!!agentOwner && !trashed"
+    :preview="!!tourHref"
     :home="drop.githubReview ? drop.kind : undefined"
+    @preview="showReview('preview')"
     @review="showReview()"
+    @ticket="showReview('ticket')"
     @diff="showReview('diff')"
+    @timeline="showReview('timeline')"
     @comments="showComments"
     @agent="showAgent(undefined, false)"
     @close="closeReview"
@@ -4630,14 +4654,25 @@ watch(
         </div>
       </template>
     </WorkspacePanel>
+    <template #preview>
+      <iframe
+        v-if="tourHref"
+        :key="tourFrames"
+        class="size-full border-0"
+        :src="tourHref"
+        title="Preview"
+        allow="clipboard-write"
+      />
+    </template>
     <template #review>
-      <LazyViewerGitHubReview
+      <LazyViewerPullRequest
         v-if="githubReview && !trashed"
         :key="drop.id"
         :drop-id="drop.id"
         :review="githubReview"
         :open="reviewTab === 'review'"
         :refresh-target="() => state.drop.refresh()"
+        @diff="showReview('diff')"
         @sent="reviewTab === 'review' && closeReview()"
       />
     </template>
@@ -4665,6 +4700,25 @@ watch(
           />
         </template>
       </LazyViewerPullDiff>
+    </template>
+    <template #ticket>
+      <LazyViewerTicket
+        v-if="ticket && githubReview"
+        :ticket="ticket"
+        :pull-url="githubReview.url"
+        @pull="showReview()"
+      />
+    </template>
+    <template #timeline>
+      <LazyViewerTimeline
+        v-if="githubReview && !trashed"
+        :key="drop.id"
+        :comments="comments"
+        :drop-id="drop.id"
+        :open="reviewTab === 'timeline'"
+        :review="githubReview"
+        @select="focusComment"
+      />
     </template>
     <template #comments><ReuseList v-if="sidePanel" /></template>
     <template #agent>

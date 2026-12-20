@@ -33,11 +33,10 @@ export default defineValidatedHandler({
     const author = who ? who.name : name?.trim() ? `${name.trim()} (guest)` : "Guest"
     const { token, expiresAt } = await signReviewToken(event, {
       d: site.id,
-      u: who?.userId ?? null,
       n: author,
       o: origin,
       ...(who?.actorKind === "agent" ? { a: 1 as const } : {}),
-      ...(who ? {} : { g: await guestOf(event, { mint: true }) }),
+      ...(who ? { u: who.userId } : { u: null, g: await guestOf(event, { mint: true }) }),
     })
     event.res.headers.set("Cache-Control", "no-store")
     return { token, expiresAt, origin, title: site.title, name: author }

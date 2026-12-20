@@ -68,7 +68,7 @@ async function open(
     if (url.pathname === "/review.js")
       return route.fulfill({ contentType: "text/javascript; charset=utf-8", body: REVIEW_SCRIPT })
     if (url.pathname === "/frame")
-      return route.fulfill({ contentType: "text/html", body: `<!doctype html><iframe src="${SITE}/"></iframe>` })
+      return route.fulfill({ contentType: "text/html", body: `<!doctype html><iframe src="${SITE}${path}"></iframe>` })
     if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: CORS })
     if (Object.hasOwn(api, url.pathname)) return api[url.pathname](route)
     return route.fulfill({ contentType: "application/json", headers: CORS, body: JSON.stringify({ threads }) })
@@ -1023,6 +1023,69 @@ test("Drop's frame gets the element under a box it asks the script about, once i
     await page.frames()[1].evaluate((rect) => postMessage({ __drop: true, type: "describe", id: 3, rect }, "*"), over)
     await page.waitForTimeout(300)
     assert.equal(await page.evaluate(() => window.heard.length), 1)
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("a tour link with a step starts the tour on the first step inside the preview", async () => {
+  const browser = await chromium.launch()
+  try {
+    const key = crypto.randomUUID()
+    const steps = [{ after: SITE + "/", before: "https://main.example/", title: "Step 0", target: "h1", alt: "Before" }]
+    const { page } = await open(browser, "", {
+      path: "/#drop-tour=" + key + "&step=0",
+      api: { "/api/review/tour": (route) => route.fulfill({ headers: CORS, json: { steps } }) },
+    })
+    page.setDefaultTimeout(3000)
+    const tour = page.locator("drop-review .tour")
+    await tour.getByText("Step 0").waitFor()
+    assert.ok(await tour.isVisible())
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("a preview framed beside the doc runs the tour inside its frame", async () => {
+  const browser = await chromium.launch()
+  try {
+    const key = crypto.randomUUID()
+    const steps = [{ after: SITE + "/", before: "https://main.example/", title: "Step 0", target: "h1", alt: "Before" }]
+    const { page } = await open(browser, "", {
+      frame: true,
+      path: "/#drop-tour=" + key + "&step=0",
+      api: { "/api/review/tour": (route) => route.fulfill({ headers: CORS, json: { steps } }) },
+    })
+    page.setDefaultTimeout(3000)
+    await page.frameLocator("iframe").locator("drop-review .tour").getByText("Step 0").waitFor()
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("a preview without a tour link shows Start Tour only when Drop knows a tour for it", async () => {
+  const browser = await chromium.launch()
+  try {
+    const steps = [{ after: SITE + "/", before: "https://main.example/", title: "Step 0", target: "h1", alt: "Before" }]
+    let asked = 0
+    const answer = (key) => (route) => {
+      if (new URL(route.request().url()).searchParams.has("key"))
+        return route.fulfill({ headers: CORS, json: { steps } })
+      asked++
+      return route.fulfill({ headers: CORS, json: { key } })
+    }
+    const found = await open(browser, "", { api: { "/api/review/tour": answer("sealed-key") } })
+    found.page.setDefaultTimeout(3000)
+    const start = found.page.locator("drop-review drop-review-pill").getByRole("button", { name: "Start Tour" })
+    await start.click()
+    await found.page.locator("drop-review .tour").getByText("Step 0").waitFor()
+    const none = await open(browser, "", { api: { "/api/review/tour": answer(null) } })
+    await expect.poll(() => asked).toBe(2)
+    await none.page.waitForTimeout(200)
+    assert.equal(
+      await none.page.locator("drop-review drop-review-pill").getByRole("button", { name: "Start Tour" }).count(),
+      0,
+    )
   } finally {
     await browser.close()
   }

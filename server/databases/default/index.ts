@@ -10,7 +10,7 @@ import { skillSettings } from "./skills"
 import { uiUsage } from "./usage"
 import { reviewSubmissions } from "./review-submissions"
 import { commentFieldSchemas, invitation, member, organization, subscription } from "./teams"
-import { activityCursor, webhookAttempts, webhookAudit, webhookPolicies, webhookSends, webhooks } from "./webhooks"
+import { activityCursor, webhookAudit, webhookPolicies, webhookSends, webhooks } from "./webhooks"
 import {
   blobCleanup,
   codeImages,
@@ -52,6 +52,7 @@ export const user = sqliteTable("user", {
   banReason: text("ban_reason"),
   banExpires: integer("ban_expires", { mode: "timestamp_ms" }),
   stripeCustomerId: text("stripe_customer_id"),
+  isAnonymous: integer("is_anonymous", { mode: "boolean" }).default(false),
   createdAt: integer("created_at", { mode: "timestamp_ms" })
     .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
     .notNull(),
@@ -475,7 +476,6 @@ export {
   dropAgentSessions,
   commentFieldSchemas,
   activityCursor,
-  webhookAttempts,
   webhookAudit,
   webhookPolicies,
   webhookSends,
@@ -534,7 +534,6 @@ export default defineDatabase({
     commentResolutionSessions,
     watchEvents,
     activityCursor,
-    webhookAttempts,
     webhookAudit,
     webhookPolicies,
     webhookSends,

@@ -3,12 +3,12 @@ import { requireRateLimit } from "vite-hub/rate-limit"
 import { NotesSessionSchema } from "#shared/schemas"
 import { exactOrigin, ensureNotes, findNotes, NOTES_TARGET, notesCaller, targetSite } from "../../../utils/notes"
 import { permissions } from "../../../utils/drops"
-import { signReviewToken } from "../../../utils/review"
+import { issueReviewToken } from "../../../utils/review-tokens"
 
 export default defineValidatedHandler({
   validate: { body: NotesSessionSchema },
   async handler(event) {
-    const { who, grant } = await notesCaller(event)
+    const { who, grant, clientId } = await notesCaller(event)
     await requireRateLimit(event, "review-notes", { key: who.userId, limit: 60, window: "1m" })
     const body = await event.req.json()
     const origin = exactOrigin(event, body.origin)
@@ -26,13 +26,10 @@ export default defineValidatedHandler({
         status: 404,
         statusText: notes ? "You have no notes on this site yet." : "You can't comment on that review anymore.",
       })
-    const { token, expiresAt } = await signReviewToken(event, {
-      d: site.id,
-      u: who.userId,
-      n: who.name,
-      o: origin,
-      x: 1,
-      grant,
+    const { token, expiresAt } = await issueReviewToken(event, {
+      clientId,
+      userId: who.userId,
+      review: { d: site.id, n: who.name, o: origin, grant },
     })
     return { token, expiresAt, origin, title: site.title, name: who.name }
   },
