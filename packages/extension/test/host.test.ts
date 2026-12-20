@@ -159,7 +159,8 @@ describe("linked", () => {
 
   test("list, call and upload reach the review API with the session's token", async () => {
     await ask({ type: "connect", origin: site })
-    const shot = btoa("RIFF....WEBP")
+    const bytes = Uint8Array.from({ length: 0x8001 }, (_, i) => i % 256)
+    const shot = btoa(String.fromCharCode(...bytes))
     const uploaded = await ask({
       type: "upload",
       path: "/api/review/comments",
@@ -169,7 +170,7 @@ describe("linked", () => {
     expect(uploaded).toMatchObject({ status: 200 })
     const [thread] = drop.threads.get(drop.notesDrops.get(site)!)!
     expect(thread).toMatchObject({ n: 1, body: "Bigger button", page: "/pricing", screenshot: expect.any(String) })
-    expect(new TextDecoder().decode(drop.shots.get(thread!.screenshot!))).toBe("RIFF....WEBP")
+    expect(drop.shots.get(thread!.screenshot!)).toEqual(bytes)
 
     const listed = await ask({ type: "list", page: "/pricing", refresh: true })
     expect(JSON.parse((listed as { text: string }).text).threads).toHaveLength(1)

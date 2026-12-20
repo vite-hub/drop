@@ -17,7 +17,7 @@ import {
 } from "#shared/board"
 import { recordAction } from "./drop-actions"
 import type { AgentMetadata } from "#shared/agent"
-import { base64 } from "#shared/utils/bytes"
+import { base64, fromBase64 } from "#shared/utils/bytes"
 import { drops } from "../databases/default/index"
 import { reviseDecisions } from "./decisions"
 import { type DropRow, escapesFolder, MAX_FILE_BYTES, readText, storageFailure } from "./drops"
@@ -83,7 +83,7 @@ export async function storeBoardImages(drop: DropRow, images: { frame: string; p
   const frames = new Set(boardFrames(board).map((frame) => frame.id))
   for (const image of images) {
     if (image.frame !== OVERVIEW && !frames.has(image.frame)) continue
-    const bytes = Uint8Array.from(atob(image.png), (char) => char.charCodeAt(0))
+    const bytes = fromBase64(image.png)
     const key = imageKey(drop, image.frame)
     if (!key || bytes.byteLength > MAX_FILE_BYTES || bytes[0] !== 0x89 || bytes[1] !== 0x50) continue
     const [error] = await blob.put(key, bytes, { contentType: "image/png" })
