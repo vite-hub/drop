@@ -77,11 +77,33 @@ void test("offline reload shows only saved text and never replaces an authentica
   await page.waitForFunction(() => !window.before, undefined, { timeout: 10_000 })
   await page.getByText("Open me").waitFor({ timeout: 10_000 })
   assert.equal(await page.getByText("Private SSR").count(), 0)
+  const [worker] = context.serviceWorkers()
+  await worker.evaluate(() => {
+    const navigate = WindowClient.prototype.navigate
+    const pending = Promise.withResolvers()
+    const resume = Promise.withResolvers()
+    self.pending = pending.promise
+    self.resume = resume.resolve
+    WindowClient.prototype.navigate = async function (url) {
+      if (new URL(url).search === "") {
+        pending.resolve()
+        await resume.promise
+      }
+      return navigate.call(this, url)
+    }
+  })
+  const fresh = await context.newPage()
   const replies = hanging
   hanging = undefined
+  refused = true
   for (const [url, response] of replies) {
     response.writeHead(200, { "Content-Type": "text/html", "Cache-Control": "no-store" }).end(`Late answer for ${url}`)
   }
+  await worker.evaluate(() => self.pending)
+  const refusal = await fresh.goto("http://127.0.0.1:42961/inbox")
+  await worker.evaluate(() => self.resume())
+  assert.equal(refusal.status(), 403)
+  await fresh.close()
   await page.getByText("Late answer for /inbox", { exact: true }).waitFor({ timeout: 5000 })
   await other.getByText("Late answer for /inbox?view=done", { exact: true }).waitFor({ timeout: 5000 })
   await other.close()
@@ -89,7 +111,6 @@ void test("offline reload shows only saved text and never replaces an authentica
   await context.setOffline(true)
   await page.reload()
   await page.getByText("Open me").waitFor({ timeout: 5000 })
-  refused = true
   await context.setOffline(false)
   await page.getByText("Access refused").waitFor({ timeout: 5000 })
   assert.equal(await page.getByText("Offline text").count(), 0)
