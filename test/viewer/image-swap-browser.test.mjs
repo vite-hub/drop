@@ -111,17 +111,16 @@ test("image drops render via Blob and iframe-side ObjectURL in an opaque-origin 
     assert.notEqual(second.src, firstUrl)
     assert.equal(second.previousState, "revoked", "previous ObjectURL is revoked on swap")
 
-    const revokedOnPagehide = await frame.evaluate((currentUrl) => {
-      const revoked = []
-      const original = URL.revokeObjectURL.bind(URL)
-      URL.revokeObjectURL = (url) => {
-        revoked.push(url)
-        original(url)
-      }
-      dispatchEvent(new Event("pagehide"))
-      return revoked.includes(currentUrl)
+    await frame.evaluate(async (url) => {
+      dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }))
+      dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }))
+      await fetch(url)
+      dispatchEvent(new PageTransitionEvent("pagehide"))
     }, second.src)
-    assert.equal(revokedOnPagehide, true, "active ObjectURL is revoked on pagehide")
+    await assert.rejects(
+      frame.evaluate((url) => fetch(url), second.src),
+      /Failed to fetch/,
+    )
   } finally {
     await browser.close()
   }
