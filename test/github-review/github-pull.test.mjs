@@ -1,23 +1,13 @@
 import assert from "node:assert/strict"
-import { H3Event } from "vite-hub/server"
-import { afterEach, beforeEach, test, vi } from "vite-plus/test"
-import { insertDrop, migrate, reset, sql, state, who } from "../cost/harness.mjs"
+import { test } from "vite-plus/test"
+import { insertDrop, sql, state, who } from "../cost/harness.mjs"
+import { PR, THREADS, connect, hubot, linked, mona, runDropRoute, setupGitHubReview, stubGitHub } from "./harness.mjs"
 
 const { default: pullGet } = await import("../../server/api/drops/[id]/github-pull.get.ts")
-const { authRequest } = await import("../../server/utils/logs.ts")
-const { saveGrant } = await import("../../server/utils/github-review.ts")
 
-migrate()
+setupGitHubReview()
 
-const PR = "https://github.com/acme/app/pull/12"
 const HEAD = "b".repeat(40)
-const mona = { login: "mona", id: 7, avatar_url: "https://avatars.example/mona", html_url: "https://github.com/mona" }
-const hubot = {
-  login: "hubot",
-  id: 8,
-  avatar_url: "https://avatars.example/hubot",
-  html_url: "https://github.com/hubot",
-}
 
 const GITHUB = {
   "/repos/acme/app/pulls/12": {
@@ -59,52 +49,7 @@ const GITHUB = {
     ],
   },
   [`/repos/acme/app/commits/${HEAD}/status`]: { statuses: [] },
-  "/graphql": {
-    data: {
-      repository: {
-        pullRequest: {
-          reviewThreads: {
-            pageInfo: { hasNextPage: false, endCursor: null },
-            nodes: [
-              {
-                id: "PRRT_1",
-                isResolved: true,
-                isOutdated: false,
-                path: "src/app.ts",
-                line: 14,
-                startLine: null,
-                diffSide: "RIGHT",
-                comments: {
-                  nodes: [
-                    {
-                      databaseId: 100,
-                      body: "Rename this",
-                      author: { __typename: "User", login: "hubot", databaseId: 8, avatarUrl: hubot.avatar_url },
-                      path: "src/app.ts",
-                      line: 14,
-                      replyTo: null,
-                      createdAt: "2026-12-01T12:00:00Z",
-                      url: `${PR}#discussion_r100`,
-                    },
-                    {
-                      databaseId: 101,
-                      body: "Done",
-                      author: { __typename: "User", login: "mona", databaseId: 7, avatarUrl: mona.avatar_url },
-                      path: "src/app.ts",
-                      line: 14,
-                      replyTo: { databaseId: 100 },
-                      createdAt: "2026-12-01T12:30:00Z",
-                      url: `${PR}#discussion_r101`,
-                    },
-                  ],
-                },
-              },
-            ],
-          },
-        },
-      },
-    },
-  },
+  "/graphql": THREADS,
   "/repos/acme/app/issues/12/comments": [
     {
       id: 200,
@@ -136,54 +81,22 @@ const GITHUB = {
   ],
 }
 
-beforeEach(() => {
-  reset()
-  sql.exec("DELETE FROM account")
-  state.githubClientId = "Iv1.client"
-  state.githubClientSecret = "client-secret"
-  state.who = { ...who, role: "admin" }
-})
-
-afterEach(() => vi.unstubAllGlobals())
-
 /** Answers GitHub from `GITHUB`, with `overrides` by path, and returns the paths asked. */
 function github(overrides = {}) {
   const asked = []
-  vi.stubGlobal("fetch", async (input, init) => {
-    const req = new Request(input, init)
-    const { pathname } = new URL(req.url)
+  stubGitHub((req, url) => {
+    const { pathname } = url
     assert.equal(req.method === "GET" || pathname === "/graphql", true, `${req.method} ${pathname} writes to GitHub`)
-    assert.equal(req.headers.get("authorization"), "Bearer gho_person")
     asked.push(pathname)
     let answer = { ...GITHUB, ...overrides }[pathname]
-    if (typeof answer === "function") answer = answer(new URL(req.url))
+    if (typeof answer === "function") answer = answer(url)
     if (answer instanceof Response) return answer.clone()
     return answer ? Response.json(answer) : new Response("Not Found", { status: 404 })
   })
   return asked
 }
 
-function read(id = "doc") {
-  const event = new H3Event(new Request(`https://drop.example/api/drops/${id}/github-pull`))
-  event.context.log = { set() {}, error() {}, warn() {} }
-  event.context.params = { id }
-  return authRequest.run(event, () => pullGet(event))
-}
-
-const connect = () =>
-  saveGrant(new H3Event(new Request("https://drop.example/")), "owner", {
-    token: "gho_person",
-    expiresAt: undefined,
-    refreshToken: undefined,
-    refreshTokenExpiresAt: undefined,
-    login: "owner",
-    id: 42,
-  })
-
-async function linked() {
-  insertDrop("doc", { resources: JSON.stringify([{ url: PR }]) })
-  await connect()
-}
+const read = (id = "doc") => runDropRoute(pullGet, "github-pull", id)
 
 test("a linked drop reads its pull request's details, reviewers, checks, comments and history", async () => {
   await linked()
