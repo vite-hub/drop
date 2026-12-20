@@ -2471,6 +2471,29 @@ await step("29. A page prefix in the search palette opens that page on Enter", a
   await page.close()
 })
 
+await step("30. Dropping a file starts an upload only in your own Drops", async (check) => {
+  const page = await tab(owner)
+  const uploads = []
+  await page.route("**/api/files", (route) => {
+    if (route.request().method() === "POST") uploads.push(page.url())
+    return route.abort()
+  })
+  for (const path of ["/drops?tab=trash", "/drops?tab=with-me", "/drops"]) {
+    await open(page, path, "#drops")
+    await page
+      .locator('#drops [role="radiogroup"], #drops h1')
+      .first()
+      .evaluate((target) => {
+        const dataTransfer = new DataTransfer()
+        dataTransfer.items.add(new File(["hello"], "note.txt", { type: "text/plain" }))
+        target.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer }))
+      })
+  }
+  check(await until(() => uploads.includes(page.url())), "your own Drops starts the upload")
+  check(uploads.length === 1, "Trash and Shared with me ignore the file")
+  await page.close()
+})
+
 await browser.close()
 const failed = results.filter((result) => result.failures.length)
 console.log(`\n${results.length - failed.length} passed, ${failed.length} failed. Screenshots in ${shots}`)
