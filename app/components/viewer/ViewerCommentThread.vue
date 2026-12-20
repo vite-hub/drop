@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { CommentComposer, type CommentComposerSubmit, CommentThread } from "vite-hub/ui"
+import { CommentComposer, type CommentComposerSubmit } from "@vite-hub/ui-composer"
+import { CommentThread } from "vite-hub/ui"
 import { type CommentCan, commentPlaceholder } from "vite-hub/ui/headless"
 import type { DropdownMenuItem } from "~/utils/controls"
 import { awaitsAgent } from "#shared/feedback"
@@ -210,9 +211,11 @@ const edit = (messageId: string, text: string, ids: string[]) =>
         v-model:files="files"
         v-model:mentions="mentions"
         :accept="accept"
+        edit-images
+        :busy="draft?.images.blockEditorSubmit?.value"
         allow-empty
         :autofocus="false"
-        :error="error || problem"
+        :error="problem || error"
         :guard="false"
         layout="row"
         size="sm"

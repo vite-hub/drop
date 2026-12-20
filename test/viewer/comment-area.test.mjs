@@ -594,3 +594,36 @@ test("pressing the selection bar holds a text selection past an iframe clear, th
     vi.useRealTimers()
   }
 })
+
+test("closing or sending an oversized image edit keeps the draft and blocks the editor submit", async () => {
+  const scope = effectScope()
+  scopes.push(scope)
+  const images = scope.run(useImagePicks)
+  const original = new File(["photo"], "photo.jpg", { type: "image/jpeg" })
+  const large = new File([new Uint8Array(4 * 1024 * 1024 + 1)], "edit.jpg", { type: "image/jpeg" })
+  images.add([original])
+  const pick = images.picks.value[0]
+  for (const send of [false, true]) {
+    images.files.value = [large]
+    await nextTick()
+    assert.equal(images.picks.value[0], pick)
+    assert.match(images.problem.value, /over 4 MiB/)
+    if (send) assert.equal(images.blockEditorSubmit.value, true)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    assert.equal(images.blockEditorSubmit.value, false)
+  }
+})
+
+test("editing the first picture keeps the second picture and its preview in place", () => {
+  const scope = effectScope()
+  scopes.push(scope)
+  const photo = (name) => new File([name], name, { type: "image/png" })
+  const images = scope.run(useImagePicks)
+  const second = photo("second.png")
+  images.add([photo("first.png"), second])
+  const retained = images.picks.value[1]
+  const edit = photo("edited.png")
+  images.files.value = [edit, second]
+  assert.equal(images.files.value[0], edit)
+  assert.equal(images.picks.value[1], retained)
+})
