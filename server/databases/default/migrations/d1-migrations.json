@@ -81,5 +81,6 @@
   "20261218155335_agent_feed_listeners": "0076_agent_feed_listeners.sql",
   "20261218162846_agent_listener_projects": "0077_agent_listener_projects.sql",
   "20261218164020_agent_pending_start_per_owner": "0078_agent_pending_start_per_owner.sql",
-  "20261219121321_device_login": "0079_device_login.sql"
+  "20261218192509_drop_agent_machines": "0079_drop_agent_machines.sql",
+  "20261219121321_device_login": "0080_device_login.sql"
 }

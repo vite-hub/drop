@@ -151,7 +151,7 @@ If the publish result includes image upload URLs, no notice is sent. The result 
 
 ### From a terminal {#inbox-cli}
 
-Run `pnpm inbox` (or `node scripts/inbox.mjs`) from the Drop repository. Run `pnpm inbox login` once: it prints a link and a code, you approve them in the browser, and the script saves a sign-in in `~/.config/drop/inbox.json`. `pnpm inbox logout` forgets it, and you can disconnect it on the Agents page. To use a token you already have, set it in the `DROP_TOKEN` environment variable instead; it wins over the saved sign-in. The CLI reads tokens from the environment only. `DROP_URL` defaults to `https://drop.vitehub.dev`. Plain `http` works only on localhost.
+Run `pnpm inbox` (or `node scripts/inbox.mjs`) from the Drop repository. Run `pnpm inbox login` once: it prints a link and a code, you approve them in the browser, and the script saves a sign-in in `~/.config/drop/inbox.json`. `pnpm inbox logout` forgets it, and you can disconnect it on the Agents page. To use a token you already have, set it in the `DROP_TOKEN` environment variable instead; it wins over the saved sign-in. The CLI never accepts tokens as arguments. `DROP_URL` defaults to `https://drop.vitehub.dev`. Plain `http` works only on localhost.
 
 ```sh
 pnpm inbox list --unread
@@ -213,7 +213,7 @@ If the publish result includes image upload URLs, no notice is sent. The result 
 
 ### From a terminal {#inbox-cli}
 
-Run `scripts/inbox.mjs` with Node from the Drop repository. Run `node scripts/inbox.mjs login` once: it prints a link and a code, you approve them in the browser, and the script saves a sign-in in `~/.config/drop/inbox.json`. `node scripts/inbox.mjs logout` forgets it, and you can disconnect it on the Agents page. To use a token you already have, set it in the `DROP_TOKEN` environment variable instead; it wins over the saved sign-in. The CLI only accepts tokens from the environment. `DROP_URL` defaults to `https://drop.vitehub.dev`. Plain `http` works only on localhost.
+Run `scripts/inbox.mjs` with Node from the Drop repository. Run `node scripts/inbox.mjs login` once: it prints a link and a code, you approve them in the browser, and the script saves a sign-in in `~/.config/drop/inbox.json`. `node scripts/inbox.mjs logout` forgets it, and you can disconnect it on the Agents page. To use a token you already have, set it in the `DROP_TOKEN` environment variable instead; it wins over the saved sign-in. The CLI never accepts tokens as arguments. `DROP_URL` defaults to `https://drop.vitehub.dev`. Plain `http` works only on localhost.
 
 ```sh
 node scripts/inbox.mjs list --unread

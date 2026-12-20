@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { CommentPanel } from "vite-hub/ui"
 import type { CommentMessage } from "vite-hub/comments/client"
+import type { CommentCan } from "vite-hub/ui/headless"
 import { COMMENT_IMAGE_TYPES } from "#shared/schemas"
 import type { DropComment, SiteReviewItem } from "#shared/types"
+import { canOnGitHub, githubPlace } from "#shared/github-threads"
 
 const props = defineProps<{
   comments: DropComment[]
@@ -15,8 +17,10 @@ const props = defineProps<{
   scopeCount?: number
 }>()
 const status = defineModel<"open" | "resolved">("status", { required: true })
-const emit = defineEmits<{ focus: [comment: DropComment]; clearScope: [] }>()
-const { comments: state, user, people, upload, attachmentUrl, can } = injectDropComments()!
+const emit = defineEmits<{ focus: [comment: DropComment]; locate: [comment: DropComment]; clearScope: [] }>()
+const { comments: state, user, people, upload, attachmentUrl, can: dropCan } = injectDropComments()!
+const github = injectGitHubComments()
+const linked = computed(() => Boolean(github?.linked.value))
 const root = useTemplateRef<HTMLElement>("root")
 const siteFields = injectSiteCommentFields()
 defineExpose({
@@ -42,9 +46,19 @@ function group(thread: { id: string; status: string }) {
   return props.unsent.size ? "Open" : undefined
 }
 const rank = (label: string | undefined) => (label === NOT_SENT ? 0 : label === EARLIER ? 2 : 1)
-const panelState = {
-  ...state,
-  threads: computed(() => state.threads.value.toSorted((left, right) => rank(group(left)) - rank(group(right)))),
+const SOURCES = [
+  { id: "github", label: "GitHub", icon: "i-mingcute-github-line" },
+  { id: "drop", label: "Drop", icon: "i-mingcute-document-2-line" },
+]
+const activeSources = ref(SOURCES.map(({ id }) => id))
+const githubComments = computed(() => new Map((github?.comments.value ?? []).map((comment) => [comment.id, comment])))
+const own = computed(() => state.threads.value.toSorted((left, right) => rank(group(left)) - rank(group(right))))
+const alone = { ...state, threads: own }
+const merged = github && mergeComments(alone, own, github, activeSources)
+const panelState = computed(() => (linked.value && merged ? merged : alone))
+const can: CommentCan = (action, target) => {
+  const comment = githubComments.value.get(target.thread.id)
+  return comment ? canOnGitHub(action, comment, props.canComment) : dropCan(action, target)
 }
 const deliveryMessages = computed(() => {
   const messages = new Map<string, CommentMessage>()
@@ -65,7 +79,9 @@ const shotOf = (id: string) =>
 
 function select(thread: { id: string }) {
   const comment = props.comments.find((item) => item.id === thread.id)
-  if (comment) emit("focus", comment)
+  if (!comment) return
+  if (linked.value) emit("locate", comment)
+  else emit("focus", comment)
 }
 </script>
 
@@ -104,10 +120,14 @@ function select(thread: { id: string }) {
       :attachment-url="attachmentUrl"
       :can="can"
       :comments="panelState"
+      v-model:active-sources="activeSources"
       :group="group"
+      :inline="linked"
+      :sources="linked ? SOURCES : undefined"
+      :unnumbered="linked"
       :people="people"
       :read-only="!canComment"
-      :thread="null"
+      :thread="linked ? undefined : null"
       :upload="upload"
       variant="docked"
       @select="select"
@@ -122,7 +142,14 @@ function select(thread: { id: string }) {
         <template v-else>{{ label }}</template>
       </template>
       <template #preview="{ thread, text }">
-        <ViewerSuggestion v-if="!text && suggestions.has(thread.id)" v-bind="suggestions.get(thread.id)!" inline />
+        <template v-if="githubComments.get(thread.id)">
+          <span class="mb-0.5 flex items-center gap-1 text-xs text-muted">
+            <Icon name="i-mingcute-github-line" class="size-3" />GitHub ·
+            {{ githubPlace(githubComments.get(thread.id)!) }}
+          </span>
+          <span class="line-clamp-2">{{ text }}</span>
+        </template>
+        <ViewerSuggestion v-else-if="!text && suggestions.has(thread.id)" v-bind="suggestions.get(thread.id)!" inline />
         <template v-else-if="screenshotOf(thread.id)">
           <span v-if="text" class="line-clamp-2">{{ text }}</span>
           <ViewerScreenshotImage

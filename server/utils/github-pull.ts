@@ -1,7 +1,7 @@
 import { defineCachedFunction } from "nitro/cache"
 import * as v from "valibot"
 import { type Check, ForgeApiError, type GitHubProvider, RateLimitedError, repoRef, type Thread } from "vite-hub/forge"
-import type { H3Event } from "vite-hub/server"
+import { type H3Event, HTTPError } from "vite-hub/server"
 import type {
   GitHubActor,
   GitHubChecks,
@@ -14,7 +14,9 @@ import type {
   GitHubSectionError,
   GitHubTruncated,
 } from "#shared/types"
-import { githubFor, reviewFailure } from "./github-review"
+import { findDrop, permissions } from "./drops"
+import { githubFor, pullRequestFor, requireReviewer, reviewFailure } from "./github-review"
+import { routeId } from "./params"
 
 type Listed<K extends "reviewThreads" | "comments" | "events"> = Awaited<
   ReturnType<ReturnType<GitHubProvider["threads"][K]>["page"]>
@@ -184,7 +186,7 @@ function toEvents(timeline: Listed<"events">[], thread?: Thread, checks: Check[]
   return events.sort((a, b) => a.occurredAt.localeCompare(b.occurredAt))
 }
 
-async function collect<T>(listing: AsyncIterable<T>) {
+export async function collect<T>(listing: AsyncIterable<T>) {
   const items: T[] = []
   for await (const item of listing) {
     if (items.length === LIMIT) return { items, truncated: true }
@@ -214,16 +216,18 @@ function sectionError(error: unknown): GitHubSectionError {
   return unreachable()
 }
 
+export const pullRef = (pull: Pick<GitHubPull, "repo" | "number">) => ({
+  ...GITHUB,
+  repo: repoRef(GITHUB, pull.repo),
+  kind: "pull_request" as const,
+  number: String(pull.number),
+})
+
 export const readPull = defineCachedFunction(
   async (event: H3Event, userId: string, pull: GitHubPull): Promise<GitHubPullRead> => {
     const { github } = await githubFor(event, userId)
     const signal = AbortSignal.timeout(10_000)
-    const ref = {
-      ...GITHUB,
-      repo: repoRef(GITHUB, pull.repo),
-      kind: "pull_request" as const,
-      number: String(pull.number),
-    }
+    const ref = pullRef(pull)
     const listing = { perPage: PAGE, signal }
     const reading = github.threads.get(ref, { signal })
     const [thread, checks, threads, comments, timeline] = await Promise.allSettled([
@@ -274,3 +278,14 @@ export const readPull = defineCachedFunction(
     validate: (entry) => !!entry.value && !Object.keys(entry.value.errors).length,
   },
 )
+
+export async function linkedPull(event: H3Event) {
+  const { who } = await requireReviewer(event)
+  if (who.actorKind !== "browser") throw new HTTPError({ status: 404, statusText: "Not found" })
+  const drop = await findDrop(await routeId(event), event)
+  if (!drop || !permissions(drop, who).comment)
+    throw new HTTPError({ status: 404, statusText: "This drop is private, or it was deleted." })
+  const pull = await pullRequestFor(drop, who, event, event.url.searchParams.get("preview") ?? undefined)
+  if (!pull) throw new HTTPError({ status: 404, statusText: "This drop links no pull request." })
+  return { userId: who.userId, pull: { url: pull.url, repo: pull.repo, number: pull.number } }
+}

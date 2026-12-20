@@ -308,7 +308,7 @@ watch(
       <slot v-if="!docked" name="float" />
       <div
         ref="tabs"
-        class="review-tabs pointer-events-none hidden w-full max-w-2xl shrink-0 flex-wrap-reverse justify-center gap-y-2 has-[>:not([data-state=none])]:flex [&>[data-decision]:not([data-collapsed])]:order-first"
+        class="review-tabs pointer-events-none hidden w-full max-w-4xl shrink-0 flex-wrap-reverse justify-center gap-y-2 has-[>:not([data-state=none])]:flex [&>[data-decision]:not([data-collapsed])]:order-first"
       >
         <slot name="decision" />
       </div>
@@ -619,6 +619,7 @@ watch(
 .review-toolbar :deep([data-move-tools] button[data-icon]),
 .review-toolbar :deep(button[data-pill-icon]) {
   width: 28px;
+  justify-content: center;
   padding: 0;
 }
 
