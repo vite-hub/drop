@@ -179,7 +179,7 @@ test("DROP_TOKEN still wins over a saved sign-in", async () => {
 test("polling while approval is finishing issues a token with consent", async () => {
   const cli = script(world)
   pauseApproval = true
-  let approval
+  let approval = Promise.resolve()
   try {
     await cli.call(["login"], {
       wait: () => {
