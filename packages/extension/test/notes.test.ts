@@ -170,6 +170,43 @@ describe("notes API", () => {
     await notes.reviewSession(site, "notes", { create: true })
     expect(notes.indexed(await notes.siteIndex(), site)).toBe(true)
     expect(drop.counts.index).toBe(1)
+    drop.notesDrops.delete(site)
+    expect(notes.indexed(await notes.siteIndex({ fresh: true }), site)).toBe(false)
+  })
+
+  test("notes created in different tabs both stay in the site index", async () => {
+    const notes = await import("../lib/notes")
+    const sites = [site, "https://example.org"]
+    await notes.siteIndex()
+    await Promise.all(sites.map((origin) => notes.reviewSession(origin, "notes", { create: true })))
+    expect((await notes.siteIndex())?.origins.sort()).toEqual(sites)
+    expect(drop.counts.index).toBe(1)
+  })
+
+  test.each(["initial", "unchanged", "changed"])("a late %s index keeps newly created notes", async (kind) => {
+    const notes = await import("../lib/notes")
+    const removed = "https://example.net"
+    if (kind === "changed") drop.reviews.set(removed, [review])
+    if (kind !== "initial") await notes.siteIndex()
+    drop.reviews.delete(removed)
+    const pending = Promise.withResolvers<() => void>()
+    vi.stubGlobal("fetch", async (input: string, init: RequestInit) => {
+      const response = await drop.fetch(input, init)
+      if (input.endsWith("/index")) await new Promise<void>((resolve) => pending.resolve(resolve))
+      return response
+    })
+
+    const refresh = notes.siteIndex({ fresh: true })
+    const finish = await pending.promise
+    await notes.reviewSession(site, "notes", { create: true })
+    finish()
+    expect(notes.indexed(await refresh, site)).toBe(true)
+    expect(notes.indexed(await notes.siteIndex(), site)).toBe(true)
+    expect(notes.indexed(await notes.siteIndex(), removed)).toBe(false)
+    expect(drop.counts.index).toBe(kind === "initial" ? 1 : 2)
+    vi.stubGlobal("fetch", drop.fetch)
+    drop.notesDrops.delete(site)
+    expect(notes.indexed(await notes.siteIndex({ fresh: true }), site)).toBe(false)
   })
 
   test("targets send the site's origin with the access token, and always end with the notes", async () => {

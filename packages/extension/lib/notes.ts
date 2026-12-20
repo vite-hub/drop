@@ -2,7 +2,7 @@ import { parseCommentFields } from "../../../shared/comment-fields"
 import { siteMatches } from "../../../shared/review"
 import type { ReviewSession, ReviewTarget } from "../../../shared/review-host"
 import { base64 } from "../../../shared/utils/bytes"
-import { accessToken, EARLY, linked, onUnlink, refresh, requireLink, Unlinked } from "./oauth"
+import { accessToken, EARLY, linked, onUnlink, refresh, requireLink, serializeLinkWrite, Unlinked } from "./oauth"
 import { hold, release } from "./secrets"
 import { session as stored, type SiteIndex } from "./storage"
 
@@ -58,9 +58,9 @@ function originsOf(body: unknown) {
   return list.filter((item): item is string => typeof item === "string")
 }
 
-const indexing = new Map<string, Promise<SiteIndex>>()
+const indexing = new Map<string, { task: Promise<SiteIndex>; added: string[] }>()
 
-async function loadIndex(base: string, id: string, cached: SiteIndex | undefined) {
+async function loadIndex(base: string, id: string, cached: SiteIndex | undefined, added: string[]) {
   const response = await notes("index", cached?.etag ? { headers: { "if-none-match": cached.etag } } : {}, id)
   const at = Date.now()
   const next: SiteIndex =
@@ -77,9 +77,12 @@ async function loadIndex(base: string, id: string, cached: SiteIndex | undefined
             ...(isRecord(body) && body.wholePageComments === true ? { wholePageComments: true as const } : {}),
           }
         })
-  await requireLink(id)
-  await stored.set(`index:${id}`, next)
-  return next
+  return serializeLinkWrite(async () => {
+    await requireLink(id)
+    for (const origin of added) addOrigin(next, origin)
+    await stored.set(`index:${id}`, next)
+    return next
+  })
 }
 
 export async function siteIndex({ fresh = false, expected }: { fresh?: boolean; expected?: string } = {}) {
@@ -87,11 +90,12 @@ export async function siteIndex({ fresh = false, expected }: { fresh?: boolean; 
   if (!link) return undefined
   const cached = await stored.get(`index:${link.id}`)
   const pending = indexing.get(link.id)
-  if (pending) return pending
+  if (pending) return pending.task
   const usable = cached?.connection === link.id ? cached : undefined
   if (usable && !fresh && Date.now() - usable.at < INDEX_FRESH) return usable
-  const task = loadIndex(link.drop, link.id, usable).finally(() => indexing.delete(link.id))
-  indexing.set(link.id, task)
+  const added: string[] = []
+  const task = loadIndex(link.drop, link.id, usable, added).finally(() => indexing.delete(link.id))
+  indexing.set(link.id, { task, added })
   return task
 }
 
@@ -103,10 +107,21 @@ export async function lastIndex(from: string, expected?: string) {
 export const indexed = (index: SiteIndex | undefined, origin: string) =>
   !!index && index.origins.some((address) => siteMatches(address, origin))
 
-async function remember(origin: string, id: string) {
-  const index = await stored.get(`index:${id}`)
-  if (index?.connection !== id || indexed(index, origin)) return
-  await stored.set(`index:${id}`, { ...index, origins: [...index.origins, origin] })
+function addOrigin(index: SiteIndex, origin: string) {
+  if (indexed(index, origin)) return false
+  index.origins.push(origin)
+  delete index.etag
+  return true
+}
+
+function remember(origin: string, id: string) {
+  return serializeLinkWrite(async () => {
+    const index = await stored.get(`index:${id}`)
+    if (index?.connection === id && addOrigin(index, origin)) {
+      await stored.set(`index:${id}`, index)
+    }
+    indexing.get(id)?.added.push(origin)
+  })
 }
 
 function targetsOf(body: unknown) {
