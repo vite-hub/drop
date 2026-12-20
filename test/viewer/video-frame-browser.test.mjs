@@ -16,6 +16,13 @@ test("a failed video releases the comment button without capturing its replaceme
   try {
     const page = await browser.newPage()
     await page.setContent('<video><source type="video/webm"></video>')
+    await page.evaluate(async () => {
+      const source = document.querySelector("source")
+      const failed = new Promise((resolve) => source.addEventListener("error", resolve, { once: true }))
+      source.src = "data:video/webm;base64,AAAA"
+      document.querySelector("video").load()
+      await failed
+    })
     await page.addScriptTag({
       content: `
         const video = { value: document.querySelector("video") }
@@ -32,18 +39,18 @@ test("a failed video releases the comment button without capturing its replaceme
         ${outputText}
       `,
     })
-    await page.evaluate(async () => {
-      const source = document.querySelector("source")
-      const failed = new Promise((resolve) => source.addEventListener("error", resolve, { once: true }))
-      source.src = "data:video/webm;base64,AAAA"
-      video.value.load()
-      void commentOnFrame()
-      await failed
-    })
+    await page.evaluate(() => commentOnFrame())
     assert.deepEqual(await page.evaluate(() => [commenting.value, alerts.length]), [false, 1])
 
     await page.evaluate(() => commentOnFrame())
     assert.deepEqual(await page.evaluate(() => [commenting.value, alerts.length]), [false, 2])
+
+    await page.evaluate(() => {
+      document.querySelector("source").src += "#broken"
+      onSourceChange()
+      return commentOnFrame()
+    })
+    assert.deepEqual(await page.evaluate(() => [commenting.value, alerts.length]), [false, 3])
 
     await page.evaluate(async (clip) => {
       document.querySelector("source").src = "data:video/webm;base64," + clip
@@ -54,7 +61,7 @@ test("a failed video releases the comment button without capturing its replaceme
       await pending
       await commentOnFrame()
     }, clip)
-    assert.deepEqual(await page.evaluate(() => [captured.length, alerts.length]), [1, 2])
+    assert.deepEqual(await page.evaluate(() => [captured.length, alerts.length]), [1, 3])
     assert.deepEqual(await page.evaluate(() => captured.map((frame) => frame.file.type)), ["image/png"])
     const cancelled = await page.evaluate(() => {
       const pending = frameAt(0.1)
