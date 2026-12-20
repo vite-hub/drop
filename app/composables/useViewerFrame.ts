@@ -247,13 +247,13 @@ export function useViewerFrame(options: {
     if (attached.deferred.value) return deferAttachments(drop.value, url)
     return attached.ready.value ? attached.inline(drop.value.html ?? "") : ""
   })
-  function markdownDocument(markdown: DropDetail) {
+  function markdownDocument(markdown: DropDetail, body = deferAttachments(markdown, url)) {
     if (!documentsModule.value) return ""
     return documentsModule.value.planDocument(
       "markdown",
       markdown.content ?? "",
       dark.value,
-      deferAttachments(markdown, url),
+      body,
       startInset,
       startWidth,
       startZen,
@@ -272,7 +272,7 @@ export function useViewerFrame(options: {
       }
       return documentsModule.value.planDocument("image", "", dark.value, "", startInset)
     }
-    if (attached.deferred.value) return markdownDocument(drop.value)
+    if (attached.deferred.value) return markdownDocument(drop.value, docBody.value)
     if (!attached.ready.value) return ""
     const source = attached.inline(drop.value.content ?? "")
     if (kind === "html" && waitsForPicker(source)) return ""

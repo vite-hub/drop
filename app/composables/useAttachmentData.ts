@@ -61,9 +61,9 @@ export function useAttachmentData(drop: Ref<DropDetail>) {
   onScopeDispose(clearCaches)
   const deferred = computed(() => drop.value.kind === "markdown")
   watch(
-    () => [deferred.value, images.value.join(" ")],
-    async (_, __, onCleanup) => {
-      if (deferred.value || !images.value.length) {
+    () => (deferred.value ? null : images.value),
+    async (paths, _, onCleanup) => {
+      if (!paths?.length) {
         data.value = {}
         return
       }
@@ -71,7 +71,7 @@ export function useAttachmentData(drop: Ref<DropDetail>) {
       let stale = false
       onCleanup(() => (stale = true))
       const entries = await Promise.all(
-        images.value.map(async (path) => {
+        paths.map(async (path) => {
           const url = await fetchImage(path)
           return url ? ([path, url] as const) : null
         }),

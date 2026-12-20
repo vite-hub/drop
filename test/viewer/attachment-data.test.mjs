@@ -37,14 +37,19 @@ test("useAttachmentData clears image and media caches on drop.id change and scop
   const scope = effectScope()
   const attached = scope.run(() => useAttachmentData(drop))
 
+  assert.deepEqual(fetches, [], "Markdown waits for an image request")
+  drop.value.kind = "html"
+  await nextTick()
+  assert.deepEqual(fetches, ["/f/pic.png"], "HTML starts loading the same image immediately")
   const firstImage = await attached.load("/f/pic.png")
   assert.equal(await attached.load("/f/pic.png"), firstImage, "cache hits within the same drop")
   const firstMedia = await attached.load("/f/clip.mp4")
   assert.equal(await attached.load("/f/clip.mp4"), firstMedia, "media cache hits within the same drop")
   assert.deepEqual(fetches, ["/f/pic.png", "/f/clip.mp4"])
 
-  drop.value = { ...drop.value, id: "drop-b" }
+  drop.value = { ...drop.value, id: "drop-b", kind: "markdown" }
   await nextTick()
+  assert.equal(fetches.length, 2, "switching back restores deferred loading")
   const secondImage = await attached.load("/f/pic.png")
   const secondMedia = await attached.load("/f/clip.mp4")
   assert.notEqual(secondImage, firstImage, "drop.id change clears cached images")
