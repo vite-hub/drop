@@ -103,16 +103,18 @@ function snippetOf(words: string[]): SQL<string | null> {
   )
   const position = words.length > 1 ? sql`coalesce(${at})` : at
   return sql<string | null>`CASE WHEN ${dropTexts.text} IS NULL OR ${namedMatch(words)} = 1 THEN NULL
-    ELSE (SELECT CASE WHEN p IS NULL THEN NULL ELSE (CASE WHEN p > 61 THEN '…' ELSE '' END) || substr(${dropTexts.text}, max(1, p - 60), 180) END FROM (SELECT ${position} AS p)) END`
+    ELSE (SELECT CASE WHEN p IS NULL THEN NULL ELSE (CASE WHEN p > 61 THEN '…' ELSE ' ' END) || substr(${dropTexts.text}, max(1, p - 60), 181) END FROM (SELECT ${position} AS p)) END`
 }
 
 function cleanSnippet(snippet: string | null) {
   if (!snippet) return undefined
-  const lead = snippet.startsWith("…")
-  let text = lead ? snippet.slice(1).replace(/^\S*\s/, "") : snippet
-  const cut = text.length >= 179
-  if (cut) text = text.replace(/\s\S*$/, "")
-  return `${lead ? "…" : ""}${text.trim()}${cut ? "…" : ""}`
+  const [prefix, ...chars] = snippet
+  const cut = chars.length > 180
+  const firstSpace = chars.indexOf(" ")
+  const lastSpace = chars.lastIndexOf(" ")
+  const start = prefix === "…" && firstSpace < 60 ? firstSpace + 1 : 0
+  const end = cut && lastSpace > 60 ? lastSpace : 180
+  return `${prefix}${chars.slice(start, end).join("").trim()}${cut ? "…" : ""}`.trim()
 }
 
 export async function searchDrops(where: SQL | undefined, words: string[], limit: number) {

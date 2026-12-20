@@ -67,13 +67,12 @@ function sheetTable(sheet: Sheet): string {
   const rows = sheet.rows.slice(0, MAX_ROWS)
   let width = 0
   let height = 0
-  rows.forEach((row, r) =>
-    row.forEach((value, c) => {
-      if (display(value, sheet.cells?.get(`${r},${c}`)) === "") return
-      width = Math.max(width, c + 1)
-      height = r + 1
-    }),
-  )
+  rows.forEach((row, r) => {
+    const last = row.findLastIndex((value, c) => display(value, sheet.cells?.get(`${r},${c}`)) !== "")
+    if (last < 0) return
+    width = Math.max(width, last + 1)
+    height = r + 1
+  })
   const columns = Math.min(width, MAX_COLUMNS)
   if (!height) return `<p class="sheet-empty">This sheet is empty.</p>`
 

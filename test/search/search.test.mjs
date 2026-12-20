@@ -92,6 +92,19 @@ test("search reads a doc as text: no front matter, markup, tags, scripts or enti
   assert.equal(searchableText("markdown", "word ".repeat(20_000)).length, MAX_SEARCH_TEXT)
 })
 
+test.each([
+  [`${"x".repeat(90)}needle after`, `…${"x".repeat(60)}needle after`],
+  [`intro needle${"x".repeat(190)}`, `intro needle${"x".repeat(168)}…`],
+  ["…needle after", "…needle after"],
+  [`needle ${"😀".repeat(90)} end`, `needle ${"😀".repeat(90)} end`],
+  [`needle ${"a".repeat(173)}`, `needle ${"a".repeat(173)}`],
+])("a search snippet keeps the match and marks only real cuts (case %#)", async (text, expected) => {
+  insertDrop("plan", { visibility: "private" })
+  sql.prepare("INSERT INTO drop_texts (drop_id, text) VALUES (?, ?)").run("plan", text)
+  const [hit] = await listDrops(owner, undefined, { query: "needle" })
+  assert.equal(hit.snippet, expected)
+})
+
 test("a doc's text is searchable on its latest version only, with a snippet around the match", async () => {
   const v1 = await doc(
     `# Mortgage plan\n\n${"Some filler words here. ".repeat(10)}The bank offers a pineapple rate this month.`,

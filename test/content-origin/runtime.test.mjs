@@ -484,7 +484,11 @@ test("an app's files are read from storage once per location, and each read from
 
     assert.equal((await load("/_nuxt/B0nDsZtt.js", { grant: null })).status, 404, "kept, but no grant, no file")
     assert.equal((await load("/_nuxt/B0nDsZtt.js", { grant: `${detail.contentGrant}x` })).status, 404)
-    await load("/_nuxt/B0nDsZtt.js", { method: "HEAD" })
+    const head = await load("/_nuxt/B0nDsZtt.js", { method: "HEAD" })
+    assert.equal(head.status, 200)
+    assert.equal(head.body, null)
+    for (const name of ["content-type", "content-length", "etag", "cache-control"])
+      assert.equal(head.headers.get(name), again.headers.get(name), name)
     await edge.settled()
     assert.equal(edge.kept.size, 2, "HEAD keeps nothing")
   } finally {

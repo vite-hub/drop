@@ -232,7 +232,7 @@ export async function serveAppFile(event: H3Event, now = Date.now(), mode?: AppM
       continue
     }
     const headers = new Headers(served.headers)
-    if (served.body) headers.set("Content-Type", isTextFile(file) ? `${type}; charset=utf-8` : type)
+    if (served.ok) headers.set("Content-Type", isTextFile(file) ? `${type}; charset=utf-8` : type)
     return new Response(
       event.req.method === "HEAD" ? null : keepFile(event, blobKey, served.status, served.body, headers),
       { status: served.status, headers },
