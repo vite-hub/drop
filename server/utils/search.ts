@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer"
 import { and, eq, inArray, isNotNull, isNull, type SQL, sql } from "drizzle-orm"
 import { blob } from "vite-hub/blob"
 import { db } from "vite-hub/database"
@@ -58,16 +59,16 @@ export const searchWords = (query?: string) =>
 
 export const searchKinds = (param?: string | null) => DROP_KINDS.filter((kind) => param?.split(",").includes(kind))
 
-const encoder = new TextEncoder()
-
 export function likePattern(...parts: string[]) {
   let escaped = ""
+  let bytes = 0
   for (const [index, part] of parts.entries()) {
     let gap = index ? "%" : ""
     for (const char of part) {
-      const next = escaped + gap + char.replace(/[\\%_]/, "\\$&")
-      if (encoder.encode(next).length > 48) return `%${escaped}%`
-      escaped = next
+      const next = gap + (char === "\\" || char === "%" || char === "_" ? `\\${char}` : char)
+      bytes += Buffer.byteLength(next)
+      if (bytes > 48) return `%${escaped}%`
+      escaped += next
       gap = ""
     }
   }
