@@ -456,6 +456,12 @@ function metaDropId(metadata: string | null) {
   }
 }
 
+export function appendToGroup<T>(groups: Map<string, T[]>, key: string, value: T) {
+  const group = groups.get(key)
+  if (group) group.push(value)
+  else groups.set(key, [value])
+}
+
 export async function openByPage(row: Commented, within?: string) {
   const list = await commentList(row)
   const threads = await threadsOf(list, list.subject.kind === "drop" ? row.version : undefined, "open")
@@ -464,7 +470,7 @@ export async function openByPage(row: Commented, within?: string) {
     if (list.shot && thread.meta.dropId !== row.id) continue
     if (within && !thread.meta.page?.startsWith(within)) continue
     const page = (thread.meta.page ?? "").replace(/[?#].*$/, "")
-    pages.set(page, [...(pages.get(page) ?? []), { n: thread.n, answered: answeredByAgent(thread) }])
+    appendToGroup(pages, page, { n: thread.n, answered: answeredByAgent(thread) })
   }
   return pages
 }

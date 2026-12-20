@@ -15,7 +15,7 @@ import type {
   DropThreadResolution,
 } from "#shared/types"
 import { dropPickMessages, dropPickResolutions, dropPicks, drops, user } from "../databases/default/index"
-import { actorOf, agentOf, sessionThreadOf } from "./comments"
+import { actorOf, agentOf, appendToGroup, sessionThreadOf } from "./comments"
 import { permissions } from "./drops/access"
 import type { DropRow } from "./drops/types"
 import type { Identity } from "./identity"
@@ -168,10 +168,7 @@ async function threadsOf(dropId: string, who: Identity | null) {
     .orderBy(dropPickMessages.at)
   const files = await answerImagesById(rows.flatMap((row) => row.images ?? []))
   const found = new Map<string, DropPickMessage[]>()
-  for (const row of rows) {
-    const key = threadKey(row.questionId, row.shared)
-    found.set(key, [...(found.get(key) ?? []), toMessage(row, who, files)])
-  }
+  for (const row of rows) appendToGroup(found, threadKey(row.questionId, row.shared), toMessage(row, who, files))
   return found
 }
 
@@ -451,7 +448,7 @@ export async function picksOf(ids: string[], who: Identity | null) {
   const found = new Map<string, DropPick[]>()
   for (const row of shown) {
     const pick = toPick(row, who, files)
-    if (pick) found.set(row.dropId, [...(found.get(row.dropId) ?? []), pick])
+    if (pick) appendToGroup(found, row.dropId, pick)
   }
   return found
 }
