@@ -11,6 +11,7 @@ function freshFrame(element: HTMLVideoElement) {
 export function useTabCapture() {
   const active = ref(false)
   const exact = ref(false)
+  let request = 0
   let stream: MediaStream | null = null
   let video: HTMLVideoElement | null = null
 
@@ -23,7 +24,13 @@ export function useTabCapture() {
       selfBrowserSurface: "include",
       surfaceSwitching: "exclude",
     } as const
-    stream = await navigator.mediaDevices.getDisplayMedia(options)
+    const id = ++request
+    const source = await navigator.mediaDevices.getDisplayMedia(options)
+    if (id !== request) {
+      source.getTracks().forEach((track) => track.stop())
+      return
+    }
+    stream = source
     const track = stream.getVideoTracks()[0]!
     track.addEventListener("ended", stop)
     exact.value = track.getSettings().displaySurface === "browser"
@@ -31,11 +38,18 @@ export function useTabCapture() {
     video.muted = true
     video.playsInline = true
     video.srcObject = stream
-    await video.play()
-    active.value = true
+    try {
+      await video.play()
+    } catch (error) {
+      if (id !== request) return
+      stop()
+      throw error
+    }
+    if (id === request) active.value = true
   }
 
   function stop() {
+    request++
     stream?.getTracks().forEach((track) => track.stop())
     stream = video = null
     active.value = false
