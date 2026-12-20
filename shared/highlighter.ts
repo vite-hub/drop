@@ -1,6 +1,3 @@
-import { createHighlighterCore, type HighlighterCore } from "shiki/core"
-import { createJavaScriptRegexEngine } from "shiki/engine/javascript"
-
 const LANGUAGES = {
   bash: () => import("@shikijs/langs/bash"),
   c: () => import("@shikijs/langs/c"),
@@ -105,14 +102,12 @@ export function codeLanguage(name: string | null | undefined): CodeLanguage | un
   return requested ? (isKeyOf(LANGUAGES, requested) ? requested : LANGUAGE_ALIASES.get(requested)) : undefined
 }
 
-let highlighter: Promise<HighlighterCore> | undefined
-
 export async function loadHighlighter(language: string | undefined, themes: CodeTheme[]) {
-  highlighter ??= createHighlighterCore({ themes: [], langs: [], engine: createJavaScriptRegexEngine() })
+  const { highlighter, stringifyTokenStyle } = await import("./shiki")
   const shiki = await highlighter
   const lang = codeLanguage(language)
   if (lang && !shiki.getLoadedLanguages().includes(lang)) await shiki.loadLanguage((await LANGUAGES[lang]()).default)
   for (const theme of themes)
     if (!shiki.getLoadedThemes().includes(theme)) await shiki.loadTheme((await THEMES[theme]()).default)
-  return { shiki, lang: lang ?? "text" }
+  return { shiki, stringifyTokenStyle, lang: lang ?? "text" }
 }

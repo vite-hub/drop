@@ -2,10 +2,9 @@ import { Extension } from "@tiptap/core"
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model"
 import { Plugin, PluginKey } from "@tiptap/pm/state"
 import { Decoration, DecorationSet } from "@tiptap/pm/view"
-import { stringifyTokenStyle } from "shiki/core"
 import { type CodeLanguage, codeLanguage, loadHighlighter } from "#shared/highlighter"
 
-type Highlighter = Awaited<ReturnType<typeof loadHighlighter>>["shiki"]
+type Highlighter = Awaited<ReturnType<typeof loadHighlighter>>
 
 const key = new PluginKey<DecorationSet>("codeHighlight")
 const THEMES = { light: "github-light", dark: "github-dark" } as const
@@ -17,7 +16,7 @@ const loading = new Set<CodeLanguage>()
 
 async function prepare(lang: CodeLanguage) {
   try {
-    highlighter = (await loadHighlighter(lang, [THEMES.light, THEMES.dark])).shiki
+    highlighter = await loadHighlighter(lang, [THEMES.light, THEMES.dark])
     loaded.add(lang)
     loading.delete(lang)
   } catch (error) {
@@ -29,7 +28,7 @@ type Span = { from: number; to: number; style: string }
 
 const spansOf = new WeakMap<ProseMirrorNode, { lang: CodeLanguage; spans: Span[] }>()
 
-function tokenSpans(node: ProseMirrorNode, lang: CodeLanguage, shiki: Highlighter) {
+function tokenSpans(node: ProseMirrorNode, lang: CodeLanguage, { shiki, stringifyTokenStyle }: Highlighter) {
   const cached = spansOf.get(node)
   if (cached?.lang === lang) return cached.spans
   const spans: Span[] = []
