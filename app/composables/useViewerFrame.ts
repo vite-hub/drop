@@ -273,7 +273,7 @@ export function useViewerFrame(options: {
       return documentsModule.value.planDocument("image", "", dark.value, "", startInset)
     }
     if (attached.deferred.value) return markdownDocument(drop.value, docBody.value)
-    if (!attached.ready.value) return ""
+    if (!attached.ready.value) return kind === "html" && built?.id === drop.value.id ? built.content : ""
     const source = attached.inline(drop.value.content ?? "")
     if (kind === "html" && waitsForPicker(source)) return ""
     return documentsModule.value.planDocument(
