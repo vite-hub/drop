@@ -33,7 +33,7 @@ export async function signUpload(event: H3Event, who: Identity, input: PublishIn
     u: who.userId,
     k: who.actorKind,
     a: who.actorName,
-    agentKeyHash: who.agentKeyHash,
+    ...(who.agentKeyHash ? { agentKeyHash: who.agentKeyHash } : {}),
     i: input.file ? { ...input, file: { name: input.file.name } } : input,
     j: crypto.randomUUID(),
     e: now + (input.archive?.multipart ? 60 : UPLOAD_MINUTES) * 60_000,
@@ -56,7 +56,7 @@ export async function readUpload(event: H3Event, sealed: string, now = Date.now(
   const who = await ticketIdentity(event, ticket)
   if (!who) return null
   return {
-    who: { ...who, agentKeyHash: ticket.agentKeyHash, teams: await teamsOf(who.userId, event) },
+    who: { ...who, ...(ticket.agentKeyHash ? { agentKeyHash: ticket.agentKeyHash } : {}), teams: await teamsOf(who.userId, event) },
     input: ticket.i,
     id: ticket.j,
     expiresAt: ticket.e,
