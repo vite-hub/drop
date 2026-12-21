@@ -254,6 +254,7 @@ const respond = async (author, body) => {
     body: { question: "layout", ...body },
   })
   assert.equal(response.status, 200, response.text)
+  return response.body
 }
 const WRITES = {
   "a comment reply": { before: () => start(), write: (author) => answer("Run this", author) },
@@ -300,6 +301,21 @@ for (const [what, { before, write }] of Object.entries(WRITES))
       assert.ok(written && !("wake" in written), author.userId)
     }
   })
+
+test("repeating a shared vote cannot change who wakes the session", async () => {
+  addEve()
+  await question(" decide")
+  const { cursor } = await poll(null)
+  await respond(eve, { options: [0] })
+  assert.equal((await respond(mate, { options: [0] })).by, eve.name)
+  const first = await poll(cursor)
+  assert.deepEqual(first.events, [])
+  assert.equal((await run(sessions, { key })).pending[0].wake, false)
+
+  await respond(mate, { options: [1] })
+  assert.equal((await respond(eve, { options: [1] })).by, mate.name)
+  assert.equal((await poll(first.cursor)).events.length, 1)
+})
 
 test("a teammate who leaves the team, is banned or loses the account stops waking the session", async () => {
   await start()

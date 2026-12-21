@@ -584,6 +584,7 @@ async function pickBefore(dropId: string, id: string, voter: string) {
   const [row] = await db
     .select({
       answerId: dropPicks.answerId,
+      by: user.name,
       choices: dropPicks.choices,
       text: dropPicks.text,
       images: dropPicks.images,
@@ -591,6 +592,7 @@ async function pickBefore(dropId: string, id: string, voter: string) {
       version: dropPicks.version,
     })
     .from(dropPicks)
+    .leftJoin(user, eq(user.id, dropPicks.userId))
     .where(and(eq(dropPicks.dropId, dropId), eq(dropPicks.questionId, id), eq(dropPicks.voter, voter)))
   return row
 }
@@ -753,7 +755,7 @@ export async function changePick(
     .onConflictDoUpdate({
       target: [dropPicks.dropId, dropPicks.questionId, dropPicks.voter],
       set: {
-        userId: who.userId,
+        ...(unchanged ? {} : { userId: who.userId }),
         answerId,
         choices,
         text: text ?? null,
@@ -784,7 +786,7 @@ export async function changePick(
     question: decision.question,
     version,
     at: pickAt,
-    by: who.name,
+    by: unchanged ? before.by : who.name,
     ...(decision.decide ? {} : { mine: true as const }),
     ...(message ? { message } : {}),
     ...(decision.decide ? {} : await answerState(drop, who, decision)),
