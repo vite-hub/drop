@@ -1,3 +1,4 @@
+import { avatar } from "unlogo"
 import { and, eq, inArray, notExists, sql } from "drizzle-orm"
 import { HTTPError } from "vite-hub/server"
 import * as v from "valibot"
@@ -112,7 +113,7 @@ export const labelId = (key: string, number: number) => `${key}-${number}`
 function iconOf(row: LabelRow) {
   if (row.icon) return row.icon
   const owner = /^repo:(?:github\.com\/)?([a-z\d][a-z\d-]*)\/[\w.-]+$/.exec(row.projectRef ?? "")?.[1]
-  return owner ? `https://github.com/${owner}.png?size=64` : null
+  return owner ? avatar(owner) : null
 }
 
 function toLabel(row: LabelRow, number: number, definitionId: string): DropLabel {
