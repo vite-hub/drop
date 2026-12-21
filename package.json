@@ -136,6 +136,7 @@
     "tailwind-merge": "3.7.1",
     "tailwindcss": "4.3.5",
     "tldts": "^7.5.5",
+    "unlogo": "0.1.0",
     "valibot": "^1.5.0",
     "vite-hub": "https://pkg.pr.new/vite-hub/vitehub/vite-hub@6fc936948521d12835f61cb47f698271daae4819",
     "vue": "3.5.46",
