@@ -284,13 +284,13 @@ export async function run(
     return void out("Signed out on this computer. Disconnect it for good on the Agents page.")
   }
   const base = endpoint(env)
-  const token = env.DROP_TOKEN?.trim() || (await savedToken({ base, fetch, store, now }))
-  if (!token)
-    throw new UsageError(
-      "Run: inbox login. Or set DROP_TOKEN to a Bearer token for your account. It is never read from arguments.",
-    )
 
   async function api(path, init = {}) {
+    const token = env.DROP_TOKEN?.trim() || (await savedToken({ base, fetch, store, now }))
+    if (!token)
+      throw new UsageError(
+        "Run: inbox login. Or set DROP_TOKEN to a Bearer token for your account. It is never read from arguments.",
+      )
     const response = await fetch(new URL(path, base), {
       ...init,
       redirect: "error",

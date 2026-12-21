@@ -243,3 +243,20 @@ test("publish reports missing files and directories as usage errors with exit 2"
     (error) => error.code === 2 && /does-not-exist-r5\.md/.test(error.stderr),
   )
 })
+
+test("invalid arguments and paths fail before refreshing an expired sign-in", async () => {
+  const store = new Map([[env.DROP_URL, { expiresAt: 0, refreshToken: "expired", clientId: "cli" }]])
+  let requests = 0
+  const fetch = async () => {
+    requests++
+    return Response.json({}, { status: 401 })
+  }
+  for (const [argv, message] of [
+    [["list", "pending"], /Usage: inbox list/],
+    [["send", "--kind", "bogus"], /message, share or review/],
+    [["publish", "does-not-exist-r5.md"], /file does not exist/],
+  ]) {
+    await assert.rejects(run(argv, { env: { DROP_URL: env.DROP_URL }, store, fetch }), message)
+    assert.equal(requests, 0)
+  }
+})
