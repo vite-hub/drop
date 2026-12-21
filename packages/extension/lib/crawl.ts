@@ -74,8 +74,7 @@ export async function crawl(
   append: (screen: Screen) => Promise<void>,
   source: SourceTab,
 ) {
-  if (isFirefox && !source.cookieStoreId)
-    return "Couldn’t identify the Firefox container. Add screens manually."
+  if (isFirefox && !source.cookieStoreId) return "Couldn’t identify the Firefox container. Add screens manually."
   const { origin, pathname } = new URL(first.url)
   const seen = new Set([pathname])
   let links = first.links
