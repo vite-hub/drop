@@ -275,6 +275,7 @@ const toReply = (message: CommentMessage, reader: Reader, attachments: Attachmen
   createdAt: message.createdAt,
   editedAt: message.editedAt ?? null,
   mentions: message.mentions,
+  ...(message.mentionNames ? { mentionNames: message.mentionNames } : {}),
   mine: isMine(message.author, reader),
   attachments: filesOf(message, attachments),
 })
@@ -361,6 +362,7 @@ export function toComment(
     authorImage: thread.author.image ?? null,
     agent: agentOf(first?.actor ?? thread.actor, mine && first ? sessions?.messages.get(first.id) : undefined),
     mentions: first?.mentions ?? [],
+    ...(first?.mentionNames ? { mentionNames: first.mentionNames } : {}),
     resolved: thread.status === "resolved",
     resolvedAt: thread.resolvedAt ?? null,
     resolvedBy: resolverOf(thread, sessions?.resolutions.get(thread.id + ":" + thread.resolvedAt)),
@@ -373,7 +375,9 @@ export function toComment(
     attachments: filesOf(first, attachments),
     people: [...new Set(thread.messages.flatMap((message) => message.mentions))].flatMap((id) => {
       const person = named.get(id)
-      return person ? [{ id, name: person.name ?? id, image: person.image ?? null }] : []
+      return person
+        ? [{ id, name: person.name ?? id, username: person.username, kind: person.kind, image: person.image ?? null }]
+        : []
     }),
   }
 }

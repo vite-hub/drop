@@ -36,9 +36,11 @@ async function allowed(subject: CommentSubject | undefined, who: Identity | null
   return drop ? permissions(drop, who) : { view: false, comment: false, manage: false }
 }
 
-const person = (row: { id: string; name: string; image: string | null }): CommentUser => ({
+const personColumns = { id: users.id, name: users.name, username: users.username, image: users.image }
+const person = (row: Pick<typeof users.$inferSelect, keyof typeof personColumns>): CommentUser => ({
   id: row.id,
   name: row.name,
+  ...(row.username ? { username: row.username } : {}),
   ...(row.image ? { image: row.image } : {}),
 })
 
@@ -89,14 +91,14 @@ async function inCircle(circle: Circle | null, id: string) {
 
 async function searchPeople(query: string, limit: number, scope?: SQL) {
   const everyone = db
-    .select({ id: users.id, name: users.name, image: users.image })
+    .select(personColumns)
     .from(users)
     .where(and(notBanned, scope))
     .orderBy(asc(users.name), asc(users.id))
   const needle = foldName(query.slice(0, 40)).trim()
   if (!needle) return (await everyone.limit(limit)).map(person)
   return (await everyone)
-    .map((row) => ({ row, tier: rankMentionName(row.name, needle) }))
+    .map((row) => ({ row, tier: row.username?.startsWith(needle) ? 0 : rankMentionName(row.name, needle) }))
     .filter(({ tier }) => tier >= 0)
     .sort((a, b) => a.tier - b.tier)
     .slice(0, limit)
@@ -106,7 +108,7 @@ async function searchPeople(query: string, limit: number, scope?: SQL) {
 export async function peopleByIds(ids: readonly string[]): Promise<CommentUser[]> {
   if (!ids.length) return []
   const rows = await db
-    .select({ id: users.id, name: users.name, image: users.image })
+    .select(personColumns)
     .from(users)
     .where(and(notBanned, inArray(users.id, [...ids])))
   return rows.map(person)

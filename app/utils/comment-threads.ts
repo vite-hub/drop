@@ -33,6 +33,7 @@ export function toMessage(threadId: string, item: DropComment | CommentReply, id
     author: person(item.authorId, item.authorName, item.authorImage),
     ...(item.agent ? { actor: actor(item.agent) } : {}),
     mentions: item.mentions,
+    ...(item.mentionNames ? { mentionNames: item.mentionNames } : {}),
     attachments: item.attachments.map((file) => file.id),
     createdAt: item.createdAt,
     ...(item.editedAt ? { editedAt: item.editedAt } : {}),

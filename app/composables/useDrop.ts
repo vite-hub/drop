@@ -342,7 +342,13 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
         before.map((comment) => {
           if (comment.id !== commentId) return comment
           if (comment.messageId === messageId)
-            return { ...comment, body: edited.body, mentions: edited.mentions, editedAt: edited.editedAt }
+            return {
+              ...comment,
+              body: edited.body,
+              mentions: edited.mentions,
+              mentionNames: edited.mentionNames,
+              editedAt: edited.editedAt,
+            }
           return {
             ...comment,
             replies: comment.replies.map((reply) =>
