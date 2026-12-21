@@ -1,7 +1,6 @@
 import assert from "node:assert/strict"
 import { beforeEach, test } from "vite-plus/test"
-import { H3Event, toResponse } from "vite-hub/server"
-import { createMcpHandler } from "nitro-mcp-toolkit"
+import { mcpClient, toolResult } from "../mcp/client.mjs"
 import { sql, state, migrate, reset, who } from "../cost/harness.mjs"
 const { dropDetail, findDrop, listFolders, listSharedWithMe, permissions } = await import("../../server/utils/drops.ts")
 const { updateDrop } = await import("../../server/utils/drop-update.ts")
@@ -51,32 +50,9 @@ beforeEach(() => {
   state.who = mateAgent
 })
 
-const server = createMcpHandler({ name: "drop-test", version: "1", origin: false, tools: [publish] })
+const rpc = mcpClient([publish])
 async function call(tool, input = {}) {
-  const request = new H3Event(
-    new Request("https://drop.example/mcp", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        accept: "application/json, text/event-stream",
-        "mcp-protocol-version": "2025-06-18",
-      },
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: 1,
-        method: "tools/call",
-        params: { name: tool.name, arguments: input },
-      }),
-    }),
-  )
-  request.context.log = { set() {}, error() {}, warn() {} }
-  const text = await (await toResponse(await server(request), request)).text()
-  const body = JSON.parse(text.startsWith("{") ? text : text.match(/^data: (.+)$/m)[1])
-  if (body.error) return { isError: true, message: body.error.message }
-  const result = body.result
-  return result.isError
-    ? { isError: true, message: result.content.map((block) => block.text).join(" ") }
-    : { ...result.structuredContent, text: result.content[0].text }
+  return toolResult(await rpc(tool, input))
 }
 const acmeFolder = (title = "Acme") => makeFolder(owner, { title, teamId: "acme" })
 

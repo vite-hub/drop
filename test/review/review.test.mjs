@@ -2,7 +2,7 @@ import * as v from "valibot"
 import assert from "node:assert/strict"
 import { afterEach, beforeEach, test, vi } from "vite-plus/test"
 import { H3Event, toResponse } from "vite-hub/server"
-import { createMcpHandler } from "nitro-mcp-toolkit"
+import { mcpClient } from "../mcp/client.mjs"
 import { flushComments, insertDrop, migrate, objects, reset, sql, state, threads, who } from "../cost/harness.mjs"
 import {
   commentPrompt,
@@ -173,32 +173,9 @@ const count = async (bearer, page, origin = SITE) =>
     }),
   )
 
-const server = createMcpHandler({
-  name: "drop-test",
-  version: "1",
-  origin: false,
-  tools: [publish, readDrop, readFile, updateDrop, replyTool, ...siteCommentTools],
-})
+const rpc = mcpClient([publish, readDrop, readFile, updateDrop, replyTool, ...siteCommentTools])
 async function call(tool, input) {
-  const event = new H3Event(
-    new Request("https://drop.example/mcp", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        accept: "application/json, text/event-stream",
-        "mcp-protocol-version": "2025-06-18",
-      },
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: 1,
-        method: "tools/call",
-        params: { name: tool.name, arguments: input },
-      }),
-    }),
-  )
-  event.context.log = { set() {}, error() {}, warn() {} }
-  const text = await (await toResponse(await server(event), event)).text()
-  const body = JSON.parse(text.startsWith("{") ? text : text.match(/^data: (.+)$/m)[1])
+  const body = await rpc(tool, input)
   if (body.error) return { isError: true, message: body.error.message }
   return body.result.isError
     ? { isError: true, message: body.result.content.map((block) => block.text).join(" ") }
