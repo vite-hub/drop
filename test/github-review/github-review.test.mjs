@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
-import { H3Event, toResponse } from "vite-hub/server"
-import { createMcpHandler } from "nitro-mcp-toolkit"
+import { H3Event } from "vite-hub/server"
+import { mcpClient } from "../mcp/client.mjs"
 import { afterEach, beforeEach, test, vi } from "vite-plus/test"
 import { insertDrop, migrate, objects, reset, sql, state, who } from "../cost/harness.mjs"
 
@@ -787,27 +787,9 @@ test("a pattern site offers the review only once its previews name their pull re
   assert.equal((await githubReviewOf(await findDrop("site"), state.who)).number, 13, "a linked pull request wins")
 })
 
-const mcp = createMcpHandler({ name: "drop-test", version: "1", origin: false, tools: [publish, updateTool] })
+const rpc = mcpClient([publish, updateTool])
 async function call(tool, input) {
-  const event = new H3Event(
-    new Request("https://drop.example/mcp", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        accept: "application/json, text/event-stream",
-        "mcp-protocol-version": "2025-06-18",
-      },
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: 1,
-        method: "tools/call",
-        params: { name: tool.name, arguments: input },
-      }),
-    }),
-  )
-  event.context.log = { set() {}, error() {}, warn() {} }
-  const text = await (await toResponse(await mcp(event), event)).text()
-  const { result } = JSON.parse(text.startsWith("{") ? text : text.match(/^data: (.+)$/m)[1])
+  const { result } = await rpc(tool, input)
   return result.isError ? { error: result.content[0].text } : result.structuredContent
 }
 const previewsOf = async (id) => (await findDrop(id)).previewPulls
