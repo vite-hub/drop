@@ -262,436 +262,377 @@ async function open(page, query = "") {
 }
 
 test("Zen peek keeps the folder count reachable from the toolbar", async () => {
-  const browser = await chromium.launch()
-  try {
-    const page = await browser.newPage({ reducedMotion: "reduce" })
-    page.setDefaultTimeout(5000)
-    await open(page, "?counter&zen")
-    const handle = page.getByRole("button", { name: "Show tools" })
-    const comments = page.getByRole("button", { name: "Comments", exact: true })
-    const count = page.getByRole("button", { name: "Show the folder's items" })
-    await handle.click()
-    await comments.hover()
-    await count.hover()
-    await count.click()
-    const list = page.getByRole("navigation", { name: "In Reviews" })
-    const openFolder = list.getByRole("link", { name: "Open folder" })
-    await openFolder.hover()
-    await openFolder.focus()
-    assert.equal(await comments.isVisible(), true)
-    await page.keyboard.press("Escape")
-    await list.waitFor({ state: "hidden" })
-    await comments.focus()
-    await count.focus()
-    assert.equal(await count.evaluate((button) => button === document.activeElement), true)
-    await page.locator("#at").click()
-    await handle.waitFor()
+  await using browser = await chromium.launch()
+  const page = await browser.newPage({ reducedMotion: "reduce" })
+  page.setDefaultTimeout(5000)
+  await open(page, "?counter&zen")
+  const handle = page.getByRole("button", { name: "Show tools" })
+  const comments = page.getByRole("button", { name: "Comments", exact: true })
+  const count = page.getByRole("button", { name: "Show the folder's items" })
+  await handle.click()
+  await comments.hover()
+  await count.hover()
+  await count.click()
+  const list = page.getByRole("navigation", { name: "In Reviews" })
+  const openFolder = list.getByRole("link", { name: "Open folder" })
+  await openFolder.hover()
+  await openFolder.focus()
+  assert.equal(await comments.isVisible(), true)
+  await page.keyboard.press("Escape")
+  await list.waitFor({ state: "hidden" })
+  await comments.focus()
+  await count.focus()
+  assert.equal(await count.evaluate((button) => button === document.activeElement), true)
+  await page.locator("#at").click()
+  await handle.waitFor()
 
-    await handle.click()
-    await count.hover()
-    await page.mouse.move(0, 0)
-    await handle.waitFor()
-  } finally {
-    await browser.close()
-  }
+  await handle.click()
+  await count.hover()
+  await page.mouse.move(0, 0)
+  await handle.waitFor()
 }, 30_000)
 
 test("the folder list can be tapped to reach items outside the dot window", async () => {
-  const browser = await chromium.launch()
-  try {
-    const page = await browser.newPage({
-      viewport: { width: 375, height: 667 },
-      hasTouch: true,
-      reducedMotion: "reduce",
-    })
-    page.setDefaultTimeout(5000)
-    await open(page, "?long")
-    const dots = page.locator("[data-folder-nav]")
-    await dots.getByRole("link").first().waitFor()
-    assert.equal(await dots.getByRole("link").count(), 15)
-    assert.equal(await dots.getByRole("button").count(), 0, "a phone shows only the dots")
-    await dots.getByRole("link").first().tap()
-    await dots.getByRole("button", { name: "Show the folder's items" }).tap()
-    const list = page.getByRole("navigation", { name: "In Reviews" })
-    await list.getByRole("link", { name: "Open folder" }).waitFor()
-    const comments = page.getByRole("button", { name: "Comments", exact: true })
-    await expect
-      .poll(
-        () =>
-          comments.evaluate((button) => {
-            const { x, y, width, height } = button.getBoundingClientRect()
-            return Boolean(document.elementFromPoint(x + width / 2, y + height / 2)?.closest("[data-popover]"))
-          }),
-        { message: "The positioned list must receive taps where it covers the dock" },
-      )
-      .toBe(true)
-    await list.getByRole("link", { name: "Item 30" }).tap()
-    await page.locator("#at", { hasText: "d29" }).waitFor()
-  } finally {
-    await browser.close()
-  }
+  await using browser = await chromium.launch()
+  const page = await browser.newPage({
+    viewport: { width: 375, height: 667 },
+    hasTouch: true,
+    reducedMotion: "reduce",
+  })
+  page.setDefaultTimeout(5000)
+  await open(page, "?long")
+  const dots = page.locator("[data-folder-nav]")
+  await dots.getByRole("link").first().waitFor()
+  assert.equal(await dots.getByRole("link").count(), 15)
+  assert.equal(await dots.getByRole("button").count(), 0, "a phone shows only the dots")
+  await dots.getByRole("link").first().tap()
+  await dots.getByRole("button", { name: "Show the folder's items" }).tap()
+  const list = page.getByRole("navigation", { name: "In Reviews" })
+  await list.getByRole("link", { name: "Open folder" }).waitFor()
+  const comments = page.getByRole("button", { name: "Comments", exact: true })
+  await expect
+    .poll(
+      () =>
+        comments.evaluate((button) => {
+          const { x, y, width, height } = button.getBoundingClientRect()
+          return Boolean(document.elementFromPoint(x + width / 2, y + height / 2)?.closest("[data-popover]"))
+        }),
+      { message: "The positioned list must receive taps where it covers the dock" },
+    )
+    .toBe(true)
+  await list.getByRole("link", { name: "Item 30" }).tap()
+  await page.locator("#at", { hasText: "d29" }).waitFor()
 }, 30_000)
 
 test("the folder list keeps title space when its container narrows without a viewport resize", async () => {
-  const browser = await chromium.launch()
-  try {
-    const page = await browser.newPage({ viewport: { width: 1024, height: 768 } })
-    await open(page, "?linked")
-    await page.locator("[data-folder-nav]").waitFor()
-    await page.keyboard.press("[")
-    const list = page.getByRole("navigation", { name: "In Reviews" })
-    const meta = list.locator('[title="Elsewhere"]')
-    await list.evaluate((element) => {
-      element.style.width = "720px"
-    })
-    assert.ok(await meta.isVisible())
-    await list.evaluate((element) => {
-      element.style.width = "399px"
-    })
-    assert.equal(await meta.isVisible(), false)
-    const title = await list.getByText("Notes", { exact: true }).boundingBox()
-    assert.ok(title?.width > 250, `Expected room for the title; got ${title?.width}px`)
-  } finally {
-    await browser.close()
-  }
+  await using browser = await chromium.launch()
+  const page = await browser.newPage({ viewport: { width: 1024, height: 768 } })
+  await open(page, "?linked")
+  await page.locator("[data-folder-nav]").waitFor()
+  await page.keyboard.press("[")
+  const list = page.getByRole("navigation", { name: "In Reviews" })
+  const meta = list.locator('[title="Elsewhere"]')
+  await list.evaluate((element) => {
+    element.style.width = "720px"
+  })
+  assert.ok(await meta.isVisible())
+  await list.evaluate((element) => {
+    element.style.width = "399px"
+  })
+  assert.equal(await meta.isVisible(), false)
+  const title = await list.getByText("Notes", { exact: true }).boundingBox()
+  assert.ok(title?.width > 250, `Expected room for the title; got ${title?.width}px`)
 })
 
 test("a press that lands while the previous item loads moves the dot, and only the item the presses stop on opens", async () => {
-  const browser = await chromium.launch()
-  try {
-    const page = await browser.newPage({ reducedMotion: "reduce" })
-    await open(page)
-    const nav = page.locator("[data-folder-nav]")
-    await nav.waitFor()
-    await page.evaluate(() => {
-      for (const _ of [1, 2]) window.dispatchEvent(new KeyboardEvent("keydown", { key: "j" }))
-    })
-    assert.equal(await nav.getAttribute("aria-label"), "Reviews, 3 of 4")
-    assert.equal(await nav.locator('[aria-current="page"]').getAttribute("aria-label"), "Notes")
-    await page.locator("#at", { hasText: "d2" }).waitFor()
-    assert.deepEqual(await page.evaluate(() => window.gone), ["/drops/d2"])
-  } finally {
-    await browser.close()
-  }
+  await using browser = await chromium.launch()
+  const page = await browser.newPage({ reducedMotion: "reduce" })
+  await open(page)
+  const nav = page.locator("[data-folder-nav]")
+  await nav.waitFor()
+  await page.evaluate(() => {
+    for (const _ of [1, 2]) window.dispatchEvent(new KeyboardEvent("keydown", { key: "j" }))
+  })
+  assert.equal(await nav.getAttribute("aria-label"), "Reviews, 3 of 4")
+  assert.equal(await nav.locator('[aria-current="page"]').getAttribute("aria-label"), "Notes")
+  await page.locator("#at", { hasText: "d2" }).waitFor()
+  assert.deepEqual(await page.evaluate(() => window.gone), ["/drops/d2"])
 }, 30_000)
 
 test("J and K step through the folder's items, a dot opens its item, [ opens the list, and J stops at the end", async () => {
-  const browser = await chromium.launch()
-  try {
-    const page = await browser.newPage({ reducedMotion: "reduce" })
-    await open(page)
-    const nav = page.locator("[data-folder-nav]")
-    await nav.waitFor()
-    assert.equal(await nav.getAttribute("aria-label"), "Reviews, 1 of 4")
-    assert.deepEqual(await nav.getByRole("link").evaluateAll((dots) => dots.map((dot) => dot.ariaLabel)), [
-      "Plan",
-      "Pull request",
-      "Notes",
-      "Second pull request",
-    ])
+  await using browser = await chromium.launch()
+  const page = await browser.newPage({ reducedMotion: "reduce" })
+  await open(page)
+  const nav = page.locator("[data-folder-nav]")
+  await nav.waitFor()
+  assert.equal(await nav.getAttribute("aria-label"), "Reviews, 1 of 4")
+  assert.deepEqual(await nav.getByRole("link").evaluateAll((dots) => dots.map((dot) => dot.ariaLabel)), [
+    "Plan",
+    "Pull request",
+    "Notes",
+    "Second pull request",
+  ])
 
-    await page.keyboard.press("j")
-    await page.locator("#at", { hasText: "d1" }).waitFor()
-    assert.equal(await nav.getAttribute("aria-label"), "Reviews, 2 of 4")
-    await page.keyboard.press("k")
-    await page.locator("#at", { hasText: "d0" }).waitFor()
-    await nav.getByRole("link", { name: "Pull request", exact: true }).click()
-    await page.locator("#at", { hasText: "d1" }).waitFor()
+  await page.keyboard.press("j")
+  await page.locator("#at", { hasText: "d1" }).waitFor()
+  assert.equal(await nav.getAttribute("aria-label"), "Reviews, 2 of 4")
+  await page.keyboard.press("k")
+  await page.locator("#at", { hasText: "d0" }).waitFor()
+  await nav.getByRole("link", { name: "Pull request", exact: true }).click()
+  await page.locator("#at", { hasText: "d1" }).waitFor()
 
-    await page.keyboard.press("[")
-    const list = page.getByRole("navigation", { name: "In Reviews" })
-    await list.waitFor()
-    assert.deepEqual(
-      await list
-        .getByRole("listitem")
-        .getByRole("link")
-        .evaluateAll((links) =>
-          links.map((link) => [
-            [...link.children]
-              .map((cell) => cell.textContent.trim())
-              .filter(Boolean)
-              .join(" "),
-            link.getAttribute("aria-current"),
-          ]),
-        ),
-      [
-        ["Plan Markdown", null],
-        ["Pull request Markdown", "page"],
-        ["Notes Markdown", null],
-        ["Second pull request Markdown", null],
-      ],
-    )
-    await list.getByRole("link", { name: /Second pull request/ }).click()
-    await page.locator("#at", { hasText: "d3" }).waitFor()
-    await list.waitFor({ state: "detached" })
-    assert.equal(await nav.getAttribute("aria-label"), "Reviews, 4 of 4")
-    await page.keyboard.press("j")
-    assert.equal(await page.locator("#at").textContent(), "d3")
-  } finally {
-    await browser.close()
-  }
+  await page.keyboard.press("[")
+  const list = page.getByRole("navigation", { name: "In Reviews" })
+  await list.waitFor()
+  assert.deepEqual(
+    await list
+      .getByRole("listitem")
+      .getByRole("link")
+      .evaluateAll((links) =>
+        links.map((link) => [
+          [...link.children]
+            .map((cell) => cell.textContent.trim())
+            .filter(Boolean)
+            .join(" "),
+          link.getAttribute("aria-current"),
+        ]),
+      ),
+    [
+      ["Plan Markdown", null],
+      ["Pull request Markdown", "page"],
+      ["Notes Markdown", null],
+      ["Second pull request Markdown", null],
+    ],
+  )
+  await list.getByRole("link", { name: /Second pull request/ }).click()
+  await page.locator("#at", { hasText: "d3" }).waitFor()
+  await list.waitFor({ state: "detached" })
+  assert.equal(await nav.getAttribute("aria-label"), "Reviews, 4 of 4")
+  await page.keyboard.press("j")
+  assert.equal(await page.locator("#at").textContent(), "d3")
 }, 30_000)
 
 test("on a computer the count and the up and down chevrons sit under the pill, and the count opens the list", async () => {
-  const browser = await chromium.launch()
-  try {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, reducedMotion: "reduce" })
-    await open(page, "?counter")
-    const nav = page.locator(".review-below [data-folder-nav]")
-    await nav.waitFor()
-    assert.equal(await nav.getByRole("link").count(), 0, "no dots")
-    const pill = await page.getByRole("group", { name: "Document tools" }).boundingBox()
-    assert.ok((await nav.boundingBox()).y >= pill.y + pill.height, "the row is under the pill")
-    assert.equal(await nav.getAttribute("aria-label"), "Reviews, 1 of 4")
-    assert.deepEqual(
-      await nav
-        .getByRole("button")
-        .evaluateAll((buttons) => buttons.map((button) => [button.ariaLabel, button.disabled])),
-      [
-        ["Show the folder's items", false],
-        ["Previous", true],
-        ["Next", false],
-      ],
-    )
-    assert.equal((await nav.getByRole("button", { name: "Show the folder's items" }).textContent()).trim(), "1/4")
-    const width = (await nav.boundingBox()).width
-    assert.ok(width <= 90, `the count and chevrons stay compact; got ${width}px`)
-    await nav.getByRole("button", { name: "Next" }).click()
-    await page.locator("#at", { hasText: "d1" }).waitFor()
-    assert.equal((await nav.getByRole("button", { name: /folder's items/ }).textContent()).trim(), "2/4")
-    await nav.getByRole("button", { name: "Previous" }).click()
-    await page.locator("#at", { hasText: "d0" }).waitFor()
-    await nav.getByRole("button", { name: /folder's items/ }).click()
-    const list = page.getByRole("navigation", { name: "In Reviews" })
-    await list.getByRole("link", { name: /Notes/ }).click()
-    await page.locator("#at", { hasText: "d2" }).waitFor()
-  } finally {
-    await browser.close()
-  }
+  await using browser = await chromium.launch()
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, reducedMotion: "reduce" })
+  await open(page, "?counter")
+  const nav = page.locator(".review-below [data-folder-nav]")
+  await nav.waitFor()
+  assert.equal(await nav.getByRole("link").count(), 0, "no dots")
+  const pill = await page.getByRole("group", { name: "Document tools" }).boundingBox()
+  assert.ok((await nav.boundingBox()).y >= pill.y + pill.height, "the row is under the pill")
+  assert.equal(await nav.getAttribute("aria-label"), "Reviews, 1 of 4")
+  assert.deepEqual(
+    await nav
+      .getByRole("button")
+      .evaluateAll((buttons) => buttons.map((button) => [button.ariaLabel, button.disabled])),
+    [
+      ["Show the folder's items", false],
+      ["Previous", true],
+      ["Next", false],
+    ],
+  )
+  assert.equal((await nav.getByRole("button", { name: "Show the folder's items" }).textContent()).trim(), "1/4")
+  const width = (await nav.boundingBox()).width
+  assert.ok(width <= 90, `the count and chevrons stay compact; got ${width}px`)
+  await nav.getByRole("button", { name: "Next" }).click()
+  await page.locator("#at", { hasText: "d1" }).waitFor()
+  assert.equal((await nav.getByRole("button", { name: /folder's items/ }).textContent()).trim(), "2/4")
+  await nav.getByRole("button", { name: "Previous" }).click()
+  await page.locator("#at", { hasText: "d0" }).waitFor()
+  await nav.getByRole("button", { name: /folder's items/ }).click()
+  const list = page.getByRole("navigation", { name: "In Reviews" })
+  await list.getByRole("link", { name: /Notes/ }).click()
+  await page.locator("#at", { hasText: "d2" }).waitFor()
 }, 30_000)
 
 test("in a narrow window a mouse opens the folder list from the icon after the dots", async () => {
-  const browser = await chromium.launch()
-  try {
-    const page = await browser.newPage({ viewport: { width: 600, height: 700 }, reducedMotion: "reduce" })
-    page.setDefaultTimeout(5000)
-    await open(page, "?long")
-    const nav = page.locator("[data-folder-nav]")
-    await nav.getByRole("link").first().waitFor()
-    await nav.getByRole("button", { name: "Show folder items" }).click()
-    await page.getByRole("navigation", { name: "In Reviews" }).getByRole("link", { name: "Item 30" }).click()
-    await page.locator("#at", { hasText: "d29" }).waitFor()
-  } finally {
-    await browser.close()
-  }
+  await using browser = await chromium.launch()
+  const page = await browser.newPage({ viewport: { width: 600, height: 700 }, reducedMotion: "reduce" })
+  page.setDefaultTimeout(5000)
+  await open(page, "?long")
+  const nav = page.locator("[data-folder-nav]")
+  await nav.getByRole("link").first().waitFor()
+  await nav.getByRole("button", { name: "Show folder items" }).click()
+  await page.getByRole("navigation", { name: "In Reviews" }).getByRole("link", { name: "Item 30" }).click()
+  await page.locator("#at", { hasText: "d29" }).waitFor()
 }, 30_000)
 
 test("on a phone a tap on the dots turns them into Previous, the count and Next in the same row, and a tap elsewhere turns them back", async () => {
-  const browser = await chromium.launch()
-  try {
-    const page = await browser.newPage({
-      viewport: { width: 375, height: 667 },
-      hasTouch: true,
-      reducedMotion: "reduce",
-    })
-    await open(page)
-    const nav = page.locator("[data-folder-nav]")
-    await nav.getByRole("link", { name: "Notes" }).waitFor()
-    const dots = await nav.boundingBox()
-    await nav.getByRole("link", { name: "Notes" }).tap()
-    await nav.getByRole("button", { name: "Next" }).waitFor()
-    assert.equal(await page.locator("#at").textContent(), "d0", "the first tap only turns the dots into buttons")
-    assert.equal(await nav.getByRole("link").count(), 0)
-    assert.deepEqual(
-      await nav.locator(".folder-arrow-icon").evaluateAll((icons) => icons.map((icon) => icon.dataset.icon)),
-      ["i-mingcute-left-line", "i-mingcute-right-line"],
-      "a phone's chevrons point sideways",
-    )
-    const steps = await nav.boundingBox()
-    assert.deepEqual([steps.y, steps.height], [dots.y, dots.height], "the buttons keep the dots' row")
-    assert.equal(await nav.evaluate((element) => getComputedStyle(element).backgroundColor), "rgba(0, 0, 0, 0)")
-    for (const button of await nav.getByRole("button").all())
-      assert.ok((await button.boundingBox()).width >= 44, `${await button.getAttribute("aria-label")}: 44px wide`)
-    await nav.getByRole("button", { name: "Next" }).tap()
-    await page.locator("#at", { hasText: "d1" }).waitFor()
-    assert.equal(await nav.getAttribute("aria-label"), "Reviews, 2 of 4")
-    await nav.getByRole("button", { name: "Next" }).waitFor()
-    await page.locator("#at").tap()
-    await nav.getByRole("link", { name: "Pull request", exact: true }).waitFor()
-    await nav.getByRole("link", { name: "Pull request", exact: true }).tap()
-    await nav.getByRole("button", { name: "Next" }).waitFor()
-    await page.frameLocator("iframe[title=Doc]").locator("p").tap()
-    await nav.getByRole("link", { name: "Pull request", exact: true }).waitFor()
-  } finally {
-    await browser.close()
-  }
+  await using browser = await chromium.launch()
+  const page = await browser.newPage({
+    viewport: { width: 375, height: 667 },
+    hasTouch: true,
+    reducedMotion: "reduce",
+  })
+  await open(page)
+  const nav = page.locator("[data-folder-nav]")
+  await nav.getByRole("link", { name: "Notes" }).waitFor()
+  const dots = await nav.boundingBox()
+  await nav.getByRole("link", { name: "Notes" }).tap()
+  await nav.getByRole("button", { name: "Next" }).waitFor()
+  assert.equal(await page.locator("#at").textContent(), "d0", "the first tap only turns the dots into buttons")
+  assert.equal(await nav.getByRole("link").count(), 0)
+  assert.deepEqual(
+    await nav.locator(".folder-arrow-icon").evaluateAll((icons) => icons.map((icon) => icon.dataset.icon)),
+    ["i-mingcute-left-line", "i-mingcute-right-line"],
+    "a phone's chevrons point sideways",
+  )
+  const steps = await nav.boundingBox()
+  assert.deepEqual([steps.y, steps.height], [dots.y, dots.height], "the buttons keep the dots' row")
+  assert.equal(await nav.evaluate((element) => getComputedStyle(element).backgroundColor), "rgba(0, 0, 0, 0)")
+  for (const button of await nav.getByRole("button").all())
+    assert.ok((await button.boundingBox()).width >= 44, `${await button.getAttribute("aria-label")}: 44px wide`)
+  await nav.getByRole("button", { name: "Next" }).tap()
+  await page.locator("#at", { hasText: "d1" }).waitFor()
+  assert.equal(await nav.getAttribute("aria-label"), "Reviews, 2 of 4")
+  await nav.getByRole("button", { name: "Next" }).waitFor()
+  await page.locator("#at").tap()
+  await nav.getByRole("link", { name: "Pull request", exact: true }).waitFor()
+  await nav.getByRole("link", { name: "Pull request", exact: true }).tap()
+  await nav.getByRole("button", { name: "Next" }).waitFor()
+  await page.frameLocator("iframe[title=Doc]").locator("p").tap()
+  await nav.getByRole("link", { name: "Pull request", exact: true }).waitFor()
 }, 30_000)
 
 test("outside a folder the pill has no folder group, and a menu row that opens a dialog closes the menu", async () => {
-  const browser = await chromium.launch()
-  try {
-    const page = await browser.newPage({ reducedMotion: "reduce" })
-    await open(page, "?outside")
-    await page.getByRole("button", { name: "Comments", exact: true }).waitFor()
-    assert.equal(await page.locator("[data-folder-nav]").count(), 0)
-    assert.deepEqual(
-      await page
-        .getByRole("group", { name: "Document tools" })
-        .getByRole("button")
-        .evaluateAll((buttons) => buttons.map((button) => button.ariaLabel ?? button.textContent)),
-      ["Comments", "More"],
-    )
-    await page.keyboard.press("j")
-    assert.equal(await page.locator("#at").textContent(), "d0")
-    await page.getByRole("button", { name: "More", exact: true }).click()
-    await page.getByRole("menuitem", { name: "Share…", exact: true }).click()
-    await page.locator("#share").waitFor()
-    assert.equal(await page.getByRole("menu").count(), 0)
-  } finally {
-    await browser.close()
-  }
+  await using browser = await chromium.launch()
+  const page = await browser.newPage({ reducedMotion: "reduce" })
+  await open(page, "?outside")
+  await page.getByRole("button", { name: "Comments", exact: true }).waitFor()
+  assert.equal(await page.locator("[data-folder-nav]").count(), 0)
+  assert.deepEqual(
+    await page
+      .getByRole("group", { name: "Document tools" })
+      .getByRole("button")
+      .evaluateAll((buttons) => buttons.map((button) => button.ariaLabel ?? button.textContent)),
+    ["Comments", "More"],
+  )
+  await page.keyboard.press("j")
+  assert.equal(await page.locator("#at").textContent(), "d0")
+  await page.getByRole("button", { name: "More", exact: true }).click()
+  await page.getByRole("menuitem", { name: "Share…", exact: true }).click()
+  await page.locator("#share").waitFor()
+  assert.equal(await page.getByRole("menu").count(), 0)
 }, 30_000)
 
 test("a framed doc hands J, K, L and [ to the viewer", async () => {
-  const browser = await chromium.launch()
-  try {
-    const page = await browser.newPage()
-    await page.route("**/*", (route) =>
-      route.fulfill(
-        new URL(route.request().url()).pathname === "/frame"
-          ? { contentType: "text/html; charset=utf-8", body: frameHtml }
-          : {
-              contentType: "text/html",
-              body: `<script>window.posts = []; addEventListener("message", (event) => event.data?.__drop && window.posts.push(event.data))</script><iframe src="/frame"></iframe>`,
-            },
-      ),
-    )
-    await page.goto("https://drop.test/")
-    await page.waitForFunction(() => window.posts.some((message) => message.type === "ready"))
-    await page.frameLocator("iframe").locator("#body").focus()
-    for (const key of ["j", "k", "l", "["]) await page.keyboard.press(key)
-    await page.waitForFunction(() => window.posts.filter((message) => message.type === "key").length >= 4)
-    const keys = (await page.evaluate(() => window.posts)).filter((message) => message.type === "key")
-    assert.deepEqual(
-      keys.map((message) => message.key),
-      ["j", "k", "l", "["],
-    )
-    for (const message of keys) assert.ok(parseFrameMessage(message), `${message.key} is a valid frame message`)
-  } finally {
-    await browser.close()
-  }
+  await using browser = await chromium.launch()
+  const page = await browser.newPage()
+  await page.route("**/*", (route) =>
+    route.fulfill(
+      new URL(route.request().url()).pathname === "/frame"
+        ? { contentType: "text/html; charset=utf-8", body: frameHtml }
+        : {
+            contentType: "text/html",
+            body: `<script>window.posts = []; addEventListener("message", (event) => event.data?.__drop && window.posts.push(event.data))</script><iframe src="/frame"></iframe>`,
+          },
+    ),
+  )
+  await page.goto("https://drop.test/")
+  await page.waitForFunction(() => window.posts.some((message) => message.type === "ready"))
+  await page.frameLocator("iframe").locator("#body").focus()
+  for (const key of ["j", "k", "l", "["]) await page.keyboard.press(key)
+  await page.waitForFunction(() => window.posts.filter((message) => message.type === "key").length >= 4)
+  const keys = (await page.evaluate(() => window.posts)).filter((message) => message.type === "key")
+  assert.deepEqual(
+    keys.map((message) => message.key),
+    ["j", "k", "l", "["],
+  )
+  for (const message of keys) assert.ok(parseFrameMessage(message), `${message.key} is a valid frame message`)
 }, 30_000)
 
 test("a linked item in the public viewer can open its review folder", async () => {
-  const browser = await chromium.launch()
-  try {
-    const page = await browser.newPage({ reducedMotion: "reduce" })
-    await open(page, "?linked&at=2&public&in=f")
-    await page.locator("[data-folder-nav]").waitFor()
-    await page.keyboard.press("[")
-    const list = page.getByRole("navigation", { name: "In Reviews" })
-    assert.equal(
-      await list.getByRole("link", { name: "Open folder", exact: true }).getAttribute("href"),
-      "/d/f/reviews",
-    )
-  } finally {
-    await browser.close()
-  }
+  await using browser = await chromium.launch()
+  const page = await browser.newPage({ reducedMotion: "reduce" })
+  await open(page, "?linked&at=2&public&in=f")
+  await page.locator("[data-folder-nav]").waitFor()
+  await page.keyboard.press("[")
+  const list = page.getByRole("navigation", { name: "In Reviews" })
+  assert.equal(await list.getByRole("link", { name: "Open folder", exact: true }).getAttribute("href"), "/d/f/reviews")
 }, 30_000)
 
 test("an item linked from another folder is marked in the list and opens through this folder", async () => {
-  const browser = await chromium.launch()
-  try {
-    const page = await browser.newPage({ reducedMotion: "reduce" })
-    await open(page, "?linked&at=1")
-    await page.locator("[data-folder-nav]").waitFor()
-    await page.keyboard.press("[")
-    const list = page.getByRole("navigation", { name: "In Reviews" })
-    await list.waitFor()
-    assert.deepEqual(
-      await list
-        .getByRole("listitem")
-        .getByRole("link")
-        .evaluateAll((links) =>
-          links.map((link) => [
-            link.getAttribute("href"),
-            link.querySelector("[data-linked]")?.getAttribute("aria-label"),
-            [...link.children]
-              .map((cell) => cell.textContent.trim())
-              .filter(Boolean)
-              .join(" "),
-          ]),
-        ),
-      [
-        ["/drops/d0", undefined, "Plan Markdown"],
-        ["/drops/d1", undefined, "Pull request Markdown"],
-        ["/drops/d2?in=f", "Linked from another folder", "Notes Elsewhere"],
-        ["/drops/d3", undefined, "Second pull request Markdown"],
-      ],
-    )
-    await page.keyboard.press("Escape")
-    await page.keyboard.press("j")
-    await page.locator("#at", { hasText: "d2" }).waitFor()
-    assert.equal(await page.evaluate(() => window.wentTo), "/drops/d2?in=f")
-  } finally {
-    await browser.close()
-  }
+  await using browser = await chromium.launch()
+  const page = await browser.newPage({ reducedMotion: "reduce" })
+  await open(page, "?linked&at=1")
+  await page.locator("[data-folder-nav]").waitFor()
+  await page.keyboard.press("[")
+  const list = page.getByRole("navigation", { name: "In Reviews" })
+  await list.waitFor()
+  assert.deepEqual(
+    await list
+      .getByRole("listitem")
+      .getByRole("link")
+      .evaluateAll((links) =>
+        links.map((link) => [
+          link.getAttribute("href"),
+          link.querySelector("[data-linked]")?.getAttribute("aria-label"),
+          [...link.children]
+            .map((cell) => cell.textContent.trim())
+            .filter(Boolean)
+            .join(" "),
+        ]),
+      ),
+    [
+      ["/drops/d0", undefined, "Plan Markdown"],
+      ["/drops/d1", undefined, "Pull request Markdown"],
+      ["/drops/d2?in=f", "Linked from another folder", "Notes Elsewhere"],
+      ["/drops/d3", undefined, "Second pull request Markdown"],
+    ],
+  )
+  await page.keyboard.press("Escape")
+  await page.keyboard.press("j")
+  await page.locator("#at", { hasText: "d2" }).waitFor()
+  assert.equal(await page.evaluate(() => window.wentTo), "/drops/d2?in=f")
 })
 
 test("over the Inbox the dots step past the last loaded row while more can load, and the count goes back to the list", async () => {
-  const browser = await chromium.launch()
-  try {
-    const page = await browser.newPage({
-      viewport: { width: 390, height: 844 },
-      hasTouch: true,
-      reducedMotion: "reduce",
-    })
-    await open(page, "?inbox&at=2")
-    const nav = page.locator("[data-folder-nav]")
-    assert.equal(await nav.getByRole("link").count(), 3, "one dot for each loaded row")
-    assert.equal(await nav.locator('[aria-current="page"]').count(), 1)
-    await nav.getByRole("link", { name: "Notes" }).tap()
-    const next = nav.getByRole("button", { name: "Next" })
-    await next.waitFor()
-    assert.equal(await next.isDisabled(), false, "the last loaded row is not the end while more can load")
-    await nav.getByRole("button", { name: "Show the Inbox list" }).tap()
-    await nav.getByRole("button", { name: "Previous" }).tap()
-    await page.locator("#at", { hasText: "1" }).waitFor()
-    assert.deepEqual(await page.evaluate(() => window.inbox), ["list", -1])
+  await using browser = await chromium.launch()
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    reducedMotion: "reduce",
+  })
+  await open(page, "?inbox&at=2")
+  const nav = page.locator("[data-folder-nav]")
+  assert.equal(await nav.getByRole("link").count(), 3, "one dot for each loaded row")
+  assert.equal(await nav.locator('[aria-current="page"]').count(), 1)
+  await nav.getByRole("link", { name: "Notes" }).tap()
+  const next = nav.getByRole("button", { name: "Next" })
+  await next.waitFor()
+  assert.equal(await next.isDisabled(), false, "the last loaded row is not the end while more can load")
+  await nav.getByRole("button", { name: "Show the Inbox list" }).tap()
+  await nav.getByRole("button", { name: "Previous" }).tap()
+  await page.locator("#at", { hasText: "1" }).waitFor()
+  assert.deepEqual(await page.evaluate(() => window.inbox), ["list", -1])
 
-    await open(page, "?inbox&at=2&last")
-    await nav.getByRole("link", { name: "Notes" }).tap()
-    await next.waitFor()
-    assert.equal(await next.isDisabled(), true, "the Done list stops at its last row")
-  } finally {
-    await browser.close()
-  }
+  await open(page, "?inbox&at=2&last")
+  await nav.getByRole("link", { name: "Notes" }).tap()
+  await next.waitFor()
+  assert.equal(await next.isDisabled(), true, "the Done list stops at its last row")
 }, 30_000)
 
 test("on a phone the comment field sits on the bottom edge, and a tap focuses it without opening the comments panel", async () => {
-  const browser = await chromium.launch()
-  try {
-    const page = await browser.newPage({
-      viewport: { width: 390, height: 844 },
-      hasTouch: true,
-      reducedMotion: "reduce",
-    })
-    await open(page, "?docked&outside")
-    const bar = page.locator(".review-bar")
-    const field = bar.getByPlaceholder("Add a comment")
-    await field.waitFor()
-    const box = await bar.boundingBox()
-    assert.deepEqual([box.x, box.width, Math.round(box.y + box.height)], [0, 390, 844], "edge to edge, on the bottom")
-    assert.equal(await page.locator(".review-toolbar").isVisible(), false, "no pill floats over the bar")
-    await field.tap()
-    assert.equal(await field.evaluate((element) => element === document.activeElement), true)
-    assert.equal(await page.locator("#drop-comments").isVisible(), false, "typing opens no panel")
-    assert.equal(await page.getByRole("dialog").count(), 0)
+  await using browser = await chromium.launch()
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    reducedMotion: "reduce",
+  })
+  await open(page, "?docked&outside")
+  const bar = page.locator(".review-bar")
+  const field = bar.getByPlaceholder("Add a comment")
+  await field.waitFor()
+  const box = await bar.boundingBox()
+  assert.deepEqual([box.x, box.width, Math.round(box.y + box.height)], [0, 390, 844], "edge to edge, on the bottom")
+  assert.equal(await page.locator(".review-toolbar").isVisible(), false, "no pill floats over the bar")
+  await field.tap()
+  assert.equal(await field.evaluate((element) => element === document.activeElement), true)
+  assert.equal(await page.locator("#drop-comments").isVisible(), false, "typing opens no panel")
+  assert.equal(await page.getByRole("dialog").count(), 0)
 
-    await open(page, "?outside")
-    await page.locator(".review-toolbar").waitFor()
-    assert.equal(await page.locator(".review-bar").count(), 0, "without the bar the pill is all there is")
-  } finally {
-    await browser.close()
-  }
+  await open(page, "?outside")
+  await page.locator(".review-toolbar").waitFor()
+  assert.equal(await page.locator(".review-bar").count(), 0, "without the bar the pill is all there is")
 }, 30_000)

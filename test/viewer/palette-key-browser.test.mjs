@@ -61,20 +61,16 @@ test(
   "⌘K in a drop's frame opens Drop's palette on a Mac, from a field in the page too",
   { timeout: 30_000 },
   async () => {
-    const browser = await chromium.launch()
-    try {
-      const { page, frame } = await openDoc(browser, MAC)
-      assert.deepEqual(await press(page, frame, "Meta+k"), { posted: 1, prevented: true })
-      await frame.focus("#field")
-      assert.deepEqual(await press(page, frame, "Meta+k"), { posted: 1, prevented: true })
-      // Ctrl+K on a Mac is a field's own key (delete to the line's end).
-      assert.deepEqual(await press(page, frame, "Control+k"), { posted: 0, prevented: false })
-      await frame.click("p")
-      assert.deepEqual(await press(page, frame, "k"), { posted: 0, prevented: false })
-      assert.deepEqual(await press(page, frame, "Meta+Shift+k"), { posted: 0, prevented: false })
-    } finally {
-      await browser.close()
-    }
+    await using browser = await chromium.launch()
+    const { page, frame } = await openDoc(browser, MAC)
+    assert.deepEqual(await press(page, frame, "Meta+k"), { posted: 1, prevented: true })
+    await frame.focus("#field")
+    assert.deepEqual(await press(page, frame, "Meta+k"), { posted: 1, prevented: true })
+    // Ctrl+K on a Mac is a field's own key (delete to the line's end).
+    assert.deepEqual(await press(page, frame, "Control+k"), { posted: 0, prevented: false })
+    await frame.click("p")
+    assert.deepEqual(await press(page, frame, "k"), { posted: 0, prevented: false })
+    assert.deepEqual(await press(page, frame, "Meta+Shift+k"), { posted: 0, prevented: false })
   },
 )
 
@@ -82,60 +78,48 @@ test(
   "Ctrl+K in a drop's frame opens Drop's palette off a Mac, and keeps the browser's search bar away",
   { timeout: 30_000 },
   async () => {
-    const browser = await chromium.launch()
-    try {
-      const { page, frame } = await openDoc(browser, LINUX)
-      assert.deepEqual(await press(page, frame, "Control+k"), { posted: 1, prevented: true })
-      assert.deepEqual(await press(page, frame, "Meta+k"), { posted: 0, prevented: false })
-      assert.deepEqual(await press(page, frame, "k"), { posted: 0, prevented: false })
-    } finally {
-      await browser.close()
-    }
+    await using browser = await chromium.launch()
+    const { page, frame } = await openDoc(browser, LINUX)
+    assert.deepEqual(await press(page, frame, "Control+k"), { posted: 1, prevented: true })
+    assert.deepEqual(await press(page, frame, "Meta+k"), { posted: 0, prevented: false })
+    assert.deepEqual(await press(page, frame, "k"), { posted: 0, prevented: false })
   },
 )
 
 test("a page that uses ⌘K itself keeps it", { timeout: 30_000 }, async () => {
-  const browser = await chromium.launch()
-  try {
-    const own = PAGE.replace(
-      "</body>",
-      `<script>document.addEventListener("keydown", (e) => { if (e.key === "k" && e.ctrlKey) e.preventDefault() })</script></body>`,
-    )
-    const { page, frame } = await openDoc(browser, LINUX, own)
-    assert.deepEqual(await press(page, frame, "Control+k"), { posted: 0, prevented: true })
-  } finally {
-    await browser.close()
-  }
+  await using browser = await chromium.launch()
+  const own = PAGE.replace(
+    "</body>",
+    `<script>document.addEventListener("keydown", (e) => { if (e.key === "k" && e.ctrlKey) e.preventDefault() })</script></body>`,
+  )
+  const { page, frame } = await openDoc(browser, LINUX, own)
+  assert.deepEqual(await press(page, frame, "Control+k"), { posted: 0, prevented: true })
 })
 
 test("the prototype Move handle relays Ctrl+K unless it uses the key", { timeout: 30_000 }, async () => {
-  const browser = await chromium.launch()
-  try {
-    const prototype = `<!doctype html><html><head></head><body>
+  await using browser = await chromium.launch()
+  const prototype = `<!doctype html><html><head></head><body>
       <section id="v-one" data-variant="One" data-width="240" data-height="180"><div id="widget"></div></section>
       <section id="v-two" data-variant="Two" data-width="240" data-height="180">Two</section>${RECORD}</body></html>`
-    const { page, frame } = await openDoc(browser, LINUX, prototype, 'button[aria-label="Move One"]')
-    assert.equal(
-      await frame.locator("prototype-picker").evaluate((host) => host.shadowRoot.activeElement?.ariaLabel),
-      "Move One",
-    )
-    assert.deepEqual(await press(page, frame, "Control+k"), { posted: 1, prevented: true })
-    assert.deepEqual(await press(page, frame, "k"), { posted: 0, prevented: false })
-    await frame.getByRole("button", { name: "Move One" }).evaluate((handle) => {
-      handle.addEventListener("keydown", (event) => {
-        if (event.ctrlKey && event.key === "k") event.preventDefault()
-      })
+  const { page, frame } = await openDoc(browser, LINUX, prototype, 'button[aria-label="Move One"]')
+  assert.equal(
+    await frame.locator("prototype-picker").evaluate((host) => host.shadowRoot.activeElement?.ariaLabel),
+    "Move One",
+  )
+  assert.deepEqual(await press(page, frame, "Control+k"), { posted: 1, prevented: true })
+  assert.deepEqual(await press(page, frame, "k"), { posted: 0, prevented: false })
+  await frame.getByRole("button", { name: "Move One" }).evaluate((handle) => {
+    handle.addEventListener("keydown", (event) => {
+      if (event.ctrlKey && event.key === "k") event.preventDefault()
     })
-    assert.deepEqual(await press(page, frame, "Control+k"), { posted: 0, prevented: true })
-    await frame.locator("#widget").evaluate((host) => {
-      const field = document.createElement("textarea")
-      host.attachShadow({ mode: "open" }).append(field)
-      field.focus()
-    })
-    assert.deepEqual(await press(page, frame, "Control+k"), { posted: 0, prevented: false })
-  } finally {
-    await browser.close()
-  }
+  })
+  assert.deepEqual(await press(page, frame, "Control+k"), { posted: 0, prevented: true })
+  await frame.locator("#widget").evaluate((host) => {
+    const field = document.createElement("textarea")
+    host.attachShadow({ mode: "open" }).append(field)
+    field.focus()
+  })
+  assert.deepEqual(await press(page, frame, "Control+k"), { posted: 0, prevented: false })
 })
 
 // A reviewed site in Drop's site frame, with the review script, and Drop's window around it, which answers the script's
@@ -182,45 +166,33 @@ async function openSite(browser, { framed = true, answer = true } = {}) {
 }
 
 test("Ctrl+K on a reviewed site in Drop's frame opens Drop's palette", { timeout: 30_000 }, async () => {
-  const browser = await chromium.launch()
-  try {
-    const { page, frame } = await openSite(browser)
-    assert.deepEqual(await press(page, frame, "Control+k"), { posted: 1, prevented: true })
-    assert.deepEqual(await press(page, frame, "k"), { posted: 0, prevented: false })
-  } finally {
-    await browser.close()
-  }
+  await using browser = await chromium.launch()
+  const { page, frame } = await openSite(browser)
+  assert.deepEqual(await press(page, frame, "Control+k"), { posted: 1, prevented: true })
+  assert.deepEqual(await press(page, frame, "k"), { posted: 0, prevented: false })
 })
 
 test("a reviewed site keeps Ctrl+K on its own, or in a frame that isn't Drop's", { timeout: 30_000 }, async () => {
-  const browser = await chromium.launch()
-  try {
-    const alone = await openSite(browser, { framed: false })
-    assert.deepEqual(await press(alone.page, alone.frame, "Control+k"), { posted: 0, prevented: false })
-    const elsewhere = await openSite(browser, { answer: false })
-    assert.deepEqual(await press(elsewhere.page, elsewhere.frame, "Control+k"), { posted: 0, prevented: false })
-  } finally {
-    await browser.close()
-  }
+  await using browser = await chromium.launch()
+  const alone = await openSite(browser, { framed: false })
+  assert.deepEqual(await press(alone.page, alone.frame, "Control+k"), { posted: 0, prevented: false })
+  const elsewhere = await openSite(browser, { answer: false })
+  assert.deepEqual(await press(elsewhere.page, elsewhere.frame, "Control+k"), { posted: 0, prevented: false })
 })
 
 // Z, zen mode, is one of the pill's keys the frame passes on, like V or U: never from a field, never with ⌘ or Ctrl.
 test("Z in a drop's frame toggles Drop's zen mode, but not from a field", { timeout: 30_000 }, async () => {
-  const browser = await chromium.launch()
-  try {
-    const { page, frame } = await openDoc(browser, LINUX)
-    const zKeys = () => page.evaluate(() => window.posts.filter((m) => m.type === "key" && m.key === "z").length)
-    await page.keyboard.press("z")
-    await page.waitForFunction(() => window.posts.some((m) => m.type === "key" && m.key === "z"), undefined, {
-      timeout: 5000,
-    })
-    assert.equal(await zKeys(), 1)
-    await page.keyboard.press("Control+z")
-    await frame.focus("#field")
-    await page.keyboard.press("z")
-    await page.waitForTimeout(100)
-    assert.equal(await zKeys(), 1)
-  } finally {
-    await browser.close()
-  }
+  await using browser = await chromium.launch()
+  const { page, frame } = await openDoc(browser, LINUX)
+  const zKeys = () => page.evaluate(() => window.posts.filter((m) => m.type === "key" && m.key === "z").length)
+  await page.keyboard.press("z")
+  await page.waitForFunction(() => window.posts.some((m) => m.type === "key" && m.key === "z"), undefined, {
+    timeout: 5000,
+  })
+  assert.equal(await zKeys(), 1)
+  await page.keyboard.press("Control+z")
+  await frame.focus("#field")
+  await page.keyboard.press("z")
+  await page.waitForTimeout(100)
+  assert.equal(await zKeys(), 1)
 })

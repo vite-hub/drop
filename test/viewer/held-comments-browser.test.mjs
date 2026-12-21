@@ -129,281 +129,245 @@ async function setTool(page, tool) {
 
 for (const touch of [false, true]) {
   test(`click comments select the current element without a prior pointer move (${touch ? "touch" : "mouse"})`, async () => {
-    const browser = await chromium.launch()
-    try {
-      const { page, frame } = await open(browser, { hasTouch: touch })
-      const box = await frame.locator("#v-a-row").boundingBox()
-      const x = box.x + 20,
-        y = box.y + 20
-      if (!touch) await page.mouse.move(x, y)
-      await page.evaluate(() => send({ type: "tool", tool: "comment", clickComments: true }))
-      await frame.waitForFunction(() => document.querySelector("drop-comments").shadowRoot.querySelector(".draw"))
-      if (touch) await page.touchscreen.tap(x, y)
-      else {
-        await page.mouse.down()
-        await page.mouse.up()
-      }
-      const area = await page
-        .waitForFunction(() => posts.find((m) => m.type === "area"), null, { timeout: 5000 })
-        .then((h) => h.jsonValue())
-      assert.match(area.selector, /#v-a-row/)
-      assert.equal(area.ow, 1000)
-      assert.equal(area.oh, 1000)
-    } finally {
-      await browser.close()
+    await using browser = await chromium.launch()
+    const { page, frame } = await open(browser, { hasTouch: touch })
+    const box = await frame.locator("#v-a-row").boundingBox()
+    const x = box.x + 20,
+      y = box.y + 20
+    if (!touch) await page.mouse.move(x, y)
+    await page.evaluate(() => send({ type: "tool", tool: "comment", clickComments: true }))
+    await frame.waitForFunction(() => document.querySelector("drop-comments").shadowRoot.querySelector(".draw"))
+    if (touch) await page.touchscreen.tap(x, y)
+    else {
+      await page.mouse.down()
+      await page.mouse.up()
     }
+    const area = await page
+      .waitForFunction(() => posts.find((m) => m.type === "area"), null, { timeout: 5000 })
+      .then((h) => h.jsonValue())
+    assert.match(area.selector, /#v-a-row/)
+    assert.equal(area.ow, 1000)
+    assert.equal(area.oh, 1000)
   })
 }
 
 test("a click comment keeps a picture of its box, with room around it and none of Drop's comment layer", async () => {
-  const browser = await chromium.launch()
-  try {
-    const { page, frame } = await open(browser)
-    const box = await frame.locator("#v-a-row").boundingBox()
-    await page.evaluate(() => send({ type: "tool", tool: "comment", clickComments: true }))
-    await frame.waitForFunction(() => document.querySelector("drop-comments").shadowRoot.querySelector(".draw"))
-    await page.mouse.click(box.x + 20, box.y + 20)
-    const area = await page
-      .waitForFunction(() => posts.find((m) => m.type === "area"), null, { timeout: 5000 })
-      .then((h) => h.jsonValue())
-    assert.equal(typeof area.shot, "number")
-    await page.waitForFunction((n) => posts.some((m) => m.type === "area-shot" && m.shot === n), area.shot, {
-      timeout: 5000,
-    })
-    const shot = await page.evaluate(async (n) => {
-      const { image } = posts.find((m) => m.type === "area-shot" && m.shot === n)
-      const bitmap = await createImageBitmap(image)
-      return { width: bitmap.width, height: bitmap.height }
-    }, area.shot)
-    // The row with 24px around it, not the whole viewport.
-    assert.deepEqual(shot, { width: Math.round(box.width + 48), height: Math.round(box.height + 48) })
-    assert.deepEqual(await frame.evaluate(() => window.__keptOut), ["drop-comments", "drop-bubble", "drop-ins"])
-  } finally {
-    await browser.close()
-  }
+  await using browser = await chromium.launch()
+  const { page, frame } = await open(browser)
+  const box = await frame.locator("#v-a-row").boundingBox()
+  await page.evaluate(() => send({ type: "tool", tool: "comment", clickComments: true }))
+  await frame.waitForFunction(() => document.querySelector("drop-comments").shadowRoot.querySelector(".draw"))
+  await page.mouse.click(box.x + 20, box.y + 20)
+  const area = await page
+    .waitForFunction(() => posts.find((m) => m.type === "area"), null, { timeout: 5000 })
+    .then((h) => h.jsonValue())
+  assert.equal(typeof area.shot, "number")
+  await page.waitForFunction((n) => posts.some((m) => m.type === "area-shot" && m.shot === n), area.shot, {
+    timeout: 5000,
+  })
+  const shot = await page.evaluate(async (n) => {
+    const { image } = posts.find((m) => m.type === "area-shot" && m.shot === n)
+    const bitmap = await createImageBitmap(image)
+    return { width: bitmap.width, height: bitmap.height }
+  }, area.shot)
+  // The row with 24px around it, not the whole viewport.
+  assert.deepEqual(shot, { width: Math.round(box.width + 48), height: Math.round(box.height + 48) })
+  assert.deepEqual(await frame.evaluate(() => window.__keptOut), ["drop-comments", "drop-bubble", "drop-ins"])
 })
 
 test("Escape the page used itself stays in the page; any other Escape goes to Drop", async () => {
-  const browser = await chromium.launch()
-  try {
-    // No items, so no picker, which takes Escape itself to go back to the canvas.
-    const { page, frame } = await open(browser, { page: '<!doctype html><body><p id="text">A plain page.</p></body>' })
-    await frame.evaluate(() => {
-      window.ownEscape = (e) => e.key === "Escape" && e.preventDefault()
-      document.addEventListener("keydown", window.ownEscape)
-    })
-    await frame.click("#text")
-    await page.keyboard.press("Escape")
-    await page.waitForTimeout(200)
-    assert.equal(await page.evaluate(() => posts.some((m) => m.type === "key" && m.key === "Escape")), false)
-    await frame.evaluate(() => document.removeEventListener("keydown", window.ownEscape))
-    await page.keyboard.press("Escape")
-    await page.waitForFunction(() => posts.some((m) => m.type === "key" && m.key === "Escape"), null, { timeout: 5000 })
-  } finally {
-    await browser.close()
-  }
+  await using browser = await chromium.launch()
+  // No items, so no picker, which takes Escape itself to go back to the canvas.
+  const { page, frame } = await open(browser, { page: '<!doctype html><body><p id="text">A plain page.</p></body>' })
+  await frame.evaluate(() => {
+    window.ownEscape = (e) => e.key === "Escape" && e.preventDefault()
+    document.addEventListener("keydown", window.ownEscape)
+  })
+  await frame.click("#text")
+  await page.keyboard.press("Escape")
+  await page.waitForTimeout(200)
+  assert.equal(await page.evaluate(() => posts.some((m) => m.type === "key" && m.key === "Escape")), false)
+  await frame.evaluate(() => document.removeEventListener("keydown", window.ownEscape))
+  await page.keyboard.press("Escape")
+  await page.waitForFunction(() => posts.some((m) => m.type === "key" && m.key === "Escape"), null, { timeout: 5000 })
 }, 20_000)
 
 test("in Comments mode a finger's drag scrolls the page and marks no area", async () => {
-  const browser = await chromium.launch()
-  try {
-    const { page, frame } = await open(browser, { hasTouch: true, isMobile: true })
-    await frame.evaluate(() => (document.body.style.height = "3000px"))
-    await page.evaluate(() => send({ type: "tool", tool: "comment", clickComments: true }))
-    await frame.waitForFunction(() => document.querySelector("drop-comments").shadowRoot.querySelector(".draw"))
-    const cdp = await page.context().newCDPSession(page)
-    const touch = (type, y) =>
-      cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: 300, y }] })
-    await touch("touchStart", 450)
-    for (let y = 430; y >= 150; y -= 20) await touch("touchMove", y)
-    await touch("touchEnd")
-    await frame.waitForFunction(() => scrollY > 100, null, { timeout: 5000 })
-    await page.waitForTimeout(300)
-    assert.equal(await page.evaluate(() => posts.some((m) => m.type === "area")), false)
-  } finally {
-    await browser.close()
-  }
+  await using browser = await chromium.launch()
+  const { page, frame } = await open(browser, { hasTouch: true, isMobile: true })
+  await frame.evaluate(() => (document.body.style.height = "3000px"))
+  await page.evaluate(() => send({ type: "tool", tool: "comment", clickComments: true }))
+  await frame.waitForFunction(() => document.querySelector("drop-comments").shadowRoot.querySelector(".draw"))
+  const cdp = await page.context().newCDPSession(page)
+  const touch = (type, y) =>
+    cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: 300, y }] })
+  await touch("touchStart", 450)
+  for (let y = 430; y >= 150; y -= 20) await touch("touchMove", y)
+  await touch("touchEnd")
+  await frame.waitForFunction(() => scrollY > 100, null, { timeout: 5000 })
+  await page.waitForTimeout(300)
+  assert.equal(await page.evaluate(() => posts.some((m) => m.type === "area")), false)
 })
 
 test("click comments hit-test again when the page changes under a stationary pointer", async () => {
-  const browser = await chromium.launch()
-  try {
-    const { page, frame } = await open(browser)
-    const box = await frame.locator("#v-a-row").boundingBox()
-    await page.evaluate(() => send({ type: "tool", tool: "comment", clickComments: true }))
-    await frame.waitForFunction(() => document.querySelector("drop-comments").shadowRoot.querySelector(".draw"))
-    await page.mouse.move(box.x + 20, box.y + 20)
-    await frame.evaluate(() => {
-      const before = document.getElementById("v-a-row")
-      const after = before.cloneNode(true)
-      after.id = "current-row"
-      before.replaceWith(after)
-    })
-    await page.mouse.down()
-    await page.mouse.up()
-    const area = await page
-      .waitForFunction(() => posts.find((m) => m.type === "area"), null, { timeout: 5000 })
-      .then((h) => h.jsonValue())
-    assert.match(area.selector, /#current-row/)
-    assert.equal(area.ow, 1000)
-    assert.equal(area.oh, 1000)
-  } finally {
-    await browser.close()
-  }
+  await using browser = await chromium.launch()
+  const { page, frame } = await open(browser)
+  const box = await frame.locator("#v-a-row").boundingBox()
+  await page.evaluate(() => send({ type: "tool", tool: "comment", clickComments: true }))
+  await frame.waitForFunction(() => document.querySelector("drop-comments").shadowRoot.querySelector(".draw"))
+  await page.mouse.move(box.x + 20, box.y + 20)
+  await frame.evaluate(() => {
+    const before = document.getElementById("v-a-row")
+    const after = before.cloneNode(true)
+    after.id = "current-row"
+    before.replaceWith(after)
+  })
+  await page.mouse.down()
+  await page.mouse.up()
+  const area = await page
+    .waitForFunction(() => posts.find((m) => m.type === "area"), null, { timeout: 5000 })
+    .then((h) => h.jsonValue())
+  assert.match(area.selector, /#current-row/)
+  assert.equal(area.ow, 1000)
+  assert.equal(area.oh, 1000)
 })
 
 test("under the Comment tool a pinned tooltip stays open through focus leaving, the drawn box, and its click", async () => {
-  const browser = await chromium.launch()
-  try {
-    const { page, frame } = await open(browser)
-    await frame.click("#v-a-trigger")
-    assert.equal(await isOpen(frame), true)
+  await using browser = await chromium.launch()
+  const { page, frame } = await open(browser)
+  await frame.click("#v-a-trigger")
+  assert.equal(await isOpen(frame), true)
 
-    await setTool(page, "comment")
-    // Drop's composer takes focus: the trigger's blur would close the tooltip.
-    await page.focus("#composer")
-    assert.equal(await isOpen(frame), true)
+  await setTool(page, "comment")
+  // Drop's composer takes focus: the trigger's blur would close the tooltip.
+  await page.focus("#composer")
+  assert.equal(await isOpen(frame), true)
 
-    const box = await frame.evaluate(() => document.getElementById("v-a-tip").getBoundingClientRect().toJSON())
-    const clicksBefore = await frame.evaluate(() => pageClicks)
-    await page.mouse.move(box.left + 10, box.top + 6)
-    await page.mouse.down()
-    await page.mouse.move(box.left + 120, box.top + 16, { steps: 5 })
-    await page.mouse.up()
-    const area = await page
-      .waitForFunction(() => posts.find((m) => m.type === "area"), null, { timeout: 5000 })
-      .then((h) => h.jsonValue())
-    assert.match(area.selector, /#v-a-tip/)
-    assert.equal(typeof area.shot, "number")
-    // Neither the pointer leaving for the layer nor the click that ends the box reached the page.
-    assert.equal(await isOpen(frame), true)
-    assert.equal(await frame.evaluate(() => pageClicks), clicksBefore)
+  const box = await frame.evaluate(() => document.getElementById("v-a-tip").getBoundingClientRect().toJSON())
+  const clicksBefore = await frame.evaluate(() => pageClicks)
+  await page.mouse.move(box.left + 10, box.top + 6)
+  await page.mouse.down()
+  await page.mouse.move(box.left + 120, box.top + 16, { steps: 5 })
+  await page.mouse.up()
+  const area = await page
+    .waitForFunction(() => posts.find((m) => m.type === "area"), null, { timeout: 5000 })
+    .then((h) => h.jsonValue())
+  assert.match(area.selector, /#v-a-tip/)
+  assert.equal(typeof area.shot, "number")
+  // Neither the pointer leaving for the layer nor the click that ends the box reached the page.
+  assert.equal(await isOpen(frame), true)
+  assert.equal(await frame.evaluate(() => pageClicks), clicksBefore)
 
-    const shot = await page
-      .waitForFunction(
-        (n) => {
-          const m = posts.find((m) => m.type === "area-shot" && m.shot === n)
-          return m && { type: m.image.type, size: m.image.size, blob: m.image instanceof Blob }
-        },
-        area.shot,
-        { timeout: 5000 },
-      )
-      .then((h) => h.jsonValue())
-    assert.equal(shot.blob, true)
-    assert.match(shot.type, /^image\/(webp|png)$/)
-    assert.ok(shot.size > 0)
+  const shot = await page
+    .waitForFunction(
+      (n) => {
+        const m = posts.find((m) => m.type === "area-shot" && m.shot === n)
+        return m && { type: m.image.type, size: m.image.size, blob: m.image instanceof Blob }
+      },
+      area.shot,
+      { timeout: 5000 },
+    )
+    .then((h) => h.jsonValue())
+  assert.equal(shot.blob, true)
+  assert.match(shot.type, /^image\/(webp|png)$/)
+  assert.ok(shot.size > 0)
 
-    // Back under Browse the page has its events again: a click outside closes the tooltip.
-    await setTool(page, "browse")
-    await frame.click("#v-a-text")
-    assert.equal(await isOpen(frame), false)
-  } finally {
-    await browser.close()
-  }
+  // Back under Browse the page has its events again: a click outside closes the tooltip.
+  await setTool(page, "browse")
+  await frame.click("#v-a-text")
+  assert.equal(await isOpen(frame), false)
 }, 30_000)
 
 test("a comment on a closed tooltip pins to its trigger, and one in a variant that isn't on draws nothing", async () => {
-  const browser = await chromium.launch()
-  try {
-    const { page, frame } = await open(browser)
-    await page.evaluate(
-      (markers) => send({ type: "markers", markers }),
-      [marker("c1", "#v-a-tip > b"), marker("c2", "#v-b-text"), marker("c3", "#v-a-fade > b")],
-    )
-    await frame.waitForFunction(
-      () => document.querySelector("drop-comments").shadowRoot.querySelector('[data-slot="comment-mark-pin"]'),
-      null,
-      {
-        polling: 100,
-        timeout: 5000,
-      },
-    )
-    const trigger = await frame.evaluate(() => document.getElementById("v-a-trigger").getBoundingClientRect().toJSON())
-    const fadeTrigger = await frame.evaluate(() =>
-      document.getElementById("v-a-fade-trigger").getBoundingClientRect().toJSON(),
-    )
-    const closed = await pins(frame)
-    assert.deepEqual(
-      closed.map((pin) => [pin.id, pin.away]),
-      [
-        ["c1", true],
-        ["c3", true],
-      ],
-    )
-    assert.ok(Math.abs(closed[0].left - trigger.right) < 1 && Math.abs(closed[0].top - trigger.top) < 1)
-    // A tooltip hidden with visibility keeps its box, but its comment still waits on its trigger.
-    assert.ok(Math.abs(closed[1].left - fadeTrigger.right) < 1 && Math.abs(closed[1].top - fadeTrigger.top) < 1)
+  await using browser = await chromium.launch()
+  const { page, frame } = await open(browser)
+  await page.evaluate(
+    (markers) => send({ type: "markers", markers }),
+    [marker("c1", "#v-a-tip > b"), marker("c2", "#v-b-text"), marker("c3", "#v-a-fade > b")],
+  )
+  await frame.waitForFunction(
+    () => document.querySelector("drop-comments").shadowRoot.querySelector('[data-slot="comment-mark-pin"]'),
+    null,
+    {
+      polling: 100,
+      timeout: 5000,
+    },
+  )
+  const trigger = await frame.evaluate(() => document.getElementById("v-a-trigger").getBoundingClientRect().toJSON())
+  const fadeTrigger = await frame.evaluate(() =>
+    document.getElementById("v-a-fade-trigger").getBoundingClientRect().toJSON(),
+  )
+  const closed = await pins(frame)
+  assert.deepEqual(
+    closed.map((pin) => [pin.id, pin.away]),
+    [
+      ["c1", true],
+      ["c3", true],
+    ],
+  )
+  assert.ok(Math.abs(closed[0].left - trigger.right) < 1 && Math.abs(closed[0].top - trigger.top) < 1)
+  // A tooltip hidden with visibility keeps its box, but its comment still waits on its trigger.
+  assert.ok(Math.abs(closed[1].left - fadeTrigger.right) < 1 && Math.abs(closed[1].top - fadeTrigger.top) < 1)
 
-    // Opened, the tooltip shows and its comment moves back onto it.
-    await frame.hover("#v-a-trigger", { timeout: 5000 })
-    await frame.waitForFunction(
-      () =>
-        [...document.querySelector("drop-comments").shadowRoot.querySelectorAll('[data-slot="comment-mark-pin"]')].some(
-          (pin) => !pin.classList.contains("away"),
-        ),
-      null,
-      { polling: 100, timeout: 5000 },
-    )
-    const shown = await pins(frame)
-    const tip = await frame.evaluate(() => document.querySelector("#v-a-tip > b").getBoundingClientRect().toJSON())
-    assert.deepEqual(
-      shown.map((pin) => [pin.id, pin.away]),
-      [
-        ["c1", false],
-        ["c3", true],
-      ],
-    )
-    assert.ok(Math.abs(shown[0].left - tip.left) < 1 && Math.abs(shown[0].top - tip.top) < 1)
+  // Opened, the tooltip shows and its comment moves back onto it.
+  await frame.hover("#v-a-trigger", { timeout: 5000 })
+  await frame.waitForFunction(
+    () =>
+      [...document.querySelector("drop-comments").shadowRoot.querySelectorAll('[data-slot="comment-mark-pin"]')].some(
+        (pin) => !pin.classList.contains("away"),
+      ),
+    null,
+    { polling: 100, timeout: 5000 },
+  )
+  const shown = await pins(frame)
+  const tip = await frame.evaluate(() => document.querySelector("#v-a-tip > b").getBoundingClientRect().toJSON())
+  assert.deepEqual(
+    shown.map((pin) => [pin.id, pin.away]),
+    [
+      ["c1", false],
+      ["c3", true],
+    ],
+  )
+  assert.ok(Math.abs(shown[0].left - tip.left) < 1 && Math.abs(shown[0].top - tip.top) < 1)
 
-    // The fading one shows again by a class, with no change in size.
-    await frame.hover("#v-a-fade-trigger")
-    await frame.waitForFunction(
-      () =>
-        !document
-          .querySelector("drop-comments")
-          .shadowRoot.querySelector('[data-slot="comment-mark-pin"][data-id="c3"]')
-          .classList.contains("away"),
-      null,
-      { polling: 100, timeout: 5000 },
-    )
-  } finally {
-    await browser.close()
-  }
+  // The fading one shows again by a class, with no change in size.
+  await frame.hover("#v-a-fade-trigger")
+  await frame.waitForFunction(
+    () =>
+      !document
+        .querySelector("drop-comments")
+        .shadowRoot.querySelector('[data-slot="comment-mark-pin"][data-id="c3"]')
+        .classList.contains("away"),
+    null,
+    { polling: 100, timeout: 5000 },
+  )
 }, 30_000)
 
 test("a tooltip opened by hover alone closes once the tool is put down away from it", async () => {
-  const browser = await chromium.launch()
-  try {
-    const { page, frame } = await open(browser)
-    await frame.hover("#v-a-trigger")
-    assert.equal(await isOpen(frame), true)
-    await setTool(page, "comment")
-    await page.mouse.move(800, 500, { steps: 5 })
-    assert.equal(await isOpen(frame), true)
-    await setTool(page, "browse")
-    assert.equal(await isOpen(frame), false)
-  } finally {
-    await browser.close()
-  }
+  await using browser = await chromium.launch()
+  const { page, frame } = await open(browser)
+  await frame.hover("#v-a-trigger")
+  assert.equal(await isOpen(frame), true)
+  await setTool(page, "comment")
+  await page.mouse.move(800, 500, { steps: 5 })
+  assert.equal(await isOpen(frame), true)
+  await setTool(page, "browse")
+  assert.equal(await isOpen(frame), false)
 }, 30_000)
 
 test("under the Comment tool a box drawn in a modal dialog comments on the dialog", async () => {
-  const browser = await chromium.launch()
-  try {
-    const { page, frame } = await open(browser)
-    await frame.evaluate(() => document.getElementById("v-a-dialog").showModal())
-    await setTool(page, "comment")
-    const box = await frame.evaluate(() => document.querySelector("#v-a-dialog p").getBoundingClientRect().toJSON())
-    await drag(page, box)
-    const area = await page
-      .waitForFunction(() => posts.find((m) => m.type === "area"), null, { timeout: 5000 })
-      .then((h) => h.jsonValue())
-    assert.match(area.selector, /#v-a-dialog/)
-    assert.equal(typeof area.shot, "number")
-    assert.equal(await frame.evaluate(() => getSelection().isCollapsed), true)
-  } finally {
-    await browser.close()
-  }
+  await using browser = await chromium.launch()
+  const { page, frame } = await open(browser)
+  await frame.evaluate(() => document.getElementById("v-a-dialog").showModal())
+  await setTool(page, "comment")
+  const box = await frame.evaluate(() => document.querySelector("#v-a-dialog p").getBoundingClientRect().toJSON())
+  await drag(page, box)
+  const area = await page
+    .waitForFunction(() => posts.find((m) => m.type === "area"), null, { timeout: 5000 })
+    .then((h) => h.jsonValue())
+  assert.match(area.selector, /#v-a-dialog/)
+  assert.equal(typeof area.shot, "number")
+  assert.equal(await frame.evaluate(() => getSelection().isCollapsed), true)
 }, 30_000)
 
 // A tooltip shown by a CSS :hover rule alone: no script keeps it open, so the page's hover look itself must hold.
@@ -419,29 +383,25 @@ const cssHover = `<!doctype html><html><head><style>
 </body></html>`
 
 test("under the Comment tool a tooltip shown only by CSS :hover stays open while a box is drawn and posted", async () => {
-  const browser = await chromium.launch()
-  try {
-    const { page, frame } = await open(browser, { page: cssHover })
-    await frame.hover(".metric")
-    await frame.locator("#css-tip").waitFor({ state: "visible" })
+  await using browser = await chromium.launch()
+  const { page, frame } = await open(browser, { page: cssHover })
+  await frame.hover(".metric")
+  await frame.locator("#css-tip").waitFor({ state: "visible" })
 
-    await setTool(page, "comment")
-    const box = await frame.evaluate(() => document.getElementById("css-tip").getBoundingClientRect().toJSON())
-    await drag(page, box, 160, 20)
-    const area = await page
-      .waitForFunction(() => posts.find((m) => m.type === "area"), null, { timeout: 5000 })
-      .then((h) => h.jsonValue())
-    assert.match(area.selector, /#css-tip/)
-    assert.equal(await frame.locator("#css-tip").isVisible(), true)
+  await setTool(page, "comment")
+  const box = await frame.evaluate(() => document.getElementById("css-tip").getBoundingClientRect().toJSON())
+  await drag(page, box, 160, 20)
+  const area = await page
+    .waitForFunction(() => posts.find((m) => m.type === "area"), null, { timeout: 5000 })
+    .then((h) => h.jsonValue())
+  assert.match(area.selector, /#css-tip/)
+  assert.equal(await frame.locator("#css-tip").isVisible(), true)
 
-    // Back under Browse the page's hover look follows the pointer again.
-    await setTool(page, "browse")
-    await frame.waitForFunction(() => !document.querySelector("[data-drop-hover]"))
-    await page.mouse.move(800, 500, { steps: 5 })
-    await frame.locator("#css-tip").waitFor({ state: "hidden" })
-  } finally {
-    await browser.close()
-  }
+  // Back under Browse the page's hover look follows the pointer again.
+  await setTool(page, "browse")
+  await frame.waitForFunction(() => !document.querySelector("[data-drop-hover]"))
+  await page.mouse.move(800, 500, { steps: 5 })
+  await frame.locator("#css-tip").waitFor({ state: "hidden" })
 }, 30_000)
 
 const slide = (color) =>
@@ -452,50 +412,46 @@ const slide = (color) =>
 
 for (const legacy of [false, true]) {
   test(`image comments follow the original slide across replacements and swaps (legacy=${legacy})`, async () => {
-    const browser = await chromium.launch()
-    try {
-      const { page, frame } = await open(browser, {
-        page: `<!doctype html><html><body><main id="stage"><button><img width="400" height="200" src="${slide("red")}" alt="After"></button></main></body></html>`,
-      })
-      await page.evaluate(() => send({ type: "tool", tool: "mark", pen: { tool: "pen", color: "#ec4899", width: 8 } }))
-      await frame.waitForFunction(() => document.querySelector("drop-comments").shadowRoot.querySelector(".draw.mark"))
-      await drag(page, { left: 80, top: 60 })
-      const swap = (color) => frame.locator("img").evaluate((img, src) => (img.src = src), slide(color))
-      if (!legacy) await swap("blue")
-      await page.evaluate(() => send({ type: "mark", do: "done" }))
-      const area = await (await page.waitForFunction(() => posts.find((m) => m.type === "area"))).jsonValue()
-      assert.equal(area.label, 'img "After"')
-      const mark = marker("m1", area.selector, { ...area, imageKey: legacy ? undefined : area.imageKey })
-      await page.evaluate((mark) => {
-        send({ type: "clear-area" })
-        send({ type: "markers", markers: [mark] })
-        send({ type: "tool", tool: "browse" })
-      }, mark)
-      const ink = frame.locator("drop-comments .marks .inkp path")
-      if (!legacy) {
-        await page.waitForFunction(() => posts.some((m) => m.type === "tool" && m.tool === "browse"))
-        assert.ok(area.imageKey)
-        assert.equal(await ink.count(), 0)
-        assert.deepEqual(await pins(frame), [])
-        await swap("red")
-      }
-      await ink.waitFor({ timeout: 2500 })
-      await frame.locator("#stage").evaluate(
-        (stage, { legacy, src }) => {
-          stage.innerHTML = `<button><img width="400" height="200" src="${src}" alt="${legacy ? "Other" : "After"}"></button>`
-        },
-        { legacy, src: slide("blue") },
-      )
-      await ink.waitFor({ state: "hidden", timeout: 2500 })
+    await using browser = await chromium.launch()
+    const { page, frame } = await open(browser, {
+      page: `<!doctype html><html><body><main id="stage"><button><img width="400" height="200" src="${slide("red")}" alt="After"></button></main></body></html>`,
+    })
+    await page.evaluate(() => send({ type: "tool", tool: "mark", pen: { tool: "pen", color: "#ec4899", width: 8 } }))
+    await frame.waitForFunction(() => document.querySelector("drop-comments").shadowRoot.querySelector(".draw.mark"))
+    await drag(page, { left: 80, top: 60 })
+    const swap = (color) => frame.locator("img").evaluate((img, src) => (img.src = src), slide(color))
+    if (!legacy) await swap("blue")
+    await page.evaluate(() => send({ type: "mark", do: "done" }))
+    const area = await (await page.waitForFunction(() => posts.find((m) => m.type === "area"))).jsonValue()
+    assert.equal(area.label, 'img "After"')
+    const mark = marker("m1", area.selector, { ...area, imageKey: legacy ? undefined : area.imageKey })
+    await page.evaluate((mark) => {
+      send({ type: "clear-area" })
+      send({ type: "markers", markers: [mark] })
+      send({ type: "tool", tool: "browse" })
+    }, mark)
+    const ink = frame.locator("drop-comments .marks .inkp path")
+    if (!legacy) {
+      await page.waitForFunction(() => posts.some((m) => m.type === "tool" && m.tool === "browse"))
+      assert.ok(area.imageKey)
+      assert.equal(await ink.count(), 0)
       assert.deepEqual(await pins(frame), [])
-      await frame.locator("img").evaluate((img, src) => {
-        img.src = src
-        img.alt = "After"
-      }, slide("red"))
-      await ink.waitFor({ timeout: 2500 })
-      assert.equal((await pins(frame)).length, 1)
-    } finally {
-      await browser.close()
+      await swap("red")
     }
+    await ink.waitFor({ timeout: 2500 })
+    await frame.locator("#stage").evaluate(
+      (stage, { legacy, src }) => {
+        stage.innerHTML = `<button><img width="400" height="200" src="${src}" alt="${legacy ? "Other" : "After"}"></button>`
+      },
+      { legacy, src: slide("blue") },
+    )
+    await ink.waitFor({ state: "hidden", timeout: 2500 })
+    assert.deepEqual(await pins(frame), [])
+    await frame.locator("img").evaluate((img, src) => {
+      img.src = src
+      img.alt = "After"
+    }, slide("red"))
+    await ink.waitFor({ timeout: 2500 })
+    assert.equal((await pins(frame)).length, 1)
   }, 20_000)
 }

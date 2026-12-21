@@ -134,42 +134,38 @@ test(
   "a doc's column is wider, an image wider than it fills it unless that makes it taller than the window, a small one keeps its size, and {.wide} takes the room beside it",
   { timeout: 60_000 },
   async () => {
-    const browser = await chromium.launch()
-    try {
-      // The viewer's readable column is 52rem with 1.5rem of padding each side; the /f/ page's is 52rem.
-      for (const [open, desktop] of [
-        [viewer, 49],
-        [standalone, 52],
-      ]) {
-        const wide = await open(browser, 1440)
-        assert.equal(wide.column, desktop * wide.rem, open.name)
-        near(wide.card, wide.column, `${open.name}: the tall card fills the column`)
-        near(wide.photo[1], wide.cap, `${open.name}: a portrait photo fits the window`)
-        near(wide.photo[0], wide.cap * 0.75, `${open.name}: a portrait photo keeps its shape`)
-        assert.deepEqual(wide.small, [320, 200], `${open.name}: a small image keeps its size`)
-        assert.ok(
-          wide.wide > wide.column && wide.wide <= 72 * wide.rem,
-          `${open.name}: {.wide} grows to ${wide.wide}px, up to 72rem`,
-        )
-        assert.equal(wide.sized, 1000, `${open.name}: {.wide} with a width grows to it`)
-        near(wide.inline, wide.column, `${open.name}: {.wide} inside a sentence stays in the column`)
-        near(wide.linkedWide, wide.wide, `${open.name}: an image-only link can go wide`)
-        near(wide.linkedWithText, wide.column, `${open.name}: a link with text stays in the column`)
-        near(wide.linkedWithOther, wide.column, `${open.name}: a link with two images stays in the column`)
-        near(wide.smallLink, 320, `${open.name}: the link only covers the visible image`)
-        near(wide.smallLinkOffset, 0, `${open.name}: the small linked image is centered`)
+    await using browser = await chromium.launch()
+    // The viewer's readable column is 52rem with 1.5rem of padding each side; the /f/ page's is 52rem.
+    for (const [open, desktop] of [
+      [viewer, 49],
+      [standalone, 52],
+    ]) {
+      const wide = await open(browser, 1440)
+      assert.equal(wide.column, desktop * wide.rem, open.name)
+      near(wide.card, wide.column, `${open.name}: the tall card fills the column`)
+      near(wide.photo[1], wide.cap, `${open.name}: a portrait photo fits the window`)
+      near(wide.photo[0], wide.cap * 0.75, `${open.name}: a portrait photo keeps its shape`)
+      assert.deepEqual(wide.small, [320, 200], `${open.name}: a small image keeps its size`)
+      assert.ok(
+        wide.wide > wide.column && wide.wide <= 72 * wide.rem,
+        `${open.name}: {.wide} grows to ${wide.wide}px, up to 72rem`,
+      )
+      assert.equal(wide.sized, 1000, `${open.name}: {.wide} with a width grows to it`)
+      near(wide.inline, wide.column, `${open.name}: {.wide} inside a sentence stays in the column`)
+      near(wide.linkedWide, wide.wide, `${open.name}: an image-only link can go wide`)
+      near(wide.linkedWithText, wide.column, `${open.name}: a link with text stays in the column`)
+      near(wide.linkedWithOther, wide.column, `${open.name}: a link with two images stays in the column`)
+      near(wide.smallLink, 320, `${open.name}: the link only covers the visible image`)
+      near(wide.smallLinkOffset, 0, `${open.name}: the small linked image is centered`)
 
-        const phone = await open(browser, 390)
-        assert.ok(phone.column < 390 && phone.column > 300, `${open.name}: ${phone.column}px on a phone`)
-        near(phone.card, phone.column, `${open.name}: the card fills the phone's column`)
-        assert.ok(
-          phone.wide >= phone.column - 0.5 && phone.wide <= 390,
-          `${open.name}: {.wide} takes at most the phone's width, ${phone.wide}px`,
-        )
-        assert.deepEqual(phone.small, [320, 200])
-      }
-    } finally {
-      await browser.close()
+      const phone = await open(browser, 390)
+      assert.ok(phone.column < 390 && phone.column > 300, `${open.name}: ${phone.column}px on a phone`)
+      near(phone.card, phone.column, `${open.name}: the card fills the phone's column`)
+      assert.ok(
+        phone.wide >= phone.column - 0.5 && phone.wide <= 390,
+        `${open.name}: {.wide} takes at most the phone's width, ${phone.wide}px`,
+      )
+      assert.deepEqual(phone.small, [320, 200])
     }
   },
 )
@@ -179,28 +175,24 @@ test("a tall prose image and its heading print together on one A4 sheet", { time
   const source = `# Printed card\n\n![Card](${picture(1100, 2200)})`
   const { html } = await renderMarkdownCached("print-card", async () => source)
   const standalone = await renderMarkdownDocument(async () => source, "/f/card.md", "card.md")
-  const browser = await chromium.launch()
-  try {
-    for (const [name, document] of [
-      ["viewer export", planDocument("markdown", source, false, html, 0, "readable")],
-      ["standalone", standalone],
-    ]) {
-      const page = await browser.newPage()
-      await images(page, document.replace("</head>", `<style>${styles}</style></head>`))
-      await page.locator('img[alt="Card"]').evaluate((image) => image.decode())
-      const bytes = await page.pdf({ format: "A4" })
-      await page.close()
-      const loading = getDocument({ data: new Uint8Array(bytes) })
-      try {
-        const pdf = await loading.promise
-        assert.equal(pdf.numPages, 1, name)
-        const content = await (await pdf.getPage(1)).getTextContent()
-        assert.match(content.items.map((item) => item.str ?? "").join(" "), /Printed card/, name)
-      } finally {
-        await loading.destroy()
-      }
+  await using browser = await chromium.launch()
+  for (const [name, document] of [
+    ["viewer export", planDocument("markdown", source, false, html, 0, "readable")],
+    ["standalone", standalone],
+  ]) {
+    const page = await browser.newPage()
+    await images(page, document.replace("</head>", `<style>${styles}</style></head>`))
+    await page.locator('img[alt="Card"]').evaluate((image) => image.decode())
+    const bytes = await page.pdf({ format: "A4" })
+    await page.close()
+    const loading = getDocument({ data: new Uint8Array(bytes) })
+    try {
+      const pdf = await loading.promise
+      assert.equal(pdf.numPages, 1, name)
+      const content = await (await pdf.getPage(1)).getTextContent()
+      assert.match(content.items.map((item) => item.str ?? "").join(" "), /Printed card/, name)
+    } finally {
+      await loading.destroy()
     }
-  } finally {
-    await browser.close()
   }
 })

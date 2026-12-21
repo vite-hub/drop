@@ -78,77 +78,69 @@ const drawn = (frame) =>
   })
 
 test("a waiting comment's pin and card show a clock and say they wait, then draw as sent", async () => {
-  const browser = await chromium.launch()
-  try {
-    const { frame, page } = await open(browser, { style: "card" }, [
-      { ...text, body: "One store, really?", waiting: "pending" },
-      { ...area, body: "The heading wraps", waiting: "failed" },
-    ])
-    await frame.waitForFunction(
-      () =>
-        document.querySelector("drop-comments")?.shadowRoot.querySelectorAll('[data-slot="comment-mark-pin"][data-id]')
-          .length === 1 && document.querySelector("drop-comments").shadowRoot.querySelector(".rail .cr-card"),
-    )
-    const waiting = await drawn(frame)
-    assert.deepEqual(waiting.cards, [["local-1", "Waiting to send", "pending"]])
-    assert.deepEqual(waiting.pins, [
-      {
-        id: "local-2",
-        delivery: "failed",
-        clock: true,
-        count: null,
-        title: "Maxi Garcia · Not sent",
-        label: null,
-      },
-    ])
+  await using browser = await chromium.launch()
+  const { frame, page } = await open(browser, { style: "card" }, [
+    { ...text, body: "One store, really?", waiting: "pending" },
+    { ...area, body: "The heading wraps", waiting: "failed" },
+  ])
+  await frame.waitForFunction(
+    () =>
+      document.querySelector("drop-comments")?.shadowRoot.querySelectorAll('[data-slot="comment-mark-pin"][data-id]')
+        .length === 1 && document.querySelector("drop-comments").shadowRoot.querySelector(".rail .cr-card"),
+  )
+  const waiting = await drawn(frame)
+  assert.deepEqual(waiting.cards, [["local-1", "Waiting to send", "pending"]])
+  assert.deepEqual(waiting.pins, [
+    {
+      id: "local-2",
+      delivery: "failed",
+      clock: true,
+      count: null,
+      title: "Maxi Garcia · Not sent",
+      label: null,
+    },
+  ])
 
-    // The server took both: the same comments, numbered, with no clock and no line.
-    await page.evaluate(
-      ({ text, area }) =>
-        window.toFrame({
-          type: "markers",
-          markers: [
-            { ...text, id: "c1", n: 1, body: "One store, really?", replies: 1 },
-            { ...area, id: "c2", n: 2, body: "The heading wraps" },
-          ],
-        }),
-      { text, area },
-    )
-    await frame.waitForFunction(
-      () => document.querySelector("drop-comments").shadowRoot.querySelector('[data-id="c2"]') !== null,
-    )
-    const sent = await drawn(frame)
-    assert.deepEqual(sent.cards, [["c1", "1 reply", null]])
-    assert.deepEqual(
-      sent.pins.map(({ id, delivery, clock, title }) => [id, delivery, clock, title]),
-      [["c2", null, false, "Maxi Garcia · #2"]],
-    )
-  } finally {
-    await browser.close()
-  }
+  // The server took both: the same comments, numbered, with no clock and no line.
+  await page.evaluate(
+    ({ text, area }) =>
+      window.toFrame({
+        type: "markers",
+        markers: [
+          { ...text, id: "c1", n: 1, body: "One store, really?", replies: 1 },
+          { ...area, id: "c2", n: 2, body: "The heading wraps" },
+        ],
+      }),
+    { text, area },
+  )
+  await frame.waitForFunction(
+    () => document.querySelector("drop-comments").shadowRoot.querySelector('[data-id="c2"]') !== null,
+  )
+  const sent = await drawn(frame)
+  assert.deepEqual(sent.cards, [["c1", "1 reply", null]])
+  assert.deepEqual(
+    sent.pins.map(({ id, delivery, clock, title }) => [id, delivery, clock, title]),
+    [["c2", null, false, "Maxi Garcia · #2"]],
+  )
 })
 
 test("in the Pin style, a waiting comment's gutter pin has a clock where its count goes", async () => {
-  const browser = await chromium.launch()
-  try {
-    const { frame } = await open(browser, { style: "pin", me: { name: "Maxi Garcia", image: null } }, [
-      { ...text, body: "One store, really?", replies: 1, waiting: "pending" },
-    ])
-    await frame.waitForFunction(
-      () => document.querySelector("drop-comments")?.shadowRoot.querySelectorAll(".gp[data-id]").length === 1,
-    )
-    const { pins } = await drawn(frame)
-    assert.deepEqual(pins, [
-      {
-        id: "local-1",
-        delivery: "pending",
-        clock: true,
-        count: null,
-        title: null,
-        label: "Comment by Maxi Garcia, waiting to send",
-      },
-    ])
-  } finally {
-    await browser.close()
-  }
+  await using browser = await chromium.launch()
+  const { frame } = await open(browser, { style: "pin", me: { name: "Maxi Garcia", image: null } }, [
+    { ...text, body: "One store, really?", replies: 1, waiting: "pending" },
+  ])
+  await frame.waitForFunction(
+    () => document.querySelector("drop-comments")?.shadowRoot.querySelectorAll(".gp[data-id]").length === 1,
+  )
+  const { pins } = await drawn(frame)
+  assert.deepEqual(pins, [
+    {
+      id: "local-1",
+      delivery: "pending",
+      clock: true,
+      count: null,
+      title: null,
+      label: "Comment by Maxi Garcia, waiting to send",
+    },
+  ])
 })

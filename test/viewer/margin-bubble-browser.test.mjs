@@ -77,78 +77,70 @@ async function open(browser) {
 
 for (const engine of [chromium, firefox]) {
   test(`${engine.name()}: a bubble shows Drop's comment icon, centers its face, and stays put under a resting pointer`, async () => {
-    const browser = await engine.launch()
-    try {
-      const { page, frame } = await open(browser)
-      const bubble = await frame.evaluate(() => {
-        const el = document.querySelector('drop-bubble[data-id="c1"]')
-        const box = (node) => node.getBoundingClientRect().toJSON()
-        return {
-          pill: box(el.querySelector(".pl")),
-          chip: box(el.querySelector(".chip")),
-        }
-      })
-      // The face sits in the middle of the pill, not above or below it.
-      const middle = (box) => box.y + box.height / 2
-      assert.ok(Math.abs(middle(bubble.chip) - middle(bubble.pill)) <= 0.5, JSON.stringify(bubble))
-      // and as near the pill's end as its top: the pill hugs it, with no extra room on the side.
-      const end = bubble.pill.x + bubble.pill.width - (bubble.chip.x + bubble.chip.width)
-      assert.ok(Math.abs(end - (bubble.chip.y - bubble.pill.y)) <= 0.5, JSON.stringify(bubble))
-      await assertCommentIcon(frame.locator('drop-bubble[data-id="c1"] .pl'))
+    await using browser = await engine.launch()
+    const { page, frame } = await open(browser)
+    const bubble = await frame.evaluate(() => {
+      const el = document.querySelector('drop-bubble[data-id="c1"]')
+      const box = (node) => node.getBoundingClientRect().toJSON()
+      return {
+        pill: box(el.querySelector(".pl")),
+        chip: box(el.querySelector(".chip")),
+      }
+    })
+    // The face sits in the middle of the pill, not above or below it.
+    const middle = (box) => box.y + box.height / 2
+    assert.ok(Math.abs(middle(bubble.chip) - middle(bubble.pill)) <= 0.5, JSON.stringify(bubble))
+    // and as near the pill's end as its top: the pill hugs it, with no extra room on the side.
+    const end = bubble.pill.x + bubble.pill.width - (bubble.chip.x + bubble.chip.width)
+    assert.ok(Math.abs(end - (bubble.chip.y - bubble.pill.y)) <= 0.5, JSON.stringify(bubble))
+    await assertCommentIcon(frame.locator('drop-bubble[data-id="c1"] .pl'))
 
-      // Hovering a bubble ends its ring's transition; that mustn't draw the bubbles again, or the next one starts.
-      await frame.evaluate(() => {
-        window.redrawn = 0
-        new MutationObserver((records) => {
-          for (const record of records)
-            for (const node of record.addedNodes) if (node.localName === "drop-bubble") window.redrawn++
-        }).observe(document.body, { childList: true, subtree: true })
-      })
-      const at = await page.locator("iframe").boundingBox()
-      await page.mouse.move(at.x + bubble.pill.x + bubble.pill.width / 2, at.y + bubble.pill.y + bubble.pill.height / 2)
-      await page.waitForTimeout(1000)
-      assert.equal(await frame.evaluate(() => window.redrawn), 0)
-      assert.equal(
-        await frame.evaluate(() => document.querySelector('drop-bubble[data-id="c1"]').hasAttribute("data-on")),
-        true,
-      )
-    } finally {
-      await browser.close()
-    }
+    // Hovering a bubble ends its ring's transition; that mustn't draw the bubbles again, or the next one starts.
+    await frame.evaluate(() => {
+      window.redrawn = 0
+      new MutationObserver((records) => {
+        for (const record of records)
+          for (const node of record.addedNodes) if (node.localName === "drop-bubble") window.redrawn++
+      }).observe(document.body, { childList: true, subtree: true })
+    })
+    const at = await page.locator("iframe").boundingBox()
+    await page.mouse.move(at.x + bubble.pill.x + bubble.pill.width / 2, at.y + bubble.pill.y + bubble.pill.height / 2)
+    await page.waitForTimeout(1000)
+    assert.equal(await frame.evaluate(() => window.redrawn), 0)
+    assert.equal(
+      await frame.evaluate(() => document.querySelector('drop-bubble[data-id="c1"]').hasAttribute("data-on")),
+      true,
+    )
   }, 120_000)
 
   test(`${engine.name()}: clicking a margin chip in Comments mode anchors to the paragraph`, async () => {
-    const browser = await engine.launch()
-    try {
-      const { page, frame } = await open(browser)
-      const pill = await frame.locator('drop-bubble[data-id="c2"] .pl').boundingBox()
-      const point = { x: pill.x + 2, y: pill.y + pill.height / 2 }
-      await page.mouse.click(point.x, point.y)
-      await page.waitForFunction(() => posts.some((m) => m.type === "marker" && m.id === "c2"))
+    await using browser = await engine.launch()
+    const { page, frame } = await open(browser)
+    const pill = await frame.locator('drop-bubble[data-id="c2"] .pl').boundingBox()
+    const point = { x: pill.x + 2, y: pill.y + pill.height / 2 }
+    await page.mouse.click(point.x, point.y)
+    await page.waitForFunction(() => posts.some((m) => m.type === "marker" && m.id === "c2"))
 
-      for (const pointComments of [true, false]) {
-        await page.evaluate((pointComments) => {
-          posts.length = 0
-          document
-            .querySelector("iframe")
-            .contentWindow.postMessage(
-              { __drop: true, type: "tool", tool: "comment", pointComments, clickComments: true },
-              "*",
-            )
-        }, pointComments)
-        await page.waitForFunction(() => posts.some((m) => m.type === "tool" && m.tool === "comment"))
-        await page.mouse.click(point.x, point.y)
-        const area = await page
-          .waitForFunction(() => posts.find((m) => m.type === "area"))
-          .then((handle) => handle.jsonValue())
-        const anchor = frame.locator(area.selector)
-        assert.equal(await anchor.evaluate((el) => el.localName), "p")
-        assert.match(await anchor.textContent(), /40 small local firms/)
-        assert.equal(area.ow, pointComments ? 0 : 1000)
-        assert.equal(area.oh, pointComments ? 0 : 1000)
-      }
-    } finally {
-      await browser.close()
+    for (const pointComments of [true, false]) {
+      await page.evaluate((pointComments) => {
+        posts.length = 0
+        document
+          .querySelector("iframe")
+          .contentWindow.postMessage(
+            { __drop: true, type: "tool", tool: "comment", pointComments, clickComments: true },
+            "*",
+          )
+      }, pointComments)
+      await page.waitForFunction(() => posts.some((m) => m.type === "tool" && m.tool === "comment"))
+      await page.mouse.click(point.x, point.y)
+      const area = await page
+        .waitForFunction(() => posts.find((m) => m.type === "area"))
+        .then((handle) => handle.jsonValue())
+      const anchor = frame.locator(area.selector)
+      assert.equal(await anchor.evaluate((el) => el.localName), "p")
+      assert.match(await anchor.textContent(), /40 small local firms/)
+      assert.equal(area.ow, pointComments ? 0 : 1000)
+      assert.equal(area.oh, pointComments ? 0 : 1000)
     }
   }, 120_000)
 }

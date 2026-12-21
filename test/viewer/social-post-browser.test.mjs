@@ -45,49 +45,45 @@ test(
       .replace("</head>", `<style>${styles}</style></head>`)
       .replaceAll("&", "&amp;")
       .replaceAll('"', "&quot;")
-    const browser = await chromium.launch()
-    try {
-      const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
-      await page.route("**/*", (route) => {
-        const url = new URL(route.request().url())
-        if (url.hostname === "drop.test" && pictures[url.pathname])
-          return route.fulfill({ contentType: "image/svg+xml", body: pictures[url.pathname] })
-        if (url.hostname !== "drop.test" || url.pathname !== "/") return route.abort()
-        return route.fulfill({
-          contentType: "text/html; charset=utf-8",
-          body: `<style>body{margin:0}iframe{display:block;width:100vw;height:100vh;border:0}</style>
+    await using browser = await chromium.launch()
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+    await page.route("**/*", (route) => {
+      const url = new URL(route.request().url())
+      if (url.hostname === "drop.test" && pictures[url.pathname])
+        return route.fulfill({ contentType: "image/svg+xml", body: pictures[url.pathname] })
+      if (url.hostname !== "drop.test" || url.pathname !== "/") return route.abort()
+      return route.fulfill({
+        contentType: "text/html; charset=utf-8",
+        body: `<style>body{margin:0}iframe{display:block;width:100vw;height:100vh;border:0}</style>
           <iframe sandbox="${previewSandbox("markdown")}" srcdoc="${escaped}"></iframe>`,
-        })
       })
-      await page.goto("https://drop.test/")
-      const frame = page.frames()[1]
-      await frame.waitForFunction(() => [...document.images].every((image) => image.complete && image.naturalWidth))
-      const boxes = await frame.evaluate(() => {
-        const box = (element) => {
-          const { width, height } = element.getBoundingClientRect()
-          return { width, height, fit: getComputedStyle(element).objectFit }
-        }
-        return {
-          rem: parseFloat(getComputedStyle(document.documentElement).fontSize),
-          avatar: box(document.querySelector("img.csl-avatar")),
-          // Two pictures sit side by side in the grid's two columns, each the grid's full height.
-          media: [...document.querySelectorAll(".csl-media img")].map((image) => {
-            const grid = image.parentElement
-            const gap = parseFloat(getComputedStyle(grid).columnGap)
-            return { ...box(image), cell: { width: (grid.clientWidth - gap) / 2, height: grid.clientHeight } }
-          }),
-        }
-      })
-      // comark-social draws the avatar 2.5rem square; Drop's frame sets its own root size.
-      assert.deepEqual(boxes.avatar, { width: 2.5 * boxes.rem, height: 2.5 * boxes.rem, fit: "cover" })
-      assert.equal(boxes.media.length, 2)
-      for (const image of boxes.media) {
-        assert.equal(image.fit, "cover", "a picture fills its cell, cropped, never stretched")
-        assert.ok(Math.abs(image.width - image.cell.width) < 1, JSON.stringify(image))
-        assert.ok(Math.abs(image.height - image.cell.height) < 1, JSON.stringify(image))
+    })
+    await page.goto("https://drop.test/")
+    const frame = page.frames()[1]
+    await frame.waitForFunction(() => [...document.images].every((image) => image.complete && image.naturalWidth))
+    const boxes = await frame.evaluate(() => {
+      const box = (element) => {
+        const { width, height } = element.getBoundingClientRect()
+        return { width, height, fit: getComputedStyle(element).objectFit }
       }
-    } finally {
-      await browser.close()
+      return {
+        rem: parseFloat(getComputedStyle(document.documentElement).fontSize),
+        avatar: box(document.querySelector("img.csl-avatar")),
+        // Two pictures sit side by side in the grid's two columns, each the grid's full height.
+        media: [...document.querySelectorAll(".csl-media img")].map((image) => {
+          const grid = image.parentElement
+          const gap = parseFloat(getComputedStyle(grid).columnGap)
+          return { ...box(image), cell: { width: (grid.clientWidth - gap) / 2, height: grid.clientHeight } }
+        }),
+      }
+    })
+    // comark-social draws the avatar 2.5rem square; Drop's frame sets its own root size.
+    assert.deepEqual(boxes.avatar, { width: 2.5 * boxes.rem, height: 2.5 * boxes.rem, fit: "cover" })
+    assert.equal(boxes.media.length, 2)
+    for (const image of boxes.media) {
+      assert.equal(image.fit, "cover", "a picture fills its cell, cropped, never stretched")
+      assert.ok(Math.abs(image.width - image.cell.width) < 1, JSON.stringify(image))
+      assert.ok(Math.abs(image.height - image.cell.height) < 1, JSON.stringify(image))
     }
   },
 )

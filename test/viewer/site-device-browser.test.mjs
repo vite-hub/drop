@@ -147,192 +147,176 @@ const script = (Array.isArray(bundle) ? bundle[0] : bundle).output.find(
 
 for (const touch of [true, false])
   test(`site device controls clear the ${touch ? "touch phone" : "desktop"} review dock`, async () => {
-    const browser = await chromium.launch()
-    try {
-      const viewport = touch ? { width: 390, height: 844 } : { width: 1440, height: 900 }
-      const context = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch, reducedMotion: "reduce" })
-      await context.route("**/*", (route) => {
-        const url = new URL(route.request().url())
-        if (url.hostname === "site.test")
-          return route.fulfill({
-            contentType: "text/html",
-            body: "<style>body{margin:0;background:#111;color:white}button{position:fixed;bottom:0;left:calc(50% - 50px);width:100px;height:44px}</style><button onclick=\"this.textContent='Clicked'\">Footer</button>",
-          })
-        if (url.pathname === "/fixture.js") return route.fulfill({ contentType: "text/javascript", body: script })
+    await using browser = await chromium.launch()
+    const viewport = touch ? { width: 390, height: 844 } : { width: 1440, height: 900 }
+    const context = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch, reducedMotion: "reduce" })
+    await context.route("**/*", (route) => {
+      const url = new URL(route.request().url())
+      if (url.hostname === "site.test")
         return route.fulfill({
           contentType: "text/html",
-          body: `<meta name="viewport" content="width=device-width,initial-scale=1"><style>${styles}
+          body: "<style>body{margin:0;background:#111;color:white}button{position:fixed;bottom:0;left:calc(50% - 50px);width:100px;height:44px}</style><button onclick=\"this.textContent='Clicked'\">Footer</button>",
+        })
+      if (url.pathname === "/fixture.js") return route.fulfill({ contentType: "text/javascript", body: script })
+      return route.fulfill({
+        contentType: "text/html",
+        body: `<meta name="viewport" content="width=device-width,initial-scale=1"><style>${styles}
         #app{position:relative;display:flex;flex-direction:column;height:calc(100dvh - 48px);margin-top:48px}
         .review-toolbar{background:white}input{width:100%}</style><div id="app"></div>
         <script>document.documentElement.appendChild(document.createElement('vitehub-pill')).setAttribute('edge','bottom')</script>
         <script type="module" src="/fixture.js"></script>`,
-        })
       })
-      const page = await context.newPage()
-      await page.goto("https://drop.test/")
-      const frame = page.locator("iframe")
-      await frame.waitFor({ timeout: 5000 })
-      assert.equal(
-        Math.round((await frame.boundingBox()).y + (await frame.boundingBox()).height),
-        viewport.height,
-        "ordinary browsing fills the viewer beneath the pill",
-      )
-      assert.equal(await page.evaluate(() => matchMedia("(pointer: coarse)").matches), touch)
-      await page.evaluate(() => (device.value = { ...device.value, on: true }))
-      await page.locator('[data-slot="device-frame"][data-on]').waitFor()
-      const dock = page.getByRole("group", { name: "Document tools" })
-      const grip = page.locator('[data-slot="device-frame-handle"][data-edge="y"]')
-      const clearance = async () => {
-        const [toolbar, gripBox] = await Promise.all([dock.boundingBox(), grip.boundingBox()])
-        return toolbar.y - (gripBox.y + gripBox.height)
-      }
-      await expect.poll(clearance, { timeout: 5000 }).toBeGreaterThanOrEqual(0)
-      if (touch) assert.ok((await dock.boundingBox()).height >= 100, "the default bottom mark wraps the touch dock")
-      const footer = page.frameLocator("iframe").getByRole("button", { name: "Footer" })
-      if (touch) await footer.tap()
-      else await footer.click()
-      assert.equal(await page.frameLocator("iframe").getByRole("button", { name: "Clicked" }).textContent(), "Clicked")
-      assert.equal(
-        await grip.evaluate((el) => {
-          const rect = el.getBoundingClientRect()
-          return (
-            document
-              .elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
-              ?.closest('[role="separator"]') === el
-          )
-        }),
-        true,
-        "the bottom resize grip is reachable",
-      )
-    } finally {
-      await browser.close()
+    })
+    const page = await context.newPage()
+    await page.goto("https://drop.test/")
+    const frame = page.locator("iframe")
+    await frame.waitFor({ timeout: 5000 })
+    assert.equal(
+      Math.round((await frame.boundingBox()).y + (await frame.boundingBox()).height),
+      viewport.height,
+      "ordinary browsing fills the viewer beneath the pill",
+    )
+    assert.equal(await page.evaluate(() => matchMedia("(pointer: coarse)").matches), touch)
+    await page.evaluate(() => (device.value = { ...device.value, on: true }))
+    await page.locator('[data-slot="device-frame"][data-on]').waitFor()
+    const dock = page.getByRole("group", { name: "Document tools" })
+    const grip = page.locator('[data-slot="device-frame-handle"][data-edge="y"]')
+    const clearance = async () => {
+      const [toolbar, gripBox] = await Promise.all([dock.boundingBox(), grip.boundingBox()])
+      return toolbar.y - (gripBox.y + gripBox.height)
     }
+    await expect.poll(clearance, { timeout: 5000 }).toBeGreaterThanOrEqual(0)
+    if (touch) assert.ok((await dock.boundingBox()).height >= 100, "the default bottom mark wraps the touch dock")
+    const footer = page.frameLocator("iframe").getByRole("button", { name: "Footer" })
+    if (touch) await footer.tap()
+    else await footer.click()
+    assert.equal(await page.frameLocator("iframe").getByRole("button", { name: "Clicked" }).textContent(), "Clicked")
+    assert.equal(
+      await grip.evaluate((el) => {
+        const rect = el.getBoundingClientRect()
+        return (
+          document
+            .elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
+            ?.closest('[role="separator"]') === el
+        )
+      }),
+      true,
+      "the bottom resize grip is reachable",
+    )
   }, 30_000)
 
 test("under Comments, scroll keys in Drop's window scroll the site through its review script", async () => {
-  const browser = await chromium.launch()
-  try {
-    const context = await browser.newContext({ viewport: { width: 1200, height: 800 }, reducedMotion: "reduce" })
-    await context.route("**/*", (route) => {
-      const url = new URL(route.request().url())
-      if (url.hostname === "site.test")
-        return route.fulfill({
-          contentType: "text/html",
-          body: '<style>body{margin:0;height:5000px}</style><p>Long page</p><script src="https://drop.test/review.js"></script>',
-        })
-      if (url.pathname === "/review.js") return route.fulfill({ contentType: "text/javascript", body: REVIEW_SCRIPT })
-      if (url.pathname === "/fixture.js") return route.fulfill({ contentType: "text/javascript", body: script })
-      if (url.pathname !== "/") return route.fulfill({ status: 404 })
+  await using browser = await chromium.launch()
+  const context = await browser.newContext({ viewport: { width: 1200, height: 800 }, reducedMotion: "reduce" })
+  await context.route("**/*", (route) => {
+    const url = new URL(route.request().url())
+    if (url.hostname === "site.test")
       return route.fulfill({
         contentType: "text/html",
-        body: `<style>${styles} #app{display:flex;flex-direction:column;height:100vh}</style><div id="app"></div>
-        <script type="module" src="/fixture.js"></script>`,
+        body: '<style>body{margin:0;height:5000px}</style><p>Long page</p><script src="https://drop.test/review.js"></script>',
       })
+    if (url.pathname === "/review.js") return route.fulfill({ contentType: "text/javascript", body: REVIEW_SCRIPT })
+    if (url.pathname === "/fixture.js") return route.fulfill({ contentType: "text/javascript", body: script })
+    if (url.pathname !== "/") return route.fulfill({ status: 404 })
+    return route.fulfill({
+      contentType: "text/html",
+      body: `<style>${styles} #app{display:flex;flex-direction:column;height:100vh}</style><div id="app"></div>
+        <script type="module" src="/fixture.js"></script>`,
     })
-    const page = await context.newPage()
-    await page.goto("https://drop.test/")
-    await page.locator("iframe").waitFor({ timeout: 5000 })
-    const site = page.frames().find((frame) => frame.url().startsWith("https://site.test"))
-    await site.waitForFunction(() => window.__dropReview === true, null, { timeout: 5000 })
-    await page.evaluate(() => (reviewing.value = true))
-    // The layer over the frame takes the pointer, so focus stays in Drop's window.
-    await page.locator(".cursor-crosshair").waitFor()
-    await page.locator(".cursor-crosshair").click({ position: { x: 5, y: 5 } })
-    await page.keyboard.press("ArrowDown")
-    await page.keyboard.press("ArrowDown")
-    await site.waitForFunction(() => scrollY === 80, null, { timeout: 5000 })
-    await page.keyboard.press("End")
-    await site.waitForFunction(() => scrollY === document.scrollingElement.scrollHeight - innerHeight, null, {
-      timeout: 5000,
-    })
-    // A key typed in the address bar stays there.
-    await page.getByLabel("Address of the page under review").focus()
-    await page.keyboard.press("Home")
-    await page.waitForTimeout(200)
-    assert.notEqual(await site.evaluate(() => scrollY), 0)
-  } finally {
-    await browser.close()
-  }
+  })
+  const page = await context.newPage()
+  await page.goto("https://drop.test/")
+  await page.locator("iframe").waitFor({ timeout: 5000 })
+  const site = page.frames().find((frame) => frame.url().startsWith("https://site.test"))
+  await site.waitForFunction(() => window.__dropReview === true, null, { timeout: 5000 })
+  await page.evaluate(() => (reviewing.value = true))
+  // The layer over the frame takes the pointer, so focus stays in Drop's window.
+  await page.locator(".cursor-crosshair").waitFor()
+  await page.locator(".cursor-crosshair").click({ position: { x: 5, y: 5 } })
+  await page.keyboard.press("ArrowDown")
+  await page.keyboard.press("ArrowDown")
+  await site.waitForFunction(() => scrollY === 80, null, { timeout: 5000 })
+  await page.keyboard.press("End")
+  await site.waitForFunction(() => scrollY === document.scrollingElement.scrollHeight - innerHeight, null, {
+    timeout: 5000,
+  })
+  // A key typed in the address bar stays there.
+  await page.getByLabel("Address of the page under review").focus()
+  await page.keyboard.press("Home")
+  await page.waitForTimeout(200)
+  assert.notEqual(await site.evaluate(() => scrollY), 0)
 }, 30_000)
 
 test("Ctrl+K on the site under review opens Drop's palette once Drop answers its review script", async () => {
-  const browser = await chromium.launch()
-  try {
-    const context = await browser.newContext({ viewport: { width: 1200, height: 800 } })
-    await context.route("**/*", (route) => {
-      const url = new URL(route.request().url())
-      if (url.hostname === "site.test")
-        return route.fulfill({
-          contentType: "text/html",
-          body: '<p>Page</p><script src="https://drop.test/review.js"></script>',
-        })
-      if (url.pathname === "/review.js") return route.fulfill({ contentType: "text/javascript", body: REVIEW_SCRIPT })
-      if (url.pathname === "/fixture.js") return route.fulfill({ contentType: "text/javascript", body: script })
-      if (url.pathname !== "/") return route.fulfill({ status: 404 })
+  await using browser = await chromium.launch()
+  const context = await browser.newContext({ viewport: { width: 1200, height: 800 } })
+  await context.route("**/*", (route) => {
+    const url = new URL(route.request().url())
+    if (url.hostname === "site.test")
       return route.fulfill({
         contentType: "text/html",
-        body: `<style>${styles} #app{display:flex;flex-direction:column;height:100vh}</style><div id="app"></div>
-        <script type="module" src="/fixture.js"></script>`,
+        body: '<p>Page</p><script src="https://drop.test/review.js"></script>',
       })
+    if (url.pathname === "/review.js") return route.fulfill({ contentType: "text/javascript", body: REVIEW_SCRIPT })
+    if (url.pathname === "/fixture.js") return route.fulfill({ contentType: "text/javascript", body: script })
+    if (url.pathname !== "/") return route.fulfill({ status: 404 })
+    return route.fulfill({
+      contentType: "text/html",
+      body: `<style>${styles} #app{display:flex;flex-direction:column;height:100vh}</style><div id="app"></div>
+        <script type="module" src="/fixture.js"></script>`,
     })
-    const page = await context.newPage()
-    await page.goto("https://drop.test/")
-    await page.locator("iframe").waitFor({ timeout: 5000 })
-    const site = page.frames().find((frame) => frame.url().startsWith("https://site.test"))
-    await site.waitForFunction(() => window.__dropReview === true, null, { timeout: 5000 })
-    await site.click("p")
-    // The script's "review-ready" and Drop's "hello" cross while the page settles.
-    await page.waitForTimeout(300)
-    // Headless Chromium isn't a Mac, so the palette's key is Ctrl+K.
-    await page.keyboard.press("Control+k")
-    await page.waitForFunction(() => window.paletteOpened === 1, null, { timeout: 5000 })
-    await page.keyboard.press("k")
-    await page.waitForTimeout(200)
-    assert.equal(await page.evaluate(() => window.paletteOpened), 1)
-  } finally {
-    await browser.close()
-  }
+  })
+  const page = await context.newPage()
+  await page.goto("https://drop.test/")
+  await page.locator("iframe").waitFor({ timeout: 5000 })
+  const site = page.frames().find((frame) => frame.url().startsWith("https://site.test"))
+  await site.waitForFunction(() => window.__dropReview === true, null, { timeout: 5000 })
+  await site.click("p")
+  // The script's "review-ready" and Drop's "hello" cross while the page settles.
+  await page.waitForTimeout(300)
+  // Headless Chromium isn't a Mac, so the palette's key is Ctrl+K.
+  await page.keyboard.press("Control+k")
+  await page.waitForFunction(() => window.paletteOpened === 1, null, { timeout: 5000 })
+  await page.keyboard.press("k")
+  await page.waitForTimeout(200)
+  assert.equal(await page.evaluate(() => window.paletteOpened), 1)
 }, 30_000)
 
 test("the review script's pill sits above Drop's dock, which covers the bottom of the site frame", async () => {
-  const browser = await chromium.launch()
-  try {
-    const context = await browser.newContext({ viewport: { width: 1200, height: 800 } })
-    await context.addInitScript(() => {
-      const { value: attach } = Object.getOwnPropertyDescriptor(Element.prototype, "attachShadow")
-      Element.prototype.attachShadow = function (init) {
-        return Reflect.apply(attach, this, [{ ...init, mode: "open" }])
-      }
-    })
-    await context.route("**/*", (route) => {
-      const url = new URL(route.request().url())
-      if (url.hostname === "site.test")
-        return route.fulfill({
-          contentType: "text/html",
-          body: '<p>Page</p><script src="https://drop.test/review.js"></script>',
-        })
-      if (url.pathname === "/review.js") return route.fulfill({ contentType: "text/javascript", body: REVIEW_SCRIPT })
-      if (url.pathname === "/fixture.js") return route.fulfill({ contentType: "text/javascript", body: script })
-      if (url.pathname !== "/") return route.fulfill({ status: 404 })
+  await using browser = await chromium.launch()
+  const context = await browser.newContext({ viewport: { width: 1200, height: 800 } })
+  await context.addInitScript(() => {
+    const { value: attach } = Object.getOwnPropertyDescriptor(Element.prototype, "attachShadow")
+    Element.prototype.attachShadow = function (init) {
+      return Reflect.apply(attach, this, [{ ...init, mode: "open" }])
+    }
+  })
+  await context.route("**/*", (route) => {
+    const url = new URL(route.request().url())
+    if (url.hostname === "site.test")
       return route.fulfill({
         contentType: "text/html",
-        body: `<style>${styles} #app{display:flex;flex-direction:column;height:100vh}</style><div id="app"></div>
-        <script type="module" src="/fixture.js"></script>`,
+        body: '<p>Page</p><script src="https://drop.test/review.js"></script>',
       })
+    if (url.pathname === "/review.js") return route.fulfill({ contentType: "text/javascript", body: REVIEW_SCRIPT })
+    if (url.pathname === "/fixture.js") return route.fulfill({ contentType: "text/javascript", body: script })
+    if (url.pathname !== "/") return route.fulfill({ status: 404 })
+    return route.fulfill({
+      contentType: "text/html",
+      body: `<style>${styles} #app{display:flex;flex-direction:column;height:100vh}</style><div id="app"></div>
+        <script type="module" src="/fixture.js"></script>`,
     })
-    const page = await context.newPage()
-    await page.goto("https://drop.test/")
-    const pill = page.frameLocator("iframe").locator("drop-review drop-review-pill")
-    await pill.locator("button.mark").waitFor({ timeout: 5000 })
-    const dock = page.getByRole("group", { name: "Document tools" })
-    const gap = async () => {
-      const [above, below] = await Promise.all([pill.boundingBox(), dock.boundingBox()])
-      return Math.round(below.y - above.y - above.height)
-    }
-    await expect.poll(gap, { timeout: 5000 }).toBe(8)
-  } finally {
-    await browser.close()
+  })
+  const page = await context.newPage()
+  await page.goto("https://drop.test/")
+  const pill = page.frameLocator("iframe").locator("drop-review drop-review-pill")
+  await pill.locator("button.mark").waitFor({ timeout: 5000 })
+  const dock = page.getByRole("group", { name: "Document tools" })
+  const gap = async () => {
+    const [above, below] = await Promise.all([pill.boundingBox(), dock.boundingBox()])
+    return Math.round(below.y - above.y - above.height)
   }
+  await expect.poll(gap, { timeout: 5000 }).toBe(8)
 }, 30_000)
 
 const buildUrl = "https://pr42.preview.test"
@@ -383,138 +367,118 @@ async function review(browser, { canComment = true, blocked = false, redirects =
 }
 
 test("a wildcard review chooses a build, copies a page comment and reopens its exact address", async () => {
-  const browser = await chromium.launch()
-  try {
-    const { page, errors } = await review(browser)
-    await page.goto("https://drop.test/")
-    await page.getByRole("heading", { name: "Choose a preview" }).waitFor()
-    assert.equal(await page.locator("iframe").count(), 0)
-    assert.equal(await page.getByText("Install the extension").isVisible(), false)
-    const input = page.getByLabel("Address to review")
-    await input.fill("https://pr42.preview.test.evil.test/")
-    await input.press("Enter")
-    await page.getByRole("alert").waitFor()
-    assert.equal(await page.locator("iframe").count(), 0)
-    await input.fill(buildUrl + "/")
-    await input.press("Enter")
-    await page.waitForURL((url) => url.searchParams.get("commit") === commit)
-    await page.getByRole("button", { name: "Comment", exact: true }).click()
-    await page.locator(".cursor-crosshair").waitFor()
-    await page.getByRole("button", { name: "Browse" }).click()
-    await page.getByRole("button", { name: "Review overview" }).click()
-    assert.equal(await page.getByText("Another build").count(), 0)
-    await page.getByLabel("Copy link to comment #1").click()
-    const link = new URL(await page.evaluate(() => window.copied))
-    assert.equal(link.searchParams.get("preview"), "pr42")
-    assert.equal(link.searchParams.get("commit"), commit)
-    assert.equal(link.searchParams.get("comment"), "1")
-    assert.equal(link.searchParams.get("path"), details)
-    await page.goto(link.href)
-    const direct = page.getByRole("link", { name: "Open page in new tab" })
-    assert.equal(await direct.getAttribute("href"), buildUrl + details)
-    await page.goto("https://drop.test/?comment=1")
-    assert.equal(await direct.getAttribute("href"), buildUrl + details)
-    await page.waitForURL((url) => url.searchParams.get("commit") === commit)
-    await page.evaluate(() => window.useSetQuery()({ comment: 2, commit: undefined }))
-    const switched = new URL(await page.evaluate(() => preview.link("https://drop.test/")))
-    assert.equal(switched.searchParams.get("preview"), "pr43")
-    assert.equal(switched.searchParams.get("commit"), "123abcd")
-    await page.goto("https://drop.test/?comment=2")
-    await page.getByText("PR #43 · 123abcd").waitFor()
-    const restored = new URL(await page.evaluate(() => preview.link("https://drop.test/")))
-    assert.equal(restored.searchParams.get("pr"), "43")
-    assert.equal(restored.searchParams.get("commit"), "123abcd")
-    assert.deepEqual(errors, [])
-  } finally {
-    await browser.close()
-  }
+  await using browser = await chromium.launch()
+  const { page, errors } = await review(browser)
+  await page.goto("https://drop.test/")
+  await page.getByRole("heading", { name: "Choose a preview" }).waitFor()
+  assert.equal(await page.locator("iframe").count(), 0)
+  assert.equal(await page.getByText("Install the extension").isVisible(), false)
+  const input = page.getByLabel("Address to review")
+  await input.fill("https://pr42.preview.test.evil.test/")
+  await input.press("Enter")
+  await page.getByRole("alert").waitFor()
+  assert.equal(await page.locator("iframe").count(), 0)
+  await input.fill(buildUrl + "/")
+  await input.press("Enter")
+  await page.waitForURL((url) => url.searchParams.get("commit") === commit)
+  await page.getByRole("button", { name: "Comment", exact: true }).click()
+  await page.locator(".cursor-crosshair").waitFor()
+  await page.getByRole("button", { name: "Browse" }).click()
+  await page.getByRole("button", { name: "Review overview" }).click()
+  assert.equal(await page.getByText("Another build").count(), 0)
+  await page.getByLabel("Copy link to comment #1").click()
+  const link = new URL(await page.evaluate(() => window.copied))
+  assert.equal(link.searchParams.get("preview"), "pr42")
+  assert.equal(link.searchParams.get("commit"), commit)
+  assert.equal(link.searchParams.get("comment"), "1")
+  assert.equal(link.searchParams.get("path"), details)
+  await page.goto(link.href)
+  const direct = page.getByRole("link", { name: "Open page in new tab" })
+  assert.equal(await direct.getAttribute("href"), buildUrl + details)
+  await page.goto("https://drop.test/?comment=1")
+  assert.equal(await direct.getAttribute("href"), buildUrl + details)
+  await page.waitForURL((url) => url.searchParams.get("commit") === commit)
+  await page.evaluate(() => window.useSetQuery()({ comment: 2, commit: undefined }))
+  const switched = new URL(await page.evaluate(() => preview.link("https://drop.test/")))
+  assert.equal(switched.searchParams.get("preview"), "pr43")
+  assert.equal(switched.searchParams.get("commit"), "123abcd")
+  await page.goto("https://drop.test/?comment=2")
+  await page.getByText("PR #43 · 123abcd").waitFor()
+  const restored = new URL(await page.evaluate(() => preview.link("https://drop.test/")))
+  assert.equal(restored.searchParams.get("pr"), "43")
+  assert.equal(restored.searchParams.get("commit"), "123abcd")
+  assert.deepEqual(errors, [])
 }, 30_000)
 
 test("in-frame navigation updates the shared page without reloading the preview", async () => {
-  const browser = await chromium.launch()
-  try {
-    const { page, errors } = await review(browser)
-    await page.goto("https://drop.test/?preview=pr42&pr=42&commit=abc1234")
-    const frame = page.frameLocator("iframe")
-    await frame.getByText("Next").click()
-    const path = "/billing?tab=tax#vat"
-    await page.waitForURL((url) => url.searchParams.get("path") === path)
-    assert.equal(await frame.getByRole("button", { name: "Moved" }).count(), 1)
-    assert.equal(await page.evaluate(() => preview.page.value), buildUrl + path)
-    const copied = await page.evaluate(() => preview.link("https://drop.test/"))
-    const address = page.getByLabel("Address of the page under review")
-    await address.fill(buildUrl + "/")
-    await address.press("Enter")
-    await frame.getByText("Next").waitFor()
-    await page.goto(copied)
-    assert.equal(await page.getByLabel("Address of the page under review").inputValue(), buildUrl + path)
-    await page.getByText("PR #42 · abc1234").waitFor()
-    await address.fill("https://pr43.preview.test/")
-    await address.press("Enter")
-    await page.waitForURL("https://drop.test/?preview=pr43")
-    assert.deepEqual(errors, [])
-  } finally {
-    await browser.close()
-  }
+  await using browser = await chromium.launch()
+  const { page, errors } = await review(browser)
+  await page.goto("https://drop.test/?preview=pr42&pr=42&commit=abc1234")
+  const frame = page.frameLocator("iframe")
+  await frame.getByText("Next").click()
+  const path = "/billing?tab=tax#vat"
+  await page.waitForURL((url) => url.searchParams.get("path") === path)
+  assert.equal(await frame.getByRole("button", { name: "Moved" }).count(), 1)
+  assert.equal(await page.evaluate(() => preview.page.value), buildUrl + path)
+  const copied = await page.evaluate(() => preview.link("https://drop.test/"))
+  const address = page.getByLabel("Address of the page under review")
+  await address.fill(buildUrl + "/")
+  await address.press("Enter")
+  await frame.getByText("Next").waitFor()
+  await page.goto(copied)
+  assert.equal(await page.getByLabel("Address of the page under review").inputValue(), buildUrl + path)
+  await page.getByText("PR #42 · abc1234").waitFor()
+  await address.fill("https://pr43.preview.test/")
+  await address.press("Enter")
+  await page.waitForURL("https://drop.test/?preview=pr43")
+  assert.deepEqual(errors, [])
 }, 30_000)
 
 test("a linked thread survives an initial redirect but closes on later browsing", async () => {
-  const browser = await chromium.launch()
-  try {
-    const deployed = "789def0".repeat(5) + "789de"
-    const { page, errors } = await review(browser, { redirects: true, deployed })
-    await page.goto("https://drop.test/?comment=1&pr=42&commit=abc1234")
-    const direct = page.getByRole("link", { name: "Open page in new tab" })
-    await page.waitForFunction(() => preview.address.value.pathname === "/plans/")
-    assert.equal(new URL(await direct.getAttribute("href")).pathname, "/plans/")
-    const thread = page.getByRole("complementary", { name: "Linked thread" })
-    assert.equal(await thread.textContent(), "Which price includes tax?")
-    assert.equal(new URL(page.url()).searchParams.get("comment"), "1")
-    const copied = new URL(await page.evaluate(() => preview.link("https://drop.test/")))
-    assert.equal(copied.searchParams.get("commit"), deployed)
-    await page.frameLocator("iframe").getByRole("button", { name: "Next" }).click()
-    await page.waitForURL((url) => !url.searchParams.has("comment") && url.searchParams.has("path"))
-    await thread.waitFor({ state: "hidden" })
-    assert.deepEqual(errors, [])
-  } finally {
-    await browser.close()
-  }
+  await using browser = await chromium.launch()
+  const deployed = "789def0".repeat(5) + "789de"
+  const { page, errors } = await review(browser, { redirects: true, deployed })
+  await page.goto("https://drop.test/?comment=1&pr=42&commit=abc1234")
+  const direct = page.getByRole("link", { name: "Open page in new tab" })
+  await page.waitForFunction(() => preview.address.value.pathname === "/plans/")
+  assert.equal(new URL(await direct.getAttribute("href")).pathname, "/plans/")
+  const thread = page.getByRole("complementary", { name: "Linked thread" })
+  assert.equal(await thread.textContent(), "Which price includes tax?")
+  assert.equal(new URL(page.url()).searchParams.get("comment"), "1")
+  const copied = new URL(await page.evaluate(() => preview.link("https://drop.test/")))
+  assert.equal(copied.searchParams.get("commit"), deployed)
+  await page.frameLocator("iframe").getByRole("button", { name: "Next" }).click()
+  await page.waitForURL((url) => !url.searchParams.has("comment") && url.searchParams.has("path"))
+  await thread.waitFor({ state: "hidden" })
+  assert.deepEqual(errors, [])
 }, 30_000)
 
 test("submitting the original preview address retries it after an initial redirect", async () => {
-  const browser = await chromium.launch()
-  try {
-    const { page, errors } = await review(browser, { redirects: true })
-    await page.goto("https://drop.test/?preview=pr42&path=/plans")
-    await page.waitForFunction(() => preview.address.value.pathname === "/plans/")
-    await page.route(buildUrl + "/plans", (route) => route.fulfill({ contentType: "text/html", body: "Plans" }))
-    const address = page.getByRole("textbox", { name: "Address of the page under review" })
-    await address.fill(buildUrl + "/plans")
-    await address.press("Enter")
-    await page.frameLocator("iframe").getByText("Plans", { exact: true }).waitFor()
-    assert.deepEqual(errors, [])
-  } finally {
-    await browser.close()
-  }
+  await using browser = await chromium.launch()
+  const { page, errors } = await review(browser, { redirects: true })
+  await page.goto("https://drop.test/?preview=pr42&path=/plans")
+  await page.waitForFunction(() => preview.address.value.pathname === "/plans/")
+  await page.route(buildUrl + "/plans", (route) => route.fulfill({ contentType: "text/html", body: "Plans" }))
+  const address = page.getByRole("textbox", { name: "Address of the page under review" })
+  await address.fill(buildUrl + "/plans")
+  await address.press("Enter")
+  await page.frameLocator("iframe").getByText("Plans", { exact: true }).waitFor()
+  assert.deepEqual(errors, [])
 }, 20_000)
 
 test("a read-only link has an escape from a blocked frame and ignores another build's thread", async () => {
-  const browser = await chromium.launch()
-  try {
-    const { page, errors } = await review(browser, { canComment: false, blocked: true })
-    await page.goto("https://drop.test/?preview=pr42&path=/plans&comment=2")
-    const direct = page.getByRole("link", { name: "Open page in new tab" })
-    assert.equal(await direct.getAttribute("href"), buildUrl + "/plans")
-    assert.equal(await direct.getAttribute("target"), "_blank")
-    assert.equal(await page.getByRole("button", { name: "Comment", exact: true }).count(), 0)
-    await page.getByRole("button", { name: "Review overview" }).click()
-    assert.equal(await page.getByText("Another build").count(), 0)
-    assert.equal(await page.getByText("Install the extension").count(), 0)
-    await page.getByRole("button", { name: "All previews" }).click()
-    await page.getByRole("heading", { name: "Choose a preview" }).waitFor()
-    assert.equal(new URL(page.url()).search, "")
-    assert.deepEqual(errors, [])
-  } finally {
-    await browser.close()
-  }
+  await using browser = await chromium.launch()
+  const { page, errors } = await review(browser, { canComment: false, blocked: true })
+  await page.goto("https://drop.test/?preview=pr42&path=/plans&comment=2")
+  const direct = page.getByRole("link", { name: "Open page in new tab" })
+  assert.equal(await direct.getAttribute("href"), buildUrl + "/plans")
+  assert.equal(await direct.getAttribute("target"), "_blank")
+  assert.equal(await page.getByRole("button", { name: "Comment", exact: true }).count(), 0)
+  await page.getByRole("button", { name: "Review overview" }).click()
+  assert.equal(await page.getByText("Another build").count(), 0)
+  assert.equal(await page.getByText("Install the extension").count(), 0)
+  await page.getByRole("button", { name: "All previews" }).click()
+  await page.getByRole("heading", { name: "Choose a preview" }).waitFor()
+  assert.equal(new URL(page.url()).search, "")
+  assert.deepEqual(errors, [])
 }, 20_000)

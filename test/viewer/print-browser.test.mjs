@@ -41,22 +41,18 @@ async function open(browser, sandbox) {
 }
 
 test("Export as PDF prints a Markdown doc light, under the drop's title, without Drop's pins", async () => {
-  const browser = await chromium.launch()
-  try {
-    const { page, frame } = await open(browser, previewSandbox("markdown"))
-    await page.evaluate(() => window.tell({ type: "print", title: "SEO plan" }))
-    await frame.waitForFunction(() => window.printed.length > 0)
-    const [printed] = await frame.evaluate(() => window.printed)
-    assert.equal(printed.title, "SEO plan")
-    assert.equal(printed.dark, false)
-    // Back to the reader's dark mode once the dialog closes.
-    await frame.waitForFunction(() => document.documentElement.classList.contains("dark"))
+  await using browser = await chromium.launch()
+  const { page, frame } = await open(browser, previewSandbox("markdown"))
+  await page.evaluate(() => window.tell({ type: "print", title: "SEO plan" }))
+  await frame.waitForFunction(() => window.printed.length > 0)
+  const [printed] = await frame.evaluate(() => window.printed)
+  assert.equal(printed.title, "SEO plan")
+  assert.equal(printed.dark, false)
+  // Back to the reader's dark mode once the dialog closes.
+  await frame.waitForFunction(() => document.documentElement.classList.contains("dark"))
 
-    await page.emulateMedia({ media: "print" })
-    assert.equal(await frame.evaluate(() => getComputedStyle(document.querySelector("drop-comments")).display), "none")
-  } finally {
-    await browser.close()
-  }
+  await page.emulateMedia({ media: "print" })
+  assert.equal(await frame.evaluate(() => getComputedStyle(document.querySelector("drop-comments")).display), "none")
 })
 
 test(
@@ -87,32 +83,28 @@ test(
       "https://drop.test",
       1,
     )
-    const browser = await chromium.launch()
-    try {
-      const { page, frame } = await open(browser, previewSandbox("markdown"))
-      await frame.evaluate(() => {
-        addEventListener("beforeprint", () => (window.paper = document.querySelector("article").innerText))
-        addEventListener("afterprint", () => (window.done = true))
-      })
-      await page.emulateMedia({ media: "print" })
-      await page.evaluate((comments) => window.tell({ type: "print", title: "Plan", comments }), notes)
-      await frame.waitForFunction(() => window.done)
-      const paper = await frame.evaluate(() => window.paper)
-      assert.match(paper, /Launch on November 18\[1\]\[2\]\./)
-      assert.match(paper, /Comments[\s\S]*November 18[\s\S]*Ada: Too early[\s\S]*Bob: <b>Agreed<\/b>[\s\S]*c\.png/)
-      assert.match(paper, /Suggests replacing it with: November 25[\s\S]*Whole page[\s\S]*Ada: Add an owner/)
-      assert.equal(await frame.evaluate(() => document.querySelector("[data-drop-print]")), null)
-      const bare = await open(browser, previewSandbox("markdown"))
-      await bare.frame.evaluate(() => {
-        addEventListener("beforeprint", () => (window.paper = document.querySelector("article").innerText))
-        addEventListener("afterprint", () => (window.done = true))
-      })
-      await bare.page.evaluate(() => window.tell({ type: "print", title: "Plan", comments: [] }))
-      await bare.frame.waitForFunction(() => window.done)
-      assert.doesNotMatch(await bare.frame.evaluate(() => window.paper), /Comments|\[1\]/)
-    } finally {
-      await browser.close()
-    }
+    await using browser = await chromium.launch()
+    const { page, frame } = await open(browser, previewSandbox("markdown"))
+    await frame.evaluate(() => {
+      addEventListener("beforeprint", () => (window.paper = document.querySelector("article").innerText))
+      addEventListener("afterprint", () => (window.done = true))
+    })
+    await page.emulateMedia({ media: "print" })
+    await page.evaluate((comments) => window.tell({ type: "print", title: "Plan", comments }), notes)
+    await frame.waitForFunction(() => window.done)
+    const paper = await frame.evaluate(() => window.paper)
+    assert.match(paper, /Launch on November 18\[1\]\[2\]\./)
+    assert.match(paper, /Comments[\s\S]*November 18[\s\S]*Ada: Too early[\s\S]*Bob: <b>Agreed<\/b>[\s\S]*c\.png/)
+    assert.match(paper, /Suggests replacing it with: November 25[\s\S]*Whole page[\s\S]*Ada: Add an owner/)
+    assert.equal(await frame.evaluate(() => document.querySelector("[data-drop-print]")), null)
+    const bare = await open(browser, previewSandbox("markdown"))
+    await bare.frame.evaluate(() => {
+      addEventListener("beforeprint", () => (window.paper = document.querySelector("article").innerText))
+      addEventListener("afterprint", () => (window.done = true))
+    })
+    await bare.page.evaluate(() => window.tell({ type: "print", title: "Plan", comments: [] }))
+    await bare.frame.waitForFunction(() => window.done)
+    assert.doesNotMatch(await bare.frame.evaluate(() => window.paper), /Comments|\[1\]/)
   },
 )
 
@@ -136,56 +128,44 @@ async function waitOn(frame, steps) {
 }
 
 test("Export as PDF prints soon after the last wait settles", async () => {
-  const browser = await chromium.launch()
-  try {
-    const { page, frame } = await open(browser, previewSandbox("markdown"))
-    await waitOn(frame, [
-      [400, "progress"],
-      [800, "progress"],
-      [1_500, "settle"],
-    ])
-    await page.evaluate(() => window.tell({ type: "print", title: "SEO plan" }))
-    await frame.waitForFunction(() => window.printed.length > 0, null, { timeout: 5_000 })
-    const after = await frame.evaluate(() => Date.now() - window.last)
-    assert.ok(after < 1_000, `printed ${after} ms after the wait settled`)
-  } finally {
-    await browser.close()
-  }
+  await using browser = await chromium.launch()
+  const { page, frame } = await open(browser, previewSandbox("markdown"))
+  await waitOn(frame, [
+    [400, "progress"],
+    [800, "progress"],
+    [1_500, "settle"],
+  ])
+  await page.evaluate(() => window.tell({ type: "print", title: "SEO plan" }))
+  await frame.waitForFunction(() => window.printed.length > 0, null, { timeout: 5_000 })
+  const after = await frame.evaluate(() => Date.now() - window.last)
+  assert.ok(after < 1_000, `printed ${after} ms after the wait settled`)
 })
 
 test("Export as PDF keeps waiting while a wait makes progress and prints 10 s after it stalls", async () => {
-  const browser = await chromium.launch()
-  try {
-    const { page, frame } = await open(browser, previewSandbox("markdown"))
-    await waitOn(frame, [
-      [3_000, "progress"],
-      [6_000, "progress"],
-    ])
-    await page.evaluate(() => window.tell({ type: "print", title: "SEO plan" }))
-    await frame.waitForFunction(() => window.printed.length > 0, null, { timeout: 25_000 })
-    const { started, last } = await frame.evaluate(() => ({ started: window.started, last: window.last }))
-    const [printed] = await frame.evaluate(() => window.printed)
-    assert.equal(last - started >= 6_000, true)
-    assert.ok(
-      printed.at - last >= 9_500 && printed.at - last < 12_000,
-      `printed ${printed.at - last} ms after the last progress`,
-    )
-  } finally {
-    await browser.close()
-  }
+  await using browser = await chromium.launch()
+  const { page, frame } = await open(browser, previewSandbox("markdown"))
+  await waitOn(frame, [
+    [3_000, "progress"],
+    [6_000, "progress"],
+  ])
+  await page.evaluate(() => window.tell({ type: "print", title: "SEO plan" }))
+  await frame.waitForFunction(() => window.printed.length > 0, null, { timeout: 25_000 })
+  const { started, last } = await frame.evaluate(() => ({ started: window.started, last: window.last }))
+  const [printed] = await frame.evaluate(() => window.printed)
+  assert.equal(last - started >= 6_000, true)
+  assert.ok(
+    printed.at - last >= 9_500 && printed.at - last < 12_000,
+    `printed ${printed.at - last} ms after the last progress`,
+  )
 }, 40_000)
 
 test("other drops' frames can't open the print dialog", async () => {
   assert.equal(previewSandbox("html"), PREVIEW_SANDBOX)
-  const browser = await chromium.launch()
-  try {
-    const { page, frame } = await open(browser, PREVIEW_SANDBOX)
-    await page.evaluate(() => window.tell({ type: "print", title: "SEO plan" }))
-    await page.waitForTimeout(300)
-    assert.deepEqual(await frame.evaluate(() => window.printed), [])
-  } finally {
-    await browser.close()
-  }
+  await using browser = await chromium.launch()
+  const { page, frame } = await open(browser, PREVIEW_SANDBOX)
+  await page.evaluate(() => window.tell({ type: "print", title: "SEO plan" }))
+  await page.waitForTimeout(300)
+  assert.deepEqual(await frame.evaluate(() => window.printed), [])
 })
 
 const PNG =
@@ -202,29 +182,25 @@ test("zoom loads an offscreen gallery attachment through the viewer relay", { ti
   const markdown = `# Photos\n\n::gallery{columns=2}\n${photos.join("\n\n")}\n::`
   const lastPhoto = `img[alt="Photo ${photos.length}"]`
   const { html } = await renderMarkdownCached("deferred-gallery.md", async () => markdown)
-  const browser = await chromium.launch()
-  try {
-    const { page, frame } = await openLazy(browser, { answers: { files: true }, doc: deferImages(html, [NEAR, FAR]) })
-    await frame.waitForFunction((src) => document.querySelector('img[alt="Photo 1"]')?.src === src, PNG)
-    const original = frame.locator(`.cc-cell ${lastPhoto}`)
-    assert.ok(await original.evaluate((image) => image.getBoundingClientRect().top > innerHeight * 2.5))
-    assert.deepEqual(asked(await page.evaluate(() => window.posts)).files, [NEAR])
-    await frame.locator('.cc-cell img[data-zoom][alt="Photo 1"]').click()
-    await page.keyboard.press("ArrowLeft")
-    await page.waitForFunction(
-      (path) => window.posts.some((post) => post.type === "files" && post.paths.includes(path)),
-      FAR,
-      { timeout: 3000 },
-    )
-    await frame.waitForFunction(({ selector, src }) => document.querySelector(selector)?.src === src, {
-      selector: `.cz-dialog[open] .cz-stage ${lastPhoto}`,
-      src: PNG,
-    })
-    assert.equal(await original.getAttribute("src"), PNG)
-    assert.deepEqual(asked(await page.evaluate(() => window.posts)).files, [NEAR, FAR])
-  } finally {
-    await browser.close()
-  }
+  await using browser = await chromium.launch()
+  const { page, frame } = await openLazy(browser, { answers: { files: true }, doc: deferImages(html, [NEAR, FAR]) })
+  await frame.waitForFunction((src) => document.querySelector('img[alt="Photo 1"]')?.src === src, PNG)
+  const original = frame.locator(`.cc-cell ${lastPhoto}`)
+  assert.ok(await original.evaluate((image) => image.getBoundingClientRect().top > innerHeight * 2.5))
+  assert.deepEqual(asked(await page.evaluate(() => window.posts)).files, [NEAR])
+  await frame.locator('.cc-cell img[data-zoom][alt="Photo 1"]').click()
+  await page.keyboard.press("ArrowLeft")
+  await page.waitForFunction(
+    (path) => window.posts.some((post) => post.type === "files" && post.paths.includes(path)),
+    FAR,
+    { timeout: 3000 },
+  )
+  await frame.waitForFunction(({ selector, src }) => document.querySelector(selector)?.src === src, {
+    selector: `.cz-dialog[open] .cz-stage ${lastPhoto}`,
+    src: PNG,
+  })
+  assert.equal(await original.getAttribute("src"), PNG)
+  assert.deepEqual(asked(await page.evaluate(() => window.posts)).files, [NEAR, FAR])
 })
 
 // A one-frame WebM without a poster, as an attached video arrives.
@@ -329,44 +305,36 @@ const asked = (posts) => ({
 })
 
 test("Export as PDF asks for the files and drops further down and prints once they're on the page", async () => {
-  const browser = await chromium.launch()
-  try {
-    const { page, frame } = await openLazy(browser, { answers: true })
-    // Only what's near the screen is asked for while reading.
-    assert.deepEqual(asked(await page.evaluate(() => window.posts)), { files: [NEAR], embeds: [] })
+  await using browser = await chromium.launch()
+  const { page, frame } = await openLazy(browser, { answers: true })
+  // Only what's near the screen is asked for while reading.
+  assert.deepEqual(asked(await page.evaluate(() => window.posts)), { files: [NEAR], embeds: [] })
 
-    await page.evaluate(() => window.tell({ type: "print", title: "SEO plan" }))
-    await frame.waitForFunction(() => window.printed.length > 0, null, { timeout: 10_000 })
-    assert.deepEqual(asked(await page.evaluate(() => window.posts)), { files: [FAR, NEAR].sort(), embeds: [LINK] })
-    const [printed] = await frame.evaluate(() => window.printed)
-    assert.deepEqual(
-      { placeholders: printed.placeholders, unfilled: printed.unfilled, frames: printed.frames },
-      { placeholders: 0, unfilled: 0, frames: 1 },
-    )
-    assert.deepEqual((await page.evaluate(() => window.delivered)).sort(), [FAR, LINK, NEAR].sort())
-    assert.equal(await frame.evaluate(() => document.title), "SEO plan")
-  } finally {
-    await browser.close()
-  }
+  await page.evaluate(() => window.tell({ type: "print", title: "SEO plan" }))
+  await frame.waitForFunction(() => window.printed.length > 0, null, { timeout: 10_000 })
+  assert.deepEqual(asked(await page.evaluate(() => window.posts)), { files: [FAR, NEAR].sort(), embeds: [LINK] })
+  const [printed] = await frame.evaluate(() => window.printed)
+  assert.deepEqual(
+    { placeholders: printed.placeholders, unfilled: printed.unfilled, frames: printed.frames },
+    { placeholders: 0, unfilled: 0, frames: 1 },
+  )
+  assert.deepEqual((await page.evaluate(() => window.delivered)).sort(), [FAR, LINK, NEAR].sort())
+  assert.equal(await frame.evaluate(() => document.title), "SEO plan")
 }, 30_000)
 
 test("Export as PDF still prints when the viewer never sends the files", async () => {
-  const browser = await chromium.launch()
-  try {
-    const { page, frame } = await openLazy(browser, { answers: false })
-    const sent = await frame.evaluate(() => Date.now())
-    await page.evaluate(() => window.tell({ type: "print", title: "SEO plan" }))
-    await page.waitForTimeout(1_000)
-    assert.deepEqual(await frame.evaluate(() => window.printed), [])
-    assert.deepEqual(asked(await page.evaluate(() => window.posts)), { files: [FAR, NEAR].sort(), embeds: [LINK] })
+  await using browser = await chromium.launch()
+  const { page, frame } = await openLazy(browser, { answers: false })
+  const sent = await frame.evaluate(() => Date.now())
+  await page.evaluate(() => window.tell({ type: "print", title: "SEO plan" }))
+  await page.waitForTimeout(1_000)
+  assert.deepEqual(await frame.evaluate(() => window.printed), [])
+  assert.deepEqual(asked(await page.evaluate(() => window.posts)), { files: [FAR, NEAR].sort(), embeds: [LINK] })
 
-    await frame.waitForFunction(() => window.printed.length > 0, null, { timeout: 25_000 })
-    const [printed] = await frame.evaluate(() => window.printed)
-    assert.ok(printed.at - sent >= 9_500 && printed.at - sent < 13_000, `printed after ${printed.at - sent} ms`)
-    assert.equal(printed.placeholders, 2)
-  } finally {
-    await browser.close()
-  }
+  await frame.waitForFunction(() => window.printed.length > 0, null, { timeout: 25_000 })
+  const [printed] = await frame.evaluate(() => window.printed)
+  assert.ok(printed.at - sent >= 9_500 && printed.at - sent < 13_000, `printed after ${printed.at - sent} ms`)
+  assert.equal(printed.placeholders, 2)
 }, 40_000)
 
 // A doc with an attached PDF at the top and two copies of a PDF drop far below. The viewer answers each page after a pause, and
@@ -439,48 +407,44 @@ async function openPdfs(browser, { pages, failing = [] }) {
 const pagesAsked = (posts) => posts.filter((m) => m.type === "embed-page").map((m) => `${m.link} ${m.page}`)
 
 test("Export as PDF draws every page of a doc's PDFs, including both copies, and asks for each page once", async () => {
-  const browser = await chromium.launch()
-  try {
-    const { page, frame } = await openPdfs(browser, { pages: [6, 42] })
-    await page.evaluate(() => window.tell({ type: "print", title: "Plan" }))
-    await frame.waitForFunction(() => window.printed.length > 0, null, { timeout: 20_000 })
-    const [printed] = await frame.evaluate(() => window.printed)
-    assert.deepEqual(printed.pages, [
-      [6, 0],
-      [42, 0],
-      [42, 0],
-    ])
-    const posts = pagesAsked(await page.evaluate(() => window.posts))
-    assert.equal(posts.length, 48)
-    assert.equal(new Set(posts).size, 48)
-    await page.emulateMedia({ media: "print" })
-    // Only the page images print: no box background or border to band a Letter page on A4. Drop's colors from disk,
-    // since `vp test` leaves THEME_CSS empty.
-    const theme = await readFile(new URL("../../shared/theme.css", import.meta.url), "utf8")
-    await frame.evaluate((css) => {
-      const style = document.createElement("style")
-      style.textContent = css
-      document.head.prepend(style)
-    }, theme)
-    assert.deepEqual(
-      await frame.evaluate(() =>
-        [".drop-embed", ".drop-embed-page"].map((selector) => {
-          const style = getComputedStyle(document.querySelector(selector))
-          return [style.backgroundColor, style.borderTopWidth, style.backgroundImage]
-        }),
-      ),
-      [
-        ["rgba(0, 0, 0, 0)", "0px", "none"],
-        ["rgba(0, 0, 0, 0)", "0px", "none"],
-      ],
-    )
-    assert.equal(
-      await frame.evaluate(() => getComputedStyle(document.querySelector(".drop-embed-page")).breakInside),
-      "avoid",
-    )
-  } finally {
-    await browser.close()
-  }
+  await using browser = await chromium.launch()
+  const { page, frame } = await openPdfs(browser, { pages: [6, 42] })
+  await page.evaluate(() => window.tell({ type: "print", title: "Plan" }))
+  await frame.waitForFunction(() => window.printed.length > 0, null, { timeout: 20_000 })
+  const [printed] = await frame.evaluate(() => window.printed)
+  assert.deepEqual(printed.pages, [
+    [6, 0],
+    [42, 0],
+    [42, 0],
+  ])
+  const posts = pagesAsked(await page.evaluate(() => window.posts))
+  assert.equal(posts.length, 48)
+  assert.equal(new Set(posts).size, 48)
+  await page.emulateMedia({ media: "print" })
+  // Only the page images print: no box background or border to band a Letter page on A4. Drop's colors from disk,
+  // since `vp test` leaves THEME_CSS empty.
+  const theme = await readFile(new URL("../../shared/theme.css", import.meta.url), "utf8")
+  await frame.evaluate((css) => {
+    const style = document.createElement("style")
+    style.textContent = css
+    document.head.prepend(style)
+  }, theme)
+  assert.deepEqual(
+    await frame.evaluate(() =>
+      [".drop-embed", ".drop-embed-page"].map((selector) => {
+        const style = getComputedStyle(document.querySelector(selector))
+        return [style.backgroundColor, style.borderTopWidth, style.backgroundImage]
+      }),
+    ),
+    [
+      ["rgba(0, 0, 0, 0)", "0px", "none"],
+      ["rgba(0, 0, 0, 0)", "0px", "none"],
+    ],
+  )
+  assert.equal(
+    await frame.evaluate(() => getComputedStyle(document.querySelector(".drop-embed-page")).breakInside),
+    "avoid",
+  )
 }, 40_000)
 
 test("Export as PDF asks for a long doc's files and drops in batches the viewer accepts", async () => {
@@ -494,22 +458,18 @@ test("Export as PDF asks for a long doc's files and drops in batches the viewer 
     paths.map((path) => `<p><img src="${PENDING}" data-drop-image="${path}" alt=""></p>`).join("") +
     `<p><img src="${PENDING}" data-drop-image="${paths[0]}" alt="Repeated"></p>` +
     links.map((link) => `<figure class="drop-embed" data-drop-embed="${link}"></figure>`).join("")
-  const browser = await chromium.launch()
-  try {
-    const { page, frame } = await openLazy(browser, { answers: true, doc })
-    await page.evaluate(() => window.tell({ type: "print", title: "SEO plan" }))
-    await frame.waitForFunction(() => window.printed.length > 0, null, { timeout: 20_000 })
-    assert.deepEqual(await page.evaluate(() => window.rejected), [])
-    assert.deepEqual(asked(await page.evaluate(() => window.posts)), { files: [...paths].sort(), embeds: links })
-    assert.equal(await frame.locator('img[alt="Repeated"]').getAttribute("src"), PNG)
-    const [printed] = await frame.evaluate(() => window.printed)
-    assert.deepEqual(
-      { placeholders: printed.placeholders, unfilled: printed.unfilled, framesLoaded: printed.framesLoaded },
-      { placeholders: 0, unfilled: 0, framesLoaded: 21 },
-    )
-  } finally {
-    await browser.close()
-  }
+  await using browser = await chromium.launch()
+  const { page, frame } = await openLazy(browser, { answers: true, doc })
+  await page.evaluate(() => window.tell({ type: "print", title: "SEO plan" }))
+  await frame.waitForFunction(() => window.printed.length > 0, null, { timeout: 20_000 })
+  assert.deepEqual(await page.evaluate(() => window.rejected), [])
+  assert.deepEqual(asked(await page.evaluate(() => window.posts)), { files: [...paths].sort(), embeds: links })
+  assert.equal(await frame.locator('img[alt="Repeated"]').getAttribute("src"), PNG)
+  const [printed] = await frame.evaluate(() => window.printed)
+  assert.deepEqual(
+    { placeholders: printed.placeholders, unfilled: printed.unfilled, framesLoaded: printed.framesLoaded },
+    { placeholders: 0, unfilled: 0, framesLoaded: 21 },
+  )
 }, 40_000)
 
 test("Export as PDF asks for 10 attached PDFs and 11 drops below the screen in batches the viewer accepts", async () => {
@@ -522,24 +482,20 @@ test("Export as PDF asks for 10 attached PDFs and 11 drops below the screen in b
     `<h1>Plan</h1>${FILLER.repeat(3)}` +
     pdfs.map((path) => `<figure class="drop-embed" data-drop-file="${path}" data-kind="pdf"></figure>`).join("") +
     links.map((link) => `<figure class="drop-embed" data-drop-embed="${link}"></figure>`).join("")
-  const browser = await chromium.launch()
-  try {
-    const { page, frame } = await openLazy(browser, { answers: true, doc })
-    assert.deepEqual(asked(await page.evaluate(() => window.posts)).embeds, [])
-    await page.evaluate(() => window.tell({ type: "print", title: "SEO plan" }))
-    await frame.waitForFunction(() => window.printed.length > 0, null, { timeout: 20_000 })
-    assert.deepEqual(await page.evaluate(() => window.rejected), [])
-    const posts = await page.evaluate(() => window.posts)
-    assert.deepEqual(asked(posts).embeds, [...pdfs, ...links])
-    assert.ok(posts.filter((m) => m.type === "embeds").every((m) => m.links.length <= 20))
-    const [printed] = await frame.evaluate(() => window.printed)
-    assert.deepEqual(
-      { unfilled: printed.unfilled, framesLoaded: printed.framesLoaded, pages: printed.pages },
-      { unfilled: 0, framesLoaded: 11, pages: 10 },
-    )
-  } finally {
-    await browser.close()
-  }
+  await using browser = await chromium.launch()
+  const { page, frame } = await openLazy(browser, { answers: true, doc })
+  assert.deepEqual(asked(await page.evaluate(() => window.posts)).embeds, [])
+  await page.evaluate(() => window.tell({ type: "print", title: "SEO plan" }))
+  await frame.waitForFunction(() => window.printed.length > 0, null, { timeout: 20_000 })
+  assert.deepEqual(await page.evaluate(() => window.rejected), [])
+  const posts = await page.evaluate(() => window.posts)
+  assert.deepEqual(asked(posts).embeds, [...pdfs, ...links])
+  assert.ok(posts.filter((m) => m.type === "embeds").every((m) => m.links.length <= 20))
+  const [printed] = await frame.evaluate(() => window.printed)
+  assert.deepEqual(
+    { unfilled: printed.unfilled, framesLoaded: printed.framesLoaded, pages: printed.pages },
+    { unfilled: 0, framesLoaded: 11, pages: 10 },
+  )
 }, 40_000)
 
 test("Export as PDF prints each page of a tall PDF whole on a sheet of its own", async () => {
@@ -552,54 +508,46 @@ test("Export as PDF prints each page of a tall PDF whole on a sheet of its own",
     false,
     `<h1>Plan</h1><p>Launch on November 18.</p><figure class="drop-embed" data-drop-file="${CV}" data-kind="pdf" data-title="CV"><a class="drop-embed-link" href="${CV}">CV</a></figure>`,
   )
-  const browser = await chromium.launch()
-  try {
-    const page = await browser.newPage()
-    await page.setContent(html)
-    await page.evaluate(
-      ({ CV, PNG }) => {
-        const tell = (message) => window.postMessage({ __drop: true, ...message }, "*")
-        tell({ type: "embed-data", link: CV, kind: "pdf", pages: 2, title: "CV", href: CV })
-        // Pages twice as tall as they're wide.
-        for (const n of [1, 2])
-          tell({ type: "embed-page-data", link: CV, page: n, src: PNG, width: 1000, height: 2000, links: [], pins: [] })
-      },
-      { CV, PNG },
-    )
-    await page.waitForFunction(() => document.querySelectorAll(".drop-embed-page > img").length === 2)
-    const pdf = await page.pdf({ format: "Letter" })
-    const lib = await import("pdfjs-dist/legacy/build/pdf.mjs")
-    const printed = await lib.getDocument({ data: new Uint8Array(pdf) }).promise
-    // The PDF pages drawn on each sheet: one split across two sheets would be drawn on both.
-    const sheets = []
-    for (let n = 1; n <= printed.numPages; n++) {
-      const { fnArray } = await (await printed.getPage(n)).getOperatorList()
-      sheets.push(fnArray.filter((fn) => fn === lib.OPS.paintImageXObject).length)
-    }
-    assert.deepEqual(sheets, [0, 1, 1])
-  } finally {
-    await browser.close()
+  await using browser = await chromium.launch()
+  const page = await browser.newPage()
+  await page.setContent(html)
+  await page.evaluate(
+    ({ CV, PNG }) => {
+      const tell = (message) => window.postMessage({ __drop: true, ...message }, "*")
+      tell({ type: "embed-data", link: CV, kind: "pdf", pages: 2, title: "CV", href: CV })
+      // Pages twice as tall as they're wide.
+      for (const n of [1, 2])
+        tell({ type: "embed-page-data", link: CV, page: n, src: PNG, width: 1000, height: 2000, links: [], pins: [] })
+    },
+    { CV, PNG },
+  )
+  await page.waitForFunction(() => document.querySelectorAll(".drop-embed-page > img").length === 2)
+  const pdf = await page.pdf({ format: "Letter" })
+  const lib = await import("pdfjs-dist/legacy/build/pdf.mjs")
+  const printed = await lib.getDocument({ data: new Uint8Array(pdf) }).promise
+  // The PDF pages drawn on each sheet: one split across two sheets would be drawn on both.
+  const sheets = []
+  for (let n = 1; n <= printed.numPages; n++) {
+    const { fnArray } = await (await printed.getPage(n)).getOperatorList()
+    sheets.push(fnArray.filter((fn) => fn === lib.OPS.paintImageXObject).length)
   }
+  assert.deepEqual(sheets, [0, 1, 1])
 }, 30_000)
 
 test("Export as PDF prints right after a page the viewer couldn't draw, which says so in its place", async () => {
-  const browser = await chromium.launch()
-  try {
-    const { page, frame } = await openPdfs(browser, { pages: [2, 4], failing: [3] })
-    await page.evaluate(() => window.tell({ type: "print", title: "Plan" }))
-    await frame.waitForFunction(() => window.printed.length > 0, null, { timeout: 20_000 })
-    const [printed] = await frame.evaluate(() => window.printed)
-    const answered = await page.evaluate(() => window.answered)
-    assert.ok(printed.at - answered < 2_000, `printed ${printed.at - answered} ms after the last answer`)
-    assert.deepEqual(printed.pages, [
-      [2, 0],
-      [3, 1],
-      [3, 1],
-    ])
-    assert.deepEqual(printed.notes, ["Page 3 couldn't be drawn.", "Page 3 couldn't be drawn."])
-  } finally {
-    await browser.close()
-  }
+  await using browser = await chromium.launch()
+  const { page, frame } = await openPdfs(browser, { pages: [2, 4], failing: [3] })
+  await page.evaluate(() => window.tell({ type: "print", title: "Plan" }))
+  await frame.waitForFunction(() => window.printed.length > 0, null, { timeout: 20_000 })
+  const [printed] = await frame.evaluate(() => window.printed)
+  const answered = await page.evaluate(() => window.answered)
+  assert.ok(printed.at - answered < 2_000, `printed ${printed.at - answered} ms after the last answer`)
+  assert.deepEqual(printed.pages, [
+    [2, 0],
+    [3, 1],
+    [3, 1],
+  ])
+  assert.deepEqual(printed.notes, ["Page 3 couldn't be drawn.", "Page 3 couldn't be drawn."])
 }, 40_000)
 
 test("Export as PDF waits for an embedded video's first frame", async () => {
@@ -611,15 +559,14 @@ test("Export as PDF waits for an embedded video's first frame", async () => {
     `<h1>Plan</h1>${FILLER.repeat(5)}<figure class="drop-embed" data-drop-embed="${VIDEO}" data-title="Demo"><a class="drop-embed-link" href="/d/${VIDEO}">Demo</a></figure>`,
   )
   const escaped = html.replaceAll("&", "&amp;").replaceAll('"', "&quot;")
-  const browser = await chromium.launch()
-  try {
-    const page = await browser.newPage({ viewport: { width: 900, height: 700 } })
-    // A tenth of a second of silent 8 kHz WAV, which a video element plays.
-    await page.route("**/*", (route) =>
-      new URL(route.request().url()).hostname === "drop.test"
-        ? route.fulfill({
-            contentType: "text/html",
-            body: `<iframe sandbox="${previewSandbox("markdown")}" srcdoc="${escaped}"></iframe>
+  await using browser = await chromium.launch()
+  const page = await browser.newPage({ viewport: { width: 900, height: 700 } })
+  // A tenth of a second of silent 8 kHz WAV, which a video element plays.
+  await page.route("**/*", (route) =>
+    new URL(route.request().url()).hostname === "drop.test"
+      ? route.fulfill({
+          contentType: "text/html",
+          body: `<iframe sandbox="${previewSandbox("markdown")}" srcdoc="${escaped}"></iframe>
             <script>window.posts = [];
               const wav = () => {
                 const samples = 800, view = new DataView(new ArrayBuffer(44 + samples));
@@ -638,26 +585,23 @@ test("Export as PDF waits for an embedded video's first frame", async () => {
                   e.source.postMessage({ __drop: true, type: "embed-data", link, kind: "video", data: wav(), mime: "video/mp4" }, "*");
               });
               window.tell = (message) => frames[0].postMessage({ __drop: true, ...message }, "*");</script>`,
-          })
-        : route.abort(),
-    )
-    await page.goto("https://drop.test/")
-    await page.waitForFunction(() => window.posts.some((m) => m.type === "ready"))
-    const frame = page.frames()[1]
-    await frame.evaluate(() => {
-      window.printed = []
-      addEventListener("beforeprint", () => {
-        const video = document.querySelector(".drop-embed video")
-        window.printed.push(video ? video.readyState : -1)
-      })
+        })
+      : route.abort(),
+  )
+  await page.goto("https://drop.test/")
+  await page.waitForFunction(() => window.posts.some((m) => m.type === "ready"))
+  const frame = page.frames()[1]
+  await frame.evaluate(() => {
+    window.printed = []
+    addEventListener("beforeprint", () => {
+      const video = document.querySelector(".drop-embed video")
+      window.printed.push(video ? video.readyState : -1)
     })
-    await page.evaluate(() => window.tell({ type: "print", title: "Plan" }))
-    await frame.waitForFunction(() => window.printed.length > 0, null, { timeout: 20_000 })
-    const [readyState] = await frame.evaluate(() => window.printed)
-    assert.ok(readyState >= 2, `printed at readyState ${readyState}`)
-  } finally {
-    await browser.close()
-  }
+  })
+  await page.evaluate(() => window.tell({ type: "print", title: "Plan" }))
+  await frame.waitForFunction(() => window.printed.length > 0, null, { timeout: 20_000 })
+  const [readyState] = await frame.evaluate(() => window.printed)
+  assert.ok(readyState >= 2, `printed at readyState ${readyState}`)
 }, 30_000)
 
 test("Export as PDF waits for an attached video's first frame, and not for one that can't play", async () => {
@@ -667,23 +611,19 @@ test("Export as PDF waits for an attached video's first frame, and not for one t
     `<h1>Plan</h1>${FILLER.repeat(5)}` +
     `<p><video controls preload="metadata" title="plays" data-drop-media="${PLAYS}"></video></p>` +
     `<p><video controls preload="metadata" title="broken" data-drop-media="${BROKEN}"></video></p>`
-  const browser = await chromium.launch()
-  try {
-    const { page, frame } = await openLazy(browser, {
-      answers: true,
-      doc,
-      videos: { [PLAYS]: "webm", [BROKEN]: "broken" },
-    })
-    const sent = await frame.evaluate(() => Date.now())
-    await page.evaluate(() => window.tell({ type: "print", title: "SEO plan" }))
-    await frame.waitForFunction(() => window.printed.length > 0, null, { timeout: 20_000 })
-    const [printed] = await frame.evaluate(() => window.printed)
-    const plays = printed.videos.find((video) => video.title === "plays")
-    assert.ok(plays.readyState >= 2 && plays.width > 0, `printed a video at readyState ${plays.readyState}`)
-    assert.ok(printed.at - sent < 8_000, `printed after ${printed.at - sent} ms`)
-  } finally {
-    await browser.close()
-  }
+  await using browser = await chromium.launch()
+  const { page, frame } = await openLazy(browser, {
+    answers: true,
+    doc,
+    videos: { [PLAYS]: "webm", [BROKEN]: "broken" },
+  })
+  const sent = await frame.evaluate(() => Date.now())
+  await page.evaluate(() => window.tell({ type: "print", title: "SEO plan" }))
+  await frame.waitForFunction(() => window.printed.length > 0, null, { timeout: 20_000 })
+  const [printed] = await frame.evaluate(() => window.printed)
+  const plays = printed.videos.find((video) => video.title === "plays")
+  assert.ok(plays.readyState >= 2 && plays.width > 0, `printed a video at readyState ${plays.readyState}`)
+  assert.ok(printed.at - sent < 8_000, `printed after ${printed.at - sent} ms`)
 }, 30_000)
 
 // Comark renders an attached video with preload="metadata", where Safari stops before the first frame. WebKit on
@@ -694,33 +634,29 @@ test("Export as PDF asks a video that stopped before its first frame for the res
   const doc =
     `<h1>Plan</h1><p><video controls preload="none" title="reading" data-drop-media="${READING}"></video></p>` +
     `${FILLER.repeat(5)}<p><video controls preload="metadata" title="printing" data-drop-media="${PRINTING}"></video></p>`
-  const browser = await webkit.launch()
-  try {
-    const { page, frame } = await openLazy(browser, {
-      answers: { files: true },
-      doc,
-      videos: { [READING]: "webm", [PRINTING]: "webm" },
-    })
-    // Headless WebKit's print() opens nothing and fires no beforeprint.
-    await frame.evaluate(() => {
-      window.print = () => dispatchEvent(new Event("beforeprint"))
-    })
-    await page.waitForFunction((path) => window.delivered.includes(path), READING)
-    await page.waitForTimeout(1_000)
-    assert.equal(await frame.evaluate(() => document.querySelector("video[title=reading]").readyState), 0)
+  await using browser = await webkit.launch()
+  const { page, frame } = await openLazy(browser, {
+    answers: { files: true },
+    doc,
+    videos: { [READING]: "webm", [PRINTING]: "webm" },
+  })
+  // Headless WebKit's print() opens nothing and fires no beforeprint.
+  await frame.evaluate(() => {
+    window.print = () => dispatchEvent(new Event("beforeprint"))
+  })
+  await page.waitForFunction((path) => window.delivered.includes(path), READING)
+  await page.waitForTimeout(1_000)
+  assert.equal(await frame.evaluate(() => document.querySelector("video[title=reading]").readyState), 0)
 
-    const sent = await frame.evaluate(() => Date.now())
-    await page.evaluate(() => window.tell({ type: "print", title: "SEO plan" }))
-    await frame.waitForFunction(() => window.printed.length > 0, null, { timeout: 20_000 })
-    const [printed] = await frame.evaluate(() => window.printed)
-    for (const video of printed.videos) {
-      assert.ok(video.readyState >= 2 && video.width > 0, `printed ${video.title} at readyState ${video.readyState}`)
-      assert.equal(video.preload, "auto")
-    }
-    assert.ok(printed.at - sent < 8_000, `printed after ${printed.at - sent} ms`)
-  } finally {
-    await browser.close()
+  const sent = await frame.evaluate(() => Date.now())
+  await page.evaluate(() => window.tell({ type: "print", title: "SEO plan" }))
+  await frame.waitForFunction(() => window.printed.length > 0, null, { timeout: 20_000 })
+  const [printed] = await frame.evaluate(() => window.printed)
+  for (const video of printed.videos) {
+    assert.ok(video.readyState >= 2 && video.width > 0, `printed ${video.title} at readyState ${video.readyState}`)
+    assert.equal(video.preload, "auto")
   }
+  assert.ok(printed.at - sent < 8_000, `printed after ${printed.at - sent} ms`)
 }, 40_000)
 
 test("Export as PDF waits for every copy of a drop embedded twice", async () => {
@@ -728,28 +664,23 @@ test("Export as PDF waits for every copy of a drop embedded twice", async () => 
   const doc =
     `<h1>Plan</h1>${FILLER.repeat(3)}` +
     `<figure class="drop-embed" data-drop-embed="${LINK}"></figure><figure class="drop-embed" data-drop-embed="${LINK}"></figure>`
-  const browser = await chromium.launch()
-  try {
-    const { page, frame } = await openLazy(browser, {
-      answers: true,
-      doc,
-      // Each copy loads its own image, and the second copy's takes 2 s.
-      embed: `<!doctype html><p>Steps</p><script>document.write('<img src="https://drop.test/step.png?' + Math.random() + '">')</script>`,
-      onRequest: (route) => {
-        const fulfill = () =>
-          route.fulfill({ contentType: "image/png", body: Buffer.from(PNG.split(",")[1], "base64") })
-        if (images++ === 0) fulfill()
-        else setTimeout(fulfill, 2_000)
-      },
-    })
-    await page.evaluate(() => window.tell({ type: "print", title: "SEO plan" }))
-    await frame.waitForFunction(() => window.printed.length > 0, null, { timeout: 20_000 })
-    assert.deepEqual(asked(await page.evaluate(() => window.posts)).embeds, [LINK])
-    const [printed] = await frame.evaluate(() => window.printed)
-    assert.deepEqual({ frames: printed.frames, framesLoaded: printed.framesLoaded }, { frames: 2, framesLoaded: 2 })
-  } finally {
-    await browser.close()
-  }
+  await using browser = await chromium.launch()
+  const { page, frame } = await openLazy(browser, {
+    answers: true,
+    doc,
+    // Each copy loads its own image, and the second copy's takes 2 s.
+    embed: `<!doctype html><p>Steps</p><script>document.write('<img src="https://drop.test/step.png?' + Math.random() + '">')</script>`,
+    onRequest: (route) => {
+      const fulfill = () => route.fulfill({ contentType: "image/png", body: Buffer.from(PNG.split(",")[1], "base64") })
+      if (images++ === 0) fulfill()
+      else setTimeout(fulfill, 2_000)
+    },
+  })
+  await page.evaluate(() => window.tell({ type: "print", title: "SEO plan" }))
+  await frame.waitForFunction(() => window.printed.length > 0, null, { timeout: 20_000 })
+  assert.deepEqual(asked(await page.evaluate(() => window.posts)).embeds, [LINK])
+  const [printed] = await frame.evaluate(() => window.printed)
+  assert.deepEqual({ frames: printed.frames, framesLoaded: printed.framesLoaded }, { frames: 2, framesLoaded: 2 })
 }, 30_000)
 
 test("Export as PDF draws a lazy image that came even when a drop never does", async () => {
@@ -757,18 +688,14 @@ test("Export as PDF draws a lazy image that came even when a drop never does", a
     `<h1>Plan</h1>${FILLER.repeat(5)}` +
     `<p><img loading="lazy" src="${PENDING}" data-drop-image="${FAR}" alt="far"></p>${FILLER.repeat(5)}` +
     `<figure class="drop-embed" data-drop-embed="${LINK}"></figure>`
-  const browser = await chromium.launch()
-  try {
-    const { page, frame } = await openLazy(browser, { answers: { files: true }, doc })
-    await page.evaluate(() => window.tell({ type: "print", title: "SEO plan" }))
-    await frame.waitForFunction(() => window.printed.length > 0, null, { timeout: 25_000 })
-    const [printed] = await frame.evaluate(() => window.printed)
-    assert.equal(printed.unfilled, 1)
-    assert.deepEqual(
-      printed.images.find((image) => image.alt === "far"),
-      { alt: "far", drawn: true },
-    )
-  } finally {
-    await browser.close()
-  }
+  await using browser = await chromium.launch()
+  const { page, frame } = await openLazy(browser, { answers: { files: true }, doc })
+  await page.evaluate(() => window.tell({ type: "print", title: "SEO plan" }))
+  await frame.waitForFunction(() => window.printed.length > 0, null, { timeout: 25_000 })
+  const [printed] = await frame.evaluate(() => window.printed)
+  assert.equal(printed.unfilled, 1)
+  assert.deepEqual(
+    printed.images.find((image) => image.alt === "far"),
+    { alt: "far", drawn: true },
+  )
 }, 40_000)

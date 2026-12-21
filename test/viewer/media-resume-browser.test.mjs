@@ -64,67 +64,59 @@ const videoTime = (frame) =>
     .then(() => frame.evaluate(() => document.querySelector("video").currentTime))
 
 test("a video in a doc reports where the reader stopped it, and starts there next time", async () => {
-  const browser = await chromium.launch()
-  try {
-    const first = await open(browser)
-    await first.page.evaluate(() => window.tell({ type: "media-times", times: {} }))
-    await videoTime(first.frame)
-    await first.frame.evaluate(() => (document.querySelector("video").currentTime = 12))
-    await first.page.waitForFunction(() => window.posts.some((m) => m.type === "media-time" && m.at > 11))
-    const spot = await first.page.evaluate(() => window.posts.find((m) => m.type === "media-time" && m.at > 11))
-    assert.deepEqual(parseFrameMessage(spot), { type: "media-time", index: 0, source: SOURCE, at: 12, duration: 20 })
-    await first.page.close()
+  await using browser = await chromium.launch()
+  const first = await open(browser)
+  await first.page.evaluate(() => window.tell({ type: "media-times", times: {} }))
+  await videoTime(first.frame)
+  await first.frame.evaluate(() => (document.querySelector("video").currentTime = 12))
+  await first.page.waitForFunction(() => window.posts.some((m) => m.type === "media-time" && m.at > 11))
+  const spot = await first.page.evaluate(() => window.posts.find((m) => m.type === "media-time" && m.at > 11))
+  assert.deepEqual(parseFrameMessage(spot), { type: "media-time", index: 0, source: SOURCE, at: 12, duration: 20 })
+  await first.page.close()
 
-    const again = await open(browser)
-    await again.page.evaluate((spot) => window.tell({ type: "media-times", times: { 0: spot } }), spot)
-    await again.frame.waitForFunction(() => document.querySelector("video").currentTime > 11)
-    assert.equal(await videoTime(again.frame), 12)
-    await again.page.close()
+  const again = await open(browser)
+  await again.page.evaluate((spot) => window.tell({ type: "media-times", times: { 0: spot } }), spot)
+  await again.frame.waitForFunction(() => document.querySelector("video").currentTime > 11)
+  assert.equal(await videoTime(again.frame), 12)
+  await again.page.close()
 
-    // A spot saved for a video of another length belongs to another video.
-    for (const [source, duration] of [
-      [SOURCE, 95],
-      [REPLACEMENT, 20],
-    ]) {
-      const other = await open(browser, source)
-      await videoTime(other.frame)
-      await other.page.evaluate((spot) => window.tell({ type: "media-times", times: { 0: spot } }), {
-        ...spot,
-        duration,
-      })
-      await other.page.waitForTimeout(300)
-      assert.equal(await videoTime(other.frame), 0)
-      await other.page.close()
-    }
-  } finally {
-    await browser.close()
+  // A spot saved for a video of another length belongs to another video.
+  for (const [source, duration] of [
+    [SOURCE, 95],
+    [REPLACEMENT, 20],
+  ]) {
+    const other = await open(browser, source)
+    await videoTime(other.frame)
+    await other.page.evaluate((spot) => window.tell({ type: "media-times", times: { 0: spot } }), {
+      ...spot,
+      duration,
+    })
+    await other.page.waitForTimeout(300)
+    assert.equal(await videoTime(other.frame), 0)
+    await other.page.close()
   }
 }, 30_000)
 
 test("an app restores a distinct destination clip without reloading the frame", async () => {
-  const browser = await chromium.launch()
-  try {
-    const { page, frame } = await open(browser, SOURCE, { app: true })
-    assert.equal(await videoTime(frame), 0)
-    await frame.evaluate((source) => {
-      window.sameDocument = true
-      history.pushState({}, "", "/training")
-      const video = document.createElement("video")
-      video.preload = "metadata"
-      video.src = source
-      document.querySelector("video").replaceWith(video)
-    }, REPLACEMENT)
-    await page.waitForFunction(() =>
-      window.posts.some((message) => message.type === "location" && message.path === "/training"),
-    )
-    assert.equal(await videoTime(frame), 0)
-    await page.evaluate((source) => {
-      window.tell({ type: "media-times", path: "/home", times: { 0: { source, at: 7, duration: 20 } } })
-      window.tell({ type: "media-times", path: "/training", times: { 0: { source, at: 12, duration: 20 } } })
-    }, REPLACEMENT)
-    await frame.waitForFunction(() => document.querySelector("video").currentTime === 12)
-    assert.equal(await frame.evaluate(() => window.sameDocument), true)
-  } finally {
-    await browser.close()
-  }
+  await using browser = await chromium.launch()
+  const { page, frame } = await open(browser, SOURCE, { app: true })
+  assert.equal(await videoTime(frame), 0)
+  await frame.evaluate((source) => {
+    window.sameDocument = true
+    history.pushState({}, "", "/training")
+    const video = document.createElement("video")
+    video.preload = "metadata"
+    video.src = source
+    document.querySelector("video").replaceWith(video)
+  }, REPLACEMENT)
+  await page.waitForFunction(() =>
+    window.posts.some((message) => message.type === "location" && message.path === "/training"),
+  )
+  assert.equal(await videoTime(frame), 0)
+  await page.evaluate((source) => {
+    window.tell({ type: "media-times", path: "/home", times: { 0: { source, at: 7, duration: 20 } } })
+    window.tell({ type: "media-times", path: "/training", times: { 0: { source, at: 12, duration: 20 } } })
+  }, REPLACEMENT)
+  await frame.waitForFunction(() => document.querySelector("video").currentTime === 12)
+  assert.equal(await frame.evaluate(() => window.sameDocument), true)
 }, 30_000)

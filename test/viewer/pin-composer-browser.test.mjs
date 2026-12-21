@@ -158,103 +158,95 @@ const pastePicture = (page, name) =>
   }, name)
 
 test("a pasted image waits in the draft for ↵, and the next comment starts empty", { timeout: 60_000 }, async () => {
-  const browser = await chromium.launch()
-  try {
-    const page = await open(browser)
-    const field = page.locator("textarea")
-    // The bubble around the box is its frame, so the box draws no edge of its own on focus (Drop comment #14).
-    const box = page.locator('[data-slot="comment-composer"]')
-    assert.equal(await box.getAttribute("data-frame"), "none")
-    assert.equal(await box.getAttribute("data-size"), "sm")
-    await field.focus()
-    const group = page.locator('[data-slot="prompt-input-group"]')
-    assert.equal(await group.evaluate((element) => getComputedStyle(element).borderTopColor), "rgba(0, 0, 0, 0)")
-    // A pasted picture joins the draft and sends nothing, so the reader can still say what it shows (Drop comment #2).
-    await pastePicture(page, "original.png")
-    await page.waitForTimeout(100)
-    assert.deepEqual(await page.evaluate(() => submissions), [])
-    assert.deepEqual(await page.evaluate(() => draft.images.files.value.map((file) => file.name)), ["original.png"])
-    await field.fill("Keep this feedback")
-    await field.press("Enter")
-    await page.waitForFunction(() => submissions.length === 1)
-    assert.deepEqual(await page.evaluate(() => submissions), [{ body: "Keep this feedback", files: ["original.png"] }])
-    assert.equal(await field.inputValue(), "")
-    assert.deepEqual(await page.evaluate(() => draft.images.files.value), [])
+  await using browser = await chromium.launch()
+  const page = await open(browser)
+  const field = page.locator("textarea")
+  // The bubble around the box is its frame, so the box draws no edge of its own on focus (Drop comment #14).
+  const box = page.locator('[data-slot="comment-composer"]')
+  assert.equal(await box.getAttribute("data-frame"), "none")
+  assert.equal(await box.getAttribute("data-size"), "sm")
+  await field.focus()
+  const group = page.locator('[data-slot="prompt-input-group"]')
+  assert.equal(await group.evaluate((element) => getComputedStyle(element).borderTopColor), "rgba(0, 0, 0, 0)")
+  // A pasted picture joins the draft and sends nothing, so the reader can still say what it shows (Drop comment #2).
+  await pastePicture(page, "original.png")
+  await page.waitForTimeout(100)
+  assert.deepEqual(await page.evaluate(() => submissions), [])
+  assert.deepEqual(await page.evaluate(() => draft.images.files.value.map((file) => file.name)), ["original.png"])
+  await field.fill("Keep this feedback")
+  await field.press("Enter")
+  await page.waitForFunction(() => submissions.length === 1)
+  assert.deepEqual(await page.evaluate(() => submissions), [{ body: "Keep this feedback", files: ["original.png"] }])
+  assert.equal(await field.inputValue(), "")
+  assert.deepEqual(await page.evaluate(() => draft.images.files.value), [])
 
-    // Nothing waits on the first: the next comment takes text and pictures and sends too.
-    await field.pressSequentially("And the next")
-    await pastePicture(page, "next.png")
-    await field.press("Enter")
-    await page.waitForFunction(() => submissions.length === 2)
-    assert.deepEqual(await page.evaluate(() => submissions.at(-1)), { body: "And the next", files: ["next.png"] })
-    assert.equal(await field.inputValue(), "")
+  // Nothing waits on the first: the next comment takes text and pictures and sends too.
+  await field.pressSequentially("And the next")
+  await pastePicture(page, "next.png")
+  await field.press("Enter")
+  await page.waitForFunction(() => submissions.length === 2)
+  assert.deepEqual(await page.evaluate(() => submissions.at(-1)), { body: "And the next", files: ["next.png"] })
+  assert.equal(await field.inputValue(), "")
 
-    // Escape discards an idle draft: the first press asks, the second discards, as in every ViteHub comment box.
-    await field.fill("Not this one")
-    await page.waitForTimeout(2100)
-    await field.press("Escape")
-    assert.equal(await page.evaluate(() => cancellations), 0)
-    await field.press("Escape")
-    assert.equal(await page.evaluate(() => cancellations), 1)
-    assert.equal(await page.evaluate(() => unhandledEscapes), 0)
-    assert.equal(await field.inputValue(), "")
-  } finally {
-    await browser.close()
-  }
+  // Escape discards an idle draft: the first press asks, the second discards, as in every ViteHub comment box.
+  await field.fill("Not this one")
+  await page.waitForTimeout(2100)
+  await field.press("Escape")
+  assert.equal(await page.evaluate(() => cancellations), 0)
+  await field.press("Escape")
+  assert.equal(await page.evaluate(() => cancellations), 1)
+  assert.equal(await page.evaluate(() => unhandledEscapes), 0)
+  assert.equal(await field.inputValue(), "")
 })
 
 test(
   "mention choices remain visible, survive replacement, and Send leaves the draft empty",
   { timeout: 60_000 },
   async () => {
-    const browser = await chromium.launch()
-    try {
-      const page = await open(browser)
-      await page.locator("#app").evaluate((el) => {
-        Object.assign(el.style, { width: "288px", maxHeight: "300px", overflowY: "auto" })
-      })
-      const field = page.locator("textarea")
-      for (const [index, query] of ["@fp", "@p."].entries()) {
-        await field.fill(query)
-        await page.getByRole("option", { name: "F.P. Silva" }).waitFor()
-        await field.press("Enter")
-        assert.equal(await field.inputValue(), "@F.P. Silva ")
-        assert.equal(await page.evaluate(() => submissions.length), index)
-        await field.press("Enter")
-        assert.deepEqual(await page.evaluate(() => submissions.at(-1).mentions), ["reviewer"])
-      }
-
-      await field.fill("@An")
-      const option = page.getByRole("option").filter({ hasText: "Ana Ruiz" })
-      await option.waitFor()
-      assert.equal(
-        await option.evaluate((el) => {
-          const rect = el.getBoundingClientRect()
-          return el.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2))
-        }),
-        true,
-      )
-      await option.click()
-      await page.evaluate(() => draft.images.add([new File(["retained"], "retained.png", { type: "image/png" })]))
-      await page.evaluate(() => replaceComposer())
-      assert.match(await field.inputValue(), /@Ana Ruiz/)
-      await page.getByRole("button", { name: "Comment", exact: true }).click()
-      assert.deepEqual(await page.evaluate(() => submissions.at(-1).mentions), ["ana"])
-      assert.deepEqual(await page.evaluate(() => submissions.at(-1).files), ["retained.png"])
-      assert.equal(await field.inputValue(), "")
-      assert.deepEqual(await page.evaluate(() => draft.mentions.value), [])
-
-      // Send with a lookup still open sends what was typed and empties the draft.
-      await page.evaluate(() => replaceComposer(false))
-      await field.fill("@An")
-      await option.waitFor()
-      await page.getByRole("button", { name: "Comment", exact: true }).click()
-      assert.equal(await page.evaluate(() => submissions.at(-1).body), "@An")
-      assert.equal(await field.inputValue(), "")
-      assert.deepEqual(await page.evaluate(() => draft.mentions.value), [])
-    } finally {
-      await browser.close()
+    await using browser = await chromium.launch()
+    const page = await open(browser)
+    await page.locator("#app").evaluate((el) => {
+      Object.assign(el.style, { width: "288px", maxHeight: "300px", overflowY: "auto" })
+    })
+    const field = page.locator("textarea")
+    for (const [index, query] of ["@fp", "@p."].entries()) {
+      await field.fill(query)
+      await page.getByRole("option", { name: "F.P. Silva" }).waitFor()
+      await field.press("Enter")
+      assert.equal(await field.inputValue(), "@F.P. Silva ")
+      assert.equal(await page.evaluate(() => submissions.length), index)
+      await field.press("Enter")
+      assert.deepEqual(await page.evaluate(() => submissions.at(-1).mentions), ["reviewer"])
     }
+
+    await field.fill("@An")
+    const option = page.getByRole("option").filter({ hasText: "Ana Ruiz" })
+    await option.waitFor()
+    assert.equal(
+      await option.evaluate((el) => {
+        const rect = el.getBoundingClientRect()
+        return el.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2))
+      }),
+      true,
+    )
+    await option.click()
+    await page.evaluate(() => draft.images.add([new File(["retained"], "retained.png", { type: "image/png" })]))
+    await page.evaluate(() => replaceComposer())
+    assert.match(await field.inputValue(), /@Ana Ruiz/)
+    await page.getByRole("button", { name: "Comment", exact: true }).click()
+    assert.deepEqual(await page.evaluate(() => submissions.at(-1).mentions), ["ana"])
+    assert.deepEqual(await page.evaluate(() => submissions.at(-1).files), ["retained.png"])
+    assert.equal(await field.inputValue(), "")
+    assert.deepEqual(await page.evaluate(() => draft.mentions.value), [])
+
+    // Send with a lookup still open sends what was typed and empties the draft.
+    await page.evaluate(() => replaceComposer(false))
+    await field.fill("@An")
+    await option.waitFor()
+    await page.getByRole("button", { name: "Comment", exact: true }).click()
+    assert.equal(await page.evaluate(() => submissions.at(-1).body), "@An")
+    assert.equal(await field.inputValue(), "")
+    assert.deepEqual(await page.evaluate(() => draft.mentions.value), [])
   },
 )
 
@@ -262,79 +254,71 @@ test(
 // A dictation tool pastes what was said, often several lines. The comment goes in the paste itself: if the field took
 // the text first, the card would grow to hold it and be painted that tall for a few frames before the send closed it.
 test("pasted text sends in the paste, so the box never grows to hold it", { timeout: 60_000 }, async () => {
-  const browser = await chromium.launch()
-  try {
-    const page = await open(browser)
-    const field = page.locator("textarea")
-    const said = "The order makes me read it twice.\r\nSay what changes first, then why.\nAnd drop the last sentence."
-    const paste = (text) =>
-      field.evaluate((field, text) => {
-        const clipboard = new DataTransfer()
-        clipboard.setData("text/plain", text)
-        const height = field.offsetHeight
-        const event = new ClipboardEvent("paste", { clipboardData: clipboard, cancelable: true, bubbles: true })
-        field.dispatchEvent(event)
-        return {
-          handled: event.defaultPrevented,
-          sent: submissions.length,
-          held: field.value,
-          grew: field.offsetHeight - height,
-        }
-      }, text)
-    await field.focus()
-    const count = await page.evaluate(() => submissions.length)
-    assert.deepEqual(await paste(said), { handled: true, sent: count + 1, held: "", grew: 0 })
-    assert.deepEqual(await page.evaluate(() => submissions.at(-1)), {
-      body: "The order makes me read it twice.\nSay what changes first, then why.\nAnd drop the last sentence.",
-      files: [],
-    })
-    assert.equal(await field.inputValue(), "")
+  await using browser = await chromium.launch()
+  const page = await open(browser)
+  const field = page.locator("textarea")
+  const said = "The order makes me read it twice.\r\nSay what changes first, then why.\nAnd drop the last sentence."
+  const paste = (text) =>
+    field.evaluate((field, text) => {
+      const clipboard = new DataTransfer()
+      clipboard.setData("text/plain", text)
+      const height = field.offsetHeight
+      const event = new ClipboardEvent("paste", { clipboardData: clipboard, cancelable: true, bubbles: true })
+      field.dispatchEvent(event)
+      return {
+        handled: event.defaultPrevented,
+        sent: submissions.length,
+        held: field.value,
+        grew: field.offsetHeight - height,
+      }
+    }, text)
+  await field.focus()
+  const count = await page.evaluate(() => submissions.length)
+  assert.deepEqual(await paste(said), { handled: true, sent: count + 1, held: "", grew: 0 })
+  assert.deepEqual(await page.evaluate(() => submissions.at(-1)), {
+    body: "The order makes me read it twice.\nSay what changes first, then why.\nAnd drop the last sentence.",
+    files: [],
+  })
+  assert.equal(await field.inputValue(), "")
 
-    // The paste lands where the caret is, over what was selected, as the browser would have put it.
-    await field.fill("Keep this, not that")
-    await field.evaluate((field) => field.setSelectionRange(11, 19))
-    assert.equal((await paste("the other one")).handled, true)
-    assert.equal(await page.evaluate(() => submissions.at(-1).body), "Keep this, the other one")
+  // The paste lands where the caret is, over what was selected, as the browser would have put it.
+  await field.fill("Keep this, not that")
+  await field.evaluate((field) => field.setSelectionRange(11, 19))
+  assert.equal((await paste("the other one")).handled, true)
+  assert.equal(await page.evaluate(() => submissions.at(-1).body), "Keep this, the other one")
 
-    await field.fill("Keep old END")
-    await field.evaluate((field) => {
-      field.maxLength = field.value.length
-      field.setSelectionRange(5, 8)
-    })
-    assert.equal((await paste("XYZ++++")).handled, true)
-    assert.equal(await page.evaluate(() => submissions.at(-1).body), "Keep XYZ END")
+  await field.fill("Keep old END")
+  await field.evaluate((field) => {
+    field.maxLength = field.value.length
+    field.setSelectionRange(5, 8)
+  })
+  assert.equal((await paste("XYZ++++")).handled, true)
+  assert.equal(await page.evaluate(() => submissions.at(-1).body), "Keep XYZ END")
 
-    // Blank text is not a comment: the browser pastes it and nothing sends.
-    const before = await page.evaluate(() => submissions.length)
-    assert.deepEqual(await paste("  \n"), { handled: false, sent: before, held: "", grew: 0 })
-  } finally {
-    await browser.close()
-  }
+  // Blank text is not a comment: the browser pastes it and nothing sends.
+  const before = await page.evaluate(() => submissions.length)
+  assert.deepEqual(await paste("  \n"), { handled: false, sent: before, held: "", grew: 0 })
 })
 
 test(
   "guest lookups preserve keyboard input in the pin, anchored dock, and default dock composers",
   { timeout: 30_000 },
   async () => {
-    const browser = await chromium.launch()
-    try {
-      for (const inDock of [false, true, "panel"]) {
-        // Each presentation starts with an empty draft; remounting intentionally preserves existing text.
-        const page = await open(browser)
-        await page.evaluate(() => {
-          window.guest = true
-        })
-        await page.evaluate((inDock) => replaceComposer(inDock), inDock)
-        const field = inDock === "panel" ? page.getByPlaceholder("Comment on this page") : page.locator("textarea")
-        await field.focus()
-        await field.pressSequentially("@An")
-        await page.getByText("Sign in to mention someone.").waitFor()
-        assert.equal(await field.inputValue(), "@An")
-        if (inDock !== "panel") assert.equal(await page.evaluate(() => draft.body.value), "@An")
-        await page.close()
-      }
-    } finally {
-      await browser.close()
+    await using browser = await chromium.launch()
+    for (const inDock of [false, true, "panel"]) {
+      // Each presentation starts with an empty draft; remounting intentionally preserves existing text.
+      const page = await open(browser)
+      await page.evaluate(() => {
+        window.guest = true
+      })
+      await page.evaluate((inDock) => replaceComposer(inDock), inDock)
+      const field = inDock === "panel" ? page.getByPlaceholder("Comment on this page") : page.locator("textarea")
+      await field.focus()
+      await field.pressSequentially("@An")
+      await page.getByText("Sign in to mention someone.").waitFor()
+      assert.equal(await field.inputValue(), "@An")
+      if (inDock !== "panel") assert.equal(await page.evaluate(() => draft.body.value), "@An")
+      await page.close()
     }
   },
 )

@@ -108,109 +108,102 @@ A next-line caption.
     ].map((file) => readFile(new URL(file, import.meta.url), "utf8")),
   )
 
-  const browser = await chromium.launch()
-  try {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
-    const resizeErrors = []
-    page.on("pageerror", (error) => {
-      if (error.message.includes("ResizeObserver loop")) resizeErrors.push(error.message)
-    })
-    await page.route(`${origin}${path}`, (route) =>
-      route.fulfill({
-        contentType: "text/html",
-        body: document.replace(
-          "</head>",
-          `<style>${typesetStylesheet(".typeset")}${localStyles}${shell}</style></head>`,
-        ),
-      }),
-    )
-    await page.route(image, (route) =>
-      route.fulfill({
-        contentType: "image/svg+xml",
-        body: '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="1000"><rect width="400" height="1000"/></svg>',
-      }),
-    )
-    await page.route(photo, (route) =>
-      route.fulfill({
-        contentType: "image/svg+xml",
-        body: '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800"><rect width="600" height="800"/></svg>',
-      }),
-    )
-    await page.route(`${origin}/api/favicons/vite.dev`, (route) =>
-      route.fulfill({ contentType: "image/svg+xml", body: siteTile("vite") }),
-    )
-    await page.route(`${origin}/document-zoom.js`, (route) =>
-      route.fulfill({ contentType: "text/javascript", body: zoom }),
-    )
-    await page.route(`${origin}/vendor/medium-zoom/medium-zoom.min.js`, (route) =>
-      route.fulfill({ contentType: "text/javascript", body: mediumZoom }),
-    )
-    await page.goto(`${origin}${path}`)
+  await using browser = await chromium.launch()
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
+  const resizeErrors = []
+  page.on("pageerror", (error) => {
+    if (error.message.includes("ResizeObserver loop")) resizeErrors.push(error.message)
+  })
+  await page.route(`${origin}${path}`, (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: document.replace("</head>", `<style>${typesetStylesheet(".typeset")}${localStyles}${shell}</style></head>`),
+    }),
+  )
+  await page.route(image, (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="1000"><rect width="400" height="1000"/></svg>',
+    }),
+  )
+  await page.route(photo, (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800"><rect width="600" height="800"/></svg>',
+    }),
+  )
+  await page.route(`${origin}/api/favicons/vite.dev`, (route) =>
+    route.fulfill({ contentType: "image/svg+xml", body: siteTile("vite") }),
+  )
+  await page.route(`${origin}/document-zoom.js`, (route) =>
+    route.fulfill({ contentType: "text/javascript", body: zoom }),
+  )
+  await page.route(`${origin}/vendor/medium-zoom/medium-zoom.min.js`, (route) =>
+    route.fulfill({ contentType: "text/javascript", body: mediumZoom }),
+  )
+  await page.goto(`${origin}${path}`)
 
-    const screenshot = page.locator(".ca-frame img").first()
-    assert.equal(await screenshot.evaluate((img) => getComputedStyle(img).maxHeight), "none")
-    await page.locator('img[alt="Bold portrait"][data-tall]').waitFor()
+  const screenshot = page.locator(".ca-frame img").first()
+  assert.equal(await screenshot.evaluate((img) => getComputedStyle(img).maxHeight), "none")
+  await page.locator('img[alt="Bold portrait"][data-tall]').waitFor()
 
-    for (const [alt, expected] of [
-      // A capture at least twice as tall as it is wide keeps its size, however tall: a reader scrolls past it.
-      ["Bold portrait", [400, 1000]],
-      // A portrait photo fits the window: 70% of its 800px.
-      ["Photo", [420, 560]],
-      ["Bold photo", [420, 560]],
-      ["Title caption wide", [600, 800]],
-      ["Next-line caption wide", [600, 800]],
-      // A screenshot captured at 2x shows at its viewport width, not stretched to the column (onmax/comark-ui#510).
-      ["Small screenshot", [200, 500]],
-      // A thumbnail: comark-zoom gives an image in a table cell with no size written a 3:2 box.
-      ["Table portrait", [96, 64]],
-      ["Sized portrait", [400, 1000]],
-      ["Thumbnail", [80, 200]],
-      ["Width-only thumbnail", [80, 200]],
-    ]) {
-      const portrait = page.locator(`img[alt="${alt}"]`)
-      await portrait.scrollIntoViewIfNeeded()
-      await portrait.evaluate((img) => img.decode())
-      const { width, height } = await portrait.boundingBox()
-      assert.deepEqual([width, height], expected, alt)
-    }
+  for (const [alt, expected] of [
+    // A capture at least twice as tall as it is wide keeps its size, however tall: a reader scrolls past it.
+    ["Bold portrait", [400, 1000]],
+    // A portrait photo fits the window: 70% of its 800px.
+    ["Photo", [420, 560]],
+    ["Bold photo", [420, 560]],
+    ["Title caption wide", [600, 800]],
+    ["Next-line caption wide", [600, 800]],
+    // A screenshot captured at 2x shows at its viewport width, not stretched to the column (onmax/comark-ui#510).
+    ["Small screenshot", [200, 500]],
+    // A thumbnail: comark-zoom gives an image in a table cell with no size written a 3:2 box.
+    ["Table portrait", [96, 64]],
+    ["Sized portrait", [400, 1000]],
+    ["Thumbnail", [80, 200]],
+    ["Width-only thumbnail", [80, 200]],
+  ]) {
+    const portrait = page.locator(`img[alt="${alt}"]`)
+    await portrait.scrollIntoViewIfNeeded()
+    await portrait.evaluate((img) => img.decode())
+    const { width, height } = await portrait.boundingBox()
+    assert.deepEqual([width, height], expected, alt)
+  }
 
-    // The line under a photo is its caption: centered below it, not beside its bottom corner.
-    const captioned = await page.locator('img[alt="Captioned photo"]').boundingBox()
-    const line = await page.locator("figure:has(img[alt='Captioned photo']) figcaption > strong").boundingBox()
-    assert.deepEqual([captioned.width, captioned.height], [420, 560])
-    assert.ok(line.x > captioned.x && line.x + line.width < captioned.x + captioned.width)
-    assert.ok(line.y >= captioned.y + captioned.height)
+  // The line under a photo is its caption: centered below it, not beside its bottom corner.
+  const captioned = await page.locator('img[alt="Captioned photo"]').boundingBox()
+  const line = await page.locator("figure:has(img[alt='Captioned photo']) figcaption > strong").boundingBox()
+  assert.deepEqual([captioned.width, captioned.height], [420, 560])
+  assert.ok(line.x > captioned.x && line.x + line.width < captioned.x + captioned.width)
+  assert.ok(line.y >= captioned.y + captioned.height)
 
-    const favicon = page.locator('.cp-img[src="/api/favicons/vite.dev"]')
-    await favicon.evaluate((img) => img.decode())
-    const icon = await favicon.boundingBox()
-    assert.deepEqual([icon.width, icon.height], [14, 14])
+  const favicon = page.locator('.cp-img[src="/api/favicons/vite.dev"]')
+  await favicon.evaluate((img) => img.decode())
+  const icon = await favicon.boundingBox()
+  assert.deepEqual([icon.width, icon.height], [14, 14])
 
-    const thumbnail = page.locator('img[alt="Table portrait"]')
-    assert.equal(await thumbnail.getAttribute("role"), null)
-    await thumbnail.click()
-    const dialog = page.locator(".cz-dialog")
-    await dialog.waitFor()
-    assert.equal(await page.locator(".medium-zoom-image--opened").count(), 0)
-    assert.equal(await dialog.locator(".cz-link").getAttribute("href"), "https://vite.dev/guide/")
-    const zoomed = await dialog.locator('img[alt="Table portrait"]').boundingBox()
-    assert.ok(zoomed.height > 64 * 4)
-    await page.keyboard.press("Escape")
-    await dialog.waitFor({ state: "detached" })
+  const thumbnail = page.locator('img[alt="Table portrait"]')
+  assert.equal(await thumbnail.getAttribute("role"), null)
+  await thumbnail.click()
+  const dialog = page.locator(".cz-dialog")
+  await dialog.waitFor()
+  assert.equal(await page.locator(".medium-zoom-image--opened").count(), 0)
+  assert.equal(await dialog.locator(".cz-link").getAttribute("href"), "https://vite.dev/guide/")
+  const zoomed = await dialog.locator('img[alt="Table portrait"]').boundingBox()
+  assert.ok(zoomed.height > 64 * 4)
+  await page.keyboard.press("Escape")
+  await dialog.waitFor({ state: "detached" })
 
-    await page.getByRole("button", { name: "Zoom Sized portrait" }).click()
-    const clone = page.locator(".medium-zoom-image--opened")
-    await clone.waitFor()
-    const { width, height } = await clone.boundingBox()
-    assert.ok(Math.abs(width / height - 0.4) < 0.001)
-    assert.deepEqual(resizeErrors, [])
+  await page.getByRole("button", { name: "Zoom Sized portrait" }).click()
+  const clone = page.locator(".medium-zoom-image--opened")
+  await clone.waitFor()
+  const { width, height } = await clone.boundingBox()
+  assert.ok(Math.abs(width / height - 0.4) < 0.001)
+  assert.deepEqual(resizeErrors, [])
 
-    await page.emulateMedia({ media: "print" })
-    for (const alt of ["Title caption wide", "Next-line caption wide"]) {
-      const maxHeight = await page.locator(`img[alt="${alt}"]`).evaluate((img) => getComputedStyle(img).maxHeight)
-      assert.equal(maxHeight, "560px", alt)
-    }
-  } finally {
-    await browser.close()
+  await page.emulateMedia({ media: "print" })
+  for (const alt of ["Title caption wide", "Next-line caption wide"]) {
+    const maxHeight = await page.locator(`img[alt="${alt}"]`).evaluate((img) => getComputedStyle(img).maxHeight)
+    assert.equal(maxHeight, "560px", alt)
   }
 }, 30_000)

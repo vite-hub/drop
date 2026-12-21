@@ -96,61 +96,49 @@ test(
   { timeout: 90_000 },
   async () => {
     const [one, two] = [await body("morph-v1", V1, 1_700_000_000_000), await body("morph-v2", V2, 1_800_000_000_000)]
-    const browser = await chromium.launch()
-    try {
-      const { page, frame } = await open(browser, one)
-      await send(page, { type: "page-link", href: "https://drop.test/d/morphmorph12" })
-      await send(page, { type: "markers", markers: [text("gone", "Paragraph 8."), text("kept", "Paragraph 3.")] })
-      const top = await prepare(frame)
-      await frame.evaluate(() => (window.__mark = 1))
+    await using browser = await chromium.launch()
+    const { page, frame } = await open(browser, one)
+    await send(page, { type: "page-link", href: "https://drop.test/d/morphmorph12" })
+    await send(page, { type: "markers", markers: [text("gone", "Paragraph 8."), text("kept", "Paragraph 3.")] })
+    const top = await prepare(frame)
+    await frame.evaluate(() => (window.__mark = 1))
 
-      const reply = await morph(page, one, two)
-      assert.deepEqual(reply, { __drop: true, type: "morphed", changed: 3 })
-      const after = await frame.evaluate(() => {
-        const blocks = [...document.querySelector("article").children]
-        const reading = blocks.find((block) => block.textContent.startsWith("Paragraph 15."))
-        return {
-          mark: window.__mark,
-          top: reading.getBoundingClientRect().top,
-          changed: [...document.querySelectorAll(".drop-changed")].map((block) =>
-            block.textContent.trim().slice(0, 24),
-          ),
-          fresh: blocks.filter((block) => block.__was === undefined && block.localName !== "style").length,
-          text: document.querySelector("article").innerText,
-          anchors: [...document.querySelectorAll("a.cl-anchor")].map((a) => a.href),
-          copy: Boolean(document.querySelector(".drop-changed .ck-copy")),
-        }
-      })
-      assert.equal(after.mark, 1, "the frame's document is the same one")
-      assert.ok(Math.abs(after.top - top) <= 2, `the paragraph being read stays put: ${top}px, then ${after.top}px`)
-      assert.deepEqual(after.changed, ["An inserted paragraph ab", "const added = true", "Paragraph 20 now says so"])
-      assert.equal(after.fresh, 3, "every other block is the element it was")
-      assert.ok(after.text.includes("Paragraph 20 now says something else") && !after.text.includes("Paragraph 8."))
-      assert.ok(after.anchors.every((href) => href.startsWith("https://drop.test/d/morphmorph12#")))
-      assert.ok(after.copy, "the new code block has comark's copy button")
-      await page.waitForFunction(() => window.posts.some((m) => m.type === "unplaced" && m.ids.includes("gone")))
-      assert.deepEqual((await page.evaluate(() => window.posts.findLast((m) => m.type === "unplaced"))).ids, ["gone"])
+    const reply = await morph(page, one, two)
+    assert.deepEqual(reply, { __drop: true, type: "morphed", changed: 3 })
+    const after = await frame.evaluate(() => {
+      const blocks = [...document.querySelector("article").children]
+      const reading = blocks.find((block) => block.textContent.startsWith("Paragraph 15."))
+      return {
+        mark: window.__mark,
+        top: reading.getBoundingClientRect().top,
+        changed: [...document.querySelectorAll(".drop-changed")].map((block) => block.textContent.trim().slice(0, 24)),
+        fresh: blocks.filter((block) => block.__was === undefined && block.localName !== "style").length,
+        text: document.querySelector("article").innerText,
+        anchors: [...document.querySelectorAll("a.cl-anchor")].map((a) => a.href),
+        copy: Boolean(document.querySelector(".drop-changed .ck-copy")),
+      }
+    })
+    assert.equal(after.mark, 1, "the frame's document is the same one")
+    assert.ok(Math.abs(after.top - top) <= 2, `the paragraph being read stays put: ${top}px, then ${after.top}px`)
+    assert.deepEqual(after.changed, ["An inserted paragraph ab", "const added = true", "Paragraph 20 now says so"])
+    assert.equal(after.fresh, 3, "every other block is the element it was")
+    assert.ok(after.text.includes("Paragraph 20 now says something else") && !after.text.includes("Paragraph 8."))
+    assert.ok(after.anchors.every((href) => href.startsWith("https://drop.test/d/morphmorph12#")))
+    assert.ok(after.copy, "the new code block has comark's copy button")
+    await page.waitForFunction(() => window.posts.some((m) => m.type === "unplaced" && m.ids.includes("gone")))
+    assert.deepEqual((await page.evaluate(() => window.posts.findLast((m) => m.type === "unplaced"))).ids, ["gone"])
 
-      await frame.waitForFunction(() => !document.querySelector(".drop-changed"), null, { timeout: 3000 })
-    } finally {
-      await browser.close()
-    }
+    await frame.waitForFunction(() => !document.querySelector(".drop-changed"), null, { timeout: 3000 })
   },
 )
 
 test("the changed blocks' tint doesn't animate under reduced motion", { timeout: 60_000 }, async () => {
   const [one, two] = [await body("morph-v1", V1, 1), await body("morph-v2", V2, 1)]
-  const browser = await chromium.launch()
-  try {
-    const { page, frame } = await open(browser, one, "reduce")
-    await morph(page, one, two)
-    const animation = await frame.evaluate(
-      () => getComputedStyle(document.querySelector(".drop-changed")).animationName,
-    )
-    assert.equal(animation, "none")
-  } finally {
-    await browser.close()
-  }
+  await using browser = await chromium.launch()
+  const { page, frame } = await open(browser, one, "reduce")
+  await morph(page, one, two)
+  const animation = await frame.evaluate(() => getComputedStyle(document.querySelector(".drop-changed")).animationName)
+  assert.equal(animation, "none")
 })
 
 test(
@@ -160,46 +148,34 @@ test(
     const two = await body("morph-v2", V2, 1)
     const three = await body("morph-v3", V3, 1)
     const withStatus = await body("morph-v2-status", `---\nstatus: draft\n---\n\n${V2}`, 1)
-    const browser = await chromium.launch()
-    try {
-      const { page, frame } = await open(browser, two)
-      const before = await frame.evaluate(() => document.querySelector("article").innerHTML)
-      for (const next of [three, withStatus]) {
-        assert.deepEqual(await morph(page, two, next), { __drop: true, type: "morphed", fallback: true })
-        assert.equal(await frame.evaluate(() => document.querySelector("article").innerHTML), before, "nothing moved")
-      }
-    } finally {
-      await browser.close()
+    await using browser = await chromium.launch()
+    const { page, frame } = await open(browser, two)
+    const before = await frame.evaluate(() => document.querySelector("article").innerHTML)
+    for (const next of [three, withStatus]) {
+      assert.deepEqual(await morph(page, two, next), { __drop: true, type: "morphed", fallback: true })
+      assert.equal(await frame.evaluate(() => document.querySelector("article").innerHTML), before, "nothing moved")
     }
   },
 )
 
 test("a morph while a zoom dialog is open asks for a reload, so the zoom's source stays in the page", async () => {
   const [one, two] = [await body("morph-v1", V1, 1), await body("morph-v2", V2, 1)]
-  const browser = await chromium.launch()
-  try {
-    const { page, frame } = await open(browser, one)
-    await frame.evaluate(() => document.body.appendChild(document.createElement("dialog")).showModal())
-    assert.deepEqual(await morph(page, one, two), { __drop: true, type: "morphed", fallback: true })
-  } finally {
-    await browser.close()
-  }
+  await using browser = await chromium.launch()
+  const { page, frame } = await open(browser, one)
+  await frame.evaluate(() => document.body.appendChild(document.createElement("dialog")).showModal())
+  assert.deepEqual(await morph(page, one, two), { __drop: true, type: "morphed", fallback: true })
 })
 
 test("a block added at the top while the reader is at the top shows, instead of landing above the view", async () => {
   const one = await body("morph-top-v1", V1, 1)
   const two = await body("morph-top-v2", `An opening paragraph, new in this version.\n\n${V1}`, 1)
-  const browser = await chromium.launch()
-  try {
-    const { page, frame } = await open(browser, one)
-    assert.equal((await morph(page, one, two)).changed, 1)
-    const after = await frame.evaluate(() => ({
-      y: scrollY,
-      top: document.querySelector(".drop-changed").getBoundingClientRect().top,
-    }))
-    assert.equal(after.y, 0, "the page stays at the top")
-    assert.ok(after.top >= 0, `the new block is in view (${after.top}px)`)
-  } finally {
-    await browser.close()
-  }
+  await using browser = await chromium.launch()
+  const { page, frame } = await open(browser, one)
+  assert.equal((await morph(page, one, two)).changed, 1)
+  const after = await frame.evaluate(() => ({
+    y: scrollY,
+    top: document.querySelector(".drop-changed").getBoundingClientRect().top,
+  }))
+  assert.equal(after.y, 0, "the page stays at the top")
+  assert.ok(after.top >= 0, `the new block is in view (${after.top}px)`)
 })
