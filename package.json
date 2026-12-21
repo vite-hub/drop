@@ -22,6 +22,7 @@
     "test": "vp test",
     "fmt": "vp fmt",
     "inbox": "node scripts/inbox.mjs",
+    "mentions": "node scripts/mentions.mjs",
     "shots:sync": "node scripts/shots/sync.mjs",
     "shots:og": "node scripts/shots/og.mjs",
     "shots": "node scripts/shots/run.mjs && node scripts/shots/sync.mjs && node scripts/shots/og.mjs",

@@ -4,10 +4,9 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, s
 import { homedir } from "node:os"
 import { basename, dirname, join, resolve } from "node:path"
 import { createInterface } from "node:readline"
-import { DatabaseSync } from "node:sqlite"
 import { setTimeout as sleep } from "node:timers/promises"
 import { parseArgs } from "node:util"
-import { endpoint, field, fileStore, savedToken, UsageError } from "./inbox.mjs"
+import { endpoint, field, fileStore, savedToken, UsageError, withLock } from "./inbox.mjs"
 
 const HELP = `Usage: node scripts/mentions.mjs <command> [options]
 
@@ -83,30 +82,10 @@ export function sessionStore(env) {
   }
 }
 
-/** Runs one task at a time across processes. The system releases a SQLite lock when its process dies. */
-export async function withLock(path, task) {
-  mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
-  const lock = new DatabaseSync(path, { timeout: 0 })
-  try {
-    for (;;) {
-      try {
-        lock.exec("BEGIN EXCLUSIVE")
-        break
-      } catch (error) {
-        if (error.errcode !== 5) throw error
-        await sleep(100)
-      }
-    }
-    return await task()
-  } finally {
-    lock.close()
-  }
-}
-
 export function dropClient(base, { env, fetch, store = fileStore(env), now = Date.now }) {
   const token = async () => {
     if (env.DROP_TOKEN?.trim() && endpoint(env).origin === base.origin) return env.DROP_TOKEN.trim()
-    const saved = await withLock(`${store.file}.lock`, () => savedToken({ base, fetch, store, now }))
+    const saved = await savedToken({ base, fetch, store, now })
     if (!saved) throw new UsageError("Not signed in. Run: node scripts/inbox.mjs login")
     return saved
   }
