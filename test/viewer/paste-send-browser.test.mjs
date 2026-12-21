@@ -347,68 +347,56 @@ for (const [name, type] of [
       `${name}: a paste into the ${box} box sends it and nothing around the box moves`,
       { timeout: 30_000 },
       async () => {
-        const browser = await type.launch({
+        await using browser = await type.launch({
           firefoxUserPrefs: { "dom.events.testing.asyncClipboard": true, "dom.events.asyncClipboard.readText": true },
         })
-        try {
-          const page = await open(browser, box)
-          const { frames, sent } = await pasteAndWatch(page, box)
-          assert.deepEqual(sent, [{ body: DICTATED, files: 0 }])
-          assert.ok(
-            frames.every((frame) => !frame.text),
-            "the pasted text never shows in the box",
-          )
-          // A question's box gives up its right end to Resolve thread once your first message is saved; its left edge,
-          // top and height stay.
-          assertStill(frames, "composer", box, box === "decision" ? ["x", "y", "height"] : undefined)
-          // Under a question the new message takes its place in the thread above the box, so the card grows upward.
-          assertStill(frames, "around", box, box === "decision" ? ["x", "width", "bottom"] : undefined)
-        } finally {
-          await browser.close()
-        }
+        const page = await open(browser, box)
+        const { frames, sent } = await pasteAndWatch(page, box)
+        assert.deepEqual(sent, [{ body: DICTATED, files: 0 }])
+        assert.ok(
+          frames.every((frame) => !frame.text),
+          "the pasted text never shows in the box",
+        )
+        // A question's box gives up its right end to Resolve thread once your first message is saved; its left edge,
+        // top and height stay.
+        assertStill(frames, "composer", box, box === "decision" ? ["x", "y", "height"] : undefined)
+        // Under a question the new message takes its place in the thread above the box, so the card grows upward.
+        assertStill(frames, "around", box, box === "decision" ? ["x", "width", "bottom"] : undefined)
       },
     )
 
 // A pasted image waits in the box, so the reader can still say what it shows (Drop comment #2 on drop.quiver.dk).
 test("Chromium: a pasted image sends nothing from any box", { timeout: 60_000 }, async () => {
-  const browser = await chromium.launch()
-  try {
-    for (const box of Object.keys(boxes)) {
-      const page = await open(browser, box)
-      await page.locator(boxes[box].field).evaluate((field) => {
-        const clipboardData = new DataTransfer()
-        clipboardData.setData("text/plain", "Caption")
-        clipboardData.items.add(new File(["png"], "shot.png", { type: "image/png" }))
-        field.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }))
-      })
-      await page.waitForTimeout(150)
-      assert.deepEqual(await page.evaluate(() => window.sent), [], `the ${box} box sent on a pasted image`)
-      await page.context().close()
-    }
-  } finally {
-    await browser.close()
+  await using browser = await chromium.launch()
+  for (const box of Object.keys(boxes)) {
+    const page = await open(browser, box)
+    await page.locator(boxes[box].field).evaluate((field) => {
+      const clipboardData = new DataTransfer()
+      clipboardData.setData("text/plain", "Caption")
+      clipboardData.items.add(new File(["png"], "shot.png", { type: "image/png" }))
+      field.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }))
+    })
+    await page.waitForTimeout(150)
+    assert.deepEqual(await page.evaluate(() => window.sent), [], `the ${box} box sent on a pasted image`)
+    await page.context().close()
   }
 })
 
 // A pasted link waits in the box too, so the reader can say what it's for (Drop toolbar comment #71).
 test("Chromium: a pasted link stays in every box and sends nothing", { timeout: 60_000 }, async () => {
-  const browser = await chromium.launch()
-  try {
-    for (const box of Object.keys(boxes)) {
-      const page = await open(browser, box)
-      const field = page.locator(boxes[box].field)
-      for (const link of ["https://paulgraham.com/simply.html", "example.org/help", "[Example](/guide)"]) {
-        await field.fill("Write it like ")
-        await page.evaluate((link) => navigator.clipboard.writeText(link), link)
-        await field.press("Control+V")
-        await page.waitForTimeout(150)
-        assert.deepEqual(await page.evaluate(() => window.sent), [], `the ${box} box sent on a pasted link`)
-        assert.equal(await field.inputValue(), "Write it like " + link)
-      }
-      await page.context().close()
+  await using browser = await chromium.launch()
+  for (const box of Object.keys(boxes)) {
+    const page = await open(browser, box)
+    const field = page.locator(boxes[box].field)
+    for (const link of ["https://paulgraham.com/simply.html", "example.org/help", "[Example](/guide)"]) {
+      await field.fill("Write it like ")
+      await page.evaluate((link) => navigator.clipboard.writeText(link), link)
+      await field.press("Control+V")
+      await page.waitForTimeout(150)
+      assert.deepEqual(await page.evaluate(() => window.sent), [], `the ${box} box sent on a pasted link`)
+      assert.equal(await field.inputValue(), "Write it like " + link)
     }
-  } finally {
-    await browser.close()
+    await page.context().close()
   }
 })
 
@@ -416,20 +404,16 @@ test(
   "Chromium: a paste that cannot fit an emoji sends the native deletion of the selection",
   { timeout: 30_000 },
   async () => {
-    const browser = await chromium.launch()
-    try {
-      const page = await open(browser, "decision")
-      const field = page.locator(boxes.decision.field)
-      await field.evaluate((el) => (el.maxLength = 4))
-      await field.fill("xEND")
-      await field.evaluate((el) => el.setSelectionRange(0, 1))
-      await page.evaluate(() => navigator.clipboard.writeText("😀"))
-      await page.keyboard.press("Control+V")
-      await page.waitForFunction(() => window.sent.length === 1)
-      assert.deepEqual(await page.evaluate(() => window.sent), [{ body: "END", files: 0 }])
-    } finally {
-      await browser.close()
-    }
+    await using browser = await chromium.launch()
+    const page = await open(browser, "decision")
+    const field = page.locator(boxes.decision.field)
+    await field.evaluate((el) => (el.maxLength = 4))
+    await field.fill("xEND")
+    await field.evaluate((el) => el.setSelectionRange(0, 1))
+    await page.evaluate(() => navigator.clipboard.writeText("😀"))
+    await page.keyboard.press("Control+V")
+    await page.waitForFunction(() => window.sent.length === 1)
+    assert.deepEqual(await page.evaluate(() => window.sent), [{ body: "END", files: 0 }])
   },
 )
 
@@ -452,140 +436,124 @@ for (const [method, width] of [
   const still = method !== "long text"
   const name = still ? "keeps the question and options in place" : "shows whole above the answer box"
   test(`a first poll answer by ${method} ${name} at ${width}px`, async () => {
-    const browser = await chromium.launch()
-    try {
-      const page = await open(browser, "decision", "poll&holdSave")
-      await page.setViewportSize({ width, height: 680 })
-      const positions = () =>
-        page
-          .locator("[data-decision] :is(h2, .opt, textarea)")
-          .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().top))
-      const before = await positions()
-      const inPlace = async () =>
-        still ? assert.deepEqual(await positions(), before) : assert.equal((await positions()).at(-1), before.at(-1))
-      const field = page.getByRole("textbox")
-      if (method === "vote") {
-        const option = page.getByRole("button", { name: /Static/ })
-        await option.press("Space")
-        await page.getByRole("button", { name: /Static/, pressed: true }).waitFor()
-        assert.equal(await option.locator(".count").count(), 0, "one answer shows no percent")
-      } else {
-        const reply = method === "text" ? "Use both" : DICTATED
-        await field.fill(reply)
-        assert.deepEqual((await positions()).slice(0, 3), before.slice(0, 3))
-        await field.press("Enter")
-        await page.locator('[data-message="pending-1"]').getByText(reply).waitFor()
-        await inPlace()
-        await page.evaluate(() => window.finishSave())
-        await page.getByRole("button", { name: "Resolve thread" }).waitFor()
-        assert.equal(await field.inputValue(), "")
-      }
-      const tally = page.getByRole("status")
-      await tally.getByText("1 answer", { exact: true }).waitFor()
-      if (method !== "vote") await tally.getByText("(1 written)").waitFor()
-      const count = await tally.boundingBox()
-      const question = await page.getByRole("heading").boundingBox()
-      assert.ok(count.x >= question.x + question.width)
-      assert.ok(count.y >= question.y && count.y + count.height <= question.y + question.height)
+    await using browser = await chromium.launch()
+    const page = await open(browser, "decision", "poll&holdSave")
+    await page.setViewportSize({ width, height: 680 })
+    const positions = () =>
+      page
+        .locator("[data-decision] :is(h2, .opt, textarea)")
+        .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().top))
+    const before = await positions()
+    const inPlace = async () =>
+      still ? assert.deepEqual(await positions(), before) : assert.equal((await positions()).at(-1), before.at(-1))
+    const field = page.getByRole("textbox")
+    if (method === "vote") {
+      const option = page.getByRole("button", { name: /Static/ })
+      await option.press("Space")
+      await page.getByRole("button", { name: /Static/, pressed: true }).waitFor()
+      assert.equal(await option.locator(".count").count(), 0, "one answer shows no percent")
+    } else {
+      const reply = method === "text" ? "Use both" : DICTATED
+      await field.fill(reply)
+      assert.deepEqual((await positions()).slice(0, 3), before.slice(0, 3))
+      await field.press("Enter")
+      await page.locator('[data-message="pending-1"]').getByText(reply).waitFor()
       await inPlace()
-      if (!still) {
-        const message = page.locator('[data-message="saved-1"]')
-        const [box, view] = [await message.boundingBox(), await page.locator("[data-decision] .scroller").boundingBox()]
-        assert.ok(box.y >= view.y && box.y + box.height <= view.y + view.height, "the whole reply is in view")
-        assert.deepEqual(await message.evaluate(scrollersAround), ["scroller"])
-        await page.getByRole("button", { name: "Edit your message" }).press("Enter")
-        assert.equal(await page.getByRole("textbox", { name: "Edit your message" }).inputValue(), DICTATED)
-      }
-    } finally {
-      await browser.close()
+      await page.evaluate(() => window.finishSave())
+      await page.getByRole("button", { name: "Resolve thread" }).waitFor()
+      assert.equal(await field.inputValue(), "")
+    }
+    const tally = page.getByRole("status")
+    await tally.getByText("1 answer", { exact: true }).waitFor()
+    if (method !== "vote") await tally.getByText("(1 written)").waitFor()
+    const count = await tally.boundingBox()
+    const question = await page.getByRole("heading").boundingBox()
+    assert.ok(count.x >= question.x + question.width)
+    assert.ok(count.y >= question.y && count.y + count.height <= question.y + question.height)
+    await inPlace()
+    if (!still) {
+      const message = page.locator('[data-message="saved-1"]')
+      const [box, view] = [await message.boundingBox(), await page.locator("[data-decision] .scroller").boundingBox()]
+      assert.ok(box.y >= view.y && box.y + box.height <= view.y + view.height, "the whole reply is in view")
+      assert.deepEqual(await message.evaluate(scrollersAround), ["scroller"])
+      await page.getByRole("button", { name: "Edit your message" }).press("Enter")
+      assert.equal(await page.getByRole("textbox", { name: "Edit your message" }).inputValue(), DICTATED)
     }
   }, 30_000)
 }
 
 test("a poll you answered opens at its latest reply, scrolls as one, and follows a new reply", async () => {
-  const browser = await chromium.launch()
-  try {
-    const page = await open(browser, "decision", "poll&replies")
-    await page.setViewportSize({ width: 1088, height: 680 })
-    const scroller = page.locator("[data-decision] .scroller")
-    const atEnd = () =>
-      page.waitForFunction(() => {
-        const box = document.querySelector("[data-decision] .scroller")
-        return box.scrollHeight > box.clientHeight && box.scrollTop + box.clientHeight >= box.scrollHeight - 1
-      })
-    await atEnd()
-    assert.deepEqual(await page.locator('[data-message="r3"]').evaluate(scrollersAround), ["scroller"])
-    const resolve = await page.getByRole("button", { name: "Resolve thread" }).boundingBox()
-    const composer = await page.locator(boxes.decision.composer).boundingBox()
-    const middle = resolve.y + resolve.height / 2
-    assert.ok(resolve.x >= composer.x + composer.width, "Resolve thread sits beside the answer box")
-    assert.ok(middle >= composer.y && middle <= composer.y + composer.height, "and on its line")
-    await page.evaluate(() => window.receive())
-    await page.locator('[data-message="r4"]').waitFor()
-    await atEnd()
-    // Only the latest three show, so this one takes an earlier one's place and the card keeps its height.
-    await page.evaluate(() => window.receive())
-    await page.locator('[data-message="r5"]').waitFor()
-    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
-    await atEnd()
-    // A reply that lands between the card's own scroll and its scroll event is followed too.
-    await page.evaluate(() => {
-      window.receive()
-      requestAnimationFrame(() => setTimeout(window.receive))
+  await using browser = await chromium.launch()
+  const page = await open(browser, "decision", "poll&replies")
+  await page.setViewportSize({ width: 1088, height: 680 })
+  const scroller = page.locator("[data-decision] .scroller")
+  const atEnd = () =>
+    page.waitForFunction(() => {
+      const box = document.querySelector("[data-decision] .scroller")
+      return box.scrollHeight > box.clientHeight && box.scrollTop + box.clientHeight >= box.scrollHeight - 1
     })
-    await page.locator('[data-message="r7"]').waitFor()
-    await atEnd()
-    // Once you scroll up to read, a new reply leaves you there.
-    await scroller.evaluate((box) => (box.scrollTop = 0))
-    await page.evaluate(() => window.receive())
-    await page.locator('[data-message="r8"]').waitFor()
-    assert.equal(await scroller.evaluate((box) => box.scrollTop), 0)
-  } finally {
-    await browser.close()
-  }
+  await atEnd()
+  assert.deepEqual(await page.locator('[data-message="r3"]').evaluate(scrollersAround), ["scroller"])
+  const resolve = await page.getByRole("button", { name: "Resolve thread" }).boundingBox()
+  const composer = await page.locator(boxes.decision.composer).boundingBox()
+  const middle = resolve.y + resolve.height / 2
+  assert.ok(resolve.x >= composer.x + composer.width, "Resolve thread sits beside the answer box")
+  assert.ok(middle >= composer.y && middle <= composer.y + composer.height, "and on its line")
+  await page.evaluate(() => window.receive())
+  await page.locator('[data-message="r4"]').waitFor()
+  await atEnd()
+  // Only the latest three show, so this one takes an earlier one's place and the card keeps its height.
+  await page.evaluate(() => window.receive())
+  await page.locator('[data-message="r5"]').waitFor()
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+  await atEnd()
+  // A reply that lands between the card's own scroll and its scroll event is followed too.
+  await page.evaluate(() => {
+    window.receive()
+    requestAnimationFrame(() => setTimeout(window.receive))
+  })
+  await page.locator('[data-message="r7"]').waitFor()
+  await atEnd()
+  // Once you scroll up to read, a new reply leaves you there.
+  await scroller.evaluate((box) => (box.scrollTop = 0))
+  await page.evaluate(() => window.receive())
+  await page.locator('[data-message="r8"]').waitFor()
+  assert.equal(await scroller.evaluate((box) => box.scrollTop), 0)
 }, 30_000)
 
 test("replies leave the options in view for a reader who hasn't answered the poll", async () => {
-  const browser = await chromium.launch()
-  try {
-    const page = await open(browser, "decision", "poll")
-    await page.setViewportSize({ width: 1088, height: 680 })
-    const scroller = page.locator("[data-decision] .scroller")
-    for (const id of ["r1", "r2", "r3"]) {
-      await page.evaluate(() => window.receive())
-      await page.locator(`[data-message="${id}"]`).waitFor()
-      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
-    }
-    assert.ok(await scroller.evaluate((box) => box.scrollHeight > box.clientHeight + 1))
-    assert.equal(await scroller.evaluate((box) => box.scrollTop), 0)
-  } finally {
-    await browser.close()
+  await using browser = await chromium.launch()
+  const page = await open(browser, "decision", "poll")
+  await page.setViewportSize({ width: 1088, height: 680 })
+  const scroller = page.locator("[data-decision] .scroller")
+  for (const id of ["r1", "r2", "r3"]) {
+    await page.evaluate(() => window.receive())
+    await page.locator(`[data-message="${id}"]`).waitFor()
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
   }
+  assert.ok(await scroller.evaluate((box) => box.scrollHeight > box.clientHeight + 1))
+  assert.equal(await scroller.evaluate((box) => box.scrollTop), 0)
 }, 30_000)
 
 test(
   "Chromium: a question's new message animates in once and its saved copy doesn't replay it",
   { timeout: 30_000 },
   async () => {
-    const browser = await chromium.launch()
-    try {
-      const page = await open(browser, "decision", "holdSave")
-      await page.locator("[data-decision][data-settled]").waitFor({ timeout: 8000 })
-      await pasteAndWatch(page, "decision")
-      assert.match(
-        await page.locator('[data-message="pending-1"]').evaluate((el) => getComputedStyle(el).animationName),
-        /^sent(?:-|$)/,
-      )
-      await page.evaluate(() => window.finishSave())
-      await page.waitForSelector('[data-message="saved-1"]')
-      assert.equal(
-        await page.locator('[data-message="saved-1"]').evaluate((el) => getComputedStyle(el).animationName),
-        "none",
-      )
-      assert.equal(await page.locator(boxes.decision.field).inputValue(), "")
-    } finally {
-      await browser.close()
-    }
+    await using browser = await chromium.launch()
+    const page = await open(browser, "decision", "holdSave")
+    await page.locator("[data-decision][data-settled]").waitFor({ timeout: 8000 })
+    await pasteAndWatch(page, "decision")
+    assert.match(
+      await page.locator('[data-message="pending-1"]').evaluate((el) => getComputedStyle(el).animationName),
+      /^sent(?:-|$)/,
+    )
+    await page.evaluate(() => window.finishSave())
+    await page.waitForSelector('[data-message="saved-1"]')
+    assert.equal(
+      await page.locator('[data-message="saved-1"]').evaluate((el) => getComputedStyle(el).animationName),
+      "none",
+    )
+    assert.equal(await page.locator(boxes.decision.field).inputValue(), "")
   },
 )
 
@@ -593,77 +561,65 @@ test(
   "Chromium: a paste into a reply keeps what was typed around it, and a reply that isn't kept comes back with why",
   { timeout: 30_000 },
   async () => {
-    const browser = await chromium.launch()
-    try {
-      for (const flag of [undefined, "failSave"]) {
-        const page = await open(browser, "reply", flag)
-        const field = page.locator(boxes.reply.field)
-        await field.fill("Before  after")
-        await field.evaluate((el) => el.setSelectionRange(7, 7))
-        await page.evaluate(() => navigator.clipboard.writeText("pasted"))
-        await page.keyboard.press("Control+V")
-        await page.waitForFunction(() => window.sent.length === 1)
-        assert.deepEqual(await page.evaluate(() => window.sent), [{ body: "Before pasted after", files: 0 }])
-        if (flag) {
-          await page.getByText("Couldn't keep the reply").waitFor({ timeout: 4000 })
-          assert.equal(await field.inputValue(), "Before pasted after")
-        } else {
-          await page.getByText("Before pasted after").waitFor({ timeout: 4000 })
-          assert.equal(await field.inputValue(), "")
-        }
-        await page.context().close()
+    await using browser = await chromium.launch()
+    for (const flag of [undefined, "failSave"]) {
+      const page = await open(browser, "reply", flag)
+      const field = page.locator(boxes.reply.field)
+      await field.fill("Before  after")
+      await field.evaluate((el) => el.setSelectionRange(7, 7))
+      await page.evaluate(() => navigator.clipboard.writeText("pasted"))
+      await page.keyboard.press("Control+V")
+      await page.waitForFunction(() => window.sent.length === 1)
+      assert.deepEqual(await page.evaluate(() => window.sent), [{ body: "Before pasted after", files: 0 }])
+      if (flag) {
+        await page.getByText("Couldn't keep the reply").waitFor({ timeout: 4000 })
+        assert.equal(await field.inputValue(), "Before pasted after")
+      } else {
+        await page.getByText("Before pasted after").waitFor({ timeout: 4000 })
+        assert.equal(await field.inputValue(), "")
       }
-    } finally {
-      await browser.close()
+      await page.context().close()
     }
   },
 )
 
 test("Chromium: pasting while a typed reply saves doesn't change or resend it", { timeout: 30_000 }, async () => {
-  const browser = await chromium.launch()
-  try {
-    const page = await open(browser, "reply", "holdReply")
-    const field = page.locator(boxes.reply.field)
-    await field.fill("First reply")
-    await field.press("Enter")
-    await page.waitForFunction(() => window.sent.length === 1)
-    assert.equal(await field.evaluate((el) => el.readOnly), true)
-    await page.evaluate(() => navigator.clipboard.writeText("Second reply"))
-    await field.press("Control+V")
-    assert.equal(await field.inputValue(), "First reply")
-    await page.evaluate(() => window.finishReply())
-    await page.getByText("First reply", { exact: true }).waitFor({ timeout: 4000 })
-    assert.equal(await field.inputValue(), "")
-    assert.deepEqual(await page.evaluate(() => window.sent), [{ body: "First reply", files: 0 }])
-  } finally {
-    await browser.close()
-  }
+  await using browser = await chromium.launch()
+  const page = await open(browser, "reply", "holdReply")
+  const field = page.locator(boxes.reply.field)
+  await field.fill("First reply")
+  await field.press("Enter")
+  await page.waitForFunction(() => window.sent.length === 1)
+  assert.equal(await field.evaluate((el) => el.readOnly), true)
+  await page.evaluate(() => navigator.clipboard.writeText("Second reply"))
+  await field.press("Control+V")
+  assert.equal(await field.inputValue(), "First reply")
+  await page.evaluate(() => window.finishReply())
+  await page.getByText("First reply", { exact: true }).waitFor({ timeout: 4000 })
+  assert.equal(await field.inputValue(), "")
+  assert.deepEqual(await page.evaluate(() => window.sent), [{ body: "First reply", files: 0 }])
 })
 
 test(
   "Chromium: a pasted reply clears immediately but stays locked until a failed save restores it",
   { timeout: 30_000 },
   async () => {
-    const browser = await chromium.launch()
-    try {
-      const page = await open(browser, "reply", "holdReply&failSave")
-      const field = page.locator(boxes.reply.field)
-      await page.evaluate(() => navigator.clipboard.writeText("First reply"))
-      await field.press("Control+V")
-      await page.waitForFunction(() => window.sent.length === 1)
-      assert.equal(await field.inputValue(), "")
-      assert.equal(await field.evaluate((el) => el.readOnly), true)
-      await page.evaluate(() => navigator.clipboard.writeText("Second reply"))
-      await field.press("Control+V")
-      assert.equal(await field.inputValue(), "")
-      await page.evaluate(() => window.finishReply())
-      await page.getByText("Couldn't keep the reply").waitFor({ timeout: 4000 })
-      assert.equal(await field.inputValue(), "First reply")
-      assert.equal(await field.evaluate((el) => el.readOnly), false)
-      assert.deepEqual(await page.evaluate(() => window.sent), [{ body: "First reply", files: 0 }])
-    } finally {
-      await browser.close()
-    }
+    await using browser = await chromium.launch()
+    const page = await open(browser, "reply", "holdReply&failSave")
+    const field = page.locator(boxes.reply.field)
+    await page.evaluate(() => navigator.clipboard.writeText("First reply"))
+    await field.press("Control+V")
+    await page.waitForFunction(() => window.sent.length === 1)
+    assert.equal(await field.inputValue(), "")
+    assert.equal(await field.evaluate((el) => el.readOnly), true)
+    await page.evaluate(() => navigator.clipboard.writeText("Second reply"))
+    await field.press("Control+V")
+    assert.equal(await field.inputValue(), "")
+    await page.evaluate(() => window.finishReply())
+    await page.getByText("Couldn't keep the reply").waitFor({ timeout: 4000 })
+    assert.equal(await field.inputValue(), "First reply")
+    assert.equal(await field.evaluate((el) => el.readOnly), false)
+    assert.deepEqual(await page.evaluate(() => window.sent), [{ body: "First reply", files: 0 }])
   },
 )
 
@@ -680,87 +636,83 @@ for (const [name, type] of [
       `${name}: a ${how} reply shows once, and its saved copy takes its row in place`,
       { timeout: 30_000 },
       async () => {
-        const browser = await type.launch({
+        await using browser = await type.launch({
           firefoxUserPrefs: { "dom.events.testing.asyncClipboard": true, "dom.events.asyncClipboard.readText": true },
         })
-        try {
-          const page = await open(browser, "reply", "outbox&holdReply")
-          const field = page.locator(boxes.reply.field)
-          await field.focus()
-          if (how === "typed") await field.fill(REPLY)
-          else await page.evaluate((text) => navigator.clipboard.writeText(text), REPLY)
-          await page.evaluate((text) => {
-            const thread = document.querySelector('[data-slot="comment-thread"]')
-            const card = document.querySelector("[data-comment-editor]")
-            const row = () => {
-              const walker = document.createTreeWalker(thread, NodeFilter.SHOW_TEXT)
-              while (walker.nextNode())
-                if (walker.currentNode.data.includes(text)) return walker.currentNode.parentElement
-            }
-            window.frames = []
-            const sample = (now) => {
-              window.frames.push({
-                now,
-                saved: Boolean(window.saved),
-                copies: thread.textContent.split(text).length - 1,
-                height: card.getBoundingClientRect().height,
-                top: row()?.getBoundingClientRect().top,
-              })
-              if (!window.saved || now < window.saved + 1000) requestAnimationFrame(sample)
-              else window.done = true
-            }
-            requestAnimationFrame(sample)
-          }, REPLY)
-          await page.keyboard.press(how === "typed" ? "Enter" : "Control+V")
-          await page.getByText(REPLY, { exact: true }).waitFor({ timeout: 8000 })
-          await page.waitForFunction(() => {
-            const frames = window.frames
-            const last = frames.at(-1)
-            if (last?.top == null || last.copies !== 1) return false
-            let start = frames.length - 1
-            while (start > 0) {
-              const prior = frames[start - 1]
-              if (prior.top !== last.top || prior.height !== last.height || prior.copies !== 1) break
-              start--
-            }
-            return (
-              frames.length - start >= 4 &&
-              last.now - frames[start].now >= 100 &&
-              !document
-                .getAnimations()
-                .some(
-                  (animation) =>
-                    animation.playState === "running" && animation.effect?.getComputedTiming().endTime !== Infinity,
-                )
-            )
-          })
-          await page.evaluate(() => window.finishReply())
-          await page.waitForFunction(() => window.done, null, { timeout: 8000 })
-          const { frames, saved } = await page.evaluate(() => ({ frames: window.frames, saved: window.saved }))
-          assert.deepEqual(await page.evaluate(() => window.sent), [{ body: REPLY, files: 0 }])
-          const first = frames.findIndex((frame) => frame.copies)
-          assert.ok(first >= 0, "the reply shows")
-          for (const [at, frame] of frames.slice(first).entries())
-            assert.equal(
-              frame.copies,
-              1,
-              `frame ${first + at}, ${Math.round(frame.now - saved)} ms from the save: the reply shows ${frame.copies} times`,
-            )
-          for (const [at, frame] of frames.entries())
-            assert.ok(
-              frame.height >= frames[Math.max(0, at - 1)].height - TOLERANCE,
-              `frame ${at}, ${Math.round(frame.now - saved)} ms from the save: the card went from ${frames[at - 1]?.height} to ${frame.height} px`,
-            )
-          const beforeSave = frames.findLast((frame) => !frame.saved && frame.copies === 1)
-          assert.ok(beforeSave, "the waiting reply was painted before save")
-          const swap = frames.filter((frame) => frame.saved)
-          for (const frame of swap)
-            assert.ok(
-              Math.abs(frame.top - beforeSave.top) <= TOLERANCE,
-              `${Math.round(frame.now - saved)} ms from the save: the reply's row moved from ${beforeSave.top} to ${frame.top}`,
-            )
-        } finally {
-          await browser.close()
-        }
+        const page = await open(browser, "reply", "outbox&holdReply")
+        const field = page.locator(boxes.reply.field)
+        await field.focus()
+        if (how === "typed") await field.fill(REPLY)
+        else await page.evaluate((text) => navigator.clipboard.writeText(text), REPLY)
+        await page.evaluate((text) => {
+          const thread = document.querySelector('[data-slot="comment-thread"]')
+          const card = document.querySelector("[data-comment-editor]")
+          const row = () => {
+            const walker = document.createTreeWalker(thread, NodeFilter.SHOW_TEXT)
+            while (walker.nextNode())
+              if (walker.currentNode.data.includes(text)) return walker.currentNode.parentElement
+          }
+          window.frames = []
+          const sample = (now) => {
+            window.frames.push({
+              now,
+              saved: Boolean(window.saved),
+              copies: thread.textContent.split(text).length - 1,
+              height: card.getBoundingClientRect().height,
+              top: row()?.getBoundingClientRect().top,
+            })
+            if (!window.saved || now < window.saved + 1000) requestAnimationFrame(sample)
+            else window.done = true
+          }
+          requestAnimationFrame(sample)
+        }, REPLY)
+        await page.keyboard.press(how === "typed" ? "Enter" : "Control+V")
+        await page.getByText(REPLY, { exact: true }).waitFor({ timeout: 8000 })
+        await page.waitForFunction(() => {
+          const frames = window.frames
+          const last = frames.at(-1)
+          if (last?.top == null || last.copies !== 1) return false
+          let start = frames.length - 1
+          while (start > 0) {
+            const prior = frames[start - 1]
+            if (prior.top !== last.top || prior.height !== last.height || prior.copies !== 1) break
+            start--
+          }
+          return (
+            frames.length - start >= 4 &&
+            last.now - frames[start].now >= 100 &&
+            !document
+              .getAnimations()
+              .some(
+                (animation) =>
+                  animation.playState === "running" && animation.effect?.getComputedTiming().endTime !== Infinity,
+              )
+          )
+        })
+        await page.evaluate(() => window.finishReply())
+        await page.waitForFunction(() => window.done, null, { timeout: 8000 })
+        const { frames, saved } = await page.evaluate(() => ({ frames: window.frames, saved: window.saved }))
+        assert.deepEqual(await page.evaluate(() => window.sent), [{ body: REPLY, files: 0 }])
+        const first = frames.findIndex((frame) => frame.copies)
+        assert.ok(first >= 0, "the reply shows")
+        for (const [at, frame] of frames.slice(first).entries())
+          assert.equal(
+            frame.copies,
+            1,
+            `frame ${first + at}, ${Math.round(frame.now - saved)} ms from the save: the reply shows ${frame.copies} times`,
+          )
+        for (const [at, frame] of frames.entries())
+          assert.ok(
+            frame.height >= frames[Math.max(0, at - 1)].height - TOLERANCE,
+            `frame ${at}, ${Math.round(frame.now - saved)} ms from the save: the card went from ${frames[at - 1]?.height} to ${frame.height} px`,
+          )
+        const beforeSave = frames.findLast((frame) => !frame.saved && frame.copies === 1)
+        assert.ok(beforeSave, "the waiting reply was painted before save")
+        const swap = frames.filter((frame) => frame.saved)
+        for (const frame of swap)
+          assert.ok(
+            Math.abs(frame.top - beforeSave.top) <= TOLERANCE,
+            `${Math.round(frame.now - saved)} ms from the save: the reply's row moved from ${beforeSave.top} to ${frame.top}`,
+          )
       },
     )

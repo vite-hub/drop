@@ -105,49 +105,37 @@ const rows = (page) =>
   page.locator("button[data-thread-id]").evaluateAll((items) => items.map((item) => item.dataset.threadId))
 
 test("the chips filter the PR's threads and Drop's own", { timeout: 60_000 }, async () => {
-  const browser = await chromium.launch()
-  try {
-    const { page } = await open(browser)
-    assert.deepEqual(await rows(page), ["d1", "github:PRRT_1", "github:200"])
-    await page.locator("[data-part=comment-panel-source]", { hasText: "GitHub" }).click()
-    assert.deepEqual(await rows(page), ["d1"])
-    await page.locator("[data-part=comment-panel-source]", { hasText: "GitHub" }).click()
-    await page.locator("[data-part=comment-panel-source]", { hasText: "Drop" }).click()
-    assert.deepEqual(await rows(page), ["github:PRRT_1", "github:200"])
-  } finally {
-    await browser.close()
-  }
+  await using browser = await chromium.launch()
+  const { page } = await open(browser)
+  assert.deepEqual(await rows(page), ["d1", "github:PRRT_1", "github:200"])
+  await page.locator("[data-part=comment-panel-source]", { hasText: "GitHub" }).click()
+  assert.deepEqual(await rows(page), ["d1"])
+  await page.locator("[data-part=comment-panel-source]", { hasText: "GitHub" }).click()
+  await page.locator("[data-part=comment-panel-source]", { hasText: "Drop" }).click()
+  assert.deepEqual(await rows(page), ["github:PRRT_1", "github:200"])
 })
 
 test("a GitHub thread opens in its row, and Reply and Resolve call the route", { timeout: 60_000 }, async () => {
-  const browser = await chromium.launch()
-  try {
-    const { page, posts } = await open(browser)
-    await page.locator('button[data-thread-id="github:PRRT_1"]').click()
-    await page.getByText("Done in the next push").waitFor()
-    assert.deepEqual(await page.evaluate(() => window.located), [])
-    const thread = page.locator("[data-slot=comment-thread]")
-    await thread.getByRole("textbox").fill("Thanks, checking")
-    await thread.getByRole("button", { name: "Reply", exact: true }).click()
-    await page.getByText("Thanks, checking").waitFor()
-    assert.deepEqual(posts, [{ change: { action: "reply", body: "Thanks, checking", thread: "PRRT_1" } }])
-    await thread.getByRole("button", { name: "Resolve", exact: true }).click()
-    await page.waitForFunction(() => document.body.textContent.includes("Resolved"))
-    assert.deepEqual(posts.at(-1), { change: { action: "resolve", thread: "PRRT_1" } })
-  } finally {
-    await browser.close()
-  }
+  await using browser = await chromium.launch()
+  const { page, posts } = await open(browser)
+  await page.locator('button[data-thread-id="github:PRRT_1"]').click()
+  await page.getByText("Done in the next push").waitFor()
+  assert.deepEqual(await page.evaluate(() => window.located), [])
+  const thread = page.locator("[data-slot=comment-thread]")
+  await thread.getByRole("textbox").fill("Thanks, checking")
+  await thread.getByRole("button", { name: "Reply", exact: true }).click()
+  await page.getByText("Thanks, checking").waitFor()
+  assert.deepEqual(posts, [{ change: { action: "reply", body: "Thanks, checking", thread: "PRRT_1" } }])
+  await thread.getByRole("button", { name: "Resolve", exact: true }).click()
+  await page.waitForFunction(() => document.body.textContent.includes("Resolved"))
+  assert.deepEqual(posts.at(-1), { change: { action: "resolve", thread: "PRRT_1" } })
 })
 
 test("a Drop thread still moves to its pin while it opens in the row", { timeout: 60_000 }, async () => {
-  const browser = await chromium.launch()
-  try {
-    const { page, posts } = await open(browser)
-    await page.locator('button[data-thread-id="d1"]').click()
-    assert.deepEqual(await page.evaluate(() => window.located), ["locate:d1"])
-    await page.getByText("Tighten the intro").first().waitFor()
-    assert.deepEqual(posts, [])
-  } finally {
-    await browser.close()
-  }
+  await using browser = await chromium.launch()
+  const { page, posts } = await open(browser)
+  await page.locator('button[data-thread-id="d1"]').click()
+  assert.deepEqual(await page.evaluate(() => window.located), ["locate:d1"])
+  await page.getByText("Tighten the intro").first().waitFor()
+  assert.deepEqual(posts, [])
 })

@@ -120,10 +120,9 @@ test("a touch click reveals the next column without waiting for pointer exit", a
 })
 
 test("a clipped preview becomes visible without moving the double-click hit target", async () => {
-  const browser = await chromium.launch()
-  try {
-    const page = await browser.newPage({ viewport: { width: 1024, height: 600 } })
-    await page.setContent(`
+  await using browser = await chromium.launch()
+  const page = await browser.newPage({ viewport: { width: 1024, height: 600 } })
+  await page.setContent(`
       <style>
         body { margin: 0; display: flex; height: 100vh }
         nav { width: 240px; flex: none }
@@ -139,47 +138,44 @@ test("a clipped preview becomes visible without moving the double-click hit targ
         <article><div><ul><li><a href="/drops/doc">Doc</a></li></ul></div></article>
       </section></aside></main>
     `)
-    await page.addScriptTag({ content: `window.setupPreview = ${setup.toString()}` })
-    await page.evaluate(() => {
-      const item = { id: "doc", kind: "folder" }
-      const row = document.querySelector("a")
-      const stack = document.querySelector("section")
-      const child = document.createElement("article")
-      child.textContent = "Selected preview"
-      const preview = window.setupPreview({
-        HTMLAnchorElement,
-        items: { value: [item] },
-        origin: location.origin,
-        props: {},
-        useTemplateRef: (name) => ({ value: name === "rows" ? document.querySelector("ul") : child }),
-        shallowRef: (value) => ({ value }),
-        nextTick: () => Promise.resolve(),
-        navigateTo: (href) => (document.body.dataset.opened = href),
-      })
-      const update = () => {
-        row.removeAttribute("style")
-        row.parentElement.style.minHeight = preview.pinned.value?.height ?? ""
-        Object.assign(row.style, preview.pinned.value?.style)
-      }
-      row.addEventListener("click", (event) => {
-        preview.pickItem(event, item)
-        update()
-        if (preview.next.value && !child.isConnected) stack.append(child)
-      })
-      row.addEventListener("pointerleave", (event) => {
-        preview.releasePointer(event)
-        update()
-      })
+  await page.addScriptTag({ content: `window.setupPreview = ${setup.toString()}` })
+  await page.evaluate(() => {
+    const item = { id: "doc", kind: "folder" }
+    const row = document.querySelector("a")
+    const stack = document.querySelector("section")
+    const child = document.createElement("article")
+    child.textContent = "Selected preview"
+    const preview = window.setupPreview({
+      HTMLAnchorElement,
+      items: { value: [item] },
+      origin: location.origin,
+      props: {},
+      useTemplateRef: (name) => ({ value: name === "rows" ? document.querySelector("ul") : child }),
+      shallowRef: (value) => ({ value }),
+      nextTick: () => Promise.resolve(),
+      navigateTo: (href) => (document.body.dataset.opened = href),
     })
+    const update = () => {
+      row.removeAttribute("style")
+      row.parentElement.style.minHeight = preview.pinned.value?.height ?? ""
+      Object.assign(row.style, preview.pinned.value?.style)
+    }
+    row.addEventListener("click", (event) => {
+      preview.pickItem(event, item)
+      update()
+      if (preview.next.value && !child.isConnected) stack.append(child)
+    })
+    row.addEventListener("pointerleave", (event) => {
+      preview.releasePointer(event)
+      update()
+    })
+  })
 
-    await page.mouse.click(994, 16)
-    const child = page.getByText("Selected preview")
-    const { x, width } = await child.boundingBox()
-    assert.ok(x >= 496 && x + width <= 1024, "the next column fits within the preview viewport")
-    assert.equal(await page.evaluate(() => document.elementFromPoint(994, 16)?.closest("a")?.textContent), "Doc")
-    await page.mouse.click(994, 16, { clickCount: 2 })
-    assert.equal(await page.locator("body").getAttribute("data-opened"), "/drops/doc")
-  } finally {
-    await browser.close()
-  }
+  await page.mouse.click(994, 16)
+  const child = page.getByText("Selected preview")
+  const { x, width } = await child.boundingBox()
+  assert.ok(x >= 496 && x + width <= 1024, "the next column fits within the preview viewport")
+  assert.equal(await page.evaluate(() => document.elementFromPoint(994, 16)?.closest("a")?.textContent), "Doc")
+  await page.mouse.click(994, 16, { clickCount: 2 })
+  assert.equal(await page.locator("body").getAttribute("data-opened"), "/drops/doc")
 })

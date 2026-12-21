@@ -36,62 +36,54 @@ async function open(browser) {
 }
 
 test("scroll keys in Drop's window scroll the page while the Comments button keeps focus", async () => {
-  const browser = await chromium.launch()
-  try {
-    const { page, frame, scrollY } = await open(browser)
-    await page.evaluate(() => tell({ type: "tool", tool: "comment" }))
-    await frame.waitForFunction(() => document.querySelector("drop-comments").shadowRoot.querySelector(".draw"))
-    await page.focus("#comments")
-    await page.keyboard.press("ArrowDown")
-    await page.keyboard.press("ArrowDown")
-    await frame.waitForFunction(() => scrollY === 80)
-    await page.keyboard.press("PageDown")
-    await frame.waitForFunction(() => scrollY === 80 + 600 * 0.875)
-    await page.keyboard.press("ArrowUp")
-    await frame.waitForFunction(() => scrollY === 40 + 600 * 0.875)
-    await page.keyboard.press("End")
-    await frame.waitForFunction(() => scrollY === document.scrollingElement.scrollHeight - innerHeight)
-    await page.keyboard.press("Home")
-    await frame.waitForFunction(() => scrollY === 0)
-    // Space presses the focused button, and only scrolls with nothing focused.
-    await page.keyboard.press("Space")
-    await page.waitForTimeout(200)
-    assert.equal(await scrollY(), 0)
-    assert.equal(await page.evaluate(() => window.pressed), 1)
-    await page.evaluate(() => document.activeElement.blur())
-    await page.keyboard.press("Space")
-    await frame.waitForFunction(() => scrollY === 600 * 0.875)
-    await page.keyboard.press("Shift+Space")
-    await frame.waitForFunction(() => scrollY === 0)
-  } finally {
-    await browser.close()
-  }
+  await using browser = await chromium.launch()
+  const { page, frame, scrollY } = await open(browser)
+  await page.evaluate(() => tell({ type: "tool", tool: "comment" }))
+  await frame.waitForFunction(() => document.querySelector("drop-comments").shadowRoot.querySelector(".draw"))
+  await page.focus("#comments")
+  await page.keyboard.press("ArrowDown")
+  await page.keyboard.press("ArrowDown")
+  await frame.waitForFunction(() => scrollY === 80)
+  await page.keyboard.press("PageDown")
+  await frame.waitForFunction(() => scrollY === 80 + 600 * 0.875)
+  await page.keyboard.press("ArrowUp")
+  await frame.waitForFunction(() => scrollY === 40 + 600 * 0.875)
+  await page.keyboard.press("End")
+  await frame.waitForFunction(() => scrollY === document.scrollingElement.scrollHeight - innerHeight)
+  await page.keyboard.press("Home")
+  await frame.waitForFunction(() => scrollY === 0)
+  // Space presses the focused button, and only scrolls with nothing focused.
+  await page.keyboard.press("Space")
+  await page.waitForTimeout(200)
+  assert.equal(await scrollY(), 0)
+  assert.equal(await page.evaluate(() => window.pressed), 1)
+  await page.evaluate(() => document.activeElement.blur())
+  await page.keyboard.press("Space")
+  await frame.waitForFunction(() => scrollY === 600 * 0.875)
+  await page.keyboard.press("Shift+Space")
+  await frame.waitForFunction(() => scrollY === 0)
 })
 
 test("keys Drop's window uses, and the Marker's lock, keep the page still", async () => {
-  const browser = await chromium.launch()
-  try {
-    const { page, frame, scrollY } = await open(browser)
-    await page.focus("#composer")
-    for (const key of ["ArrowDown", "PageDown", "End", "Space"]) await page.keyboard.press(key)
-    // The comments list scrolls itself.
-    await page.focus("#row")
-    await page.keyboard.press("PageDown")
-    await page.waitForFunction(() => document.getElementById("list").scrollTop > 0)
-    // A modal over the page.
-    await page.focus("#comments")
-    await page.evaluate(() => document.body.insertAdjacentHTML("beforeend", '<div id="modal" aria-modal="true"></div>'))
-    await page.keyboard.press("ArrowDown")
-    await page.evaluate(() => document.getElementById("modal").remove())
-    // The Marker holds the page still for its screenshot and strokes.
-    await page.evaluate(() => tell({ type: "tool", tool: "mark" }))
-    await frame.waitForFunction(() => document.querySelector("drop-comments").shadowRoot.querySelector(".draw.mark"))
-    await page.keyboard.press("PageDown")
-    await page.waitForTimeout(250)
-    assert.equal(await scrollY(), 0)
-    // Its composer's text has the keys.
-    assert.equal(await page.evaluate(() => document.getElementById("composer").value), " ")
-  } finally {
-    await browser.close()
-  }
+  await using browser = await chromium.launch()
+  const { page, frame, scrollY } = await open(browser)
+  await page.focus("#composer")
+  for (const key of ["ArrowDown", "PageDown", "End", "Space"]) await page.keyboard.press(key)
+  // The comments list scrolls itself.
+  await page.focus("#row")
+  await page.keyboard.press("PageDown")
+  await page.waitForFunction(() => document.getElementById("list").scrollTop > 0)
+  // A modal over the page.
+  await page.focus("#comments")
+  await page.evaluate(() => document.body.insertAdjacentHTML("beforeend", '<div id="modal" aria-modal="true"></div>'))
+  await page.keyboard.press("ArrowDown")
+  await page.evaluate(() => document.getElementById("modal").remove())
+  // The Marker holds the page still for its screenshot and strokes.
+  await page.evaluate(() => tell({ type: "tool", tool: "mark" }))
+  await frame.waitForFunction(() => document.querySelector("drop-comments").shadowRoot.querySelector(".draw.mark"))
+  await page.keyboard.press("PageDown")
+  await page.waitForTimeout(250)
+  assert.equal(await scrollY(), 0)
+  // Its composer's text has the keys.
+  assert.equal(await page.evaluate(() => document.getElementById("composer").value), " ")
 })

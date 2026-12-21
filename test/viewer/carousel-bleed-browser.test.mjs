@@ -120,47 +120,43 @@ test(
   "a carousel's slides run past the text to the frame's edge, or stop clear of the outline",
   { timeout: 30000 },
   async () => {
-    const browser = await chromium.launch()
-    try {
-      const desktop = await open(browser, 1440)
-      // The slides scroll out to the frame's left edge, and rest lined up with the text.
-      assert.ok(Math.abs(desktop.track.left) < 1, `the slides stop at ${desktop.track.left}`)
-      assert.equal(Math.round(desktop.slide.left), Math.round(desktop.text.left))
-      assert.ok(desktop.track.right > desktop.text.right + 40, JSON.stringify(desktop))
-      // Three slides still fill the column; the fourth is the one that peeks in.
-      assert.ok(Math.abs(desktop.slide.width * 3 - (desktop.carousel.width - 2 * 16)) < 4)
-      assert.ok(Math.abs(desktop.controls.right - desktop.text.right) < 2, "the counter and arrows stay under the text")
-      assert.ok(desktop.outline, "the outline shows")
-      assert.ok(
-        desktop.outline.left >= desktop.track.right + 24,
-        `outline at ${desktop.outline.left}, slides end at ${desktop.track.right}`,
-      )
-      assert.equal(desktop.overflow, 0)
-      lastPageLinesUp(desktop)
-      // A slide that is one photo is the photo itself: no panel around it, filling the slide at 4:3.
-      assert.equal(desktop.photo.backgroundColor, "rgba(0, 0, 0, 0)")
-      assert.equal(desktop.photo.paddingTop, "0px")
-      assert.ok(Math.abs(desktop.photo.width - desktop.photo.slide) < 1, JSON.stringify(desktop.photo))
-      assert.ok(Math.abs(desktop.photo.height - (desktop.photo.width * 3) / 4) < 1, JSON.stringify(desktop.photo))
+    await using browser = await chromium.launch()
+    const desktop = await open(browser, 1440)
+    // The slides scroll out to the frame's left edge, and rest lined up with the text.
+    assert.ok(Math.abs(desktop.track.left) < 1, `the slides stop at ${desktop.track.left}`)
+    assert.equal(Math.round(desktop.slide.left), Math.round(desktop.text.left))
+    assert.ok(desktop.track.right > desktop.text.right + 40, JSON.stringify(desktop))
+    // Three slides still fill the column; the fourth is the one that peeks in.
+    assert.ok(Math.abs(desktop.slide.width * 3 - (desktop.carousel.width - 2 * 16)) < 4)
+    assert.ok(Math.abs(desktop.controls.right - desktop.text.right) < 2, "the counter and arrows stay under the text")
+    assert.ok(desktop.outline, "the outline shows")
+    assert.ok(
+      desktop.outline.left >= desktop.track.right + 24,
+      `outline at ${desktop.outline.left}, slides end at ${desktop.track.right}`,
+    )
+    assert.equal(desktop.overflow, 0)
+    lastPageLinesUp(desktop)
+    // A slide that is one photo is the photo itself: no panel around it, filling the slide at 4:3.
+    assert.equal(desktop.photo.backgroundColor, "rgba(0, 0, 0, 0)")
+    assert.equal(desktop.photo.paddingTop, "0px")
+    assert.ok(Math.abs(desktop.photo.width - desktop.photo.slide) < 1, JSON.stringify(desktop.photo))
+    assert.ok(Math.abs(desktop.photo.height - (desktop.photo.width * 3) / 4) < 1, JSON.stringify(desktop.photo))
 
-      // A frame beside the viewer's panel, too narrow for the outline's column, and short enough to scroll, so the
-      // slides run under its classic scrollbar without the page scrolling sideways. Playwright hides
-      // scrollbars in headless Chromium, so this browser keeps them.
-      const scrollbars = await chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] })
-      const narrow = await open(scrollbars, 974, 500).finally(() => scrollbars.close())
-      assert.equal(narrow.outline, null)
-      assert.ok(narrow.viewport < narrow.frame, "the frame scrolls, so its scrollbar takes room")
-      assert.ok(narrow.track.right > narrow.viewport, `slides end at ${narrow.track.right}, short of the scrollbar`)
-      assert.equal(narrow.overflow, 0)
-      lastPageLinesUp(narrow)
+    // A frame beside the viewer's panel, too narrow for the outline's column, and short enough to scroll, so the
+    // slides run under its classic scrollbar without the page scrolling sideways. Playwright hides
+    // scrollbars in headless Chromium, so this browser keeps them.
+    const scrollbars = await chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] })
+    const narrow = await open(scrollbars, 974, 500).finally(() => scrollbars.close())
+    assert.equal(narrow.outline, null)
+    assert.ok(narrow.viewport < narrow.frame, "the frame scrolls, so its scrollbar takes room")
+    assert.ok(narrow.track.right > narrow.viewport, `slides end at ${narrow.track.right}, short of the scrollbar`)
+    assert.equal(narrow.overflow, 0)
+    lastPageLinesUp(narrow)
 
-      const phone = await open(browser, 390)
-      assert.equal(Math.round(phone.track.right), phone.frame, "the slides run to the screen's edge")
-      assert.ok(Math.abs(phone.track.left) < 1, "and out to its left edge")
-      assert.equal(Math.round(phone.slide.left), Math.round(phone.text.left))
-      assert.equal(phone.overflow, 0)
-    } finally {
-      await browser.close()
-    }
+    const phone = await open(browser, 390)
+    assert.equal(Math.round(phone.track.right), phone.frame, "the slides run to the screen's edge")
+    assert.ok(Math.abs(phone.track.left) < 1, "and out to its left edge")
+    assert.equal(Math.round(phone.slide.left), Math.round(phone.text.left))
+    assert.equal(phone.overflow, 0)
   },
 )

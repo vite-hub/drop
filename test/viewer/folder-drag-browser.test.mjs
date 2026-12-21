@@ -25,10 +25,9 @@ const script = transpileModule(
 ).outputText
 
 test("dragging a thumbnail only reorders when its folder view is unfiltered", async () => {
-  const browser = await chromium.launch()
-  try {
-    const page = await browser.newPage()
-    await page.setContent(`
+  await using browser = await chromium.launch()
+  const page = await browser.newPage()
+  await page.setContent(`
       <ul>
         <li data-row="first" draggable="false" style="height:50px">
           <img width="32" height="32" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3Crect width='32' height='32'/%3E%3C/svg%3E">
@@ -36,17 +35,14 @@ test("dragging a thumbnail only reorders when its folder view is unfiltered", as
         <li data-row="second" draggable="false" style="height:50px">Second</li>
       </ul>
     `)
-    await page.addScriptTag({ content: script })
-    const drag = () =>
-      page.locator("img").dragTo(page.locator('[data-row="second"]'), {
-        targetPosition: { x: 10, y: 40 },
-      })
-    await drag()
-    assert.deepEqual(await page.evaluate(() => window.moves), [])
-    await page.evaluate(() => window.setFilter(false))
-    await drag()
-    assert.deepEqual(await page.evaluate(() => window.moves), [["first", { after: "second" }]])
-  } finally {
-    await browser.close()
-  }
+  await page.addScriptTag({ content: script })
+  const drag = () =>
+    page.locator("img").dragTo(page.locator('[data-row="second"]'), {
+      targetPosition: { x: 10, y: 40 },
+    })
+  await drag()
+  assert.deepEqual(await page.evaluate(() => window.moves), [])
+  await page.evaluate(() => window.setFilter(false))
+  await drag()
+  assert.deepEqual(await page.evaluate(() => window.moves), [["first", { after: "second" }]])
 })
