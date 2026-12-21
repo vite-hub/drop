@@ -157,6 +157,7 @@ const toMessage = (row: MessageRow, who: Identity | null, files: Files): DropPic
     id: row.id,
     body: row.body,
     ...(row.mentions ? { mentions: row.mentions } : {}),
+    ...(row.mentionNames ? { mentionNames: row.mentionNames } : {}),
     ...(images.length ? { images } : {}),
     by: who ? (agent?.name ?? row.by) : null,
     ...(agent && who && row.by ? { onBehalfOf: row.by } : {}),
@@ -218,10 +219,53 @@ const messageColumns = {
   agent: dropPickMessages.agent,
   body: dropPickMessages.body,
   mentions: dropPickMessages.mentions,
+  mentionNames: dropPickMessages.mentionNames,
   images: dropPickMessages.images,
   version: dropPickMessages.version,
   at: dropPickMessages.at,
   editedAt: dropPickMessages.editedAt,
+}
+
+function notifyMentions(id: string) {
+  return db
+    .insert(inboxPickMentions, "userId", "messageId")
+    .select(sql`SELECT u.id, m.id FROM drop_pick_messages m
+            JOIN user u ON u.id IN (SELECT value FROM json_each(m.mentions))
+            WHERE m.id = ${id} AND (m.agent IS NOT NULL OR m.user_id <> u.id)`)
+    .onConflictDoNothing()
+    .returning({ id: inboxPickMentions.userId })
+}
+
+async function validatedMentions(
+  drop: DropRow,
+  who: Identity,
+  decision: DropDecision,
+  body: string,
+  mentions: string[] = [],
+  previous?: Record<string, string> | null,
+  voting = false,
+) {
+  const ids = [...new Set(mentions)]
+  if (!ids.length) return {}
+  const mentionNames = await checkQuestionMentions(drop, who, body, ids, previous)
+  // A verified agent belongs to this user and sees exactly the threads this user sees.
+  const hidden = [...new Set(ids.map((id) => (id.startsWith("agent:") ? who.userId : id)))].filter(
+    (id) => id !== drop.ownerId && (!voting || id !== who.userId),
+  )
+  if (!decision.decide && hidden.length) {
+    const voters = await db
+      .select({ id: dropPicks.voter })
+      .from(dropPicks)
+      .where(
+        and(eq(dropPicks.dropId, drop.id), eq(dropPicks.questionId, decision.id), inArray(dropPicks.voter, hidden)),
+      )
+    if (voters.length !== hidden.length)
+      throw new HTTPError({
+        status: 400,
+        message: "Someone you mentioned cannot see this thread yet. Use the drop chat.",
+      })
+  }
+  return { mentions: ids, mentionNames }
 }
 
 async function addMessage(
@@ -235,7 +279,15 @@ async function addMessage(
     images = [],
     requestId,
     mentions = [],
-  }: { requestId?: string; mentions?: string[]; at?: number; declared?: AgentMetadata; images?: string[] } = {},
+    mentionNames,
+  }: {
+    requestId?: string
+    mentions?: string[]
+    mentionNames?: Record<string, string>
+    at?: number
+    declared?: AgentMetadata
+    images?: string[]
+  } = {},
 ) {
   const actor = actorOf(who, declared)
   const thread = actor && sessionThreadOf(declared)
@@ -248,6 +300,7 @@ async function addMessage(
     agent: actor ? { ...actor, ...(thread ? { thread } : {}) } : null,
     body,
     mentions: mentions.length ? mentions : null,
+    mentionNames: mentionNames ?? null,
     images: images.length ? images : null,
     version: drop.version,
     at,
@@ -256,16 +309,7 @@ async function addMessage(
   const insert = db.insert(dropPickMessages).values(row).onConflictDoNothing().returning({ id: dropPickMessages.id })
   // Use the persisted recipients even on a conflicting retry. Never fan out a new set of IDs for an old message.
   const [written, recipients] = row.mentions
-    ? await db.batch([
-        insert,
-        db
-          .insert(inboxPickMentions, "userId", "messageId")
-          .select(sql`SELECT u.id, m.id FROM drop_pick_messages m
-            JOIN user u ON u.id IN (SELECT value FROM json_each(m.mentions))
-            WHERE m.id = ${row.id} AND (m.agent IS NOT NULL OR m.user_id <> u.id)`)
-          .onConflictDoNothing()
-          .returning({ id: inboxPickMentions.userId }),
-      ])
+    ? await db.batch([insert, notifyMentions(row.id)])
     : ([await insert, []] as const)
   if (!written.length) {
     await deleteImages(images)
@@ -297,25 +341,8 @@ export async function replyToQuestion(
   { mentions = [], requestId }: { mentions?: string[]; requestId?: string } = {},
 ) {
   const decision = questionOf(drop, questionId)
-  const ids = [...new Set(mentions)]
-  if (ids.length) {
-    await checkQuestionMentions(drop, who, body, ids)
-    const hidden = ids.filter((id) => id !== drop.ownerId)
-    if (!decision.decide && hidden.length) {
-      const voters = await db
-        .select({ id: dropPicks.voter })
-        .from(dropPicks)
-        .where(
-          and(eq(dropPicks.dropId, drop.id), eq(dropPicks.questionId, questionId), inArray(dropPicks.voter, hidden)),
-        )
-      if (voters.length !== hidden.length)
-        throw new HTTPError({
-          status: 400,
-          message: "Someone you mentioned cannot see this thread yet. Use the drop chat.",
-        })
-    }
-  }
-  const message = await addMessage(drop, who, decision, body, { declared, mentions: ids, requestId })
+  const checked = await validatedMentions(drop, who, decision, body, mentions)
+  const message = await addMessage(drop, who, decision, body, { declared, ...checked, requestId })
   await noticeApproval(event, drop)
   return message
 }
@@ -393,7 +420,14 @@ export async function resolveQuestion(
   return toResolution({ ...values, by: who.name }, who)
 }
 
-export async function editAnswerMessage(event: H3Event, drop: DropRow, who: Identity, id: string, body: string) {
+export async function editAnswerMessage(
+  event: H3Event,
+  drop: DropRow,
+  who: Identity,
+  id: string,
+  body: string,
+  mentions?: string[],
+) {
   pickable(drop, who)
   const mine = and(
     eq(dropPickMessages.id, id),
@@ -407,8 +441,34 @@ export async function editAnswerMessage(event: H3Event, drop: DropRow, who: Iden
   if (decision && Boolean(decision.decide) !== row.shared) throw stale()
   const text = body.trim()
   const editedAt = Date.now()
-  if (text) await db.update(dropPickMessages).set({ body: text, editedAt }).where(mine)
-  else {
+  if (text) {
+    if (mentions !== undefined) {
+      if (!decision && mentions.length) throw stale()
+      const checked = decision ? await validatedMentions(drop, who, decision, text, mentions, row.mentionNames) : {}
+      row.mentions = checked.mentions ?? null
+      row.mentionNames = checked.mentionNames ?? null
+    }
+    const update = db
+      .update(dropPickMessages)
+      .set({ body: text, editedAt, mentions: row.mentions, mentionNames: row.mentionNames })
+      .where(mine)
+    if (mentions === undefined) await update
+    else {
+      const [, , recipients] = await db.batch([
+        update,
+        db
+          .delete(inboxPickMentions)
+          .where(
+            and(
+              eq(inboxPickMentions.messageId, id),
+              sql`${inboxPickMentions.userId} NOT IN (SELECT value FROM json_each(${JSON.stringify(row.mentions ?? [])}))`,
+            ),
+          ),
+        notifyMentions(id),
+      ])
+      if (recipients.length) await notifyInbox(recipients.map((recipient) => recipient.id))
+    }
+  } else {
     await db.delete(dropPickMessages).where(mine)
     await deleteImages(row.images ?? [])
     if (!row.body) {
@@ -511,7 +571,7 @@ function pickable(drop: DropRow, who: Identity) {
     throw new HTTPError({ status: 403, statusText: "Only people who can comment on this drop can pick an option." })
 }
 
-export type Answer = { options: number[]; text?: string; images?: string[]; message?: boolean }
+export type Answer = { options: number[]; text?: string; images?: string[]; message?: boolean; mentions?: string[] }
 
 const stale = () =>
   new HTTPError({ status: 409, statusText: "A newer revision is available. Open it before deciding." })
@@ -525,6 +585,7 @@ const changed = () =>
 async function pickBefore(dropId: string, id: string, voter: string) {
   const [row] = await db
     .select({
+      answerId: dropPicks.answerId,
       choices: dropPicks.choices,
       text: dropPicks.text,
       images: dropPicks.images,
@@ -569,10 +630,21 @@ export async function changePick(
     if (bound) throw new HTTPError({ status: 400, statusText: "This drop has no such question." })
     throw new HTTPError({ status: 409, statusText: "The newer revision no longer asks this question." })
   }
+  if (answer?.mentions?.length && (!answer.message || !answer.text?.trim()))
+    throw new HTTPError({ status: 400, message: "Write a message to mention someone." })
+  const checked = await validatedMentions(
+    drop,
+    who,
+    decision,
+    answer?.text?.trim() ?? "",
+    answer?.mentions,
+    undefined,
+    true,
+  )
   const voter = voterFor(Boolean(decision.decide), who)
   const current = and(eq(drops.id, drop.id), eq(drops.version, version), eq(revisedAt, revision))!
   const post = async (body: string, images: string[], at?: number) => {
-    const message = await addMessage(drop, who, decision, body, { at, images, requestId })
+    const message = await addMessage(drop, who, decision, body, { at, images, requestId, ...checked })
     await noticeApproval(event, drop)
     return { message, ...(await answerState(drop, who, decision)) }
   }
@@ -659,6 +731,8 @@ export async function changePick(
     }
     return post("", added, at)
   }
+  // A vote with a message is delivered through that message. An unchanged vote keeps its receipt.
+  const answerId = unchanged ? before.answerId : answer.message && (said || added.length) ? null : crypto.randomUUID()
   const saved = await db
     .insert(dropPicks)
     .select(
@@ -667,6 +741,7 @@ export async function changePick(
           dropId: drops.id,
           questionId: sql<string>`${id}`.as("question_id"),
           voter: sql<string>`${voter}`.as("voter"),
+          answerId: sql<string | null>`${answerId}`.as("answer_id"),
           userId: sql<string>`${who.userId}`.as("user_id"),
           choices: sql<string>`${JSON.stringify(choices)}`.as("choices"),
           text: sql<string | null>`${text ?? null}`.as("text"),
@@ -682,6 +757,7 @@ export async function changePick(
       target: [dropPicks.dropId, dropPicks.questionId, dropPicks.voter],
       set: {
         userId: who.userId,
+        answerId,
         choices,
         text: text ?? null,
         images: images.length ? images : null,
@@ -698,7 +774,7 @@ export async function changePick(
   await deleteImages(previousImages.filter((image) => !kept.includes(image)))
   const message =
     answer.message && (said || added.length)
-      ? await addMessage(drop, who, decision, said ?? "", { at, images: added, requestId })
+      ? await addMessage(drop, who, decision, said ?? "", { at, images: added, requestId, ...checked })
       : undefined
   await noticeApproval(event, drop)
   const attached = await answerImagesById(images)

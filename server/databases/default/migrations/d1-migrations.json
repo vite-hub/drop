@@ -88,5 +88,6 @@
   "20261219143014_device_login": "0083_device_login.sql",
   "20261221074606_user_username": "0084_user_username.sql",
   "20261221075456_question_mentions": "0085_question_mentions.sql",
-  "20261221080450_agent_mentions": "0086_agent_mentions.sql"
+  "20261221080450_agent_mentions": "0086_agent_mentions.sql",
+  "20261221081421_question_routing": "0087_question_routing.sql"
 }
