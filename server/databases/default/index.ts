@@ -39,29 +39,34 @@ import {
   oauthResource,
 } from "./oauth"
 
-export const user = sqliteTable("user", {
-  id: text("id").primaryKey(),
-  name: text("name").notNull(),
-  email: text("email").notNull().unique(),
-  emailVerified: integer("email_verified", { mode: "boolean" }).default(false).notNull(),
-  image: text("image"),
-  role: text("role"),
-  plan: text("plan", { enum: ["free", "pro", "unlimited"] }),
-  shareApprovedAt: integer("share_approved_at"),
-  githubCreatedAt: integer("github_created_at"),
-  banned: integer("banned", { mode: "boolean" }).default(false),
-  banReason: text("ban_reason"),
-  banExpires: integer("ban_expires", { mode: "timestamp_ms" }),
-  stripeCustomerId: text("stripe_customer_id"),
-  isAnonymous: integer("is_anonymous", { mode: "boolean" }).default(false),
-  createdAt: integer("created_at", { mode: "timestamp_ms" })
-    .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
-    .notNull(),
-  updatedAt: integer("updated_at", { mode: "timestamp_ms" })
-    .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
-    .$onUpdate(() => new Date())
-    .notNull(),
-})
+export const user = sqliteTable(
+  "user",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    username: text("username"),
+    email: text("email").notNull().unique(),
+    emailVerified: integer("email_verified", { mode: "boolean" }).default(false).notNull(),
+    image: text("image"),
+    role: text("role"),
+    plan: text("plan", { enum: ["free", "pro", "unlimited"] }),
+    shareApprovedAt: integer("share_approved_at"),
+    githubCreatedAt: integer("github_created_at"),
+    banned: integer("banned", { mode: "boolean" }).default(false),
+    banReason: text("ban_reason"),
+    banExpires: integer("ban_expires", { mode: "timestamp_ms" }),
+    stripeCustomerId: text("stripe_customer_id"),
+    isAnonymous: integer("is_anonymous", { mode: "boolean" }).default(false),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [uniqueIndex("user_username_idx").on(sql`lower(${table.username})`)],
+)
 
 export const dropPins = sqliteTable(
   "drop_pins",
