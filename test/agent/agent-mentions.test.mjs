@@ -146,3 +146,84 @@ test("a vote with a free reply is one delivery to the asking agent, with no agen
   assert.equal(pending[0].messageId, sql.prepare("SELECT id FROM drop_pick_messages WHERE agent IS NULL").get().id)
   assert.deepEqual((await pull()).pending, [])
 })
+
+test("the original recipient survives deletion of the agent's question and a resolved thread stays closed", async () => {
+  await run(chat, { id: "doc", message: "Review?", agentKey: key })
+  const followup = await run(chat, { id: "doc", comment: 1, message: "My question", agentKey: other })
+  const { id } = sql.prepare("SELECT id FROM vitehub_comment_threads").get()
+  const response = await ask(mate, reply, `/api/comments/${id}/replies`, { method: "POST", id, body: { body: "Yes." } })
+  assert.equal(response.status, 200, response.text)
+  sql.prepare("DELETE FROM vitehub_comment_messages WHERE id=?").run(followup.messageId)
+  assert.deepEqual((await pull()).pending, [])
+  assert.equal((await pull({ key: other })).pending.length, 1)
+  sql.exec("UPDATE vitehub_comment_threads SET status='resolved',resolved_at=123")
+  assert.deepEqual((await pull({ key: other })).pending, [])
+  sql.exec("UPDATE vitehub_comment_threads SET status='open',resolved_at=NULL")
+  assert.deepEqual((await pull({ key: other })).pending, [])
+})
+
+test("explicit mentions override the preceding agent, and editing one away never falls back to another agent", async () => {
+  await run(chat, { id: "doc", message: "Review?", agentKey: key })
+  const [target] = (await pull({ id: "doc", key: other })).agents
+  const { id } = sql.prepare("SELECT id FROM vitehub_comment_threads").get()
+  const body = { body: `@${target.username} check this`, mentions: [target.id], agent: "Codex" }
+  const respond = (who) => ask(who, reply, `/api/comments/${id}/replies`, { method: "POST", id, body })
+  assert.notEqual((await respond(mate)).status, 200)
+  const response = await respond(ada)
+  assert.equal(response.status, 200, response.text)
+  assert.deepEqual((await pull()).pending, [])
+  const [item] = (await pull({ key: other })).pending
+  const { receipt } = await pull({ key: other, action: "claim", delivery: item.id })
+  await pull({ key: other, action: "ack", delivery: item.id, receipt })
+  sql.prepare("UPDATE vitehub_comment_messages SET mentions='[]' WHERE id=?").run(item.messageId)
+  assert.deepEqual((await pull()).pending, [])
+  assert.deepEqual((await pull({ key: other })).pending, [])
+})
+
+test("a session label or thread id cannot impersonate an agent, and bare text never routes", async () => {
+  const [target] = (await pull({ id: "doc" })).agents
+  const spoof = { ...agent, actorName: target.id }
+  const sent = await run(
+    chat,
+    { id: "doc", message: "Can you help?", agent: { session: { thread: target.id } } },
+    spoof,
+  )
+  const actor = JSON.parse(
+    sql.prepare("SELECT actor FROM vitehub_comment_messages WHERE id=?").get(sent.messageId).actor,
+  )
+  assert.notEqual(actor.id, target.id)
+  const { id } = sql.prepare("SELECT id FROM vitehub_comment_threads").get()
+  const response = await ask(ada, reply, `/api/comments/${id}/replies`, {
+    method: "POST",
+    id,
+    body: { body: `@${target.username} hello` },
+  })
+  assert.equal(response.status, 200, response.text)
+  assert.deepEqual((await pull()).pending, [])
+})
+
+test("unchanged votes keep one receipt, a changed vote supersedes it and closing suppresses stale work", async () => {
+  await poll()
+  await answer({ options: [1] })
+  const [first] = (await pull()).pending
+  await answer({ options: [1] })
+  assert.deepEqual((await pull()).pending, [first])
+  await answer({ options: [0] })
+  const { pending } = await pull()
+  assert.equal(pending.length, 1)
+  assert.notEqual(pending[0].id, first.id)
+  sql
+    .prepare("INSERT INTO drop_pick_resolutions (drop_id,question_id,shared,at) VALUES ('doc','layout',0,?)")
+    .run(Date.now())
+  assert.deepEqual((await pull()).pending, [])
+})
+
+test("the verified session can acknowledge a claim after resolving the thread", async () => {
+  await conversation()
+  const [item] = (await pull()).pending
+  const { receipt } = await pull({ action: "claim", delivery: item.id })
+  sql.prepare("UPDATE vitehub_comment_threads SET status='resolved',resolved_at=?").run(Date.now())
+  assert.deepEqual((await pull()).pending, [])
+  assert.equal((await pull({ action: "ack", delivery: item.id, receipt })).acknowledged, true)
+  assert.equal((await call(agent, sessions, { key: other, action: "ack", delivery: item.id, receipt })).isError, true)
+})

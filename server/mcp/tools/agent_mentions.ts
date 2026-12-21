@@ -43,7 +43,7 @@ export default defineMcpTool({
         ? { agents, pending: pending.map(publicDelivery) }
         : action === "claim"
           ? await takeDelivery(item)
-          : await acknowledgeDelivery(item, receipt)
+          : await acknowledgeDelivery(agents, delivery, receipt)
     return { content: [{ type: "text" as const, text: JSON.stringify(result) }], structuredContent: result }
   },
 })

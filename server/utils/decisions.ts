@@ -248,7 +248,6 @@ async function validatedMentions(
   const ids = [...new Set(mentions)]
   if (!ids.length) return {}
   const mentionNames = await checkQuestionMentions(drop, who, body, ids, previous)
-  // A verified agent belongs to this user and sees exactly the threads this user sees.
   const hidden = [...new Set(ids.map((id) => (id.startsWith("agent:") ? who.userId : id)))].filter(
     (id) => id !== drop.ownerId && (!voting || id !== who.userId),
   )
@@ -307,7 +306,6 @@ async function addMessage(
     editedAt: null,
   }
   const insert = db.insert(dropPickMessages).values(row).onConflictDoNothing().returning({ id: dropPickMessages.id })
-  // Use the persisted recipients even on a conflicting retry. Never fan out a new set of IDs for an old message.
   const [written, recipients] = row.mentions
     ? await db.batch([insert, notifyMentions(row.id)])
     : ([await insert, []] as const)
@@ -731,7 +729,6 @@ export async function changePick(
     }
     return post("", added, at)
   }
-  // A vote with a message is delivered through that message. An unchanged vote keeps its receipt.
   const answerId = unchanged ? before.answerId : answer.message && (said || added.length) ? null : crypto.randomUUID()
   const saved = await db
     .insert(dropPicks)
