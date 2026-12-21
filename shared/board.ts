@@ -647,12 +647,10 @@ export function boardChanges(board: Board, edit: BoardEdit, author: string) {
       const doomed = new Set([ref])
       const frameChildren = byFrame.get(ref)
       if (frameChildren) for (const child of frameChildren) doomed.add(child.id)
-      const doomedArrows: string[] = []
       for (const id of doomed) {
         const arrows = arrowsByEnd.get(id)
-        if (arrows) for (const arrow of arrows) doomedArrows.push(arrow.id)
+        if (arrows) for (const arrow of arrows) doomed.add(arrow.id)
       }
-      for (const id of doomedArrows) doomed.add(id)
       const doomedLabels: string[] = []
       for (const id of doomed) {
         const labels = byContainer.get(id)
@@ -722,8 +720,10 @@ export function boardOutline(board: Board) {
     if (!liveById.has(element.id)) liveById.set(element.id, element)
     if (element.containerId) continue
     if (element.type === "arrow") links.push(element)
-    else if (isFrame(element)) frames.push(element)
-    else shapes.push(element)
+    else {
+      if (isFrame(element)) frames.push(element)
+      shapes.push(element)
+    }
   }
   const name = (id?: string) => {
     const item = id ? liveById.get(id) : undefined
@@ -754,7 +754,7 @@ export function boardOutline(board: Board) {
   for (const item of shapes) {
     const bucket = item.frameId ? byFrame.get(item.frameId) : undefined
     if (bucket) bucket.push(item)
-    else loose.push(item)
+    else if (!isFrame(item)) loose.push(item)
   }
   loose.sort(byPlace)
   const parts = frames.map((frame) => {

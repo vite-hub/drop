@@ -176,3 +176,24 @@ test("parseBoard rejects malformed element entries and filters invalid board ele
   file.elements.push({ type: "rectangle" })
   assert.throws(() => parseBoard(JSON.stringify(file)), /Not a board/)
 })
+
+test("removing an endpoint also removes dependent arrows and their labels", () => {
+  const board = made()
+  const first = board.elements.find((element) => element.type === "arrow")
+  const edges = [{ from: first.id, to: "idea", label: "follow up" }]
+  const linked = applyChanges(board, boardChanges(board, { edges }, "Claude").put)
+  const removed = applyChanges(linked, boardChanges(linked, { remove: ["signup"] }, "Claude").put)
+  for (const arrow of linked.elements.filter((element) => element.type === "arrow")) {
+    assert.equal(byId(removed, arrow.id).isDeleted, true)
+    assert.equal(byId(removed, `${arrow.id}:text`).isDeleted, true)
+  }
+})
+
+test("a nested frame appears inside its parent and heads its own section", () => {
+  const board = made()
+  const add = [{ id: "inner", type: "frame", in: "flow" }]
+  const outline = boardOutline(applyChanges(board, boardChanges(board, { add }, "Claude").put))
+  assert.match(outline, /^  frame inner /m)
+  assert.match(outline, /^frame inner /m)
+  assert.doesNotMatch(outline, /^  frame flow /m)
+})
