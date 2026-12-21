@@ -177,7 +177,7 @@ export function actorOf(who: Identity | null, declared?: AgentMetadata): Comment
   const signedIn = client?.label ?? (who.actorName.trim().slice(0, 80) || "Agent")
   const { label, via } = declaredAgent(signedIn, declared?.harness, declared?.through)
   return {
-    id: client?.key ?? signedIn.toLowerCase(),
+    id: who.agentTarget ?? client?.key ?? (/^agent:/i.test(signedIn) ? "agent" : signedIn.toLowerCase()),
     name: label,
     ...(via ? { via } : {}),
     ...(declared?.model ? { model: declared.model } : {}),

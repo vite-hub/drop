@@ -28,6 +28,7 @@ export interface Identity {
   role: Role
   actorKind: ActorKind
   actorName: string
+  agentTarget?: string
   teams?: Record<string, TeamRole>
 }
 
