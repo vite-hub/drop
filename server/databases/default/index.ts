@@ -4,6 +4,7 @@ import type { DropAction, DropChoice } from "../../../shared/types.ts"
 import { sql } from "drizzle-orm"
 import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core"
 import { dropAgentSessions } from "./agent-feed"
+import { agentDeliveries, agentPublications, agentTargets } from "./agent-mentions"
 import { quotaReservations } from "./quotas"
 import { abuseReports } from "./trust"
 import { skillSettings } from "./skills"
@@ -39,29 +40,34 @@ import {
   oauthResource,
 } from "./oauth"
 
-export const user = sqliteTable("user", {
-  id: text("id").primaryKey(),
-  name: text("name").notNull(),
-  email: text("email").notNull().unique(),
-  emailVerified: integer("email_verified", { mode: "boolean" }).default(false).notNull(),
-  image: text("image"),
-  role: text("role"),
-  plan: text("plan", { enum: ["free", "pro", "unlimited"] }),
-  shareApprovedAt: integer("share_approved_at"),
-  githubCreatedAt: integer("github_created_at"),
-  banned: integer("banned", { mode: "boolean" }).default(false),
-  banReason: text("ban_reason"),
-  banExpires: integer("ban_expires", { mode: "timestamp_ms" }),
-  stripeCustomerId: text("stripe_customer_id"),
-  isAnonymous: integer("is_anonymous", { mode: "boolean" }).default(false),
-  createdAt: integer("created_at", { mode: "timestamp_ms" })
-    .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
-    .notNull(),
-  updatedAt: integer("updated_at", { mode: "timestamp_ms" })
-    .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
-    .$onUpdate(() => new Date())
-    .notNull(),
-})
+export const user = sqliteTable(
+  "user",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    username: text("username"),
+    email: text("email").notNull().unique(),
+    emailVerified: integer("email_verified", { mode: "boolean" }).default(false).notNull(),
+    image: text("image"),
+    role: text("role"),
+    plan: text("plan", { enum: ["free", "pro", "unlimited"] }),
+    shareApprovedAt: integer("share_approved_at"),
+    githubCreatedAt: integer("github_created_at"),
+    banned: integer("banned", { mode: "boolean" }).default(false),
+    banReason: text("ban_reason"),
+    banExpires: integer("ban_expires", { mode: "timestamp_ms" }),
+    stripeCustomerId: text("stripe_customer_id"),
+    isAnonymous: integer("is_anonymous", { mode: "boolean" }).default(false),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [uniqueIndex("user_username_idx").on(sql`lower(${table.username})`)],
+)
 
 export const dropPins = sqliteTable(
   "drop_pins",
@@ -290,6 +296,7 @@ export const dropPicks = sqliteTable(
       .references(() => drops.id, { onDelete: "cascade" }),
     questionId: text("question_id").notNull(),
     voter: text("voter").notNull().default(""),
+    answerId: text("answer_id"),
     userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
     choices: text("choices", { mode: "json" }).$type<DropChoice[]>().notNull(),
     text: text("text"),
@@ -313,12 +320,37 @@ export const dropPickMessages = sqliteTable(
     userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
     agent: text("agent", { mode: "json" }).$type<{ id: string; name?: string; via?: string; thread?: string }>(),
     body: text("body").notNull(),
+    mentions: text("mentions", { mode: "json" }).$type<string[]>(),
+    mentionNames: text("mention_names", { mode: "json" }).$type<Record<string, string>>(),
     images: text("images", { mode: "json" }).$type<string[]>(),
     version: integer("version").notNull(),
     at: integer("at").notNull(),
     editedAt: integer("edited_at"),
   },
   (table) => [index("drop_pick_messages_question_idx").on(table.dropId, table.questionId, table.at)],
+)
+
+export const inboxPickMentions = sqliteTable(
+  "inbox_pick_mentions",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    messageId: text("message_id")
+      .notNull()
+      .references(() => dropPickMessages.id, { onDelete: "cascade" }),
+    readAt: integer("read_at"),
+    done: integer("done", { mode: "boolean" }),
+    doneBy: text("done_by"),
+    snoozedUntil: integer("snoozed_until"),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.messageId] }),
+    index("inbox_pick_mentions_message_idx").on(table.messageId),
+    index("inbox_pick_mentions_wake_idx")
+      .on(table.userId, table.snoozedUntil)
+      .where(sql`${table.snoozedUntil} IS NOT NULL`),
+  ],
 )
 
 export const dropPickResolutions = sqliteTable(
@@ -515,6 +547,9 @@ export {
 
 export default defineDatabase({
   schema: {
+    agentTargets,
+    agentPublications,
+    agentDeliveries,
     dropAgentSessions,
     appUploads,
     quotaReservations,
@@ -539,6 +574,7 @@ export default defineDatabase({
     inboxDeliveries,
     inboxFollows,
     inboxMessages,
+    inboxPickMentions,
     inboxTaskReceipts,
     dropApprovals,
     dropDecisionKeys,

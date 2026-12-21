@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CommentComposer, type CommentComposerSubmit } from "@vite-hub/ui-composer"
+import { CommentComposer, type CommentComposerSubmit } from "vite-hub/ui"
 import { COMMENT_IMAGE_TYPES } from "#shared/schemas"
 
 const { label = "Comment on this item", placeholder } = defineProps<{ label?: string; placeholder?: string }>()

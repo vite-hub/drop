@@ -1,3 +1,4 @@
+import { publicationSession } from "../agent-mentions"
 import type { AgentMetadata } from "#shared/agent"
 import { and, eq, exists, inArray, isNotNull, isNull, lte, ne, notExists, sql } from "drizzle-orm"
 import { type H3Event, HTTPError } from "vite-hub/server"
@@ -504,6 +505,7 @@ export async function createDocDrop(
           [
             ...(archive ? [archive] : []),
             ...write,
+            ...(await publicationSession(who, row, who.agentKeyHash, agent?.harness)),
             ...(input.decisionKey
               ? [db.insert(dropDecisionKeys).values({ ownerId, key: input.decisionKey, dropId: row.id })]
               : []),
@@ -876,11 +878,13 @@ export async function publishApp(
             size: bytes.byteLength,
           })),
         ]
+        const session = await publicationSession(who, next, who.agentKeyHash, next.agent?.harness)
         const consume = input.staged ? [consumeUpload(input.staged)] : []
         if (!row) {
           await quota.commit([
             ...consume,
             db.insert(drops).values(next),
+            ...session,
             ...quota.fileInserts(fileRows),
             ...(folder ? [touchFolder(folder.id, now)] : []),
           ])
@@ -948,7 +952,7 @@ export async function publishApp(
             ),
           )
           await quota.commit(
-            [...consume, update, ...deletes, ...inserts],
+            [...consume, update, ...session, ...deletes, ...inserts],
             exists(db.select({ id: drops.id }).from(drops).where(won)),
           )
           committedPublish = true

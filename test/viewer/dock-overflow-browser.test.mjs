@@ -163,7 +163,7 @@ const entry = `
   window.injectDropComments = () => ({
     user: { id: "me", name: "Me" },
     people: Vue.ref([]),
-    users: async () => [],
+    users: async () => new URL(location.href).searchParams.has("retry") ? [{ id: "ada", name: "Ada", username: "ada-l" }] : [],
     addPageComment: async (body, files) => {
       if (window.failSend) return { error: "Offline. Try again." }
       window.sent.push({ kind: "page", body, files: files.length, ...(appPage.value ? { page: appPage.value } : {}) })
@@ -889,7 +889,7 @@ test("the poll checkmark stroke stays off the attach and send icons", async () =
   await openDock(page, "?decision&answered")
   const panel = page.locator(".panel[data-open]")
   const strokes = await panel
-    .locator(".line svg")
+    .locator(".composer [data-slot=prompt-input-toolbar] button svg")
     .evaluateAll((icons) => icons.map((icon) => getComputedStyle(icon).stroke))
   assert.deepEqual(strokes, ["none", "none"])
   assert.notEqual(await panel.locator(".mark svg").evaluate((icon) => getComputedStyle(icon).stroke), "none")
@@ -1092,7 +1092,7 @@ for (const [name, engine, device] of [
           optionText: rect(open.querySelector(".body")).left,
           rowCircle: row ? middle(rect(row.querySelector(".state"))) : null,
           rowText: row ? rect(row.querySelector(".rtext")).left : null,
-          attach: middle(rect(open.querySelector(".attach"))),
+          attach: middle(rect(open.querySelector(".composer [data-slot=prompt-input-attach]"))),
           typed:
             rect(open.querySelector("textarea")).left +
             parseFloat(getComputedStyle(open.querySelector("textarea")).paddingLeft),
@@ -1462,8 +1462,9 @@ test("a failed answer save retains staged additions and removals for retry", asy
   await openDock(page, "?decision&retry")
   const panel = page.locator(".panel[data-open]")
   const oldImage = panel.getByRole("button", { name: "Remove old.png" })
-  const stagedImage = panel.getByRole("button", { name: "Remove staged.png" })
-  const input = panel.getByRole("textbox")
+  // The composer folds its pictures into a stack, and their buttons are inert until it fans out.
+  const stagedImage = panel.getByRole("button", { name: "Remove staged.png", includeHidden: true })
+  const input = panel.locator("textarea")
   const save = panel.getByRole("button", { name: "Save answer" })
   await oldImage.click()
   await panel.locator("form").evaluate((form) => {
@@ -1471,19 +1472,25 @@ test("a failed answer save retains staged additions and removals for retry", asy
     dataTransfer.items.add(new File(["image"], "staged.png", { type: "image/png" }))
     form.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer }))
   })
-  await input.fill("Updated")
+  await input.fill("Updated @ada")
+  await panel.getByRole("option", { name: /ada-l/ }).waitFor()
+  await input.press("Enter")
   await save.click()
   await page.evaluate(() => window.finishDecisionSave(false))
-  assert.equal(await stagedImage.count(), 1)
+  await panel.getByRole("group", { name: "Attached 1 picture" }).hover()
+  await stagedImage.click({ trial: true })
   assert.equal(await oldImage.count(), 0)
-  assert.equal(await input.inputValue(), "Updated")
+  assert.equal((await input.inputValue()).trim(), "Updated @ada-l")
 
+  await page.evaluate(() => (window.answer = undefined))
   await save.click()
+  assert.equal(await page.evaluate(() => window.answer.text), "Updated @ada-l")
+  assert.deepEqual(await page.evaluate(() => window.answer.mentions), ["ada"])
   assert.deepEqual(await page.evaluate(() => window.answer.files.map((file) => file.name)), ["staged.png"])
   assert.equal(await page.evaluate(() => window.answer.images), undefined)
   await page.evaluate(() => window.finishDecisionSave(true))
   await panel.getByRole("button", { name: "Remove saved.png" }).waitFor()
-  assert.equal(await stagedImage.count(), 0)
+  await stagedImage.waitFor({ state: "detached" })
   assert.equal(await oldImage.count(), 0)
   assert.equal(await save.isDisabled(), true)
 })

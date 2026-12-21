@@ -23,6 +23,8 @@ export async function nextInboxWake(userId: string, from: number) {
       UNION ALL
       SELECT min(snoozed_until) FROM inbox_deliveries WHERE user_id = ${userId} AND snoozed_until >= ${from}
       UNION ALL
+      SELECT min(snoozed_until) FROM inbox_pick_mentions WHERE user_id = ${userId} AND snoozed_until >= ${from}
+      UNION ALL
       SELECT min(snoozed_until) FROM inbox_messages WHERE recipient_id = ${userId} AND snoozed_until >= ${from}
     )`)
   return wake!.at

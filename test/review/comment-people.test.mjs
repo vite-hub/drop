@@ -499,3 +499,33 @@ test("an authorized page upload stores its own blob and checks permissions befor
   ])
     assert.equal(await comments.options.readAttachment(other, { user: null, thread: {} }), null)
 })
+
+test("@ distinguishes homonyms before their first message and retains the original recipient across renames", async () => {
+  insertDrop("shared")
+  state.mode = "team"
+  state.who = who
+  sql.exec(`UPDATE user SET name = 'Bo Lind', username = 'second' WHERE id = 'root';
+    UPDATE user SET username = 'lindy', image = '/avatars/bo.png' WHERE id = 'bo'`)
+  assert.deepEqual(await listPeople("shared", "LINdY"), [
+    { id: "bo", name: "Bo Lind", username: "lindy", image: "/avatars/bo.png" },
+  ])
+  assert.deepEqual(
+    (await listPeople("shared", "Bo")).map(({ username }) => username),
+    ["lindy", "second"],
+  )
+  const sent = await comment("shared", { ...page, body: "@lindy review", mentions: ["bo"] })
+  assert.deepEqual(sent.mentionNames, { bo: "lindy" })
+  assert.equal(sent.people[0].username, "lindy")
+  sql.exec("UPDATE user SET username = 'new' WHERE id = 'bo'; UPDATE user SET username = 'lindy' WHERE id = 'root'")
+  await assert.rejects(reply(sent.id, { body: "@lindy stale", mentions: ["bo"] }), { status: 400 })
+  const edited = await within(
+    messagePatch,
+    request(`/api/comments/${sent.id}/messages/${sent.messageId}`, {
+      method: "PATCH",
+      body: { body: "@lindy review again", mentions: ["bo"] },
+      params: { id: sent.id, messageId: sent.messageId },
+    }),
+  )
+  assert.deepEqual(edited.mentions, ["bo"])
+  assert.deepEqual(edited.mentionNames, { bo: "lindy" })
+})

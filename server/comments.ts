@@ -9,6 +9,7 @@ import { blob } from "vite-hub/blob"
 import { db } from "vite-hub/database"
 import { commentReplySessions, commentResolutionSessions, member, user as users } from "./databases/default/index"
 import { type Identity, identify, identityOf } from "./utils/identity"
+import { agentsByIds, canMentionAgent, searchAgents } from "./utils/agent-mentions"
 import { sharePolicy } from "./utils/share"
 import { teamsEnabled } from "./utils/teams"
 
@@ -36,9 +37,11 @@ async function allowed(subject: CommentSubject | undefined, who: Identity | null
   return drop ? permissions(drop, who) : { view: false, comment: false, manage: false }
 }
 
-const person = (row: { id: string; name: string; image: string | null }): CommentUser => ({
+const personColumns = { id: users.id, name: users.name, username: users.username, image: users.image }
+const person = (row: Pick<typeof users.$inferSelect, keyof typeof personColumns>): CommentUser => ({
   id: row.id,
   name: row.name,
+  ...(row.username ? { username: row.username } : {}),
   ...(row.image ? { image: row.image } : {}),
 })
 
@@ -89,14 +92,14 @@ async function inCircle(circle: Circle | null, id: string) {
 
 async function searchPeople(query: string, limit: number, scope?: SQL) {
   const everyone = db
-    .select({ id: users.id, name: users.name, image: users.image })
+    .select(personColumns)
     .from(users)
     .where(and(notBanned, scope))
     .orderBy(asc(users.name), asc(users.id))
   const needle = foldName(query.slice(0, 40)).trim()
   if (!needle) return (await everyone.limit(limit)).map(person)
   return (await everyone)
-    .map((row) => ({ row, tier: rankMentionName(row.name, needle) }))
+    .map((row) => ({ row, tier: row.username?.startsWith(needle) ? 0 : rankMentionName(row.name, needle) }))
     .filter(({ tier }) => tier >= 0)
     .sort((a, b) => a.tier - b.tier)
     .slice(0, limit)
@@ -105,11 +108,17 @@ async function searchPeople(query: string, limit: number, scope?: SQL) {
 
 export async function peopleByIds(ids: readonly string[]): Promise<CommentUser[]> {
   if (!ids.length) return []
-  const rows = await db
-    .select({ id: users.id, name: users.name, image: users.image })
-    .from(users)
-    .where(and(notBanned, inArray(users.id, [...ids])))
-  return rows.map(person)
+  const members = ids.filter((id) => !id.startsWith("agent:"))
+  const [rows, agents] = await Promise.all([
+    members.length
+      ? db
+          .select(personColumns)
+          .from(users)
+          .where(and(notBanned, inArray(users.id, members)))
+      : [],
+    agentsByIds(ids),
+  ])
+  return [...rows.map(person), ...agents]
 }
 
 export default defineComments({
@@ -151,9 +160,16 @@ export default defineComments({
 
   people: {
     async search(query, limit, { user, thread, subject }) {
-      const circle = await circleOf(subject ?? thread?.subject, identityIn(user))
+      const on = subject ?? thread?.subject
+      const circle = await circleOf(on, identityIn(user))
       const scope = circle ? (circle.onTeam ? or(circle.onDrop, circle.onTeam) : circle.onDrop) : undefined
-      return searchPeople(query, limit, scope)
+      const [people, agents] = await Promise.all([
+        searchPeople(query, limit, scope),
+        user && !user.guest && (on?.kind === "drop" || on?.kind === "site")
+          ? searchAgents(on.id, user.id, query, limit)
+          : [],
+      ])
+      return [...agents.slice(0, 2), ...people, ...agents.slice(2)].slice(0, limit)
     },
     byIds: peopleByIds,
   },
@@ -161,8 +177,11 @@ export default defineComments({
   async canMention({ user, person: mentioned, subject, thread }) {
     if (!user || user.guest) return false
     const on = subject ?? thread?.subject
+    if (mentioned.id.startsWith("agent:"))
+      return (on?.kind === "drop" || on?.kind === "site") && canMentionAgent(on.id, user.id, mentioned.id)
     const who = await identityOf(mentioned.id)
     if (!who || !(await allowed(on, who)).view) return false
+    if (user.id === mentioned.id) return true
     const edited = editing.getStore()
     if (thread?.messages.find((message) => message.id === edited)?.mentions.includes(mentioned.id)) return true
     return inCircle(await circleOf(on, identityIn(user) ?? (await identityOf(user.id))), mentioned.id)

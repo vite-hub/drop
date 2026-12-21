@@ -14,14 +14,22 @@ import type {
   DropPickMessage,
   DropThreadResolution,
 } from "#shared/types"
-import { dropPickMessages, dropPickResolutions, dropPicks, drops, user } from "../databases/default/index"
-import { actorOf, agentOf, appendToGroup, sessionThreadOf } from "./comments"
+import {
+  dropPickMessages,
+  dropPickResolutions,
+  dropPicks,
+  drops,
+  inboxPickMentions,
+  user,
+} from "../databases/default/index"
+import { actorOf, agentOf, appendToGroup, checkQuestionMentions, sessionThreadOf } from "./comments"
 import { permissions } from "./drops/access"
 import type { DropRow } from "./drops/types"
 import type { Identity } from "./identity"
 import { answerImagesById, type CommentImage, deleteImages, imageParent, storeImages } from "./comment-images"
 import { MAX_POLLS_MARKDOWN, pollsOf } from "./decision-polls"
 import { isAttachment } from "./nodes"
+import { notifyInbox } from "./inbox-notices"
 import { noticeApproval } from "./presence"
 
 export const DecisionsInput = v.pipe(
@@ -148,6 +156,8 @@ const toMessage = (row: MessageRow, who: Identity | null, files: Files): DropPic
   return {
     id: row.id,
     body: row.body,
+    ...(row.mentions ? { mentions: row.mentions } : {}),
+    ...(row.mentionNames ? { mentionNames: row.mentionNames } : {}),
     ...(images.length ? { images } : {}),
     by: who ? (agent?.name ?? row.by) : null,
     ...(agent && who && row.by ? { onBehalfOf: row.by } : {}),
@@ -208,10 +218,53 @@ const messageColumns = {
   userId: dropPickMessages.userId,
   agent: dropPickMessages.agent,
   body: dropPickMessages.body,
+  mentions: dropPickMessages.mentions,
+  mentionNames: dropPickMessages.mentionNames,
   images: dropPickMessages.images,
   version: dropPickMessages.version,
   at: dropPickMessages.at,
   editedAt: dropPickMessages.editedAt,
+}
+
+function notifyMentions(id: string) {
+  return db
+    .insert(inboxPickMentions, "userId", "messageId")
+    .select(sql`SELECT u.id, m.id FROM drop_pick_messages m
+            JOIN user u ON u.id IN (SELECT value FROM json_each(m.mentions))
+            WHERE m.id = ${id} AND (m.agent IS NOT NULL OR m.user_id <> u.id)`)
+    .onConflictDoNothing()
+    .returning({ id: inboxPickMentions.userId })
+}
+
+async function validatedMentions(
+  drop: DropRow,
+  who: Identity,
+  decision: DropDecision,
+  body: string,
+  mentions: string[] = [],
+  previous?: Record<string, string> | null,
+  voting = false,
+) {
+  const ids = [...new Set(mentions)]
+  if (!ids.length) return {}
+  const mentionNames = await checkQuestionMentions(drop, who, body, ids, previous)
+  const hidden = [...new Set(ids.map((id) => (id.startsWith("agent:") ? who.userId : id)))].filter(
+    (id) => id !== drop.ownerId && (!voting || id !== who.userId),
+  )
+  if (!decision.decide && hidden.length) {
+    const voters = await db
+      .select({ id: dropPicks.voter })
+      .from(dropPicks)
+      .where(
+        and(eq(dropPicks.dropId, drop.id), eq(dropPicks.questionId, decision.id), inArray(dropPicks.voter, hidden)),
+      )
+    if (voters.length !== hidden.length)
+      throw new HTTPError({
+        status: 400,
+        message: "Someone you mentioned cannot see this thread yet. Use the drop chat.",
+      })
+  }
+  return { mentions: ids, mentionNames }
 }
 
 async function addMessage(
@@ -224,7 +277,16 @@ async function addMessage(
     declared,
     images = [],
     requestId,
-  }: { requestId?: string; at?: number; declared?: AgentMetadata; images?: string[] } = {},
+    mentions = [],
+    mentionNames,
+  }: {
+    requestId?: string
+    mentions?: string[]
+    mentionNames?: Record<string, string>
+    at?: number
+    declared?: AgentMetadata
+    images?: string[]
+  } = {},
 ) {
   const actor = actorOf(who, declared)
   const thread = actor && sessionThreadOf(declared)
@@ -236,23 +298,33 @@ async function addMessage(
     userId: who.userId,
     agent: actor ? { ...actor, ...(thread ? { thread } : {}) } : null,
     body,
+    mentions: mentions.length ? mentions : null,
+    mentionNames: mentionNames ?? null,
     images: images.length ? images : null,
     version: drop.version,
     at,
     editedAt: null,
   }
-  const written = await db
-    .insert(dropPickMessages)
-    .values(row)
-    .onConflictDoNothing()
-    .returning({ id: dropPickMessages.id })
+  const insert = db.insert(dropPickMessages).values(row).onConflictDoNothing().returning({ id: dropPickMessages.id })
+  const [written, recipients] = row.mentions
+    ? await db.batch([insert, notifyMentions(row.id)])
+    : ([await insert, []] as const)
   if (!written.length) {
     await deleteImages(images)
     const [existing] = await db.select().from(dropPickMessages).where(eq(dropPickMessages.id, row.id))
-    if (!existing || existing.dropId !== drop.id || existing.questionId !== decision.id || existing.body !== body)
+    if (
+      !existing ||
+      existing.dropId !== drop.id ||
+      existing.questionId !== decision.id ||
+      existing.body !== body ||
+      existing.shared !== row.shared ||
+      existing.version !== row.version ||
+      JSON.stringify(existing.mentions) !== JSON.stringify(row.mentions)
+    )
       throw stale()
     return toMessage({ ...existing, by: who.name }, who, await answerImagesById(existing.images ?? []))
   }
+  if (recipients.length) await notifyInbox(recipients.map(({ id }) => id))
   if (!actor) await reopenQuestion(drop.id, decision)
   return toMessage({ ...row, by: who.name }, who, await answerImagesById(images))
 }
@@ -264,9 +336,11 @@ export async function replyToQuestion(
   questionId: string,
   body: string,
   declared?: AgentMetadata,
+  { mentions = [], requestId }: { mentions?: string[]; requestId?: string } = {},
 ) {
   const decision = questionOf(drop, questionId)
-  const message = await addMessage(drop, who, decision, body, { declared })
+  const checked = await validatedMentions(drop, who, decision, body, mentions)
+  const message = await addMessage(drop, who, decision, body, { declared, ...checked, requestId })
   await noticeApproval(event, drop)
   return message
 }
@@ -344,7 +418,14 @@ export async function resolveQuestion(
   return toResolution({ ...values, by: who.name }, who)
 }
 
-export async function editAnswerMessage(event: H3Event, drop: DropRow, who: Identity, id: string, body: string) {
+export async function editAnswerMessage(
+  event: H3Event,
+  drop: DropRow,
+  who: Identity,
+  id: string,
+  body: string,
+  mentions?: string[],
+) {
   pickable(drop, who)
   const mine = and(
     eq(dropPickMessages.id, id),
@@ -358,8 +439,34 @@ export async function editAnswerMessage(event: H3Event, drop: DropRow, who: Iden
   if (decision && Boolean(decision.decide) !== row.shared) throw stale()
   const text = body.trim()
   const editedAt = Date.now()
-  if (text) await db.update(dropPickMessages).set({ body: text, editedAt }).where(mine)
-  else {
+  if (text) {
+    if (mentions !== undefined) {
+      if (!decision && mentions.length) throw stale()
+      const checked = decision ? await validatedMentions(drop, who, decision, text, mentions, row.mentionNames) : {}
+      row.mentions = checked.mentions ?? null
+      row.mentionNames = checked.mentionNames ?? null
+    }
+    const update = db
+      .update(dropPickMessages)
+      .set({ body: text, editedAt, mentions: row.mentions, mentionNames: row.mentionNames })
+      .where(mine)
+    if (mentions === undefined) await update
+    else {
+      const [, , recipients] = await db.batch([
+        update,
+        db
+          .delete(inboxPickMentions)
+          .where(
+            and(
+              eq(inboxPickMentions.messageId, id),
+              sql`${inboxPickMentions.userId} NOT IN (SELECT value FROM json_each(${JSON.stringify(row.mentions ?? [])}))`,
+            ),
+          ),
+        notifyMentions(id),
+      ])
+      if (recipients.length) await notifyInbox(recipients.map((recipient) => recipient.id))
+    }
+  } else {
     await db.delete(dropPickMessages).where(mine)
     await deleteImages(row.images ?? [])
     if (!row.body) {
@@ -462,7 +569,7 @@ function pickable(drop: DropRow, who: Identity) {
     throw new HTTPError({ status: 403, statusText: "Only people who can comment on this drop can pick an option." })
 }
 
-export type Answer = { options: number[]; text?: string; images?: string[]; message?: boolean }
+export type Answer = { options: number[]; text?: string; images?: string[]; message?: boolean; mentions?: string[] }
 
 const stale = () =>
   new HTTPError({ status: 409, statusText: "A newer revision is available. Open it before deciding." })
@@ -476,6 +583,7 @@ const changed = () =>
 async function pickBefore(dropId: string, id: string, voter: string) {
   const [row] = await db
     .select({
+      answerId: dropPicks.answerId,
       choices: dropPicks.choices,
       text: dropPicks.text,
       images: dropPicks.images,
@@ -520,10 +628,21 @@ export async function changePick(
     if (bound) throw new HTTPError({ status: 400, statusText: "This drop has no such question." })
     throw new HTTPError({ status: 409, statusText: "The newer revision no longer asks this question." })
   }
+  if (answer?.mentions?.length && (!answer.message || !answer.text?.trim()))
+    throw new HTTPError({ status: 400, message: "Write a message to mention someone." })
+  const checked = await validatedMentions(
+    drop,
+    who,
+    decision,
+    answer?.text?.trim() ?? "",
+    answer?.mentions,
+    undefined,
+    true,
+  )
   const voter = voterFor(Boolean(decision.decide), who)
   const current = and(eq(drops.id, drop.id), eq(drops.version, version), eq(revisedAt, revision))!
   const post = async (body: string, images: string[], at?: number) => {
-    const message = await addMessage(drop, who, decision, body, { at, images, requestId })
+    const message = await addMessage(drop, who, decision, body, { at, images, requestId, ...checked })
     await noticeApproval(event, drop)
     return { message, ...(await answerState(drop, who, decision)) }
   }
@@ -610,6 +729,7 @@ export async function changePick(
     }
     return post("", added, at)
   }
+  const answerId = unchanged ? before.answerId : answer.message && (said || added.length) ? null : crypto.randomUUID()
   const saved = await db
     .insert(dropPicks)
     .select(
@@ -618,6 +738,7 @@ export async function changePick(
           dropId: drops.id,
           questionId: sql<string>`${id}`.as("question_id"),
           voter: sql<string>`${voter}`.as("voter"),
+          answerId: sql<string | null>`${answerId}`.as("answer_id"),
           userId: sql<string>`${who.userId}`.as("user_id"),
           choices: sql<string>`${JSON.stringify(choices)}`.as("choices"),
           text: sql<string | null>`${text ?? null}`.as("text"),
@@ -633,6 +754,7 @@ export async function changePick(
       target: [dropPicks.dropId, dropPicks.questionId, dropPicks.voter],
       set: {
         userId: who.userId,
+        answerId,
         choices,
         text: text ?? null,
         images: images.length ? images : null,
@@ -649,7 +771,7 @@ export async function changePick(
   await deleteImages(previousImages.filter((image) => !kept.includes(image)))
   const message =
     answer.message && (said || added.length)
-      ? await addMessage(drop, who, decision, said ?? "", { at, images: added, requestId })
+      ? await addMessage(drop, who, decision, said ?? "", { at, images: added, requestId, ...checked })
       : undefined
   await noticeApproval(event, drop)
   const attached = await answerImagesById(images)

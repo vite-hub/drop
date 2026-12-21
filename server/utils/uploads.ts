@@ -20,6 +20,7 @@ const UploadTicket = v.object({
   u: v.string(),
   k: v.picklist(ACTOR_KINDS),
   a: v.string(),
+  agentKeyHash: v.optional(v.string()),
   i: v.lazy(() => PublishInput),
   j: v.string(),
   e: v.number(),
@@ -32,6 +33,7 @@ export async function signUpload(event: H3Event, who: Identity, input: PublishIn
     u: who.userId,
     k: who.actorKind,
     a: who.actorName,
+    ...(who.agentKeyHash ? { agentKeyHash: who.agentKeyHash } : {}),
     i: input.file ? { ...input, file: { name: input.file.name } } : input,
     j: crypto.randomUUID(),
     e: now + (input.archive?.multipart ? 60 : UPLOAD_MINUTES) * 60_000,
@@ -54,7 +56,11 @@ export async function readUpload(event: H3Event, sealed: string, now = Date.now(
   const who = await ticketIdentity(event, ticket)
   if (!who) return null
   return {
-    who: { ...who, teams: await teamsOf(who.userId, event) },
+    who: {
+      ...who,
+      ...(ticket.agentKeyHash ? { agentKeyHash: ticket.agentKeyHash } : {}),
+      teams: await teamsOf(who.userId, event),
+    },
     input: ticket.i,
     id: ticket.j,
     expiresAt: ticket.e,
