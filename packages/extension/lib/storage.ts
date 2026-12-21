@@ -1,3 +1,4 @@
+import type { Capture } from "./capture"
 import { browser } from "wxt/browser"
 import type { Hand } from "./messages"
 
@@ -52,6 +53,7 @@ interface Local {
 }
 
 interface Session {
+  [capture: `capture:${number}`]: Capture
   [open: `open:${number}`]: string
   [folded: `folded:${number}`]: true
   [access: `access:${string}`]: Access

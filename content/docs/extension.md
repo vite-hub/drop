@@ -24,6 +24,20 @@ To leave your first comment, open a page and click **Drop** next to the address 
 
 The page still answers your mouse while you choose. To comment on a chart's tooltip or a menu that opens on hover, hover it open and click it. It stays open while you write, and the screenshot shows it.
 
+## Save a private HTML copy {#capture}
+
+Open the first screen in your app. Press **Drop** next to the address bar and choose **Start capture**. Allow access to this site if your browser asks. Stay signed in to the same Drop account in your browser and the extension.
+
+**Follow links** starts at two levels. If Home links to People and People links to a profile, Drop captures all three. Choose up to four levels, or **Current screen** to keep just the page you see.
+
+Drop opens up to two background tabs at a time and closes them after reading each page. It follows links and buttons with an explicit destination on the same origin, skipping pages assigned to another Drop. It visits each path once, using the first address it finds. For example, `/people?team=a` and `/people?team=b` count as one page. It skips common sign-out and action links and never clicks controls or submits forms. Pages load with your signed-in session, so only capture sites you trust.
+
+Open Drop again to check progress or choose **Stop exploring**. To add a menu, a view that uses the same path or a slow page after its data arrives, open it in your original tab and choose **Add this screen**. Check the screen list and destination, then choose **Save private drop**. **Discard** or closing the original tab clears the draft.
+
+Open the copy and follow links between captured pages, or pick a screen in the bottom corner. The HTML has one template per screen, so you can edit the source later. Saving another capture creates a separate drop.
+
+The copy includes rendered text, layout, readable styles and images, including personal data and content below the fold. It skips text field values, scripts, embedded frames and resources the browser won't let Drop read. Fonts, icons and images can look different. The copy has no live connection to the app. Automatic capture stops at 40 pages or 4 MiB.
+
 ## Connect your account {#connect}
 
 Press **Connect** on the welcome page, in the toolbar button's window, or in the extension's settings. You need two permissions to save comments as yourself.
@@ -51,7 +65,7 @@ The extension uses **drop.vitehub.dev** unless you pick another Drop. If your te
 
 Addresses must start with `https://`. Only a Drop on your own computer (`localhost`) may use `http://`. Press **Connect** next to each Drop you want to use. You can stay signed in to all of them.
 
-**Behind a sign-in proxy.** The extension sends no cookies, so a proxy that guards the whole host, rather than only `/signin/start` as in [Reuse GitHub oauth2-proxy](/docs/self-host/vps#auth-proxy), must let these paths through to Drop. Drop still checks the extension's token wherever it reads or saves comments.
+**Behind a sign-in proxy.** Comment requests send no cookies, so a proxy that guards the whole host, rather than only `/signin/start` as in [Reuse GitHub oauth2-proxy](/docs/self-host/vps#auth-proxy), must let these paths through to Drop. Drop still checks the extension's token wherever it reads or saves comments.
 
 | Path | Used for |
 | --- | --- |
@@ -60,7 +74,7 @@ Addresses must start with `https://`. Only a Drop on your own computer (`localho
 | `/api/review/` and everything under it | Comments, notes and the site list |
 | `/_vitehub/realtime/presence/` and everything under it | Seeing who else is on a reviewed site |
 
-The consent page at `/oauth` and `/api/auth/oauth2/authorize` open in a browser window with the person's cookies, so they stay behind the proxy.
+The consent page at `/oauth` and `/api/auth/oauth2/authorize` open in a browser window with the person's cookies, so they stay behind the proxy. Saving an HTML copy also uses your Drop session cookies for `/api/me` and `/api/files/private`.
 
 ## The hand and the toolbar {#toolbar}
 
@@ -80,7 +94,7 @@ In Chrome, the toolbar comes back as you move between pages of the same site, an
 
 By default, Drop opens when you press it. To have the hand appear automatically on one site, open that site, press **Drop**, turn on **On this site** and allow access to that site. If you decline, you can still open Drop by hand. To try again, reopen **Drop** and turn on **On this site**.
 
-For all sites, open **Settings**, choose **On every page** and press **Save**. Your browser asks for access to every site. Drop loads comments only where you have notes or a review. Elsewhere it tells your Drop nothing about the site until you send a comment. Press the hand or Drop's button to open the tools.
+For all sites, open **Settings**, choose **On every page** and press **Save**. Your browser asks for access to every site. Drop loads comments only where you have notes or a review. Elsewhere it tells your Drop nothing about the site until you send a comment or save a copy. Press the hand or Drop's button to open the tools.
 
 In Settings, **Saved sites** lists the sites where the hand appears automatically. You can remove a site there or turn off **On this site** when you visit it.
 
@@ -119,20 +133,20 @@ Every permission that reaches websites is optional. The extension asks for no si
 
 | Permission | What Drop uses it for |
 | --- | --- |
-| **Access to the current tab** (`activeTab`) | Put the toolbar on the page you're on, only after you press Drop, the shortcut, or **Comment with Drop**. It also takes the screenshot for a comment. |
-| **Scripting** (`scripting`) | Add the toolbar to that page. |
-| **Storage** (`storage`) | Remember your Drop's address, your sign-in, and your settings in this browser. |
+| **Access to the current tab** (`activeTab`) | Put the toolbar on the page you're on, only after you press Drop, the shortcut, or **Comment with Drop**. It also takes the screenshot for a comment and reads screens during a capture. |
+| **Scripting** (`scripting`) | Add the toolbar and read the rendered page during a capture. |
+| **Storage** (`storage`) | Remember your Drop's address, your sign-in, and your settings in this browser. Hold unsaved captures for the session. |
 | **Identity** (`identity`) | Open the sign-in window for your Drop when you connect. |
 | **Context menus** (`contextMenus`) | Add **Comment with Drop** when you right-click a page. |
 | **Your Drop's address** (optional) | Talk to your Drop. Asked for when you pick or connect a Drop. |
-| **One site** (optional) | Show the hand on that site every time. Asked for when you turn on **On this site**. |
+| **One site** (optional) | Show the hand when you turn on **On this site**, or read background tabs during automatic capture. |
 | **Every site** (optional) | Show the hand on every page. Asked for when you turn on **On every page**. |
 
-When you turn on **On every page**, your browser warns that Drop can "read and change all your data on all websites". Browsers say that about every extension that shows something on pages. Drop only draws the hand and your comments.
+When you turn on **On every page**, your browser warns that Drop can "read and change all your data on all websites". Browsers say that about every extension that shows something on pages. Capturing pages still requires **Start capture**.
 
 ## What's sent, and when {#data}
 
-The extension talks only to Drops you choose. It sends a page's comments and screenshots to the Drop selected for that page.
+The extension talks only to Drops you choose. It sends comments, screenshots and saved HTML copies to the Drop selected for that page.
 
 | You | The extension sends to your Drop |
 | --- | --- |
@@ -140,7 +154,9 @@ The extension talks only to Drops you choose. It sends a page's comments and scr
 | Press Drop on a site, once connected | A request for the list of sites where you have notes or reviews. It names no site. |
 | Browse with **On this site** or **On every page** on, once connected | The same list, at most every five minutes as pages open. It names no site. |
 | Open Drop on a site that has your notes or a review | That site's address, to find where comments go. |
-| Press **Send** | Your comment or reply: the text, any images you attach, the page's address, a description of the element you picked, where you clicked, a screenshot (with a second copy that has your box drawn on it), the window size and your browser's user agent. On a site with no notes and no review, this is when your Drop learns the site's address and makes your notes for it. |
+| Press **Start capture** or **Add this screen** | No capture data. The draft stays in the browser session. Automatic capture visits linked pages on the original site. |
+| Press **Save private drop** | A check of your signed-in account, then the HTML file named after the site, with your account email. |
+| Press **Send** | Your comment or reply: the text, any images you attach, the page's address, a description of the element you picked, where you clicked, a screenshot (with a second copy that has your box drawn on it), the window size and your browser's user agent. On a site with no notes and no review, this creates your notes for that site. |
 | Open Drop on a page of a site you've commented on | A request for that page's comments, to show them on the page. |
 | Comment on a shared review | Your face and cursor for the others on the review, as on a [live site](/docs/sites#presence). Notes have no one else to show. |
 
@@ -173,9 +189,11 @@ This section is the privacy policy of the Drop browser extension.
 
 **Who gets your data.** The extension sends page data only to the Drop selected for that page. It uses drop.vitehub.dev by default. You can connect other Drops and set rules for sites and pages. Whoever runs that Drop holds what you send, under that Drop's [terms](/terms). The extension sends nothing anywhere else: it has no analytics, no ads, and no tracking. Its makers run drop.vitehub.dev, so they hold your data only if that is your Drop.
 
-**What it sends, and when.** Nothing on a site until you press Drop there or turn on **On this site** or **On every page**. With them on, it sends only what [What's sent, and when](#data) lists. On a site where you have no notes and no review, Drop learns the site's address only when you send a comment there.
+**What it sends, and when.** Nothing on a site until you press Drop there or turn on **On this site** or **On every page**. With them on, it sends only what [What's sent, and when](#data) lists. On a site where you have no notes and no review, Drop learns the site's address when you send a comment there or save an HTML copy.
 
-**What it's for.** Everything the extension sends is used to save your comments and show them to you and, on a review, to the people it's shared with. The extension doesn't sell your data, use it for ads, or pass it to anyone but the Drop you connect. Its use of your data follows the Chrome Web Store User Data Policy, including the Limited Use requirements.
+**What it's for.** Drop saves your private HTML copies and shows your comments to you and anyone on the review. The extension doesn't sell your data, use it for ads, or pass it to anyone but the Drop you connect. Its use of your data follows the Chrome Web Store User Data Policy, including the Limited Use requirements.
+
+**HTML copies.** After **Start capture**, Drop visits linked pages on the same site in background tabs using your signed-in session, unless you choose **Current screen**. It keeps page addresses and rendered content in browser session storage until you save, discard or close the original tab. This can include private text, styles and images. Only **Save private drop** sends the copy, the site hostname and your account email to your selected Drop. It uses your browser's signed-in Drop session.
 
 **Screenshots.** A screenshot is taken only when you mark something for a comment, and leaves your browser only when you press **Send**. It shows the visible part of the tab, without Drop's toolbar.
 
@@ -183,6 +201,6 @@ This section is the privacy policy of the Drop browser extension.
 
 **Your notes.** Notes are private to you in your Drop's Browser notes folder. A review's comments and replies are seen, with your name, by the people that review is shared with. They also see your face and cursor while you have the toolbar open there.
 
-**Your control.** Every site permission is optional and can be taken back in the extension's settings or your browser's. [Disconnect](#disconnect) the extension in its settings, or on Drop's Agents page. Delete notes and comments in Drop.
+**Your control.** Every site permission is optional and can be taken back in the extension's settings or your browser's. [Disconnect](#disconnect) the extension in its settings, or on Drop's Agents page. Delete notes, comments and HTML copies in Drop.
 
 **Questions.** Contact whoever runs your Drop through its [contact page](/abuse), or open an issue at [github.com/vite-hub/drop](https://github.com/vite-hub/drop/issues).

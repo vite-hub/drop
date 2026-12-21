@@ -1,13 +1,6 @@
 import { browser } from "wxt/browser"
-import {
-  checkDrop,
-  currentDrop,
-  DEFAULT_DROP,
-  deployments,
-  originPattern,
-  remember,
-  type DropCheck,
-} from "./deployment"
+import { captureInfo, captureScreen, discardCapture, saveCapture, stopCapture } from "./capture"
+import { checkDrop, currentDrop, DEFAULT_DROP, deployments, remember, type DropCheck } from "./deployment"
 import { destination, dropFor, ruleAddress, toolbarDestination } from "./destinations"
 import {
   blocked,
@@ -25,7 +18,7 @@ import { host, start } from "./host"
 import { siteIndex } from "./notes"
 import { syncMarker } from "./marker"
 import { link, linked, links, setDeployment, unlink } from "./oauth"
-import { allowOrigin, hasOrigin, isFirefox } from "./permissions"
+import { allowOrigin, hasOrigin, isFirefox, releaseSiteAccess } from "./permissions"
 import { listen, type ContentHandlers, type PageHandlers } from "./router"
 import { local, session, trustedOnly } from "./storage"
 
@@ -60,7 +53,13 @@ async function siteState(tabId: number, kept: string[]): Promise<SiteState | und
   if (!parsed) return undefined
   const { origin, pathname } = parsed
   const reason = blocked(url, await policy()) ?? ((await hasOwnComments(tabId)) ? "own" : undefined)
-  return { origin, page: origin + pathname, kept: kept.includes(origin), ...(reason ? { blocked: reason } : {}) }
+  return {
+    origin,
+    granted: !reason || reason === "own" ? await hasOrigin(origin) : false,
+    page: origin + pathname,
+    kept: kept.includes(origin),
+    ...(reason ? { blocked: reason } : {}),
+  }
 }
 
 async function state(tabId?: number, selected?: string): Promise<State> {
@@ -73,13 +72,14 @@ async function state(tabId?: number, selected?: string): Promise<State> {
     return { drop, dropName: name, account: account && { name: account.name, email: account.email } }
   })
   const home = drops[0]!
-  if (site && !site.blocked) {
+  if (site && (!site.blocked || site.blocked === "own")) {
     const resolved = destination(new URL(site.page), rules, home.drop)
     selected = resolved.drop
     if (resolved.match !== site.origin) site.pattern = resolved.match
   }
   const active = drops.find(({ drop }) => drop === selected) ?? home
-  return { ...active, drops, rules, hand, kept, site }
+  const draft = tabId === undefined ? undefined : await session.get(`capture:${tabId}`)
+  return { ...active, drops, rules, hand, kept, site, capture: draft && captureInfo(draft) }
 }
 
 async function notifyTabs() {
@@ -246,11 +246,23 @@ const pageHandlers: PageHandlers = {
     }
     const rest = kept.filter((item) => item !== origin)
     await local.set("kept", rest)
-    const pattern = originPattern(origin)
-    const needed =
-      rest.some((item) => originPattern(item) === pattern) ||
-      (await deployments()).some(({ drop }) => originPattern(drop) === pattern)
-    if (!needed) await browser.permissions.remove({ origins: [pattern] })
+    await releaseSiteAccess(origin)
+    return state(tabId)
+  },
+  async "capture.add"({ tabId, origin, drop, depth, temporary }) {
+    await captureScreen(tabId, origin, drop, depth, temporary)
+    return state(tabId)
+  },
+  async "capture.stop"({ tabId }) {
+    await stopCapture(tabId)
+    return state(tabId)
+  },
+  async "capture.discard"({ tabId }) {
+    await discardCapture(tabId)
+    return state(tabId)
+  },
+  async "capture.save"({ tabId, count }) {
+    await saveCapture(tabId, count)
     return state(tabId)
   },
   async "tab.inject"({ tabId }) {
@@ -324,5 +336,8 @@ export function startBackground() {
     void (async () => onTabLoaded(tabId, tab, await policy(), await settings()))()
   })
 
-  browser.tabs.onRemoved.addListener((tabId) => void markClosed(tabId))
+  browser.tabs.onRemoved.addListener((tabId) => {
+    void discardCapture(tabId, true)
+    void markClosed(tabId)
+  })
 }
