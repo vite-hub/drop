@@ -28,6 +28,7 @@ Press Drop next to the address bar, then click anything on the page and write a 
 
 - Comment: click an element and write a note. Each note keeps a screenshot, the page's address and the element you picked.
 - Highlight: draw on the page with a marker, a pen or arrows, and comment on it.
+- Start capture follows links on one site in background tabs, two levels deep by default. Choose Save private drop to send the HTML copy, including personal data, to your Drop.
 - Measure: check sizes and gaps between elements.
 - See your notes on the page again when you come back.
 

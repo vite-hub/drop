@@ -37,12 +37,16 @@ supports Firefox 128 ESR, so `strict_min_version` stays at 128.0; older versions
 ## Permissions
 
 - **activeTab, scripting:** the review host goes into a tab only after a press (toolbar button, `Alt+Shift+D`, or the
-  "Comment with Drop" menu item), in the top frame only.
+  "Comment with Drop" menu item), in the top frame only. "Start capture" reads that tab and visits linked paths on the same origin in background tabs, up to 40 pages.
+  "Add this screen" records additional states. "Save private drop" checks the signed-in Drop account at `/api/me`
+  and posts the HTML to `/api/files/private` with that Drop's browser session. The copy uses a bundled navigation
+  script. The extension never executes the captured HTML.
 - **Host access is optional.** The manifest asks for none. `<all_urls>` is requested only when the user turns on
-  "On every page"; a single site's pattern only when they keep Drop on that site; the user's Drop address only when
+  "On every page"; a single site's pattern when they keep Drop on that site or start automatic capture; the user's Drop address only when
   they connect it.
+- **cookies:** Firefox requires this to open linked tabs in the source container. Drop does not read or write cookie values.
 - **identity:** `launchWebAuthFlow` signs in to the user's own Drop (OAuth 2.1 code flow with PKCE).
-- **storage:** the Drop address, the sign-in tokens (read only by the background), and the user's settings.
+- **storage:** the Drop address, the sign-in tokens (read only by the background), the user's settings and temporary capture drafts.
 - **contextMenus:** the "Comment with Drop" item.
 
 ## Data collection
@@ -51,12 +55,12 @@ supports Firefox 128 ESR, so `strict_min_version` stays at 128.0; older versions
 the person connects:
 
 - `browsingActivity`: the origin and page address of a site they open Drop on or comment on.
-- `websiteContent`: the screenshot and the element reference of each comment.
+- `websiteContent`: the screenshot and element reference of each comment, plus rendered text, styles and images in saved HTML copies.
 - `websiteActivity`: where they clicked for a comment, and their cursor while the toolbar is open on a shared review.
 - `personalCommunications`: their comments and replies, with any images they attach.
-- `authenticationInfo`: the OAuth tokens their Drop issues, kept in the background and sent only back to that Drop.
+- `authenticationInfo`: the OAuth tokens their Drop issues, kept in the background and sent only back to that Drop. Saving a copy uses the browser session on that Drop.
 - `personallyIdentifyingInfo`: the account name and email their Drop returns at sign-in; others on a shared review see
-  the name.
+  the name. The upload includes the email to check the destination account.
 
 The privacy policy is [PRIVACY.md](PRIVACY.md), published at https://drop.vitehub.dev/docs/extension#privacy.
 [PRIVACY-CLAIMS.md](PRIVACY-CLAIMS.md) names the test behind each of its claims.

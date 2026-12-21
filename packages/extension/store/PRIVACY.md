@@ -10,12 +10,13 @@ only if that is your Drop.
 
 **What it sends, and when.** Nothing on a site until you press Drop there or turn on **On this site** or **On every
 page**. With them on, it sends only what [What's sent, and when](https://drop.vitehub.dev/docs/extension#data) lists.
-On a site where you have no notes and no review, Drop learns the site's address only when you send a comment there.
+On a site where you have no notes and no review, Drop learns the site's address when you send a comment there or save an HTML copy.
 
-**What it's for.** Everything the extension sends is used to save your comments and show them to you and, on a review,
-to the people it's shared with. The extension doesn't sell your data, use it for ads, or pass it to anyone but the Drop
+**What it's for.** Drop saves your private HTML copies and shows your comments to you and anyone on the review. The extension doesn't sell your data, use it for ads, or pass it to anyone but the Drop
 you connect. Its use of your data follows the Chrome Web Store User Data Policy, including the Limited Use
 requirements.
+
+**HTML copies.** After **Start capture**, Drop visits linked pages on the same site in background tabs using your signed-in session, unless you choose **Current screen**. It keeps page addresses and rendered content in browser session storage until you save, discard or close the original tab. This can include private text, styles and images. Only **Save private drop** sends the copy, the site hostname and your account email to your selected Drop. It uses your browser's signed-in Drop session.
 
 **Screenshots.** A screenshot is taken only when you mark something for a comment, and leaves your browser only when
 you press **Send**. It shows the visible part of the tab, without Drop's toolbar.
@@ -30,7 +31,7 @@ open there.
 
 **Your control.** Every site permission is optional and can be taken back in the extension's settings or your
 browser's. [Disconnect](https://drop.vitehub.dev/docs/extension#disconnect) the extension in its settings, or on
-Drop's Agents page. Delete notes and comments in Drop.
+Drop's Agents page. Delete notes, comments and HTML copies in Drop.
 
 **Questions.** Contact whoever runs your Drop through its contact page (https://drop.vitehub.dev/abuse for
 drop.vitehub.dev), or open an issue at https://github.com/vite-hub/drop/issues.

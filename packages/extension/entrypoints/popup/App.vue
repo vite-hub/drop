@@ -4,7 +4,7 @@ import UiAvatar from "../../../../app/components/ui/Avatar.vue"
 import UiButton from "../../../../app/components/ui/Button.vue"
 import UiSwitch from "../../../../app/components/ui/Switch.vue"
 
-import { computed, onMounted, ref } from "vue"
+import { computed, onMounted, onScopeDispose, ref, watch } from "vue"
 import { browser } from "wxt/browser"
 import DropSelect from "../../components/DropSelect.vue"
 import { send, type InjectResult } from "../../lib/messages"
@@ -22,6 +22,19 @@ onMounted(async () => {
   if (tab?.id !== undefined) injected.value = await send("tab.inject", { tabId: tab.id }).catch(() => undefined)
   await act("state.get", tabId.value === undefined ? {} : { tabId: tabId.value })
 })
+
+const changed = ref(false)
+function refreshCapture(changes: object, area: string) {
+  if (area === "session" && tabId.value !== undefined && Object.hasOwn(changes, `capture:${tabId.value}`))
+    changed.value = true
+}
+watch([busy, changed], () => {
+  if (busy.value || !changed.value) return
+  changed.value = false
+  void act("state.get", { tabId: tabId.value })
+})
+browser.storage.onChanged.addListener(refreshCapture)
+onScopeDispose(() => browser.storage.onChanged.removeListener(refreshCapture))
 
 const site = computed(() => state.value?.site)
 const siteHost = computed(() => (site.value ? hostOf(site.value.origin) : undefined))
@@ -54,6 +67,29 @@ async function setKept(on: boolean) {
 
 function setRule(address: string, drop: string) {
   return act("rule.set", { address, drop, tabId: tabId.value })
+}
+
+const depth = ref(2)
+const capture = computed(() => state.value?.capture)
+const canCapture = computed(
+  () =>
+    state.value?.account?.email &&
+    siteAccess.value &&
+    site.value &&
+    (!site.value.blocked || site.value.blocked === "own") &&
+    (!capture.value || (site.value.origin === capture.value.origin && state.value.drop === capture.value.drop)),
+)
+
+async function addScreen() {
+  if (!site.value || tabId.value === undefined || !state.value) return
+  const { origin, granted } = site.value
+  const levels = capture.value ? 0 : depth.value
+  const temporary = levels > 0 && !granted
+  if (temporary && !(await allowOrigin(origin))) {
+    error.value = "Allow site access to follow links, or choose Current screen."
+    return
+  }
+  await act("capture.add", { tabId: tabId.value, origin, drop: state.value.drop, depth: levels, temporary })
 }
 
 const openOptions = () => browser.runtime.openOptionsPage()
@@ -103,6 +139,78 @@ const openOptions = () => browser.runtime.openOptionsPage()
           />
         </div>
       </fieldset>
+
+      <section v-if="tabId !== undefined && (canCapture || capture)" class="grid gap-2 border-b border-default p-4">
+        <template v-if="capture">
+          <p class="font-medium text-highlighted" role="status">
+            <span v-if="capture.running">Exploring… </span>{{ capture.titles.length }}
+            {{ capture.titles.length === 1 ? "screen" : "screens" }} captured
+          </p>
+          <ol class="max-h-24 list-decimal overflow-auto pl-5 text-muted">
+            <li v-for="(name, index) in capture.titles" :key="index" class="truncate">{{ name || "Untitled" }}</li>
+          </ol>
+          <p v-if="capture.error" class="text-error" role="alert">{{ capture.error }}</p>
+          <p class="text-xs text-muted">
+            Save a private HTML copy to {{ hostOf(capture.drop) }}. Visible personal data is included.
+          </p>
+          <UiButton
+            v-if="capture.running"
+            block
+            label="Stop exploring"
+            :disabled="!!busy"
+            @click="act('capture.stop', { tabId })"
+          />
+          <UiButton
+            v-else-if="canCapture"
+            block
+            label="Save private drop"
+            :disabled="!!busy"
+            :loading="busy === 'capture.save'"
+            @click="act('capture.save', { tabId, count: capture.titles.length })"
+          />
+          <p v-else class="text-muted">Return to {{ hostOf(capture.origin) }} and the original Drop account to save.</p>
+          <div class="flex gap-2">
+            <UiButton
+              v-if="canCapture && !capture.running"
+              class="flex-1"
+              variant="outline"
+              label="Add this screen"
+              :disabled="!!busy"
+              :loading="busy === 'capture.add'"
+              @click="addScreen"
+            />
+            <UiButton variant="ghost" label="Discard" :disabled="!!busy" @click="act('capture.discard', { tabId })" />
+          </div>
+        </template>
+        <template v-else>
+          <label class="flex items-center justify-between gap-2">
+            Follow links
+            <select
+              v-model="depth"
+              class="h-9 rounded-md bg-default px-2 text-highlighted ring ring-default ring-inset"
+            >
+              <option :value="0">Current screen</option>
+              <option v-for="level in 4" :key="level" :value="level">
+                {{ level }} {{ level === 1 ? "level" : "levels" }}
+              </option>
+            </select>
+          </label>
+          <UiButton
+            block
+            label="Start capture"
+            variant="outline"
+            :disabled="!!busy"
+            :loading="busy === 'capture.add'"
+            @click="addScreen"
+          />
+          <p class="text-xs text-muted">
+            <template v-if="depth"
+              >Visit up to 40 pages on {{ siteHost }} in background tabs. One copy per path.</template
+            >
+            Captures can include personal data. Review before saving privately.
+          </p>
+        </template>
+      </section>
 
       <UiSwitch
         v-if="site && !site.blocked"

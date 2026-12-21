@@ -33,6 +33,8 @@ export async function uploadFile(event: H3Event, who: Identity, privateUpload = 
     throw new HTTPError({ status: 400, statusText: "Exactly one file is required." })
   if (file.size > MAX_FILE_BYTES) throw new HTTPError({ status: 413, statusText: "The file exceeds the 4 MiB limit." })
 
+  if (privateUpload && form.has("ownerEmail") && form.get("ownerEmail") !== who.email)
+    throw new HTTPError({ status: 403, statusText: "The signed-in account changed." })
   if (privateUpload && ["document", "folder", "supersedes"].some((key) => form.has(key)))
     throw new HTTPError({ status: 400, statusText: "A private upload creates a new top-level drop." })
   const document = textValue(form.get("document"))

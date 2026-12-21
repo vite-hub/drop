@@ -239,6 +239,9 @@ test("the private CLI upload never inherits a team default or publishes into a s
   assert.equal(result.share, "private")
   state.who = teammate
   await assert.rejects(readFile(result.url), status(404))
+  body.set("ownerEmail", who.email)
+  await assert.rejects(upload(), status(403))
+  body.delete("ownerEmail")
   body.set("folder", "team-folder")
   await assert.rejects(upload(), status(400))
 })

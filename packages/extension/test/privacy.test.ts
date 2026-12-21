@@ -28,7 +28,14 @@ describe("the manifest", () => {
       expect(manifest.host_permissions).toBeUndefined()
       expect(manifest.content_scripts).toBeUndefined()
       expect(manifest.optional_host_permissions).toEqual(["<all_urls>"])
-      expect(manifest.permissions).toEqual(["activeTab", "scripting", "storage", "identity", "contextMenus"])
+      expect(manifest.permissions).toEqual([
+        "activeTab",
+        "scripting",
+        "storage",
+        "identity",
+        "contextMenus",
+        ...(browser === "firefox" ? ["cookies" as const] : []),
+      ])
     }
     vi.unstubAllEnvs()
   }, 30_000)

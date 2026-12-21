@@ -24,6 +24,7 @@ Press Drop next to the address bar, then click anything on the page and write a 
 What you can do
 - Comment: click an element and write a note. Each note keeps a screenshot, the page's address and the element you picked.
 - Highlight: draw on the page with a marker, a pen or arrows, and comment on it.
+- Start capture follows links on one site in background tabs, two levels deep by default. Choose Save private drop to send the HTML copy, including personal data, to your Drop.
 - Measure: check sizes and gaps between elements.
 - See your notes on the page again when you come back.
 
@@ -67,19 +68,19 @@ see [AMO-LISTING.md](AMO-LISTING.md); the PDF shot is for Chrome only.
 ### Single purpose
 
 ```text
-Drop lets a person comment on web pages: it puts a review toolbar on the page they choose and saves their comments, with screenshots, to their own Drop.
+Drop lets people review websites by saving comments, screenshots and private HTML copies of the pages they choose to their Drop.
 ```
 
 ### Permission justifications
 
 | Permission | Justification |
 | --- | --- |
-| `activeTab` | Puts the review toolbar on the current tab after the person presses the toolbar button, the keyboard shortcut or the "Comment with Drop" menu item, and takes the screenshot of the visible tab for a comment. |
-| `scripting` | Injects the review toolbar's script into the tab the person pressed Drop on, or into a site they chose to keep Drop on. |
-| `storage` | Keeps the address of the person's Drop, their sign-in to it, and their settings (where the hand shows, kept sites, any comment destinations saved by earlier versions) in the browser. |
+| `activeTab` | Puts the review toolbar on the current tab after the person presses the toolbar button, the keyboard shortcut or the "Comment with Drop" menu item, and takes the screenshot of the visible tab for a comment. Reads the tab during a user-started capture. |
+| `scripting` | Injects the review toolbar's script into the tab the person pressed Drop on, or into a site they chose to keep Drop on. Reads rendered screens during capture. |
+| `storage` | Keeps the address of the person's Drop, their sign-in to it, and their settings (where the hand shows, kept sites, any comment destinations saved by earlier versions) in the browser. Keeps capture drafts in session storage. |
 | `identity` | Opens the sign-in window of the person's Drop (OAuth with PKCE) when they connect the extension. |
 | `contextMenus` | Adds "Comment with Drop" to the page's right-click menu. |
-| Host permissions (optional, `<all_urls>`) | None at install. The browser asks for one site when the person turns on "On this site", for the person's Drop address when they connect it, and for all sites only when they turn on "On every page"; then the hand shows on every page, and comments load only on sites where they have notes or a review. Turning a switch off gives the permission back. |
+| Host permissions (optional, `<all_urls>`) | None at install. The browser asks for one site when the person starts an automatic capture or turns on "On this site", for the person's Drop address when they connect it, and for all sites only when they turn on "On every page"; then the hand shows on every page, and comments load only on sites where they have notes or a review. Turning a switch off gives the permission back. |
 | Remote code | No. Every script the extension runs is in the package. |
 
 ### Data usage
@@ -89,12 +90,12 @@ another), and only for the single purpose above.
 
 | Data type | Collected | What and when |
 | --- | --- | --- |
-| Website content | Yes | When the person presses Send: the comment's screenshot of the visible tab, the description of the element they picked. |
-| Web history | Yes | The address of a site and page the person comments on, or opens Drop on where they have notes or a review. |
+| Website content | Yes | When the person presses Send: the comment's screenshot of the visible tab, the description of the element they picked. On Save private drop, rendered page text, images and styles. |
+| Web history | Yes | The address of a site and page the person comments on, or opens Drop on where they have notes or a review. The hostname of a site when they save a copy. |
 | User activity | Yes | Where the person clicked for a comment. On a review shared with others, their cursor position while the toolbar is open, shown to the others on that review. |
 | Personal communications | Yes | The comments and replies the person writes, and images they attach. On a shared review the others on it read them and reply. |
-| Authentication information | Yes | The sign-in tokens the person's Drop issues, kept in the browser and sent only back to that Drop. Never a password. |
-| Personally identifiable information | Yes | The account name and email the Drop returns at sign-in, kept in the browser and shown in the extension. |
+| Authentication information | Yes | The sign-in tokens the person's Drop issues, kept in the browser and sent only back to that Drop. Saving a copy uses their signed-in Drop session. |
+| Personally identifiable information | Yes | The account name and email the Drop returns at sign-in, kept in the browser and shown in the extension. The email confirms ownership when saving a copy. |
 | Health, financial and payment, location | No | |
 
 Certify all three:

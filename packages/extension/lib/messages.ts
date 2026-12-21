@@ -23,6 +23,7 @@ export interface State extends DropState {
   hand: Hand
   kept: string[]
   site?: SiteState
+  capture?: { running?: boolean; titles: string[]; error?: string; drop: string; origin: string }
 }
 
 export interface SiteState {
@@ -30,6 +31,7 @@ export interface SiteState {
   page: string
   pattern?: string
   blocked?: "drop" | "own" | "unsupported"
+  granted?: boolean
   kept: boolean
 }
 
@@ -53,6 +55,10 @@ export interface PageRequests {
   "link.remove": [{ drop?: string }, State]
   "hand.set": [{ hand: Hand; tabId?: number }, State]
   "site.keep": [{ origin: string; keep: boolean; tabId?: number }, State]
+  "capture.add": [{ tabId: number; origin: string; drop: string; depth?: number; temporary?: boolean }, State]
+  "capture.stop": [{ tabId: number }, State]
+  "capture.discard": [{ tabId: number }, State]
+  "capture.save": [{ tabId: number; count: number }, State]
   "tab.inject": [{ tabId: number }, InjectResult]
 }
 
