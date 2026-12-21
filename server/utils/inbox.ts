@@ -327,7 +327,8 @@ function newest(
   return Promise.all([...sources, comments, questions, messages])
 }
 
-function dropOf(drop: DropRow, n?: number | null, page?: string | null, version?: number, question?: string) {
+function dropOf(drop: DropRow, row?: Row) {
+  const { n, page, version, question } = row ?? {}
   const label = drop.siteUrl
     ? siteHost(
         isSitePattern(drop.siteUrl) && typeof page === "string" && siteCovers(drop.siteUrl, page) ? page : drop.siteUrl,
@@ -339,7 +340,7 @@ function dropOf(drop: DropRow, n?: number | null, page?: string | null, version?
   return {
     id: drop.id,
     title: drop.title,
-    url: `${dropPath(toSummary(drop), version)}${focus ? `${version ? "&" : "?"}${focus}` : ""}`,
+    url: `${dropPath(toSummary(drop), version)}${focus && row ? `${version ? "&" : "?"}${focus}&reply=${encodeURIComponent(row.id.slice(2))}` : ""}`,
     label,
   }
 }
@@ -401,7 +402,7 @@ function toItem(
   return {
     ...base,
     subject: visible.title,
-    drop: dropOf(visible, row.n, row.page, row.version, row.question),
+    drop: dropOf(visible, row),
     ...(row.question ? { question: row.question } : {}),
     ...(folder ? { folder: { id: folder.id, title: folder.title } } : {}),
     ...(row.thread_id ? { threadId: row.thread_id } : {}),

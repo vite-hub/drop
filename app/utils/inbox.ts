@@ -130,11 +130,13 @@ export function inboxQuery(item: InboxItem): Record<string, string> {
   if (!item.drop) return { item: item.id }
   const url = new URL(item.drop.url, "https://drop.invalid")
   const comment = item.comment ?? Number(url.searchParams.get("comment"))
+  const reply = url.searchParams.get("reply")
   const version = inboxVersion(url)
   return {
     drop: item.drop.id,
     ...(comment > 0 ? { comment: String(comment) } : {}),
     ...(item.question ? { question: item.question } : {}),
+    ...(reply ? { reply } : {}),
     ...(version ? { v: String(version) } : {}),
     item: item.id,
   }

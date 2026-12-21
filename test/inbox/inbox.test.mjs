@@ -166,7 +166,7 @@ test("a mention reaches the person, with the drop and comment to open, and never
   assert.equal(item.author.id, "owner")
   assert.equal(item.body, "Please check, @Ada")
   assert.equal(item.drop.id, "doc")
-  assert.match(item.drop.url, /^\/d\/doc(\/[\w-]+)?\?comment=2$/)
+  assert.ok(item.drop.url.endsWith(`?comment=2&reply=${thread.messages[0].id}`))
   assert.equal(item.threadId, thread.id)
   assert.equal(item.comment, 2)
   assert.deepEqual((await inbox(owner)).items, [])
@@ -201,7 +201,8 @@ test("a reply reaches the author of the thread and of the comment before it, onc
 test("a mention in a reply wins over the reply, in one item", async () => {
   shared("doc")
   const thread = await say("doc", ada)
-  await answerThread(thread, bob, "Hey @Ada", ["ada"])
+  const reply = await answerThread(thread, bob, "Hey @Ada", ["ada"])
+  assert.ok((await inbox(ada)).items[0].drop.url.endsWith(`?comment=${thread.n}&reply=${reply.id}`))
   assert.deepEqual(kinds(await inbox(ada)), [["mention", "bob"]])
 })
 
@@ -334,7 +335,7 @@ test("following one preview delivers new threads and screenshot replies with lin
   for (const item of page.items) {
     assert.equal(item.drop.id, "preview")
     assert.equal(item.threadId, thread.id)
-    assert.ok(item.drop.url.endsWith(`?comment=${thread.n}`))
+    assert.ok(item.drop.url.endsWith(`?comment=${thread.n}&reply=${item.id.slice(2)}`))
     assert.equal(item.folder, undefined)
   }
   await say("preview", bob, "@Ada", ["ada"])
@@ -807,7 +808,7 @@ test("activity on one wildcard site distinguishes the concrete preview pages", a
     assert.equal(item.drop.id, "web")
     assert.equal(item.drop.label, `${body.toLowerCase()}.preview.example.com/orders`)
     assert.equal(item.threadId, thread.id)
-    assert.match(item.drop.url, new RegExp(`\\?comment=${thread.n}$`))
+    assert.ok(item.drop.url.endsWith(`?comment=${thread.n}&reply=${thread.messages[0].id}`))
   }
 })
 

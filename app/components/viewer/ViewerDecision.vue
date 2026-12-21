@@ -403,7 +403,8 @@ const settle = useRafFn(
   },
   { immediate: false },
 )
-let pendingFocus: { index: number; option?: number } | undefined
+const linkedReply = ref<string>()
+let pendingFocus: { index: number; option?: number; reply?: string } | undefined
 watch(
   tab,
   () => {
@@ -538,9 +539,11 @@ function glide(end: number) {
   gliding.resume()
 }
 
-function open(index: number, option?: number) {
+function open(index: number, option?: number, reply?: string) {
   if (!props.decisions[index]) return
-  pendingFocus = { index, option }
+  linkedReply.value = reply
+  if (reply && threadOf(index).some((message) => message.id === reply)) unfolded.add(index)
+  pendingFocus = { index, option, reply }
   shown.value = index
   collapsed.value = false
   focusAfterMorph()
@@ -555,7 +558,12 @@ function focusAfterMorph() {
       pendingFocus = undefined
       const { index, option } = target
       const item = scroller.value?.querySelector(`[data-item="${index}"]`)
-      if (option !== undefined) {
+      const reply = target.reply && item?.querySelector(`[data-message="${CSS.escape(target.reply)}"]`)
+      if (reply) {
+        gliding.pause()
+        atEnd = false
+        reply.scrollIntoView({ block: "center" })
+      } else if (option !== undefined) {
         item?.querySelectorAll<HTMLButtonElement>(".panel[data-open] .option")[option]?.focus()
       } else {
         reveal(index, "next")
@@ -577,7 +585,7 @@ function toggleRow(index: number) {
 watch(shown, (index) => {
   const mode = toggled ? "show" : "next"
   toggled = false
-  if (index >= 0) void nextTick(() => reveal(index, mode))
+  if (index >= 0 && !pendingFocus?.reply) void nextTick(() => reveal(index, mode))
 })
 watch(
   () =>
@@ -831,6 +839,7 @@ function nextOpen(from: number) {
                               class="msg"
                               :class="message.mine ? 'mine' : message.agent && 'agent'"
                               :data-message="message.id"
+                              :data-linked-reply="message.id === linkedReply || undefined"
                             >
                               <span class="who">
                                 <img
@@ -1830,6 +1839,10 @@ textarea::placeholder {
 }
 .reply-markdown :deep(:is(h1, h2, h3, h4, h5, h6)) {
   font-weight: 600;
+}
+.msg[data-linked-reply] .bubble {
+  outline: 2px solid var(--ui-primary);
+  outline-offset: 2px;
 }
 .msg.mine .bubble {
   border-bottom-right-radius: 4px;

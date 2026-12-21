@@ -144,7 +144,7 @@ test("a question mention points to the exact version, keeps its receipt on retry
   assert.equal(item?.kind, "mention")
   assert.equal(item.id, `p:${messageId}`)
   assert.equal(item.question, "layout")
-  assert.match(item.drop.url, /\?v=2&question=layout$/)
+  assert.ok(item.drop.url.endsWith(`?v=2&question=layout&reply=${messageId}`))
   assert.deepEqual(entries.find((entry) => entry.messageId === messageId).mentions, ["ada"])
   const wake = Date.now() + 60_000
   await readInbox(event("/api/inbox/read"), ada, [item.id], undefined, wake)
@@ -209,10 +209,12 @@ test("the viewer offers registered agents on this drop only to their account", a
   assert.equal(person.id, agentTarget)
   assert.match(person.username, /^agent\.[\da-f]{10}$/)
   assert.deepEqual((await lookup(mate)).structuredContent.people, [])
-  const post = (who) => ask(who, commentsPost, "/api/drops/doc/comments", {
-    id: "doc", method: "POST",
-    body: { kind: "page", selector: "", ox: 0, oy: 0, body: `@${person.username} review`, mentions: [agentTarget] },
-  })
+  const post = (who) =>
+    ask(who, commentsPost, "/api/drops/doc/comments", {
+      id: "doc",
+      method: "POST",
+      body: { kind: "page", selector: "", ox: 0, oy: 0, body: `@${person.username} review`, mentions: [agentTarget] },
+    })
   assert.equal((await post(mate)).status, 400)
   const saved = await post(ada)
   assert.equal(saved.status, 200, saved.text)
