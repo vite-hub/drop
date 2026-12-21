@@ -25,14 +25,24 @@ export function destinations(links: string[], origin: string, seen: Set<string>)
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
-async function visit(url: URL, signal: AbortSignal) {
-  const { id } = await browser.tabs.create({ url: url.href, active: false })
+interface SourceTab {
+  windowId: number
+  cookieStoreId?: string
+}
+
+async function visit(url: URL, signal: AbortSignal, { windowId, cookieStoreId }: SourceTab) {
+  const { id } = await browser.tabs.create({
+    url: url.href,
+    active: false,
+    windowId,
+    ...(cookieStoreId ? { cookieStoreId } : {}),
+  })
   if (id === undefined) return
   try {
     const deadline = Date.now() + 12000
     while (!signal.aborted && Date.now() < deadline) {
       const tab = await browser.tabs.get(id)
-      if (tab.active) return
+      if (tab.active || (cookieStoreId && (tab as SourceTab).cookieStoreId !== cookieStoreId)) return
       if (tab.status !== "complete" || tab.pendingUrl || !tab.url || tab.url === "about:blank") {
         await wait(150)
         continue
@@ -60,7 +70,10 @@ export async function crawl(
   signal: AbortSignal,
   canVisit: (url: URL) => Promise<boolean>,
   append: (screen: Screen) => Promise<void>,
+  source: SourceTab,
 ) {
+  if (import.meta.env.FIREFOX && !source.cookieStoreId)
+    return "Couldn’t identify the Firefox container. Add screens manually."
   const { origin, pathname } = new URL(first.url)
   const seen = new Set([pathname])
   let links = first.links
@@ -76,7 +89,7 @@ export async function crawl(
       const screens = await Promise.all(
         batch.map(async (url) => {
           if (!(await canVisit(url)) || signal.aborted) return
-          return visit(url, signal).catch(() => undefined)
+          return visit(url, signal, source).catch(() => undefined)
         }),
       )
       for (const screen of screens) {

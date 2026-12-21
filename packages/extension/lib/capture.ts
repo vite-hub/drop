@@ -76,7 +76,8 @@ export function captureScreen(tabId: number, origin: string, drop: string, depth
       const link = await linked(drop)
       if (!link?.email) throw new Error("Connect to Drop first.")
       const draft: Capture = (await session.get(key(tabId))) ?? { origin, drop, connection: link.id, screens: [] }
-      const { url } = await browser.tabs.get(tabId)
+      const source = await browser.tabs.get(tabId)
+      const { url } = source
       if (!url || draft.drop !== drop || !(await canRead(draft, new URL(url))))
         throw new Error("Return to the original site and Drop account to continue.")
       const [frame] = await browser.scripting.executeScript({ target: { tabId }, func: readScreen, args: [url] })
@@ -93,6 +94,7 @@ export function captureScreen(tabId: number, origin: string, drop: string, depth
           controller.signal,
           (page) => canRead(draft, page),
           (screen) => append(tabId, draft, screen),
+          source,
         )
       } catch (error) {
         draft.error = error instanceof Error ? error.message : String(error)

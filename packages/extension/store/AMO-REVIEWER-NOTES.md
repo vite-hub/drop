@@ -44,6 +44,7 @@ supports Firefox 128 ESR, so `strict_min_version` stays at 128.0; older versions
 - **Host access is optional.** The manifest asks for none. `<all_urls>` is requested only when the user turns on
   "On every page"; a single site's pattern when they keep Drop on that site or start automatic capture; the user's Drop address only when
   they connect it.
+- **cookies:** Firefox requires this to open linked tabs in the source container. Drop does not read or write cookie values.
 - **identity:** `launchWebAuthFlow` signs in to the user's own Drop (OAuth 2.1 code flow with PKCE).
 - **storage:** the Drop address, the sign-in tokens (read only by the background), the user's settings and temporary capture drafts.
 - **contextMenus:** the "Comment with Drop" item.

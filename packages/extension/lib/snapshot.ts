@@ -28,7 +28,7 @@ export function snapshotHtml(screens: SavedScreen[]) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(screens[0]!.title)}</title>
 ${sheets.join("\n")}
-<style>
+<style data-controls>
 [data-screen-picker]{position:fixed;right:12px;bottom:12px;z-index:2147483647;max-width:min(18rem,90vw);padding:6px 10px;border:1px solid GrayText;border-radius:6px;font:14px system-ui;background:Canvas;color:CanvasText;appearance:auto}
 [data-screen-link]{cursor:pointer}
 </style></head>
@@ -46,7 +46,11 @@ ${templates.join("\n")}
     const screen = screens[index]
     const targets = screen.dataset.targets.split(",")
     const styles = screen.dataset.styles.split(",")
-    sheets.forEach((sheet, i) => { sheet.disabled = !styles.includes(String(i)) })
+    const controls = document.querySelector("style[data-controls]")
+    sheets.forEach(sheet => sheet.remove())
+    for (const id of styles) {
+      if (id !== "") controls.before(sheets[id])
+    }
     document.documentElement.className = screen.dataset.theme
     document.body.className = screen.dataset.bodyClass
     document.body.style.cssText = screen.dataset.bodyStyle

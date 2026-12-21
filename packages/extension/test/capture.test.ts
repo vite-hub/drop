@@ -125,7 +125,29 @@ test("bounds automatic visits even when every discovered path is unavailable", a
   first.links = Array.from({ length: 60 }, (_, i) => origin + "/" + i)
   const canVisit = vi.fn(async () => false)
   const append = vi.fn()
-  expect(await crawl(first, 4, new AbortController().signal, canVisit, append)).toBe("Stopped at 40 pages.")
+  expect(await crawl(first, 4, new AbortController().signal, canVisit, append, { windowId: 3 })).toBe(
+    "Stopped at 40 pages.",
+  )
   expect(canVisit).toHaveBeenCalledTimes(39)
+  expect(append).not.toHaveBeenCalled()
+})
+
+test("linked pages stay in the source window and Firefox container", async () => {
+  await start()
+  const first = (await draft())!.screens[0]!
+  first.links = [origin + "/members"]
+  const source = { windowId: 3, cookieStoreId: "firefox-container-1" }
+  vi.spyOn(fakeBrowser.tabs, "remove").mockImplementation((async () => {}) as never)
+  const create = vi.spyOn(fakeBrowser.tabs, "create").mockImplementation((async () => ({ id: 8 })) as never)
+  vi.mocked(fakeBrowser.tabs.get).mockImplementation((async () => ({
+    ...source,
+    cookieStoreId: "firefox-default",
+    active: false,
+    status: "complete",
+    url: first.links[0],
+  })) as never)
+  const append = vi.fn()
+  await crawl(first, 1, new AbortController().signal, async () => true, append, source)
+  expect(create).toHaveBeenCalledWith({ ...source, active: false, url: first.links[0] })
   expect(append).not.toHaveBeenCalled()
 })

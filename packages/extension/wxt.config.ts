@@ -49,7 +49,14 @@ export default defineConfig({
     version: BETA ?? packageVersion(),
     description:
       "Comment on HTTPS sites: click anything on a page and save a note with a screenshot to a site review or your private notes.",
-    permissions: ["activeTab", "scripting", "storage", "identity", "contextMenus"],
+    permissions: [
+      "activeTab",
+      "scripting",
+      "storage",
+      "identity",
+      "contextMenus",
+      ...(browser === "firefox" ? ["cookies" as const] : []),
+    ],
     optional_host_permissions: ["<all_urls>"],
     ...(E2E ? { host_permissions: ["<all_urls>"] } : {}),
     ...(E2E && browser === "firefox" ? { content_security_policy: { extension_pages: "script-src 'self'" } } : {}),
