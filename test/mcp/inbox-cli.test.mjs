@@ -177,3 +177,86 @@ test("queue, done and restore keep reading separate from completion", async () =
     assert.deepEqual(JSON.parse(run.requests[0].init.body), { ids: ["q:card_1"], done: command === "done" })
   }
 })
+
+test("invalid DROP_URL reports a usage error with exit 2", async () => {
+  const bad = cli(["list"], { vars: { ...env, DROP_URL: "drop.example" } })
+  await assert.rejects(bad.done, /DROP_URL.*https/i)
+  assert.equal(bad.requests.length, 0)
+  await assert.rejects(
+    promisify(execFile)(process.execPath, ["scripts/inbox.mjs", "list"], {
+      env: { DROP_TOKEN: TOKEN, DROP_URL: "drop.example" },
+    }),
+    (error) => error.code === 2 && /DROP_URL/i.test(error.stderr),
+  )
+})
+
+test("subcommands reject extra positional arguments and options that do not belong to them", async () => {
+  for (const argv of [
+    ["list", "pending"],
+    ["login", "extra"],
+    ["logout", "extra"],
+  ]) {
+    const attempt = cli(argv)
+    await assert.rejects(attempt.done, /Usage: inbox /)
+    assert.equal(attempt.requests.length, 0)
+  }
+
+  for (const [argv, flag] of [
+    [["list", "--queue"], "--queue"],
+    [["unfollow", "f1", "--queue"], "--queue"],
+    [["reply", "c1", "--to", "ana@example.com", "--body", "Hi"], "--to"],
+    [["reply", "c1", "--subject", "Plan", "--body", "Hi"], "--subject"],
+    [["reply", "c1", "--kind", "review", "--body", "Hi"], "--kind"],
+    [["read", "i1", "--unread"], "--unread"],
+    [["send", "--to", "ana@example.com", "--view", "queue", "--body", "Hi"], "--view"],
+    [["login", "--json"], "--json"],
+  ]) {
+    const attempt = cli(argv)
+    await assert.rejects(attempt.done, new RegExp(flag))
+    assert.equal(attempt.requests.length, 0)
+  }
+})
+
+test("list --view and send --kind reject empty or unknown values before calling the API", async () => {
+  const emptyView = cli(["list", "--view", ""])
+  await assert.rejects(emptyView.done, /pending, done or queue/)
+  assert.equal(emptyView.requests.length, 0)
+
+  for (const kind of ["bogus", ""]) {
+    const badKind = cli(["send", "--to", "ana@example.com", "--kind", kind, "--body", "Hi"])
+    await assert.rejects(badKind.done, /message, share or review/)
+    assert.equal(badKind.requests.length, 0)
+  }
+})
+
+test("publish reports missing files and directories as usage errors with exit 2", async () => {
+  const missing = cli(["publish", "does-not-exist-r5.md"])
+  await assert.rejects(missing.done, /does-not-exist-r5\.md/)
+  assert.equal(missing.requests.length, 0)
+
+  const dir = cli(["publish", "."])
+  await assert.rejects(dir.done, /not a file/i)
+  assert.equal(dir.requests.length, 0)
+
+  await assert.rejects(
+    promisify(execFile)(process.execPath, ["scripts/inbox.mjs", "publish", "does-not-exist-r5.md"], { env }),
+    (error) => error.code === 2 && /does-not-exist-r5\.md/.test(error.stderr),
+  )
+})
+
+test("invalid arguments and paths fail before refreshing an expired sign-in", async () => {
+  const store = new Map([[env.DROP_URL, { expiresAt: 0, refreshToken: "expired", clientId: "cli" }]])
+  let requests = 0
+  const fetch = async () => {
+    requests++
+    return Response.json({}, { status: 401 })
+  }
+  for (const [argv, message] of [
+    [["list", "pending"], /Usage: inbox list/],
+    [["send", "--kind", "bogus"], /message, share or review/],
+    [["publish", "does-not-exist-r5.md"], /file does not exist/],
+  ]) {
+    await assert.rejects(run(argv, { env: { DROP_URL: env.DROP_URL }, store, fetch }), message)
+    assert.equal(requests, 0)
+  }
+})
