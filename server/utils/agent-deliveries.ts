@@ -28,7 +28,6 @@ interface Source {
   author: string | null
 }
 
-/** What waits for these agents. `author` is null when the writer is unknown, a guest or banned. */
 function sources(agentIds: string[]) {
   return db.all<Source>(sql`
     SELECT r.id, a.drop_id AS dropId, r.agent_id AS agentId, r.message_id AS messageId, r.version,
@@ -53,7 +52,6 @@ function sources(agentIds: string[]) {
     ORDER BY r.at, r.id`)
 }
 
-/** Waking a session spends its account's model turns, so only that account and its teammates may do it. */
 async function wakers(event: H3Event, who: Identity, rows: Source[]) {
   const authors = [...new Set(rows.flatMap(({ author }) => author ?? []))]
   if (isTeamDrop(event)) return new Set(authors)
@@ -98,7 +96,6 @@ export async function pendingMentions(event: H3Event, who: Identity, dropId?: st
   return { agents, pending }
 }
 
-/** One events/poll page of a session's activations after `cursor`. No cursor starts at the present. */
 export async function mentionEvents(
   event: H3Event,
   who: Identity,

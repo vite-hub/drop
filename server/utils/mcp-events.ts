@@ -29,7 +29,6 @@ const Poll = v.object({
   maxEvents: count(1),
 })
 
-/** The MCP Events extension (SEP-3415), by polling: it wakes a session when a mention or reply waits for it. */
 export function mcpEvents(): ExtensionPlugin {
   return {
     id: "io.modelcontextprotocol/events",
@@ -52,7 +51,6 @@ export function mcpEvents(): ExtensionPlugin {
         mcpMethod(ctx, req, event, async () => {
           const params = parseParams(req.params)
           const name = requireParamString(params, "name")
-          // h3-mcp compares Mcp-Name with params.name, and requires it only for the core methods.
           if (!event.req.headers.has("mcp-name"))
             throw new McpJsonRpcError(-32020, "Missing Mcp-Name header", { status: 400 })
           if (name !== NAME) throw new McpJsonRpcError(-32023, `No event named ${name}`, { data: { kind: "event" } })
@@ -69,7 +67,6 @@ export function mcpEvents(): ExtensionPlugin {
           })
           return {
             ...page,
-            // A delivery that moves back or is mentioned again keeps its id, so seq tells its activations apart.
             events: page.events.map(({ seq, delivery, at }) => ({
               eventId: `${delivery}:${seq}`,
               name: NAME,

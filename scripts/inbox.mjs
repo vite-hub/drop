@@ -95,7 +95,6 @@ export function fileStore(env) {
   }
 }
 
-/** Runs one task at a time across processes. The system releases a SQLite lock when its process dies. */
 export async function withLock(path, task) {
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
   const lock = new DatabaseSync(path, { timeout: 0 })
@@ -115,7 +114,6 @@ export async function withLock(path, task) {
   }
 }
 
-/** Every change to the saved sign-ins takes this lock. A store without a file has no other process to wait for. */
 const withSignIn = (store, task) => (store.file ? withLock(`${store.file}.lock`, task) : task())
 
 async function oauth(fetch, base, path, body) {
@@ -201,7 +199,6 @@ async function login({ base, fetch, store, out, wait, now }) {
   throw new Error("Nobody approved this script in time. Run inbox login again.")
 }
 
-/** Drop replaces the refresh token on each use, so the CLI and the mention listener refresh one at a time. */
 export const savedToken = (options) => withSignIn(options.store, () => currentToken(options))
 
 async function currentToken({ base, fetch, store, now }) {

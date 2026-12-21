@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { execFile, spawn } from "node:child_process"
+import { once } from "node:events"
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { basename, dirname, join, resolve } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
@@ -31,10 +32,8 @@ const HARNESS = { codex: "Codex", claude: "Claude Code" }
 const HOME_VARIABLE = { codex: "CODEX_HOME", claude: "CLAUDE_CONFIG_DIR" }
 const SESSION_VARIABLE = { codex: "CODEX_THREAD_ID", claude: "CLAUDE_CODE_SESSION_ID" }
 
-/** How long Drop keeps a claim. A session that has not claimed by then is woken again. */
 const LEASE = 15 * 60_000
 const MAX_WAKES = 5
-/** Pending mentions are also listed this often: one that becomes visible again sends no event. */
 const RECHECK = 5 * 60_000
 const STARTED = 10_000
 const BUSY_RETRY = 30_000
@@ -68,13 +67,11 @@ export function sessionStore(env) {
     lock,
     get: (session) => readJson(file(session)),
     set: (binding) => writeJson(file(binding.session), binding),
-    /** State counts only for the key and Drop it was saved with, so a session connected anew starts afresh. */
     state({ session, origin, key }) {
       const saved = readJson(stateFile(session))
       return saved?.key === key && saved.origin === origin ? saved.state : {}
     },
     saveState: ({ session, origin, key }, state) => writeJson(stateFile(session), { origin, key, state }),
-    /** Resolves once a check under way is over. The lock file stays: unlinking it would let two processes hold it. */
     async remove(session) {
       rmSync(file(session), { force: true })
       await withLock(lock(session), () => {
@@ -153,7 +150,6 @@ function dropClient(base, { env, fetch, store = fileStore(env), now = Date.now }
   }
 }
 
-/** The only text a session receives. What people wrote stays on Drop until the session reads it there. */
 export const wakeMessage = (keyFile) =>
   `Drop has mentions waiting for this session. Read "key" in ${keyFile} and call Drop's agent_mentions tool with it to list them. ` +
   `Skip claimed items and those with wake: false. For authorized work, claim each delivery with its id and key, read the conversation with chat or read_drop, and answer there with agentKey set to the same key. ` +
@@ -180,38 +176,29 @@ async function wakeCodex({ session }, message, exec) {
   const queued = await exec(["queue", "--thread", session, "--message", message, "--resume"])
   if (queued.timedOut) return { note: "codex queue did not finish in time" }
   if (queued.code !== 0) throw failure("codex queue", queued)
-  // Codex exits 0 when it queued the message but could not resume the thread. Queueing again would run it twice.
   return /could not resume/i.test(queued.stderr)
     ? { note: "Codex queued the message but could not resume the session. It runs when the session opens" }
     : {}
 }
 
-/**
- * Starts a turn and leaves it running, also when the listener stops. A turn that fails to start exits at once.
- * Nothing reads its output, which can hold what people wrote.
- */
-function startTurn(command, args, { cwd, env, started }) {
-  return new Promise((done, fail) => {
-    const child = spawn(command, args, { cwd, env, detached: true, stdio: "ignore" })
-    const timer = setTimeout(done, started, {})
-    child.once("error", (error) => {
-      clearTimeout(timer)
-      fail(new Error(`Could not run ${command}: ${error.code}`))
-    })
-    child.once("exit", (code) => {
-      clearTimeout(timer)
-      if (code === 0) done({})
-      else fail(new Error(`${command} could not resume the session (${code}). Resume it yourself to see why`))
-    })
-    child.unref()
-  })
+async function startTurn(command, args, { cwd, env, started }) {
+  const child = spawn(command, args, { cwd, env, detached: true, stdio: "ignore" })
+  const controller = new AbortController()
+  const { signal } = controller
+  child.unref()
+  try {
+    const [code] = await Promise.race([once(child, "exit", { signal }), sleep(started, [0], { signal })])
+    if (code !== 0) throw new Error(`${command} could not resume the session (${code}). Resume it yourself to see why`)
+    return {}
+  } finally {
+    controller.abort()
+  }
 }
 
 async function wakeClaude({ session }, message, exec, start) {
   const listed = await exec(["agents", "--json", "--all"])
   if (listed.code !== 0) throw failure("claude agents", listed)
   const open = ({ sessionId, pid, state }) => sessionId === session && (pid !== undefined || state === "working")
-  // Two processes on one session would each miss what the other writes. A turn started below is listed too.
   if (JSON.parse(listed.stdout).some(open)) return { waiting: "The session is open. It wakes when it closes" }
   return start(["-p", "--resume", session, message])
 }
@@ -219,7 +206,6 @@ async function wakeClaude({ session }, message, exec, start) {
 export function commandWaker({ env, store, started = STARTED }) {
   return (binding) => {
     const { DROP_TOKEN: _, ...inherited } = env
-    // Without a home, the session uses the default profile, whatever profile the listener runs with.
     const childEnv = { ...inherited, [HOME_VARIABLE[binding.agent]]: binding.home }
     const options = { cwd: binding.cwd, env: childEnv, started }
     const wake = binding.agent === "codex" ? wakeCodex : wakeClaude
@@ -234,10 +220,6 @@ export function commandWaker({ env, store, started = STARTED }) {
 
 const ripe = (woken, now) => !woken || (woken.tries < MAX_WAKES && now - woken.at >= LEASE * 2 ** (woken.tries - 1))
 
-/**
- * Polls once and wakes the session when a delivery needs it. The new state is returned only once the wake is settled,
- * so an unsettled wake reads the same events again. `current` says whether the binding still stands.
- */
 async function check(binding, state, { drop, wake, full, now, current }) {
   const { key } = binding
   let { cursor = null } = state
@@ -259,7 +241,6 @@ async function check(binding, state, { drop, wake, full, now, current }) {
   await drain()
   if (!full && !fresh && !truncated && !events.size) return { state: { ...state, cursor }, pause }
 
-  // What arrives while listing is listed again: this wake covers it, unless the session already claimed it.
   let pending
   let listedAt
   do {
@@ -269,7 +250,6 @@ async function check(binding, state, { drop, wake, full, now, current }) {
   } while (cursor !== listedAt)
 
   const woken = Object.fromEntries(pending.flatMap(({ id }) => (state.woken?.[id] ? [[id, state.woken[id]]] : [])))
-  // A delivery that is mentioned again keeps its id and gets a new event. The same event again is a replay.
   const renewed = (id) => events.has(id) && events.get(id) !== woken[id]?.event
   const due = pending.filter(
     ({ id, claimed, wake: allowed }) => allowed !== false && !claimed && (renewed(id) || ripe(woken[id], now)),
@@ -287,7 +267,6 @@ async function check(binding, state, { drop, wake, full, now, current }) {
   return { ...next, wokeFor: due.length, note: result.note }
 }
 
-/** Follows one session until it is disconnected or the signal aborts. */
 async function follow(session, { store, client, wake, log, signal, now, wait }) {
   let full = true
   let supported

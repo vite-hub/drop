@@ -63,7 +63,6 @@ export const agentDeliveries = sqliteTable(
   ],
 )
 
-/** The latest time each delivery became pending for its agent. Triggers write it, and seq is the events/poll cursor. */
 export const agentEvents = sqliteTable("agent_events", {
   seq: integer("seq").primaryKey({ autoIncrement: true }),
   delivery: text("delivery")
