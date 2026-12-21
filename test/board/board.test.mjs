@@ -166,3 +166,13 @@ test("moving a frame moves what's in it, and arrows follow what they connect", (
   const arrow = board.elements.find((element) => element.type === "arrow")
   assert.ok(arrow.x > 1000, "the arrow starts at the moved note")
 })
+
+test("parseBoard rejects malformed element entries and filters invalid board elements", () => {
+  const board = made()
+  const file = JSON.parse(serializeBoard(board))
+  file.elements.push({ ...file.elements[1], id: "bad-version", version: 0 })
+  file.elements.push({ ...file.elements[1], id: "", version: 1 })
+  assert.equal(parseBoard(JSON.stringify(file)).elements.length, board.elements.length)
+  file.elements.push({ type: "rectangle" })
+  assert.throws(() => parseBoard(JSON.stringify(file)), /Not a board/)
+})
