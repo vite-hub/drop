@@ -42,7 +42,8 @@ async function visit(url: URL, signal: AbortSignal, { windowId, cookieStoreId }:
     const deadline = Date.now() + 12000
     while (!signal.aborted && Date.now() < deadline) {
       const tab = await browser.tabs.get(id)
-      if (tab.active || (cookieStoreId && (tab as SourceTab).cookieStoreId !== cookieStoreId)) return
+      if (tab.active) return
+      if (cookieStoreId && (!("cookieStoreId" in tab) || tab.cookieStoreId !== cookieStoreId)) return
       if (tab.status !== "complete" || tab.pendingUrl || !tab.url || tab.url === "about:blank") {
         await wait(150)
         continue
