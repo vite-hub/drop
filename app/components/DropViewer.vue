@@ -2182,6 +2182,11 @@ const canDock = computed(() =>
   }),
 )
 const docked = computed(() => phone.value && canDock.value)
+// Once loaded, let the dock hide the bar across rotations so its local draft survives.
+const phoneBarLoaded = ref(docked.value)
+watch([docked, () => drop.value.id], ([on, id], [, previousId]) => {
+  if (on || id !== previousId) phoneBarLoaded.value = on
+})
 const hasLinks = computed(
   () => drop.value.kind !== "markdown" && Boolean(relatesTo.value || drop.value.resources?.length),
 )
@@ -4393,7 +4398,7 @@ watch(
             </template>
             <template v-if="canDock" #bar>
               <LazyViewerPhoneBar
-                v-if="docked"
+                v-if="phoneBarLoaded"
                 :key="drop.id"
                 :count="openCount"
                 :open="sheetOpen"
