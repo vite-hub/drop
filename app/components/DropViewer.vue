@@ -1401,14 +1401,15 @@ onKeyStroke("Escape", (event) => {
 })
 
 async function download() {
-  if (!drop.value.url) return
+  const { url, filename } = drop.value
+  if (!url) return
   const anchor = document.createElement("a")
   const commented = withComments.value
-    ? (clipboardMarkdown.value ?? (await rawMarkdown().then(formatClipboardMarkdown, () => null)))
+    ? (clipboardMarkdown.value ?? (await rawMarkdown().then(formatClipboardMarkdown.value, () => null)))
     : null
   const blobUrl = commented === null ? null : URL.createObjectURL(new Blob([commented], { type: "text/markdown" }))
-  anchor.href = blobUrl ?? drop.value.url
-  anchor.download = drop.value.filename
+  anchor.href = blobUrl ?? url
+  anchor.download = filename
   anchor.click()
   if (blobUrl) void promiseTimeout(1_000).then(() => URL.revokeObjectURL(blobUrl))
 }
@@ -2051,17 +2052,19 @@ function rawMarkdown() {
   }
   return markdownLoad.text
 }
-const formatClipboardMarkdown = (content: string) => {
-  const source = absoluteFileLinks(content, markdownOrigin)
-  return withComments.value
-    ? markdownWithComments(source, exportedComments.value, markdownOrigin, drop.value.version)
-    : source
-}
+const formatClipboardMarkdown = computed(() => {
+  const version = drop.value.version
+  const notes = withComments.value ? exportedComments.value : null
+  return (content: string) => {
+    const source = absoluteFileLinks(content, markdownOrigin)
+    return notes ? markdownWithComments(source, notes, markdownOrigin, version) : source
+  }
+})
 const clipboardMarkdown = computed(() => {
   const d = drop.value
   if (d.kind !== "markdown") return null
   const content = d.content ?? (loadedMarkdown.value?.key === markdownKey(d) ? loadedMarkdown.value.content : undefined)
-  return content != null ? formatClipboardMarkdown(content) : null
+  return content != null ? formatClipboardMarkdown.value(content) : null
 })
 const sendMarkdown = () => {
   const cached = clipboardMarkdown.value
@@ -2076,7 +2079,7 @@ const sendMarkdown = () => {
   const key = markdownKey(drop.value)
   return rawMarkdown().then(
     (source) => {
-      if (markdownKey(drop.value) === key) send({ type: "doc-markdown", text: formatClipboardMarkdown(source) })
+      if (markdownKey(drop.value) === key) send({ type: "doc-markdown", text: formatClipboardMarkdown.value(source) })
       return undefined
     },
     () => {
@@ -2089,7 +2092,7 @@ const copyMarkdown = (announce?: string) => {
   const text = clipboardMarkdown.value
   if (text !== null) return copy(text, { key: "markdown", announce })
   if (drop.value.kind !== "markdown") return notify.alert("Couldn't copy")
-  return copyLoading(rawMarkdown().then(formatClipboardMarkdown), { key: "markdown", announce })
+  return copyLoading(rawMarkdown().then(formatClipboardMarkdown.value), { key: "markdown", announce })
 }
 watch(
   () => copied("markdown"),
