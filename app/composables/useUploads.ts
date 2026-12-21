@@ -19,6 +19,7 @@ export function useUploads(
     selected: Ref<string | null>
   },
 ) {
+  const scope = getCurrentScope()
   const { upload } = useDropActions()
   const pending = ref<PendingUpload[]>([])
   const uploading = computed(() => pending.value.length)
@@ -50,7 +51,7 @@ export function useUploads(
       pending.value = pending.value.filter((item) => item.key !== row.key)
       if (row.preview) URL.revokeObjectURL(row.preview)
     }
-    if (!last) return
+    if (!last || !scope?.active || options.enabled?.() === false) return
     if (options.wide.value) options.selected.value = last.id
     else if (files.length === 1) await navigateTo(`/drops/${last.id}`)
   }
