@@ -44,10 +44,14 @@ async function run(tool, input, who = agent) {
 }
 const pull = (input = {}, who) => run(sessions, { key, ...input }, who)
 
-async function conversation(who = agent) {
+async function conversation(who = agent, author = mate) {
   await run(chat, { id: "doc", message: "What do you think?", agentKey: key }, who)
   const { id } = sql.prepare("SELECT id FROM vitehub_comment_threads").get()
-  const response = await ask(mate, reply, `/api/comments/${id}/replies`, { method: "POST", id, body: { body: "Yes." } })
+  const response = await ask(author, reply, `/api/comments/${id}/replies`, {
+    method: "POST",
+    id,
+    body: { body: "Yes." },
+  })
   assert.equal(response.status, 200, response.text)
 }
 
@@ -116,8 +120,8 @@ async function poll(agentKey = key, base = 1) {
     decisions: "::poll{#layout}\nWhich layout?\n\n- [ ] Tabs\n- [ ] Sidebar\n::",
   })
 }
-async function answer(body) {
-  const response = await ask(mate, pick, "/api/drops/doc/decision", {
+async function answer(body, author = mate) {
+  const response = await ask(author, pick, "/api/drops/doc/decision", {
     id: "doc",
     method: "PUT",
     body: { question: "layout", ...body },
@@ -227,3 +231,56 @@ test("the verified session can acknowledge a claim after resolving the thread", 
   assert.equal((await pull({ action: "ack", delivery: item.id, receipt })).acknowledged, true)
   assert.equal((await call(agent, sessions, { key: other, action: "ack", delivery: item.id, receipt })).isError, true)
 })
+
+async function editableMention(kind) {
+  if (kind === "question") {
+    await poll()
+    await answer({ options: [0], text: "Ready?", message: true }, ada)
+  } else await conversation(agent, ada)
+  const [item] = (await pull()).pending
+  const table = kind === "question" ? "drop_pick_messages" : "vitehub_comment_messages"
+  const edit = (...ids) =>
+    sql.prepare(`UPDATE ${table} SET mentions = ? WHERE id = ?`).run(JSON.stringify(ids), item.messageId)
+  edit(item.agentId)
+  return { item, edit }
+}
+
+for (const kind of ["comment", "question"]) {
+  test(`editing a reassigned ${kind} preserves one claim for its actual recipient`, async () => {
+    const { item, edit } = await editableMention(kind)
+    const [to] = (await pull({ key: other, id: "doc" })).agents
+    const moved = await ask(ada, assign, "/api/drops/doc/agent-mentions", {
+      id: "doc",
+      method: "PUT",
+      body: { id: item.id, agentId: item.agentId, to: to.id },
+    })
+    assert.equal(moved.status, 200, moved.text)
+    const work = async () => (await pull({ key: other })).pending.map((one) => one.id)
+    edit(item.agentId, to.id)
+    assert.deepEqual(await work(), [item.id])
+    const { receipt } = await pull({ key: other, action: "claim", delivery: item.id })
+    edit(to.id)
+    assert.deepEqual(await work(), [item.id])
+    await pull({ key: other, action: "ack", delivery: item.id, receipt })
+    edit(item.agentId, to.id)
+    assert.deepEqual(await work(), [])
+    assert.deepEqual((await pull()).pending, [])
+  })
+  test(`removing and restoring a ${kind} mention resets a claim but never reopens completed work`, async () => {
+    const { item, edit } = await editableMention(kind)
+    const { receipt } = await pull({ action: "claim", delivery: item.id })
+    edit()
+    assert.deepEqual((await pull()).pending, [])
+    edit(item.agentId)
+    const { pending } = await pull()
+    assert.equal(pending.length, 1)
+    assert.equal(pending[0].claimed, false)
+    const delivery = pending[0].id
+    assert.equal((await call(agent, sessions, { key, action: "ack", delivery, receipt })).isError, true)
+    const claim = await pull({ action: "claim", delivery })
+    await pull({ action: "ack", delivery, receipt: claim.receipt })
+    edit()
+    edit(item.agentId)
+    assert.deepEqual((await pull()).pending, [])
+  })
+}

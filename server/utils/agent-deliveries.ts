@@ -102,7 +102,7 @@ export async function takeDelivery(item: Delivery | undefined, to?: string) {
         isNull(deliveries.acknowledgedAt),
         or(isNull(deliveries.claimedAt), lt(deliveries.claimedAt, now - LEASE)),
         to
-          ? sql`NOT EXISTS (SELECT 1 FROM agent_deliveries other WHERE other.agent_id=${to} AND other.message_id=${item.messageId})`
+          ? sql`NOT EXISTS (SELECT 1 FROM agent_deliveries other WHERE other.agent_id=${to} AND other.message_id=${item.messageId} AND other.acknowledged_at IS NOT 0)`
           : undefined,
       ),
     )
