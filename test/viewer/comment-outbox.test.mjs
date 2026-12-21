@@ -2,22 +2,9 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { setImmediate } from "node:timers/promises"
 import { afterEach, beforeEach, test, vi } from "vite-plus/test"
-import {
-  computed,
-  effectScope,
-  nextTick,
-  onScopeDispose,
-  reactive,
-  readonly,
-  ref,
-  shallowRef,
-  toRaw,
-  toValue,
-  watch,
-} from "vue"
+import { computed, effectScope, nextTick, reactive, ref, toValue, watch } from "vue"
 import { useViewerAnnotations } from "../../app/composables/useViewerAnnotations.ts"
 import { createMemoryOutboxStore, replyMessageId } from "vite-hub/comments/client"
-import { createEventHook, createInjectionState, useEventListener, useTimeoutFn } from "@vueuse/core"
 import { keys } from "../../app/utils/keys.ts"
 import {
   carryPrefetched,
@@ -29,6 +16,7 @@ import {
 } from "../../app/utils/prefetched.ts"
 import { toThread } from "../../app/utils/comment-threads.ts"
 import { RETURNING_COOKIE } from "../../shared/sign-in.ts"
+import { ada, commentFields, loadOutbox, outboxImports, place, vueState } from "./outbox-fixtures.mjs"
 
 // useDrop's sends go through the app's outbox (useCommentsOutbox, on ViteHub's): they return at once, show as waiting,
 // and reach Drop's routes once, from whatever page the reader is on by then.
@@ -38,7 +26,6 @@ const refreshed = []
 const pageRefreshes = []
 const saved = new Map()
 let answer
-const ada = { id: "ada", name: "Ada", image: null }
 const me = ref(ada)
 // Set while a second tab starts, so that tab sees its own identity.
 let tabMe
@@ -48,24 +35,11 @@ const returning = ref("1")
 let app
 const confirm = vi.fn()
 const signOut = vi.fn(async () => {})
-for (const [name, value] of Object.entries({
+const { createCommentsOutbox, outboxUtils, provideDrop } = await loadOutbox({
   computed,
   reactive,
-  readonly,
-  ref,
-  shallowRef,
-  toRaw,
-  toValue,
-  watch,
-  onScopeDispose,
-  effectScope,
-  createEventHook,
-  createInjectionState,
-  useEventListener,
-  useTimeoutFn,
-  useOnline: () => ref(true),
-  keys,
-  toThread,
+  ...vueState,
+  ...outboxImports,
   useApi: (_url, options) => ({
     data: ref(options.default?.()),
     refresh: async () => void pageRefreshes.push(toValue(options.key)),
@@ -102,17 +76,8 @@ for (const [name, value] of Object.entries({
     fetches.push({ url, body, query: options.query })
     return answer(url, body)
   },
-}))
-  vi.stubGlobal(name, value)
-// Nuxt auto-imports the outbox's utils, which read toThread as they load.
-const outboxUtils = await import("../../app/utils/comment-outbox.ts")
-for (const [name, value] of Object.entries(outboxUtils)) vi.stubGlobal(name, value)
+})
 const { fileUrls } = outboxUtils
-// The outbox listens for online and visible pages.
-vi.stubGlobal("window", new EventTarget())
-vi.stubGlobal("document", Object.assign(new EventTarget(), { visibilityState: "visible" }))
-const { createCommentsOutbox } = await import("../../app/composables/useCommentsOutbox.ts")
-const { provideDrop } = await import("../../app/composables/useDrop.ts")
 const { useSignOut } = await import("../../app/composables/useSignOut.ts")
 
 const scopes = []
@@ -172,44 +137,14 @@ test("a background tab sends one visit when it becomes visible, then one per new
   }
 })
 
-const place = { kind: "area", selector: "#chart", ox: 10, oy: 20, ow: 100, oh: 200, label: "Chart" }
 const comment = (id, body, requestId) => ({
   ...toDrop(id, body),
   messageId: `${id}-m`,
   n: 1,
-  kind: "area",
-  selector: "#chart",
-  ox: 10,
-  oy: 20,
-  ow: 100,
-  oh: 200,
-  label: "Chart",
+  ...place,
   requestId,
 })
-const toDrop = (id, body) => ({
-  id,
-  body,
-  quote: null,
-  suggestion: null,
-  at: null,
-  pdfPage: null,
-  ink: null,
-  page: null,
-  authorId: "ada",
-  authorName: "Ada",
-  authorImage: null,
-  agent: null,
-  mentions: [],
-  resolved: false,
-  resolvedAt: null,
-  createdAt: 1,
-  editedAt: null,
-  version: 1,
-  mine: true,
-  replies: [],
-  attachments: [],
-  people: [],
-})
+const toDrop = (id, body) => ({ id, body, ...commentFields() })
 const reply = (id, body) => ({ ...toDrop(id, body), replies: undefined })
 // No answer at all, as offline: the outbox waits and tries again.
 const offline = () => Promise.reject(new TypeError("fetch failed"))

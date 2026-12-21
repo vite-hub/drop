@@ -1,37 +1,22 @@
 import assert from "node:assert/strict"
 import { afterEach, beforeEach, test, vi } from "vite-plus/test"
-import { computed, effectScope, onScopeDispose, readonly, ref, shallowRef, toRaw, toValue, watch } from "vue"
+import { computed, effectScope, ref } from "vue"
 import { createMemoryOutboxStore } from "vite-hub/comments/client"
-import { createEventHook, createInjectionState, useEventListener, useTimeoutFn } from "@vueuse/core"
-import { keys } from "../../app/utils/keys.ts"
 import { deliveryLine } from "../../app/utils/comment-delivery.ts"
-import { toThread } from "../../app/utils/comment-threads.ts"
 import { carryPrefetched } from "../../app/utils/prefetched.ts"
+import { ada, commentFields, loadOutbox, outboxImports, place, vueState } from "./outbox-fixtures.mjs"
 
-// Send on a new comment's composer (usePinSubmit) over the app's real outbox and useDrop, with Nuxt's auto-imports
-// stubbed as in comment-outbox.test.mjs. The store and the screenshot can be held, to look at the page in between.
+// Send on a new comment's composer (usePinSubmit) over the app's real outbox and useDrop.
+// The store and the screenshot can be held, to look at the page in between.
 const fetches = []
-for (const [name, value] of Object.entries({
+const { createCommentsOutbox, provideDrop } = await loadOutbox({
   computed,
-  readonly,
-  ref,
-  shallowRef,
-  toRaw,
+  ...vueState,
   carryPrefetched,
-  toValue,
-  watch,
-  onScopeDispose,
-  effectScope,
-  createEventHook,
-  createInjectionState,
-  useEventListener,
-  useTimeoutFn,
-  useOnline: () => ref(true),
-  keys,
-  toThread,
+  ...outboxImports,
   useApi: (_url, options) => ({ data: ref(options.default?.()), refresh: async () => {} }),
   reportClientError: () => {},
-  useMe: () => ({ data: ref({ id: "ada", name: "Ada", image: null }), status: ref("success") }),
+  useMe: () => ({ data: ref({ ...ada }), status: ref("success") }),
   useRoute: () => ({ query: {} }),
   useNotify: () => ({ problem: (error) => error.message, alert() {}, fail() {} }),
   onMounted: () => {},
@@ -44,47 +29,15 @@ for (const [name, value] of Object.entries({
     fetches.push({ url, body: body.body, images: form ? form.getAll("image").map((file) => file.name) : [] })
     return { ...comment(`c${fetches.length}`, body.body), requestId: body.requestId, n: fetches.length }
   },
-}))
-  vi.stubGlobal(name, value)
-const outboxUtils = await import("../../app/utils/comment-outbox.ts")
-for (const [name, value] of Object.entries(outboxUtils)) vi.stubGlobal(name, value)
-vi.stubGlobal("window", new EventTarget())
-vi.stubGlobal("document", Object.assign(new EventTarget(), { visibilityState: "visible" }))
-const { createCommentsOutbox } = await import("../../app/composables/useCommentsOutbox.ts")
-const { provideDrop } = await import("../../app/composables/useDrop.ts")
+})
 const { usePinSubmit } = await import("../../app/composables/usePinSubmit.ts")
 
 const comment = (id, body) => ({
   id,
   messageId: `${id}-m`,
   body,
-  kind: "area",
-  selector: "#chart",
-  ox: 10,
-  oy: 20,
-  ow: 100,
-  oh: 200,
-  label: "Chart",
-  quote: null,
-  suggestion: null,
-  at: null,
-  pdfPage: null,
-  ink: null,
-  page: null,
-  authorId: "ada",
-  authorName: "Ada",
-  authorImage: null,
-  agent: null,
-  mentions: [],
-  resolved: false,
-  resolvedAt: null,
-  createdAt: 1,
-  editedAt: null,
-  version: 1,
-  mine: true,
-  replies: [],
-  attachments: [],
-  people: [],
+  ...place,
+  ...commentFields(),
 })
 
 // A durable store whose writes can wait, or fail as a full or blocked IndexedDB does.
@@ -176,7 +129,7 @@ function viewer() {
       type: "new",
       x: 0,
       y: 0,
-      pending: { kind: "area", selector: "#chart", ox: 10, oy: 20, ow: 100, oh: 200, label },
+      pending: { ...place, label },
       shot: shot.take(),
     }
   }
