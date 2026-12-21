@@ -23,7 +23,6 @@
         "app/components/viewer/ViewerDevice.vue",
         "app/components/viewer/ViewerDeviceButton.vue",
         "app/components/viewer/ViewerToolbar.vue",
-        "app/utils/devices.ts",
         "scripts/*.{ts,mjs}",
         "scripts/shots/capture.mjs",
         "scripts/shots/seed.mjs",
@@ -56,16 +55,10 @@
       // scripts/server-app-runtime.ts writes this virtual module at build time.
       "ignoreUnresolved": ["#drop/server-app-runtime"],
       "ignoreDependencies": [
-        "beautiful-mermaid",
         "katex",
         // nuxt/schema re-exports this package from the installed Nuxt 5 nightly.
         "@nuxt/schema-nightly",
-        // nuxt.config `css` names these packages; knip doesn't resolve a package's stylesheet entry.
-        "@fontsource-variable/geist",
-        "@fontsource-variable/geist-mono",
-        "@fontsource/instrument-serif",
-        // Nuxt Icon reads the icon collections by name at build time.
-        "@iconify-json/mingcute",
+        // Nuxt Icon reads this icon collection by name at build time.
         "@iconify-json/simple-icons",
         // Served from node_modules/medium-zoom/dist through nitro.publicAssets, never imported.
         "medium-zoom",
@@ -94,7 +87,6 @@
         // Shared controls under app/components/ui are scanned in the root workspace.
         "@ui-sdk/vue",
         "tailwind-merge",
-        "@iconify-json/mingcute",
       ],
       // harness/drop-fixture.mjs signs a throwaway certificate for the HTTPS fixture.
       "ignoreBinaries": ["openssl"],
