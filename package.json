@@ -74,6 +74,7 @@
     "@vite-hub/forge": "https://pkg.pr.new/vite-hub/vitehub/@vite-hub/forge@6fc936948521d12835f61cb47f698271daae4819",
     "@vite-hub/forms": "https://pkg.pr.new/vite-hub/vitehub/@vite-hub/forms@6fc936948521d12835f61cb47f698271daae4819",
     "@vite-hub/kv": "https://pkg.pr.new/vite-hub/vitehub/@vite-hub/kv@6fc936948521d12835f61cb47f698271daae4819",
+    "@vite-hub/page-pill": "https://pkg.pr.new/vite-hub/vitehub/vite-hub@0d7ffc8b63e3d5ad24df0e1d8c795463e54ae720",
     "@vite-hub/queue": "https://pkg.pr.new/vite-hub/vitehub/@vite-hub/queue@6fc936948521d12835f61cb47f698271daae4819",
     "@vite-hub/rate-limit": "https://pkg.pr.new/vite-hub/vitehub/@vite-hub/rate-limit@6fc936948521d12835f61cb47f698271daae4819",
     "@vite-hub/realtime": "https://pkg.pr.new/vite-hub/vitehub/@vite-hub/realtime@6fc936948521d12835f61cb47f698271daae4819",

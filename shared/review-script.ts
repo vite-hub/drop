@@ -1,5 +1,5 @@
 import LINKIFY from "linkifyjs/dist/linkify.min.js?raw"
-import PAGE_PILL from "vite-hub/page/pill.js?raw"
+import PAGE_PILL from "@vite-hub/page-pill/page/pill.js?raw"
 import { commentIconPath } from "vite-hub/ui"
 import { commentRequestId, createCommentSubmission } from "vite-hub/comments/client"
 import { buildMetaName } from "@vite-hub/forge/build"
@@ -850,6 +850,8 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     menu: moreBar,
     pill,
     storage: "drop-review-pill-layout",
+    shortcuts: { comments: "C", measure: "S" },
+    reservedKeys: ["J", "K", "A", "L"],
     signal,
     actions: () => [
       ...folderActions(),
@@ -865,7 +867,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       ] : []),
       ...(session ? [{ id: "share", label: "Share", icon: ICON.share, bar: ${page}, named: true, title: "Share this review in Drop", press: shareReview }] : []),
       { id: "mark", label: "Marker", icon: "m9 11-6 6v3h9l3-3M22 12l-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4", press: () => void markFromMenu() },
-      { id: "measure", label: "Measure", icon: "M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0ZM14.5 12.5l2-2M11.5 9.5l2-2M8.5 6.5l2-2M17.5 15.5l2-2", keys: "S", pressed: !gauge.hidden, press: () => measure(gauge.hidden) },
+      { id: "measure", label: "Measure", icon: "M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0ZM14.5 12.5l2-2M11.5 9.5l2-2M8.5 6.5l2-2M17.5 15.5l2-2", pressed: !gauge.hidden, press: () => measure(gauge.hidden) },
       ...(threads.length ? [
         { id: "pins", label: "Hide pins", icon: "M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49M14.084 14.158a3 3 0 0 1-4.242-4.242M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143M2 2l20 20", pressed: !pinsShown, press: togglePins },
         { id: "list", label: "All comments", icon: "M3 12h.01M3 18h.01M3 6h.01M8 12h13M8 18h13M8 6h13", press: toggleList },
@@ -2673,28 +2675,32 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       }
     }, { capture: true, passive: false });
   }
-  // Site fields can be inside closed shadow roots, so only use S on the bare page or in Drop's own controls. A press is
+  // Site fields can be inside closed shadow roots, so only use shortcuts on the bare page or in Drop's own controls. A press is
   // typing when anything on its way is a field, an editor (contenteditable, a textbox role), or the page is in design mode.
   const EDITABLE = "input, textarea, select, [contenteditable]:not([contenteditable=false]), [role=textbox], [role=searchbox], [role=combobox]";
   const typing = (node) => node instanceof Element && (node.isContentEditable || Boolean(node.closest(EDITABLE)));
   const typingIn = (event) => document.designMode === "on" || typing(root.activeElement) || event.composedPath().some(typing);
-  const canMeasureFromKey = () => paint.hidden && draw.hidden && pop.hidden;
-  function measureKey(event) {
-    if (event.defaultPrevented || event.isComposing || event.repeat || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || event.key.toLowerCase() !== "s") return;
-    if (!canMeasureFromKey() || (gauge.hidden && sitePointers.size)) return;
+  const canUsePillKey = () => paint.hidden && draw.hidden && pop.hidden && !zoom.open && !busy;
+  function pillKey(event) {
+    if (!canUsePillKey() || (trustedOnly && !event.isTrusted) || (gauge.hidden && sitePointers.size)) return;
+    const action = actions.shortcut(event);
+    if (!action || typingIn(event)) return;
+    const run = () => {
+      if (moreOpen()) moreMenu.hidePopover();
+      action.press();
+    };
     if (event.currentTarget === host) {
-      if (!root.activeElement || typingIn(event)) return;
+      if (!root.activeElement) return;
       event.preventDefault();
-      measure(gauge.hidden);
-      return;
+      return run();
     }
-    if (typingIn(event) || (event.target !== document.documentElement && (event.target !== document.body || document.body.matches(":focus-within")))) return;
-    const on = gauge.hidden;
+    if (event.target !== document.documentElement && (event.target !== document.body || document.body.matches(":focus-within"))) return;
+    const off = gauge.hidden;
     setTimeout(() => {
-      if (!event.defaultPrevented && canMeasureFromKey() && gauge.hidden === on) measure(on);
+      if (!event.defaultPrevented && !signal.aborted && canUsePillKey() && gauge.hidden === off) run();
     }, 0);
   }
-  addEventListener("keydown", measureKey);
+  addEventListener("keydown", pillKey);
 
   ${page ? PAGE_CAPTURE : EXTENSION_CAPTURE}
   // Each comment's screenshot; cancel() stops the one still being drawn for a comment that's gone.
@@ -3245,7 +3251,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   addEventListener("keydown", paletteToDrop);
   // The toolbar's own fields stop their keys at its element (below), so they pass ⌘K on from there.
   host.addEventListener("keydown", paletteToDrop);
-  host.addEventListener("keydown", measureKey);
+  host.addEventListener("keydown", pillKey);
   addEventListener("message", (e) => {
     const m = e.data;
     if (e.source !== parent || e.origin !== drop || !m || m.__drop !== true) return;
