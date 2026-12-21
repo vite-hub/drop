@@ -8,8 +8,11 @@ import { ada, agent, ask, mate, mcp, seed } from "./people.mjs"
 const { mcpFor } = await import("../../server/mcp/index.ts")
 const { default: sessions } = await import("../../server/mcp/tools/agent_mentions.ts")
 const { default: chat } = await import("../../server/mcp/tools/chat.ts")
+const { default: publish } = await import("../../server/mcp/tools/publish.ts")
 const { default: reply } = await import("../../server/api/comments/[id]/replies.post.ts")
 const { default: assign } = await import("../../server/api/drops/[id]/agent-mentions.put.ts")
+const { default: list } = await import("../../server/api/drops/[id]/agent-mentions.get.ts")
+const { default: pick } = await import("../../server/api/drops/[id]/decision.put.ts")
 
 migrate()
 beforeEach(seed)
@@ -19,7 +22,7 @@ const EVENTS = "io.modelcontextprotocol/events"
 const key = crypto.randomUUID()
 const other = crypto.randomUUID()
 const mateAgent = { ...mate, actorKind: "agent", actorName: "Codex" }
-const call = mcp([sessions, chat])
+const call = mcp([sessions, chat, publish])
 
 async function rpc(who, method, params = {}, mcpName = params.name) {
   state.who = who
@@ -226,6 +229,120 @@ test("losing access to the drop, or closing the thread, stops its events", async
   assert.equal((await poll(cursor, {}, mateAgent)).events.length, 1)
   sql.exec("UPDATE vitehub_comment_threads SET status = 'resolved', resolved_at = 1")
   assert.deepEqual((await poll(cursor, {}, mateAgent)).events, [])
+})
+
+const eve = { ...mate, userId: "eve", name: "eve", email: "eve@example.com", teams: { rivals: "owner" } }
+function addEve() {
+  state.identities.eve = eve
+  sql.exec(`INSERT INTO user (id, name, email, role) VALUES ('eve', 'eve', 'eve@example.com', 'member');
+    INSERT INTO organization (id, name, slug) VALUES ('rivals', 'Rivals', 'rivals');
+    INSERT INTO member (id, organization_id, user_id, role) VALUES ('m3', 'rivals', 'eve', 'owner')`)
+}
+const question = (extra = "") =>
+  run(publish, {
+    previous: "doc",
+    base: 1,
+    html: "<h1>Layout</h1>",
+    note: "Choose layout",
+    agentKey: key,
+    decisions: `::poll{#layout${extra}}\nWhich layout?\n\n- [ ] Tabs\n- [ ] Sidebar\n::`,
+  })
+const respond = async (author, body) => {
+  const response = await ask(author, pick, "/api/drops/doc/decision", {
+    id: "doc",
+    method: "PUT",
+    body: { question: "layout", ...body },
+  })
+  assert.equal(response.status, 200, response.text)
+}
+const WRITES = {
+  "a comment reply": { before: () => start(), write: (author) => answer("Run this", author) },
+  "a question message": {
+    before: () => question(),
+    write: (author) => respond(author, { options: [0], text: "Run this", message: true }),
+  },
+  "a vote": { before: () => question(), write: (author) => respond(author, { options: [1] }) },
+  "a team vote": {
+    before: () => question(" decide"),
+    write: (author) => respond(author, { options: [author === mate ? 0 : 1] }),
+  },
+}
+for (const [what, { before, write }] of Object.entries(WRITES))
+  test(`${what} on a public drop wakes the session for its account and teammates, never for a stranger`, async () => {
+    addEve()
+    await before()
+    const { cursor } = await poll(null)
+    await write(eve)
+    const page = await poll(cursor)
+    assert.deepEqual(page.events, [])
+    assert.equal(page.truncated, false)
+    assert.notEqual(page.cursor, cursor)
+    const waiting = await run(sessions, { key })
+    assert.deepEqual(
+      waiting.pending.map((item) => item.wake),
+      [false],
+    )
+    assert.ok(!JSON.stringify(waiting).includes("eve"))
+    const shown = await ask(ada, list, "/api/drops/doc/agent-mentions", { id: "doc" })
+    assert.deepEqual(shown.body.pending, waiting.pending)
+
+    const [{ id: delivery }] = waiting.pending
+    const { receipt, item } = await run(sessions, { key, action: "claim", delivery })
+    assert.equal(item.wake, false)
+    await run(sessions, { key, action: "ack", delivery, receipt })
+    let last = page
+    for (const author of [mate, ada]) {
+      await write(author)
+      last = await poll(last.cursor)
+      assert.equal(last.events.length, 1, author.userId)
+      const { pending: open } = await run(sessions, { key })
+      const written = open.find((one) => one.id === last.events[0].data.delivery)
+      assert.ok(written && !("wake" in written), author.userId)
+    }
+  })
+
+test("a teammate who leaves the team, is banned or loses the account stops waking the session", async () => {
+  await start()
+  const { cursor } = await poll(null)
+  await answer("Yes")
+  const wakes = async () => {
+    const { events } = await poll(cursor)
+    const { pending: open } = await run(sessions, { key })
+    assert.deepEqual(
+      open.map((item) => item.wake !== false),
+      [events.length > 0],
+    )
+    return events.length > 0
+  }
+  assert.equal(await wakes(), true)
+  sql.exec("UPDATE user SET banned = 1 WHERE id = 'mate'")
+  assert.equal(await wakes(), false)
+  sql.exec("UPDATE user SET banned = 0, is_anonymous = 1 WHERE id = 'mate'")
+  assert.equal(await wakes(), false)
+  sql.exec("UPDATE user SET is_anonymous = 0 WHERE id = 'mate'")
+  assert.equal(await wakes(), true)
+  state.teams = false
+  assert.equal(await wakes(), false)
+  state.teams = true
+  sql.exec("DELETE FROM member WHERE user_id = 'mate'")
+  assert.equal(await wakes(), false)
+  sql.exec("DELETE FROM user WHERE id = 'mate'")
+  assert.equal(await wakes(), false)
+})
+
+test("on a team Drop everyone signed in wakes the session, except a banned account", async () => {
+  addEve()
+  await start()
+  const { cursor } = await poll(null)
+  await answer("Yes", eve)
+  try {
+    state.mode = "team"
+    assert.equal((await poll(cursor)).events.length, 1)
+    sql.exec("UPDATE user SET banned = 1 WHERE id = 'eve'")
+    assert.deepEqual((await poll(cursor)).events, [])
+  } finally {
+    state.mode = undefined
+  }
 })
 
 test("maxAgeMs and a cursor from a lost database report truncation and carry on from a usable cursor", async () => {
