@@ -502,6 +502,7 @@ const entry = `
   })
   app.component("ViewerImagePicks", { render: () => null })
   app.component("ViewerPageComposer", Composer)
+  app.component("LazyViewerPageComposer", Composer)
   app.component("ViewerTyping", Typing)
   // The questions' faces (3xs) draw their picture or initial; the other avatars stay a bare box.
   app.component("UiAvatar", {

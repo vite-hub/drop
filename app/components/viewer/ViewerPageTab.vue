@@ -27,6 +27,18 @@ const state = computed(() => {
   return count.value ? "count" : "none"
 })
 const composing = computed(() => state.value === "open" && props.canComment)
+const composerLoaded = ref(composing.value)
+let pendingFocus = false
+watch(composing, (on) => {
+  if (on) composerLoaded.value = true
+  else pendingFocus = false
+})
+watch(composer, (instance) => {
+  if (instance && pendingFocus) {
+    pendingFocus = false
+    instance.focus()
+  }
+})
 const labelled = computed(() => state.value === "hint" || (state.value === "open" && props.canComment))
 const name = computed(() => {
   if (!labelled.value)
@@ -36,7 +48,12 @@ const name = computed(() => {
 })
 
 function focus() {
-  composer.value?.focus()
+  if (composer.value) {
+    pendingFocus = false
+    composer.value.focus()
+  } else if (composing.value) {
+    pendingFocus = true
+  }
 }
 async function show() {
   if (!props.visible) return
@@ -220,7 +237,8 @@ defineExpose({ focus, close, composing })
         <div v-show="canComment" class="shrink-0" :class="!mode && 'border-t border-default'">
           <slot />
           <KeepAlive>
-            <ViewerPageComposer
+            <LazyViewerPageComposer
+              v-if="composerLoaded"
               :key="draftKey"
               ref="composer"
               @draft-change="(id, pending) => emit('draftChange', id, pending)"

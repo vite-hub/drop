@@ -38,7 +38,7 @@ async function pickMore(page, name) {
 }
 
 /** On a phone, More opens a sheet from the docked bar. */
-const phoneBar = (page) => page.locator("[data-phone-bar]")
+const phoneBar = (page) => page.locator(".review-bar [data-phone-bar]")
 async function openSheet(page) {
   await phoneBar(page).getByRole("button", { name: /^More/ }).click({ timeout: WAIT })
   const sheet = page.locator("[data-phone-sheet]")
@@ -1863,6 +1863,11 @@ await step("20. Markdown: answering a question on a phone keeps the comment bein
   const field = page.getByRole("textbox", { name: "Comment on this item" })
   const draft = "An unsent page comment"
   await field.fill(draft, { timeout: WAIT })
+  await page.setViewportSize({ width: 844, height: 390 })
+  await phoneBar(page).waitFor({ state: "hidden", timeout: WAIT })
+  await page.setViewportSize({ width: 375, height: 667 })
+  await field.waitFor({ timeout: WAIT })
+  check((await field.inputValue({ timeout: WAIT })) === draft, "the page comment survives rotation")
   await (await openSheet(page)).getByRole("button", { name: "1 question to answer" }).click({ timeout: WAIT })
   const chat = page.getByRole("log", { name: "Chat" })
   await chat.getByRole("button", { name: /Tabs/ }).press("Escape", { timeout: WAIT })
