@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { chmodSync, mkdirSync, openAsBlob, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { chmodSync, mkdirSync, openAsBlob, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { basename, dirname, join } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
@@ -49,6 +49,21 @@ export const COMMANDS = {
   publish: { only: "Uploads a file through the files route." },
   login: { only: "Authorizes the script through device login." },
   logout: { only: "Clears the local sign-in." },
+}
+
+const COMMAND_OPTIONS = {
+  login: [],
+  logout: [],
+  list: ["json", "view", "unread", "cursor"],
+  publish: ["json"],
+  conversation: ["json"],
+  read: ["json"],
+  done: ["json"],
+  restore: ["json"],
+  follow: ["json", "queue"],
+  unfollow: ["json"],
+  send: ["json", "to", "subject", "body", "drop", "link", "kind"],
+  reply: ["json", "body", "drop", "link"],
 }
 
 class UsageError extends Error {}
@@ -203,7 +218,12 @@ function formatItems(items, origin) {
 }
 
 function endpoint(env) {
-  const base = new URL(env.DROP_URL || DEFAULT_URL)
+  let base
+  try {
+    base = new URL(env.DROP_URL || DEFAULT_URL)
+  } catch {
+    throw new UsageError("DROP_URL must be an https URL, or http on localhost.")
+  }
   const local = ["localhost", "127.0.0.1", "[::1]"].includes(base.hostname)
   if (base.protocol !== "https:" && !(base.protocol === "http:" && local))
     throw new UsageError("DROP_URL must be https, or http on localhost, so the token never travels in clear.")
@@ -249,12 +269,21 @@ export async function run(
   const [command, ...args] = positionals
   if (!command || command === "help" || values.help) return void out(HELP)
   if (!Object.hasOwn(COMMANDS, command)) throw new UsageError(`Unknown command "${command}". Run: inbox help`)
-  const base = endpoint(env)
-  if (command === "login") return login({ base, fetch, store, out, wait, now })
+  const allowed = COMMAND_OPTIONS[command]
+  for (const [option, value] of Object.entries(values)) {
+    if (value !== undefined && !allowed.includes(option))
+      throw new UsageError(`Option --${option} is not valid for "${command}". Run: inbox help`)
+  }
+  if (command === "login") {
+    if (args.length) throw new UsageError("Usage: inbox login")
+    return login({ base: endpoint(env), fetch, store, out, wait, now })
+  }
   if (command === "logout") {
-    store.set(base.origin, undefined)
+    if (args.length) throw new UsageError("Usage: inbox logout")
+    store.set(endpoint(env).origin, undefined)
     return void out("Signed out on this computer. Disconnect it for good on the Agents page.")
   }
+  const base = endpoint(env)
   const token = env.DROP_TOKEN?.trim() || (await savedToken({ base, fetch, store, now }))
   if (!token)
     throw new UsageError(
@@ -285,7 +314,9 @@ export async function run(
 
   switch (command) {
     case "list": {
-      if (values.view && !["pending", "done", "queue"].includes(values.view))
+      if (args.length)
+        throw new UsageError("Usage: inbox list [--view pending|done|queue] [--unread] [--cursor <next>]")
+      if (values.view !== undefined && !["pending", "done", "queue"].includes(values.view))
         throw new UsageError("Choose pending, done or queue.")
       const params = [
         values.view && `view=${values.view}`,
@@ -311,6 +342,17 @@ export async function run(
     }
     case "publish": {
       const file = one("file")
+      let info
+      try {
+        info = statSync(file)
+      } catch (error) {
+        throw new UsageError(
+          error?.code === "ENOENT"
+            ? `Cannot publish "${file}": file does not exist.`
+            : `Cannot publish "${file}": ${error instanceof Error ? error.message : String(error)}`,
+        )
+      }
+      if (!info.isFile()) throw new UsageError(`Cannot publish "${file}": not a file.`)
       const body = new FormData()
       body.set("file", await openAsBlob(file), basename(file))
       const drop = await api("/api/files/private", { method: "POST", body })
@@ -348,6 +390,8 @@ export async function run(
     case "reply": {
       const conversationId = command === "reply" ? one("conversation-id") : undefined
       if (command === "send" && args.length) throw new UsageError("Usage: inbox send --to <email> [options]")
+      if (values.kind !== undefined && !["message", "share", "review"].includes(values.kind))
+        throw new UsageError("Choose message, share or review for --kind.")
       if (command === "send" && !values.to && values.kind !== "review")
         throw new UsageError("Pass --to <email>, or --kind review to ask yourself.")
       const data = await api("/api/inbox", {
