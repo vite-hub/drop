@@ -58,6 +58,7 @@ export default defineHandler(async (event): Promise<Viewer | null> => {
   return {
     id: who.userId,
     name: who.name,
+    username: who.username,
     email: who.email,
     image: who.image,
     role: who.role,

@@ -21,6 +21,7 @@ declare module "h3" {
 export interface Identity {
   userId: string
   name: string
+  username?: string | null
   email: string
   emailVerified?: boolean
   image: string | null
@@ -106,6 +107,7 @@ async function resolveIdentity(event: H3Event): Promise<Identity | null> {
   return {
     userId: user.id,
     name: user.name,
+    username: typeof user.username === "string" ? user.username : null,
     email: user.email,
     emailVerified: user.emailVerified,
     image: user.image ?? null,
@@ -125,6 +127,7 @@ export async function identityOf(userId: string): Promise<Identity | null> {
   return {
     userId: person.id,
     name: person.name,
+    username: person.username,
     email: person.email,
     emailVerified: person.emailVerified,
     image: person.image ?? null,

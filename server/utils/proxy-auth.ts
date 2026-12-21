@@ -7,6 +7,7 @@ import { db } from "vite-hub/database"
 import { account } from "../databases/default/index"
 import { authApiError, isAuthErrorCode } from "./auth-errors"
 import { authRequest, requestLog } from "./logs"
+import { rememberGithubLogin } from "./usernames"
 import { sameSecret } from "./same-secret"
 import { isProxyMember, readAuthProxyConfig } from "./proxy-auth-config"
 
@@ -20,7 +21,8 @@ declare module "h3" {
 }
 
 const IDENTITY_TTL_MS = 300_000
-const identities = new Map<string, { identity: ForwardedIdentity; expiresAt: number }>()
+type GithubIdentity = ForwardedIdentity & { login: string }
+const identities = new Map<string, { identity: GithubIdentity; expiresAt: number }>()
 const signIns = new Map<string, Promise<void>>()
 const tokenSignIns = new Map<string, Promise<unknown>>()
 
@@ -51,6 +53,7 @@ export const proxyAuth = () =>
         )
       }
       const identity = await cachedIdentity(token)
+      rememberGithubLogin(identity.login)
       const stored = await storedAccount(identity)
       return sameSecret(stored?.accessToken, token) ? identity : { ...identity, accessToken: token }
     },
@@ -113,7 +116,7 @@ async function tokenKey(token: string) {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("")
 }
 
-async function cachedIdentity(token: string): Promise<ForwardedIdentity> {
+async function cachedIdentity(token: string): Promise<GithubIdentity> {
   const cached = identities.get(token)
   if (cached && cached.expiresAt > Date.now()) return cached.identity
   const identity = await githubIdentity(token)
@@ -123,7 +126,7 @@ async function cachedIdentity(token: string): Promise<ForwardedIdentity> {
   return identity
 }
 
-async function githubIdentity(token: string): Promise<ForwardedIdentity> {
+async function githubIdentity(token: string): Promise<GithubIdentity> {
   const profile = v.safeParse(GitHubIdentity, await githubApi("user", token))
   if (!profile.success) throw authApiError("GITHUB_IDENTITY_UNAVAILABLE")
   const { id, login, name, avatar_url: image } = profile.output
@@ -137,6 +140,7 @@ async function githubIdentity(token: string): Promise<ForwardedIdentity> {
   return {
     providerId: "github",
     accountId,
+    login,
     name: name || login,
     email,
     image: image ?? null,

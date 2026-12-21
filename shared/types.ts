@@ -644,6 +644,7 @@ export interface ConnectedAgent {
 export interface Viewer {
   id: string
   name: string
+  username?: string | null
   email: string
   image: string | null
   role: Role

@@ -8,11 +8,17 @@ defineExpose({ focus: () => trigger.value?.focus({ preventScroll: true }) })
 const leave = useSignOut()
 const { data: me } = useMe()
 const shortcutsOpen = useShortcutsOpen()
+const usernameOpen = ref(false)
+function returnToMenu(event: Event) {
+  event.preventDefault()
+  trigger.value?.focus({ preventScroll: true })
+}
 
 const items = computed<DropdownMenuItem[][]>(() => [
   [{ type: "label", slot: "account" as const }],
   [{ label: "Theme", slot: "theme" as const, onSelect: (event: Event) => event.preventDefault() }],
   [
+    { label: "Edit username", icon: "i-mingcute-user-3-line", onSelect: () => (usernameOpen.value = true) },
     { label: "Developers", icon: "i-mingcute-code-line", to: WEBHOOKS_PATH },
     {
       label: "Keyboard shortcuts",
@@ -72,6 +78,7 @@ const roleLabel = computed(() => ({ admin: "Admin", editor: "Editor", member: "M
         />
         <div class="min-w-0">
           <p class="truncate text-sm font-medium text-highlighted">{{ me?.name }}</p>
+          <p v-if="me?.username" class="truncate text-xs font-normal text-muted">@{{ me.username }}</p>
           <p class="truncate text-xs font-normal text-muted">{{ me?.email }}</p>
         </div>
       </div>
@@ -84,4 +91,5 @@ const roleLabel = computed(() => ({ admin: "Admin", editor: "Editor", member: "M
       </div>
     </template>
   </UiDropdownMenu>
+  <LazyUsernameDialog v-if="usernameOpen && me" v-model:open="usernameOpen" @close-auto-focus="returnToMenu" />
 </template>
