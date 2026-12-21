@@ -16,6 +16,7 @@ import type { AgentMetadata } from "#shared/agent"
 import type { EmbedPin } from "#shared/frame-messages"
 import type { FieldValues } from "#shared/comment-fields"
 import { storedChanges } from "#shared/move-changes"
+import { hasMention } from "vite-hub/comments/client"
 import { decodeInk } from "vite-hub/comments/anchor"
 import { countCommentThreads, listCommentThreads, resolveCommentThreads } from "vite-hub/comments/server"
 import { ImageKeySchema, ReviewBuildSchema } from "#shared/schemas"
@@ -81,6 +82,24 @@ export async function mentionTargets(row: Commented, who: Identity, query: strin
   if (error) throw commentsFailure(error)
   if (query || people.some((person) => person.id === who.userId)) return people
   return [...(await peopleByIds([who.userId])), ...people].slice(0, 20)
+}
+
+export async function checkQuestionMentions(row: Commented, who: Identity, body: string, ids: string[]) {
+  const subject = (await commentList(row)).subject
+  const viewer = { ...authorOf(who, who.name), identity: who }
+  const people = await peopleByIds(ids)
+  const names = new Set<string>()
+  for (const person of people) {
+    const name = person.username ?? person.name ?? person.id
+    if (
+      !hasMention(body, name) ||
+      !(await comments.options.canMention!({ user: viewer, person: { ...person }, subject }))
+    )
+      break
+    names.add(name.toLowerCase())
+  }
+  if (names.size !== ids.length)
+    throw new HTTPError({ status: 400, message: "Check who you mentioned and include each @username in the message." })
 }
 
 const CommentMeta = v.object({

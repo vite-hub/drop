@@ -14,14 +14,22 @@ import type {
   DropPickMessage,
   DropThreadResolution,
 } from "#shared/types"
-import { dropPickMessages, dropPickResolutions, dropPicks, drops, user } from "../databases/default/index"
-import { actorOf, agentOf, appendToGroup, sessionThreadOf } from "./comments"
+import {
+  dropPickMessages,
+  dropPickResolutions,
+  dropPicks,
+  drops,
+  inboxPickMentions,
+  user,
+} from "../databases/default/index"
+import { actorOf, agentOf, appendToGroup, checkQuestionMentions, sessionThreadOf } from "./comments"
 import { permissions } from "./drops/access"
 import type { DropRow } from "./drops/types"
 import type { Identity } from "./identity"
 import { answerImagesById, type CommentImage, deleteImages, imageParent, storeImages } from "./comment-images"
 import { MAX_POLLS_MARKDOWN, pollsOf } from "./decision-polls"
 import { isAttachment } from "./nodes"
+import { notifyInbox } from "./inbox-notices"
 import { noticeApproval } from "./presence"
 
 export const DecisionsInput = v.pipe(
@@ -148,6 +156,7 @@ const toMessage = (row: MessageRow, who: Identity | null, files: Files): DropPic
   return {
     id: row.id,
     body: row.body,
+    ...(row.mentions ? { mentions: row.mentions } : {}),
     ...(images.length ? { images } : {}),
     by: who ? (agent?.name ?? row.by) : null,
     ...(agent && who && row.by ? { onBehalfOf: row.by } : {}),
@@ -208,6 +217,7 @@ const messageColumns = {
   userId: dropPickMessages.userId,
   agent: dropPickMessages.agent,
   body: dropPickMessages.body,
+  mentions: dropPickMessages.mentions,
   images: dropPickMessages.images,
   version: dropPickMessages.version,
   at: dropPickMessages.at,
@@ -224,7 +234,8 @@ async function addMessage(
     declared,
     images = [],
     requestId,
-  }: { requestId?: string; at?: number; declared?: AgentMetadata; images?: string[] } = {},
+    mentions = [],
+  }: { requestId?: string; mentions?: string[]; at?: number; declared?: AgentMetadata; images?: string[] } = {},
 ) {
   const actor = actorOf(who, declared)
   const thread = actor && sessionThreadOf(declared)
@@ -236,23 +247,42 @@ async function addMessage(
     userId: who.userId,
     agent: actor ? { ...actor, ...(thread ? { thread } : {}) } : null,
     body,
+    mentions: mentions.length ? mentions : null,
     images: images.length ? images : null,
     version: drop.version,
     at,
     editedAt: null,
   }
-  const written = await db
-    .insert(dropPickMessages)
-    .values(row)
-    .onConflictDoNothing()
-    .returning({ id: dropPickMessages.id })
+  const insert = db.insert(dropPickMessages).values(row).onConflictDoNothing().returning({ id: dropPickMessages.id })
+  // Use the persisted recipients even on a conflicting retry. Never fan out a new set of IDs for an old message.
+  const [written, recipients] = row.mentions
+    ? await db.batch([
+        insert,
+        db
+          .insert(inboxPickMentions, "userId", "messageId")
+          .select(sql`SELECT u.id, m.id FROM drop_pick_messages m
+            JOIN user u ON u.id IN (SELECT value FROM json_each(m.mentions))
+            WHERE m.id = ${row.id} AND (m.agent IS NOT NULL OR m.user_id <> u.id)`)
+          .onConflictDoNothing()
+          .returning({ id: inboxPickMentions.userId }),
+      ])
+    : ([await insert, []] as const)
   if (!written.length) {
     await deleteImages(images)
     const [existing] = await db.select().from(dropPickMessages).where(eq(dropPickMessages.id, row.id))
-    if (!existing || existing.dropId !== drop.id || existing.questionId !== decision.id || existing.body !== body)
+    if (
+      !existing ||
+      existing.dropId !== drop.id ||
+      existing.questionId !== decision.id ||
+      existing.body !== body ||
+      existing.shared !== row.shared ||
+      existing.version !== row.version ||
+      JSON.stringify(existing.mentions) !== JSON.stringify(row.mentions)
+    )
       throw stale()
     return toMessage({ ...existing, by: who.name }, who, await answerImagesById(existing.images ?? []))
   }
+  if (recipients.length) await notifyInbox(recipients.map(({ id }) => id))
   if (!actor) await reopenQuestion(drop.id, decision)
   return toMessage({ ...row, by: who.name }, who, await answerImagesById(images))
 }
@@ -264,9 +294,28 @@ export async function replyToQuestion(
   questionId: string,
   body: string,
   declared?: AgentMetadata,
+  { mentions = [], requestId }: { mentions?: string[]; requestId?: string } = {},
 ) {
   const decision = questionOf(drop, questionId)
-  const message = await addMessage(drop, who, decision, body, { declared })
+  const ids = [...new Set(mentions)]
+  if (ids.length) {
+    await checkQuestionMentions(drop, who, body, ids)
+    const hidden = ids.filter((id) => id !== drop.ownerId)
+    if (!decision.decide && hidden.length) {
+      const voters = await db
+        .select({ id: dropPicks.voter })
+        .from(dropPicks)
+        .where(
+          and(eq(dropPicks.dropId, drop.id), eq(dropPicks.questionId, questionId), inArray(dropPicks.voter, hidden)),
+        )
+      if (voters.length !== hidden.length)
+        throw new HTTPError({
+          status: 400,
+          message: "Someone you mentioned cannot see this thread yet. Use the drop chat.",
+        })
+    }
+  }
+  const message = await addMessage(drop, who, decision, body, { declared, mentions: ids, requestId })
   await noticeApproval(event, drop)
   return message
 }

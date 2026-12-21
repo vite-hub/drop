@@ -115,7 +115,13 @@ test("the migration adds the tables, and deleting a drop, a message or an accoun
     .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'inbox_%' ORDER BY name")
     .all()
     .map((row) => row.name)
-  assert.deepEqual(tables, ["inbox_deliveries", "inbox_follows", "inbox_messages", "inbox_task_receipts"])
+  assert.deepEqual(tables, [
+    "inbox_deliveries",
+    "inbox_follows",
+    "inbox_messages",
+    "inbox_pick_mentions",
+    "inbox_task_receipts",
+  ])
   const indexes = sql.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name LIKE 'inbox_%'").all()
   assert.ok(indexes.length >= 8)
 
@@ -128,7 +134,13 @@ test("the migration adds the tables, and deleting a drop, a message or an accoun
     )
     .run()
   sql.prepare("INSERT INTO inbox_task_receipts (user_id, drop_id, version) VALUES ('ada', 'doc', 1)").run()
+  sql.exec(`
+    INSERT INTO drop_pick_messages (id, drop_id, question_id, body, mentions, version, at)
+      VALUES ('p1', 'doc', 'layout', '@ada', '["ada"]', 1, 1);
+    INSERT INTO inbox_pick_mentions (user_id, message_id) VALUES ('ada', 'p1');
+  `)
   sql.prepare("DELETE FROM drops WHERE id = 'doc'").run()
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM inbox_pick_mentions").get().n, 0)
   assert.equal(sql.prepare("SELECT count(*) AS n FROM inbox_task_receipts").get().n, 0)
   assert.equal(sql.prepare("SELECT drop_id FROM inbox_messages WHERE id = 'm1'").get().drop_id, null)
   sql.prepare("DELETE FROM drops WHERE id = 'dir'").run()

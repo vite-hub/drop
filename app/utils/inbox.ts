@@ -26,15 +26,17 @@ export function conversationNeedsRefresh(items: InboxItem[], feed: InboxItem[]) 
 }
 
 const groupKey = (item: InboxItem) =>
-  item.kind === "task"
-    ? item.id
-    : item.kind === "message" || item.conversationId
-      ? `conversation:${item.conversationId ?? item.id}`
-      : item.threadId
-        ? `thread:${item.threadId}`
-        : item.drop
-          ? `drop:${item.drop.id}`
-          : `item:${item.id}`
+  item.question && item.drop
+    ? `question:${item.drop.id}:${inboxVersion(item.drop.url)}:${item.question}`
+    : item.kind === "task"
+      ? item.id
+      : item.kind === "message" || item.conversationId
+        ? `conversation:${item.conversationId ?? item.id}`
+        : item.threadId
+          ? `thread:${item.threadId}`
+          : item.drop
+            ? `drop:${item.drop.id}`
+            : `item:${item.id}`
 
 export function inboxGroups(items: InboxItem[]): InboxGroup[] {
   const groups = new Map<string, InboxGroup>()
@@ -88,6 +90,7 @@ export function inboxDay(at: number, now: Date) {
 }
 
 export function inboxThread(items: InboxItem[], item: InboxItem) {
+  if (item.question) return items.filter((other) => groupKey(other) === groupKey(item))
   if (!item.threadId && !item.conversationId) return [item]
   return items.filter(
     (other) =>
@@ -131,6 +134,7 @@ export function inboxQuery(item: InboxItem): Record<string, string> {
   return {
     drop: item.drop.id,
     ...(comment > 0 ? { comment: String(comment) } : {}),
+    ...(item.question ? { question: item.question } : {}),
     ...(version ? { v: String(version) } : {}),
     item: item.id,
   }

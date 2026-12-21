@@ -318,12 +318,36 @@ export const dropPickMessages = sqliteTable(
     userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
     agent: text("agent", { mode: "json" }).$type<{ id: string; name?: string; via?: string; thread?: string }>(),
     body: text("body").notNull(),
+    mentions: text("mentions", { mode: "json" }).$type<string[]>(),
     images: text("images", { mode: "json" }).$type<string[]>(),
     version: integer("version").notNull(),
     at: integer("at").notNull(),
     editedAt: integer("edited_at"),
   },
   (table) => [index("drop_pick_messages_question_idx").on(table.dropId, table.questionId, table.at)],
+)
+
+export const inboxPickMentions = sqliteTable(
+  "inbox_pick_mentions",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    messageId: text("message_id")
+      .notNull()
+      .references(() => dropPickMessages.id, { onDelete: "cascade" }),
+    readAt: integer("read_at"),
+    done: integer("done", { mode: "boolean" }),
+    doneBy: text("done_by"),
+    snoozedUntil: integer("snoozed_until"),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.messageId] }),
+    index("inbox_pick_mentions_message_idx").on(table.messageId),
+    index("inbox_pick_mentions_wake_idx")
+      .on(table.userId, table.snoozedUntil)
+      .where(sql`${table.snoozedUntil} IS NOT NULL`),
+  ],
 )
 
 export const dropPickResolutions = sqliteTable(
@@ -544,6 +568,7 @@ export default defineDatabase({
     inboxDeliveries,
     inboxFollows,
     inboxMessages,
+    inboxPickMentions,
     inboxTaskReceipts,
     dropApprovals,
     dropDecisionKeys,

@@ -55,6 +55,7 @@ export async function chatOf(drop: DropRow, who: Identity, since = 0) {
       ...decision.thread.map((message): ChatEntry => ({
         kind: "message",
         messageId: message.id,
+        mentions: message.mentions,
         version: message.version,
         at: message.at,
         author: message.by,

@@ -78,7 +78,7 @@ export default defineMcpTool({
     if (question !== undefined) {
       const decision = questionOf(drop, question)
       if (resolve) await checkResolveQuestion(drop, who, decision)
-      const reply = await replyToQuestion(event, drop, who, question, text, declared)
+      const reply = await replyToQuestion(event, drop, who, question, text, declared, { mentions, requestId })
       if (resolve) await resolveQuestion(event, drop, who, decision, true, declared)
       logDrop(event, drop, { change: resolve ? "reply-resolve" : "reply" })
       const watch = await ownWatch(event, drop, who, start, declared?.harness)

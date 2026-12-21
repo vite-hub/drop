@@ -20,7 +20,14 @@ import type { AgentMetadata } from "#shared/agent"
 import { declaredAgent, knownAgent } from "#shared/agents"
 import { dropPath } from "#shared/links"
 import { isSitePattern, siteCovers, siteHost } from "#shared/review"
-import { dropSeen, inboxDeliveries, inboxFollows, inboxMessages, user as users } from "../databases/default/index"
+import {
+  dropSeen,
+  inboxDeliveries,
+  inboxFollows,
+  inboxMessages,
+  inboxPickMentions,
+  user as users,
+} from "../databases/default/index"
 import { actorOf, dropThread } from "./comments"
 import { type DropRow, findDrop, findDrops, permissions, privateNote, toSummary } from "./drops"
 import { type Identity, identityOf } from "./identity"
@@ -177,10 +184,11 @@ type Row = {
   conversation_done?: number | null
   recipient_name?: string | null
   version?: number
+  question?: string
   snoozed_until?: number | null
 }
 
-const CURSOR = /^(\d{1,16})\.([cmq]:[\w-]{1,128})$/
+const CURSOR = /^(\d{1,16})\.([cmpq]:[\w-]{1,128})$/
 
 function cursorFrom(cursor: string | undefined) {
   if (cursor === undefined || cursor === "") return null
@@ -281,6 +289,25 @@ function newest(
       LEFT JOIN drop_seen s ON s.message_id = d.message_id AND s.user_id = d.user_id
       WHERE d.user_id = ${userId} AND ${shown("d.snoozed_until")}
     ) x WHERE 1 = 1 ${filter} ${before("x", after)} ORDER BY x.at DESC, x.id DESC LIMIT ${limit}`)
+  const questions = db.all<Row>(sql`
+    SELECT * FROM (
+      SELECT 'p:' || m.id AS id, 'mention' AS kind, coalesce(d.snoozed_until, m.at) AS at, m.at AS created_at,
+        d.snoozed_until, m.drop_id, m.question_id AS question, m.version, m.body, d.done_by,
+        (d.snoozed_until IS NULL AND d.read_at IS NOT NULL) AS read,
+        coalesce(d.done, r.at >= m.at, 0) AS done,
+        coalesce(m.user_id, '') AS author_id, u.name AS author_name, u.image AS author_image,
+        coalesce(json_extract(m.agent, '$.name'), json_extract(m.agent, '$.id')) AS agent,
+        json_extract(m.agent, '$.via') AS via, json_extract(m.agent, '$.model') AS model
+      FROM inbox_pick_mentions d
+      JOIN drop_pick_messages m ON m.id = d.message_id
+      JOIN drops parent ON parent.id = m.drop_id
+      LEFT JOIN user u ON u.id = m.user_id
+      LEFT JOIN drop_pick_resolutions r ON r.drop_id = m.drop_id AND r.question_id = m.question_id AND r.shared = m.shared
+      WHERE d.user_id = ${userId} AND ${shown("d.snoozed_until")}
+        AND (m.shared OR parent.owner_id = d.user_id OR EXISTS (
+          SELECT 1 FROM drop_picks v WHERE v.drop_id = m.drop_id AND v.question_id = m.question_id AND v.voter = d.user_id
+        ))
+    ) x WHERE 1 = 1 ${filter} ${before("x", after)} ORDER BY x.at DESC, x.id DESC LIMIT ${limit}`)
   const messages = db.all<Row>(sql`
     SELECT * FROM (
       SELECT 'm:' || ${messageKey} AS id, i.kind AS kind, CASE WHEN i.recipient_id = ${userId} THEN coalesce(i.snoozed_until, i.created_at) ELSE i.created_at END AS at, i.created_at,
@@ -297,10 +324,10 @@ function newest(
       WHERE (i.recipient_id = ${userId} AND ${shown("i.snoozed_until")})
         ${sent ? sql`OR (i.sender_id = ${userId} AND i.recipient_id <> ${userId} ${pendingConversation})` : sql``}
     ) x WHERE 1 = 1 ${messageFilter} ${before("x", after)} ORDER BY x.at DESC, x.id DESC LIMIT ${limit}`)
-  return Promise.all([...sources, comments, messages])
+  return Promise.all([...sources, comments, questions, messages])
 }
 
-function dropOf(drop: DropRow, n?: number | null, page?: string | null, version?: number) {
+function dropOf(drop: DropRow, n?: number | null, page?: string | null, version?: number, question?: string) {
   const label = drop.siteUrl
     ? siteHost(
         isSitePattern(drop.siteUrl) && typeof page === "string" && siteCovers(drop.siteUrl, page) ? page : drop.siteUrl,
@@ -308,10 +335,11 @@ function dropOf(drop: DropRow, n?: number | null, page?: string | null, version?
     : drop.labelKey && drop.labelNumber != null
       ? labelId(drop.labelKey, drop.labelNumber)
       : null
+  const focus = question ? `question=${encodeURIComponent(question)}` : n ? `comment=${n}` : ""
   return {
     id: drop.id,
     title: drop.title,
-    url: `${dropPath(toSummary(drop), version)}${n ? `${version ? "&" : "?"}comment=${n}` : ""}`,
+    url: `${dropPath(toSummary(drop), version)}${focus ? `${version ? "&" : "?"}${focus}` : ""}`,
     label,
   }
 }
@@ -373,7 +401,8 @@ function toItem(
   return {
     ...base,
     subject: visible.title,
-    drop: dropOf(visible, row.n, row.page, row.version),
+    drop: dropOf(visible, row.n, row.page, row.version, row.question),
+    ...(row.question ? { question: row.question } : {}),
     ...(folder ? { folder: { id: folder.id, title: folder.title } } : {}),
     ...(row.thread_id ? { threadId: row.thread_id } : {}),
     ...(row.n ? { comment: row.n } : {}),
@@ -452,7 +481,7 @@ export async function listInbox(
 }
 
 const ReadIds = v.pipe(
-  v.array(v.pipe(v.string(), v.regex(/^[cmq]:[\w-]{1,128}$/))),
+  v.array(v.pipe(v.string(), v.regex(/^[cmpq]:[\w-]{1,128}$/))),
   v.maxLength(INBOX_MAX_IDS, `Mark up to ${INBOX_MAX_IDS} items at a time.`),
 )
 
@@ -471,6 +500,7 @@ export async function readInbox(
     ...new Set(parsed.output.filter((id) => id.startsWith(prefix)).map((id) => id.slice(2))),
   ]
   const comments = part("c:")
+  const questions = part("p:")
   const messages = part("m:")
   const tasks = part("q:")
   const validTasks = tasks.filter((id) => /^.+_\d+$/.test(id)).map((id) => `q:${id}`)
@@ -521,22 +551,27 @@ export async function readInbox(
       )
     }
   }
-  if (comments.length)
+  for (const [table, receipts] of [
+    [inboxDeliveries, comments],
+    [inboxPickMentions, questions],
+  ] as const) {
+    if (!receipts.length) continue
     updates.push(
       db
-        .update(inboxDeliveries)
+        .update(table)
         .set(receipt)
         .where(
           and(
-            eq(inboxDeliveries.userId, who.userId),
+            eq(table.userId, who.userId),
             markRead
-              ? sql`(${inboxDeliveries.snoozedUntil} <= ${now} OR (${inboxDeliveries.snoozedUntil} IS NULL AND ${inboxDeliveries.readAt} IS NULL))`
+              ? sql`(${table.snoozedUntil} <= ${now} OR (${table.snoozedUntil} IS NULL AND ${table.readAt} IS NULL))`
               : undefined,
-            sql`${inboxDeliveries.messageId} IN (SELECT value FROM json_each(${JSON.stringify(comments)}))`,
+            sql`${table.messageId} IN (SELECT value FROM json_each(${JSON.stringify(receipts)}))`,
           ),
         )
-        .returning({ id: inboxDeliveries.messageId }),
+        .returning({ id: table.messageId }),
     )
+  }
   if (messages.length) {
     const update = db
       .update(inboxMessages)
@@ -559,7 +594,7 @@ export async function readInbox(
     if (snoozeUntil) await scheduleInboxWake(event, who.userId, snoozeUntil)
     await notifyInbox([who.userId], event)
   }
-  if (!markRead && changed.flat().length !== tasks.length + comments.length + messages.length)
+  if (!markRead && changed.flat().length !== tasks.length + comments.length + questions.length + messages.length)
     throw new HTTPError({ status: 409, statusText: "Inbox changed. Refresh before updating the remaining items." })
   return { ok: true as const }
 }

@@ -22,6 +22,7 @@ export type InboxItem = {
   folder?: { id: string; title: string }
   threadId?: string
   comment?: number
+  question?: string
   conversationId?: string
   link?: string
   snoozedUntil?: number

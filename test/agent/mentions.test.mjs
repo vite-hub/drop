@@ -5,6 +5,9 @@ import { ada, agent, ask, mate, mcp, seed } from "./people.mjs"
 
 const { default: comments } = await import("../../server/comments.ts")
 const { default: commentsPost } = await import("../../server/api/drops/[id]/comments.post.ts")
+const { default: pick } = await import("../../server/api/drops/[id]/decision.put.ts")
+const { default: publish } = await import("../../server/mcp/tools/publish.ts")
+const { nextInboxWake } = await import("../../server/utils/inbox-notices.ts")
 const { default: chat } = await import("../../server/mcp/tools/chat.ts")
 const { default: comment } = await import("../../server/mcp/tools/comment.ts")
 const { default: reply } = await import("../../server/mcp/tools/reply.ts")
@@ -14,7 +17,7 @@ const { listInbox, readInbox } = await import("../../server/utils/inbox.ts")
 migrate()
 beforeEach(seed)
 afterEach(settle)
-const call = mcp([chat, comment, reply, targets])
+const call = mcp([chat, comment, reply, targets, publish])
 
 async function inbox(who, view = "pending") {
   await comments.flush()
@@ -112,4 +115,88 @@ test("comment, reply and chat use the same verified IDs and retry keys", async (
   assert.equal(new Set(ids).size, 3)
   assert.deepEqual((await inbox(mate)).map((item) => item.id).sort(), ids.map((id) => `c:${id}`).sort())
   assert.deepEqual(await inbox(ada), [])
+})
+
+async function askLayout(shared = false) {
+  const result = await call(agent, publish, {
+    previous: "doc",
+    base: 1,
+    html: "<h1>Layout</h1>",
+    note: "Choose layout",
+    decisions: `::poll{#layout${shared ? " decide" : ""}}\nWhich layout?\n\n- [ ] Tabs\n- [ ] Sidebar\n::`,
+  })
+  assert.ok(!result.isError, result.content[0].text)
+}
+
+test("a question mention points to the exact version, keeps its receipt on retry and closes with the thread", async () => {
+  await askLayout()
+  const input = {
+    id: "doc",
+    question: "layout",
+    message: "@ada which one?",
+    mentions: ["ada"],
+    requestId: crypto.randomUUID(),
+  }
+  const sent = await call(agent, chat, input)
+  assert.ok(!sent.isError, sent.content[0].text)
+  const { messageId, entries } = sent.structuredContent
+  const [item] = await inbox(ada)
+  assert.equal(item?.kind, "mention")
+  assert.equal(item.id, `p:${messageId}`)
+  assert.equal(item.question, "layout")
+  assert.match(item.drop.url, /\?v=2&question=layout$/)
+  assert.deepEqual(entries.find((entry) => entry.messageId === messageId).mentions, ["ada"])
+  const wake = Date.now() + 60_000
+  await readInbox(event("/api/inbox/read"), ada, [item.id], undefined, wake)
+  assert.equal(await nextInboxWake("ada", Date.now()), wake)
+  const retry = await call(agent, chat, input)
+  assert.equal(retry.structuredContent.messageId, messageId)
+  assert.equal(retry.structuredContent.entries.filter((entry) => entry.kind === "message").length, 1)
+  assert.deepEqual(await inbox(ada), [])
+  assert.equal((await inbox(ada, "snoozed"))[0].id, item.id)
+  await readInbox(event("/api/inbox/read"), ada, [item.id], undefined, null)
+  const closed = await call(agent, reply, { id: "doc", question: "layout", body: "Tabs.", resolve: true })
+  assert.ok(!closed.isError, closed.content[0].text)
+  assert.equal((await inbox(ada, "done"))[0].id, item.id)
+  await readInbox(event("/api/inbox/read"), ada, [item.id], false)
+  assert.equal((await inbox(ada))[0].id, item.id)
+})
+
+test("a hidden answer cannot leak through a mention or an old request ID", async () => {
+  await askLayout()
+  const input = {
+    id: "doc",
+    question: "layout",
+    body: "@mate and @ada, tabs?",
+    mentions: ["mate"],
+    requestId: crypto.randomUUID(),
+  }
+  assert.equal((await call(agent, reply, input)).isError, true)
+  assert.deepEqual(await inbox(mate), [])
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_pick_messages").get().n, 0)
+  const vote = await ask(mate, pick, "/api/drops/doc/decision", {
+    method: "PUT",
+    id: "doc",
+    body: { question: "layout", options: [0] },
+  })
+  assert.equal(vote.status, 200)
+  assert.equal((await call(agent, reply, { ...input, body: "@matey" })).isError, true)
+  const sent = await call(agent, reply, input)
+  assert.ok(!sent.isError, sent.content[0].text)
+  assert.equal((await inbox(mate))[0].id, `p:${sent.structuredContent.messageId}`)
+  assert.equal((await call(agent, reply, { ...input, mentions: ["ada"] })).isError, true)
+  assert.deepEqual(await inbox(ada), [])
+  sql.exec("DELETE FROM drop_picks")
+  assert.deepEqual(await inbox(mate), [])
+})
+
+test("shared question mentions still require access to the drop", async () => {
+  await askLayout(true)
+  const input = { id: "doc", question: "layout", body: "@mate which layout?", mentions: ["mate"] }
+  const sent = await call(agent, reply, input)
+  assert.ok(!sent.isError, sent.content[0].text)
+  assert.equal((await inbox(mate))[0].id, `p:${sent.structuredContent.messageId}`)
+  sql.exec("UPDATE drops SET share = 'private'")
+  assert.deepEqual(await inbox(mate), [])
+  assert.equal((await call(agent, reply, input)).isError, true)
 })

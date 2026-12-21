@@ -91,7 +91,7 @@ export default defineMcpTool({
 
     async function post() {
       if (question !== undefined) {
-        const reply = await replyToQuestion(event, drop!, who, question, text!, declared)
+        const reply = await replyToQuestion(event, drop!, who, question, text!, declared, { mentions, requestId })
         return { text: `Posted under question #${question}.`, messageId: reply.id }
       }
       if (comment !== undefined) {

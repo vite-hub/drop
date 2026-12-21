@@ -649,7 +649,13 @@ test("a D1 that recorded every earlier migration gets the Inbox's tables, and ke
       .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'inbox_%' ORDER BY name")
       .all()
       .map((row) => row.name)
-    assert.deepEqual(tables, ["inbox_deliveries", "inbox_follows", "inbox_messages", "inbox_task_receipts"])
+    assert.deepEqual(tables, [
+      "inbox_deliveries",
+      "inbox_follows",
+      "inbox_messages",
+      "inbox_pick_mentions",
+      "inbox_task_receipts",
+    ])
     assert.equal(database.prepare("SELECT count(*) AS n FROM drops").get().n, 1)
 
     database

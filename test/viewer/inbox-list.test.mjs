@@ -190,6 +190,17 @@ test("a comment opens the viewer on its exact thread", () => {
   assert.equal(inboxQuery(item({ drop: drop("a") })).comment, undefined)
 })
 
+test("question mentions open and group by the specific question and version", () => {
+  const question = (id, name, version) =>
+    item({ id, kind: "mention", question: name, drop: drop("a", "Plan", `/d/a/plan?v=${version}&question=${name}`) })
+  const head = question("p:1", "layout", 3)
+  const next = question("p:2", "layout", 3)
+  const items = [head, question("p:3", "theme", 3), question("p:4", "layout", 2), next]
+  assert.deepEqual(inboxQuery(head), { drop: "a", question: "layout", v: "3", item: "p:1" })
+  assert.equal(inboxGroups(items).length, 3)
+  assert.deepEqual(inboxThread(items, head), [head, next])
+})
+
 test("a message opens its conversation, and an item with no drop selects only itself", () => {
   assert.deepEqual(inboxQuery(item({ id: "m", kind: "message", conversationId: "c9", drop: drop("a") })), {
     conversation: "c9",
