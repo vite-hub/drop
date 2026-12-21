@@ -1,4 +1,5 @@
 import { browser } from "wxt/browser"
+import { isFirefox } from "./permissions"
 import { readScreen, type Screen } from "./screen"
 
 const MAX_PAGES = 40
@@ -73,7 +74,7 @@ export async function crawl(
   append: (screen: Screen) => Promise<void>,
   source: SourceTab,
 ) {
-  if (import.meta.env.FIREFOX && !source.cookieStoreId)
+  if (isFirefox && !source.cookieStoreId)
     return "Couldn’t identify the Firefox container. Add screens manually."
   const { origin, pathname } = new URL(first.url)
   const seen = new Set([pathname])
