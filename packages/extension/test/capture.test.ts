@@ -19,6 +19,7 @@ beforeEach(async () => {
   // The fake browser's overloads include callback-only variants.
   vi.spyOn(fakeBrowser.tabs, "get").mockImplementation((async () => ({ url })) as never)
   vi.spyOn(fakeBrowser.action, "setBadgeText").mockImplementation(async () => {})
+  vi.spyOn(fakeBrowser.tabs, "sendMessage").mockImplementation(async () => undefined)
   vi.spyOn(fakeBrowser.scripting, "executeScript").mockImplementation((async () => [
     {
       frameId: 0,
@@ -87,10 +88,18 @@ test("a different browser account cannot receive the file and a failed save keep
   vi.mocked(fetch).mockResolvedValueOnce(Response.json({ email: "other@example.org" }))
   await expect(saveCapture(7, 1)).rejects.toThrow("Sign in")
   expect(fetch).toHaveBeenCalledTimes(1)
-  vi.mocked(fetch)
-    .mockResolvedValueOnce(Response.json({ email }))
-    .mockResolvedValueOnce(new Response(null, { status: 403 }))
-  await expect(saveCapture(7, 1)).rejects.toThrow("Couldn't save")
+  vi.mocked(fetch).mockImplementation(async () => Response.json({ email }))
+  vi.spyOn(fakeBrowser.tabs, "create").mockImplementation((async () => ({ id: 8 })) as never)
+  const remove = vi.spyOn(fakeBrowser.tabs, "remove").mockImplementation((async () => {}) as never)
+  vi.mocked(fakeBrowser.tabs.get).mockImplementation((async () => ({ url, status: "complete" })) as never)
+  await expect(saveCapture(7, 1)).rejects.toThrow("Couldn't load Drop")
+  expect(fakeBrowser.scripting.executeScript).toHaveBeenCalledTimes(1)
+  url = DROP + "/"
+  vi.mocked(fakeBrowser.scripting.executeScript).mockImplementation((async () => [
+    { frameId: 0, result: { status: 403 } },
+  ]) as never)
+  await expect(saveCapture(7, 1)).rejects.toThrow("HTTP 403")
+  expect(remove).toHaveBeenCalledWith(8)
   expect((await draft())?.screens).toHaveLength(1)
 })
 

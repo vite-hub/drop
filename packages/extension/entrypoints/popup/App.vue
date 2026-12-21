@@ -80,6 +80,16 @@ const canCapture = computed(
     (!capture.value || (site.value.origin === capture.value.origin && state.value.drop === capture.value.drop)),
 )
 
+async function showProgress() {
+  if (tabId.value === undefined) return
+  try {
+    await browser.scripting.executeScript({ target: { tabId: tabId.value }, files: ["/content-scripts/capture.js"] })
+    window.close()
+  } catch {
+    error.value = "Couldn't show progress on this page. Your screens are still here."
+  }
+}
+
 async function addScreen() {
   if (!site.value || tabId.value === undefined || !state.value) return
   const { origin, granted } = site.value
@@ -89,7 +99,8 @@ async function addScreen() {
     error.value = "Allow site access to follow links, or choose Current screen."
     return
   }
-  await act("capture.add", { tabId: tabId.value, origin, drop: state.value.drop, depth: levels, temporary })
+  if (await act("capture.add", { tabId: tabId.value, origin, drop: state.value.drop, depth: levels, temporary }))
+    await showProgress()
 }
 
 const openOptions = () => browser.runtime.openOptionsPage()
@@ -142,13 +153,18 @@ const openOptions = () => browser.runtime.openOptionsPage()
 
       <section v-if="tabId !== undefined && (canCapture || capture)" class="grid gap-2 border-b border-default p-4">
         <template v-if="capture">
-          <p class="font-medium text-highlighted" role="status">
-            <span v-if="capture.running">Exploring… </span>{{ capture.titles.length }}
-            {{ capture.titles.length === 1 ? "screen" : "screens" }} captured
-          </p>
-          <ol class="max-h-24 list-decimal overflow-auto pl-5 text-muted">
-            <li v-for="(name, index) in capture.titles" :key="index" class="truncate">{{ name || "Untitled" }}</li>
-          </ol>
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-medium text-highlighted" role="status">
+              {{ capture.titles.length }} {{ capture.titles.length === 1 ? "screen" : "screens" }} captured
+            </span>
+            <UiButton
+              v-if="canCapture"
+              variant="ghost"
+              label="Show progress"
+              :disabled="!!busy"
+              @click="showProgress"
+            />
+          </div>
           <p v-if="capture.error" class="text-error" role="alert">{{ capture.error }}</p>
           <p class="text-xs text-muted">
             Save a private HTML copy to {{ hostOf(capture.drop) }}. Visible personal data is included.

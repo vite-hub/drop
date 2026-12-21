@@ -32,7 +32,9 @@ Open the first screen in your app. Press **Drop** next to the address bar and ch
 
 Drop opens up to two background tabs at a time and closes them after reading each page. It follows links and buttons with an explicit destination on the same origin, skipping pages assigned to another Drop. It visits each path once, using the first address it finds. For example, `/people?team=a` and `/people?team=b` count as one page. It skips common sign-out and action links and never clicks controls or submits forms. Pages load with your signed-in session, so only capture sites you trust.
 
-Open Drop again to check progress or choose **Stop exploring**. To add a menu, a view that uses the same path or a slow page after its data arrives, open it in your original tab and choose **Add this screen**. Check the screen list and destination, then choose **Save private drop**. **Discard** or closing the original tab clears the draft.
+A floating panel lists captured screens on the original page. Closing the panel keeps the capture running. Press **Drop** next to the address bar and choose **Show progress** to reopen it.
+
+Choose **Stop exploring** in the Drop menu to stop following links and keep the screens so far. To add a menu, a view that uses the same path or a slow page after its data arrives, open it in your original tab and choose **Add this screen**. Check the screen list and destination, then choose **Save private drop**. **Discard** or closing the original tab clears the draft.
 
 Open the copy and follow links between captured pages, or pick a screen in the bottom corner. The HTML has one template per screen, so you can edit the source later. Saving another capture creates a separate drop.
 

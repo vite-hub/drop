@@ -63,6 +63,10 @@ export interface PageRequests {
 }
 
 export interface ContentRequests {
+  "capture.progress": [
+    Record<string, never>,
+    Pick<NonNullable<State["capture"]>, "titles" | "running" | "error"> | null,
+  ]
   "pill.closed": [Record<string, never>, null]
   "destination.get": [Record<string, never>, Awaited<ReturnType<typeof toolbarDestination>>]
   "notes.targets": [Record<string, never>, PillStart]
