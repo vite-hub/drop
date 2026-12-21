@@ -38,7 +38,7 @@ async function pickMore(page, name) {
 }
 
 /** On a phone, More opens a sheet from the docked bar. */
-const phoneBar = (page) => page.locator("[data-phone-bar]")
+const phoneBar = (page) => page.locator(".review-bar [data-phone-bar]")
 async function openSheet(page) {
   await phoneBar(page).getByRole("button", { name: /^More/ }).click({ timeout: WAIT })
   const sheet = page.locator("[data-phone-sheet]")

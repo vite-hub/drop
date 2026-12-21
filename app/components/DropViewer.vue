@@ -2182,7 +2182,6 @@ const canDock = computed(() =>
   }),
 )
 const docked = computed(() => phone.value && canDock.value)
-// Once loaded, let the dock hide the bar across rotations so its local draft survives.
 const phoneBarLoaded = ref(docked.value)
 watch([docked, () => drop.value.id], ([on, id], [, previousId]) => {
   if (on || id !== previousId) phoneBarLoaded.value = on
