@@ -3,10 +3,9 @@ import assert from "node:assert/strict"
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { PassThrough } from "node:stream"
 import { afterEach, beforeEach, test } from "vite-plus/test"
 import { withLock } from "../../scripts/inbox.mjs"
-import { channel, commandWaker, listen, run, sessionStore, wakeMessage } from "../../scripts/mentions.mjs"
+import { commandWaker, listen, run, sessionStore, wakeMessage } from "../../scripts/mentions.mjs"
 
 const EVENTS = "io.modelcontextprotocol/events"
 const ORIGIN = "https://drop.example"
@@ -22,8 +21,6 @@ beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "drop-mentions-"))
   mkdirSync(join(root, "bin"))
   mkdirSync(join(root, "work"))
-  mkdirSync(join(root, "claude/projects/work"), { recursive: true })
-  writeFileSync(join(root, `claude/projects/work/${CLAUDE}.jsonl`), "{}\n")
   env = {
     PATH: `${join(root, "bin")}:${process.env.PATH}`,
     HOME: root,
@@ -37,7 +34,7 @@ beforeEach(() => {
 })
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
-/** A stand-in program. It records each call and gives the first answer whose `when` starts the arguments. */
+/** A stand-in program. It records each call and gives the first answer whose `when` starts the arguments, after `ms`. */
 function program(name, answers) {
   writeFileSync(join(root, `${name}.json`), JSON.stringify(answers))
   const path = join(root, "bin", name)
@@ -47,15 +44,17 @@ function program(name, answers) {
 const fs = require("node:fs")
 const args = process.argv.slice(2)
 const { DROP_TOKEN, CLAUDE_CONFIG_DIR } = process.env
-fs.appendFileSync(${JSON.stringify(join(root, "calls"))}, JSON.stringify({ name: ${JSON.stringify(name)}, args, cwd: process.cwd(), DROP_TOKEN, CLAUDE_CONFIG_DIR }) + "\\n")
+const record = (more) => fs.appendFileSync(${JSON.stringify(join(root, "calls"))}, JSON.stringify({ name: ${JSON.stringify(name)}, args, ...more }) + "\\n")
+record({ cwd: process.cwd(), DROP_TOKEN, CLAUDE_CONFIG_DIR })
 const file = ${JSON.stringify(join(root, `${name}.json`))}
 const answers = JSON.parse(fs.readFileSync(file, "utf8"))
 const at = answers.findIndex((one) => one.when.every((word, index) => args[index] === word))
-const { out = "", err = "", code = 0, once } = answers[at] ?? {}
+const { out = "", err = "", code = 0, once, ms } = answers[at] ?? {}
 if (once) fs.writeFileSync(file, JSON.stringify(answers.filter((_, index) => index !== at)))
 process.stdout.write(out)
 process.stderr.write(err)
 process.exitCode = code
+if (ms) setTimeout(() => record({ finished: true }), ms)
 `,
   )
   chmodSync(path, 0o755)
@@ -68,10 +67,9 @@ const calls = () =>
         .split("\n")
         .map((line) => JSON.parse(line))
     : []
-const wakes = () => calls().filter(({ args }) => args[0] === "queue" || args[0] === "--resume")
+const wakes = () => calls().filter(({ args }) => args[0] === "queue" || args[0] === "-p")
 
 const agents = (...entries) => ({ when: ["agents"], out: JSON.stringify(entries) })
-const backgrounded = { when: ["--resume"], out: `backgrounded · ${CLAUDE.slice(0, 8)}\n` }
 
 /** Drop's side of the wire: strict about the headers and metadata MCP asks for, with one queue per key. */
 function simulatedDrop() {
@@ -85,8 +83,8 @@ function simulatedDrop() {
     offered: true,
     pageSize: 100,
     oldest: 0,
-    mention(key, id, { claimed = false } = {}) {
-      drop.pending.set(id, { id, key, claimed })
+    mention(key, id, { claimed = false, wake } = {}) {
+      drop.pending.set(id, { id, key, claimed, wake })
       drop.log.push({ key, id })
     },
   }
@@ -120,7 +118,7 @@ function simulatedDrop() {
       assert.equal(name, "agent_mentions")
       if (input.id) drop.registered.push(input)
       const pending = [...drop.pending.values()].filter((one) => one.key === input.key)
-      const structuredContent = { agents: [], pending: pending.map(({ id, claimed }) => ({ id, claimed })) }
+      const structuredContent = { agents: [], pending: pending.map(({ id, claimed, wake }) => ({ id, claimed, wake })) }
       return { content: [{ type: "text", text: "" }], structuredContent }
     },
   }
@@ -158,8 +156,7 @@ async function connect(drop, agent = "codex", session = agent === "codex" ? CODE
 }
 
 /** Runs the listener on a simulated clock. Each `steps` entry runs when every session waits for its next poll. */
-async function listening(drop, steps, options = {}) {
-  const stop = new AbortController()
+async function listening(drop, steps, { stop = new AbortController(), ...options } = {}) {
   const lines = []
   const delays = []
   let turn = 0
@@ -233,6 +230,7 @@ test("a mention queues one fixed message in the Codex session, with no key, toke
   const [version, queue, ...rest] = calls()
   assert.deepEqual(version.args, ["app-server", "daemon", "version"])
   assert.deepEqual(queue.args, ["queue", "--thread", CODEX, "--message", wakeMessage(store.file(CODEX)), "--resume"])
+  assert.match(queue.args[4], /Skip claimed items and those with wake: false/)
   assert.equal(queue.cwd, join(root, "work"))
   assert.equal(queue.DROP_TOKEN, undefined)
   assert.deepEqual(rest, [])
@@ -274,7 +272,7 @@ test("a mention that arrives while the session's list is read is covered by the 
 
 test("each session wakes only for its own key", async () => {
   program("codex", [running])
-  program("claude", [agents(), backgrounded])
+  program("claude", [agents()])
   const drop = simulatedDrop()
   await connect(drop)
   const key = await connect(drop, "claude")
@@ -283,7 +281,7 @@ test("each session wakes only for its own key", async () => {
   await listening(drop, [nothing, nothing, nothing])
   assert.deepEqual(
     wakes().map(({ name, args, CLAUDE_CONFIG_DIR }) => [name, args, CLAUDE_CONFIG_DIR]),
-    [["claude", ["--resume", CLAUDE, "--bg", wakeMessage(store.file(CLAUDE))], join(root, "claude")]],
+    [["claude", ["-p", "--resume", CLAUDE, wakeMessage(store.file(CLAUDE))], join(root, "claude")]],
   )
 })
 
@@ -380,98 +378,174 @@ test("Codex is not sent the message twice when it queued it but could not resume
   assert.equal(wakes().length, 1)
 })
 
-test("an open Claude Code session is never copied, and wakes when it closes", async () => {
-  const open = { sessionId: CLAUDE, pid: 7, kind: "interactive", status: "idle" }
-  program("claude", [agents(open), backgrounded])
-  const drop = simulatedDrop()
-  const key = await connect(drop, "claude")
-  drop.mention(key, "d1")
-  const close = () => program("claude", [agents(), backgrounded])
-  const { lines, delays } = await listening(drop, [nothing, close, nothing])
-  assert.deepEqual(delays.slice(0, 2), [30_000, 30_000])
-  assert.match(lines[0], /The session is open/)
-  assert.equal(wakes().length, 1)
-})
-
-test("a copy Claude Code starts in a race is stopped and the mention waits", async () => {
-  const copy = { when: ["--resume"], out: "backgrounded · 8aca8029\n", err: "note: started a copy\n", once: true }
-  program("claude", [agents(), copy, backgrounded])
+test("an open Claude Code session is left alone, idle or not, and wakes when it closes", async () => {
   const drop = simulatedDrop()
   drop.mention(await connect(drop, "claude"), "d1")
+  const open = (entry) => () => program("claude", [agents({ sessionId: CLAUDE, id: "11111111", ...entry })])
+  open({ pid: 7, kind: "interactive", status: "idle" })()
+  const { lines, delays } = await listening(drop, [
+    open({ pid: 7, kind: "background", state: "blocked", status: "idle" }),
+    open({ kind: "background", state: "working" }),
+    open({ kind: "background", state: "done" }),
+    nothing,
+  ])
+  assert.deepEqual(delays.slice(0, 3), [30_000, 30_000, 30_000])
+  assert.match(lines[0], /The session is open/)
+  assert.deepEqual(
+    calls().map(({ args }) => args[0]),
+    ["agents", "agents", "agents", "agents", "-p"],
+  )
+})
+
+test("a Claude Code turn outlives the wake that started it, and its output is not printed", async () => {
+  program("claude", [agents(), { when: ["-p"], out: "a private answer", ms: 1500 }])
+  const drop = simulatedDrop()
+  drop.mention(await connect(drop, "claude"), "d1")
+  const { lines } = await listening(drop, [nothing], { wake: commandWaker({ env, store, started: 50 }) })
+  const finished = () => calls().filter((one) => one.finished).length
+  assert.equal(finished(), 0)
+  assert.deepEqual(lines, [`${CLAUDE} Woke it for 1 mention.`])
+  for (let tries = 0; !finished() && tries < 100; tries++) await new Promise((done) => setTimeout(done, 50))
+  assert.equal(finished(), 1)
+})
+
+test("a Claude Code turn that cannot start is tried again, without printing why", async () => {
+  program("claude", [agents(), { when: ["-p"], code: 1, out: "a private answer", once: true }])
+  const drop = simulatedDrop()
+  drop.mention(await connect(drop, "claude"), "d1")
+  const { lines } = await listening(drop, [nothing, nothing])
+  assert.match(lines[0], /claude could not resume the session \(1\)/)
+  assert.match(lines[1], /Woke it for 1 mention/)
+  assert.ok(!lines.join().includes("private"))
+})
+
+test("a session connected from the default profile wakes in it, whatever profile the listener runs with", async () => {
+  program("claude", [agents()])
+  const drop = simulatedDrop()
+  const { CLAUDE_CONFIG_DIR: _, ...plain } = env
+  await mentions(["connect", "claude", CLAUDE, "--cwd", join(root, "work")], { fetch: drop.fetch, env: plain })
+  drop.mention(store.get(CLAUDE).key, "d1")
+  await listening(drop, [nothing])
+  assert.equal(calls().length, 2)
+  for (const call of calls()) assert.equal(call.CLAUDE_CONFIG_DIR, undefined)
+})
+
+test("a delivery claimed while the list is read, or whose event is repeated, does not wake the session again", async () => {
+  program("codex", [running])
+  const drop = simulatedDrop()
+  const key = await connect(drop)
+  await listening(drop, [() => drop.mention(key, "d1"), nothing])
+  assert.equal(wakes().length, 1)
+
+  const { fetch } = drop
+  let late = true
+  drop.fetch = async (url, init) => {
+    const response = await fetch(url, init)
+    if (init.headers["mcp-method"] === "tools/call" && late) {
+      late = false
+      drop.mention(key, "d2", { claimed: true })
+    }
+    return response
+  }
   await listening(drop, [nothing, nothing])
-  assert.deepEqual(
-    calls().map(({ args }) => args.slice(0, 2)),
-    [
-      ["agents", "--json"],
-      ["--resume", CLAUDE],
-      ["stop", "8aca8029"],
-      ["agents", "--json"],
-      ["--resume", CLAUDE],
-      ["agents", "--json"],
-    ],
-  )
+  assert.equal(late, false)
+  assert.equal(wakes().length, 1)
+
+  // The same events again, as after a poll whose answer was lost.
+  drop.fetch = (url, init) => {
+    const message = JSON.parse(init.body)
+    if (message.method === "events/poll" && message.params.cursor === "2") message.params.cursor = "0"
+    return fetch(url, { ...init, body: JSON.stringify(message) })
+  }
+  await listening(drop, [nothing, nothing])
+  assert.equal(wakes().length, 1)
+
+  drop.fetch = fetch
+  await listening(drop, [() => drop.mention(key, "d1"), nothing])
+  assert.equal(wakes().length, 2)
 })
 
-test("the background session the listener woke is woken again once its turn is over", async () => {
-  const turn = (pid, state, status) => ({ sessionId: CLAUDE, id: "11111111", pid, kind: "background", state, status })
-  const once = (entry) => ({ ...agents(...entry), once: true })
-  program("claude", [once([]), agents(turn(7, "working", "busy")), backgrounded])
+test("a mention that may not wake the session waits, and one that becomes visible without an event is found", async () => {
+  program("codex", [running])
   const drop = simulatedDrop()
-  const key = await connect(drop, "claude")
-  drop.mention(key, "d1")
-  const finish = () => program("claude", [agents(turn(7, "blocked", "idle")), backgrounded])
-  await listening(drop, [() => drop.mention(key, "d2"), finish, nothing])
+  const key = await connect(drop)
+  const allow = () => {
+    drop.pending.get("stranger").wake = true
+    drop.now += 6 * MINUTE
+  }
+  await listening(drop, [
+    () => drop.mention(key, "stranger", { wake: false }),
+    later(drop, 6),
+    () => assert.equal(wakes().length, 0),
+    allow,
+    () => assert.equal(wakes().length, 1),
+    () => {
+      drop.pending.set("restored", { id: "restored", key, claimed: false })
+      drop.now += 6 * MINUTE
+    },
+    nothing,
+  ])
   assert.equal(wakes().length, 2)
-  assert.deepEqual(
-    calls().flatMap(({ args }) => (args[0] === "stop" ? [args] : [])),
-    [["stop", "11111111"]],
-  )
+})
 
-  program("claude", [agents(turn(8, "blocked", "idle")), backgrounded])
-  drop.mention(key, "d3")
+test("disconnect takes one session id and never another path", async () => {
+  const drop = simulatedDrop()
+  await connect(drop)
+  const signIn = join(root, "config/drop/inbox.json")
+  writeFileSync(signIn, "{}")
+  for (const args of [["../inbox"], [""], [CODEX, CLAUDE]])
+    await assert.rejects(mentions(["disconnect", ...args]), /Usage: mentions disconnect/)
+  assert.ok(existsSync(signIn) && store.get(CODEX))
+})
+
+/** Runs `change` once, while the listener waits for the pending list of `key`. */
+function duringPoll(drop, key, change) {
+  const { fetch } = drop
+  drop.fetch = async (url, init) => {
+    const { method, params } = JSON.parse(init.body)
+    if (method === "tools/call" && params.arguments.key === key && drop.fetch !== fetch) {
+      drop.fetch = fetch
+      await change()
+    }
+    return fetch(url, init)
+  }
+  return { ...drop, fetch: (url, init) => drop.fetch(url, init) }
+}
+
+test("disconnecting during a poll wakes nothing, forgets the state and keeps the lock file", async () => {
+  program("codex", [running])
+  const drop = simulatedDrop()
+  const key = await connect(drop)
   await listening(drop, [nothing])
-  assert.equal(wakes().length, 2)
-})
-
-test("a session id Claude Code does not know starts nothing", async () => {
-  const drop = simulatedDrop()
-  drop.mention(await connect(drop, "claude", "22222222-2222-4222-8222-222222222222"), "d1")
-  const { lines } = await listening(drop, [])
-  assert.match(lines[0], /no conversation with this session id/)
-  assert.deepEqual(calls(), [])
-})
-
-test("the channel tells its own open session, and the listener then leaves that mention alone", async () => {
-  const drop = simulatedDrop()
-  const key = await connect(drop, "claude")
+  assert.ok(existsSync(join(root, `config/drop/sessions/state/${CODEX}.json`)))
   drop.mention(key, "d1")
-  const input = new PassThrough()
-  const output = new PassThrough().setEncoding("utf8")
   const stop = new AbortController()
-  const options = { env, fetch: drop.fetch, store, signal: stop.signal, log: nothing, now: () => drop.now }
-  const done = channel({ ...options, input, output, session: CLAUDE })
-  const messages = []
-  const received = Promise.withResolvers()
-  output.on("data", (text) => {
-    for (const line of text.trim().split("\n")) messages.push(JSON.parse(line))
-    if (messages.some(({ method }) => method)) received.resolve()
+  const disconnected = Promise.withResolvers()
+  const polling = duringPoll(drop, key, () => {
+    disconnected.resolve(mentions(["disconnect", CODEX]).finally(() => stop.abort()))
   })
-  const send = (message) => input.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`)
-  send({ id: "probe", method: "server/discover", params: {} })
-  send({ id: 0, method: "initialize", params: { protocolVersion: "2025-11-25", capabilities: {} } })
-  send({ method: "notifications/initialized" })
-  await received.promise
-  input.end()
-  await done
-  assert.equal(messages[0].error.code, -32601)
-  assert.deepEqual(messages[1].result.capabilities, { experimental: { "claude/channel": {} } })
-  assert.deepEqual(messages[2], {
-    jsonrpc: "2.0",
-    method: "notifications/claude/channel",
-    params: { content: wakeMessage(store.file(CLAUDE)) },
-  })
-  await listening(drop, [nothing])
+  await listening(polling, [], { stop })
+  await disconnected.promise
   assert.deepEqual(calls(), [])
+  assert.equal(store.get(CODEX), undefined)
+  assert.ok(!existsSync(join(root, `config/drop/sessions/state/${CODEX}.json`)))
+  assert.ok(existsSync(store.lock(CODEX)))
+})
+
+test("connecting with another key during a poll wakes the session only for the new key", async () => {
+  program("codex", [running])
+  const drop = simulatedDrop()
+  const old = await connect(drop)
+  await listening(drop, [nothing])
+  const key = crypto.randomUUID()
+  drop.mention(key, "new")
+  drop.mention(old, "d1")
+  const rebind = () =>
+    mentions(["connect", "codex", CODEX, "--key-stdin"], { fetch: drop.fetch, stdin: async () => key })
+  await listening(duringPoll(drop, old, rebind), [nothing])
+  assert.equal(wakes().length, 1)
+  assert.equal(store.get(CODEX).key, key)
+  assert.deepEqual(Object.keys(store.state(store.get(CODEX)).woken), ["new"])
 })
 
 test("two processes refresh the sign-in once, one after the other", async () => {
