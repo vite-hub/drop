@@ -8,8 +8,10 @@ import { parse } from "vue/compiler-sfc"
 const VIEWS = [
   "ViewerBoard",
   "ViewerComments",
+  "ViewerConnections",
   "ViewerDecision",
   "ViewerDiff",
+  "ViewerEditActions",
   "ViewerEditNote",
   "ViewerEditor",
   "ViewerFolder",
@@ -17,6 +19,7 @@ const VIEWS = [
   "ViewerActivity",
   "ViewerLightbox",
   "ViewerMarkTools",
+  "ViewerPhoneBar",
   "ViewerPinComposer",
   "ViewerPullDiff",
   "ViewerShare",
@@ -39,6 +42,7 @@ test("layouts and public drop pages lazy-load modals and presentation mode", () 
   const checks = [
     ["../../app/layouts/dashboard.vue", ["SearchPalette", "ShortcutsModal"]],
     ["../../app/pages/d/[id]/[[slug]].vue", ["ViewerPresent", "ShortcutsModal"]],
+    ["../../app/components/viewer/ViewerPageTab.vue", ["ViewerPageComposer"]],
   ]
   for (const [file, names] of checks) {
     const source = readFileSync(new URL(file, import.meta.url), "utf8")

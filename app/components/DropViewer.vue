@@ -53,7 +53,8 @@ import type {
   RelatedDrop,
   SiteReviewItem,
 } from "#shared/types"
-import { CommentSelectionBar, createCommentVisibility } from "vite-hub/ui"
+import { CommentSelectionBar } from "vite-hub/ui"
+import { createCommentVisibility } from "vite-hub/ui/headless"
 // Workaround: vite-hub/vitehub#7447
 import "@vite-hub/ui-composer/styles/review.css"
 
@@ -4069,7 +4070,7 @@ watch(
               :markdown="drop.content"
               :header-height="headerHeight"
             >
-              <template #actions><ViewerEditActions done :live="live" /></template>
+              <template #actions><LazyViewerEditActions done :live="live" /></template>
             </LazyViewerEditor>
             <LazyViewerFolder
               v-if="drop.kind === 'folder'"
@@ -4153,7 +4154,7 @@ watch(
               </div>
             </div>
             <template v-else-if="serverFrame">
-              <ViewerConnections />
+              <LazyViewerConnections />
               <ViewerDevice :on="sizable" :bottom="dockClearance ? 16 : undefined">
                 <iframe
                   :key="`${drop.version}-${serverRuns}`"
@@ -4391,7 +4392,8 @@ watch(
               </button>
             </template>
             <template v-if="canDock" #bar>
-              <ViewerPhoneBar
+              <LazyViewerPhoneBar
+                v-if="docked"
                 :key="drop.id"
                 :count="openCount"
                 :open="sheetOpen"
@@ -4399,6 +4401,7 @@ watch(
                 @draft-change="trackPageDraft"
                 @more="sheetOpen = true"
               />
+              <div v-else class="h-[50px]" data-phone-bar aria-hidden="true" />
               <LazyViewerPhoneSheet
                 v-if="docked"
                 v-model:open="sheetOpen"
@@ -4486,7 +4489,7 @@ watch(
                 class="w-1 shrink-0"
                 :class="prototypeCanvas && 'max-sm:hidden'"
               />
-              <ViewerEditActions v-if="editing && !editorReady" :live="live" />
+              <LazyViewerEditActions v-if="editing && !editorReady" :live="live" />
               <UiTooltip
                 v-if="presence.people.value.length && !barActions.some((action) => action.id === 'share')"
                 :content="{ side: 'top', sideOffset: 8 }"
