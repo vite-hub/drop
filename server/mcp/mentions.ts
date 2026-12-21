@@ -1,7 +1,14 @@
 import * as v from "valibot"
 import { CommentReplySchema } from "#shared/schemas"
 
+export const AgentKey = v.pipe(
+  v.string(),
+  v.uuid(),
+  v.description("Private random UUID per session. Reuse for agent_mentions and writes."),
+)
+
 export const mentionFields = {
+  agentKey: v.optional(AgentKey),
   mentions: v.pipe(
     CommentReplySchema.entries.mentions,
     v.description("IDs from list_mention_targets. Include each @username in the text. Text alone sends no mention."),

@@ -1,3 +1,4 @@
+import { registerWriter } from "../../utils/agent-mentions"
 import { toStandardJsonSchema } from "@valibot/to-json-schema"
 import { defineMcpTool } from "nitro-mcp-toolkit"
 import * as v from "valibot"
@@ -50,7 +51,7 @@ export default defineMcpTool({
       agent: v.optional(WriterAgentInput),
     }),
   ),
-  handler: async ({ id, since, message, comment, question, mentions, requestId, agent }, event) => {
+  handler: async ({ id, since, message, comment, question, mentions, requestId, agentKey, agent }, event) => {
     const who = await requireIdentity(event)
     const declared = agentMetadata(agent)
     const start = await activityStart()
@@ -90,14 +91,15 @@ export default defineMcpTool({
     }
 
     async function post() {
+      const writer = await registerWriter(who, drop!.id, agentKey, declared?.harness)
       if (question !== undefined) {
-        const reply = await replyToQuestion(event, drop!, who, question, text!, declared, { mentions, requestId })
+        const reply = await replyToQuestion(event, drop!, writer, question, text!, declared, { mentions, requestId })
         return { text: `Posted under question #${question}.`, messageId: reply.id }
       }
       if (comment !== undefined) {
         const thread = await findCommentByNumber(drop!, comment)
         if (!thread) throw new HTTPError({ status: 404, message: `No comment #${comment} on this drop.` })
-        const reply = await addReply(thread, who, text!, declared, { mentions, requestId })
+        const reply = await addReply(thread, writer, text!, declared, { mentions, requestId })
         return { text: `Replied to comment ${comment}.`, messageId: reply.id }
       }
       const input = v.parse(CommentSchema, {
@@ -110,7 +112,7 @@ export default defineMcpTool({
         mentions,
         requestId,
       })
-      const saved = await postComment(event, drop!, who, input)
+      const saved = await postComment(event, drop!, writer, input)
       return { text: `Posted message ${saved.n}.`, messageId: saved.messageId }
     }
   },

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { afterEach, beforeEach, test } from "vite-plus/test"
 import { migrate, settle, sql } from "../cost/harness.mjs"
-import { ada, agent, seed } from "./people.mjs"
+import { ada, agent, ask, mate, mcp, seed } from "./people.mjs"
 
 const { agentsByIds, canMentionAgent, registerWriter, searchAgents } =
   await import("../../server/utils/agent-mentions.ts")
@@ -26,4 +26,123 @@ test("only an authenticated agent can register its private key and same-name ses
   assert.equal(await canMentionAgent("doc", "mate", first.agentTarget), false)
   assert.equal(await canMentionAgent("other", "ada", first.agentTarget), false)
   assert.ok(!JSON.stringify(sql.prepare("SELECT * FROM agent_targets").all()).includes(key))
+})
+
+const { default: sessions } = await import("../../server/mcp/tools/agent_mentions.ts")
+const { default: chat } = await import("../../server/mcp/tools/chat.ts")
+const { default: publish } = await import("../../server/mcp/tools/publish.ts")
+const { default: reply } = await import("../../server/api/comments/[id]/replies.post.ts")
+const { default: assign } = await import("../../server/api/drops/[id]/agent-mentions.put.ts")
+const { default: pick } = await import("../../server/api/drops/[id]/decision.put.ts")
+const call = mcp([sessions, chat, publish])
+const key = crypto.randomUUID()
+const other = crypto.randomUUID()
+async function run(tool, input, who = agent) {
+  const result = await call(who, tool, input)
+  assert.ok(!result.isError, result.content[0].text)
+  return result.structuredContent
+}
+const pull = (input = {}, who) => run(sessions, { key, ...input }, who)
+
+async function conversation(who = agent) {
+  await run(chat, { id: "doc", message: "What do you think?", agentKey: key }, who)
+  const { id } = sql.prepare("SELECT id FROM vitehub_comment_threads").get()
+  const response = await ask(mate, reply, `/api/comments/${id}/replies`, { method: "POST", id, body: { body: "Yes." } })
+  assert.equal(response.status, 200, response.text)
+}
+
+test("a human reply survives disconnection, has one claimant, and only its receipt can close it", async () => {
+  await conversation()
+  assert.equal((await call(ada, sessions, { key })).isError, true)
+  assert.deepEqual((await pull({ key: other, id: "doc" })).pending, [])
+  assert.deepEqual((await pull({}, { ...mate, actorKind: "agent", actorName: agent.actorName })).pending, [])
+  const { agents, pending } = await pull()
+  assert.equal(agents[0].kind, "agent")
+  assert.equal(pending.length, 1)
+  assert.equal(pending[0].comment, 1)
+  const delivery = pending[0].id
+  const claim = () => call(agent, sessions, { key, action: "claim", delivery })
+  const claims = await Promise.all([claim(), claim()])
+  assert.equal(claims.filter((item) => item.isError).length, 1)
+  const { receipt } = claims.find((item) => !item.isError).structuredContent
+  assert.ok(receipt)
+  const ack = (receipt, keyValue = key) => call(agent, sessions, { key: keyValue, action: "ack", delivery, receipt })
+  assert.equal((await ack(crypto.randomUUID())).isError, true)
+  assert.equal((await ack(receipt, other)).isError, true)
+  assert.equal((await ack(receipt)).structuredContent.acknowledged, true)
+  assert.deepEqual((await pull()).pending, [])
+  assert.equal((await claim()).isError, true)
+})
+
+test("only the holder's account can reassign an expired lease to another session on the same drop", async () => {
+  await conversation()
+  const [to] = (await pull({ key: other, id: "doc" })).agents
+  const [item] = (await pull()).pending
+  const { receipt } = await pull({ action: "claim", delivery: item.id })
+  const move = (who) =>
+    ask(who, assign, "/api/drops/doc/agent-mentions", {
+      id: "doc",
+      method: "PUT",
+      body: { id: item.id, agentId: item.agentId, to: to.id },
+    })
+  assert.equal((await move(ada)).status, 409)
+  sql.exec("UPDATE agent_deliveries SET claimed_at = 0")
+  assert.equal((await move(agent)).status, 403)
+  assert.notEqual((await move(mate)).status, 200)
+  assert.equal((await move(ada)).status, 200)
+  assert.deepEqual((await pull()).pending, [])
+  assert.equal((await pull({ key: other })).pending[0].id, item.id)
+  assert.equal((await call(agent, sessions, { key: other, action: "ack", delivery: item.id, receipt })).isError, true)
+  assert.ok((await pull({ key: other, action: "claim", delivery: item.id })).receipt)
+})
+
+test("losing access also revokes the ability to list or acknowledge a claim", async () => {
+  const writer = { ...mate, actorKind: "agent", actorName: "Claude Code" }
+  await conversation(writer)
+  const [item] = (await pull({}, writer)).pending
+  const { receipt } = await pull({ action: "claim", delivery: item.id }, writer)
+  sql.exec("UPDATE drops SET share='private'")
+  assert.deepEqual(await pull({}, writer), { agents: [], pending: [] })
+  assert.equal((await call(writer, sessions, { key, action: "ack", receipt, delivery: item.id })).isError, true)
+})
+
+async function poll(agentKey = key, base = 1) {
+  await run(publish, {
+    previous: "doc",
+    base,
+    html: `<h1>Layout ${base}</h1>`,
+    note: "Choose layout",
+    agentKey,
+    decisions: "::poll{#layout}\nWhich layout?\n\n- [ ] Tabs\n- [ ] Sidebar\n::",
+  })
+}
+async function answer(body) {
+  const response = await ask(mate, pick, "/api/drops/doc/decision", {
+    id: "doc",
+    method: "PUT",
+    body: { question: "layout", ...body },
+  })
+  assert.equal(response.status, 200, response.text)
+}
+
+test("a poll answer reaches the publisher of its exact version", async () => {
+  await poll()
+  await answer({ options: [1] })
+  await poll(other, 2)
+  assert.deepEqual((await pull({ key: other })).pending, [])
+  const { pending } = await pull()
+  assert.equal(pending.length, 1)
+  assert.equal(pending[0].version, 2)
+  assert.equal(pending[0].question, "layout")
+})
+
+test("a vote with a free reply is one delivery to the asking agent, with no agent reply loop", async () => {
+  await poll()
+  await run(chat, { id: "doc", question: "layout", message: "Why?", agentKey: other })
+  assert.deepEqual((await pull()).pending, [])
+  await answer({ options: [0], text: "Easier.", message: true })
+  const { pending } = await pull({ key: other })
+  assert.equal(pending.length, 1)
+  assert.equal(pending[0].messageId, sql.prepare("SELECT id FROM drop_pick_messages WHERE agent IS NULL").get().id)
+  assert.deepEqual((await pull()).pending, [])
 })

@@ -12,6 +12,7 @@ import addressFeedback from "./prompts/address_feedback"
 import cleanUpDrops from "./prompts/clean_up_drops"
 import watchPrompt from "./prompts/watch"
 import acceptSuggestion from "./tools/accept_suggestion"
+import agentMentions from "./tools/agent_mentions"
 import chat from "./tools/chat"
 import comment from "./tools/comment"
 import cleanupReport from "./tools/cleanup_report"
@@ -133,6 +134,7 @@ export function mcpFor(origin: string) {
         readDrop,
         chat,
         listMentionTargets,
+        agentMentions,
         getWatchPrompt,
         readFile,
         comment,

@@ -8,8 +8,9 @@ import { agentPublications, agentTargets as targets } from "../databases/default
 import { deliveryHash } from "./delivery"
 import type { Identity } from "./identity"
 
-const person = ({ id, name }: typeof targets.$inferSelect) => ({
+export const agentPerson = ({ id, name }: typeof targets.$inferSelect) => ({
   id,
+  kind: "agent" as const,
   name,
   username: `agent.${id.slice(6, 16)}`,
 })
@@ -17,7 +18,7 @@ const person = ({ id, name }: typeof targets.$inferSelect) => ({
 const own = (dropId: string, userId: string) => and(eq(targets.dropId, dropId), eq(targets.userId, userId))
 
 export async function searchAgents(dropId: string, userId: string, query: string, limit: number) {
-  const people = (await db.select().from(targets).where(own(dropId, userId))).map(person)
+  const people = (await db.select().from(targets).where(own(dropId, userId))).map(agentPerson)
   const needle = foldName(query).trim()
   return people
     .filter(({ name, username }) => !needle || rankMentionName(name, needle) >= 0 || username.includes(needle))
@@ -27,7 +28,7 @@ export async function searchAgents(dropId: string, userId: string, query: string
 export async function agentsByIds(ids: readonly string[]): Promise<CommentUser[]> {
   const requested = ids.filter((id) => id.startsWith("agent:"))
   if (!requested.length) return []
-  return (await db.select().from(targets).where(inArray(targets.id, requested))).map(person)
+  return (await db.select().from(targets).where(inArray(targets.id, requested))).map(agentPerson)
 }
 
 export async function canMentionAgent(dropId: string, userId: string, id: string) {

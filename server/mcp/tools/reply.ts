@@ -1,3 +1,4 @@
+import { registerWriter } from "../../utils/agent-mentions"
 import { toStandardJsonSchema } from "@valibot/to-json-schema"
 import { HTTPError } from "vite-hub/server"
 import { defineMcpTool } from "nitro-mcp-toolkit"
@@ -49,7 +50,7 @@ export default defineMcpTool({
       agent: v.optional(WriterAgentInput),
     }),
   ),
-  handler: async ({ id, comment, question, body, resolve, mentions, requestId, agent }, event) => {
+  handler: async ({ id, comment, question, body, resolve, mentions, requestId, agentKey, agent }, event) => {
     const who = await requireIdentity(event)
     const declared = agentMetadata(agent)
     const start = await activityStart()
@@ -75,10 +76,11 @@ export default defineMcpTool({
     const n = comment ?? linked
     if ([n, question].filter((target) => target !== undefined).length !== 1)
       throw new HTTPError({ status: 400, message: "Pass one of comment or question. Nothing was sent." })
+    const writer = await registerWriter(who, drop.id, agentKey, declared?.harness)
     if (question !== undefined) {
       const decision = questionOf(drop, question)
       if (resolve) await checkResolveQuestion(drop, who, decision)
-      const reply = await replyToQuestion(event, drop, who, question, text, declared, { mentions, requestId })
+      const reply = await replyToQuestion(event, drop, writer, question, text, declared, { mentions, requestId })
       if (resolve) await resolveQuestion(event, drop, who, decision, true, declared)
       logDrop(event, drop, { change: resolve ? "reply-resolve" : "reply" })
       const watch = await ownWatch(event, drop, who, start, declared?.harness)
@@ -105,7 +107,7 @@ export default defineMcpTool({
       drop.kind === "site" ? mayResolveSite(drop, who, wroteThread(thread, who.userId)) : permissions(drop, who).manage
     if (resolve && !mayResolve)
       throw new HTTPError({ status: 403, message: `Only the drop's owner resolves #${n}. Nothing was sent.` })
-    const reply = await addReply(thread, who, text, declared, { mentions, requestId })
+    const reply = await addReply(thread, writer, text, declared, { mentions, requestId })
     let resolved = false
     if (resolve) {
       const current = await findThread(thread.id)
