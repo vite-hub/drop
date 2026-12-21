@@ -15,21 +15,12 @@ export const PRESENCE = isRealtimeAvailable()
 export const presenceRoom = (event: H3Event | undefined, drop: Pick<DropRow, "id">) =>
   keyedName(event, "presence", drop.id)
 
-export function watcher(who: Identity, harness?: string) {
+function watcher(who: Identity, harness?: string) {
   const agent = agentOf(actorOf(who, { harness }))
   return agent && { owner: who.name, ...agent }
 }
 
-type Watcher = NonNullable<ReturnType<typeof watcher>>
-
-export async function noticeWatch(
-  event: H3Event,
-  id: string,
-  agent: Watcher,
-  working?: { thread: number; last: string },
-) {
-  if (PRESENCE) await notifyPresence(event, id, { type: "watch", ...agent, ...(working ? { working } : {}) })
-}
+type WorkingNotice = NonNullable<ReturnType<typeof watcher>> & { working: { thread: number; last: string } }
 
 export async function noticeWorking(
   event: H3Event,
@@ -39,17 +30,19 @@ export async function noticeWorking(
   n: number,
   comments: DropComment[],
 ) {
+  if (!PRESENCE) return
   const agent = watcher(who, harness)
   const comment = comments.find((item) => item.n === n && !item.resolved)
   if (agent && drop.ownerId === who.userId && comment) {
-    await noticeWatch(event, drop.id, agent, { thread: n, last: comment.replies.at(-1)?.id ?? comment.messageId })
+    const working = { thread: n, last: comment.replies.at(-1)?.id ?? comment.messageId }
+    await notifyPresence(event, drop.id, { type: "watch", ...agent, working })
   }
 }
 
 async function notifyPresence(
   event: H3Event | undefined,
   id: string,
-  body: { type: "approval" | "comments" } | ({ type: "watch" } & Watcher),
+  body: { type: "approval" | "comments" } | ({ type: "watch" } & WorkingNotice),
 ) {
   try {
     const room = await presenceRoom(event, { id })

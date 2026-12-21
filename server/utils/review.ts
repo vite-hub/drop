@@ -111,7 +111,6 @@ type SealPurpose =
   | "app-files"
   | "gateway"
   | "presence"
-  | "watch"
   | "github"
   | "review-image"
   | "tour"

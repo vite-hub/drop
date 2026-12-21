@@ -1,4 +1,3 @@
-import { agentMetadata } from "#shared/agent"
 import { useLogger } from "evlog/nitro/v3"
 import { assertBodySize, defineHandler, getRouterParam, HTTPError } from "vite-hub/server"
 import { MIB } from "#shared/quotas"
@@ -8,9 +7,6 @@ import { MAX_FILE_BYTES } from "../../utils/drops"
 import { logActor } from "../../utils/logs"
 import { publishInput } from "../../utils/publish"
 import { invalidUpload, publishUploadOnce, readUpload } from "../../utils/uploads"
-import { findDrop } from "../../utils/drops"
-import { activityStart } from "../../utils/activity"
-import { ownWatch } from "../../utils/watch"
 
 export default defineHandler(async (event) => {
   const upload = await readUpload(event, getRouterParam(event, "ticket")!)
@@ -20,7 +16,6 @@ export default defineHandler(async (event) => {
   }
   event.res.headers.set("Cache-Control", "no-store")
   const finish = async (data: Uint8Array | StagedApp) => {
-    const start = await activityStart()
     const published = await publishUploadOnce(upload.id, upload.expiresAt, () =>
       publishInput(upload.who, upload.input, event, data),
     )
@@ -37,9 +32,7 @@ export default defineHandler(async (event) => {
         size: data instanceof Uint8Array ? data.byteLength : data.files.reduce((sum, f) => sum + f.size, 0),
       },
     })
-    const drop = "id" in result ? await findDrop(result.id, event) : undefined
-    const watch = drop && (await ownWatch(event, drop, upload.who, start, agentMetadata(upload.input.agent)?.harness))
-    return watch ? { ...result, watch } : result
+    return result
   }
   if (upload.input.archive?.multipart) return multipartRequest(event, upload, finish)
 

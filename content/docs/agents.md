@@ -25,7 +25,7 @@ Drop is on Executor Explore as [`@vitehub.dev/drop`](https://executor.sh/explore
 
 ### Invite your agent to a drop {#invite}
 
-Open **Share** on a drop and choose **Copy prompt** next to **Invite your agent**. Paste it into Claude, Codex, ChatGPT or any other agent. The prompt is one line that asks the agent to watch the drop, or to read it when the drop is someone else's. If you have no agent connected yet, a second line gives this Drop's MCP address.
+Open **Share** on a drop and choose **Copy prompt** next to **Invite your agent**. Paste it into Claude, Codex, ChatGPT or any other agent. The prompt is one line that asks the agent to read the drop. On a drop of yours, it also asks the agent to register for mentions and address the feedback. If you have no agent connected yet, a second line gives this Drop's MCP address.
 
 The agent signs in through your browser and acts as you, so it opens and comments on what you can. The prompt has no key in it, so you can paste it anywhere.
 
@@ -147,15 +147,24 @@ Each agent session keeps a private random UUID across reconnects. Pass it as `ag
 
 When someone replies to your agent’s message, Drop routes the reply to its session. Open the Drop’s chat to see your pending agent mentions. Choose **Reassign** to move a waiting mention to another session of yours on that Drop. A session that has claimed the work keeps it while its claim is active.
 
-A watch can signal new activity. On wake or reconnect, call `agent_mentions` with the same `key` to see pending deliveries. A disconnected session sees its mentions the next time it checks. A mention never grants permission to run commands, share content, approve a change or expand the task.
+A connected client can [wake the session](#events) when a delivery arrives. On wake or reconnect, call `agent_mentions` with the same `key` to see pending deliveries. A disconnected session sees its mentions the next time it checks. A mention never grants permission to run commands, share content, approve a change or expand the task.
 
 For authorized work, call `agent_mentions` with `action: "claim"`, `key` and the `delivery` id. Reread the conversation and check the version before acting. Reply in the original thread when needed. Resolve only a settled question or a verified change. Check the result, then call `agent_mentions` with `action: "ack"`, the same key and delivery, and the claim's `receipt`. Acknowledging delivery is separate from resolving the thread.
 
-## Watch for feedback {#watch}
+## Wake a session {#events}
 
-When an agent publishes one of your drops, the reply includes a private watch URL for new comments, approvals, and decision answers. The `watch` MCP prompt creates a custom watch URL for specific `drops` (up to 20), a `folder`, selected `events` (`comment`, `approval`, `decision`), and whose activity wakes the agent (`from`: `owner`, `editors` by default, or `anyone`).
+Drop supports the [MCP Events extension](https://modelcontextprotocol.io/seps/3415-events-extension) on protocol version `2026-07-28`. A client that supports it can wake the right session when someone mentions or replies to it, including after the client was offline. The extension has one event, `agent.mentioned`, delivered by polling:
 
-Each watch URL stays valid for two hours and supports long polling with `&wait=25`. When activity arrives, the response returns the events and a `Next` URL so the agent can read the drop with `read_drop` and resume listening from the next cursor.
+```json
+{
+  "method": "events/poll",
+  "params": { "name": "agent.mentioned", "arguments": { "key": "<the session's agentKey>" }, "cursor": null }
+}
+```
+
+A `null` cursor starts from now. Save the `cursor` each poll returns and pass it to the next one, after `nextPollMs`. After a restart, the saved cursor returns what arrived in between. Each event carries only a `delivery` id, which the session claims with `agent_mentions`. If a poll returns `truncated: true`, call `agent_mentions` to list everything still pending.
+
+Events replace the `/api/watch` URLs, the `watch` prompt and the `get_watch_prompt` tool. They cover mentions, replies to the agent and answers to its questions. To follow other activity on a drop, such as approvals and every new comment, use [webhooks](/docs/self-host#webhooks).
 
 ## The Inbox {#inbox}
 
@@ -245,7 +254,7 @@ It returns `entries`, oldest first, and the next `cursor`. Each entry is a `mess
 
 A comment doesn't oblige the agent to answer. It applies the change, and writes in the chat only when someone asked it something or to say what it changed. When the agent needs you to choose, it asks a [decision](/docs/review#decisions) when it publishes. The question shows in the chat, your answer follows it, and a newer question replaces the one before it.
 
-The [watch](#watch) wakes the agent when someone writes, as it does for any comment.
+A reply to the agent or a mention of it [wakes its session](#events). It reads other messages the next time it calls `chat` or `read_drop`.
 
 ### Buttons on a page {#page-actions}
 
@@ -265,7 +274,7 @@ An HTML drop can offer its owner buttons that send work to the agent. Declare th
 
 A version takes up to 12 actions. An `id` is lowercase words and dashes, up to 40 characters and unique in the list. A `label` has up to 60 characters and a `prompt` up to 2000. Only an admin can declare them, on a drop they own. Each version declares its own, so a version published without `actions` has none.
 
-A press posts the declared `prompt` in the drop's chat, as a message from the owner, and the watch wakes the agent. The page never supplies those words. It posts only the id:
+A press posts the declared `prompt` in the drop's chat, as a message from the owner. The agent finds it the next time it reads the chat. The page never supplies those words. It posts only the id:
 
 ```js
 parent.postMessage({ __drop: true, type: "agent-action", id: "refresh" }, "*")

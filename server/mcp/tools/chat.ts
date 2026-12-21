@@ -6,7 +6,6 @@ import { HTTPError } from "vite-hub/server"
 import { agentMetadata, WriterAgentInput } from "#shared/agent"
 import { QuizId } from "#shared/quiz"
 import { CommentSchema } from "#shared/schemas"
-import { activityStart } from "../../utils/activity"
 import { chatLine, chatOf } from "../../utils/chat"
 import { addReply, findCommentByNumber } from "../../utils/comments"
 import { replyToQuestion } from "../../utils/decisions"
@@ -15,7 +14,6 @@ import { requireIdentity } from "../../utils/identity"
 import { logDrop } from "../../utils/logs"
 import { postComment } from "../../utils/post-comment"
 import { findDropOrSite } from "../../utils/review"
-import { ownWatch, watchLine } from "../../utils/watch"
 import { mentionFields } from "../mentions"
 
 export default defineMcpTool({
@@ -54,7 +52,6 @@ export default defineMcpTool({
   handler: async ({ id, since, message, comment, question, mentions, requestId, agentKey, agent }, event) => {
     const who = await requireIdentity(event)
     const declared = agentMetadata(agent)
-    const start = await activityStart()
     const { drop } = await findDropOrSite(id, who, event)
     if (!drop || !permissions(drop, who).view) throw new HTTPError({ status: 404, message: `No drop with id ${id}.` })
     const text = message?.trim()
@@ -71,13 +68,12 @@ export default defineMcpTool({
       logDrop(event, drop, { change: "chat" })
     }
     const chat = await chatOf(drop, who, since)
-    const watch = text ? await ownWatch(event, drop, who, start, declared?.harness) : undefined
     const lines = chat.entries.length ? chat.entries.map(chatLine).join("\n\n") : "Nothing new."
     return {
       content: [
         {
           type: "text" as const,
-          text: `${posted ? `${posted.text}\n\n` : ""}${lines}${chat.more ? "\n\nOlder entries were left out. Read comments with read_drop." : ""}\n\nNext cursor: ${chat.cursor}${watch ? `\n\n${watchLine(watch)}` : ""}`,
+          text: `${posted ? `${posted.text}\n\n` : ""}${lines}${chat.more ? "\n\nOlder entries were left out. Read comments with read_drop." : ""}\n\nNext cursor: ${chat.cursor}`,
         },
       ],
       structuredContent: {
@@ -86,7 +82,6 @@ export default defineMcpTool({
         entries: chat.entries,
         cursor: chat.cursor,
         ...(chat.more ? { more: true } : {}),
-        ...(watch ? { watch } : {}),
       },
     }
 

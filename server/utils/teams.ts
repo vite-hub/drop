@@ -78,9 +78,9 @@ export async function teamsOf(userId: string, event?: H3Event): Promise<Record<s
   return Object.fromEntries(rows.map((row) => [row.team, asRole(row.role)]))
 }
 
-export async function teamsOfPeople(ids: string[], event?: H3Event) {
+export async function teamsOfPeople(ids: string[]) {
   const teams = new Map<string, Record<string, TeamRole>>(ids.map((id) => [id, {}]))
-  if (!ids.length || !teamsEnabled(event)) return teams
+  if (!ids.length || !teamsEnabled()) return teams
   const rows = await db
     .select({ user: member.userId, team: member.organizationId, role: member.role })
     .from(member)

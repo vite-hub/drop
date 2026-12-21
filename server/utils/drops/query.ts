@@ -91,7 +91,7 @@ declare module "h3" {
 function lookupCache(event: H3Event | undefined): Map<string, Promise<DropRow | null>> | undefined {
   if (!event || !READ_METHODS.has(event.req.method)) return undefined
   const scope = event.context.dropPage ?? event
-  if (!READ_METHODS.has(scope.req.method) || scope.url.pathname === "/api/watch") return undefined
+  if (!READ_METHODS.has(scope.req.method)) return undefined
   return (scope.context.dropLookups ??= new Map<string, Promise<DropRow | null>>())
 }
 
