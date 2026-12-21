@@ -146,6 +146,7 @@ defineExpose({ focus: () => composer.value?.focus() })
         <Icon name="i-mingcute-down-line" />
       </MessageScrollerButton>
     </MessageScroller>
+    <slot name="agent-mentions" :activity="ids" />
     <div class="mx-2.5 mb-2.5 shrink-0 rounded-3xl border border-default focus-within:border-accented">
       <ViewerPageComposer
         ref="composer"

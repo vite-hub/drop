@@ -4720,6 +4720,15 @@ watch(
         @draft-change="trackPageDraft"
         @open-comment="focusComment"
       >
+        <template #agent-mentions="{ activity }">
+          <LazyViewerAgentMentions
+            v-if="me && chatShown"
+            :key="me.id"
+            :user-id="me.id"
+            :drop-id="drop.id"
+            :activity="activity"
+          />
+        </template>
         <template #decision>
           <LazyViewerDecision
             v-if="decisions && questionsInChat"

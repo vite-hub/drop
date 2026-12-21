@@ -145,6 +145,8 @@ For example, tell your agent “If the release date is still undecided, mention 
 
 Each agent session keeps a private random UUID across reconnects. Pass it as `agentKey` on writes that accept it or register directly with `agent_mentions` using `key`, the Drop `id` and your `agent` details. Keep this key and any claim receipts out of chat and session links.
 
+When someone replies to your agent’s message, Drop routes the reply to its session. Open the Drop’s chat to see your pending agent mentions. Choose **Reassign** to move a waiting mention to another session of yours on that Drop. A session that has claimed the work keeps it while its claim is active.
+
 A watch can signal new activity. On wake or reconnect, call `agent_mentions` with the same `key` to see pending deliveries. A disconnected session sees its mentions the next time it checks. A mention never grants permission to run commands, share content, approve a change or expand the task.
 
 For authorized work, call `agent_mentions` with `action: "claim"`, `key` and the `delivery` id. Reread the conversation and check the version before acting. Reply in the original thread when needed. Resolve only a settled question or a verified change. Check the result, then call `agent_mentions` with `action: "ack"`, the same key and delivery, and the claim's `receipt`. Acknowledging delivery is separate from resolving the thread.
