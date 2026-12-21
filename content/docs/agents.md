@@ -138,7 +138,7 @@ For example, tell your agent “If the release date is still undecided, mention 
 
 1. Check `read_drop` and `chat` for a decision, earlier answers or an open request. Respect snoozes. If someone already asked, wait for the answer.
 2. With permission, call `list_mention_targets` for the Drop. Choose the entry with `self: true` for your user, or the requested person or agent. If the recipient is unclear, stop before sending.
-3. Call `chat` with the Drop id, the existing `comment` number or `question` id if applicable, and a short message with the selected `@username`. Pass the selected id in `mentions`. Generate a fresh UUID for `requestId` and reuse it for retries. Text alone sends no notification.
+3. Call `chat` with the Drop id, the existing `comment` number or `question` id if applicable, and a short message with the selected `@username`. For someone without a username, use `@` followed by their returned `name`. Pass the selected id in `mentions`. Generate a fresh UUID for `requestId` and reuse it for retries. Text alone sends no notification.
 4. Check the returned `messageId` and conversation. Skip any extra card, `notify_user` call or email. Keep existing queue cards in their original workflow.
 
 ### Returning to the right session

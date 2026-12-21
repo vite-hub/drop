@@ -146,7 +146,7 @@ function assertWakeGuidance(text) {
 
 test("agents can route open questions through chat without an Inbox skill", () => {
   assert.match(MCP_INSTRUCTIONS, /read_drop.*chat.*answers.*open/i)
-  assert.match(MCP_INSTRUCTIONS, /permission.*list_mention_targets.*@username.*mentions.*requestId/i)
+  assert.match(MCP_INSTRUCTIONS, /permission.*list_mention_targets.*@username.*@name.*mentions.*requestId/i)
   assert.match(MCP_INSTRUCTIONS, /no duplicate.*card.*email/i)
   assert.match(MCP_INSTRUCTIONS, /agent_mentions.*claim.*reply.*verify.*ack/i)
   assert.match(MCP_INSTRUCTIONS, /mentions.*never.*authoriz/i)

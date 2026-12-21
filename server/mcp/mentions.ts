@@ -11,7 +11,9 @@ export const mentionFields = {
   agentKey: v.optional(AgentKey),
   mentions: v.pipe(
     CommentReplySchema.entries.mentions,
-    v.description("IDs from list_mention_targets. Include each @username in the text. Text alone sends no mention."),
+    v.description(
+      "IDs from list_mention_targets. Include each @username in the text or @name if username is unset. Text alone sends no mention.",
+    ),
   ),
   requestId: v.pipe(
     CommentReplySchema.entries.requestId,
