@@ -15,7 +15,7 @@ const context = await chromium.launchPersistentContext("", {
   channel: "chromium",
   args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`],
 })
-context.setDefaultTimeout(6000)
+context.setDefaultTimeout(15000)
 const server = createServer()
 const app = createServer()
 try {
@@ -27,9 +27,10 @@ try {
   await context.addCookies([{ name: "drop-session", value: "test-cookie", url: drop, httpOnly: true, sameSite: "Lax" }])
   const uploads = []
   const sessions = []
+  let rejectUpload = true
   server.on("request", async (req, res) => {
     const path = req.url
-    if (path === "/d/copy") {
+    if (path === "/" || path === "/d/copy") {
       res.writeHead(200, { "content-type": "text/html" })
       return res.end("<title>Copy</title>")
     }
@@ -37,6 +38,8 @@ try {
     if (path === "/api/me" || path === "/api/files/private") sessions.push(req.headers.cookie)
     if (path === "/api/me") return res.end(JSON.stringify({ email }))
     if (path === "/api/files/private") {
+      assert.equal(req.headers.origin, drop)
+      if (rejectUpload) return res.writeHead(403).end()
       const body = await new Request(drop + path, {
         method: "POST",
         headers: req.headers,
@@ -100,28 +103,48 @@ try {
     await page.goto(popupUrl)
     return page
   }
+  const panel = site.locator("drop-capture")
+  const close = panel.getByRole("button", { name: "Close progress" })
   const first = await popup()
   assert.equal(await first.getByLabel("Follow links").inputValue(), "2")
   await first.getByRole("button", { name: "Start capture" }).click()
-  await first.getByText("3 screens captured", { exact: true }).waitFor({ timeout: 15000 })
+  await panel.getByText(/Exploring/).waitFor()
+  await close.click()
+  await panel.waitFor({ state: "detached" })
+  const resume = await popup()
+  await resume.getByRole("button", { name: "Show progress" }).click()
+  await panel.getByText("3 screens captured", { exact: true }).waitFor()
+  assert.equal(await panel.locator("li").count(), 3)
   assert.deepEqual(visits, ["/", "/members?workspace=private-id", "/detail"])
   assert.equal(site.url(), origin + "/")
-  await first.close()
   const second = await popup()
   await site.evaluate(() => {
     document.querySelector("h1:not([hidden])").textContent = "Edit member"
     document.head.appendChild(document.createElement("style")).textContent = "h1{color:red}"
   })
   await second.getByRole("button", { name: "Add this screen" }).click()
-  await second.getByText("4 screens captured").waitFor()
+  await panel.getByText("4 screens captured").waitFor()
+  assert.equal(await panel.count(), 1)
+  await panel.locator("li").first().filter({ hasText: "Edit member" }).waitFor()
   assert.deepEqual(sessions, [])
   assert.equal(uploads.length, 0)
+  const save = await popup()
+  const submit = save.getByRole("button", { name: "Save private drop" })
+  await submit.click()
+  await save.getByText(/HTTP 403/).waitFor()
+  await panel.getByText("4 screens captured").waitFor()
+  assert.equal(uploads.length, 0)
+  rejectUpload = false
   const opened = context.waitForEvent("page")
-  await second.getByRole("button", { name: "Save private drop" }).click()
+  await submit.click()
   await opened.then((page) => page.waitForURL(drop + "/d/copy"))
-  assert.deepEqual(sessions, ["drop-session=test-cookie", "drop-session=test-cookie"])
+  await panel.waitFor({ state: "detached" })
+  assert.deepEqual(sessions, Array(4).fill("drop-session=test-cookie"))
   assert.equal(uploads.length, 1)
-  assert.doesNotMatch(uploads[0], /-secret|private-id|elsewhere|drop-review|pushState|test-cookie|private-cookie/)
+  assert.doesNotMatch(
+    uploads[0],
+    /-secret|private-id|elsewhere|drop-review|drop-capture|Close progress|pushState|test-cookie|private-cookie/,
+  )
   const copy = await context.newPage()
   await copy.goto(drop + "/d/copy")
   await copy.setContent('<iframe sandbox="allow-scripts"></iframe>')
@@ -149,21 +172,26 @@ try {
   const fourth = await popup()
   await fourth.getByLabel("Follow links").selectOption("4")
   await fourth.getByRole("button", { name: "Start capture" }).click()
-  await fourth.getByText("5 screens captured", { exact: true }).waitFor({ timeout: 15000 })
+  await panel.getByText("5 screens captured", { exact: true }).waitFor()
   assert.deepEqual(visits.slice(3), ["/", "/members?workspace=private-id", "/detail", "/more", "/last"])
-  await fourth.getByRole("button", { name: "Discard" }).click()
-  await fourth.getByRole("button", { name: "Start capture" }).waitFor()
-  await fourth.getByRole("button", { name: "Start capture" }).click()
-  await fourth.getByRole("button", { name: "Stop exploring" }).click()
-  await fourth.getByRole("button", { name: "Save private drop" }).waitFor()
-  await fourth.getByRole("button", { name: "Discard" }).click()
+  const controls = await popup()
+  await controls.getByRole("button", { name: "Discard" }).click()
+  await panel.waitFor({ state: "detached" })
+  await controls.getByRole("button", { name: "Start capture" }).click()
+  await panel.getByText(/Exploring/).waitFor()
+  const stop = await popup()
+  await stop.getByRole("button", { name: "Stop exploring" }).click()
+  await stop.getByRole("button", { name: "Save private drop" }).waitFor()
+  await stop.getByRole("button", { name: "Discard" }).click()
   const before = visits.length
-  await fourth.getByLabel("Follow links").selectOption("0")
-  await fourth.getByRole("button", { name: "Start capture" }).click()
-  await fourth.getByText("1 screen captured", { exact: true }).waitFor()
+  await stop.getByLabel("Follow links").selectOption("0")
+  await stop.getByRole("button", { name: "Start capture" }).click()
+  await panel.getByText("1 screen captured", { exact: true }).waitFor()
   assert.equal(visits.length, before)
+  const last = await popup()
+  await last.getByRole("button", { name: "Save private drop" }).waitFor()
   await site.close()
-  await fourth.getByRole("button", { name: "Save private drop" }).waitFor({ state: "hidden" })
+  await last.getByRole("button", { name: "Save private drop" }).waitFor({ state: "hidden" })
   assert.equal(uploads.length, 1)
   console.log("Verified depth 2 and 4, path deduplication, manual states, private upload and offline navigation.")
 } finally {

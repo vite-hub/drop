@@ -56,6 +56,19 @@ async function background() {
 }
 
 describe("router", () => {
+  test("capture progress is limited to titles in the original tab and site", async () => {
+    const { ask } = await background()
+    await fakeBrowser.storage.session.set({
+      "capture:7": { origin: site, drop: DROP, connection, screens: [{ title: "Home", html: "private" }] },
+    })
+    expect(await ask({ type: "capture.progress" }, content)).toEqual({ ok: true, value: { titles: ["Home"] } })
+    for (const sender of [
+      { ...content, url: "https://other.example" },
+      { ...content, tab: { id: 8 } },
+    ])
+      expect(await ask({ type: "capture.progress", tabId: 7 }, sender)).toEqual({ ok: true, value: null })
+  })
+
   test("no OAuth or review token reaches a content script", async () => {
     const { ask, toContent, tabMessages } = await background()
 

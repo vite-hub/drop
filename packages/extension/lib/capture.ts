@@ -33,6 +33,12 @@ async function canRead(draft: Capture, url: URL) {
   return url.origin === draft.origin && (await dropFor(url)) === draft.drop
 }
 
+async function updateDraft(tabId: number, draft?: Capture) {
+  if (draft) await session.set(key(tabId), draft)
+  else await session.remove(key(tabId))
+  void browser.tabs.sendMessage(tabId, { type: "capture.changed" }, { frameId: 0 }).catch(() => undefined)
+}
+
 async function append(tabId: number, draft: Capture, screen: Screen) {
   if (!(await canRead(draft, new URL(screen.url))))
     throw new Error("Return to the original site and Drop account to continue.")
@@ -47,7 +53,7 @@ async function append(tabId: number, draft: Capture, screen: Screen) {
   })
   const screens = [...draft.screens, { ...screen, css, styles }]
   snapshotFile(screens)
-  await session.set(key(tabId), { ...draft, screens, error: undefined })
+  await updateDraft(tabId, { ...draft, screens, error: undefined })
   draft.screens = screens
   await browser.action.setBadgeText({ tabId, text: String(screens.length) })
 }
@@ -100,7 +106,7 @@ export function captureScreen(tabId: number, origin: string, drop: string, depth
         draft.error = error instanceof Error ? error.message : String(error)
       }
       draft.running = false
-      await session.set(key(tabId), draft)
+      await updateDraft(tabId, draft)
     } catch (error) {
       started.reject(error)
     } finally {
@@ -117,7 +123,7 @@ export function stopCapture(tabId: number) {
 }
 
 async function clearCapture(tabId: number) {
-  await session.remove(key(tabId))
+  await updateDraft(tabId)
   await browser.action.setBadgeText({ tabId, text: "" })
 }
 
@@ -133,8 +139,7 @@ export function saveCapture(tabId: number, count: number) {
     if (draft.screens.length !== count) throw new Error("The screen list changed. Check it before saving.")
     const link = await linked(draft.drop)
     if (!link?.email || link.id !== draft.connection) throw new Error("The connected account changed. Start again.")
-    const page = await publishSnapshot(draft.drop, link.email, draft.screens)
+    await publishSnapshot(draft.drop, link.email, draft.screens)
     await clearCapture(tabId)
-    await browser.tabs.create({ url: page })
   })
 }

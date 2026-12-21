@@ -100,7 +100,7 @@ export default defineConfig({
   },
   vite: () => ({
     tsconfig,
-    define: iconBundle,
+    define: { ...iconBundle, __DROP_E2E__: JSON.stringify(E2E) },
     plugins: [dropReview(), tailwindcss()],
   }),
 })

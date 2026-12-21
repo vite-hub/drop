@@ -31,6 +31,22 @@ interface SourceTab {
   cookieStoreId?: string
 }
 
+export async function waitForPage(
+  id: number,
+  signal?: AbortSignal,
+  cookieStoreId?: string,
+  deadline = Date.now() + 12000,
+) {
+  while (Date.now() < deadline) {
+    if (signal?.aborted) return
+    const tab = await browser.tabs.get(id)
+    if (tab.active) return
+    if (cookieStoreId && (!("cookieStoreId" in tab) || tab.cookieStoreId !== cookieStoreId)) return
+    if (tab.status === "complete" && !tab.pendingUrl && tab.url && tab.url !== "about:blank") return new URL(tab.url)
+    await wait(150)
+  }
+}
+
 async function visit(url: URL, signal: AbortSignal, { windowId, cookieStoreId }: SourceTab) {
   const { id } = await browser.tabs.create({
     url: url.href,
@@ -42,15 +58,8 @@ async function visit(url: URL, signal: AbortSignal, { windowId, cookieStoreId }:
   try {
     const deadline = Date.now() + 12000
     while (!signal.aborted && Date.now() < deadline) {
-      const tab = await browser.tabs.get(id)
-      if (tab.active) return
-      if (cookieStoreId && (!("cookieStoreId" in tab) || tab.cookieStoreId !== cookieStoreId)) return
-      if (tab.status !== "complete" || tab.pendingUrl || !tab.url || tab.url === "about:blank") {
-        await wait(150)
-        continue
-      }
-      const loaded = new URL(tab.url)
-      if (loaded.origin !== url.origin || loaded.pathname !== url.pathname) return
+      const loaded = await waitForPage(id, signal, cookieStoreId, deadline)
+      if (!loaded || loaded.origin !== url.origin || loaded.pathname !== url.pathname) return
       await wait(650)
       if (signal.aborted || (await browser.tabs.get(id)).active) return
       const [frame] = await browser.scripting.executeScript({

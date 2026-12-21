@@ -271,6 +271,12 @@ const pageHandlers: PageHandlers = {
 }
 
 const contentHandlers: ContentHandlers = {
+  async "capture.progress"(_payload, { tabId, origin, url }) {
+    const draft = await session.get(`capture:${tabId}`)
+    if (!draft || origin !== draft.origin || (await dropFor(url)) !== draft.drop) return null
+    const { titles, running, error } = captureInfo(draft)
+    return { titles, running, error }
+  },
   async "pill.closed"(_payload, { tabId }) {
     await markClosed(tabId)
     return null
