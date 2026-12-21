@@ -1,5 +1,4 @@
 import { generateNKeysBetween } from "fractional-indexing"
-import * as v from "valibot"
 
 export const BOARD_EXTENSION = ".excalidraw"
 export const BOARD_CONTENT_TYPE = "application/vnd.excalidraw+json"
@@ -103,32 +102,50 @@ export function emptyBoard(): Board {
   }
 }
 
-const ELEMENT_TYPES = ["rectangle", "diamond", "ellipse", "arrow", "line", "freedraw", "text", "frame"] as const
-const finite = v.pipe(v.number(), v.finite())
-const Element = v.looseObject({
-  id: v.pipe(v.string(), v.minLength(1), v.maxLength(100)),
-  type: v.picklist(ELEMENT_TYPES),
-  x: finite,
-  y: finite,
-  width: finite,
-  height: finite,
-  version: v.pipe(v.number(), v.integer(), v.minValue(1)),
-  versionNonce: v.pipe(v.number(), v.integer()),
-  isDeleted: v.boolean(),
-})
-const BoardFile = v.object({
-  type: v.literal("excalidraw"),
-  elements: v.array(v.looseObject({ id: v.string(), type: v.string() })),
-})
+const ELEMENT_TYPES = new Set(["rectangle", "diamond", "ellipse", "arrow", "line", "freedraw", "text", "frame"])
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+}
 
 export function isBoardElement(element: unknown): element is BoardElement {
-  return v.is(Element, element)
+  if (!isRecord(element)) return false
+  return (
+    typeof element.id === "string" &&
+    element.id.length >= 1 &&
+    element.id.length <= 100 &&
+    typeof element.type === "string" &&
+    ELEMENT_TYPES.has(element.type) &&
+    typeof element.x === "number" &&
+    Number.isFinite(element.x) &&
+    typeof element.y === "number" &&
+    Number.isFinite(element.y) &&
+    typeof element.width === "number" &&
+    Number.isFinite(element.width) &&
+    typeof element.height === "number" &&
+    Number.isFinite(element.height) &&
+    typeof element.version === "number" &&
+    Number.isInteger(element.version) &&
+    element.version >= 1 &&
+    typeof element.versionNonce === "number" &&
+    Number.isInteger(element.versionNonce) &&
+    typeof element.isDeleted === "boolean"
+  )
 }
 
 export function parseBoard(text: string): Board {
-  const parsed = v.safeParse(BoardFile, JSON.parse(text))
-  if (!parsed.success) throw new Error("Not a board.")
-  return { ...emptyBoard(), elements: parsed.output.elements.filter(isBoardElement) }
+  const raw: unknown = JSON.parse(text)
+  if (!isRecord(raw) || raw.type !== "excalidraw" || !Array.isArray(raw.elements)) {
+    throw new Error("Not a board.")
+  }
+  const elements: BoardElement[] = []
+  for (const item of raw.elements) {
+    if (!isRecord(item) || typeof item.id !== "string" || typeof item.type !== "string") {
+      throw new Error("Not a board.")
+    }
+    if (isBoardElement(item)) elements.push(item)
+  }
+  return { ...emptyBoard(), elements }
 }
 
 export const serializeBoard = (board: Board) => JSON.stringify(board)
@@ -289,15 +306,13 @@ function labelFor(container: BoardElement, text: string, box: { x: number; y: nu
   })
 }
 
-const live = (board: Board) => board.elements.filter((element) => !element.isDeleted)
-const items = (board: Board) => live(board).filter((element) => !element.containerId)
 const isFrame = (element: BoardElement) => element.type === "frame" || element.type === "magicframe"
 
-function textOf(board: Board, item: BoardElement) {
+function textOf(liveById: Map<string, BoardElement>, item: BoardElement) {
   if (isFrame(item)) return item.name ?? ""
   if (item.type === "text") return item.originalText ?? item.text ?? ""
   const bound = item.boundElements?.find((each) => each.type === "text")
-  const text = bound && board.elements.find((each) => each.id === bound.id && !each.isDeleted)
+  const text = bound ? liveById.get(bound.id) : undefined
   return text ? (text.originalText ?? text.text ?? "") : ""
 }
 
@@ -323,10 +338,40 @@ const fail = (message: string): never => {
   throw new Error(message)
 }
 
+function pushGroup<K, V>(map: Map<K, V[]>, key: K, value: V) {
+  let list = map.get(key)
+  if (!list) {
+    list = []
+    map.set(key, list)
+  }
+  list.push(value)
+  return list.length - 1
+}
+
 export function boardChanges(board: Board, edit: BoardEdit, author: string) {
+  const allIds = new Set<string>()
+  const liveElements: BoardElement[] = []
+  const liveById = new Map<string, BoardElement>()
+  let top: string | undefined
+  let row = 0
+  let hasTopItem = false
+  for (const element of board.elements) {
+    allIds.add(element.id)
+    if (element.index && (top === undefined || element.index > top)) top = element.index
+    if (!element.isDeleted) {
+      liveElements.push(element)
+      if (!liveById.has(element.id)) liveById.set(element.id, element)
+      if (!element.containerId && !element.frameId && element.type !== "arrow") {
+        const bottom = element.y + element.height
+        if (!hasTopItem || bottom > row) row = bottom
+        hasTopItem = true
+      }
+    }
+  }
+  if (hasTopItem) row += GAP * 2
+
   const put = new Map<string, BoardElement>()
-  const current = (id: string) =>
-    put.get(id) ?? board.elements.find((element) => element.id === id && !element.isDeleted)
+  const current = (id: string) => put.get(id) ?? liveById.get(id)
   const change = (id: string, fields: Partial<BoardElement>) => {
     const stored = current(id)
     if (!stored) return
@@ -336,53 +381,78 @@ export function boardChanges(board: Board, edit: BoardEdit, author: string) {
 
   const added = [...(edit.add ?? [])].sort((a, b) => Number(b.type === "frame") - Number(a.type === "frame"))
   const children = new Map<string, BoardItem[]>()
-  for (const item of added) if (item.in) children.set(item.in, [...(children.get(item.in) ?? []), item])
-  let row = contentBottom(board)
+  const slotByItem = new Map<BoardItem, number>()
+  for (const item of added) {
+    if (item.in) slotByItem.set(item, pushGroup(children, item.in, item))
+  }
 
-  const gridRows = (kids: BoardItem[]) => {
+  const sizeCache = new Map<BoardItem, { w: number; h: number }>()
+  const frameLayoutCache = new Map<string, { widest: number; rowOffsets: number[]; totalHeight: number }>()
+  const frameLayout = (frameId: string) => {
+    const cached = frameLayoutCache.get(frameId)
+    if (cached) return cached
+    const kids = children.get(frameId) ?? []
+    let widest = NOTE
     const rows: number[] = []
-    kids.forEach((kid, slot) => {
-      const { h } = itemSize(kid)
-      rows[Math.floor(slot / 4)] = Math.max(rows[Math.floor(slot / 4)] ?? 0, h)
-    })
-    return rows.length ? rows : [NOTE]
+    for (let slot = 0; slot < kids.length; slot++) {
+      const size = itemSize(kids[slot]!)
+      if (size.w > widest) widest = size.w
+      const rowIndex = Math.floor(slot / 4)
+      const prev = rows[rowIndex] ?? 0
+      if (size.h > prev) rows[rowIndex] = size.h
+    }
+    if (!rows.length) rows.push(NOTE)
+    const rowOffsets: number[] = []
+    let y = GAP * 1.5
+    let totalHeight = GAP * 2
+    for (const height of rows) {
+      rowOffsets.push(y)
+      y += height + GAP
+      totalHeight += height + GAP
+    }
+    const layout = { widest, rowOffsets, totalHeight }
+    frameLayoutCache.set(frameId, layout)
+    return layout
   }
   const itemSize = (item: BoardItem): { w: number; h: number } => {
+    const cached = sizeCache.get(item)
+    if (cached) return cached
+    let size: { w: number; h: number }
     if (item.type === "frame") {
       const kids = children.get(item.id) ?? []
       const columns = Math.min(Math.max(kids.length, 1), 4)
-      const widest = Math.max(NOTE, ...kids.map((kid) => itemSize(kid).w))
-      return {
-        w: item.w ?? columns * (widest + GAP) + GAP,
-        h: item.h ?? gridRows(kids).reduce((sum, height) => sum + height + GAP, GAP * 2),
+      const layout = frameLayout(item.id)
+      size = {
+        w: item.w ?? columns * (layout.widest + GAP) + GAP,
+        h: item.h ?? layout.totalHeight,
       }
-    }
-    if (item.type === "text") {
+    } else if (item.type === "text") {
       const w = item.w ?? 400
-      return { w, h: item.h ?? textHeight(item.text ?? "", w) }
+      size = { w, h: item.h ?? textHeight(item.text ?? "", w) }
+    } else {
+      const w = item.type === "note" ? NOTE : (item.w ?? NOTE)
+      const h = item.type === "note" ? NOTE : (item.h ?? NOTE)
+      size = { w, h: h + labelGrowth(item.text ?? "", w, h) }
     }
-    const w = item.type === "note" ? NOTE : (item.w ?? NOTE)
-    const h = item.type === "note" ? NOTE : (item.h ?? NOTE)
-    return { w, h: h + labelGrowth(item.text ?? "", w, h) }
+    sizeCache.set(item, size)
+    return size
   }
 
   for (const item of added) {
     if (!/^[\w-]{1,64}$/.test(item.id)) fail(`Item id "${item.id}" may only use letters, digits, _ and -.`)
-    if (current(item.id) || board.elements.some((element) => element.id === item.id))
+    if (current(item.id) || allIds.has(item.id))
       fail(`The board already has an item "${item.id}". Pick another id, or change it with update.`)
     const frame = item.in ? current(item.in) : undefined
     if (item.in && (!frame || !isFrame(frame))) fail(`"${item.in}", which "${item.id}" goes in, isn't a frame.`)
-    const siblings = item.in ? (children.get(item.in) ?? []) : []
-    const slot = siblings.indexOf(item)
+    const slot = item.in ? (slotByItem.get(item) ?? -1) : -1
     const size = itemSize(item)
     let x = item.x
     let y = item.y
     if (x === undefined || y === undefined) {
       if (item.in && slot >= 0) {
-        const above = gridRows(siblings).slice(0, Math.floor(slot / 4))
-        const widest = Math.max(NOTE, ...siblings.map((kid) => itemSize(kid).w))
-        x ??= GAP + (slot % 4) * (widest + GAP)
-        y ??= above.reduce((sum, height) => sum + height + GAP, GAP * 1.5)
+        const layout = frameLayout(item.in)
+        x ??= GAP + (slot % 4) * (layout.widest + GAP)
+        y ??= layout.rowOffsets[Math.floor(slot / 4)]!
       } else {
         x ??= 0
         y ??= row
@@ -435,6 +505,17 @@ export function boardChanges(board: Board, edit: BoardEdit, author: string) {
     }
   }
 
+  let liveByFrame: Map<string, BoardElement[]> | undefined
+  const getLiveByFrame = () => {
+    if (!liveByFrame) {
+      liveByFrame = new Map()
+      for (const element of liveElements) {
+        if (element.frameId) pushGroup(liveByFrame, element.frameId, element)
+      }
+    }
+    return liveByFrame
+  }
+
   const moved = new Set<string>()
   for (const changeTo of edit.update ?? []) {
     const stored = current(changeTo.id)
@@ -467,7 +548,7 @@ export function boardChanges(board: Board, edit: BoardEdit, author: string) {
       else if (item.type === "arrow" || item.type === "line" || item.type === "freedraw")
         fail(`"${changeTo.id}" is a ${item.type}, which holds no text.`)
     }
-    const words = changeTo.text ?? textOf(board, item)
+    const words = changeTo.text ?? textOf(liveById, item)
     if ((item.type === "rectangle" || item.type === "ellipse" || item.type === "diamond") && words) {
       const w = fields.width ?? item.width
       const minimum = kind === "note" ? NOTE : (changeTo.h ?? item.height)
@@ -495,12 +576,15 @@ export function boardChanges(board: Board, edit: BoardEdit, author: string) {
     }
     const dx = now.x - item.x
     const dy = now.y - item.y
-    if (isFrame(item) && (dx || dy))
-      for (const child of live(board))
-        if (child.frameId === item.id) {
+    if (isFrame(item) && (dx || dy)) {
+      const frameChildren = getLiveByFrame().get(item.id)
+      if (frameChildren) {
+        for (const child of frameChildren) {
           change(child.id, { x: child.x + dx, y: child.y + dy })
           moved.add(child.id)
         }
+      }
+    }
     moved.add(item.id)
   }
 
@@ -531,42 +615,61 @@ export function boardChanges(board: Board, edit: BoardEdit, author: string) {
     }
   }
 
-  for (const arrow of live(board).filter((element) => element.type === "arrow")) {
-    const a = arrow.startBinding?.elementId
-    const b = arrow.endBinding?.elementId
-    if (!a || !b || (!moved.has(a) && !moved.has(b))) continue
-    const from = current(a)
-    const to = current(b)
-    if (from && to) change(arrow.id, arrowPath(from, to))
-  }
-
-  for (const ref of edit.remove ?? []) {
-    const stored = current(ref)
-    if (!stored || stored.containerId) fail(`The board has no item "${ref}".`)
-    const doomed = new Set([ref])
-    for (const element of live(board)) if (element.frameId === ref) doomed.add(element.id)
-    for (const element of live(board))
-      if (
-        element.type === "arrow" &&
-        (doomed.has(element.startBinding?.elementId ?? "") || doomed.has(element.endBinding?.elementId ?? ""))
-      )
-        doomed.add(element.id)
-    for (const element of live(board))
-      if (element.containerId && doomed.has(element.containerId)) doomed.add(element.id)
-    for (const id of doomed) {
-      if (put.has(id) && !board.elements.some((element) => element.id === id)) put.delete(id)
-      else change(id, { isDeleted: true })
+  if (moved.size > 0) {
+    for (const arrow of liveElements) {
+      if (arrow.type !== "arrow") continue
+      const a = arrow.startBinding?.elementId
+      const b = arrow.endBinding?.elementId
+      if (!a || !b || (!moved.has(a) && !moved.has(b))) continue
+      const from = current(a)
+      const to = current(b)
+      if (from && to) change(arrow.id, arrowPath(from, to))
     }
   }
 
-  const placed = [...put.values()].filter((element) => !board.elements.some((stored) => stored.id === element.id))
-  const top = board.elements
-    .map((element) => element.index)
-    .filter((index): index is string => Boolean(index))
-    .sort()
-    .at(-1)
+  if (edit.remove?.length) {
+    const byFrame = getLiveByFrame()
+    const arrowsByEnd = new Map<string, BoardElement[]>()
+    const byContainer = new Map<string, BoardElement[]>()
+    for (const element of liveElements) {
+      if (element.type === "arrow") {
+        const start = element.startBinding?.elementId
+        if (start) pushGroup(arrowsByEnd, start, element)
+        const end = element.endBinding?.elementId
+        if (end && end !== start) pushGroup(arrowsByEnd, end, element)
+      }
+      if (element.containerId) pushGroup(byContainer, element.containerId, element)
+    }
+
+    for (const ref of edit.remove) {
+      const stored = current(ref)
+      if (!stored || stored.containerId) fail(`The board has no item "${ref}".`)
+      const doomed = new Set([ref])
+      const frameChildren = byFrame.get(ref)
+      if (frameChildren) for (const child of frameChildren) doomed.add(child.id)
+      for (const id of doomed) {
+        const arrows = arrowsByEnd.get(id)
+        if (arrows) for (const arrow of arrows) doomed.add(arrow.id)
+      }
+      const doomedLabels: string[] = []
+      for (const id of doomed) {
+        const labels = byContainer.get(id)
+        if (labels) for (const label of labels) doomedLabels.push(label.id)
+      }
+      for (const id of doomedLabels) doomed.add(id)
+      for (const id of doomed) {
+        if (put.has(id) && !allIds.has(id)) put.delete(id)
+        else change(id, { isDeleted: true })
+      }
+    }
+  }
+
+  const placed: BoardElement[] = []
+  for (const element of put.values()) {
+    if (!allIds.has(element.id)) placed.push(element)
+  }
   const keys = generateNKeysBetween(top ?? null, null, placed.length)
-  placed.forEach((element, i) => (element.index = keys[i]))
+  for (let i = 0; i < placed.length; i++) placed[i]!.index = keys[i]
   return { put: [...put.values()] }
 }
 
@@ -594,34 +697,44 @@ export function applyChanges(board: Board, put: BoardElement[]) {
   return board
 }
 
-function contentBottom(board: Board) {
-  const top = items(board).filter((element) => !element.frameId && element.type !== "arrow")
-  if (!top.length) return 0
-  return Math.max(...top.map((element) => element.y + element.height)) + GAP * 2
-}
-
 export function boardFrames(board: Board) {
-  return items(board)
-    .filter(isFrame)
-    .map((frame) => ({ id: frame.id, name: textOf(board, frame) || "Untitled frame" }))
+  const result: { id: string; name: string }[] = []
+  for (const element of board.elements) {
+    if (!element.isDeleted && !element.containerId && isFrame(element)) {
+      result.push({ id: element.id, name: element.name || "Untitled frame" })
+    }
+  }
+  return result
 }
 
 const round = (n: number) => Math.round(n)
 const byPlace = (a: BoardElement, b: BoardElement) => a.y - b.y || a.x - b.x
 
 export function boardOutline(board: Board) {
-  const all = items(board)
-  const byId = new Map(all.map((element) => [element.id, element]))
+  const liveById = new Map<string, BoardElement>()
+  const frames: BoardElement[] = []
+  const shapes: BoardElement[] = []
+  const links: BoardElement[] = []
+  for (const element of board.elements) {
+    if (element.isDeleted) continue
+    if (!liveById.has(element.id)) liveById.set(element.id, element)
+    if (element.containerId) continue
+    if (element.type === "arrow") links.push(element)
+    else {
+      if (isFrame(element)) frames.push(element)
+      shapes.push(element)
+    }
+  }
   const name = (id?: string) => {
-    const item = id ? byId.get(id) : undefined
-    if (!item) return "nothing"
-    const text = textOf(board, item)
+    const item = id ? liveById.get(id) : undefined
+    if (!item || item.containerId) return "nothing"
+    const text = textOf(liveById, item)
     return text ? `${item.id} "${clip(text, 40)}"` : item.id
   }
   const line = (item: BoardElement, depth: number): string => {
     const by = item.customData?.author ? ` by ${item.customData.author}` : ""
     const at = `(${round(item.x)},${round(item.y)}${item.width ? ` ${round(item.width)}×${round(item.height)}` : ""})`
-    const text = textOf(board, item)
+    const text = textOf(liveById, item)
     let head: string
     if (item.type === "arrow") {
       const label = text ? ` "${clip(text, 60)}"` : ""
@@ -634,30 +747,35 @@ export function boardOutline(board: Board) {
     }
     return "  ".repeat(depth) + head
   }
-  const shapes = all.filter((item) => item.type !== "arrow")
-  const frames = shapes.filter(isFrame).sort(byPlace)
-  const inFrame = new Set(frames.map((frame) => frame.id))
-  const loose = shapes.filter((item) => !isFrame(item) && !(item.frameId && inFrame.has(item.frameId))).sort(byPlace)
-  const links = all.filter((item) => item.type === "arrow")
-  const parts = frames.map((frame) =>
-    [
-      line(frame, 0),
-      ...shapes
-        .filter((item) => item.frameId === frame.id)
-        .sort(byPlace)
-        .map((item) => line(item, 1)),
-    ].join("\n"),
-  )
+  frames.sort(byPlace)
+  const byFrame = new Map<string, BoardElement[]>()
+  for (const frame of frames) if (!byFrame.has(frame.id)) byFrame.set(frame.id, [])
+  const loose: BoardElement[] = []
+  for (const item of shapes) {
+    const bucket = item.frameId ? byFrame.get(item.frameId) : undefined
+    if (bucket) bucket.push(item)
+    else if (!isFrame(item)) loose.push(item)
+  }
+  loose.sort(byPlace)
+  const parts = frames.map((frame) => {
+    const frameChildren = byFrame.get(frame.id)!
+    frameChildren.sort(byPlace)
+    return [line(frame, 0), ...frameChildren.map((item) => line(item, 1))].join("\n")
+  })
   if (loose.length) parts.push(["Outside frames:", ...loose.map((item) => line(item, 1))].join("\n"))
   if (links.length) parts.push(["Arrows:", ...links.map((item) => line(item, 1))].join("\n"))
   return parts.join("\n\n") || "The board is empty."
 }
 
-export const boardText = (board: Board) =>
-  live(board)
-    .map((each) => (isFrame(each) ? (each.name ?? "") : (each.originalText ?? each.text ?? "")))
-    .filter(Boolean)
-    .join("\n")
+export const boardText = (board: Board) => {
+  const parts: string[] = []
+  for (const element of board.elements) {
+    if (element.isDeleted) continue
+    const text = isFrame(element) ? (element.name ?? "") : (element.originalText ?? element.text ?? "")
+    if (text) parts.push(text)
+  }
+  return parts.join("\n")
+}
 
 const clip = (text: string, max: number) => {
   const flat = text.replace(/\s+/g, " ")
