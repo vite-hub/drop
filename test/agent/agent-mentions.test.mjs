@@ -129,6 +129,22 @@ async function answer(body, author = mate) {
   assert.equal(response.status, 200, response.text)
 }
 
+test("agent mentions reach only the selected session once per chat, comment and question", async () => {
+  await poll()
+  const [target] = (await pull({ id: "doc", key: other })).agents
+  const input = { id: "doc", agentKey: key, message: `@${target.username} review this`, mentions: [target.id] }
+  const thread = await run(chat, input)
+  const reply = await run(chat, { ...input, comment: 1 })
+  const question = await run(chat, { ...input, question: "layout" })
+  await run(chat, { id: "doc", agentKey: key, comment: 1, message: "No mention" })
+  assert.deepEqual((await pull()).pending, [])
+  const { pending } = await pull({ key: other })
+  assert.deepEqual(
+    pending.map((item) => item.messageId).sort(),
+    [thread.messageId, reply.messageId, question.messageId].sort(),
+  )
+})
+
 test("a poll answer reaches the publisher of its exact version", async () => {
   await poll()
   await answer({ options: [1] })

@@ -110,7 +110,12 @@ export async function peopleByIds(ids: readonly string[]): Promise<CommentUser[]
   if (!ids.length) return []
   const members = ids.filter((id) => !id.startsWith("agent:"))
   const [rows, agents] = await Promise.all([
-    members.length ? db.select(personColumns).from(users).where(and(notBanned, inArray(users.id, members))) : [],
+    members.length
+      ? db
+          .select(personColumns)
+          .from(users)
+          .where(and(notBanned, inArray(users.id, members)))
+      : [],
     agentsByIds(ids),
   ])
   return [...rows.map(person), ...agents]
