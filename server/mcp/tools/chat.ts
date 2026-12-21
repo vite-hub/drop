@@ -15,12 +15,13 @@ import { logDrop } from "../../utils/logs"
 import { postComment } from "../../utils/post-comment"
 import { findDropOrSite } from "../../utils/review"
 import { ownWatch, watchLine } from "../../utils/watch"
+import { mentionFields } from "../mentions"
 
 export default defineMcpTool({
   name: "chat",
   title: "Read or write the drop's chat",
   description:
-    "The drop's conversation in order: messages, comments, replies, your questions and their answers. Without message it only reads; pass since from the last cursor. A comment needs no answer: write only to answer a question or say what you changed.",
+    "Read the conversation since a cursor, or post a message. Use list_mention_targets to notify someone about an open question.",
   annotations: { readOnlyHint: false, destructiveHint: false },
   inputSchema: toStandardJsonSchema(
     v.object({
@@ -45,10 +46,11 @@ export default defineMcpTool({
       question: v.optional(
         v.pipe(QuizId, v.description("Post the message under this question of the current version, without the #.")),
       ),
+      ...mentionFields,
       agent: v.optional(WriterAgentInput),
     }),
   ),
-  handler: async ({ id, since, message, comment, question, agent }, event) => {
+  handler: async ({ id, since, message, comment, question, mentions, requestId, agent }, event) => {
     const who = await requireIdentity(event)
     const declared = agentMetadata(agent)
     const start = await activityStart()
@@ -56,11 +58,11 @@ export default defineMcpTool({
     if (!drop || !permissions(drop, who).view) throw new HTTPError({ status: 404, message: `No drop with id ${id}.` })
     const text = message?.trim()
     if (message !== undefined && !text) throw new HTTPError({ status: 400, message: "Write the message." })
-    if ((comment !== undefined || question !== undefined) && !text)
+    if ((comment !== undefined || question !== undefined || mentions.length || requestId) && !text)
       throw new HTTPError({ status: 400, message: "Pass message to reply. Nothing was sent." })
     if (comment !== undefined && question !== undefined)
       throw new HTTPError({ status: 400, message: "Pass comment or question, not both. Nothing was sent." })
-    let posted: string | undefined
+    let posted: { text: string; messageId: string } | undefined
     if (text) {
       if (!permissions(drop, who).comment)
         throw new HTTPError({ status: 403, message: "You can read this chat but not write in it. Nothing was sent." })
@@ -74,11 +76,12 @@ export default defineMcpTool({
       content: [
         {
           type: "text" as const,
-          text: `${posted ? `${posted}\n\n` : ""}${lines}${chat.more ? "\n\nOlder entries were left out. Read comments with read_drop." : ""}\n\nNext cursor: ${chat.cursor}${watch ? `\n\n${watchLine(watch)}` : ""}`,
+          text: `${posted ? `${posted.text}\n\n` : ""}${lines}${chat.more ? "\n\nOlder entries were left out. Read comments with read_drop." : ""}\n\nNext cursor: ${chat.cursor}${watch ? `\n\n${watchLine(watch)}` : ""}`,
         },
       ],
       structuredContent: {
         id: drop.id,
+        ...(posted ? { messageId: posted.messageId } : {}),
         entries: chat.entries,
         cursor: chat.cursor,
         ...(chat.more ? { more: true } : {}),
@@ -88,18 +91,27 @@ export default defineMcpTool({
 
     async function post() {
       if (question !== undefined) {
-        await replyToQuestion(event, drop!, who, question, text!, declared)
-        return `Posted under question #${question}.`
+        const reply = await replyToQuestion(event, drop!, who, question, text!, declared)
+        return { text: `Posted under question #${question}.`, messageId: reply.id }
       }
       if (comment !== undefined) {
         const thread = await findCommentByNumber(drop!, comment)
         if (!thread) throw new HTTPError({ status: 404, message: `No comment #${comment} on this drop.` })
-        await addReply(thread, who, text!, declared)
-        return `Replied to comment ${comment}.`
+        const reply = await addReply(thread, who, text!, declared, { mentions, requestId })
+        return { text: `Replied to comment ${comment}.`, messageId: reply.id }
       }
-      const input = v.parse(CommentSchema, { kind: "page", selector: "", ox: 0, oy: 0, body: text, agent })
+      const input = v.parse(CommentSchema, {
+        kind: "page",
+        selector: "",
+        ox: 0,
+        oy: 0,
+        body: text,
+        agent,
+        mentions,
+        requestId,
+      })
       const saved = await postComment(event, drop!, who, input)
-      return `Posted message ${saved.n}.`
+      return { text: `Posted message ${saved.n}.`, messageId: saved.messageId }
     }
   },
 })

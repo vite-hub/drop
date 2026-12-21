@@ -22,6 +22,9 @@ interface Said {
 export type ChatEntry =
   | (Said & {
       kind: "message"
+      messageId: string
+      version: number
+      mentions?: string[]
       body: string
       comment?: number
       on?: string
@@ -51,6 +54,8 @@ export async function chatOf(drop: DropRow, who: Identity, since = 0) {
       ...answersOf(decision.id, decision.decide ? [decision.pick] : (decision.votes ?? [decision.pick]), who, current),
       ...decision.thread.map((message): ChatEntry => ({
         kind: "message",
+        messageId: message.id,
+        version: message.version,
         at: message.at,
         author: message.by,
         authorRole: message.agent ? "agent" : message.mine && who.userId === current.ownerId ? "owner" : "other",
@@ -74,6 +79,9 @@ function fromComment(comment: DropComment, ownerId: string): ChatEntry[] {
   return [
     {
       kind: "message",
+      messageId: comment.messageId,
+      version: comment.version,
+      mentions: comment.mentions,
       at: comment.createdAt,
       ...said(comment),
       body: comment.body,
@@ -83,6 +91,9 @@ function fromComment(comment: DropComment, ownerId: string): ChatEntry[] {
     },
     ...comment.replies.map((reply): ChatEntry => ({
       kind: "message",
+      messageId: reply.id,
+      version: comment.version,
+      mentions: reply.mentions,
       at: reply.createdAt,
       ...said(reply),
       body: reply.body,

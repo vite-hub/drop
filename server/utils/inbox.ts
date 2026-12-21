@@ -43,7 +43,8 @@ type Reach = { kind: "mention" | "reply" | "comment"; folderId: string | null }
 function reaches(thread: CommentThread, message: CommentMessage, only?: readonly string[]) {
   const found = new Map<string, Reach>()
   const add = (id: string | undefined, kind: Reach["kind"], folderId: string | null = null) => {
-    if (!id || id === message.author.id || id.includes(":")) return
+    const agentToUser = kind === "mention" && message.actor && !message.editedAt
+    if (!id || (id === message.author.id && !agentToUser) || id.includes(":")) return
     const known = found.get(id)
     if (!known || (kind === "mention" && known.kind !== "mention") || (kind === "reply" && known.kind === "comment"))
       found.set(id, { kind, folderId })

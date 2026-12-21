@@ -75,6 +75,14 @@ async function commentList(row: Commented): Promise<CommentList> {
   return ownList(row)
 }
 
+export async function mentionTargets(row: Commented, who: Identity, query: string) {
+  const viewer = { ...authorOf(who, who.name), identity: who }
+  const [error, people] = await comments.people({ query, user: viewer, subject: (await commentList(row)).subject })
+  if (error) throw commentsFailure(error)
+  if (query || people.some((person) => person.id === who.userId)) return people
+  return [...(await peopleByIds([who.userId])), ...people].slice(0, 20)
+}
+
 const CommentMeta = v.object({
   dropId: v.string(),
   kind: v.picklist(["text", "image", "area", "page"]),
@@ -736,8 +744,17 @@ export async function replyTo(
   return message
 }
 
-export async function addReply(thread: CommentThread, who: Identity, body: string, declared?: AgentMetadata) {
-  const message = await replyTo(thread, authorOf(who, who.name), body, commentAttribution(who, declared))
+export async function addReply(
+  thread: CommentThread,
+  who: Identity,
+  body: string,
+  declared?: AgentMetadata,
+  options: { mentions?: string[]; requestId?: string } = {},
+) {
+  const message = await replyTo(thread, authorOf(who, who.name), body, {
+    ...commentAttribution(who, declared),
+    ...options,
+  })
   return toReply(message, who.userId, new Map(), sessionThreadOf(declared))
 }
 

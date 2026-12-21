@@ -27,6 +27,7 @@ import inboxMarkRead from "./tools/inbox_mark_read"
 import inboxReply from "./tools/inbox_reply"
 import listDrops from "./tools/list_drops"
 import listFolders from "./tools/list_folders"
+import listMentionTargets from "./tools/list_mention_targets"
 import publish from "./tools/publish"
 import notifyUser from "./tools/notify_user"
 import readDrop from "./tools/read_drop"
@@ -131,6 +132,7 @@ export function mcpFor(origin: string) {
         ...(draftsEnabled ? [draft] : []),
         readDrop,
         chat,
+        listMentionTargets,
         getWatchPrompt,
         readFile,
         comment,

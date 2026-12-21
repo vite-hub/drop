@@ -16,6 +16,7 @@ import { noticeComments } from "../../utils/presence"
 import { checkResolveQuestion, questionOf, replyToQuestion, resolveQuestion } from "../../utils/decisions"
 import { QuizId } from "#shared/quiz"
 import { agentMetadata, WriterAgentInput } from "#shared/agent"
+import { mentionFields } from "../mentions"
 
 export default defineMcpTool({
   name: "reply",
@@ -44,10 +45,11 @@ export default defineMcpTool({
       resolve: v.optional(
         v.pipe(v.boolean(), v.description("Close the thread only if your answer settles it and you can resolve it.")),
       ),
+      ...mentionFields,
       agent: v.optional(WriterAgentInput),
     }),
   ),
-  handler: async ({ id, comment, question, body, resolve, agent }, event) => {
+  handler: async ({ id, comment, question, body, resolve, mentions, requestId, agent }, event) => {
     const who = await requireIdentity(event)
     const declared = agentMetadata(agent)
     const start = await activityStart()
@@ -89,6 +91,7 @@ export default defineMcpTool({
         ],
         structuredContent: {
           question,
+          messageId: reply.id,
           reply,
           ...(resolve ? { resolved: true } : {}),
           ...(watch ? { watch } : {}),
@@ -102,7 +105,7 @@ export default defineMcpTool({
       drop.kind === "site" ? mayResolveSite(drop, who, wroteThread(thread, who.userId)) : permissions(drop, who).manage
     if (resolve && !mayResolve)
       throw new HTTPError({ status: 403, message: `Only the drop's owner resolves #${n}. Nothing was sent.` })
-    const reply = await addReply(thread, who, text, declared)
+    const reply = await addReply(thread, who, text, declared, { mentions, requestId })
     let resolved = false
     if (resolve) {
       const current = await findThread(thread.id)
@@ -134,6 +137,7 @@ export default defineMcpTool({
       ],
       structuredContent: {
         comment: n,
+        messageId: reply.id,
         reply,
         ...(resolve ? { resolved } : {}),
         stillOpen: open,

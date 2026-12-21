@@ -7,6 +7,7 @@ import { CommentSchema } from "#shared/schemas"
 import { findDropByRef, permissions, requireBase } from "../../utils/drops"
 import { requireIdentity } from "../../utils/identity"
 import { postComment } from "../../utils/post-comment"
+import { mentionFields } from "../mentions"
 
 export default defineMcpTool({
   name: "comment",
@@ -21,7 +22,7 @@ export default defineMcpTool({
       body: v.pipe(v.string(), v.minLength(1), v.maxLength(4000)),
       quote: v.optional(v.pipe(v.string(), v.minLength(1), v.maxLength(2000))),
       suggestion: v.optional(v.pipe(v.string(), v.maxLength(2000))),
-      requestId: v.optional(v.pipe(v.string(), v.uuid())),
+      ...mentionFields,
       agent: WriterAgentInput,
     }),
   ),

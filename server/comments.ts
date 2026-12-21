@@ -163,6 +163,7 @@ export default defineComments({
     const on = subject ?? thread?.subject
     const who = await identityOf(mentioned.id)
     if (!who || !(await allowed(on, who)).view) return false
+    if (user.id === mentioned.id) return true
     const edited = editing.getStore()
     if (thread?.messages.find((message) => message.id === edited)?.mentions.includes(mentioned.id)) return true
     return inCircle(await circleOf(on, identityIn(user) ?? (await identityOf(user.id))), mentioned.id)
