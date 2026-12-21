@@ -81,124 +81,105 @@ async function open(browser, threads = THREADS) {
 const overlaps = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
 
 test("cached pins become outdated when their element's words change in place", async () => {
-  const browser = await chromium.launch()
-  try {
-    const { page, ui } = await open(browser)
-    // Frameworks update text nodes without replacing the element or its children.
-    await page.getByRole("button", { name: "Save changes" }).evaluate((button) => {
-      button.firstChild.data = "Saved"
-    })
-    await page.waitForFunction(
-      () =>
-        document
-          .querySelector("drop-review")
-          .shadowRoot.querySelector(".pill-actions")
-          .shadowRoot.querySelector("[data-action=comments] .count")?.textContent === "1",
-      null,
-      { timeout: 3000 },
-    )
-    assert.deepEqual(await ui.locator(".pin:not([hidden])").allTextContents(), ["AL"])
-    await pickFromMenu(ui, "list")
-    await ui.getByText("4 outdated").click()
-    assert.equal(await ui.locator(".list .row-item").count(), 5)
+  await using browser = await chromium.launch()
+  const { page, ui } = await open(browser)
+  // Frameworks update text nodes without replacing the element or its children.
+  await page.getByRole("button", { name: "Save changes" }).evaluate((button) => {
+    button.firstChild.data = "Saved"
+  })
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector("drop-review")
+        .shadowRoot.querySelector(".pill-actions")
+        .shadowRoot.querySelector("[data-action=comments] .count")?.textContent === "1",
+    null,
+    { timeout: 3000 },
+  )
+  assert.deepEqual(await ui.locator(".pin:not([hidden])").allTextContents(), ["AL"])
+  await pickFromMenu(ui, "list")
+  await ui.getByText("4 outdated").click()
+  assert.equal(await ui.locator(".list .row-item").count(), 5)
 
-    // Returning the original words makes the comments reachable at their element again.
-    await page.getByRole("button", { name: "Saved", exact: true }).evaluate((button) => {
-      button.textContent = "Save changes"
-    })
-    await page.waitForFunction(
-      () =>
-        document
-          .querySelector("drop-review")
-          .shadowRoot.querySelector(".pill-actions")
-          .shadowRoot.querySelector("[data-action=comments] .count")?.textContent === "3",
-      null,
-      { timeout: 3000 },
-    )
-    assert.deepEqual((await ui.locator(".pin:not([hidden])").allTextContents()).sort(), ["2", "AL"])
-  } finally {
-    await browser.close()
-  }
+  // Returning the original words makes the comments reachable at their element again.
+  await page.getByRole("button", { name: "Saved", exact: true }).evaluate((button) => {
+    button.textContent = "Save changes"
+  })
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector("drop-review")
+        .shadowRoot.querySelector(".pill-actions")
+        .shadowRoot.querySelector("[data-action=comments] .count")?.textContent === "3",
+    null,
+    { timeout: 3000 },
+  )
+  assert.deepEqual((await ui.locator(".pin:not([hidden])").allTextContents()).sort(), ["2", "AL"])
 }, 20_000)
 
 test("pins of comments whose element changed or is gone don't land elsewhere on the page", async () => {
-  const browser = await chromium.launch()
-  try {
-    const { page, ui } = await open(browser)
-    const pins = ui.locator(".pin:not([hidden])")
-    // The two on Save changes are one pin, the moved heading has its own, and nothing else shows.
-    assert.deepEqual((await pins.allTextContents()).sort(), ["2", "AL"])
-    const heading = await page.getByRole("heading", { name: "Notifications" }).boundingBox()
-    const headingPin = await ui.locator(".pin:not([hidden])", { hasText: "AL" }).boundingBox()
-    assert.ok(Math.abs(headingPin.y + headingPin.height - (heading.y + heading.height / 2)) < 2, "found by its words")
+  await using browser = await chromium.launch()
+  const { page, ui } = await open(browser)
+  const pins = ui.locator(".pin:not([hidden])")
+  // The two on Save changes are one pin, the moved heading has its own, and nothing else shows.
+  assert.deepEqual((await pins.allTextContents()).sort(), ["2", "AL"])
+  const heading = await page.getByRole("heading", { name: "Notifications" }).boundingBox()
+  const headingPin = await ui.locator(".pin:not([hidden])", { hasText: "AL" }).boundingBox()
+  assert.ok(Math.abs(headingPin.y + headingPin.height - (heading.y + heading.height / 2)) < 2, "found by its words")
 
-    // The toolbar counts the three that are still on the page; the list keeps the outdated two behind a toggle.
-    assert.equal(await ui.locator("[data-action=comments] .count").textContent(), "3")
-    await pickFromMenu(ui, "list")
-    const rows = ui.locator(".list .row-item")
-    assert.equal(await rows.count(), 3)
-    await rows.filter({ hasText: "Note 5" }).hover()
-    const outline = ui.locator("div.mark")
-    await outline.waitFor()
-    assert.ok(Math.abs((await outline.boundingBox()).y + 3 - heading.y) < 1)
-    const toggle = ui.getByText("2 outdated")
-    await toggle.click()
-    assert.equal(await rows.count(), 5)
-    await rows.filter({ hasText: "Note 3" }).getByText("Outdated").click()
-    await ui.locator(".thread").getByText('Outdated: the page no longer has button "Reset defaults"').waitFor()
-    await page.keyboard.press("Escape")
-    assert.equal(await rows.count(), 5)
-    await toggle.click()
-    assert.equal(await rows.count(), 3)
-  } finally {
-    await browser.close()
-  }
+  // The toolbar counts the three that are still on the page; the list keeps the outdated two behind a toggle.
+  assert.equal(await ui.locator("[data-action=comments] .count").textContent(), "3")
+  await pickFromMenu(ui, "list")
+  const rows = ui.locator(".list .row-item")
+  assert.equal(await rows.count(), 3)
+  await rows.filter({ hasText: "Note 5" }).hover()
+  const outline = ui.locator("div.mark")
+  await outline.waitFor()
+  assert.ok(Math.abs((await outline.boundingBox()).y + 3 - heading.y) < 1)
+  const toggle = ui.getByText("2 outdated")
+  await toggle.click()
+  assert.equal(await rows.count(), 5)
+  await rows.filter({ hasText: "Note 3" }).getByText("Outdated").click()
+  await ui.locator(".thread").getByText('Outdated: the page no longer has button "Reset defaults"').waitFor()
+  await page.keyboard.press("Escape")
+  assert.equal(await rows.count(), 5)
+  await toggle.click()
+  assert.equal(await rows.count(), 3)
 }, 20_000)
 
 test("a pin on a button sits beside it, pins on one spot become one, and pointing at a pin outlines its element", async () => {
-  const browser = await chromium.launch()
-  try {
-    const { page, ui } = await open(browser)
-    const button = await page.getByRole("button", { name: "Save changes" }).boundingBox()
-    const next = await page.getByRole("button", { name: "Cancel" }).boundingBox()
-    const pin = ui.locator(".pin:not([hidden])", { hasText: "2" })
-    const box = await pin.boundingBox()
-    assert.equal(overlaps(box, button), false, "the pin doesn't cover the button it's about")
-    assert.equal(overlaps(box, next), false, "or the one beside it")
-    assert.equal(await pin.getAttribute("aria-label"), "2 comments here")
+  await using browser = await chromium.launch()
+  const { page, ui } = await open(browser)
+  const button = await page.getByRole("button", { name: "Save changes" }).boundingBox()
+  const next = await page.getByRole("button", { name: "Cancel" }).boundingBox()
+  const pin = ui.locator(".pin:not([hidden])", { hasText: "2" })
+  const box = await pin.boundingBox()
+  assert.equal(overlaps(box, button), false, "the pin doesn't cover the button it's about")
+  assert.equal(overlaps(box, next), false, "or the one beside it")
+  assert.equal(await pin.getAttribute("aria-label"), "2 comments here")
 
-    await pin.hover()
-    const mark = await ui.locator("div.mark").boundingBox()
-    assert.ok(
-      Math.abs(mark.x + 3 - button.x) < 1 && Math.abs(mark.width - 6 - button.width) < 1,
-      "outlines Save changes",
-    )
+  await pin.hover()
+  const mark = await ui.locator("div.mark").boundingBox()
+  assert.ok(Math.abs(mark.x + 3 - button.x) < 1 && Math.abs(mark.width - 6 - button.width) < 1, "outlines Save changes")
 
-    // A press on it lists its two comments.
-    await pin.click()
-    assert.equal(await ui.locator(".list .title").textContent(), "2 comments here")
-    assert.deepEqual(await ui.locator(".list .row-item .text").allTextContents(), ["Note 1", "Note 2"])
-  } finally {
-    await browser.close()
-  }
+  // A press on it lists its two comments.
+  await pin.click()
+  assert.equal(await ui.locator(".list .title").textContent(), "2 comments here")
+  assert.deepEqual(await ui.locator(".list .row-item .text").allTextContents(), ["Note 1", "Note 2"])
 }, 20_000)
 
 test("a cached review pin stays in its view even when the next view has the same button", async () => {
-  const browser = await chromium.launch()
-  try {
-    const { page, ui } = await open(browser, [
-      thread(1, '[data-comment-id="first"] > button:nth-of-type(1)', 'button "Save changes"'),
-    ])
-    const pin = ui.locator(".pin:not([hidden])")
-    await page.locator("#bar").evaluate((bar) => {
-      bar.dataset.commentId = "second"
-    })
-    await pin.waitFor({ state: "hidden", timeout: 2500 })
-    await page.locator("#bar").evaluate((bar) => {
-      bar.dataset.commentId = "first"
-    })
-    await pin.waitFor({ timeout: 2500 })
-  } finally {
-    await browser.close()
-  }
+  await using browser = await chromium.launch()
+  const { page, ui } = await open(browser, [
+    thread(1, '[data-comment-id="first"] > button:nth-of-type(1)', 'button "Save changes"'),
+  ])
+  const pin = ui.locator(".pin:not([hidden])")
+  await page.locator("#bar").evaluate((bar) => {
+    bar.dataset.commentId = "second"
+  })
+  await pin.waitFor({ state: "hidden", timeout: 2500 })
+  await page.locator("#bar").evaluate((bar) => {
+    bar.dataset.commentId = "first"
+  })
+  await pin.waitFor({ timeout: 2500 })
 }, 20_000)
