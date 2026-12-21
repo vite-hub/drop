@@ -55,8 +55,7 @@ import type {
 } from "#shared/types"
 import { CommentSelectionBar } from "vite-hub/ui"
 import { createCommentVisibility } from "vite-hub/ui/headless"
-// Workaround: vite-hub/vitehub#7447
-import "@vite-hub/ui-composer/styles/review.css"
+import "vite-hub/ui/styles/review.css"
 
 const {
   drop: currentDrop,
@@ -3477,6 +3476,7 @@ async function decide(
             answer: {
               ...value,
               options: [...value.options],
+              mentions: value.mentions && [...value.mentions],
               images: value.images && [...value.images],
               files: value.files && [...value.files],
             },
@@ -3545,7 +3545,7 @@ async function decide(
   }
   onSaved?.(true)
 }
-async function editAnswerMessage(index: number, id: string, body: string) {
+async function editAnswerMessage(index: number, id: string, body: string, mentions: string[] = []) {
   const current = drop.value
   const made = current.decisions?.[index]
   const before = made?.thread?.find((message) => message.id === id)
@@ -3555,14 +3555,16 @@ async function editAnswerMessage(index: number, id: string, body: string) {
   const threadBefore = made.thread ?? []
   const words = body.trim()
   const thread = words
-    ? threadBefore.map((message) => (message.id === id ? { ...message, body: words, editedAt: Date.now() } : message))
+    ? threadBefore.map((message) =>
+        message.id === id ? { ...message, body: words, mentions, editedAt: Date.now() } : message,
+      )
     : threadBefore.filter((message) => message.id !== id)
   const pick = !before.body || words || made.pick?.choices.length || made.pick?.images?.length ? made.pick : null
   const optimistic = setAnswer(current, revision, made.id, optimisticAnswer(made, pick, current.isOwner, thread))
   try {
     const saved = await $fetch<Partial<SeenAnswer>>(`/api/drops/${current.id}/decision/${id}`, {
       method: "PATCH",
-      body: { body: words },
+      body: { body: words, mentions },
     })
     if (saved.thread && saved.pick !== undefined)
       setAnswer(
@@ -3622,19 +3624,31 @@ function decisionKey(key: string) {
   return true
 }
 const decisionRef = useTemplateRef<InstanceType<typeof ViewerDecision>>("decisionRef")
-let pendingQuestion: { questions: typeof decisions.value; index: number; option?: number } | undefined
+let pendingQuestion: { questions: typeof decisions.value; index: number; option?: number; reply?: string } | undefined
 const questionsInChat = computed(() => chatAvailable.value && !trashed.value)
-function showQuestion(index: number, option?: number) {
+function showQuestion(index: number, option?: number, reply?: string) {
   if (questionsInChat.value) void showChat(false)
-  if (decisionRef.value) decisionRef.value.open(index, option)
-  else if (decisions.value) pendingQuestion = { questions: decisions.value, index, option }
+  if (decisionRef.value) decisionRef.value.open(index, option, reply)
+  else if (decisions.value) pendingQuestion = { questions: decisions.value, index, option, reply }
 }
 watch(decisionRef, (panel) => {
   if (!panel || !pendingQuestion) return
-  const { questions, index, option } = pendingQuestion
+  const { questions, index, option, reply } = pendingQuestion
   pendingQuestion = undefined
-  if (questions === decisions.value) panel.open(index, option)
+  if (questions === decisions.value) panel.open(index, option, reply)
 })
+function openLinkedQuestion() {
+  const id = textValue(route.query.question)
+  if (!id || !decisions.value) return
+  const index = decisions.value.findIndex((question) => question.id === id)
+  if (index >= 0) showQuestion(index, undefined, textValue(route.query.reply))
+}
+onMounted(openLinkedQuestion)
+watch(
+  [() => route.query.question, () => route.query.reply, () => drop.value.id, () => drop.value.version],
+  openLinkedQuestion,
+  { flush: "post" },
+)
 function answerQuestion(event?: MouseEvent) {
   commentMode.value = false
   if (questionsInChat.value) return void showChat(false)
@@ -4721,6 +4735,15 @@ watch(
         @draft-change="trackPageDraft"
         @open-comment="focusComment"
       >
+        <template #agent-mentions="{ activity }">
+          <LazyViewerAgentMentions
+            v-if="me && chatShown"
+            :key="me.id"
+            :user-id="me.id"
+            :drop-id="drop.id"
+            :activity="activity"
+          />
+        </template>
         <template #decision>
           <LazyViewerDecision
             v-if="decisions && questionsInChat"

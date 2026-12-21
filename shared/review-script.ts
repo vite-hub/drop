@@ -2680,11 +2680,11 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   const EDITABLE = "input, textarea, select, [contenteditable]:not([contenteditable=false]), [role=textbox], [role=searchbox], [role=combobox]";
   const typing = (node) => node instanceof Element && (node.isContentEditable || Boolean(node.closest(EDITABLE)));
   const typingIn = (event) => document.designMode === "on" || typing(root.activeElement) || event.composedPath().some(typing);
-  const canUsePillKey = () => paint.hidden && draw.hidden && pop.hidden && !zoom.open && !busy;
+  const canUsePillKey = (action) => paint.hidden && draw.hidden && pop.hidden && !zoom.open && (!busy || action.id === "measure");
   function pillKey(event) {
-    if (!canUsePillKey() || (trustedOnly && !event.isTrusted) || (gauge.hidden && sitePointers.size)) return;
+    if ((trustedOnly && !event.isTrusted) || (gauge.hidden && sitePointers.size)) return;
     const action = actions.shortcut(event);
-    if (!action || typingIn(event)) return;
+    if (!action || !canUsePillKey(action) || typingIn(event)) return;
     const run = () => {
       if (moreOpen()) moreMenu.hidePopover();
       action.press();
@@ -2697,7 +2697,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     if (event.target !== document.documentElement && (event.target !== document.body || document.body.matches(":focus-within"))) return;
     const off = gauge.hidden;
     setTimeout(() => {
-      if (!event.defaultPrevented && !signal.aborted && canUsePillKey() && gauge.hidden === off) run();
+      if (!event.defaultPrevented && !signal.aborted && canUsePillKey(action) && gauge.hidden === off) run();
     }, 0);
   }
   addEventListener("keydown", pillKey);

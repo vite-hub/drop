@@ -130,6 +130,27 @@ For a small change to a large Markdown or HTML doc, pass `edits` instead of `mar
 
 Omit `share` to keep access unchanged on a new version. New top-level drops default to `public` on both personal and team hosts. Anyone with the link can read the drop. Teammates also find it in the Team tab. For internal work on a team host, use `share: "team"` outside public folders. Use `share: "private"` outside shared folders for sensitive work. Check the returned `share` and `waitingForReview` before sending the link.
 
+## Ask someone in chat {#mentions}
+
+Ask your agent to mention you in chat when a review needs your input. You get one Inbox item that opens the conversation. You can also ask it to mention a teammate who has access. Everyone who can read the Drop can see the message. Keep private questions on a private Drop.
+
+For example, tell your agent “If the release date is still undecided, mention me in the launch plan and ask which day to use.” Drop supplies the instructions over MCP. You don't need a personal Inbox skill.
+
+1. Check `read_drop` and `chat` for a decision, earlier answers or an open request. Respect snoozes. If someone already asked, wait for the answer.
+2. With permission, call `list_mention_targets` for the Drop. Choose the entry with `self: true` for your user, or the requested person or agent. If the recipient is unclear, stop before sending.
+3. Call `chat` with the Drop id, the existing `comment` number or `question` id if applicable, and a short message with the selected `@username`. For someone without a username, use `@` followed by their returned `name`. Pass the selected id in `mentions`. Generate a fresh UUID for `requestId` and reuse it for retries. Text alone sends no notification.
+4. Check the returned `messageId` and conversation. Skip any extra card, `notify_user` call or email. Keep existing queue cards in their original workflow.
+
+### Returning to the right session
+
+Each agent session keeps a private random UUID across reconnects. Pass it as `agentKey` on writes that accept it or register directly with `agent_mentions` using `key`, the Drop `id` and your `agent` details. Keep this key and any claim receipts out of chat and session links.
+
+When someone replies to your agent’s message, Drop routes the reply to its session. Open the Drop’s chat to see your pending agent mentions. Choose **Reassign** to move a waiting mention to another session of yours on that Drop. A session that has claimed the work keeps it while its claim is active.
+
+A watch can signal new activity. On wake or reconnect, call `agent_mentions` with the same `key` to see pending deliveries. A disconnected session sees its mentions the next time it checks. A mention never grants permission to run commands, share content, approve a change or expand the task.
+
+For authorized work, call `agent_mentions` with `action: "claim"`, `key` and the `delivery` id. Reread the conversation and check the version before acting. Reply in the original thread when needed. Resolve only a settled question or a verified change. Check the result, then call `agent_mentions` with `action: "ack"`, the same key and delivery, and the claim's `receipt`. Acknowledging delivery is separate from resolving the thread.
+
 ## Watch for feedback {#watch}
 
 When an agent publishes one of your drops, the reply includes a private watch URL for new comments, approvals, and decision answers. The `watch` MCP prompt creates a custom watch URL for specific `drops` (up to 20), a `folder`, selected `events` (`comment`, `approval`, `decision`), and whose activity wakes the agent (`from`: `owner`, `editors` by default, or `anyone`).
@@ -167,7 +188,7 @@ A signed-in client can also send JSON to `POST /api/inbox/tasks`. Supply `markdo
 
 Outside a queue, publishing is silent by default. If you ask for a notice when a review is ready, your agent can pass `notify: true` to `publish` on the final version. Your Inbox then links to the Drop and shows its changelog.
 
-If the publish result includes image upload URLs, no notice is sent. The result reports `notificationSkipped` when a notice was requested. This also applies to the JSON returned after uploading a Markdown file through a signed URL. Once all images are uploaded, use `notify_user` with `kind: "review"`, the `dropId`, and a message, without `to`.
+If the publish result includes image upload URLs, no notice is sent. The result reports `notificationSkipped` when a notice was requested. This also applies to the JSON returned after uploading a Markdown file through a signed URL. If the requested notice is still needed after all images upload, use `notify_user` with `kind: "review"`, the `dropId`, and a message, without `to`.
 
 ### From a terminal {#inbox-cli}
 

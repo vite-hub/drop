@@ -33,6 +33,7 @@ import { dropOAuth } from "./utils/oauth-resources"
 import { guestAccounts, guestUserHook } from "./utils/guests"
 import { reviewTokens } from "./utils/review-tokens"
 import { teamLimitAdapter } from "./utils/team-limit-adapter"
+import { initializeUsername, rememberGithubLogin } from "./utils/usernames"
 import { TIERS } from "#shared/quotas"
 
 const GitHubProfile = v.object({ created_at: v.optional(v.string()) })
@@ -103,13 +104,22 @@ export default defineAuth(({ env, requestOrigin }) => {
       ? {}
       : {
           github: {
+            mapProfileToUser(profile) {
+              rememberGithubLogin(profile.login)
+              return {}
+            },
             clientId: env.auth.github.clientId?.unseal() ?? "",
             clientSecret: env.auth.github.clientSecret?.unseal() ?? "",
           },
         },
     emailAndPassword: { enabled: password },
     account: { accountLinking: { enabled: true, trustedProviders: ["github"] } },
-    user: { additionalFields: { plan: { type: [...TIERS], required: false, input: false, returned: quotas } } },
+    user: {
+      additionalFields: {
+        username: { type: "string", required: false, input: false },
+        plan: { type: [...TIERS], required: false, input: false, returned: quotas },
+      },
+    },
     console: {
       fields: { plan: { label: "Plan", editable: quotas, reason: "Plans apply only when DROP_QUOTAS is on." } },
       columns: {
@@ -126,6 +136,7 @@ export default defineAuth(({ env, requestOrigin }) => {
       account: {
         create: {
           after: async (account) => {
+            await initializeUsername(account)
             if (account.providerId !== "github") return
             const profile = await fetch(`https://api.github.com/user/${encodeURIComponent(account.accountId)}`, {
               headers: { "User-Agent": "Drop", Accept: "application/vnd.github+json" },

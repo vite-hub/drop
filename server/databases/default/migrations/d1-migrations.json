@@ -85,5 +85,9 @@
   "20261219123839_anonymous_guests": "0080_anonymous_guests.sql",
   "20261219123840_drop_webhook_attempts": "0081_drop_webhook_attempts.sql",
   "20261219143013_drop_agent_sessions_and_feed": "0082_drop_agent_sessions_and_feed.sql",
-  "20261219143014_device_login": "0083_device_login.sql"
+  "20261219143014_device_login": "0083_device_login.sql",
+  "20261221074606_user_username": "0084_user_username.sql",
+  "20261221075456_question_mentions": "0085_question_mentions.sql",
+  "20261221080450_agent_mentions": "0086_agent_mentions.sql",
+  "20261221081421_question_routing": "0087_question_routing.sql"
 }

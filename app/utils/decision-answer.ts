@@ -1,7 +1,14 @@
 import { choiceAt, choicesFor } from "#shared/poll-results"
 import type { CommentAttachment, DropDecision, DropPick, DropPickMessage } from "#shared/types"
 
-export type DecisionAnswer = { options: number[]; text?: string; images?: string[]; files?: File[]; message?: boolean }
+export type DecisionAnswer = {
+  options: number[]
+  text?: string
+  images?: string[]
+  files?: File[]
+  message?: boolean
+  mentions?: string[]
+}
 
 type Extras = { text?: string; images: string[]; files: File[] }
 

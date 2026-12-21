@@ -159,8 +159,8 @@ function useDropComments(options: {
   const people = computed(() => {
     const named = new Map<string, CommentUser>()
     for (const comment of options.source())
-      for (const person of comment.people)
-        named.set(person.id, { id: person.id, name: person.name, ...(person.image ? { image: person.image } : {}) })
+      for (const { image, ...person } of comment.people)
+        named.set(person.id, { ...person, ...(image ? { image } : {}) })
     return [...named.values()]
   })
   return {

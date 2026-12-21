@@ -1,12 +1,14 @@
+import { registerWriter } from "../../utils/agent-mentions"
 import { toStandardJsonSchema } from "@valibot/to-json-schema"
 import { defineMcpTool } from "nitro-mcp-toolkit"
 import * as v from "valibot"
 import { HTTPError } from "vite-hub/server"
-import { WriterAgentInput } from "#shared/agent"
+import { agentMetadata, WriterAgentInput } from "#shared/agent"
 import { CommentSchema } from "#shared/schemas"
 import { findDropByRef, permissions, requireBase } from "../../utils/drops"
 import { requireIdentity } from "../../utils/identity"
 import { postComment } from "../../utils/post-comment"
+import { mentionFields } from "../mentions"
 
 export default defineMcpTool({
   name: "comment",
@@ -21,11 +23,11 @@ export default defineMcpTool({
       body: v.pipe(v.string(), v.minLength(1), v.maxLength(4000)),
       quote: v.optional(v.pipe(v.string(), v.minLength(1), v.maxLength(2000))),
       suggestion: v.optional(v.pipe(v.string(), v.maxLength(2000))),
-      requestId: v.optional(v.pipe(v.string(), v.uuid())),
+      ...mentionFields,
       agent: WriterAgentInput,
     }),
   ),
-  handler: async ({ id, base, ...fields }, event) => {
+  handler: async ({ id, base, agentKey, ...fields }, event) => {
     const who = await requireIdentity(event)
     const drop = await findDropByRef(id, event)
     if (!drop || drop.kind !== "markdown" || !permissions(drop, who).comment)
@@ -40,7 +42,8 @@ export default defineMcpTool({
       oy: 0,
     })
     if (!input.success) throw new HTTPError({ status: 400, message: input.issues[0].message })
-    const saved = await postComment(event, drop, who, input.output)
+    const writer = await registerWriter(who, drop.id, agentKey, agentMetadata(fields.agent)?.harness)
+    const saved = await postComment(event, drop, writer, input.output)
     return {
       content: [{ type: "text" as const, text: `Posted comment #${saved.n} on v${saved.version}.` }],
       structuredContent: { id: drop.id, comment: saved.n, messageId: saved.messageId },

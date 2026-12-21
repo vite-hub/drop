@@ -16,6 +16,7 @@ import type { AgentMetadata } from "#shared/agent"
 import type { EmbedPin } from "#shared/frame-messages"
 import type { FieldValues } from "#shared/comment-fields"
 import { storedChanges } from "#shared/move-changes"
+import { hasMention } from "vite-hub/comments/client"
 import { decodeInk } from "vite-hub/comments/anchor"
 import { countCommentThreads, listCommentThreads, resolveCommentThreads } from "vite-hub/comments/server"
 import { ImageKeySchema, ReviewBuildSchema } from "#shared/schemas"
@@ -73,6 +74,40 @@ async function commentList(row: Commented): Promise<CommentList> {
   if (row.kind === "image" && row.parentId && (await parentKind({ ...row, parentId: row.parentId })) === "site")
     return siteCommentList({ id: row.parentId }, true)
   return ownList(row)
+}
+
+export async function mentionTargets(row: Commented, who: Identity, query: string) {
+  const viewer = { ...authorOf(who, who.name), identity: who }
+  const [error, people] = await comments.people({ query, user: viewer, subject: (await commentList(row)).subject })
+  if (error) throw commentsFailure(error)
+  if (query || people.some((person) => person.id === who.userId)) return people
+  return [...(await peopleByIds([who.userId])), ...people].slice(0, 20)
+}
+
+export async function checkQuestionMentions(
+  row: Commented,
+  who: Identity,
+  body: string,
+  ids: string[],
+  previous?: Record<string, string> | null,
+) {
+  const subject = (await commentList(row)).subject
+  const viewer = { ...authorOf(who, who.name), identity: who }
+  const people = await peopleByIds(ids)
+  const names = new Map<string, string>()
+  for (const person of people) {
+    const old = previous?.[person.id]
+    const name = old && hasMention(body, old) ? old : (person.username ?? person.name ?? person.id)
+    if (
+      !hasMention(body, name) ||
+      !(await comments.options.canMention!({ user: viewer, person: { ...person }, subject }))
+    )
+      break
+    names.set(person.id, name)
+  }
+  if (new Set([...names.values()].map((name) => name.toLowerCase())).size !== ids.length)
+    throw new HTTPError({ status: 400, message: "Check who you mentioned and include each @username in the message." })
+  return Object.fromEntries(names)
 }
 
 const CommentMeta = v.object({
@@ -150,7 +185,7 @@ export function actorOf(who: Identity | null, declared?: AgentMetadata): Comment
   const signedIn = client?.label ?? (who.actorName.trim().slice(0, 80) || "Agent")
   const { label, via } = declaredAgent(signedIn, declared?.harness, declared?.through)
   return {
-    id: client?.key ?? signedIn.toLowerCase(),
+    id: who.agentTarget ?? client?.key ?? (/^agent:/i.test(signedIn) ? "agent" : signedIn.toLowerCase()),
     name: label,
     ...(via ? { via } : {}),
     ...(declared?.model ? { model: declared.model } : {}),
@@ -248,6 +283,7 @@ const toReply = (message: CommentMessage, reader: Reader, attachments: Attachmen
   createdAt: message.createdAt,
   editedAt: message.editedAt ?? null,
   mentions: message.mentions,
+  ...(message.mentionNames ? { mentionNames: message.mentionNames } : {}),
   mine: isMine(message.author, reader),
   attachments: filesOf(message, attachments),
 })
@@ -334,6 +370,7 @@ export function toComment(
     authorImage: thread.author.image ?? null,
     agent: agentOf(first?.actor ?? thread.actor, mine && first ? sessions?.messages.get(first.id) : undefined),
     mentions: first?.mentions ?? [],
+    ...(first?.mentionNames ? { mentionNames: first.mentionNames } : {}),
     resolved: thread.status === "resolved",
     resolvedAt: thread.resolvedAt ?? null,
     resolvedBy: resolverOf(thread, sessions?.resolutions.get(thread.id + ":" + thread.resolvedAt)),
@@ -346,7 +383,9 @@ export function toComment(
     attachments: filesOf(first, attachments),
     people: [...new Set(thread.messages.flatMap((message) => message.mentions))].flatMap((id) => {
       const person = named.get(id)
-      return person ? [{ id, name: person.name ?? id, image: person.image ?? null }] : []
+      return person
+        ? [{ id, name: person.name ?? id, username: person.username, kind: person.kind, image: person.image ?? null }]
+        : []
     }),
   }
 }
@@ -736,8 +775,17 @@ export async function replyTo(
   return message
 }
 
-export async function addReply(thread: CommentThread, who: Identity, body: string, declared?: AgentMetadata) {
-  const message = await replyTo(thread, authorOf(who, who.name), body, commentAttribution(who, declared))
+export async function addReply(
+  thread: CommentThread,
+  who: Identity,
+  body: string,
+  declared?: AgentMetadata,
+  options: { mentions?: string[]; requestId?: string } = {},
+) {
+  const message = await replyTo(thread, authorOf(who, who.name), body, {
+    ...commentAttribution(who, declared),
+    ...options,
+  })
   return toReply(message, who.userId, new Map(), sessionThreadOf(declared))
 }
 

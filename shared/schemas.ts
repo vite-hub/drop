@@ -110,7 +110,7 @@ export const AppSchema = v.object({
   removes: v.optional(v.pipe(v.array(v.string()), v.maxLength(200))),
 })
 
-const MentionsSchema = v.optional(v.pipe(v.array(v.pipe(v.string(), v.maxLength(200))), v.maxLength(20)), [])
+export const MentionsSchema = v.optional(v.pipe(v.array(v.pipe(v.string(), v.maxLength(200))), v.maxLength(20)), [])
 
 const thousandths = v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(1000))
 

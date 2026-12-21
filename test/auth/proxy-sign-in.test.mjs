@@ -10,6 +10,7 @@ import { insertDrop, migrate, queries, reset, roundTrips, sql, state } from "../
 
 const { default: schema } = await import("../../server/databases/default/index.ts")
 const { oneSignInAtATime, proxyAuth } = await import("../../server/utils/proxy-auth.ts")
+const { claimUsername, initializeUsername } = await import("../../server/utils/usernames.ts")
 const { identify } = await import("../../server/utils/identity.ts")
 const { guestAccounts, guestOf } = await import("../../server/utils/guests.ts")
 const { authRequest } = await import("../../server/utils/logs.ts")
@@ -142,6 +143,7 @@ function auth(databaseHooks = {}, advanced) {
     secret: "test-only-secret-at-least-thirty-two-characters",
     database: drizzleAdapter(state.db, { provider: "sqlite", schema: schema.schema }),
     databaseHooks,
+    user: { additionalFields: { username: { type: "string", required: false, input: false } } },
     advanced,
     plugins: [proxyAuth(), admin(), guestAccounts],
   })
@@ -309,6 +311,30 @@ test("proxy sign-in runs Better Auth user and account creation hooks", async () 
       (error) => error.status === 403 && /membership required/i.test(error.message),
     )
   }
+})
+
+test("proxy sign-in uses a free GitHub login without taking its owner's account, even after a rename", async () => {
+  sql.exec("UPDATE user SET username = 'sample-x' WHERE id = 'owner'")
+  state.members += ",maxi@example.com"
+  const instance = auth({ account: { create: { after: initializeUsername } } })
+  state.auth = instance
+  state.authApi = instance.api
+  const login = async (token, handle) => {
+    github(undefined, () => Response.json({ id: 42, login: handle, name: "Display Name", email: "maxi@example.com" }))
+    const event = new H3Event(startRequest(token))
+    await authRequest.run(event, () => proxySession(event))
+    return () => identify(new H3Event(new Request("https://drop.example/api/me", { headers: withCookies(event) })))
+  }
+  const first = await login("test-username-first", "Sample-X")
+  const person = await first()
+  assert.notEqual(person.userId, "owner")
+  assert.equal(person.username, "sample-x-2")
+  assert.equal(await claimUsername(person.userId, "custom"), "custom")
+  assert.equal((await first()).username, "custom")
+  const again = await login("test-username-return", "changed")
+  assert.equal((await again()).userId, person.userId)
+  assert.equal((await again()).username, "custom")
+  assert.equal(sql.prepare("SELECT username FROM user WHERE id = 'owner'").get().username, "sample-x")
 })
 
 test("proxy sign-in works when the request's headers are immutable, as on Deno", async () => {
