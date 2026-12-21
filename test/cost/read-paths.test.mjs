@@ -20,7 +20,8 @@ import {
 const { childReviews, findDrop, findDropAt, listDrops, listFolder, searchEverything } =
   await import("../../server/utils/drops.ts")
 const { folderComments } = await import("../../server/utils/folder-comments.ts")
-const { addThread } = await import("../../server/utils/comments.ts")
+const { addReply, addThread } = await import("../../server/utils/comments.ts")
+const { unseenOn } = await import("../../server/utils/seen.ts")
 const { labelsOf } = await import("../../server/utils/labels.ts")
 const { default: comments } = await import("../../server/comments.ts")
 const { requireBlobAccess } = await import("../../server/utils/content-access.ts")
@@ -285,11 +286,12 @@ test("childReviews and folderComments batch DB queries instead of N+1", async ()
       updated_at: 100 + i,
     })
     insertDrop(`child-${i}`, { parent_id: "folder", title: `Child ${i}`, updated_at: 200 + i })
-    await addThread(await findDrop(`child-${i}`), {
+    const thread = await addThread(await findDrop(`child-${i}`), {
       fields: pageMeta,
       body: `Open note ${i}`,
       author: { id: "owner", name: "Owner" },
     })
+    for (let r = 0; r < 4; r++) await addReply(thread, who, `Reply ${r} on ${i}`)
   }
   const folder = await findDrop("folder")
   const children = await listFolder(folder, event("/api/drops?folder=folder"), { who })
@@ -303,16 +305,54 @@ test("childReviews and folderComments batch DB queries instead of N+1", async ()
   queries.length = 0
   const { comments: folderList } = await folderComments(folder, who, event("/api/drops/folder/folder-comments"))
   assert.equal(folderList.length, 5)
+  assert.deepEqual(folderList.map((entry) => entry.body).sort(), [
+    "Open note 0",
+    "Open note 1",
+    "Open note 2",
+    "Open note 3",
+    "Open note 4",
+  ])
   assert.equal(
     queries.filter(({ query }) => /from "vitehub_comment_threads"/i.test(query)).length,
     1,
     "folderComments fetches open threads in one batched query",
   )
+  const messageQueries = queries.filter(({ query }) => /from "vitehub_comment_messages"/i.test(query))
+  assert.equal(messageQueries.length, 1, "folderComments fetches first messages in one batched query")
   assert.equal(
-    queries.filter(({ query }) => /from "vitehub_comment_messages"/i.test(query)).length,
-    1,
-    "folderComments fetches first messages in one batched query",
+    sql.prepare(messageQueries[0].query).all(...messageQueries[0].params).length,
+    5,
+    "folderComments reads only the first message per matched thread instead of every reply",
   )
+})
+
+test("unseenOn aggregates per drop in SQL and parallelizes chunked lookups", async () => {
+  addMate()
+  const ids = []
+  const insertThread = sql.prepare(
+    "INSERT INTO vitehub_comment_threads (id, scope, n, subject_kind, subject_id, anchor, metadata, revision, status, author_id, author_name, created_at, updated_at) VALUES (?, ?, 1, 'drop', ?, '{\"kind\":\"page\"}', '{}', 1, 'open', 'mate', 'Mate', 10, 10)",
+  )
+  const insertMessage = sql.prepare(
+    "INSERT INTO vitehub_comment_messages (id, thread_id, body, author_id, author_name, mentions, attachments, created_at) VALUES (?, ?, 'Hi', 'mate', 'Mate', '[]', '[]', ?)",
+  )
+  for (let i = 0; i < 110; i++) {
+    const id = `unseen-${i}`
+    ids.push(id)
+    insertDrop(id, { share: "public" })
+    insertThread.run(`ut-${i}`, `drop:${id}`, id)
+    for (let m = 0; m < 6; m++) insertMessage.run(`um-${i}-${m}`, `ut-${i}`, 100 + m)
+  }
+
+  queries.length = 0
+  let summary
+  const waves = await roundTrips(async () => {
+    summary = await unseenOn(ids, who)
+  })
+  assert.equal(summary.size, 110)
+  assert.deepEqual(summary.get("unseen-0"), { count: 6, at: 105, by: "Mate" })
+  assert.equal(waves, 1, "chunked unseenOn batches run in one parallel round trip")
+  const rowsReturned = queries.reduce((sum, query) => sum + sql.prepare(query.query).all(...query.params).length, 0)
+  assert.equal(rowsReturned, 110, "unseenOn summary returns one row per drop instead of one row per unread message")
 })
 
 test("labelsOf parallelizes owner queries and readAttachment reuses ancestors without a second drop query", async () => {

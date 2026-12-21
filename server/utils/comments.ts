@@ -1,5 +1,5 @@
 import { commentAnchor } from "#shared/comment-anchor"
-import { and, asc, count, desc, eq, gte, inArray, isNull, like, or, type SQL, sql } from "drizzle-orm"
+import { and, count, desc, eq, gte, inArray, isNull, like, or, type SQL, sql } from "drizzle-orm"
 import { HTTPError } from "vite-hub/server"
 import * as v from "valibot"
 import type {
@@ -891,18 +891,27 @@ export async function openThreadsForDrops(
     chunkParameters(
       matched.map((row) => row.id),
       { reserved: 10 },
-    ).map((chunk) =>
-      db
-        .select({ threadId: messages.threadId, body: messages.body, actor: messages.actor })
+    ).map((chunk) => {
+      const ranked = db
+        .select({
+          threadId: messages.threadId,
+          body: messages.body,
+          actor: messages.actor,
+          rank: sql<number>`row_number() over (partition by ${messages.threadId} order by ${messages.createdAt} asc, ${messages.id} asc)`
+            .mapWith(Number)
+            .as("rank"),
+        })
         .from(messages)
         .where(inArray(messages.threadId, chunk))
-        .orderBy(asc(messages.createdAt), asc(messages.id)),
-    ),
+        .as("ranked")
+      return db
+        .select({ threadId: ranked.threadId, body: ranked.body, actor: ranked.actor })
+        .from(ranked)
+        .where(eq(ranked.rank, 1))
+    }),
   )
   for (const batch of batches) {
-    for (const message of batch) {
-      if (!firstMessages.has(message.threadId)) firstMessages.set(message.threadId, message)
-    }
+    for (const message of batch) firstMessages.set(message.threadId, message)
   }
   return matched.map((row) => {
     const first = firstMessages.get(row.id)

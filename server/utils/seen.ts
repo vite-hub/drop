@@ -45,6 +45,15 @@ export async function markSeen(event: H3Event, dropId: string, who: Identity) {
   if (changed) await notifyInbox([who.userId], event)
 }
 
+function unreadWhere(chunk: string[], who: Identity) {
+  return and(
+    inArray(threads.subjectKind, ["drop", "site"]),
+    inArray(threads.subjectId, chunk),
+    fromOthers(who),
+    isNull(dropSeen.messageId),
+  )
+}
+
 export async function unseenOn(
   ids: string[],
   who: Identity | null,
@@ -52,27 +61,47 @@ export async function unseenOn(
 ): Promise<Map<string, DropUnseen>> {
   const found = new Map<string, DropUnseen>()
   if (!who || !ids.length) return found
-  for (const chunk of chunkParameters([...new Set(ids)], { reserved: 10 })) {
-    const rows = await db
-      .select({ id: threads.subjectId, message: messages.id, at: messages.createdAt, by: messages.authorName })
-      .from(messages)
-      .innerJoin(threads, eq(threads.id, messages.threadId))
-      .leftJoin(dropSeen, and(eq(dropSeen.messageId, messages.id), eq(dropSeen.userId, who.userId)))
-      .where(
-        and(
-          inArray(threads.subjectKind, ["drop", "site"]),
-          inArray(threads.subjectId, chunk),
-          fromOthers(who),
-          isNull(dropSeen.messageId),
-        ),
-      )
+  const chunks = chunkParameters([...new Set(ids)], { reserved: 10 })
+  if (!includeMessages) {
+    const batches = await Promise.all(
+      chunks.map((chunk) =>
+        db
+          .select({
+            id: threads.subjectId,
+            count: sql<number>`count(*)`.mapWith(Number),
+            at: sql<number>`max(${messages.createdAt})`.mapWith(Number),
+            by: messages.authorName,
+          })
+          .from(messages)
+          .innerJoin(threads, eq(threads.id, messages.threadId))
+          .leftJoin(dropSeen, and(eq(dropSeen.messageId, messages.id), eq(dropSeen.userId, who.userId)))
+          .where(unreadWhere(chunk, who))
+          .groupBy(threads.subjectId),
+      ),
+    )
+    for (const rows of batches) {
+      for (const row of rows) found.set(row.id, { count: row.count, at: row.at, by: row.by ?? "Guest" })
+    }
+    return found
+  }
+  const batches = await Promise.all(
+    chunks.map((chunk) =>
+      db
+        .select({ id: threads.subjectId, message: messages.id, at: messages.createdAt, by: messages.authorName })
+        .from(messages)
+        .innerJoin(threads, eq(threads.id, messages.threadId))
+        .leftJoin(dropSeen, and(eq(dropSeen.messageId, messages.id), eq(dropSeen.userId, who.userId)))
+        .where(unreadWhere(chunk, who)),
+    ),
+  )
+  for (const rows of batches) {
     for (const row of rows) {
       const known = found.get(row.id)
       const latest = !known || row.at > known.at
       const unread = known?.messages ?? []
-      if (includeMessages) unread.push(row.message)
+      unread.push(row.message)
       found.set(row.id, {
-        ...(includeMessages ? { messages: unread } : {}),
+        messages: unread,
         count: (known?.count ?? 0) + 1,
         at: latest ? row.at : known.at,
         by: latest ? (row.by ?? "Guest") : known.by,
