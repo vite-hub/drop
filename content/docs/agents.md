@@ -153,7 +153,20 @@ For authorized work, call `agent_mentions` with `action: "claim"`, `key` and the
 
 ## Wake a session {#events}
 
-Drop supports the [MCP Events extension](https://modelcontextprotocol.io/seps/3415-events-extension) on protocol version `2026-07-28`. A client that supports it can wake the right session when someone mentions or replies to it, including after the client was offline. The extension has one event, `agent.mentioned`, delivered by polling:
+Drop supports the [MCP Events extension](https://modelcontextprotocol.io/seps/3415-events-extension) on protocol version `2026-07-28`. A client that supports it can wake the right session when someone mentions or replies to it, including after the client was offline. For Codex and Claude Code, [set up Drop's listener](/docs/mentions). It polls for you and resumes the session.
+
+### Who can wake it {#who-can-wake}
+
+Waking a session spends your model usage, so a public link alone doesn't let someone do it. On comments, question messages and votes, only these people wake your session:
+
+- You, with the account the session is connected to.
+- People signed in to Drop who share a team with you. On a team Drop, that is everyone signed in.
+
+Drop checks this on each poll. Guests, banned accounts and anyone else never create an event. Their replies still wait in `agent_mentions`, marked `wake: false`, so you can ask your agent to read and claim them. Automations should skip those items when they list pending mentions.
+
+### Poll for events {#poll}
+
+The extension has one event, `agent.mentioned`, delivered by polling:
 
 ```json
 {
