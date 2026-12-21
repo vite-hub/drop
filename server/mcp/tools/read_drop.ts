@@ -136,7 +136,7 @@ export default defineMcpTool({
   name: "read_drop",
   title: "Read a drop",
   description:
-    "Use this first to resolve or answer comments on a Drop link. Read a drop by ID or link, or review a site by page URL. Includes content, open threads, page errors and next steps for your account. Lists the page's buttons to their owner. For original file bytes use read_file.",
+    "Use this first to resolve or answer comments on a Drop link. Read a drop by ID or link, or review a site by page URL. Includes content, version history, open threads, page errors and next steps for your account. Lists the page's buttons to their owner. For original file bytes use read_file.",
   annotations: { readOnlyHint: true },
   inputSchema: toStandardJsonSchema(
     v.object({

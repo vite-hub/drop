@@ -518,6 +518,18 @@ test("tools tell clients what they read or change and where to start a review", 
   )
 })
 
+test.each([
+  ["publish", "update drop content"],
+  ["read_drop", "read drop version"],
+  ["reply", "reply to a comment"],
+  ["read_file", "download drop file"],
+])("%s is discoverable by clients searching for '%s'", async (name, query) => {
+  const { tools } = (await rpc("tools/list", {})).result
+  const tool = tools.find((tool) => tool.name === name)
+  const text = `drop.${tool.name} ${tool.description}`.toLowerCase()
+  for (const word of query.split(" ")) assert.ok(text.includes(word), word)
+})
+
 test("the cleanup prompt asks for approval and the report is read-only", async () => {
   const { result } = await rpc("prompts/get", { name: "clean_up_drops", arguments: {} })
   assert.ok(result?.messages.length)
