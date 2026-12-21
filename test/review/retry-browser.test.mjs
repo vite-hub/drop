@@ -124,130 +124,106 @@ async function comment(page, ui, words) {
 }
 
 test("Measure cannot clear the area of a pending comment that needs to be sent again", async () => {
-  const browser = await chromium.launch()
-  try {
-    const { drop, page, ui } = await open(browser)
-    const arrived = Promise.withResolvers()
-    const failure = Promise.withResolvers()
-    drop.respondToPost = async (route) => {
-      arrived.resolve()
-      await failure.promise
-      return route.fulfill({ status: 400, json: { message: "Please try again" }, headers: CORS })
-    }
-    await comment(page, ui, "Keep this area")
-    await arrived.promise
-    const measure = ui.locator("[data-item=measure]")
-    try {
-      await page.keyboard.press("s")
-      await ui.getByText("Sending your comment…").waitFor({ timeout: 2000 })
-      assert.equal(await measure.getAttribute("aria-checked"), "false")
-      await pickFromMenu(ui, "measure")
-      assert.equal(await measure.getAttribute("aria-checked"), "false")
-    } finally {
-      failure.resolve()
-    }
-    await ui.getByText("Please try again").waitFor()
-    drop.respondToPost = null
-    await ui.getByRole("button", { name: "Send", exact: true }).click()
-    await ui.getByText("Sent as #3.").waitFor()
-    assert.equal(drop.posts, 2)
-    assert.equal(drop.saved[0].body, "Keep this area")
-    assert.equal(drop.requestIds[1], drop.requestIds[0])
-  } finally {
-    await browser.close()
+  await using browser = await chromium.launch()
+  const { drop, page, ui } = await open(browser)
+  const arrived = Promise.withResolvers()
+  const failure = Promise.withResolvers()
+  drop.respondToPost = async (route) => {
+    arrived.resolve()
+    await failure.promise
+    return route.fulfill({ status: 400, json: { message: "Please try again" }, headers: CORS })
   }
+  await comment(page, ui, "Keep this area")
+  await arrived.promise
+  const measure = ui.locator("[data-item=measure]")
+  try {
+    await page.keyboard.press("s")
+    await ui.getByText("Sending your comment…").waitFor({ timeout: 2000 })
+    assert.equal(await measure.getAttribute("aria-checked"), "false")
+    await pickFromMenu(ui, "measure")
+    assert.equal(await measure.getAttribute("aria-checked"), "false")
+  } finally {
+    failure.resolve()
+  }
+  await ui.getByText("Please try again").waitFor()
+  drop.respondToPost = null
+  await ui.getByRole("button", { name: "Send", exact: true }).click()
+  await ui.getByText("Sent as #3.").waitFor()
+  assert.equal(drop.posts, 2)
+  assert.equal(drop.saved[0].body, "Keep this area")
+  assert.equal(drop.requestIds[1], drop.requestIds[0])
 })
 
 test("a comment sent while Drop is down goes through once Drop is back", async () => {
-  const browser = await chromium.launch()
-  try {
-    const { drop, page, ui } = await open(browser)
-    drop.down = true
-    await comment(page, ui, "Should be 10 €")
-    await ui.getByText("Can't reach Drop. Trying again…").waitFor()
-    // Drop stays down past the first check, then comes back: the check finds nothing, so the comment is sent again.
-    await page.waitForTimeout(2500)
-    drop.down = false
-    await ui.getByText("Sent as #3.").waitFor({ timeout: 10_000 })
-    assert.equal(drop.posts, 1)
-    assert.deepEqual(
-      drop.saved.map((item) => item.body),
-      ["Should be 10 €"],
-    )
-  } finally {
-    await browser.close()
-  }
+  await using browser = await chromium.launch()
+  const { drop, page, ui } = await open(browser)
+  drop.down = true
+  await comment(page, ui, "Should be 10 €")
+  await ui.getByText("Can't reach Drop. Trying again…").waitFor()
+  // Drop stays down past the first check, then comes back: the check finds nothing, so the comment is sent again.
+  await page.waitForTimeout(2500)
+  drop.down = false
+  await ui.getByText("Sent as #3.").waitFor({ timeout: 10_000 })
+  assert.equal(drop.posts, 1)
+  assert.deepEqual(
+    drop.saved.map((item) => item.body),
+    ["Should be 10 €"],
+  )
 }, 20_000)
 
 test("a comment Drop saved before the answer was lost isn't sent twice", async () => {
-  const browser = await chromium.launch()
-  try {
-    const { drop, page, ui } = await open(browser)
-    drop.loseAnswer = true
-    await comment(page, ui, "Should be 10 €")
-    await ui.getByText("Sent as #3.").waitFor({ timeout: 10_000 })
-    assert.equal(drop.posts, 1)
-    assert.equal(drop.saved.length, 1)
-  } finally {
-    await browser.close()
-  }
+  await using browser = await chromium.launch()
+  const { drop, page, ui } = await open(browser)
+  drop.loseAnswer = true
+  await comment(page, ui, "Should be 10 €")
+  await ui.getByText("Sent as #3.").waitFor({ timeout: 10_000 })
+  assert.equal(drop.posts, 1)
+  assert.equal(drop.saved.length, 1)
 }, 20_000)
 
 test("a signed-out receipt check stops delivery and keeps the note for reconnecting", async () => {
-  const browser = await chromium.launch()
-  try {
-    const { drop, page, ui } = await open(browser)
-    drop.rejectPost = true
-    drop.onRejectedPost = () => {
-      drop.signedOut = true
-    }
-    await comment(page, ui, "Keep me")
-    await ui.getByText("Your review session ended. Press Send to connect again.").waitFor({ timeout: 10_000 })
-    assert.equal(drop.posts, 1)
-    assert.equal(await ui.getByRole("textbox", { name: "Comment" }).inputValue(), "Keep me")
-  } finally {
-    await browser.close()
+  await using browser = await chromium.launch()
+  const { drop, page, ui } = await open(browser)
+  drop.rejectPost = true
+  drop.onRejectedPost = () => {
+    drop.signedOut = true
   }
+  await comment(page, ui, "Keep me")
+  await ui.getByText("Your review session ended. Press Send to connect again.").waitFor({ timeout: 10_000 })
+  assert.equal(drop.posts, 1)
+  assert.equal(await ui.getByRole("textbox", { name: "Comment" }).inputValue(), "Keep me")
 }, 20_000)
 
 test("another reviewer's matching comment cannot replace a submission that did not arrive", async () => {
-  const browser = await chromium.launch()
-  try {
-    const { drop, page, ui } = await open(browser)
-    drop.rejectPost = true
-    drop.onRejectedPost = () => {
-      drop.saved.push({
-        ...savedThread(3, "Should be 10 €", "00000000-0000-4000-8000-000000000002"),
-        author: { name: "Grace" },
-      })
-    }
-    await comment(page, ui, "Should be 10 €")
-    await ui.getByText("Sent as #4.").waitFor({ timeout: 10_000 })
-    assert.equal(drop.posts, 2)
-    assert.equal(drop.saved.length, 2)
-    assert.equal(drop.requestIds[0], drop.requestIds[1], "resends keep the original request id")
-    assert.equal(drop.saved[1].requestId, drop.requestIds[0])
-    assert.notEqual(drop.saved[0].requestId, drop.saved[1].requestId)
-  } finally {
-    await browser.close()
+  await using browser = await chromium.launch()
+  const { drop, page, ui } = await open(browser)
+  drop.rejectPost = true
+  drop.onRejectedPost = () => {
+    drop.saved.push({
+      ...savedThread(3, "Should be 10 €", "00000000-0000-4000-8000-000000000002"),
+      author: { name: "Grace" },
+    })
   }
+  await comment(page, ui, "Should be 10 €")
+  await ui.getByText("Sent as #4.").waitFor({ timeout: 10_000 })
+  assert.equal(drop.posts, 2)
+  assert.equal(drop.saved.length, 2)
+  assert.equal(drop.requestIds[0], drop.requestIds[1], "resends keep the original request id")
+  assert.equal(drop.saved[1].requestId, drop.requestIds[0])
+  assert.notEqual(drop.saved[0].requestId, drop.saved[1].requestId)
 }, 20_000)
 
 test("an older matching comment missing from the local snapshot cannot replace an unsaved submission", async () => {
-  const browser = await chromium.launch()
-  try {
-    const { drop, page, ui } = await open(browser, {
-      saved: [savedThread(3, "Should be 10 €")],
-      hideUntilPost: true,
-    })
-    drop.rejectPost = true
-    await comment(page, ui, "Should be 10 €")
-    await ui.getByText("Sent as #4.").waitFor({ timeout: 10_000 })
-    assert.equal(drop.posts, 2)
-    assert.equal(drop.saved.length, 2)
-    assert.equal(drop.requestIds[0], drop.requestIds[1])
-    assert.equal(typeof drop.saved[1].requestId, "string")
-  } finally {
-    await browser.close()
-  }
+  await using browser = await chromium.launch()
+  const { drop, page, ui } = await open(browser, {
+    saved: [savedThread(3, "Should be 10 €")],
+    hideUntilPost: true,
+  })
+  drop.rejectPost = true
+  await comment(page, ui, "Should be 10 €")
+  await ui.getByText("Sent as #4.").waitFor({ timeout: 10_000 })
+  assert.equal(drop.posts, 2)
+  assert.equal(drop.saved.length, 2)
+  assert.equal(drop.requestIds[0], drop.requestIds[1])
+  assert.equal(typeof drop.saved[1].requestId, "string")
 }, 20_000)

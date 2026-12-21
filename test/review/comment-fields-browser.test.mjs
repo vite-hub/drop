@@ -114,81 +114,69 @@ async function sent(page, posts, count) {
 }
 
 test("a site with fields asks for them under the note and sends them with the comment", async () => {
-  const browser = await chromium.launch()
-  try {
-    const { posts, page, ui } = await open(browser, schema)
-    await page.mouse.click(120, 60)
-    await ui.getByRole("textbox", { name: "Comment" }).fill("The price is wrong")
-    const send = ui.getByRole("button", { name: "Send" })
-    assert.equal(await send.isDisabled(), true, "a required field is empty")
-    await ui.getByRole("textbox", { name: "Comment" }).press("Enter")
-    await ui.getByText("Fill in Importance.").waitFor()
-    assert.equal(posts.length, 0)
+  await using browser = await chromium.launch()
+  const { posts, page, ui } = await open(browser, schema)
+  await page.mouse.click(120, 60)
+  await ui.getByRole("textbox", { name: "Comment" }).fill("The price is wrong")
+  const send = ui.getByRole("button", { name: "Send" })
+  assert.equal(await send.isDisabled(), true, "a required field is empty")
+  await ui.getByRole("textbox", { name: "Comment" }).press("Enter")
+  await ui.getByText("Fill in Importance.").waitFor()
+  assert.equal(posts.length, 0)
 
-    const importance = ui.getByRole("group", { name: "Importance" })
-    assert.deepEqual(await importance.getByRole("button").allTextContents(), ["1", "2", "3", "4", "5"])
-    await importance.getByRole("button", { name: "4" }).click()
-    assert.equal(await importance.getByRole("button", { name: "4" }).getAttribute("aria-pressed"), "true")
-    assert.equal(await send.isDisabled(), false)
-    const area = ui.getByRole("combobox", { name: "Area" })
-    assert.deepEqual(await area.locator("option").allTextContents(), ["Auto", "Checkout", "Pricing"])
-    await area.selectOption("Pricing")
-    await ui.getByRole("textbox", { name: "Customer" }).fill("Acme")
-    await ui.getByRole("checkbox", { name: "Blocking" }).check()
-    await ui.getByRole("spinbutton", { name: "Seats" }).fill("12")
-    await send.click()
+  const importance = ui.getByRole("group", { name: "Importance" })
+  assert.deepEqual(await importance.getByRole("button").allTextContents(), ["1", "2", "3", "4", "5"])
+  await importance.getByRole("button", { name: "4" }).click()
+  assert.equal(await importance.getByRole("button", { name: "4" }).getAttribute("aria-pressed"), "true")
+  assert.equal(await send.isDisabled(), false)
+  const area = ui.getByRole("combobox", { name: "Area" })
+  assert.deepEqual(await area.locator("option").allTextContents(), ["Auto", "Checkout", "Pricing"])
+  await area.selectOption("Pricing")
+  await ui.getByRole("textbox", { name: "Customer" }).fill("Acme")
+  await ui.getByRole("checkbox", { name: "Blocking" }).check()
+  await ui.getByRole("spinbutton", { name: "Seats" }).fill("12")
+  await send.click()
 
-    const post = await sent(page, posts, 1)
-    assert.deepEqual(post.data.fields, { importance: 4, area: "Pricing", customer: "Acme", blocking: true, seats: 12 })
-    assert.deepEqual(post.data.environment.viewport, { width: 900, height: 600 })
-    assert.match(post.data.environment.userAgent, /Chrome/)
-    assert.match(post.data.environment.buildMeta, /acme\/site/)
-    assert.deepEqual(post.files, ["screenshot"], "a pin has no marked copy")
+  const post = await sent(page, posts, 1)
+  assert.deepEqual(post.data.fields, { importance: 4, area: "Pricing", customer: "Acme", blocking: true, seats: 12 })
+  assert.deepEqual(post.data.environment.viewport, { width: 900, height: 600 })
+  assert.match(post.data.environment.userAgent, /Chrome/)
+  assert.match(post.data.environment.buildMeta, /acme\/site/)
+  assert.deepEqual(post.files, ["screenshot"], "a pin has no marked copy")
 
-    await ui.getByRole("button", { name: /^Comment #1 by / }).click()
-    const chips = ui.locator(".thread .chips span")
-    assert.deepEqual(await chips.allTextContents(), [
-      "Importance 4",
-      "Area Pricing",
-      "Customer Acme",
-      "Blocking Yes",
-      "Seats 12",
-    ])
-    await ui.getByRole("textbox", { name: "Reply" }).waitFor()
-    assert.equal(await ui.locator(".thread .extra").count(), 0, "a reply has no fields")
-  } finally {
-    await browser.close()
-  }
+  await ui.getByRole("button", { name: /^Comment #1 by / }).click()
+  const chips = ui.locator(".thread .chips span")
+  assert.deepEqual(await chips.allTextContents(), [
+    "Importance 4",
+    "Area Pricing",
+    "Customer Acme",
+    "Blocking Yes",
+    "Seats 12",
+  ])
+  await ui.getByRole("textbox", { name: "Reply" }).waitFor()
+  assert.equal(await ui.locator(".thread .extra").count(), 0, "a reply has no fields")
 }, 30_000)
 
 test("a site without fields gets the composer as it was", async () => {
-  const browser = await chromium.launch()
-  try {
-    const { posts, page, ui } = await open(browser, null)
-    await page.mouse.click(120, 60)
-    await ui.getByRole("textbox", { name: "Comment" }).fill("The price is wrong")
-    assert.equal(await ui.locator(".extra").count(), 0)
-    await ui.getByRole("button", { name: "Send" }).click()
-    const post = await sent(page, posts, 1)
-    assert.equal(post.data.fields, undefined)
-  } finally {
-    await browser.close()
-  }
+  await using browser = await chromium.launch()
+  const { posts, page, ui } = await open(browser, null)
+  await page.mouse.click(120, 60)
+  await ui.getByRole("textbox", { name: "Comment" }).fill("The price is wrong")
+  assert.equal(await ui.locator(".extra").count(), 0)
+  await ui.getByRole("button", { name: "Send" }).click()
+  const post = await sent(page, posts, 1)
+  assert.equal(post.data.fields, undefined)
 }, 30_000)
 
 test("a box uploads its screenshot and a copy with the box drawn on it", async () => {
-  const browser = await chromium.launch()
-  try {
-    const { posts, page, ui } = await open(browser, null)
-    await page.mouse.move(100, 200)
-    await page.mouse.down()
-    await page.mouse.move(400, 380, { steps: 5 })
-    await page.mouse.up()
-    await ui.getByRole("textbox", { name: "Comment" }).fill("This block is empty")
-    await ui.getByRole("button", { name: "Send" }).click()
-    const post = await sent(page, posts, 1)
-    assert.deepEqual(post.files, ["screenshot", "marked"])
-  } finally {
-    await browser.close()
-  }
+  await using browser = await chromium.launch()
+  const { posts, page, ui } = await open(browser, null)
+  await page.mouse.move(100, 200)
+  await page.mouse.down()
+  await page.mouse.move(400, 380, { steps: 5 })
+  await page.mouse.up()
+  await ui.getByRole("textbox", { name: "Comment" }).fill("This block is empty")
+  await ui.getByRole("button", { name: "Send" }).click()
+  const post = await sent(page, posts, 1)
+  assert.deepEqual(post.files, ["screenshot", "marked"])
 }, 30_000)
