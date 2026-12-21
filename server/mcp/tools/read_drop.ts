@@ -136,7 +136,7 @@ export default defineMcpTool({
   name: "read_drop",
   title: "Read a drop",
   description:
-    "Use this first to resolve or answer comments on a Drop link. Read a drop by ID or link, or review a site by page URL. Includes content, version history, open threads, page errors and next steps for your account. Lists the page's buttons to their owner. For original file bytes use read_file.",
+    "Read first to resolve or answer comments. Get content, version history, threads, errors and guidance by ID, link or reviewed URL. Owners see page buttons. Use read_file for bytes.",
   annotations: { readOnlyHint: true },
   inputSchema: toStandardJsonSchema(
     v.object({
@@ -454,7 +454,9 @@ function reviewSteps(drop: DropRow, who: Identity, comments: DropComment[], erro
           ? "Answer questions with reply. Add resolve: true only if the answer settles it."
           : "Answer with reply without resolve.",
       )
-      steps.push("For blockers, reply with what you need and leave the thread open.")
+      steps.push(
+        "For blockers, reply once via chat if still unanswered. With permission, mention the person in that reply and leave the thread open.",
+      )
     }
     steps.push("Resume work an agent only acknowledged. Skip only threads waiting on a person.")
   }

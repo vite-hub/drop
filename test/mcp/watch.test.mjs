@@ -124,10 +124,8 @@ function assertWatchFeedback(text) {
 function assertWakeGuidance(text) {
   assertWatchFeedback(text)
   assert.match(text, /revise the same drop without waiting for another request/i)
-  assert.match(
-    text,
-    /comment doesn't need an answer.*write in chat only when.*decisions.*blocked.*leave the comment open/i,
-  )
+  assert.match(text, /decisions.*blocked.*check.*chat.*leave the comment open/i)
+  assert.match(text, /agent_mentions.*claim.*verify.*ack/i)
   assert.match(text, /one listener per subscription/i)
   assert.match(text, /save.*Next.*poll Next.*before.*read_drop/i)
   assert.match(text, /never.*user answer/i)
@@ -145,6 +143,14 @@ function assertWakeGuidance(text) {
   assert.match(text, /never auto-renew/i)
   assert.doesNotMatch(text, /exit.*first 200/i)
 }
+
+test("agents can route open questions through chat without an Inbox skill", () => {
+  assert.match(MCP_INSTRUCTIONS, /read_drop.*chat.*answers.*open/i)
+  assert.match(MCP_INSTRUCTIONS, /permission.*list_mention_targets.*@username.*mentions.*requestId/i)
+  assert.match(MCP_INSTRUCTIONS, /no duplicate.*card.*email/i)
+  assert.match(MCP_INSTRUCTIONS, /agent_mentions.*claim.*reply.*verify.*ack/i)
+  assert.match(MCP_INSTRUCTIONS, /mentions.*never.*authoriz/i)
+})
 
 test("publish and reply give the owner's agent a watch URL with one line on polling it, and nobody else", async () => {
   const doc = await published()

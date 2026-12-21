@@ -22,7 +22,7 @@ export default defineMcpTool({
   name: "reply",
   title: "Reply to a comment or an answer",
   description:
-    "Reply to a comment by link or number, or to a question by id. Omit resolve unless your answer settles it. For completed edits use resolves on publish or update_drop without replying.",
+    "Reply to a comment by link or number, or a question by ID. Omit resolve unless settled. For edits use resolves on publish or update_drop.",
   annotations: { readOnlyHint: false, destructiveHint: true },
   inputSchema: toStandardJsonSchema(
     v.object({
