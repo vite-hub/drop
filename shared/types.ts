@@ -218,6 +218,7 @@ export interface DropPick {
 export interface DropPickMessage {
   id: string
   mentions?: string[]
+  mentionNames?: Record<string, string>
   body: string
   images?: CommentAttachment[]
   by: string | null

@@ -889,7 +889,7 @@ test("the poll checkmark stroke stays off the attach and send icons", async () =
   await openDock(page, "?decision&answered")
   const panel = page.locator(".panel[data-open]")
   const strokes = await panel
-    .locator(".line svg")
+    .locator(".composer [data-slot=prompt-input-toolbar] button svg")
     .evaluateAll((icons) => icons.map((icon) => getComputedStyle(icon).stroke))
   assert.deepEqual(strokes, ["none", "none"])
   assert.notEqual(await panel.locator(".mark svg").evaluate((icon) => getComputedStyle(icon).stroke), "none")
@@ -1092,7 +1092,7 @@ for (const [name, engine, device] of [
           optionText: rect(open.querySelector(".body")).left,
           rowCircle: row ? middle(rect(row.querySelector(".state"))) : null,
           rowText: row ? rect(row.querySelector(".rtext")).left : null,
-          attach: middle(rect(open.querySelector(".attach"))),
+          attach: middle(rect(open.querySelector(".composer [data-slot=prompt-input-attach]"))),
           typed:
             rect(open.querySelector("textarea")).left +
             parseFloat(getComputedStyle(open.querySelector("textarea")).paddingLeft),

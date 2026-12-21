@@ -2,9 +2,9 @@
 import { useDraft, type DraftRecord } from "vite-hub/sync/vue"
 import { isPollPreview } from "comark-quiz/option"
 import { tally } from "#shared/poll-results"
-import { MAX_ANSWER_TEXT } from "#shared/schemas"
+import { COMMENT_IMAGE_TYPES, MAX_ANSWER_TEXT } from "#shared/schemas"
 import type { DropDecision, DropPick, DropPickMessage, DropThreadResolution } from "#shared/types"
-import type { PendingAttachment } from "vite-hub/ui"
+import { CommentComposer } from "vite-hub/ui"
 
 const QuestionMarkdown = defineAsyncComponent(() =>
   import("~/components/viewer/question-markdown").then((module) => module.QuestionMarkdown),
@@ -26,7 +26,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   answer: [index: number, value: DecisionAnswer | null, onSaved?: (saved: boolean) => void, draft?: DraftRecord]
-  edit: [index: number, id: string, body: string]
+  edit: [index: number, id: string, body: string, mentions?: string[]]
   resolve: [index: number, resolved: boolean]
 }>()
 const collapsed = defineModel<boolean>("collapsed", { default: false })
@@ -98,37 +98,37 @@ const mayResolve = (index: number) =>
 const unfolded = reactive(new Set<number>())
 const shownThread = (index: number) => (unfolded.has(index) ? threadOf(index) : threadOf(index).slice(-RECENT))
 const earlier = (index: number) => (unfolded.has(index) ? 0 : Math.max(0, threadOf(index).length - RECENT))
-const editing = ref<{ index: number; id: string; body: string } | null>(null)
+const { people, user, users } = injectDropComments()!
+const editing = ref<{ index: number; id: string; body: string; mentions: string[] } | null>(null)
 function startEdit(index: number, message: DropPickMessage) {
   if (props.busy) return
-  editing.value = { index, id: message.id, body: message.body }
-  void nextTick(() =>
-    root.value?.querySelector<HTMLTextAreaElement>(`[data-message="${message.id}"] textarea`)?.focus(),
-  )
+  editing.value = { index, id: message.id, body: message.body, mentions: [...(message.mentions ?? [])] }
 }
-function saveEdit() {
-  if (props.busy) return
+const editPeople = computed(() => {
+  const edit = editing.value
+  const message = edit && threadOf(edit.index).find((item) => item.id === edit.id)
+  const original = Object.entries(message?.mentionNames ?? {}).map(([id, name]) => ({ id, name, username: name }))
+  return [...original, ...people.value]
+})
+function saveEdit(mentions: string[]) {
+  if (props.busy || props.readonly) return
   const edit = editing.value
   editing.value = null
   const before = edit && threadOf(edit.index).find((message) => message.id === edit.id)
-  if (!edit || !before || props.readonly || edit.body.trim() === before.body) return
-  emit("edit", edit.index, edit.id, edit.body)
-}
-function onEditKey(event: KeyboardEvent) {
-  event.stopPropagation()
-  if (event.key === "Escape") {
-    event.preventDefault()
-    editing.value = null
-  } else if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
-    event.preventDefault()
-    saveEdit()
-  }
+  if (!edit || !before) return
+  if (edit.body.trim() === before.body && (before.mentions ?? []).join() === mentions.join()) return
+  emit("edit", edit.index, edit.id, edit.body, mentions)
 }
 
 const added = props.decisions.map(() => useImagePicks())
-const sending = reactive(new Map<number, PendingAttachment[]>())
-const staged = (index: number) => added[index]!.picks.value.filter((pick) => !sending.get(index)?.includes(pick))
 const sendAfterPaste = usePasteSend()
+function pasted(event: ClipboardEvent, index: number) {
+  const field = event.target
+  if (props.busy || props.readonly || !(field instanceof HTMLTextAreaElement)) return
+  // When a paste cannot fit, the browser may still delete the selection.
+  sendAfterPaste(event, { write: (text) => setDraft(index, text) }, () => field.form?.requestSubmit())
+}
+const mentions = ref(props.decisions.map((): string[] => []))
 const dropped = reactive(new Map<number, string[]>())
 const savedImages = (index: number) =>
   (props.picks[index]?.images ?? []).filter(
@@ -157,7 +157,7 @@ function choose(index: number, option: number) {
   if (props.busy || props.readonly) return
   emit("answer", index, toggleOption(props.decisions[index]!, props.picks[index] ?? null, option))
 }
-async function write(index: number) {
+async function write(index: number, selected: string[] = []) {
   if (props.busy || props.readonly || !changed(index)) return
   const images = added[index]!
   const submitted = [...images.picks.value]
@@ -182,8 +182,8 @@ async function write(index: number) {
     if (draft.text !== typed || props.busy) return
   }
   if (said && !draft) setDraft(index, "")
-  sending.set(index, submitted)
-  const form = scroller.value?.querySelector<HTMLElement>(`[data-item="${index}"] form.composer`)
+  mentions.value[index] = []
+  const form = scroller.value?.querySelector<HTMLElement>(`[data-item="${index}"] .composer`)
   const top = form?.getBoundingClientRect().top
   if (form && top !== undefined)
     void nextTick(() => {
@@ -196,10 +196,10 @@ async function write(index: number) {
   emit(
     "answer",
     index,
-    value && message ? { ...value, message: true } : value,
+    value && message ? { ...value, message: true, ...(selected.length ? { mentions: selected } : {}) } : value,
     (saved) => {
-      sending.delete(index)
       if (!saved) {
+        if (!mentions.value[index]?.length) mentions.value[index] = selected
         if (said && !draft && !draftOf(index)) setDraft(index, typed)
         return
       }
@@ -211,23 +211,6 @@ async function write(index: number) {
     draft,
   )
 }
-function pasted(event: ClipboardEvent, index: number) {
-  if (props.busy || props.readonly) return
-  sendAfterPaste(event, { write: (text) => setDraft(index, text) }, () => write(index))
-  added[index]!.paste(event)
-}
-function onKey(event: KeyboardEvent, index: number) {
-  event.stopPropagation()
-  if (event.key === "Escape") {
-    event.preventDefault()
-    setDraft(index, "")
-    if (event.target instanceof HTMLElement) event.target.blur()
-  } else if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
-    event.preventDefault()
-    write(index)
-  }
-}
-
 const root = useTemplateRef<HTMLElement>("root")
 const [DefineLabel, ReuseLabel] = createReusableTemplate<{ strong?: boolean; rider?: boolean }>()
 const [DefineTab, ReuseTab] = createReusableTemplate()
@@ -864,17 +847,30 @@ function nextOpen(from: number) {
                                 >
                                 <AgentThreadLink :thread="message.agent?.thread" />
                               </span>
-                              <textarea
-                                v-if="editing?.id === message.id"
-                                :value="editing!.body"
-                                aria-label="Edit your message"
-                                class="bubble edit"
-                                :maxlength="MAX_ANSWER_TEXT"
-                                rows="1"
-                                @blur="saveEdit"
-                                @input="editing!.body = ($event.target as HTMLTextAreaElement).value"
-                                @keydown="onEditKey"
-                              />
+                              <div v-if="editing?.id === message.id" class="bubble edit">
+                                <CommentComposer
+                                  v-model="editing!.body"
+                                  v-model:mentions="editing!.mentions"
+                                  :busy="busy || readonly"
+                                  :guard="false"
+                                  label="Edit your message"
+                                  :maxlength="MAX_ANSWER_TEXT"
+                                  :people="editPeople"
+                                  :user="user"
+                                  :users="users"
+                                  variant="edit"
+                                  @cancel="editing = null"
+                                  @submit="saveEdit($event.mentions)"
+                                />
+                                <UiButton
+                                  v-if="!editing!.body.trim()"
+                                  label="Delete message"
+                                  size="xs"
+                                  color="error"
+                                  :disabled="busy || readonly"
+                                  @click="saveEdit([])"
+                                />
+                              </div>
                               <div v-else class="bubble">
                                 <QuestionMarkdown v-if="message.body" :body="message.body" />
                                 <span v-if="message.images?.length" class="msg-images">
@@ -934,17 +930,8 @@ function nextOpen(from: number) {
                             >
                           </span>
                         </p>
-                        <form
-                          class="composer"
-                          :class="ownOn(index) && 'on'"
-                          @dragover.prevent
-                          @drop="!(busy || readonly) && added[index]!.drop($event)"
-                          @submit.prevent="write(index)"
-                        >
-                          <div
-                            v-if="savedImages(index).length || staged(index).length"
-                            class="flex flex-wrap gap-1.5 px-1 pt-1.5"
-                          >
+                        <div class="composer" :class="ownOn(index) && 'on'" @paste="pasted($event, index)">
+                          <div v-if="savedImages(index).length" class="flex flex-wrap gap-1.5 px-1 pt-1.5">
                             <span v-for="image in savedImages(index)" :key="image.id" class="thumb">
                               <img :alt="image.filename" :src="image.url" />
                               <button
@@ -957,57 +944,44 @@ function nextOpen(from: number) {
                                 <Icon class="size-2.5" name="i-mingcute-close-line" />
                               </button>
                             </span>
-                            <span v-for="pick in staged(index)" :key="pick.id" class="thumb">
-                              <img :alt="pick.file.name" :src="pick.previewUrl" />
-                              <button
-                                :aria-label="`Remove ${pick.file.name || 'image'}`"
-                                class="thumb-x"
-                                :disabled="busy || readonly"
-                                type="button"
-                                @click="added[index]!.remove(pick)"
-                              >
-                                <Icon class="size-2.5" name="i-mingcute-close-line" />
-                              </button>
-                            </span>
                           </div>
-                          <p v-if="added[index]!.problem.value" class="px-1 pt-1 text-xs text-error" role="alert">
-                            {{ added[index]!.problem.value }}
-                          </p>
-                          <div class="line">
-                            <button
-                              aria-label="Add an image, or paste one"
-                              class="attach"
-                              :disabled="busy || readonly"
-                              title="Add an image, or paste one"
-                              type="button"
-                              @click="added[index]!.open()"
-                            >
-                              <Icon class="size-4" name="i-mingcute-add-line" />
-                            </button>
-                            <span v-if="drafts[index]?.error.value" role="alert" class="text-xs text-error"
-                              >Couldn't save this draft. Copy it before leaving.</span
-                            >
-                            <textarea
-                              :aria-label="hasOption(index) ? 'Comment on your answer' : 'Your own answer'"
-                              :disabled="busy || readonly || (!!draftScope && !drafts[index]?.ready.value)"
-                              :maxlength="MAX_ANSWER_TEXT"
-                              :placeholder="placeholder(decision, index)"
-                              rows="1"
-                              :value="draftOf(index)"
-                              @input="setDraft(index, ($event.target as HTMLTextAreaElement).value)"
-                              @keydown="onKey($event, index)"
-                              @paste="pasted($event, index)"
-                            />
-                            <button
-                              :aria-label="keeps(index) ? 'Save answer' : 'Remove answer'"
-                              class="send"
-                              :disabled="busy || readonly || !changed(index)"
-                              type="submit"
-                            >
-                              <Icon class="size-4" name="i-mingcute-arrow-up-line" />
-                            </button>
-                          </div>
-                        </form>
+                          <span v-if="drafts[index]?.error.value" role="alert" class="text-xs text-error"
+                            >Couldn't save this draft. Copy it before leaving.</span
+                          >
+                          <CommentComposer
+                            :model-value="draftOf(index)"
+                            v-model:files="added[index]!.files.value"
+                            v-model:mentions="mentions[index]!"
+                            :accept="COMMENT_IMAGE_TYPES.join(',')"
+                            allow-empty
+                            attach-label="Add an image, or paste one"
+                            :autofocus="false"
+                            :busy="busy || readonly || (!!draftScope && !drafts[index]?.ready.value)"
+                            :error="added[index]!.problem.value"
+                            frame="none"
+                            :guard="false"
+                            :label="hasOption(index) ? 'Comment on your answer' : 'Your own answer'"
+                            layout="row"
+                            :maxlength="MAX_ANSWER_TEXT"
+                            :people="people"
+                            :placeholder="placeholder(decision, index)"
+                            size="sm"
+                            :submit-label="keeps(index) ? 'Save answer' : 'Remove answer'"
+                            :user="user"
+                            :users="users"
+                            @submit="write(index, $event.mentions)"
+                            @update:model-value="setDraft(index, $event)"
+                          />
+                          <UiButton
+                            v-if="
+                              dropped.get(index)?.length && !draftOf(index).trim() && !added[index]!.picks.value.length
+                            "
+                            :label="keeps(index) ? 'Save answer' : 'Remove answer'"
+                            size="xs"
+                            :disabled="busy || readonly"
+                            @click="write(index)"
+                          />
+                        </div>
                         <UiButton
                           v-if="threadOf(index).length && mayResolve(index)"
                           :aria-label="resolutionOf(index) ? 'Reopen thread' : 'Resolve thread'"
@@ -1579,6 +1553,20 @@ function nextOpen(from: number) {
   background: var(--ui-bg);
   transition: border-color 120ms ease-out;
 }
+.composer :deep([data-slot="prompt-input-textarea"]) {
+  min-height: 32px;
+  max-height: 3lh;
+  flex-basis: 0;
+  font-size: 13px;
+  line-height: 20px;
+}
+.composer :deep([data-slot="prompt-input-group"]) {
+  column-gap: 2px;
+}
+.composer :deep([data-slot="comment-composer-mentions"]) {
+  top: auto;
+  bottom: 100%;
+}
 .composer:hover,
 .composer.on {
   border-color: var(--ui-border-accented);
@@ -1586,28 +1574,6 @@ function nextOpen(from: number) {
 .composer:focus-within {
   border-color: var(--ui-text-muted);
 }
-.line {
-  display: flex;
-  align-items: flex-start;
-  gap: 2px;
-}
-.attach {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  margin: 4px 0 0 2px;
-  border-radius: 9999px;
-  color: var(--ui-text-muted);
-  outline: none;
-  transition: color 120ms ease-out;
-}
-.attach:hover:not(:disabled) {
-  color: var(--ui-text-toned);
-}
-.attach:focus-visible,
-.send:focus-visible,
 .thumb-x:focus-visible {
   box-shadow: 0 0 0 2px var(--ui-border-inverted);
 }
@@ -1659,79 +1625,14 @@ function nextOpen(from: number) {
   position: absolute;
   inset: -6px;
 }
-textarea {
-  flex: 1;
-  min-width: 0;
-  max-height: 84px;
-  padding: 6px 4px 6px 2px;
-  border: 0;
-  outline: 0;
-  background: none;
-  resize: none;
-  font-size: 13px;
-  line-height: 20px;
-  color: var(--ui-text-toned);
-  field-sizing: content;
-}
 @media (pointer: coarse) {
-  textarea {
+  .composer :deep([data-slot="prompt-input-textarea"]) {
+    min-height: 38px;
     font-size: 16px;
   }
-}
-textarea::placeholder {
-  color: var(--ui-text-dimmed);
-  font-size: 13px;
-}
-.send {
-  display: grid;
-  flex: none;
-  outline: none;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  margin: 4px 4px 0 0;
-  border-radius: 9999px;
-  background: var(--ui-bg-inverted);
-  color: var(--ui-text-inverted);
-}
-@media (pointer: coarse) {
   .own.poll {
     min-height: calc(var(--reply-room) + 44px);
   }
-  .attach,
-  .send {
-    position: relative;
-    width: 32px;
-    height: 32px;
-    margin-top: 3px;
-  }
-  .attach {
-    margin-left: 3px;
-  }
-  .attach {
-    margin-right: -4px;
-    margin-left: -2px;
-  }
-  .line > textarea {
-    position: relative;
-  }
-  .send {
-    margin-right: 3px;
-  }
-  .attach::after,
-  .send::after {
-    content: "";
-    position: absolute;
-    inset: -6px;
-  }
-  textarea {
-    padding-block: 8px;
-    line-height: 22px;
-  }
-}
-.send:disabled {
-  background: var(--ui-bg-elevated);
-  color: var(--ui-text-dimmed);
 }
 /* Scoped to the answer box: a bare .done also matched an answered row's circle. Both buttons sit beside the box, as
    tall as its single line: the 32px line plus the border, 40px with touch-sized buttons. */
@@ -1854,7 +1755,6 @@ textarea::placeholder {
 }
 .msg .bubble.edit {
   min-width: 12rem;
-  max-height: 120px;
   background: var(--ui-bg-elevated);
   color: var(--ui-text-highlighted);
   outline: 2px solid var(--ui-border-inverted);

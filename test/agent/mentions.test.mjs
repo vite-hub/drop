@@ -6,6 +6,7 @@ import { ada, agent, ask, mate, mcp, seed } from "./people.mjs"
 const { default: comments } = await import("../../server/comments.ts")
 const { default: commentsPost } = await import("../../server/api/drops/[id]/comments.post.ts")
 const { default: pick } = await import("../../server/api/drops/[id]/decision.put.ts")
+const { default: editAnswer } = await import("../../server/api/drops/[id]/decision/[messageId].patch.ts")
 const { default: publish } = await import("../../server/mcp/tools/publish.ts")
 const { nextInboxWake } = await import("../../server/utils/inbox-notices.ts")
 const { default: chat } = await import("../../server/mcp/tools/chat.ts")
@@ -127,6 +128,47 @@ async function askLayout(shared = false) {
   })
   assert.ok(!result.isError, result.content[0].text)
 }
+
+test("a member can add, retain and remove mentions in a question even after a username changes hands", async () => {
+  await askLayout(true)
+  sql.exec("UPDATE user SET username = 'original' WHERE id = 'ada'")
+  const posted = await ask(mate, pick, "/api/drops/doc/decision", {
+    method: "PUT",
+    id: "doc",
+    body: { question: "layout", options: [], text: "@original take a look", message: true, mentions: ["ada"] },
+  })
+  assert.equal(posted.status, 200, posted.text)
+  const { id: messageId } = posted.body.message
+  const edit = (body, mentions) =>
+    ask(mate, editAnswer, `/api/drops/doc/decision/${messageId}`, {
+      method: "PATCH",
+      id: "doc",
+      messageId,
+      body: { body, mentions },
+    })
+  assert.deepEqual(
+    (await inbox(ada)).map((item) => item.id),
+    [`p:${messageId}`],
+  )
+  sql.exec(
+    "UPDATE user SET username = 'current' WHERE id = 'ada'; UPDATE user SET username = 'original' WHERE id = 'mate'",
+  )
+  const edited = await edit("@original look again", ["ada"])
+  assert.equal(edited.status, 200, edited.text)
+  assert.deepEqual(edited.body.thread.find((item) => item.id === messageId).mentionNames, { ada: "original" })
+  assert.deepEqual(
+    (await inbox(ada)).map((item) => item.id),
+    [`p:${messageId}`],
+  )
+  assert.deepEqual(await inbox(mate), [])
+  assert.equal((await edit("No need", [])).status, 200)
+  assert.deepEqual(await inbox(ada), [])
+  assert.equal((await edit("@current one last thing", ["ada"])).status, 200)
+  assert.deepEqual(
+    (await inbox(ada)).map((item) => item.id),
+    [`p:${messageId}`],
+  )
+})
 
 test("a question mention points to the exact version, keeps its receipt on retry and closes with the thread", async () => {
   await askLayout()
