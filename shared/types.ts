@@ -506,8 +506,7 @@ export interface QuizSaved {
   results?: QuizResult
 }
 
-export interface DropComment {
-  id: string
+export interface DropComment extends CommentMessageFields {
   messageId: string
   updatedAt: number
   n: number
@@ -530,28 +529,15 @@ export interface DropComment {
   page: string | null
   build?: ReviewBuild
   fields?: FieldValues
-  body: string
-  authorId: string
-  authorName: string
-  authorImage: string | null
-  authorEmail?: string
-  agent: CommentAgent | null
-  mentions: string[]
   resolved: boolean
   resolvedAt: number | null
   resolvedBy: { id: string; name: string; agent: CommentAgent | null } | null
-  createdAt: number
-  editedAt: number | null
   version: number
-  mine: boolean
   replies: CommentReply[]
-  attachments: CommentAttachment[]
   people: { id: string; name: string; image: string | null }[]
-  requestId?: string
-  delivery?: CommentDelivery
 }
 
-export interface CommentReply {
+interface CommentMessageFields {
   id: string
   body: string
   authorId: string
@@ -567,6 +553,8 @@ export interface CommentReply {
   requestId?: string
   delivery?: CommentDelivery
 }
+
+export interface CommentReply extends CommentMessageFields {}
 
 export interface CommentAgent {
   name: string
