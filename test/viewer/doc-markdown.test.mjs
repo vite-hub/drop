@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { resolveObjectURL } from "node:buffer"
 import { readFileSync } from "node:fs"
 import { transpileModule } from "typescript"
 import { test } from "vite-plus/test"
@@ -185,7 +186,15 @@ const thread = (n, body, extra = {}) => ({
   ...extra,
 })
 
-function viewerWith(loaded) {
+const downloadHandler = transpileModule(viewer.match(/async function download\([\s\S]*?\n\}/)[0], {}).outputText
+
+function viewerWith(loaded, fetchSource) {
+  const anchor = {
+    click() {
+      this.file = resolveObjectURL(this.href)
+    },
+  }
+
   const drop = ref({ id: "plan", version: 2, kind: "markdown", content: "# Plan" })
   const publishedComments = ref(loaded)
   const state = new Function(
@@ -199,7 +208,11 @@ function viewerWith(loaded) {
     "markdownWithComments",
     "markdownOrigin",
     "absoluteFileLinks",
-    `${choice}\n${handlers}\nreturn { includeComments, exportedComments, clipboardMarkdown }`,
+    "$fetch",
+    "copyLoading",
+    "document",
+    "promiseTimeout",
+    `${choice}\n${handlers}\n${downloadHandler}\nreturn { includeComments, exportedComments, clipboardMarkdown, copyMarkdown, download }`,
   )(
     drop,
     ref,
@@ -211,8 +224,12 @@ function viewerWith(loaded) {
     markdownWithComments,
     "https://drop.example",
     attachments.absoluteFileLinks,
+    fetchSource,
+    (text) => text,
+    { createElement: () => anchor },
+    () => Promise.resolve(),
   )
-  return { drop, publishedComments, ...state }
+  return { drop, publishedComments, ...state, anchor }
 }
 
 test("the Markdown takes the open threads and their replies only when asked, and starts off again on another drop", async () => {
@@ -245,4 +262,42 @@ test("a viewer who loaded no comments exports none, whatever the switch says", (
   includeComments.value = true
   assert.deepEqual(exportedComments.value, [])
   assert.equal(clipboardMarkdown.value, "# Plan")
+})
+
+function delayedExport() {
+  const source = Promise.withResolvers()
+  const viewer = viewerWith([thread(1, "Earlier comment")], () => source.promise)
+  const { drop, publishedComments, includeComments } = viewer
+  drop.value = { ...drop.value, content: undefined, url: "/f/earlier.md", filename: "earlier.md" }
+  includeComments.value = true
+  const changeVersion = () => {
+    drop.value = { ...drop.value, version: 3, url: "/f/later.md", filename: "later.md" }
+    publishedComments.value = [thread(2, "Later comment", { version: 3 })]
+  }
+  return { ...viewer, changeVersion, source }
+}
+
+test("a delayed copy and download stay on the version the reader chose", async () => {
+  const { copyMarkdown, download, changeVersion, source, anchor } = delayedExport()
+  const copying = copyMarkdown()
+  const downloading = download()
+  changeVersion()
+  source.resolve("# Earlier")
+  const text = await copying
+  await downloading
+  assert.match(text, /^# Earlier\n/)
+  assert.match(text, /Earlier comment \(Ada\)/)
+  assert.doesNotMatch(text, /Later comment/)
+  assert.equal(await anchor.file.text(), text)
+  assert.equal(anchor.download, "earlier.md")
+})
+
+test("a failed Markdown export falls back to the original file", async () => {
+  const { download, changeVersion, source, anchor } = delayedExport()
+  const downloading = download()
+  changeVersion()
+  source.reject(new Error("offline"))
+  await downloading
+  assert.equal(anchor.href, "/f/earlier.md")
+  assert.equal(anchor.download, "earlier.md")
 })
