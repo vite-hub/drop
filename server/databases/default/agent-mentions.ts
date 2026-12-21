@@ -62,3 +62,13 @@ export const agentDeliveries = sqliteTable(
     index("agent_deliveries_agent").on(t.agentId, t.acknowledgedAt),
   ],
 )
+
+/** The latest time each delivery became pending for its agent. Triggers write it, and seq is the events/poll cursor. */
+export const agentEvents = sqliteTable("agent_events", {
+  seq: integer("seq").primaryKey({ autoIncrement: true }),
+  delivery: text("delivery")
+    .notNull()
+    .unique()
+    .references(() => agentDeliveries.id, { onDelete: "cascade" }),
+  at: integer("at").notNull(),
+})

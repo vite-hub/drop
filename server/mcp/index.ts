@@ -7,6 +7,7 @@ import { MCP_INSTRUCTIONS, MCP_SERVER_INFO } from "#shared/mcp"
 import { identify } from "../utils/identity"
 import { requestLog } from "../utils/logs"
 import { guideResources } from "../utils/agent-guide"
+import { mcpEvents } from "../utils/mcp-events"
 import { mcpSkills, skillResources } from "../utils/mcp-skills"
 import addressFeedback from "./prompts/address_feedback"
 import cleanUpDrops from "./prompts/clean_up_drops"
@@ -181,7 +182,7 @@ export function mcpFor(origin: string) {
         if (failed) log.warn(`MCP tool ${name} failed`)
       },
     },
-    { extensionPlugins: [mcpSkills()] },
+    { extensionPlugins: [mcpSkills(), mcpEvents()] },
   )
   server = { mcp, oauth }
   if (servers.size >= 8) servers.delete(servers.keys().next().value!)

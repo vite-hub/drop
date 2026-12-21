@@ -1,7 +1,11 @@
-import { and, eq, isNull, lt, or, sql } from "drizzle-orm"
+import { and, eq, gt, isNull, lt, or, sql } from "drizzle-orm"
 import { db } from "vite-hub/database"
 import { HTTPError, type H3Event } from "vite-hub/server"
-import { agentDeliveries as deliveries, agentTargets as targets } from "../databases/default/agent-mentions"
+import {
+  agentDeliveries as deliveries,
+  agentEvents,
+  agentTargets as targets,
+} from "../databases/default/agent-mentions"
 import { agentPerson } from "./agent-mentions"
 import { findDrops, permissions, privateNote } from "./drops"
 import type { Identity } from "./identity"
@@ -70,6 +74,44 @@ export async function pendingMentions(event: H3Event, who: Identity, dropId?: st
     claimed: row.claimedAt !== null && row.claimedAt > Date.now() - LEASE,
   }))
   return { agents, pending }
+}
+
+/** One events/poll page of a session's activations after `cursor`. No cursor starts at the present. */
+export async function mentionEvents(
+  event: H3Event,
+  who: Identity,
+  keyHash: string,
+  { cursor, limit, since }: { cursor?: number; limit: number; since: number },
+) {
+  const [last] = await db.all<{ seq: number }>(sql`SELECT seq FROM sqlite_sequence WHERE name='agent_events'`)
+  const head = last?.seq ?? 0
+  if (cursor === undefined || cursor > head)
+    return { events: [], cursor: head, truncated: cursor !== undefined, hasMore: false }
+  const rows = await db
+    .select({ seq: agentEvents.seq, delivery: agentEvents.delivery, at: agentEvents.at })
+    .from(agentEvents)
+    .innerJoin(deliveries, eq(deliveries.id, agentEvents.delivery))
+    .innerJoin(targets, eq(targets.id, deliveries.agentId))
+    .where(
+      and(
+        eq(targets.userId, who.userId),
+        eq(targets.keyHash, keyHash),
+        isNull(deliveries.acknowledgedAt),
+        gt(agentEvents.seq, cursor),
+      ),
+    )
+    .orderBy(agentEvents.seq)
+    .limit(limit + 1)
+  const page = rows.slice(0, limit)
+  const { pending } = page.length ? await pendingMentions(event, who, undefined, keyHash) : { pending: [] }
+  const open = page.filter((row) => pending.some((item) => item.id === row.delivery))
+  const events = open.filter((row) => row.at >= since)
+  return {
+    events,
+    cursor: page.at(-1)?.seq ?? cursor,
+    truncated: events.length < open.length,
+    hasMore: rows.length > limit,
+  }
 }
 
 type Delivery = Awaited<ReturnType<typeof pendingMentions>>["pending"][number]

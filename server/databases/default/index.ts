@@ -4,7 +4,7 @@ import type { DropAction, DropChoice } from "../../../shared/types.ts"
 import { sql } from "drizzle-orm"
 import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core"
 import { dropAgentSessions } from "./agent-feed"
-import { agentDeliveries, agentPublications, agentTargets } from "./agent-mentions"
+import { agentDeliveries, agentEvents, agentPublications, agentTargets } from "./agent-mentions"
 import { quotaReservations } from "./quotas"
 import { abuseReports } from "./trust"
 import { skillSettings } from "./skills"
@@ -550,6 +550,7 @@ export default defineDatabase({
     agentTargets,
     agentPublications,
     agentDeliveries,
+    agentEvents,
     dropAgentSessions,
     appUploads,
     quotaReservations,
