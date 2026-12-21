@@ -200,3 +200,22 @@ test("shared question mentions still require access to the drop", async () => {
   assert.deepEqual(await inbox(mate), [])
   assert.equal((await call(agent, reply, input)).isError, true)
 })
+
+test("the viewer offers registered agents on this drop only to their account", async () => {
+  const { registerWriter } = await import("../../server/utils/agent-mentions.ts")
+  const { agentTarget } = await registerWriter(agent, "doc", crypto.randomUUID())
+  const lookup = (who) => call(who, targets, { id: "doc", query: "claude" })
+  const [person] = (await lookup(ada)).structuredContent.people
+  assert.equal(person.id, agentTarget)
+  assert.match(person.username, /^agent\.[\da-f]{10}$/)
+  assert.deepEqual((await lookup(mate)).structuredContent.people, [])
+  const post = (who) => ask(who, commentsPost, "/api/drops/doc/comments", {
+    id: "doc", method: "POST",
+    body: { kind: "page", selector: "", ox: 0, oy: 0, body: `@${person.username} review`, mentions: [agentTarget] },
+  })
+  assert.equal((await post(mate)).status, 400)
+  const saved = await post(ada)
+  assert.equal(saved.status, 200, saved.text)
+  assert.equal(saved.body.people[0].username, person.username)
+  assert.deepEqual(saved.body.mentionNames, { [agentTarget]: person.username })
+})

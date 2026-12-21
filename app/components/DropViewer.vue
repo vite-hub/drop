@@ -55,8 +55,7 @@ import type {
 } from "#shared/types"
 import { CommentSelectionBar } from "vite-hub/ui"
 import { createCommentVisibility } from "vite-hub/ui/headless"
-// Workaround: vite-hub/vitehub#7447
-import "@vite-hub/ui-composer/styles/review.css"
+import "vite-hub/ui/styles/review.css"
 
 const {
   drop: currentDrop,
