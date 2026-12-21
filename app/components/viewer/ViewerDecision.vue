@@ -125,7 +125,6 @@ const sendAfterPaste = usePasteSend()
 function pasted(event: ClipboardEvent, index: number) {
   const field = event.target
   if (props.busy || props.readonly || !(field instanceof HTMLTextAreaElement)) return
-  // When a paste cannot fit, the browser may still delete the selection.
   sendAfterPaste(event, { write: (text) => setDraft(index, text) }, () => field.form?.requestSubmit())
 }
 const mentions = ref(props.decisions.map((): string[] => []))
