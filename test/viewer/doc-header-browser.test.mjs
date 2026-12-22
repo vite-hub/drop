@@ -20,7 +20,7 @@ const HEADER = {
     {
       icon: "views",
       label: "Views",
-      value: "38 views",
+      value: "38",
       parts: [
         { icon: "person", n: 21, tip: "21 by people signed in" },
         { icon: "agent", n: 17, tip: "17 by agents reading it, yours included" },
@@ -144,8 +144,14 @@ test(
     await frame.getByRole("button", { name: "See more" }).click()
     assert.equal(await facts.evaluate((el) => el.inert), false)
     assert.equal(await frame.getByRole("button", { name: "See less" }).getAttribute("aria-expanded"), "true")
-    assert.match(await facts.innerText(), /Views\s+38 views\s+21\s+17/)
+    assert.match(await facts.innerText(), /Views\s+38\s+21\s+17/)
     assert.equal(await facts.locator(".drop-fact-part").first().getAttribute("title"), "21 by people signed in")
+    assert.deepEqual(
+      await facts
+        .locator(".drop-fact-part")
+        .evaluateAll((parts) => parts.map((part) => part.getAttribute("aria-label"))),
+      ["21 by people signed in", "17 by agents reading it, yours included"],
+    )
 
     // "Dropped by": the person, then the agent, with the rest on hover.
     const who = facts.locator(".drop-who")

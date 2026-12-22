@@ -1460,7 +1460,7 @@ function viewsFact(views: { person: number; anonymous: number; agent: number }):
   return {
     icon: "views",
     label: "Views",
-    value: total ? `${total} ${total === 1 ? "view" : "views"}` : "No views yet",
+    value: String(total),
     parts: parts.filter((part) => part.n > 0),
   }
 }
