@@ -23,7 +23,20 @@ export interface State extends DropState {
   hand: Hand
   kept: string[]
   site?: SiteState
-  capture?: { running?: boolean; titles: string[]; error?: string; drop: string; origin: string }
+  capture?: {
+    running?: boolean
+    titles: string[]
+    error?: string
+    drop: string
+    origin: string
+    missing: MissingFiles[]
+  }
+}
+
+export interface MissingFiles {
+  origin: string
+  count: number
+  granted: boolean
 }
 
 export interface SiteState {
@@ -57,6 +70,7 @@ export interface PageRequests {
   "site.keep": [{ origin: string; keep: boolean; tabId?: number }, State]
   "capture.add": [{ tabId: number; origin: string; drop: string; depth?: number; temporary?: boolean }, State]
   "capture.stop": [{ tabId: number }, State]
+  "capture.recover": [{ tabId: number; temporary: string[] }, State]
   "capture.discard": [{ tabId: number }, State]
   "capture.save": [{ tabId: number; count: number }, State]
   "tab.inject": [{ tabId: number }, InjectResult]
@@ -65,7 +79,7 @@ export interface PageRequests {
 export interface ContentRequests {
   "capture.progress": [
     Record<string, never>,
-    Pick<NonNullable<State["capture"]>, "titles" | "running" | "error"> | null,
+    (Pick<NonNullable<State["capture"]>, "titles" | "running" | "error"> & { missing: number }) | null,
   ]
   "pill.closed": [Record<string, never>, null]
   "destination.get": [Record<string, never>, Awaited<ReturnType<typeof toolbarDestination>>]

@@ -41,6 +41,9 @@ void refresh()
       </li>
     </ol>
     <p v-if="progress.error" role="alert">{{ progress.error }}</p>
+    <p v-if="progress.missing">
+      {{ progress.missing }} {{ progress.missing === 1 ? "file is" : "files are" }} missing.
+    </p>
     <p>Open Drop to {{ progress.running ? "stop exploring" : "add screens or save" }}.</p>
   </div>
 </template>

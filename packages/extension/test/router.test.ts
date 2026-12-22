@@ -59,9 +59,19 @@ describe("router", () => {
   test("capture progress is limited to titles in the original tab and site", async () => {
     const { ask } = await background()
     await fakeBrowser.storage.session.set({
-      "capture:7": { origin: site, drop: DROP, connection, screens: [{ title: "Home", html: "private" }] },
+      "capture:7": {
+        origin: site,
+        drop: DROP,
+        connection,
+        screens: [{ title: "Home", html: "private" }],
+        assets: {},
+        missing: [],
+      },
     })
-    expect(await ask({ type: "capture.progress" }, content)).toEqual({ ok: true, value: { titles: ["Home"] } })
+    expect(await ask({ type: "capture.progress" }, content)).toEqual({
+      ok: true,
+      value: { titles: ["Home"], missing: 0 },
+    })
     for (const sender of [
       { ...content, url: "https://other.example" },
       { ...content, tab: { id: 8 } },

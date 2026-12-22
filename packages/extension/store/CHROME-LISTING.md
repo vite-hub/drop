@@ -75,12 +75,12 @@ Drop lets people review websites by saving comments, screenshots and private HTM
 
 | Permission | Justification |
 | --- | --- |
-| `activeTab` | Puts the review toolbar on the current tab after the person presses the toolbar button, the keyboard shortcut or the "Comment with Drop" menu item, and takes the screenshot of the visible tab for a comment. Reads the tab during a user-started capture. |
-| `scripting` | Injects the review toolbar's script into the tab the person pressed Drop on, or into a site they chose to keep Drop on. Reads rendered screens during capture. |
+| `activeTab` | Puts the review toolbar on the current tab after the person presses the toolbar button, the keyboard shortcut or the "Comment with Drop" menu item, and takes the screenshot of the visible tab for a comment. Reads the tab during a user-started capture, and photographs drawings the page won't hand over, such as WebGL canvases, for that copy. |
+| `scripting` | Injects the review toolbar's script into the tab the person pressed Drop on, or into a site they chose to keep Drop on. Reads rendered screens and their files during capture. In the background tabs of a capture, tells the page that its content is in view, so it shows. |
 | `storage` | Keeps the address of the person's Drop, their sign-in to it, and their settings (where the hand shows, kept sites, any comment destinations saved by earlier versions) in the browser. Keeps capture drafts in session storage. |
 | `identity` | Opens the sign-in window of the person's Drop (OAuth with PKCE) when they connect the extension. |
 | `contextMenus` | Adds "Comment with Drop" to the page's right-click menu. |
-| Host permissions (optional, `<all_urls>`) | None at install. The browser asks for one site when the person starts an automatic capture or turns on "On this site", for the person's Drop address when they connect it, and for all sites only when they turn on "On every page"; then the hand shows on every page, and comments load only on sites where they have notes or a review. Turning a switch off gives the permission back. |
+| Host permissions (optional, `<all_urls>`) | None at install. The browser asks for one site when the person starts an automatic capture or turns on "On this site", for the sites that hold a capture's missing files when they press "Get missing files", for the person's Drop address when they connect it, and for all sites only when they turn on "On every page"; then the hand shows on every page, and comments load only on sites where they have notes or a review. Turning a switch off gives the permission back. |
 | Remote code | No. Every script the extension runs is in the package. |
 
 ### Data usage
@@ -90,7 +90,7 @@ another), and only for the single purpose above.
 
 | Data type | Collected | What and when |
 | --- | --- | --- |
-| Website content | Yes | When the person presses Send: the comment's screenshot of the visible tab, the description of the element they picked. On Save private drop, rendered page text, images and styles. |
+| Website content | Yes | When the person presses Send: the comment's screenshot of the visible tab, the description of the element they picked. On Save private drop, rendered page text, visible field values except password, one-time-code and card fields, images, fonts and styles. |
 | Web history | Yes | The address of a site and page the person comments on, or opens Drop on where they have notes or a review. The hostname of a site when they save a copy. |
 | User activity | Yes | Where the person clicked for a comment. On a review shared with others, their cursor position while the toolbar is open, shown to the others on that review. |
 | Personal communications | Yes | The comments and replies the person writes, and images they attach. On a shared review the others on it read them and reply. |

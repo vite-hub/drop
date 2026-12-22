@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>Some token names</title>
+    <style>
+      body {
+        background: #fafaf9;
+      }
+      :root {
+        --primary: #15803d;
+        --border: #86efac;
+      }
+      .btn {
+        display: inline-block;
+        background: var(--primary);
+        color: #fff;
+        padding: 6px 12px;
+      }
+      .card {
+        border: 3px solid var(--border);
+        padding: 8px;
+      }
+      .muted {
+        background: var(--muted, #fde68a);
+        color: var(--muted-foreground, #92400e);
+      }
+      .case {
+        position: relative;
+        box-sizing: border-box;
+        width: 316px;
+        height: 150px;
+        overflow: hidden;
+        border: 1px solid #bbb;
+        padding: 8px;
+        margin: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Some token names</h1>
+    <section class="case" id="c-partial-default">
+      <h2>Browser defaults</h2>
+      Serif text <code>code</code>
+    </section>
+    <section class="case" id="c-partial-tokens">
+      <p class="card">Card <span class="btn">Primary</span></p>
+      <p class="muted">Fallback amber</p>
+    </section>
+  </body>
+</html>

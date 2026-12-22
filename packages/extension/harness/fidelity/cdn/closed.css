@@ -1,0 +1,10 @@
+@import "closed-more.css";
+#c-cdn-closed .pic {
+  width: 96px;
+  height: 96px;
+  background: #fef9c3 url("closed/moon.svg") center/80px no-repeat;
+}
+#c-cdn-closed {
+  color: #a16207;
+  font-weight: 700;
+}

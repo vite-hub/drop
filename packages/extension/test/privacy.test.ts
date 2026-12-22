@@ -73,7 +73,8 @@ describe("where data goes", () => {
         [...readFileSync(path, "utf8").matchAll(URL_LITERAL)].map(([url]) => `${relative(PACKAGE, path)}: ${url}`),
       ),
     )
-    expect(found.filter((line) => !line.endsWith(": https://drop.vitehub.dev"))).toEqual([
+    const addresses = found.filter((line) => !/: https:\/\/drop\.vitehub\.dev$|: http:\/\/www\.w3\.org\//.test(line))
+    expect(addresses).toEqual([
       "entrypoints/welcome/App.vue: https://arxiv.org/pdf/1706.03762",
       "entrypoints/welcome/App.vue: https://en.wikipedia.org/wiki/Large_language_model",
       "entrypoints/welcome/App.vue: https://github.com/vuejs/core",

@@ -1,11 +1,16 @@
 import { browser } from "wxt/browser"
-import { crawl } from "./crawl"
+import { MAX_FILE_BYTES } from "../../../shared/quotas"
+import { assetSource, fill, shrink, storedAsset, type Asset, type Files, type LoadedScreen } from "./assets"
+import { crawl, withFrames, type ReadTab } from "./crawl"
 import { dropFor } from "./destinations"
+import { readDrawings } from "./drawings"
 import { linked } from "./oauth"
-import { releaseSiteAccess } from "./permissions"
-import { publishSnapshot, snapshotFile } from "./publish-snapshot"
-import { readScreen, type Screen } from "./screen"
-import type { SavedScreen } from "./snapshot"
+import type { MissingFiles } from "./messages"
+import { hasOrigin, releaseSiteAccess } from "./permissions"
+import { publishSnapshot } from "./publish-snapshot"
+import { recordScenes } from "./scenes"
+import { readScreen } from "./screen"
+import { snapshotHtml, type SavedScreen } from "./snapshot"
 import { session } from "./storage"
 
 export interface Capture {
@@ -13,12 +18,21 @@ export interface Capture {
   drop: string
   connection: string
   screens: SavedScreen[]
+  assets: Record<string, Asset>
+  missing: string[]
   running?: boolean
   error?: string
 }
 
-export function captureInfo(capture: Capture) {
+export async function captureInfo(capture: Capture) {
+  const missing = new Map<string, MissingFiles>()
+  for (const url of capture.missing) {
+    const { origin } = new URL(url)
+    const site = missing.get(origin) ?? { origin, count: 0, granted: await hasOrigin(origin) }
+    missing.set(origin, { ...site, count: site.count + 1 })
+  }
   return {
+    missing: [...missing.values()],
     origin: capture.origin,
     drop: capture.drop,
     titles: capture.screens.map((screen) => screen.title),
@@ -33,13 +47,46 @@ async function canRead(draft: Capture, url: URL) {
   return url.origin === draft.origin && (await dropFor(url)) === draft.drop
 }
 
-async function updateDraft(tabId: number, draft?: Capture) {
-  if (draft) await session.set(key(tabId), draft)
-  else await session.remove(key(tabId))
+const key = (tabId: number) => `capture:${tabId}` as const
+const assetKey = (tabId: number, url: string) => `asset:${tabId}:${url}` as const
+
+async function updateDraft(tabId: number, draft: Capture, files: Files = {}) {
+  const stored = Object.entries(files).map(([url, data]) => [assetKey(tabId, url), data])
+  await session.save({ [key(tabId)]: draft, ...Object.fromEntries(stored) })
+  notify(tabId)
+}
+
+function notify(tabId: number) {
   void browser.tabs.sendMessage(tabId, { type: "capture.changed" }, { frameId: 0 }).catch(() => undefined)
 }
 
-async function append(tabId: number, draft: Capture, screen: Screen) {
+const readAsset = (tabId: number) => async (url: string) => (await session.get(assetKey(tabId, url))) ?? null
+
+async function store(tabId: number, draft: Capture, screens: SavedScreen[], loaded: Files) {
+  const urls = new Set(screens.flatMap((screen) => screen.assets))
+  const assets = { ...draft.assets }
+  const files: Files = {}
+  for (const url of urls) {
+    const data = loaded[url]
+    if (url in assets || data === undefined) continue
+    files[url] = data
+    assets[url] = storedAsset(data)
+  }
+  const text = snapshotHtml(screens, Object.fromEntries(Object.keys(assets).map((url) => [url, ""])))
+  const room = MAX_FILE_BYTES - new Blob([text]).size
+  const sizes = Object.values(assets)
+  const fixed = sizes.reduce((sum, { size, passes }) => sum + (passes ? 0 : size), 0)
+  const total = sizes.reduce((sum, { size }) => sum + size, 0)
+  if (fixed > room || (await shrink(total - room, assets, files, readAsset(tabId))) > 0)
+    throw new Error("This screen would take the copy over 4 MiB.")
+  const unread = new Set(screens.flatMap((screen) => screen.unread))
+  const missing = [...urls].filter((url) => !(url in assets)).concat([...unread])
+  const next = { ...draft, screens, assets, missing, error: undefined }
+  await updateDraft(tabId, next, files)
+  Object.assign(draft, next)
+}
+
+async function append(tabId: number, draft: Capture, { files, ...screen }: LoadedScreen) {
   if (!(await canRead(draft, new URL(screen.url))))
     throw new Error("Return to the original site and Drop account to continue.")
   const sheets = new Map(draft.screens.flatMap((item) => item.css).map((css, index) => [css, index]))
@@ -51,14 +98,10 @@ async function append(tabId: number, draft: Capture, screen: Screen) {
     sheets.set(sheet, sheets.size)
     return sheets.size - 1
   })
-  const screens = [...draft.screens, { ...screen, css, styles }]
-  snapshotFile(screens)
-  await updateDraft(tabId, { ...draft, screens, error: undefined })
-  draft.screens = screens
-  await browser.action.setBadgeText({ tabId, text: String(screens.length) })
+  await store(tabId, draft, [...draft.screens, { ...screen, css, styles }], files)
+  await browser.action.setBadgeText({ tabId, text: String(draft.screens.length) })
 }
 
-const key = (tabId: number) => `capture:${tabId}` as const
 const pending = new Map<number, Promise<unknown>>()
 
 async function inOrder<T>(tabId: number, task: () => Promise<T>) {
@@ -81,26 +124,51 @@ export function captureScreen(tabId: number, origin: string, drop: string, depth
     try {
       const link = await linked(drop)
       if (!link?.email) throw new Error("Connect to Drop first.")
-      const draft: Capture = (await session.get(key(tabId))) ?? { origin, drop, connection: link.id, screens: [] }
+      const draft: Capture = (await session.get(key(tabId))) ?? {
+        origin,
+        drop,
+        connection: link.id,
+        screens: [],
+        assets: {},
+        missing: [],
+      }
       const source = await browser.tabs.get(tabId)
       const { url } = source
       if (!url || draft.drop !== drop || !(await canRead(draft, new URL(url))))
         throw new Error("Return to the original site and Drop account to continue.")
-      const [frame] = await browser.scripting.executeScript({ target: { tabId }, func: readScreen, args: [url] })
-      if (!frame?.result) throw new Error("Couldn't capture this screen. Try again when it has loaded.")
-      const first = frame.result
+      const files = assetSource(ownCookies(source), controller.signal)
+      const read: ReadTab = async (id, page, loading = false) => {
+        const look = async () => {
+          const [frame] = await browser.scripting.executeScript({
+            target: { tabId: id },
+            func: readScreen,
+            args: [page, loading],
+          })
+          return frame?.result
+        }
+        await browser.scripting.executeScript({ target: { tabId: id }, func: recordScenes })
+        let screen = await look()
+        if (screen?.unpainted && id === tabId) {
+          const lost = await readDrawings(id, source.windowId, screen.unpainted)
+          screen = await look()
+          if (lost) screen?.unread.push(page)
+        }
+        return screen && fill(screen, files.from(id), (asset) => asset in draft.assets)
+      }
+      const add = async (screen: LoadedScreen) => {
+        await append(tabId, draft, screen)
+        files.forget(Object.keys(draft.assets))
+      }
+      const first = await read(tabId, url)
+      if (!first) throw new Error("Couldn't capture this screen. Try again when it has loaded.")
       draft.running = depth > 0
-      await append(tabId, draft, first)
+      await add(first)
       started.resolve()
       if (!draft.running) return
       try {
-        draft.error = await crawl(
-          first,
-          depth,
-          controller.signal,
-          (page) => canRead(draft, page),
-          (screen) => append(tabId, draft, screen),
-          source,
+        const { signal } = controller
+        draft.error = await withFrames(origin, () =>
+          crawl(first, depth, signal, (page) => canRead(draft, page), add, source, read),
         )
       } catch (error) {
         draft.error = error instanceof Error ? error.message : String(error)
@@ -122,14 +190,48 @@ export function stopCapture(tabId: number) {
   return pending.get(tabId)
 }
 
+function ownCookies(tab: { incognito?: boolean; cookieStoreId?: string }) {
+  return !tab.incognito && (tab.cookieStoreId ?? "firefox-default") === "firefox-default"
+}
+
+export function recoverFiles(tabId: number, temporary: string[]) {
+  return inOrder(tabId, async () => {
+    try {
+      const draft = await session.get(key(tabId))
+      if (!draft) throw new Error("Start a capture first.")
+      const source = assetSource(ownCookies(await browser.tabs.get(tabId)))
+      const screens: SavedScreen[] = []
+      const loaded: Files = {}
+      const text = draft.screens.map(({ html }) => html).join("")
+      for (const saved of draft.screens) {
+        const { files, ...screen } = await fill(saved, source.from(), (url) => url in draft.assets, text)
+        screens.push(screen)
+        Object.assign(loaded, files)
+      }
+      await store(tabId, draft, screens, loaded)
+      const { length } = draft.missing
+      if (length)
+        await updateDraft(tabId, { ...draft, error: `Couldn’t get ${length} ${length === 1 ? "file" : "files"}.` })
+    } finally {
+      for (const origin of temporary) await releaseSiteAccess(origin)
+    }
+  })
+}
+
+async function removeDraft(tabId: number) {
+  const draft = await session.get(key(tabId))
+  await session.remove([key(tabId), ...Object.keys(draft?.assets ?? {}).map((url) => assetKey(tabId, url))])
+}
+
 async function clearCapture(tabId: number) {
-  await updateDraft(tabId)
+  await removeDraft(tabId)
+  notify(tabId)
   await browser.action.setBadgeText({ tabId, text: "" })
 }
 
 export function discardCapture(tabId: number, closed = false) {
   scans.get(tabId)?.abort()
-  return inOrder(tabId, () => (closed ? session.remove(key(tabId)) : clearCapture(tabId)))
+  return inOrder(tabId, () => (closed ? removeDraft(tabId) : clearCapture(tabId)))
 }
 
 export function saveCapture(tabId: number, count: number) {
@@ -139,7 +241,9 @@ export function saveCapture(tabId: number, count: number) {
     if (draft.screens.length !== count) throw new Error("The screen list changed. Check it before saving.")
     const link = await linked(draft.drop)
     if (!link?.email || link.id !== draft.connection) throw new Error("The connected account changed. Start again.")
-    await publishSnapshot(draft.drop, link.email, draft.screens)
+    const files: Files = {}
+    for (const url of Object.keys(draft.assets)) files[url] = (await readAsset(tabId)(url))!
+    await publishSnapshot(draft.drop, link.email, draft.screens, files)
     await clearCapture(tabId)
   })
 }

@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>CSS</title>
+    {{base}}
+    <link rel="stylesheet" href="/styles/deep/relative.css" />
+    <link rel="stylesheet" href="/styles/chain.css" />
+    <link rel="stylesheet" href="/styles/wide-only.css" media="(min-width: 800px)" />
+    <link rel="stylesheet" href="/styles/print-only.css" media="print" />
+    <link rel="stylesheet" href="/styles/disabled.css" id="off" />
+    <link rel="stylesheet" href="{{cdn}}/open.css" crossorigin />
+    <link rel="stylesheet" href="{{cdn}}/closed.css" />
+    <style>
+      .pic {
+        display: inline-block;
+        width: 96px;
+        height: 96px;
+      }
+      #c-mask .pic {
+        background: #db2777;
+        mask: url(/icons/star.svg) center/contain no-repeat;
+      }
+      #c-mask .pic + .pic {
+        background: #2563eb;
+        mask: none;
+        mask-image: url("/icons/star.svg");
+        mask-size: 48px;
+        -webkit-mask-repeat: repeat;
+      }
+      #c-mask-data .pic {
+        background: #db2777;
+        --svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M2 2h20L12 22z'/%3E%3C/svg%3E");
+        -webkit-mask: var(--svg) no-repeat center/100%;
+        mask: var(--svg) no-repeat center/100%;
+      }
+      #c-background .pic {
+        background: url(/img/photo.png) center/cover;
+      }
+      #c-backgrounds .pic {
+        width: 280px;
+        background:
+          url(/icons/moon.svg) left/60px no-repeat,
+          url("/icons/star.svg") right/60px no-repeat,
+          linear-gradient(90deg, #fde68a, #f9a8d4);
+      }
+      #c-image-set .pic {
+        background-image: image-set("/img/photo.avif" type("image/avif") 1x, url(/img/photo.png) 2x);
+        background-size: cover;
+      }
+      #c-border-image .pic {
+        width: 200px;
+        height: 90px;
+        border: 20px solid transparent;
+        border-image: url(/icons/frame.svg) 10 round;
+      }
+      #c-list li {
+        list-style-image: url(/icons/bullet.svg);
+        margin-left: 24px;
+        line-height: 26px;
+      }
+      #c-cursor .pic {
+        background: #e2e8f0;
+        cursor:
+          url(/icons/moon.svg) 4 4,
+          pointer;
+      }
+      #c-before::before {
+        content: url(/icons/moon.svg);
+        display: inline-block;
+        zoom: 3;
+      }
+      #c-before::after {
+        content: "after";
+        background: #fde68a;
+        padding: 4px;
+      }
+      @layer low, high;
+      @layer high {
+        #c-layer p {
+          background: #16a34a;
+          color: #fff;
+        }
+      }
+      @layer low {
+        #c-layer main p,
+        #c-layer.case p {
+          background: #dc2626;
+        }
+      }
+      @supports (display: grid) and (not (display: nonsense)) {
+        #c-supports {
+          background: #dcfce7;
+        }
+      }
+      @supports (display: nonsense) {
+        #c-supports {
+          background: #dc2626;
+        }
+      }
+      #c-container .box {
+        container: box/inline-size;
+        width: 200px;
+      }
+      @container box (max-width:250px) {
+        #c-container p {
+          background: #0ea5e9;
+          color: #fff;
+        }
+      }
+      @container box (min-width:251px) {
+        #c-container p {
+          background: #dc2626;
+        }
+      }
+      #c-nesting {
+        & .a {
+          background: #c4b5fd;
+          &:not(.x) {
+            padding: 8px;
+          }
+        }
+        @media (min-width: 600px) {
+          .b {
+            background: #6ee7b7;
+          }
+        }
+      }
+      @scope (#c-nesting) to (.stop) {
+        em {
+          color: #be123c;
+          font-weight: 700;
+        }
+      }
+      @property --tilt {
+        syntax: "<angle>";
+        inherits: false;
+        initial-value: 20deg;
+      }
+      #c-property .pic {
+        background: conic-gradient(from var(--tilt), #f43f5e 25%, #3b82f6 0 50%, #facc15 0 75%, #22c55e 0);
+      }
+      #c-clamp p {
+        margin: 0;
+        width: 200px;
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        overflow: hidden;
+      }
+      #c-clamp b {
+        font-size: 30px;
+        line-height: 40px;
+        background: linear-gradient(90deg, #db2777, #2563eb);
+        -webkit-background-clip: text;
+        background-clip: text;
+        -webkit-text-fill-color: transparent;
+      }
+      #c-shorthand {
+        --pad: 10px;
+        --line: 4px solid #0d9488;
+      }
+      #c-shorthand p {
+        padding: var(--pad) 30px;
+        border: var(--line);
+        border-left-width: 16px;
+        margin: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>CSS</h1>
+      <section class="case" id="c-mask">
+        <h2>mask and mask-image svg</h2>
+        <i class="pic"></i> <i class="pic"></i>
+      </section>
+      <section class="case" id="c-mask-data">
+        <h2>mask from a data url variable</h2>
+        <i class="pic"></i>
+      </section>
+      <section class="case" id="c-background">
+        <h2>background-image</h2>
+        <i class="pic"></i>
+      </section>
+      <section class="case" id="c-backgrounds">
+        <h2>multiple backgrounds</h2>
+        <i class="pic"></i>
+      </section>
+      <section class="case" id="c-image-set">
+        <h2>image-set</h2>
+        <i class="pic"></i>
+      </section>
+      <section class="case" id="c-border-image">
+        <h2>border-image</h2>
+        <i class="pic"></i>
+      </section>
+      <section class="case" id="c-list">
+        <h2>list-style-image</h2>
+        <ul style="margin: 0; padding: 0">
+          <li>One
+          <li>Two
+          <li>Three
+        </ul>
+      </section>
+      <section class="case" id="c-cursor">
+        <h2>cursor url (checked by value)</h2>
+        <i class="pic"></i>
+      </section>
+      <section class="case" id="c-before"><h2>::before content url</h2></section>
+      <section class="case" id="c-relative">
+        <h2>relative url, other folder</h2>
+        <i class="pic"></i>
+      </section>
+      <section class="case" id="c-escaped">
+        <h2>quoted and escaped url</h2>
+        <i class="pic"></i> <i class="pic"></i>
+      </section>
+      <section class="case" id="c-var-url">
+        <h2>url in a variable</h2>
+        <i class="pic"></i>
+      </section>
+      <section class="case" id="c-import">
+        <h2>@import chain, media, layer, supports</h2>
+        <div class="second">second</div>
+        <div class="third"></div>
+        <div class="wide">wide</div>
+        <div class="layered">layered</div>
+      </section>
+      <section class="case" id="c-layer">
+        <h2>@layer order</h2>
+        <p>Green wins</p>
+      </section>
+      <section class="case" id="c-supports">
+        <h2>@supports</h2>
+        Green background
+      </section>
+      <section class="case" id="c-container">
+        <h2>@container</h2>
+        <div class="box"><p>Blue</p></div>
+      </section>
+      <section class="case" id="c-sheet-media">
+        <h2>link media attribute</h2>
+        <p class="on">Green</p>
+      </section>
+      <section class="case" id="c-disabled">
+        <h2>disabled sheet</h2>
+        White background
+      </section>
+      <section class="case" id="c-cdn-cors">
+        <h2>cdn sheet with cors</h2>
+        <i class="pic"></i> Blue
+      </section>
+      <section class="case" id="c-cdn-closed">
+        <h2>cdn sheet without cors</h2>
+        <i class="pic"></i> <span class="more">Yellow</span>
+      </section>
+      <section class="case" id="c-adopted">
+        <h2>adopted sheet</h2>
+        <p>Adopted purple</p>
+      </section>
+      <section class="case" id="c-insert-rule">
+        <h2>insertRule css-in-js</h2>
+        <p class="css-1x">Orange pill</p>
+      </section>
+      <section class="case" id="c-nesting">
+        <h2>nesting and @scope</h2>
+        <p class="a">a</p>
+        <p class="b">b <em>em</em></p>
+      </section>
+      <section class="case" id="c-property">
+        <h2>@property</h2>
+        <i class="pic"></i>
+      </section>
+      <section class="case" id="c-clamp">
+        <h2>line-clamp, clipped text</h2>
+        <p>Two lines of this long paragraph stay and the rest is cut off with an ellipsis at the end.</p>
+        <b>Gradient text</b>
+      </section>
+      <section class="case" id="c-shorthand">
+        <h2>shorthand with var()</h2>
+        <p>Teal border</p>
+      </section>
+    </main>
+    <script>
+      document.querySelector("#off").sheet.disabled = true
+      const sheet = new CSSStyleSheet()
+      sheet.replaceSync("#c-adopted p{background:#7e22ce;color:#fff;padding:12px}")
+      document.adoptedStyleSheets = [sheet]
+      const js = document.head.appendChild(document.createElement("style"))
+      js.sheet.insertRule(".css-1x{display:inline-block;background:#fb923c;border-radius:99px;padding:8px 24px}")
+      js.sheet.insertRule("@media (min-width:600px){.css-1x{border:4px dashed #7c2d12}}", 1)
+    </script>
+  </body>
+</html>

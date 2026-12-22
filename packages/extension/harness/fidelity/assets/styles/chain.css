@@ -1,0 +1,11 @@
+@import "deep/second.css";
+@import url(deep/wide.css) screen and (min-width: 300px);
+@import url("deep/print.css") print;
+@import url("deep/layered.css") layer(chain) supports(display: grid);
+@import url("deep/unsupported.css") supports(display: nonsense);
+#c-import {
+  color: #1d4ed8;
+}
+#c-import .layered {
+  background: #bbf7d0;
+}

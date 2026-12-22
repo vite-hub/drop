@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>Canvas</title>
+    {{base}}
+    <style>
+      canvas,
+      .chart {
+        display: block;
+        width: 280px;
+        height: 104px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Canvas</h1>
+      <section class="case" id="c-canvas-2d">
+        <h2>canvas 2d chart</h2>
+        <canvas id="chart" width="560" height="208"></canvas>
+      </section>
+      <section class="case" id="c-webgl">
+        <h2>webgl, kept buffer</h2>
+        <canvas id="gl1" width="280" height="104"></canvas>
+      </section>
+      <section class="case" id="c-webgl-loop">
+        <h2>webgl drawn every frame</h2>
+        <canvas id="gl2" width="280" height="104"></canvas>
+      </section>
+      <section class="case" id="c-webgl-once">
+        <h2>webgl drawn once</h2>
+        <canvas id="gl3" width="280" height="104"></canvas>
+      </section>
+      <section class="case" id="c-webgl-clear">
+        <h2>see-through webgl drawn once</h2>
+        <div style="background: linear-gradient(90deg, #fde047, #38bdf8); opacity: 0.8">
+          <canvas id="gl4" width="280" height="104" style="border-radius: 20px"></canvas>
+        </div>
+      </section>
+      <section class="case" id="c-canvas-empty">
+        <h2>canvas nobody has used</h2>
+        <canvas width="280" height="104"></canvas>
+      </section>
+      <section class="case" id="c-chart-svg">
+        <h2>chart library svg</h2>
+        <svg class="chart" viewBox="0 0 280 104" role="img">
+          <defs>
+            <clipPath id="plot-1"><rect x="30" y="4" width="240" height="80" /></clipPath>
+            <linearGradient id="area-1" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="5%" stop-color="#8884d8" stop-opacity=".8" />
+              <stop offset="95%" stop-color="#8884d8" stop-opacity="0" />
+            </linearGradient>
+          </defs>
+          <g class="grid" stroke="#ccc" stroke-dasharray="3 3">
+            <line x1="30" x2="270" y1="24" y2="24" />
+            <line x1="30" x2="270" y1="54" y2="54" />
+          </g>
+          <g clip-path="url(#plot-1)">
+            <path fill="url(#area-1)" fill-opacity=".6" d="M30 70L90 40L150 60L210 20L290 44V84H30Z" />
+            <path fill="none" stroke="#8884d8" stroke-width="2" d="M30 70L90 40L150 60L210 20L290 44" />
+          </g>
+          <g class="ticks" font-size="10" fill="#666">
+            <text x="26" y="28" text-anchor="end">200</text>
+            <text x="26" y="58" text-anchor="end">100</text>
+            <text transform="translate(90,98)" text-anchor="middle"><tspan x="0" dy="0">Feb</tspan></text>
+            <text transform="translate(210,98)" text-anchor="middle"><tspan x="0" dy="0">Apr</tspan></text>
+          </g>
+          <circle cx="210" cy="20" r="4" fill="#fff" stroke="#8884d8" stroke-width="2" />
+        </svg>
+      </section>
+    </main>
+    <script>
+      const c = chart.getContext("2d")
+      c.fillStyle = "#f1f5f9"
+      c.fillRect(0, 0, 560, 208)
+      ;[90, 150, 60, 190, 120].forEach((h, i) => {
+        c.fillStyle = "hsl(" + i * 70 + " 80% 45%)"
+        c.fillRect(30 + i * 104, 208 - h, 70, h)
+      })
+      c.fillStyle = "#111"
+      c.font = "28px sans-serif"
+      c.fillText("Revenue", 20, 40)
+      function paint(gl) {
+        gl.clearColor(0.1, 0.1, 0.4, 1)
+        gl.clear(gl.COLOR_BUFFER_BIT)
+        gl.enable(gl.SCISSOR_TEST)
+        gl.scissor(40, 20, 90, 60)
+        gl.clearColor(1, 0.6, 0, 1)
+        gl.clear(gl.COLOR_BUFFER_BIT)
+        gl.scissor(150, 40, 90, 60)
+        gl.clearColor(0, 0.8, 0.5, 1)
+        gl.clear(gl.COLOR_BUFFER_BIT)
+        gl.disable(gl.SCISSOR_TEST)
+      }
+      paint(gl1.getContext("webgl", { preserveDrawingBuffer: true }))
+      paint(gl3.getContext("webgl", { alpha: false }))
+      const clear = gl4.getContext("webgl2")
+      clear.enable(clear.SCISSOR_TEST)
+      clear.scissor(20, 20, 100, 60)
+      clear.clearColor(0.4, 0, 0.3, 0.5)
+      clear.clear(clear.COLOR_BUFFER_BIT)
+      clear.scissor(140, 20, 100, 60)
+      clear.clearColor(0, 0.4, 0.2, 1)
+      clear.clear(clear.COLOR_BUFFER_BIT)
+      const loop = gl2.getContext("webgl")
+      ;(function frame() {
+        paint(loop)
+        requestAnimationFrame(frame)
+      })()
+    </script>
+  </body>
+</html>
