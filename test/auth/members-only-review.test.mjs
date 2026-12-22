@@ -44,6 +44,7 @@ test("a members-only Drop lets every review.js route through to its token check"
     ["OPTIONS", "/api/review/seen"],
     ["POST", "/api/review/seen"],
     ["GET", "/api/review/prompt"],
+    ["GET", "/api/review/link"],
     ["OPTIONS", "/api/review/folder/refresh"],
     ["POST", "/api/review/folder/refresh"],
   ]) {

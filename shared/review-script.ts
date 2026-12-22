@@ -605,25 +605,31 @@ const EXTENSION_TRANSPORT = String.raw`// One message to the extension's backgro
   };
   const openReview = () => openInDrop("review");
   const shareReview = () => openInDrop("share");
-  const copyReviewLink = () => openInDrop("copy-link");
-  const copyCommentLink = (n, reply) => openInDrop("copy-link", n, reply);
-  async function copyPrompt() {
+  // Copies here, from the extension's side of the page. Drop's window copies when Drop is older or the page blocks it.
+  async function copyFromDrop(path, field, copied, missing, otherwise) {
     const target = targetId, origin = drop;
     const current = () => !signal.aborted && targetId === target && drop === origin;
     try {
-      const response = await hostCall("/api/review/prompt", "GET");
+      const response = await hostCall(path, "GET");
       if (response.ok) {
-        const { prompt } = await response.json();
+        const text = (await response.json())[field];
         if (!current()) return;
-        if (!prompt) return say("No comment is waiting for an answer.");
-        await navigator.clipboard.writeText(prompt);
-        if (current()) say("Prompt copied.");
+        if (!text) return say(missing);
+        await navigator.clipboard.writeText(text);
+        if (current()) say(copied);
         return;
       }
     } catch (e) {}
-    if (!current()) return;
-    void openInDrop("copy-prompt");
-  }`
+    if (current()) void otherwise();
+  }
+  function copyCommentLink(comment, reply) {
+    const query = new URLSearchParams({ path: reviewLocation().path });
+    if (comment) query.set("comment", comment);
+    if (comment && reply) query.set("reply", reply);
+    return copyFromDrop("/api/review/link?" + query, "link", "Link copied.", "Couldn't copy the link.", () => openInDrop("copy-link", comment, reply));
+  }
+  const copyReviewLink = () => copyCommentLink(reviewLocation().comment);
+  const copyPrompt = () => copyFromDrop("/api/review/prompt", "prompt", "Prompt copied.", "No comment is waiting for an answer.", () => openInDrop("copy-prompt"));`
 
 const EXTENSION_CAPTURE = String.raw`${DESCRIBE_PINNED}
   const MAX_BYTES = 4 * 1024 * 1024;
