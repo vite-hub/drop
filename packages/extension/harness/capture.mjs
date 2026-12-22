@@ -89,7 +89,7 @@ try {
     <style>h1 {color: rgb(20, 40, 100)} .secret {display:none}</style>
     ${pathname === "/detail" ? "<style>h1 {color: green}</style>" : ""}
     <body class="layout" style="margin: 12px"><h1 hidden>hidden-secret</h1>${screens[pathname]}
-    <input type="password" value="password-secret"><textarea>draft-secret</textarea>
+    <input type="password" value="password-secret"><textarea>draft kept</textarea>
     <div class="secret">hidden-secret</div><script>window.test = 'script-secret'</script>
     <a href="https://elsewhere.example.org/">External</a>`)
   })
@@ -156,16 +156,16 @@ try {
   )
   const view = copy.frameLocator("iframe")
   await view.getByRole("heading", { name: "Home" }).waitFor()
-  assert.equal(await view.locator("h1").evaluate((el) => getComputedStyle(el).color), "rgb(20, 40, 100)")
+  assert.equal(await view.locator("h1:not([hidden])").evaluate((el) => getComputedStyle(el).color), "rgb(20, 40, 100)")
   assert.equal(await view.locator("body.layout").evaluate((el) => getComputedStyle(el).margin), "12px")
   await view.getByRole("link", { name: "Members" }).click()
   await view.getByRole("heading", { name: "Members" }).waitFor()
   await view.getByRole("link", { name: "Details" }).click()
   await view.getByRole("heading", { name: "Details" }).waitFor()
-  assert.equal(await view.locator("h1").evaluate((el) => getComputedStyle(el).color), "rgb(0, 128, 0)")
+  assert.equal(await view.locator("h1:not([hidden])").evaluate((el) => getComputedStyle(el).color), "rgb(0, 128, 0)")
   await view.getByLabel("Captured screens").selectOption({ index: 3 })
   await view.getByRole("heading", { name: "Edit member" }).waitFor()
-  assert.equal(await view.locator("h1").evaluate((el) => getComputedStyle(el).color), "rgb(255, 0, 0)")
+  assert.equal(await view.locator("h1:not([hidden])").evaluate((el) => getComputedStyle(el).color), "rgb(255, 0, 0)")
   await view.getByLabel("Captured screens").selectOption({ index: 0 })
   await view.getByRole("heading", { name: "Home" }).waitFor()
   await site.reload()

@@ -1,0 +1,4 @@
+@import url("parts/third.css");
+#c-import .second {
+  border-left: 12px solid #7c3aed;
+}

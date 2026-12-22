@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>App shell</title>
+    {{base}}
+    <style>
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        overflow: hidden;
+      }
+      body > #app {
+        height: 100%;
+        display: grid;
+        grid-template: 48px 1fr/220px 1fr;
+      }
+      #c-bar {
+        grid-column: 1/-1;
+        background: #111827;
+        color: #fff;
+        padding: 12px;
+      }
+      #c-side {
+        background: #e0e7ff;
+        padding: 12px;
+      }
+      #c-main {
+        overflow: auto;
+        padding: 12px;
+      }
+      #c-main p {
+        margin: 0;
+        height: 60px;
+      }
+      #c-main p:nth-child(odd) {
+        background: #fef3c7;
+      }
+      #c-fixed {
+        position: fixed;
+        right: 20px;
+        bottom: 20px;
+        width: 140px;
+        height: 44px;
+        background: #be123c;
+        color: #fff;
+        padding: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <header id="c-bar">App shell</header>
+      <nav id="c-side">Full height</nav>
+      <article id="c-main">
+        <p>1
+        <p>2
+        <p>3
+        <p>4
+        <p>5
+        <p>6
+        <p>7
+        <p>8
+        <p>9
+        <p>10
+        <p>11
+        <p>12
+        <p>13
+        <p>14
+        <p>15
+        <p>16
+      </article>
+    </div>
+    <aside id="c-fixed">Fixed corner</aside>
+    <script>
+      document.querySelector("#c-main").scrollTop = 200
+    </script>
+  </body>
+</html>

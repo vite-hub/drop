@@ -1,6 +1,8 @@
 import { browser } from "wxt/browser"
+import { originPattern } from "./deployment"
 import { isFirefox } from "./permissions"
-import { readScreen, type Screen } from "./screen"
+import type { LoadedScreen } from "./assets"
+import type { Screen } from "./screen"
 
 const MAX_PAGES = 40
 const actions =
@@ -47,7 +49,41 @@ export async function waitForPage(
   }
 }
 
-async function visit(url: URL, signal: AbortSignal, { windowId, cookieStoreId }: SourceTab) {
+function nextFrame() {
+  document.dispatchEvent(new Event("drop-frame"))
+  for (const animation of document.getAnimations()) {
+    const endless = animation.effect?.getComputedTiming().endTime === Infinity
+    if (animation.playState === "running" && animation.timeline === document.timeline && !endless) animation.finish()
+  }
+}
+
+async function settle(tabId: number) {
+  for (const end = Date.now() + 650; Date.now() < end; await wait(50))
+    await browser.scripting.executeScript({ target: { tabId }, func: nextFrame })
+}
+
+export async function withFrames<T>(origin: string, task: () => Promise<T>) {
+  const id = `frames-${crypto.randomUUID()}`
+  await browser.scripting.registerContentScripts([
+    {
+      id,
+      matches: [originPattern(origin)],
+      js: ["/content-scripts/frames.js"],
+      world: "MAIN",
+      runAt: "document_start",
+      persistAcrossSessions: false,
+    },
+  ])
+  try {
+    return await task()
+  } finally {
+    await browser.scripting.unregisterContentScripts({ ids: [id] })
+  }
+}
+
+export type ReadTab = (tabId: number, url: string, loading?: boolean) => Promise<LoadedScreen | null | undefined>
+
+async function visit(url: URL, signal: AbortSignal, { windowId, cookieStoreId }: SourceTab, read: ReadTab) {
   const { id } = await browser.tabs.create({
     url: url.href,
     active: false,
@@ -55,19 +91,16 @@ async function visit(url: URL, signal: AbortSignal, { windowId, cookieStoreId }:
     ...(cookieStoreId ? { cookieStoreId } : {}),
   })
   if (id === undefined) return
+  const stopped = new Promise<undefined>((resolve) => signal.addEventListener("abort", () => resolve(undefined)))
   try {
     const deadline = Date.now() + 12000
     while (!signal.aborted && Date.now() < deadline) {
       const loaded = await waitForPage(id, signal, cookieStoreId, deadline)
       if (!loaded || loaded.origin !== url.origin || loaded.pathname !== url.pathname) return
-      await wait(650)
+      await settle(id)
       if (signal.aborted || (await browser.tabs.get(id)).active) return
-      const [frame] = await browser.scripting.executeScript({
-        target: { tabId: id },
-        func: readScreen,
-        args: [url.href, Date.now() < deadline - 1000],
-      })
-      if (frame?.result) return frame.result
+      const screen = await Promise.race([read(id, url.href, Date.now() < deadline - 1000), stopped])
+      if (screen) return screen
     }
   } finally {
     const tab = await browser.tabs.get(id).catch(() => undefined)
@@ -80,8 +113,9 @@ export async function crawl(
   depth: number,
   signal: AbortSignal,
   canVisit: (url: URL) => Promise<boolean>,
-  append: (screen: Screen) => Promise<void>,
+  append: (screen: LoadedScreen) => Promise<void>,
   source: SourceTab,
+  read: ReadTab,
 ) {
   if (isFirefox && !source.cookieStoreId) return "Couldn’t identify the Firefox container. Add screens manually."
   const { origin, pathname } = new URL(first.url)
@@ -99,7 +133,7 @@ export async function crawl(
       const screens = await Promise.all(
         batch.map(async (url) => {
           if (!(await canVisit(url)) || signal.aborted) return
-          return visit(url, signal, source).catch(() => undefined)
+          return visit(url, signal, source, read).catch(() => undefined)
         }),
       )
       for (const screen of screens) {

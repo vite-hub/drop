@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>Responsive</title>
+    {{base}}
+    <style>
+      main {
+        width: auto;
+      }
+      .case {
+        width: min(316px, 100%);
+      }
+      .hidden {
+        display: none;
+      }
+      .flex {
+        display: flex;
+      }
+      .grid {
+        display: grid;
+        gap: 6px;
+      }
+      .grid-cols-1 {
+        grid-template-columns: 1fr;
+      }
+      .bar {
+        background: #1d4ed8;
+        color: #fff;
+        padding: 10px;
+        gap: 12px;
+      }
+      .menu {
+        background: #be123c;
+        color: #fff;
+        padding: 10px;
+      }
+      @media (min-width: 768px) {
+        .md\:flex {
+          display: flex;
+        }
+        .md\:hidden {
+          display: none;
+        }
+        .md\:block {
+          display: block;
+        }
+        .md\:grid-cols-3 {
+          grid-template-columns: repeat(3, 1fr);
+        }
+        .md\:text-2xl {
+          font-size: 24px;
+          line-height: 32px;
+        }
+      }
+      @media (width < 768px) {
+        .max-md\:sr-only {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          overflow: hidden;
+        }
+      }
+      .grid i {
+        background: #fcd34d;
+        padding: 6px;
+      }
+      .fluid {
+        font-size: clamp(14px, 2.2vw, 30px);
+        line-height: 1.2;
+      }
+      .cq {
+        container-type: inline-size;
+      }
+      .cq b {
+        display: none;
+      }
+      @container (width > 310px) {
+        .cq b {
+          display: block;
+        }
+        .cq u {
+          display: none;
+        }
+      }
+      #c-cq {
+        width: min(400px, 100%);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Responsive</h1>
+      <section class="case" id="c-nav">
+        <h2>hidden md:flex and md:hidden</h2>
+        <nav class="bar hidden md:flex">
+          <span>Docs</span><span>Pricing</span><img src="/icons/bullet.svg" alt="" />
+        </nav>
+        <button class="menu md:hidden">Menu</button>
+      </section>
+      <section class="case" id="c-grid">
+        <h2>columns</h2>
+        <div class="grid grid-cols-1 md:grid-cols-3"><i>1</i><i>2</i><i>3</i></div>
+      </section>
+      <section class="case" id="c-fluid">
+        <h2>clamp, vw, text size</h2>
+        <p class="fluid">Fluid type</p>
+        <p class="md:text-2xl">Larger</p>
+      </section>
+      <section class="case" id="c-cq">
+        <h2>container query</h2>
+        <div class="cq"><b>Wide card</b><u>Narrow card</u></div>
+      </section>
+    </main>
+  </body>
+</html>

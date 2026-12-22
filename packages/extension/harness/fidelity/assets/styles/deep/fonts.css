@@ -1,0 +1,28 @@
+@font-face {
+  font-family: Display;
+  src:
+    url("../../fonts/display.eot?#iefix") format("embedded-opentype"),
+    url(../../fonts/display.woff2) format("woff2"),
+    url("../../fonts/display.woff") format("woff");
+  font-weight: 400;
+}
+@font-face {
+  font-family: Icons;
+  src: url("../../fonts/icons.woff2") format("woff2");
+}
+@font-face {
+  font-family: Never;
+  src: url(../../fonts/never-used.woff2) format("woff2");
+}
+.display {
+  font:
+    32px/40px Display,
+    monospace;
+}
+.icon-font::before {
+  content: "\2605\25A0\25B2";
+  font:
+    48px/60px Icons,
+    monospace;
+  color: #b91c1c;
+}

@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>Layout</title>
+    {{base}}
+    <style>
+      #c-sticky-bar {
+        position: sticky;
+        top: 0;
+        z-index: 5;
+        height: 50px;
+        margin: 0 -16px 16px;
+        background: repeating-linear-gradient(90deg, #1e3a8a 0 60px, #38bdf8 60px 80px);
+        color: #fff;
+      }
+      .glass {
+        position: absolute;
+        inset: 40px 60px;
+        backdrop-filter: blur(6px) hue-rotate(90deg);
+        background: rgb(255 255 255 / 30%);
+      }
+      .scroller {
+        height: 104px;
+        overflow: auto;
+        border: 2px solid #111;
+      }
+      .scroller p {
+        margin: 0;
+        height: 40px;
+      }
+      .scroller p:nth-child(3n) {
+        background: #fbbf24;
+      }
+      .scroller p:nth-child(3n + 1) {
+        background: #34d399;
+      }
+      .wide {
+        display: flex;
+        width: 900px;
+        height: 80px;
+      }
+      .wide i {
+        flex: none;
+        width: 100px;
+      }
+      .wide i:nth-child(odd) {
+        background: #fb7185;
+      }
+      .wide i:nth-child(even) {
+        background: #60a5fa;
+      }
+      .head {
+        position: sticky;
+        top: 0;
+        height: 28px;
+        background: #111;
+        color: #fff;
+      }
+      .tall {
+        width: 100%;
+        height: 900px;
+        background: repeating-linear-gradient(#fff 0 60px, #f1f5f9 0 120px);
+      }
+    </style>
+  </head>
+  <body>
+    <header id="c-sticky-bar">Sticky header</header>
+    <main>
+      <h1>Layout</h1>
+      <section class="case" id="c-scroll-y">
+        <h2>container scrolled down</h2>
+        <div class="scroller" id="sy">
+          <p>1
+          <p>2
+          <p>3
+          <p>4
+          <p>5
+          <p>6
+          <p>7
+          <p>8
+        </div>
+      </section>
+      <section class="case" id="c-scroll-x">
+        <h2>container scrolled right</h2>
+        <div class="scroller" id="sx">
+          <div class="wide"><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i></div>
+        </div>
+      </section>
+      <section class="case" id="c-sticky-in">
+        <h2>sticky inside a scroller</h2>
+        <div class="scroller" id="ss">
+          <div class="head">Sticky row</div>
+          <p>1
+          <p>2
+          <p>3
+          <p>4
+          <p>5
+        </div>
+      </section>
+      <section class="case" id="c-table">
+        <h2>table</h2>
+        <table border="1" cellpadding="6" bgcolor="#fef3c7">
+          <tr>
+            <th colspan="2" align="right">Two columns</th>
+          </tr>
+          <tr>
+            <td nowrap>A</td>
+            <td bgcolor="#a7f3d0">B</td>
+          </tr>
+        </table>
+      </section>
+      <section class="case" id="c-iframe">
+        <h2>iframe keeps its space</h2>
+        <iframe src="about:blank" style="width: 120px; height: 60px; border: 4px solid #64748b"></iframe
+        ><span>beside</span>
+      </section>
+      <section class="case" id="c-backdrop">
+        <h2>backdrop-filter</h2>
+        <div style="height: 100px; background: repeating-linear-gradient(90deg, #dc2626 0 20px, #fde047 0 40px)"></div>
+        <div class="glass"></div>
+      </section>
+      <div class="tall"></div>
+      <section class="case" id="c-below">
+        <h2>block below the fold</h2>
+        Same place
+      </section>
+      <div class="tall"></div>
+    </main>
+    <script>
+      function place() {
+        sy.scrollTop = 90
+        sx.scrollLeft = 260
+        ss.scrollTop = 70
+      }
+      place()
+      setTimeout(place, 200) // a new frame has no height yet
+    </script>
+  </body>
+</html>

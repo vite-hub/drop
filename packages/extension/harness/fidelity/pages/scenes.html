@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>Scenes</title>
+    {{base}}
+    <style>
+      body {
+        margin: 0;
+      }
+      .scene {
+        height: 1536px;
+      }
+      .pin {
+        position: sticky;
+        top: 0;
+        height: 768px;
+        padding: 200px 40px 0;
+        opacity: 0;
+        transition: opacity 0.3s;
+        font: 40px/1.2 sans-serif;
+      }
+      .pin.on {
+        opacity: 1;
+      }
+      .late {
+        visibility: hidden;
+      }
+      .on .late {
+        visibility: visible;
+      }
+      .chip {
+        display: none;
+      }
+      .on .chip {
+        display: inline-block;
+        background: #fde047;
+      }
+      .top {
+        position: fixed;
+        inset: 0 0 auto;
+        height: 48px;
+        background: #0f172a;
+        color: #fff;
+      }
+      .top b {
+        display: none;
+      }
+      .down .top b {
+        display: inline;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="top">Shop <b>Start now</b></div>
+    <section class="scene" style="background: #fee2e2"><div class="pin">First scene</div></section>
+    <section class="scene" style="background: #dcfce7">
+      <div class="pin">Second scene <span class="late">with a late line</span> <i class="chip">new</i></div>
+    </section>
+    <section class="scene" style="background: #dbeafe">
+      <div class="pin">Third scene <img data-src="/img/photo.png" width="240" height="160" alt="" /></div>
+    </section>
+    <script>
+      const scenes = [...document.querySelectorAll(".scene")]
+      function play() {
+        document.documentElement.classList.toggle("down", scrollY > 300)
+        for (const scene of scenes) {
+          const { top, bottom } = scene.getBoundingClientRect()
+          const on = top < 400 && bottom > 400
+          scene.firstElementChild.classList.toggle("on", on)
+          const image = on && scene.querySelector("img[data-src]")
+          if (image) {
+            image.src = image.dataset.src
+            image.removeAttribute("data-src")
+          }
+        }
+      }
+      addEventListener("scroll", play)
+      play()
+    </script>
+  </body>
+</html>

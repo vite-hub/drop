@@ -1,76 +1,240 @@
 import { escapeUTF8 as escapeHtml } from "entities"
+import type { Files } from "./assets"
+import type { Scene } from "./scenes"
 import type { Screen } from "./screen"
 
 export interface SavedScreen extends Screen {
   styles: number[]
 }
 
-export function snapshotHtml(screens: SavedScreen[]) {
+export function snapshotHtml(screens: SavedScreen[], files: Files) {
+  const urls = [...new Set(screens.flatMap(({ assets }) => assets))].filter((url) => url in files)
+  const numbers = new Map(urls.map((url, index) => [encodeURIComponent(url), index]))
+  const short = (text: string) =>
+    text
+      .replace(/@import\s+url\("drop-asset:[^;]*;/g, "")
+      .replace(/drop-asset:([\w.~!*'()%-]+)/g, (_, url: string) => `drop-asset:${numbers.get(url) ?? ""}`)
+  const data = JSON.stringify(urls.map((url) => files[url])).replaceAll("<", "\\u003c")
   const sheets = screens
     .flatMap((screen) => screen.css)
-    .map((sheet) => `<style data-sheet>${sheet.replace(/<(?=\/style)/gi, "\\3c ")}</style>`)
-  const options = screens.map(({ title }, index) => `<option>${index + 1}. ${escapeHtml(title)}</option>`)
+    .map((sheet) => `<style>${short(sheet).replace(/<(?=\/style)/gi, "\\3c ")}</style>`)
   const paths = new Map<string, number>()
   screens.forEach(({ url }, index) => {
     const { pathname } = new URL(url)
     if (!paths.has(pathname)) paths.set(pathname, index)
   })
-  const templates = screens.map(({ html, links, theme, bodyClass, bodyStyle, styles }) => {
-    const targets = links.map((url) => {
-      const exact = screens.findIndex((screen) => screen.url === url)
-      return exact >= 0 ? exact : (paths.get(new URL(url).pathname) ?? -1)
+  const templates = screens.map(({ url: page, title, html, links, root, body, styles }, current) => {
+    const targets = links.map((link) => {
+      const [address, id] = link.split("#")
+      const known = id && html.includes(`id="${escapeHtml(id)}"`)
+      if (known && address === page.split("#")[0]) return `${current}#${id}`
+      const exact = screens.findIndex((screen) => screen.url === link)
+      return exact >= 0 ? exact : (paths.get(new URL(link).pathname) ?? "")
     })
-    return `<template data-targets="${targets.join(",")}" data-styles="${styles.join(",")}" data-theme="${escapeHtml(theme)}" data-body-class="${escapeHtml(bodyClass)}" data-body-style="${escapeHtml(bodyStyle)}">\n${html}\n</template>`
+    const attributes = {
+      title,
+      targets: targets.join(" "),
+      styles: styles.join(" "),
+      root: short(JSON.stringify(root)),
+      body: short(JSON.stringify(body)),
+    }
+    const list = Object.entries(attributes).map(([name, value]) => ` data-${name}="${escapeHtml(value)}"`)
+    return `<template${list.join("")}>${short(html)}</template>`
   })
   return `<!doctype html>
 <html><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(screens[0]!.title)}</title>
-${sheets.join("\n")}
-<style data-controls>
-[data-screen-picker]{position:fixed;right:12px;bottom:12px;z-index:2147483647;max-width:min(18rem,90vw);padding:6px 10px;border:1px solid GrayText;border-radius:6px;font:14px system-ui;background:Canvas;color:CanvasText;appearance:auto}
-[data-screen-link]{cursor:pointer}
-</style></head>
-<body>
-<select aria-label="Captured screens" data-screen-picker ${screens.length === 1 ? "hidden" : ""}>${options.join("")}</select>
+<!-- This page has its own --background: Drop leaves its theme out. -->
+<template data-sheets>${sheets.join("\n")}</template>
 ${templates.join("\n")}
-<div data-screen style="display:contents"></div>
-<script>
-{
-  const picker = document.querySelector("[data-screen-picker]")
-  const screens = document.querySelectorAll("template[data-targets]")
-  const sheets = document.querySelectorAll("style[data-sheet]")
-  const view = document.querySelector("[data-screen]")
-  function show(index) {
-    const screen = screens[index]
-    const targets = screen.dataset.targets.split(",")
-    const styles = screen.dataset.styles.split(",")
-    const controls = document.querySelector("style[data-controls]")
-    sheets.forEach(sheet => sheet.remove())
-    for (const id of styles) {
-      if (id !== "") controls.before(sheets[id])
-    }
-    document.documentElement.className = screen.dataset.theme
-    document.body.className = screen.dataset.bodyClass
-    document.body.style.cssText = screen.dataset.bodyStyle
-    view.replaceChildren(screen.content.cloneNode(true))
-    for (const link of view.querySelectorAll("[data-link]")) {
-      const target = Number(targets[link.dataset.link])
-      if (target < 0) continue
-      link.removeAttribute("inert")
-      link.setAttribute("role", "link")
-      link.tabIndex = 0
-      link.dataset.screenLink = target
-      link.onclick = event => { event.preventDefault(); show(target) }
-      link.onkeydown = event => { if (event.key === "Enter") show(target) }
-    }
-    picker.selectedIndex = index
-    scrollTo(0, 0)
-  }
-  picker.onchange = () => show(picker.selectedIndex)
-  show(0)
+<script type="application/json" data-assets>${data}</script>
+</head><body><script>(${showScreens.toString()})()</script></body></html>`
 }
-</script>
-</body></html>`
+
+function showScreens() {
+  const root = document.documentElement
+  const { body } = document
+  document.currentScript!.remove()
+  Object.assign(self, { __dropPickerOn: true })
+  // SAFETY: snapshotHtml wrote this list and the attributes that dress() reads into the same file.
+  // doctor-disable-next-line typescript/boundaries/no-unvalidated-deserialization
+  const assets = JSON.parse(document.querySelector("script[data-assets]")!.textContent) as string[]
+  const sheets = document.querySelector<HTMLTemplateElement>("template[data-sheets]")!.content.children
+  const screens = document.querySelectorAll<HTMLTemplateElement>("template[data-targets]")
+  const styles = new Map<string, HTMLStyleElement>()
+  let worn = ""
+  let shown: ChildNode[] = []
+  let elements: HTMLElement[] = []
+
+  const host = document.createElement("drop-screens")
+  host.popover = "manual"
+  const shadow = host.attachShadow({ mode: "open" })
+  shadow.innerHTML = `<style>
+:host{all:initial!important;position:fixed!important;inset:auto 12px 12px auto!important;z-index:2147483647!important;color-scheme:light dark!important}
+:host::backdrop{display:none!important}
+select{max-width:min(18rem,90vw);padding:6px 10px;border:1px solid GrayText;border-radius:6px;font:14px system-ui;background:Canvas;color:CanvasText}
+</style><select data-screen-picker aria-label="Captured screens"></select>`
+  const picker = shadow.querySelector("select")!
+  screens.forEach((screen, index) => picker.add(new Option(`${index + 1}. ${screen.dataset.title}`)))
+  picker.addEventListener("change", () => show(picker.selectedIndex))
+
+  const fill = (text: string) =>
+    text.replace(/drop-asset:(\d*)/g, (_, index: string) => assets[Number(index || -1)] || "data:,")
+
+  const within = (node: ParentNode): HTMLElement[] =>
+    [...node.querySelectorAll<HTMLElement>("*")].flatMap((el) =>
+      el.shadowRoot ? [el, ...within(el.shadowRoot)] : [el],
+    )
+
+  function dress(el: HTMLElement, attributes: string) {
+    const classes = [...el.classList].filter((name) => name.startsWith("drop-"))
+    const variables = [...el.style].filter((name) => name.startsWith("--drop-"))
+    const values = variables.map((name) => el.style.getPropertyValue(name))
+    for (const name of el.getAttributeNames()) if (!name.startsWith("data-drop-")) el.removeAttribute(name)
+    // SAFETY: see `assets`.
+    // doctor-disable-next-line typescript/boundaries/no-unvalidated-deserialization
+    const kept = JSON.parse(attributes) as Record<string, string>
+    for (const [name, value] of Object.entries(kept)) el.setAttribute(name, fill(value))
+    el.classList.add(...classes)
+    variables.forEach((name, index) => el.style.setProperty(name, values[index]!))
+  }
+
+  function prepare(el: HTMLElement, targets: string[]) {
+    for (const name of el.getAttributeNames()) {
+      const text = el.getAttribute(name)!
+      if (!text.includes("drop-asset:")) continue
+      const value = fill(text)
+      if (value.startsWith("data:,")) el.removeAttribute(name)
+      else el.setAttribute(name, value)
+    }
+    const { localName, dataset } = el
+    if (localName === "style") el.textContent = fill(el.textContent)
+    if (dataset.indeterminate !== undefined && el instanceof HTMLInputElement) el.indeterminate = true
+    if (dataset.draw && el instanceof HTMLCanvasElement) {
+      const image = new Image()
+      image.addEventListener("load", () => el.getContext("2d")!.drawImage(image, 0, 0))
+      image.src = dataset.draw
+    }
+    if (el.matches("a, area")) el.addEventListener("click", (event) => event.preventDefault())
+    const target = targets[Number(dataset.link ?? -1)]
+    if (!target) return
+    const open = () => {
+      const [index, id] = target.split("#")
+      if (id && Number(index) === picker.selectedIndex) document.getElementById(id)?.scrollIntoView()
+      else show(Number(index))
+    }
+    el.removeAttribute("inert")
+    el.addEventListener("click", open)
+    if (el.matches("a[href]")) return
+    el.setAttribute("role", "link")
+    el.tabIndex = 0
+    el.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter") return
+      event.preventDefault()
+      open()
+    })
+  }
+
+  function scroll() {
+    for (const el of [root, body, ...elements]) {
+      const [left, top] = (el.dataset.scroll ?? "").split(",").map(Number)
+      if (top !== undefined) el.scrollTo({ left, top, behavior: "instant" })
+    }
+  }
+
+  let scenes: { el: HTMLElement; anchor: HTMLElement; steps: Scene["steps"]; at: number }[] = []
+
+  function readScenes() {
+    scenes = [root, body, ...elements].flatMap((el) => {
+      if (!el.dataset.scenes) return []
+      // SAFETY: see `assets`.
+      // doctor-disable-next-line typescript/boundaries/no-unvalidated-deserialization
+      const { depth, steps } = JSON.parse(el.dataset.scenes) as Scene
+      let anchor = el.parentElement ?? root
+      for (let up = depth; up > 0; up--) anchor = anchor.parentElement ?? root
+      return [{ el, anchor, steps, at: -1 }]
+    })
+  }
+
+  // oxlint-disable-next-line unicorn/consistent-function-scoping -- showScreens is written into the copy as text
+  const words = (text?: string | null) => (text ?? "").split(/\s+/).filter(Boolean)
+
+  function playScenes() {
+    for (const scene of scenes) {
+      const { el, anchor, steps } = scene
+      const top = anchor.getBoundingClientRect().top / innerHeight
+      const at = Math.max(
+        0,
+        steps.findLastIndex((step) => step.top >= top),
+      )
+      if (at === scene.at) continue
+      scene.at = at
+      for (const [name, value] of Object.entries(steps[at]!.attributes))
+        if (name === "class") {
+          el.classList.remove(...steps.flatMap(({ attributes }) => words(attributes.class)))
+          el.classList.add(...words(value))
+        } else if (value === null) el.removeAttribute(name)
+        else el.setAttribute(name, value)
+    }
+  }
+  addEventListener("scroll", playScenes, { passive: true })
+  addEventListener("resize", playScenes)
+
+  function placePicker() {
+    if (screens.length === 1) return
+    const modal = elements.findLast((el) => el.matches("dialog:modal"))
+    ;(modal ?? root).append(host)
+    host.showPopover()
+  }
+
+  function show(index: number) {
+    const screen = screens[index]!
+    const { targets, styles: list, root: rootAttributes, body: bodyAttributes } = screen.dataset
+    // SAFETY: cloning a fragment gives a fragment.
+    const view = screen.content.cloneNode(true) as DocumentFragment
+    elements = within(view)
+    for (const el of elements) prepare(el, targets!.split(" "))
+    if (list !== worn) {
+      for (const style of styles.values()) style.remove()
+      for (const id of list!.split(" ").filter(Boolean)) {
+        let style = styles.get(id)
+        if (!style) {
+          style = document.createElement("style")
+          style.textContent = fill(sheets[Number(id)]!.textContent)
+          styles.set(id, style)
+        }
+        document.head.append(style)
+      }
+      worn = list!
+    }
+    dress(root, rootAttributes!)
+    dress(body, bodyAttributes!)
+    for (const node of shown) node.remove()
+    shown = [...view.childNodes]
+    body.prepend(view)
+    for (const el of elements) {
+      if (el.dataset.modal !== undefined && el instanceof HTMLDialogElement) {
+        el.removeAttribute("open")
+        el.showModal()
+        el.addEventListener("close", placePicker)
+      }
+      if (el.dataset.popoverOpen !== undefined) el.showPopover()
+    }
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+    picker.selectedIndex = index
+    placePicker()
+    root.scrollTo({ left: 0, top: 0, behavior: "instant" })
+    scroll()
+    readScenes()
+    playScenes()
+    requestAnimationFrame(scroll)
+    const current = elements
+    const images = current.filter((el) => el instanceof HTMLImageElement)
+    void Promise.allSettled(images.map((image) => image.decode())).finally(() => {
+      if (elements === current) scroll()
+    })
+  }
+  show(0)
 }

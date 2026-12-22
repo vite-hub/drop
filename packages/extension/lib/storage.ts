@@ -54,6 +54,7 @@ interface Local {
 
 interface Session {
   [capture: `capture:${number}`]: Capture
+  [asset: `asset:${number}:${string}`]: string
   [open: `open:${number}`]: string
   [folded: `folded:${number}`]: true
   [access: `access:${string}`]: Access
@@ -79,7 +80,8 @@ export const local = {
 export const session = {
   get: <K extends keyof Session>(key: K) => get<Session, K>("session", key),
   set: <K extends keyof Session>(key: K, value: Session[K]) => browser.storage.session.set({ [key]: value }),
-  remove: (key: keyof Session) => browser.storage.session.remove<Session>(key),
+  save: (values: Partial<Session>) => browser.storage.session.set(values),
+  remove: (key: keyof Session | (keyof Session)[]) => browser.storage.session.remove<Session>(key),
 }
 
 export async function trustedOnly() {

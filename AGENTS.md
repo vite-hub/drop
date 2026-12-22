@@ -24,6 +24,12 @@ Drop runs on ViteHub. Before writing auth, migrations, storage, realtime, skills
 - **Each Inbox capability is defined once**, as a [whocalls](https://github.com/words-with-agents/whocalls) operation in `server/utils/inbox-operations.ts`: kind, valibot input, the MCP tool name, and a `report` sentence for writes. `server/api/inbox/*` routes call it with `callInbox`, and `server/mcp/tools/*.ts` (`inbox_*`, `notify_user`) build their tool from it with `inboxTool`. A tool still registers by hand in `server/mcp/index.ts`.
 - **A new Inbox route, tool or `scripts/inbox.mjs` command** goes in `COMMANDS` or the registry first. `test/inbox-interfaces.test.mjs` reads every `server/api/inbox` route, every tool that reaches the Inbox code, every script command and the UI calls, and fails when one reaches no operation or an operation misses an interface without an `exclude` reason.
 
+## Extension captures
+
+- **A change to how the extension copies a page** runs `node harness/fidelity.mjs` and `node harness/fidelity.mjs firefox` from `packages/extension` after `pnpm build:e2e`. They compare each fixture page with its saved copy pixel by pixel. A video without a poster, read in a hidden tab, is the one known difference.
+- **Linked pages load in hidden tabs, which paint no frames.** `entrypoints/frames.content.ts` tells their observers and frame callbacks to run once, so content that appears on scroll is in the copy.
+- **`lib/scenes.ts` scrolls the page once and records which attributes change where**; the copy replays them. `lib/drawings.ts` photographs canvases that read as blank, only in the tab the person has open.
+
 ## Library ownership
 
 Use an existing library API first. When a bug reproduces outside this app in a library primarily authored by onmax, add a regression test and fix it in the library. Improve an existing owner PR or open one, then pin and verify the consumer. Link the changes where visibility allows.

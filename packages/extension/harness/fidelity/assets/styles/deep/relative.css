@@ -1,0 +1,21 @@
+#c-relative .pic {
+  width: 96px;
+  height: 96px;
+  background: #fee2e2 url(../../icons/moon.svg) center/80px no-repeat;
+}
+#c-escaped .pic {
+  width: 96px;
+  height: 96px;
+  background: #fee2e2 url("../../icons/dot (1).svg") center/80px no-repeat;
+}
+#c-escaped .pic + .pic {
+  background-image: url(../../icons/dot\ \(1\).svg);
+}
+:root {
+  --moon: url(../../icons/moon.svg);
+}
+#c-var-url .pic {
+  width: 96px;
+  height: 96px;
+  background: #fee2e2 var(--moon) center/80px no-repeat;
+}

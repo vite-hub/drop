@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>Forms</title>
+    {{base}}
+    <style>
+      .case input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]),
+      .case textarea,
+      .case select {
+        width: 200px;
+        font:
+          14px "Liberation Sans",
+          Arial;
+      }
+      .accent {
+        accent-color: #db2777;
+      }
+      ::placeholder {
+        color: #c026d3;
+        font-style: italic;
+      }
+      input:placeholder-shown {
+        background: #fef9c3;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Forms</h1>
+      <section class="case" id="c-text">
+        <h2>text, typed value</h2>
+        <input id="text" value="initial" /><br /><input type="number" id="num" /><br /><input type="date" id="date" />
+      </section>
+      <section class="case" id="c-textarea">
+        <h2>textarea</h2>
+        <textarea id="area" rows="4">initial</textarea>
+      </section>
+      <section class="case" id="c-select">
+        <h2>select</h2>
+        <select id="one">
+          <option>First
+          <option>Second
+          <option>Third</select
+        ><br /><select id="many" multiple size="4">
+          <option>A
+          <option>B
+          <option>C
+          <option>D
+        </select>
+      </section>
+      <section class="case" id="c-checks">
+        <h2>checkbox, radio, indeterminate</h2>
+        <input type="checkbox" id="k1" /> <input type="checkbox" checked id="k2" />
+        <input type="checkbox" id="k3" class="accent" /> <input type="radio" name="r" />
+        <input type="radio" name="r" id="k4" class="accent" />
+      </section>
+      <section class="case" id="c-range">
+        <h2>range, progress, meter, color</h2>
+        <input type="range" id="range" class="accent" /><br /><progress max="10" id="prog"></progress><br /><meter
+          min="0"
+          max="10"
+          low="3"
+          high="8"
+          id="met"
+        ></meter>
+        <input type="color" id="col" />
+      </section>
+      <section class="case" id="c-placeholder">
+        <h2>placeholder</h2>
+        <input placeholder="Search people" /><br /><textarea placeholder="Write here"></textarea>
+      </section>
+      <section class="case" id="c-form-disabled">
+        <h2>disabled, readonly, fieldset</h2>
+        <fieldset>
+          <legend>Group</legend>
+          <input disabled value="Disabled" /><br /><input readonly value="Read only" /><button disabled>Off</button>
+        </fieldset>
+      </section>
+      <section class="case" id="c-details">
+        <h2>details, open and closed</h2>
+        <details open>
+          <summary>Open</summary>
+          Visible text
+        </details>
+        <details>
+          <summary>Closed</summary>
+          Closed text
+        </details>
+      </section>
+      <section class="case" id="c-editable">
+        <h2>contenteditable</h2>
+        <div contenteditable style="border: 2px solid #0891b2; padding: 6px">Editor <b>text</b></div>
+      </section>
+      <section class="case" id="c-buttons">
+        <h2>buttons</h2>
+        <button>Default</button> <input type="submit" value="Submit" style="width: auto" />
+        <button style="background: #4f46e5; color: #fff; border: 0; border-radius: 6px; padding: 8px 14px">
+          Styled
+        </button>
+      </section>
+    </main>
+    <script>
+      text.value = "Typed by hand"
+      num.value = 42
+      date.value = "2026-03-04"
+      area.value = "Two typed\nlines"
+      one.selectedIndex = 2
+      many.options[1].selected = many.options[3].selected = true
+      k1.checked = true
+      k2.checked = false
+      k3.indeterminate = true
+      k4.checked = true
+      range.value = 80
+      prog.value = 7
+      met.value = 9
+      col.value = "#ff8800"
+    </script>
+  </body>
+</html>

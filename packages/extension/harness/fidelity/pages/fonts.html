@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>Fonts</title>
+    {{base}}
+    <link rel="stylesheet" href="/fonts/geist/index.css" />
+    <link rel="stylesheet" href="/styles/deep/fonts.css" />
+    <style>
+      @font-face {
+        font-family: Remote;
+        src: url("{{cdn}}/cors/mono.woff2") format("woff2");
+        font-weight: 100 900;
+      }
+      .geist {
+        font:
+          20px/28px "Geist Variable",
+          monospace;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Fonts</h1>
+      <section class="case" id="c-font-same">
+        <h2>woff2, same origin, several formats</h2>
+        <div class="display">Display Agjy 123</div>
+      </section>
+      <section class="case" id="c-font-subsets">
+        <h2>unicode-range subsets</h2>
+        <div class="geist">Latin Rgjy<br />Кириллица Жж<br />Tiếng Việt ở đây<br />Łódź ő ş</div>
+      </section>
+      <section class="case" id="c-font-weights">
+        <h2>variable weights</h2>
+        <div class="geist" style="font-weight: 200">Thin 200 Rgy</div>
+        <div class="geist" style="font-weight: 500">Medium 500 Rgy</div>
+        <div class="geist" style="font-weight: 900">Black 900 Rgy</div>
+      </section>
+      <section class="case" id="c-font-cdn">
+        <h2>woff2 on the cdn, cors</h2>
+        <div
+          style="
+            font:
+              20px/28px Remote,
+              serif;
+          "
+        >
+          const answer = 42 {}
+        </div>
+      </section>
+      <section class="case" id="c-font-icon">
+        <h2>icon font</h2>
+        <i class="icon-font"></i>
+      </section>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en" data-theme="ocean" data-density="compact" style="--accent: #0e7490">
+  <head>
+    <title>State</title>
+    {{base}}
+    <style>
+      [data-variant="danger"] {
+        background: #dc2626;
+        color: #fff;
+        padding: 8px;
+      }
+      [data-variant="ghost" i] {
+        outline: 3px dashed #111;
+        padding: 8px;
+      }
+      [data-state="open"] {
+        background: #bbf7d0;
+      }
+      [data-state="closed"] {
+        background: #fecaca;
+      }
+      [data-orientation|="vertical"] {
+        writing-mode: vertical-rl;
+      }
+      [aria-selected="true"] {
+        border-bottom: 6px solid #2563eb;
+      }
+      [aria-current="page"] {
+        font-weight: 700;
+        color: #be123c;
+      }
+      [aria-invalid="true"] {
+        border: 3px solid #dc2626;
+      }
+      html[data-theme="ocean"] #c-root {
+        background: var(--accent);
+        color: #fff;
+      }
+      html[data-density="compact"] #c-root p {
+        margin: 0;
+        letter-spacing: 3px;
+      }
+      #c-nth li {
+        list-style: none;
+      }
+      #c-nth ul {
+        margin: 0;
+        padding: 0;
+      }
+      #c-nth li:nth-child(even) {
+        background: #1d4ed8;
+        color: #fff;
+      }
+      #c-nth li:nth-child(6) {
+        background: #f59e0b;
+      }
+      #c-sibling h3 + p {
+        background: #fde047;
+      }
+      #c-sibling p {
+        margin: 0;
+        padding: 4px;
+      }
+      #c-sibling p:first-child {
+        background: #dc2626;
+      }
+      #c-sibling div:empty {
+        height: 20px;
+        background: #a21caf;
+      }
+      #c-sibling p:last-child {
+        background: #99f6e4;
+      }
+      #c-has:has(input:checked) p {
+        background: #16a34a;
+        color: #fff;
+      }
+      #c-has:has(.missing) {
+        background: #dc2626;
+      }
+      #c-checked input:checked + label {
+        background: #7c3aed;
+        color: #fff;
+        padding: 8px;
+      }
+      #c-lang :lang(fr) {
+        color: #1d4ed8;
+        font-style: italic;
+      }
+      #c-lang [dir="rtl"] {
+        background: #e0e7ff;
+      }
+      #c-link a[href] {
+        display: block;
+        background: #e0f2fe;
+      }
+      #c-link a:link {
+        color: #c2410c;
+      }
+      #c-link a:not([href]) {
+        color: #888;
+      }
+      #c-disabled-attr button:disabled {
+        background: #d1d5db;
+        color: #fff;
+        border: 0;
+        padding: 8px;
+      }
+      #c-disabled-attr [title] {
+        border-bottom: 3px dotted #111;
+      }
+      .group[data-open] .item {
+        transform: translateX(60px);
+      }
+      .item {
+        display: inline-block;
+        background: #fdba74;
+        padding: 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>State</h1>
+      <section class="case" id="c-variant">
+        <h2>[data-variant]</h2>
+        <p data-variant="danger">Danger</p>
+        <p data-variant="Ghost">Ghost</p>
+      </section>
+      <section class="case" id="c-data-state">
+        <h2>[data-state], [data-orientation]</h2>
+        <p data-state="open">Open</p>
+        <p data-state="closed">Closed</p>
+        <i data-orientation="vertical-lr">Vert</i>
+      </section>
+      <section class="case" id="c-aria">
+        <h2>aria attributes</h2>
+        <p aria-selected="true">Selected</p>
+        <p aria-current="page">Current</p>
+        <span aria-invalid="true">Invalid</span>
+      </section>
+      <section class="case" id="c-root">
+        <h2>html[data-theme] and variables</h2>
+        <p>Teal with wide letters</p>
+      </section>
+      <section class="case" id="c-nth">
+        <h2>:nth-child among hidden nodes</h2>
+        <ul>
+          <script>
+            /* first child */
+          </script>
+          <li>two</li>
+          <template><li>t</li></template>
+          <li>four</li>
+          <li hidden>five</li>
+          <li>six</li>
+          <li style="display: none">seven</li>
+          <li>eight</li>
+        </ul>
+      </section>
+      <section class="case" id="c-sibling">
+        <h2>+, :first-child, :empty, :last-child</h2>
+        <div style="height: auto; background: none">
+          <style>
+            .unused {
+            }
+          </style>
+          <p>Not first</p>
+          <h3 style="margin: 0">Heading</h3>
+          <!-- note -->
+          <p>After heading</p>
+          <div></div>
+          <p>Last</p>
+        </div>
+      </section>
+      <section class="case" id="c-has">
+        <h2>:has()</h2>
+        <input type="checkbox" id="tick" />
+        <p>Green when checked</p>
+      </section>
+      <section class="case" id="c-checked">
+        <h2>:checked + label</h2>
+        <input type="radio" id="r1" /><label for="r1">Purple</label>
+      </section>
+      <section class="case" id="c-lang">
+        <h2>:lang and dir</h2>
+        <p lang="fr">Bonjour</p>
+        <p dir="rtl">Right to left.</p>
+      </section>
+      <section class="case" id="c-link">
+        <h2>a[href] and :link</h2>
+        <a href="/state?tab=1">With address</a><a>Without address</a>
+      </section>
+      <section class="case" id="c-disabled-attr">
+        <h2>:disabled and [title]</h2>
+        <button disabled>Off</button> <span title="Tip">Dotted</span>
+      </section>
+      <section class="case" id="c-parent-state">
+        <h2>state on a parent</h2>
+        <div class="group" data-open><span class="item">Moved</span></div>
+      </section>
+    </main>
+    <script>
+      tick.checked = true
+      r1.checked = true
+    </script>
+  </body>
+</html>

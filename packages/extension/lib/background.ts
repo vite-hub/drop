@@ -1,5 +1,5 @@
 import { browser } from "wxt/browser"
-import { captureInfo, captureScreen, discardCapture, saveCapture, stopCapture } from "./capture"
+import { captureInfo, captureScreen, discardCapture, recoverFiles, saveCapture, stopCapture } from "./capture"
 import { checkDrop, currentDrop, DEFAULT_DROP, deployments, remember, type DropCheck } from "./deployment"
 import { destination, dropFor, ruleAddress, toolbarDestination } from "./destinations"
 import {
@@ -79,7 +79,7 @@ async function state(tabId?: number, selected?: string): Promise<State> {
   }
   const active = drops.find(({ drop }) => drop === selected) ?? home
   const draft = tabId === undefined ? undefined : await session.get(`capture:${tabId}`)
-  return { ...active, drops, rules, hand, kept, site, capture: draft && captureInfo(draft) }
+  return { ...active, drops, rules, hand, kept, site, capture: draft && (await captureInfo(draft)) }
 }
 
 async function notifyTabs() {
@@ -257,6 +257,10 @@ const pageHandlers: PageHandlers = {
     await stopCapture(tabId)
     return state(tabId)
   },
+  async "capture.recover"({ tabId, temporary }) {
+    await recoverFiles(tabId, temporary)
+    return state(tabId)
+  },
   async "capture.discard"({ tabId }) {
     await discardCapture(tabId)
     return state(tabId)
@@ -274,8 +278,8 @@ const contentHandlers: ContentHandlers = {
   async "capture.progress"(_payload, { tabId, origin, url }) {
     const draft = await session.get(`capture:${tabId}`)
     if (!draft || origin !== draft.origin || (await dropFor(url)) !== draft.drop) return null
-    const { titles, running, error } = captureInfo(draft)
-    return { titles, running, error }
+    const { titles, running, error } = await captureInfo(draft)
+    return { titles, running, error, missing: draft.missing.length }
   },
   async "pill.closed"(_payload, { tabId }) {
     await markClosed(tabId)

@@ -40,7 +40,13 @@ Choose **Stop exploring** in the Drop menu to stop following links and keep the 
 
 Open the copy and follow links between captured pages, or pick a screen in the bottom corner. The HTML has one template per screen, so you can edit the source later. Saving another capture creates a separate drop.
 
-The copy includes rendered text, layout, readable styles and images, including personal data and content below the fold. It skips text field values, scripts, embedded frames and resources the browser won't let Drop read. Fonts, icons and images can look different. The copy has no live connection to the app. Automatic capture stops at 40 pages or 4 MiB.
+The copy looks like the page did when you captured it. It keeps the text, styles, fonts, icons and original images, and the state of the page: open dialogs and menus, scroll positions and the values you see in fields. It leaves out password, one-time-code and card fields, scripts and the content of embedded frames. It includes personal data and content below the fold. The copy has no live connection to the app.
+
+Drop scrolls the page once while it reads it, so sections that appear or change as you scroll do the same in the copy. A 3D scene flashes for a moment and is kept as one still picture.
+
+Some files come from other sites, and the browser may not let Drop read them. The Drop menu then shows how many are missing. Choose **Get missing files** to allow access to those sites and download the files.
+
+Automatic capture stops at 40 pages or 4 MiB. Before a copy goes over 4 MiB, Drop compresses its largest images.
 
 ## Connect your account {#connect}
 
@@ -137,13 +143,13 @@ Every permission that reaches websites is optional. The extension asks for no si
 
 | Permission | What Drop uses it for |
 | --- | --- |
-| **Access to the current tab** (`activeTab`) | Put the toolbar on the page you're on, only after you press Drop, the shortcut, or **Comment with Drop**. It also takes the screenshot for a comment and reads screens during a capture. |
-| **Scripting** (`scripting`) | Add the toolbar and read the rendered page during a capture. |
+| **Access to the current tab** (`activeTab`) | Put the toolbar on the page you're on, only after you press Drop, the shortcut, or **Comment with Drop**. It also takes the screenshot for a comment, reads screens during a capture, and photographs drawings the page won't hand over, such as 3D scenes. |
+| **Scripting** (`scripting`) | Add the toolbar and read the rendered page and its files during a capture. |
 | **Storage** (`storage`) | Remember your Drop's address, your sign-in, and your settings in this browser. Hold unsaved captures for the session. |
 | **Identity** (`identity`) | Open the sign-in window for your Drop when you connect. |
 | **Context menus** (`contextMenus`) | Add **Comment with Drop** when you right-click a page. |
 | **Your Drop's address** (optional) | Talk to your Drop. Asked for when you pick or connect a Drop. |
-| **One site** (optional) | Show the hand when you turn on **On this site**, or read background tabs during automatic capture. |
+| **One site** (optional) | Show the hand when you turn on **On this site**, or read background tabs during automatic capture. Also asked for each site that **Get missing files** needs, and given back afterwards. |
 | **Every site** (optional) | Show the hand on every page. Asked for when you turn on **On every page**. |
 
 When you turn on **On every page**, your browser warns that Drop can "read and change all your data on all websites". Browsers say that about every extension that shows something on pages. Capturing pages still requires **Start capture**.
@@ -159,6 +165,7 @@ The extension talks only to Drops you choose. It sends comments, screenshots and
 | Browse with **On this site** or **On every page** on, once connected | The same list, at most every five minutes as pages open. It names no site. |
 | Open Drop on a site that has your notes or a review | That site's address, to find where comments go. |
 | Press **Start capture** or **Add this screen** | No capture data. The draft stays in the browser session. Automatic capture visits linked pages on the original site. |
+| Press **Get missing files** | Nothing. The extension downloads the files from the sites you allow, which see an ordinary request for them. |
 | Press **Save private drop** | A check of your signed-in account, then the HTML file named after the site, with your account email. |
 | Press **Send** | Your comment or reply: the text, any images you attach, the page's address, a description of the element you picked, where you clicked, a screenshot (with a second copy that has your box drawn on it), the window size and your browser's user agent. On a site with no notes and no review, this creates your notes for that site. |
 | Open Drop on a page of a site you've commented on | A request for that page's comments, to show them on the page. |
@@ -197,9 +204,9 @@ This section is the privacy policy of the Drop browser extension.
 
 **What it's for.** Drop saves your private HTML copies and shows your comments to you and anyone on the review. The extension doesn't sell your data, use it for ads, or pass it to anyone but the Drop you connect. Its use of your data follows the Chrome Web Store User Data Policy, including the Limited Use requirements.
 
-**HTML copies.** After **Start capture**, Drop visits linked pages on the same site in background tabs using your signed-in session, unless you choose **Current screen**. It keeps page addresses and rendered content in browser session storage until you save, discard or close the original tab. This can include private text, styles and images. Only **Save private drop** sends the copy, the site hostname and your account email to your selected Drop. It uses your browser's signed-in Drop session.
+**HTML copies.** After **Start capture**, Drop visits linked pages on the same site in background tabs using your signed-in session, unless you choose **Current screen**. It keeps page addresses, rendered content and the files the pages use in browser session storage until you save, discard or close the original tab. This can include private text, images and the values you see in fields, except password, one-time-code and card fields. If files from other sites are missing, **Get missing files** asks for access to those sites, downloads the files and gives the access back. Only **Save private drop** sends the copy, the site hostname and your account email to your selected Drop. It uses your browser's signed-in Drop session.
 
-**Screenshots.** A screenshot is taken only when you mark something for a comment, and leaves your browser only when you press **Send**. It shows the visible part of the tab, without Drop's toolbar.
+**Screenshots.** A screenshot is taken only when you mark something for a comment, and leaves your browser only when you press **Send**. During a capture, Drop also photographs drawings the page won't hand over, such as 3D scenes. It keeps only the drawing, as part of the copy. It shows the visible part of the tab, without Drop's toolbar.
 
 **What it keeps in your browser.** The extension keeps each Drop's address, sign-in tokens, account name and email. It also keeps your toolbar settings, site and page rules, and any site choices saved by earlier versions. Until you close the browser, it keeps the list of sites where you have notes or reviews. The extension never sees your password, and your sign-in never reaches the websites you visit.
 

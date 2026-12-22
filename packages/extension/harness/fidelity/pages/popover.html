@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>Popover</title>
+    {{base}}
+    <style>
+      [popover] {
+        border: 4px solid #0f766e;
+        background: #ccfbf1;
+        padding: 16px;
+        width: 240px;
+        height: 120px;
+      }
+      [popover]:popover-open {
+        outline: 6px solid #f59e0b;
+      }
+      [popover]::backdrop {
+        background: rgb(0 0 0 / 15%);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Popover</h1>
+      <section class="case" id="c-behind-popover">
+        <h2>page behind the popover</h2>
+        Shaded
+      </section>
+    </main>
+    <div popover="manual" id="c-popover">Open popover</div>
+    <div popover>Closed popover text</div>
+    <script>
+      document.querySelector("[popover]").showPopover()
+    </script>
+  </body>
+</html>
