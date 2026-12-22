@@ -13,6 +13,7 @@ import {
 } from "vite-hub/ui/headless"
 import DROP_MARK from "./drop-mark.svg?raw"
 import { COMMENT_ICON_SVG } from "./comment-icon"
+import { APP_KEY } from "./app-keys"
 import { ELEMENT_NAMING, HOVER_LEAVE, INK, KEY_SCROLL, PALETTE_KEY } from "./plan-runtime"
 import { MEASURE, MEASURE_CSS, measureColors } from "./measure"
 import { REPLY_FACES, replyFacesCss } from "./reply-faces"
@@ -2555,7 +2556,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       }
       // A label being typed takes the keys, but ⌘Enter puts it down and sends, and ⌘K opens Drop's palette.
       if (typingLabel()) {
-        if (paletteToDrop(e)) return e.stopPropagation();
+        if (keyToDrop(e)) return e.stopPropagation();
         return labelKey(e, finishMark);
       }
       if (editor.open && (e.key === "Enter" || e.key === " ") && tools.contains(root.activeElement)) return;
@@ -3244,20 +3245,22 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   // site has the focus. Only once Drop answers that it holds the frame ("hello"), so a site framed anywhere else, or
   // open on its own, keeps the key and the browser's Ctrl+K.
   ${PALETTE_KEY}
-  let inDrop = false;
+  ${APP_KEY}
+  let inDrop = false, appKeys = [];
   function reportLocation() {
     const build = document.querySelector('meta[name="${buildMetaName}"]')?.content;
     parent.postMessage({ __drop: true, type: "location", path: reviewPath(), build }, drop);
   }
-  function paletteToDrop(e) {
-    if (!inDrop || !paletteKey(e)) return false;
+  function keyToDrop(e) {
+    const key = inDrop && (paletteKey(e) ? "meta_k" : appKey(e, appKeys));
+    if (!key) return false;
     e.preventDefault();
-    parent.postMessage({ __drop: true, type: "key", key: "meta_k" }, drop);
+    parent.postMessage({ __drop: true, type: "key", key }, drop);
     return true;
   }
-  addEventListener("keydown", paletteToDrop);
+  addEventListener("keydown", keyToDrop);
   // The toolbar's own fields stop their keys at its element (below), so they pass ⌘K on from there.
-  host.addEventListener("keydown", paletteToDrop);
+  host.addEventListener("keydown", keyToDrop);
   host.addEventListener("keydown", pillKey);
   addEventListener("message", (e) => {
     const m = e.data;
@@ -3280,6 +3283,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     }
     if (m.type === "hello") {
       clearDropBar(m.bar);
+      appKeys = Array.isArray(m.keys) ? m.keys : [];
       if (dropAgent !== (m.agent === true)) { dropAgent = m.agent === true; actions.update(); }
     }
   });

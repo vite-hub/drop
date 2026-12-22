@@ -31,6 +31,7 @@ const address = computed(() =>
       :aria-current="selected ? 'true' : undefined"
       class="block rounded-xl outline-none select-none focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted) focus-visible:ring-offset-4 focus-visible:ring-offset-(--ui-bg)"
       :to="`/drops/${drop.id}`"
+      :data-title="drop.title"
       draggable="false"
       @click.capture="emit('pick', $event)"
     >

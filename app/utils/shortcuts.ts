@@ -56,6 +56,15 @@ export const SHORTCUT_GROUPS: { title: string; where: string; shortcuts: Shortcu
     ],
   },
   {
+    title: "In the app",
+    where: "The installed app's window",
+    shortcuts: [
+      { keys: ["meta", "t"], label: "Open a new tab" },
+      { keys: ["meta", "w"], label: "Close the tab" },
+      { keys: ["ctrl", "tab"], label: "Go to the next tab, or the previous one with Shift" },
+    ],
+  },
+  {
     title: "Editing",
     where: "The live editor",
     shortcuts: [{ keys: ["meta", "s"], label: "Save now" }],

@@ -196,3 +196,48 @@ test("Z in a drop's frame toggles Drop's zen mode, but not from a field", { time
   await page.waitForTimeout(100)
   assert.equal(await zKeys(), 1)
 })
+
+// In the installed app Drop names the keys its tabs take. Anywhere else, and with one tab, Ctrl+W stays the browser's.
+const appKeysOf = (page) =>
+  page.evaluate(() => window.posts.filter((m) => m.type === "key" && m.key.endsWith("_tab")).map((m) => m.key))
+async function pressAll(page, frame) {
+  for (const key of ["Control+t", "Control+w", "Control+Tab", "Control+Shift+Tab"]) {
+    const pressed = (await frame.evaluate(() => keys.length)) + 1
+    await page.keyboard.press(key)
+    await frame.waitForFunction((n) => keys.length >= n, pressed)
+  }
+}
+const ALL = ["new_tab", "close_tab", "next_tab", "previous_tab"]
+const tellFrame = (page, message) =>
+  page.evaluate((data) => {
+    document.querySelector("iframe").contentWindow.postMessage({ __drop: true, ...data }, "*")
+  }, message)
+
+test("a drop's frame passes on the installed app's tab keys, only those Drop names", { timeout: 30_000 }, async () => {
+  await using browser = await chromium.launch()
+  const { page, frame } = await openDoc(browser, LINUX)
+  await pressAll(page, frame)
+  assert.deepEqual(await appKeysOf(page), [])
+  await tellFrame(page, { type: "app-keys", keys: ["new_tab"] })
+  await page.waitForTimeout(50)
+  await pressAll(page, frame)
+  assert.deepEqual(await appKeysOf(page), ["new_tab"])
+  await tellFrame(page, { type: "app-keys", keys: ALL })
+  await page.waitForTimeout(50)
+  await frame.focus("#field")
+  await pressAll(page, frame)
+  assert.deepEqual(await appKeysOf(page), ["new_tab", ...ALL])
+  assert.equal(await frame.evaluate(() => keys.at(-1).prevented), true)
+})
+
+test("a reviewed site passes on the installed app's tab keys once Drop names them", { timeout: 30_000 }, async () => {
+  await using browser = await chromium.launch()
+  const { page, frame } = await openSite(browser)
+  await pressAll(page, frame)
+  assert.deepEqual(await appKeysOf(page), [])
+  await tellFrame(page, { type: "hello", bar: 0, keys: ALL })
+  await page.waitForTimeout(50)
+  await frame.click("h1")
+  await pressAll(page, frame)
+  assert.deepEqual(await appKeysOf(page), ALL)
+})

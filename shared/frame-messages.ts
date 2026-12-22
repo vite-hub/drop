@@ -1,5 +1,6 @@
 import { InkSchema } from "vite-hub/comments/anchor"
 import * as v from "valibot"
+import { APP_KEYS } from "./app-keys"
 import { DRAFT_ID, DraftAnchor } from "./draft-blocks"
 import { MAX_PAGE_PROMPT, PageActionId } from "./page-actions"
 import { MAX_QUIZ_BLOCKS, QuizAnswerInput, QuizId } from "./quiz"
@@ -222,6 +223,7 @@ export const FrameMessage = v.variant("type", [
     key: v.picklist([
       "Escape",
       "meta_k",
+      ...APP_KEYS,
       "c",
       "e",
       "v",
@@ -331,7 +333,7 @@ const ReviewScriptMessage = v.variant("type", [
     path: v.pipe(v.string(), v.startsWith("/")),
     build: v.optional(v.string()),
   }),
-  v.object({ __drop: v.literal(true), type: v.literal("key"), key: v.literal("meta_k") }),
+  v.object({ __drop: v.literal(true), type: v.literal("key"), key: v.picklist(["meta_k", ...APP_KEYS]) }),
   v.object({
     __drop: v.literal(true),
     type: v.literal("described"),

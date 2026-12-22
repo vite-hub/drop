@@ -224,6 +224,23 @@ On a doc or an app, you see the cursors of the people on the same version and pa
 
 The owner, admins and teammates with access can see each other. Signed-in readers who can comment through a public link can join too. Guests never show.
 
+## Drop as an app on your computer {#desktop-app}
+
+In Chrome or Edge, open Drop and press the install button in the address bar. Drop then has a window of its own, with tabs along the top so you can keep several drops at hand.
+
+| To | Do this |
+| --- | --- |
+| Open a drop in a new tab | **Ctrl**+click it, or click it with the middle button. **⌘**+click on a Mac. |
+| Open an empty tab | Press **+**, or **Ctrl+T** |
+| Close a tab | Press its **×**, middle-click it, or press **Ctrl+W** |
+| Move between tabs | **Ctrl+Tab**, and **Ctrl+Shift+Tab** to go back |
+
+A tab remembers its page, not what you were doing in it: Drop loads the page again when you return.
+
+**Links open in the app while it's open**, each in its own tab, also from a chat or a terminal. The first time, the browser asks two questions: whether the page may open the app, and whether the app may open **web+drop** links. Check the box in each and allow it, and it doesn't ask again. If you open several links without touching the browser or the app in between, the browser holds the next ones: press **Open it there** on the page. To keep these links in the browser, open the account menu in the app and turn off **Open links in the app**. That setting covers links from other programs. For links you click on web pages, use the browser's own setting for the app.
+
+If you installed Drop before it had tabs, close the app and open it again so the browser picks up the change. Safari's **Add to Dock** gives you the tabs, but not the links.
+
 ## Edit together {#edit}
 
 If you can edit a Markdown doc, click the text and type, or press :kbd[E] to focus the editor. You can see other editors' cursors and keystrokes as they happen. Type `/` for blocks, `@` to mention someone on this Drop, and `:` for an emoji. The review bar stays in place. Choose **Comments** to comment on the latest text.

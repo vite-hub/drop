@@ -6,6 +6,8 @@
   "start_url": "/drops",
   "scope": "/",
   "display": "standalone",
+  "launch_handler": { "client_mode": "navigate-existing" },
+  "protocol_handlers": [{ "protocol": "web+drop", "url": "/open?link=%s" }],
   "theme_color": "#ffffff",
   "background_color": "#ffffff",
   "icons": [

@@ -51,7 +51,11 @@ const detail = computed(() => {
       <Icon :name="KIND_ICONS[drop.kind]" class="size-4.5" />
     </span>
     <div class="min-w-0">
-      <NuxtLink class="flex min-w-0 items-center gap-2 after:absolute after:inset-0" :to="`/drops/${drop.id}`">
+      <NuxtLink
+        class="flex min-w-0 items-center gap-2 after:absolute after:inset-0"
+        :data-title="drop.title"
+        :to="`/drops/${drop.id}`"
+      >
         <span class="truncate font-medium text-highlighted">{{ drop.title }}</span>
         <UiBadge
           v-if="drop.version > 1"

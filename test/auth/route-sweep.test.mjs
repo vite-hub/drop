@@ -71,6 +71,7 @@ const OPEN = {
   "GET /llms.txt": "public instructions for agents",
   "GET /signin/start": "starts sign-in",
   "POST /share": "the phone's share menu: saves only with a session, and sends anyone else to sign-in",
+  "GET /open": "the installed app's links: reads nothing, and only redirects to a page of this Drop",
 }
 
 const METHODS = new Set(["get", "post", "put", "patch", "delete", "options"])

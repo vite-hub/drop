@@ -65,6 +65,23 @@
   backdrop-filter: blur(8px);
 }
 
+/* The tabs of the installed app's window. A browser tab and a phone don't have them. */
+:root {
+  --app-tabs: 0px;
+}
+.app-tabs {
+  height: var(--app-tabs);
+  overflow: hidden;
+}
+@media screen and (display-mode: standalone) and (min-width: 48rem) {
+  :root {
+    --app-tabs: 2.25rem;
+  }
+  .app-tabs {
+    border-bottom: 1px solid var(--ui-border);
+  }
+}
+
 /* macOS paints text heavier than its weight without this. The drops themselves set it too (shared/plan-runtime.ts).
    Taps show their own pressed states, so the browser's gray flash goes. */
 body {

@@ -1,4 +1,5 @@
 import { writtenBy } from "#shared/agents"
+import { isAppKey } from "#shared/app-keys"
 import type * as DocumentsModule from "#shared/documents"
 import { DOC_WIDTHS, type DocWidth } from "#shared/doc-width"
 import type { EditPoint, FrameMessage } from "#shared/frame-messages"
@@ -121,6 +122,7 @@ export function useViewerFrame(options: {
   } = options
   const { copy } = useCopy()
   const colorMode = useColorMode()
+  const appTabs = import.meta.client ? useAppTabs() : undefined
   const mounted = useMounted()
   const dark = computed(() => colorMode.value === "dark")
   const isApp = computed(() => drop.value.kind === "app")
@@ -681,6 +683,7 @@ export function useViewerFrame(options: {
         return
       case "key":
         if (message.key === "meta_k") return options.palette?.()
+        if (isAppKey(message.key)) return appTabs?.relay(message.key)
         if (options.skipLegacyShortcut?.(message.key, message.tool)) return
         if (message.key === "z")
           return isApp.value && (message.tool ?? "browse") === "browse" ? undefined : options.toggleZen?.()
@@ -844,6 +847,7 @@ export function useViewerFrame(options: {
     [frame, () => ready.value && viewerKeysAllowed() && options.viewerShortcuts?.()],
     ([, shortcuts]) => shortcuts && send({ type: "viewer-shortcuts", ...shortcuts }),
   )
+  watch([frame, () => ready.value && appTabs?.keys.value], ([, keys]) => keys && send({ type: "app-keys", keys }))
   let moveTool: { code: string; css: string } | undefined
   const loadMove = retryingLoad(
     async () => {

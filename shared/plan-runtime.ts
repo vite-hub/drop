@@ -1,6 +1,7 @@
 import { createCommentInk, createCommentTargets, createCommentText } from "vite-hub/comments/anchor"
 import ACTIVITY_CSS from "./comment-activity.css?raw"
 import THEME from "./theme.css?raw"
+import { APP_KEY } from "./app-keys"
 import { prependToHead } from "./html-head"
 import { CAPTURE } from "./viewport-capture"
 import { MEASURE, MEASURE_CSS, measureColors } from "./measure"
@@ -2442,7 +2443,8 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   ${KEY_SCROLL}
   const keyScroll = keyScroller(() => tool === "mark");
   ${PALETTE_KEY}
-  let viewerKeys = [], viewerUndo = false;
+  ${APP_KEY}
+  let viewerKeys = [], viewerUndo = false, appKeys = [];
 
   let pendingFocus;
   let focusTimer;
@@ -2490,6 +2492,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (m.type === "tool") waitMove(m.tool === "move" && AUTHORED && !createMove && !m.move);
     if (m.type === "tool" && (/^(browse|comment|measure|mark)$/.test(m.tool) || (m.tool === "move" && createMove))) { pointComments = m.pointComments === true; clickComments = m.clickComments === true; if (m.pen) setPen(m.pen); setTool(m.tool); post({ type: "tool", tool }); }
     if (m.type === "viewer-shortcuts") { viewerKeys = Array.isArray(m.keys) ? m.keys : []; viewerUndo = m.undo === true; }
+    if (m.type === "app-keys") appKeys = Array.isArray(m.keys) ? m.keys : [];
     if (m.type === "pen") setPen(m);
     if (m.type === "swipe") { swipeOn = m.on === true; if (!swipeOn) stopSwipe(); }
     if (m.type === "selection-scope" && m.scope !== selectionScope) { selectionScope = m.scope; cursors.resetSelection(); }
@@ -2555,6 +2558,8 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     // A label being typed takes the keys, but ⌘Enter puts it down and sends, and ⌘K opens Drop's palette.
     if (tool === "mark" && typingLabel()) {
       if (paletteKey(e)) { e.preventDefault(); e.stopPropagation(); return post({ type: "key", key: "meta_k" }); }
+      const app = appKey(e, appKeys);
+      if (app) { e.preventDefault(); e.stopPropagation(); return post({ type: "key", key: app }); }
       return labelKey(e, () => { commitLabel(); finishMark(); });
     }
     // The screenshot and ink use viewport coordinates, including when the page still has keyboard focus.
@@ -2573,6 +2578,9 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     const fromPickerButton = t instanceof HTMLButtonElement && root instanceof ShadowRoot && root.host.localName === "prototype-picker";
     // ⌘K opens Drop's palette from a page field or the prototype's own controls (PALETTE_KEY).
     if ((root === document || fromPickerButton) && paletteKey(e)) { e.preventDefault(); return post({ type: "key", key: "meta_k" }); }
+    // The tabs of the installed app, whose window would close on Ctrl+W.
+    const app = appKey(e, appKeys);
+    if (app) { e.preventDefault(); return post({ type: "key", key: app }); }
     if (root !== document) return;
     // Escape the page used itself, to close its own dialog or menu, stays in the page. A native popover or modal dialog
     // takes it after this listener, so one that's open counts as the page's too.

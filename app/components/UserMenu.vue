@@ -9,6 +9,9 @@ const leave = useSignOut()
 const { data: me } = useMe()
 const shortcutsOpen = useShortcutsOpen()
 const usernameOpen = ref(false)
+const openLinksInApp = useOpenLinksInApp()
+const appWindow = useMediaQuery(APP_WINDOW)
+const appLinks = computed(() => appWindow.value && opensAppLinks())
 function returnToMenu(event: Event) {
   event.preventDefault()
   trigger.value?.focus({ preventScroll: true })
@@ -16,7 +19,12 @@ function returnToMenu(event: Event) {
 
 const items = computed<DropdownMenuItem[][]>(() => [
   [{ type: "label", slot: "account" as const }],
-  [{ label: "Theme", slot: "theme" as const, onSelect: (event: Event) => event.preventDefault() }],
+  [
+    { label: "Theme", slot: "theme" as const, onSelect: (event: Event) => event.preventDefault() },
+    ...(appLinks.value
+      ? [{ label: "Open links in the app", slot: "links" as const, onSelect: (event: Event) => event.preventDefault() }]
+      : []),
+  ],
   [
     { label: "Edit username", icon: "i-mingcute-user-3-line", onSelect: () => (usernameOpen.value = true) },
     { label: "Developers", icon: "i-mingcute-code-line", to: WEBHOOKS_PATH },
@@ -88,6 +96,13 @@ const roleLabel = computed(() => ({ admin: "Admin", editor: "Editor", member: "M
       <div class="flex w-full items-center justify-between gap-3">
         <span>Theme</span>
         <UiColorModeSwitch size="sm" @click.stop />
+      </div>
+    </template>
+
+    <template #links>
+      <div class="flex w-full items-center justify-between gap-3">
+        <span>Open links in the app</span>
+        <UiSwitch v-model="openLinksInApp" aria-label="Open links in the app" size="sm" @click.stop />
       </div>
     </template>
   </UiDropdownMenu>

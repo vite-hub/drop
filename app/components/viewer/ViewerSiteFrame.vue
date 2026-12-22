@@ -55,16 +55,17 @@ function go() {
   if (valid.value) emit("navigate", new URL(typed.value))
 }
 
+const appTabs = import.meta.client ? useAppTabs() : undefined
 const siteFrame = useTemplateRef<HTMLIFrameElement>("siteFrame")
 const { bottom: frameBottom } = useElementBounding(siteFrame)
 const dockCover = computed(() => (props.dockTop ? Math.max(0, Math.round(frameBottom.value - props.dockTop)) : 0))
 function hello() {
   siteFrame.value?.contentWindow?.postMessage(
-    { __drop: true, type: "hello", bar: dockCover.value },
+    { __drop: true, type: "hello", bar: dockCover.value, keys: appTabs?.keys.value },
     new URL(props.address).origin,
   )
 }
-watch(dockCover, hello)
+watch([dockCover, () => appTabs?.keys.value], hello)
 onMounted(() => {
   if (!siteFrame.value?.contentDocument) hello()
 })
@@ -82,7 +83,10 @@ useEventListener("message", (event: MessageEvent) => {
   if (!frame || event.source !== frame || event.origin !== new URL(props.address).origin) return
   const message = parseReviewScriptMessage(event.data)
   if (message?.type === "review-ready") hello()
-  if (message?.type === "key") openPalette()
+  if (message?.type === "key") {
+    if (message.key === "meta_k") openPalette()
+    else appTabs?.relay(message.key)
+  }
   if (message?.type === "described" && asked?.id === message.id) {
     const { selector, label, imageKey, spot } = message
     asked.answer({ selector, label, imageKey, spot })
