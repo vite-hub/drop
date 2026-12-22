@@ -7,10 +7,10 @@ import { MCP_INSTRUCTIONS, MCP_SERVER_INFO } from "#shared/mcp"
 import { identify } from "../utils/identity"
 import { requestLog } from "../utils/logs"
 import { guideResources } from "../utils/agent-guide"
+import { mcpEvents } from "../utils/mcp-events"
 import { mcpSkills, skillResources } from "../utils/mcp-skills"
 import addressFeedback from "./prompts/address_feedback"
 import cleanUpDrops from "./prompts/clean_up_drops"
-import watchPrompt from "./prompts/watch"
 import acceptSuggestion from "./tools/accept_suggestion"
 import agentMentions from "./tools/agent_mentions"
 import chat from "./tools/chat"
@@ -20,7 +20,6 @@ import createCodeImage from "./tools/create_code_image"
 import createFolder from "./tools/create_folder"
 import draft from "./tools/draft"
 import editBoard from "./tools/edit_board"
-import getWatchPrompt from "./tools/get_watch_prompt"
 import inboxConversation from "./tools/inbox_conversation"
 import inboxFollow from "./tools/inbox_follow"
 import inboxList from "./tools/inbox_list"
@@ -135,7 +134,6 @@ export function mcpFor(origin: string) {
         chat,
         listMentionTargets,
         agentMentions,
-        getWatchPrompt,
         readFile,
         comment,
         reply,
@@ -156,18 +154,17 @@ export function mcpFor(origin: string) {
         viewBoard,
         ...siteCommentTools,
       ],
-      prompts: [addressFeedback, cleanUpDrops, watchPrompt],
+      prompts: [addressFeedback, cleanUpDrops],
       resources: [...guideResources, ...skillResources],
       onToolCall: ({ name, result, durationMs, event }) => {
         const log = useLogger(event)
         const failed = "isError" in result && Boolean(result.isError)
-        const error =
-          failed && name !== getWatchPrompt.name
-            ? result.content
-                ?.map((block) => ("text" in block ? block.text : ""))
-                .join(" ")
-                .slice(0, 500)
-            : undefined
+        const error = failed
+          ? result.content
+              ?.map((block) => ("text" in block ? block.text : ""))
+              .join(" ")
+              .slice(0, 500)
+          : undefined
         const named = v.safeParse(NamesDrop, "structuredContent" in result ? result.structuredContent : undefined)
         const drop = named.success ? named.output.id : event.context.loggedDrop
         event.context.loggedDrop = undefined
@@ -181,7 +178,7 @@ export function mcpFor(origin: string) {
         if (failed) log.warn(`MCP tool ${name} failed`)
       },
     },
-    { extensionPlugins: [mcpSkills()] },
+    { extensionPlugins: [mcpSkills(), mcpEvents()] },
   )
   server = { mcp, oauth }
   if (servers.size >= 8) servers.delete(servers.keys().next().value!)

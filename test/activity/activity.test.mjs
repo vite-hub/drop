@@ -4,17 +4,18 @@ import { beforeEach, test } from "vite-plus/test"
 import { insertDrop, migrate, reset, sql } from "../cost/harness.mjs"
 import { migrations } from "../../scripts/migrations.mjs"
 
-const { activityStart, listActivity } = await import("../../server/utils/activity.ts")
+const { listActivity } = await import("../../server/utils/activity.ts")
 const { addThread, editMessage, replyTo } = await import("../../server/utils/comments.ts")
 const { findDrop } = await import("../../server/utils/drops.ts")
 
 migrate()
 let start
-beforeEach(async () => {
+const newestSeq = () => sql.prepare("SELECT coalesce(max(seq), 0) AS seq FROM watch_events").get().seq
+beforeEach(() => {
   reset()
   sql.exec("DELETE FROM watch_events; DELETE FROM drop_pick_messages")
   sql.prepare("INSERT INTO user (id, name, email) VALUES ('mate', 'Mate', 'mate@example.com')").run()
-  start = await activityStart()
+  start = newestSeq()
 })
 
 const folder = (id, extra = {}) => insertDrop(id, { kind: "folder", blob_key: null, ...extra })
@@ -274,12 +275,12 @@ test("site comments belong to the site even when their metadata points to a scre
 
 test("a write rolled back leaves no activity and no watch event", async () => {
   insertDrop("doc")
-  const before = await activityStart()
+  const before = newestSeq()
   sql.exec("BEGIN")
   approve("doc", 1)
   pick("doc", ["a"])
   sql.exec("ROLLBACK")
-  assert.equal(await activityStart(), before)
+  assert.equal(newestSeq(), before)
   assert.deepEqual(await since(), [])
   assert.deepEqual(watchRows(), [])
 })
@@ -292,8 +293,8 @@ test("activity pages by seq, and the start skips what's already recorded", async
   assert.equal(all.length, 3)
   assert.deepEqual(await since(2), all.slice(0, 2))
   assert.deepEqual(await listActivity(all[1].seq), all.slice(2))
-  assert.equal(await activityStart(), all[2].seq + 1, "the start counts writes activity skips")
-  assert.deepEqual(await listActivity(await activityStart()), [])
+  assert.equal(newestSeq(), all[2].seq + 1, "the start counts writes activity skips")
+  assert.deepEqual(await listActivity(newestSeq()), [])
 })
 
 test("upgrading keeps watch's events and leaves them out of activity", () => {
