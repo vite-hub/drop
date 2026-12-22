@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>Shadow DOM</title>
+    {{base}}
+    <style>
+      x-part::part(label) {
+        background: #fde68a;
+        padding: 6px;
+      }
+      x-vars {
+        --tone: #be185d;
+      }
+      my-badge {
+        display: inline-block;
+        background: #0369a1;
+        color: #fff;
+        padding: 8px 16px;
+        border-radius: 99px;
+      }
+      x-open:not(:defined),
+      x-late:not(:defined) {
+        visibility: hidden;
+      }
+      x-slots p {
+        color: #15803d;
+        margin: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Shadow DOM</h1>
+      <section class="case" id="c-shadow-open">
+        <h2>open root</h2>
+        <x-open></x-open>
+      </section>
+      <section class="case" id="c-shadow-closed">
+        <h2>closed root</h2>
+        <x-closed></x-closed>
+      </section>
+      <section class="case" id="c-shadow-declarative">
+        <h2>declarative root</h2>
+        <div>
+          <template shadowrootmode="open"
+            ><style>
+              p {
+                background: #1e40af;
+                color: #fff;
+                padding: 10px;
+                margin: 0;
+              }
+            </style
+            ><p>Declarative <slot></slot></p></template
+          >with light text
+        </div>
+      </section>
+      <section class="case" id="c-shadow-adopted">
+        <h2>adopted sheets, two hosts</h2>
+        <x-adopted></x-adopted><x-adopted></x-adopted>
+      </section>
+      <section class="case" id="c-shadow-slots">
+        <h2>slots, ::slotted, fallback</h2>
+        <x-slots
+          ><b slot="title">Title slot</b>
+          <p>Default slot</p></x-slots
+        >
+      </section>
+      <section class="case" id="c-shadow-nested">
+        <h2>nested roots and an image</h2>
+        <x-nested></x-nested>
+      </section>
+      <section class="case" id="c-shadow-host">
+        <h2>:host, ::part, variables</h2>
+        <x-part tone="loud"></x-part><x-vars></x-vars>
+      </section>
+      <section class="case" id="c-custom-tag">
+        <h2>undefined custom element</h2>
+        <my-badge>Badge</my-badge>
+      </section>
+      <section class="case" id="c-defined">
+        <h2>:not(:defined) rule</h2>
+        <x-late>Visible once defined</x-late>
+      </section>
+    </main>
+    <script>
+      const define = (name, html, mode = "open", sheets = []) =>
+        customElements.define(
+          name,
+          class extends HTMLElement {
+            constructor() {
+              super()
+              const root = this.attachShadow({ mode })
+              root.innerHTML = html
+              root.adoptedStyleSheets = sheets
+            }
+          },
+        )
+      const sheet = new CSSStyleSheet()
+      sheet.replaceSync("div{background:#9333ea;color:#fff;padding:8px;margin-bottom:6px;border-radius:6px}")
+      define(
+        "x-open",
+        "<style>:host{display:block}p{background:#059669;color:#fff;padding:12px;margin:0}</style><p>Open root</p>",
+      )
+      define(
+        "x-closed",
+        "<style>p{background:#b45309;color:#fff;padding:12px;margin:0}</style><p>Closed root</p>",
+        "closed",
+      )
+      define("x-adopted", "<div>Adopted</div>", "open", [sheet])
+      define(
+        "x-slots",
+        "<style>::slotted(b){font-size:22px;color:#c026d3}footer{border-top:4px solid #111}</style><slot name=title></slot><slot></slot><footer><slot name=foot>Fallback</slot></footer>",
+      )
+      define(
+        "x-inner",
+        "<style>i{display:inline-block;width:60px;height:60px;background:url(/icons/moon.svg) center/contain}</style><i></i><img src=/icons/frame.svg width=60 height=60>",
+      )
+      define("x-nested", "<style>section{background:#cffafe;padding:8px}</style><section><x-inner></x-inner></section>")
+      define(
+        "x-part",
+        "<style>:host([tone=loud]){display:block;border:4px solid #dc2626}</style><span part=label>Part</span>",
+      )
+      define(
+        "x-vars",
+        "<style>p{background:var(--tone,#ccc);color:#fff;margin:4px 0;padding:4px}</style><p>Variable</p>",
+      )
+      customElements.define("x-late", class extends HTMLElement {})
+    </script>
+  </body>
+</html>

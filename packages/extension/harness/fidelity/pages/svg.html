@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>SVG</title>
+    {{base}}
+    <style>
+      .case svg {
+        width: 120px;
+        height: 96px;
+      }
+      .styled path {
+        fill: none;
+        stroke: #be123c;
+        stroke-width: 3;
+        stroke-dasharray: 6 3;
+        stroke-dashoffset: 4;
+      }
+    </style>
+  </head>
+  <body>
+    <svg xmlns="http://www.w3.org/2000/svg" style="display: none">
+      <symbol id="leaf" viewBox="0 0 24 24">
+        <path fill="currentColor" d="M3 21C3 9 9 3 21 3c0 12-6 18-18 18z" />
+      </symbol></svg
+    ><svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position: absolute">
+      <linearGradient id="shared" x1="0" x2="1">
+        <stop stop-color="#06b6d4" />
+        <stop offset="1" stop-color="#7c3aed" />
+      </linearGradient>
+    </svg>
+    <main>
+      <h1>SVG</h1>
+      <section class="case" id="c-gradients">
+        <h2>linear and radial gradients</h2>
+        <svg viewBox="0 0 120 96">
+          <defs>
+            <linearGradient id="g1" gradientTransform="rotate(45)">
+              <stop offset="0" stop-color="#f43f5e" />
+              <stop offset="1" stop-color="#3b82f6" stop-opacity=".4" />
+            </linearGradient>
+            <radialGradient id="g2" cx=".3" cy=".3">
+              <stop stop-color="#fff" />
+              <stop offset="1" stop-color="#15803d" />
+            </radialGradient>
+          </defs>
+          <rect width="60" height="96" fill="url(#g1)" />
+          <circle cx="90" cy="48" r="28" fill="url(#g2)" />
+        </svg>
+      </section>
+      <section class="case" id="c-clip">
+        <h2>clipPath</h2>
+        <svg viewBox="0 0 120 96">
+          <clipPath id="cp"><circle cx="50" cy="48" r="40" /></clipPath>
+          <g clip-path="url(#cp)">
+            <rect width="50" height="96" fill="#0ea5e9" />
+            <rect x="50" width="70" height="96" fill="#f59e0b" />
+          </g>
+        </svg>
+      </section>
+      <section class="case" id="c-svg-mask">
+        <h2>mask</h2>
+        <svg viewBox="0 0 120 96">
+          <mask id="mk">
+            <rect width="120" height="96" fill="#fff" />
+            <circle cx="60" cy="48" r="30" fill="#000" />
+          </mask>
+          <rect width="120" height="96" fill="#4f46e5" mask="url(#mk)" />
+        </svg>
+      </section>
+      <section class="case" id="c-filter">
+        <h2>filter and drop shadow</h2>
+        <svg viewBox="0 0 120 96">
+          <filter id="fl" x="-20%" y="-20%" width="140%" height="140%">
+            <feGaussianBlur stdDeviation="4" />
+            <feColorMatrix type="hueRotate" values="90" />
+          </filter>
+          <rect x="20" y="20" width="80" height="56" fill="#ef4444" filter="url(#fl)" />
+        </svg>
+      </section>
+      <section class="case" id="c-svg-text">
+        <h2>text, tspan, textPath</h2>
+        <svg viewBox="0 0 120 96">
+          <path id="tp" d="M10 80Q60 20 110 80" fill="none" />
+          <text x="60" y="24" text-anchor="middle" font-size="16" font-weight="700" fill="#111">
+            Mid<tspan fill="#dc2626" dx="4">dle</tspan>
+          </text>
+          <text font-size="12"><textPath href="#tp">along a curved path</textPath></text>
+        </svg>
+      </section>
+      <section class="case" id="c-use">
+        <h2>use of an in-page sprite</h2>
+        <svg style="color: #16a34a"><use href="#leaf" /></svg
+        ><svg style="color: #ea580c"><use xlink:href="#leaf" xmlns:xlink="http://www.w3.org/1999/xlink" /></svg>
+      </section>
+      <section class="case" id="c-use-file">
+        <h2>use of a sprite file</h2>
+        <svg style="color: #7c3aed"><use href="/icons/sprite.svg#bell" /></svg
+        ><svg><use href="/icons/sprite.svg#disc" /></svg>
+      </section>
+      <section class="case" id="c-shared-gradient">
+        <h2>gradient from the hidden svg</h2>
+        <svg viewBox="0 0 120 96"><rect width="120" height="96" rx="12" fill="url(#shared)" /></svg>
+      </section>
+      <section class="case" id="c-pattern">
+        <h2>pattern and marker</h2>
+        <svg viewBox="0 0 120 96">
+          <defs>
+            <pattern id="pt" width="12" height="12" patternUnits="userSpaceOnUse">
+              <circle cx="6" cy="6" r="4" fill="#0891b2" />
+            </pattern>
+            <marker id="ar" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M0 0L10 5L0 10z" />
+            </marker>
+          </defs>
+          <rect width="60" height="96" fill="url(#pt)" />
+          <path d="M70 80L105 20" stroke="#111" stroke-width="2" marker-end="url(#ar)" />
+        </svg>
+      </section>
+      <section class="case" id="c-svg-image">
+        <h2>image inside svg</h2>
+        <svg viewBox="0 0 120 96">
+          <image href="/img/photo.png" width="120" height="96" preserveAspectRatio="xMidYMid slice" />
+        </svg>
+      </section>
+      <section class="case" id="c-foreign">
+        <h2>foreignObject</h2>
+        <svg viewBox="0 0 120 96">
+          <foreignObject width="120" height="96">
+            <div style="background: #fde68a; height: 96px; font-size: 14px">Html in svg</div>
+          </foreignObject>
+        </svg>
+      </section>
+      <section class="case" id="c-svg-css">
+        <h2>styled by css, dashes</h2>
+        <svg class="styled" viewBox="0 0 120 96"><path d="M5 90L40 20L75 70L115 10" stroke-linejoin="round" /></svg>
+      </section>
+    </main>
+  </body>
+</html>

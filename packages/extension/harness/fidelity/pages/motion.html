@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>Motion</title>
+    {{base}}
+    <style>
+      .box {
+        width: 60px;
+        height: 60px;
+        background: #db2777;
+      }
+      @keyframes slide {
+        to {
+          transform: translateX(200px) rotate(45deg);
+          background: #2563eb;
+        }
+      }
+      @keyframes fade {
+        from {
+          opacity: 0;
+          transform: translateY(40px);
+        }
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(1turn);
+        }
+      }
+      #c-css-fill .box {
+        animation: slide 0.2s forwards;
+      }
+      #c-css-in .box {
+        animation: fade 0.2s both;
+      }
+      #c-css-paused .box {
+        animation: slide 1s linear -0.5s paused both;
+      }
+      #c-spinner .box {
+        animation: spin 1s linear infinite;
+      }
+      #c-transition .box {
+        transition:
+          transform 0.2s,
+          background 0.2s;
+      }
+      #c-transition .box.on {
+        transform: translateX(150px);
+        background: #16a34a;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Motion</h1>
+      <section class="case" id="c-waapi-held">
+        <h2>waapi held half way</h2>
+        <div class="box"></div>
+      </section>
+      <section class="case" id="c-waapi-done">
+        <h2>waapi finished, fill forwards</h2>
+        <div class="box"></div>
+      </section>
+      <section class="case" id="c-css-fill">
+        <h2>css animation finished, forwards</h2>
+        <div class="box"></div>
+      </section>
+      <section class="case" id="c-css-in">
+        <h2>css entrance finished</h2>
+        <div class="box"></div>
+      </section>
+      <section class="case" id="c-css-paused">
+        <h2>css animation paused</h2>
+        <div class="box"></div>
+      </section>
+      <section class="case" id="c-spinner">
+        <h2>infinite spinner, first frame</h2>
+        <div class="box"></div>
+      </section>
+      <section class="case" id="c-transition">
+        <h2>finished transition</h2>
+        <div class="box"></div>
+      </section>
+    </main>
+    <script>
+      const to = { transform: "translateX(200px)", opacity: 0.5, backgroundColor: "#ea580c" }
+      const held = document.querySelector("#c-waapi-held .box").animate([{}, to], { duration: 1000, fill: "both" })
+      held.pause()
+      held.currentTime = 500
+      document.querySelector("#c-waapi-done .box").animate([{}, to], { duration: 100, fill: "forwards" })
+      setTimeout(() => document.querySelector("#c-transition .box").classList.add("on"), 50)
+    </script>
+  </body>
+</html>

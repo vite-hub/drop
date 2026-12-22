@@ -9,6 +9,7 @@ import { browser } from "wxt/browser"
 import DropSelect from "../../components/DropSelect.vue"
 import { send, type InjectResult } from "../../lib/messages"
 import { dropTitle, hostOf, useBackground, useSiteAccess } from "../../lib/page"
+import { originPattern } from "../../lib/deployment"
 import { allowOrigin, isFirefox } from "../../lib/permissions"
 
 const { state, error, busy, act } = useBackground()
@@ -79,6 +80,27 @@ const canCapture = computed(
     (!site.value.blocked || site.value.blocked === "own") &&
     (!capture.value || (site.value.origin === capture.value.origin && state.value.drop === capture.value.drop)),
 )
+
+const missing = computed(() => {
+  const sites = capture.value?.missing ?? []
+  const count = sites.reduce((sum, from) => sum + from.count, 0)
+  return {
+    count,
+    from: sites.length === 1 ? hostOf(sites[0]!.origin) : `${sites.length} sites`,
+    elsewhere: sites.filter(({ origin }) => origin !== capture.value?.origin),
+  }
+})
+
+async function getMissing() {
+  const sites = missing.value.elsewhere
+  if (tabId.value === undefined) return
+  if (!(await browser.permissions.request({ origins: sites.map(({ origin }) => originPattern(origin)) }))) {
+    error.value = "Allow access to get the missing files."
+    return
+  }
+  const temporary = sites.filter(({ granted }) => !granted).map(({ origin }) => origin)
+  await act("capture.recover", { tabId: tabId.value, temporary })
+}
 
 async function showProgress() {
   if (tabId.value === undefined) return
@@ -166,6 +188,21 @@ const openOptions = () => browser.runtime.openOptionsPage()
             />
           </div>
           <p v-if="capture.error" class="text-error" role="alert">{{ capture.error }}</p>
+          <template v-if="missing.count">
+            <p class="wrap-anywhere">
+              {{ missing.count }} {{ missing.count === 1 ? "file" : "files" }} from {{ missing.from }}
+              {{ missing.count === 1 ? "is" : "are" }} missing.
+            </p>
+            <UiButton
+              v-if="missing.elsewhere.length && !capture.running"
+              block
+              variant="outline"
+              label="Get missing files"
+              :disabled="!!busy"
+              :loading="busy === 'capture.recover'"
+              @click="getMissing"
+            />
+          </template>
           <p class="text-xs text-muted">
             Save a private HTML copy to {{ hostOf(capture.drop) }}. Visible personal data is included.
           </p>

@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>Images</title>
+    {{base}}
+    <style>
+      .case img,
+      .case video,
+      .case input {
+        display: block;
+        width: 150px;
+        height: 100px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Images</h1>
+      <section class="case" id="c-png">
+        <h2>png</h2>
+        <img src="/img/photo.png" alt="" />
+      </section>
+      <section class="case" id="c-webp">
+        <h2>webp</h2>
+        <img src="/img/photo.webp" alt="" />
+      </section>
+      <section class="case" id="c-avif">
+        <h2>avif</h2>
+        <img src="/img/photo.avif" alt="" />
+      </section>
+      <section class="case" id="c-svg-img">
+        <h2>svg</h2>
+        <img src="/icons/frame.svg" alt="" />
+      </section>
+      <section class="case" id="c-large">
+        <h2>large image, 1:1 pixels</h2>
+        <img src="/img/large.png" alt="" style="width: 290px; object-fit: none; object-position: 60% 25%" />
+      </section>
+      <section class="case" id="c-srcset">
+        <h2>srcset and sizes</h2>
+        <img
+          src="/img/wrong.png"
+          srcset="/img/small.png 150w, /img/photo.png 600w"
+          sizes="(min-width:800px) 500px, 100px"
+          alt=""
+        />
+      </section>
+      <section class="case" id="c-picture">
+        <h2>picture, media and type</h2>
+        <picture
+          ><source media="(max-width:500px)" srcset="/img/wrong.png" />
+          <source type="image/nonsense" srcset="/img/wrong.png" />
+          <source type="image/webp" srcset="/img/photo.webp" />
+          <img src="/img/wrong.png" alt=""
+        /></picture>
+      </section>
+      <section class="case" id="c-data-img">
+        <h2>data: image</h2>
+        <img
+          src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 3 2'%3E%3Cpath fill='%230891b2' d='M0 0h3v2H0z'/%3E%3Cpath fill='%23fde047' d='M0 0l3 2H0z'/%3E%3C/svg%3E"
+          alt=""
+        />
+      </section>
+      <section class="case" id="c-blob">
+        <h2>blob: image</h2>
+        <img id="blob" alt="" />
+      </section>
+      <section class="case" id="c-object-fit">
+        <h2>object-fit and position</h2>
+        <img
+          src="/img/photo.png"
+          style="width: 290px; height: 60px; object-fit: contain; object-position: right; background: #fbcfe8"
+          alt=""
+        />
+      </section>
+      <section class="case" id="c-cdn-img">
+        <h2>cdn image without cors</h2>
+        <img src="{{cdn}}/closed/photo.png" alt="" />
+      </section>
+      <section class="case" id="c-poster">
+        <h2>video with a poster</h2>
+        <video poster="/img/photo.png" src="/clip.webm" preload="none"></video>
+      </section>
+      <section class="case" id="c-video-frame">
+        <h2>video at a paused frame</h2>
+        <video id="clip" src="/clip.webm" muted preload="auto"></video>
+      </section>
+      <section class="case" id="c-input-image">
+        <h2>input type=image</h2>
+        <input type="image" src="/icons/frame.svg" alt="" />
+      </section>
+      <div style="width: 100%; height: 4000px"></div>
+      <section class="case" id="c-lazy">
+        <h2>lazy image far below</h2>
+        <img src="/img/photo.webp?lazy" loading="lazy" alt="" />
+      </section>
+    </main>
+    <script>
+      fetch("/img/photo.png")
+        .then((r) => r.blob())
+        .then((b) => {
+          blob.src = URL.createObjectURL(b)
+        })
+      clip.addEventListener(
+        "loadeddata",
+        () => {
+          clip.currentTime = 0.5
+        },
+        { once: true },
+      )
+    </script>
+  </body>
+</html>

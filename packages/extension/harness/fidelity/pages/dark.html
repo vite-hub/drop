@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>Dark</title>
+    {{base}}
+    <link rel="stylesheet" href="/styles/dark-only.css" media="(prefers-color-scheme: dark)" />
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+      body,
+      .case {
+        background: Canvas;
+        color: CanvasText;
+      }
+      #c-dark-media {
+        background: #fecaca;
+      }
+      @media (prefers-color-scheme: dark) {
+        #c-dark-media {
+          background: #14532d;
+          color: #bbf7d0;
+        }
+      }
+      @media (min-width: 600px) and (prefers-color-scheme: light) {
+        #c-dark-media {
+          outline: 20px solid red;
+          outline-offset: -20px;
+        }
+      }
+      #c-light-dark {
+        background: light-dark(#fecaca, #312e81);
+        color: light-dark(#111, #e0e7ff);
+      }
+      #c-only-light {
+        color-scheme: only light;
+        background: Canvas;
+        color: CanvasText;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Dark</h1>
+      <section class="case" id="c-dark-media">
+        <h2>prefers-color-scheme rules</h2>
+        Dark green
+      </section>
+      <section class="case" id="c-dark-sheet">
+        <h2>link with a dark media</h2>
+        Indigo
+      </section>
+      <section class="case" id="c-canvas-colors">
+        <h2>color-scheme: light dark</h2>
+        <input value="Field" /> <button>Button</button> <input type="checkbox" />
+      </section>
+      <section class="case" id="c-light-dark">
+        <h2>light-dark()</h2>
+        Indigo
+      </section>
+      <section class="case" id="c-only-light">
+        <h2>only light inside dark</h2>
+        <input value="Field" />
+      </section>
+      <section class="case" id="c-dark-picture">
+        <h2>picture with a dark source</h2>
+        <picture
+          ><source media="(prefers-color-scheme:dark)" srcset="/img/photo.webp" />
+          <img src="/img/wrong.png" width="150" height="100" alt=""
+        /></picture>
+      </section>
+      <section class="case" id="c-dark-svg">
+        <h2>svg file with its own dark rule</h2>
+        <img src="/icons/scheme.svg" width="80" height="80" alt="" />
+      </section>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,14 @@
+#c-cdn-cors .pic {
+  width: 96px;
+  height: 96px;
+  background: #dbeafe url(cors/moon.svg) center/80px no-repeat;
+}
+#c-cdn-cors {
+  color: #1d4ed8;
+  font-weight: 700;
+}
+@font-face {
+  font-family: CdnMono;
+  src: url(cors/mono.woff2) format("woff2");
+  font-weight: 100 900;
+}

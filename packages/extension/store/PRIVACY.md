@@ -16,10 +16,9 @@ On a site where you have no notes and no review, Drop learns the site's address 
 you connect. Its use of your data follows the Chrome Web Store User Data Policy, including the Limited Use
 requirements.
 
-**HTML copies.** After **Start capture**, Drop visits linked pages on the same site in background tabs using your signed-in session, unless you choose **Current screen**. It keeps page addresses and rendered content in browser session storage until you save, discard or close the original tab. This can include private text, styles and images. Only **Save private drop** sends the copy, the site hostname and your account email to your selected Drop. It uses your browser's signed-in Drop session.
+**HTML copies.** After **Start capture**, Drop visits linked pages on the same site in background tabs using your signed-in session, unless you choose **Current screen**. It keeps page addresses, rendered content and the files the pages use in browser session storage until you save, discard or close the original tab. This can include private text, images and the values you see in fields, except password, one-time-code and card fields. If files from other sites are missing, **Get missing files** asks for access to those sites, downloads the files and gives the access back. Only **Save private drop** sends the copy, the site hostname and your account email to your selected Drop. It uses your browser's signed-in Drop session.
 
-**Screenshots.** A screenshot is taken only when you mark something for a comment, and leaves your browser only when
-you press **Send**. It shows the visible part of the tab, without Drop's toolbar.
+**Screenshots.** A screenshot is taken only when you mark something for a comment, and leaves your browser only when you press **Send**. During a capture, Drop also photographs drawings the page won't hand over, such as 3D scenes. It keeps only the drawing, as part of the copy. It shows the visible part of the tab, without Drop's toolbar.
 
 **What it keeps in your browser.** The extension keeps each Drop's address, sign-in tokens, account name and email.
 It also keeps your toolbar settings, site and page rules, and any site choices saved by earlier versions. Until you close the browser, it keeps the list of sites where you have notes or reviews. The extension

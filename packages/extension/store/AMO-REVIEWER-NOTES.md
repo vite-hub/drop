@@ -38,12 +38,20 @@ supports Firefox 128 ESR, so `strict_min_version` stays at 128.0; older versions
 
 - **activeTab, scripting:** the review host goes into a tab only after a press (toolbar button, `Alt+Shift+D`, or the
   "Comment with Drop" menu item), in the top frame only. "Start capture" reads that tab and visits linked paths on the same origin in background tabs, up to 40 pages.
+  It scrolls the page once to record what changes. A WebGL canvas that reads as blank is shown alone for about a second
+  and photographed with `tabs.captureVisibleTab`; only the canvas is kept, in the draft.
   "Add this screen" records additional states. "Save private drop" checks the signed-in Drop account at `/api/me`
-  and posts the HTML to `/api/files/private` with that Drop's browser session. The copy uses a bundled navigation
-  script. The extension never executes the captured HTML.
+  and posts the HTML to `/api/files/private` with that Drop's browser session. The copy holds the page's fonts, images
+  and visible field values, except password, one-time-code and card fields. It holds none of the page's scripts, only a
+  bundled one that shows the screens. The extension never executes the captured HTML.
+- **`content-scripts/frames.js` in the page's world:** registered only while "Start capture" follows links, for that site
+  only. Background tabs paint no frames, so content that appears on scroll would stay hidden. The script does nothing in
+  a visible tab. In a hidden one it reports each observed element to the page's `IntersectionObserver` and
+  `ResizeObserver` once, and runs its animation frames. It reads nothing and sends nothing.
 - **Host access is optional.** The manifest asks for none. `<all_urls>` is requested only when the user turns on
   "On every page"; a single site's pattern when they keep Drop on that site or start automatic capture; the user's Drop address only when
-  they connect it.
+  they connect it. "Get missing files" requests the exact sites whose files a capture couldn't read, downloads them and
+  removes the permission.
 - **cookies:** Firefox requires this to open linked tabs in the source container. Drop does not read or write cookie values.
 - **identity:** `launchWebAuthFlow` signs in to the user's own Drop (OAuth 2.1 code flow with PKCE).
 - **storage:** the Drop address, the sign-in tokens (read only by the background), the user's settings and temporary capture drafts.
@@ -55,7 +63,8 @@ supports Firefox 128 ESR, so `strict_min_version` stays at 128.0; older versions
 the person connects:
 
 - `browsingActivity`: the origin and page address of a site they open Drop on or comment on.
-- `websiteContent`: the screenshot and element reference of each comment, plus rendered text, styles and images in saved HTML copies.
+- `websiteContent`: the screenshot and element reference of each comment, plus rendered text, visible field values, styles, fonts and
+  images in saved HTML copies.
 - `websiteActivity`: where they clicked for a comment, and their cursor while the toolbar is open on a shared review.
 - `personalCommunications`: their comments and replies, with any images they attach.
 - `authenticationInfo`: the OAuth tokens their Drop issues, kept in the background and sent only back to that Drop. Saving a copy uses the browser session on that Drop.

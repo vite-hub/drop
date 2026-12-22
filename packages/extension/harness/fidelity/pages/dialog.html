@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>Modal dialog</title>
+    {{base}}
+    <style>
+      dialog {
+        width: 420px;
+        height: 220px;
+        border: 6px solid #4338ca;
+        padding: 20px;
+        color: #111;
+        background: #eef2ff;
+      }
+      dialog::backdrop {
+        background: rgb(190 24 93 / 60%);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Modal dialog</h1>
+      <section class="case" id="c-behind-dialog">
+        <h2>page behind the backdrop</h2>
+        Tinted
+      </section>
+    </main>
+    <dialog id="c-dialog">Modal text <button style="padding: 8px">Confirm</button></dialog
+    ><dialog>Closed dialog text</dialog>
+    <script>
+      document.querySelector("dialog").showModal()
+      document.activeElement.blur()
+    </script>
+  </body>
+</html>
