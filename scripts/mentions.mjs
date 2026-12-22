@@ -375,7 +375,6 @@ async function connect({ args, values, env, fetch, stdin, store, out }) {
       throw new UsageError("Another connected session uses this key. Each session needs its own.")
     const drop = dropClient(base, { env, fetch })
     const register = { key, agent: { harness: HARNESS[agent] } }
-    // A registration can commit even if the response is lost. Keep the key outside the active sessions.
     if (values.drop) writeJson(pending, { key })
     for (const id of values.drop ?? [undefined]) await drop.mentions(id ? { ...register, id } : { key })
     store.set({ agent, session, cwd, home: env[HOME_VARIABLE[agent]] || undefined, origin: base.origin, key })

@@ -253,7 +253,8 @@ test("a mention queues one fixed message in the Codex session, with no key, toke
   const drop = simulatedDrop()
   drop.stream = true
   const key = await connect(drop)
-  const { lines, delays } = await listening(drop, [() => drop.mention(key, "d1"), nothing, nothing])
+  const deliveryId = crypto.randomUUID()
+  const { lines, delays } = await listening(drop, [() => drop.mention(key, deliveryId), nothing, nothing])
   const [version, queue, ...rest] = calls()
   assert.deepEqual(version.args, ["app-server", "daemon", "version"])
   assert.deepEqual(queue.args, ["queue", "--thread", CODEX, "--message", wakeMessage(store.file(CODEX)), "--resume"])
@@ -263,7 +264,7 @@ test("a mention queues one fixed message in the Codex session, with no key, toke
   assert.deepEqual(rest, [])
   assert.deepEqual(delays, [10_000, 10_000, 10_000, 10_000])
   const visible = JSON.stringify([calls(), lines])
-  for (const secret of [key, TOKEN, "d1"]) assert.ok(!visible.includes(secret))
+  for (const secret of [key, TOKEN, deliveryId]) assert.ok(!visible.includes(secret))
 })
 
 test("mentions left while the listener was off wake the session once, also after another restart", async () => {
