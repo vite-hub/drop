@@ -1,6 +1,5 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
-import { createRequire } from "node:module"
 import { fileURLToPath } from "node:url"
 import { chromium, firefox, webkit } from "playwright"
 import { compile } from "tailwindcss"
@@ -11,6 +10,7 @@ import { compileScript, compileStyle, parse } from "vue/compiler-sfc"
 import { PREVIEW_SANDBOX } from "../../app/utils/feedback.ts"
 import { injectRuntime, loadPicker } from "../../shared/plan-runtime.ts"
 import { assertCommentIcon } from "./comment-icon.mjs"
+import { dockStyles } from "./dock-styles.mjs"
 
 await loadPicker()
 
@@ -28,7 +28,6 @@ const frameHtml = injectRuntime(
 )
 
 // Mount the real dock, ⋯ menu, whole-page tab and nested preview toolbar with their production CSS.
-const require = createRequire(import.meta.url)
 const root = fileURLToPath(new URL("../../", import.meta.url)).replaceAll("\\", "/")
 const components = new Map()
 const candidates = [
@@ -45,8 +44,7 @@ const candidates = [
   "rounded-[18px]",
   "surface-comment",
 ]
-let styles = readFileSync(require.resolve("tailwindcss/preflight.css"), "utf8")
-styles += readFileSync(root + "node_modules/@vite-hub/ui/dist/styles.css", "utf8")
+let styles = dockStyles
 for (const name of [
   "ViewerPresence",
   "ViewerTyping",
@@ -89,11 +87,11 @@ styles +=
   --ui-bg:#fff;--ui-bg-elevated:#f5f5f5;--ui-bg-inverted:#171717;--ui-text-inverted:#fff;--ui-text-highlighted:#171717;
   --ui-text-toned:#525252;--ui-text-muted:#737373;--ui-text-dimmed:#a3a3a3;--ui-border:#e5e5e5;--ui-border-accented:#d4d4d4;--ui-border-inverted:#171717}
   body{font-family:var(--font-sans)}`
-const surfaces = readFileSync(root + "app/assets/css/main.css", "utf8").match(
-  /^@utility surface-(?:comment|review) \{[\s\S]*?^\}/gm,
-)
+const main = readFileSync(root + "app/assets/css/main.css", "utf8")
+const surfaces = main.match(/^@utility (?:surface-comment|surface-review|review-colors) \{[\s\S]*?^\}/gm)
+styles += main.match(/^@media \(pointer: coarse\) \{[\s\S]*?^\}/m)[0]
 const utilities = await compile(
-  `@theme { --spacing: .25rem; --breakpoint-sm: 40rem; --container-3xl: 48rem; } ${surfaces.join("\n")} @tailwind utilities;`,
+  `@theme { --spacing: .25rem; --breakpoint-sm: 40rem; --container-3xl: 48rem; } ${surfaces.join("\n")} @layer utilities { @tailwind utilities; }`,
 )
 styles += readFileSync(root + "shared/comment-activity.css", "utf8")
 styles += ".review-toolbar .avatar { width:20px; height:20px }"
@@ -2282,6 +2280,17 @@ test("Comments focuses the page field without the Page tab and keeps unsent text
   await openDock(page, "?prompt&composer=1")
   const comments = page.getByRole("button", { name: /^Comments/ })
   const field = page.getByRole("textbox", { name: "Comment on this item" })
+  const pill = await comments.evaluate((button) => {
+    const bar = getComputedStyle(button.closest('[data-slot="page-pill"]'))
+    const action = getComputedStyle(button)
+    return { background: bar.backgroundColor, border: bar.borderTopColor, height: bar.height, color: action.color }
+  })
+  assert.deepEqual(pill, {
+    background: "rgba(17, 17, 17, 0.92)",
+    border: "rgba(255, 255, 255, 0.12)",
+    height: "38px",
+    color: "rgb(212, 212, 212)",
+  })
   await assertCommentIcon(comments)
   await assertCommentIcon(page.locator("[data-page-tab-trigger]"))
   await comments.click()

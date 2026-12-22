@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { PagePill } from "@vite-hub/ui-page-pill"
+
 defineOptions({ inheritAttrs: false })
 const props = defineProps<{
   editing?: boolean
@@ -23,9 +25,9 @@ const hideTools = computed(() => keyboard.value && (!props.editing || props.open
 const root = useTemplateRef<HTMLElement>("root")
 const panel = useTemplateRef<HTMLElement>("panel")
 const place = useTemplateRef<HTMLElement>("place")
-const pill = useTemplateRef<HTMLElement>("toolbar")
+const pill = useTemplateRef<{ $el: HTMLElement }>("toolbar")
 const bar = useTemplateRef<HTMLElement>("bar")
-const toolbar = computed(() => (props.docked && props.bare ? bar.value : pill.value))
+const toolbar = computed(() => (props.docked && props.bare ? bar.value : (pill.value?.$el ?? null)))
 const tabs = useTemplateRef<HTMLElement>("tabs")
 const tabChildren = shallowRef<HTMLElement[]>([])
 const OPEN_CARD = '[data-page-tab][data-state="open"], [data-decision]:not([data-collapsed], [data-full])'
@@ -323,16 +325,15 @@ watch(
         @mousedown="keepFrameFocus"
         @pointerleave="pointerLeft"
       >
-        <div
+        <PagePill
           ref="toolbar"
-          role="group"
-          aria-label="Document tools"
-          class="review-toolbar pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-0.5 self-end rounded-[12px] border border-default surface-review p-1 [grid-area:1/1]"
+          label="Document tools"
+          class="review-toolbar pointer-events-auto self-end review-colors [grid-area:1/1]"
           :class="{ folded: collapsed }"
           :inert="collapsed"
         >
           <slot name="toolbar" />
-        </div>
+        </PagePill>
         <UiTooltip
           v-if="$slots.handle"
           :disabled="!collapsed"
@@ -507,10 +508,10 @@ watch(
 }
 
 .review-toolbar {
-  font:
-    500 12px/1 ui-sans-serif,
-    system-ui,
-    sans-serif;
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  max-width: 100%;
   /* Unfolding: the pill grows out of the handle and shows at once, as the + segment grows. */
   clip-path: inset(0 0 0 0 round 12px);
   transition:
@@ -598,20 +599,20 @@ watch(
   display: none;
 }
 
-.review-toolbar :deep(button) {
-  min-width: 28px;
-  height: 28px;
-  gap: 4px;
-  border-radius: 8px;
-  padding: 0 8px;
-  background: transparent;
-  /* Toned, not muted: muted at the disabled 75% opacity fell to 4.1:1 over light pages. */
-  color: var(--ui-text-toned);
-  font: inherit;
-  touch-action: manipulation;
-  transition-property: background-color, color, scale;
-  transition-duration: 150ms;
-  transition-timing-function: var(--ease-out);
+/* Keep PagePill's button styles when a tool also has standalone Tailwind utilities. */
+@layer utilities {
+  .review-toolbar :deep(button) {
+    height: revert-layer;
+    gap: revert-layer;
+    padding: revert-layer;
+    border-radius: revert-layer;
+    color: revert-layer;
+    background: revert-layer;
+    font: revert-layer;
+    outline: revert-layer;
+    outline-offset: revert-layer;
+    transition: revert-layer;
+  }
 }
 
 .review-toolbar :deep([aria-label="Preview tools"] button),
@@ -623,20 +624,6 @@ watch(
   padding: 0;
 }
 
-/* Gated so a tap on a touch screen doesn't leave the button lit. */
-@media (hover: hover) {
-  .review-toolbar :deep(button:where(:not(:disabled):hover)) {
-    background: rgb(255 255 255 / 8%);
-    color: var(--ui-text);
-  }
-}
-
-.review-toolbar :deep(button:where(:not(:disabled):active)) {
-  scale: 0.96;
-}
-
-.review-toolbar :deep(button[aria-pressed="true"]),
-.review-toolbar :deep(button[aria-expanded="true"]),
 .review-toolbar :deep(button[data-review-primary]) {
   background: var(--ui-bg-inverted);
   color: var(--ui-text-inverted);
@@ -647,24 +634,12 @@ watch(
   color: var(--ui-text);
 }
 
-/* Closing the panel with Esc hands focus back to Comments. A solid white ring outside the button boxed it in against the
-   pill's edge, so focus is the hover's fill with a grey hairline inside, still 4.5:1 against the pill. */
-.review-toolbar :deep(button:focus-visible) {
-  outline: 1px solid rgb(255 255 255 / 45%);
-  outline-offset: -1px;
-}
-
-.review-toolbar :deep(button:focus-visible:not([aria-pressed="true"], [aria-expanded="true"], [data-review-primary])) {
-  background: rgb(255 255 255 / 8%);
-  color: var(--ui-text);
-}
-
-/* Keep the focus outline clear of the white fill. */
-.review-toolbar
-  :deep(
-    button:focus-visible:not([data-chosen]):is([aria-pressed="true"], [aria-expanded="true"], [data-review-primary])
-  ) {
+.review-toolbar :deep(button[data-review-primary]:focus-visible) {
   outline-offset: 1px;
+}
+
+.review-toolbar :deep(button[data-chosen]:focus-visible) {
+  outline-offset: -1px;
 }
 
 .review-toolbar :deep(button > :is(.iconify, [data-slot="comment-icon"])) {
@@ -677,8 +652,7 @@ watch(
   .review-toolbar,
   .review-toolbar.folded,
   .review-handle,
-  .review-handle.away,
-  .review-toolbar :deep(button) {
+  .review-handle.away {
     transition: none;
   }
 }
@@ -686,11 +660,6 @@ watch(
 @media (pointer: coarse) {
   .review-dock:has(.review-below) {
     --review-dock-gap: max(1.5rem, env(safe-area-inset-bottom));
-  }
-
-  .review-toolbar :deep(button) {
-    min-width: 44px;
-    height: 44px;
   }
 
   /* After the gap above it, so the keyboard's edge wins over the room the folder's dots take. Safari keeps the layout

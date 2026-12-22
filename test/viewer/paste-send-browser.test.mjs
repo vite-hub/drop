@@ -1,6 +1,5 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
-import { createRequire } from "node:module"
 import { fileURLToPath } from "node:url"
 import { chromium, firefox } from "playwright"
 import { compile } from "tailwindcss"
@@ -8,15 +7,14 @@ import { ModuleKind, transpileModule } from "typescript"
 import { build } from "vite-plus"
 import { test } from "vite-plus/test"
 import { compileScript, compileStyle, parse } from "vue/compiler-sfc"
+import { dockStyles } from "./dock-styles.mjs"
 
 // A paste into a comment or answer box sends it (drop#365). Mount each box that does, with its production CSS, paste
 // for real, and read where the box and what holds it sit on every frame from the paste until the message has settled.
-const require = createRequire(import.meta.url)
 const root = fileURLToPath(new URL("../../", import.meta.url))
 const components = new Map()
 const candidates = []
-let styles = readFileSync(require.resolve("tailwindcss/preflight.css"), "utf8")
-styles += readFileSync(root + "node_modules/@vite-hub/ui/dist/styles.css", "utf8")
+let styles = dockStyles
 for (const name of [
   "ViewerReviewDock",
   "ViewerDecision",
@@ -41,7 +39,7 @@ for (const name of [
     candidates.push(...match[1].split(/\s+/))
 }
 const utilities = await compile(
-  "@theme { --spacing: .25rem; --breakpoint-sm: 40rem; --text-sm: .875rem; --text-xs: .75rem; } @tailwind utilities;",
+  "@theme { --spacing: .25rem; --breakpoint-sm: 40rem; --text-sm: .875rem; --text-xs: .75rem; } @layer utilities { @tailwind utilities; }",
 )
 // The dock picks fixed or absolute in a :class binding, which the scan above does not read.
 styles += utilities.build([...candidates, "fixed", "z-[60]"])
