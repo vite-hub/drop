@@ -82,6 +82,7 @@
     "@vite-hub/schedule": "https://pkg.pr.new/vite-hub/vitehub/@vite-hub/schedule@69f88d6c90f7559c04505617a9fa0be601f0728e",
     "@vite-hub/sync": "https://pkg.pr.new/vite-hub/vitehub/@vite-hub/sync@69f88d6c90f7559c04505617a9fa0be601f0728e",
     "@vite-hub/ui": "https://pkg.pr.new/vite-hub/vitehub/@vite-hub/ui@69f88d6c90f7559c04505617a9fa0be601f0728e",
+    "@vite-hub/ui-page-pill": "https://pkg.pr.new/vite-hub/vitehub/@vite-hub/ui@7a6c1c4737d0902feab0a4971c261ffb785fee75",
     "@vite-hub/web-container": "https://pkg.pr.new/vite-hub/vitehub/@vite-hub/web-container@69f88d6c90f7559c04505617a9fa0be601f0728e",
     "@vite-hub/webhooks": "https://pkg.pr.new/vite-hub/vitehub/@vite-hub/webhooks@69f88d6c90f7559c04505617a9fa0be601f0728e",
     "@vite-hub/workflow": "https://pkg.pr.new/vite-hub/vitehub/@vite-hub/workflow@69f88d6c90f7559c04505617a9fa0be601f0728e",

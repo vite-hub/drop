@@ -1,6 +1,5 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
-import { createRequire } from "node:module"
 import { fileURLToPath } from "node:url"
 import { chromium } from "playwright"
 import { compile } from "tailwindcss"
@@ -10,14 +9,13 @@ import { expect, test } from "vite-plus/test"
 import { compileScript, compileStyle, parse } from "vue/compiler-sfc"
 import { parseFrameMessage } from "../../shared/frame-messages.ts"
 import { injectRuntime } from "../../shared/plan-runtime.ts"
+import { dockStyles } from "./dock-styles.mjs"
 
 // The real dock, folder nav and its rows, ⋯ menu and useFolderReview, with Nuxt's globals stubbed on window.
-const require = createRequire(import.meta.url)
 const root = fileURLToPath(new URL("../../", import.meta.url))
 const modules = new Map()
 const candidates = []
-let styles = readFileSync(require.resolve("tailwindcss/preflight.css"), "utf8")
-styles += readFileSync(root + "node_modules/@vite-hub/ui/dist/styles.css", "utf8")
+let styles = dockStyles
 for (const name of ["ViewerReviewDock", "ViewerFolderNav", "ViewerFolderCells", "ViewerMoreMenu"]) {
   const { descriptor } = parse(readFileSync(`${root}app/components/viewer/${name}.vue`, "utf8"))
   const id = `data-v-${name}`
@@ -49,7 +47,7 @@ const folderUtilities = readFileSync(`${root}app/assets/css/main.css`, "utf8").m
 const utilities = await compile(`
   @theme { --spacing: .25rem; --breakpoint-sm: 40rem; --color-success: var(--ui-success); }
   ${folderUtilities.join("\n")}
-  @tailwind utilities;
+  @layer utilities { @tailwind utilities; }
 `)
 styles += utilities.build([...candidates, "fixed", "z-[60]"])
 styles +=

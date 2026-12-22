@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Workbench } from "vite-hub/ui"
-import "vite-hub/ui/styles/core.css"
+import "@vite-hub/ui-page-pill/styles/core.css"
 
 type Tab = "preview" | "review" | "ticket" | "diff" | "timeline" | "comments" | "chat"
 const props = defineProps<{

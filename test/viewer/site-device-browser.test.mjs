@@ -1,6 +1,5 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
-import { createRequire } from "node:module"
 import { fileURLToPath } from "node:url"
 import { chromium } from "playwright"
 import { compile } from "tailwindcss"
@@ -9,16 +8,15 @@ import { build } from "vite-plus"
 import { expect, test } from "vite-plus/test"
 import { compileScript, compileStyle, parse } from "vue/compiler-sfc"
 import { REVIEW_SCRIPT } from "../../shared/review-script.ts"
+import { dockStyles } from "./dock-styles.mjs"
 
 // Mount the actual site frame, device frame and review dock. Only Nuxt services and unrelated UI are stubbed.
-const require = createRequire(import.meta.url)
 const root = fileURLToPath(new URL("../../", import.meta.url))
 const viewer = readFileSync(root + "app/components/DropViewer.vue", "utf8")
 const navigateSite = transpileModule(viewer.match(/function navigateSite\([\s\S]*?\n\}/)[0], {}).outputText
 const components = new Map()
 const candidates = []
-let styles = readFileSync(require.resolve("tailwindcss/preflight.css"), "utf8")
-styles += readFileSync(root + "node_modules/@vite-hub/ui/dist/styles.css", "utf8")
+let styles = dockStyles
 for (const name of ["ViewerSite", "ViewerSiteComments", "ViewerSiteFrame", "ViewerDevice", "ViewerReviewDock"]) {
   const { descriptor } = parse(readFileSync(`${root}app/components/viewer/${name}.vue`, "utf8"))
   const id = `data-v-${name}`
@@ -34,7 +32,9 @@ for (const name of ["ViewerSite", "ViewerSiteComments", "ViewerSiteFrame", "View
   for (const match of descriptor.template.content.matchAll(/class="([^"]*)"/g))
     candidates.push(...match[1].split(/\s+/))
 }
-const utilities = await compile("@theme { --spacing: .25rem; --breakpoint-sm: 40rem; } @tailwind utilities;")
+const utilities = await compile(
+  "@theme { --spacing: .25rem; --breakpoint-sm: 40rem; } @layer utilities { @tailwind utilities; }",
+)
 styles += utilities.build([...candidates, "absolute", "z-30", "fixed", "z-[60]"])
 
 const entry = `

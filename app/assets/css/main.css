@@ -32,9 +32,8 @@
 }
 
 /* The HTML prototype picker's dark surface, including overlays portaled out of the review dock. */
-@utility surface-review {
+@utility review-colors {
   color-scheme: dark;
-  --review-surface: rgb(17 17 17 / 92%);
   --ui-bg: #171717;
   --ui-bg-muted: #242424;
   --ui-bg-elevated: #262626;
@@ -55,8 +54,12 @@
   --ui-success: var(--color-green-400);
   --ui-warning: var(--color-amber-400);
   --ui-error: var(--color-red-400);
+}
+
+@utility surface-review {
+  @apply review-colors;
   color: var(--ui-text);
-  background-color: var(--review-surface);
+  background-color: rgb(17 17 17 / 92%);
   box-shadow: 0 8px 24px rgb(0 0 0 / 25%);
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);

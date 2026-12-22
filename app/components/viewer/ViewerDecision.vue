@@ -1552,7 +1552,13 @@ function nextOpen(from: number) {
   background: var(--ui-bg);
   transition: border-color 120ms ease-out;
 }
+.composer :deep([data-slot="comment-composer"]),
+.composer :deep([data-slot="prompt-input-group"]) {
+  padding: 0;
+  border: 0;
+}
 .composer :deep([data-slot="prompt-input-textarea"]) {
+  padding-inline: 0;
   min-height: 32px;
   max-height: 3lh;
   flex-basis: 0;
@@ -1625,6 +1631,9 @@ function nextOpen(from: number) {
   inset: -6px;
 }
 @media (pointer: coarse) {
+  .composer :deep([data-slot="prompt-input-attach"]) {
+    margin-inline: -4px;
+  }
   .composer :deep([data-slot="prompt-input-textarea"]) {
     min-height: 38px;
     font-size: 16px;
