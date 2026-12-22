@@ -49,6 +49,8 @@ async function open(browser, { wholePageComments = true } = {}) {
         if (message.type === "open") return { opened: true }
         if (message.type === "call" && message.path.startsWith("/api/review/prompt"))
           return window.promptAnswer || json(200, { prompt: null })
+        if (message.type === "call" && message.path.startsWith("/api/review/link"))
+          return window.linkAnswer || json(200, { link: window.fakeHost.drop + message.path })
         if (message.type === "presence") return json(404, { message: "No one else sees this review." })
         if (message.type === "capture") return { dataUrl: shot() }
         if (message.type === "call" && message.path === "/api/review/folder")
@@ -380,13 +382,33 @@ test("a pinned screenshot opens and copies at full size, and the extension passe
   })
   assert.deepEqual(dimensions, await shot.evaluate((img) => [img.naturalWidth, img.naturalHeight]))
   assert.ok(dimensions[0] > (await ui.locator(".wide").boundingBox()).width)
+  const copied = () => page.evaluate(() => navigator.clipboard.readText())
+  const link = "https://drop.example.com/api/review/link?path=%2Fpricing&comment=1"
+  await ui.getByRole("button", { name: "Copy comment link" }).click()
+  await expect.poll(copied).toBe(link)
+  await ui.getByText("Link copied.").waitFor()
+  await ui.getByRole("button", { name: "Copy reply link" }).click()
+  await expect.poll(copied).toBe(link + "&reply=r1")
+  assert.deepEqual(await sent(page, "open"), [])
+  // An older Drop has no /api/review/link: its window copies, as before.
+  await page.evaluate(() => {
+    const send = window.fakeHost.send
+    window.fakeHost.send = async (message) => {
+      if (message.path?.startsWith("/api/review/link")) {
+        if (message.path.includes("reply=")) history.replaceState(null, "", "/plans")
+        return { status: 404, type: "application/json", text: "{}" }
+      }
+      return send(message)
+    }
+  })
   await ui.getByRole("button", { name: "Copy comment link" }).click()
   await ui.getByRole("button", { name: "Copy reply link" }).click()
+  await page.waitForFunction(() => window.sent.filter((message) => message.type === "open").length === 2)
   assert.deepEqual(
-    (await sent(page, "open")).map(({ what, comment, reply }) => [what, comment, reply]),
+    (await sent(page, "open")).map(({ what, path, comment, reply }) => [what, path, comment, reply]),
     [
-      ["copy-link", 1, undefined],
-      ["copy-link", 1, "r1"],
+      ["copy-link", "/pricing", 1, undefined],
+      ["copy-link", "/pricing", 1, "r1"],
     ],
   )
 }, 20_000)

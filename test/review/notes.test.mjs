@@ -28,6 +28,7 @@ const { default: commentsGet } = await import("../../server/api/review/comments.
 const { default: commentsPost } = await import("../../server/api/review/comments.post.ts")
 const { default: presencePost } = await import("../../server/api/review/presence.post.ts")
 const { default: promptGet } = await import("../../server/api/review/prompt.get.ts")
+const { default: linkGet } = await import("../../server/api/review/link.get.ts")
 const { default: membersOnly } = await import("../../server/middleware/0.2.members-only.ts")
 const { default: agentsList } = await import("../../server/api/agents/index.get.ts")
 const { default: agentDelete } = await import("../../server/api/agents/[id].delete.ts")
@@ -557,6 +558,23 @@ test("Copy prompt in the extension gets the prompt with its own token, and a pag
   assert.equal(refused.body.prompt, undefined)
   state.members = "ada@example.com"
   assert.equal(await membersOnly(request("/api/review/prompt")), undefined)
+})
+
+test("Copy link in the extension gets the review's link with its own token, and a page's token never does", async () => {
+  review("site")
+  const { token } = (await openSession({ origin: SITE, target: "site" })).body
+  const link = (query, headers = bearer(token)) => reply(linkGet, request(`/api/review/link${query}`, { headers }))
+  assert.equal((await link("")).body.link, "https://drop.example/d/site/site")
+  assert.equal(
+    (await link("?path=%2Fpricing%3Fplan%3Dpro%23top&comment=1&reply=r1")).body.link,
+    "https://drop.example/d/site/site?path=%2Fpricing%3Fplan%3Dpro%23top&comment=1&reply=r1",
+  )
+  assert.equal((await link("?comment=bad")).status, 400)
+  assert.equal((await link("?path=.elsewhere.example")).status, 400)
+  const page = (await signReviewToken(request("/"), { d: "site", u: adaId, n: "Ada", o: SITE })).token
+  const refused = await link("", { origin: SITE, authorization: `Bearer ${page}` })
+  assert.equal(refused.status, 403)
+  assert.equal(refused.body.link, undefined)
 })
 
 test("Connected agents names the extension, and disconnecting it ends its notes access at once", async () => {

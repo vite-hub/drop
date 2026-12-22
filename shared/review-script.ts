@@ -596,7 +596,7 @@ const EXTENSION_TRANSPORT = String.raw`// One message to the extension's backgro
     return found ? found.name + " · " + found.access : "";
   };
   // Drop's windows open from the background, which holds the review's link.
-  const openInDrop = (what, comment = what === "copy-prompt" ? undefined : reviewLocation().comment, reply) => hostSend("open", { what, path: reviewLocation().path, comment, reply }).then((answer) => {
+  const openInDrop = (what, location = reviewLocation()) => hostSend("open", { what, ...location }).then((answer) => {
     if (!answer.opened) { save(null); say("Your review session ended. Connect again to comment."); }
   }).catch((error) => { if (error.message) say(error.message); });
   const linkReview = (a) => {
@@ -605,25 +605,32 @@ const EXTENSION_TRANSPORT = String.raw`// One message to the extension's backgro
   };
   const openReview = () => openInDrop("review");
   const shareReview = () => openInDrop("share");
-  const copyReviewLink = () => openInDrop("copy-link");
-  const copyCommentLink = (n, reply) => openInDrop("copy-link", n, reply);
-  async function copyPrompt() {
+  // Copies here, from the extension's side of the page. Drop's window copies when Drop is older or the page blocks it.
+  async function copyFromDrop(path, field, copied, missing, otherwise) {
     const target = targetId, origin = drop;
     const current = () => !signal.aborted && targetId === target && drop === origin;
     try {
-      const response = await hostCall("/api/review/prompt", "GET");
+      const response = await hostCall(path, "GET");
       if (response.ok) {
-        const { prompt } = await response.json();
+        const text = (await response.json())[field];
         if (!current()) return;
-        if (!prompt) return say("No comment is waiting for an answer.");
-        await navigator.clipboard.writeText(prompt);
-        if (current()) say("Prompt copied.");
+        if (!text) return say(missing);
+        await navigator.clipboard.writeText(text);
+        if (current()) say(copied);
         return;
       }
     } catch (e) {}
-    if (!current()) return;
-    void openInDrop("copy-prompt");
-  }`
+    if (current()) void otherwise();
+  }
+  function copyCommentLink(comment, reply) {
+    const { path } = reviewLocation();
+    const query = new URLSearchParams({ path });
+    if (comment) query.set("comment", comment);
+    if (comment && reply) query.set("reply", reply);
+    return copyFromDrop("/api/review/link?" + query, "link", "Link copied.", "Couldn't copy the link.", () => openInDrop("copy-link", { path, comment, reply }));
+  }
+  const copyReviewLink = () => copyCommentLink(reviewLocation().comment);
+  const copyPrompt = () => copyFromDrop("/api/review/prompt", "prompt", "Prompt copied.", "No comment is waiting for an answer.", () => openInDrop("copy-prompt", { path: reviewLocation().path }));`
 
 const EXTENSION_CAPTURE = String.raw`${DESCRIBE_PINNED}
   const MAX_BYTES = 4 * 1024 * 1024;
