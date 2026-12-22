@@ -114,7 +114,7 @@ export async function fill<T extends Screen>(
     )
 
   const characters = new Set(shown)
-  async function inline(text: string): Promise<string> {
+  async function inline(text: string, ancestors: string[] = []): Promise<string> {
     let result = ""
     let end = 0
     for (const { 0: rule, 1: key, 2: conditions, index } of text.matchAll(IMPORT)) {
@@ -122,14 +122,16 @@ export async function fill<T extends Screen>(
       const data = files[url]
       result += text.slice(end, index)
       end = index + rule.length
+      if (ancestors.includes(url)) continue
       if (data === undefined) {
         result += rule
         continue
       }
       assets.delete(url)
       const { css, urls } = localize(await (await fetch(data)).text(), url, characters)
-      await add(urls)
-      result += conditional(await inline(css), conditions!)
+      const chain = [...ancestors, url]
+      await add([...urls].filter((asset) => !chain.includes(asset)))
+      result += conditional(await inline(css, chain), conditions!)
     }
     return result + text.slice(end)
   }

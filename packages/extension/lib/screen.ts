@@ -485,10 +485,11 @@ export async function readScreen(expected: string, loading = false): Promise<Scr
       el.toggleAttribute("checked", node.checked)
       if (node.indeterminate) el.setAttribute("data-indeterminate", "")
     } else if (node.type === "image") el.setAttribute("src", token(node.src))
-    else if (node.type !== "file" && node.value && !isSecret(node)) el.setAttribute("value", node.value)
+    else if (node.type !== "hidden" && node.type !== "file" && node.value && !isSecret(node))
+      el.setAttribute("value", node.value)
   }
 
-  function isSecret(node: HTMLInputElement | HTMLTextAreaElement) {
+  function isSecret(node: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement) {
     const masked = getComputedStyle(node).getPropertyValue("-webkit-text-security")
     return (
       node.type === "password" ||
@@ -643,7 +644,10 @@ export async function readScreen(expected: string, loading = false): Promise<Scr
     if (node.matches("input, textarea, select, button, [contenteditable]")) el.setAttribute("inert", "")
     if (node instanceof HTMLImageElement) readImage(node, el)
     if (node instanceof HTMLInputElement) readInput(node, el)
-    if (node instanceof HTMLOptionElement) el.toggleAttribute("selected", node.selected)
+    if (node instanceof HTMLOptionElement && node.selected) {
+      const select = node.closest("select")
+      if (!select || !isSecret(select)) el.setAttribute("selected", "")
+    }
     if (node instanceof HTMLDialogElement && node.matches(":modal")) {
       el.removeAttribute("open")
       el.setAttribute("data-modal", "")

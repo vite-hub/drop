@@ -285,3 +285,18 @@ test("linked pages stay in the source window and Firefox container", async () =>
   expect(create).toHaveBeenCalledWith({ ...source, active: false, url: first.links[0] })
   expect(append).not.toHaveBeenCalled()
 })
+
+test("breaks import cycles while preserving repeated sibling imports", async () => {
+  const a = origin + "/a.css"
+  const b = origin + "/b.css"
+  files[a] = "data:text/css,a"
+  files[b] = "data:text/css,b"
+  screen = { css: [`@import url("${token(a)}");`], assets: [a] }
+  let fetchCount = 0
+  vi.stubGlobal("fetch", async (data: string) => {
+    if (++fetchCount > 3) throw new Error("cyclic import")
+    return new Response(data === files[a] ? '@import "b.css";@import "b.css";a{}' : '@import "a.css";b{}')
+  })
+  await start()
+  expect((await draft())?.screens[0]?.css).toEqual(["b{}b{}a{}"])
+})

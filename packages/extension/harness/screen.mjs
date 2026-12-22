@@ -53,6 +53,7 @@ const files = {
     .before\\:content-\\[\\'\\'\\]::before { content: "" } .after-escape { background: url(../after.png) }
     .clip { clip-path: url(#clip) }
     .hidden { display: none } .secret { display: none }
+    @media (max-width: 600px) { input { display: block } }
     @media (min-width: 900px) { .lg\\:hidden { display: none } }
     @media (min-width: 2000px) { .xl\\:flex { display: flex } }
     @media (prefers-color-scheme: dark) and (min-width: 1px) { .scheme { color: rgb(1, 2, 3) } }
@@ -107,6 +108,7 @@ const pageHtml = (cdn) => `<!doctype html><html lang="en" data-theme="moss" data
 <video poster="/lazy.svg" src="/movie.mp4" width="60"></video><iframe src="/frame" width="70" height="30"></iframe>
 <object data="/lazy.svg" type="image/svg+xml"></object><table background="/cells.png"><tr><td>cell</td></tr></table>
 <form action="/submit"><input id="name" value="old"><input type="password" value="password-secret"><input autocomplete="cc-number" value="card-secret">
+<select id="expiry" autocomplete="cc-exp-month"><optgroup><option>01<option selected>02</optgroup></select>
 <input type="checkbox" id="check"><input type="checkbox" id="some"><input type="radio" checked><input placeholder="hint">
 <input type="hidden" value="hidden-secret"><textarea id="area">
 old</textarea><select id="pick"><option>one<option>two</select><progress value="3" max="9"></progress>
@@ -271,6 +273,7 @@ try {
     assert.equal(await $("#name", (el) => el.value), "typed")
     assert.equal(await $("#area", (el) => el.value), "\ntyped text")
     assert.equal(await $("#pick", (el) => el.value), "two")
+    assert.equal(await $("#expiry", (el) => el.querySelector("[selected]") !== null), false)
     assert.equal(await $("#check", (el) => el.checked && el.inert), true)
     assert.match(screen.html, /id="some"[^>]* data-indeterminate=""/)
     assert.match(screen.html, /placeholder="hint"/)
