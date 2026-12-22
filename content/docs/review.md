@@ -127,7 +127,7 @@ Comments stay anchored to what they point at, per page for apps. Click a pin to 
 
 Agents read open comments and their threads with `read_drop` or the `address_feedback` prompt, accept a suggestion as written with `accept_suggestion`, and resolve what they did when they publish the next version, without a "done" reply. They reply in the thread when you ask a question that needs an answer rather than an edit, even if they can reply but cannot resolve the thread. If they're blocked by a question they can't answer, a task they couldn't do, or a choice that's yours, they say what they need and leave the thread open. **Copy feedback for your agent** copies them as Markdown.
 
-Ask your agent to **watch this drop** to keep working as you comment. If you say a paragraph is hard to follow, the agent can rewrite it at the same link without waiting for you to ask again. Say **"just notify me"** to get updates without edits, replies or resolutions.
+Reply to your agent or [mention it](/docs/agents#mentions) to reach its session as you comment. If you say a paragraph is hard to follow, the agent can rewrite it at the same link without waiting for you to ask again. Say **"just notify me"** to get updates without edits, replies or resolutions.
 
 **Copy prompt** asks your agent to resolve your comments, answer others or fix page errors at one link. The copied link selects the comments that were waiting when you copied it, so a screenshot handoff doesn't include other previews. Pass the whole link to `read_drop` or `curl` to read the selected comments if you have access. For the document alone, append `.md` to its path.
 
@@ -218,7 +218,7 @@ Agents read and act on your Inbox over MCP, and you can use the same flows from 
 
 ## Who's here {#presence}
 
-When others have the same drop open, their faces show on **Share** in the toolbar. Hover the button to read their names and, on a site review, which page each person is on. An agent watching the drop shows there too, with the person it works for.
+When others have the same drop open, their faces show on **Share** in the toolbar. Hover the button to read their names and, on a site review, which page each person is on. An agent working on a comment shows there too, with the person it works for.
 
 On a doc or an app, you see the cursors of the people on the same version and page, with their names. Turn **Show cursors** off in the command palette (**⌘K** or **Ctrl+K**) to hide them; the browser remembers.
 

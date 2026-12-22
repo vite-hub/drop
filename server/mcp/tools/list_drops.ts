@@ -8,8 +8,6 @@ import { findDropByRef, listDrops, listFolder, listSharedWithMe, permissions } f
 import { requireIdentity } from "../../utils/identity"
 import { getUsage } from "../../utils/quotas"
 import { searchWords } from "../../utils/search"
-import { activityStart } from "../../utils/activity"
-import { ownWatch, watchLine } from "../../utils/watch"
 import { dropLine, mcpDrop } from "../format"
 
 const quota = (name: string, used: number, max: number | null, unit = (n: number) => String(n)) =>
@@ -20,7 +18,7 @@ export default defineMcpTool({
   name: "list_drops",
   title: "List drops",
   description:
-    "List top-level drops with access, expiry and plan usage. Choose at most one of folder, trash or sharedWithMe. Use query or kind to search subfolders. Owners get a watch URL for the selected folder.",
+    "List top-level drops with access, expiry and plan usage. Choose at most one of folder, trash or sharedWithMe. Use query or kind to search subfolders.",
   annotations: { readOnlyHint: true },
   inputSchema: toStandardJsonSchema(
     v.strictObject({
@@ -61,18 +59,12 @@ export default defineMcpTool({
     const inside = folder ? await findDropByRef(folder, event) : null
     if (folder && (!inside || inside.kind !== "folder" || !permissions(inside, who).view))
       throw new HTTPError({ status: 404, message: `No folder with id ${folder}.` })
-    const start =
-      inside && who.actorKind === "agent" && who.userId === inside.ownerId ? await activityStart() : undefined
     const list = inside
       ? listFolder(inside, event, { query, kinds, who })
       : sharedWithMe
         ? listSharedWithMe(who, event)
         : listDrops(who, event, trash ? { trash } : { query, kinds })
-    const [all, usage, watch] = await Promise.all([
-      list,
-      getUsage(who.userId),
-      inside ? ownWatch(event, inside, who, start) : undefined,
-    ])
+    const [all, usage] = await Promise.all([list, getUsage(who.userId)])
     const matched = all.filter(
       (drop) =>
         (!kind || drop.kind === kind) &&
@@ -98,10 +90,10 @@ export default defineMcpTool({
             : sharedWithMe
               ? "Nothing is shared with you yet."
               : "No drops."
-    const text = `${drops.map(dropLine).join("\n") || empty}${matched.length > drops.length ? `\n…and ${matched.length - drops.length} more.` : ""}\n${usageLine}${watch ? `\n\n${watchLine(watch)}` : ""}`
+    const text = `${drops.map(dropLine).join("\n") || empty}${matched.length > drops.length ? `\n…and ${matched.length - drops.length} more.` : ""}\n${usageLine}`
     return {
       content: [{ type: "text" as const, text }],
-      structuredContent: { drops, total: matched.length, usage, ...(watch ? { watch } : {}) },
+      structuredContent: { drops, total: matched.length, usage },
     }
   },
 })

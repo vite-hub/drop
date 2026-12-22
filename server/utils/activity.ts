@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, type SQL } from "drizzle-orm"
+import { and, asc, eq, gt, gte, inArray, isNotNull, isNull, type SQL } from "drizzle-orm"
 import { commentsSchema } from "vite-hub/comments/database"
 import { db } from "vite-hub/database"
 import { TEAM_DROP } from "#shared/share"
@@ -7,11 +7,6 @@ import { watchEvents } from "../databases/default/index"
 
 const ACTIVITY_PAGE = 500
 const messages = commentsSchema.vitehubCommentMessages
-
-export async function activityStart() {
-  const [last] = await db.select({ seq: watchEvents.seq }).from(watchEvents).orderBy(desc(watchEvents.seq)).limit(1)
-  return last?.seq ?? 0
-}
 
 async function readActivity(where: SQL | undefined, limit: number): Promise<ActivityEvent[]> {
   const rows = await db

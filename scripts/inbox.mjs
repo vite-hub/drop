@@ -2,6 +2,7 @@
 import { chmodSync, mkdirSync, openAsBlob, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { basename, dirname, join } from "node:path"
+import { DatabaseSync } from "node:sqlite"
 import { setTimeout as sleep } from "node:timers/promises"
 import { parseArgs, stripVTControlCharacters } from "node:util"
 
@@ -66,7 +67,7 @@ const COMMAND_OPTIONS = {
   reply: ["json", "body", "drop", "link"],
 }
 
-class UsageError extends Error {}
+export class UsageError extends Error {}
 
 const DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
 
@@ -94,6 +95,27 @@ export function fileStore(env) {
   }
 }
 
+export async function withLock(path, task) {
+  mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
+  const lock = new DatabaseSync(path, { timeout: 0 })
+  try {
+    for (;;) {
+      try {
+        lock.exec("BEGIN EXCLUSIVE")
+        break
+      } catch (error) {
+        if (error.errcode !== 5) throw error
+        await sleep(100)
+      }
+    }
+    return await task()
+  } finally {
+    lock.close()
+  }
+}
+
+const withSignIn = (store, task) => (store.file ? withLock(`${store.file}.lock`, task) : task())
+
 async function oauth(fetch, base, path, body) {
   const response = await fetch(new URL(`/api/auth/${path}`, base), {
     method: "POST",
@@ -109,6 +131,7 @@ const tokenRequest = (fetch, base, form) =>
   fetch(new URL("/api/auth/oauth2/token", base), {
     method: "POST",
     redirect: "error",
+    signal: AbortSignal.timeout(30_000),
     headers: { accept: "application/json", "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams(form),
   }).then(async (response) => ({ ok: response.ok, data: await response.json().catch(() => ({})) }))
@@ -163,7 +186,7 @@ async function login({ base, fetch, store, out, wait, now }) {
       client_id: clientId,
     })
     if (answer.ok) {
-      store.set(origin, saved(clientId, answer, now))
+      await withSignIn(store, () => store.set(origin, saved(clientId, answer, now)))
       return out(`Signed in. The sign-in is saved in ${store.file}.`)
     }
     const { error } = answer.data
@@ -176,7 +199,9 @@ async function login({ base, fetch, store, out, wait, now }) {
   throw new Error("Nobody approved this script in time. Run inbox login again.")
 }
 
-async function savedToken({ base, fetch, store, now }) {
+export const savedToken = (options) => withSignIn(options.store, () => currentToken(options))
+
+async function currentToken({ base, fetch, store, now }) {
   const current = store.get(base.origin)
   if (!current) return undefined
   if (current.expiresAt - 60_000 > now()) return current.accessToken
@@ -191,7 +216,7 @@ async function savedToken({ base, fetch, store, now }) {
 }
 
 const stripControls = (value) => value.replace(/\p{Cc}/gu, "")
-const field = (value) => stripControls(stripVTControlCharacters(value).replace(/[\r\n\u2028\u2029]+/g, " "))
+export const field = (value) => stripControls(stripVTControlCharacters(value).replace(/[\r\n\u2028\u2029]+/g, " "))
 const quote = (text) =>
   stripVTControlCharacters(text)
     .trim()
@@ -217,7 +242,7 @@ function formatItems(items, origin) {
     .join("\n")
 }
 
-function endpoint(env) {
+export function endpoint(env) {
   let base
   try {
     base = new URL(env.DROP_URL || DEFAULT_URL)
@@ -280,7 +305,8 @@ export async function run(
   }
   if (command === "logout") {
     if (args.length) throw new UsageError("Usage: inbox logout")
-    store.set(endpoint(env).origin, undefined)
+    const { origin } = endpoint(env)
+    await withSignIn(store, () => store.set(origin, undefined))
     return void out("Signed out on this computer. Disconnect it for good on the Agents page.")
   }
   const base = endpoint(env)

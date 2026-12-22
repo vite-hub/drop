@@ -1,5 +1,5 @@
 import { commentAnchor } from "#shared/comment-anchor"
-import { and, count, desc, eq, gte, inArray, isNull, like, or, type SQL, sql } from "drizzle-orm"
+import { and, count, desc, eq, inArray, like, or, type SQL, sql } from "drizzle-orm"
 import { HTTPError } from "vite-hub/server"
 import * as v from "valibot"
 import type {
@@ -434,65 +434,6 @@ export async function threadsFor(row: Commented, selection: ThreadSelection = "r
   }
   const [threads, attachments] = await Promise.all([threadsOf(list, version, selection), imagesOf(list)])
   return { threads: list.shot ? threads.filter((thread) => thread.meta.dropId === row.id) : threads, attachments }
-}
-
-export async function commentTargets(rows: Commented[]) {
-  const lists = await Promise.all(rows.map(async (row) => ({ row, list: await commentList(row) })))
-  return {
-    subjects: JSON.stringify([...new Set(lists.map(({ list }) => list.subject.id))]),
-    matches: (kind: string, id: string, metadata: string | null) =>
-      lists
-        .filter(
-          ({ row, list }) =>
-            kind === list.subject.kind && id === list.subject.id && (!list.shot || metaDropId(metadata) === row.id),
-        )
-        .map(({ row }) => row.id),
-  }
-}
-
-export async function peopleCommentsSince(rows: Commented[], since: number, author?: string) {
-  const { subjects, matches } = await commentTargets(rows)
-  const threads = commentsSchema.vitehubCommentThreads
-  const messages = commentsSchema.vitehubCommentMessages
-  const hits = await db
-    .select({
-      kind: threads.subjectKind,
-      id: threads.subjectId,
-      n: threads.n,
-      metadata: threads.metadata,
-      message: messages.id,
-      author: messages.authorId,
-      at: messages.createdAt,
-    })
-    .from(threads)
-    .innerJoin(messages, eq(messages.threadId, threads.id))
-    .where(
-      and(
-        inArray(threads.subjectKind, ["drop", "site"]),
-        inArray(threads.subjectId, sql`(SELECT value FROM json_each(${subjects}))`),
-        author === undefined ? undefined : eq(messages.authorId, author),
-        isNull(messages.actor),
-        gte(messages.createdAt, since),
-      ),
-    )
-  return hits.flatMap((hit) =>
-    matches(hit.kind, hit.id, hit.metadata).map((drop) => ({
-      drop,
-      n: hit.n,
-      message: hit.message,
-      author: hit.author,
-      at: hit.at,
-    })),
-  )
-}
-
-function metaDropId(metadata: string | null) {
-  try {
-    const parsed = v.safeParse(CommentMeta, JSON.parse(metadata ?? "null"))
-    return parsed.success ? parsed.output.dropId : undefined
-  } catch {
-    return undefined
-  }
 }
 
 export function appendToGroup<T>(groups: Map<string, T[]>, key: string, value: T) {

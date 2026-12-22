@@ -1,10 +1,15 @@
-import { and, eq, isNull, lt, or, sql } from "drizzle-orm"
+import { and, eq, gt, isNull, lt, or, sql } from "drizzle-orm"
 import { db } from "vite-hub/database"
 import { HTTPError, type H3Event } from "vite-hub/server"
-import { agentDeliveries as deliveries, agentTargets as targets } from "../databases/default/agent-mentions"
+import {
+  agentDeliveries as deliveries,
+  agentEvents,
+  agentTargets as targets,
+} from "../databases/default/agent-mentions"
 import { agentPerson } from "./agent-mentions"
 import { findDrops, permissions, privateNote } from "./drops"
 import type { Identity } from "./identity"
+import { isTeamDrop, onTeam, teamsOfPeople } from "./teams"
 
 const LEASE = 15 * 60_000
 const conflict = () =>
@@ -20,13 +25,19 @@ interface Source {
   comment: number | null
   question: string | null
   claimedAt: number | null
+  author: string | null
 }
 
 function sources(agentIds: string[]) {
   return db.all<Source>(sql`
     SELECT r.id, a.drop_id AS dropId, r.agent_id AS agentId, r.message_id AS messageId, r.version,
-      r.at, r.comment, r.question, r.claimed_at AS claimedAt
+      r.at, r.comment, r.question, r.claimed_at AS claimedAt, u.id AS author
     FROM agent_deliveries r JOIN agent_targets a ON a.id=r.agent_id JOIN drops d ON d.id=a.drop_id
+    LEFT JOIN user u ON coalesce(u.banned, 0)=0 AND coalesce(u.is_anonymous, 0)=0 AND u.id=CASE
+      WHEN r.comment IS NOT NULL THEN (SELECT m.author_id FROM vitehub_comment_messages m WHERE m.id=r.message_id)
+      ELSE coalesce((SELECT m.user_id FROM drop_pick_messages m WHERE m.id=r.message_id),
+        (SELECT v.user_id FROM drop_picks v WHERE v.drop_id=d.id AND v.question_id=r.question AND v.answer_id=r.message_id))
+      END
     WHERE r.agent_id IN (SELECT value FROM json_each(${JSON.stringify(agentIds)})) AND r.acknowledged_at IS NULL
       AND CASE WHEN r.comment IS NOT NULL THEN EXISTS (
         SELECT 1 FROM vitehub_comment_messages m JOIN vitehub_comment_threads t ON t.id=m.thread_id
@@ -39,6 +50,17 @@ function sources(agentIds: string[]) {
           AND p.shared=r.shared AND p.at>=r.at AND d.version=r.version)
       END
     ORDER BY r.at, r.id`)
+}
+
+async function wakers(event: H3Event, who: Identity, rows: Source[]) {
+  const authors = [...new Set(rows.flatMap(({ author }) => author ?? []))]
+  if (isTeamDrop(event)) return new Set(authors)
+  const teams = await teamsOfPeople(authors.filter((id) => id !== who.userId))
+  return new Set(
+    authors.filter(
+      (id) => id === who.userId || Object.keys(teams.get(id) ?? {}).some((team) => onTeam(team, who, false)),
+    ),
+  )
 }
 
 export async function pendingMentions(event: H3Event, who: Identity, dropId?: string, keyHash?: string) {
@@ -65,16 +87,56 @@ export async function pendingMentions(event: H3Event, who: Identity, dropId?: st
     .filter((row) => allowed.includes(row.dropId))
     .map((row) => ({ ...agentPerson(row), dropId: row.dropId }))
   const candidates = agents.length ? await sources(agents.map(({ id }) => id)) : []
-  const pending = candidates.map((row) => ({
+  const trusted = await wakers(event, who, candidates)
+  const pending = candidates.map(({ author, ...row }) => ({
     ...row,
+    wake: author !== null && trusted.has(author),
     claimed: row.claimedAt !== null && row.claimedAt > Date.now() - LEASE,
   }))
   return { agents, pending }
 }
 
+export async function mentionEvents(
+  event: H3Event,
+  who: Identity,
+  keyHash: string,
+  { cursor, limit, since }: { cursor?: number; limit: number; since: number },
+) {
+  const [last] = await db.all<{ seq: number }>(sql`SELECT seq FROM sqlite_sequence WHERE name='agent_events'`)
+  const head = last?.seq ?? 0
+  if (cursor === undefined || cursor > head)
+    return { events: [], cursor: head, truncated: cursor !== undefined, hasMore: false }
+  const rows = await db
+    .select({ seq: agentEvents.seq, delivery: agentEvents.delivery, at: agentEvents.at })
+    .from(agentEvents)
+    .innerJoin(deliveries, eq(deliveries.id, agentEvents.delivery))
+    .innerJoin(targets, eq(targets.id, deliveries.agentId))
+    .where(
+      and(
+        eq(targets.userId, who.userId),
+        eq(targets.keyHash, keyHash),
+        isNull(deliveries.acknowledgedAt),
+        gt(agentEvents.seq, cursor),
+      ),
+    )
+    .orderBy(agentEvents.seq)
+    .limit(limit + 1)
+  const page = rows.slice(0, limit)
+  const { pending } = page.length ? await pendingMentions(event, who, undefined, keyHash) : { pending: [] }
+  const open = page.filter((row) => pending.some((item) => item.id === row.delivery && item.wake))
+  const events = open.filter((row) => row.at >= since)
+  return {
+    events,
+    cursor: page.at(-1)?.seq ?? cursor,
+    truncated: events.length < open.length,
+    hasMore: rows.length > limit,
+  }
+}
+
 type Delivery = Awaited<ReturnType<typeof pendingMentions>>["pending"][number]
 
-export function publicDelivery({ id, agentId, dropId, messageId, version, at, comment, question, claimed }: Delivery) {
+export function publicDelivery(item: Delivery) {
+  const { id, agentId, dropId, messageId, version, at, comment, question, claimed, wake } = item
   return {
     id,
     agentId,
@@ -85,6 +147,7 @@ export function publicDelivery({ id, agentId, dropId, messageId, version, at, co
     ...(comment ? { comment } : {}),
     ...(question ? { question } : {}),
     claimed,
+    ...(wake ? {} : { wake }),
   }
 }
 

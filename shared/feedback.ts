@@ -127,7 +127,7 @@ export function feedbackPrompt(url: string, comments: WaitingThread[], errors = 
 }
 
 export function invitePrompt(url: string, { own, connected }: { own: boolean; connected: boolean }) {
-  const ask = `${own ? "Watch" : "Read"} this Drop through MCP: ${url}`
+  const ask = `Read this Drop through MCP${own ? ", register with agent_mentions and address its feedback" : ""}: ${url}`
   return connected ? ask : `${ask}\nConnect to its MCP server first if you haven't: ${new URL(url).origin}/mcp`
 }
 

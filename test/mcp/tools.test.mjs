@@ -1224,6 +1224,7 @@ test("a comment inside an element with an id says which section it's in, so a pr
     /2\. \[section "Plan demand" selector: `#v-glyphs`\]\n {3}Area: 0%–100% across, 0%–50% down\n {3}Keep this one\./,
   )
   assert.match(text, /3\. \[text selector: `body > p`\]\n {3}> Plan\n {3}No id above it\./)
+  await flushComments()
 })
 
 test("a comment carried to v2 takes replies; the agent answers in the thread and reads it back", async () => {
@@ -1882,7 +1883,7 @@ test("publish into a folder says the folder's lifetime wins; update_drop on a fo
   assert.equal(kept.structuredContent.lifetime, "review")
   assert.match(
     kept.content[0].text,
-    /\nIt lives as long as its folder, which is review, not keep\. To change that, pass lifetime to update_drop on the top-most folder\.\n/,
+    /\nIt lives as long as its folder, which is review, not keep\. To change that, pass lifetime to update_drop on the top-most folder\.$/,
   )
   const same = await call(publish, { markdown: "# 4", note: "Report", folder: folder.id, lifetime: "review" })
   assert.doesNotMatch(same.content[0].text, /lives as long as its folder/)
@@ -2460,7 +2461,6 @@ test("tools/list publishes every tool's input schema", async () => {
     )
   }
   assert.deepEqual(body.result.tools.map((tool) => tool.name).sort(), tools.map((tool) => tool.name).sort())
-  assert.ok(!body.result.tools.some((tool) => tool.name === "watch"), "watching is a prompt, not a tool")
 })
 
 test("an agent publishes a board, reads its outline, and edits it", async () => {
