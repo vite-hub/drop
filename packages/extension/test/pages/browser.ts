@@ -65,8 +65,11 @@ export async function startBrowser(options: { hand?: "everywhere"; drop?: string
     if (answers.consent === "busy" || hanging.size) throw new Error("Only one web auth flow is allowed at a time.")
     if (answers.consent === "hang") {
       const left = new Promise<never>((_resolve, reject) => hanging.set(SIGN_IN_WINDOW, reject))
+      const shown = new URL(url)
+      shown.pathname = "/oauth"
       // SAFETY: the background reads only the tab's url and windowId.
-      await fakeBrowser.tabs.onCreated.trigger({ url, windowId: SIGN_IN_WINDOW } as never)
+      await fakeBrowser.tabs.onCreated.trigger({ url: shown.href, windowId: SIGN_IN_WINDOW } as never)
+      await fakeBrowser.tabs.onCreated.trigger({ url: `${shown.origin}/unrelated`, windowId: 5 } as never)
       return left
     }
     if (answers.consent === "close") throw new Error("The user did not approve access.")

@@ -321,7 +321,8 @@ test("selecting a member and an agent with the same name sends their own IDs fro
     await field.fill("@ada-l")
     await page.getByRole("option", { name: /ada-l/ }).waitFor({ timeout: 3000 })
     await field.press("Enter")
-    await field.pressSequentially("@agent.")
+    // Insert the query in one input event so an intermediate prefix cannot satisfy the option wait.
+    await page.keyboard.insertText("@agent.")
     await page.getByRole("option", { name: /agent.1234567890/ }).waitFor({ timeout: 3000 })
     await field.press("Enter")
     await field.pressSequentially("review")

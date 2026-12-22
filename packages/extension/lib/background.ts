@@ -127,8 +127,15 @@ async function signIn(drop: string): Promise<LinkResult> {
   let ended: LinkProblem | undefined
   let opened: number | undefined
   const launch = async (url: string) => {
+    const asked = new URL(url)
+    const attempt = asked.searchParams.get("state")
+    const matchesAttempt = (address?: string) => {
+      if (!address || !URL.canParse(address)) return false
+      const shown = new URL(address)
+      return shown.origin === asked.origin && shown.searchParams.get("state") === attempt
+    }
     const watch = (tab: { url?: string; pendingUrl?: string; windowId?: number }) => {
-      if (tab.windowId === undefined || (tab.url !== url && tab.pendingUrl !== url)) return
+      if (tab.windowId === undefined || (!matchesAttempt(tab.url) && !matchesAttempt(tab.pendingUrl))) return
       opened = tab.windowId
       void session.set("signIn", opened)
     }
