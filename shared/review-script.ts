@@ -596,7 +596,7 @@ const EXTENSION_TRANSPORT = String.raw`// One message to the extension's backgro
     return found ? found.name + " · " + found.access : "";
   };
   // Drop's windows open from the background, which holds the review's link.
-  const openInDrop = (what, comment = what === "copy-prompt" ? undefined : reviewLocation().comment, reply) => hostSend("open", { what, path: reviewLocation().path, comment, reply }).then((answer) => {
+  const openInDrop = (what, location = reviewLocation()) => hostSend("open", { what, ...location }).then((answer) => {
     if (!answer.opened) { save(null); say("Your review session ended. Connect again to comment."); }
   }).catch((error) => { if (error.message) say(error.message); });
   const linkReview = (a) => {
@@ -623,13 +623,14 @@ const EXTENSION_TRANSPORT = String.raw`// One message to the extension's backgro
     if (current()) void otherwise();
   }
   function copyCommentLink(comment, reply) {
-    const query = new URLSearchParams({ path: reviewLocation().path });
+    const { path } = reviewLocation();
+    const query = new URLSearchParams({ path });
     if (comment) query.set("comment", comment);
     if (comment && reply) query.set("reply", reply);
-    return copyFromDrop("/api/review/link?" + query, "link", "Link copied.", "Couldn't copy the link.", () => openInDrop("copy-link", comment, reply));
+    return copyFromDrop("/api/review/link?" + query, "link", "Link copied.", "Couldn't copy the link.", () => openInDrop("copy-link", { path, comment, reply }));
   }
   const copyReviewLink = () => copyCommentLink(reviewLocation().comment);
-  const copyPrompt = () => copyFromDrop("/api/review/prompt", "prompt", "Prompt copied.", "No comment is waiting for an answer.", () => openInDrop("copy-prompt"));`
+  const copyPrompt = () => copyFromDrop("/api/review/prompt", "prompt", "Prompt copied.", "No comment is waiting for an answer.", () => openInDrop("copy-prompt", { path: reviewLocation().path }));`
 
 const EXTENSION_CAPTURE = String.raw`${DESCRIBE_PINNED}
   const MAX_BYTES = 4 * 1024 * 1024;
