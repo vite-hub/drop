@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { consentDestination, consentGrants, grantKind } from "#shared/oauth-consent"
+import { consentDestination, consentGrants, EXTENSION_REDIRECT, grantKind } from "#shared/oauth-consent"
 import { signInPath } from "#shared/sign-in"
 
 useSeoMeta({ title: "Connect an agent", robots: "noindex" })
 
 const route = useRoute("oauth")
 const auth = useAuthClient()
-const { loggedIn, user, signIn, ready: sessionKnown } = useUserSession()
+const { loggedIn, user, signIn, refresh, ready: sessionKnown } = useUserSession()
 const { data: method } = await useSignInMethod()
 const mounted = useMounted()
 const ready = computed(() => mounted.value && sessionKnown.value)
@@ -30,7 +30,9 @@ const { data: client } = useAsyncData(
 )
 const agentName = computed(() => client.value?.client_name || "An agent")
 
-const destination = computed(() => consentDestination(textValue(route.query.redirect_uri) ?? ""))
+const redirectUri = computed(() => textValue(route.query.redirect_uri) ?? "")
+const destination = computed(() => consentDestination(redirectUri.value))
+const requester = computed(() => (EXTENSION_REDIRECT.test(redirectUri.value) ? "a browser extension" : "an agent"))
 const grant = computed(() => consentGrants[grantKind(route.query.resource)])
 
 const pending = ref<"github" | "allow" | "deny" | null>(null)
@@ -38,6 +40,12 @@ const error = ref("")
 
 onMounted(() => {
   if (!valid.value) reportClientEvent({ event: "consent.invalid_link" })
+})
+
+// An extension opens this page in a window of its own. It stays visible while someone signs in from a tab beside it, so
+// the session's own refresh, which waits for the page to be hidden and shown again, never runs.
+useEventListener("focus", () => {
+  if (ready.value && !loggedIn.value) void refresh()
 })
 
 async function signInWithGitHub() {
@@ -103,7 +111,7 @@ async function answer(accept: boolean) {
         </template>
 
         <template v-else-if="!loggedIn">
-          <h1 class="text-lg font-semibold tracking-tight text-highlighted">Connect an agent to Drop</h1>
+          <h1 class="text-lg font-semibold tracking-tight text-highlighted">Connect {{ requester }} to Drop</h1>
           <p class="mt-2 text-sm leading-relaxed text-muted">{{ grant.signIn }}</p>
           <UiButton
             block
