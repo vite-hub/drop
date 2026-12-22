@@ -30,9 +30,11 @@ To comment on a chart's tooltip or a menu that opens on hover, keep the pointer 
 
 Open the first screen in your app. Press **Drop** next to the address bar and choose **Start capture**. Allow access to this site if your browser asks. Stay signed in to the same Drop account in your browser and the extension.
 
-**Follow links** starts at two levels. If Home links to People and People links to a profile, Drop captures all three. Choose up to four levels, or **Current screen** to keep just the page you see.
+**Follow links** starts at **All pages**: Drop keeps following links until it finds nothing new. Choose one to four levels to stay close to the page you start on. With two levels, if Home links to People and People links to a profile, Drop captures all three. **Current screen** keeps just the page you see.
 
-Drop opens up to two background tabs at a time and closes them after reading each page. It follows links and buttons with an explicit destination on the same origin, skipping pages assigned to another Drop. It visits each path once, using the first address it finds. For example, `/people?team=a` and `/people?team=b` count as one page. It skips common sign-out and action links and never clicks controls or submits forms. Pages load with your signed-in session, so only capture sites you trust.
+Links inside closed menus count too. In a Vue or Nuxt app, **All pages** also visits the pages in its router that no link on screen leads to. Drop takes turns between sections, so a long list of people or posts doesn't crowd out the rest of the app.
+
+Drop opens up to two background tabs at a time and closes them after reading each page. It follows links and buttons with an explicit destination on the same origin, skipping pages assigned to another Drop. It visits each path once, using the first address it finds. For example, `/people?team=a` and `/people?team=b` count as one page. A route after `#/` counts as a path. If a page redirects, Drop keeps the page it ends on. It skips common sign-out and action links and never clicks controls or submits forms. Pages load with your signed-in session, so only capture sites you trust.
 
 A floating panel lists captured screens on the original page. Closing the panel keeps the capture running. Press **Drop** next to the address bar and choose **Show progress** to reopen it.
 
@@ -46,7 +48,7 @@ Drop scrolls the page once while it reads it, so sections that appear or change 
 
 Some files come from other sites, and the browser may not let Drop read them. The Drop menu then shows how many are missing. Choose **Get missing files** to allow access to those sites and download the files.
 
-Automatic capture stops at 40 pages or 4 MiB. Before a copy goes over 4 MiB, Drop compresses its largest images.
+Automatic capture stops at 100 pages. A copy holds up to 4 MiB. Before it goes over, Drop compresses its largest images, then leaves out the pages that don’t fit. The Drop menu says which pages it left out.
 
 ## Connect your account {#connect}
 

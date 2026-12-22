@@ -37,7 +37,7 @@ supports Firefox 128 ESR, so `strict_min_version` stays at 128.0; older versions
 ## Permissions
 
 - **activeTab, scripting:** the review host goes into a tab only after a press (toolbar button, `Alt+Shift+D`, or the
-  "Comment with Drop" menu item), in the top frame only. "Start capture" reads that tab and visits linked paths on the same origin in background tabs, up to 40 pages.
+  "Comment with Drop" menu item), in the top frame only. "Start capture" reads that tab and visits linked paths on the same origin in background tabs, up to 100 pages.
   It scrolls the page once to record what changes. A WebGL canvas that reads as blank is shown alone for about a second
   and photographed with `tabs.captureVisibleTab`; only the canvas is kept, in the draft.
   "Add this screen" records additional states. "Save private drop" checks the signed-in Drop account at `/api/me`

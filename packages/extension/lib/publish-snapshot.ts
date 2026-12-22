@@ -1,9 +1,8 @@
 import { browser } from "wxt/browser"
-import type { Files } from "./assets"
 import { waitForPage } from "./crawl"
-import { snapshotHtml, type SavedScreen } from "./snapshot"
+import type { SavedScreen } from "./snapshot"
 
-export async function publishSnapshot(drop: string, email: string, screens: SavedScreen[], files: Files) {
+export async function publishSnapshot(drop: string, email: string, screens: SavedScreen[], html: string) {
   const options = { credentials: "include", redirect: "error", cache: "no-store" } as const
   const response = await fetch(drop + "/api/me", options)
   const viewer: unknown = response.ok && (await response.json())
@@ -17,7 +16,7 @@ export async function publishSnapshot(drop: string, email: string, screens: Save
     const [frame] = await browser.scripting.executeScript({
       target: { tabId: id },
       func: uploadFromDropTab,
-      args: [drop, email, new URL(screens[0]!.url).hostname + ".html", snapshotHtml(screens, files)],
+      args: [drop, email, new URL(screens[0]!.url).hostname + ".html", html],
     })
     const upload = frame?.result
     if (!upload?.page || URL.parse(upload.page)?.origin !== drop) {

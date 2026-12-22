@@ -69,7 +69,8 @@ export async function recordScenes() {
   await settle()
   for (const { el, seen, chain, tops } of changing) {
     const back = JSON.stringify(lookOf(el))
-    const once = back !== seen[0] && back === seen.at(-1)
+    const first = seen.find(Boolean)
+    const once = back !== first && back === seen.at(-1)
     if (once) continue
     seen[0] = back
     const moves = (up: Element, at: number) => Math.abs(up.getBoundingClientRect().top - tops[at]! - bottom) < 2

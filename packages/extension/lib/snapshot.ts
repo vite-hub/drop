@@ -1,13 +1,13 @@
 import { escapeUTF8 as escapeHtml } from "entities"
 import type { Files } from "./assets"
 import type { Scene } from "./scenes"
-import type { Screen } from "./screen"
+import { pageOf, type Screen } from "./screen"
 
 export interface SavedScreen extends Screen {
   styles: number[]
 }
 
-export function snapshotHtml(screens: SavedScreen[], files: Files) {
+export function snapshotHtml(screens: SavedScreen[], files: Files, redirects: Record<string, string> = {}) {
   const urls = [...new Set(screens.flatMap(({ assets }) => assets))].filter((url) => url in files)
   const numbers = new Map(urls.map((url, index) => [encodeURIComponent(url), index]))
   const short = (text: string) =>
@@ -20,8 +20,8 @@ export function snapshotHtml(screens: SavedScreen[], files: Files) {
     .map((sheet) => `<style>${short(sheet).replace(/<(?=\/style)/gi, "\\3c ")}</style>`)
   const paths = new Map<string, number>()
   screens.forEach(({ url }, index) => {
-    const { pathname } = new URL(url)
-    if (!paths.has(pathname)) paths.set(pathname, index)
+    const page = pageOf(url)
+    if (!paths.has(page)) paths.set(page, index)
   })
   const templates = screens.map(({ url: page, title, html, links, root, body, styles }, current) => {
     const targets = links.map((link) => {
@@ -29,7 +29,8 @@ export function snapshotHtml(screens: SavedScreen[], files: Files) {
       const known = id && html.includes(`id="${escapeHtml(id)}"`)
       if (known && address === page.split("#")[0]) return `${current}#${id}`
       const exact = screens.findIndex((screen) => screen.url === link)
-      return exact >= 0 ? exact : (paths.get(new URL(link).pathname) ?? "")
+      const target = pageOf(link)
+      return exact >= 0 ? exact : (paths.get(target) ?? paths.get(redirects[target] ?? "") ?? "")
     })
     const attributes = {
       title,

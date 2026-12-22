@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import { fetchAsset } from "../lib/assets"
 import { captureScreen, discardCapture, recoverFiles, saveCapture, stopCapture } from "../lib/capture"
-import { crawl, destinations } from "../lib/crawl"
+import { crawl, destinations, routerLinks, TooLarge } from "../lib/crawl"
 import { readScreen, type Screen } from "../lib/screen"
 import { snapshotHtml } from "../lib/snapshot"
 import { session } from "../lib/storage"
@@ -23,6 +23,15 @@ let html: string
 let screen: Partial<Screen>
 /** What the page can read. */
 let files: Record<string, string>
+
+class FakeFileReader {
+  result = ""
+  onloadend = () => {}
+  async readAsDataURL(file: Blob) {
+    this.result = `data:${file.type};base64,${Buffer.from(await file.arrayBuffer()).toString("base64")}`
+    this.onloadend()
+  }
+}
 
 beforeEach(async () => {
   url = origin + "/"
@@ -46,25 +55,28 @@ beforeEach(async () => {
       result:
         func === fetchAsset
           ? (files[args[0]!] ?? null)
-          : {
-              url,
-              title: "Home",
-              html,
-              links: [],
-              css: ["body{color:red}"],
-              assets: [],
-              unread: [],
-              unpainted: 0,
-              root: {},
-              body: {},
-              ...screen,
-            },
+          : func === routerLinks
+            ? []
+            : {
+                url,
+                title: "Home",
+                html,
+                links: [],
+                css: ["body{color:red}"],
+                assets: [],
+                unread: [],
+                unpainted: 0,
+                root: {},
+                body: {},
+                ...screen,
+              },
     },
   ]) as never)
   vi.spyOn(fakeBrowser.scripting, "registerContentScripts").mockImplementation(async () => {})
   vi.spyOn(fakeBrowser.scripting, "unregisterContentScripts").mockImplementation(async () => {})
   vi.spyOn(fakeBrowser.permissions, "contains").mockImplementation((async () => false) as never)
   vi.stubGlobal("fetch", vi.fn())
+  vi.stubGlobal("FileReader", FakeFileReader)
 })
 afterEach(() => vi.unstubAllGlobals())
 
@@ -75,13 +87,19 @@ test("deduplicates paths across queries, fragments and cycles, skipping actions 
     "/members?team=a",
     "/members?team=b",
     "/members#about",
+    "/members/",
+    "/#/people?team=a",
+    "/#/people",
     "/logout",
     "/%64elete",
     "/api/items",
     "/files.zip",
     "https://other.example.org/",
   ].map((item) => new URL(item, origin).href)
-  expect(destinations(links, origin, seen).map((page) => page.href)).toEqual([origin + "/members?team=a"])
+  expect(destinations(links, origin, seen).map((page) => page.href)).toEqual([
+    origin + "/members?team=a",
+    origin + "/#/people?team=a",
+  ])
   expect(destinations(links, origin, seen)).toEqual([])
 })
 
@@ -212,17 +230,6 @@ test("a missing stylesheet keeps its address for later, then brings its own file
   expect((await draft())?.missing).toEqual([sheet])
   expect(snapshotHtml((await draft())!.screens, {})).not.toContain("cdn.example")
 
-  vi.stubGlobal(
-    "FileReader",
-    class {
-      result = ""
-      onloadend = () => {}
-      async readAsDataURL(file: Blob) {
-        this.result = `data:${file.type};base64,${Buffer.from(await file.arrayBuffer()).toString("base64")}`
-        this.onloadend()
-      }
-    },
-  )
   vi.mocked(fakeBrowser.permissions.contains).mockImplementation((async () => true) as never)
   const remove = vi.spyOn(fakeBrowser.permissions, "remove").mockImplementation((async () => true) as never)
   const served: Record<string, Blob> = {
@@ -253,17 +260,163 @@ test("returns temporary access after exploring and preserves an explicitly kept 
   expect(remove).toHaveBeenCalledTimes(1)
 })
 
+test("asks again for a file the site refused, once every page is read", async () => {
+  const image = "https://cdn.example.org/a.png"
+  html = `<img src="${token(image)}">`
+  screen = { assets: [image] }
+  vi.mocked(fakeBrowser.permissions.contains).mockImplementation((async () => true) as never)
+  const busy = new Response(null, { status: 429 })
+  vi.mocked(fetch).mockResolvedValueOnce(busy).mockResolvedValueOnce(busy)
+  vi.mocked(fetch).mockImplementation(
+    async () => new Response(new Blob(["image"], { type: "image/png" }), { headers: { "content-type": "image/png" } }),
+  )
+  await captureScreen(7, origin, DROP, 1)
+  await vi.waitFor(async () => expect((await draft())?.running).toBe(false))
+  expect((await draft())?.missing).toEqual([])
+  expect(await session.get(`asset:7:${image}`)).toMatch(/^data:image\/png/)
+})
+
 test("bounds automatic visits even when every discovered path is unavailable", async () => {
   await start()
   const first = (await draft())!.screens[0]!
-  first.links = Array.from({ length: 60 }, (_, i) => origin + "/" + i)
+  first.links = Array.from({ length: 120 }, (_, i) => origin + "/" + i)
   const canVisit = vi.fn(async () => false)
   const append = vi.fn()
-  expect(await crawl(first, 4, new AbortController().signal, canVisit, append, { windowId: 3 }, vi.fn())).toBe(
-    "Stopped at 40 pages.",
+  expect(await crawl(first, 4, new AbortController().signal, canVisit, append, { windowId: 3 }, vi.fn(), {})).toMatch(
+    /^Stopped at 100 pages, with 21 more found\. Skipped 99 pages/,
   )
-  expect(canVisit).toHaveBeenCalledTimes(39)
+  expect(canVisit).toHaveBeenCalledTimes(99)
   expect(append).not.toHaveBeenCalled()
+})
+
+/** Crawls a site given as each page's links, or as the page it redirects to. */
+async function explore(
+  site: Record<string, string[] | string>,
+  depth: number,
+  append = vi.fn(async () => {}),
+  settled: Record<string, string> = {},
+) {
+  vi.useFakeTimers()
+  const tabs: string[] = []
+  vi.spyOn(fakeBrowser.tabs, "remove").mockImplementation((async () => {}) as never)
+  vi.spyOn(fakeBrowser.tabs, "create").mockImplementation((async ({ url: address }: { url: string }) => ({
+    id: tabs.push(address.slice(origin.length)) - 1,
+  })) as never)
+  vi.mocked(fakeBrowser.tabs.get).mockImplementation((async (id: number) => {
+    const page = site[tabs[id]!]
+    return { active: false, status: "complete", url: origin + (typeof page === "string" ? page : tabs[id]) }
+  }) as never)
+  const page = (path: string) => ({
+    ...(screen as Screen),
+    url: origin + path,
+    links: (site[path] as string[]).map((link) => origin + link),
+    files: {},
+  })
+  const redirects: Record<string, string> = {}
+  const read = async (_: number, address: string) => page(settled[address] ?? address.slice(origin.length))
+  const run = crawl(
+    page("/"),
+    depth,
+    new AbortController().signal,
+    async () => true,
+    append,
+    { windowId: 3 },
+    read,
+    redirects,
+  )
+  try {
+    await vi.runAllTimersAsync()
+    return { tabs, redirects, note: await run }
+  } finally {
+    vi.useRealTimers()
+  }
+}
+
+test("takes turns between sections, so a long list doesn't hide the rest of the app", async () => {
+  const people = Array.from({ length: 200 }, (_, i) => `/people/${i}`)
+  const site = Object.fromEntries(people.map((path) => [path, [path + "/edit"]]))
+  for (const path of people) site[path + "/edit"] = []
+  const { tabs, note } = await explore(
+    { ...site, "/": ["/people", "/reports"], "/people": people, "/reports": ["/reports/sales"], "/reports/sales": [] },
+    100,
+  )
+  expect(tabs).toHaveLength(99)
+  expect(tabs.indexOf("/reports/sales")).toBeLessThan(8)
+  expect(tabs.filter((path) => path.endsWith("/edit")).length).toBeGreaterThan(40)
+  expect(note).toContain("Stopped at 100 pages")
+})
+
+test("skips router entries excluded by an action label", async () => {
+  screen.excluded = [origin + "/session/end?source=menu"]
+  const { tabs } = await explore({ "/": ["/session/end", "/reports"], "/reports": [] }, 100)
+  expect(tabs).toEqual(["/reports"])
+})
+
+test("deduplicates hash redirects during settling and replays the original link", async () => {
+  const append = vi.fn(async () => {})
+  const from = "/#/settings"
+  const to = "/#/settings/profile"
+  const { redirects, note } = await explore({ "/": [from, to], [to]: [] }, 100, append, { [origin + from]: to })
+  expect(note).toBeUndefined()
+  expect(append).toHaveBeenCalledTimes(1)
+  expect(redirects).toEqual({ [from]: to })
+  const screens = ["/", to].map((path) => ({
+    ...(screen as Screen),
+    url: origin + path,
+    title: path,
+    html: "",
+    links: [origin + from],
+    css: [],
+    assets: [],
+    styles: [],
+    root: {},
+    body: {},
+  }))
+  expect(snapshotHtml(screens, {}, redirects)).toContain('data-targets="1"')
+})
+
+test("keeps the page a link redirects to, once", async () => {
+  const append = vi.fn(async () => {})
+  const { redirects, note } = await explore(
+    {
+      "/": ["/settings", "/start"],
+      "/settings": "/settings/profile",
+      "/settings/profile": ["/settings"],
+      "/start": "/",
+    },
+    100,
+    append,
+  )
+  expect(append).toHaveBeenCalledTimes(1)
+  expect(append).toHaveBeenCalledWith(expect.objectContaining({ url: origin + "/settings/profile" }))
+  expect(redirects).toEqual({ "/settings": "/settings/profile", "/start": "/" })
+  expect(note).toBeUndefined()
+  const screens = ["/", "/settings/profile"].map((path) => ({
+    ...(screen as Screen),
+    url: origin + path,
+    title: path,
+    html: "",
+    links: [origin + "/settings", origin + "/start"],
+    css: [],
+    assets: [],
+    styles: [],
+    root: {},
+    body: {},
+  }))
+  expect(snapshotHtml(screens, {}, redirects)).toContain('data-targets="1 0"')
+})
+
+test("goes on past a screen that doesn't fit, and stops when none do", async () => {
+  const large = new TooLarge()
+  const some = vi.fn(async () => {}).mockRejectedValueOnce(large)
+  const site = { "/": ["/a", "/b", "/c", "/d", "/e", "/f", "/g"], "/a": ["/a/more"], "/a/more": [] }
+  const pages = { ...site, ...Object.fromEntries("bcdefg".split("").map((name) => ["/" + name, []])) }
+  expect((await explore(pages, 100, some)).note).toBe("Left out 1 page that didn’t fit in 4 MiB: /a.")
+  expect(some).toHaveBeenCalledTimes(8)
+  const none = vi.fn(async () => Promise.reject(large))
+  expect((await explore(pages, 100, none)).note).toBe(
+    "Left out 4 pages that didn’t fit in 4 MiB: /a, /b, /a/more and 1 more. Stopped with 4 pages still to visit.",
+  )
 })
 
 test("linked pages stay in the source window and Firefox container", async () => {
@@ -281,7 +434,7 @@ test("linked pages stay in the source window and Firefox container", async () =>
     url: first.links[0],
   })) as never)
   const append = vi.fn()
-  await crawl(first, 1, new AbortController().signal, async () => true, append, source, vi.fn())
+  await crawl(first, 1, new AbortController().signal, async () => true, append, source, vi.fn(), {})
   expect(create).toHaveBeenCalledWith({ ...source, active: false, url: first.links[0] })
   expect(append).not.toHaveBeenCalled()
 })
