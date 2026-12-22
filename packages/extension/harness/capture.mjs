@@ -75,13 +75,17 @@ try {
     const { pathname, search } = new URL(req.url, origin)
     if (pathname === "/favicon.ico") return res.writeHead(204).end()
     visits.push(pathname + search)
+    if (pathname === "/settings") return res.writeHead(302, { location: "/settings/profile" }).end()
     const screens = {
-      "/": '<h1>Home</h1><a href="/members?workspace=private-id">Members</a><a href="/members?other=1">Team</a><a href="/logout">Sign out</a><button onclick="doSomething()">Send</button><a href="/account/end">Sign out</a><a href="/file" download>File</a><a data-method="post" href="/mutate">Update</a>',
+      "/": '<h1>Home</h1><a href="/members?workspace=private-id">Members</a><a href="/members?other=1">Team</a><a href="/logout">Sign out</a><button onclick="doSomething()">Send</button><a href="/account/end">Sign out</a><a href="/file" download>File</a><a data-method="post" href="/mutate">Update</a><nav hidden><a href="/settings">Settings</a><a href="/session/end">Sign out</a></nav><div id="app"></div><script>app.__vue_app__={config:{globalProperties:{$router:{resolve:(href)=>({href}),getRoutes:()=>[{path:"/reports"},{path:"/people/:id"},{path:"/old",redirect:"/"}]}}}}</script>',
+      "/settings/profile": '<h1>Profile</h1><a href="/settings">Settings</a>',
+      "/reports": '<h1>Reports</h1><a href="/settings">Settings</a>',
       "/members":
         '<main aria-busy="true"><h1>Loading</h1></main><script>setTimeout(() => {document.querySelector("main h1").textContent="Members";document.querySelector("main").ariaBusy="false"}, 1100)</script><button data-href="/detail">Details</button><a href="/?loop">Home</a>',
       "/detail": '<h1>Details</h1><a href="/more">More</a>',
       "/more": '<h1>More</h1><a href="/last">Last</a>',
       "/last": '<h1>Last</h1><a href="/beyond">Beyond</a>',
+      "/beyond": "<h1>Beyond</h1>",
     }
     res.writeHead(200, { "content-type": "text/html" })
     return res.end(`
@@ -106,16 +110,18 @@ try {
   const panel = site.locator("drop-capture")
   const close = panel.getByRole("button", { name: "Close progress" })
   const first = await popup()
-  assert.equal(await first.getByLabel("Follow links").inputValue(), "2")
+  const follow = first.getByLabel("Follow links")
+  assert.equal(await follow.locator("option:checked").textContent(), "All pages")
+  await follow.selectOption("2")
   await first.getByRole("button", { name: "Start capture" }).click()
   await panel.getByText(/Exploring/).waitFor()
   await close.click()
   await panel.waitFor({ state: "detached" })
   const resume = await popup()
   await resume.getByRole("button", { name: "Show progress" }).click()
-  await panel.getByText("3 screens captured", { exact: true }).waitFor()
-  assert.equal(await panel.locator("li").count(), 3)
-  assert.deepEqual(visits, ["/", "/members?workspace=private-id", "/detail"])
+  await panel.getByText("4 screens captured", { exact: true }).waitFor()
+  assert.equal(await panel.locator("li").count(), 4)
+  assert.deepEqual(visits, ["/", "/members?workspace=private-id", "/settings", "/settings/profile", "/detail"])
   assert.equal(site.url(), origin + "/")
   const second = await popup()
   await site.evaluate(() => {
@@ -123,7 +129,7 @@ try {
     document.head.appendChild(document.createElement("style")).textContent = "h1{color:red}"
   })
   await second.getByRole("button", { name: "Add this screen" }).click()
-  await panel.getByText("4 screens captured").waitFor()
+  await panel.getByText("5 screens captured").waitFor()
   assert.equal(await panel.count(), 1)
   await panel.locator("li").first().filter({ hasText: "Edit member" }).waitFor()
   assert.deepEqual(sessions, [])
@@ -132,7 +138,7 @@ try {
   const submit = save.getByRole("button", { name: "Save private drop" })
   await submit.click()
   await save.getByText(/HTTP 403/).waitFor()
-  await panel.getByText("4 screens captured").waitFor()
+  await panel.getByText("5 screens captured").waitFor()
   assert.equal(uploads.length, 0)
   rejectUpload = false
   const opened = context.waitForEvent("page")
@@ -163,17 +169,26 @@ try {
   await view.getByRole("link", { name: "Details" }).click()
   await view.getByRole("heading", { name: "Details" }).waitFor()
   assert.equal(await view.locator("h1:not([hidden])").evaluate((el) => getComputedStyle(el).color), "rgb(0, 128, 0)")
-  await view.getByLabel("Captured screens").selectOption({ index: 3 })
+  await view.getByLabel("Captured screens").selectOption({ index: 4 })
   await view.getByRole("heading", { name: "Edit member" }).waitFor()
   assert.equal(await view.locator("h1:not([hidden])").evaluate((el) => getComputedStyle(el).color), "rgb(255, 0, 0)")
   await view.getByLabel("Captured screens").selectOption({ index: 0 })
   await view.getByRole("heading", { name: "Home" }).waitFor()
   await site.reload()
   const fourth = await popup()
-  await fourth.getByLabel("Follow links").selectOption("4")
   await fourth.getByRole("button", { name: "Start capture" }).click()
-  await panel.getByText("5 screens captured", { exact: true }).waitFor()
-  assert.deepEqual(visits.slice(3), ["/", "/members?workspace=private-id", "/detail", "/more", "/last"])
+  await panel.getByText("8 screens captured", { exact: true }).waitFor()
+  assert.deepEqual(visits.slice(5).toSorted(), [
+    "/",
+    "/beyond",
+    "/detail",
+    "/last",
+    "/members?workspace=private-id",
+    "/more",
+    "/reports",
+    "/settings",
+    "/settings/profile",
+  ])
   const controls = await popup()
   await controls.getByRole("button", { name: "Discard" }).click()
   await panel.waitFor({ state: "detached" })
@@ -193,7 +208,9 @@ try {
   await site.close()
   await last.getByRole("button", { name: "Save private drop" }).waitFor({ state: "hidden" })
   assert.equal(uploads.length, 1)
-  console.log("Verified depth 2 and 4, path deduplication, manual states, private upload and offline navigation.")
+  console.log(
+    "Verified two levels and all pages, closed menus, router pages, redirects, path deduplication, manual states, private upload and offline navigation.",
+  )
 } finally {
   await context.close()
   app.close()

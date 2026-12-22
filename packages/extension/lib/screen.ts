@@ -11,6 +11,12 @@ export interface Screen {
   body: Record<string, string>
 }
 
+export function pageOf(address: string) {
+  const { pathname, hash } = new URL(address)
+  const route = /^#!?\//.test(hash) ? hash.split("?")[0]! : ""
+  return (pathname + route).replace(/(.)\/$/, "$1")
+}
+
 declare global {
   var dropDrawings:
     | { unpainted: HTMLCanvasElement[]; painted: WeakMap<HTMLCanvasElement, string>; restore?: () => void }
@@ -443,7 +449,7 @@ export async function readScreen(expected: string, loading = false): Promise<Scr
     return pixels(canvas)
   }
 
-  function harvest(node: Element, el: Element) {
+  function destination(node: Element) {
     if (
       !node.matches("a[href]:not([download]), button, [role=button], [role=link]") ||
       node.matches(":disabled, [aria-disabled=true], [download], [data-method], [formaction]") ||
@@ -456,8 +462,14 @@ export async function readScreen(expected: string, loading = false): Promise<Scr
     const target = href && URL.parse(href, document.baseURI)
     if (!target || target.origin !== location.origin || target.protocol !== location.protocol) return
     if (target.username || target.password) return
-    const known = links.indexOf(target.href)
-    if (node.checkVisibility()) el.setAttribute("data-link", String(links.push(target.href) - 1))
+    return target.href
+  }
+
+  function harvest(node: Element, el: Element) {
+    const target = destination(node)
+    if (!target) return
+    const known = links.indexOf(target)
+    if (node.checkVisibility()) el.setAttribute("data-link", String(links.push(target) - 1))
     else if (known >= 0) el.setAttribute("data-link", String(known))
   }
 
@@ -703,6 +715,12 @@ export async function readScreen(expected: string, loading = false): Promise<Scr
   const content = inert.createElement("body")
   for (const child of document.body.childNodes) copy(child, content)
   for (const [drawing, defs] of definitions) drawing.append(defs)
+  const found = new Set(links)
+  for (const node of document.querySelectorAll("a[href]")) {
+    const target = destination(node)
+    if (target) found.add(target)
+  }
+  links.push(...found.difference(new Set(links)))
   const { colorScheme } = getComputedStyle(document.documentElement)
   const scheme =
     colorScheme === "normal"

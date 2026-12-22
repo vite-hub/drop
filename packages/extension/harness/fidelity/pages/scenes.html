@@ -35,6 +35,12 @@
         display: inline-block;
         background: #fde047;
       }
+      .added {
+        opacity: 0;
+      }
+      .added.shown {
+        opacity: 1;
+      }
       .top {
         position: fixed;
         inset: 0 0 auto;
@@ -63,10 +69,15 @@
       const scenes = [...document.querySelectorAll(".scene")]
       function play() {
         document.documentElement.classList.toggle("down", scrollY > 300)
+        if (scrollY > 300 && !document.querySelector(".added")) {
+          const image = Object.assign(new Image(240, 160), { src: "/img/photo.png", alt: "", className: "added" })
+          scenes[1].firstElementChild.append(image)
+        }
         for (const scene of scenes) {
           const { top, bottom } = scene.getBoundingClientRect()
           const on = top < 400 && bottom > 400
           scene.firstElementChild.classList.toggle("on", on)
+          scene.querySelector(".added")?.classList.toggle("shown", on)
           const image = on && scene.querySelector("img[data-src]")
           if (image) {
             image.src = image.dataset.src

@@ -1,7 +1,7 @@
 import { browser } from "wxt/browser"
 import { MAX_FILE_BYTES } from "../../../shared/quotas"
 import { assetSource, fill, shrink, storedAsset, type Asset, type Files, type LoadedScreen } from "./assets"
-import { crawl, withFrames, type ReadTab } from "./crawl"
+import { crawl, MAX_PAGES, routerLinks, TooLarge, withFrames, type ReadTab } from "./crawl"
 import { dropFor } from "./destinations"
 import { readDrawings } from "./drawings"
 import { linked } from "./oauth"
@@ -20,6 +20,7 @@ export interface Capture {
   screens: SavedScreen[]
   assets: Record<string, Asset>
   missing: string[]
+  redirects: Record<string, string>
   running?: boolean
   error?: string
 }
@@ -72,13 +73,13 @@ async function store(tabId: number, draft: Capture, screens: SavedScreen[], load
     files[url] = data
     assets[url] = storedAsset(data)
   }
-  const text = snapshotHtml(screens, Object.fromEntries(Object.keys(assets).map((url) => [url, ""])))
+  const text = snapshotHtml(screens, Object.fromEntries(Object.keys(assets).map((url) => [url, ""])), draft.redirects)
   const room = MAX_FILE_BYTES - new Blob([text]).size
   const sizes = Object.values(assets)
   const fixed = sizes.reduce((sum, { size, passes }) => sum + (passes ? 0 : size), 0)
   const total = sizes.reduce((sum, { size }) => sum + size, 0)
   if (fixed > room || (await shrink(total - room, assets, files, readAsset(tabId))) > 0)
-    throw new Error("This screen would take the copy over 4 MiB.")
+    throw new TooLarge("This screen would take the copy over 4 MiB.")
   const unread = new Set(screens.flatMap((screen) => screen.unread))
   const missing = [...urls].filter((url) => !(url in assets)).concat([...unread])
   const next = { ...draft, screens, assets, missing, error: undefined }
@@ -131,6 +132,7 @@ export function captureScreen(tabId: number, origin: string, drop: string, depth
         screens: [],
         assets: {},
         missing: [],
+        redirects: {},
       }
       const source = await browser.tabs.get(tabId)
       const { url } = source
@@ -167,9 +169,18 @@ export function captureScreen(tabId: number, origin: string, drop: string, depth
       if (!draft.running) return
       try {
         const { signal } = controller
-        draft.error = await withFrames(origin, () =>
-          crawl(first, depth, signal, (page) => canRead(draft, page), add, source, read),
+        const links = [...first.links]
+        if (depth === MAX_PAGES) {
+          const [frame] = await browser.scripting.executeScript({ target: { tabId }, world: "MAIN", func: routerLinks })
+          links.push(...(frame?.result ?? []))
+        }
+        const canVisit = (page: URL) => canRead(draft, page)
+        const note = await withFrames(origin, () =>
+          crawl({ ...first, links }, depth, signal, canVisit, add, source, read, draft.redirects),
         )
+        if (draft.missing.length && !signal.aborted)
+          await getMissing(tabId, draft, assetSource(ownCookies(source), signal)).catch(() => undefined)
+        draft.error = note
       } catch (error) {
         draft.error = error instanceof Error ? error.message : String(error)
       }
@@ -194,21 +205,24 @@ function ownCookies(tab: { incognito?: boolean; cookieStoreId?: string }) {
   return !tab.incognito && (tab.cookieStoreId ?? "firefox-default") === "firefox-default"
 }
 
+async function getMissing(tabId: number, draft: Capture, source: ReturnType<typeof assetSource>) {
+  const screens: SavedScreen[] = []
+  const loaded: Files = {}
+  const text = draft.screens.map(({ html }) => html).join("")
+  for (const saved of draft.screens) {
+    const { files, ...screen } = await fill(saved, source.from(), (url) => url in draft.assets, text)
+    screens.push(screen)
+    Object.assign(loaded, files)
+  }
+  await store(tabId, draft, screens, loaded)
+}
+
 export function recoverFiles(tabId: number, temporary: string[]) {
   return inOrder(tabId, async () => {
     try {
       const draft = await session.get(key(tabId))
       if (!draft) throw new Error("Start a capture first.")
-      const source = assetSource(ownCookies(await browser.tabs.get(tabId)))
-      const screens: SavedScreen[] = []
-      const loaded: Files = {}
-      const text = draft.screens.map(({ html }) => html).join("")
-      for (const saved of draft.screens) {
-        const { files, ...screen } = await fill(saved, source.from(), (url) => url in draft.assets, text)
-        screens.push(screen)
-        Object.assign(loaded, files)
-      }
-      await store(tabId, draft, screens, loaded)
+      await getMissing(tabId, draft, assetSource(ownCookies(await browser.tabs.get(tabId))))
       const { length } = draft.missing
       if (length)
         await updateDraft(tabId, { ...draft, error: `Couldn’t get ${length} ${length === 1 ? "file" : "files"}.` })
@@ -243,7 +257,7 @@ export function saveCapture(tabId: number, count: number) {
     if (!link?.email || link.id !== draft.connection) throw new Error("The connected account changed. Start again.")
     const files: Files = {}
     for (const url of Object.keys(draft.assets)) files[url] = (await readAsset(tabId)(url))!
-    await publishSnapshot(draft.drop, link.email, draft.screens, files)
+    await publishSnapshot(draft.drop, link.email, draft.screens, snapshotHtml(draft.screens, files, draft.redirects))
     await clearCapture(tabId)
   })
 }

@@ -2,9 +2,10 @@ import { browser } from "wxt/browser"
 import { originPattern } from "./deployment"
 import { isFirefox } from "./permissions"
 import type { LoadedScreen } from "./assets"
-import type { Screen } from "./screen"
+import { pageOf, type Screen } from "./screen"
 
-const MAX_PAGES = 40
+export const MAX_PAGES = 100
+const MAX_MISFITS = 3
 const actions =
   /(?:^|[^a-z])(?:log[\s_-]?out|sign[\s_-]?out|delete|destroy|remove|revoke|unsubscribe|disconnect|send|submit|checkout|purchase|download|cerrar[\s_-]?sesi[oó]n|eliminar|borrar)(?:[^a-z]|$)/i
 
@@ -12,18 +13,39 @@ export function destinations(links: string[], origin: string, seen: Set<string>)
   const pages: URL[] = []
   for (const link of links) {
     const url = new URL(link)
-    if (url.origin !== origin || url.username || url.password || seen.has(url.pathname)) continue
+    if (url.origin !== origin || url.username || url.password || seen.has(pageOf(link))) continue
     try {
       if (actions.test(decodeURIComponent(url.pathname + url.search + url.hash).replaceAll("+", " "))) continue
     } catch {
       continue
     }
-    if (/^\/(?:api|auth|oauth)(?:\/|$)|\.(?:pdf|zip|gz|csv|json|xml|jpg|webp|png|svg|mp4)$/i.test(url.pathname))
+    if (
+      /^\/(?:api|auth|oauth)(?:\/|$)|\.(?:pdf|zip|gz|dmg|exe|csv|md|txt|xlsx?|docx?|json|xml|rss|ics|jpe?g|gif|webp|avif|png|svg|ico|mp[34]|webm)$/i.test(
+        url.pathname,
+      )
+    )
       continue
-    seen.add(url.pathname)
+    seen.add(pageOf(link))
     pages.push(url)
   }
   return pages
+}
+
+export class TooLarge extends Error {}
+
+export function routerLinks() {
+  interface Router {
+    getRoutes(): { path: string; redirect?: unknown }[]
+    resolve(path: string): { href: string }
+  }
+  type Mounted = Element & { __vue_app__?: { config: { globalProperties: { $router?: Router } } } }
+  const links: string[] = []
+  for (const el of document.querySelectorAll<Mounted>("body, body *")) {
+    const router = el.__vue_app__?.config.globalProperties.$router
+    for (const { path, redirect } of router?.getRoutes() ?? [])
+      if (!redirect && !/[:*(]/.test(path)) links.push(new URL(router!.resolve(path).href, location.href).href)
+  }
+  return links
 }
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -83,7 +105,13 @@ export async function withFrames<T>(origin: string, task: () => Promise<T>) {
 
 export type ReadTab = (tabId: number, url: string, loading?: boolean) => Promise<LoadedScreen | null | undefined>
 
-async function visit(url: URL, signal: AbortSignal, { windowId, cookieStoreId }: SourceTab, read: ReadTab) {
+async function visit(
+  url: URL,
+  signal: AbortSignal,
+  { windowId, cookieStoreId }: SourceTab,
+  read: ReadTab,
+  follow: (to: URL) => Promise<boolean>,
+) {
   const { id } = await browser.tabs.create({
     url: url.href,
     active: false,
@@ -92,20 +120,38 @@ async function visit(url: URL, signal: AbortSignal, { windowId, cookieStoreId }:
   })
   if (id === undefined) return
   const stopped = new Promise<undefined>((resolve) => signal.addEventListener("abort", () => resolve(undefined)))
+  let page = pageOf(url.href)
   try {
     const deadline = Date.now() + 12000
     while (!signal.aborted && Date.now() < deadline) {
       const loaded = await waitForPage(id, signal, cookieStoreId, deadline)
-      if (!loaded || loaded.origin !== url.origin || loaded.pathname !== url.pathname) return
+      if (!loaded || loaded.origin !== url.origin) return
+      if (pageOf(loaded.href) !== page) {
+        if (!(await follow(loaded))) return "elsewhere"
+        page = pageOf(loaded.href)
+      }
       await settle(id)
       if (signal.aborted || (await browser.tabs.get(id)).active) return
-      const screen = await Promise.race([read(id, url.href, Date.now() < deadline - 1000), stopped])
+      const screen = await Promise.race([read(id, loaded.href, Date.now() < deadline - 1000), stopped])
       if (screen) return screen
     }
   } finally {
     const tab = await browser.tabs.get(id).catch(() => undefined)
     if (tab && !tab.active) await browser.tabs.remove(id).catch(() => undefined)
   }
+}
+
+const pages = (amount: number) => `${amount} ${amount === 1 ? "page" : "pages"}`
+
+function named(urls: URL[]) {
+  const names = urls.slice(0, 3).map(({ href }) => pageOf(href))
+  return names.join(", ") + (urls.length > names.length ? ` and ${urls.length - names.length} more` : "")
+}
+
+function family(url: URL) {
+  const id = /^\d+$|^(?=.*\d)[\da-f-]{8,}$|^(?=.*\d)\w{10,}$/i
+  const parts = pageOf(url.href).split("/").slice(0, -1)
+  return parts.map((part) => (id.test(part) ? ":id" : part)).join("/")
 }
 
 export async function crawl(
@@ -116,36 +162,65 @@ export async function crawl(
   append: (screen: LoadedScreen) => Promise<void>,
   source: SourceTab,
   read: ReadTab,
+  redirects: Record<string, string>,
 ) {
   if (isFirefox && !source.cookieStoreId) return "Couldn’t identify the Firefox container. Add screens manually."
-  const { origin, pathname } = new URL(first.url)
-  const seen = new Set([pathname])
-  let links = first.links
+  const { origin } = new URL(first.url)
+  const seen = new Set([pageOf(first.url)])
+  const visits = new Map<string, number>()
+  const queue: { url: URL; level: number }[] = []
+  const enqueue = (links: string[], level: number) => {
+    if (level <= depth) queue.push(...destinations(links, origin, seen).map((url) => ({ url, level })))
+  }
+  const count = (url: URL) => visits.get(family(url)) ?? 0
+  const next = () => {
+    queue.sort((a, b) => (depth < MAX_PAGES ? a.level - b.level : count(a.url) - count(b.url) || a.level - b.level))
+    const page = queue.shift()
+    if (page) visits.set(family(page.url), count(page.url) + 1)
+    return page
+  }
+  enqueue(first.links, 1)
   let visited = 1
-  let missed = 0
-  for (let level = 1; level <= depth && links.length && !signal.aborted; level++) {
-    const pages = destinations(links, origin, seen)
-    links = []
-    for (let index = 0; index < pages.length && !signal.aborted; index += 2) {
-      if (visited >= MAX_PAGES) return `Stopped at ${MAX_PAGES} pages.`
-      const batch = pages.slice(index, index + Math.min(2, MAX_PAGES - visited))
-      visited += batch.length
-      const screens = await Promise.all(
-        batch.map(async (url) => {
-          if (!(await canVisit(url)) || signal.aborted) return
-          return visit(url, signal, source, read).catch(() => undefined)
-        }),
-      )
-      for (const screen of screens) {
-        if (signal.aborted) return
-        if (!screen) {
-          missed++
-          continue
-        }
+  const missed: URL[] = []
+  let misfits = 0
+  const large: URL[] = []
+  while (queue.length && visited < MAX_PAGES && misfits < MAX_MISFITS && !signal.aborted) {
+    const batch = [next(), visited + 1 < MAX_PAGES ? next() : undefined].filter((page) => page !== undefined)
+    visited += batch.length
+    const screens = await Promise.all(
+      batch.map(async ({ url }) => {
+        if (!(await canVisit(url)) || signal.aborted) return
+        return visit(url, signal, source, read, async (to) => {
+          const page = pageOf(to.href)
+          redirects[pageOf(url.href)] = page
+          return destinations([to.href], origin, seen).length > 0 && (await canVisit(to))
+        }).catch(() => undefined)
+      }),
+    )
+    for (const [index, screen] of screens.entries()) {
+      if (signal.aborted) return
+      if (screen === "elsewhere") continue
+      if (!screen) {
+        missed.push(batch[index]!.url)
+        continue
+      }
+      enqueue(screen.links, batch[index]!.level + 1)
+      try {
         await append(screen)
-        links.push(...screen.links)
+        misfits = 0
+      } catch (error) {
+        if (!(error instanceof TooLarge)) throw error
+        misfits++
+        large.push(batch[index]!.url)
       }
     }
   }
-  if (missed) return `Skipped ${missed} unavailable or out-of-scope ${missed === 1 ? "page" : "pages"}.`
+  if (signal.aborted) return
+  const notes = [
+    queue.length && visited >= MAX_PAGES && `Stopped at ${MAX_PAGES} pages, with ${queue.length} more found.`,
+    large.length && `Left out ${pages(large.length)} that didn’t fit in 4 MiB: ${named(large)}.`,
+    queue.length && misfits >= MAX_MISFITS && `Stopped with ${pages(queue.length)} still to visit.`,
+    missed.length && `Skipped ${pages(missed.length)} that didn’t load or belong to another Drop: ${named(missed)}.`,
+  ]
+  return notes.filter(Boolean).join(" ") || undefined
 }
