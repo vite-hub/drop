@@ -7,6 +7,7 @@ export interface Screen {
   unread: string[]
   unpainted: number
   links: string[]
+  excluded?: string[]
   root: Record<string, string>
   body: Record<string, string>
 }
@@ -449,19 +450,22 @@ export async function readScreen(expected: string, loading = false): Promise<Scr
     return pixels(canvas)
   }
 
+  const excluded = new Set<string>()
   function destination(node: Element) {
-    if (
-      !node.matches("a[href]:not([download]), button, [role=button], [role=link]") ||
-      node.matches(":disabled, [aria-disabled=true], [download], [data-method], [formaction]") ||
-      /\b(?:log out|sign out|delete|remove|revoke|unsubscribe|disconnect|checkout|cerrar sesi[oó]n|eliminar|borrar)\b/i.test(
-        node.getAttribute("aria-label") || node.textContent || "",
-      )
-    )
-      return
+    if (!node.matches("a[href], button, [role=button], [role=link]")) return
     const href = node.getAttribute("href") ?? node.getAttribute("data-href") ?? node.getAttribute("data-url")
     const target = href && URL.parse(href, document.baseURI)
     if (!target || target.origin !== location.origin || target.protocol !== location.protocol) return
     if (target.username || target.password) return
+    if (
+      node.matches(":disabled, [aria-disabled=true], [download], [data-method], [formaction]") ||
+      /\b(?:log out|sign out|delete|remove|revoke|unsubscribe|disconnect|checkout|cerrar sesi[oó]n|eliminar|borrar)\b/i.test(
+        node.getAttribute("aria-label") || node.textContent || "",
+      )
+    ) {
+      excluded.add(target.href)
+      return
+    }
     return target.href
   }
 
@@ -740,6 +744,7 @@ export async function readScreen(expected: string, loading = false): Promise<Scr
     unread: [...unread],
     unpainted: drawings.unpainted.length,
     links,
+    excluded: [...excluded],
     root,
     body,
   }

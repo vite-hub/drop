@@ -133,7 +133,11 @@ async function visit(
       await settle(id)
       if (signal.aborted || (await browser.tabs.get(id)).active) return
       const screen = await Promise.race([read(id, loaded.href, Date.now() < deadline - 1000), stopped])
-      if (screen) return screen
+      if (!screen) continue
+      const captured = new URL(screen.url)
+      if (captured.origin !== url.origin) return
+      if (pageOf(captured.href) !== page && !(await follow(captured))) return "elsewhere"
+      return screen
     }
   } finally {
     const tab = await browser.tabs.get(id).catch(() => undefined)
@@ -169,7 +173,12 @@ export async function crawl(
   const seen = new Set([pageOf(first.url)])
   const visits = new Map<string, number>()
   const queue: { url: URL; level: number }[] = []
-  const enqueue = (links: string[], level: number) => {
+  const enqueue = ({ links, excluded }: Screen, level: number) => {
+    if (excluded?.length) {
+      const blocked = new Set(excluded.map(pageOf))
+      for (const page of blocked) seen.add(page)
+      for (let i = queue.length - 1; i >= 0; i--) if (blocked.has(pageOf(queue[i]!.url.href))) queue.splice(i, 1)
+    }
     if (level <= depth) queue.push(...destinations(links, origin, seen).map((url) => ({ url, level })))
   }
   const count = (url: URL) => visits.get(family(url)) ?? 0
@@ -179,7 +188,7 @@ export async function crawl(
     if (page) visits.set(family(page.url), count(page.url) + 1)
     return page
   }
-  enqueue(first.links, 1)
+  enqueue(first, 1)
   let visited = 1
   const missed: URL[] = []
   let misfits = 0
@@ -204,7 +213,7 @@ export async function crawl(
         missed.push(batch[index]!.url)
         continue
       }
-      enqueue(screen.links, batch[index]!.level + 1)
+      enqueue(screen, batch[index]!.level + 1)
       try {
         await append(screen)
         misfits = 0

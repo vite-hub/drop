@@ -290,12 +290,17 @@ test("bounds automatic visits even when every discovered path is unavailable", a
 })
 
 /** Crawls a site given as each page's links, or as the page it redirects to. */
-async function explore(site: Record<string, string[] | string>, depth: number, append = vi.fn(async () => {})) {
+async function explore(
+  site: Record<string, string[] | string>,
+  depth: number,
+  append = vi.fn(async () => {}),
+  settled: Record<string, string> = {},
+) {
   vi.useFakeTimers()
   const tabs: string[] = []
   vi.spyOn(fakeBrowser.tabs, "remove").mockImplementation((async () => {}) as never)
   vi.spyOn(fakeBrowser.tabs, "create").mockImplementation((async ({ url: address }: { url: string }) => ({
-    id: tabs.push(new URL(address).pathname) - 1,
+    id: tabs.push(address.slice(origin.length)) - 1,
   })) as never)
   vi.mocked(fakeBrowser.tabs.get).mockImplementation((async (id: number) => {
     const page = site[tabs[id]!]
@@ -308,7 +313,7 @@ async function explore(site: Record<string, string[] | string>, depth: number, a
     files: {},
   })
   const redirects: Record<string, string> = {}
-  const read = async (_: number, address: string) => page(new URL(address).pathname)
+  const read = async (_: number, address: string) => page(settled[address] ?? address.slice(origin.length))
   const run = crawl(
     page("/"),
     depth,
@@ -339,6 +344,35 @@ test("takes turns between sections, so a long list doesn't hide the rest of the 
   expect(tabs.indexOf("/reports/sales")).toBeLessThan(8)
   expect(tabs.filter((path) => path.endsWith("/edit")).length).toBeGreaterThan(40)
   expect(note).toContain("Stopped at 100 pages")
+})
+
+test("skips router entries excluded by an action label", async () => {
+  screen.excluded = [origin + "/session/end?source=menu"]
+  const { tabs } = await explore({ "/": ["/session/end", "/reports"], "/reports": [] }, 100)
+  expect(tabs).toEqual(["/reports"])
+})
+
+test("deduplicates hash redirects during settling and replays the original link", async () => {
+  const append = vi.fn(async () => {})
+  const from = "/#/settings"
+  const to = "/#/settings/profile"
+  const { redirects, note } = await explore({ "/": [from, to], [to]: [] }, 100, append, { [origin + from]: to })
+  expect(note).toBeUndefined()
+  expect(append).toHaveBeenCalledTimes(1)
+  expect(redirects).toEqual({ [from]: to })
+  const screens = ["/", to].map((path) => ({
+    ...(screen as Screen),
+    url: origin + path,
+    title: path,
+    html: "",
+    links: [origin + from],
+    css: [],
+    assets: [],
+    styles: [],
+    root: {},
+    body: {},
+  }))
+  expect(snapshotHtml(screens, {}, redirects)).toContain('data-targets="1"')
 })
 
 test("keeps the page a link redirects to, once", async () => {

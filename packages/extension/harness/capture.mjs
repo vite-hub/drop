@@ -77,7 +77,7 @@ try {
     visits.push(pathname + search)
     if (pathname === "/settings") return res.writeHead(302, { location: "/settings/profile" }).end()
     const screens = {
-      "/": '<h1>Home</h1><a href="/members?workspace=private-id">Members</a><a href="/members?other=1">Team</a><a href="/logout">Sign out</a><button onclick="doSomething()">Send</button><a href="/account/end">Sign out</a><a href="/file" download>File</a><a data-method="post" href="/mutate">Update</a><nav hidden><a href="/settings">Settings</a><a href="/session/end">Sign out</a></nav><div id="app"></div><script>app.__vue_app__={config:{globalProperties:{$router:{resolve:(href)=>({href}),getRoutes:()=>[{path:"/reports"},{path:"/people/:id"},{path:"/old",redirect:"/"}]}}}}</script>',
+      "/": '<h1>Home</h1><a href="/members?workspace=private-id">Members</a><a href="/members?other=1">Team</a><a href="/logout">Sign out</a><button onclick="doSomething()">Send</button><a href="/account/end">Sign out</a><a href="/file" download>File</a><a data-method="post" href="/mutate">Update</a><nav hidden><a href="/settings">Settings</a><a href="/session/end">Sign out</a></nav><div id="app"></div><script>app.__vue_app__={config:{globalProperties:{$router:{resolve:(href)=>({href}),getRoutes:()=>[{path:"/reports"},{path:"/session/end"},{path:"/people/:id"},{path:"/old",redirect:"/"}]}}}}</script>',
       "/settings/profile": '<h1>Profile</h1><a href="/settings">Settings</a>',
       "/reports": '<h1>Reports</h1><a href="/settings">Settings</a>',
       "/members":
