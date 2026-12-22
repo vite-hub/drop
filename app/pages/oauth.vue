@@ -42,8 +42,6 @@ onMounted(() => {
   if (!valid.value) reportClientEvent({ event: "consent.invalid_link" })
 })
 
-// An extension opens this page in a window of its own. It stays visible while someone signs in from a tab beside it, so
-// the session's own refresh, which waits for the page to be hidden and shown again, never runs.
 useEventListener("focus", () => {
   if (ready.value && !loggedIn.value) void refresh()
 })
