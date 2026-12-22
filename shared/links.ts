@@ -19,7 +19,19 @@ export function slugify(text: string) {
   return (cut.includes("-") ? cut.slice(0, cut.lastIndexOf("-")) : cut.slice(0, MAX_SLUG)).replace(/-+$/, "")
 }
 
-export const DROP_PAGE_PARAMS = ["v", "comment", "changes", "present", "from", "edit", "path", "file", "in"]
+export const DROP_PAGE_PARAMS = [
+  "v",
+  "comment",
+  "question",
+  "reply",
+  "changes",
+  "present",
+  "from",
+  "edit",
+  "path",
+  "file",
+  "in",
+]
 
 export const dropPath = (drop: { link: string; slug: string }, version?: number) =>
   `/d/${drop.link}${drop.slug ? `/${drop.slug}` : ""}${version ? `?v=${version}` : ""}`

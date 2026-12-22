@@ -131,13 +131,16 @@ const entry = `
   window.injectDropComments = () => ({
     user: { id: "me", name: "Me" },
     people: Vue.ref([]),
-    users: async () => [],
+    users: async () => params.has("mentions") ? [
+      { id: "ada", name: "Ada", username: "ada-l" },
+      { id: "assistant", name: "Ada", username: "agent.1234567890", kind: "agent" },
+    ] : [],
     attachmentUrl: () => "",
     can: () => true,
     thread: (item) => toThread(item, { kind: "drop", id: "d1" }),
     // As the outbox does: the reply shows once it is kept in this browser, and the call settles then.
     reply: (id, body, mentions, files) => {
-      window.sent.push({ body, files: files.length })
+      window.sent.push({ body, files: files.length, ...(params.has("mentions") ? { mentions } : {}) })
       if (params.has("outbox")) return keep(id, body)
       return new Promise((resolve, reject) => {
         const finish = () => {
@@ -150,8 +153,8 @@ const entry = `
         else setTimeout(finish, 250)
       })
     },
-    addPageComment: async (body, files) => {
-      window.sent.push({ body, files: files.length })
+    addPageComment: async (body, files, mentions) => {
+      window.sent.push({ body, files: files.length, ...(params.has("mentions") ? { mentions } : {}) })
       return { value: {} }
     },
   })
@@ -160,8 +163,8 @@ const entry = `
     setup() {
       const draft = provideReviewDraft()
       // As DropViewer does: the comment goes to the outbox and the box starts over.
-      const submit = (body, files) => {
-        window.sent.push({ body, files: files.length })
+      const submit = (body, files, mentions) => {
+        window.sent.push({ body, files: files.length, ...(params.has("mentions") ? { mentions } : {}) })
         draft.clear()
         draft.mentions.value = []
       }
@@ -173,6 +176,8 @@ const entry = `
         const thread = Vue.ref(params.has("replies") ? [1, 2, 3].map(reply) : params.has("poll") ? [] : [
           { id: "a", body: "Which one loads faster on a phone?", by: "Sam", agent: null, version: 1, at, editedAt: null, mine: false },
         ])
+        if (params.has("mentions") && params.has("replies"))
+          Object.assign(thread.value[1], { body: "@former check", mentions: ["ada"], mentionNames: { ada: "former" } })
         window.receive = () => { thread.value = [...thread.value, reply(thread.value.length + 1)] }
         const decisions = [{ id: "approach", question: "Which approach should we take?", options: [{ title: "Static" }, { title: "Server" }] }]
         // As DropViewer's decide does: your message shows at once, and the saved copy replaces it when the server answers.
@@ -181,7 +186,7 @@ const entry = `
           if (!value.message) return
           const pending = { id: "pending-1", body: value.text, by: "Me", agent: null, version: 1, at: Date.now(), editedAt: null, mine: true }
           thread.value = [...thread.value, pending]
-          window.sent.push({ body: value.text, files: value.files?.length ?? 0 })
+          window.sent.push({ body: value.text, files: value.files?.length ?? 0, ...(params.has("mentions") ? { mentions: value.mentions } : {}) })
           const save = () => {
             thread.value = thread.value.map(message => message.id === pending.id ? { ...pending, id: "saved-1" } : message)
             onSaved?.(true)
@@ -197,6 +202,8 @@ const entry = `
         return () => Vue.h(Dock, { open: false, heading: "none", overlay: true }, {
           decision: () => Vue.h(Decision, {
             decisions, picks: [pick.value], threads: [thread.value], onAnswer: answer,
+            ref: value => { window.panel = value },
+            onEdit: (index, id, body, mentions) => window.sent.push({ id, body, mentions }),
             votes: params.has("poll") && pick.value ? [[pick.value]] : undefined, version: 1,
           }),
           toolbar: () => Vue.h("button", null, "Tools"),
@@ -253,7 +260,7 @@ const chunks = new Map(
 const boxes = {
   decision: {
     field: ".panel[data-open] textarea",
-    composer: ".panel[data-open] form.composer",
+    composer: ".panel[data-open] .composer",
     around: "[data-decision]",
   },
   page: { field: "[data-page-composer] textarea", composer: "[data-page-composer]", around: "[data-card]" },
@@ -291,6 +298,60 @@ async function open(browser, box, flag) {
   await page.locator(boxes[box].field).waitFor({ timeout: 8000 })
   return page
 }
+
+test("the Inbox opens an older question message even when it is folded away", async () => {
+  await using browser = await chromium.launch()
+  const page = await open(browser, "decision", "poll&replies")
+  await page.evaluate(() => window.receive())
+  await page.locator('[data-message="r4"]').waitFor()
+  assert.equal(await page.locator('[data-message="r1"]').count(), 0)
+  await page.evaluate(() => window.panel.open(0, undefined, "r1"))
+  const linked = page.locator('[data-message="r1"][data-linked-reply]')
+  await linked.waitFor()
+  const view = await page.locator("[data-decision] .scroller").boundingBox()
+  const message = await linked.boundingBox()
+  assert.ok(message.y < view.y + view.height && message.y + message.height > view.y)
+}, 30_000)
+
+test("selecting a member and an agent with the same name sends their own IDs from every composer", async () => {
+  await using browser = await chromium.launch()
+  for (const box of Object.keys(boxes)) {
+    const page = await open(browser, box, "mentions")
+    const field = page.locator(boxes[box].field)
+    await field.fill("@ada-l")
+    await page.getByRole("option", { name: /ada-l/ }).waitFor({ timeout: 3000 })
+    await field.press("Enter")
+    await field.pressSequentially("@agent.")
+    await page.getByRole("option", { name: /agent.1234567890/ }).waitFor({ timeout: 3000 })
+    await field.press("Enter")
+    await field.pressSequentially("review")
+    await field.press("Enter")
+    await page.waitForFunction(() => window.sent.length, null, { timeout: 3000 })
+    assert.deepEqual(
+      await page.evaluate(() => window.sent),
+      [{ body: "@ada-l @agent.1234567890 review", files: 0, mentions: ["ada", "assistant"] }],
+      box,
+    )
+    await page.close()
+  }
+}, 30_000)
+
+test("editing a question keeps mentions across a rename and removes deleted mentions", async () => {
+  await using browser = await chromium.launch()
+  const page = await open(browser, "decision", "mentions&replies")
+  const button = page.locator('[data-message="r2"]').getByRole("button", { name: "Edit your message" })
+  const field = page.getByRole("textbox", { name: "Edit your message" })
+  await button.press("Enter")
+  await field.fill("@former please check")
+  await field.press("Enter")
+  await button.press("Enter")
+  await field.fill("please check")
+  await field.press("Enter")
+  assert.deepEqual(await page.evaluate(() => window.sent), [
+    { id: "r2", body: "@former please check", mentions: ["ada"] },
+    { id: "r2", body: "please check", mentions: [] },
+  ])
+}, 30_000)
 
 // Paste through the keyboard, as a dictation tool does, and sample every frame until the message has settled.
 async function pasteAndWatch(page, box) {

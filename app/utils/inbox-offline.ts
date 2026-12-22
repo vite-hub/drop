@@ -15,6 +15,7 @@ function offlineItem(item: InboxItem): InboxItem {
     body,
     conversationId,
     comment,
+    ...(item.question ? { question: item.question } : {}),
     threadId,
     folder,
     recipientName,

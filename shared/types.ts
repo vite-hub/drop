@@ -217,6 +217,8 @@ export interface DropPick {
 
 export interface DropPickMessage {
   id: string
+  mentions?: string[]
+  mentionNames?: Record<string, string>
   body: string
   images?: CommentAttachment[]
   by: string | null
@@ -534,7 +536,7 @@ export interface DropComment extends CommentMessageFields {
   resolvedBy: { id: string; name: string; agent: CommentAgent | null } | null
   version: number
   replies: CommentReply[]
-  people: { id: string; name: string; image: string | null }[]
+  people: { id: string; name: string; username?: string; kind?: "agent" | "user"; image: string | null }[]
 }
 
 interface CommentMessageFields {
@@ -546,6 +548,7 @@ interface CommentMessageFields {
   authorEmail?: string
   agent: CommentAgent | null
   mentions: string[]
+  mentionNames?: Record<string, string>
   createdAt: number
   editedAt: number | null
   mine: boolean
@@ -643,6 +646,7 @@ export interface ConnectedAgent {
 export interface Viewer {
   id: string
   name: string
+  username?: string | null
   email: string
   image: string | null
   role: Role

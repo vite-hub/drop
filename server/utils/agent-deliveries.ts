@@ -1,0 +1,130 @@
+import { and, eq, isNull, lt, or, sql } from "drizzle-orm"
+import { db } from "vite-hub/database"
+import { HTTPError, type H3Event } from "vite-hub/server"
+import { agentDeliveries as deliveries, agentTargets as targets } from "../databases/default/agent-mentions"
+import { agentPerson } from "./agent-mentions"
+import { findDrops, permissions, privateNote } from "./drops"
+import type { Identity } from "./identity"
+
+const LEASE = 15 * 60_000
+const conflict = () =>
+  new HTTPError({ status: 409, message: "This delivery has changed. List pending mentions again." })
+
+interface Source {
+  dropId: string
+  id: string
+  agentId: string
+  messageId: string
+  version: number
+  at: number
+  comment: number | null
+  question: string | null
+  claimedAt: number | null
+}
+
+function sources(agentIds: string[]) {
+  return db.all<Source>(sql`
+    SELECT r.id, a.drop_id AS dropId, r.agent_id AS agentId, r.message_id AS messageId, r.version,
+      r.at, r.comment, r.question, r.claimed_at AS claimedAt
+    FROM agent_deliveries r JOIN agent_targets a ON a.id=r.agent_id JOIN drops d ON d.id=a.drop_id
+    WHERE r.agent_id IN (SELECT value FROM json_each(${JSON.stringify(agentIds)})) AND r.acknowledged_at IS NULL
+      AND CASE WHEN r.comment IS NOT NULL THEN EXISTS (
+        SELECT 1 FROM vitehub_comment_messages m JOIN vitehub_comment_threads t ON t.id=m.thread_id
+          WHERE m.id=r.message_id AND t.subject_id=d.id AND t.status='open')
+      ELSE (r.shared OR d.owner_id=a.user_id OR EXISTS (
+        SELECT 1 FROM drop_picks v WHERE v.drop_id=d.id AND v.question_id=r.question AND v.voter=a.user_id))
+        AND (EXISTS (SELECT 1 FROM drop_pick_messages m WHERE m.id=r.message_id AND m.drop_id=d.id)
+          OR EXISTS (SELECT 1 FROM drop_picks v WHERE v.drop_id=d.id AND v.question_id=r.question AND v.answer_id=r.message_id))
+        AND NOT EXISTS (SELECT 1 FROM drop_pick_resolutions p WHERE p.drop_id=d.id AND p.question_id=r.question
+          AND p.shared=r.shared AND p.at>=r.at AND d.version=r.version)
+      END
+    ORDER BY r.at, r.id`)
+}
+
+export async function pendingMentions(event: H3Event, who: Identity, dropId?: string, keyHash?: string) {
+  if (!keyHash && who.actorKind !== "browser")
+    throw new HTTPError({ status: 403, message: "Open this drop in your browser." })
+  const rows = await db
+    .select()
+    .from(targets)
+    .where(
+      and(
+        eq(targets.userId, who.userId),
+        keyHash ? eq(targets.keyHash, keyHash) : undefined,
+        dropId ? eq(targets.dropId, dropId) : undefined,
+      ),
+    )
+  const ids = [...new Set([...rows.map((row) => row.dropId), ...(dropId ? [dropId] : [])])]
+  const drops = await findDrops(ids, event)
+  const allowed = ids.filter((id) => {
+    const drop = drops.get(id)
+    return drop && !drop.trashedAt && !drop.expired && !privateNote(drop) && permissions(drop, who).comment
+  })
+  if (dropId && !allowed.length) throw new HTTPError({ status: 404, message: "No drop you can comment on." })
+  const agents = rows
+    .filter((row) => allowed.includes(row.dropId))
+    .map((row) => ({ ...agentPerson(row), dropId: row.dropId }))
+  const candidates = agents.length ? await sources(agents.map(({ id }) => id)) : []
+  const pending = candidates.map((row) => ({
+    ...row,
+    claimed: row.claimedAt !== null && row.claimedAt > Date.now() - LEASE,
+  }))
+  return { agents, pending }
+}
+
+type Delivery = Awaited<ReturnType<typeof pendingMentions>>["pending"][number]
+
+export function publicDelivery({ id, agentId, dropId, messageId, version, at, comment, question, claimed }: Delivery) {
+  return {
+    id,
+    agentId,
+    dropId,
+    messageId,
+    version,
+    at,
+    ...(comment ? { comment } : {}),
+    ...(question ? { question } : {}),
+    claimed,
+  }
+}
+
+export async function takeDelivery(item: Delivery | undefined, to?: string) {
+  if (!item || item.claimed) throw conflict()
+  const now = Date.now()
+  const set = { agentId: to ?? item.agentId, receipt: to ? null : crypto.randomUUID(), claimedAt: to ? null : now }
+  const [written] = await db
+    .update(deliveries)
+    .set(set)
+    .where(
+      and(
+        eq(deliveries.id, item.id),
+        eq(deliveries.agentId, item.agentId),
+        isNull(deliveries.acknowledgedAt),
+        or(isNull(deliveries.claimedAt), lt(deliveries.claimedAt, now - LEASE)),
+        to
+          ? sql`NOT EXISTS (SELECT 1 FROM agent_deliveries other WHERE other.agent_id=${to} AND other.message_id=${item.messageId} AND other.acknowledged_at IS NOT 0)`
+          : undefined,
+      ),
+    )
+    .returning({ receipt: deliveries.receipt })
+  if (!written) throw conflict()
+  return { receipt: written.receipt, item: publicDelivery({ ...item, agentId: set.agentId, claimed: !to }) }
+}
+
+export async function acknowledgeDelivery(agents: { id: string }[], id?: string, receipt?: string) {
+  if (!id || !receipt || !agents.length) throw conflict()
+  const [acked] = await db
+    .update(deliveries)
+    .set({ acknowledgedAt: sql`coalesce(${deliveries.acknowledgedAt}, ${Date.now()})` })
+    .where(
+      and(
+        eq(deliveries.id, id),
+        sql`${deliveries.agentId} IN (SELECT value FROM json_each(${JSON.stringify(agents.map((agent) => agent.id))}))`,
+        eq(deliveries.receipt, receipt),
+        sql`${deliveries.acknowledgedAt} IS NOT 0`,
+      ),
+    )
+    .returning({ id: deliveries.id })
+  if (!acked) throw conflict()
+  return { acknowledged: true }
+}

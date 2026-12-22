@@ -1,0 +1,49 @@
+import { toStandardJsonSchema } from "@valibot/to-json-schema"
+import { defineMcpTool } from "nitro-mcp-toolkit"
+import * as v from "valibot"
+import { HTTPError } from "vite-hub/server"
+import { agentMetadata, WriterAgentInput } from "#shared/agent"
+import { AgentKey } from "../mentions"
+import { acknowledgeDelivery, pendingMentions, publicDelivery, takeDelivery } from "../../utils/agent-deliveries"
+import { registerWriter, sessionHash } from "../../utils/agent-mentions"
+import { requireIdentity } from "../../utils/identity"
+import { findDropByRef, permissions, privateNote } from "../../utils/drops"
+
+export default defineMcpTool({
+  name: "agent_mentions",
+  title: "Recover this session's replies",
+  description:
+    "List on connect. Pass id to register on a drop. Claim a delivery before work. Ack with the returned receipt after verification.",
+  annotations: { readOnlyHint: false, destructiveHint: false },
+  inputSchema: toStandardJsonSchema(
+    v.object({
+      key: AgentKey,
+      id: v.optional(v.string()),
+      agent: v.optional(WriterAgentInput),
+      action: v.optional(v.picklist(["list", "claim", "ack"]), "list"),
+      delivery: v.optional(v.string()),
+      receipt: v.optional(v.string()),
+    }),
+  ),
+  handler: async ({ key, id, agent, action, delivery, receipt }, event) => {
+    const who = await requireIdentity(event)
+    const hash = await sessionHash(who, key)
+    let dropId
+    if (id) {
+      const drop = await findDropByRef(id, event)
+      if (!drop || drop.trashedAt || privateNote(drop) || !permissions(drop, who).comment)
+        throw new HTTPError({ status: 404, message: "No drop you can comment on." })
+      dropId = drop.id
+      if (action === "list") await registerWriter(who, drop.id, key, agentMetadata(agent)?.harness)
+    }
+    const { agents, pending } = await pendingMentions(event, who, dropId, hash)
+    const item = pending.find((one) => one.id === delivery)
+    const result =
+      action === "list"
+        ? { agents, pending: pending.map(publicDelivery) }
+        : action === "claim"
+          ? await takeDelivery(item)
+          : await acknowledgeDelivery(agents, delivery, receipt)
+    return { content: [{ type: "text" as const, text: JSON.stringify(result) }], structuredContent: result }
+  },
+})

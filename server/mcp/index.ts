@@ -12,6 +12,7 @@ import addressFeedback from "./prompts/address_feedback"
 import cleanUpDrops from "./prompts/clean_up_drops"
 import watchPrompt from "./prompts/watch"
 import acceptSuggestion from "./tools/accept_suggestion"
+import agentMentions from "./tools/agent_mentions"
 import chat from "./tools/chat"
 import comment from "./tools/comment"
 import cleanupReport from "./tools/cleanup_report"
@@ -27,6 +28,7 @@ import inboxMarkRead from "./tools/inbox_mark_read"
 import inboxReply from "./tools/inbox_reply"
 import listDrops from "./tools/list_drops"
 import listFolders from "./tools/list_folders"
+import listMentionTargets from "./tools/list_mention_targets"
 import publish from "./tools/publish"
 import notifyUser from "./tools/notify_user"
 import readDrop from "./tools/read_drop"
@@ -131,6 +133,8 @@ export function mcpFor(origin: string) {
         ...(draftsEnabled ? [draft] : []),
         readDrop,
         chat,
+        listMentionTargets,
+        agentMentions,
         getWatchPrompt,
         readFile,
         comment,
