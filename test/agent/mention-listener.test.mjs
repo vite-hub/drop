@@ -188,6 +188,33 @@ const later = (drop, minutes) => () => {
 
 const running = { when: ["app-server", "daemon", "version"], out: '{"status":"running"}' }
 
+test("retrying a partial registration keeps the first target without starting a listener early", async () => {
+  const drop = simulatedDrop()
+  drop.fail = ({ params }) => params.arguments?.id === "missing" && new Response("", { status: 404 })
+  await assert.rejects(connect(drop, "codex", CODEX, ["--drop", "doc", "--drop", "missing"]), /404/)
+  assert.deepEqual(store.list(), [])
+  const key = await connect(drop, "codex", CODEX, ["--drop", "doc"])
+  assert.deepEqual(
+    drop.registered.map((entry) => entry.key),
+    [key, key],
+  )
+})
+
+test("a session disconnected during harness discovery never starts a turn", async () => {
+  const drop = simulatedDrop()
+  program("claude", [agents()])
+  for (const [agent, session] of [
+    ["codex", CODEX],
+    ["claude", CLAUDE],
+  ]) {
+    await connect(drop, agent)
+    const waking = commandWaker({ env, store })(store.get(session))
+    await store.remove(session)
+    await waking
+  }
+  assert.deepEqual(wakes(), [])
+})
+
 test("connect registers the session on its drops and keeps the key in a private file", async () => {
   const drop = simulatedDrop()
   const said = await mentions(["connect", "--cwd", join(root, "work"), "--drop", "doc", "--drop", "plan"], {

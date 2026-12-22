@@ -335,7 +335,7 @@ test("the extension's Comments names the page's open comments, not what's new on
   await ui.getByRole("button", { name: "Send" }).click()
   await expect
     .poll(() => ui.locator("[data-action=comments]").getAttribute("title"))
-    .toBe("Comment on the page. 1 open comment on this page")
+    .toBe("Comment on the page. 1 open comment on this page (C)")
 }, 30_000)
 
 test("a pinned screenshot opens and copies at full size, and the extension passes the comment and reply to Drop", async () => {
@@ -933,6 +933,62 @@ for (const [name, engine] of [
   ["Chromium", chromium],
   ["Firefox", firefox],
 ]) {
+  test(`${name}: Customize pill changes the comment key without taking keys from the site`, async () => {
+    await using browser = await engine.launch()
+    const { page, ui } = await open(browser)
+    await inject(page)
+    const comments = ui.locator("[data-action=comments]")
+    await ui.getByRole("button", { name: "More", exact: true }).click()
+    await ui.locator("[data-item=customize]").click()
+    const key = ui.locator('[data-shortcut="comments"]')
+    await key.click()
+    await page.keyboard.press("s")
+    assert.equal(await key.textContent(), "C")
+    await page.keyboard.press("Shift+M")
+    await expect.poll(() => comments.getAttribute("aria-keyshortcuts")).toBe("Shift+M")
+    await page.reload()
+    await inject(page)
+    await comments.waitFor()
+    await page.evaluate(() => {
+      const input = document.body.appendChild(document.createElement("input"))
+      input.focus()
+    })
+    await page.keyboard.press("Shift+M")
+    assert.equal(await page.locator("body > input").inputValue(), "M")
+    await page.locator("body > input").blur()
+    await page.keyboard.press("c")
+    await page.keyboard.press("m")
+    await page.evaluate(() => {
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "M", shiftKey: true, bubbles: true }))
+      window.addEventListener("keydown", function reserve(event) {
+        if (event.key !== "M") return
+        event.preventDefault()
+        window.removeEventListener("keydown", reserve)
+      })
+    })
+    await page.keyboard.press("Shift+M")
+    await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)))
+    assert.equal(await ui.locator(".draw").isVisible(), false)
+    await page.keyboard.press("Shift+M")
+    await ui.locator(".draw").waitFor()
+  }, 30_000)
+
+  test(`${name}: C starts a comment without leaving the hovered element`, async () => {
+    await using browser = await engine.launch()
+    const { page, ui } = await open(browser)
+    await inject(page)
+    await ui.locator("[data-action=comments]").waitFor()
+    await page.locator("#price").hover()
+    await page.keyboard.press("c")
+    await ui.locator(".draw").waitFor()
+    assert.equal(await page.locator("#price").evaluate((el) => el.matches(":hover")), true)
+    await page.mouse.down()
+    await page.mouse.up()
+    await ui.getByRole("textbox", { name: "Comment" }).fill("Check this price")
+    await ui.getByRole("button", { name: "Send" }).click()
+    await expect.poll(async () => (await sent(page, "upload"))[0]?.data.selector).toBe("#price")
+  }, 30_000)
+
   test(`${name}: a tooltip opened by hover stays open under Comments, in the screenshot and while the note is written`, async () => {
     await using browser = await engine.launch()
     const { page, ui } = await open(browser, { wholePageComments: false })

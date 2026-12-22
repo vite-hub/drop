@@ -65,6 +65,7 @@ export function sessionStore(env) {
   return {
     file,
     lock,
+    pendingFile: (session, origin) => join(folder, "pending", encodeURIComponent(origin), `${session}.json`),
     get: (session) => readJson(file(session)),
     set: (binding) => writeJson(file(binding.session), binding),
     state({ session, origin, key }) {
@@ -169,10 +170,11 @@ function runCommand(command, args, { cwd, env }) {
 const failure = (name, { stderr, stdout, code }) =>
   new Error(`${name} failed (${code}): ${(stderr || stdout).trim().split("\n").at(-1)}`)
 
-async function wakeCodex({ session }, message, exec) {
+async function wakeCodex({ session }, message, exec, current) {
   const daemon = await exec(["app-server", "daemon", "version"])
   if (daemon.code !== 0)
     return { waiting: "Codex's shared server is not running. Start it with: codex app-server --listen unix://" }
+  if (!current()) return { obsolete: true }
   const queued = await exec(["queue", "--thread", session, "--message", message, "--resume"])
   if (queued.timedOut) return { note: "codex queue did not finish in time" }
   if (queued.code !== 0) throw failure("codex queue", queued)
@@ -195,9 +197,10 @@ async function startTurn(command, args, { cwd, env, started }) {
   }
 }
 
-async function wakeClaude({ session }, message, exec, start) {
+async function wakeClaude({ session }, message, exec, current, start) {
   const listed = await exec(["agents", "--json", "--all"])
   if (listed.code !== 0) throw failure("claude agents", listed)
+  if (!current()) return { obsolete: true }
   const open = ({ sessionId, pid, state }) => sessionId === session && (pid !== undefined || state === "working")
   if (JSON.parse(listed.stdout).some(open)) return { waiting: "The session is open. It wakes when it closes" }
   return start(["-p", "--resume", session, message])
@@ -213,6 +216,7 @@ export function commandWaker({ env, store, started = STARTED }) {
       binding,
       wakeMessage(store.file(binding.session)),
       (args) => runCommand(binding.agent, args, options),
+      () => isDeepStrictEqual(store.get(binding.session), binding),
       (args) => startTurn(binding.agent, args, options),
     )
   }
@@ -259,6 +263,7 @@ async function check(binding, state, { drop, wake, full, now, current }) {
 
   if (!current()) return { obsolete: true }
   const result = await wake(binding)
+  if (result.obsolete) return result
   if (result.waiting) return { waiting: result.waiting }
   for (const { id } of due) {
     const tries = renewed(id) ? 1 : (woken[id]?.tries ?? 0) + 1
@@ -362,14 +367,20 @@ async function connect({ args, values, env, fetch, stdin, store, out }) {
   const given = values["key-stdin"] ? ((await stdin?.()) ?? "").trim() : undefined
   if (given !== undefined && !UUID.test(given)) throw new UsageError("Send the session's agentKey, a UUID, on stdin.")
   const base = endpoint(env)
-  const before = store.get(session)
-  const key = given ?? (before?.origin === base.origin ? before.key : crypto.randomUUID())
-  if (store.list().some((other) => other.session !== session && other.key === key))
-    throw new UsageError("Another connected session uses this key. Each session needs its own.")
-  const drop = dropClient(base, { env, fetch })
-  const register = { key, agent: { harness: HARNESS[agent] } }
-  for (const id of values.drop ?? [undefined]) await drop.mentions(id ? { ...register, id } : { key })
-  store.set({ agent, session, cwd, home: env[HOME_VARIABLE[agent]] || undefined, origin: base.origin, key })
+  await withLock(`${store.file(session)}.connect.lock`, async () => {
+    const pending = store.pendingFile(session, base.origin)
+    const before = store.get(session)
+    const key = given ?? (before?.origin === base.origin ? before.key : (readJson(pending)?.key ?? crypto.randomUUID()))
+    if (store.list().some((other) => other.session !== session && other.key === key))
+      throw new UsageError("Another connected session uses this key. Each session needs its own.")
+    const drop = dropClient(base, { env, fetch })
+    const register = { key, agent: { harness: HARNESS[agent] } }
+    // A registration can commit even if the response is lost. Keep the key outside the active sessions.
+    if (values.drop) writeJson(pending, { key })
+    for (const id of values.drop ?? [undefined]) await drop.mentions(id ? { ...register, id } : { key })
+    store.set({ agent, session, cwd, home: env[HOME_VARIABLE[agent]] || undefined, origin: base.origin, key })
+    rmSync(pending, { force: true })
+  })
   out(
     [
       `Connected ${HARNESS[agent]} session ${session}.`,

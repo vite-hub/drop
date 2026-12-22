@@ -11,6 +11,8 @@ The toolbar starts with **Comments**. Open **More** (⋯) for **Share**, **Marke
 
 Choose **More** → **Customize pill…** to put **Copy prompt** on the bar. **Aa** shows or hides its label. If the review belongs to a folder, check **Folder navigation** to show your position and the previous and next buttons.
 
+To change the shortcuts for **Comments** (:kbd[C]) or **Measure** (:kbd[S]), open **More** → **Customize pill…**, click the shortcut and press a letter, with or without :kbd[Shift]. Press :kbd[Backspace] to clear it. Drop remembers your choices for this site in this browser.
+
 ## Install {#install}
 
 | Browser | Where to get it |
@@ -22,7 +24,7 @@ On the **welcome page**, choose your Drop and connect your account. Once connect
 
 To leave your first comment, open a page and click **Drop** next to the address bar. If you haven't pinned it, look in the Extensions menu. Choose **Comments** at the bottom of the page, click what you want to comment on, write your comment and press **Send**. To comment on the whole page instead, type in the box that opens above the bottom edge without clicking the page.
 
-The page still answers your mouse while you choose. To comment on a chart's tooltip or a menu that opens on hover, hover it open and click it. It stays open while you write, and the screenshot shows it.
+To comment on a chart's tooltip or a menu that opens on hover, keep the pointer over it, press :kbd[C] and click. It stays open while you write, and the screenshot shows it.
 
 ## Save a private HTML copy {#capture}
 

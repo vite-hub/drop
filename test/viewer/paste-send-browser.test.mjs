@@ -325,7 +325,9 @@ test("selecting a member and an agent with the same name sends their own IDs fro
     await page.getByRole("option", { name: /agent.1234567890/ }).waitFor({ timeout: 3000 })
     await field.press("Enter")
     await field.pressSequentially("review")
-    await field.press("Enter")
+    // Wait for this composer's submit button to settle as the longer text wraps and the toolbar moves.
+    const form = field.locator("xpath=ancestor::form[1]")
+    await form.locator('[data-slot="prompt-input-submit"]').click({ timeout: 3000 })
     await page.waitForFunction(() => window.sent.length, null, { timeout: 3000 })
     assert.deepEqual(
       await page.evaluate(() => window.sent),
