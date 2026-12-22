@@ -7,6 +7,7 @@ import UiSwitch from "../../../../app/components/ui/Switch.vue"
 import { computed, onMounted, onScopeDispose, ref, watch } from "vue"
 import { browser } from "wxt/browser"
 import DropSelect from "../../components/DropSelect.vue"
+import { MAX_PAGES } from "../../lib/crawl"
 import { send, type InjectResult } from "../../lib/messages"
 import { dropTitle, hostOf, useBackground, useSiteAccess } from "../../lib/page"
 import { originPattern } from "../../lib/deployment"
@@ -70,7 +71,7 @@ function setRule(address: string, drop: string) {
   return act("rule.set", { address, drop, tabId: tabId.value })
 }
 
-const depth = ref(2)
+const depth = ref(MAX_PAGES)
 const capture = computed(() => state.value?.capture)
 const canCapture = computed(
   () =>
@@ -242,6 +243,7 @@ const openOptions = () => browser.runtime.openOptionsPage()
               v-model="depth"
               class="h-9 rounded-md bg-default px-2 text-highlighted ring ring-default ring-inset"
             >
+              <option :value="MAX_PAGES">All pages</option>
               <option :value="0">Current screen</option>
               <option v-for="level in 4" :key="level" :value="level">
                 {{ level }} {{ level === 1 ? "level" : "levels" }}
@@ -258,7 +260,7 @@ const openOptions = () => browser.runtime.openOptionsPage()
           />
           <p class="text-xs text-muted">
             <template v-if="depth"
-              >Visit up to 40 pages on {{ siteHost }} in background tabs. One copy per path.</template
+              >Visit up to {{ MAX_PAGES }} pages on {{ siteHost }} in background tabs. One copy per path.</template
             >
             Captures can include personal data. Review before saving privately.
           </p>
