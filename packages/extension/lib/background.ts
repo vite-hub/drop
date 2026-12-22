@@ -129,15 +129,13 @@ async function signIn(drop: string): Promise<LinkResult> {
   const launch = async (url: string) => {
     const asked = new URL(url)
     const attempt = asked.searchParams.get("state")
-    // Drop redirects the authorize URL to its sign-in or consent page before the window exists, so the window is
-    // known by this attempt's state on the Drop's own origin.
-    const ours = (address?: string) => {
+    const matchesAttempt = (address?: string) => {
       if (!address || !URL.canParse(address)) return false
       const shown = new URL(address)
       return shown.origin === asked.origin && shown.searchParams.get("state") === attempt
     }
     const watch = (tab: { url?: string; pendingUrl?: string; windowId?: number }) => {
-      if (tab.windowId === undefined || (!ours(tab.url) && !ours(tab.pendingUrl))) return
+      if (tab.windowId === undefined || (!matchesAttempt(tab.url) && !matchesAttempt(tab.pendingUrl))) return
       opened = tab.windowId
       void session.set("signIn", opened)
     }

@@ -68,8 +68,8 @@ export async function startBrowser(options: { hand?: "everywhere"; drop?: string
       const shown = new URL(url)
       shown.pathname = "/oauth"
       // SAFETY: the background reads only the tab's url and windowId.
-      await fakeBrowser.tabs.onCreated.trigger({ url: `${shown.origin}/unrelated`, windowId: 5 } as never)
       await fakeBrowser.tabs.onCreated.trigger({ url: shown.href, windowId: SIGN_IN_WINDOW } as never)
+      await fakeBrowser.tabs.onCreated.trigger({ url: `${shown.origin}/unrelated`, windowId: 5 } as never)
       return left
     }
     if (answers.consent === "close") throw new Error("The user did not approve access.")
