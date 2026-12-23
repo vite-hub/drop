@@ -10,7 +10,6 @@ export const MAX_EVENTS = 100
 const CHECK_MS = 2000
 const VERIFY_MS = 30_000
 const MAX_FAILURES = 3
-// Together these keep a stream under D1's 1,000 queries per Worker invocation. The client reconnects with its cursor.
 const LIFE_MS = 5 * 60_000
 const MAX_PAGES = 40
 
@@ -36,7 +35,6 @@ const pause = (ms: number, signal: AbortSignal) =>
     if (signal.aborted) done()
   })
 
-// Identity and token checks are cached on the request, so each check gets a request of its own.
 async function verifyAgain({ req }: H3Event) {
   const request = new Request(req.url, { method: req.method, headers: req.headers })
   const event = new H3Event(Object.assign(request, { runtime: req.runtime }))
@@ -90,7 +88,7 @@ export async function openMentionStream(
       }
       if (Date.now() >= ends || pages >= MAX_PAGES) return
       if (!batch.hasMore) {
-        floor = 0
+        if (!failures) floor = 0
         await pause(Math.min(CHECK_MS, sent + heartbeatMs - Date.now()), signal)
         if (signal.aborted) return
       }
@@ -116,8 +114,7 @@ export async function openMentionStream(
         batch = batchOf(next, waking)
         failures = 0
       } catch (error) {
-        // Drizzle's own message carries the query's parameters, such as the session's key hash.
-        logError(undefined, (error as Error).cause ?? error, { action: "mention-stream" })
+        logError(undefined, error instanceof Error && error.cause ? error.cause : error, { action: "mention-stream" })
         yield { method: "error", params: { error: { code: -32603, message: "Could not check for mentions" } } }
         sent = Date.now()
         if (++failures >= MAX_FAILURES) return

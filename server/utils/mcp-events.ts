@@ -108,12 +108,10 @@ export function mcpEvents(): ExtensionPlugin {
           const { who, keyHash, ...options } = await subscriptionOf(req.params, event)
           return openMentionStream(event, who, keyHash, options)
         })
-        // The stream runs outside mcpMethod, whose cancellation by request id is shared by every caller.
         const _meta = { [SUBSCRIPTION]: req.id }
         const tag = ({ method, params }: { method: string; params: object }) =>
           [`notifications/events/${method}`, { ...params, _meta }] as const
         const { transportSignal, notify } = event.context.mcp ?? {}
-        // With a progressToken, h3-mcp has already opened the response stream, and sends the result itself.
         if (transportSignal && notify) {
           for await (const message of open(transportSignal)) notify(...tag(message))
           return { _meta }
@@ -127,7 +125,6 @@ export function mcpEvents(): ExtensionPlugin {
           }
           if (!signal.aborted) yield { jsonrpc: "2.0", id: req.id, result: { resultType: "complete", _meta } }
         }
-        // h3-mcp turns what a method returns into JSON, and sends a thrown Response as it is.
         throw sse(messages(), () => cancelled.abort())
       },
     }),

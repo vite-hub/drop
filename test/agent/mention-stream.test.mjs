@@ -364,6 +364,29 @@ test("a failed check is reported and retried from the same place, and a lasting 
   }
 })
 
+test("retrying a failed replay page keeps the requested age limit", async () => {
+  await start()
+  const cursor = String(head())
+  for (let index = 0; index < 101; index++) await answer(`Old reply ${index}`)
+  sql.exec("UPDATE agent_events SET at = at - 3600000")
+  await answer("Recent reply")
+  const deliveries = await import("../../server/utils/agent-deliveries.ts")
+  const read = deliveries.mentionPage
+  const page = vi
+    .spyOn(deliveries, "mentionPage")
+    .mockImplementationOnce(read)
+    .mockRejectedValueOnce(new Error("Second page unavailable"))
+  try {
+    const live = await stream(params({ cursor, maxAgeMs: 60_000 }))
+    assert.equal((await live.expect("active")).truncated, true)
+    await live.expect("error")
+    assert.equal((await live.expect("active")).cursor, String(head() - 1))
+    assert.equal((await live.expect("event")).cursor, String(head()))
+  } finally {
+    page.mockRestore()
+  }
+})
+
 test("a stream closes with its result after five minutes, and its last cursor continues", async () => {
   await start()
   const live = await stream(params({ heartbeatMs: 45_000 }), { id: "long" })
@@ -413,4 +436,12 @@ test("an invalid stream request gets a JSON-RPC error and no stream", async () =
   assert.deepEqual(await refused(params({ arguments: { key: "guess" } })), [400, -32602])
   assert.deepEqual(await refused(params({ heartbeatMs: -1 })), [400, -32602])
   assert.deepEqual(await refused(params({ maxAgeMs: "soon" })), [400, -32602])
+})
+
+test("a rejected request on an existing progress stream returns a JSON-RPC error before active", async () => {
+  const live = await stream(params({ cursor: "invalid" }), { id: 8, meta: { progressToken: "p" } })
+  const message = await live.next()
+  assert.equal(message.id, 8)
+  assert.equal(message.error.code, -32602)
+  assert.equal(await live.next(), undefined)
 })
