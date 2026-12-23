@@ -603,7 +603,7 @@ await step("5b. Markdown: click, type, publish in place and comment from the sam
   await page.close()
 })
 
-await step("5c. Markdown: the review bar stays above the phone keyboard while typing", async (check) => {
+await step("5c. Markdown: the bottom edge and the chat it opens stay above the phone keyboard", async (check) => {
   const doc = await publish(owner, "Trip", "First stop.")
   const phone = await browser.newContext({
     storageState: await owner.storageState(),
@@ -621,23 +621,36 @@ await step("5c. Markdown: the review bar stays above the phone keyboard while ty
       await frame.locator("drop-comments .ec").waitFor({ state: "visible" })
       await page.setViewportSize({ width: 390, height: 455 })
       await page.locator(".review-dock[data-keyboard]").waitFor({ timeout: WAIT })
-      const field = page.getByRole("textbox", { name: "Comment on this item" })
+      const lip = phoneLip(page)
       if (typeFirst) {
         await page.keyboard.type("Our ")
         await page.locator(".drop-doc .ProseMirror").getByText("Our First stop.").waitFor({ timeout: WAIT })
       }
-      const box = await field.boundingBox()
-      check(box && box.y + box.height <= 455, "the comment field fits above the keyboard")
+      const box = await lip.boundingBox()
+      check(box && box.y + box.height <= 455, "the bottom edge sits above the keyboard")
+      const field = page.getByRole("textbox", { name: "Message" })
+      check(await field.isHidden(), "no field shows while typing in the document")
       if (typeFirst) await shot(page, "5c-phone")
-      await field.tap({ timeout: WAIT })
-      check(await until(() => field.evaluate((el) => el === document.activeElement)), "tapping the field types in it")
-      check(await page.locator("#drop-comments").isHidden(), "the field opens no panel")
+      await lip.tap({ timeout: WAIT })
+      await field.waitFor({ timeout: WAIT })
+      check(
+        await until(async () => {
+          const placed = await field.boundingBox()
+          return placed && placed.y + placed.height <= 455
+        }),
+        "the chat's field fits above the keyboard",
+      )
       if (typeFirst) {
         await field.fill("A comment in progress")
+        await page.getByRole("button", { name: "Close" }).tap({ timeout: WAIT })
         await page.locator(".drop-doc .ProseMirror").getByText("Our First stop.").tap()
         await page.keyboard.type("Then ")
         await page.locator(".drop-doc .ProseMirror").getByText("Then ").waitFor({ timeout: WAIT })
-        check((await field.inputValue()) === "A comment in progress", "editing the document keeps the comment draft")
+        await lip.tap({ timeout: WAIT })
+        check(
+          (await field.inputValue()) === "A comment in progress",
+          "editing the document keeps the message being written",
+        )
       }
       await page.close()
     }
