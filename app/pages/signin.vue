@@ -7,9 +7,16 @@ const [{ data: me }, { data: method }] = await Promise.all([useMe(), useSignInMe
 const { next, signIn } = useGitHubSignIn()
 const { signOut } = useUserSession()
 const pending = ref(false)
-const error = ref("")
+const { query } = useRoute()
+const error = ref(
+  query.error === "state_mismatch"
+    ? "That sign-in expired. Sign in again."
+    : query.error
+      ? "GitHub sign-in didn't finish. Try again."
+      : "",
+)
 const dev = import.meta.dev
-const shareUnsaved = useRoute().query.share === "unsaved"
+const shareUnsaved = query.share === "unsaved"
 const leave = (url: string) => navigateTo(url, { external: true })
 
 async function connect() {
