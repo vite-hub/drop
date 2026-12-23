@@ -2,7 +2,7 @@
 import { Workbench } from "vite-hub/ui"
 import "@vite-hub/ui-page-pill/styles/core.css"
 
-type Tab = "preview" | "review" | "ticket" | "diff" | "timeline" | "comments" | "chat"
+type Tab = "preview" | "review" | "ticket" | "diff" | "timeline" | "comments" | "chat" | "actions"
 const props = defineProps<{
   tab: Tab | null
   review: boolean
@@ -11,6 +11,8 @@ const props = defineProps<{
   chat: boolean
   preview?: boolean
   home?: string
+  phoneSheet?: boolean
+  actions?: boolean
 }>()
 const emit = defineEmits<{
   close: []
@@ -21,6 +23,9 @@ const emit = defineEmits<{
   timeline: []
   comments: []
   chat: []
+  actions: []
+  peek: []
+  open: []
 }>()
 const Icon = resolveComponent("Icon")
 const all = [
@@ -31,6 +36,7 @@ const all = [
   { id: "diff", label: "Diff", icon: () => h(Icon, { name: "i-mingcute-code-line" }) },
   { id: "comments", label: "All comments", icon: () => h(Icon, { name: "i-mingcute-chat-1-line" }) },
   { id: "timeline", label: "Timeline", icon: () => h(Icon, { name: "i-mingcute-history-line" }) },
+  { id: "actions", label: "Actions", icon: () => h(Icon, { name: "i-mingcute-more-2-line" }) },
 ]
 const homeSurface = computed(() =>
   props.home
@@ -56,30 +62,54 @@ const surfaces = computed(() => [
                 ? props.ticket
                 : id === "comments"
                   ? props.hasComments
-                  : props.chat,
+                  : id === "actions"
+                    ? props.actions && props.phoneSheet
+                    : props.chat,
         )
         .map((surface) => ({ ...surface, pinned: !props.home }))
     : []),
 ])
-const workbench = useTemplateRef<{ locateSurface: (id: string) => { kind: string } | null }>("workbench")
+const workbench = useTemplateRef<{ $el: HTMLElement; locateSurface: (id: string) => { kind: string } | null }>(
+  "workbench",
+)
 const panelOpen = computed(() => !!props.tab && workbench.value?.locateSurface(props.tab)?.kind !== "column")
 watch(
   () => props.tab,
   (tab, previous) => {
-    if (tab && !previous)
-      document
-        .querySelector<HTMLElement>('#drop-review [data-slot="workbench-tabs"] [role="tab"][aria-selected="true"]')
-        ?.focus()
+    if (!tab || previous) return
+    if (props.phoneSheet) {
+      panel()?.setAttribute("tabindex", "-1")
+      return panel()?.focus({ preventScroll: true })
+    }
+    document
+      .querySelector<HTMLElement>('#drop-review [data-slot="workbench-tabs"] [role="tab"][aria-selected="true"]')
+      ?.focus()
   },
   { flush: "post" },
 )
+const panel = () => workbench.value?.$el.querySelector<HTMLElement>('[data-slot="workbench-panel"]')
+const sheet = usePhoneSheet({
+  panel,
+  open: () => Boolean(props.phoneSheet && panelOpen.value),
+  peek: () => emit("peek"),
+  show: () => emit("open"),
+  hide: () => emit("close"),
+})
+const close = () => (props.phoneSheet ? sheet.settle(false) : emit("close"))
 function escape(event: KeyboardEvent) {
   if (event.defaultPrevented || event.isComposing) return
   if (!(event.target instanceof Element) || !event.target.closest('[data-slot="workbench-panel"]')) return
   event.preventDefault()
   event.stopPropagation()
-  emit("close")
+  close()
 }
+function grip(event: PointerEvent) {
+  if (!props.phoneSheet || !(event.target instanceof Element)) return
+  const header = event.target.closest('[data-slot="workbench-panel-header"]')
+  if (event.target.matches('[data-slot="workbench-panel"]') || (header && !event.target.closest("button")))
+    sheet.handle.pointerdown(event)
+}
+defineExpose({ sheet })
 </script>
 
 <template>
@@ -94,7 +124,13 @@ function escape(event: KeyboardEvent) {
     :surface="tab ?? surfaces.find(({ id }) => id !== 'home')?.id ?? 'review'"
     :panel-open="panelOpen"
     keep-mounted
+    :data-phone-sheet="phoneSheet || undefined"
+    :data-sheet-held="sheet.held.value || undefined"
     @keydown.esc="escape"
+    @pointerdown="grip"
+    @pointermove="sheet.handle.pointermove"
+    @pointerup="sheet.handle.pointerup"
+    @pointercancel="sheet.handle.pointercancel"
     @update:surface="
       $event === 'preview'
         ? emit('preview')
@@ -108,7 +144,9 @@ function escape(event: KeyboardEvent) {
                 ? emit('timeline')
                 : $event === 'chat'
                   ? emit('chat')
-                  : emit('comments')
+                  : $event === 'actions'
+                    ? emit('actions')
+                    : emit('comments')
     "
     @update:panel-open="emit('close')"
   >
@@ -123,5 +161,11 @@ function escape(event: KeyboardEvent) {
     <template v-if="review" #surface-timeline><slot name="timeline" /></template>
     <template v-if="hasComments" #surface-comments><slot name="comments" /></template>
     <template v-if="chat" #surface-chat><slot name="chat" /></template>
+    <template v-if="actions && phoneSheet" #surface-actions><slot name="actions" /></template>
+    <template v-if="phoneSheet" #panel-controls>
+      <button aria-label="Close" class="sheet-close" type="button" @click="close">
+        <Icon class="size-5" name="i-mingcute-down-line" />
+      </button>
+    </template>
   </Workbench>
 </template>

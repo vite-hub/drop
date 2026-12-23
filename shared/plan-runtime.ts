@@ -2492,6 +2492,13 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (m.type === "viewer-shortcuts") { viewerKeys = Array.isArray(m.keys) ? m.keys : []; viewerUndo = m.undo === true; }
     if (m.type === "pen") setPen(m);
     if (m.type === "swipe") { swipeOn = m.on === true; if (!swipeOn) stopSwipe(); }
+    // The only listener here that can stop a scroll, so it is on the page just while Drop takes the pull.
+    if (m.type === "pull") {
+      const zone = Number(m.zone) > 0 ? Number(m.zone) : 0;
+      if (!zone !== !pullZone) window[zone ? "addEventListener" : "removeEventListener"]("touchmove", pullMove, { passive: false });
+      pullZone = zone;
+      if (!zone) pull = null;
+    }
     if (m.type === "selection-scope" && m.scope !== selectionScope) { selectionScope = m.scope; cursors.resetSelection(); }
     // Other people's cursors on this page, from Drop's presence room, and whether this reader shares theirs.
     if (m.type === "cursors" && Array.isArray(m.cursors)) {
@@ -2641,6 +2648,47 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   }, { passive: true });
   window.addEventListener("touchend", (e) => { if (swiping) touchAt(e, "end"); swiping = false; }, { passive: true, capture: true });
   window.addEventListener("touchcancel", stopSwipe, { passive: true, capture: true });
+  // On a phone, a finger that starts in the bottom of the page and goes up pulls Drop's chat over it, as the home
+  // gesture does: the page reports the finger and gives up that scroll. A tap, a press, a sideways or downward drag
+  // stay the page's, and so does a drag from a field, a canvas or a block that scrolls on its own.
+  let pullZone = 0, pull = null;
+  const PULLS = "input, textarea, select, [contenteditable]:not([contenteditable='false']), canvas, video, audio, iframe, embed, object, [draggable='true'], [role='slider'], :popover-open, dialog[open]";
+  function takesPull(start) {
+    for (let el = start; el; el = el.parentElement || (el.parentNode instanceof ShadowRoot ? el.parentNode.host : null)) {
+      if (!(el instanceof Element)) continue;
+      try { if (el.matches(PULLS)) return true; } catch {}
+      if (el === document.scrollingElement || el === document.body) continue;
+      const style = getComputedStyle(el);
+      if (!/auto|manipulation|pan-y/.test(style.touchAction)) return true;
+      if (el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(style.overflowY)) return true;
+    }
+    return false;
+  }
+  const pullAt = (phase, y, e) => post({ type: "pull", phase, y, at: e.timeStamp });
+  const stopPull = (e) => { if (pull?.held) pullAt("cancel", 0, e); pull = null; };
+  const pullMove = (e) => {
+    if (!pull) return;
+    const t = e.touches[0];
+    if (e.touches.length !== 1 || !t) return stopPull(e);
+    if (!pull.held) {
+      const dx = t.clientX - pull.x, dy = t.clientY - pull.y;
+      if (!dx && !dy) return;
+      if (dy >= 0 || -dy < Math.abs(dx) || e.defaultPrevented || !e.cancelable) return void (pull = null);
+      pull.held = true;
+      stopSwipe();
+      pullAt("start", pull.y, e);
+    }
+    if (e.cancelable) e.preventDefault();
+    pullAt("move", t.clientY, e);
+  };
+  window.addEventListener("touchstart", (e) => {
+    const t = e.touches[0];
+    pull = pullZone && e.touches.length === 1 && t.clientY >= innerHeight - pullZone && tool === "browse" && !zoom && (visualViewport?.scale ?? 1) <= 1 && getSelection().isCollapsed && !takesPull(e.composedPath()[0])
+      ? { x: t.clientX, y: t.clientY, held: false }
+      : null;
+  }, { passive: true, capture: true });
+  window.addEventListener("touchend", (e) => { if (pull?.held) pullAt("end", e.changedTouches[0]?.clientY ?? 0, e); pull = null; }, { passive: true, capture: true });
+  window.addEventListener("touchcancel", stopPull, { passive: true, capture: true });
   window.addEventListener("resize", () => { render(); redraw(); });
   // A prototype's canvas moves its items with transforms, which no observer reports: its picker says when, each frame.
   document.addEventListener("canvasmove", () => { if (markers.length || drawn) repositionCanvas(); });

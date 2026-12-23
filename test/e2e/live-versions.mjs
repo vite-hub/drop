@@ -37,13 +37,14 @@ async function pickMore(page, name) {
     .click()
 }
 
-/** On a phone, More opens a sheet from the docked bar. */
-const phoneBar = (page) => page.locator(".review-bar [data-phone-bar]")
+/** On a phone, the bottom edge opens a sheet with the chat, the comments and what the drop can do. */
+const phoneLip = (page) => page.locator("[data-phone-lip]")
 async function openSheet(page) {
-  await phoneBar(page).getByRole("button", { name: /^More/ }).click({ timeout: WAIT })
-  const sheet = page.locator("[data-phone-sheet]")
-  await sheet.waitFor({ timeout: WAIT })
-  return sheet
+  await phoneLip(page).click({ timeout: WAIT })
+  await page.getByRole("tab", { name: "Actions" }).click({ timeout: WAIT })
+  const actions = page.locator("[data-phone-actions]")
+  await actions.waitFor({ timeout: WAIT })
+  return actions
 }
 
 const browser = await chromium.launch()
@@ -1851,31 +1852,27 @@ await step("19. A shared folder delivers site comments only to followers who can
 })
 
 const layoutPoll = "\n\n::poll{#layout}\nWhich layout?\n\n- [ ] Tabs\n- [ ] Sidebar\n::"
-await step("20. Markdown: answering a question on a phone keeps the comment being written", async (check) => {
+await step("20. Markdown: a phone answers a question in the chat its bottom edge opens", async (check) => {
   const doc = await publish(owner, "Phone question", V1 + layoutPoll)
   const page = await tab(owner)
   await page.setViewportSize({ width: 375, height: 667 })
   await open(page, `/drops/${doc.id}`)
 
-  const field = page.getByRole("textbox", { name: "Comment on this item" })
-  const draft = "An unsent page comment"
-  await field.fill(draft, { timeout: WAIT })
+  const lip = phoneLip(page)
+  await lip.waitFor({ timeout: WAIT })
+  check((await page.getByRole("textbox").count()) === 0, "no field shows until the chat is open")
   await page.setViewportSize({ width: 844, height: 390 })
-  await phoneBar(page).waitFor({ state: "hidden", timeout: WAIT })
+  await lip.waitFor({ state: "hidden", timeout: WAIT })
   await page.setViewportSize({ width: 375, height: 667 })
-  await field.waitFor({ timeout: WAIT })
-  check((await field.inputValue({ timeout: WAIT })) === draft, "the page comment survives rotation")
-  await (await openSheet(page)).getByRole("button", { name: "1 question to answer" }).click({ timeout: WAIT })
+  await lip.click({ timeout: WAIT })
   const chat = page.getByRole("log", { name: "Chat" })
   await chat.getByRole("button", { name: /Tabs/ }).press("Escape", { timeout: WAIT })
   await chat.waitFor({ state: "hidden", timeout: WAIT })
-  const more = phoneBar(page).getByRole("button", { name: /^More/ })
-  check(await until(() => more.evaluate((element) => element === document.activeElement)), "focus returns to More")
-  check((await field.inputValue({ timeout: WAIT })) === draft, "the page comment draft is retained")
+  check(await until(() => lip.evaluate((element) => element === document.activeElement)), "focus returns to the edge")
   await page.close()
 })
 
-await step("21. Answered questions keep number shortcuts and open from More in Inbox", async (check) => {
+await step("21. Answered questions keep number shortcuts and show in a phone's chat in Inbox", async (check) => {
   const doc = await publish(owner, "Answered question", V1 + layoutPoll)
   await api(owner, `/api/drops/${doc.id}/decision`, { question: "layout", options: [1] }, "PUT")
   const page = await tab(owner)
@@ -1889,14 +1886,14 @@ await step("21. Answered questions keep number shortcuts and open from More in I
 
   await page.setViewportSize({ width: 360, height: 780 })
   await open(page, `/inbox?drop=${doc.id}`)
-  const field = page.getByRole("textbox", { name: "Comment on this item" })
-  await field.waitFor({ timeout: WAIT })
-  check(await page.locator(BAR).isHidden(), "the docked bar takes the toolbar's place")
-  await (await openSheet(page)).getByRole("button", { name: "View answer" }).click({ timeout: WAIT })
+  const lip = phoneLip(page)
+  await lip.waitFor({ timeout: WAIT })
+  check(await page.locator(BAR).isHidden(), "the bottom edge takes the toolbar's place")
+  await lip.click({ timeout: WAIT })
   const chat = page.getByRole("log", { name: "Chat" })
-  await chat.getByRole("button", { name: /Tabs/ }).press("Escape", { timeout: WAIT })
+  await chat.getByRole("button", { name: /Tabs/, pressed: true }).press("Escape", { timeout: WAIT })
   await chat.waitFor({ state: "hidden", timeout: WAIT })
-  await phoneBar(page).locator('[data-usage="more"]:focus').waitFor({ timeout: WAIT })
+  await page.locator("[data-phone-lip]:focus").waitFor({ timeout: WAIT })
   await page.close()
 })
 

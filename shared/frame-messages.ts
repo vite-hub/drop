@@ -214,6 +214,12 @@ export const FrameMessage = v.variant("type", [
     y: v.pipe(v.number(), v.finite()),
   }),
   v.object({
+    type: v.literal("pull"),
+    phase: v.picklist(["start", "move", "end", "cancel"]),
+    y: v.pipe(v.number(), v.finite()),
+    at: v.pipe(v.number(), v.finite()),
+  }),
+  v.object({
     type: v.literal("viewer-shortcut"),
     key: v.pipe(v.string(), v.regex(/^(?:undo|(?:Shift\+)?[A-Z])$/)),
   }),

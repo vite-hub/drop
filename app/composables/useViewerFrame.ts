@@ -85,6 +85,8 @@ export function useViewerFrame(options: {
   arrow?: (key: "ArrowLeft" | "ArrowRight") => void
   swipe?: Ref<boolean>
   touch?: (message: Extract<FrameMessage, { type: "touch" }>, box: FrameBox) => void
+  pull?: Ref<number>
+  pulled?: (message: Extract<FrameMessage, { type: "pull" }>, box: FrameBox) => void
   shortcut?: (key: string, tool?: ViewerTool) => boolean
   skipLegacyShortcut?: (key: string, tool?: ViewerTool) => boolean
   viewerShortcuts?: () => { keys: string[]; undo: boolean }
@@ -670,6 +672,8 @@ export function useViewerFrame(options: {
         return
       case "touch":
         return options.touch?.(message, box)
+      case "pull":
+        return options.pulled?.(message, box)
       case "viewer-shortcut":
         if (
           import.meta.client &&
@@ -911,6 +915,10 @@ export function useViewerFrame(options: {
   watch(
     () => ready.value && (options.swipe?.value ?? false),
     (on) => ready.value && send({ type: "swipe", on }),
+  )
+  watch(
+    () => (ready.value ? (options.pull?.value ?? 0) : 0),
+    (zone) => ready.value && send({ type: "pull", zone }),
   )
   watch(
     [ready, options.inset, options.bottom],

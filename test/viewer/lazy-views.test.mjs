@@ -19,7 +19,7 @@ const VIEWS = [
   "ViewerActivity",
   "ViewerLightbox",
   "ViewerMarkTools",
-  "ViewerPhoneBar",
+  "ViewerPhoneActions",
   "ViewerPinComposer",
   "ViewerPullDiff",
   "ViewerShare",
