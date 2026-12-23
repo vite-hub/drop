@@ -198,7 +198,13 @@ test("a mention that is removed and restored wakes the session again", async () 
   edit([])
   assert.deepEqual((await poll(cursor, { key: other })).events, [])
   edit([target.id])
-  assert.deepEqual(deliveries(await poll(cursor, { key: other })), await pending(other))
+  const { events } = await poll(cursor, { key: other })
+  assert.deepEqual(deliveries({ events }), await pending(other))
+  const listed = await run(sessions, { key: other })
+  assert.deepEqual(
+    listed.pending.map((item) => item.eventId),
+    events.map((event) => event.eventId),
+  )
 })
 
 test("a claim replays to its session after a crash until it is acknowledged, and only an expired lease is claimed again", async () => {
@@ -283,7 +289,7 @@ for (const [what, { before, write }] of Object.entries(WRITES))
       waiting.pending.map((item) => item.wake),
       [false],
     )
-    assert.ok(!JSON.stringify(waiting).includes("eve"))
+    for (const secret of ['"eve"', eve.email]) assert.ok(!JSON.stringify(waiting).includes(secret))
     const shown = await ask(ada, list, "/api/drops/doc/agent-mentions", { id: "doc" })
     assert.deepEqual(shown.body.pending, waiting.pending)
 

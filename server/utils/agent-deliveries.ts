@@ -15,6 +15,8 @@ const LEASE = 15 * 60_000
 const conflict = () =>
   new HTTPError({ status: 409, message: "This delivery has changed. List pending mentions again." })
 
+export const eventId = (delivery: string, seq: number) => `${delivery}:${seq}`
+
 interface Source {
   dropId: string
   id: string
@@ -25,13 +27,15 @@ interface Source {
   comment: number | null
   question: string | null
   claimedAt: number | null
+  seq: number | null
   author: string | null
 }
 
 function sources(agentIds: string[]) {
   return db.all<Source>(sql`
     SELECT r.id, a.drop_id AS dropId, r.agent_id AS agentId, r.message_id AS messageId, r.version,
-      r.at, r.comment, r.question, r.claimed_at AS claimedAt, u.id AS author
+      r.at, r.comment, r.question, r.claimed_at AS claimedAt,
+      (SELECT e.seq FROM agent_events e WHERE e.delivery=r.id) AS seq, u.id AS author
     FROM agent_deliveries r JOIN agent_targets a ON a.id=r.agent_id JOIN drops d ON d.id=a.drop_id
     LEFT JOIN user u ON coalesce(u.banned, 0)=0 AND coalesce(u.is_anonymous, 0)=0 AND u.id=CASE
       WHEN r.comment IS NOT NULL THEN (SELECT m.author_id FROM vitehub_comment_messages m WHERE m.id=r.message_id)
@@ -137,7 +141,7 @@ export async function wakingEvents(event: H3Event, who: Identity, keyHash: strin
 type Delivery = Awaited<ReturnType<typeof pendingMentions>>["pending"][number]
 
 export function publicDelivery(item: Delivery) {
-  const { id, agentId, dropId, messageId, version, at, comment, question, claimed, wake } = item
+  const { id, agentId, dropId, messageId, version, at, comment, question, claimed, wake, seq } = item
   return {
     id,
     agentId,
@@ -148,6 +152,7 @@ export function publicDelivery(item: Delivery) {
     ...(comment ? { comment } : {}),
     ...(question ? { question } : {}),
     claimed,
+    ...(seq === null ? {} : { eventId: eventId(id, seq) }),
     ...(wake ? {} : { wake }),
   }
 }

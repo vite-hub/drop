@@ -1,6 +1,6 @@
 import { checkCaller } from "vite-hub/auth/server"
 import { H3Event } from "vite-hub/server"
-import { mentionPage, wakingEvents } from "./agent-deliveries"
+import { eventId, mentionPage, wakingEvents } from "./agent-deliveries"
 import { identify, type Identity } from "./identity"
 import { logError } from "./logs"
 
@@ -17,7 +17,7 @@ type Page = Awaited<ReturnType<typeof mentionPage>>
 type Waking = Awaited<ReturnType<typeof wakingEvents>>
 
 export const occurrence = ({ seq, delivery, at }: Waking["events"][number]) => ({
-  eventId: `${delivery}:${seq}`,
+  eventId: eventId(delivery, seq),
   name: MENTIONED,
   timestamp: new Date(at).toISOString(),
   data: { delivery },
