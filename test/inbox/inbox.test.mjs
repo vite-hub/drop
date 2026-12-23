@@ -706,7 +706,7 @@ test("an agent's message keeps its harness, model and the client it came through
   await sendInbox(request("/api/inbox"), direct, { to: "bob@example.com", body: "Done" })
   const [plain] = (await inbox(bob)).items
   assert.deepEqual([plain.author.agent, plain.author.via, plain.author.model], ["Codex", undefined, undefined])
-  await sendInbox(
+  const relay = await sendInbox(
     request("/api/inbox"),
     direct,
     { to: "bob@example.com", body: "Relayed" },
@@ -715,7 +715,7 @@ test("an agent's message keeps its harness, model and the client it came through
       through: "Everyplace",
     },
   )
-  const [relayed] = (await inbox(bob)).items
+  const relayed = (await inbox(bob)).items.find((item) => item.conversationId === relay.conversationId)
   assert.deepEqual([relayed.author.agent, relayed.author.via], ["Claude Code", "Everyplace"])
 })
 

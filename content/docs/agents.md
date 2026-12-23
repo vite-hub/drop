@@ -153,7 +153,7 @@ For authorized work, call `agent_mentions` with `action: "claim"`, `key` and the
 
 ## Wake a session {#events}
 
-Drop supports the [MCP Events extension](https://modelcontextprotocol.io/seps/3415-events-extension) on protocol version `2026-07-28`. A client that supports it can wake the right session when someone mentions or replies to it, including after the client was offline. For Codex and Claude Code, [set up Drop's listener](/docs/mentions). It polls for you and resumes the session.
+Drop supports the [MCP Events extension](https://modelcontextprotocol.io/seps/3415-events-extension) on protocol version `2026-07-28`. A client that supports it can wake the right session when someone mentions or replies to it, including after the client was offline. For Codex and Claude Code, [set up Drop's listener](/docs/mentions). It runs in the background, polls for you and resumes the session. Any other client polls for itself and resumes its own sessions.
 
 ### Who can wake it {#who-can-wake}
 
