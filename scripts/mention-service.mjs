@@ -1,4 +1,4 @@
-import { existsSync, realpathSync, rmSync } from "node:fs"
+import { existsSync, readdirSync, realpathSync, rmdirSync, rmSync } from "node:fs"
 import { homedir } from "node:os"
 import { delimiter, dirname, isAbsolute, join, resolve } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
@@ -6,6 +6,7 @@ import { fileStore, withLock } from "./inbox.mjs"
 import { failure, readJson, readText, runCommand, writeJson, writePrivate } from "./local.mjs"
 
 const SCRIPTS = ["inbox.mjs", "local.mjs", "mention-service.mjs", "mentions.mjs"]
+const LOG = "listener.log"
 const UNIT = "drop-mentions.service"
 const LABEL = "dev.vitehub.drop.mentions"
 const STOP_SECONDS = 90
@@ -158,9 +159,15 @@ export function mentionService({ env, sessions, platform = process.platform, uid
   const manager = MANAGERS[platform]?.({ exec, must, config: dirname(folder), home, uid, wait })
   const ours = () => Boolean(readText(manager.file)?.includes(manager.mark(script)))
 
+  async function stop() {
+    const loaded = await manager.loadedFrom()
+    if (!loaded || samePath(loaded, manager.file)) await manager.stop()
+  }
+
   function clear() {
     rmSync(manager.file, { force: true })
-    rmSync(copy, { recursive: true, force: true })
+    for (const name of [...SCRIPTS, LOG]) rmSync(join(copy, name), { force: true })
+    if (existsSync(copy) && !readdirSync(copy).length) rmdirSync(copy)
     return manager.forget()
   }
 
@@ -170,23 +177,24 @@ export function mentionService({ env, sessions, platform = process.platform, uid
     const loaded = await manager.loadedFrom()
     const other = !first && !ours() ? manager.file : existsSync(loaded) && !samePath(loaded, manager.file) && loaded
     if (other) throw new Error(`Another listener is already set up in ${other}`)
-    const saved = readJson(settings)?.path
-    const path = servicePath(env, saved)
+    const saved = readJson(settings)
+    const path = servicePath(env, saved?.path)
     const node = NODE_LINKS.find((link) => samePath(link, process.execPath)) ?? process.execPath
     const files = SCRIPTS.map((name) => [join(copy, name), readText(join(import.meta.dirname, name))])
     const definition = manager.define({
       argv: [node, script, "listen"],
       env: { HOME: home, ...(env.XDG_CONFIG_HOME ? { XDG_CONFIG_HOME: dirname(folder) } : {}), PATH: path },
-      log: join(copy, "listener.log"),
+      log: join(copy, LOG),
     })
     const changed = [...files, [manager.file, definition]].filter(([file, text]) => readText(file) !== text)
-    rmSync(settings, { force: true })
+    const pending = changed.length > 0 || Boolean(saved?.pending)
+    writeJson(settings, { path, pending })
     try {
       for (const [file, text] of changed) writePrivate(file, text)
-      await manager.start(changed.length > 0 || !saved)
+      await manager.start(pending)
     } catch (error) {
       if (first) {
-        await manager.stop().catch(() => {})
+        await stop().catch(() => {})
         await clear()
       }
       throw error
@@ -196,7 +204,7 @@ export function mentionService({ env, sessions, platform = process.platform, uid
 
   async function uninstall() {
     if (!manager || !ours()) return false
-    await manager.stop()
+    await stop()
     await clear()
     return true
   }
@@ -204,12 +212,14 @@ export function mentionService({ env, sessions, platform = process.platform, uid
   return {
     reconcile: ({ choice, verify } = {}) =>
       withLock(`${copy}.lock`, async () => {
-        const off = choice ? choice === "off" : Boolean(readJson(settings)?.off)
-        if (off) writeJson(settings, { off })
-        else if (choice) rmSync(settings, { force: true })
-        if (off || !sessions().length) {
+        const saved = readJson(settings)
+        const off = choice ? choice === "off" : Boolean(saved?.off)
+        if (choice) writeJson(settings, { ...saved, off })
+        const last = !sessions().length
+        if (off || last) {
           const removed = await uninstall()
-          if (!off) rmSync(settings, { force: true })
+          if (last && off) writeJson(settings, { off })
+          else if (last) rmSync(settings, { force: true })
           return { state: off ? "off" : "idle", removed }
         }
         if (verify) {

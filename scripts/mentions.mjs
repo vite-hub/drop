@@ -346,8 +346,14 @@ const BY_HAND = "Keep this running to wake it: node scripts/mentions.mjs listen"
 
 async function startListener({ service, env, fetch, base, key }) {
   const { DROP_TOKEN, ...signedIn } = env
+  const temporary = Boolean(DROP_TOKEN?.trim())
   const verify = async () => {
-    if (DROP_TOKEN?.trim()) await dropClient(base, { env: signedIn, fetch }).mentions({ key })
+    if (!temporary) return
+    const [mine, saved] = await Promise.all(
+      [env, signedIn].map(async (one) => (await dropClient(base, { env: one, fetch }).mentions({ key })).agents),
+    )
+    if (!mine.length || !mine.every(({ id }) => saved.some((agent) => agent.id === id)))
+      throw new Error("Could not confirm that DROP_TOKEN and the saved sign-in use the same account")
   }
   try {
     const { state } = await service.reconcile({ verify })
@@ -357,7 +363,9 @@ async function startListener({ service, env, fetch, base, key }) {
   } catch (error) {
     return [
       `The background listener did not start: ${field(error.message).replaceAll(key, "[key]")}`,
-      "The session stays connected. To try again: node scripts/mentions.mjs autostart on",
+      temporary
+        ? "The session stays connected. To start it, connect again without DROP_TOKEN"
+        : "The session stays connected. To try again: node scripts/mentions.mjs autostart on",
       BY_HAND,
     ].join("\n")
   }

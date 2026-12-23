@@ -59,7 +59,9 @@ case "$*" in
   *" start "*|*" restart "*|bootstrap*) touch running ;;
   *" disable "*) rm -f running ;;
   bootout*) mv running stopping ;;
-  print*) if test -e stopping; then rm stopping; else test -e running; fi ;;
+  print*)
+    if test -e other; then echo "	path = $(cat other)"; fi
+    if test -e stopping; then rm stopping; else test -e running; fi ;;
 esac
 `
 const failing = (verb) => writeFileSync(at("manager/fail"), verb)
@@ -83,10 +85,12 @@ const signIn = () =>
     expiresAt: Date.now() + 3_600_000,
   })
 
+const registered = (...ids) =>
+  Response.json({ result: { structuredContent: { agents: ids.map((id) => ({ id })), pending: [] } } })
 const fetch = async (_, init) =>
   init.headers.authorization === "Bearer refused"
     ? Response.json({ error: { message: "Sign in again" } })
-    : Response.json({ result: { structuredContent: { pending: [] } } })
+    : registered("agent:one")
 
 async function mentions(argv, options = {}) {
   const lines = []
@@ -274,15 +278,93 @@ test("a service that belongs to something else is neither replaced nor removed",
   assert.ok(!existsSync(unit()))
 })
 
-test("the saved PATH keeps every connected agent's program, and changes only when one moves", async () => {
-  const path = () =>
-    readFileSync(unit(), "utf8")
-      .match(/^Environment="PATH=(.*)"$/m)[1]
-      .split(":")
+test("removing the listener never stops a service of the same name loaded from elsewhere", async () => {
+  for (const system of [LINUX, MAC]) {
+    const file = system === LINUX ? unit() : plist()
+    await connect("codex", { system })
+    writeFileSync(at("manager/other"), at("elsewhere.service"))
+    changes()
+    await mentions(["autostart", "off"], { system })
+    assert.deepEqual(changes(), system === LINUX ? ["daemon-reload"] : [])
+    assert.ok(running() && !existsSync(file) && !existsSync(copy()))
+    rmSync(at("manager/other"))
+    await mentions(["autostart", "on"], { system })
+    await mentions(["disconnect", CODEX], { system })
+    assert.ok(!running())
+  }
+})
+
+test("removing the listener leaves files it did not write", async () => {
+  await connect()
+  writeFileSync(copy("listener.log"), "")
+  writeFileSync(copy("notes.txt"), "mine")
+  await mentions(["disconnect", CODEX])
+  assert.deepEqual(readdirSync(copy()), ["notes.txt"])
+})
+
+const path = () =>
+  readFileSync(unit(), "utf8")
+    .match(/^Environment="PATH=(.*)"$/m)[1]
+    .split(":")
+function installAgents() {
   for (const name of ["codex", "claude"]) {
     mkdirSync(at("agents", name))
     program(at("agents", name, name), "")
   }
+}
+
+test("a shell without codex keeps its folder through on, off and a failed update, until the last disconnection", async () => {
+  installAgents()
+  const base = env.PATH
+  const both = () => path().includes(at("agents/codex")) && path().includes(at("agents/claude"))
+  env.PATH = `${at("agents/codex")}:${base}`
+  await connect()
+  env.PATH = `${at("agents/claude")}:${base}`
+  await mentions(["autostart", "on"])
+  assert.ok(both())
+  await mentions(["autostart", "off"])
+  await mentions(["autostart", "on"])
+  assert.ok(both())
+  writeFileSync(copy("mentions.mjs"), "an older copy")
+  failing("restart")
+  await assert.rejects(mentions(["autostart", "on"]), /Operation not permitted/)
+  working()
+  changes()
+  await mentions(["autostart", "on"])
+  assert.ok(both())
+  assert.deepEqual(changes(), ["daemon-reload", "enable", "restart"])
+
+  await mentions(["autostart", "off"])
+  await mentions(["disconnect", CODEX])
+  assert.match(await connect("claude"), /Autostart is off/)
+  await mentions(["autostart", "on"])
+  assert.ok(!path().includes(at("agents/codex")))
+})
+
+test("with a DROP_TOKEN, the listener starts only when the saved sign-in sees the same registrations", async () => {
+  env.DROP_TOKEN = "temporary-token"
+  const seen = (token, saved) => async (_, init) =>
+    registered(...(init.headers.authorization === "Bearer temporary-token" ? token : saved))
+  for (const [token, saved] of [
+    [["agent:one"], []],
+    [["agent:one", "agent:two"], ["agent:one"]],
+    [[], ["agent:one"]],
+    [[], []],
+  ]) {
+    const said = await connect("codex", { fetch: seen(token, saved) })
+    assert.match(said, /did not start: Could not confirm .+ same account/)
+    assert.match(said, /connect again without DROP_TOKEN/)
+    assert.ok(![...SECRETS, sessionStore(env).get(CODEX).key].some((secret) => said.includes(secret)))
+    assert.deepEqual(changes(), [])
+  }
+  assert.match(await connect("codex", { fetch: seen(["agent:one"], ["agent:two", "agent:one"]) }), /listener wakes it/)
+  await mentions(["disconnect", CODEX])
+  delete env.DROP_TOKEN
+  assert.match(await connect("codex", { fetch: seen([], []) }), /listener wakes it/)
+})
+
+test("the saved PATH keeps every connected agent's program, and changes only when one moves", async () => {
+  installAgents()
   mkdirSync(at("node_modules/.bin"), { recursive: true })
   const base = env.PATH
   env.PATH = `relative:${at("node_modules/.bin")}:${at("agents/codex")}:${base}`

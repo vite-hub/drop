@@ -40,7 +40,7 @@ The listener is a service of your own user, run by systemd on Linux and by launc
 
 **After an update** of the repository, or when you move Node, Codex or Claude Code, run `pnpm mentions autostart on`. The listener runs from its own copy of the scripts, so it also works after you delete the repository.
 
-**It uses only the saved sign-in** from `pnpm inbox login`. It ignores a temporary `DROP_TOKEN` and other variables in your shell, such as an API key for your agent. After `pnpm inbox logout`, mentions wait until you sign in again.
+**It uses only the saved sign-in** from `pnpm inbox login`. It ignores a temporary `DROP_TOKEN` and other variables in your shell, such as an API key for your agent. If you connect with a `DROP_TOKEN`, the listener starts only when Drop confirms that the saved sign-in uses the same account; otherwise, connect again without the token. After `pnpm inbox logout`, mentions wait until you sign in again.
 
 ## Run it yourself {#run-yourself}
 
