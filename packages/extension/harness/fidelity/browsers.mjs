@@ -12,6 +12,12 @@ async function until(check, what, ms = 60_000) {
   throw new Error(`Waited for ${what}`)
 }
 
+export function stopWith(child) {
+  process.once("exit", () => child.kill())
+  process.once("SIGINT", () => process.exit(130))
+  process.once("SIGTERM", () => process.exit(143))
+}
+
 export async function startChromium(extension) {
   const { chromium } = await import("playwright")
   const profile = mkdtempSync(join(tmpdir(), "drop-fidelity-"))
@@ -36,7 +42,7 @@ export async function startChromium(extension) {
     ],
     { stdio: "ignore" },
   )
-  process.once("exit", () => child.kill())
+  stopWith(child)
   const portFile = join(profile, "DevToolsActivePort")
   await until(() => existsSync(portFile) && readFileSync(portFile, "utf8").includes("\n"), "Chromium")
   const browser = await chromium.connectOverCDP(`http://127.0.0.1:${readFileSync(portFile, "utf8").split("\n")[0]}`, {
