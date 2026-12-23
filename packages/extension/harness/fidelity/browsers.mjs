@@ -12,7 +12,6 @@ async function until(check, what, ms = 60_000) {
   throw new Error(`Waited for ${what}`)
 }
 
-// A signal ends node without the "exit" event, so each one exits by hand. Nothing can run on SIGKILL.
 export function stopWith(child) {
   process.once("exit", () => child.kill())
   process.once("SIGINT", () => process.exit(130))
