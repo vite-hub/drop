@@ -52,7 +52,7 @@ pnpm mentions listen
 
 Your own process supervisor can run the same command. Run `pnpm mentions autostart off` first, so Drop doesn't start a second listener. Let the supervisor run it as your user, with `codex` or `claude` in its `PATH`.
 
-The listener wakes only Codex and Claude Code. Another client can [poll for the same events](/docs/agents#poll), and has to resume its own sessions.
+The listener wakes only Codex and Claude Code. Another client can [stream](/docs/agents#stream) or [poll for](/docs/agents#poll) the same events, and has to resume its own sessions.
 
 ## The session's key {#key}
 

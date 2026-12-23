@@ -96,24 +96,25 @@ export async function pendingMentions(event: H3Event, who: Identity, dropId?: st
   return { agents, pending }
 }
 
-export async function mentionEvents(
-  event: H3Event,
-  who: Identity,
+type EventRow = Pick<typeof agentEvents.$inferSelect, "seq" | "delivery" | "at">
+
+export async function mentionPage(
+  userId: string,
   keyHash: string,
-  { cursor, limit, since }: { cursor?: number; limit: number; since: number },
+  { cursor, limit }: { cursor?: number; limit: number },
 ) {
   const [last] = await db.all<{ seq: number }>(sql`SELECT seq FROM sqlite_sequence WHERE name='agent_events'`)
   const head = last?.seq ?? 0
-  if (cursor === undefined || cursor > head)
-    return { events: [], cursor: head, truncated: cursor !== undefined, hasMore: false }
-  const rows = await db
+  if (cursor === undefined || cursor >= head)
+    return { rows: [], cursor: head, head, lost: cursor !== undefined && cursor > head, hasMore: false }
+  const found: EventRow[] = await db
     .select({ seq: agentEvents.seq, delivery: agentEvents.delivery, at: agentEvents.at })
     .from(agentEvents)
     .innerJoin(deliveries, eq(deliveries.id, agentEvents.delivery))
     .innerJoin(targets, eq(targets.id, deliveries.agentId))
     .where(
       and(
-        eq(targets.userId, who.userId),
+        eq(targets.userId, userId),
         eq(targets.keyHash, keyHash),
         isNull(deliveries.acknowledgedAt),
         gt(agentEvents.seq, cursor),
@@ -121,16 +122,16 @@ export async function mentionEvents(
     )
     .orderBy(agentEvents.seq)
     .limit(limit + 1)
-  const page = rows.slice(0, limit)
-  const { pending } = page.length ? await pendingMentions(event, who, undefined, keyHash) : { pending: [] }
-  const open = page.filter((row) => pending.some((item) => item.id === row.delivery && item.wake))
+  const rows = found.slice(0, limit)
+  return { rows, cursor: rows.at(-1)?.seq ?? cursor, head, lost: false, hasMore: found.length > limit }
+}
+
+export async function wakingEvents(event: H3Event, who: Identity, keyHash: string, rows: EventRow[], since: number) {
+  if (!rows.length) return { events: [], truncated: false }
+  const { pending } = await pendingMentions(event, who, undefined, keyHash)
+  const open = rows.filter((row) => pending.some((item) => item.id === row.delivery && item.wake))
   const events = open.filter((row) => row.at >= since)
-  return {
-    events,
-    cursor: page.at(-1)?.seq ?? cursor,
-    truncated: events.length < open.length,
-    hasMore: rows.length > limit,
-  }
+  return { events, truncated: events.length < open.length }
 }
 
 type Delivery = Awaited<ReturnType<typeof pendingMentions>>["pending"][number]
