@@ -16,6 +16,7 @@ import { InboxFollowSchema } from "#shared/schemas"
 import { INBOX_DATA, PublicLink, Words } from "../mcp/inbox"
 import type { Identity } from "./identity"
 import { followInbox, inboxConversation, listInbox, readInbox, sendInbox } from "./inbox"
+import { alertPhones } from "./push"
 import { publishTask, TaskInput } from "./inbox-task"
 
 export interface InboxApp {
@@ -249,17 +250,30 @@ export const notifyOperation = define({
         v.pipe(v.picklist(["message", "share", "review"]), v.description("Default message.")),
         "message",
       ),
+      urgent: v.optional(
+        v.pipe(
+          v.boolean(),
+          v.description(
+            "Also alert the user's own phone now, on its lock screen. Only without to, for what they must act on in person and can't wait for them to open their Inbox.",
+          ),
+        ),
+      ),
       agent: v.optional(WriterAgentInput),
     }),
   ),
   additive: true,
-  run: async ({ to, subject, body, dropId, link, kind, agent }, { app }) => {
+  run: async ({ to, subject, body, dropId, link, kind, urgent, agent }, { app }) => {
     if (!to && kind !== "review")
       throw new HTTPError({
         status: 400,
         statusText: "Say who it is for: pass to, an email the user gave you. Nothing was sent.",
       })
-    return sendInbox(
+    if (to && urgent)
+      throw new HTTPError({
+        status: 400,
+        statusText: "urgent alerts only your own phone: leave out to. Nothing was sent.",
+      })
+    const sent = await sendInbox(
       app.event,
       app.who,
       {
@@ -272,9 +286,12 @@ export const notifyOperation = define({
       },
       agentMetadata(agent),
     )
+    if (!urgent) return sent
+    const url = new URL(`/inbox?conversation=${sent.conversationId}`, app.event.url.origin).href
+    return { ...sent, phones: await alertPhones(app.event, app.who, { title: subject || "Drop", body, url }) }
   },
   report: (output, { to }) =>
-    `Sent ${to ? `to ${to}` : "to the user's own Inbox"}${output.conversationId ? `. Conversation ${output.conversationId}: read replies with inbox_conversation` : ""}.`,
+    `Sent ${to ? `to ${to}` : "to the user's own Inbox"}${output.conversationId ? `. Conversation ${output.conversationId}: read replies with inbox_conversation` : ""}.${"phones" in output ? ` ${output.phones}` : ""}`,
   mcp: { tool: "notify_user", title: "Send a message to someone's Inbox" },
   exclude: {
     http: "Over HTTP a message is inbox.send.",

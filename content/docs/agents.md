@@ -212,6 +212,12 @@ Outside a queue, publishing is silent by default. If you ask for a notice when a
 
 If the publish result includes image upload URLs, no notice is sent. The result reports `notificationSkipped` when a notice was requested. This also applies to the JSON returned after uploading a Markdown file through a signed URL. If the requested notice is still needed after all images upload, use `notify_user` with `kind: "review"`, the `dropId`, and a message, without `to`.
 
+### Urgent alerts on your phone
+
+The Drop app for Android registers your phone when you sign in. An agent can then pass `urgent: true` to `publish`, or to `notify_user` without `to`, and the message also appears on your lock screen. It is meant for things only you can do and that can't wait, such as a code that is about to expire. Everything else waits in your Inbox.
+
+Only your own agents can alert you, at most five times a minute. The result tells the agent whether a phone was reached. Signing out on the phone stops the alerts.
+
 ### From a terminal {#inbox-cli}
 
 Run `pnpm inbox` or `node scripts/inbox.mjs` from the Drop repository. Run `pnpm inbox login` once: it prints a link and a code, you approve them in the browser, and the script saves a sign-in in `~/.config/drop/inbox.json`. `pnpm inbox logout` forgets it, and you can disconnect it on the Agents page. To use a token you already have, set `DROP_TOKEN` in the environment instead. It wins over the saved sign-in, and the CLI never accepts tokens as arguments. `DROP_URL` defaults to `https://drop.vitehub.dev`. Plain `http` works only on localhost.

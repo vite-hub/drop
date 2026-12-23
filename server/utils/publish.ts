@@ -43,6 +43,7 @@ import { createSiteDrop, PreviewPullsInput } from "./review"
 import { createLinkDrop } from "./link-items"
 import { DecisionsInput, toDecisions } from "./decisions"
 import { LabelInput, labeler, syncExistingLabel, withLabels } from "./labels"
+import { alertPhones } from "./push"
 import { requireMultipart, stagedArchive, type StagedApp } from "./app-upload"
 import { readAppArchive, readServerArchive } from "./app-archive"
 import { perDropOrigins } from "./content-origin"
@@ -75,6 +76,14 @@ export const PublishInput = v.object({
       v.boolean(),
       v.description(
         'Set true only when the user requested a completion notice. Sends the finished Drop to their own Inbox for review. Leave off for drafts and progress updates. If the result includes image upload URLs, no notice is sent; after uploading every image, call notify_user with kind: "review", the dropId, and a message body, without to.',
+      ),
+    ),
+  ),
+  urgent: v.optional(
+    v.pipe(
+      v.boolean(),
+      v.description(
+        "Also alert the user's own phone now, on its lock screen, with the title and changelog. Only for what they must act on in person and can't wait for them to open their Inbox, such as a code that is about to expire. Leave off for finished work and ordinary decisions.",
       ),
     ),
   ),
@@ -379,20 +388,22 @@ export async function publishInput(
     return { text: `Nothing published yet. ${text}`, result: { ...result, publicationStatus: "upload_required" } }
   const pending = "images" in result
   const drop = { ...result, publicationStatus: pending ? "images_pending" : "published" }
-  if (!input.notify) return { text, result: drop }
+  if (!input.notify && !input.urgent) return { text, result: drop }
   if (pending) {
-    const warning =
-      'No Inbox notice was sent because image uploads are pending. Call notify_user with kind: "review", this dropId, and a message body (no to) after uploading every image.'
+    const warning = `No ${input.notify ? "Inbox notice" : "phone alert"} was sent because image uploads are pending. Call notify_user with kind: "review", this dropId, ${input.urgent ? "urgent: true, " : ""}and a message body (no to) after uploading every image.`
     return { text: `${text}\n\n${warning}`, result: { ...drop, notificationSkipped: warning } }
   }
-  try {
-    await sendInbox(event, who, { kind: "review", dropId: drop.id, body: changelog }, agentMetadata(input.agent))
-  } catch (error) {
-    logError(event, error, { action: "notify-publish", drop: { id: drop.id } })
-    const warning = "The Drop was published, but its Inbox notice failed. Do not publish it again."
-    return { text: `${text}\n${warning}`, result: { ...drop, notificationError: warning } }
-  }
-  return { text, result: drop }
+  if (input.notify)
+    try {
+      await sendInbox(event, who, { kind: "review", dropId: drop.id, body: changelog }, agentMetadata(input.agent))
+    } catch (error) {
+      logError(event, error, { action: "notify-publish", drop: { id: drop.id } })
+      const warning = "The Drop was published, but its Inbox notice failed. Do not publish it again."
+      return { text: `${text}\n${warning}`, result: { ...drop, notificationError: warning } }
+    }
+  if (!input.urgent || "reused" in result) return { text, result: drop }
+  const phones = await alertPhones(event, who, { title: drop.title, body: changelog, url: drop.url })
+  return { text: `${text}\n${phones}`, result: drop }
 }
 
 async function publishDrop(

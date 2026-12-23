@@ -38,6 +38,7 @@
     "@aws-sdk/s3-request-presigner": "3.1177.0",
     "@better-auth/oauth-provider": "1.7.30",
     "@better-auth/stripe": "1.7.30",
+    "@block65/webcrypto-web-push": "2.0.0",
     "@comark/html": "0.10.1",
     "@comark/vue": "0.10.1",
     "@excalidraw/excalidraw": "0.18.1",
