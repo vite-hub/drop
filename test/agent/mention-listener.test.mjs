@@ -43,9 +43,9 @@ function program(name, answers) {
     `#!${process.execPath}
 const fs = require("node:fs")
 const args = process.argv.slice(2)
-const { DROP_TOKEN, CLAUDE_CONFIG_DIR } = process.env
+const { DROP_TOKEN, CLAUDE_CONFIG_DIR, CODEX_HOME } = process.env
 const record = (more) => fs.appendFileSync(${JSON.stringify(join(root, "calls"))}, JSON.stringify({ name: ${JSON.stringify(name)}, args, ...more }) + "\\n")
-record({ cwd: process.cwd(), DROP_TOKEN, CLAUDE_CONFIG_DIR })
+record({ cwd: process.cwd(), DROP_TOKEN, CLAUDE_CONFIG_DIR, CODEX_HOME })
 const file = ${JSON.stringify(join(root, `${name}.json`))}
 const answers = JSON.parse(fs.readFileSync(file, "utf8"))
 const at = answers.findIndex((one) => one.when.every((word, index) => args[index] === word))
@@ -390,7 +390,7 @@ test("failures back off, keep the mention and never print a secret", async () =>
   assert.match(refused[0], /does not offer MCP Events/)
 })
 
-test("Codex is not sent the message twice when it queued it but could not resume, nor at all without its server", async () => {
+test("Codex is not sent the message twice when it queued it but could not resume, nor at all while its server cannot start", async () => {
   program("codex", [{ when: ["app-server"], code: 1, err: "Error: failed to connect\n" }])
   const drop = simulatedDrop()
   const key = await connect(drop)
@@ -403,6 +403,54 @@ test("Codex is not sent the message twice when it queued it but could not resume
   program("codex", [running, { when: ["queue"], err: "Warning: message was queued, but could not resume thread\n" }])
   const queued = await listening(drop, [nothing, nothing])
   assert.match(queued.lines.join("\n"), /It runs when the session opens/)
+  assert.equal(wakes().length, 1)
+})
+
+test("Codex's server is started when it is off, in the session's profile, and the message is queued once", async () => {
+  const start = ["app-server", "daemon", "start"]
+  program("codex", [
+    { when: ["app-server", "daemon", "version"], code: 1 },
+    { when: start, out: '{"status":"started"}' },
+  ])
+  const drop = simulatedDrop()
+  const home = join(root, "codex-profile")
+  await mentions(["connect", "codex", CODEX, "--cwd", join(root, "work")], {
+    fetch: drop.fetch,
+    env: { ...env, CODEX_HOME: home },
+  })
+  drop.mention(store.get(CODEX).key, "d1")
+  const { lines } = await listening(drop, [nothing, nothing])
+  assert.deepEqual(lines, [`${CODEX} Woke it for 1 mention.`])
+  assert.deepEqual(
+    calls().map(({ args }) => args.slice(0, 3)),
+    [["app-server", "daemon", "version"], start, ["queue", "--thread", CODEX]],
+  )
+  assert.ok(calls().every(({ CODEX_HOME, DROP_TOKEN }) => CODEX_HOME === home && DROP_TOKEN === undefined))
+})
+
+test("a Codex server that cannot start keeps the mention until it can", async () => {
+  const version = { when: ["app-server", "daemon", "version"], code: 1 }
+  const refused = {
+    when: ["app-server", "daemon", "start"],
+    code: 1,
+    err: "Error: no complete local package\n",
+    once: true,
+  }
+  program("codex", [version, refused])
+  const drop = simulatedDrop()
+  drop.mention(await connect(drop), "d1")
+  const { lines, delays } = await listening(drop, [nothing, nothing])
+  assert.match(lines[0], /daemon start failed \(1\): Error: no complete local package.+codex app-server --listen/)
+  assert.match(lines[1], /Woke it for 1 mention/)
+  assert.equal(delays[0], 30_000)
+  assert.equal(wakes().length, 1)
+})
+
+test("a second listener on the same computer does not wake the session again", async () => {
+  program("codex", [running])
+  const drop = simulatedDrop()
+  drop.mention(await connect(drop), "d1")
+  await Promise.all([listening(drop, [nothing, nothing]), listening(drop, [nothing, nothing])])
   assert.equal(wakes().length, 1)
 })
 
