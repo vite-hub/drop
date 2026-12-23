@@ -101,7 +101,7 @@ test("discovery advertises the extension, and events/list describes agent.mentio
   const [event] = list.events
   assert.equal(list.events.length, 1)
   assert.equal(event.name, "agent.mentioned")
-  assert.deepEqual(event.delivery, ["poll"])
+  assert.deepEqual(event.delivery, ["push", "poll"])
   assert.deepEqual(event.inputSchema.required, ["key"])
   assert.equal(event.inputSchema.properties.key.format, "uuid")
   assert.deepEqual(event.payloadSchema.required, ["delivery"])

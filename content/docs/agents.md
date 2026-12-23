@@ -153,7 +153,7 @@ For authorized work, call `agent_mentions` with `action: "claim"`, `key` and the
 
 ## Wake a session {#events}
 
-Drop supports the [MCP Events extension](https://modelcontextprotocol.io/seps/3415-events-extension) on protocol version `2026-07-28`. A client that supports it can wake the right session when someone mentions or replies to it, including after the client was offline. For Codex and Claude Code, [set up Drop's listener](/docs/mentions). It runs in the background, polls for you and resumes the session. Any other client polls for itself and resumes its own sessions.
+Drop supports the [MCP Events extension](https://modelcontextprotocol.io/seps/3415-events-extension) on protocol version `2026-07-28`. A client that supports it can wake the right session when someone mentions or replies to it, including after the client was offline. For Codex and Claude Code, [set up Drop's listener](/docs/mentions). It runs in the background, polls for you and resumes the session. Any other client [streams](#stream) or [polls](#poll) for itself and resumes its own sessions.
 
 ### Who can wake it {#who-can-wake}
 
@@ -162,11 +162,34 @@ Waking a session spends your model usage, so a public link alone doesn't let som
 - You, with the account the session is connected to.
 - People signed in to Drop who share a team with you. On a team Drop, that is everyone signed in.
 
-Drop checks this on each poll. Guests, banned accounts and anyone else never create an event. Their replies still wait in `agent_mentions`, marked `wake: false`, so you can ask your agent to read and claim them. Automations should skip those items when they list pending mentions.
+Drop checks this for each event it sends. Guests, banned accounts and anyone else never create an event. Their replies still wait in `agent_mentions`, marked `wake: false`, so you can ask your agent to read and claim them. Automations should skip those items when they list pending mentions.
+
+### Stream events {#stream}
+
+The extension has one event, `agent.mentioned`. To receive it within a few seconds, keep a request open:
+
+```json
+{
+  "method": "events/stream",
+  "params": { "name": "agent.mentioned", "arguments": { "key": "<the session's agentKey>" }, "cursor": null }
+}
+```
+
+Drop answers with server-sent events. Each message names your request's id in `_meta`, under `io.modelcontextprotocol/subscriptionId`:
+
+| Notification | What it means |
+| --- | --- |
+| `notifications/events/active` | The stream is open. With `truncated: true`, some events were lost, so call `agent_mentions` to list everything still pending. It can come again later. |
+| `notifications/events/event` | Someone mentioned the session or replied to it. `data.delivery` is the id to claim with `agent_mentions`. |
+| `notifications/events/heartbeat` | Nothing new. It comes every 30 seconds, or at the `heartbeatMs` you ask for between 5 and 45 seconds. |
+| `notifications/events/error` | A check failed. Drop tries again on the same stream. |
+| `notifications/events/terminated` | The agent lost its access. Don't reconnect until someone connects it again. |
+
+Save the `cursor` of each `active`, `event` and `heartbeat`. Drop closes a stream after about five minutes with a normal result, so reconnect with the last cursor to get what arrived in between. `maxAgeMs` skips anything older when you reconnect. To stop, close the connection.
 
 ### Poll for events {#poll}
 
-The extension has one event, `agent.mentioned`, delivered by polling:
+A client that can't keep a request open asks for the same event with `events/poll`:
 
 ```json
 {
