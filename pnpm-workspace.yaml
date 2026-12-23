@@ -86,7 +86,6 @@ minimumReleaseAgeExclude:
   - whoacted@0.1.2
   - whocalls@0.1.1
   - movemode@0.0.4
-  - vite-doctor@0.9.6
   - comark-annotate@0.19.0
   - comark-badge@0.19.0
   - comark-blocks@0.19.0

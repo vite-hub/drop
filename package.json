@@ -161,7 +161,7 @@
     "typescript": "^6.0.3",
     "vega": "6.4.0",
     "vega-lite": "6.5.0",
-    "vite-doctor": "0.9.6",
+    "vite-doctor": "https://pkg.pr.new/onmax/vite-doctor@5c704ba",
     "vite-plus": "catalog:",
     "vue-tsc": "^3.3.14",
     "wrangler": "4.168.0"
