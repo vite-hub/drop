@@ -183,7 +183,12 @@ export function mentionService({ env, sessions, platform = process.platform, uid
     const files = SCRIPTS.map((name) => [join(copy, name), readText(join(import.meta.dirname, name))])
     const definition = manager.define({
       argv: [node, script, "listen"],
-      env: { HOME: home, ...(env.XDG_CONFIG_HOME ? { XDG_CONFIG_HOME: dirname(folder) } : {}), PATH: path },
+      env: {
+        HOME: home,
+        ...(env.XDG_CONFIG_HOME ? { XDG_CONFIG_HOME: dirname(folder) } : {}),
+        PATH: path,
+        DROP_TOKEN: "",
+      },
       log: join(copy, LOG),
     })
     const changed = [...files, [manager.file, definition]].filter(([file, text]) => readText(file) !== text)

@@ -118,6 +118,7 @@ test("the first connection starts one systemd service, and the last disconnectio
     assert.ok(definition.split("\n").includes(line), line)
   assert.ok(definition.includes(`"${copy("mentions.mjs")}" "listen"`))
   assert.ok(definition.includes(`Environment="XDG_CONFIG_HOME=${at("config")}"`))
+  assert.match(definition, /^Environment="DROP_TOKEN="$/m)
 
   await connect()
   await connect("claude")
@@ -136,6 +137,7 @@ test("macOS loads one launch agent, waits for the old one to stop before a new o
   await connect("codex", { system: MAC })
   assert.deepEqual(changes(), ["enable", "bootstrap"])
   const definition = readFileSync(plist(), "utf8")
+  assert.match(definition, /<key>DROP_TOKEN<\/key>\s*<string><\/string>/)
   for (const key of ["RunAtLoad", "KeepAlive", "AbandonProcessGroup"])
     assert.match(definition, new RegExp(`<key>${key}</key>\\s*<true/>`))
   await connect("claude", { system: MAC })
