@@ -327,11 +327,16 @@ test("an error notification keeps the stream, and an ending after it backs off",
   drop.mention("d1")
   await woke(listener, 1)
   assert.equal(drop.streams.length, 1)
-  live.send("error", { error: { code: -32603, message: "Could not check" } })
-  live.finish()
-  await opened(2)
-  assert.match(listener.lines.at(-1), /could not check for mentions/)
-  assert.ok(listener.delays.some((ms) => ms > 3000 && ms <= 5000))
+  const random = vi.spyOn(Math, "random").mockReturnValue(0)
+  try {
+    live.send("error", { error: { code: -32603, message: "Could not check" } })
+    live.finish()
+    await opened(2)
+    assert.match(listener.lines.at(-1), /could not check for mentions/)
+    assert.ok(listener.delays.includes(5000))
+  } finally {
+    random.mockRestore()
+  }
 })
 
 test("a dropped connection and one without heartbeats are reopened, waiting longer each time", async () => {
