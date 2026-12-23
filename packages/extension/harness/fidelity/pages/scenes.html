@@ -41,8 +41,19 @@
       .added.shown {
         opacity: 1;
       }
+      .stage {
+        position: sticky;
+        top: 48px;
+        height: 700px;
+        margin-bottom: -700px;
+      }
+      .stage canvas {
+        width: 100%;
+        height: 100%;
+      }
       .top {
         position: fixed;
+        z-index: 1;
         inset: 0 0 auto;
         height: 48px;
         background: #0f172a;
@@ -58,15 +69,47 @@
   </head>
   <body>
     <div class="top">Shop <b>Start now</b></div>
-    <section class="scene" style="background: #fee2e2"><div class="pin">First scene</div></section>
-    <section class="scene" style="background: #dcfce7">
+    <div class="stage"><canvas id="film" width="1366" height="700"></canvas></div>
+    <section class="scene"><div class="pin">First scene</div></section>
+    <section class="scene">
       <div class="pin">Second scene <span class="late">with a late line</span> <i class="chip">new</i></div>
     </section>
-    <section class="scene" style="background: #dbeafe">
+    <section class="scene">
       <div class="pin">Third scene <img data-src="/img/photo.png" width="240" height="160" alt="" /></div>
     </section>
     <script>
       const scenes = [...document.querySelectorAll(".scene")]
+      // headless Firefox can have no WebGL
+      const gl = film.getContext("webgl", { alpha: false })
+      const flat = gl ? undefined : film.getContext("2d")
+      function fill([red, green, blue], x, y, width, height) {
+        if (flat) {
+          flat.fillStyle = `rgb(${red * 255} ${green * 255} ${blue * 255})`
+          return flat.fillRect(x, film.height - y - height, width, height)
+        }
+        gl.enable(gl.SCISSOR_TEST)
+        gl.scissor(x, y, width, height)
+        gl.clearColor(red, green, blue, 1)
+        gl.clear(gl.COLOR_BUFFER_BIT)
+      }
+      const colors = [
+        [1, 0.89, 0.89],
+        [0.86, 0.99, 0.91],
+        [0.86, 0.92, 1],
+      ]
+      let from = colors[0]
+      let color = from
+      let scene = 0
+      let since = -1e6
+      requestAnimationFrame(function draw(now) {
+        const next = Math.min(2, Math.round((scrollY + 384) / 1536))
+        if (next !== scene) [from, scene, since] = [color, next, now]
+        const mixed = Math.min(1, (now - since) / 500)
+        color = from.map((value, index) => value + (colors[scene][index] - value) * mixed)
+        fill(color, 0, 0, film.width, film.height)
+        fill([0.9, 0.3, 0.1], 1100, 80 + scene * 192, 128, 48)
+        requestAnimationFrame(draw)
+      })
       function play() {
         document.documentElement.classList.toggle("down", scrollY > 300)
         if (scrollY > 300 && !document.querySelector(".added")) {

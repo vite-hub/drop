@@ -64,7 +64,6 @@ export async function waitForPage(
   while (Date.now() < deadline) {
     if (signal?.aborted) return
     const tab = await browser.tabs.get(id)
-    if (tab.active) return
     if (cookieStoreId && (!("cookieStoreId" in tab) || tab.cookieStoreId !== cookieStoreId)) return
     if (tab.status === "complete" && !tab.pendingUrl && tab.url && tab.url !== "about:blank") return new URL(tab.url)
     await wait(150)
