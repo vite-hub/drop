@@ -107,21 +107,25 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true })
 })
 
-test("the package holds the four scripts and the licence, and asks npm for nothing else", async () => {
-  const files = (await run("tar", ["-tzf", at("site/drop-mentions.tgz")])).trim().split("\n")
-  assert.deepEqual(files.sort(), ["LICENSE", "package.json", ...SCRIPTS].map((name) => `package/${name}`).sort())
+test.skipIf(process.platform === "win32")(
+  "the package holds the four scripts and the licence, and asks npm for nothing else",
+  async () => {
+    const files = (await run("tar", ["-tzf", at("site/drop-mentions.tgz")])).trim().split("\n")
+    assert.deepEqual(files.sort(), ["LICENSE", "package.json", ...SCRIPTS].map((name) => `package/${name}`).sort())
 
-  const url = `${origin}/drop-mentions.tgz`
-  await npm("install", "-g", "--allow-remote=root", url)
-  assert.deepEqual([...new Set(calls.map(({ path }) => path))], ["/drop-mentions.tgz"])
-  const installed = at("prefix/lib/node_modules/@vite-hub/drop-mentions")
-  const manifest = JSON.parse(readFileSync(join(installed, "package.json"), "utf8"))
-  assert.equal(manifest.version, version)
-  assert.equal(manifest.license, "BUSL-1.1")
-  for (const field of ["dependencies", "scripts"]) assert.equal(manifest[field], undefined)
-  for (const name of SCRIPTS)
-    assert.equal(readFileSync(join(installed, name), "utf8"), readFileSync(join("scripts", name), "utf8"))
-}, 60_000)
+    const url = `${origin}/drop-mentions.tgz`
+    await npm("install", "-g", "--allow-remote=root", url)
+    assert.deepEqual([...new Set(calls.map(({ path }) => path))], ["/drop-mentions.tgz"])
+    const installed = at("prefix/lib/node_modules/@vite-hub/drop-mentions")
+    const manifest = JSON.parse(readFileSync(join(installed, "package.json"), "utf8"))
+    assert.equal(manifest.version, version)
+    assert.equal(manifest.license, "BUSL-1.1")
+    for (const field of ["dependencies", "scripts"]) assert.equal(manifest[field], undefined)
+    for (const name of SCRIPTS)
+      assert.equal(readFileSync(join(installed, name), "utf8"), readFileSync(join("scripts", name), "utf8"))
+  },
+  60_000,
+)
 
 test.runIf(["linux", "darwin"].includes(process.platform))(
   "installed from npm, it signs in, connects both clients, updates in place and leaves nothing running",

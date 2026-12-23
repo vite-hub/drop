@@ -26,7 +26,10 @@ export async function packMentions(dir: string) {
     await writeFile(join(staging, "package.json"), `${JSON.stringify(manifest, null, 2)}\n`)
     await cp(join(root, "LICENSE"), join(staging, "LICENSE"))
     for (const name of SCRIPTS) await cp(join(root, "scripts", name), join(staging, name))
-    await promisify(execFile)("npm", ["pack", "--ignore-scripts"], { cwd: staging })
+    const pack = ["pack", "--ignore-scripts"]
+    if (process.platform === "win32")
+      await promisify(execFile)("cmd.exe", ["/d", "/c", "npm.cmd", ...pack], { cwd: staging })
+    else await promisify(execFile)("npm", pack, { cwd: staging })
     await mkdir(dir, { recursive: true })
     await cp(join(staging, `vite-hub-drop-mentions-${version}.tgz`), join(dir, "drop-mentions.tgz"))
   } finally {
