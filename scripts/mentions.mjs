@@ -3,6 +3,7 @@ import { spawn } from "node:child_process"
 import { once } from "node:events"
 import { existsSync, readdirSync, rmSync, statSync } from "node:fs"
 import { basename, dirname, join, resolve } from "node:path"
+import * as timers from "node:timers"
 import { setTimeout as sleep } from "node:timers/promises"
 import { isDeepStrictEqual, parseArgs } from "node:util"
 import { endpoint, field, fileStore, savedToken, UsageError, withLock } from "./inbox.mjs"
@@ -32,6 +33,9 @@ Environment:
 
 const EVENTS = "io.modelcontextprotocol/events"
 const EVENT = "agent.mentioned"
+const NOTIFICATION = "notifications/events/"
+const SUBSCRIPTION = "io.modelcontextprotocol/subscriptionId"
+const FORBIDDEN = -32024
 const PROTOCOL = "2026-07-28"
 const UUID = /^[\da-f]{8}-[\da-f]{4}-[1-8][\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i
 const HARNESS = { codex: "Codex", claude: "Claude Code" }
@@ -45,6 +49,9 @@ const STARTED = 10_000
 const SERVER_START = 5 * 60_000
 const BUSY_RETRY = 30_000
 const MAX_PAUSE = 5 * 60_000
+const REQUEST = 30_000
+const HEARTBEAT = 30_000
+const SETTLE = 250
 
 const clamp = (ms, min, max) => Math.min(Math.max(Number(ms) || min, min), max)
 
@@ -80,18 +87,52 @@ export function sessionStore(env) {
   }
 }
 
-function dropClient(base, { env, fetch, store = fileStore(env), now = Date.now }) {
+const refusal = (method, { code, message }) => Object.assign(new Error(`Drop refused ${method}: ${message}`), { code })
+
+async function answer(method, response) {
+  const text = await response.text()
+  let message
+  try {
+    message = JSON.parse(text.startsWith("{") ? text : text.match(/^data: (\{.+)$/m)[1])
+  } catch {
+    throw new Error(`Drop answered ${response.status} to ${method}.`)
+  }
+  if (message.error) throw refusal(method, message.error)
+  if (!message.result) throw new Error(`Drop answered ${response.status} to ${method}.`)
+  return message.result
+}
+async function* messagesOf(body, signal) {
+  let text = ""
+  for await (const chunk of body.pipeThrough(new TextDecoderStream(), { signal })) {
+    text += chunk
+    const frames = text.split(/\r?\n\r?\n/)
+    text = frames.pop()
+    for (const frame of frames) {
+      const data = frame.split(/\r?\n/).filter((line) => line.startsWith("data:"))
+      if (!data.length) continue
+      let message
+      try {
+        message = JSON.parse(data.map((line) => line.slice(5)).join("\n"))
+      } catch {
+        throw new Error("Drop sent something unreadable on the stream.")
+      }
+      yield message
+    }
+  }
+}
+
+function dropClient(base, { env, fetch, signal: stop, store = fileStore(env), now = Date.now }) {
   const token = async () => {
     if (env.DROP_TOKEN?.trim() && endpoint(env).origin === base.origin) return env.DROP_TOKEN.trim()
     const saved = await savedToken({ base, fetch, store, now })
     if (!saved) throw new UsageError("Not signed in. Run: node scripts/inbox.mjs login")
     return saved
   }
-  async function rpc(method, params = {}) {
-    const response = await fetch(new URL("/mcp", base), {
+  const send = async (method, params, { id, signal }) =>
+    fetch(new URL("/mcp", base), {
       method: "POST",
       redirect: "error",
-      signal: AbortSignal.timeout(30_000),
+      signal,
       headers: {
         accept: "application/json, text/event-stream",
         authorization: `Bearer ${await token()}`,
@@ -102,7 +143,7 @@ function dropClient(base, { env, fetch, store = fileStore(env), now = Date.now }
       },
       body: JSON.stringify({
         jsonrpc: "2.0",
-        id: 1,
+        id,
         method,
         params: {
           ...params,
@@ -114,30 +155,63 @@ function dropClient(base, { env, fetch, store = fileStore(env), now = Date.now }
         },
       }),
     })
-    const text = await response.text()
-    let message
-    try {
-      message = JSON.parse(text.startsWith("{") ? text : text.match(/^data: (\{.+)$/m)[1])
-    } catch {
-      throw new Error(`Drop answered ${response.status} to ${method}.`)
+  async function rpc(method, params = {}) {
+    const signal = AbortSignal.any([AbortSignal.timeout(REQUEST), ...(stop ? [stop] : [])])
+    return answer(method, await send(method, params, { id: 1, signal }))
+  }
+  async function* stream(params, outer) {
+    const method = "events/stream"
+    const id = crypto.randomUUID()
+    const quiet = new AbortController()
+    const signal = AbortSignal.any([outer, quiet.signal])
+    let timer
+    const expect = (ms) => {
+      timers.clearTimeout(timer)
+      timer = timers.setTimeout(() => quiet.abort(new Error("Drop stopped sending on the stream.")), ms)
     }
-    if (message.error) throw new Error(`Drop refused ${method}: ${message.error.message}`)
-    if (!message.result) throw new Error(`Drop answered ${response.status} to ${method}.`)
-    return message.result
+    let patience = REQUEST
+    try {
+      expect(patience)
+      const response = await send(method, params, { id, signal })
+      if (!response.headers.get("content-type")?.startsWith("text/event-stream")) {
+        await answer(method, response)
+        throw new Error(`Drop answered ${method} without a stream.`)
+      }
+      for await (const message of messagesOf(response.body, signal)) {
+        if (message.id === id) {
+          if (message.error) throw refusal(method, message.error)
+          return
+        }
+        if (message.params?._meta?.[SUBSCRIPTION] !== id || !message.method?.startsWith(NOTIFICATION)) continue
+        const type = message.method.slice(NOTIFICATION.length)
+        if (type === "terminated") throw refusal(method, message.params.error)
+        if (type === "active") patience = 3 * (message.params.heartbeatMs || HEARTBEAT)
+        timers.clearTimeout(timer)
+        yield { type, params: message.params }
+        expect(patience)
+      }
+      throw new Error("Drop closed the stream early.")
+    } finally {
+      timers.clearTimeout(timer)
+      quiet.abort()
+    }
   }
   return {
     rpc,
+    stream,
     async mentions(input) {
       const result = await rpc("tools/call", { name: "agent_mentions", arguments: input })
       if (result.isError) throw new Error(result.content.map((block) => block.text).join(" "))
       return result.structuredContent
     },
-    async requireEvents() {
+    async requireDelivery() {
       const { capabilities } = await rpc("server/discover")
       if (!capabilities?.extensions?.[EVENTS]) throw new Error("This Drop does not offer MCP Events yet.")
       const { events } = await rpc("events/list")
-      if (!events.some((event) => event.name === EVENT && event.delivery.includes("poll")))
-        throw new Error(`This Drop does not offer the ${EVENT} event by polling.`)
+      const offered = events.find((event) => event.name === EVENT)?.delivery ?? []
+      const delivery = ["push", "poll"].find((mode) => offered.includes(mode))
+      if (!delivery) throw new Error(`This Drop does not offer the ${EVENT} event by streaming or polling.`)
+      return delivery
     },
   }
 }
@@ -207,56 +281,61 @@ export function commandWaker({ env, store, started = STARTED }) {
 }
 
 const ripe = (woken, now) => !woken || (woken.tries < MAX_WAKES && now - woken.at >= LEASE * 2 ** (woken.tries - 1))
-
-async function check(binding, state, { drop, wake, full, now, current }) {
-  const { key } = binding
-  let { cursor = null } = state
-  const fresh = cursor === null
-  const events = new Map()
-  let truncated = false
-  let pause
-  const drain = async () => {
-    for (;;) {
-      const page = await drop.rpc("events/poll", { name: EVENT, arguments: { key }, cursor })
-      for (const { eventId, data } of page.events) events.set(data.delivery, eventId)
-      truncated ||= Boolean(page.truncated)
-      pause = page.nextPollMs
-      const moved = (page.cursor ?? null) !== cursor
-      cursor = page.cursor ?? null
-      if (!page.hasMore || !moved) return
-    }
+async function drain(seen, { drop, key }) {
+  for (;;) {
+    const page = await drop.rpc("events/poll", { name: EVENT, arguments: { key }, cursor: seen.cursor })
+    for (const { eventId, data } of page.events) seen.events.set(data.delivery, eventId)
+    seen.truncated ||= Boolean(page.truncated)
+    seen.pause = page.nextPollMs
+    const moved = (page.cursor ?? null) !== seen.cursor
+    seen.cursor = page.cursor ?? null
+    if (!page.hasMore || !moved) return
   }
-  await drain()
-  if (!full && !fresh && !truncated && !events.size) return { state: { ...state, cursor }, pause }
+}
+async function check(binding, state, seen, { drop, wake, full, now, current, more }) {
+  const { key } = binding
+  const fresh = (state.cursor ?? null) === null
+  await more?.(seen)
+  const handled = [...seen.events].every(([id, event]) => state.woken?.[id]?.event === event)
+  if (!full && !fresh && !seen.truncated && handled) return { state: { ...state, cursor: seen.cursor } }
 
   let pending
   let listedAt
   do {
-    listedAt = cursor
+    listedAt = seen.cursor
     pending = (await drop.mentions({ key })).pending
-    await drain()
-  } while (cursor !== listedAt)
+    await more?.(seen)
+  } while (seen.cursor !== listedAt)
 
-  const woken = Object.fromEntries(pending.flatMap(({ id }) => (state.woken?.[id] ? [[id, state.woken[id]]] : [])))
-  const renewed = (id) => events.has(id) && events.get(id) !== woken[id]?.event
+  const eventOf = ({ id, eventId }) => eventId ?? seen.events.get(id)
+  const renewed = (item) => {
+    const last = state.woken?.[item.id]
+    const event = eventOf(item)
+    return Boolean(last && event && event !== last.event && (last.event || now - last.at >= LEASE))
+  }
+  const woken = {}
+  for (const item of pending) {
+    const last = state.woken?.[item.id]
+    if (last) woken[item.id] = renewed(item) ? last : { ...last, event: last.event ?? eventOf(item) }
+  }
   const due = pending.filter(
-    ({ id, claimed, wake: allowed }) => allowed !== false && !claimed && (renewed(id) || ripe(woken[id], now)),
+    (item) => item.wake !== false && !item.claimed && (renewed(item) || ripe(woken[item.id], now)),
   )
-  const next = { state: { cursor, woken }, pause, listed: true }
+  const next = { state: { cursor: seen.cursor, woken }, listed: true }
   if (!due.length) return next
 
   if (!current()) return { obsolete: true }
   const result = await wake(binding)
   if (result.obsolete) return result
   if (result.waiting) return { waiting: result.waiting }
-  for (const { id } of due) {
-    const tries = renewed(id) ? 1 : (woken[id]?.tries ?? 0) + 1
-    woken[id] = { at: now, tries, event: events.get(id) ?? woken[id]?.event }
+  for (const item of due) {
+    const last = woken[item.id]
+    woken[item.id] = { at: now, tries: renewed(item) ? 1 : (last?.tries ?? 0) + 1, event: eventOf(item) ?? last?.event }
   }
   return { ...next, wokeFor: due.length, note: result.note }
 }
 
-async function follow(session, { store, client, wake, log, signal, now, wait }) {
+async function follow(session, { store, signIn, client, wake, log, signal, now, wait }) {
   let full = true
   let supported
   let failures = 0
@@ -266,51 +345,118 @@ async function follow(session, { store, client, wake, log, signal, now, wait }) 
     if (text && text !== said) log(session, text)
     said = text
   }
+  const bound = (binding) => isDeepStrictEqual(store.get(session), binding)
+  async function attempt(binding, drop, seen, more) {
+    const current = () => !signal.aborted && bound(binding)
+    const result = await withLock(store.lock(session), async () => {
+      if (!current()) return { obsolete: true }
+      const at = now()
+      const options = { drop, wake, full: full || at >= nextCheck, now: at, current, more }
+      const checked = await check(binding, store.state(binding), seen, options)
+      if (checked.state) store.saveState(binding, checked.state)
+      return checked
+    })
+    full = Boolean(result.obsolete || result.waiting)
+    if (result.obsolete) return { obsolete: true }
+    if (result.waiting) {
+      say(result.waiting)
+      return { retry: BUSY_RETRY }
+    }
+    if (result.listed) nextCheck = now() + RECHECK
+    said = undefined
+    if (result.wokeFor) log(session, `Woke it for ${result.wokeFor} mention${result.wokeFor === 1 ? "" : "s"}.`)
+    if (result.note) log(session, `${result.note}.`)
+    return { listed: result.listed }
+  }
+
+  async function poll(binding, drop) {
+    const seen = { cursor: store.state(binding).cursor ?? null, events: new Map() }
+    const more = () => drain(seen, { drop, key: binding.key })
+    const { obsolete, retry, listed } = await attempt(binding, drop, seen, more)
+    failures = 0
+    if (listed) supported = undefined
+    return obsolete ? 0 : (retry ?? clamp(seen.pause, 1000, MAX_PAUSE))
+  }
+  async function stream(binding, drop) {
+    const seen = { cursor: store.state(binding).cursor ?? null, events: new Map() }
+    const link = new AbortController()
+    const watch = timers.setInterval(() => bound(binding) || link.abort(), 1000)
+    const input = { name: EVENT, arguments: { key: binding.key }, cursor: seen.cursor }
+    const messages = drop.stream(input, AbortSignal.any([signal, link.signal]))
+    let saved = seen.cursor
+    let checkAt = Infinity
+    let trouble
+    let reading
+    try {
+      for (;;) {
+        reading ??= messages.next()
+        const timer = new AbortController()
+        const due = checkAt < Infinity ? [wait(Math.max(checkAt - now(), 0), timer.signal)] : []
+        const message = await Promise.race([reading, ...due]).finally(() => timer.abort())
+        if (message) {
+          reading = undefined
+          if (message.done) break
+          const { type, params } = message.value
+          trouble = type === "error" ? `Drop could not check for mentions: ${params.error?.message}` : undefined
+          if (trouble) continue
+          if (["active", "event", "heartbeat"].includes(type)) seen.cursor = params.cursor ?? null
+          if (type === "active") full = true
+          if (type === "event") seen.events.set(params.data.delivery, params.eventId)
+          if (type === "active" || type === "event") checkAt = Math.min(checkAt, now() + SETTLE)
+          if (type !== "heartbeat") continue
+          failures = 0
+          if (full || seen.events.size || seen.cursor === saved) continue
+        }
+        const { obsolete, retry } = await attempt(binding, drop, seen)
+        if (obsolete) return 0
+        checkAt = retry ? now() + retry : nextCheck
+        if (retry) continue
+        saved = seen.cursor
+        seen.events.clear()
+      }
+    } finally {
+      timers.clearInterval(watch)
+      link.abort()
+      reading?.catch(() => {})
+    }
+    const { obsolete, retry } = full || seen.events.size ? await attempt(binding, drop, seen) : {}
+    if (obsolete) return 0
+    if (trouble) throw new Error(trouble)
+    failures = 0
+    if (retry) return retry
+    return 1000 + Math.random() * 2000
+  }
+
   while (!signal.aborted) {
     let binding
     let delay
+    let signedIn
     try {
       binding = store.get(session)
       if (!binding) return
+      signedIn = signIn(binding.origin)
       const drop = client(new URL(binding.origin))
-      if (supported !== binding.origin) await drop.requireEvents()
-      supported = binding.origin
-      const current = () => isDeepStrictEqual(store.get(session), binding)
-      const result = await withLock(store.lock(session), async () => {
-        if (!current()) return { obsolete: true }
-        const at = now()
-        const checked = await check(binding, store.state(binding), {
-          drop,
-          wake,
-          full: full || at >= nextCheck,
-          now: at,
-          current,
-        })
-        if (checked.state) store.saveState(binding, checked.state)
-        return checked
-      })
-      failures = 0
-      if (result.obsolete) {
-        full = true
-        continue
-      }
-      if (result.waiting) {
-        full = true
-        delay = BUSY_RETRY
-        say(result.waiting)
-      } else {
-        if (result.listed) nextCheck = now() + RECHECK
-        full = false
-        delay = clamp(result.pause, 1000, MAX_PAUSE)
-        said = undefined
-        if (result.wokeFor) log(session, `Woke it for ${result.wokeFor} mention${result.wokeFor === 1 ? "" : "s"}.`)
-        if (result.note) log(session, `${result.note}.`)
-      }
+      if (supported?.origin !== binding.origin)
+        supported = { origin: binding.origin, delivery: await drop.requireDelivery() }
+      delay = await (supported.delivery === "push" ? stream : poll)(binding, drop)
+      if (!delay) continue
     } catch (error) {
+      if (signal.aborted) return
       full = true
-      delay = Math.min(5000 * 2 ** failures++, MAX_PAUSE)
+      if (binding && !bound(binding)) continue
       const text = field(String(error?.message ?? error))
       say(binding ? text.replaceAll(binding.key, "[key]") : text)
+      if (error?.code === FORBIDDEN) {
+        say(
+          "Drop no longer lets this agent in. Sign in again with: node scripts/inbox.mjs login. With a DROP_TOKEN, restart with a new one",
+        )
+        while (!signal.aborted && bound(binding) && isDeepStrictEqual(signIn(binding.origin), signedIn))
+          await wait(BUSY_RETRY, signal)
+        continue
+      }
+      delay = Math.min(5000 * 2 ** failures++, MAX_PAUSE)
+      if (supported?.delivery === "push") delay *= 1 - Math.random() / 2
+      if (error?.code !== undefined) supported = undefined
     }
     await wait(delay, signal)
   }
@@ -319,8 +465,9 @@ async function follow(session, { store, client, wake, log, signal, now, wait }) 
 const pauseFor = (ms, signal) => sleep(ms, undefined, { signal }).catch(() => {})
 
 export async function listen({ env, fetch, store, wake, log, signal, now = Date.now, wait = pauseFor }) {
-  const client = (base) => dropClient(base, { env, fetch, now })
-  const context = { store, client, wake, log, signal, now, wait }
+  const client = (base) => dropClient(base, { env, fetch, now, signal })
+  const signIn = (origin) => fileStore(env).get(origin)
+  const context = { store, signIn, client, wake, log, signal, now, wait }
   const active = new Map()
   while (!signal.aborted) {
     for (const { session } of store.list())

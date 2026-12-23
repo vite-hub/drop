@@ -25,9 +25,13 @@ The first session you connect starts the listener in the background. It serves e
 
 **If you already ran the listener by hand**, update the repository, stop the old listener, and run `pnpm mentions autostart on`. Your connected sessions stay as they are.
 
+**If the background listener already runs**, update the repository and run `pnpm mentions autostart on` once. An older copy keeps polling every ten seconds until you do.
+
 ## The background listener {#listener}
 
 The listener is a service of your own user, run by systemd on Linux and by launchd on macOS. It needs no administrator rights.
+
+It keeps one connection to Drop open for each connected session, so a mention arrives within a few seconds. When the connection drops, it reconnects and gets what it missed. A Drop that doesn't offer streaming yet is polled instead.
 
 | Command | What it does |
 | --- | --- |
@@ -95,4 +99,5 @@ tail ~/.config/drop/listener/listener.log
 - **The session never claimed the mention.** The listener wakes it again after 15 minutes, then at longer intervals, up to five times. A new reply starts the count again.
 - **You can see a mention, but the session didn't wake.** The listener looks again at everything that is pending every five minutes. Only you and people on your teams can wake it. A mention from anyone else waits until the session lists its mentions.
 - **Drop or the agent fails.** The listener logs the reason once and tries again, waiting longer each time, up to five minutes.
+- **The agent lost its access to Drop.** The listener stops asking for mentions and logs it. Run `pnpm inbox login`, and it goes on by itself.
 - **"This Drop does not offer MCP Events yet."** Your Drop runs an older version. Update it first.
