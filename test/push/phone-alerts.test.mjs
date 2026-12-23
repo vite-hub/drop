@@ -93,6 +93,7 @@ test("an urgent publish reaches the phone, which can read it, and an ordinary on
 
   const { text, result } = await publish({ lifetime: "review", urgent: true })
   assert.match(text, /Alerted 1 phone\./)
+  assert.equal(result.phones, "Alerted 1 phone.")
   assert.equal(sent[0].url, ENDPOINT)
   assert.deepEqual(open(sent[0].body), {
     title: "Approve the login",
@@ -141,6 +142,16 @@ test("a push service that is down never fails the publish", async () => {
   const { text, result } = await publish({ lifetime: "review", urgent: true })
   assert.equal(result.publicationStatus, "published")
   assert.match(text, /alert failed.*do not send it again/)
+})
+
+test("one phone that can't be reached doesn't hide that another was", async () => {
+  await register()
+  await register({ endpoint: `${ENDPOINT}-2` })
+  vi.stubGlobal("fetch", async (url) => {
+    if (url === ENDPOINT) throw new Error("network")
+    return new Response(null, { status: 201 })
+  })
+  assert.equal((await publish({ lifetime: "review", urgent: true })).result.phones, "Alerted 1 phone.")
 })
 
 test("only a signed-in phone registers, with an address on Android's push service", async () => {

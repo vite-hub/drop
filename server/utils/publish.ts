@@ -403,7 +403,7 @@ export async function publishInput(
     }
   if (!input.urgent || "reused" in result) return { text, result: drop }
   const phones = await alertPhones(event, who, { title: drop.title, body: changelog, url: drop.url })
-  return { text: `${text}\n${phones}`, result: drop }
+  return { text: `${text}\n${phones}`, result: { ...drop, phones } }
 }
 
 async function publishDrop(

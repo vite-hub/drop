@@ -43,16 +43,20 @@ export async function alertPhones(event: H3Event, who: Identity, alert: PhoneAle
     const data = { ...alert, body: alert.body.slice(0, MAX_BODY) }
     const sent = await Promise.all(
       phones.map(async ({ endpoint, p256dh, auth }) => {
-        const payload = await buildPushPayload(
-          { data, options: { ttl: DAY, urgency: "high" } },
-          { endpoint, expirationTime: null, keys: { p256dh, auth } },
-          vapid,
-        )
-        const response = await fetch(endpoint, { ...payload, signal: AbortSignal.timeout(10_000) })
-        if (response.ok) return true
-        if (response.status === 404 || response.status === 410)
-          await db.delete(pushSubscriptions).where(eq(pushSubscriptions.endpoint, endpoint))
-        else logError(event, new Error(`Push service answered ${response.status}`), { action: "phone-alert" })
+        try {
+          const payload = await buildPushPayload(
+            { data, options: { ttl: DAY, urgency: "high" } },
+            { endpoint, expirationTime: null, keys: { p256dh, auth } },
+            vapid,
+          )
+          const response = await fetch(endpoint, { ...payload, signal: AbortSignal.timeout(10_000) })
+          if (response.ok) return true
+          if (response.status === 404 || response.status === 410)
+            await db.delete(pushSubscriptions).where(eq(pushSubscriptions.endpoint, endpoint))
+          else throw new Error(`Push service answered ${response.status}`)
+        } catch (error) {
+          logError(event, error, { action: "phone-alert" })
+        }
         return false
       }),
     )
