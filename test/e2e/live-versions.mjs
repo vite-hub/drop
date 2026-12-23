@@ -1346,15 +1346,12 @@ await step("14. Prototype canvas: v2 opens at the camera v1 was at, set before i
       return opened
     }
   })
-  await open(page, `/drops/${drop.id}`)
+  await open(page, `/drops/${drop.id}#@first,200,150,150z,v1`)
   check(await shows(page, P1), "v1 shows")
   const viewOn = (version) => {
     const hash = decodeURIComponent(new URL(page.url()).hash)
     return hash.endsWith(`,v${version}`) ? hash.slice(0, -`,v${version}`.length) : null
   }
-  // Set the camera once the frame has reported its canvas: a first report without a view clears a view hash.
-  await page.getByRole("button", { name: /^Zoom, \d+%$/ }).waitFor({ timeout: WAIT })
-  await page.evaluate(() => (location.hash = "#@first,200,150,150z,v1"))
   check(await until(() => page.getByRole("button", { name: "Zoom, 150%" }).isVisible()), "v1's canvas takes the camera")
   const before = await until(() => viewOn(1))
   check(before, `the camera is in the address (${page.url()})`)
