@@ -1,7 +1,6 @@
 import type { BetterAuthPlugin } from "better-auth"
 import { createAuthMiddleware, isAPIError } from "better-auth/api"
 
-/** A failed GitHub callback returns to Drop's sign-in page, where the person can try again. */
 export const signInErrors = () =>
   ({
     id: "drop-sign-in-errors",
