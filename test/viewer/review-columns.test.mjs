@@ -28,6 +28,8 @@ const layout = () => {
     "watch",
     "useTemplateRef",
     "useMounted",
+    "usePhoneSheet",
+    "useKeyboardOpen",
     outputText,
   )(
     (id) => modules[id],
@@ -37,6 +39,8 @@ const layout = () => {
     vue.computed,
     vue.watch,
     vue.useTemplateRef,
+    () => vue.ref(false),
+    () => ({ held: vue.ref(false), handle: {} }),
     () => vue.ref(false),
   )
   return exports.default

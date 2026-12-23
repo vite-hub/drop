@@ -95,6 +95,26 @@ const sheet = usePhoneSheet({
   show: () => emit("open"),
   hide: () => emit("close"),
 })
+const keyboard = useKeyboardOpen()
+watch([keyboard, () => props.phoneSheet], ([up, phone], _, cleanup) => {
+  const viewport = window.visualViewport
+  const root = workbench.value?.$el
+  if (!up || !phone || !viewport || !root) return
+  const sync = () => {
+    root.style.setProperty("--sheet-top", `${viewport.offsetTop}px`)
+    root.style.setProperty(
+      "--sheet-bottom",
+      `${Math.max(0, window.innerHeight - viewport.offsetTop - viewport.height)}px`,
+    )
+  }
+  sync()
+  const stop = useEventListener(viewport, ["resize", "scroll"], sync)
+  cleanup(() => {
+    stop()
+    root.style.removeProperty("--sheet-top")
+    root.style.removeProperty("--sheet-bottom")
+  })
+})
 const close = () => (props.phoneSheet ? sheet.settle(false) : emit("close"))
 function escape(event: KeyboardEvent) {
   if (event.defaultPrevented || event.isComposing) return

@@ -52,7 +52,7 @@ export function usePhoneSheet(options: {
       if (!open && options.open()) options.hide()
       rest()
     }
-    if (motion.value === "reduce" || !target === !from) return done()
+    if (motion.value === "reduce" || target === from) return done()
     held.value = true
     const began = performance.now()
     tick = (now) => {
@@ -104,10 +104,8 @@ export function usePhoneSheet(options: {
   onScopeDispose(rest)
 
   let press: { id: number; y: number; dragged: boolean } | null = null
-  let dragged = false
   const handle = {
     pointerdown(event: PointerEvent) {
-      dragged = false
       if (event.button === 0) press = { id: event.pointerId, y: event.clientY, dragged: false }
     },
     pointermove(event: PointerEvent) {
@@ -123,7 +121,6 @@ export function usePhoneSheet(options: {
     pointerup(event: PointerEvent) {
       if (press?.id !== event.pointerId) return
       if (press.dragged) release(event.timeStamp)
-      dragged = press.dragged
       press = null
     },
     pointercancel(event: PointerEvent) {
@@ -133,18 +130,18 @@ export function usePhoneSheet(options: {
     },
   }
 
-  let tapped = -Infinity
+  let lifted = -Infinity
   const opener = {
     ...handle,
     pointerup(event: PointerEvent) {
-      const still = press?.id === event.pointerId && !press.dragged
+      const lift = press?.id === event.pointerId ? press : null
       handle.pointerup(event)
-      if (!still) return
-      tapped = event.timeStamp
-      settle(true)
+      if (!lift) return
+      lifted = event.timeStamp
+      if (!lift.dragged) settle(true)
     },
     click(event: MouseEvent) {
-      if (!dragged && event.timeStamp - tapped > 700) settle(true)
+      if (event.timeStamp - lifted > 700) settle(true)
     },
   }
 

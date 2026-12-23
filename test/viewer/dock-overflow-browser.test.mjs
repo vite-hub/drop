@@ -118,10 +118,11 @@ const entry = `
   import { useViewerPopoverReturn } from "${root}app/composables/useViewerPopoverReturn.ts"
   import { usePasteSend } from "${root}app/composables/usePasteSend.ts"
   import { useKeyboardOpen } from "${root}app/composables/useKeyboardOpen.ts"
+  import { usePhoneSheet } from "${root}app/composables/usePhoneSheet.ts"
   import { toggleOption, writeAnswer } from "${root}app/utils/decision-answer.ts"
   import { waitsOnReader } from "${root}app/utils/comment-threads.ts"
   import { messageTime, messageTimeTitle } from "${root}app/utils/format.ts"
-  Object.assign(window, Vue, VueUse, { usePasteSend, useKeyboardOpen })
+  Object.assign(window, Vue, VueUse, { usePasteSend, useKeyboardOpen, usePhoneSheet })
   window.waitsOnReader = waitsOnReader
   // The thread's clock: 3 Dec 2026, 14:30 in the reader's time zone.
   window.useRelativeNow = () => Vue.ref(new Date(2026, 11, 3, 14, 30).getTime())
