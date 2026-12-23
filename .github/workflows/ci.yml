@@ -113,6 +113,8 @@ jobs:
           node -e 'const { n } = new (require("node:sqlite").DatabaseSync)(".data/database/drop.db").prepare("SELECT count(*) AS n FROM user WHERE role = ?").get("admin"); if (n !== 1) throw new Error(`expected 1 admin after the first run, found ${n}`)'
           serve 'DROP_CONTENT_ORIGIN=http://*-drop.localhost:3027'
           STEPS=12,13,14,15,16 node test/e2e/live-versions.mjs
+          # A phone: the page keeps its size while a drop loads, and a pull from the bottom edge opens the chat.
+          node test/e2e/phone-sheet.mjs
       - if: failure()
         uses: actions/upload-artifact@v4
         with:

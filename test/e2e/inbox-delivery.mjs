@@ -119,8 +119,9 @@ async function phoneDone() {
   await page.waitForLoadState("networkidle")
   await context.setOffline(true)
   const sheet = async () => {
-    await page.locator("[data-phone-bar] [data-usage=more]").click()
-    return page.locator("[data-phone-sheet]")
+    await page.locator("[data-phone-lip]").click()
+    await page.getByRole("tab", { name: "Actions" }).click()
+    return page.locator("[data-phone-actions]")
   }
   await (await sheet()).getByRole("button", { name: "Done", exact: true }).click()
   await shown("Golf")

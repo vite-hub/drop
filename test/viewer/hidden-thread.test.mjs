@@ -12,7 +12,7 @@ const close = source.match(/function closeComments\(\) \{[\s\S]*?\n\}/)[0]
 const show = ["showPanel", "showComments"]
   .map((name) => source.match(new RegExp(`function ${name}\\([\\s\\S]*?\\n\\}`))[0])
   .join("\n")
-  .replace('tab: "comments" | "chat"', "tab")
+  .replace('tab: "comments" | "chat" | "actions"', "tab")
 const toggleArea = source.match(/function toggleCommentArea\(\) \{[\s\S]*?\n\}/)[0]
 const annotationSource = readFileSync(new URL("../../app/composables/useViewerAnnotations.ts", import.meta.url), "utf8")
 const select = annotationSource.match(/function commentOnSelection\(suggest = false\) \{[\s\S]*?\n  \}/)[0]
@@ -36,6 +36,7 @@ const build = new Function(
   const annotations = { beginFocus() {} }, reviewDock = ref(null), pageTab = ref(null)
   const hasComments = ref(true), editing = ref(false), shareOpen = ref(false), detailsPop = ref(null)
   const canMarkArea = ref(true), canUseCommentMode = ref(false), trashed = ref(false), commentMode = ref(false)
+  const docked = ref(false)
   ${hide}
   ${close}
   ${show}

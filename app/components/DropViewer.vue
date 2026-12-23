@@ -2,12 +2,14 @@
 import type { DraftRecord } from "vite-hub/sync/vue"
 import type { InboxAction, InboxNav, InboxStep, InboxUndo } from "~/utils/inbox"
 import type { FrameMessage } from "#shared/frame-messages"
+import type { FrameBox } from "~/composables/useDropFrame"
 import type { DocWidth } from "#shared/doc-width"
 import type ViewerDecision from "~/components/viewer/ViewerDecision.vue"
 import type ViewerMoreMenu from "~/components/viewer/ViewerMoreMenu.vue"
 import type ViewerPageTab from "~/components/viewer/ViewerPageTab.vue"
 import type { PdfPage } from "~/components/viewer/ViewerPdf.client.vue"
 import type ViewerReviewDock from "~/components/viewer/ViewerReviewDock.vue"
+import type ViewerReviewLayout from "~/components/viewer/ViewerReviewLayout.vue"
 import type { VideoFrame } from "~/components/viewer/ViewerVideo.vue"
 import { breakpointsTailwind, promiseTimeout } from "@vueuse/core"
 import type { EditPreviewTarget, ReadEditPoint, ViewerVariants } from "~/composables/useViewerFrame"
@@ -173,7 +175,7 @@ onMounted(() => {
 })
 const commentsOpen = ref(false)
 const chatAvailable = computed(() => hasComments.value && drop.value.canComment)
-const panelTab = ref<"comments" | "chat">("comments")
+const panelTab = ref<"comments" | "chat" | "actions">("comments")
 const chatOpened = ref(false)
 onMounted(() => {
   if (!chatAvailable.value) return
@@ -233,7 +235,7 @@ async function closeReview() {
   await nextTick()
   restoreToolFocus(reviewDock.value?.toolbar?.querySelector<HTMLElement>('[data-usage="github-review"]') ?? undefined)
 }
-function showPanel(tab: "comments" | "chat") {
+function showPanel(tab: "comments" | "chat" | "actions") {
   reviewOpen.value = false
   pageTab.value?.close("never")
   shareOpen.value = false
@@ -254,7 +256,7 @@ async function showChat(focus = true) {
   showPanel("chat")
   const chat = await until(chatRef).toBeTruthy()
   await whenHeld()
-  if (focus) chat.focus()
+  if (focus && !coarse.value) chat.focus()
 }
 function toggleChat() {
   if (chatShown.value) closeComments()
@@ -270,7 +272,8 @@ function hideComments() {
 function closeComments() {
   hideComments()
   void nextTick(() => {
-    if (hasComments.value && panelTab.value !== "chat") reviewDock.value?.focusTrigger()
+    if (docked.value) document.querySelector<HTMLElement>("[data-phone-lip]")?.focus({ preventScroll: true })
+    else if (hasComments.value && panelTab.value !== "chat") reviewDock.value?.focusTrigger()
     else restoreToolFocus()
   })
 }
@@ -1043,6 +1046,8 @@ const { docFrames, contentOrigin, frameScheme, pageScheme, ready, send, unplaced
     arrow: (key) => galleryShown.value && gallery.step(key === "ArrowLeft" ? -1 : 1),
     swipe: computed(() => swipeable.value),
     touch: (message, box) => cardSwipe.touch(message, box),
+    pull: computed(() => pullZone.value),
+    pulled: (message, box) => pullSheet(message, box),
     shortcut: frameShortcut,
     skipLegacyShortcut: (key, under) =>
       key !== "c" &&
@@ -2181,10 +2186,30 @@ const canDock = computed(() =>
   }),
 )
 const docked = computed(() => phone.value && canDock.value)
-const phoneBarLoaded = ref(docked.value)
-watch([docked, () => drop.value.id], ([on, id], [, previousId]) => {
-  if (on || id !== previousId) phoneBarLoaded.value = on
-})
+const reviewLayout = useTemplateRef<InstanceType<typeof ViewerReviewLayout>>("reviewLayout")
+function openSheet() {
+  popover.value = lightbox.value = null
+  commentMode.value = false
+  showPanel("chat")
+}
+function pickAction(run: () => unknown) {
+  closeComments()
+  void nextTick(run)
+}
+const pullZone = computed(() =>
+  docked.value && coarse.value && !reviewTab.value
+    ? Math.max(0, Math.round(windowHeight.value * 0.15 - (reviewDock.value?.barHeight ?? 0)))
+    : 0,
+)
+function pullSheet({ phase, y, at }: Extract<FrameMessage, { type: "pull" }>, box: FrameBox) {
+  const sheet = reviewLayout.value?.sheet
+  if (!sheet || !docked.value) return
+  const point = box.top + y * box.scale
+  if (phase === "start") sheet.grab(point, at)
+  else if (phase === "move") sheet.drag(point, at)
+  else if (phase === "end") sheet.release(at)
+  else sheet.cancel()
+}
 const hasLinks = computed(
   () => drop.value.kind !== "markdown" && Boolean(relatesTo.value || drop.value.resources?.length),
 )
@@ -2200,7 +2225,6 @@ const editTrouble = computed(
 const dockTools = computed(
   () => editTrouble.value || presence.people.value.length > 0 || Boolean(drop.value.githubReview) || hasLinks.value,
 )
-const sheetOpen = ref(false)
 const sheetItems = computed<DropdownMenuItem[][]>(() => {
   const inbox: DropdownMenuItem = inboxOrigin.value
     ? { label: "Back to Inbox", icon: "i-mingcute-arrow-left-line", onSelect: backToInbox }
@@ -3665,20 +3689,6 @@ watch(
 const questionsLeft = computed(() =>
   decisions.value && canDecide.value ? decisions.value.filter((_, index) => !currentPicks.value[index]) : [],
 )
-const questionsButton = computed(
-  () =>
-    docked.value &&
-    questionsLeft.value.length > 0 &&
-    decisionCollapsed.value &&
-    !commentsOpen.value &&
-    (!drop.value.html?.includes('<nav class="drop-questions"') || docQuestions.value.placed.length > 0) &&
-    !questionsLeft.value.some((question) => docQuestions.value.shown.includes(question.id)),
-)
-function nextQuestion() {
-  const next = questionsLeft.value.find((question) => docQuestions.value.placed.includes(question.id))
-  if (next) send({ type: "focus-draft", selector: `[data-question="${CSS.escape(next.id)}"]` })
-  else answerQuestion()
-}
 async function startTour(href: string) {
   if (!/^https?:$/.test(URL.parse(href)?.protocol ?? "")) return
   if (sideReview.value) {
@@ -3946,6 +3956,9 @@ watch(
   </DefineComposer>
 
   <ViewerReviewLayout
+    ref="reviewLayout"
+    :phone-sheet="phone"
+    :actions="docked"
     :tab="reviewTab"
     :review="!!githubReview && !trashed"
     :ticket="!!ticket && !trashed"
@@ -3960,6 +3973,9 @@ watch(
     @timeline="showReview('timeline')"
     @comments="showComments"
     @chat="showChat(false)"
+    @actions="showPanel('actions')"
+    @peek="chatOpened = true"
+    @open="openSheet"
     @close="closeReview"
   >
     <WorkspacePanel
@@ -4049,7 +4065,7 @@ watch(
           class="relative flex min-h-0 flex-1 flex-col"
           :class="[
             dockClearance && drop.kind !== 'folder' ? 'pb-28 sm:pb-20' : '',
-            canDock ? 'max-sm:pb-[calc(59px+max(.5rem,env(safe-area-inset-bottom)))]' : '',
+            canDock ? 'max-sm:pb-[calc(1.5rem+env(safe-area-inset-bottom))]' : '',
           ]"
           :style="docked && reviewDock?.barHeight ? { paddingBottom: `${reviewDock.barHeight}px` } : undefined"
         >
@@ -4389,53 +4405,40 @@ watch(
               <ReuseComposer v-if="!floating" />
               <ReuseList v-if="!sidePanel" />
             </template>
-            <template v-if="(coarse && selectionBarShown) || questionsButton" #float>
+            <template v-if="coarse && selectionBarShown" #float>
               <div
-                v-if="coarse && selectionBarShown"
                 class="pointer-events-auto touch-manipulation"
                 :class="docked && 'mb-1'"
                 @pointerdown.prevent="pressSelectionBar"
               >
                 <CommentSelectionBar suggest @comment="commentOnSelection()" @suggest="commentOnSelection(true)" />
               </div>
-              <button
-                v-else-if="questionsButton"
-                class="pointer-events-auto mb-1 inline-flex min-h-9 items-center gap-1 self-center rounded-full border border-default bg-default px-3 text-xs font-medium text-default shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-inverted active:bg-elevated"
-                data-usage="next-question"
-                type="button"
-                @click="nextQuestion"
-              >
-                {{ questionsLeft.length }} {{ questionsLeft.length === 1 ? "question" : "questions" }} to answer
-                <Icon class="size-3.5" name="i-mingcute-down-line" />
-              </button>
             </template>
             <template v-if="canDock" #bar>
-              <LazyViewerPhoneBar
-                v-if="phoneBarLoaded"
-                :key="drop.id"
-                :count="openCount"
-                :open="sheetOpen"
-                :quiet="dockOpen"
-                @draft-change="trackPageDraft"
-                @more="sheetOpen = true"
-              />
-              <div v-else class="h-[50px]" data-phone-bar aria-hidden="true" />
-              <LazyViewerPhoneSheet
-                v-if="docked"
-                v-model:open="sheetOpen"
-                :comments="openCount"
-                :done="sheetDone"
-                :items="sheetItems"
-                :questions="questionsLeft.length"
-                @comments="showComments"
-                @questions="answerQuestion()"
-              />
+              <button
+                aria-haspopup="dialog"
+                :aria-label="
+                  questionsLeft.length
+                    ? `Open the chat, ${questionsLeft.length} ${questionsLeft.length === 1 ? 'question' : 'questions'} to answer`
+                    : 'Open the chat'
+                "
+                class="grid h-6 w-full touch-none place-items-center rounded-t-2xl border-t border-default bg-default outline-none focus-visible:ring-2 focus-visible:ring-inverted focus-visible:ring-inset"
+                data-phone-lip
+                data-usage="chat"
+                type="button"
+                v-on="reviewLayout?.sheet.opener ?? {}"
+              >
+                <span
+                  class="h-1 w-9 rounded-full"
+                  :class="questionsLeft.length || unseen ? 'bg-inverted' : 'bg-accented'"
+                />
+              </button>
             </template>
             <template #toolbar>
-              <template v-if="!inInbox && phone && decisions && !docked">
+              <template v-if="!inInbox && decisions && !canDock">
                 <UiButton
                   :aria-label="answered ? 'Answered, show the question' : 'Answer the question'"
-                  class="shrink-0"
+                  class="shrink-0 sm:hidden"
                   :data-review-primary="!answered || undefined"
                   data-usage="answer"
                   :icon="answered ? 'i-mingcute-check-line' : 'i-mingcute-question-line'"
@@ -4445,7 +4448,7 @@ watch(
                   aria-haspopup="dialog"
                   @click="answerQuestion"
                 />
-                <span aria-hidden="true" class="w-1 shrink-0" />
+                <span aria-hidden="true" class="w-1 shrink-0 sm:hidden" />
               </template>
               <template v-if="galleryShown">
                 <LazyViewerGallery
@@ -4721,10 +4724,13 @@ watch(
       />
     </template>
     <template #comments><ReuseList v-if="sidePanel" /></template>
+    <template #actions>
+      <LazyViewerPhoneActions v-if="reviewTab === 'actions'" :done="sheetDone" :items="sheetItems" @pick="pickAction" />
+    </template>
     <template #chat>
       <LazyViewerChat
         v-if="chatOpened"
-        v-show="!phone || chatShown"
+        v-show="!phone || chatShown || !reviewTab"
         :key="drop.id"
         ref="chatRef"
         :asked-at="decisionsAskedAt"

@@ -536,3 +536,83 @@ body {
 #drop-review [data-slot="workbench-tab-button"] {
   padding-inline: 0.5rem;
 }
+
+/* On a phone the review panel is a sheet over the page: it rests below the screen, comes up under the finger
+   (usePhoneSheet sets --sheet-y and --sheet-shade while it moves) and the page stays behind it, dimmed. */
+@media (width < 40rem) {
+  #drop-review[data-phone-sheet] {
+    --vh-workbench-topbar: 3.25rem;
+    --vh-workbench-control: 2.75rem;
+  }
+  #drop-review[data-phone-sheet] > [data-slot="workbench-main"] {
+    display: flex;
+  }
+  #drop-review[data-phone-sheet] > [data-slot="workbench-panel"] {
+    outline: none;
+    position: fixed;
+    /* Safari keeps the layout viewport when its keyboard opens, so ViewerReviewLayout says how much it covers. */
+    inset: calc(var(--sheet-top, 0px) + max(0.75rem, env(safe-area-inset-top))) 0 var(--sheet-bottom, 0px);
+    z-index: 70;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    padding-top: 1.25rem;
+    border-radius: 1rem 1rem 0 0;
+    box-shadow: 0 0 0 100vmax rgb(0 0 0 / calc(0.3 * var(--sheet-shade, 0)));
+    transform: translateY(var(--sheet-y, 100%));
+    transition: none;
+    touch-action: none;
+    overscroll-behavior: contain;
+  }
+  #drop-review[data-phone-sheet][data-panel-open] > [data-slot="workbench-panel"] {
+    --sheet-shade: 1;
+    transform: translateY(var(--sheet-y, 0px));
+  }
+  #drop-review[data-phone-sheet]:not([data-panel-open], [data-sheet-held]) > [data-slot="workbench-panel"] {
+    visibility: hidden;
+  }
+  #drop-review[data-phone-sheet][data-sheet-held] > [data-slot="workbench-panel"] {
+    will-change: transform;
+  }
+  #drop-review[data-phone-sheet] > [data-slot="workbench-panel"]::before {
+    position: absolute;
+    top: 0.5rem;
+    left: 50%;
+    width: 2.25rem;
+    height: 0.25rem;
+    border-radius: 9999px;
+    background: var(--ui-border-accented);
+    content: "";
+    translate: -50%;
+  }
+  #drop-review[data-phone-sheet] [data-slot="workbench-tabs"] {
+    align-self: stretch;
+  }
+  #drop-review[data-phone-sheet] [data-slot="workbench-tab-button"] {
+    min-height: 2.75rem;
+    padding-inline: 0.75rem;
+    font-size: 0.9375rem;
+  }
+  #drop-review[data-phone-sheet] [data-slot="workbench-panel-toggle"] {
+    display: none;
+  }
+  #drop-review[data-phone-sheet] .sheet-close {
+    display: grid;
+    width: 2.75rem;
+    height: 2.75rem;
+    place-items: center;
+    border-radius: 9999px;
+    color: var(--ui-text-toned);
+  }
+  #drop-review[data-phone-sheet] .sheet-close:active {
+    background: var(--ui-bg-elevated);
+  }
+  /* ViteHub's mark rests in the screen's bottom corner, where the sheet has its send button. */
+  :root:has(#drop-review[data-phone-sheet]:is([data-panel-open], [data-sheet-held]))
+    > :is(vitehub-pill, vitehub-tools-off) {
+    display: none;
+  }
+  #drop-review[data-phone-sheet] .sheet-close:focus-visible {
+    outline: 2px solid var(--ui-bg-inverted);
+  }
+}

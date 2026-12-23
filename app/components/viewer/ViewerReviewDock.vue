@@ -141,18 +141,9 @@ watchEffect(() => {
   else style.removeProperty("--vitehub-page-bar")
 })
 const pillObservers = new Map<Element, MutationObserver>()
-const markSide = ref<"start" | "end">()
-function readMark() {
-  const mark = document.querySelector<HTMLElement>(':root > :is(vitehub-pill, vitehub-tools-off)[edge="bottom"]')
-  if (!mark) markSide.value = undefined
-  else markSide.value = Number(mark.style.getPropertyValue("--at") || 100) < 50 ? "start" : "end"
-}
 function observePill(node: Element) {
   if (pillObservers.has(node)) return
-  const childObserver = new MutationObserver(() => {
-    readMark()
-    update()
-  })
+  const childObserver = new MutationObserver(update)
   childObserver.observe(node, { attributes: true, attributeFilter: ["edge", "style"] })
   pillObservers.set(node, childObserver)
 }
@@ -190,13 +181,10 @@ onMounted(() => {
     return changed
   }
   syncPills()
-  readMark()
   useMutationObserver(
     html,
     () => {
-      if (!syncPills()) return
-      readMark()
-      update()
+      if (syncPills()) update()
     },
     { childList: true },
   )
@@ -272,7 +260,6 @@ watch(
       :data-docked="docked || undefined"
       :data-phone-bar="phoneBar || undefined"
       :data-bare="bare || undefined"
-      :data-mark="markSide"
       class="review-dock @container/review-dock pointer-events-none inset-x-2 bottom-(--review-dock-gap) flex max-h-[calc(100%-2rem)] flex-col items-center gap-2 sm:inset-x-4"
       :class="overlay ? 'fixed z-[60]' : 'absolute z-30'"
     >
@@ -365,7 +352,7 @@ watch(
       <div
         v-if="docked || phoneBar"
         ref="bar"
-        class="review-bar pointer-events-auto w-full border-t border-default bg-default px-2 pt-2"
+        class="review-bar pointer-events-auto w-full bg-default"
         :class="!docked && 'sm:hidden'"
       >
         <slot name="bar" />
@@ -437,17 +424,7 @@ watch(
   }
 }
 .review-bar {
-  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
-}
-.review-dock[data-keyboard] .review-bar {
-  padding-bottom: 0.5rem;
-}
-/* ViteHub's mark is 44px wide, 2px from the screen's edge, and hides while the keyboard is up. */
-.review-dock[data-mark="end"]:not([data-keyboard]) .review-bar {
-  padding-inline-end: calc(3rem + env(safe-area-inset-right));
-}
-.review-dock[data-mark="start"]:not([data-keyboard]) .review-bar {
-  padding-inline-start: calc(3rem + env(safe-area-inset-left));
+  padding-bottom: env(safe-area-inset-bottom);
 }
 
 .review-tabs {
@@ -597,6 +574,9 @@ watch(
    left padding. */
 .review-toolbar > :deep(span[aria-hidden="true"]:empty:first-child) {
   display: none;
+}
+.review-toolbar > :deep(div:empty) {
+  position: absolute;
 }
 
 /* Keep PagePill's button styles when a tool also has standalone Tailwind utilities. */
