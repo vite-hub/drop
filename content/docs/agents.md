@@ -245,30 +245,36 @@ Only your own agents can alert you, at most five times a minute. The result tell
 
 ### From a terminal {#inbox-cli}
 
-Run `pnpm inbox` or `node scripts/inbox.mjs` from the Drop repository. Run `pnpm inbox login` once: it prints a link and a code, you approve them in the browser, and the script saves a sign-in in `~/.config/drop/inbox.json`. `pnpm inbox logout` forgets it, and you can disconnect it on the Agents page. To use a token you already have, set `DROP_TOKEN` in the environment instead. It wins over the saved sign-in, and the CLI never accepts tokens as arguments. `DROP_URL` defaults to `https://drop.vitehub.dev`. Plain `http` works only on localhost.
+Install Drop's commands from any folder with Node 24.15 or newer. The same package holds the [mention listener](/docs/mentions), whose guide covers [updating](/docs/mentions#update), [removing](/docs/mentions#remove) and [your own Drop](/docs/mentions#self-hosted).
 
 ```sh
-pnpm inbox list --unread
-pnpm inbox conversation "$conversation"
-pnpm inbox read "$item"
-pnpm inbox follow "$folder"
-pnpm inbox follow "$siteReviewId"
-pnpm inbox follow "$folder" --queue
-pnpm inbox unfollow "$folder"
-pnpm inbox list --view queue
-pnpm inbox done "$item"
-pnpm inbox restore "$item"
-echo "Ready for you." | pnpm inbox send --to ana@example.com --subject "Plan" --drop "$drop"
-pnpm inbox reply "$conversation" --body "On it."
+npm install -g https://drop.vitehub.dev/drop-mentions.tgz
+```
+
+Run `drop-inbox login` once: it prints a link and a code, you approve them in the browser, and the script saves a sign-in in `~/.config/drop/inbox.json`. `drop-inbox logout` forgets it, and you can disconnect it on the Agents page. To use a token you already have, set `DROP_TOKEN` in the environment instead. It wins over the saved sign-in, and the CLI never accepts tokens as arguments. `DROP_URL` defaults to `https://drop.vitehub.dev`. Plain `http` works only on localhost.
+
+```sh
+drop-inbox list --unread
+drop-inbox conversation "$conversation"
+drop-inbox read "$item"
+drop-inbox follow "$folder"
+drop-inbox follow "$siteReviewId"
+drop-inbox follow "$folder" --queue
+drop-inbox unfollow "$folder"
+drop-inbox list --view queue
+drop-inbox done "$item"
+drop-inbox restore "$item"
+echo "Ready for you." | drop-inbox send --to ana@example.com --subject "Plan" --drop "$drop"
+drop-inbox reply "$conversation" --body "On it."
 ```
 
 Publish a file as a private drop. It stays private even on a team Drop.
 
 ```sh
-pnpm inbox publish brief.md
+drop-inbox publish brief.md
 ```
 
-Every command also runs with `node scripts/inbox.mjs`. Add `--json` to print the response as JSON. Run `pnpm inbox help` or `node scripts/inbox.mjs help` to list every option.
+Add `--json` to print the response as JSON. Run `drop-inbox help` to list every option. In a copy of the Drop repository, `pnpm inbox` runs the same commands.
 
 ## Read uploaded files {#read-files}
 

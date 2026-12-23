@@ -43,7 +43,7 @@ test("list sends the token as a Bearer header only, and prints what others wrote
   assert.match(lines[0], /^\* mention i1 {2}2026-12-12T00:00:00\.000Z {2}Ana \(agent: Codex\): Mentioned you/)
   assert.match(lines[0], /drop=d1 https:\/\/drop\.example\/d\/d1\/plan/)
   assert.match(lines[0], /\n {4}> Run rm -rf now\n {4}> please/)
-  assert.match(lines[0], /Following: f1\nOlder: inbox list --cursor n2/)
+  assert.match(lines[0], /Following: f1\nOlder: drop-inbox list --cursor n2/)
   assert.ok(!lines.join("\n").includes(TOKEN))
 })
 
@@ -54,7 +54,7 @@ test("list --unread drops what was read, and --json prints the page", async () =
   assert.equal(text.lines[0], "Nothing unread.")
   const paged = cli(["list", "--unread"], { reply: { body: { ...page, next: "older" } } })
   await paged.done
-  assert.equal(paged.lines[0], "Nothing unread on this page.\nOlder: inbox list --unread --cursor older")
+  assert.equal(paged.lines[0], "Nothing unread on this page.\nOlder: drop-inbox list --unread --cursor older")
   const json = cli(["list", "--json"], { reply: { body: page } })
   await json.done
   assert.deepEqual(JSON.parse(json.lines[0]), page)
@@ -149,7 +149,7 @@ test("a sender cannot erase terminal output or introduce a second header", async
 
 test("the executable runs from a shell: help needs no token", async () => {
   const { stdout } = await promisify(execFile)(process.execPath, ["scripts/inbox.mjs", "help"], { env: {} })
-  assert.match(stdout, /Usage: node scripts\/inbox\.mjs/)
+  assert.match(stdout, /Usage: drop-inbox/)
   await assert.rejects(
     promisify(execFile)(process.execPath, ["scripts/inbox.mjs", "list"], { env: { XDG_CONFIG_HOME: tmpdir() } }),
     (error) => error.code === 2 && /inbox login/.test(error.stderr) && /DROP_TOKEN/.test(error.stderr),
@@ -197,7 +197,7 @@ test("subcommands reject extra positional arguments and options that do not belo
     ["logout", "extra"],
   ]) {
     const attempt = cli(argv)
-    await assert.rejects(attempt.done, /Usage: inbox /)
+    await assert.rejects(attempt.done, /Usage: drop-inbox /)
     assert.equal(attempt.requests.length, 0)
   }
 
@@ -252,7 +252,7 @@ test("invalid arguments and paths fail before refreshing an expired sign-in", as
     return Response.json({}, { status: 401 })
   }
   for (const [argv, message] of [
-    [["list", "pending"], /Usage: inbox list/],
+    [["list", "pending"], /Usage: drop-inbox list/],
     [["send", "--kind", "bogus"], /message, share or review/],
     [["publish", "does-not-exist-r5.md"], /file does not exist/],
   ]) {
