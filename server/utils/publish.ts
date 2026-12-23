@@ -43,6 +43,7 @@ import { createSiteDrop, PreviewPullsInput } from "./review"
 import { createLinkDrop } from "./link-items"
 import { DecisionsInput, toDecisions } from "./decisions"
 import { LabelInput, labeler, syncExistingLabel, withLabels } from "./labels"
+import { alertPhones } from "./push"
 import { requireMultipart, stagedArchive, type StagedApp } from "./app-upload"
 import { readAppArchive, readServerArchive } from "./app-archive"
 import { perDropOrigins } from "./content-origin"
@@ -401,7 +402,6 @@ export async function publishInput(
       return { text: `${text}\n${warning}`, result: { ...drop, notificationError: warning } }
     }
   if (!input.urgent || "reused" in result) return { text, result: drop }
-  const { alertPhones } = await import("./push")
   const phones = await alertPhones(event, who, { title: drop.title, body: changelog, url: drop.url })
   return { text: `${text}\n${phones}`, result: { ...drop, phones } }
 }

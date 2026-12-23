@@ -16,6 +16,7 @@ import { InboxFollowSchema } from "#shared/schemas"
 import { INBOX_DATA, PublicLink, Words } from "../mcp/inbox"
 import type { Identity } from "./identity"
 import { followInbox, inboxConversation, listInbox, readInbox, sendInbox } from "./inbox"
+import { alertPhones } from "./push"
 import { publishTask, TaskInput } from "./inbox-task"
 
 export interface InboxApp {
@@ -286,7 +287,6 @@ export const notifyOperation = define({
       agentMetadata(agent),
     )
     if (!urgent) return sent
-    const { alertPhones } = await import("./push")
     const url = new URL(`/inbox?conversation=${sent.conversationId}`, app.event.url.origin).href
     return { ...sent, phones: await alertPhones(app.event, app.who, { title: subject || "Drop", body, url }) }
   },
