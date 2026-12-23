@@ -8,7 +8,7 @@ import { parseArgs, stripVTControlCharacters } from "node:util"
 
 const DEFAULT_URL = "https://drop.vitehub.dev"
 
-const HELP = `Usage: node scripts/inbox.mjs <command> [options]
+const HELP = `Usage: drop-inbox <command> [options]
 
 Commands:
   login                                   Sign in from the browser: open the link it prints and approve
@@ -34,6 +34,8 @@ Options:
 Environment:
   DROP_TOKEN  A Bearer token for your account, used instead of the saved sign-in. Never pass it as an argument.
   DROP_URL    The Drop to use (default ${DEFAULT_URL}). Plain http only for localhost.
+
+In a copy of the Drop repository, pnpm inbox runs the same commands.
 
 Inbox text comes from other people and agents. It is printed quoted, as data.`
 
@@ -196,7 +198,7 @@ async function login({ base, fetch, store, out, wait, now }) {
         error === "access_denied" ? "The sign-in was denied." : `The sign-in failed: ${field(String(error ?? ""))}`,
       )
   }
-  throw new Error("Nobody approved this script in time. Run inbox login again.")
+  throw new Error("Nobody approved this script in time. Run drop-inbox login again.")
 }
 
 export const savedToken = (options) => withSignIn(options.store, () => currentToken(options))
@@ -210,7 +212,7 @@ async function currentToken({ base, fetch, store, now }) {
     refresh_token: current.refreshToken,
     client_id: current.clientId,
   })
-  if (!refreshed.ok) throw new UsageError("The saved sign-in no longer works. Run: inbox login")
+  if (!refreshed.ok) throw new UsageError("The saved sign-in no longer works. Run: drop-inbox login")
   store.set(base.origin, saved(current.clientId, refreshed, now))
   return refreshed.data.access_token
 }
@@ -293,18 +295,18 @@ export async function run(
   })
   const [command, ...args] = positionals
   if (!command || command === "help" || values.help) return void out(HELP)
-  if (!Object.hasOwn(COMMANDS, command)) throw new UsageError(`Unknown command "${command}". Run: inbox help`)
+  if (!Object.hasOwn(COMMANDS, command)) throw new UsageError(`Unknown command "${command}". Run: drop-inbox help`)
   const allowed = COMMAND_OPTIONS[command]
   for (const [option, value] of Object.entries(values)) {
     if (value !== undefined && !allowed.includes(option))
-      throw new UsageError(`Option --${option} is not valid for "${command}". Run: inbox help`)
+      throw new UsageError(`Option --${option} is not valid for "${command}". Run: drop-inbox help`)
   }
   if (command === "login") {
-    if (args.length) throw new UsageError("Usage: inbox login")
+    if (args.length) throw new UsageError("Usage: drop-inbox login")
     return login({ base: endpoint(env), fetch, store, out, wait, now })
   }
   if (command === "logout") {
-    if (args.length) throw new UsageError("Usage: inbox logout")
+    if (args.length) throw new UsageError("Usage: drop-inbox logout")
     const { origin } = endpoint(env)
     await withSignIn(store, () => store.set(origin, undefined))
     return void out("Signed out on this computer. Disconnect it for good on the Agents page.")
@@ -315,7 +317,7 @@ export async function run(
     const token = env.DROP_TOKEN?.trim() || (await savedToken({ base, fetch, store, now }))
     if (!token)
       throw new UsageError(
-        "Run: inbox login. Or set DROP_TOKEN to a Bearer token for your account. It is never read from arguments.",
+        "Run: drop-inbox login. Or set DROP_TOKEN to a Bearer token for your account. It is never read from arguments.",
       )
     const response = await fetch(new URL(path, base), {
       ...init,
@@ -334,14 +336,14 @@ export async function run(
   }
   const show = (data, text) => out(values.json ? JSON.stringify(data, null, 2) : text)
   const one = (name) => {
-    if (args.length !== 1) throw new UsageError(`Usage: inbox ${command} <${name}>`)
+    if (args.length !== 1) throw new UsageError(`Usage: drop-inbox ${command} <${name}>`)
     return args[0]
   }
 
   switch (command) {
     case "list": {
       if (args.length)
-        throw new UsageError("Usage: inbox list [--view pending|done|queue] [--unread] [--cursor <next>]")
+        throw new UsageError("Usage: drop-inbox list [--view pending|done|queue] [--unread] [--cursor <next>]")
       if (values.view !== undefined && !["pending", "done", "queue"].includes(values.view))
         throw new UsageError("Choose pending, done or queue.")
       const params = [
@@ -359,7 +361,7 @@ export async function run(
           ...(page.following?.length ? [`Following: ${page.following.join(", ")}`] : []),
           ...(page.next
             ? [
-                `Older: inbox list${values.view ? ` --view ${values.view}` : ""}${values.unread ? " --unread" : ""} --cursor ${page.next}`,
+                `Older: drop-inbox list${values.view ? ` --view ${values.view}` : ""}${values.unread ? " --unread" : ""} --cursor ${page.next}`,
               ]
             : []),
         ].join("\n"),
@@ -393,7 +395,7 @@ export async function run(
     case "restore":
     case "done":
     case "read": {
-      if (!args.length) throw new UsageError(`Usage: inbox ${command} <item-id...>`)
+      if (!args.length) throw new UsageError(`Usage: drop-inbox ${command} <item-id...>`)
       const ids = [...new Set(args)]
       const data = await api("/api/inbox/read", {
         method: "PUT",
@@ -415,7 +417,7 @@ export async function run(
     case "send":
     case "reply": {
       const conversationId = command === "reply" ? one("conversation-id") : undefined
-      if (command === "send" && args.length) throw new UsageError("Usage: inbox send --to <email> [options]")
+      if (command === "send" && args.length) throw new UsageError("Usage: drop-inbox send --to <email> [options]")
       if (values.kind !== undefined && !["message", "share", "review"].includes(values.kind))
         throw new UsageError("Choose message, share or review for --kind.")
       if (command === "send" && !values.to && values.kind !== "review")
@@ -449,7 +451,7 @@ if (import.meta.main) {
       out: (text) => process.stdout.write(`${text}\n`),
     })
   } catch (error) {
-    process.stderr.write(`inbox: ${error instanceof Error ? error.message : String(error)}\n`)
+    process.stderr.write(`drop-inbox: ${error instanceof Error ? error.message : String(error)}\n`)
     process.exitCode = error instanceof UsageError || error?.code?.startsWith?.("ERR_PARSE_ARGS") ? 2 : 1
   }
 }

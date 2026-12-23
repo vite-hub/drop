@@ -79,7 +79,7 @@ async function answer(allow: boolean) {
         <template v-if="!userCode || request === 'invalid'">
           <h1 class="text-lg font-semibold tracking-tight text-highlighted">This link has expired</h1>
           <p class="mt-2 text-sm leading-relaxed text-muted">
-            Run <code class="font-mono">inbox login</code> again in your terminal. It prints a fresh link.
+            Run <code class="font-mono">drop-inbox login</code> again in your terminal. It prints a fresh link.
           </p>
         </template>
 
@@ -124,7 +124,7 @@ async function answer(allow: boolean) {
           </ul>
           <p class="mt-3 text-sm leading-relaxed text-muted">
             It acts as {{ user?.email ?? user?.name ?? "you" }}. Allow it only if you just ran
-            <code class="font-mono">inbox login</code> and the terminal shows this code.
+            <code class="font-mono">drop-inbox login</code> and the terminal shows this code.
           </p>
           <p class="mt-4 rounded-lg bg-muted p-4 text-center font-mono text-2xl font-semibold tracking-[0.2em]">
             {{ shown }}

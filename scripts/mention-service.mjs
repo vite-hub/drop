@@ -5,7 +5,7 @@ import { setTimeout as sleep } from "node:timers/promises"
 import { fileStore, withLock } from "./inbox.mjs"
 import { failure, readJson, readText, runCommand, writeJson, writePrivate } from "./local.mjs"
 
-const SCRIPTS = ["inbox.mjs", "local.mjs", "mention-service.mjs", "mentions.mjs"]
+export const SCRIPTS = ["inbox.mjs", "local.mjs", "mention-service.mjs", "mentions.mjs"]
 const LOG = "listener.log"
 const UNIT = "drop-mentions.service"
 const LABEL = "dev.vitehub.drop.mentions"

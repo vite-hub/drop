@@ -10,10 +10,10 @@ import { endpoint, field, fileStore, savedToken, UsageError, withLock } from "./
 import { failure, readJson, runCommand, writeJson } from "./local.mjs"
 import { mentionService } from "./mention-service.mjs"
 
-const HELP = `Usage: node scripts/mentions.mjs <command> [options]
+const HELP = `Usage: drop-mentions <command> [options]
 
 Wakes a Codex or Claude Code session when someone mentions it or replies to it on Drop.
-Sign in once first: node scripts/inbox.mjs login
+Sign in once first: drop-inbox login
 
 Commands:
   connect [codex|claude <session-id>]     Let Drop wake this session. Inside a session, run it without arguments.
@@ -29,7 +29,9 @@ Connecting the first session starts one listener in the background, with systemd
 It starts again when you log in, and disconnecting the last session removes it.
 
 Environment:
-  DROP_TOKEN, DROP_URL  As in scripts/inbox.mjs`
+  DROP_TOKEN, DROP_URL  As in: drop-inbox help
+
+In a copy of the Drop repository, pnpm mentions and pnpm inbox run the same commands.`
 
 const EVENTS = "io.modelcontextprotocol/events"
 const EVENT = "agent.mentioned"
@@ -125,7 +127,7 @@ function dropClient(base, { env, fetch, signal: stop, store = fileStore(env), no
   const token = async () => {
     if (env.DROP_TOKEN?.trim() && endpoint(env).origin === base.origin) return env.DROP_TOKEN.trim()
     const saved = await savedToken({ base, fetch, store, now })
-    if (!saved) throw new UsageError("Not signed in. Run: node scripts/inbox.mjs login")
+    if (!saved) throw new UsageError("Not signed in. Run: drop-inbox login")
     return saved
   }
   const send = async (method, params, { id, signal }) =>
@@ -448,7 +450,7 @@ async function follow(session, { store, signIn, client, wake, log, signal, now, 
       say(binding ? text.replaceAll(binding.key, "[key]") : text)
       if (error?.code === FORBIDDEN) {
         say(
-          "Drop no longer lets this agent in. Sign in again with: node scripts/inbox.mjs login. With a DROP_TOKEN, restart with a new one",
+          "Drop no longer lets this agent in. Sign in again with: drop-inbox login. With a DROP_TOKEN, restart with a new one",
         )
         while (!signal.aborted && bound(binding) && isDeepStrictEqual(signIn(binding.origin), signedIn))
           await wait(BUSY_RETRY, signal)
@@ -484,12 +486,12 @@ export async function listen({ env, fetch, store, wake, log, signal, now = Date.
 function currentSession(env) {
   const found = Object.entries(SESSION_VARIABLE).filter(([, name]) => UUID.test(env[name] ?? ""))
   if (found.length !== 1)
-    throw new UsageError("Name the session: mentions connect codex <session-id>, or claude <session-id>.")
+    throw new UsageError("Name the session: drop-mentions connect codex <session-id>, or claude <session-id>.")
   const [[agent, name]] = found
   return [agent, env[name]]
 }
 
-const BY_HAND = "Keep this running to wake it: node scripts/mentions.mjs listen"
+const BY_HAND = "Keep this running to wake it: drop-mentions listen"
 
 async function startListener({ service, env, fetch, base, key }) {
   const { DROP_TOKEN, ...signedIn } = env
@@ -505,14 +507,14 @@ async function startListener({ service, env, fetch, base, key }) {
   try {
     const { state } = await service.reconcile({ verify })
     return state === "on"
-      ? "A background listener wakes it, also after you log in again. To stop that: node scripts/mentions.mjs autostart off"
+      ? "A background listener wakes it, also after you log in again. To stop that: drop-mentions autostart off"
       : `Autostart is off. ${BY_HAND}`
   } catch (error) {
     return [
       `The background listener did not start: ${field(error.message).replaceAll(key, "[key]")}`,
       temporary
         ? "The session stays connected. To start it, connect again without DROP_TOKEN"
-        : "The session stays connected. To try again: node scripts/mentions.mjs autostart on",
+        : "The session stays connected. To try again: drop-mentions autostart on",
       BY_HAND,
     ].join("\n")
   }
@@ -520,26 +522,27 @@ async function startListener({ service, env, fetch, base, key }) {
 
 async function autostart({ args, env, store, service, out }) {
   const [choice] = args
-  if (args.length !== 1 || !["on", "off"].includes(choice)) throw new UsageError("Usage: mentions autostart off|on")
+  if (args.length !== 1 || !["on", "off"].includes(choice))
+    throw new UsageError("Usage: drop-mentions autostart off|on")
   const signIn = fileStore(env)
   const { state } = await service.reconcile({
     choice,
     verify() {
       if (!store.list().some(({ origin }) => signIn.get(origin)))
-        throw new UsageError("Not signed in. Run: node scripts/inbox.mjs login")
+        throw new UsageError("Not signed in. Run: drop-inbox login")
     },
   })
   const said = {
     on: "The background listener is running. It starts again when you log in.",
     idle: "Autostart is on. The background listener starts when you connect a session.",
-    off: "Autostart is off. The sessions stay connected. To wake them yourself: node scripts/mentions.mjs listen",
+    off: "Autostart is off. The sessions stay connected. To wake them yourself: drop-mentions listen",
   }
   out(said[state])
 }
 
 async function disconnect({ args, env, store, service, out }) {
   const session = args[0] ?? currentSession(env)[1]
-  if (args.length > 1 || !UUID.test(session)) throw new UsageError("Usage: mentions disconnect [<session-id>]")
+  if (args.length > 1 || !UUID.test(session)) throw new UsageError("Usage: drop-mentions disconnect [<session-id>]")
   const connected = Boolean(store.get(session))
   if (connected) {
     await store.remove(session)
@@ -550,7 +553,7 @@ async function disconnect({ args, env, store, service, out }) {
     ;({ removed } = await service.reconcile())
   } catch (error) {
     throw new Error(
-      `The background listener is still installed: ${field(error.message)}. To remove it, run this in your own terminal: node scripts/mentions.mjs disconnect ${session}`,
+      `The background listener is still installed: ${field(error.message)}. To remove it, run this in your own terminal: drop-mentions disconnect ${session}`,
       { cause: error },
     )
   }
@@ -561,7 +564,7 @@ async function disconnect({ args, env, store, service, out }) {
 async function connect({ args, values, env, fetch, stdin, store, service, out }) {
   const [agent, session] = args.length ? args : currentSession(env)
   if (!Object.hasOwn(HARNESS, agent) || !UUID.test(session ?? "") || args.length > 2)
-    throw new UsageError("Usage: mentions connect [codex|claude <session-id>] [--drop <id>] [--cwd <folder>]")
+    throw new UsageError("Usage: drop-mentions connect [codex|claude <session-id>] [--drop <id>] [--cwd <folder>]")
   const cwd = resolve(values.cwd ?? ".")
   if (!statSync(cwd, { throwIfNoEntry: false })?.isDirectory()) throw new UsageError(`There is no folder ${cwd}.`)
   const given = values["key-stdin"] ? ((await stdin?.()) ?? "").trim() : undefined
@@ -606,7 +609,7 @@ export async function run(argv, { env = process.env, fetch = globalThis.fetch, s
   const store = sessionStore(env)
   const service = mentionService({ env, sessions: store.list, ...system })
   if (command === "connect") return connect({ args, values, env, fetch, stdin, store, service, out })
-  if (Object.keys(values).length) throw new UsageError(`"${command}" takes no options. Run: mentions help`)
+  if (Object.keys(values).length) throw new UsageError(`"${command}" takes no options. Run: drop-mentions help`)
   const log = (session, text) => err(`${new Date().toISOString()} ${session.slice(0, 8)} ${text}`)
   switch (command) {
     case "disconnect":
@@ -621,7 +624,7 @@ export async function run(argv, { env = process.env, fetch = globalThis.fetch, s
       err(`Listening for ${store.list().length} connected sessions. Stop with Ctrl+C.`)
       return listen({ env, fetch, store, signal, log, wake: commandWaker({ env, store }) })
     default:
-      throw new UsageError(`Unknown command "${command}". Run: mentions help`)
+      throw new UsageError(`Unknown command "${command}". Run: drop-mentions help`)
   }
 }
 
@@ -640,7 +643,7 @@ if (import.meta.main) {
       signal: stop.signal,
     })
   } catch (error) {
-    process.stderr.write(`mentions: ${error instanceof Error ? error.message : String(error)}\n`)
+    process.stderr.write(`drop-mentions: ${error instanceof Error ? error.message : String(error)}\n`)
     process.exitCode = error instanceof UsageError || error?.code?.startsWith?.("ERR_PARSE_ARGS") ? 2 : 1
   }
 }

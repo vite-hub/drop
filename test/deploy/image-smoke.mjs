@@ -75,6 +75,10 @@ try {
   const health = await start(image)
   assert.equal(health.ok, true)
   assert.equal(health.version, version)
+  const listener = await fetch(`http://127.0.0.1:${port}/drop-mentions.tgz`)
+  assert.equal(listener.status, 200)
+  assert.equal(listener.headers.get("cache-control"), "public, no-cache")
+  assert.deepEqual([...new Uint8Array(await listener.arrayBuffer()).slice(0, 2)], [0x1f, 0x8b])
   const logs = stop()
   if (previous) {
     assert.deepEqual(JSON.parse(query("SELECT value FROM smoke_marker")), [{ value: "from the previous image" }])

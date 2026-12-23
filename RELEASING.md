@@ -8,7 +8,7 @@ Drop has one version, the `version` in the root `package.json`. A release publis
 | The browser extension | The Chrome Web Store and Firefox Add-ons, plus its packages on the GitHub release |
 | The notes | The GitHub release `vX.Y.Z`, and **What's new** in every Drop that runs the version |
 
-**drop.vitehub.dev doesn't wait for a release.** Workers Builds deploys every push to `main`, and the image tags `main` and `sha-<commit>` follow it too. A release is for what people install and pin: the image a self-hoster runs and the extension in their browser.
+**drop.vitehub.dev doesn't wait for a release.** Workers Builds deploys every push to `main`, and the image tags `main` and `sha-<commit>` follow it too. A release is for what people install and pin: the image a self-hoster runs and the extension in their browser. The [mention listener](content/docs/mentions.md) follows the site instead: every build packs it as `/drop-mentions.tgz` with the current version, so its scripts can change while the number stays the same.
 
 ## How a release happens
 

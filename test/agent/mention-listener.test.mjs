@@ -570,7 +570,7 @@ test("disconnect takes one session id and never another path", async () => {
   const signIn = join(root, "config/drop/inbox.json")
   writeFileSync(signIn, "{}")
   for (const args of [["../inbox"], [""], [CODEX, CLAUDE]])
-    await assert.rejects(mentions(["disconnect", ...args]), /Usage: mentions disconnect/)
+    await assert.rejects(mentions(["disconnect", ...args]), /Usage: drop-mentions disconnect/)
   assert.ok(existsSync(signIn) && store.get(CODEX))
 })
 

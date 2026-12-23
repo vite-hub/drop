@@ -24,6 +24,7 @@ import { deployment, type Host } from "./scripts/deployment.ts"
 import { legacyViteHubRoutes } from "./scripts/legacy-vitehub-routes.ts"
 import { serverAppRuntime } from "./scripts/server-app-runtime.ts"
 import { evlogOptions } from "./scripts/logging.ts"
+import { packMentions } from "./scripts/mention-package.ts"
 import { parseNotes } from "./scripts/release-notes.mjs"
 
 declare module "nuxt/schema" {
@@ -52,6 +53,8 @@ const liveEditing = host === "cloudflare" || host === "vps"
 const files = {
   serve: { route: "/f", authorize: true, anonymous: true, headers: { "Cache-Control": "private, no-cache" } },
 } as const
+
+const mentionPackage = fileURLToPath(new URL("./.nuxt/drop-mentions", import.meta.url))
 
 const HOSTED_D1 = "d634358e-4605-45ca-970f-d390584795a5"
 
@@ -354,6 +357,7 @@ export default defineNuxtConfig({
     "/acceptable-use": { appLayout: "docs" },
     "/abuse": { appLayout: "docs" },
     "/pricing": { appLayout: "docs" },
+    "/drop-mentions.tgz": { headers: { "cache-control": "public, no-cache" } },
     "/vendor/modern-screenshot/**": VENDOR_CROSS_ORIGIN,
     "/vendor/fonts/geist/**": VENDOR_CROSS_ORIGIN,
   },
@@ -444,6 +448,7 @@ export default defineNuxtConfig({
       },
     },
     publicAssets: [
+      { baseURL: "/", dir: mentionPackage },
       { baseURL: "/vendor/pdfjs/wasm", dir: "node_modules/pdfjs-dist/wasm", maxAge: 60 * 60 * 24 * 365 },
       { baseURL: "/vendor/medium-zoom", dir: "node_modules/medium-zoom/dist", maxAge: 60 * 60 * 24 * 365 },
       { baseURL: "/vendor/modern-screenshot", dir: "node_modules/modern-screenshot/dist", maxAge: 60 * 60 * 24 * 365 },
@@ -458,6 +463,9 @@ export default defineNuxtConfig({
   hooks: {
     "nitro:config": function (config) {
       config.errorHandler = [contentErrorHandler, ...[config.errorHandler ?? []].flat()]
+    },
+    "nitro:build:before": async (nitro) => {
+      if (!nitro.options.dev) await packMentions(mentionPackage)
     },
   },
 })

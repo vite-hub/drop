@@ -195,7 +195,7 @@ test("autostart off stops the listener, keeps the sessions and survives reconnec
 
   const said = await connect("claude")
   assert.match(said, /Autostart is off/)
-  assert.match(said, /mentions\.mjs listen/)
+  assert.match(said, /drop-mentions listen/)
   await mentions(["disconnect", CODEX])
   await mentions(["disconnect", CLAUDE])
   await connect()
@@ -207,7 +207,7 @@ test("autostart off stops the listener, keeps the sessions and survives reconnec
   await mentions(["disconnect", CODEX])
   assert.match(await mentions(["autostart", "on"]), /starts when you connect/)
   for (const args of [[], ["maybe"], ["on", "off"]])
-    await assert.rejects(mentions(["autostart", ...args]), /Usage: mentions autostart/)
+    await assert.rejects(mentions(["autostart", ...args]), /Usage: drop-mentions autostart/)
 })
 
 test("a refused first setup keeps the session, leaves no files and says how to go on", async () => {
@@ -215,7 +215,7 @@ test("a refused first setup keeps the session, leaves no files and says how to g
     failing(verb)
     const said = await connect()
     assert.match(said, /did not start: systemctl --user .+Operation not permitted/)
-    assert.match(said, /autostart on\n.+mentions\.mjs listen/)
+    assert.match(said, /autostart on\n.+drop-mentions listen/)
     assert.deepEqual(connected(), [CODEX])
     assert.ok(!existsSync(unit()) && !existsSync(copy()), verb)
   }
@@ -257,7 +257,7 @@ test("without a supported manager or a saved sign-in, the session stays connecte
 
   fileStore(env).set(ORIGIN, undefined)
   env.DROP_TOKEN = "temporary-token"
-  assert.match(await connect(), /did not start: Not signed in\. Run: node scripts\/inbox\.mjs login/)
+  assert.match(await connect(), /did not start: Not signed in\. Run: drop-inbox login/)
   await assert.rejects(mentions(["autostart", "on"]), /Not signed in/)
   fileStore(env).set(ORIGIN, { accessToken: "refused", expiresAt: Date.now() + 3_600_000 })
   assert.match(await connect(), /did not start: Drop refused tools\/call: Sign in again/)

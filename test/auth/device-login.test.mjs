@@ -1,4 +1,4 @@
-// `inbox login` end to end against a real Better Auth: the script registers, asks for a device code, a person approves
+// `drop-inbox login` end to end against a real Better Auth: the script registers, asks for a device code, a person approves
 // it in the browser, and the token it saves passes the check every Drop route runs on an MCP token.
 import assert from "node:assert/strict"
 import { mkdtempSync, readdirSync, readFileSync, statSync } from "node:fs"
