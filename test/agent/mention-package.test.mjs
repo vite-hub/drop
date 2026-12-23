@@ -112,7 +112,7 @@ test("the package holds the four scripts and the licence, and asks npm for nothi
   assert.deepEqual(files.sort(), ["LICENSE", "package.json", ...SCRIPTS].map((name) => `package/${name}`).sort())
 
   const url = `${origin}/drop-mentions.tgz`
-  await npm("install", "-g", url)
+  await npm("install", "-g", "--allow-remote=root", url)
   assert.deepEqual([...new Set(calls.map(({ path }) => path))], ["/drop-mentions.tgz"])
   const installed = at("prefix/lib/node_modules/@vite-hub/drop-mentions")
   const manifest = JSON.parse(readFileSync(join(installed, "package.json"), "utf8"))
@@ -130,7 +130,7 @@ test.runIf(["linux", "darwin"].includes(process.platform))(
     const service = at("config/drop/listener")
     const session = (id) => readFileSync(at("config/drop/sessions", `${id}.json`), "utf8")
     const signIn = () => readFileSync(at("config/drop/inbox.json"), "utf8")
-    await npm("install", "-g", url)
+    await npm("install", "-g", "--allow-remote=root", url)
     assert.match(await run("drop-mentions", ["help"]), /Usage: drop-mentions <command>[\s\S]+drop-inbox login/)
     assert.match(await run("drop-inbox", ["help"]), /Usage: drop-inbox <command>/)
     await assert.rejects(run("drop-mentions", ["connect", "codex", CODEX, "--drop", "plan"]), {
@@ -154,7 +154,7 @@ test.runIf(["linux", "darwin"].includes(process.platform))(
     appendFileSync(at("package/mentions.mjs"), "// newer\n")
     await run("npm", ["pack", at("package"), "--pack-destination", root])
     tarball = readFileSync(at(`vite-hub-drop-mentions-${version}.tgz`))
-    await npm("install", "-g", url)
+    await npm("install", "-g", "--allow-remote=root", url)
     rmSync(at("manager.log"))
     assert.match(await run("drop-mentions", ["autostart", "on"]), /is running/)
     assert.match(readFileSync(join(service, "mentions.mjs"), "utf8"), /\/\/ newer\n$/)

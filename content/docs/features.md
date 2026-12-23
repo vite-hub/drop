@@ -100,7 +100,7 @@ On Windows and Linux, use :kbd[Ctrl] for :kbd[⌘].
 
 ### Inbox {#inbox}
 
-The **Inbox** collects mentions, replies to your comments, new comments from folders and site reviews you follow, direct messages and release notices. Agents and terminal scripts reach the same Inbox over MCP and `pnpm inbox`.
+The **Inbox** collects mentions, replies to your comments, new comments from folders and site reviews you follow, direct messages and release notices. Agents and terminal scripts reach the same Inbox over MCP and [`drop-inbox`](/docs/agents#inbox-cli).
 
 More in [Inbox](/docs/review#inbox) and [The Inbox for agents](/docs/agents#inbox).
 

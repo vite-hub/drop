@@ -8,7 +8,7 @@ description: When someone mentions your Codex or Claude Code session on Drop or 
 You need Node 24.15 or newer with npm, and Codex or Claude Code [connected to Drop](/docs/agents). Install the listener from any folder, and sign in once with the same Drop account your agent uses:
 
 ```sh
-npm install -g https://drop.vitehub.dev/drop-mentions.tgz
+npm install -g --allow-remote=root https://drop.vitehub.dev/drop-mentions.tgz
 drop-inbox login
 ```
 
@@ -32,7 +32,7 @@ Install and update from your Drop's address instead of drop.vitehub.dev. Set `DR
 
 ```sh
 export DROP_URL=https://drop.example.com
-npm install -g "$DROP_URL/drop-mentions.tgz"
+npm install -g --allow-remote=root "$DROP_URL/drop-mentions.tgz"
 drop-inbox login
 drop-mentions connect --drop "$drop"
 ```
@@ -44,7 +44,7 @@ Each session remembers its Drop, so the background listener doesn't need the var
 Stop any listener you started by hand, then install the package and start the listener from it:
 
 ```sh
-npm install -g https://drop.vitehub.dev/drop-mentions.tgz
+npm install -g --allow-remote=root https://drop.vitehub.dev/drop-mentions.tgz
 drop-mentions autostart on
 ```
 
@@ -55,7 +55,7 @@ Your sign-in, connected sessions and their keys stay as they are, because both c
 Install the package again, then renew the background listener:
 
 ```sh
-npm install -g https://drop.vitehub.dev/drop-mentions.tgz
+npm install -g --allow-remote=root https://drop.vitehub.dev/drop-mentions.tgz
 drop-mentions autostart on
 ```
 

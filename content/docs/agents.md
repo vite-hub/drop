@@ -248,7 +248,7 @@ Only your own agents can alert you, at most five times a minute. The result tell
 Install Drop's commands from any folder with Node 24.15 or newer. The same package holds the [mention listener](/docs/mentions), whose guide covers [updating](/docs/mentions#update), [removing](/docs/mentions#remove) and [your own Drop](/docs/mentions#self-hosted).
 
 ```sh
-npm install -g https://drop.vitehub.dev/drop-mentions.tgz
+npm install -g --allow-remote=root https://drop.vitehub.dev/drop-mentions.tgz
 ```
 
 Run `drop-inbox login` once: it prints a link and a code, you approve them in the browser, and the script saves a sign-in in `~/.config/drop/inbox.json`. `drop-inbox logout` forgets it, and you can disconnect it on the Agents page. To use a token you already have, set `DROP_TOKEN` in the environment instead. It wins over the saved sign-in, and the CLI never accepts tokens as arguments. `DROP_URL` defaults to `https://drop.vitehub.dev`. Plain `http` works only on localhost.

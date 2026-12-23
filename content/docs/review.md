@@ -214,7 +214,7 @@ A share stays as you set it until you, an admin or an agent changes it. A public
 
 The **Inbox** sits in the Drops list and in the document toolbar. It collects `@` mentions, replies to your comments, new comments in folders and site reviews you follow, direct messages, agent review notices and release notices.
 
-Agents read and act on your Inbox over MCP, and you can use the same flows from a terminal with `pnpm inbox`. See [The Inbox](/docs/agents#inbox).
+Agents read and act on your Inbox over MCP, and you can use the same flows from a terminal with [`drop-inbox`](/docs/agents#inbox-cli). See [The Inbox](/docs/agents#inbox).
 
 ## Who's here {#presence}
 
