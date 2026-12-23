@@ -102,6 +102,19 @@ select{max-width:min(18rem,90vw);padding:6px 10px;border:1px solid GrayText;bord
     variables.forEach((name, index) => el.style.setProperty(name, values[index]!))
   }
 
+  // oxlint-disable-next-line unicorn/consistent-function-scoping -- showScreens is written into the copy as text
+  function draw(canvas: HTMLCanvasElement, source: string) {
+    const image = new Image()
+    const { draw: wanted } = canvas.dataset
+    image.addEventListener("load", () => {
+      if (canvas.dataset.draw !== wanted) return
+      const context = canvas.getContext("2d")!
+      context.clearRect(0, 0, canvas.width, canvas.height)
+      context.drawImage(image, 0, 0, canvas.width, canvas.height)
+    })
+    image.src = source
+  }
+
   function prepare(el: HTMLElement, targets: string[]) {
     for (const name of el.getAttributeNames()) {
       const text = el.getAttribute(name)!
@@ -113,11 +126,7 @@ select{max-width:min(18rem,90vw);padding:6px 10px;border:1px solid GrayText;bord
     const { localName, dataset } = el
     if (localName === "style") el.textContent = fill(el.textContent)
     if (dataset.indeterminate !== undefined && el instanceof HTMLInputElement) el.indeterminate = true
-    if (dataset.draw && el instanceof HTMLCanvasElement) {
-      const image = new Image()
-      image.addEventListener("load", () => el.getContext("2d")!.drawImage(image, 0, 0))
-      image.src = dataset.draw
-    }
+    if (dataset.draw && el instanceof HTMLCanvasElement) draw(el, dataset.draw)
     if (el.matches("a, area")) el.addEventListener("click", (event) => event.preventDefault())
     const target = targets[Number(dataset.link ?? -1)]
     if (!target) return
@@ -145,7 +154,7 @@ select{max-width:min(18rem,90vw);padding:6px 10px;border:1px solid GrayText;bord
     }
   }
 
-  let scenes: { el: HTMLElement; anchor: HTMLElement; steps: Scene["steps"]; at: number }[] = []
+  let scenes: { el: HTMLElement; anchor: HTMLElement; steps: Scene["steps"]; frames: string[]; at: number }[] = []
 
   function readScenes() {
     scenes = [root, body, ...elements].flatMap((el) => {
@@ -155,7 +164,10 @@ select{max-width:min(18rem,90vw);padding:6px 10px;border:1px solid GrayText;bord
       const { depth, steps } = JSON.parse(el.dataset.scenes) as Scene
       let anchor = el.parentElement ?? root
       for (let up = depth; up > 0; up--) anchor = anchor.parentElement ?? root
-      return [{ el, anchor, steps, at: -1 }]
+      // SAFETY: see `assets`.
+      // doctor-disable-next-line typescript/boundaries/no-unvalidated-deserialization
+      const frames = JSON.parse(el.dataset.frames ?? "[]") as string[]
+      return [{ el, anchor, steps, frames, at: -1 }]
     })
   }
 
@@ -164,7 +176,7 @@ select{max-width:min(18rem,90vw);padding:6px 10px;border:1px solid GrayText;bord
 
   function playScenes() {
     for (const scene of scenes) {
-      const { el, anchor, steps } = scene
+      const { el, anchor, steps, frames } = scene
       const top = anchor.getBoundingClientRect().top / innerHeight
       const at = Math.max(
         0,
@@ -178,6 +190,8 @@ select{max-width:min(18rem,90vw);padding:6px 10px;border:1px solid GrayText;bord
           el.classList.add(...words(value))
         } else if (value === null) el.removeAttribute(name)
         else el.setAttribute(name, value)
+      const frame = frames[Number(steps[at]!.attributes["data-draw"] ?? -1)]
+      if (frame && el instanceof HTMLCanvasElement) draw(el, frame)
     }
   }
   addEventListener("scroll", playScenes, { passive: true })

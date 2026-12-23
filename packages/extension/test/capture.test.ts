@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import { fetchAsset } from "../lib/assets"
 import { captureScreen, discardCapture, recoverFiles, saveCapture, stopCapture } from "../lib/capture"
-import { crawl, destinations, routerLinks, TooLarge } from "../lib/crawl"
+import { crawl, destinations, routerLinks, TooLarge, waitForPage } from "../lib/crawl"
 import { readScreen, type Screen } from "../lib/screen"
 import { snapshotHtml } from "../lib/snapshot"
 import { session } from "../lib/storage"
@@ -287,6 +287,11 @@ test("bounds automatic visits even when every discovered path is unavailable", a
   )
   expect(canVisit).toHaveBeenCalledTimes(99)
   expect(append).not.toHaveBeenCalled()
+})
+
+test("keeps waiting for a page while someone looks at its tab", async () => {
+  vi.mocked(fakeBrowser.tabs.get).mockResolvedValue({ active: true, status: "complete", url: origin + "/" } as never)
+  expect((await waitForPage(1))?.href).toBe(origin + "/")
 })
 
 /** Crawls a site given as each page's links, or as the page it redirects to. */

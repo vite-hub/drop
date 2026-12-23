@@ -109,7 +109,7 @@ function inspect() {
   }
 }
 
-async function look(tab, { scroll = true, view = false } = {}) {
+async function look(tab, { scroll = true, view = false, fades = false } = {}) {
   await browser.run(tab, read, scroll)
   await browser.run(tab, still)
   const info = await browser.run(tab, inspect)
@@ -129,13 +129,20 @@ async function look(tab, { scroll = true, view = false } = {}) {
     )
     if (at === y) break
     await browser.run(tab, still)
-    shots.push({ png: await browser.shot(tab), y: (y = at) })
+    let png = await browser.shot(tab)
+    for (let same = !fades; !same;) {
+      await new Promise((resolve) => setTimeout(resolve, 600))
+      const later = await browser.shot(tab)
+      same = Buffer.compare(png, later) === 0
+      png = later
+    }
+    shots.push({ png, y: (y = at) })
   }
   return { ...info, image: await stitch(shots, y + 768) }
 }
 
 const prepare = { "/scrolled": () => scrollTo({ top: 700, behavior: "instant" }) }
-const lookOptions = (path) => (prepare[path] ? { scroll: false, view: true } : {})
+const lookOptions = (path) => (prepare[path] ? { scroll: false, view: true } : { fades: path === "/scenes" })
 
 async function original(url, path, view) {
   const tab = await browser.open(url, view)

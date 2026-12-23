@@ -4,7 +4,9 @@ export interface Scene {
 }
 
 declare global {
-  var dropScenes: { played: WeakMap<Element, Scene>; shown: WeakSet<Element> } | undefined
+  var dropScenes:
+    | { played: WeakMap<Element, Scene>; shown: WeakSet<Element>; films: Map<Element, string[]> }
+    | undefined
 }
 
 export async function recordScenes() {
@@ -13,7 +15,8 @@ export async function recordScenes() {
   const step = Math.max(innerHeight / 4, end / 60)
   const played = new WeakMap<Element, Scene>()
   const shown = new WeakSet<Element>()
-  globalThis.dropScenes = { played, shown }
+  const films = new Map<Element, string[]>()
+  globalThis.dropScenes = { played, shown, films }
   if (end < 1) return
 
   // oxlint-disable-next-line unicorn/consistent-function-scoping -- recordScenes runs inside the page
@@ -25,11 +28,11 @@ export async function recordScenes() {
       }
       await new Promise<unknown>((resolve) => {
         const { port1, port2 } = new MessageChannel()
-        port1.addEventListener("message", resolve, { once: true })
+        const next = document.hidden ? resolve : () => requestAnimationFrame(resolve)
+        port1.addEventListener("message", next, { once: true })
         port1.start()
-        if (document.hidden) return port2.postMessage(0)
-        requestAnimationFrame(resolve)
-        setTimeout(resolve, 200)
+        port2.postMessage(0)
+        if (!document.hidden) setTimeout(resolve, 200)
       })
       for (const animation of document.getAnimations()) if ("transitionProperty" in animation) animation.finish()
     }
@@ -41,20 +44,99 @@ export async function recordScenes() {
       (el === root || el === body ? /^(class|data-.*)$/ : /^(class|style|hidden|open|aria-.*|data-.*)$/).test(name),
     )
 
+  const MAX_FRAMES = 8
+  const reels = new Map<
+    HTMLCanvasElement,
+    { looks: Uint8ClampedArray[]; frames: string[]; cuts: number[]; at: number }
+  >()
+  const restless = new WeakSet<HTMLCanvasElement>()
+  const sample = Object.assign(document.createElement("canvas"), { width: 32, height: 32 }).getContext("2d", {
+    willReadFrequently: true,
+  })!
+
+  function glance(canvas: HTMLCanvasElement): Uint8ClampedArray | undefined {
+    sample.clearRect(0, 0, 32, 32)
+    try {
+      sample.drawImage(canvas, 0, 0, 32, 32)
+      const { data } = sample.getImageData(0, 0, 32, 32)
+      return data.some((value, index) => value !== data[index % 4]) ? data : undefined
+    } catch {
+      return undefined
+    }
+  }
+
+  // oxlint-disable-next-line unicorn/consistent-function-scoping -- recordScenes runs inside the page
+  const withFrame = (look: string, frame: number) => JSON.stringify([...JSON.parse(look), ["data-draw", String(frame)]])
+
+  // oxlint-disable-next-line unicorn/consistent-function-scoping -- recordScenes runs inside the page
+  const alike = (a: Uint8ClampedArray, b: Uint8ClampedArray, slack = 12) =>
+    a.reduce((count, value, index) => count + Number(Math.abs(value - b[index]!) > slack), 0) < 16
+
+  let patience = 3000
+  async function rest() {
+    while (patience > 0 && [...document.images].some((image) => !image.complete && image.loading !== "lazy")) {
+      const before = performance.now()
+      await settle()
+      patience -= performance.now() - before
+    }
+    for (const until = performance.now() + 200; performance.now() < until;) await settle()
+  }
+
+  async function film(index: number, moved: boolean) {
+    const canvases = [...document.querySelectorAll("canvas")].filter((canvas) => {
+      const { top, bottom, width } = canvas.getBoundingClientRect()
+      return width && bottom > 0 && top < innerHeight && canvas.checkVisibility() && !restless.has(canvas)
+    })
+    if (canvases.length && moved) await rest()
+    for (const canvas of canvases) {
+      const reel = reels.get(canvas) ?? { looks: [], frames: [], cuts: [], at: 0 }
+      const last = reel.looks[reel.at]
+      let look = glance(canvas)
+      if (!look || (last && alike(last, look))) continue
+      let still = false
+      for (let tries = 0; tries < 6 && !still; tries++) {
+        await rest()
+        const next = glance(canvas)
+        still = !!next && alike(look, next, tries < 5 ? 6 : 12)
+        look = next ?? look
+      }
+      const known = reel.looks.findIndex((other) => alike(other, look!))
+      if (!still || (known < 0 && reel.looks.length === MAX_FRAMES)) {
+        restless.add(canvas)
+        reels.delete(canvas)
+        continue
+      }
+      if (known < 0) reel.frames.push(canvas.toDataURL("image/webp", 0.9))
+      reel.at = known < 0 ? reel.looks.push(look) - 1 : known
+      reels.set(canvas, reel)
+    }
+    for (const reel of reels.values()) reel.cuts[index] = reel.at
+  }
+
   const offsets: number[] = []
   const looks = new Map<Element, string[]>()
   for (let y = 0; ; y = Math.min(end, y + step)) {
     scrollTo({ top: y, behavior: "instant" })
     await settle()
+    let moved = false
     for (const el of [root, body, ...body.querySelectorAll("*")]) {
       const seen = looks.get(el) ?? []
       looks.set(el, seen)
       seen[offsets.length] = JSON.stringify(lookOf(el))
+      moved ||= seen.at(-1) !== seen.at(-2)
       const { visibility, display } = getComputedStyle(el)
       if (visibility === "visible" && display !== "none") shown.add(el)
     }
+    await film(offsets.length, moved)
     offsets.push(y)
     if (y >= end) break
+  }
+
+  for (const [canvas, { frames, cuts }] of reels) {
+    if (frames.length < 2) continue
+    films.set(canvas, frames)
+    const seen = looks.get(canvas)
+    seen?.forEach((look, index) => (seen[index] = withFrame(look, cuts[index] ?? 0)))
   }
 
   const bottom = scrollY
@@ -68,8 +150,8 @@ export async function recordScenes() {
   scrollTo({ top: 0, behavior: "instant" })
   await settle()
   for (const { el, seen, chain, tops } of changing) {
-    const back = JSON.stringify(lookOf(el))
     const first = seen.find(Boolean)
+    const back = films.has(el) && first ? first : JSON.stringify(lookOf(el))
     const once = back !== first && back === seen.at(-1)
     if (once) continue
     seen[0] = back

@@ -55,7 +55,24 @@ async function background() {
   return { ask, toContent, toPage, tabMessages }
 }
 
+const slow = () => new Promise((resolve) => setTimeout(resolve, 45_000))
+
 describe("router", () => {
+  test("keeps the background running until a slow answer arrives", async () => {
+    vi.useFakeTimers()
+    const { route } = await import("../lib/router")
+    const calls = vi.spyOn(fakeBrowser.runtime, "getPlatformInfo").mockResolvedValue({} as never)
+    // SAFETY: route only looks up the one handler this message names.
+    const handlers = { page: { "capture.save": slow }, content: {} } as never
+    const answer = route({ type: "capture.save", tabId: 7, count: 1 }, page, handlers)
+    await vi.advanceTimersByTimeAsync(45_000)
+    expect(await answer).toMatchObject({ ok: true })
+    expect(calls).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(calls).toHaveBeenCalledTimes(2)
+    vi.useRealTimers()
+  })
+
   test("capture progress is limited to titles in the original tab and site", async () => {
     const { ask } = await background()
     await fakeBrowser.storage.session.set({

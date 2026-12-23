@@ -56,11 +56,14 @@ export async function route(
     }
   }
   if (!run) return { ok: false, error: `${type} isn't answered here.` }
+  const awake = setInterval(() => void browser.runtime.getPlatformInfo(), 20_000)
   let reply: AnyReply
   try {
     reply = { ok: true, value: await run() }
   } catch (error) {
     reply = { ok: false, error: errorText(error) }
+  } finally {
+    clearInterval(awake)
   }
   if (leaks(JSON.stringify(reply))) return { ok: false, error: "Refused: the answer held a token." }
   return reply

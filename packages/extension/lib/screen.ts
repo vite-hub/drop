@@ -41,7 +41,7 @@ export async function readScreen(expected: string, loading = false): Promise<Scr
   const kept =
     /^(aria-.+|class|id|style|role|dir|lang|part|exportparts|slot|is|hidden|open|popover|type|disabled|readonly|required|multiple|pattern|min|max|minlength|maxlength|step|low|high|optimum|size|rows|cols|wrap|placeholder|label|alt|contenteditable|controls|width|height|colspan|rowspan|span|scope|start|reversed|align|valign|bgcolor|color|face|border|bordercolor|cellpadding|cellspacing|frame|rules|nowrap|noshade|clear|hspace|vspace|compact|data-(state|slot|theme))$/
   const banned =
-    /^(on.*|(xlink:)?href|src|srcset|sizes|loading|srcdoc|poster|background|data|action|formaction|ping|target|nonce|integrity|autofocus|autoplay|value|checked|selected|data-(link|draw|scroll|scenes|modal|popover-open|indeterminate|undefined))$/
+    /^(on.*|(xlink:)?href|src|srcset|sizes|loading|srcdoc|poster|background|data|action|formaction|ping|target|nonce|integrity|autofocus|autoplay|value|checked|selected|data-(link|draw|frames|scroll|scenes|modal|popover-open|indeterminate|undefined))$/
   const wording = /^(aria-(label|description|valuetext|roledescription|placeholder)|title|alt|placeholder|label)$/
   const leaky = /^\s*[{[]|[?#&][^\s=]*=/
   const hosts = /-|^(article|aside|blockquote|div|footer|h[1-6]|header|main|nav|p|section|span)$/
@@ -311,18 +311,25 @@ export async function readScreen(expected: string, loading = false): Promise<Scr
       .map((face) => faceKey(face.family, face.weight, face.style, face.stretch, face.unicodeRange)),
   )
 
-  const pageCss = await Promise.all([...document.styleSheets, ...adoptedBy(document)].map(readSheet))
-  const shadowCss = new Map<Node, string>()
+  const placedCss = new Map<Node, string>()
+  const pageCss = await Promise.all(
+    [...document.styleSheets, ...adoptedBy(document)].map(async (sheet) => {
+      const css = await readSheet(sheet)
+      if (!document.body.contains(sheet.ownerNode) || !/@scope\s*\{/i.test(css)) return css
+      placedCss.set(sheet.ownerNode!, css)
+      return ""
+    }),
+  )
   const read = new Map<CSSStyleSheet, Promise<string>>()
   await Promise.all(
     roots.slice(1).map(async (root) => {
-      for (const sheet of root.styleSheets) shadowCss.set(sheet.ownerNode!, await readSheet(sheet))
+      for (const sheet of root.styleSheets) placedCss.set(sheet.ownerNode!, await readSheet(sheet))
       const adopted = adoptedBy(root).map((sheet) => {
         const css = read.get(sheet) ?? readSheet(sheet)
         read.set(sheet, css)
         return css
       })
-      shadowCss.set(root, (await Promise.all(adopted)).join("\n"))
+      placedCss.set(root, (await Promise.all(adopted)).join("\n"))
     }),
   )
 
@@ -354,7 +361,7 @@ export async function readScreen(expected: string, loading = false): Promise<Scr
       return ""
     }),
   )
-  const everyCss = [...css, ...shadowCss.values()].join("\n")
+  const everyCss = [...css, ...placedCss.values()].join("\n")
   const mentioned = new Set(
     Array.from(everyCss.matchAll(/(?:\[\s*(?:[\w-]*\|)?|\battr\(\s*)((?:[\w-]|\\.)+)/g), (match) =>
       match[1]!.replaceAll("\\", "").toLowerCase(),
@@ -574,7 +581,7 @@ export async function readScreen(expected: string, loading = false): Promise<Scr
     template.setAttribute("shadowrootmode", "open")
     template.setAttribute("shadowrootclonable", "")
     for (const child of shadow.childNodes) copy(child, template.content)
-    const adopted = shadowCss.get(shadow)
+    const adopted = placedCss.get(shadow)
     if (adopted) template.content.append(styleOf(adopted))
     el.append(template)
     const shown = new Set<Node>([...shadow.querySelectorAll("slot")].flatMap((slot) => slot.assignedNodes()))
@@ -594,7 +601,11 @@ export async function readScreen(expected: string, loading = false): Promise<Scr
       const probe = inert.createElementNS(node.namespaceURI, node.localName)
       for (const [name, value] of Object.entries(look)) if (value !== null) probe.setAttribute(name, value)
       tidy(probe)
-      return { top, attributes: Object.fromEntries(Object.keys(look).map((name) => [name, probe.getAttribute(name)])) }
+      const copied = Object.entries(look).map(([name, value]) => [
+        name,
+        name === "data-draw" ? value : probe.getAttribute(name),
+      ])
+      return { top, attributes: Object.fromEntries(copied) }
     })
     el.setAttribute("data-scenes", JSON.stringify({ depth: scene.depth, steps }))
   }
@@ -607,8 +618,8 @@ export async function readScreen(expected: string, loading = false): Promise<Scr
     if (!(node instanceof Element) || /^drop-(review|capture)$/.test(node.localName)) return
     const html = node.namespaceURI === XHTML
     const tag = node.localName.toLowerCase()
-    if (shadowCss.has(node)) {
-      parent.appendChild(styleOf(shadowCss.get(node)!))
+    if (placedCss.has(node)) {
+      parent.appendChild(styleOf(placedCss.get(node)!))
       return
     }
     if (
@@ -675,7 +686,9 @@ export async function readScreen(expected: string, loading = false): Promise<Scr
     if (node instanceof HTMLCanvasElement) {
       el.setAttribute("width", String(node.width))
       el.setAttribute("height", String(node.height))
-      const drawing = readDrawing(node, el)
+      const frames = el.hasAttribute("data-scenes") && globalThis.dropScenes?.films.get(node)
+      const drawing = frames ? "" : readDrawing(node, el)
+      if (frames) el.setAttribute("data-frames", JSON.stringify(frames))
       if (drawing) el.setAttribute("data-draw", drawing)
     }
     if (node instanceof HTMLVideoElement) readVideo(node, el)
