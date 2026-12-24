@@ -53,6 +53,17 @@ export const requireRateLimit = async (...args) => {
   const { retryAfter } = error.data
   throw new HTTPError({ status: 429, statusText: "Too Many Requests", data: args[2].code ? { code: args[2].code } : undefined, message: args[2].message ?? "Rate limit exceeded.", headers: retryAfter === undefined ? undefined : { "Retry-After": String(retryAfter) } })
 }`,
+  // ViteHub's real Push, on the test database, with the sessions of the test's `session` table.
+  "vite-hub/push": `import { sql } from "drizzle-orm"
+import { createPush, installPush } from "@vite-hub/push"
+installPush(createPush({
+  database: () => globalThis.dropTest.db,
+  seal: async (_purpose, value) => "sealed:" + value,
+  unseal: async (_purpose, sealed) => [undefined, sealed.slice(7)],
+  sessions: async user => (await globalThis.dropTest.db.all(sql\`SELECT id FROM session WHERE user_id = \${user} AND expires_at > \${Date.now()}\`)).map(row => row.id),
+  subject: () => "https://drop.example",
+}))
+export { push } from "@vite-hub/push"`,
   "vite-hub/schedule": `export const defineSchedule = value => value
 export const useSchedule = name => ({
   start: async options => {
