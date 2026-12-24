@@ -18,7 +18,6 @@ import { oauthLog } from "./utils/oauth-log"
 import { authProxy, proxyAuth } from "./utils/proxy-auth"
 import { DROP_SECURE_COOKIE_PREFIX } from "./utils/proxy-auth-config"
 import { logSignedIn } from "./utils/sign-in-attempt"
-import { signInErrors } from "./utils/sign-in-errors"
 import {
   authorizeBilling,
   billingConfig,
@@ -80,6 +79,7 @@ export default defineAuth(({ env, requestOrigin }) => {
     secret: env.auth.secret.unseal(),
     rateLimit: { enabled: !import.meta.dev, storage: "database" },
     route: false,
+    onAPIError: { errorURL: "/signin" },
     advanced: {
       ...(clientIpHeader ? { ipAddress: { ipAddressHeaders: [clientIpHeader] } } : {}),
       ...(requestOrigin.startsWith("https://")
@@ -210,7 +210,6 @@ export default defineAuth(({ env, requestOrigin }) => {
       deviceConsent(),
       reviewTokens(),
       oauthLog(),
-      signInErrors(),
     ],
   }
 })
