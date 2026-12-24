@@ -383,7 +383,6 @@ export async function createDocDrop(
           if (before?.blobKey) {
             const source = before.blobKey
             const heading = (await renderMarkdownCached(source, () => readText(source), event)).title
-            // A title that differs from its version's heading was given by hand, so the next version keeps it.
             if (heading !== "Untitled document" && heading.slice(0, 160) !== before.title) keptTitle = before.title
           }
           if (own && (event || input.live)) draftKeys = await referencedFileKeys(rendered.html, event?.url.origin)
