@@ -132,6 +132,24 @@ test("a null cursor starts now, and a reply then arrives once with only its deli
   assert.ok(after.nextPollMs > 0)
 })
 
+test("on reconnect only the current publisher wakes for feedback, even on a previous thread", async () => {
+  await question()
+  await start()
+  const { cursor } = await poll(null)
+  await answer("Before the handoff", ada)
+  const target = await register(key)
+  await run(chat, { id: "doc", agentKey: other, message: `@${target.username} separately`, mentions: [target.id] })
+  await run(publish, { previous: "doc", base: 2, html: "<h1>New</h1>", note: "Revised", agentKey: other })
+  await answer("After the handoff", ada)
+  const { pending: old } = await run(sessions, { key })
+  assert.equal(old.length, 2)
+  assert.equal(old.find((item) => item.comment === 1).wake, false)
+  assert.deepEqual(deliveries(await poll(cursor)), [old.find((item) => item.comment === 2).id])
+  const latest = await pending(other)
+  assert.equal(latest.length, 1)
+  assert.deepEqual(deliveries(await poll(cursor, { key: other })), latest)
+})
+
 test("a direct mention wakes only the session it names", async () => {
   const target = await register(other)
   await start()
