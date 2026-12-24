@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import * as vueUse from "@vueuse/core"
 import { ModuleKind, transpileModule } from "typescript"
-import { PagePill } from "@vite-hub/ui-page-pill"
+import { PagePill } from "vite-hub/ui"
 import { test } from "vite-plus/test"
 import * as vue from "vue"
 import { compileScript, parse } from "vue/compiler-sfc"
@@ -39,7 +39,7 @@ test("the review dock renders on the server without a DOM", async () => {
   }
   const component = {}
   new Function("require", "exports", ...Object.keys(bindings), outputText)(
-    (id) => (id === "@vite-hub/ui-page-pill" ? { PagePill } : vue),
+    (id) => (id === "vite-hub/ui" ? { PagePill } : vue),
     component,
     ...Object.values(bindings),
   )
