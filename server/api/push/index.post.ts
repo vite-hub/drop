@@ -1,4 +1,4 @@
-import { push } from "vite-hub/push"
+import { webPush } from "vite-hub/web-push"
 import { requireRateLimit } from "vite-hub/rate-limit"
 import { defineValidatedHandler, HTTPError } from "vite-hub/server"
 import * as v from "valibot"
@@ -20,11 +20,11 @@ export default defineValidatedHandler({
     if (!signedIn) throw new HTTPError({ status: 403, statusText: "Only a signed-in phone can get alerts." })
     await requireRateLimit(event, "phone-register", { key: who.userId, limit: 10, window: "1m" })
     const { endpoint, p256dh, auth } = await event.req.json()
-    const [error] = await push.save(
+    const [error] = await webPush.save(
       { endpoint, keys: { p256dh, auth } },
       { user: who.userId, session: signedIn.session.id },
     )
-    if (error?.code === "PUSH_SUBSCRIPTION_INVALID") throw new HTTPError({ status: 400, statusText: error.message })
+    if (error?.code === "WEB_PUSH_SUBSCRIPTION_INVALID") throw new HTTPError({ status: 400, statusText: error.message })
     if (error) throw error
     return { ok: true }
   },

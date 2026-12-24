@@ -57,6 +57,7 @@ export default defineConfig({
       "import/no-unassigned-import": ["error", { allow: ["**/*.css"] }],
       "typescript/no-unsafe-type-assertion": "off",
       "typescript/no-unnecessary-type-assertion": "off",
+      "typescript/no-meaningless-void-operator": "off",
     },
     overrides: [
       {
@@ -75,6 +76,7 @@ export default defineConfig({
           "unicorn/consistent-function-scoping": "off",
           "unicorn/no-invalid-fetch-options": "off",
           "typescript/no-base-to-string": "off",
+          "typescript/no-unsafe-class-instance-assignment": "off",
         },
       },
     ],

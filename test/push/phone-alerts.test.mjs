@@ -20,7 +20,7 @@ let phone
 migrate()
 beforeEach(() => {
   reset()
-  sql.exec("DELETE FROM session; DELETE FROM vitehub_push_subscriptions")
+  sql.exec("DELETE FROM session; DELETE FROM vitehub_web_push_subscriptions")
   signIn("s1")
   sent.length = 0
   answer = 201
@@ -133,7 +133,7 @@ test("a phone stops getting alerts once it signs out, its session ends or its pu
   await register()
   answer = 410
   assert.match((await publish({ lifetime: "review", urgent: true })).text, /alert failed/)
-  assert.equal(sql.prepare("SELECT count(*) n FROM vitehub_push_subscriptions").get().n, 0)
+  assert.equal(sql.prepare("SELECT count(*) n FROM vitehub_web_push_subscriptions").get().n, 0)
 })
 
 test("a push service that is down never fails the publish", async () => {
@@ -160,12 +160,12 @@ test("only a signed-in phone registers, with an address on Android's push servic
   assert.equal(await register({}, agent), 403)
   assert.equal(await register({ endpoint: "https://internal.example/hook" }), 400)
   assert.equal(await register({ endpoint: "https://fcm.googleapis.com.evil.example/" }), 400)
-  assert.equal(sql.prepare("SELECT count(*) n FROM vitehub_push_subscriptions").get().n, 0)
+  assert.equal(sql.prepare("SELECT count(*) n FROM vitehub_web_push_subscriptions").get().n, 0)
 })
 
-test("a phone registered before ViteHub Push keeps its owner, its session and the key it subscribed with", () => {
+test("a phone registered before ViteHub Web Push keeps its owner, its session and the key it subscribed with", () => {
   const all = migrations()
-  const move = all.findIndex(({ tag }) => tag.endsWith("_vitehub_push"))
+  const move = all.findIndex(({ tag }) => tag.endsWith("_vitehub_web_push"))
   const database = new DatabaseSync(":memory:")
   for (const { sql } of all.slice(0, move)) database.exec(sql)
   database.exec(`
@@ -177,12 +177,12 @@ test("a phone registered before ViteHub Push keeps its owner, its session and th
   `)
   database.exec(all[move].sql)
   const row = (query) => ({ ...database.prepare(query).get() })
-  assert.deepEqual(row("SELECT * FROM vitehub_push_keys"), {
+  assert.deepEqual(row("SELECT * FROM vitehub_web_push_keys"), {
     id: "vapid",
     public_key: "public",
     private_key: "private",
   })
-  assert.deepEqual(row("SELECT * FROM vitehub_push_subscriptions"), {
+  assert.deepEqual(row("SELECT * FROM vitehub_web_push_subscriptions"), {
     endpoint: "https://fcm.googleapis.com/a",
     user_id: "ana",
     session_id: "s1",

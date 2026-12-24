@@ -223,11 +223,11 @@
       "entityType": "tables"
     },
     {
-      "name": "vitehub_push_keys",
+      "name": "vitehub_web_push_keys",
       "entityType": "tables"
     },
     {
-      "name": "vitehub_push_subscriptions",
+      "name": "vitehub_web_push_subscriptions",
       "entityType": "tables"
     },
     {
@@ -4697,7 +4697,7 @@
       "entityType": "columns"
     },
     {
-      "table": "vitehub_push_keys",
+      "table": "vitehub_web_push_keys",
       "name": "id",
       "type": "text",
       "notNull": false,
@@ -4707,7 +4707,7 @@
       "entityType": "columns"
     },
     {
-      "table": "vitehub_push_keys",
+      "table": "vitehub_web_push_keys",
       "name": "public_key",
       "type": "text",
       "notNull": true,
@@ -4717,7 +4717,7 @@
       "entityType": "columns"
     },
     {
-      "table": "vitehub_push_keys",
+      "table": "vitehub_web_push_keys",
       "name": "private_key",
       "type": "text",
       "notNull": true,
@@ -4727,7 +4727,7 @@
       "entityType": "columns"
     },
     {
-      "table": "vitehub_push_subscriptions",
+      "table": "vitehub_web_push_subscriptions",
       "name": "endpoint",
       "type": "text",
       "notNull": false,
@@ -4737,7 +4737,7 @@
       "entityType": "columns"
     },
     {
-      "table": "vitehub_push_subscriptions",
+      "table": "vitehub_web_push_subscriptions",
       "name": "user_id",
       "type": "text",
       "notNull": true,
@@ -4747,7 +4747,7 @@
       "entityType": "columns"
     },
     {
-      "table": "vitehub_push_subscriptions",
+      "table": "vitehub_web_push_subscriptions",
       "name": "session_id",
       "type": "text",
       "notNull": false,
@@ -4757,7 +4757,7 @@
       "entityType": "columns"
     },
     {
-      "table": "vitehub_push_subscriptions",
+      "table": "vitehub_web_push_subscriptions",
       "name": "device",
       "type": "text",
       "notNull": false,
@@ -4767,7 +4767,7 @@
       "entityType": "columns"
     },
     {
-      "table": "vitehub_push_subscriptions",
+      "table": "vitehub_web_push_subscriptions",
       "name": "p256dh",
       "type": "text",
       "notNull": true,
@@ -4777,7 +4777,7 @@
       "entityType": "columns"
     },
     {
-      "table": "vitehub_push_subscriptions",
+      "table": "vitehub_web_push_subscriptions",
       "name": "auth",
       "type": "text",
       "notNull": true,
@@ -4787,7 +4787,7 @@
       "entityType": "columns"
     },
     {
-      "table": "vitehub_push_subscriptions",
+      "table": "vitehub_web_push_subscriptions",
       "name": "created_at",
       "type": "integer",
       "notNull": true,
@@ -7715,8 +7715,8 @@
       "entityType": "indexes"
     },
     {
-      "table": "vitehub_push_subscriptions",
-      "name": "vitehub_push_subscriptions_user",
+      "table": "vitehub_web_push_subscriptions",
+      "name": "vitehub_web_push_subscriptions_user",
       "columns": [
         {
           "value": "user_id",
@@ -9657,8 +9657,8 @@
       "entityType": "pks"
     },
     {
-      "table": "vitehub_push_keys",
-      "name": "vitehub_push_keys_pk",
+      "table": "vitehub_web_push_keys",
+      "name": "vitehub_web_push_keys_pk",
       "columns": [
         "id"
       ],
@@ -9666,8 +9666,8 @@
       "entityType": "pks"
     },
     {
-      "table": "vitehub_push_subscriptions",
-      "name": "vitehub_push_subscriptions_pk",
+      "table": "vitehub_web_push_subscriptions",
+      "name": "vitehub_web_push_subscriptions_pk",
       "columns": [
         "endpoint"
       ],

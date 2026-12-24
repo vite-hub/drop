@@ -1,4 +1,4 @@
-import { push } from "vite-hub/push"
+import { webPush } from "vite-hub/web-push"
 import { requireRateLimit } from "vite-hub/rate-limit"
 import type { H3Event } from "vite-hub/server"
 import type { Identity } from "./identity"
@@ -16,7 +16,7 @@ export async function alertPhones(event: H3Event, who: Identity, { title, body, 
   try {
     await requireRateLimit(event, "phone-alert", { key: who.userId, limit: 5, window: "1m" })
     const message = { to: { user: who.userId }, title, body: body.slice(0, MAX_BODY), url }
-    const [error, report] = await push.send(message, { event })
+    const [error, report] = await webPush.send(message, { event })
     if (error) throw error
     const { sent, gone, failed } = report
     if (sent) return `Alerted ${sent} phone${sent > 1 ? "s" : ""}.`

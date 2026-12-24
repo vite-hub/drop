@@ -92,5 +92,5 @@
   "20261221081421_question_routing": "0087_question_routing.sql",
   "20261221203008_agent_events": "0088_agent_events.sql",
   "20261223072304_phone_alerts": "0089_phone_alerts.sql",
-  "20261224070206_vitehub_push": "0090_vitehub_push.sql"
+  "20261224070206_vitehub_web_push": "0090_vitehub_web_push.sql"
 }
