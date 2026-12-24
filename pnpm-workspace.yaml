@@ -14,7 +14,7 @@ overrides:
 
 patchedDependencies:
   # Imports the optional MCP SDK on use. The published chunk imports it by name, and Drop's build fails without the SDK.
-  # Delete with the next ViteHub release.
+  # Workaround: vite-hub/vitehub#8028. Delete with the next ViteHub release.
   "@vite-hub/source@0.17.1": patches/@vite-hub__source@0.17.1.patch
   # Logs the error behind a JSON-RPC "Internal error"; upstream returns it without a trace.
   # Preserves the full server identity in both protocol eras.
