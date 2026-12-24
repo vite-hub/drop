@@ -164,6 +164,13 @@ test("inbox_mark_read sends each id once, and needs at least one", async () => {
   assert.equal(inbox.readInbox.mock.calls.length, 1)
 })
 
+test("inbox_mark_read refuses a field it doesn't know instead of marking the items read only", async () => {
+  const result = await call(inboxMarkRead, { ids: ["i1"], status: "done" })
+  assert.equal(result.isError, true)
+  assert.match(result.message, /status/)
+  assert.equal(inbox.readInbox.mock.calls.length, 0)
+})
+
 test("inbox_mark_read takes the wake time as an ISO time or as epoch milliseconds", async () => {
   const at = Date.now() + 3600000
   await call(inboxMarkRead, { ids: ["i1"], snoozeUntil: at })
