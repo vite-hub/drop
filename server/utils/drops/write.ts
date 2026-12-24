@@ -43,7 +43,7 @@ import { MAX_FILE_BYTES } from "#shared/schemas"
 import { editorImageExtension } from "#shared/editor-images"
 import { liveRoom, liveToken, matchesRevision } from "./revision"
 import { permissions } from "./access"
-import { approvalOf, findDrop, findDropByBlob, storageFailure } from "./query"
+import { approvalOf, findDrop, findDropByBlob, readText, storageFailure } from "./query"
 
 const Unavailable = v.object({ status: v.literal(503) })
 
@@ -372,12 +372,19 @@ export async function createDocDrop(
       }
 
       let parsedTitle: string | undefined
+      let keptTitle: string | undefined
       let draftKeys: string[] = []
       try {
         if (kind === "markdown" && text) {
           const { renderMarkdownCached } = await import("../markdown-document")
           const rendered = await renderMarkdownCached(key, async () => text, event)
           parsedTitle = rendered.title
+          const before = input.title?.trim() || previous?.kind !== "markdown" ? null : previous
+          if (before?.blobKey) {
+            const source = before.blobKey
+            const heading = (await renderMarkdownCached(source, () => readText(source), event)).title
+            if (heading !== "Untitled document" && heading.slice(0, 160) !== before.title) keptTitle = before.title
+          }
           if (own && (event || input.live)) draftKeys = await referencedFileKeys(rendered.html, event?.url.origin)
         }
       } catch (error) {
@@ -388,6 +395,7 @@ export async function createDocDrop(
       const now = Date.now()
       const title = (
         input.title?.trim() ||
+        keptTitle ||
         markdownTitle ||
         titleFromSource(text ?? "", kind, filename, previous?.title)
       ).slice(0, 160)
