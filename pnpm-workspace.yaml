@@ -4,50 +4,6 @@ packages:
 blockExoticSubdeps: false
 
 overrides:
-  "@vite-hub/agent": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/agent@d806ce0ee158dae93cef319b9be2f3550da856ec
-  "@vite-hub/auth": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/auth@d806ce0ee158dae93cef319b9be2f3550da856ec
-  "@vite-hub/blob": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/blob@d806ce0ee158dae93cef319b9be2f3550da856ec
-  "@vite-hub/browser": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/browser@d806ce0ee158dae93cef319b9be2f3550da856ec
-  "@vite-hub/bundle": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/bundle@d806ce0ee158dae93cef319b9be2f3550da856ec
-  "@vite-hub/channels": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/channels@d806ce0ee158dae93cef319b9be2f3550da856ec
-  "@vite-hub/choices": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/choices@d806ce0ee158dae93cef319b9be2f3550da856ec
-  "@vite-hub/cli": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/cli@d806ce0ee158dae93cef319b9be2f3550da856ec
-  "@vite-hub/cms": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/cms@d806ce0ee158dae93cef319b9be2f3550da856ec
-  "@vite-hub/codemods": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/codemods@d806ce0ee158dae93cef319b9be2f3550da856ec
-  "@vite-hub/comments": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/comments@d806ce0ee158dae93cef319b9be2f3550da856ec
-  "@vite-hub/compress": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/compress@d806ce0ee158dae93cef319b9be2f3550da856ec
-  "@vite-hub/connections": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/connections@d806ce0ee158dae93cef319b9be2f3550da856ec
-  "@vite-hub/content": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/content@d806ce0ee158dae93cef319b9be2f3550da856ec
-  "@vite-hub/daemon": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/daemon@d806ce0ee158dae93cef319b9be2f3550da856ec
-  "@vite-hub/database": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/database@d806ce0ee158dae93cef319b9be2f3550da856ec
-  "@vite-hub/device": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/device@d806ce0ee158dae93cef319b9be2f3550da856ec
-  "@vite-hub/docs": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/docs@d806ce0ee158dae93cef319b9be2f3550da856ec
-  "@vite-hub/email": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/email@d806ce0ee158dae93cef319b9be2f3550da856ec
-  "@vite-hub/env": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/env@d806ce0ee158dae93cef319b9be2f3550da856ec
-  "@vite-hub/forge": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/forge@d806ce0ee158dae93cef319b9be2f3550da856ec
-  "@vite-hub/forms": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/forms@d806ce0ee158dae93cef319b9be2f3550da856ec
-  "@vite-hub/gateways": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/gateways@d806ce0ee158dae93cef319b9be2f3550da856ec
-  "@vite-hub/i18n": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/i18n@d806ce0ee158dae93cef319b9be2f3550da856ec
-  "@vite-hub/kit": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/kit@d806ce0ee158dae93cef319b9be2f3550da856ec
-  "@vite-hub/kv": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/kv@d806ce0ee158dae93cef319b9be2f3550da856ec
-  "@vite-hub/markdown-template": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/markdown-template@d806ce0ee158dae93cef319b9be2f3550da856ec
-  "@vite-hub/mcp": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/mcp@d806ce0ee158dae93cef319b9be2f3550da856ec
-  "@vite-hub/presets": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/presets@d806ce0ee158dae93cef319b9be2f3550da856ec
-  "@vite-hub/queue": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/queue@d806ce0ee158dae93cef319b9be2f3550da856ec
-  "@vite-hub/rate-limit": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/rate-limit@d806ce0ee158dae93cef319b9be2f3550da856ec
-  "@vite-hub/realtime": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/realtime@d806ce0ee158dae93cef319b9be2f3550da856ec
-  "@vite-hub/runtime": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/runtime@d806ce0ee158dae93cef319b9be2f3550da856ec
-  "@vite-hub/sandbox": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/sandbox@d806ce0ee158dae93cef319b9be2f3550da856ec
-  "@vite-hub/schedule": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/schedule@d806ce0ee158dae93cef319b9be2f3550da856ec
-  "@vite-hub/shell": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/shell@d806ce0ee158dae93cef319b9be2f3550da856ec
-  "@vite-hub/source": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/source@d806ce0ee158dae93cef319b9be2f3550da856ec
-  "@vite-hub/sync": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/sync@d806ce0ee158dae93cef319b9be2f3550da856ec
-  "@vite-hub/ui": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/ui@d806ce0ee158dae93cef319b9be2f3550da856ec
-  "@vite-hub/web-container": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/web-container@d806ce0ee158dae93cef319b9be2f3550da856ec
-  "@vite-hub/web-push": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/web-push@d806ce0ee158dae93cef319b9be2f3550da856ec
-  "@vite-hub/webhooks": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/webhooks@d806ce0ee158dae93cef319b9be2f3550da856ec
-  "@vite-hub/workflow": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/workflow@d806ce0ee158dae93cef319b9be2f3550da856ec
-  "@vite-hub/workspace": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/workspace@d806ce0ee158dae93cef319b9be2f3550da856ec
   # Keep Content on the same preset as the app.
   "@vite-hub/content>comark-ui": 0.19.0
   # Keep ViteHub auth and the app on one Better Auth type surface.
@@ -57,6 +13,9 @@ overrides:
   whoacted: 0.1.2
 
 patchedDependencies:
+  # Imports the optional MCP SDK on use. The published chunk imports it by name, and Drop's build fails without the SDK.
+  # Delete with the next ViteHub release.
+  "@vite-hub/source@0.17.1": patches/@vite-hub__source@0.17.1.patch
   # Logs the error behind a JSON-RPC "Internal error"; upstream returns it without a trace.
   # Preserves the full server identity in both protocol eras.
   # Names a refused token `invalid_token` on the 401 challenge (RFC 6750 §3.1), as h3js/mcp@998d52a does; unreleased.
@@ -193,50 +152,51 @@ minimumReleaseAgeExclude:
   - mdream@2.2.1
   - "@ui-sdk/core@0.1.0-beta.19"
   - "@ui-sdk/vue@0.1.0-beta.19"
-  - "vite-hub@0.14.0"
-  - "@vite-hub/agent@0.14.0"
-  - "@vite-hub/auth@0.14.0"
-  - "@vite-hub/blob@0.14.0"
-  - "@vite-hub/browser@0.14.0"
-  - "@vite-hub/bundle@0.14.0"
-  - "@vite-hub/channels@0.14.0"
-  - "@vite-hub/choices@0.14.0"
-  - "@vite-hub/cli@0.14.0"
-  - "@vite-hub/cms@0.14.0"
-  - "@vite-hub/codemods@0.14.0"
-  - "@vite-hub/comments@0.14.0"
-  - "@vite-hub/compress@0.14.0"
-  - "@vite-hub/connections@0.14.0"
-  - "@vite-hub/content@0.14.0"
-  - "@vite-hub/daemon@0.14.0"
-  - "@vite-hub/database@0.14.0"
-  - "@vite-hub/device@0.14.0"
-  - "@vite-hub/docs@0.14.0"
-  - "@vite-hub/email@0.14.0"
-  - "@vite-hub/env@0.14.0"
-  - "@vite-hub/forge@0.14.0"
-  - "@vite-hub/forms@0.14.0"
-  - "@vite-hub/gateways@0.14.0"
-  - "@vite-hub/i18n@0.14.0"
-  - "@vite-hub/kit@0.14.0"
-  - "@vite-hub/kv@0.14.0"
-  - "@vite-hub/markdown-template@0.14.0"
-  - "@vite-hub/mcp@0.14.0"
-  - "@vite-hub/presets@0.14.0"
-  - "@vite-hub/queue@0.14.0"
-  - "@vite-hub/rate-limit@0.14.0"
-  - "@vite-hub/realtime@0.14.0"
-  - "@vite-hub/runtime@0.14.0"
-  - "@vite-hub/sandbox@0.14.0"
-  - "@vite-hub/schedule@0.14.0"
-  - "@vite-hub/shell@0.14.0"
-  - "@vite-hub/source@0.14.0"
-  - "@vite-hub/sync@0.14.0"
-  - "@vite-hub/ui@0.14.0"
-  - "@vite-hub/web-container@0.14.0"
-  - "@vite-hub/webhooks@0.14.0"
-  - "@vite-hub/workflow@0.14.0"
-  - "@vite-hub/workspace@0.14.0"
+  - "vite-hub@0.17.1"
+  - "@vite-hub/agent@0.17.1"
+  - "@vite-hub/auth@0.17.1"
+  - "@vite-hub/blob@0.17.1"
+  - "@vite-hub/browser@0.17.1"
+  - "@vite-hub/bundle@0.17.1"
+  - "@vite-hub/channels@0.17.1"
+  - "@vite-hub/choices@0.17.1"
+  - "@vite-hub/cli@0.17.1"
+  - "@vite-hub/cms@0.17.1"
+  - "@vite-hub/codemods@0.17.1"
+  - "@vite-hub/comments@0.17.1"
+  - "@vite-hub/compress@0.17.1"
+  - "@vite-hub/connections@0.17.1"
+  - "@vite-hub/content@0.17.1"
+  - "@vite-hub/daemon@0.17.1"
+  - "@vite-hub/database@0.17.1"
+  - "@vite-hub/device@0.17.1"
+  - "@vite-hub/docs@0.17.1"
+  - "@vite-hub/email@0.17.1"
+  - "@vite-hub/env@0.17.1"
+  - "@vite-hub/forge@0.17.1"
+  - "@vite-hub/forms@0.17.1"
+  - "@vite-hub/gateways@0.17.1"
+  - "@vite-hub/i18n@0.17.1"
+  - "@vite-hub/kit@0.17.1"
+  - "@vite-hub/kv@0.17.1"
+  - "@vite-hub/markdown-template@0.17.1"
+  - "@vite-hub/mcp@0.17.1"
+  - "@vite-hub/presets@0.17.1"
+  - "@vite-hub/queue@0.17.1"
+  - "@vite-hub/rate-limit@0.17.1"
+  - "@vite-hub/realtime@0.17.1"
+  - "@vite-hub/runtime@0.17.1"
+  - "@vite-hub/sandbox@0.17.1"
+  - "@vite-hub/schedule@0.17.1"
+  - "@vite-hub/shell@0.17.1"
+  - "@vite-hub/source@0.17.1"
+  - "@vite-hub/sync@0.17.1"
+  - "@vite-hub/ui@0.17.1"
+  - "@vite-hub/web-container@0.17.1"
+  - "@vite-hub/web-push@0.17.1"
+  - "@vite-hub/webhooks@0.17.1"
+  - "@vite-hub/workflow@0.17.1"
+  - "@vite-hub/workspace@0.17.1"
   - readerly@0.3.0
 catalog:
   vite: npm:@voidzero-dev/vite-plus-core@8.4.2000

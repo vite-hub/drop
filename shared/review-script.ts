@@ -1,5 +1,5 @@
 import LINKIFY from "linkifyjs/dist/linkify.min.js?raw"
-import PAGE_PILL from "@vite-hub/page-pill/page/pill.js?raw"
+import PAGE_PILL from "vite-hub/page/pill.js?raw"
 import { commentIconPath } from "vite-hub/ui"
 import { commentRequestId, createCommentSubmission } from "vite-hub/comments/client"
 import { buildMetaName } from "@vite-hub/forge/build"

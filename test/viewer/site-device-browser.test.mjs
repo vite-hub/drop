@@ -119,6 +119,7 @@ components.set(
   "fixture-ui",
   `
   export * from "${root}node_modules/@vite-hub/ui/dist/parts/components/device-frame.js"
+  export * from "${root}node_modules/@vite-hub/ui/dist/parts/components/page-pill.js"
   export * from "${root}node_modules/@vite-hub/ui/dist/parts/components/relative-time.js"
 `,
 )

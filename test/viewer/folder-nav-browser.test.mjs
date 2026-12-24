@@ -34,7 +34,13 @@ for (const name of ["ViewerReviewDock", "ViewerFolderNav", "ViewerFolderCells", 
   for (const match of descriptor.template.content.matchAll(/:ui="\{\s*content: '([^']*)'/g))
     candidates.push(...match[1].split(/\s+/))
 }
-modules.set("vite-hub/ui", `export const RelativeTime = { render: () => null }`)
+modules.set(
+  "vite-hub/ui",
+  `
+  export { PagePill } from "${root}node_modules/@vite-hub/ui/dist/parts/components/page-pill.js"
+  export const RelativeTime = { render: () => null }
+`,
+)
 modules.set(
   "useFolderReview",
   transpileModule(readFileSync(`${root}app/composables/useFolderReview.ts`, "utf8"), {

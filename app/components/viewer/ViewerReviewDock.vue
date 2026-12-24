@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { PagePill } from "@vite-hub/ui-page-pill"
+import { PagePill } from "vite-hub/ui"
 
 defineOptions({ inheritAttrs: false })
 const props = defineProps<{

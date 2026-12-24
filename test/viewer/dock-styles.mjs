@@ -8,5 +8,5 @@ export const dockStyles = [
   "@layer theme, base, comark, components, utilities;",
   `@layer base { ${css("tailwindcss/preflight.css")} }`,
   css("@vite-hub/ui/styles/review.css"),
-  css("@vite-hub/ui-page-pill/styles/core.css"),
+  css("@vite-hub/ui/styles/core.css"),
 ].join("\n")
