@@ -456,3 +456,24 @@ test("edits without base apply to the text as grouped inline edits left it", asy
   assert.equal(next.structuredContent.version, first.version + 1)
   assert.equal(await content(id), "# Third")
 })
+
+test("a title given by hand stays on the next version, and a title taken from the heading follows it", async () => {
+  const title = (id) => sql.prepare("SELECT title FROM drops WHERE id = ?").get(id).title
+  const first = { note: "First", lifetime: "review" }
+  const card = (await call(publish, { ...first, markdown: "# Park both?\n\nOne", title: "Q-1 · Park both?" }))
+    .structuredContent
+  const edited = await call(publish, {
+    previous: card.id,
+    base: 1,
+    edits: [{ find: "# Park both?", replace: "# Park one?" }],
+    note: "x",
+  })
+  assert.equal(edited.structuredContent.version, 2)
+  assert.equal(title(card.id), "Q-1 · Park both?")
+  await call(publish, { previous: card.id, markdown: "# Park one?\n\nTwo", title: "Q-1 · Park one?", note: "x" })
+  assert.equal(title(card.id), "Q-1 · Park one?")
+
+  const doc = (await call(publish, { ...first, markdown: "# Plan\n\nOne" })).structuredContent
+  await call(publish, { previous: doc.id, markdown: "# Roadmap\n\nOne", note: "x" })
+  assert.equal(title(doc.id), "Roadmap")
+})
