@@ -6,6 +6,10 @@ const COMMON: Array<[string, string]> = [
   ["GITHUB_CLIENT_SECRET", "A client secret from the same app."],
   ["BETTER_AUTH_SECRET", "Signs sessions and agent tokens. One per deployment: openssl rand -base64 32"],
   [
+    "VITEHUB_SECRET",
+    "Optional. Encrypts the key that sends urgent alerts to the Android app, and names the origins of DROP_CONTENT_ORIGIN. Without it, phones get no alerts: openssl rand -base64 32",
+  ],
+  [
     "VITEHUB_MEMBERS",
     "Limits sign-in and MCP to admins and listed members. Public links still open for guests. List github:<id>, verified emails, @domains or github-org:<org>, separated by commas.",
   ],

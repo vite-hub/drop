@@ -202,6 +202,7 @@ export default defineNuxtConfig({
     observability: { browserErrors: true },
     seo: { sitemap: { pages: false }, robots: { disallow: ROBOTS_DISALLOW } },
     auth: true,
+    webPush: true,
     compress: true,
     comments: { overlay: { presence: false } },
     console: { authorize: fileURLToPath(new URL("./server/console-authorize.ts", import.meta.url)) },

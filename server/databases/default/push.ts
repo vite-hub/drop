@@ -1,13 +1,13 @@
 import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core"
 import { session, user } from "./index"
 
-export const pushKeys = sqliteTable("push_keys", {
+export const oldPushKeys = sqliteTable("push_keys", {
   id: integer("id").primaryKey(),
   publicKey: text("public_key").notNull(),
   privateKey: text("private_key").notNull(),
 })
 
-export const pushSubscriptions = sqliteTable(
+export const oldPushSubscriptions = sqliteTable(
   "push_subscriptions",
   {
     endpoint: text("endpoint").primaryKey(),

@@ -6,7 +6,8 @@ import { routeId } from "../../../utils/params"
 import type { AgentDraftDetail } from "#shared/types"
 
 export default defineHandler(async (event): Promise<AgentDraftDetail> => {
-  const [drop, who] = await Promise.all([findDrop(await routeId(event), event), identify(event)])
+  const id = await routeId(event)
+  const [drop, who] = await Promise.all([findDrop(id, event), identify(event)])
   event.res.headers.set("Cache-Control", "private, no-store")
   const draft = drop && permissions(drop, who).view ? await readAgentDraft(drop) : null
   if (!drop || !draft) throw new HTTPError({ status: 404, statusText: "No draft of this drop is being written." })
