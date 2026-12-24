@@ -110,6 +110,67 @@ function filesBelow(folder) {
     .map((entry) => join(entry.parentPath, entry.name))
 }
 
+function hook(agent, event) {
+  const input = {
+    hook_event_name: "PreToolUse",
+    cwd: at("work"),
+    session_id: agent === "codex" ? CODEX : CLAUDE,
+    tool_name: "mcp__drop__publish",
+    tool_input: { markdown: "Plan" },
+    ...event,
+  }
+  return mentions(["hook", agent], { stdin: async () => JSON.stringify(input), fetch: assert.fail })
+}
+
+test("publishing connects one session per harness and adds only its own stable key", async () => {
+  const codex = JSON.parse(await hook("codex")).hookSpecificOutput
+  assert.ok(running())
+  const { key, cwd } = sessionStore(env).get(CODEX)
+  assert.equal(cwd, at("work"))
+  assert.deepEqual(codex, {
+    hookEventName: "PreToolUse",
+    permissionDecision: "allow",
+    updatedInput: { markdown: "Plan", agentKey: key },
+  })
+  const revise = { previous: "doc", base: 1, markdown: "Updated" }
+  const again = JSON.parse(await hook("codex", { tool_input: { ...revise, agentKey: crypto.randomUUID() } }))
+  assert.deepEqual(again.hookSpecificOutput.updatedInput, { ...revise, agentKey: key })
+
+  const wrapper = { path: "drop.publish", input: revise }
+  const claude = JSON.parse(await hook("claude", { tool_name: "mcp__everyplace__write", tool_input: wrapper }))
+  const other = sessionStore(env).get(CLAUDE).key
+  assert.notEqual(key, other)
+  assert.deepEqual(claude.hookSpecificOutput, {
+    hookEventName: "PreToolUse",
+    updatedInput: { path: wrapper.path, expectedEndpoint: ORIGIN + "/mcp", input: { ...revise, agentKey: other } },
+  })
+  assert.equal(connected().length, 2)
+  assert.equal(statSync(sessionStore(env).file(CODEX)).mode & 0o777, 0o600)
+})
+
+test("the publishing hook ignores other tools, nested sessions and other endpoints", async () => {
+  for (const event of [
+    { tool_name: "mcp__unrelated__publish" },
+    { tool_name: "mcp__everyplace__write", tool_input: { path: "drop.chat", input: {} } },
+    {
+      tool_name: "mcp__everyplace__write",
+      tool_input: { path: "drop.publish", expectedEndpoint: "https://elsewhere/mcp", input: {} },
+    },
+    { session_id: "../bad" },
+    { agent_id: "child" },
+    { hook_event_name: "PostToolUse" },
+  ])
+    assert.equal(await hook("codex", event), "")
+  assert.deepEqual(connected(), [])
+  await mentions(["autostart", "off"])
+  await hook("claude", { tool_name: "mcp__plugin_drop_drop__publish" })
+  assert.deepEqual(connected(), [CLAUDE])
+  assert.ok(!running())
+  fileStore(env).set(ORIGIN, undefined)
+  await assert.rejects(hook("codex"), /drop-inbox login/)
+  assert.deepEqual(connected(), [CLAUDE])
+})
+
 test("the first connection starts one systemd service, and the last disconnection removes all of it", async () => {
   assert.match(await connect(), /background listener wakes it/)
   assert.deepEqual(changes(), ["daemon-reload", "enable", "restart"])

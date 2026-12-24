@@ -31,6 +31,7 @@ test("only an authenticated agent can register its private key and same-name ses
 const { default: sessions } = await import("../../server/mcp/tools/agent_mentions.ts")
 const { default: chat } = await import("../../server/mcp/tools/chat.ts")
 const { default: publish } = await import("../../server/mcp/tools/publish.ts")
+const { default: comment } = await import("../../server/api/drops/[id]/comments.post.ts")
 const { default: reply } = await import("../../server/api/comments/[id]/replies.post.ts")
 const { default: assign } = await import("../../server/api/drops/[id]/agent-mentions.put.ts")
 const { default: pick } = await import("../../server/api/drops/[id]/decision.put.ts")
@@ -156,15 +157,41 @@ test("a poll answer reaches the publisher of its exact version", async () => {
   assert.equal(pending[0].question, "layout")
 })
 
-test("a vote with a free reply is one delivery to the asking agent, with no agent reply loop", async () => {
+test("only the latest publishing session receives new comments, replies on older threads and votes", async () => {
+  await poll()
+  await run(chat, { id: "doc", message: "Review?", agentKey: key })
+  const { id } = sql.prepare("SELECT id FROM vitehub_comment_threads").get()
+  await poll(other, 2)
+  const response = await ask(ada, reply, `/api/comments/${id}/replies`, {
+    method: "POST",
+    id,
+    body: { body: "On the old thread." },
+  })
+  assert.equal(response.status, 200, response.text)
+  const created = await ask(ada, comment, "/api/drops/doc/comments", {
+    id: "doc",
+    method: "POST",
+    body: { kind: "page", selector: "", ox: 0, oy: 0, body: "On this version." },
+  })
+  assert.equal(created.status, 200, created.text)
+  await run(chat, { id: "doc", question: "layout", message: "Still here", agentKey: key })
+  await answer({ options: [0] }, ada)
+  await answer({ options: [1] }, ada)
+  assert.deepEqual((await pull()).pending, [])
+  const { pending } = await pull({ key: other })
+  assert.deepEqual(pending.map((item) => item.comment ?? item.question).sort(), [1, 2, "layout"])
+  assert.ok(pending.every((item) => item.wake !== false && item.eventId))
+})
+
+test("a vote with a free reply is one delivery to the publisher, with no agent reply loop", async () => {
   await poll()
   await run(chat, { id: "doc", question: "layout", message: "Why?", agentKey: other })
   assert.deepEqual((await pull()).pending, [])
   await answer({ options: [0], text: "Easier.", message: true })
-  const { pending } = await pull({ key: other })
+  const { pending } = await pull()
   assert.equal(pending.length, 1)
   assert.equal(pending[0].messageId, sql.prepare("SELECT id FROM drop_pick_messages WHERE agent IS NULL").get().id)
-  assert.deepEqual((await pull()).pending, [])
+  assert.deepEqual((await pull({ key: other })).pending, [])
 })
 
 test("the original recipient survives deletion of the agent's question and a resolved thread stays closed", async () => {
@@ -182,7 +209,8 @@ test("the original recipient survives deletion of the agent's question and a res
   assert.deepEqual((await pull({ key: other })).pending, [])
 })
 
-test("explicit mentions override the preceding agent, and editing one away never falls back to another agent", async () => {
+test("explicit mentions override the publisher, and editing one away never falls back to another agent", async () => {
+  await poll()
   await run(chat, { id: "doc", message: "Review?", agentKey: key })
   const [target] = (await pull({ id: "doc", key: other })).agents
   const { id } = sql.prepare("SELECT id FROM vitehub_comment_threads").get()
