@@ -351,3 +351,21 @@ test("reader counts bare cells and the newline before a second line", async () =
     await page.close()
   }
 })
+
+test("only a distinct paragraph opening identifies an older local note", async () => {
+  const prefix = "station".repeat(20)
+  const { page, frame, nextPost } = await open(
+    `${prefix} Madrid\n\n${prefix} Valencia\n\n${"beach".repeat(30)} Bilbao`,
+    "notes.md",
+  )
+  await page.evaluate(() => window.toFrame({ type: "draft-mode", on: true }))
+  await frame.waitForFunction(() => "dropDraftMode" in document.documentElement.dataset)
+  for (const [index, city] of ["Madrid", "Valencia", "Bilbao"].entries()) {
+    await frame.locator("p", { hasText: city }).click()
+    const { write } = await nextPost("draft-open", index)
+    assert.equal(write.uniquePrefix, city === "Bilbao")
+    await page.evaluate(() => window.toFrame({ type: "draft-close" }))
+    await frame.waitForFunction(() => !document.querySelector("[data-draft-composer]"))
+  }
+  await page.close()
+})

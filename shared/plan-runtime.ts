@@ -1433,7 +1433,16 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     box.dataset.draftComposer = "";
     box.innerHTML = '<span class="drop-draft-lead"><span class="drop-draft-tag">Draft</span></span><div class="drop-draft-body"><div class="drop-draft-notes"></div></div><span class="drop-draft-hint" aria-hidden="true">↵ Save · Esc</span>';
     after.after(box);
-    openDraft({ op: "add", anchor }, box.querySelector(".drop-draft-notes"), "", { box });
+    const write = { op: "add", anchor };
+    if (anchor.kind === "block" && anchor.key.length >= 120) {
+      const prefix = anchor.key.slice(0, 120);
+      write.uniquePrefix = !draftTops().some((top) => {
+        if (top === after || top.matches("section.drop-draft[data-draft]")) return false;
+        const key = draftKey(draftText(top));
+        return key !== anchor.key && key.startsWith(prefix);
+      });
+    }
+    openDraft(write, box.querySelector(".drop-draft-notes"), "", { box });
   }
   function editDraft(section) {
     const body = section.querySelector(":scope > .drop-draft-body[data-draft-source]");

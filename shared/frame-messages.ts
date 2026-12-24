@@ -85,7 +85,7 @@ export const FrameMessage = v.variant("type", [
   v.object({
     type: v.literal("draft-open"),
     write: v.variant("op", [
-      v.object({ op: v.literal("add"), anchor: DraftAnchor }),
+      v.object({ op: v.literal("add"), anchor: DraftAnchor, uniquePrefix: v.optional(v.boolean()) }),
       v.object({ op: v.literal("edit"), id: v.pipe(v.string(), v.regex(DRAFT_ID)) }),
       v.object({ op: v.literal("reply"), id: v.pipe(v.string(), v.regex(DRAFT_ID)) }),
     ]),

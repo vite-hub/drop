@@ -2310,13 +2310,6 @@ watch(commentMode, (on) => on && (draftMode.value = false))
 watch(tool, (picked) => picked !== "browse" && (draftMode.value = false))
 type DraftNotes = { write: DraftTarget; source: string; place: DraftPlace; key: string; saving: boolean }
 const draftNotes = shallowRef<DraftNotes>()
-const draftNotesKey = (write: DraftTarget) => {
-  if (write.op === "edit") return `drop-draft-notes:${drop.value.id}:#${write.id}`
-  if (write.op === "reply") return `drop-draft-notes:${drop.value.id}:reply#${write.id}`
-  const { anchor } = write
-  const at = anchor.kind === "draft" ? `after#${anchor.id}` : `${anchor.key.slice(0, 120)}:${anchor.nth}`
-  return `drop-draft-notes:${drop.value.id}:${at}`
-}
 const forgetDraftNotes = (key: string) => {
   try {
     localStorage.removeItem(key)
@@ -2326,7 +2319,7 @@ function openDraftNotes({ write, source, place }: Omit<DraftNotes, "key" | "savi
   if (write.op === "reply" && canEditDocument.value && !draftMode.value) draftMode.value = true
   if (!draftMode.value || !canEditDocument.value || draftNotes.value || draftActing.value)
     return send({ type: "draft-close" })
-  draftNotes.value = { write, source, place, key: draftNotesKey(write), saving: false }
+  draftNotes.value = { write, source, place, key: draftNotesKey(drop.value.id, write), saving: false }
 }
 const draftActing = ref(false)
 async function runDraftAct(act: "delete" | "use-notes" | "use-reply", id: string) {
