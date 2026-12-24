@@ -111,7 +111,7 @@ export const markReadOperation = define({
   description:
     "Mark inbox_list ids read. Set done only for verified work or as requested. Snooze only on request: items return unread at the top when due, or sooner on task republish. Shared comments stay open. On conflict, list again. Never clear the whole Inbox.",
   input: toStandardJsonSchema(
-    v.object({
+    v.strictObject({
       ids: v.pipe(
         v.array(v.pipe(v.string(), v.minLength(1))),
         v.minLength(1, "Pass at least one id."),
