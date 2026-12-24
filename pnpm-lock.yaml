@@ -355,6 +355,9 @@ importers:
       ofetch:
         specifier: 2.0.0-alpha.3
         version: 2.0.0-alpha.3
+      ohash:
+        specifier: 2.0.12
+        version: 2.0.12
       parse5:
         specifier: 7.3.0
         version: 7.3.0
