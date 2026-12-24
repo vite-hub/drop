@@ -10,9 +10,10 @@ export default defineNuxtPlugin((nuxtApp) => {
   const appWindow = window.matchMedia(APP_WINDOW)
   let started = false
   let launched: (() => void) | undefined
-  function start() {
+  async function start() {
     if (started || !appWindow.matches) return
     started = true
+    const { useAppTabs } = await import("~/composables/useAppTabs")
     void nuxtApp.runWithContext(() => {
       launched = useAppTabs().start()
     })

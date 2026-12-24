@@ -1,7 +1,4 @@
-import { appLink, isDropLink } from "#shared/app-link"
-
-const FIND_MS = 1000
-const OPEN_MS = 3000
+import { isDropLink } from "#shared/app-link"
 
 export default defineNuxtPlugin((nuxtApp) => {
   const [load] = performance.getEntriesByType("navigation")
@@ -17,36 +14,7 @@ export default defineNuxtPlugin((nuxtApp) => {
   if (!useOpenLinksInApp().value) return
 
   const { href } = location
-  const openInApp = () => location.assign(appLink(href))
-  let found = false
-  let opened = false
-  function offer() {
-    if (opened) return
-    void nuxtApp.runWithContext(() =>
-      useToast().add({
-        id: "app-link",
-        title: "Drop is open as an app",
-        duration: 0,
-        actions: [{ label: "Open it there", onClick: openInApp }],
-      }),
-    )
-  }
-  const channel = appChannel((message) => {
-    if (message.type === "here" && !found) {
-      found = true
-      openInApp()
-      setTimeout(() => {
-        if (document.hasFocus()) offer()
-        else window.addEventListener("focus", offer, { once: true })
-      }, OPEN_MS)
-    }
-    if (message.type === "opened" && message.href === href) {
-      opened = true
-      channel.close()
-      window.close()
-      setTimeout(() => nuxtApp.runWithContext(() => useNotify().done("Opened in the Drop app")), 500)
-    }
+  void import("~/lib/app-link-offer.client").then(({ offerAppLink }) => {
+    if (location.href === href) nuxtApp.runWithContext(() => offerAppLink(href))
   })
-  channel.send({ type: "find" })
-  setTimeout(() => found || channel.close(), FIND_MS)
 })

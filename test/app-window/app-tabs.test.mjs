@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
-import { test } from "vite-plus/test"
+import { saveTabs, storedTabs } from "../../app/lib/app-tabs-storage.client.ts"
+import { test, vi } from "vite-plus/test"
 import { launchPage, removeTab, tabAfterClosing, tabBeside, visitPage } from "../../app/utils/app-tabs.ts"
 
 const tab = (id, path = `/d/${id}/doc`) => ({ id, path, title: id })
@@ -55,4 +56,23 @@ test("closing goes to the next tab, or the one before the last, and moving wraps
   assert.equal(tabBeside(three("c"), 1).id, "a")
   assert.equal(tabBeside(three("a"), -1).id, "c")
   assert.deepEqual(paths(removeTab(three(), "a")), ["/d/b/doc", "/d/c/doc"])
+})
+
+test("only the same account can restore a window and a mismatch clears the old snapshot", () => {
+  const values = new Map()
+  vi.stubGlobal("sessionStorage", {
+    getItem: (key) => values.get(key),
+    setItem: (key, value) => values.set(key, value),
+    removeItem: (key) => values.delete(key),
+  })
+  try {
+    for (const account of ["", "other"]) {
+      saveTabs("owner", three())
+      assert.deepEqual(storedTabs("owner").tabs, three().tabs)
+      assert.deepEqual(storedTabs(account).tabs, [])
+      assert.deepEqual(storedTabs("owner").tabs, [])
+    }
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })

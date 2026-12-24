@@ -179,6 +179,26 @@ async function run() {
     kept && !kept.isClosed() && (await titles()) === "Drops | Bravo | Drops",
     "with the setting off, a link stays in the browser",
   )
+
+  const isolated = async () =>
+    (await tabs.count()) === 1 &&
+    !(await titles()).includes("Bravo") &&
+    !(await page.evaluate(() => sessionStorage.getItem("drop-app-tabs") ?? "")).includes(drops.Bravo.id)
+  await page.getByRole("button", { name: "Account menu" }).click()
+  await page.getByRole("menuitem", { name: "Sign out" }).click()
+  await page.waitForURL(at("/home"))
+  check(await isolated(), "signing out clears background tabs and their stored links")
+  await page.reload()
+  await tabs.first().waitFor()
+  check(await isolated(), "a reload after sign-out cannot restore the private tab")
+  await api("/api/auth/sign-up/email", {
+    name: "Second",
+    email: `second-${crypto.randomUUID()}@example.test`,
+    password: "app-window-password",
+  })
+  await page.goto(at("/drops"))
+  await tabs.first().waitFor()
+  check(await isolated(), "another account starts with its own tabs")
 }
 
 try {

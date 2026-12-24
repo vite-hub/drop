@@ -1,10 +1,10 @@
+import type { AppTabs } from "~/utils/app-tabs"
 import type { AppKey } from "#shared/app-keys"
 import { saveTabs, storedTabs } from "~/lib/app-tabs-storage.client"
 
 export const useAppTabs = createGlobalState(() => {
   const router = useRouter()
-  const state = shallowRef(storedTabs())
-  watch(state, saveTabs, { flush: "sync" })
+  const state = shallowRef<AppTabs>({ tabs: [], active: "" })
   const tabs = computed(() => state.value.tabs)
   const active = computed(() => state.value.active)
 
@@ -43,12 +43,12 @@ export const useAppTabs = createGlobalState(() => {
 
   const tabsShown = useMediaQuery(APP_TABS_WINDOW)
   const several = computed(() => tabs.value.length > 1)
-  const keys = computed<AppKey[]>(() => {
+  const enabledKeys = computed<AppKey[]>(() => {
     if (!tabsShown.value) return []
     return several.value ? ["new_tab", "close_tab", "next_tab", "previous_tab"] : ["new_tab"]
   })
   function press(key: AppKey) {
-    if (!keys.value.includes(key)) return false
+    if (!enabledKeys.value.includes(key)) return false
     if (key === "new_tab") open()
     else if (key === "close_tab") close(active.value)
     else void select(tabBeside(state.value, key === "next_tab" ? 1 : -1)!.id)
@@ -59,7 +59,21 @@ export const useAppTabs = createGlobalState(() => {
   }
 
   function start() {
-    const before = state.value
+    const { data: me } = useNuxtData<{ id: string } | null>(keys.me)
+    const account = computed(() => me.value?.id ?? "")
+    let before = storedTabs(account.value)
+    state.value = before
+    watch(state, (value) => saveTabs(account.value, value), { flush: "sync" })
+    watch(
+      account,
+      () => {
+        // A late launch callback must also forget the previous account's snapshot.
+        before = { tabs: [], active: "" }
+        state.value = before
+        visit(HOME_TAB)
+      },
+      { flush: "sync" },
+    )
     router.afterEach((to, _, failure) => {
       if (!failure) visit(to.fullPath)
     })
@@ -80,5 +94,5 @@ export const useAppTabs = createGlobalState(() => {
     }
   }
 
-  return { tabs, active, keys, select, open, close, press, relay, start }
+  return { tabs, active, keys: enabledKeys, select, open, close, press, relay, start }
 })

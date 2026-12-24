@@ -22,6 +22,7 @@ export function useSignOut() {
       if (account) await forgetInboxCopy(undefined, account)
       await signOut()
     })
+    clearNuxtData(keys.me)
     returning.value = null
     await navigateTo("/home")
     clearNuxtData()

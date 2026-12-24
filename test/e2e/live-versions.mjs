@@ -2024,6 +2024,12 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
   }
   await api(owner, "/api/inbox/follow", { folderId: folder.id, follow: true, queue: true }, "PUT")
   const page = await tab(owner)
+  // A rendered heading can precede the viewer enabling shortcuts in the incoming frame.
+  await page.addInitScript(() => {
+    window.addEventListener("message", ({ data }) => {
+      if (data?.__drop && data.type === "viewer-shortcuts") window.viewerShortcuts = data
+    })
+  })
   const selected = (title) => page.locator('button[aria-current="true"]').filter({ hasText: title }).waitFor()
   const preview = (title) =>
     page.frameLocator(`iframe[title="${title}"]:not([inert])`).getByRole("heading", { name: title })
@@ -2102,7 +2108,7 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
     assert.ok(await panel.getByRole("button", { name: /^(Copy link|Copied)$/ }).isEnabled())
   }
   await panel.getByRole("button", { name: "Close sharing" }).click()
-  await panel.waitFor({ state: "hidden" })
+  await panel.waitFor({ state: "detached" })
   try {
     await page.keyboard.press("j")
     await selected("Book tickets")
@@ -2121,6 +2127,7 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
   await openMore(page)
   await page.getByRole("menuitem", { name: "Done", exact: true }).waitFor()
   await page.keyboard.press("Escape")
+  await page.getByRole("menu", { includeHidden: true }).waitFor({ state: "detached" })
   await page.keyboard.press("k")
   await selected("Pick a hotel")
   await preview("Pick a hotel").waitFor()
@@ -2133,9 +2140,11 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
   await shortcut.press("f")
   await page.locator("[data-pill-customize]").getByRole("button", { name: "Close" }).click()
   await shortcut.waitFor({ state: "hidden" })
+  assert.ok(await until(() => preview("Pick a hotel").evaluate(() => window.viewerShortcuts?.keys.includes("F"))))
   await preview("Pick a hotel").click()
   await page.keyboard.press("f")
   await selected("Book tickets")
+  assert.ok(await until(() => preview("Book tickets").evaluate(() => window.viewerShortcuts?.undo)))
   await preview("Book tickets").click()
   await page.keyboard.press("ControlOrMeta+z")
   await selected("Pick a hotel")
