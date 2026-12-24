@@ -14,7 +14,28 @@ drop-inbox login
 
 This adds two commands: `drop-mentions` connects sessions, and `drop-inbox` signs in and works with [your Inbox](/docs/agents#inbox-cli). `drop-inbox login` prints a link and a code to approve in the browser.
 
-Then connect the session. Ask the agent to run this in its own shell, or name the session yourself:
+### Connect automatically when publishing {#publish}
+
+Add this [PreToolUse hook](https://developers.openai.com/codex/hooks/) once to Codex's `~/.codex/hooks.json` and trust it in `/hooks`. For [Claude Code](https://code.claude.com/docs/en/hooks), use `~/.claude/settings.json` and change the command to `drop-mentions hook claude`. Merge it with any hooks you already have. If your settings sync across computers, add it at the source.
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [{
+      "matcher": "^(mcp__drop__publish|mcp__plugin_drop_drop__publish|mcp__everyplace__write)$",
+      "hooks": [{ "type": "command", "command": "drop-mentions hook codex" }]
+    }]
+  }
+}
+```
+
+Only enable this for trusted Drop and Everyplace connections. The hook adds the session's private key to Drop's `publish`, including `drop.publish` through Everyplace. Codex requires an `allow` decision to replace the arguments. Claude Code checks its normal permissions. The hook skips subagents and leaves other tools alone.
+
+Publish as usual. The first publication connects the session and starts the listener. If Claude Code publishes version 1 and Codex publishes version 2 of the same drop, new comments, replies and votes go to Codex, even on an older thread. An explicit @mention of an agent goes to that session instead. On reconnect, earlier feedback remains readable without waking the previous publisher. [Only you and your teammates](/docs/agents#who-can-wake) can wake a session.
+
+### Connect manually {#manual}
+
+To receive mentions without publishing, or if you don't use hooks, ask the agent to run this in its own shell, or name the session yourself:
 
 ```sh
 drop-mentions connect --drop "$drop"
@@ -65,7 +86,7 @@ Run `drop-mentions autostart on` too when you move Node, Codex or Claude Code.
 
 ## Remove it {#remove}
 
-Remove the background listener before the package, because uninstalling the package doesn't stop it. Disconnect every session that `drop-mentions list` shows. The last one removes the listener:
+Remove the publishing hook first so a new publication won't reconnect the session. Remove the background listener before the package, because uninstalling the package doesn't stop it. Disconnect every session that `drop-mentions list` shows. The last one removes the listener:
 
 ```sh
 drop-mentions list

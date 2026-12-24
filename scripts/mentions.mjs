@@ -16,6 +16,7 @@ Wakes a Codex or Claude Code session when someone mentions it or replies to it o
 Sign in once first: drop-inbox login
 
 Commands:
+  hook codex|claude                       PreToolUse hook for automatic connection on publish
   connect [codex|claude <session-id>]     Let Drop wake this session. Inside a session, run it without arguments.
       --drop <id>                         Register the session on this drop (repeatable)
       --cwd <folder>                      The session's folder (default: this one)
@@ -561,6 +562,64 @@ async function disconnect({ args, env, store, service, out }) {
   else if (!connected) throw new UsageError(`Session ${session} is not connected.`)
 }
 
+async function bind({ agent, session, cwd, base, env, store, given, manual }) {
+  return withLock(`${store.file(session)}.connect.lock`, async () => {
+    const pending = store.pendingFile(session, base.origin)
+    const before = store.get(session)
+    if (!manual && before) return before.origin === base.origin && before.agent === agent ? before.key : undefined
+    const key = given ?? (before?.origin === base.origin ? before.key : (readJson(pending)?.key ?? crypto.randomUUID()))
+    if (store.list().some((other) => other.session !== session && other.key === key))
+      throw new UsageError("Another connected session uses this key. Each session needs its own.")
+    if (manual) {
+      const drop = dropClient(base, { env, fetch: manual.fetch })
+      if (manual.ids) writeJson(pending, { key })
+      for (const id of manual.ids ?? [undefined])
+        await drop.mentions(id ? { key, agent: { harness: HARNESS[agent] }, id } : { key })
+    }
+    store.set({ agent, session, cwd, home: env[HOME_VARIABLE[agent]] || undefined, origin: base.origin, key })
+    rmSync(pending, { force: true })
+    return key
+  })
+}
+
+async function publishHook({ args, env, stdin, store, service, out, err }) {
+  const [agent] = args
+  if (args.length !== 1 || !Object.hasOwn(HARNESS, agent))
+    throw new UsageError("Usage: drop-mentions hook codex|claude")
+  const event = JSON.parse(await stdin())
+  const { session_id: session, tool_name: tool, tool_input: input, cwd } = event
+  if (event.hook_event_name !== "PreToolUse" || event.agent_id || !UUID.test(session) || !cwd) return
+  const gateway = tool === "mcp__everyplace__write" && input?.path === "drop.publish"
+  if (!gateway && tool !== "mcp__drop__publish" && tool !== "mcp__plugin_drop_drop__publish") return
+  const publish = gateway ? input.input : input
+  if (!publish || typeof publish !== "object" || Array.isArray(publish)) return
+  const base = endpoint(env)
+  const expectedEndpoint = new URL("/mcp", base).href
+  if (gateway && input.expectedEndpoint && input.expectedEndpoint !== expectedEndpoint) return
+  const signedIn = () => {
+    if (!fileStore(env).get(base.origin)) throw new Error("Drop cannot wake this session. Run: drop-inbox login")
+  }
+  signedIn()
+
+  const key = await bind({ agent, session, cwd, base, env, store })
+  if (!key) return
+  try {
+    await service.reconcile({ verify: signedIn })
+  } catch {
+    err("Drop could not start the listener. Run: drop-mentions autostart on")
+  }
+  const updated = { ...publish, agentKey: key }
+  out(
+    JSON.stringify({
+      hookSpecificOutput: {
+        hookEventName: "PreToolUse",
+        ...(agent === "codex" ? { permissionDecision: "allow" } : {}),
+        updatedInput: gateway ? { ...input, expectedEndpoint, input: updated } : updated,
+      },
+    }),
+  )
+}
+
 async function connect({ args, values, env, fetch, stdin, store, service, out }) {
   const [agent, session] = args.length ? args : currentSession(env)
   if (!Object.hasOwn(HARNESS, agent) || !UUID.test(session ?? "") || args.length > 2)
@@ -570,20 +629,7 @@ async function connect({ args, values, env, fetch, stdin, store, service, out })
   const given = values["key-stdin"] ? ((await stdin?.()) ?? "").trim() : undefined
   if (given !== undefined && !UUID.test(given)) throw new UsageError("Send the session's agentKey, a UUID, on stdin.")
   const base = endpoint(env)
-  const agentKey = await withLock(`${store.file(session)}.connect.lock`, async () => {
-    const pending = store.pendingFile(session, base.origin)
-    const before = store.get(session)
-    const key = given ?? (before?.origin === base.origin ? before.key : (readJson(pending)?.key ?? crypto.randomUUID()))
-    if (store.list().some((other) => other.session !== session && other.key === key))
-      throw new UsageError("Another connected session uses this key. Each session needs its own.")
-    const drop = dropClient(base, { env, fetch })
-    const register = { key, agent: { harness: HARNESS[agent] } }
-    if (values.drop) writeJson(pending, { key })
-    for (const id of values.drop ?? [undefined]) await drop.mentions(id ? { ...register, id } : { key })
-    store.set({ agent, session, cwd, home: env[HOME_VARIABLE[agent]] || undefined, origin: base.origin, key })
-    rmSync(pending, { force: true })
-    return key
-  })
+  const agentKey = await bind({ agent, session, cwd, base, env, store, given, manual: { fetch, ids: values.drop } })
   out(
     [
       `Connected ${HARNESS[agent]} session ${session}.`,
@@ -612,6 +658,8 @@ export async function run(argv, { env = process.env, fetch = globalThis.fetch, s
   if (Object.keys(values).length) throw new UsageError(`"${command}" takes no options. Run: drop-mentions help`)
   const log = (session, text) => err(`${new Date().toISOString()} ${session.slice(0, 8)} ${text}`)
   switch (command) {
+    case "hook":
+      return publishHook({ args, env, stdin, store, service, out, err })
     case "disconnect":
       return disconnect({ args, env, store, service, out })
     case "autostart":

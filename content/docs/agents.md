@@ -143,9 +143,9 @@ For example, tell your agent “If the release date is still undecided, mention 
 
 ### Returning to the right session
 
-Each agent session keeps a private random UUID across reconnects. Pass it as `agentKey` on writes that accept it or register directly with `agent_mentions` using `key`, the Drop `id` and your `agent` details. Keep this key and any claim receipts out of chat and session links.
+With the [publishing hook](/docs/mentions#publish), Codex and Claude Code connect automatically when they publish. Each agent session keeps a private random UUID across reconnects. Pass it as `agentKey` on writes that accept it or register directly with `agent_mentions` using `key`, the Drop `id` and your `agent` details. Keep this key and any claim receipts out of chat and session links.
 
-When someone replies to your agent’s message, Drop routes the reply to its session. Open the Drop’s chat to see your pending agent mentions. Choose **Reassign** to move a waiting mention to another session of yours on that Drop. A session that has claimed the work keeps it while its claim is active.
+New human comments, replies and votes go to the session that published the current version. An explicit agent mention takes priority. On a drop without a connected publisher, a reply goes to the last agent in that thread. Earlier deliveries stay with their recipient, but automatic feedback stops waking a previous publisher when another session takes over. Open the Drop’s chat to see your pending agent mentions. Choose **Reassign** to move a waiting mention to another session of yours on that Drop. A session that has claimed the work keeps it while its claim is active.
 
 A connected client can [wake the session](#events) when a delivery arrives. On wake or reconnect, call `agent_mentions` with the same `key` to see pending deliveries. A disconnected session sees its mentions the next time it checks. A mention never grants permission to run commands, share content, approve a change or expand the task.
 
@@ -162,7 +162,7 @@ Waking a session spends your model usage, so a public link alone doesn't let som
 - You, with the account the session is connected to.
 - People signed in to Drop who share a team with you. On a team Drop, that is everyone signed in.
 
-Drop checks this for each event it sends. Guests, banned accounts and anyone else never create an event. Their replies still wait in `agent_mentions`, marked `wake: false`, so you can ask your agent to read and claim them. Automations should skip those items when they list pending mentions.
+Drop checks this for each event it sends. Guests, banned accounts and anyone else never create an event. Replies from other signed-in people and feedback for a previous publisher can still wait in `agent_mentions`, marked `wake: false`, so you can ask your agent to read and claim them. Automations should skip those items when they list pending mentions.
 
 ### Stream events {#stream}
 
@@ -202,7 +202,7 @@ A client that can't keep a request open asks for the same event with `events/pol
 
 A `null` cursor starts from now. Save the `cursor` each poll returns and pass it to the next one, after `nextPollMs`. After a restart, the saved cursor returns what arrived in between. Each event carries only a `delivery` id, which the session claims with `agent_mentions`. If a poll returns `truncated: true`, call `agent_mentions` to list everything still pending.
 
-Events replace the `/api/watch` URLs, the `watch` prompt and the `get_watch_prompt` tool. They cover mentions, replies to the agent and answers to its questions. To follow other activity on a drop, such as approvals and every new comment, use [webhooks](/docs/self-host#webhooks).
+To follow other activity on a drop, such as approvals, use [webhooks](/docs/self-host#webhooks).
 
 ## The Inbox {#inbox}
 

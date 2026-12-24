@@ -91,5 +91,6 @@
   "20261221080450_agent_mentions": "0086_agent_mentions.sql",
   "20261221081421_question_routing": "0087_question_routing.sql",
   "20261221203008_agent_events": "0088_agent_events.sql",
-  "20261223072304_phone_alerts": "0089_phone_alerts.sql"
+  "20261223072304_phone_alerts": "0089_phone_alerts.sql",
+  "20261224100000_latest_publisher": "0090_latest_publisher.sql"
 }

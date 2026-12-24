@@ -28,6 +28,7 @@ interface Source {
   question: string | null
   claimedAt: number | null
   seq: number | null
+  superseded: number
   author: string | null
 }
 
@@ -35,6 +36,16 @@ function sources(agentIds: string[]) {
   return db.all<Source>(sql`
     SELECT r.id, a.drop_id AS dropId, r.agent_id AS agentId, r.message_id AS messageId, r.version,
       r.at, r.comment, r.question, r.claimed_at AS claimedAt,
+      -- Old feedback stays readable, but only an explicit mention or reassignment can
+      -- wake a different session after another publisher takes over.
+      (r.recipient = r.agent_id AND EXISTS (
+        SELECT 1 FROM agent_publications p WHERE p.drop_id=d.id AND p.version=d.version AND p.agent_id!=r.agent_id
+      ) AND NOT EXISTS (
+        SELECT 1 FROM json_tree(CASE WHEN r.comment IS NOT NULL
+          THEN (SELECT mentions FROM vitehub_comment_messages WHERE id=r.message_id)
+          ELSE (SELECT mentions FROM drop_pick_messages WHERE id=r.message_id) END)
+        WHERE value=r.agent_id
+      )) AS superseded,
       (SELECT e.seq FROM agent_events e WHERE e.delivery=r.id) AS seq, u.id AS author
     FROM agent_deliveries r JOIN agent_targets a ON a.id=r.agent_id JOIN drops d ON d.id=a.drop_id
     LEFT JOIN user u ON coalesce(u.banned, 0)=0 AND coalesce(u.is_anonymous, 0)=0 AND u.id=CASE
@@ -92,9 +103,9 @@ export async function pendingMentions(event: H3Event, who: Identity, dropId?: st
     .map((row) => ({ ...agentPerson(row), dropId: row.dropId }))
   const candidates = agents.length ? await sources(agents.map(({ id }) => id)) : []
   const trusted = await wakers(event, who, candidates)
-  const pending = candidates.map(({ author, ...row }) => ({
+  const pending = candidates.map(({ author, superseded, ...row }) => ({
     ...row,
-    wake: author !== null && trusted.has(author),
+    wake: !superseded && author !== null && trusted.has(author),
     claimed: row.claimedAt !== null && row.claimedAt > Date.now() - LEASE,
   }))
   return { agents, pending }
