@@ -363,6 +363,8 @@ export default defineNuxtConfig({
     "/vendor/fonts/geist/**": VENDOR_CROSS_ORIGIN,
   },
 
+  features: { inlineStyles: false },
+
   experimental: {
     parallelBuild: false,
     typescriptPlugin: true,
