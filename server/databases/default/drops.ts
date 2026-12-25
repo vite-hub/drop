@@ -80,7 +80,12 @@ export const drops = sqliteTable(
     index("drops_owner_idx").on(table.ownerId, table.updatedAt),
     uniqueIndex("drops_blob_key_idx").on(table.blobKey),
     index("drops_expiry_idx").on(table.lifetime, table.lastAccessedAt),
-    index("drops_trash_idx").on(table.trashedAt),
+    index("drops_trash_idx")
+      .on(table.trashedAt)
+      .where(sql`${table.trashedAt} is not null`),
+    index("drops_roots_idx")
+      .on(table.ownerId, table.updatedAt)
+      .where(sql`${table.parentId} is null`),
     index("drops_parent_idx").on(table.parentId),
     index("drops_root_team_idx")
       .on(table.teamId)

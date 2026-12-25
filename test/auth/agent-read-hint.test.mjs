@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { defineMiddleware, H3 } from "vite-hub/server"
 import { defineContentMarkdownHandler } from "vite-hub/content/markdown"
 import { beforeEach, test } from "vite-plus/test"
-import { migrate, reset, insertDrop, state, who } from "../cost/harness.mjs"
+import { migrate, reset, insertDrop, insertVersion, objects, sql, state, who } from "../cost/harness.mjs"
 
 const { default: dropAccess } = await import("../../server/middleware/0.drop-access.ts")
 const { default: shortCopy } = await import("../../server/routes/d/[link].md.get.ts")
@@ -104,17 +104,23 @@ function markdownApp(versions) {
     .get("/d/:link.md", shortCopy)
     .get("/d/:link/:slug.md", namedCopy)
     .get("/d/**", () => new Response("viewer", { headers: { "content-type": "text/html" } }))
-    .get("/api/links/public", (event) => ({
-      id: "public",
-      version: Number(event.url.searchParams.get("v") ?? versions.length),
-      latest: versions.length,
-    }))
-    .get("/api/drops/public", (event) => ({
-      kind: "markdown",
-      content: versions[Number(event.url.searchParams.get("v") ?? versions.length) - 1],
-    }))
-  return (path, method = "GET", headers = { accept: "text/markdown" }) =>
-    app.fetch(new Request(new URL(path, "https://drop.quiver.dk"), { method, headers }))
+  const stored = new Set()
+  const publish = () => {
+    sql.prepare("UPDATE drops SET version = ? WHERE id = 'public'").run(versions.length)
+    versions.forEach((text, index) => {
+      const latest = index === versions.length - 1
+      const key = latest ? "public.md" : `public-v${index + 1}.md`
+      if (!latest && !stored.has(index)) {
+        insertVersion("public", index + 1, { blob_key: key })
+        stored.add(index)
+      }
+      objects.set(key, { body: new Blob([text]), uploadedAt: new Date() })
+    })
+  }
+  return (path, method = "GET", headers = { accept: "text/markdown" }) => {
+    publish()
+    return app.fetch(new Request(new URL(path, "https://drop.quiver.dk"), { method, headers }))
+  }
 }
 
 test("authorized Markdown GET and HEAD reach Content on canonical, bare, and stale links", async () => {

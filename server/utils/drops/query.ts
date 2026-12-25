@@ -35,6 +35,7 @@ import type {
 } from "#shared/types"
 import { TREE_ROWS } from "#shared/types"
 import { isPublic } from "#shared/share"
+import { MAX_FILE_BYTES } from "#shared/quotas"
 import { DAY_MS } from "#shared/expiry"
 import { MAX_DEPTH } from "#shared/nodes"
 import { linkedDropId, slugify } from "#shared/links"
@@ -1337,7 +1338,7 @@ async function bodyOf(
       const sheets = await import("../spreadsheet")
       const extension = sheets.spreadsheetExtension(row.filename)
       const key = row.blobKey
-      if (sheets.SPREADSHEET_EXTENSIONS.has(extension))
+      if (sheets.SPREADSHEET_EXTENSIONS.has(extension) && row.size <= MAX_FILE_BYTES)
         detail.html = await sheets.renderSpreadsheetCached(key, extension, () => readBytes(key), event)
     }
     detail.url = new URL(`/f/${row.blobKey}?raw`, origin).href

@@ -1,12 +1,13 @@
 import { commentList, feedbackThreadNumber, feedbackThreads } from "#shared/feedback"
 import { errorsSection } from "#shared/runtime-errors"
 import { listComments, readerOf } from "./comments"
-import { type DropRow, readText } from "./drops"
-import type { Identity } from "./identity"
+import { type DropRow, findDropAt, permissions, readText, recordSharedVisit } from "./drops"
+import { identify, type Identity } from "./identity"
+import { afterResponse } from "./logs"
 import { reviewPreview, siteItems } from "./review"
 import { runtimeErrors } from "./runtime-errors"
+import { countView } from "./views"
 import { absoluteFileLinks } from "#shared/embedded-images"
-import type { DropLink } from "#shared/links"
 import type { DropDetail } from "#shared/types"
 import type { H3Event } from "vite-hub/server"
 import { HTTPError } from "vite-hub/server"
@@ -20,27 +21,20 @@ async function dropMarkdown(drop: Pick<DropDetail, "kind" | "content">, origin: 
 }
 
 export async function dropMarkdownResponse(event: H3Event, key: string) {
-  const { appFetch } = await import("./app-fetch")
-  const read = async <T>(path: string) => {
-    const headers = new Headers({ accept: "application/json" })
-    for (const name of ["cookie", "authorization", "user-agent"]) {
-      const value = event.req.headers.get(name)
-      if (value) headers.set(name, value)
-    }
-    const response = await appFetch(event, path, headers)
-    // SAFETY: only Drop's own /api/links and /api/drops routes are read here, and they answer with T.
-    return response.ok ? ((await response.json()) as T) : null
-  }
-  const pinned = event.url.searchParams.get("v")
-  const target = await read<DropLink>(
-    `/api/links/${encodeURIComponent(key)}${pinned ? `?v=${encodeURIComponent(pinned)}` : ""}`,
-  )
-  const drop =
-    target &&
-    (await read<DropDetail>(
-      `/api/drops/${target.id}${pinned || target.version !== target.latest ? `?v=${target.version}` : ""}`,
-    ))
-  const markdown = drop && (await dropMarkdown(drop, event.url.origin))
+  const pinned = Number(event.url.searchParams.get("v")) || undefined
+  const [drop, who] = await Promise.all([findDropAt(key, pinned, event), identify(event)])
+  if (!drop || !permissions(drop, who).view) throw new HTTPError({ status: 404, statusText: "Not found" })
+  if (who)
+    await afterResponse(
+      event,
+      Promise.all([countView(event, drop, who, "beacon"), recordSharedVisit(drop, who, event)]),
+      "drop-visit",
+    )
+  const content =
+    drop.blobKey && (drop.kind === "markdown" || drop.kind === "html")
+      ? await readText(drop.blobKey).catch(() => undefined)
+      : undefined
+  const markdown = await dropMarkdown({ kind: drop.kind, content }, event.url.origin)
   if (markdown === null) throw new HTTPError({ status: 404, statusText: "Not found" })
   return new Response(event.req.method === "HEAD" ? null : markdown, {
     headers: {

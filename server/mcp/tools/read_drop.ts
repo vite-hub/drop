@@ -1,6 +1,7 @@
 import { recentActions } from "../../utils/drop-actions"
 import { feedbackThreadNumber, feedbackThreads, lastMessage } from "#shared/feedback"
 import { agentLabel, sessionLabel } from "#shared/agent"
+import { MAX_FILE_BYTES } from "#shared/quotas"
 import { tally } from "#shared/poll-results"
 import { toStandardJsonSchema } from "@valibot/to-json-schema"
 import { HTTPError } from "vite-hub/server"
@@ -311,6 +312,7 @@ export default defineMcpTool({
     }))
     const folder = detail.ancestors.map((crumb) => crumb.title).join(" / ")
     const pages = drop.kind === "app" ? appPageLinks(meta.url, detail.paths ?? []) : []
+    const embedded = (drop.kind === "image" || drop.kind === "file") && drop.size <= MAX_FILE_BYTES
     const source = detail.content !== undefined ? withoutInlineData(detail.content) : null
 
     const applied =
@@ -350,13 +352,13 @@ export default defineMcpTool({
         : [
             detail.files
               ? appFiles(detail.files, detail.sizes ?? {})
-              : `## Content\n${source?.figures.length ? `${inlineFiguresNote(source.figures)}\n\n` : ""}${source?.text ?? `Binary file: ${detail.url}\nOriginal file content is embedded below (up to 4 MiB); client format support varies. Use read_file to request only the original bytes.`}`,
+              : `## Content\n${source?.figures.length ? `${inlineFiguresNote(source.figures)}\n\n` : ""}${source?.text ?? `Binary file: ${detail.url}\n${embedded ? "Original file content is embedded below; client format support varies. Use read_file to request only the original bytes." : "This file is over the 4 MiB that MCP reads take, so its content isn't included. Ask the user to open it in Drop."}`}`,
           ]),
     ]
     return {
       content: [
         { type: "text" as const, text: sections.join("\n\n") },
-        ...(drop.kind === "image" || drop.kind === "file" ? [(await agentFile(drop, who)).content] : []),
+        ...(embedded ? [(await agentFile(drop, who)).content] : []),
       ],
       structuredContent: {
         ...meta,

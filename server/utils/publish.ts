@@ -210,7 +210,7 @@ export const PublishInput = v.object({
         ),
       }),
       v.description(
-        "Any other file up to 4 MiB: a screenshot, a PDF, or a doc saved as .md or .html, which publishes like markdown or html. For a generated screenshot, try local lossless compression before naming the file. Images get pin and area comments. Embed its fileUrl in a doc to make it part of that doc. Without base64 you get an uploadUrl: upload the file with `curl --fail-with-body -T <path> '<uploadUrl>'`, then check the returned id and version. Images and binary files also return a fileUrl. For a .md with images, it also prints each image's uploadUrl.",
+        "Any other file: a screenshot, a video, a PDF, or a doc saved as .md or .html, which publishes like markdown or html. For a generated screenshot, try local lossless compression before naming the file. At most 25 MiB on Pro and self-hosted Drops, 4 MiB on Free, and 4 MiB for .md, .html and .txt. Images get pin and area comments. Embed its fileUrl in a doc to make it part of that doc. Without base64 you get an uploadUrl: upload the file with `curl --fail-with-body -T <path> '<uploadUrl>'`, then check the returned id and version. Images and binary files also return a fileUrl. For a .md with images, it also prints each image's uploadUrl.",
       ),
     ),
   ),

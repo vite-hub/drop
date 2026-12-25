@@ -1,9 +1,8 @@
 import { useLogger } from "evlog/nitro/v3"
 import { assertBodySize, defineHandler, getRouterParam, HTTPError } from "vite-hub/server"
-import { MIB } from "#shared/quotas"
+import { MAX_LARGE_FILE_BYTES, MIB } from "#shared/quotas"
 import { multipartRequest, type StagedApp } from "../../utils/app-upload"
 import { maxArchiveBytes } from "../../utils/app-archive"
-import { MAX_FILE_BYTES } from "../../utils/drops"
 import { logActor } from "../../utils/logs"
 import { publishInput } from "../../utils/publish"
 import { invalidUpload, publishUploadOnce, readUpload } from "../../utils/uploads"
@@ -36,7 +35,7 @@ export default defineHandler(async (event) => {
   }
   if (upload.input.archive?.multipart) return multipartRequest(event, upload, finish)
 
-  const [limit, what] = upload.input.archive ? [maxArchiveBytes(), "archive"] : [MAX_FILE_BYTES, "file"]
+  const [limit, what] = upload.input.archive ? [maxArchiveBytes(), "archive"] : [MAX_LARGE_FILE_BYTES, "file"]
   const tooLarge = () =>
     new HTTPError({ status: 413, statusText: `The ${what} exceeds the ${Math.round(limit / MIB)} MiB limit.` })
   let bytes: Uint8Array

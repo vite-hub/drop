@@ -3,7 +3,7 @@
   "dialect": "sqlite",
   "id": "114bb40e-335a-4d13-8d5d-470619bc0422",
   "prevIds": [
-    "a8f2addc-ec8f-4c62-a5d1-40c42264b740"
+    "278d388d-c213-4904-9636-5dacf62dfcae"
   ],
   "ddl": [
     {
@@ -223,14 +223,6 @@
       "entityType": "tables"
     },
     {
-      "name": "vitehub_web_push_keys",
-      "entityType": "tables"
-    },
-    {
-      "name": "vitehub_web_push_subscriptions",
-      "entityType": "tables"
-    },
-    {
       "name": "quota_reservations",
       "entityType": "tables"
     },
@@ -288,6 +280,14 @@
     },
     {
       "name": "watch_events",
+      "entityType": "tables"
+    },
+    {
+      "name": "vitehub_web_push_keys",
+      "entityType": "tables"
+    },
+    {
+      "name": "vitehub_web_push_subscriptions",
       "entityType": "tables"
     },
     {
@@ -4697,106 +4697,6 @@
       "entityType": "columns"
     },
     {
-      "table": "vitehub_web_push_keys",
-      "name": "id",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "vitehub_web_push_keys",
-      "name": "public_key",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "vitehub_web_push_keys",
-      "name": "private_key",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "vitehub_web_push_subscriptions",
-      "name": "endpoint",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "vitehub_web_push_subscriptions",
-      "name": "user_id",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "vitehub_web_push_subscriptions",
-      "name": "session_id",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "vitehub_web_push_subscriptions",
-      "name": "device",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "vitehub_web_push_subscriptions",
-      "name": "p256dh",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "vitehub_web_push_subscriptions",
-      "name": "auth",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "vitehub_web_push_subscriptions",
-      "name": "created_at",
-      "type": "integer",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
       "table": "quota_reservations",
       "name": "id",
       "type": "text",
@@ -6207,6 +6107,106 @@
       "entityType": "columns"
     },
     {
+      "table": "vitehub_web_push_keys",
+      "name": "id",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "vitehub_web_push_keys",
+      "name": "public_key",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "vitehub_web_push_keys",
+      "name": "private_key",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "vitehub_web_push_subscriptions",
+      "name": "endpoint",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "vitehub_web_push_subscriptions",
+      "name": "user_id",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "vitehub_web_push_subscriptions",
+      "name": "session_id",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "vitehub_web_push_subscriptions",
+      "name": "device",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "vitehub_web_push_subscriptions",
+      "name": "p256dh",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "vitehub_web_push_subscriptions",
+      "name": "auth",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "vitehub_web_push_subscriptions",
+      "name": "created_at",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
       "table": "webhook_audit",
       "name": "id",
       "type": "integer",
@@ -7094,7 +7094,25 @@
         }
       ],
       "isUnique": false,
-      "where": null,
+      "where": "\"drops\".\"trashed_at\" is not null",
+      "origin": "manual",
+      "entityType": "indexes"
+    },
+    {
+      "table": "drops",
+      "name": "drops_roots_idx",
+      "columns": [
+        {
+          "value": "owner_id",
+          "isExpression": false
+        },
+        {
+          "value": "updated_at",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "where": "\"drops\".\"parent_id\" is null",
       "origin": "manual",
       "entityType": "indexes"
     },
@@ -7729,20 +7747,6 @@
       "entityType": "indexes"
     },
     {
-      "table": "vitehub_web_push_subscriptions",
-      "name": "vitehub_web_push_subscriptions_user",
-      "columns": [
-        {
-          "value": "user_id",
-          "isExpression": false
-        }
-      ],
-      "isUnique": false,
-      "where": null,
-      "origin": "manual",
-      "entityType": "indexes"
-    },
-    {
       "table": "quota_reservations",
       "name": "quota_owner_pending_idx",
       "columns": [
@@ -8043,6 +8047,20 @@
     {
       "table": "watch_events",
       "name": "watch_events_user",
+      "columns": [
+        {
+          "value": "user_id",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "origin": "manual",
+      "entityType": "indexes"
+    },
+    {
+      "table": "vitehub_web_push_subscriptions",
+      "name": "vitehub_web_push_subscriptions_user",
       "columns": [
         {
           "value": "user_id",
@@ -9671,24 +9689,6 @@
       "entityType": "pks"
     },
     {
-      "table": "vitehub_web_push_keys",
-      "name": "vitehub_web_push_keys_pk",
-      "columns": [
-        "id"
-      ],
-      "nameExplicit": false,
-      "entityType": "pks"
-    },
-    {
-      "table": "vitehub_web_push_subscriptions",
-      "name": "vitehub_web_push_subscriptions_pk",
-      "columns": [
-        "endpoint"
-      ],
-      "nameExplicit": false,
-      "entityType": "pks"
-    },
-    {
       "table": "quota_reservations",
       "name": "quota_reservations_pk",
       "columns": [
@@ -9801,6 +9801,24 @@
       "name": "watch_events_pk",
       "columns": [
         "seq"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "table": "vitehub_web_push_keys",
+      "name": "vitehub_web_push_keys_pk",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "table": "vitehub_web_push_subscriptions",
+      "name": "vitehub_web_push_subscriptions_pk",
+      "columns": [
+        "endpoint"
       ],
       "nameExplicit": false,
       "entityType": "pks"
