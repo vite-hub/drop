@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { computed, effectScope, nextTick, ref, watch } from "vue"
+import { useTimeoutFn } from "@vueuse/core"
 import { transpileModule } from "typescript"
 import { test, vi } from "vite-plus/test"
 
@@ -160,7 +161,7 @@ test("local writes suppress notice self-refresh, remote changes still refresh, a
     onWrote: (fn) => (wroteCb = fn),
   }
   const siteReview = { refresh: vi.fn() }
-  const presence = { commentsChange: ref(""), notices: ref(0) }
+  const presence = { commentsChange: ref(0), notices: ref(0) }
   const drop = ref({ id: "doc" })
   const me = ref({ id: "ada" })
   const visitor = ref(false)
@@ -172,6 +173,7 @@ test("local writes suppress notice self-refresh, remote changes still refresh, a
       new Function(
         "watch",
         "useEventListener",
+        "useTimeoutFn",
         "state",
         "siteReview",
         "presence",
@@ -187,6 +189,7 @@ test("local writes suppress notice self-refresh, remote changes still refresh, a
         (event, fn) => {
           if (event === "focus") onFocus = fn
         },
+        useTimeoutFn,
         state,
         siteReview,
         presence,
@@ -211,13 +214,13 @@ test("local writes suppress notice self-refresh, remote changes still refresh, a
     state.wroteRecently.mockReturnValue(true)
     wroteCb()
     presence.notices.value++
-    await nextTick()
+    await vi.advanceTimersByTimeAsync(250)
     assert.equal(state.comments.refresh.mock.calls.length, 0)
     assert.equal(state.preferPrimaryComments.mock.calls.length, 0)
 
     // Remote client commentsChange always triggers primary refresh even if we wrote recently.
-    presence.commentsChange.value = "remote-1"
-    await nextTick()
+    presence.commentsChange.value++
+    await vi.advanceTimersByTimeAsync(250)
     assert.equal(state.preferPrimaryComments.mock.calls.length, 1)
     assert.equal(state.comments.refresh.mock.calls.length, 1)
     assert.equal(siteReview.refresh.mock.calls.length, 1)
@@ -225,7 +228,7 @@ test("local writes suppress notice self-refresh, remote changes still refresh, a
     // Remote server notice after local write window triggers primary refresh.
     state.wroteRecently.mockReturnValue(false)
     presence.notices.value++
-    await nextTick()
+    await vi.advanceTimersByTimeAsync(250)
     assert.equal(state.preferPrimaryComments.mock.calls.length, 2)
     assert.equal(state.comments.refresh.mock.calls.length, 2)
 
