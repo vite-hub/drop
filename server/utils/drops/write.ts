@@ -40,6 +40,7 @@ import type { DropDecision, DropKind } from "#shared/types"
 import { labeler, type Labeler } from "../labels"
 import type { DropRow, LifetimeInput } from "./types"
 import { MAX_FILE_BYTES } from "#shared/schemas"
+import { hex, sha256 } from "#shared/utils/bytes"
 import { editorImageExtension } from "#shared/editor-images"
 import { liveRoom, liveToken, matchesRevision } from "./revision"
 import { permissions } from "./access"
@@ -764,6 +765,16 @@ export async function publishApp(
       status: 400,
       message: `removes names ${stale.join(", ")}, which ${stale.length === 1 ? "isn't" : "aren't"} in ${row ? `v${row.version}` : "a new app"}. Nothing was published.`,
     })
+  const oldFiles = new Map(old.map((file) => [file.path, file]))
+  const sentFiles = await Promise.all(
+    encoded.map(async ([path, bytes]) => {
+      const tail = `/${hex(await sha256(bytes))}/${path}`
+      const before = oldFiles.get(path)
+      const reused =
+        before?.size === bytes.byteLength && before.blobKey.startsWith(`apps/${id}/`) && before.blobKey.endsWith(tail)
+      return { path, bytes, blobKey: reused ? before.blobKey : `${prefix}${tail}`, reused }
+    }),
+  )
   const sent = new Set(entries.map(([path]) => path))
   const kept =
     input.replace || archive ? [] : old.filter((file) => !removes.includes(file.path) && !sent.has(file.path))
@@ -796,15 +807,13 @@ export async function publishApp(
       const stagedKeys: string[] = []
       let committedPublish = false
       try {
-        const queue = [...encoded]
+        const queue = sentFiles.filter((file) => !file.reused)
         let failed = false
         const put = async () => {
           for (let next = queue.shift(); next && !failed; next = queue.shift()) {
-            const [path, bytes] = next
-            const blobKey = `${prefix}/${path}`
-            stagedKeys.push(blobKey)
+            stagedKeys.push(next.blobKey)
             try {
-              const [error] = await blob.put(blobKey, bytes, { contentType: contentTypeOf(path) })
+              const [error] = await blob.put(next.blobKey, next.bytes, { contentType: contentTypeOf(next.path) })
               if (error) throw storageFailure(error)
             } catch (error) {
               failed = true
@@ -879,11 +888,11 @@ export async function publishApp(
             blobKey: file.blobKey,
             size: file.size,
           })),
-          ...encoded.map(([path, bytes]) => ({
+          ...sentFiles.map((file) => ({
             dropId: id,
-            path,
-            blobKey: `${prefix}/${path}`,
-            size: bytes.byteLength,
+            path: file.path,
+            blobKey: file.blobKey,
+            size: file.bytes.byteLength,
           })),
         ]
         const session = await publicationSession(who, next, who.agentKeyHash, next.agent?.harness)
