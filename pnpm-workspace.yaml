@@ -13,6 +13,9 @@ overrides:
   whoacted: 0.1.2
 
 patchedDependencies:
+  # Keeps the Doctor cache valid across `nuxt prepare`: the manifest names a new buildId each time.
+  # Workaround: words-with-agents/vite-doctor#1101. Delete, with `cache` in doctor.config.ts, at the next vite-doctor bump.
+  vite-doctor: patches/vite-doctor.patch
   # Imports the optional MCP SDK on use. The published chunk imports it by name, and Drop's build fails without the SDK.
   # Workaround: vite-hub/vitehub#8028. Delete with the next ViteHub release.
   "@vite-hub/source@0.17.1": patches/@vite-hub__source@0.17.1.patch

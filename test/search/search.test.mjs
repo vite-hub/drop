@@ -179,6 +179,56 @@ test("the Trash, review, quarantine and banned owners keep drops out of search",
   assert.deepEqual(await searchEverything(mate, "kiwi"), [])
 })
 
+test("search reads a drop's text only when names leave room on the page", async () => {
+  const text = sql.prepare("INSERT INTO drop_texts (drop_id, text) VALUES (?, ?)")
+  for (const [id, title, at] of [
+    ["named1", "Kiwi budget", 5],
+    ["named2", "Kiwi launch", 4],
+    ["named3", "Kiwi notes", 3],
+    ["text1", "Pear", 7],
+    ["text2", "Plum", 6],
+  ]) {
+    insertDrop(id, { title, updated_at: at })
+    text.run(id, "The kiwi harvest starts in May.")
+  }
+  let read = 0
+  sql.function("read_text", (value) => (read++, value))
+  const textsRead = () => {
+    const search = queries.find(({ query }) => query.includes('"drop_texts"."text" LIKE'))
+    read = 0
+    sql
+      .prepare(search.query.replaceAll('"drop_texts"."text" LIKE', 'read_text("drop_texts"."text") LIKE'))
+      .all(...search.params)
+    return read
+  }
+
+  queries.length = 0
+  const page = await listDrops(owner, undefined, { query: "kiwi", limit: 3 })
+  assert.deepEqual(
+    page.map((drop) => [drop.id, drop.snippet]),
+    [
+      ["named1", undefined],
+      ["named2", undefined],
+      ["named3", undefined],
+    ],
+  )
+  assert.equal(textsRead(), 0, "three names fill a page of three")
+
+  queries.length = 0
+  const more = await listDrops(owner, undefined, { query: "kiwi", limit: 4 })
+  assert.deepEqual(
+    more.map((drop) => [drop.id, drop.snippet]),
+    [
+      ["named1", undefined],
+      ["named2", undefined],
+      ["named3", undefined],
+      ["text1", "The kiwi harvest starts in May."],
+    ],
+    "names first, then the newest text match",
+  )
+  assert.equal(textsRead(), 2, "only the drops whose name misses the word")
+})
+
 test("a folder's search finds text below it, and the search API needs a signed-in person", async () => {
   state.mode = "team"
   const box = await folder("Research", { share: "team" })

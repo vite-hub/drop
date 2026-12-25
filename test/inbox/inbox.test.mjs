@@ -773,6 +773,37 @@ test("pages follow one another by cursor, latest first", async () => {
   assert.equal((await asking(listGet, request("/api/inbox?cursor=garbage"), bob)).status, 400)
 })
 
+test("a page walks the newest rows by index, with woken reminders and sent messages in their place", async () => {
+  const add = sql.prepare(
+    "INSERT INTO inbox_messages (id, conversation_id, sender_id, recipient_id, kind, subject, body, created_at, snoozed_until) VALUES (?, ?, ?, ?, 'message', ?, 'b', ?, ?)",
+  )
+  for (let n = 0; n < 35; n++) add.run(`id${n}`, `cv${n}`, "ada", "bob", `s${n}`, 100 + n, null)
+  add.run("woke", "cvw", "ada", "bob", "woke", 1, 120)
+  add.run("later", "cvl", "ada", "bob", "later", 133, Date.now() + 3600000)
+  add.run("sent", "cvs", "bob", "ada", "sent", 110, null)
+  const start = queries.length
+  const page = (cursor = "") => asking(listGet, request(`/api/inbox?includeSent=1&cursor=${cursor}`), bob)
+  const first = (await page()).body
+  const subjects = (from, to) => Array.from({ length: from - to + 1 }, (_, n) => `s${from - n}`)
+  assert.deepEqual(
+    first.items.map((item) => item.subject),
+    [...subjects(34, 21), "woke", ...subjects(20, 11), "sent", ...subjects(10, 7)],
+  )
+  assert.deepEqual(
+    (await page(first.next)).body.items.map((item) => item.subject),
+    subjects(6, 0),
+  )
+  for (const [table, byDate] of [
+    ["inbox_deliveries d", "inbox_deliveries_user_at_idx"],
+    ["inbox_messages i", "inbox_messages_recipient_idx"],
+  ]) {
+    const plan = planOf(queries.slice(start).find(({ query }) => query.includes(`FROM ${table}`)))
+    for (const index of [byDate, `${table.slice(0, -2)}_wake_idx`]) assert.ok(plan.includes(index), plan)
+    assert.equal(plan.match(/SCAN [di]\b/), null, plan)
+    assert.equal(plan.match(/LAST TERM OF ORDER BY/g).length, 2, plan)
+  }
+})
+
 test("a comment on a site reaches its mention and a reply reaches its author", async () => {
   insertDrop("web", {
     kind: "link",
