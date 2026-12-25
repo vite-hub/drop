@@ -50,28 +50,30 @@ export function useInbox(view: "pending" | "done" = "pending", folder?: () => st
   const next = computed(() => (older.value ? older.value.next : page.data.value.next))
   const unread = computed(() => inboxGroups(items.value).filter((group) => group.unread).length)
 
-  let latestRefresh = 0
+  let running: Promise<void> | undefined
+  let again = false
+  const readMeanwhile = new Set<string>()
 
   function loadedCount() {
     return new Set([...page.data.value.items, ...(older.value?.items ?? [])].map((item) => item.id)).size
   }
 
-  async function refresh() {
+  async function reload() {
     const requested = key()
     const owner = delivery.account()
-    const generation = ++latestRefresh
     const count = loadedCount()
+    readMeanwhile.clear()
     await page.refresh()
     if (page.error.value || requested !== key()) return
     const seen = new Set(page.data.value.items.map((item) => item.id))
     const fetched: InboxItem[] = []
     let cursor = page.data.value.next
-    const current = () => generation === latestRefresh && delivery.account() === owner
-    if (cursor && seen.size < count) loadingMore.value = true
+    const chain = Boolean(cursor) && seen.size < count
+    if (chain) loadingMore.value = true
     try {
-      while (cursor && seen.size < count && current() && requested === key()) {
+      while (cursor && seen.size < count && delivery.account() === owner && requested === key()) {
         const result = await loadPage(requested, cursor, owner)
-        if (!current()) return
+        if (delivery.account() !== owner) return
         for (const item of result.items) {
           if (seen.has(item.id)) continue
           seen.add(item.id)
@@ -82,10 +84,29 @@ export function useInbox(view: "pending" | "done" = "pending", folder?: () => st
     } catch (error) {
       notify.fail("Couldn't load more", error)
     } finally {
-      if (generation === latestRefresh) loadingMore.value = false
+      if (chain) loadingMore.value = false
     }
-    if (!current()) return
+    if (delivery.account() !== owner) return
     olderPages.value = { ...olderPages.value, [requested]: fetched.length ? { items: fetched, next: cursor } : null }
+    if (readMeanwhile.size) setRead(readMeanwhile, true)
+  }
+
+  function refresh() {
+    if (running) {
+      again = true
+      return running
+    }
+    running = (async () => {
+      try {
+        do {
+          again = false
+          await reload()
+        } while (again)
+      } finally {
+        running = undefined
+      }
+    })()
+    return running
   }
 
   if (import.meta.client) {
@@ -134,6 +155,10 @@ export function useInbox(view: "pending" | "done" = "pending", folder?: () => st
   }
 
   function setRead(ids: Set<string>, read: boolean) {
+    for (const id of ids) {
+      if (read) readMeanwhile.add(id)
+      else readMeanwhile.delete(id)
+    }
     const mark = (item: InboxItem) => (ids.has(item.id) ? { ...item, read } : item)
     page.data.value = { ...page.data.value, items: page.data.value.items.map(mark) }
     if (older.value) older.value = { ...older.value, items: older.value.items.map(mark) }

@@ -41,9 +41,14 @@ async function setup(backend, { view = "pending" } = {}) {
   const account = ref("ada")
   const states = {}
   const notices = []
-  const gate = { hold: Promise.resolve(), at: "" }
+  const holds = new Map()
+  const hold = (cursor) => {
+    let release
+    holds.set(cursor, new Promise((resolve) => (release = resolve)))
+    return release
+  }
   const fetchPage = vi.fn(async (_url, { query }) => {
-    if (query.cursor === gate.at) await gate.hold
+    await holds.get(query.cursor)
     return backend.answer(query.cursor)
   })
   vi.stubGlobal("$fetch", fetchPage)
@@ -88,7 +93,7 @@ async function setup(backend, { view = "pending" } = {}) {
   })
   const { useInbox } = await import("../../app/composables/useInbox.ts")
   const list = useInbox(view, () => folder.value)
-  return { account, folder, gate, key, list, notices, fetchPage }
+  return { account, folder, hold, key, list, notices, fetchPage }
 }
 
 const ids = (list) => list.items.value.map((entry) => entry.id)
@@ -181,11 +186,9 @@ test("a refresh that finds the first page failing leaves the loaded rows alone",
 
 test("an account switch midway stops the refresh and keeps what was loaded", async () => {
   const backend = server(12)
-  const { account, gate, list } = await setup(backend)
+  const { account, hold, list } = await setup(backend)
   await load(backend, list, 4)
-  let release
-  gate.at = "m:005"
-  gate.hold = new Promise((resolve) => (release = resolve))
+  const release = hold("m:005")
   const running = list.refresh()
   await vi.waitFor(() => assert.deepEqual(backend.calls, ["first", "m:002"]))
   account.value = "bob"
@@ -198,11 +201,9 @@ test("an account switch midway stops the refresh and keeps what was loaded", asy
 
 test("a folder change midway stops the refresh and keeps the pages fetched so far for the folder it started in", async () => {
   const backend = server(12)
-  const { folder, gate, list } = await setup(backend)
+  const { folder, hold, list } = await setup(backend)
   await load(backend, list, 4)
-  let release
-  gate.at = "m:005"
-  gate.hold = new Promise((resolve) => (release = resolve))
+  const release = hold("m:005")
   const running = list.refresh()
   await vi.waitFor(() => assert.deepEqual(backend.calls, ["first", "m:002"]))
   folder.value = "docs"
@@ -216,22 +217,61 @@ test("a folder change midway stops the refresh and keeps the pages fetched so fa
   assert.equal(list.loadingMore.value, false)
 })
 
-test("a second refresh midway takes over from the first", async () => {
+test("a refresh asked for midway waits for the running one and then loads again", async () => {
   const backend = server(12)
-  const { gate, list } = await setup(backend)
+  const { hold, list } = await setup(backend)
   await load(backend, list, 4)
-  gate.at = "m:002"
-  let release
-  gate.hold = new Promise((resolve) => (release = resolve))
+  const release = hold("m:002")
   const first = list.refresh()
   await vi.waitFor(() => assert.deepEqual(backend.calls, ["first"]))
-  gate.hold = Promise.resolve()
   const second = list.refresh()
-  await second
   release()
-  await first
+  await Promise.all([first, second])
+  assert.deepEqual(backend.calls, ["first", "m:002", "m:005", "m:008", "first", "m:002", "m:005", "m:008"])
   assert.equal(ids(list).length, 12)
   assert.equal(new Set(ids(list)).size, 12)
-  assert.equal(list.next.value, undefined)
+  assert.equal(list.loadingMore.value, false)
+})
+
+test("a refresh that was asked for midway resolves only once the newest data is shown, so a done item stays hidden", async () => {
+  const backend = server(12)
+  const { hold, list } = await setup(backend)
+  await load(backend, list, 4)
+  const release = hold("m:002")
+  const first = list.refresh()
+  await vi.waitFor(() => assert.deepEqual(backend.calls, ["first"]))
+  backend.rows.splice(4, 1)
+  const second = list.refresh()
+  release()
+  await first
+  assert.ok(!ids(list).includes("m:004"))
+  await second
+})
+
+test("a row marked read while a refresh runs stays read after the swap", async () => {
+  const backend = server(12)
+  const { hold, list } = await setup(backend)
+  await load(backend, list, 4)
+  const release = hold("m:005")
+  const running = list.refresh()
+  await vi.waitFor(() => assert.deepEqual(backend.calls, ["first", "m:002"]))
+  await list.markRead([list.items.value.find((entry) => entry.id === "m:004")])
+  release()
+  await running
+  assert.equal(list.items.value.find((entry) => entry.id === "m:004").read, true)
+  assert.equal(list.items.value.filter((entry) => entry.read).length, 1)
+})
+
+test("show older is not stuck loading when a refresh asked for midway fails on its first page", async () => {
+  const backend = server(12)
+  const { hold, list } = await setup(backend)
+  await load(backend, list, 4)
+  const release = hold("m:002")
+  const first = list.refresh()
+  await vi.waitFor(() => assert.deepEqual(backend.calls, ["first"]))
+  backend.fail.add(undefined)
+  const second = list.refresh()
+  release()
+  await Promise.all([first, second])
   assert.equal(list.loadingMore.value, false)
 })
