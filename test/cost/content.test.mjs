@@ -56,8 +56,19 @@ test("listing reads the owner's newest drops through their index", async () => {
   assert.equal(rows.length, 500)
   assert.equal(rows[0].id, "v0")
   const plan = planOf(queries[0])
-  assert.match(plan, /drops_owner_idx/)
+  assert.match(plan, /drops_roots_idx/)
   assert.doesNotMatch(plan, /SCAN drops\b/)
+})
+
+test("counting what folders hold reads their children, not every live drop", async () => {
+  for (let i = 0; i < 8; i++) insertDrop(`folder${i}`, { kind: "folder", blob_key: null, updated_at: 2000 - i })
+  insertDrop("inside", { parent_id: "folder0" })
+  for (let i = 0; i < 500; i++) insertDrop(`other${i}`, { owner_id: "other" })
+  const rows = await listDrops(who)
+  assert.equal(rows.find((row) => row.id === "folder0").items, 1)
+  const plan = planOf(queries.find(({ query }) => query.includes("count(*)")))
+  assert.match(plan, /drops_parent_idx/)
+  assert.doesNotMatch(plan, /drops_trash_idx/)
 })
 
 test("publishing from an older version's file still extends the latest version", async () => {
