@@ -337,8 +337,10 @@ export async function createDocDrop(
       : shareFor(input.share, { kind, team: mode === "team", nested: !!folder }, event)
 
   const markdown = kind === "markdown" && text !== undefined ? await import("../markdown-document") : undefined
-  const warnings = markdown && text !== undefined ? await markdown.requirePublishableMarkdown(text, event) : []
-  const asked = markdown && text !== undefined ? await docPolls(text, await markdown.docQuestionIds(text)) : undefined
+  const { problems: warnings = [], document } =
+    markdown && text !== undefined ? await markdown.requirePublishableMarkdown(text, event) : {}
+  const asked =
+    markdown && text !== undefined ? await docPolls(text, await markdown.docQuestionIds(text, document)) : undefined
   if (asked && input.decisions)
     throw new HTTPError({
       status: 400,
@@ -377,7 +379,7 @@ export async function createDocDrop(
       try {
         if (kind === "markdown" && text) {
           const { renderMarkdownCached } = await import("../markdown-document")
-          const rendered = await renderMarkdownCached(key, async () => text, event)
+          const rendered = await renderMarkdownCached(key, async () => text, event, document)
           parsedTitle = rendered.title
           const before = input.title?.trim() || previous?.kind !== "markdown" ? null : previous
           if (before?.blobKey) {
