@@ -778,16 +778,24 @@ async function removeQueuedComments(pending: typeof commentCleanup.$inferSelect)
   }
 }
 
-export async function drainCommentCleanup() {
-  const pending = await db.select().from(commentCleanup).orderBy(commentCleanup.createdAt).limit(20)
-  for (const item of pending) {
-    try {
-      await removeQueuedComments(item)
-      await db.delete(commentCleanup).where(eq(commentCleanup.dropId, item.dropId))
-    } catch (error) {
-      background.error({ action: "comment-cleanup", drop: item.dropId, error: String(error) })
+export const drainCommentCleanup = async () =>
+  removeComments(await db.select().from(commentCleanup).orderBy(commentCleanup.createdAt).limit(20))
+
+const COMMENT_CLEANUP_WORKERS = 8
+
+export async function removeComments(pending: (typeof commentCleanup.$inferSelect)[]) {
+  const queue = [...pending]
+  const work = async () => {
+    for (let item = queue.shift(); item; item = queue.shift()) {
+      try {
+        await removeQueuedComments(item)
+        await db.delete(commentCleanup).where(eq(commentCleanup.dropId, item.dropId))
+      } catch (error) {
+        background.error({ action: "comment-cleanup", drop: item.dropId, error: String(error) })
+      }
     }
   }
+  await Promise.all(Array.from({ length: Math.min(COMMENT_CLEANUP_WORKERS, queue.length) }, work))
 }
 
 export function openCounts(ids: string[]) {

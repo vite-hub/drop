@@ -5,9 +5,8 @@ import { drops, dropVersions } from "../../databases/default/index"
 import { slugify, dropPath } from "#shared/links"
 import { DAY_MS, TEMPORARY_DAYS, TRASH_DAYS } from "#shared/expiry"
 import { LIVE_EDITING } from "../live-drafts"
-import { draftPath } from "#shared/draft-paths"
-import { deleteRetainedDrop } from "../quota-deletion"
-import { commentCleanupFor, drainCommentCleanup } from "../comments"
+import { deleteRetainedDrop, deleteRetainedDrops } from "../quota-deletion"
+import { commentCleanupFor, drainCommentCleanup, removeComments } from "../comments"
 import { expiryPolicy, inTrash } from "../expiry"
 import type { Identity } from "../identity"
 import { logAudit } from "../logs"
@@ -42,18 +41,35 @@ export async function restoreDrop(row: DropRow, now = Date.now()) {
   await db.update(drops).set({ trashedAt: null, trashReason: null, lastAccessedAt: now }).where(eq(drops.id, row.id))
 }
 
+const DELETE_BATCH = 50
+
 export async function deleteDrop(row: DropRow, gone = new Set<string>()) {
   await drainBlobCleanup()
-  gone.add(row.id)
-  const [children, versions] = await Promise.all([
-    db.select().from(drops).where(eq(drops.parentId, row.id)),
-    db.select({ version: dropVersions.version }).from(dropVersions).where(eq(dropVersions.dropId, row.id)),
-  ])
-  for (const child of children) if (!gone.has(child.id)) await deleteDrop(child, gone)
-  await deleteRetainedDrop(row, deleteBlobKeys, await commentCleanupFor(row))
-  await drainCommentCleanup()
-  if (row.kind === "markdown" && LIVE_EDITING)
-    await deleteBlobKeys([row.version, ...versions.map((item) => item.version)].map((n) => draftPath(row.id, n)))
+  const tree = await db
+    .select({ id: drops.id, kind: drops.kind, parentId: drops.parentId, version: drops.version })
+    .from(drops).where(sql`${drops.id} IN (
+      WITH RECURSIVE tree(id) AS (
+        SELECT ${row.id} UNION SELECT child.id FROM drops child JOIN tree ON child.parent_id = tree.id
+      ) SELECT id FROM tree WHERE id != ${row.id}
+    )`)
+  const children = Map.groupBy(tree, (node) => node.parentId)
+  const doomed: (typeof tree)[number][] = []
+  const visit = (node: (typeof tree)[number]) => {
+    gone.add(node.id)
+    for (const child of children.get(node.id) ?? []) if (!gone.has(child.id)) visit(child)
+    doomed.push(node)
+  }
+  visit(row)
+  const kinds = [row, ...tree]
+  for (let at = 0; at < doomed.length; at += DELETE_BATCH) {
+    const batch = await Promise.all(
+      doomed.slice(at, at + DELETE_BATCH).map(async (node) => ({
+        id: node.id,
+        ...(await commentCleanupFor(node === row ? row : { ...node, ancestors: kinds })),
+      })),
+    )
+    await removeComments(await deleteRetainedDrops(batch, deleteBlobKeys, LIVE_EDITING))
+  }
 }
 
 const EMPTY_TRASH_BATCH = 16
@@ -80,7 +96,7 @@ export async function emptyTrash(who: Identity, event?: H3Event, before = Date.n
         UNION SELECT node.parent_id FROM drops node JOIN parents ON node.id = parents.id WHERE node.parent_id IS NOT NULL
       ) SELECT 1 FROM ${drops} WHERE ${roots} AND ${drops.id} IN (SELECT id FROM parents)
     )`
-    deleted += await deleteRetainedDrop(row, deleteBlobKeys, await commentCleanupFor(row), {
+    deleted += await deleteRetainedDrop(row, await commentCleanupFor(row), {
       eligible: and(leaf, sameParent, eq(drops.kind, row.kind), stillInTrash)!,
       drafts: LIVE_EDITING,
     })

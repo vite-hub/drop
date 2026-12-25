@@ -1,0 +1,92 @@
+import assert from "node:assert/strict"
+import { beforeEach, test } from "vite-plus/test"
+import { insertDrop, insertVersion, migrate, objects, reset, roundTrips, sql, state, threads } from "./harness.mjs"
+
+state.liveEditing = true
+const { default: comments } = await import("../../server/comments.ts")
+const { deleteDrop, findDrop } = await import("../../server/utils/drops.ts")
+
+migrate()
+beforeEach(reset)
+
+async function thread(dropId, scope = `drop:${dropId}`) {
+  const [kind, id] = scope.split(":")
+  const [error] = await comments.create({
+    subject: { kind, id },
+    body: "A comment",
+    author: { id: "owner", name: "Owner" },
+    revision: 1,
+    metadata: { dropId, kind: "page", selector: "", ox: 0, oy: 0, ow: 0, oh: 0 },
+  })
+  assert.ifError(error)
+}
+
+const draft = (id, version) => objects.set(`drafts/${id}/v${version}.md`, { body: new Blob(["draft"]) })
+
+async function doc(id, parent, commented = true) {
+  insertDrop(id, { parent_id: parent, version: 2 })
+  insertVersion(id, 1)
+  draft(id, 1)
+  draft(id, 2)
+  if (commented) await thread(id)
+}
+
+async function folder(root, docs, commented = true) {
+  insertDrop(root, { kind: "folder", blob_key: null })
+  insertDrop(`${root}-sub`, { kind: "folder", blob_key: null, parent_id: root })
+  for (let index = 0; index < docs; index++) await doc(`${root}-doc${index}`, `${root}-sub`, commented)
+  insertDrop(`${root}-app`, { kind: "app", blob_key: null, parent_id: root })
+  for (const path of ["index.html", "style.css"]) {
+    sql.prepare("INSERT INTO drop_files VALUES (?, ?, ?, 8)").run(`${root}-app`, path, `apps/${root}/${path}`)
+    objects.set(`apps/${root}/${path}`, { body: new Blob(["file"]) })
+  }
+  insertDrop(`${root}-site`, { kind: "site", blob_key: null, parent_id: `${root}-sub` })
+  insertDrop(`${root}-shot`, { kind: "image", blob_key: `${root}-shot.png`, parent_id: `${root}-site` })
+  await thread(`${root}-site`, `site:${root}-site`)
+  await thread(`${root}-shot`, `site:${root}-site`)
+}
+
+const TABLES = ["drops", "drop_versions", "drop_files", "vitehub_comment_messages", "blob_cleanup", "comment_cleanup"]
+const left = () => ({
+  ...Object.fromEntries(TABLES.map((table) => [table, sql.prepare(`SELECT count(*) AS n FROM ${table}`).get().n])),
+  threads: threads().map((item) => item.scope),
+  blobs: [...objects.keys()].sort(),
+})
+
+test("deleting a folder for good removes its whole tree and nothing beside it", async () => {
+  await doc("beside", null)
+  const beside = left()
+  await folder("gone", 60)
+  await deleteDrop(await findDrop("gone"))
+  assert.deepEqual(left(), beside)
+})
+
+test("deleting a folder takes the same round trips for 5 docs as for 40, and comments add one wave per 8 drops", async () => {
+  const trips = []
+  for (const docs of [5, 40]) {
+    await folder(`f${docs}`, docs, false)
+    const row = await findDrop(`f${docs}`)
+    trips.push(await roundTrips(() => deleteDrop(row)))
+  }
+  assert.equal(trips[1], trips[0])
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM drops").get().n, 0)
+  await folder("c40", 40)
+  const row = await findDrop("c40")
+  const withComments = await roundTrips(() => deleteDrop(row))
+  assert.ok(withComments < trips[0] + 40, `${withComments} round trips for 40 commented docs`)
+  assert.deepEqual(threads(), [])
+})
+
+test("a folder that contains itself is deleted once", async () => {
+  insertDrop("a", { kind: "folder", blob_key: null, parent_id: "b" })
+  insertDrop("b", { kind: "folder", blob_key: null, parent_id: "a" })
+  insertDrop("kept")
+  await deleteDrop(await findDrop("a"))
+  assert.deepEqual(
+    sql
+      .prepare("SELECT id FROM drops")
+      .all()
+      .map((row) => row.id),
+    ["kept"],
+  )
+})
