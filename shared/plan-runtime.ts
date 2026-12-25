@@ -1,6 +1,7 @@
 import { createCommentInk, createCommentTargets, createCommentText } from "vite-hub/comments/anchor"
 import ACTIVITY_CSS from "./comment-activity.css?raw"
 import THEME from "./theme.css?raw"
+import { DOCUMENT_FONT_FACES } from "./document-fonts"
 import { prependToHead } from "./html-head"
 import { CAPTURE } from "./viewport-capture"
 import { MEASURE, MEASURE_CSS, measureColors } from "./measure"
@@ -14,7 +15,7 @@ import { commentLeaveMs } from "vite-hub/ui/headless"
 
 const FONTS = `--font-sans: "Geist", ui-sans-serif, system-ui, sans-serif; --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;`
 
-export const THEME_CSS = `@import url("https://fonts.googleapis.com/css2?family=Geist:wght@400..700&family=Geist+Mono:wght@400..600&display=swap");
+export const THEME_CSS = `${DOCUMENT_FONT_FACES}
 ${THEME}
 :root { ${FONTS} }
 html { background: var(--background); color: var(--foreground); font-family: var(--font-sans); font-size: 15px; line-height: 1.6; -webkit-font-smoothing: antialiased; }
