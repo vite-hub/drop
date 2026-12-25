@@ -519,8 +519,15 @@ defineShortcuts({ escape: () => (detail.value && (!wide.value || conversationId.
               @hold="later.hold"
               @open="open"
             />
-            <div v-if="next" class="flex justify-center py-3">
-              <UiButton label="Show older" :loading="list.loadingMore.value" variant="ghost" @click="list.more()" />
+            <div v-if="next || !folder" class="flex items-center justify-center gap-2 py-3">
+              <InboxFolders v-if="!folder" :model-value="folder" @update:model-value="filterFolder" />
+              <UiButton
+                v-if="next"
+                label="Show older"
+                :loading="list.loadingMore.value"
+                variant="ghost"
+                @click="list.more()"
+              />
             </div>
           </div>
           <p class="sr-only" role="status">{{ announcement }}</p>

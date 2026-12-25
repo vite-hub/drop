@@ -46,7 +46,7 @@ const groups = computed(() => [
         :aria-label="current ? `Folder: ${current.title}` : 'Filter by folder'"
         class="max-w-40 min-w-0 [&_[data-slot=label]]:truncate"
         icon="i-mingcute-folder-line"
-        :label="current?.title"
+        :label="current?.title ?? 'Filter by folder'"
         size="sm"
         :variant="current ? 'soft' : 'ghost'"
       />

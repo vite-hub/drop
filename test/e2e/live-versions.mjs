@@ -2044,7 +2044,12 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
     await route.continue()
   })
   await page.goto(new URL(`/inbox?folder=${folder.id}`, origin).href)
-  await page.getByRole("button", { name: "Folder: Decisions" }).waitFor()
+  const filter = page.getByRole("button", { name: "Folder: Decisions" })
+  await filter.click()
+  await page.getByRole("option", { name: "All folders" }).click()
+  await page.getByRole("button", { name: "Filter by folder" }).click()
+  await page.getByRole("option", { name: /Decisions/ }).click()
+  await filter.waitFor()
   const hotel = page.getByRole("button", { name: /Pick a hotel/ })
   await hotel.waitFor()
   const queue = async () => (await api(owner, "/api/inbox?view=queue")).items

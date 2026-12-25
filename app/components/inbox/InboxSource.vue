@@ -5,6 +5,7 @@ import type { InboxItem } from "#shared/inbox"
 const { item, userId } = defineProps<{ item: InboxItem; userId?: string }>()
 const source = computed(() => inboxSource(item, userId))
 const name = computed(() => item.recipientName || item.author.name)
+const photo = computed(() => (item.recipientName ? null : item.author.image) ?? undefined)
 </script>
 
 <template>
@@ -36,6 +37,6 @@ const name = computed(() => item.recipientName || item.author.name)
       kind="agent"
       class="size-5"
     />
-    <Avatar v-else :name="name" :src="item.recipientName ? undefined : item.author.image ?? undefined" :size="34" />
+    <Avatar v-else :name="name" :src="photo" :size="34" />
   </span>
 </template>
