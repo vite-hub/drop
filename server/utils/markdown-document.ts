@@ -534,10 +534,6 @@ const checkTours: ComarkPlugin<{ issues?: string[] }> = {
   },
 }
 
-/**
- * Lints `markdown`, and for a doc without `::before-after` also returns the tree lint parsed, so publishing parses once.
- * The linter switches the security plugin off to see raw components, so that tree gets the security step afterwards.
- */
 async function lintDocument(markdown: string, event?: H3Event) {
   const source = renameLegacyProps(markdown)
   const tours = source.includes("::before-after")
