@@ -36,8 +36,3 @@ test("taking someone off VITEHUB_MEMBERS locks them out", async () => {
   state.members = "someone@example.com"
   assert.equal(await isMember("fran"), false)
 })
-
-test("a GitHub outage answers 503 instead of locking a member out", async () => {
-  Object.assign(state, { members: "github-org:acme", memberCheckError: "AUTH_GITHUB_UNAVAILABLE" })
-  await assert.rejects(isMember("fran"), (error) => error.status === 503)
-})

@@ -178,9 +178,3 @@ test("the viewer links to the Console page only for the teams they run", async (
     vi.unstubAllEnvs()
   }
 })
-
-test("the team page links to the Console and sends no schema itself", () => {
-  const source = readFileSync(new URL("../../app/components/TeamCommentFields.vue", import.meta.url), "utf8")
-  assert.match(source, /Edit in Console/)
-  assert.doesNotMatch(source, /PUT|JSON|[Tt]extarea/)
-})

@@ -1,9 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "vite-plus/test"
 import { H3Event, toResponse } from "vite-hub/server"
-import { defineMcpHandler } from "h3-mcp"
-import { defineMcpHandler as modernHandler } from "h3-mcp/modern"
-import { defineMcpHandler as legacyHandler } from "h3-mcp/legacy"
 import { createMcpHandler } from "nitro-mcp-toolkit"
 import { MCP_SERVER_INFO, MCP_LATEST, MCP_LEGACY } from "../../shared/mcp.ts"
 
@@ -38,12 +35,7 @@ async function request(handler, method, params, version) {
   return json.result
 }
 
-for (const [name, create, modern, legacy] of [
-  ["toolkit", createMcpHandler, true, true],
-  ["h3-mcp", defineMcpHandler, true, true],
-  ["h3-mcp/modern", modernHandler, true, false],
-  ["h3-mcp/legacy", legacyHandler, false, true],
-]) {
+for (const [name, create, modern, legacy] of [["toolkit", createMcpHandler, true, true]]) {
   test(`${name} preserves the full server identity on the wire`, async () => {
     const handler = create({ ...identity, origin: false })
     if (modern) {

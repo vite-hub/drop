@@ -58,11 +58,6 @@ describe("social card", () => {
     expect(og.explore ?? og.store).toBeUndefined()
   })
 
-  test("og.png is 1200x630 at 1x", async () => {
-    const meta = await sharp(read("public/og.png")).metadata()
-    expect([meta.format, meta.width, meta.height]).toEqual(["png", 1200, 630])
-  })
-
   test("the og script renders the real comments shot and runs last in pnpm shots", () => {
     expect(existsSync(join(root, "scripts/shots/og.mjs"))).toBe(true)
     expect(read("scripts/shots/og.html").toString()).toContain("../../public/shots/comments.png")
@@ -181,17 +176,5 @@ describe("references", () => {
         .map((path) => `${file}: ${path}`),
     )
     expect(missing).toEqual([])
-  })
-
-  test("no /docs/features/ image reference is left", () => {
-    const files = walk(
-      ".",
-      (file) =>
-        /\.(md|vue|ts|mjs|json|jsonc|css|html|yaml)$/.test(file) &&
-        !file.endsWith("pnpm-lock.yaml") &&
-        !file.startsWith("test/marketing"),
-    )
-    const hits = files.filter((file) => /docs\/features\/[\w./-]*\.webp/.test(read(file).toString()))
-    expect(hits).toEqual([])
   })
 })

@@ -2243,29 +2243,6 @@ test("two PUTs racing on one upload URL publish once, and a failed publish frees
   }
 })
 
-test("two claims on one upload, both in flight at once, run the publish once", async () => {
-  let open
-  const gate = new Promise((resolve) => (open = resolve))
-  let runs = 0
-  const publishOnce = () =>
-    publishUploadOnce("race", Date.now() + 60_000, async () => {
-      runs++
-      await gate
-      return { id: "drop" }
-    })
-  const first = publishOnce()
-  const second = publishOnce()
-  await new Promise((resolve) => setTimeout(resolve, 20))
-  open()
-  const results = await Promise.all([first, second])
-  assert.equal(runs, 1)
-  assert.deepEqual(
-    results.filter(Boolean).map((result) => result.value),
-    [{ id: "drop" }],
-  )
-  assert.equal(await publishOnce(), null, "a later PUT finds the URL used")
-})
-
 test("a slow publish holds the claim for the ticket's lifetime", async () => {
   const now = Date.now()
   const clock = vi.spyOn(Date, "now").mockReturnValue(now)

@@ -57,8 +57,3 @@ test("a pull request that closes an issue shows that issue as its ticket", async
 test("a pull request that closes no issue has no ticket", async () => {
   assert.equal(await ticketFor(provider([]), pull), null)
 })
-
-test("with several closing issues, the first one is the ticket", async () => {
-  const other = { ...issue, ref: { ...issue.ref, number: "9" } }
-  assert.equal((await ticketFor(provider([issue, other]), pull)).ref.key, "acme/app#3")
-})

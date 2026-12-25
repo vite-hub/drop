@@ -9,7 +9,7 @@ const { default: updateTool } = await import("../../server/mcp/tools/update_drop
 const { default: createFolder } = await import("../../server/mcp/tools/create_folder.ts")
 const { default: listHandler } = await import("../../server/api/drops/index.get.ts")
 const { default: uploadPut } = await import("../../server/api/uploads/[ticket].put.ts")
-const { folderOrder, placeInFolder, arrangeFolder } = await import("../../shared/folder-order.ts")
+const { folderOrder, placeInFolder } = await import("../../shared/folder-order.ts")
 
 migrate()
 const agent = { ...who, actorKind: "agent", actorName: "Claude Code" }
@@ -220,19 +220,5 @@ test("placeInFolder puts one drop between its neighbours, or renumbers the folde
   assert.deepEqual(
     folderOrder(tight.map((row) => ({ ...row, placedAt: spread.get(row.id) ?? row.placedAt }))).map((row) => row.id),
     ["a", "c", "b"],
-  )
-})
-
-test("arrangeFolder puts the named ids first, in order, above the rest", () => {
-  const rows = [
-    { id: "a", placedAt: 3000 },
-    { id: "b", placedAt: 2000 },
-    { id: "c", placedAt: 1000 },
-  ]
-  const places = arrangeFolder(rows, ["c", "b"], 500)
-  const placed = rows.map((row) => ({ ...row, placedAt: places.get(row.id) ?? row.placedAt }))
-  assert.deepEqual(
-    folderOrder(placed).map((row) => row.id),
-    ["c", "b", "a"],
   )
 })

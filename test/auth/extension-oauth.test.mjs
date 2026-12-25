@@ -173,11 +173,6 @@ test("1. DCR registers the extension as a public client with Chrome's and Firefo
   state.client = second.body.client_id
 })
 
-test("2a. two resources: authorize with resource=/api/review/notes", async () => {
-  const result = await authorize(two, state.client, { resource: notes })
-  assert.ok(result.code, `Refused: ${result.error}: ${result.description}`)
-})
-
 test("2b. two resources: authorize with resource=/api/review/notes, PKCE S256, offline_access", async () => {
   const result = await authorize(two, state.client, { resource: notes })
   assert.ok(result.code, `Refused: ${result.error}: ${result.description}`)
