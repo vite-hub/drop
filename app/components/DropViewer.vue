@@ -3295,7 +3295,6 @@ function expandPageTab() {
   decisionCollapsed.value = true
 }
 const shownQuestion = ref(0)
-// The card opens on its own with the drop. The doc only dims around a question once the reader opens one.
 const questionOpened = ref(false)
 watch([decisionCollapsed, shownQuestion], () => (questionOpened.value = true), { flush: "sync" })
 watch(
