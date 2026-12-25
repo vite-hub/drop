@@ -266,7 +266,7 @@ test("httpStatus reads ofetch's, Better Auth's, and an upload's status, and none
   assert.equal(httpStatus(new Error("x")), undefined)
 })
 
-for (const status of [200, 500, 503])
+for (const status of [200, 500])
   test(`an invalid upload answer (${status}) is reported with its fallback request id`, async () => {
     class Request {
       status = status

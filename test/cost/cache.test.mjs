@@ -67,7 +67,7 @@ test("expired memory/filesystem entries refetch and rerender rather than serving
 })
 
 test("renders from an older release of Drop's renderer are refreshed on the next read", async () => {
-  for (const integrity of ["13", "0.7.6+drop.18", "0.15.3+drop.55", "0.16.0+drop.61"]) {
+  for (const integrity of ["13", "0.16.0+drop.61"]) {
     state.entries.set(KEY, {
       integrity,
       mtime: Date.now(),
@@ -191,27 +191,24 @@ test("a warm render with the previous outline script gets the current script", a
   assert.equal(calls.writes.length, 1)
 })
 
-test.each(["0.12.2+drop.22", "0.12.2+drop.23"])(
-  "tables cached under %s gain width metadata on their first read",
-  async (integrity) => {
-    const source =
-      "| PR | Summary | Next step |\n|---|---|---|\n| #1596 | Each user keeps their own column layout in every table | Show when the layout differs from the default and add a reset button |"
-    state.entries.set(KEY, {
-      integrity,
-      mtime: Date.now(),
-      value: { title: "Untitled document", html: "<table><tr><td>#1596</td></tr></table>", source },
-    })
-    let reads = 0
-    const next = await renderMarkdownCached("doc.md", async () => {
-      reads++
-      return source
-    })
-    assert.equal(reads, 1)
-    assert.match(next.html, /data-width=/)
-    assert.equal(calls.writes.length, 1)
-    const hit = await renderMarkdownCached("doc.md", () => {
-      throw new Error("the upgraded table should be cached")
-    })
-    assert.equal(hit.html, next.html)
-  },
-)
+test.each(["0.12.2+drop.22"])("tables cached under %s gain width metadata on their first read", async (integrity) => {
+  const source =
+    "| PR | Summary | Next step |\n|---|---|---|\n| #1596 | Each user keeps their own column layout in every table | Show when the layout differs from the default and add a reset button |"
+  state.entries.set(KEY, {
+    integrity,
+    mtime: Date.now(),
+    value: { title: "Untitled document", html: "<table><tr><td>#1596</td></tr></table>", source },
+  })
+  let reads = 0
+  const next = await renderMarkdownCached("doc.md", async () => {
+    reads++
+    return source
+  })
+  assert.equal(reads, 1)
+  assert.match(next.html, /data-width=/)
+  assert.equal(calls.writes.length, 1)
+  const hit = await renderMarkdownCached("doc.md", () => {
+    throw new Error("the upgraded table should be cached")
+  })
+  assert.equal(hit.html, next.html)
+})

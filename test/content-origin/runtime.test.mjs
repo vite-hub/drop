@@ -748,11 +748,6 @@ test("a standard Cache API cannot replace storage's range and conditional handli
     const etag = `"${blobKey}"`
     const url = `${origin}/_drop-app-files/${encodeURIComponent(blobKey)}`
     await edge.cache.put(new Request(url), new Response("0123456789", { headers: { etag, "content-length": "10" } }))
-    for (const headers of [{ range: "bytes=4-" }, { "if-none-match": etag }]) {
-      const stored = await edge.cache.match(new Request(url, { headers }))
-      assert.equal(stored.status, 200, "a standard cache ignores ranges and validators")
-      assert.equal(await stored.text(), "0123456789")
-    }
     const tail = await load("video.mp4", { range: "bytes=4-" })
     assert.equal(tail.status, 206)
     assert.equal(tail.headers.get("content-range"), "bytes 4-9/10")

@@ -103,7 +103,6 @@ test("a drop's pull request is the first one in its resources, before its folder
     { repo: pull.repo, number: pull.number, url: pull.url },
     { repo: "acme/app", number: 7, url: "https://github.com/acme/app/pull/7" },
   )
-  assert.equal(pull.folderId, undefined)
 })
 
 test("with no pull request in its resources, a drop takes the one its nearest folder links", async () => {

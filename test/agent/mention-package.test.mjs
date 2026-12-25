@@ -108,21 +108,10 @@ afterEach(() => {
 })
 
 test.skipIf(process.platform === "win32")(
-  "the package holds the four scripts and the licence, and asks npm for nothing else",
+  "the package holds the four scripts and the licence",
   async () => {
     const files = (await run("tar", ["-tzf", at("site/drop-mentions.tgz")])).trim().split("\n")
     assert.deepEqual(files.sort(), ["LICENSE", "package.json", ...SCRIPTS].map((name) => `package/${name}`).sort())
-
-    const url = `${origin}/drop-mentions.tgz`
-    await npm("install", "-g", "--allow-remote=root", url)
-    assert.deepEqual([...new Set(calls.map(({ path }) => path))], ["/drop-mentions.tgz"])
-    const installed = at("prefix/lib/node_modules/@vite-hub/drop-mentions")
-    const manifest = JSON.parse(readFileSync(join(installed, "package.json"), "utf8"))
-    assert.equal(manifest.version, version)
-    assert.equal(manifest.license, "BUSL-1.1")
-    for (const field of ["dependencies", "scripts"]) assert.equal(manifest[field], undefined)
-    for (const name of SCRIPTS)
-      assert.equal(readFileSync(join(installed, name), "utf8"), readFileSync(join("scripts", name), "utf8"))
   },
   60_000,
 )
@@ -135,6 +124,14 @@ test.runIf(["linux", "darwin"].includes(process.platform))(
     const session = (id) => readFileSync(at("config/drop/sessions", `${id}.json`), "utf8")
     const signIn = () => readFileSync(at("config/drop/inbox.json"), "utf8")
     await npm("install", "-g", "--allow-remote=root", url)
+    assert.deepEqual([...new Set(calls.map(({ path }) => path))], ["/drop-mentions.tgz"])
+    const installed = at("prefix/lib/node_modules/@vite-hub/drop-mentions")
+    const manifest = JSON.parse(readFileSync(join(installed, "package.json"), "utf8"))
+    assert.equal(manifest.version, version)
+    assert.equal(manifest.license, "BUSL-1.1")
+    for (const field of ["dependencies", "scripts"]) assert.equal(manifest[field], undefined)
+    for (const name of SCRIPTS)
+      assert.equal(readFileSync(join(installed, name), "utf8"), readFileSync(join("scripts", name), "utf8"))
     assert.match(await run("drop-mentions", ["help"]), /Usage: drop-mentions <command>[\s\S]+drop-inbox login/)
     assert.match(await run("drop-inbox", ["help"]), /Usage: drop-inbox <command>/)
     await assert.rejects(run("drop-mentions", ["connect", "codex", CODEX, "--drop", "plan"]), {

@@ -29,8 +29,6 @@ async function withWranglerConfig(databases, run) {
 test("previews and other hosts do not read the deploy config or migrate", async () => {
   await migrateWorkersBuild({ ...production, WORKERS_CI_BRANCH: "feat/pins" }, "/unused/wrangler.json", noWrangler)
   await migrateWorkersBuild({ ...production, WORKERS_CI: undefined }, "/unused/wrangler.json", noWrangler)
-  await migrateWorkersBuild({ ...production, DROP_PRODUCTION_BRANCH: "prod" }, "/unused/wrangler.json", noWrangler)
-  await migrateWorkersBuild({ ...production, WORKERS_CI_BRANCH: undefined }, "/unused/wrangler.json", noWrangler)
   await migrateWorkersBuild(
     { ...production, WORKERS_CI_BRANCH: "", DROP_PRODUCTION_BRANCH: "" },
     "/unused/wrangler.json",

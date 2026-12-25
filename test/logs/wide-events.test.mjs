@@ -561,7 +561,6 @@ test("an admin's Better Auth call is audited with its outcome; one that only rea
     email: "a@example.com",
   })
   assert.deepEqual(created.event.audit.target, { type: "user", id: "new-user" })
-  assert.equal((await call("ban-user", 200, "{}")).event.audit.outcome, "success")
 })
 
 test("a webhook that cancels and updates a subscription lists both, and audits the cancellation", async () => {

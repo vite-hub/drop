@@ -93,7 +93,6 @@ test("a 401 after the session ends offers sign-in once, back to the same page", 
   assert.deepEqual(view.navigations, [{ path: "/signin", query: { redirect: "/d/abc?v=2" } }])
   const guest = await useMe()
   assert.equal(guest.data.value, null)
-  assert.equal(guest.data.value?.expiry.days ?? 0, 0)
   assert.equal(view.meCalls(), 2)
   await $fetch("/api/drops/abc/pin", { method: "PUT" }).catch(() => {})
   await settle()

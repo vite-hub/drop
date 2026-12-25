@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { chromium } from "playwright"
 import { createServer } from "vite-plus"
-import { test } from "vite-plus/test"
+import { afterAll, beforeAll, test } from "vite-plus/test"
 import { compileScript, parse } from "vue/compiler-sfc"
 import { ModuleKind, transpileModule } from "typescript"
 
@@ -58,8 +58,11 @@ writeFileSync(
 
 const EXTENSION = "https://abcdefghijklmnopabcdefghijklmnop.chromiumapp.org/"
 
-async function open(browser, redirectUri) {
-  const server = await createServer({
+let browser
+let server
+beforeAll(async () => {
+  browser = await chromium.launch()
+  server = await createServer({
     configFile: false,
     root,
     logLevel: "warn",
@@ -67,15 +70,21 @@ async function open(browser, redirectUri) {
     server: { host: "127.0.0.1", port: 0, fs: { strict: false } },
   })
   await server.listen()
+}, 30_000)
+afterAll(async () => {
+  await server?.close()
+  await browser?.close()
+})
+
+async function open(redirectUri) {
   const page = await browser.newPage()
   const query = new URLSearchParams({ client_id: "client", sig: "sig", redirect_uri: redirectUri })
   await page.goto(`${server.resolvedUrls.local[0]}?${query}`)
-  return { page, [Symbol.asyncDispose]: () => server.close() }
+  return { page, [Symbol.asyncDispose]: () => page.close() }
 }
 
 test("the consent shows up once someone who signed in from another tab comes back to the window", async () => {
-  await using browser = await chromium.launch()
-  await using opened = await open(browser, EXTENSION)
+  await using opened = await open(EXTENSION)
   const { page } = opened
   await page.getByRole("heading", { name: "Connect a browser extension to Drop" }).waitFor()
   await page.evaluate(() => {
@@ -88,7 +97,6 @@ test("the consent shows up once someone who signed in from another tab comes bac
 }, 30_000)
 
 test("an agent's consent still says it's an agent", async () => {
-  await using browser = await chromium.launch()
-  await using opened = await open(browser, "http://localhost:4000/callback")
+  await using opened = await open("http://localhost:4000/callback")
   await opened.page.getByRole("heading", { name: "Connect an agent to Drop" }).waitFor()
 }, 30_000)

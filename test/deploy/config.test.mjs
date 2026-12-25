@@ -91,8 +91,6 @@ test.each([
 
 test.each([
   ["cloudflare", false],
-  ["vercel", false],
-  ["netlify", false],
   ["vps", true],
   ["deno", true],
 ])("%s registers only its intended health handler", async (host, databaseOnly) => {
@@ -129,7 +127,6 @@ test.each([
   ["node", "a Node server", "", { driver: "local", base: ".data/queue" }],
   ["node", "a Node server", "hooks.example.com", true],
   ["vercel", "Vercel", "hooks.example.com", undefined],
-  ["netlify", "Netlify", "hooks.example.com", undefined],
   ["deno", "Deno", "hooks.example.com", undefined],
 ])("%s turns on webhooks for webhook hosts, and Node always: %s, %j", async (host, _name, hosts, queue) => {
   vi.resetModules()

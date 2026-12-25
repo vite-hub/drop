@@ -38,7 +38,6 @@ test("a Done row stays hidden until each open list, with its older pages, has re
   let finish
   const load = vi.fn(() => new Promise((resolve) => (finish = resolve)))
   delivery.lists.set(() => "inbox", load)
-  delivery.lists.set(() => "inbox", load)
   const input = { kind: "read", body: { ids: ["a"], done: true } }
   entries.value = [{ id: "1", input }]
   entries.value = []

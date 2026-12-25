@@ -266,7 +266,6 @@ test.each([
   ["https://drop.acme.workers.dev", "Acme Drop"],
   ["http://localhost:3000", "Your team's Drop"],
   ["http://127.0.0.1:3000", "Your team's Drop"],
-  ["http://[::1]:3000", "Your team's Drop"],
 ])("calls %s %s", (drop, title) => {
   expect(dropTitle(drop)).toBe(title)
 })

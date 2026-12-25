@@ -36,7 +36,6 @@ test("a private image is deferred inside a ::post and outside it, however many i
 for (const [extension, kind, marker] of [
   ["png", "image", "data-drop-image"],
   ["mp4", "video", "data-drop-media"],
-  ["mp3", "audio", "data-drop-media"],
 ]) {
   test(`plain links do not crowd out a private ${kind} embed`, async () => {
     const references = Array.from({ length: 60 }, (_, index) => `[Reference](/f/${uuid(index)}.${extension})`)

@@ -119,7 +119,7 @@ test("a reply wakes the connected session, which finishes it with the key from i
     assert.deepEqual(live, ["Woke it for 1 mention."])
     await answer("Sent while the listener was off")
     await answer("And another")
-    assert.deepEqual(await watch(quiet), ["Woke it for 2 mentions."])
+    assert.deepEqual(await watch((said) => vi.waitUntil(() => said.length, 10_000)), ["Woke it for 2 mentions."])
     assert.deepEqual(await watch(quiet), [])
     assert.deepEqual(woken, [1, 2])
     assert.equal(streams, 3)

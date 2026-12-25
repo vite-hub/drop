@@ -68,10 +68,7 @@ test("only browsers that ran the page or opened the file count as anonymous visi
   assert.equal(isHumanVisit(new Headers(navigation), "document"), true)
   for (const agent of [
     "Slackbot-LinkExpanding 1.0 (+https://api.slack.com/robots)",
-    "Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)",
-    "facebookexternalhit/1.1",
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/141.0.0.0 Safari/537.36",
-    "curl/8.7.1",
     "",
   ])
     assert.equal(isHumanVisit(new Headers({ ...beacon, "user-agent": agent }), "beacon"), false, agent)

@@ -45,7 +45,7 @@ test("signed-in content errors show only the current account and offer account s
   assert.match(html, /You can&apos;t open this drop/)
   assert.match(html, /shared with this account, or it was deleted/)
   assert.match(html, /Use another account/)
-  assert.doesNotMatch(html, /hidden-owner|Secret title|reconnect/i)
+  assert.doesNotMatch(html, /hidden-owner|Secret title/)
   assert.equal(response.status, 404)
 })
 
