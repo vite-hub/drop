@@ -68,7 +68,7 @@ export async function deleteDrop(row: DropRow, gone = new Set<string>()) {
         ...(await commentCleanupFor(node === row ? row : { ...node, ancestors: kinds })),
       })),
     )
-    await removeComments(await deleteRetainedDrops(batch, deleteBlobKeys, LIVE_EDITING))
+    await removeComments(await deleteRetainedDrops(row.id, batch, deleteBlobKeys, LIVE_EDITING))
   }
 }
 

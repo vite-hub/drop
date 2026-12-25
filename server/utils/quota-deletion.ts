@@ -65,13 +65,24 @@ const draft = (id: SQL, version: SQL) =>
 type Doomed = Pick<DropRow, "id"> & Pick<typeof commentCleanup.$inferInsert, "scope" | "shot">
 
 export async function deleteRetainedDrops(
+  rootId: string,
   rows: Doomed[],
   deleteKeys: (keys: string[]) => Promise<void>,
   drafts: boolean,
 ) {
   const token = crypto.randomUUID()
   const now = Date.now()
-  const ids = sql`(SELECT value FROM json_each(${JSON.stringify(rows.map((row) => row.id))}))`
+  // A move can commit while the previous batch drains. Walk up from just this
+  // batch inside the transaction, using UNION to stop on parent cycles.
+  const eligible = sql`(
+    WITH RECURSIVE ancestors(candidate, id) AS (
+      SELECT id, id FROM drops WHERE id IN (SELECT value FROM json_each(${JSON.stringify(rows.map((row) => row.id))}))
+      UNION
+      SELECT ancestors.candidate, node.parent_id FROM ancestors JOIN drops node ON node.id = ancestors.id
+      WHERE ancestors.id != ${rootId} AND node.parent_id IS NOT NULL
+    ) SELECT candidate FROM ancestors WHERE id = ${rootId}
+  )`
+  const ids = sql`(SELECT id FROM eligible)`
   const markdown = sql`(SELECT id FROM drops WHERE id IN ${ids} AND kind = 'markdown')`
   const draftKeys = drafts
     ? sql`UNION SELECT ${draft(sql`id`, sql`version`)} FROM drops WHERE id IN ${markdown}
@@ -80,7 +91,7 @@ export async function deleteRetainedDrops(
   const queue = db
     .insert(blobCleanup)
     .select(
-      sql`SELECT ${token} || ':' || blob_key, blob_key, ${now} FROM (
+      sql`WITH eligible(id) AS ${eligible} SELECT ${token} || ':' || blob_key, blob_key, ${now} FROM (
         SELECT blob_key FROM drops WHERE id IN ${ids} AND blob_key IS NOT NULL
         UNION SELECT blob_key FROM drop_versions WHERE drop_id IN ${ids} AND blob_key IS NOT NULL
         UNION SELECT blob_key FROM drop_files WHERE drop_id IN ${ids}
@@ -94,14 +105,14 @@ export async function deleteRetainedDrops(
     .select(
       sql`SELECT doomed.value ->> 'id', doomed.value ->> 'scope', doomed.value ->> 'shot', ${now}
       FROM json_each(${JSON.stringify(rows.map(({ id, scope, shot }) => ({ id, scope, shot: Number(shot) })))}) doomed
-      WHERE EXISTS (SELECT 1 FROM drops WHERE id = doomed.value ->> 'id')
+      WHERE (doomed.value ->> 'id') IN ${eligible}
         AND EXISTS (
           SELECT 1 FROM ${threads} WHERE ${threads.scope} = doomed.value ->> 'scope'
             AND (NOT doomed.value ->> 'shot' OR json_extract(${threads.metadata}, '$.dropId') = doomed.value ->> 'id')
         )`,
     )
     .onConflictDoNothing()
-  const remove = db.delete(drops).where(sql`${drops.id} IN ${ids}`)
+  const remove = db.delete(drops).where(sql`${drops.id} IN ${eligible}`)
   const pending = db
     .select({ key: blobCleanup.blobKey })
     .from(blobCleanup)
@@ -109,8 +120,8 @@ export async function deleteRetainedDrops(
   const comments = db
     .select()
     .from(commentCleanup)
-    .where(sql`${commentCleanup.dropId} IN ${ids}`)
-  const [, , , keys, queued] = await db.batch([queue, queueComments, remove, pending, comments])
+    .where(sql`${commentCleanup.dropId} IN ${eligible}`)
+  const [, , queued, , keys] = await db.batch([queue, queueComments, comments, remove, pending])
   const chunks = chunkParameters(keys, { per: 3 })
   for (let at = 0; at < chunks.length; at += PARALLEL_KEY_CHUNKS)
     await Promise.all(

@@ -129,3 +129,22 @@ test("comment removal that fails midway leaves the rows gone and a queue row tha
   assert.deepEqual(threads(), [])
   assert.equal(sql.prepare("SELECT count(*) AS n FROM comment_cleanup").get().n, 0)
 })
+
+test("a document moved out between batches keeps its files and comments", async () => {
+  insertDrop("box", { kind: "folder", blob_key: null })
+  for (let i = 0; i < 51; i++) await doc(`note${i}`, "box")
+  // The first batch has committed by the time its blob cleanup rows are drained.
+  sql.exec(`CREATE TRIGGER move_remaining AFTER DELETE ON blob_cleanup
+    BEGIN UPDATE drops SET parent_id = NULL WHERE parent_id = 'box'; END`)
+  try {
+    await deleteDrop(await findDrop("box"))
+  } finally {
+    sql.exec("DROP TRIGGER move_remaining")
+  }
+  const remaining = sql.prepare("SELECT id FROM drops WHERE parent_id IS NULL").all()
+  assert.equal(remaining.length, 1)
+  const [{ id }] = remaining
+  assert.deepEqual(left().threads, [`drop:${id}`])
+  assert.equal(objects.size, 4)
+  assert.ok(objects.has(`drafts/${id}/v2.md`))
+})
