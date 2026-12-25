@@ -276,8 +276,6 @@ function newest(
         WHERE incoming.conversation_id = i.conversation_id AND incoming.recipient_id = ${userId}
       ), 0) = 0`
       : sql``
-  // Each query walks one index newest first and stops at the limit: rows never snoozed by their date, snoozed rows by
-  // their wake time. Sorting by coalesce(snoozed_until, at) in one query reads the person's whole history for a page.
   const split = (alias: string, date: string) =>
     snoozed
       ? [{ at: sql.raw(`${alias}.snoozed_until`), where: sql`${sql.raw(alias)}.snoozed_until > ${now}` }]
