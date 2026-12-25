@@ -47,7 +47,13 @@ async function setup(backend, { view = "pending" } = {}) {
     holds.set(cursor, new Promise((resolve) => (release = resolve)))
     return release
   }
-  const fetchPage = vi.fn(async (_url, { query }) => {
+  const silent = new Set()
+  const fetchPage = vi.fn(async (_url, { query, timeout }) => {
+    if (silent.has(query.cursor ?? "first")) {
+      await new Promise((_resolve, reject) => {
+        if (typeof timeout === "number") setTimeout(() => reject(new Error("timeout")), 0)
+      })
+    }
     await holds.get(query.cursor)
     return backend.answer(query.cursor)
   })
@@ -84,7 +90,7 @@ async function setup(backend, { view = "pending" } = {}) {
       async refresh() {
         error.value = undefined
         try {
-          data.value = await fetchPage("/api/inbox", { query: {} })
+          data.value = await fetchPage("/api/inbox", { query: {}, timeout: options.timeout })
         } catch (thrown) {
           error.value = thrown
         }
@@ -93,7 +99,7 @@ async function setup(backend, { view = "pending" } = {}) {
   })
   const { useInbox } = await import("../../app/composables/useInbox.ts")
   const list = useInbox(view, () => folder.value)
-  return { account, folder, hold, key, list, notices, fetchPage }
+  return { account, folder, hold, key, list, notices, fetchPage, silent }
 }
 
 const ids = (list) => list.items.value.map((entry) => entry.id)
@@ -274,4 +280,48 @@ test("show older is not stuck loading when a refresh asked for midway fails on i
   release()
   await Promise.all([first, second])
   assert.equal(list.loadingMore.value, false)
+})
+
+test("a first page that never answers times out, the loaded rows stay and the refresh asked for meanwhile runs", async () => {
+  const backend = server(12)
+  const { list, silent } = await setup(backend)
+  await load(backend, list, 4)
+  silent.add("first")
+  const first = list.refresh()
+  const second = list.refresh()
+  assert.equal(ids(list).length, 12)
+  silent.delete("first")
+  await Promise.all([first, second])
+  assert.deepEqual(backend.calls, ["first", "m:002", "m:005", "m:008"])
+  assert.equal(ids(list).length, 12)
+  assert.equal(list.loadingMore.value, false)
+})
+
+test("a first page that keeps timing out leaves the loaded rows and lets the next refresh start", async () => {
+  const backend = server(12)
+  const { list, silent } = await setup(backend)
+  await load(backend, list, 4)
+  silent.add("first")
+  await list.refresh()
+  assert.equal(ids(list).length, 12)
+  silent.clear()
+  await list.refresh()
+  assert.deepEqual(backend.calls, ["first", "m:002", "m:005", "m:008"])
+})
+
+test("an older page that never answers times out, keeps the pages before it and frees show older", async () => {
+  const backend = server(12)
+  const { list, notices, silent } = await setup(backend)
+  await load(backend, list, 4)
+  silent.add("m:005")
+  const first = list.refresh()
+  const second = list.refresh()
+  await Promise.all([first, second])
+  assert.deepEqual(notices, ["Couldn't load more"])
+  assert.equal(ids(list).length, 6)
+  assert.equal(list.next.value, "m:005")
+  assert.equal(list.loadingMore.value, false)
+  silent.clear()
+  await list.more()
+  assert.equal(ids(list).length, 9)
 })

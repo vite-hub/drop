@@ -10,6 +10,7 @@ export function useInbox(view: "pending" | "done" = "pending", folder?: () => st
   const copy = useInboxCopy(key, (saved) => (page.data.value = saved))
   const page = useApi<InboxPage>("/api/inbox", {
     key,
+    timeout: 25_000,
     query,
     ...copy.options,
     server: false,
@@ -122,6 +123,7 @@ export function useInbox(view: "pending" | "done" = "pending", folder?: () => st
     const savedKey = JSON.stringify([requested, cursor])
     return $fetch<InboxPage>("/api/inbox", {
       query: { ...query.value, cursor },
+      timeout: 25_000,
       onResponse({ response }) {
         if (delivery.account() === owner) rememberInbox(owner, savedKey, response, response._data)
       },
