@@ -513,9 +513,13 @@ watch(
   () => drop.value.id,
   () => (lastCommentsSync = Date.now()),
 )
-watch(presence.commentsChange, () => syncComments(true))
+const remoteSync = useTimeoutFn(() => syncComments(true), 250, { immediate: false })
+function syncSoon() {
+  if (!remoteSync.isPending.value) remoteSync.start()
+}
+watch(presence.commentsChange, syncSoon)
 watch(presence.notices, () => {
-  if (!state.wroteRecently()) syncComments(true)
+  if (!state.wroteRecently()) syncSoon()
 })
 useEventListener("focus", () => {
   const livePresence = Boolean(realtimeEnabled && me.value && !visitor.value && !trashed.value)

@@ -5,7 +5,7 @@ description: Every drop opens full screen with its comments beside it. Its share
 
 ## Docs {#docs}
 
-A **doc** is Markdown, a self-contained HTML page, or any single file up to 4 MiB, such as a screenshot. Agents publish one with `publish` and `markdown`, `html`, or `file`. People upload a file from the Drops page.
+A **doc** is Markdown, a self-contained HTML page, or any single file, such as a screenshot, a video or a PDF. Docs can be up to 4 MiB and other files up to 25 MiB (4 MiB on the free plan). Agents publish one with `publish` and `markdown`, `html`, or `file`. People upload a file from the Drops page.
 
 Markdown renders with tables, task lists, callouts, footnotes, Mermaid diagrams, and every [comark-ui](https://comark-ui.onmax.me) block, such as tabs, steps, diffs, metrics, and charts. HTML runs as-is, scripts included, in a sandbox with no access to your session. If the Drop serves apps from a separate domain, each page gets its own origin, so storage and history work.
 

@@ -99,6 +99,22 @@ export function usePresence(
     if (!expiry.isActive.value) expiry.resume()
     tick.value++
   }
+  const commentsChange = ref(0)
+  const tokens = new Set<string>()
+  let connected = false
+  function heard() {
+    const snapshot = peerStates.value
+    if (!snapshot) return
+    let fresh = false
+    for (const [clientId, { comments: token }] of snapshot.states) {
+      if (!token || clientId === snapshot.current.clientId || tokens.has(token)) continue
+      tokens.add(token)
+      fresh = true
+    }
+    const online = snapshot.current.status() === "connected"
+    if (fresh || (online && !connected)) commentsChange.value++
+    connected = online
+  }
   let generation = 0
   let typed: string | null = null
   const typingTimer = useTimeoutFn(() => type(null), 4000, { immediate: false })
@@ -109,6 +125,8 @@ export function usePresence(
     expiry.pause()
     typingTimer.stop()
     typed = null
+    tokens.clear()
+    connected = false
     room.value?.destroy()
     room.value = undefined
   }
@@ -134,7 +152,10 @@ export function usePresence(
       const at = options.at()
       joined.setLocal("at", at)
       if (selected?.id === id && selected.at === at) joined.setLocal("selection", selected.selection)
-      joined.onUpdate(() => tick.value++)
+      joined.onUpdate(() => {
+        tick.value++
+        heard()
+      })
       joined.onNotice((body) => {
         if (current !== generation) return
         const notice = v.safeParse(WatchNotice, body)
@@ -258,15 +279,6 @@ export function usePresence(
   function commented() {
     room.value?.setLocal("comments", crypto.randomUUID())
   }
-
-  const commentsChange = computed(() => {
-    const snapshot = peerStates.value
-    if (!snapshot) return ""
-    return [...snapshot.states]
-      .filter(([clientId]) => clientId !== snapshot.current.clientId)
-      .map(([, state]) => state.comments ?? "")
-      .join()
-  })
 
   return {
     people,

@@ -52,7 +52,7 @@ Every drop opens full screen and has its own link. Docs keep earlier versions. P
 
 ## Plans and limits {#plans}
 
-Quotas are off unless the operator turns them on. When they're on, everyone in the Drop gets the same plan, set in the environment. Free includes 50 drops, 100 MiB of storage, and 1,000 file writes per calendar month. An app can contain up to 300 files and 10 MiB. Pro includes any number of drops, 1 GiB, and 10,000 writes per month, with apps up to 1,000 files and 25 MiB. Unlimited has no owner limits.
+Quotas are off unless the operator turns them on. When they're on, everyone in the Drop gets the same plan, set in the environment. Free includes 50 drops, 100 MiB of storage, and 1,000 file writes per calendar month. A file can be up to 4 MiB, and an app up to 300 files and 10 MiB. Pro includes any number of drops, 1 GiB, and 10,000 writes per month, with files up to 25 MiB and apps up to 1,000 files and 25 MiB. Admins can upload files up to 25 MiB on any plan. Unlimited has no owner limits.
 
 A drop is one doc, app, or uploaded file with its versions. Every retained document version and app file counts toward storage. A document version uses one write; an app publish uses one per file. Temporary code images use one write and no drop slot; their bytes count until cleanup deletes them. The owner's plan applies even when someone else edits.
 
