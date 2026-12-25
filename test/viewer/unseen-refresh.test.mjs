@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { computed, effectScope, nextTick, ref, watch } from "vue"
-import { useTimeoutFn } from "@vueuse/core"
+import { useDebounceFn } from "@vueuse/core"
 import { transpileModule } from "typescript"
 import { test, vi } from "vite-plus/test"
 
@@ -173,7 +173,7 @@ test("local writes suppress notice self-refresh, remote changes still refresh, a
       new Function(
         "watch",
         "useEventListener",
-        "useTimeoutFn",
+        "useDebounceFn",
         "state",
         "siteReview",
         "presence",
@@ -189,7 +189,7 @@ test("local writes suppress notice self-refresh, remote changes still refresh, a
         (event, fn) => {
           if (event === "focus") onFocus = fn
         },
-        useTimeoutFn,
+        useDebounceFn,
         state,
         siteReview,
         presence,
