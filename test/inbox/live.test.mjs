@@ -102,20 +102,96 @@ test("one visible tab shares a private room and refreshes on first connect, reco
     document.visibilityState = "hidden"
     document.dispatchEvent(new Event("visibilitychange"))
     await vi.advanceTimersByTimeAsync(200)
-    assert.equal(rooms[0].destroy.mock.calls.length, 1)
     assert.equal(pending.mock.calls.length, 3)
     document.visibilityState = "visible"
     document.dispatchEvent(new Event("visibilitychange"))
     await nextTick()
     user.value = "bob"
     await nextTick()
-    assert.equal(rooms[1].destroy.mock.calls.length, 1)
-    assert.equal(rooms.length, 3)
+    assert.equal(rooms[0].destroy.mock.calls.length, 1)
+    assert.equal(rooms.length, 2)
   } finally {
     page.stop()
     sidebar.stop()
   }
-  assert.equal(rooms[2].destroy.mock.calls.length, 1)
+  assert.equal(rooms[1].destroy.mock.calls.length, 1)
+})
+
+test("a tab hidden for under a minute keeps its room and refreshes on return only after a change", async () => {
+  const { document, rooms, useLiveInbox, wake } = await setup(true)
+  const user = ref("ada")
+  const refresh = vi.fn()
+  const scope = effectScope()
+  const setVisibility = async (state) => {
+    document.visibilityState = state
+    document.dispatchEvent(new Event("visibilitychange"))
+    await nextTick()
+  }
+  try {
+    scope.run(() =>
+      useLiveInbox(
+        () => user.value,
+        () => "inbox",
+        refresh,
+      ),
+    )
+    rooms[0].status("connected")
+    await vi.advanceTimersByTimeAsync(200)
+    assert.equal(refresh.mock.calls.length, 1)
+
+    await setVisibility("hidden")
+    await vi.advanceTimersByTimeAsync(10_000)
+    await setVisibility("visible")
+    await vi.advanceTimersByTimeAsync(5000)
+    assert.equal(rooms.length, 1)
+    assert.equal(rooms[0].destroy.mock.calls.length, 0)
+    assert.equal(refresh.mock.calls.length, 1)
+    assert.equal(wake.mock.calls.length, 2)
+
+    await setVisibility("hidden")
+    rooms[0].notice()
+    rooms[0].notice()
+    await vi.advanceTimersByTimeAsync(10_000)
+    assert.equal(refresh.mock.calls.length, 1)
+    await setVisibility("visible")
+    await vi.advanceTimersByTimeAsync(5000)
+    assert.equal(refresh.mock.calls.length, 2)
+
+    await setVisibility("hidden")
+    rooms[0].status("disconnected")
+    rooms[0].status("connected")
+    await vi.advanceTimersByTimeAsync(10_000)
+    assert.equal(refresh.mock.calls.length, 2)
+    await setVisibility("visible")
+    await vi.advanceTimersByTimeAsync(5000)
+    assert.equal(refresh.mock.calls.length, 3)
+
+    await setVisibility("hidden")
+    await vi.advanceTimersByTimeAsync(60_000)
+    assert.equal(rooms[0].destroy.mock.calls.length, 1)
+    await setVisibility("visible")
+    assert.equal(rooms.length, 2)
+    rooms[1].status("connected")
+    await vi.advanceTimersByTimeAsync(200)
+    assert.equal(refresh.mock.calls.length, 4)
+
+    await setVisibility("hidden")
+    vi.setSystemTime(Date.now() + 120_000)
+    await setVisibility("visible")
+    assert.equal(rooms[1].destroy.mock.calls.length, 1)
+    assert.equal(rooms.length, 3)
+
+    await setVisibility("hidden")
+    user.value = undefined
+    await nextTick()
+    assert.equal(rooms[2].destroy.mock.calls.length, 1)
+    await setVisibility("visible")
+    await vi.advanceTimersByTimeAsync(120_000)
+    assert.equal(rooms.length, 3)
+    assert.equal(refresh.mock.calls.length, 4)
+  } finally {
+    scope.stop()
+  }
 })
 
 test("without realtime, the visible inbox discovers remote changes even with no known deadline", async () => {

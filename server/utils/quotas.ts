@@ -96,21 +96,29 @@ export async function canOpenApp(ownerId: string) {
   return !quotaConfig().enabled || (await ownerPlan(ownerId)).plan !== "free"
 }
 
-export async function getUsage(ownerId: string): Promise<Usage> {
+async function ownerLimits(ownerId: string) {
   const config = quotaConfig()
   const { plan, paid } = await ownerPlan(ownerId)
   const limits = planLimits(config.enabled ? plan : "unlimited", config.pro, config.freeKept)
-  const month = new Date().toISOString().slice(0, 7)
+  const app = config.enabled ? { files: limits.appFiles, bytes: limits.appBytes } : config.app
+  return { enabled: config.enabled, plan, paid, limits, app }
+}
+
+const currentMonth = () => new Date().toISOString().slice(0, 7)
+
+export async function getUsage(ownerId: string): Promise<Usage> {
+  const { enabled, plan, paid, limits, app } = await ownerLimits(ownerId)
+  const month = currentMonth()
   const used = await ownerUsage(ownerId, month)
   return {
-    enabled: config.enabled,
+    enabled,
     plan,
     month,
     drops: { used: used.drops, limit: limits.drops },
     bytes: { used: used.bytes, limit: limits.bytes },
     writes: { used: used.writes, limit: limits.writes },
     kept: { used: limits.kept === null ? 0 : await keptCount(ownerId), limit: limits.kept },
-    app: config.enabled ? { files: limits.appFiles, bytes: limits.appBytes } : config.app,
+    app,
     paid,
     selfHostUrl: "/docs/self-host",
   }
@@ -165,20 +173,13 @@ export async function withDropQuota<T>(
   }) => Promise<T>,
 ): Promise<T> {
   const config = quotaConfig()
-  const usage = config.enabled
-    ? await getUsage(ownerId)
-    : {
-        month: new Date().toISOString().slice(0, 7),
-        plan: "unlimited",
-        drops: { limit: null },
-        bytes: { limit: null },
-        writes: { limit: null },
-        app: config.app,
-      }
+  const { limits, app } = config.enabled
+    ? await ownerLimits(ownerId)
+    : { limits: planLimits("unlimited"), app: config.app }
+  const month = currentMonth()
   if (cost.app) {
-    if (cost.app.files > usage.app.files)
-      throw new DropQuotaError(quotaFailure("appFiles", cost.app.files, usage.app.files))
-    const bytes = usage.app.bytes * (cost.app.server ? SERVER_APP_UNPACKED : 1)
+    if (cost.app.files > app.files) throw new DropQuotaError(quotaFailure("appFiles", cost.app.files, app.files))
+    const bytes = app.bytes * (cost.app.server ? SERVER_APP_UNPACKED : 1)
     if (cost.app.bytes > bytes) throw new DropQuotaError(quotaFailure("appBytes", cost.app.bytes, bytes))
   }
   if (event && !useServerEnv().drop.testSignin) {
@@ -194,7 +195,7 @@ export async function withDropQuota<T>(
       ? await db.all<{ id: string }>(
           bindQuotaSQL(reserveSQL, [
             ownerId,
-            usage.month,
+            month,
             now - QUOTA_RESERVATION_TTL_MS,
             id,
             cost.drops,
@@ -202,15 +203,15 @@ export async function withDropQuota<T>(
             cost.writes,
             cost.targetId ?? null,
             now,
-            usage.drops.limit === null ? 0 : 1,
+            limits.drops === null ? 0 : 1,
             cost.drops,
-            usage.drops.limit ?? 0,
-            usage.bytes.limit === null ? 0 : 1,
+            limits.drops ?? 0,
+            limits.bytes === null ? 0 : 1,
             cost.bytes,
-            usage.bytes.limit ?? 0,
-            usage.writes.limit === null ? 0 : 1,
+            limits.bytes ?? 0,
+            limits.writes === null ? 0 : 1,
             cost.writes,
-            usage.writes.limit ?? 0,
+            limits.writes ?? 0,
           ]),
         )
       : await db
@@ -218,7 +219,7 @@ export async function withDropQuota<T>(
           .values({
             id,
             ownerId,
-            month: usage.month,
+            month,
             drops: cost.drops,
             bytes: cost.bytes,
             writes: cost.writes,
@@ -232,9 +233,9 @@ export async function withDropQuota<T>(
     throw error
   }
   if (!reserved.length) {
-    const used = await ownerUsage(ownerId, usage.month)
+    const used = await ownerUsage(ownerId, month)
     for (const unit of ["drops", "bytes", "writes"] as const) {
-      const limit = usage[unit].limit
+      const limit = limits[unit]
       if (limit !== null && cost[unit] > 0 && used[unit] + cost[unit] > limit)
         throw new DropQuotaError(quotaFailure(unit, used[unit], limit))
     }

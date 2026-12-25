@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from "drizzle-orm"
+import { and, eq, inArray, sql, type SQL } from "drizzle-orm"
 import { type H3Event, HTTPError } from "vite-hub/server"
 import { requireRateLimit } from "vite-hub/rate-limit"
 import * as v from "valibot"
@@ -199,7 +199,7 @@ function cursorFrom(cursor: string | undefined) {
 
 const before = (alias: string, after: { at: number; id: string } | null) =>
   after
-    ? sql`AND (${sql.raw(alias)}.at < ${after.at} OR (${sql.raw(alias)}.at = ${after.at} AND ${sql.raw(alias)}.id < ${after.id}))`
+    ? sql`AND ${sql.raw(alias)}.at <= ${after.at} AND (${sql.raw(alias)}.at < ${after.at} OR ${sql.raw(alias)}.id < ${after.id})`
     : sql``
 
 const commentColumns = sql`m.body AS body, m.author_id AS author_id, m.author_name AS author_name,
@@ -276,9 +276,25 @@ function newest(
         WHERE incoming.conversation_id = i.conversation_id AND incoming.recipient_id = ${userId}
       ), 0) = 0`
       : sql``
-  const comments = db.all<Row>(sql`
+  const split = (alias: string, date: string) =>
+    snoozed
+      ? [{ at: sql.raw(`${alias}.snoozed_until`), where: sql`${sql.raw(alias)}.snoozed_until > ${now}` }]
+      : [
+          { at: sql.raw(date), where: sql`${sql.raw(alias)}.snoozed_until IS NULL` },
+          { at: sql.raw(`${alias}.snoozed_until`), where: sql`${sql.raw(alias)}.snoozed_until <= ${now}` },
+        ]
+  const newestOf = (queries: SQL[]) =>
+    db.all<Row>(
+      sql`${sql.join(
+        queries.map((query) => sql`SELECT * FROM (${query})`),
+        sql` UNION ALL `,
+      )} ORDER BY at DESC, id DESC LIMIT ${limit}`,
+    )
+  const comments = newestOf(
+    split("d", "d.at").map(
+      ({ at, where }) => sql`
     SELECT * FROM (
-      SELECT 'c:' || d.message_id AS id, d.kind AS kind, coalesce(d.snoozed_until, d.at) AS at, d.at AS created_at, d.snoozed_until, d.drop_id AS drop_id,
+      SELECT 'c:' || d.message_id AS id, d.kind AS kind, ${at} AS at, d.at AS created_at, d.snoozed_until, d.drop_id AS drop_id,
         (d.snoozed_until IS NULL AND (d.read_at IS NOT NULL OR s.message_id IS NOT NULL)) AS read, ${commentColumns},
         coalesce(d.done, (t.status = 'resolved' AND t.resolved_at >= d.at)
           OR (d.kind = 'comment' AND d.snoozed_until IS NULL AND (d.read_at IS NOT NULL OR s.message_id IS NOT NULL))) AS done,
@@ -287,8 +303,10 @@ function newest(
       JOIN vitehub_comment_messages m ON m.id = d.message_id
       JOIN vitehub_comment_threads t ON t.id = m.thread_id
       LEFT JOIN drop_seen s ON s.message_id = d.message_id AND s.user_id = d.user_id
-      WHERE d.user_id = ${userId} AND ${shown("d.snoozed_until")}
-    ) x WHERE 1 = 1 ${filter} ${before("x", after)} ORDER BY x.at DESC, x.id DESC LIMIT ${limit}`)
+      WHERE d.user_id = ${userId} AND ${where}
+    ) x WHERE 1 = 1 ${filter} ${before("x", after)} ORDER BY x.at DESC, x.id DESC LIMIT ${limit}`,
+    ),
+  )
   const questions = db.all<Row>(sql`
     SELECT * FROM (
       SELECT 'p:' || m.id AS id, 'mention' AS kind, coalesce(d.snoozed_until, m.at) AS at, m.at AS created_at,
@@ -308,9 +326,24 @@ function newest(
           SELECT 1 FROM drop_picks v WHERE v.drop_id = m.drop_id AND v.question_id = m.question_id AND v.voter = d.user_id
         ))
     ) x WHERE 1 = 1 ${filter} ${before("x", after)} ORDER BY x.at DESC, x.id DESC LIMIT ${limit}`)
-  const messages = db.all<Row>(sql`
+  const messages = newestOf(
+    [
+      ...split("i", "i.created_at").map(({ at, where }) => ({
+        at,
+        where: sql`i.recipient_id = ${userId} AND ${where}`,
+      })),
+      ...(sent
+        ? [
+            {
+              at: sql.raw("i.created_at"),
+              where: sql`i.sender_id = ${userId} AND i.recipient_id <> ${userId} ${pendingConversation}`,
+            },
+          ]
+        : []),
+    ].map(
+      ({ at, where }) => sql`
     SELECT * FROM (
-      SELECT 'm:' || ${messageKey} AS id, i.kind AS kind, CASE WHEN i.recipient_id = ${userId} THEN coalesce(i.snoozed_until, i.created_at) ELSE i.created_at END AS at, i.created_at,
+      SELECT 'm:' || ${messageKey} AS id, i.kind AS kind, ${at} AS at, i.created_at,
         CASE WHEN i.recipient_id = ${userId} THEN i.snoozed_until END AS snoozed_until, i.drop_id AS drop_id,
         (i.recipient_id <> ${userId} OR (i.snoozed_until IS NULL AND i.read_at IS NOT NULL)) AS read,
         CASE WHEN i.recipient_id = ${userId} THEN coalesce(i.done, i.kind = 'share' AND i.snoozed_until IS NULL AND i.read_at IS NOT NULL) END AS done,
@@ -321,9 +354,10 @@ function newest(
         CASE WHEN i.recipient_id <> ${userId} THEN coalesce(nullif(trim(recipient.name), ''), 'Guest') END AS recipient_name
       FROM inbox_messages i JOIN user u ON u.id = i.sender_id
       LEFT JOIN user recipient ON recipient.id = i.recipient_id AND i.sender_id = ${userId}
-      WHERE (i.recipient_id = ${userId} AND ${shown("i.snoozed_until")})
-        ${sent ? sql`OR (i.sender_id = ${userId} AND i.recipient_id <> ${userId} ${pendingConversation})` : sql``}
-    ) x WHERE 1 = 1 ${messageFilter} ${before("x", after)} ORDER BY x.at DESC, x.id DESC LIMIT ${limit}`)
+      WHERE ${where}
+    ) x WHERE 1 = 1 ${messageFilter} ${before("x", after)} ORDER BY x.at DESC, x.id DESC LIMIT ${limit}`,
+    ),
+  )
   return Promise.all([...sources, comments, questions, messages])
 }
 
