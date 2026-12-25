@@ -30,7 +30,6 @@ export async function dropMarkdownResponse(event: H3Event, key: string) {
       Promise.all([countView(event, drop, who, "beacon"), recordSharedVisit(drop, who, event)]),
       "drop-visit",
     )
-  // A missing or unreadable file answers 404, as it did when this read the detail route.
   const content =
     drop.blobKey && (drop.kind === "markdown" || drop.kind === "html")
       ? await readText(drop.blobKey).catch(() => undefined)
