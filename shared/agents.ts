@@ -30,7 +30,6 @@ const AGENTS: readonly KnownAgent[] = [
   {
     key: "copilot",
     label: "Copilot",
-    icon: "i-simple-icons-githubcopilot",
     logo: "/agents/copilot.svg",
     names: ["copilot", "github copilot"],
   },
@@ -60,8 +59,6 @@ const AGENTS: readonly KnownAgent[] = [
   {
     key: "github-actions",
     label: "GitHub Actions",
-    icon: "i-simple-icons-githubactions",
-    color: "#2088FF",
     logo: "/agents/github-actions.svg",
     names: ["github actions"],
   },
