@@ -40,6 +40,7 @@ import type { DropDecision, DropKind } from "#shared/types"
 import { labeler, type Labeler } from "../labels"
 import type { DropRow, LifetimeInput } from "./types"
 import { MAX_FILE_BYTES } from "#shared/schemas"
+import { hex, sha256 } from "#shared/utils/bytes"
 import { editorImageExtension } from "#shared/editor-images"
 import { liveRoom, liveToken, matchesRevision } from "./revision"
 import { permissions } from "./access"
@@ -683,7 +684,7 @@ export async function publishApp(
     id?: string
     name?: string
     slug?: string
-    files: Record<string, string | Uint8Array>
+    files: Record<string, string | Uint8Array<ArrayBuffer>>
     staged?: StagedApp
     archive?: ServerArchive & ({ body: Uint8Array } | { key: string; size: number })
     removes?: string[]
@@ -767,6 +768,16 @@ export async function publishApp(
       status: 400,
       message: `removes names ${stale.join(", ")}, which ${stale.length === 1 ? "isn't" : "aren't"} in ${row ? `v${row.version}` : "a new app"}. Nothing was published.`,
     })
+  const oldFiles = new Map(old.map((file) => [file.path, file]))
+  const sentFiles = await Promise.all(
+    encoded.map(async ([path, bytes]) => {
+      const tail = `/${hex(await sha256(bytes))}/${path}`
+      const before = oldFiles.get(path)
+      const reused =
+        before?.size === bytes.byteLength && before.blobKey.startsWith(`apps/${id}/`) && before.blobKey.endsWith(tail)
+      return { path, bytes, blobKey: reused ? before.blobKey : `${prefix}${tail}`, reused }
+    }),
+  )
   const sent = new Set(entries.map(([path]) => path))
   const kept =
     input.replace || archive ? [] : old.filter((file) => !removes.includes(file.path) && !sent.has(file.path))
@@ -783,12 +794,13 @@ export async function publishApp(
     : kept.reduce((total, file) => total + file.size, sentSize)
   if (kept.length) checkAppSize(paths.length, size)
   const oldSize = row?.blobKey ? row.size : old.reduce((total, file) => total + file.size, 0)
+  const queue = sentFiles.filter((file) => !file.reused)
   return withDropQuota(
     ownerId,
     {
       drops: row ? 0 : 1,
       bytes: Math.max(0, size - oldSize),
-      writes: archive ? 1 : entries.length + staged.filter((file) => !file.reused).length,
+      writes: archive ? 1 : queue.length + staged.filter((file) => !file.reused).length,
       targetId: row?.id,
       app: archive
         ? { files: archive.files, bytes: archive.bytes, server: true }
@@ -799,15 +811,12 @@ export async function publishApp(
       const stagedKeys: string[] = []
       let committedPublish = false
       try {
-        const queue = [...encoded]
         let failed = false
         const put = async () => {
           for (let next = queue.shift(); next && !failed; next = queue.shift()) {
-            const [path, bytes] = next
-            const blobKey = `${prefix}/${path}`
-            stagedKeys.push(blobKey)
+            stagedKeys.push(next.blobKey)
             try {
-              const [error] = await blob.put(blobKey, bytes, { contentType: contentTypeOf(path) })
+              const [error] = await blob.put(next.blobKey, next.bytes, { contentType: contentTypeOf(next.path) })
               if (error) throw storageFailure(error)
             } catch (error) {
               failed = true
@@ -882,11 +891,11 @@ export async function publishApp(
             blobKey: file.blobKey,
             size: file.size,
           })),
-          ...encoded.map(([path, bytes]) => ({
+          ...sentFiles.map((file) => ({
             dropId: id,
-            path,
-            blobKey: `${prefix}/${path}`,
-            size: bytes.byteLength,
+            path: file.path,
+            blobKey: file.blobKey,
+            size: file.bytes.byteLength,
           })),
         ]
         const session = await publicationSession(who, next, who.agentKeyHash, next.agent?.harness)
@@ -949,17 +958,14 @@ export async function publishApp(
                 ),
               ),
           )
-          const inserts = [...changed.values()].map((file) =>
-            db.insert(dropFiles).select((qb) =>
-              qb
-                .select({
-                  dropId: drops.id,
-                  path: sql<string>`${file.path}`.as("path"),
-                  blobKey: sql<string>`${file.blobKey}`.as("blob_key"),
-                  size: sql<number>`${file.size}`.as("size"),
-                })
-                .from(drops)
-                .where(won),
+          const inserts = chunkParameters([...changed.values()], { per: 3, reserved: 2 }).map((chunk) =>
+            db.insert(dropFiles).select(
+              sql`SELECT ${drops.id}, v.column1, v.column2, v.column3
+                FROM ${drops}, (VALUES ${sql.join(
+                  chunk.map((file) => sql`(${file.path}, ${file.blobKey}, ${file.size})`),
+                  sql`, `,
+                )}) AS v
+                WHERE ${won}`,
             ),
           )
           await quota.commit(
