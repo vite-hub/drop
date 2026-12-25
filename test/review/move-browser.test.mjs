@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { createMoveTool, MOVE_CSS } from "movemode"
 import { chromium } from "playwright"
-import { expect, test } from "vite-plus/test"
+import { afterAll, beforeAll, expect, test } from "vite-plus/test"
 import { PREVIEW_SANDBOX } from "../../app/utils/feedback.ts"
 import { parseFrameMessage } from "../../shared/frame-messages.ts"
 import { injectRuntime } from "../../shared/plan-runtime.ts"
@@ -20,10 +20,15 @@ const MOVE = { type: "tool", tool: "move", move: { code: createMoveTool.toString
 const A = { x: 60, y: 40 }
 const C = { x: 280, y: 40 }
 
+let browser
+beforeAll(async () => {
+  browser = await chromium.launch()
+})
+afterAll(() => browser.close())
+
 async function withFrame(run, authored = true) {
-  const browser = await chromium.launch()
+  const context = await browser.newContext({ viewport: { width: 900, height: 600 }, reducedMotion: "reduce" })
   try {
-    const context = await browser.newContext({ viewport: { width: 900, height: 600 }, reducedMotion: "reduce" })
     const doc = injectRuntime(PAGE, false, 0, authored)
     await context.route("**/*", (route) => {
       const { hostname, pathname } = new URL(route.request().url())
@@ -64,7 +69,7 @@ async function withFrame(run, authored = true) {
       },
     })
   } finally {
-    await browser.close()
+    await context.close()
   }
 }
 
