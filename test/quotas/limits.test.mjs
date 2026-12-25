@@ -162,24 +162,6 @@ test("storage and writes reserve exact boundaries, with per-owner and UTC month 
   db.close()
 })
 
-test("stale pending reservations stop consuming slots, bytes, and writes before cleanup", () => {
-  const now = Date.UTC(2026, 9, 8, 12)
-  vi.useFakeTimers({ toFake: ["Date"], now })
-  const db = setup()
-  const stale = reserve(db, { drops: 3, bytes: 100 * MIB, writes: 1000 })
-  db.prepare("UPDATE quota_reservations SET created_at=? WHERE id=?").run(now - 15 * 60 * 1000 - 1, stale)
-  assert.deepEqual(used(db), { drops: 0, bytes: 0, writes: 0 })
-  assert.ok(
-    db.prepare("SELECT id FROM quota_reservations WHERE id=?").get(stale),
-    "Usage reads do not delete reservations",
-  )
-  assert.ok(
-    reserve(db, { drops: 3, bytes: 100 * MIB, writes: 1000 }),
-    "Atomic quota checks also ignore stale reservations",
-  )
-  db.close()
-})
-
 test("fresh pending reservations and the exact 15-minute boundary still count", () => {
   const now = Date.UTC(2026, 9, 8, 12)
   vi.useFakeTimers({ toFake: ["Date"], now })

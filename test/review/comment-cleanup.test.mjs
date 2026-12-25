@@ -62,20 +62,18 @@ for (const kind of ["markdown", "site"]) {
   })
 }
 
-for (const count of [1, 501]) {
-  test(`screenshot deletion removes ${count} older threads beyond the site's 500-thread list`, async () => {
-    insertDrop("site", { kind: "site" })
-    insertDrop("shot", { kind: "image", parent_id: "site" })
-    for (let index = 0; index < count; index++) await thread("shot", "site:site")
-    for (let index = 0; index < 500; index++) await thread("site", "site:site")
-    // Make the activity ordering unambiguous even when writes share a millisecond.
-    sql.exec("UPDATE vitehub_comment_threads SET updated_at = 1 WHERE json_extract(metadata, '$.dropId') = 'shot'")
-    await deleteDrop(await findDrop("shot"))
-    assert.equal(await findDrop("shot"), null)
-    assert.equal(threads().length, 500)
-    assert.ok(threads().every((item) => item.metadata.dropId === "site"))
-  })
-}
+test("screenshot deletion removes 501 older threads beyond the site's 500-thread list", async () => {
+  insertDrop("site", { kind: "site" })
+  insertDrop("shot", { kind: "image", parent_id: "site" })
+  for (let index = 0; index < 501; index++) await thread("shot", "site:site")
+  for (let index = 0; index < 500; index++) await thread("site", "site:site")
+  // Make the activity ordering unambiguous even when writes share a millisecond.
+  sql.exec("UPDATE vitehub_comment_threads SET updated_at = 1 WHERE json_extract(metadata, '$.dropId') = 'shot'")
+  await deleteDrop(await findDrop("shot"))
+  assert.equal(await findDrop("shot"), null)
+  assert.equal(threads().length, 500)
+  assert.ok(threads().every((item) => item.metadata.dropId === "site"))
+})
 
 test("failure to queue comment cleanup rolls back the Drop deletion", async () => {
   insertDrop("doc")

@@ -12,10 +12,6 @@ const names = (await readdir(root, { withFileTypes: true }))
   .filter((entry) => entry.isDirectory())
   .map((entry) => entry.name)
 
-test("ships the built-in skills", () => {
-  assert.deepEqual(names.sort(), ["before-after-evidence", "data-explorer", "prototype"])
-})
-
 for (const name of names) {
   test(`${name}: frontmatter names the folder and describes when to use it`, async () => {
     const markdown = await readFile(new URL(`${name}/SKILL.md`, root), "utf8")

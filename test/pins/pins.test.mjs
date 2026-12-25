@@ -36,8 +36,8 @@ test("pins list newest pin first, yours and others' you can open, and say whose 
   insertDrop("mine")
   insertDrop("theirs", { owner_id: "mate", visibility: "public" })
   await setPinned("theirs", who, true)
-  await new Promise((resolve) => setTimeout(resolve, 2))
   await setPinned("mine", who, true)
+  sql.exec("UPDATE drop_pins SET at = CASE drop_id WHEN 'theirs' THEN 1 ELSE 2 END")
   const list = await listPinned(who)
   assert.deepEqual(
     list.map((drop) => drop.title),
