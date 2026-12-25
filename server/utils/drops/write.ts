@@ -681,7 +681,7 @@ export async function publishApp(
     id?: string
     name?: string
     slug?: string
-    files: Record<string, string | Uint8Array>
+    files: Record<string, string | Uint8Array<ArrayBuffer>>
     staged?: StagedApp
     archive?: ServerArchive & ({ body: Uint8Array } | { key: string; size: number })
     removes?: string[]
