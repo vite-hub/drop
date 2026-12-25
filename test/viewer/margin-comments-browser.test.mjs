@@ -3,13 +3,13 @@ import { readFile } from "node:fs/promises"
 import { chromium } from "playwright"
 import { test } from "vite-plus/test"
 import { PREVIEW_SANDBOX } from "../../app/utils/feedback.ts"
+import { documentFontFaces } from "../../shared/document-fonts.ts"
 import { planDocument } from "../../shared/documents.ts"
 
 // Vitest reads CSS `?raw` imports as empty strings, so the frame gets the real stylesheets the way the app builds them.
 const css = (name) => readFile(new URL(`../../shared/${name}`, import.meta.url), "utf8")
 const [typeset, shell, theme] = await Promise.all(["typeset.css", "document-shell.css", "theme.css"].map(css))
-const FONTS =
-  '@import url("https://fonts.googleapis.com/css2?family=Geist:wght@400..700&family=Geist+Mono:wght@400..600&display=swap");'
+const FONTS = documentFontFaces()
 
 const html = `<h1>Plan</h1>
 <p>Drop keeps every comment in its own tables, so both products share one store and one set of numbers.</p>
