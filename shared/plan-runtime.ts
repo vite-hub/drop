@@ -409,10 +409,10 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
 
   const commentText = (${createCommentText.toString()})();
   const quoteOptions = { trim: true, rendered: true, skip: "style, script, annotation, mphantom, drop-comments, drop-bubble, drop-ins, drop-edit" };
-  function findRange({ selector, quote, quoteContext }) {
+  function findRange({ selector, quote, quoteContext }, locate = commentText.locate) {
     const anchor = { exact: quote, prefix: quoteContext?.prefix || "", suffix: quoteContext?.suffix || "" };
     const fallback = commentTargets.scoped(selector) ? undefined : document.body;
-    const match = commentText.locate(query(selector), anchor, { ...quoteOptions, fallback });
+    const match = locate(query(selector), anchor, { ...quoteOptions, fallback });
     return match && !match.ambiguous ? match.range : null;
   }
 
@@ -830,7 +830,8 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     };
     clearBubbles();
     // The quote is searched in its block first, then the whole page, so text that moved keeps its comment.
-    const ranges = new Map(markers.filter((m) => m.kind === "text" && m.quote).map((m) => [m.id, findRange(m)]));
+    const locate = commentText.locator();
+    const ranges = new Map(markers.filter((m) => m.kind === "text" && m.quote).map((m) => [m.id, findRange(m, locate)]));
     // Under a zoom the page's comments don't draw, so the column stays as it was.
     const pins = pinMode() && !zoom;
     const wide = zoom ? document.documentElement.getAttribute("data-drop-rail") === "open" : !pins && setRail(drafting() || markers.some((m) => inRail(m) && ranges.get(m.id)));
