@@ -220,3 +220,19 @@ test("a change that arrives while a sync is running gets its own sync", async ()
     scope.stop()
   }
 })
+
+test("a viewer alone in the room syncs once when its connection drops and comes back", async () => {
+  const { hub, scope, viewers, settle } = await openRoom(1)
+  const [viewer] = viewers
+  try {
+    assert.deepEqual(await settle(), [1])
+    await hub.close(viewer.socket)
+    assert.deepEqual(await settle(), [0])
+    await hub.open(viewer.socket)
+    assert.deepEqual(await settle(), [1])
+    await hub.restart()
+    assert.deepEqual(await settle(), [1])
+  } finally {
+    scope.stop()
+  }
+})
