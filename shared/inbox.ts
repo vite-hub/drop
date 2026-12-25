@@ -58,6 +58,8 @@ export const INBOX_MAX_SNOOZE = 8 * 86_400_000
 
 export const INBOX_COPY = "inbox-text-v1"
 
+export const inboxSummary = (text: string) => text.replace(/\s+/g, " ").trim().slice(0, 80)
+
 export function inboxVersion(url: string | URL) {
   const version = Number((typeof url === "string" ? new URL(url, "https://drop.invalid") : url).searchParams.get("v"))
   return version > 0 ? version : undefined

@@ -5,6 +5,7 @@ import * as v from "valibot"
 import type { CommentMessage, CommentThread } from "vite-hub/comments"
 import { chunkParameters, db } from "vite-hub/database"
 import {
+  inboxSummary,
   INBOX_MAX_BODY,
   INBOX_MAX_IDS,
   INBOX_MAX_SUBJECT,
@@ -345,8 +346,6 @@ function dropOf(drop: DropRow, row?: Row) {
   }
 }
 
-const summary = (text: string) => text.replace(/\s+/g, " ").trim().slice(0, 80)
-
 function toItem(
   row: Row,
   drops: Map<string, DropRow>,
@@ -384,7 +383,7 @@ function toItem(
   if (row.id.startsWith("m:"))
     return {
       ...base,
-      subject: row.subject || summary(row.body),
+      subject: row.subject || inboxSummary(row.body),
       ...(visible ? { drop: dropOf(visible) } : {}),
       ...(row.conversation_id ? { conversationId: row.conversation_id } : {}),
       ...(row.link ? { link: row.link } : {}),
@@ -760,7 +759,7 @@ export async function sendInbox(event: H3Event, who: Identity, raw: InboxSend, d
     senderId: who.userId,
     recipientId: recipient.userId,
     kind,
-    subject: input.subject || summary(input.body),
+    subject: input.subject || inboxSummary(input.body),
     body: input.body,
     dropId: drop?.id ?? null,
     link: input.link ?? null,
