@@ -47,6 +47,8 @@ import { approvalOf, findDrop, findDropByBlob, readText, storageFailure } from "
 
 const Unavailable = v.object({ status: v.literal(503) })
 
+export const storedFilename = (name: string) => name.replace(/[/\\]/g, "-").slice(0, 200) || "drop"
+
 export const ONLY_HTML_ACTIONS = "Only an HTML drop takes actions. Leave them out."
 const LIVE_VERSION_MS = 5 * 60_000
 const TEXT_KINDS = new Set(["markdown", "html"])
@@ -248,9 +250,9 @@ export async function createDocDrop(
   event?: H3Event,
 ) {
   await drainBlobCleanup()
-  const file = { name: input.filename, size: input.bytes.byteLength }
+  let filename = storedFilename(input.filename)
+  const file = { name: filename, size: input.bytes.byteLength }
   requireFileSize(file)
-  let filename = input.filename.replace(/[/\\]/g, "-").slice(0, 200) || "drop"
   let contentType = detectContentType(input.bytes) ?? "application/octet-stream"
   const { attachment } = input
   if (attachment) {

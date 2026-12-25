@@ -5,7 +5,6 @@ export type Plan = (typeof PLANS)[number]
 export const TIERS = ["free", "pro"] as const
 export const MIB = 1024 * 1024
 export const MAX_FILE_BYTES = 4 * MIB
-/** Photos, videos, PDFs and other files Drop stores without parsing, for Pro, admins and Drops without quotas. */
 export const MAX_LARGE_FILE_BYTES = 25 * MIB
 export const MAX_APP_FILES = 1000
 export const MAX_APP_BYTES = 25 * MIB

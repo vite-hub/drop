@@ -6,7 +6,7 @@ import { MIB } from "#shared/quotas"
 import { MAX_RESOURCE_URL, resourceUrl } from "#shared/resources"
 import { textValue } from "#shared/utils/text"
 import { drops } from "../databases/default/index"
-import { createDocDrop, dropPageUrl, findDrop, MAX_FILE_BYTES } from "../utils/drops"
+import { createDocDrop, dropPageUrl, findDrop, MAX_FILE_BYTES, storedFilename } from "../utils/drops"
 import { renewDrop } from "../utils/expiry"
 import { createFolder } from "../utils/folders"
 import { identify, type Identity } from "../utils/identity"
@@ -31,10 +31,10 @@ export default defineHandler(async (event) => {
     return redirect("/signin?redirect=%2Fdrops&share=unsaved", 303)
   }
   requireContentType(event, "multipart/form-data")
+  const tooLarge = () =>
+    new HTTPError({ status: 413, statusText: `Share ${MAX_SHARED_BYTES / MIB} MiB at most at a time.` })
   const form = await readFormWithin(event, MAX_SHARED_BYTES + 64 * 1024).catch((error: unknown) => {
-    if (HTTPError.isError(error) && error.status === 413)
-      throw new HTTPError({ status: 413, statusText: `Share ${MAX_SHARED_BYTES / MIB} MiB at most at a time.` })
-    throw error
+    throw HTTPError.isError(error) && error.status === 413 ? tooLarge() : error
   })
   const files = form
     .getAll("files")
@@ -43,9 +43,10 @@ export default defineHandler(async (event) => {
     throw new HTTPError({ status: 400, statusText: "Remove empty files and share again." })
   if (files.length > MAX_SHARED_FILES)
     throw new HTTPError({ status: 400, statusText: `Share ${MAX_SHARED_FILES} files at most at a time.` })
+  if (files.reduce((sum, file) => sum + file.size, 0) > MAX_SHARED_BYTES) throw tooLarge()
   const large = files.some((file) => file.size > MAX_FILE_BYTES)
   const limit = large ? await ownerFileBytes(who, who.userId) : MAX_FILE_BYTES
-  for (const file of files) requireFileSize(file, limit)
+  for (const file of files) requireFileSize({ name: storedFilename(file.name), size: file.size }, limit)
   const field = (name: string) => textValue(form.get(name))?.trim() || undefined
   const title = field("title")
   const text = [...new Set([field("text"), field("url")])].filter(Boolean).join("\n\n")

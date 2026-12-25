@@ -160,6 +160,7 @@ test("a file over the size limit is refused and nothing from that share is saved
   assert.equal(rows().length, 0)
 })
 
+const MAX_SHARED_BYTES = 40 * 1024 * 1024
 const video = (size) => ["files", new File([new Uint8Array(size)], "video.mp4", { type: "video/mp4" })]
 
 test("Pro accounts and admins share files up to 25 MiB, and Free accounts up to 4 MiB", async () => {
@@ -189,9 +190,13 @@ test("text files keep the 4 MiB limit, and a share holds 40 MiB in all", async (
   const text = await share([["files", new File([new Uint8Array(MAX_FILE_BYTES + 1)], "notes.md")]])
   assert.equal(text.status, 413)
   assert.match(text.message, /4 MiB/)
+  const cut = await share([["files", new File([new Uint8Array(MAX_FILE_BYTES + 1)], `${"a".repeat(197)}.md.bak`)]])
+  assert.equal(cut.status, 413, "a name cut to .md is a text file")
   const both = await share([video(MAX_LARGE_FILE_BYTES), video(MAX_LARGE_FILE_BYTES)])
   assert.equal(both.status, 413)
   assert.match(both.message, /Share 40 MiB at most/)
+  const byOne = await share([video(MAX_SHARED_BYTES / 2), video(MAX_SHARED_BYTES / 2 + 1)])
+  assert.equal(byOne.status, 413, "form overhead isn't room for more file")
   assert.equal(rows().length, 0)
 })
 
