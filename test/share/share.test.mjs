@@ -620,10 +620,15 @@ test("Shared with me reads the drops someone opened and their team's folders, no
 
   queries.length = 0
   const ids = async (person) => (await listSharedWithMe(person)).map((drop) => drop.id)
-  assert.deepEqual(await ids(reader), ["design", "design-open", "opened", "commented", "edited", "tied", "box"])
+  const expected = ["design", "design-open", "opened", "commented", "edited", "tied", "box"]
+  assert.deepEqual(await ids(reader), expected)
+  const memberships = Object.fromEntries(Array.from({ length: 48 }, (_, i) => [`team-${i}`, "member"]))
+  const queryIndex = queries.length
+  assert.deepEqual(await ids({ ...reader, teams: { ...memberships, ...reader.teams } }), expected)
+  assert.ok(queries[queryIndex].params.length <= 100, `D1 received ${queries[queryIndex].params.length} parameters`)
   const plan = planOf(queries[0])
   assert.deepEqual(plan.match(/^(SEARCH|SCAN) drops .*$/gm), [
-    "SEARCH drops USING INDEX drops_parent_idx (parent_id=?)",
+    "SEARCH drops USING INDEX drops_root_team_idx (team_id=?)",
     "SEARCH drops USING INDEX sqlite_autoindex_drops_1 (id=?)",
   ])
 

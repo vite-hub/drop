@@ -93,5 +93,6 @@
   "20261221203008_agent_events": "0088_agent_events.sql",
   "20261223072304_phone_alerts": "0089_phone_alerts.sql",
   "20261224100000_latest_publisher": "0090_latest_publisher.sql",
-  "20261224180000_vitehub_web_push": "0091_vitehub_web_push.sql"
+  "20261224180000_vitehub_web_push": "0091_vitehub_web_push.sql",
+  "20261225211000_root_team_folders": "0092_root_team_folders.sql"
 }

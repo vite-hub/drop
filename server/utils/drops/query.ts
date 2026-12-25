@@ -825,10 +825,7 @@ function teamFolderSql(node: string, who: Identity, event?: H3Event) {
   if (sharePolicy(event).mode === "team") return sql`(${at}.team_folder = 1)`
   const teams = Object.keys(who.teams ?? {})
   if (!teams.length) return sql`0`
-  return sql`(${at}.team_folder = 1 AND ${at}.team_id IN (${sql.join(
-    teams.map((team) => sql`${team}`),
-    sql`, `,
-  )}))`
+  return sql`(${at}.team_folder = 1 AND ${at}.team_id IN (SELECT value FROM json_each(${JSON.stringify(teams)})))`
 }
 
 function reachableSql(node: string, who: Identity, event?: H3Event) {
@@ -841,7 +838,7 @@ function reachableSql(node: string, who: Identity, event?: H3Event) {
 function nearSql(who: Identity, teamFolders: SQL | undefined) {
   const opened = sql`SELECT ${dropVisits.dropId} AS id FROM ${dropVisits} WHERE ${dropVisits.userId} = ${who.userId}`
   if (!Object.keys(who.teams ?? {}).length) return sql`(${opened}) "near"`
-  return sql`(${opened} UNION SELECT ${drops.id} FROM ${drops} WHERE ${teamFolders}) "near"`
+  return sql`(${opened} UNION SELECT ${drops.id} FROM ${drops} INDEXED BY drops_root_team_idx WHERE ${teamFolders}) "near"`
 }
 
 export async function listSharedWithMe(who: Identity, event?: H3Event): Promise<DropSummary[]> {
