@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { computed, effectScope, nextTick, ref, watch } from "vue"
-import { useDebounceFn } from "@vueuse/core"
+import { useTimeoutFn } from "@vueuse/core"
 import { transpileModule } from "typescript"
 import { test, vi } from "vite-plus/test"
 
@@ -173,7 +173,7 @@ test("local writes suppress notice self-refresh, remote changes still refresh, a
       new Function(
         "watch",
         "useEventListener",
-        "useDebounceFn",
+        "useTimeoutFn",
         "state",
         "siteReview",
         "presence",
@@ -189,7 +189,7 @@ test("local writes suppress notice self-refresh, remote changes still refresh, a
         (event, fn) => {
           if (event === "focus") onFocus = fn
         },
-        useDebounceFn,
+        useTimeoutFn,
         state,
         siteReview,
         presence,
@@ -240,6 +240,62 @@ test("local writes suppress notice self-refresh, remote changes still refresh, a
     onFocus()
     assert.equal(state.comments.refresh.mock.calls.length, 3)
     assert.equal(state.preferPrimaryComments.mock.calls.length, 2, "focus refresh stays on replica GET")
+  } finally {
+    scope.stop()
+    vi.useRealTimers()
+  }
+})
+
+test("a busy room still reloads comments while events keep arriving, and a closed viewer reloads nothing", async () => {
+  vi.useFakeTimers()
+  const syncBlock = source.match(/const FOCUS_REFRESH_REALTIME_MS[\s\S]*?useEventListener\("focus",[\s\S]*?\n\}\)/)[0]
+  const state = { preferPrimaryComments: vi.fn(), wroteRecently: () => false, onWrote: vi.fn() }
+  const presence = { commentsChange: ref(0), notices: ref(0) }
+  const reloads = vi.fn()
+  const scope = effectScope()
+  try {
+    scope.run(() =>
+      new Function(
+        "watch",
+        "useEventListener",
+        "useTimeoutFn",
+        "state",
+        "siteReview",
+        "presence",
+        "drop",
+        "me",
+        "visitor",
+        "trashed",
+        "realtimeEnabled",
+        "refreshComments",
+        syncBlock,
+      )(
+        watch,
+        () => {},
+        useTimeoutFn,
+        state,
+        undefined,
+        presence,
+        ref({ id: "doc" }),
+        ref({ id: "ada" }),
+        ref(false),
+        ref(false),
+        true,
+        reloads,
+      ),
+    )
+    for (let elapsed = 0; elapsed < 2000; elapsed += 100) {
+      presence.commentsChange.value++
+      await vi.advanceTimersByTimeAsync(100)
+    }
+    assert.ok(reloads.mock.calls.length >= 5, `reloaded ${reloads.mock.calls.length} times during 2 s of events`)
+
+    const before = reloads.mock.calls.length
+    presence.notices.value++
+    await nextTick()
+    scope.stop()
+    await vi.advanceTimersByTimeAsync(1000)
+    assert.equal(reloads.mock.calls.length, before)
   } finally {
     scope.stop()
     vi.useRealTimers()

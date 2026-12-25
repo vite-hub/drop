@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { afterEach, beforeEach, test, vi } from "vite-plus/test"
 import { computed, effectScope, onScopeDispose, ref, shallowRef, watch } from "vue"
-import { useDebounceFn, useIntervalFn, useTimeoutFn } from "@vueuse/core"
+import { useIntervalFn, useTimeoutFn } from "@vueuse/core"
 import { usePresence } from "../../app/composables/usePresence.ts"
 
 const { connect } = vi.hoisted(() => ({ connect: vi.fn() }))
@@ -118,7 +118,7 @@ async function openRoom(count) {
       new Function(
         "watch",
         "useEventListener",
-        "useDebounceFn",
+        "useTimeoutFn",
         "state",
         "presence",
         "drop",
@@ -131,7 +131,7 @@ async function openRoom(count) {
       )(
         watch,
         () => {},
-        useDebounceFn,
+        useTimeoutFn,
         state,
         presence,
         ref({ id: "doc" }),
