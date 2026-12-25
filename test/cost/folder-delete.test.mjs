@@ -5,6 +5,7 @@ import { insertDrop, insertVersion, migrate, objects, reset, roundTrips, sql, st
 state.liveEditing = true
 const { default: comments } = await import("../../server/comments.ts")
 const { deleteDrop, findDrop } = await import("../../server/utils/drops.ts")
+const { drainCommentCleanup } = await import("../../server/utils/comments.ts")
 
 migrate()
 beforeEach(reset)
@@ -89,4 +90,42 @@ test("a folder that contains itself is deleted once", async () => {
       .map((row) => row.id),
     ["kept"],
   )
+})
+
+async function reviewedSite(id, parent) {
+  insertDrop(id, { kind: "site", blob_key: null, parent_id: parent })
+  insertDrop(`${id}-shot`, { kind: "image", blob_key: `${id}-shot.png`, parent_id: id })
+  await thread(id, `site:${id}`)
+  await thread(`${id}-shot`, `site:${id}`)
+}
+
+test("two review sites in a folder go with their screenshots' comments and a site outside keeps all of its own", async () => {
+  await reviewedSite("outside", null)
+  const outside = left()
+  insertDrop("box", { kind: "folder", blob_key: null })
+  await reviewedSite("one", "box")
+  await reviewedSite("two", "box")
+  await deleteDrop(await findDrop("box"))
+  assert.deepEqual(left(), outside)
+  assert.equal(threads().length, 2)
+})
+
+test("comment removal that fails midway leaves the rows gone and a queue row that the next drain finishes", async () => {
+  insertDrop("box", { kind: "folder", blob_key: null })
+  await doc("note", "box")
+  await reviewedSite("site", "box")
+  sql.exec(`CREATE TRIGGER fail_comment_cleanup BEFORE DELETE ON vitehub_comment_threads
+    BEGIN SELECT RAISE(ABORT, 'Comments unavailable'); END`)
+  try {
+    await deleteDrop(await findDrop("box"))
+    assert.equal(sql.prepare("SELECT count(*) AS n FROM drops").get().n, 0)
+    assert.equal(threads().length, 3)
+    assert.ok(sql.prepare("SELECT count(*) AS n FROM comment_cleanup").get().n > 0)
+    assert.equal(sql.prepare("SELECT count(*) AS n FROM blob_cleanup").get().n, 0)
+  } finally {
+    sql.exec("DROP TRIGGER fail_comment_cleanup")
+  }
+  await drainCommentCleanup()
+  assert.deepEqual(threads(), [])
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM comment_cleanup").get().n, 0)
 })

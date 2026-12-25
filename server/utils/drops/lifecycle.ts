@@ -1,7 +1,7 @@
 import { and, eq, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm"
 import { type H3Event, HTTPError } from "vite-hub/server"
 import { db } from "vite-hub/database"
-import { drops, dropVersions } from "../../databases/default/index"
+import { drops } from "../../databases/default/index"
 import { slugify, dropPath } from "#shared/links"
 import { DAY_MS, TEMPORARY_DAYS, TRASH_DAYS } from "#shared/expiry"
 import { LIVE_EDITING } from "../live-drafts"

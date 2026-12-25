@@ -59,6 +59,9 @@ export async function deleteRetainedDrop(
 
 const PARALLEL_KEY_CHUNKS = 8
 
+const draft = (id: SQL, version: SQL) =>
+  sql`replace(${draftPath("?", 0).slice(0, -4)}, '?', ${id}) || ${version} || '.md'`
+
 type Doomed = Pick<DropRow, "id"> & Pick<typeof commentCleanup.$inferInsert, "scope" | "shot">
 
 export async function deleteRetainedDrops(
@@ -69,8 +72,6 @@ export async function deleteRetainedDrops(
   const token = crypto.randomUUID()
   const now = Date.now()
   const ids = sql`(SELECT value FROM json_each(${JSON.stringify(rows.map((row) => row.id))}))`
-  const draft = (id: SQL, version: SQL) =>
-    sql`replace(${draftPath("?", 0).slice(0, -4)}, '?', ${id}) || ${version} || '.md'`
   const markdown = sql`(SELECT id FROM drops WHERE id IN ${ids} AND kind = 'markdown')`
   const draftKeys = drafts
     ? sql`UNION SELECT ${draft(sql`id`, sql`version`)} FROM drops WHERE id IN ${markdown}
