@@ -53,6 +53,8 @@ function auditDeletion(
   )
 }
 
+const reuseInstance = { cacheByInput: true } as const
+
 export default defineAuth(({ env, requestOrigin }) => {
   const proxied = authProxy().enabled
   const teams = teamsEnabled()
@@ -212,4 +214,4 @@ export default defineAuth(({ env, requestOrigin }) => {
       oauthLog(),
     ],
   }
-})
+}, reuseInstance)

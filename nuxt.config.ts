@@ -361,7 +361,10 @@ export default defineNuxtConfig({
     "/drop-mentions.tgz": { headers: { "cache-control": "public, no-cache" } },
     "/vendor/modern-screenshot/**": VENDOR_CROSS_ORIGIN,
     "/vendor/fonts/geist/**": VENDOR_CROSS_ORIGIN,
+    "/vendor/fonts/geist-mono/**": VENDOR_CROSS_ORIGIN,
   },
+
+  features: { inlineStyles: false },
 
   experimental: {
     parallelBuild: false,
@@ -456,6 +459,11 @@ export default defineNuxtConfig({
       {
         baseURL: "/vendor/fonts/geist",
         dir: "node_modules/@fontsource-variable/geist/files",
+        maxAge: 60 * 60 * 24 * 365,
+      },
+      {
+        baseURL: "/vendor/fonts/geist-mono",
+        dir: "node_modules/@fontsource-variable/geist-mono/files",
         maxAge: 60 * 60 * 24 * 365,
       },
     ],

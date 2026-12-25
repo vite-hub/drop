@@ -219,7 +219,7 @@ const LAZY_DOC =
 // sees every other request to drop.test, such as an embedded drop's images.
 async function openLazy(
   browser,
-  { answers, doc = LAZY_DOC, videos = {}, embed = "<!doctype html><p>Steps</p>", onRequest },
+  { answers, doc = LAZY_DOC, videos = {}, embed = "<!doctype html><p>Steps</p>", onRequest = (route) => route.abort() },
 ) {
   const answering = answers === true ? { files: true, embeds: true } : answers || {}
   const html = planDocument("markdown", "", false, doc)

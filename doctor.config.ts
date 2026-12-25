@@ -3,6 +3,8 @@ import { defineDoctorConfig } from "vite-doctor/config"
 import vitehub from "vite-hub/doctor"
 
 export default defineDoctorConfig({
+  // The default for Nuxt, .nuxt/doctor/cache, is emptied by every nuxt prepare and typecheck.
+  cache: { dir: ".nuxt/cache/doctor" },
   extends: [
     "nuxt/strict",
     "typescript/strict",

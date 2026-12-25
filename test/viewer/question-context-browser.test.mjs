@@ -48,6 +48,7 @@ async function open(source) {
       return {
         mark: mark && { top: mark.top, bottom: mark.bottom },
         scrollY,
+        dimmed: getComputedStyle(document.querySelector(".typeset > p")).opacity < 1,
         current: [...document.querySelectorAll(".drop-questions [data-current]")].map((b) => b.dataset.question),
         covers: {
           failed: covered("h3", "Failed payments"),
@@ -69,6 +70,7 @@ test("opening a question marks the part of the doc it asks about and scrolls the
     assert.ok(declines.covers.failed, "the heading above the poll is in the part")
     assert.ok(!declines.covers.payments, "the section around it isn't")
     assert.ok(declines.scrollY > 0 && declines.mark.top >= -1, "the doc scrolled to the part")
+    assert.ok(declines.dimmed, "the rest of the doc dims")
     assert.deepEqual(declines.current, ["declines"], "the question's row in the doc shows it is open")
 
     const copy = await ask("copy")
@@ -85,6 +87,7 @@ test("opening a question marks the part of the doc it asks about and scrolls the
 
     const ship = await ask("ship")
     assert.ok(ship.covers.open, "a poll at the end under its own heading marks that heading")
+    assert.ok(!ship.dimmed, "it asks about the whole drop, so nothing dims")
     assert.deepEqual(ship.current, [], "it has no row in the doc")
 
     const closed = await ask(null)

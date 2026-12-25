@@ -18,6 +18,7 @@ function openPresence(fetch = async () => ({ room: "doc-room" })) {
     onNotice: vi.fn(),
     setLocal: vi.fn(),
     states: () => new Map(),
+    status: () => "connecting",
     people: () => [],
   }
   connect.mockReturnValue(room)
@@ -163,18 +164,18 @@ test("commentsChange ignores this client's own state and reacts only to remote c
     let states = new Map([[1, { comments: "local-1" }]])
     room.states = () => states
     room.onUpdate.mock.calls[0][0]()
-    assert.equal(presence.commentsChange.value, "")
+    assert.equal(presence.commentsChange.value, 0)
 
     states = new Map([[1, { comments: "local-2" }]])
     room.onUpdate.mock.calls[0][0]()
-    assert.equal(presence.commentsChange.value, "")
+    assert.equal(presence.commentsChange.value, 0)
 
     states = new Map([
       [1, { comments: "local-2" }],
       [2, { comments: "remote-1" }],
     ])
     room.onUpdate.mock.calls[0][0]()
-    assert.equal(presence.commentsChange.value, "remote-1")
+    assert.equal(presence.commentsChange.value, 1)
   } finally {
     scope.stop()
   }
@@ -209,7 +210,7 @@ test("each peer state is parsed once per tick across people, cursors, threads, a
     assert.equal(presence.people.value.length, 1)
     assert.equal(presence.cursors.value.length, 1)
     assert.equal(presence.threads.value.get(3)?.name, "Ben")
-    assert.equal(presence.commentsChange.value, "c1")
+    assert.equal(presence.commentsChange.value, 1)
     assert.equal(reads, 1, "peer state parsed once per tick, not once per computed")
 
     // View-only changes do not re-parse peer states without a new presence tick.
@@ -227,7 +228,7 @@ test("each peer state is parsed once per tick across people, cursors, threads, a
     assert.equal(presence.people.value.length, 1)
     assert.equal(presence.cursors.value.length, 1)
     assert.equal(presence.threads.value.get(3)?.name, "Ben")
-    assert.equal(presence.commentsChange.value, "c2")
+    assert.equal(presence.commentsChange.value, 2)
     assert.equal(reads, 2)
   } finally {
     scope.stop()

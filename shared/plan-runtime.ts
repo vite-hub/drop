@@ -1,6 +1,7 @@
 import { createCommentInk, createCommentTargets, createCommentText } from "vite-hub/comments/anchor"
 import ACTIVITY_CSS from "./comment-activity.css?raw"
 import THEME from "./theme.css?raw"
+import { documentFontFaces } from "./document-fonts"
 import { prependToHead } from "./html-head"
 import { CAPTURE } from "./viewport-capture"
 import { MEASURE, MEASURE_CSS, measureColors } from "./measure"
@@ -14,7 +15,7 @@ import { commentLeaveMs } from "vite-hub/ui/headless"
 
 const FONTS = `--font-sans: "Geist", ui-sans-serif, system-ui, sans-serif; --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;`
 
-export const THEME_CSS = `@import url("https://fonts.googleapis.com/css2?family=Geist:wght@400..700&family=Geist+Mono:wght@400..600&display=swap");
+export const themeCss = () => `${documentFontFaces()}
 ${THEME}
 :root { ${FONTS} }
 html { background: var(--background); color: var(--foreground); font-family: var(--font-sans); font-size: 15px; line-height: 1.6; -webkit-font-smoothing: antialiased; }
@@ -2974,7 +2975,7 @@ export const withVariantBar = (document: string, version?: string) =>
   )
 
 export function embedDocument(html: string, dark: boolean): string {
-  const theme = usesDropTheme(html) ? `<style data-drop-theme>${THEME_CSS}</style>` : ""
+  const theme = usesDropTheme(html) ? `<style data-drop-theme>${themeCss()}</style>` : ""
   return prependToHead(
     withPicker(html),
     `<script>${OPAQUE_ORIGIN_SHIM}</script>${theme}<script>document.documentElement.classList.toggle("dark", ${dark});</script>`,
@@ -3014,7 +3015,7 @@ export function injectRuntime(html: string, dark: boolean, inset = 0, authored =
   const theme =
     authored && !usesDropTheme(html)
       ? ""
-      : `<style data-drop-theme>${THEME_CSS}</style><script>document.documentElement.classList.toggle("dark", ${dark});document.documentElement.classList.toggle("light", ${!dark});</script>`
+      : `<style data-drop-theme>${themeCss()}</style><script>document.documentElement.classList.toggle("dark", ${dark});document.documentElement.classList.toggle("light", ${!dark});</script>`
   const pngBridge =
     viewerOrigin && viewerOrigin !== "null"
       ? `<script>document.addEventListener("drop:download-png", (event) => {

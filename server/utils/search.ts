@@ -85,25 +85,25 @@ const links = sql`(SELECT group_concat(coalesce(json_extract(value, '$.url'), ''
 const destination = sql`CASE WHEN ${drops.kind} = 'link' THEN ${drops.siteUrl} END`
 const named = sql`lower(${drops.title} || ' ' || ${drops.filename} || ' ' || coalesce(${drops.slug}, '') || ' ' || coalesce(${drops.note}, '') || ' ' || coalesce(${destination}, '') || ' ' || coalesce(${links}, ''))`
 
-const inName = (word: string) => sql`${named} LIKE ${namePattern(word)} ESCAPE '\\'`
+const like = (text: SQL | typeof dropTexts.text | typeof dropVersions.note, pattern: string) =>
+  sql`${text} LIKE ${pattern} ESCAPE '\\'`
 
-export const matching = (words: string[]) =>
-  words.map(
-    (word) =>
-      sql`(${inName(word)} OR ${dropTexts.text} LIKE ${likePattern(word)} ESCAPE '\\' OR EXISTS (SELECT 1 FROM ${dropVersions} WHERE ${dropVersions.dropId} = ${drops.id} AND ${dropVersions.note} LIKE ${likePattern(word)} ESCAPE '\\'))`,
-  )
+const nameFlags = (words: string[]) =>
+  words.length
+    ? sql`(SELECT ${sql.join(
+        words.map((word, bit) => sql`((${like(sql`name`, namePattern(word))}) << ${sql.raw(`${bit}`)})`),
+        sql` | `,
+      )} FROM (SELECT ${named} AS name))`
+    : sql`0`
 
-const namedMatch = (words: string[]) =>
-  words.length ? sql<number>`(CASE WHEN ${sql.join(words.map(inName), sql` AND `)} THEN 1 ELSE 0 END)` : sql<number>`0`
-
-function snippetOf(words: string[]): SQL<string | null> {
-  if (!words.length) return sql<null>`NULL`
+function snippetOf(words: string[]) {
+  if (!words.length) return sql`NULL`
   const at = sql.join(
     words.map((word) => sql`nullif(instr(lower(${dropTexts.text}), ${word}), 0)`),
     sql`, `,
   )
   const position = words.length > 1 ? sql`coalesce(${at})` : at
-  return sql<string | null>`CASE WHEN ${dropTexts.text} IS NULL OR ${namedMatch(words)} = 1 THEN NULL
+  return sql`CASE WHEN ${dropTexts.text} IS NULL THEN NULL
     ELSE (SELECT CASE WHEN p IS NULL THEN NULL ELSE (CASE WHEN p > 61 THEN '…' ELSE ' ' END) || substr(${dropTexts.text}, max(1, p - 60), 181) END FROM (SELECT ${position} AS p)) END`
 }
 
@@ -119,17 +119,23 @@ function cleanSnippet(snippet: string | null) {
 }
 
 export async function searchDrops(where: SQL | undefined, words: string[], limit: number) {
+  const every = sql.raw(`${2 ** words.length - 1}`)
+  const elsewhere = words.map(
+    (word, bit) =>
+      sql`(found.words >> ${sql.raw(`${bit}`)} & 1 OR ${like(dropTexts.text, likePattern(word))} OR EXISTS (SELECT 1 FROM ${dropVersions} WHERE ${dropVersions.dropId} = found.id AND ${like(dropVersions.note, likePattern(word))}))`,
+  )
+  const hits = sql`(WITH found AS MATERIALIZED (SELECT ${drops.id} AS id, ${drops.updatedAt} AS at, ${nameFlags(words)} AS words FROM ${drops} WHERE ${where ?? sql`1`})
+    SELECT id, at, NULL AS snippet, 1 AS named FROM (SELECT id, at FROM found WHERE words = ${every} ORDER BY at DESC LIMIT ${limit})
+    UNION ALL
+    SELECT id, at, snippet, 0 FROM (SELECT found.id, found.at, ${snippetOf(words)} AS snippet FROM found LEFT JOIN ${dropTexts} ON ${dropTexts.dropId} = found.id
+      WHERE ${sql.join([sql`found.words <> ${every}`, ...elsewhere], sql` AND `)}
+      ORDER BY found.at DESC LIMIT max(0, ${limit} - (SELECT count(*) FROM found WHERE words = ${every})))) AS hits`
   const rows = await db
-    .select({
-      drop: drops,
-      snippet: snippetOf(words),
-      named: namedMatch(words).mapWith(Number).as("named_match"),
-    })
-    .from(drops)
-    .leftJoin(dropTexts, eq(dropTexts.dropId, drops.id))
-    .where(and(where, ...matching(words)))
-    .orderBy(sql`named_match DESC`, sql`${drops.updatedAt} DESC`)
-    .limit(limit)
+    .select({ drop: drops, snippet: sql<string | null>`hits.snippet` })
+    .from(hits)
+    .crossJoin(drops)
+    .where(eq(drops.id, sql`hits.id`))
+    .orderBy(sql`hits.named DESC`, sql`hits.at DESC`)
   return rows.map((row) => ({
     drop: row.drop,
     snippet: cleanSnippet(row.snippet),

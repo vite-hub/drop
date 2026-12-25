@@ -52,6 +52,17 @@ test("Nuxt shares the legacy host override with ViteHub's build validator", asyn
   }
 })
 
+test("pages link their stylesheets without inlining the same CSS again", async () => {
+  vi.resetModules()
+  vi.stubGlobal("defineNuxtConfig", (config) => config)
+  try {
+    const { default: config } = await import("../../nuxt.config.ts")
+    assert.equal(config.features?.inlineStyles, false)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
 test.each([
   [
     "sqlite",
