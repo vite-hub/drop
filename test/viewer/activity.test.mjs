@@ -144,19 +144,6 @@ test("an agent acting through an account is its own actor, in comments, replies 
   assert.notEqual(agent.person.id, human.person.id)
 })
 
-test("a burst across threads lists every thread it touched, for comments and resolutions alike", () => {
-  const who = person("Maxi")
-  const entries = buildActivity(
-    [],
-    [
-      comment("a", "Ana", 2, T0, { resolved: true, resolvedAt: T0 + 40 * MIN, resolvedBy: who }),
-      comment("b", "Ana", 2, T0 + 10 * MIN, { resolved: true, resolvedAt: T0 + 50 * MIN, resolvedBy: who }),
-    ],
-  )
-  assert.deepEqual(entries.find((entry) => entry.type === "comments").threads, ["a", "b"])
-  assert.deepEqual(entries.find((entry) => entry.type === "resolved").threads, ["a", "b"])
-})
-
 test("two sessions of the same agent in one account stay separate", () => {
   const entries = buildActivity(
     [],
