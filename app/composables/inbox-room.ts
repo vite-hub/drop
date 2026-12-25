@@ -57,7 +57,7 @@ const useInboxRoom = createSharedComposable((user: () => string | undefined) => 
     )
     return pages
   }
-  let room: ReturnType<typeof connectRealtimeNotices> | undefined
+  let room: { destroy(): void } | undefined
   let hiddenAt = 0
   const close = () => {
     room?.destroy()
@@ -67,9 +67,9 @@ const useInboxRoom = createSharedComposable((user: () => string | undefined) => 
   onScopeDispose(close)
   watch(
     () => [user(), visibility.value === "visible"] as const,
-    ([id, visible], [was] = []) => {
+    ([id, visible], previous) => {
       refresh.cancel()
-      if (id !== was) close()
+      if (id !== previous?.[0]) close()
       if (!id) return
       if (!visible) {
         hiddenAt = Date.now()
@@ -83,9 +83,10 @@ const useInboxRoom = createSharedComposable((user: () => string | undefined) => 
         if (stale) void refresh()
         return
       }
-      room = connectRealtimeNotices("inbox", "items")
-      room.onNotice(changed)
-      room.onStatus((status) => {
+      const next = connectRealtimeNotices("inbox", "items")
+      room = next
+      next.onNotice(changed)
+      next.onStatus((status) => {
         if (status !== "connected") return
         delivery.wake()
         changed()
