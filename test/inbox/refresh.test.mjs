@@ -92,6 +92,7 @@ async function setup(backend, { view = "pending" } = {}) {
         try {
           data.value = await fetchPage("/api/inbox", { query: {}, timeout: options.timeout })
         } catch (thrown) {
+          data.value = options.default()
           error.value = thrown
         }
       },

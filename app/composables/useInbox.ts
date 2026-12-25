@@ -63,9 +63,16 @@ export function useInbox(view: "pending" | "done" = "pending", folder?: () => st
     const requested = key()
     const owner = delivery.account()
     const count = loadedCount()
+    const previous = page.data.value
     readMeanwhile.clear()
     await page.refresh()
-    if (page.error.value || requested !== key()) return
+    if (requested !== key() || delivery.account() !== owner) return
+    if (page.error.value) {
+      // Nuxt resets data to the empty default on failure. Keep the full depth for queued refreshes.
+      page.data.value = previous
+      if (readMeanwhile.size) setRead(readMeanwhile, true)
+      return
+    }
     const seen = new Set(page.data.value.items.map((item) => item.id))
     const fetched: InboxItem[] = []
     let cursor = page.data.value.next
