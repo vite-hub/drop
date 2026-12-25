@@ -50,15 +50,42 @@ export function useInbox(view: "pending" | "done" = "pending", folder?: () => st
   const next = computed(() => (older.value ? older.value.next : page.data.value.next))
   const unread = computed(() => inboxGroups(items.value).filter((group) => group.unread).length)
 
+  let latestRefresh = 0
+
+  function loadedCount() {
+    return new Set([...page.data.value.items, ...(older.value?.items ?? [])].map((item) => item.id)).size
+  }
+
   async function refresh() {
     const requested = key()
-    const count = items.value.length
+    const owner = delivery.account()
+    const generation = ++latestRefresh
+    const count = loadedCount()
     await page.refresh()
     if (page.error.value || requested !== key()) return
-    older.value = null
-    while (requested === key() && next.value && items.value.length < count && !loadingMore.value) {
-      if (!(await more())) break
+    const seen = new Set(page.data.value.items.map((item) => item.id))
+    const fetched: InboxItem[] = []
+    let cursor = page.data.value.next
+    const current = () => generation === latestRefresh && delivery.account() === owner
+    if (cursor && seen.size < count) loadingMore.value = true
+    try {
+      while (cursor && seen.size < count && current() && requested === key()) {
+        const result = await loadPage(requested, cursor, owner)
+        if (!current()) return
+        for (const item of result.items) {
+          if (seen.has(item.id)) continue
+          seen.add(item.id)
+          fetched.push(item)
+        }
+        cursor = result.next
+      }
+    } catch (error) {
+      notify.fail("Couldn't load more", error)
+    } finally {
+      if (generation === latestRefresh) loadingMore.value = false
     }
+    if (!current()) return
+    olderPages.value = { ...olderPages.value, [requested]: fetched.length ? { items: fetched, next: cursor } : null }
   }
 
   if (import.meta.client) {
@@ -70,25 +97,29 @@ export function useInbox(view: "pending" | "done" = "pending", folder?: () => st
     onScopeDispose(() => delivery.lists.delete(key))
   }
 
+  function loadPage(requested: string, cursor: string, owner: ReturnType<typeof delivery.account>) {
+    const savedKey = JSON.stringify([requested, cursor])
+    return $fetch<InboxPage>("/api/inbox", {
+      query: { ...query.value, cursor },
+      onResponse({ response }) {
+        if (delivery.account() === owner) rememberInbox(owner, savedKey, response, response._data)
+      },
+    }).catch(async (error) => {
+      const saved = await savedInbox(owner, savedKey, error)
+      if (!saved || delivery.account() !== owner) throw error
+      // SAFETY: this cursor key contains only an InboxPage projection.
+      return saved.value as InboxPage
+    })
+  }
+
   async function more() {
     if (!next.value || loadingMore.value) return
     loadingMore.value = true
     const requested = key()
     const owner = delivery.account()
     const cursor = next.value
-    const savedKey = JSON.stringify([requested, cursor])
     try {
-      const result = await $fetch<InboxPage>("/api/inbox", {
-        query: { ...query.value, cursor },
-        onResponse({ response }) {
-          if (delivery.account() === owner) rememberInbox(owner, savedKey, response, response._data)
-        },
-      }).catch(async (error) => {
-        const saved = await savedInbox(owner, savedKey, error)
-        if (!saved || delivery.account() !== owner) throw error
-        // SAFETY: this cursor key contains only an InboxPage projection.
-        return saved.value as InboxPage
-      })
+      const result = await loadPage(requested, cursor, owner)
       if (delivery.account() !== owner || requested !== key() || next.value !== cursor) return false
       olderPages.value[requested] = {
         items: [...(olderPages.value[requested]?.items ?? []), ...result.items],

@@ -1,0 +1,237 @@
+import assert from "node:assert/strict"
+import { afterEach, test, vi } from "vite-plus/test"
+import { computed, ref, shallowRef, watch } from "vue"
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+const item = (n, extra = {}) => ({
+  id: `m:${String(n).padStart(3, "0")}`,
+  kind: "message",
+  createdAt: 1000 - n,
+  read: false,
+  author: { id: "ada", name: "Ada" },
+  body: `body ${n}`,
+  subject: `subject ${n}`,
+  ...extra,
+})
+
+function server(count, size = 3) {
+  const state = { rows: Array.from({ length: count }, (_, index) => item(index)), calls: [], fail: new Set() }
+  state.answer = (cursor) => {
+    state.calls.push(cursor ?? "first")
+    if (state.fail.has(cursor)) throw new Error("offline")
+    const start = cursor ? state.rows.findIndex((row) => row.id === cursor) + 1 : 0
+    const items = state.rows.slice(start, start + size)
+    const last = items.at(-1)
+    return {
+      items,
+      following: [],
+      followedFolders: [],
+      ...(last && state.rows.indexOf(last) + 1 < state.rows.length ? { next: last.id } : {}),
+    }
+  }
+  return state
+}
+
+async function setup(backend, { view = "pending" } = {}) {
+  const folder = ref()
+  const key = ref("inbox")
+  const account = ref("ada")
+  const states = {}
+  const notices = []
+  const gate = { hold: Promise.resolve(), at: "" }
+  const fetchPage = vi.fn(async (_url, { query }) => {
+    if (query.cursor === gate.at) await gate.hold
+    return backend.answer(query.cursor)
+  })
+  vi.stubGlobal("$fetch", fetchPage)
+  vi.stubGlobal("keys", { inbox: "inbox", inboxDone: "inbox-done" })
+  vi.stubGlobal("useInboxDelivery", () => ({
+    entries: ref([]),
+    settling: ref([]),
+    lists: new Map(),
+    account: () => account.value,
+    enqueue: vi.fn(),
+  }))
+  vi.stubGlobal("useNotify", () => ({ fail: (message) => notices.push(message) }))
+  vi.stubGlobal("useMe", () => ({ data: ref({ id: "ada" }) }))
+  vi.stubGlobal("useInboxCopy", () => ({ options: {}, at: ref() }))
+  vi.stubGlobal("useState", (name, init) => (states[name] ??= ref(init())))
+  vi.stubGlobal("rememberInbox", vi.fn())
+  vi.stubGlobal(
+    "savedInbox",
+    vi.fn(async () => undefined),
+  )
+  vi.stubGlobal("inboxGroups", () => [])
+  vi.stubGlobal("inboxThread", () => [])
+  vi.stubGlobal("computed", computed)
+  vi.stubGlobal("ref", ref)
+  vi.stubGlobal("useApi", (_url, options) => {
+    const data = shallowRef(options.default())
+    const error = ref()
+    const status = ref("idle")
+    return {
+      data,
+      error,
+      status,
+      async refresh() {
+        error.value = undefined
+        try {
+          data.value = await fetchPage("/api/inbox", { query: {} })
+        } catch (thrown) {
+          error.value = thrown
+        }
+      },
+    }
+  })
+  const { useInbox } = await import("../../app/composables/useInbox.ts")
+  const list = useInbox(view, () => folder.value)
+  return { account, folder, gate, key, list, notices, fetchPage }
+}
+
+const ids = (list) => list.items.value.map((entry) => entry.id)
+const load = async (backend, list, pages) => {
+  await list.refresh()
+  for (let index = 1; index < pages; index++) await list.more()
+  backend.calls.length = 0
+}
+
+test("a refresh keeps every loaded row on screen and swaps the new pages in once", async () => {
+  const backend = server(12)
+  const { list } = await setup(backend)
+  await load(backend, list, 4)
+  assert.equal(ids(list).length, 12)
+  const seen = []
+  watch(
+    () => ids(list).length,
+    (length) => seen.push(length),
+    { flush: "sync" },
+  )
+  await list.refresh()
+  assert.deepEqual(backend.calls, ["first", "m:002", "m:005", "m:008"])
+  assert.ok(
+    seen.every((length) => length === 12),
+    `row count dipped: ${seen}`,
+  )
+  assert.equal(list.next.value, undefined)
+  assert.equal(list.loadingMore.value, false)
+})
+
+test("a refresh reloads one page when only one is loaded", async () => {
+  const backend = server(12)
+  const { list } = await setup(backend)
+  await list.refresh()
+  backend.calls.length = 0
+  await list.refresh()
+  assert.deepEqual(backend.calls, ["first"])
+  assert.equal(list.next.value, "m:002")
+})
+
+test("an item changed or deleted on an older page shows its new state after the refresh", async () => {
+  const backend = server(12)
+  const { list } = await setup(backend)
+  await load(backend, list, 4)
+  backend.rows[7] = { ...backend.rows[7], read: true, body: "edited" }
+  backend.rows.splice(4, 1)
+  await list.refresh()
+  const row = list.items.value.find((entry) => entry.id === "m:007")
+  assert.equal(row.read, true)
+  assert.equal(row.body, "edited")
+  assert.ok(!ids(list).includes("m:004"))
+  assert.equal(ids(list).length, 11)
+})
+
+test("an item that moves from an older page to the first page appears once", async () => {
+  const backend = server(12)
+  const { list } = await setup(backend)
+  await load(backend, list, 4)
+  const [moved] = backend.rows.splice(9, 1)
+  backend.rows.unshift(moved)
+  await list.refresh()
+  assert.deepEqual(ids(list).slice(0, 2), [moved.id, "m:000"])
+  assert.equal(new Set(ids(list)).size, ids(list).length)
+  assert.equal(ids(list).length, 12)
+})
+
+test("a page that fails midway keeps the pages before it and lets the next page load from there", async () => {
+  const backend = server(12)
+  const { list, notices } = await setup(backend)
+  await load(backend, list, 4)
+  backend.fail.add("m:005")
+  await list.refresh()
+  assert.deepEqual(notices, ["Couldn't load more"])
+  assert.equal(ids(list).length, 6)
+  assert.equal(list.next.value, "m:005")
+  assert.equal(list.loadingMore.value, false)
+  backend.fail.clear()
+  await list.more()
+  assert.equal(ids(list).length, 9)
+})
+
+test("a refresh that finds the first page failing leaves the loaded rows alone", async () => {
+  const backend = server(12)
+  const { list } = await setup(backend)
+  await load(backend, list, 3)
+  backend.fail.add(undefined)
+  await list.refresh()
+  assert.equal(ids(list).length, 9)
+})
+
+test("an account switch midway stops the refresh and keeps what was loaded", async () => {
+  const backend = server(12)
+  const { account, gate, list } = await setup(backend)
+  await load(backend, list, 4)
+  let release
+  gate.at = "m:005"
+  gate.hold = new Promise((resolve) => (release = resolve))
+  const running = list.refresh()
+  await vi.waitFor(() => assert.deepEqual(backend.calls, ["first", "m:002"]))
+  account.value = "bob"
+  release()
+  await running
+  assert.deepEqual(backend.calls, ["first", "m:002", "m:005"])
+  assert.equal(ids(list).length, 12)
+  assert.equal(list.loadingMore.value, false)
+})
+
+test("a folder change midway stops the refresh and keeps the pages fetched so far for the folder it started in", async () => {
+  const backend = server(12)
+  const { folder, gate, list } = await setup(backend)
+  await load(backend, list, 4)
+  let release
+  gate.at = "m:005"
+  gate.hold = new Promise((resolve) => (release = resolve))
+  const running = list.refresh()
+  await vi.waitFor(() => assert.deepEqual(backend.calls, ["first", "m:002"]))
+  folder.value = "docs"
+  release()
+  await running
+  assert.deepEqual(backend.calls, ["first", "m:002", "m:005"])
+  assert.equal(ids(list).length, 3)
+  folder.value = undefined
+  assert.equal(ids(list).length, 9)
+  assert.equal(list.next.value, "m:008")
+  assert.equal(list.loadingMore.value, false)
+})
+
+test("a second refresh midway takes over from the first", async () => {
+  const backend = server(12)
+  const { gate, list } = await setup(backend)
+  await load(backend, list, 4)
+  gate.at = "m:002"
+  let release
+  gate.hold = new Promise((resolve) => (release = resolve))
+  const first = list.refresh()
+  await vi.waitFor(() => assert.deepEqual(backend.calls, ["first"]))
+  gate.hold = Promise.resolve()
+  const second = list.refresh()
+  await second
+  release()
+  await first
+  assert.equal(ids(list).length, 12)
+  assert.equal(new Set(ids(list)).size, 12)
+  assert.equal(list.next.value, undefined)
+  assert.equal(list.loadingMore.value, false)
+})
