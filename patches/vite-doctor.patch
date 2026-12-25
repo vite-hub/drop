@@ -1,0 +1,12 @@
+diff --git a/dist/module-ClC_V7Ia.mjs b/dist/module-ClC_V7Ia.mjs
+--- a/dist/module-ClC_V7Ia.mjs
++++ b/dist/module-ClC_V7Ia.mjs
+@@ -208,7 +208,7 @@
+ 		localLayerAliases: nuxt.options.experimental?.localLayerAliases !== false,
+ 		productionBuildCache: nuxt.options.dev ? void 0 : nuxt.options.experimental?.buildCache === true,
+ 		granularCachedData: nuxt.options.experimental?.granularCachedData === true,
+-		aliases: Object.fromEntries(Object.entries(nuxt.options.alias ?? {}).map(([key, value]) => [key, String(value)])),
++		aliases: Object.fromEntries(Object.entries(nuxt.options.alias ?? {}).map(([key, value]) => [key, String(value).replace(`/${nuxt.options.buildId}.json`, "/<buildId>.json")])),
+ 		routeRules: nuxt.options.routeRules ?? {},
+ 		ssr: nuxt.options.ssr !== false,
+ 		serverHandlers: toArray(nuxt.options.serverHandlers).map((handler) => ({
