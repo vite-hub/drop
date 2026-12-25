@@ -3,11 +3,13 @@ import { agentMetadata, WriterAgentInput } from "#shared/agent"
 import { useLogger } from "evlog/nitro/v3"
 import { defineHandler, type H3Event, HTTPError, requireContentType } from "vite-hub/server"
 import { textValue } from "#shared/utils/text"
-import { createDocDrop, dropPageUrl, findDrop, MAX_FILE_BYTES, permissions } from "../utils/drops"
+import { MAX_LARGE_FILE_BYTES, MIB } from "#shared/quotas"
+import { createDocDrop, dropPageUrl, findDrop, permissions } from "../utils/drops"
 import { embedResponse, openedEmbeds } from "../utils/embed-access"
 import { requireFolder } from "../utils/folders"
 import { type Identity, requireIdentity } from "../utils/identity"
 import { readFormWithin } from "../utils/params"
+import { requireFileSize } from "../utils/quotas"
 
 export default defineHandler(async (event) => {
   const who = await requireIdentity(event).catch(async (error) => {
@@ -22,16 +24,16 @@ export async function uploadFile(event: H3Event, who: Identity, privateUpload = 
 
   let form: FormData
   try {
-    form = await readFormWithin(event, MAX_FILE_BYTES + 64 * 1024)
+    form = await readFormWithin(event, MAX_LARGE_FILE_BYTES + 64 * 1024)
   } catch (error) {
     if (HTTPError.isError(error) && error.status === 413)
-      throw new HTTPError({ status: 413, statusText: "The file exceeds the 4 MiB limit." })
+      throw new HTTPError({ status: 413, statusText: `The file exceeds the ${MAX_LARGE_FILE_BYTES / MIB} MiB limit.` })
     throw new HTTPError({ status: 400, statusText: "Exactly one file is required." })
   }
   const file = form.get("file")
   if (!(file instanceof File) || form.getAll("file").length !== 1)
     throw new HTTPError({ status: 400, statusText: "Exactly one file is required." })
-  if (file.size > MAX_FILE_BYTES) throw new HTTPError({ status: 413, statusText: "The file exceeds the 4 MiB limit." })
+  requireFileSize(file)
 
   if (privateUpload && form.has("ownerEmail") && form.get("ownerEmail") !== who.email)
     throw new HTTPError({ status: 403, statusText: "The signed-in account changed." })
