@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import { chromium, firefox } from "playwright"
+import { launch } from "./shared-browser.mjs"
 import { expect, test } from "vite-plus/test"
 const { parseFrameMessage } = await import("../../shared/frame-messages.ts")
 const { embedDocument, injectRuntime, loadPicker, withVariantBar } = await import("../../shared/plan-runtime.ts")
@@ -120,7 +121,7 @@ const look = (target) =>
 const ALL = ["v-one", "v-two", "v-three"]
 
 test("canvas labels align with their items and hide notes below 160 screen pixels", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const context = await browser.newContext({ viewport: { width: 1000, height: 700 } })
   for (const [width, zoom] of [
     [320, 0.5],
@@ -200,7 +201,7 @@ test("canvas labels align with their items and hide notes below 160 screen pixel
 })
 
 test("zoomed out, a canvas label shows only what fits above its item and never covers another", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const tab = await browser.newPage({ viewport: { width: 1000, height: 700 } })
   tab.setDefaultTimeout(5000)
   const sections = [0, 1, 2]
@@ -256,7 +257,7 @@ test("zoomed out, a canvas label shows only what fits above its item and never c
 }, 30_000)
 
 async function withLabelCanvas(sections, zoom, check) {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const tab = await browser.newPage({ viewport: { width: 1000, height: 700 } })
   const html = injectRuntime(`<!doctype html><html><body>${sections}</body></html>`, false, 0, true)
   await tab.route("https://picker.test/labels", (route) => route.fulfill({ contentType: "text/html", body: html }))
@@ -333,7 +334,7 @@ test("an overlapping canvas label hides as soon as keyboard focus leaves it", as
 })
 
 test("an overlapping canvas label hides when focus moves from the Firefox iframe to the viewer", async () => {
-  await using browser = await firefox.launch()
+  await using browser = await launch(firefox)
   const tab = await browser.newPage({ viewport: { width: 1000, height: 700 } })
   tab.setDefaultTimeout(5000)
   const html = injectRuntime(`<!doctype html><html><body>${focusSections}</body></html>`, false, 0, true)
@@ -367,7 +368,7 @@ test("an overlapping canvas label hides when focus moves from the Firefox iframe
 }, 20000)
 
 test("a prototype opens on the canvas; an item opens in focus and comes back as it was", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const context = await browser.newContext({ viewport: { width: 1000, height: 700 } })
   const alone = injectRuntime(page(""), false, 0, true)
   await context.route("https://picker.test/alone", (route) => route.fulfill({ contentType: "text/html", body: alone }))
@@ -407,7 +408,7 @@ test("a prototype opens on the canvas; an item opens in focus and comes back as 
 })
 
 test("the canvas keeps its camera for the version it was moved on, and a new version opens fitted", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const tab = await browser.newPage({ viewport: { width: 1000, height: 700 } })
   const html = injectRuntime(
     page("").replaceAll("<section ", '<section data-width="800" data-height="500" '),
@@ -439,7 +440,7 @@ test("the canvas keeps its camera for the version it was moved on, and a new ver
 })
 
 test("the address keeps where the canvas looks, so a link opens there on another screen, and Fit clears it", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const html = injectRuntime(
     page("").replaceAll("<section ", '<section data-width="800" data-height="500" '),
     false,
@@ -514,7 +515,7 @@ test("the address keeps where the canvas looks, so a link opens there on another
 }, 20000)
 
 test("the canvas camera stops before the last item leaves the screen, and the minimap moves it", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const context = await browser.newContext({ viewport: { width: 1000, height: 700 } })
   const html = injectRuntime(
     page("").replaceAll("<section ", '<section data-width="800" data-height="500" '),
@@ -589,7 +590,7 @@ test("the canvas camera stops before the last item leaves the screen, and the mi
 })
 
 test("a wheel pan moves the items without laying out the page again", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const html = injectRuntime(
     page("").replaceAll("<section ", '<section data-width="800" data-height="500" '),
     false,
@@ -627,7 +628,7 @@ test("a wheel pan moves the items without laying out the page again", async () =
 })
 
 test("pan frames reuse cached --drop-inset without getComputedStyle(root) while honoring dynamic updates", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const html = injectRuntime(
     page("").replaceAll("<section ", '<section data-width="800" data-height="500" '),
     false,
@@ -685,7 +686,7 @@ test("pan frames reuse cached --drop-inset without getComputedStyle(root) while 
 }, 30_000)
 
 test("adding an authored position replaces cached defaults but keeps explicit reader moves", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const tab = await browser.newPage({ viewport: { width: 1000, height: 700 } })
   let html = page("").replaceAll("<section ", '<section data-width="800" data-height="500" ')
   await tab.route("https://picker.test/revisit", (route) =>
@@ -715,7 +716,7 @@ test("adding an authored position replaces cached defaults but keeps explicit re
 })
 
 test("the minimap stays clear of the standalone controls when the toolbar wraps", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const tab = await browser.newPage({ viewport: { width: 1000, height: 750 } })
   const html = injectRuntime(page(""), false, 0, true)
   await tab.route("https://picker.test/wrapped", (route) => route.fulfill({ contentType: "text/html", body: html }))
@@ -742,7 +743,7 @@ test("the minimap stays clear of the standalone controls when the toolbar wraps"
 })
 
 test("fitted controls stay clickable above the raised minimap on a phone", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const tab = await browser.newPage({ viewport: { width: 393, height: 750 } })
   const html = injectRuntime(
     `<!doctype html><html><body>
@@ -771,7 +772,7 @@ test("fitted controls stay clickable above the raised minimap on a phone", async
 })
 
 test("items open where data-x and data-y place them, a reader's move wins for that reader, and Reset layout goes back", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const html = injectRuntime(
     page("")
       .replaceAll("<section ", '<section data-width="800" data-height="500" ')
@@ -832,7 +833,7 @@ test("items open where data-x and data-y place them, a reader's move wins for th
 })
 
 test("Ctrl+Z takes back a move or Reset layout, Ctrl+Shift+Z and Ctrl+Y redo it, saved as a drag is; a field keeps its undo", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const tab = await browser.newPage({ viewport: { width: 1000, height: 700 } })
   const html = injectRuntime(
     page("").replaceAll("<section ", '<section data-width="800" data-height="500" '),
@@ -896,7 +897,7 @@ test("Ctrl+Z takes back a move or Reset layout, Ctrl+Shift+Z and Ctrl+Y redo it,
 })
 
 test("items the page doesn't place wrap into rows with room between them, beside the authored ones", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const tab = await browser.newPage({ viewport: { width: 1000, height: 700 } })
   // Twelve items whose height comes from their content, and one placed by the author.
   const sections = Array.from(
@@ -939,7 +940,7 @@ test("items the page doesn't place wrap into rows with room between them, beside
 }, 30_000)
 
 test("automatic rows reflow across versions and undo, but a saved one-row layout stays until reset", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const tab = await browser.newPage({ viewport: { width: 1000, height: 700 } })
   let height = 300
   const url = "https://picker.test/reflow"
@@ -991,7 +992,7 @@ test("automatic rows reflow across versions and undo, but a saved one-row layout
 })
 
 test("the Hand tool pans from over an item, which gets no clicks, and Space does the same while held", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const context = await browser.newContext({ viewport: { width: 1000, height: 700 } })
   const html = injectRuntime(
     page("").replace(
@@ -1071,7 +1072,7 @@ test("the Hand tool pans from over an item, which gets no clicks, and Space does
 })
 
 test("touch pans and pinches the canvas, then explores photos without losing the canvas zoom", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const tab = await browser.newPage({
     viewport: { width: 390, height: 780 },
     isMobile: true,
@@ -1167,7 +1168,7 @@ test("touch pans and pinches the canvas, then explores photos without losing the
 }, 30_000)
 
 test("initial fit and Zoom to fit keep tall phone variants above the raised dock", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const tab = await browser.newPage({ viewport: { width: 393, height: 852 }, hasTouch: true })
   const prototype = `<!doctype html><html><head></head><body>
       <section id="v-one" data-variant="First phone screen with a long title" data-note="A long note for the first prototype screen that wraps below its title" data-width="360" data-height="1800">
@@ -1229,7 +1230,7 @@ test("initial fit and Zoom to fit keep tall phone variants above the raised dock
 })
 
 test("inside Drop's viewer the page reports to Drop's bar and takes its commands, even with a trimmed copy pasted", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const context = await browser.newContext({ viewport: { width: 1000, height: 700 } })
   const framed = withVariantBar(injectRuntime(page(TRIMMED), false, 0, true))
   // The viewer's side of the bridge: it syncs once the frame's runtime is ready and keeps what the picker reports.
@@ -1327,7 +1328,7 @@ test("inside Drop's viewer the page reports to Drop's bar and takes its commands
 })
 
 test("a control with data-go draws a labelled arrow to its screen, routed by where that screen lies", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const tab = await browser.newPage({ viewport: { width: 1200, height: 800 } })
   const screen = (id, go = "") =>
     `<div data-screen id="${id}" style="width:200px;height:300px;background:#fff">${go}</div>`
@@ -1418,7 +1419,7 @@ test("a control with data-go draws a labelled arrow to its screen, routed by whe
 })
 
 test("a wheel gesture stays with what it started on: a list stops at its end, and a pan keeps panning over a list", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const tab = await browser.newPage({ viewport: { width: 1000, height: 700 } })
   const list = `<div id="v-list-box" style="height:300px;overflow:auto"><div style="height:900px">long</div></div>`
   const html = injectRuntime(
@@ -1463,7 +1464,7 @@ test("a wheel gesture stays with what it started on: a list stops at its end, an
 })
 
 test("live pages load as their items come near the screen, two at a time, and sleep after a while far away", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const tab = await browser.newPage({ viewport: { width: 1000, height: 700 } })
   const sections = Array.from(
     { length: 12 },
@@ -1569,7 +1570,7 @@ test("live pages load as their items come near the screen, two at a time, and sl
 
 for (const reviewing of [false, true]) {
   test(`unrelated stalled previews release their slots during ${reviewing ? "an open thread" : "Comment mode"}`, async () => {
-    await using browser = await chromium.launch()
+    await using browser = await launch(chromium)
     const tab = await browser.newPage({ viewport: { width: 1100, height: 700 } })
     const host = `<iframe src="/canvas" style="width:1000px;height:600px;border:0"></iframe>`
     const canvas = `<!doctype html><body>${liveItems(3)}
@@ -1621,7 +1622,7 @@ for (const reviewing of [false, true]) {
 }
 
 test("a stalled single preview can retry in Focus without moving the camera", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const tab = await browser.newPage()
   let attempts = 0
   await tab.route("https://picker.test/", (route) =>
@@ -1650,7 +1651,7 @@ test("a stalled single preview can retry in Focus without moving the camera", as
 })
 
 test("Comments mode protects only the draft's live preview and leaves Retry clickable", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const tab = await browser.newPage({ viewport: { width: 1100, height: 700 } })
   const canvas = withVariantBar(injectRuntime(`<!doctype html><body>${liveItems(3)}</body>`, false, 0, true))
   const viewer = `<iframe src="/canvas" style="width:1000px;height:600px;border:0"></iframe>

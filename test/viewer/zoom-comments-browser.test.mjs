@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { chromium, firefox } from "playwright"
+import { launch } from "./shared-browser.mjs"
 import { test } from "vite-plus/test"
 import { PREVIEW_SANDBOX } from "../../app/utils/feedback.ts"
 import { planDocument } from "../../shared/documents.ts"
@@ -85,7 +86,7 @@ test("table thumbnails preserve old pins and anchor new Marker ink to the source
   const { html } = await renderMarkdownCached("thumbnail-comments.md", async () => table)
   assert.match(html, /<div\s+data-wide(?:\s|=)[^>]*>\s*<table/)
   assert.match(html, /<img(?=[^>]+data-zoom-thumb)(?=[^>]+alt="Dashboard")/)
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await open(browser, html, image)
   const thumbnail = frame.locator('article > div[data-wide] > table img[data-zoom][alt="Dashboard"]')
   await thumbnail.waitFor()
@@ -169,7 +170,7 @@ for (const [name, engine] of [
 ]) {
   test(`a comment lands on a zoomed screenshot, and on the page after the zoom closes (${name})`, async () => {
     const { html } = await renderMarkdownCached("zoom-comments.md", async () => markdown)
-    await using browser = await engine.launch()
+    await using browser = await launch(engine)
     const { page, frame } = await open(browser, html)
     await frame.locator(".ca-screenshot [data-zoom]").first().click()
     await frame.locator("dialog.cz-dialog").waitFor()

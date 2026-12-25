@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import { chromium, webkit } from "playwright"
+import { launch } from "./shared-browser.mjs"
 import { test } from "vite-plus/test"
 import { PREVIEW_SANDBOX, previewSandbox } from "../../app/utils/feedback.ts"
 import { planDocument } from "../../shared/documents.ts"
@@ -41,7 +42,7 @@ async function open(browser, sandbox) {
 }
 
 test("Export as PDF prints a Markdown doc light, under the drop's title, without Drop's pins", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await open(browser, previewSandbox("markdown"))
   await page.evaluate(() => window.tell({ type: "print", title: "SEO plan" }))
   await frame.waitForFunction(() => window.printed.length > 0)
@@ -83,7 +84,7 @@ test(
       "https://drop.test",
       1,
     )
-    await using browser = await chromium.launch()
+    await using browser = await launch(chromium)
     const { page, frame } = await open(browser, previewSandbox("markdown"))
     await frame.evaluate(() => {
       addEventListener("beforeprint", () => (window.paper = document.querySelector("article").innerText))
@@ -128,7 +129,7 @@ async function waitOn(frame, steps) {
 }
 
 test("Export as PDF prints soon after the last wait settles", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await open(browser, previewSandbox("markdown"))
   await waitOn(frame, [
     [400, "progress"],
@@ -142,7 +143,7 @@ test("Export as PDF prints soon after the last wait settles", async () => {
 })
 
 test("Export as PDF keeps waiting while a wait makes progress and prints 10 s after it stalls", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await open(browser, previewSandbox("markdown"))
   await waitOn(frame, [
     [3_000, "progress"],
@@ -161,7 +162,7 @@ test("Export as PDF keeps waiting while a wait makes progress and prints 10 s af
 
 test("other drops' frames can't open the print dialog", async () => {
   assert.equal(previewSandbox("html"), PREVIEW_SANDBOX)
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await open(browser, PREVIEW_SANDBOX)
   await page.evaluate(() => window.tell({ type: "print", title: "SEO plan" }))
   await page.waitForTimeout(300)
@@ -182,7 +183,7 @@ test("zoom loads an offscreen gallery attachment through the viewer relay", { ti
   const markdown = `# Photos\n\n::gallery{columns=2}\n${photos.join("\n\n")}\n::`
   const lastPhoto = `img[alt="Photo ${photos.length}"]`
   const { html } = await renderMarkdownCached("deferred-gallery.md", async () => markdown)
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await openLazy(browser, { answers: { files: true }, doc: deferImages(html, [NEAR, FAR]) })
   await frame.waitForFunction((src) => document.querySelector('img[alt="Photo 1"]')?.src === src, PNG)
   const original = frame.locator(`.cc-cell ${lastPhoto}`)
@@ -305,7 +306,7 @@ const asked = (posts) => ({
 })
 
 test("Export as PDF asks for the files and drops further down and prints once they're on the page", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await openLazy(browser, { answers: true })
   // Only what's near the screen is asked for while reading.
   assert.deepEqual(asked(await page.evaluate(() => window.posts)), { files: [NEAR], embeds: [] })
@@ -323,7 +324,7 @@ test("Export as PDF asks for the files and drops further down and prints once th
 }, 30_000)
 
 test("Export as PDF still prints when the viewer never sends the files", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await openLazy(browser, { answers: false })
   const sent = await frame.evaluate(() => Date.now())
   await page.evaluate(() => window.tell({ type: "print", title: "SEO plan" }))
@@ -407,7 +408,7 @@ async function openPdfs(browser, { pages, failing = [] }) {
 const pagesAsked = (posts) => posts.filter((m) => m.type === "embed-page").map((m) => `${m.link} ${m.page}`)
 
 test("Export as PDF draws every page of a doc's PDFs, including both copies, and asks for each page once", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await openPdfs(browser, { pages: [6, 42] })
   await page.evaluate(() => window.tell({ type: "print", title: "Plan" }))
   await frame.waitForFunction(() => window.printed.length > 0, null, { timeout: 20_000 })
@@ -458,7 +459,7 @@ test("Export as PDF asks for a long doc's files and drops in batches the viewer 
     paths.map((path) => `<p><img src="${PENDING}" data-drop-image="${path}" alt=""></p>`).join("") +
     `<p><img src="${PENDING}" data-drop-image="${paths[0]}" alt="Repeated"></p>` +
     links.map((link) => `<figure class="drop-embed" data-drop-embed="${link}"></figure>`).join("")
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await openLazy(browser, { answers: true, doc })
   await page.evaluate(() => window.tell({ type: "print", title: "SEO plan" }))
   await frame.waitForFunction(() => window.printed.length > 0, null, { timeout: 20_000 })
@@ -482,7 +483,7 @@ test("Export as PDF asks for 10 attached PDFs and 11 drops below the screen in b
     `<h1>Plan</h1>${FILLER.repeat(3)}` +
     pdfs.map((path) => `<figure class="drop-embed" data-drop-file="${path}" data-kind="pdf"></figure>`).join("") +
     links.map((link) => `<figure class="drop-embed" data-drop-embed="${link}"></figure>`).join("")
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await openLazy(browser, { answers: true, doc })
   assert.deepEqual(asked(await page.evaluate(() => window.posts)).embeds, [])
   await page.evaluate(() => window.tell({ type: "print", title: "SEO plan" }))
@@ -508,7 +509,7 @@ test("Export as PDF prints each page of a tall PDF whole on a sheet of its own",
     false,
     `<h1>Plan</h1><p>Launch on November 18.</p><figure class="drop-embed" data-drop-file="${CV}" data-kind="pdf" data-title="CV"><a class="drop-embed-link" href="${CV}">CV</a></figure>`,
   )
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage()
   await page.setContent(html)
   await page.evaluate(
@@ -535,7 +536,7 @@ test("Export as PDF prints each page of a tall PDF whole on a sheet of its own",
 }, 30_000)
 
 test("Export as PDF prints right after a page the viewer couldn't draw, which says so in its place", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await openPdfs(browser, { pages: [2, 4], failing: [3] })
   await page.evaluate(() => window.tell({ type: "print", title: "Plan" }))
   await frame.waitForFunction(() => window.printed.length > 0, null, { timeout: 20_000 })
@@ -559,7 +560,7 @@ test("Export as PDF waits for an embedded video's first frame", async () => {
     `<h1>Plan</h1>${FILLER.repeat(5)}<figure class="drop-embed" data-drop-embed="${VIDEO}" data-title="Demo"><a class="drop-embed-link" href="/d/${VIDEO}">Demo</a></figure>`,
   )
   const escaped = html.replaceAll("&", "&amp;").replaceAll('"', "&quot;")
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage({ viewport: { width: 900, height: 700 } })
   // A tenth of a second of silent 8 kHz WAV, which a video element plays.
   await page.route("**/*", (route) =>
@@ -611,7 +612,7 @@ test("Export as PDF waits for an attached video's first frame, and not for one t
     `<h1>Plan</h1>${FILLER.repeat(5)}` +
     `<p><video controls preload="metadata" title="plays" data-drop-media="${PLAYS}"></video></p>` +
     `<p><video controls preload="metadata" title="broken" data-drop-media="${BROKEN}"></video></p>`
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await openLazy(browser, {
     answers: true,
     doc,
@@ -664,7 +665,7 @@ test("Export as PDF waits for every copy of a drop embedded twice", async () => 
   const doc =
     `<h1>Plan</h1>${FILLER.repeat(3)}` +
     `<figure class="drop-embed" data-drop-embed="${LINK}"></figure><figure class="drop-embed" data-drop-embed="${LINK}"></figure>`
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await openLazy(browser, {
     answers: true,
     doc,
@@ -688,7 +689,7 @@ test("Export as PDF draws a lazy image that came even when a drop never does", a
     `<h1>Plan</h1>${FILLER.repeat(5)}` +
     `<p><img loading="lazy" src="${PENDING}" data-drop-image="${FAR}" alt="far"></p>${FILLER.repeat(5)}` +
     `<figure class="drop-embed" data-drop-embed="${LINK}"></figure>`
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await openLazy(browser, { answers: { files: true }, doc })
   await page.evaluate(() => window.tell({ type: "print", title: "SEO plan" }))
   await frame.waitForFunction(() => window.printed.length > 0, null, { timeout: 25_000 })

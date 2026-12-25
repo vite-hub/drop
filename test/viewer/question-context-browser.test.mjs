@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { chromium } from "playwright"
+import { launch } from "./shared-browser.mjs"
 import { beforeEach, test } from "vite-plus/test"
 import { placeQuestions } from "../../server/utils/doc-questions.ts"
 import { planDocument } from "../../shared/documents.ts"
@@ -29,7 +30,7 @@ async function open(source) {
     question,
     options: [{ title: "Yes" }, { title: "No" }],
   }))
-  const browser = await chromium.launch()
+  const browser = await launch(chromium)
   const page = await browser.newPage({ viewport: { width: 900, height: 700 }, reducedMotion: "reduce" })
   await page.route("**/*", (route) => route.abort())
   await page.setContent(planDocument("markdown", source, false, placeQuestions(html, ids)))

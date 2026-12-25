@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import { chromium, firefox } from "playwright"
+import { launch } from "./shared-browser.mjs"
 import { test } from "vite-plus/test"
 import { previewSandbox } from "../../app/utils/feedback.ts"
 import { planDocument } from "../../shared/documents.ts"
@@ -91,7 +92,7 @@ test(
   "a wide table grows into the room left of the text and keeps clear of the outline",
   { timeout: 30000 },
   async () => {
-    await using browser = await chromium.launch()
+    await using browser = await launch(chromium)
     const shown = await open(browser, 1600)
     assert.ok(
       shown.table.left < shown.text.left - 100,
@@ -134,7 +135,7 @@ test(
     const filler = (heading) =>
       `## ${heading}\n\n${`${"A plain paragraph of filler that takes a line or two of the column. ".repeat(6)}\n\n`.repeat(8)}`
     const long = `# Open PRs\n\n${filler("Start")}${source.slice(source.indexOf("## 1."))}\n\n${filler("End")}`
-    await using browser = await chromium.launch()
+    await using browser = await launch(chromium)
     const frame = await openFrame(browser, 1480, "wide-table-long.md", long)
     await frame.waitForFunction(() => window.__comarkOutline, null, { polling: 100 })
     const at = async (where, shown) => {
@@ -173,7 +174,7 @@ test(
 
 test("a wide-table doc keeps an in-flow outline when the side rail cannot fit", { timeout: 30000 }, async () => {
   const markdown = await readFile(new URL("./fixtures/photo-drop/wide-table.md", import.meta.url), "utf8")
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const frame = await openFrame(browser, 1200, "wide-table-no-rail.md", markdown)
   await frame.waitForFunction(() => window.__comarkOutline, null, { polling: 100 })
   const rail = frame.locator(".cto-rail")
@@ -188,7 +189,7 @@ test.each([
   { name: "Chromium", browserType: chromium },
   { name: "Firefox", browserType: firefox },
 ])("folded prose stays readable at 630px in $name", { timeout: 30000 }, async ({ browserType }) => {
-  await using browser = await browserType.launch()
+  await using browser = await launch(browserType)
   const frame = await openFrame(browser, 630, "folded-metrics.md", metrics)
   const cells = await frame.locator("tbody > tr > td").evaluateAll((nodes) =>
     nodes.map((node) => {
@@ -222,7 +223,7 @@ Nothing yet.
 `
 
 test("a review comment's margin leaves a glossary table's text columns readable", { timeout: 60000 }, async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   for (const width of [1100, 1440]) {
     const frame = await openFrame(browser, width, "glossary-comment.md", glossary)
     await frame.page().evaluate(() => {
@@ -272,7 +273,7 @@ test("a review comment's margin leaves a glossary table's text columns readable"
 test("printing a folded table to A5 preserves the last column", { timeout: 30000 }, async () => {
   const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs")
   const { html } = await renderMarkdownCached("print-metrics.md", async () => metrics)
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage()
   await page.route("**/*", (route) => route.abort())
   await page.setContent(
@@ -298,7 +299,7 @@ test("a dense ID table keeps visible headings and scrolls on phones", { timeout:
 | --- | --- | --- | --- | --- |
 | 01ARBZ3NDEKTSV4RRFFQ69G5F1 | 01ARBZ3NDEKTSV4RRFFQ69G5F2 | 2026-11-18T19:00:00Z | 2026-11-18T19:01:00Z | Done |
 `
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const frame = await openFrame(browser, 390, "task-traces.md", markdown)
   const layout = await frame.locator("[data-wide]:has(> table)").evaluate((wrapper) => {
     const header = wrapper.querySelector("thead > tr")
@@ -327,7 +328,7 @@ The fleet came in.
 :::
 ::
 `
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const frame = await openFrame(browser, 1000, "stacked-chart.md", markdown)
   await frame.locator("[data-zoom]:has(svg clipPath)").first().click()
   const chart = frame.locator(".cz-dialog[open] svg:has(clipPath)").first()

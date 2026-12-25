@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { chromium } from "playwright"
+import { launch } from "./shared-browser.mjs"
 import { compile } from "tailwindcss"
 import { ModuleKind, transpileModule } from "typescript"
 import { build } from "vite-plus"
@@ -148,7 +149,7 @@ const script = (Array.isArray(bundle) ? bundle[0] : bundle).output.find(
 
 for (const touch of [true, false])
   test(`site device controls clear the ${touch ? "touch phone" : "desktop"} review dock`, async () => {
-    await using browser = await chromium.launch()
+    await using browser = await launch(chromium)
     const viewport = touch ? { width: 390, height: 844 } : { width: 1440, height: 900 }
     const context = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch, reducedMotion: "reduce" })
     await context.route("**/*", (route) => {
@@ -207,7 +208,7 @@ for (const touch of [true, false])
   }, 30_000)
 
 test("under Comments, scroll keys in Drop's window scroll the site through its review script", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const context = await browser.newContext({ viewport: { width: 1200, height: 800 }, reducedMotion: "reduce" })
   await context.route("**/*", (route) => {
     const url = new URL(route.request().url())
@@ -249,7 +250,7 @@ test("under Comments, scroll keys in Drop's window scroll the site through its r
 }, 30_000)
 
 test("Ctrl+K on the site under review opens Drop's palette once Drop answers its review script", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const context = await browser.newContext({ viewport: { width: 1200, height: 800 } })
   await context.route("**/*", (route) => {
     const url = new URL(route.request().url())
@@ -284,7 +285,7 @@ test("Ctrl+K on the site under review opens Drop's palette once Drop answers its
 }, 30_000)
 
 test("the review script's pill sits above Drop's dock, which covers the bottom of the site frame", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const context = await browser.newContext({ viewport: { width: 1200, height: 800 } })
   await context.addInitScript(() => {
     const { value: attach } = Object.getOwnPropertyDescriptor(Element.prototype, "attachShadow")
@@ -368,7 +369,7 @@ async function review(browser, { canComment = true, blocked = false, redirects =
 }
 
 test("a wildcard review chooses a build, copies a page comment and reopens its exact address", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, errors } = await review(browser)
   await page.goto("https://drop.test/")
   await page.getByRole("heading", { name: "Choose a preview" }).waitFor()
@@ -412,7 +413,7 @@ test("a wildcard review chooses a build, copies a page comment and reopens its e
 }, 30_000)
 
 test("in-frame navigation updates the shared page without reloading the preview", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, errors } = await review(browser)
   await page.goto("https://drop.test/?preview=pr42&pr=42&commit=abc1234")
   const frame = page.frameLocator("iframe")
@@ -436,7 +437,7 @@ test("in-frame navigation updates the shared page without reloading the preview"
 }, 30_000)
 
 test("a linked thread survives an initial redirect but closes on later browsing", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const deployed = "789def0".repeat(5) + "789de"
   const { page, errors } = await review(browser, { redirects: true, deployed })
   await page.goto("https://drop.test/?comment=1&pr=42&commit=abc1234")
@@ -455,7 +456,7 @@ test("a linked thread survives an initial redirect but closes on later browsing"
 }, 30_000)
 
 test("submitting the original preview address retries it after an initial redirect", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, errors } = await review(browser, { redirects: true })
   await page.goto("https://drop.test/?preview=pr42&path=/plans")
   await page.waitForFunction(() => preview.address.value.pathname === "/plans/")
@@ -468,7 +469,7 @@ test("submitting the original preview address retries it after an initial redire
 }, 20_000)
 
 test("a read-only link has an escape from a blocked frame and ignores another build's thread", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, errors } = await review(browser, { canComment: false, blocked: true })
   await page.goto("https://drop.test/?preview=pr42&path=/plans&comment=2")
   const direct = page.getByRole("link", { name: "Open page in new tab" })

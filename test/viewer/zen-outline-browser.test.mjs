@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import { chromium } from "playwright"
+import { launch } from "./shared-browser.mjs"
 import { expect, test } from "vite-plus/test"
 import { previewSandbox } from "../../app/utils/feedback.ts"
 import { planDocument } from "../../shared/documents.ts"
@@ -55,7 +56,7 @@ async function zen(page, frame, on) {
 }
 
 test("zen hides a doc's outline, and turning it off brings the outline back", { timeout: 30_000 }, async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await open(browser, plain)
   await outline(frame).waitFor({ state: "visible" })
   await zen(page, frame, true)
@@ -66,7 +67,7 @@ test("zen hides a doc's outline, and turning it off brings the outline back", { 
 
 // The box above the title (label, links, Copy, See more) goes too, and a PDF exported from zen still has it.
 test("zen hides a doc's properties box on screen, not in print", { timeout: 30_000 }, async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const body = await withDocProperties(plain, { resources: [], updatedAt: Date.UTC(2026, 11, 14) })
   const { page, frame } = await open(browser, body)
   const box = frame.locator("article > dl.cfm")
@@ -84,7 +85,7 @@ test("zen hides a doc's properties box on screen, not in print", { timeout: 30_0
 })
 
 test("the outline's title folds its links away and opens them again", { timeout: 30_000 }, async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await open(browser, plain)
   await outline(frame).waitFor({ state: "visible" })
   const title = outline(frame).locator(":scope > .cto-title")
@@ -104,7 +105,7 @@ test(
   "a wide doc opened in zen restores its outline and reserved column without a resize",
   { timeout: 30_000 },
   async () => {
-    await using browser = await chromium.launch()
+    await using browser = await launch(chromium)
     const normal = await open(browser, wide, false, 1320)
     await outline(normal.frame).waitFor({ state: "visible" })
     await expect.poll(() => railWidth(normal.frame)).toBeGreaterThan(0)
