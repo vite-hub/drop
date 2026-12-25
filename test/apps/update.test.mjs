@@ -59,6 +59,17 @@ test("an update that sends every file writes and deletes only the files that cha
   await assertServes(first.id, { ...files(40), "assets/f7.js": "export default 'seven'" })
 })
 
+test("full resends charge write quota only for changed files", async () => {
+  const { id } = await publishApp(who, { files: files(39) })
+  const writes = () => sql.prepare("SELECT sum(writes) AS n FROM quota_reservations WHERE committed = 1").get().n
+  const updated = files(39, { "assets/f7.js": "export default 'seven'" })
+  assert.equal(writes(), 40)
+  await publishApp(who, { id, files: updated })
+  assert.equal(writes(), 41)
+  await publishApp(who, { id, files: updated })
+  assert.equal(writes(), 41)
+})
+
 test("a first update after the file keys had no hash writes everything once, then reuses", async () => {
   const first = await publishApp(who, { files: files(3) })
   // Keys written before content hashes joined them: apps/<id>/<uuid>/<path>.

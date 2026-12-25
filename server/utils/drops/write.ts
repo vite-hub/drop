@@ -791,12 +791,13 @@ export async function publishApp(
     : kept.reduce((total, file) => total + file.size, sentSize)
   if (kept.length) checkAppSize(paths.length, size)
   const oldSize = row?.blobKey ? row.size : old.reduce((total, file) => total + file.size, 0)
+  const queue = sentFiles.filter((file) => !file.reused)
   return withDropQuota(
     ownerId,
     {
       drops: row ? 0 : 1,
       bytes: Math.max(0, size - oldSize),
-      writes: archive ? 1 : entries.length + staged.filter((file) => !file.reused).length,
+      writes: archive ? 1 : queue.length + staged.filter((file) => !file.reused).length,
       targetId: row?.id,
       app: archive
         ? { files: archive.files, bytes: archive.bytes, server: true }
@@ -807,7 +808,6 @@ export async function publishApp(
       const stagedKeys: string[] = []
       let committedPublish = false
       try {
-        const queue = sentFiles.filter((file) => !file.reused)
         let failed = false
         const put = async () => {
           for (let next = queue.shift(); next && !failed; next = queue.shift()) {
