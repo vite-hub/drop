@@ -3299,11 +3299,14 @@ function expandPageTab() {
   decisionCollapsed.value = true
 }
 const shownQuestion = ref(0)
+const questionOpened = ref(false)
+watch([decisionCollapsed, shownQuestion], () => (questionOpened.value = true), { flush: "sync" })
 watch(
   () => drop.value.id,
   () => {
     decisionCollapsed.value = phone.value
     shownQuestion.value = currentPicks.value.indexOf(null)
+    questionOpened.value = false
   },
   { immediate: true },
 )
@@ -3648,6 +3651,7 @@ const decisionRef = useTemplateRef<InstanceType<typeof ViewerDecision>>("decisio
 let pendingQuestion: { questions: typeof decisions.value; index: number; option?: number; reply?: string } | undefined
 const questionsInChat = computed(() => chatAvailable.value && !trashed.value)
 function showQuestion(index: number, option?: number, reply?: string) {
+  questionOpened.value = true
   if (questionsInChat.value) void showChat(false)
   if (decisionRef.value) decisionRef.value.open(index, option, reply)
   else if (decisions.value) pendingQuestion = { questions: decisions.value, index, option, reply }
@@ -3740,6 +3744,7 @@ function openQuestion(message: Extract<FrameMessage, { type: "question" | "quest
 const contextQuestion = computed(() => {
   if (drop.value.kind !== "markdown" || !decisions.value) return null
   if (inlineQuestion.value) return inlineQuestion.value
+  if (!questionOpened.value) return null
   return decisionCollapsed.value || (pillFolded.value && !peek.value) ? null : (shownDecision.value?.id ?? null)
 })
 watch(

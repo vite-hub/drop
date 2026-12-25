@@ -57,7 +57,8 @@ export const QUESTION_CONTEXT_SCRIPT = String.raw`(() => {
     if (!root) return;
     root.querySelectorAll("[data-question-part]").forEach(el => el.removeAttribute("data-question-part"));
     for (const el of part?.blocks || []) el.setAttribute("data-question-part", "");
-    root.toggleAttribute("data-spotlight", Boolean(part?.blocks.length));
+    // A question at the end asks about the whole drop, so nothing dims for it.
+    root.toggleAttribute("data-spotlight", Boolean(part?.button));
     for (const button of rows()) {
       button.toggleAttribute("data-current", button === part?.button);
       const body = panelOf(button);
