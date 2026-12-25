@@ -77,7 +77,7 @@ Choose **Public, anyone edits** in **Share** to let signed-in people and their a
 
 An image in a folder opens with the folder's other images around it. Move between them with the arrows at its sides, the thumbnails in the bar at the bottom, <kbd>←</kbd> and <kbd>→</kbd>, or a swipe on a phone. Anyone who can open the folder sees them, at its share link too.
 
-A drop in a folder is one task of that folder's review. On a computer, **n / N** below the toolbar shows its place in the folder's order. Use the chevrons beside it, or :kbd[J] and :kbd[K], to go to the next or previous task. On a phone, tap the dots below the toolbar to reveal the count and chevrons. Press **n / N** or <kbd>[</kbd> for the list of the folder's tasks, under the folder's name, which opens the folder.
+A drop in a folder is one task of that folder's review. On a computer, the folder's tasks show as tabs above it, in the folder's order. Click a tab, or press :kbd[J] and :kbd[K], to go to the next or previous task. If you can add to the folder, **+** after the tabs makes a new doc, board or site in it. Zen mode hides the tabs: unfold the toolbar from its handle for **n / N** and its chevrons. On a phone, tap the dots below the toolbar to reveal the count and chevrons. Press the folder's name before the tabs, **n / N** or <kbd>[</kbd> for the list of the folder's tasks, under the folder's name, which opens the folder.
 
 In the folder's list, each task says where it stands under its name: the first unanswered question, with `+N` if more are waiting, or else the latest answer and whether it's approved. Older answers and approvals show which version they apply to.
 
@@ -154,7 +154,7 @@ Choose **Customize pill…** under **More** (⋯) to pick which actions sit on t
 
 :kbd[Esc] unpicks the measured element, closes an open comment box, then returns to Browse.
 
-**Zen mode** under **More** (⋯), or :kbd[Z], is for reading: a Markdown doc loses its outline and the box of properties above its title, and the toolbar folds to a small handle with Drop's mark, a count of open comments, and a dot for each person here. Press the handle to show the toolbar while you need it. Comments, editing, the Marker, and Share bring it back on their own. Press **Zen mode** or :kbd[Z] again, or :kbd[Esc] once nothing else is open, to leave. Drop remembers it in this browser, for every drop.
+**Zen mode** under **More** (⋯), or :kbd[Z], is for reading: a Markdown doc loses its outline and the box of properties above its title, a folder's tabs hide, and the toolbar folds to a small handle with Drop's mark, a count of open comments, and a dot for each person here. Press the handle to show the toolbar while you need it. Comments, editing, the Marker, and Share bring it back on their own. Press **Zen mode** or :kbd[Z] again, or :kbd[Esc] once nothing else is open, to leave. Drop remembers it in this browser, for every drop.
 
 **Export as PDF**, in a Markdown doc's header or the :kbd[⌘K] palette, opens your browser's print dialog for the doc alone, in light colors and without comment pins. It first loads the images, videos, embedded drops, and PDF pages further down the page, so the PDF has them. Your browser's own Print (:kbd[⌘P]) can't wait for them and prints only what has loaded.
 

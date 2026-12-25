@@ -8,7 +8,8 @@ const props = withDefaults(
     items: T[]
     at: number
     to: (item: T) => string
-    variant?: "counter" | "dots"
+    variant?: "counter" | "dots" | "tabs"
+    plain?: boolean
     more?: boolean
     listLabel?: string
   }>(),
@@ -35,7 +36,7 @@ const dots = useTemplateRef<HTMLElement>("dots")
 onClickOutside(dots, () => (expanded.value = false), { ignore: ["[data-folder-list]"], detectIframe: true })
 
 function pick(event: MouseEvent, index: number) {
-  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
+  if (props.plain || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
   event.preventDefault()
   emit("show", index)
 }
@@ -54,6 +55,11 @@ const keys = computed(() => (props.list ? "J K [" : "J K"))
 const meta = (item: FolderReviewItem) => item.where?.title ?? KIND_LABELS[item.kind]
 const here = computed(() => props.at >= 0 && props.at < props.items.length)
 const label = computed(() => (here.value ? `${props.folder}, ${props.at + 1} of ${props.items.length}` : props.folder))
+const tabs = useTemplateRef<HTMLElement>("tabs")
+function showCurrentTab() {
+  tabs.value?.querySelector("[aria-current=page]")?.scrollIntoView({ block: "nearest", inline: "nearest" })
+}
+watch([() => props.at, tabs], showCurrentTab, { flush: "post" })
 const popover = {
   content: { align: "center", side: "top", sideOffset: 8, collisionPadding: 8, onOpenAutoFocus: focusCurrent },
   ui: {
@@ -121,8 +127,55 @@ const popover = {
     </UiTooltip>
   </DefineArrow>
 
+  <nav
+    v-if="variant === 'tabs'"
+    :aria-label="label"
+    :aria-keyshortcuts="keys"
+    class="flex max-sm:hidden h-10 shrink-0 items-center gap-1 border-b border-default px-2 text-xs"
+    data-folder-nav
+  >
+    <UiPopover v-model:open="open" :content="{ ...popover.content, align: 'start', side: 'bottom' }" :ui="popover.ui">
+      <button
+        aria-keyshortcuts="["
+        :aria-label="`${open ? 'Hide' : 'Show'} the folder's items`"
+        class="flex h-7 max-w-48 shrink-0 items-center gap-1.5 rounded-md px-2 text-muted outline-none hover:bg-elevated hover:text-highlighted focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted) aria-expanded:bg-elevated"
+        data-usage="folder-list"
+        type="button"
+      >
+        <Icon class="size-3.5 shrink-0" name="i-mingcute-folder-line" />
+        <span class="truncate">{{ folder }}</span>
+        <Icon class="size-3 shrink-0" name="i-mingcute-down-line" />
+      </button>
+      <template #content><ReuseList /></template>
+    </UiPopover>
+    <span aria-hidden="true" class="mx-1 h-4 w-px shrink-0 bg-(--ui-border)" />
+    <ul ref="tabs" class="flex min-w-0 items-center gap-1 overflow-x-auto p-0.5 [scrollbar-width:none]">
+      <li v-for="(item, index) in list?.items" :key="item.id" class="w-44 min-w-24 shrink">
+        <NuxtLink
+          :aria-current="index === at ? 'page' : undefined"
+          class="flex h-7 items-center gap-1.5 rounded-md px-2 text-muted outline-none hover:bg-elevated hover:text-highlighted focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted) aria-[current=page]:bg-accented/70 aria-[current=page]:font-medium aria-[current=page]:text-highlighted"
+          data-usage="folder-tab"
+          draggable="false"
+          :title="item.title"
+          :to="list?.link(item)"
+          @click="pick($event, index)"
+        >
+          <Icon class="size-3.5 shrink-0" :name="KIND_ICONS[item.kind]" />
+          <span class="min-w-0 flex-1 truncate">{{ item.title }}</span>
+          <span
+            v-if="item.unseen && index !== at"
+            :aria-label="`${item.unseen.count} new`"
+            class="size-1.5 shrink-0 rounded-full bg-primary"
+            role="img"
+          />
+        </NuxtLink>
+      </li>
+    </ul>
+    <slot name="add" />
+  </nav>
+
   <div
-    v-if="variant === 'counter'"
+    v-else-if="variant === 'counter'"
     :aria-label="label"
     :aria-keyshortcuts="keys"
     class="folder-counter pointer-events-auto flex items-center justify-center"

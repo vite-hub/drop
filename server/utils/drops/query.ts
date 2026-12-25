@@ -561,7 +561,9 @@ async function reviewIn(
   knownFolderLive?: boolean,
 ): Promise<{ review: FolderReview; approval: DropApproval | null } | undefined> {
   const folder = resolveNode(parent, above, days)
-  if (!permissions(folder, who).view) return undefined
+  const can = permissions(folder, who)
+  if (!can.view) return undefined
+  const adds = Boolean(who) && (can.manage || folder.teamFolder)
   const owned = folder.teamFolder ? undefined : eq(drops.ownerId, folder.ownerId)
   const candidate = or(
     notInArray(drops.kind, ["folder", "link"]),
@@ -642,6 +644,7 @@ async function reviewIn(
     review: {
       folder: { id: folder.id, link: folder.id, slug: toCrumb(folder).slug, title: folder.title },
       at,
+      ...(adds ? { adds: true as const } : {}),
       items: ordered.map((item) => {
         const node = byId.get(item.id)!
         const linked = linkedAt.has(item.id)

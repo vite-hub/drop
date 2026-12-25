@@ -110,7 +110,7 @@ const toast = useToast()
 const syncNotice = useId()
 onScopeDispose(() => toast.remove(syncNotice))
 const { copy, copyLoading, copied } = useCopy()
-const { remove, restore, setPinned } = useDropActions()
+const { createBoard, createDoc, newSite, remove, restore, setPinned } = useDropActions()
 const [DefineDetails, ReuseDetails] = createReusableTemplate()
 const [DefineActivity, ReuseActivity] = createReusableTemplate()
 const [DefineCommentTarget, ReuseCommentTarget] = createReusableTemplate()
@@ -767,9 +767,11 @@ async function startEdit(point?: ReadEditPoint) {
   }
   void live.open()
 }
+// The address changes before the next drop loads, so an edit=1 on another path is for the viewer that comes next.
+const openedPath = route.path
 onMounted(() =>
   watch(
-    () => route.query.edit === "1" && drop.value.canEdit,
+    () => route.query.edit === "1" && route.path === openedPath && drop.value.canEdit,
     (requested) => {
       if (!requested) return
       void setQuery({ edit: undefined })
@@ -1006,6 +1008,14 @@ const inFolder = useFolderReview(drop, {
     !inboxStep && !editing.value && !live.opening.value && !trashed.value && !older.value && !shownVersion.value,
 })
 const { items: folderItems, at: folderAt, listOpen: folderListOpen, shown: folderShown } = inFolder
+const folderTabs = computed(
+  () => !inInbox.value && !zenOn.value && !trashed.value && folderAt.value >= 0 && folderItems.value.length > 1,
+)
+async function addToFolder(create: (parent: { id: string }) => Promise<{ id: string } | undefined>, query = "") {
+  const folder = drop.value.folderReview?.folder
+  const added = folder && (await create(folder))
+  if (added) await navigateTo(`/drops/${added.id}${query}`)
+}
 
 const pageErrors = ref<DropRuntimeError[]>([])
 watch(
@@ -3982,6 +3992,29 @@ watch(
       :ui="{ body: 'p-0 sm:p-0 gap-0 sm:gap-0 overflow-hidden' }"
     >
       <template #body>
+        <LazyViewerFolderNav
+          v-if="folderTabs && drop.folderReview"
+          :open="!phone && folderListOpen"
+          :at="folderAt"
+          :folder="drop.folderReview.folder.title"
+          :items="folderItems"
+          :list="{ to: inFolder.to(drop.folderReview.folder), items: folderItems, link: inFolder.to }"
+          :plain="!folderShown"
+          :to="inFolder.to"
+          variant="tabs"
+          @update:open="folderListOpen = $event"
+          @show="inFolder.show"
+        >
+          <template v-if="drop.folderReview.adds" #add>
+            <NewMenu
+              compact
+              :folder="false"
+              @board="addToFolder(createBoard)"
+              @doc="addToFolder(createDoc, '?edit=1')"
+              @site="newSite(drop.folderReview.folder)"
+            />
+          </template>
+        </LazyViewerFolderNav>
         <UiAlert
           v-if="owner && trashed"
           :actions="[
@@ -4382,7 +4415,7 @@ watch(
                 @command="picker"
               />
             </template>
-            <template v-if="folderShown && drop.folderReview" #below>
+            <template v-if="folderShown && !folderTabs && drop.folderReview" #below>
               <div class="max-sm:hidden">
                 <LazyViewerFolderNav
                   :open="!phone && folderListOpen"
