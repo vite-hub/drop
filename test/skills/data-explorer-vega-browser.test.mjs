@@ -9,11 +9,18 @@ import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { runInNewContext } from "node:vm"
 import { chromium } from "playwright"
-import { afterAll, test } from "vite-plus/test"
+import { afterAll, beforeAll, test } from "vite-plus/test"
 
 const skill = fileURLToPath(new URL("../../skills/data-explorer/", import.meta.url))
 const dir = mkdtempSync(join(tmpdir(), "data-explorer-vega-"))
-afterAll(() => rmSync(dir, { recursive: true, force: true }))
+let browser
+beforeAll(async () => {
+  browser = await chromium.launch()
+})
+afterAll(async () => {
+  await browser.close()
+  rmSync(dir, { recursive: true, force: true })
+})
 
 // The page asks jsDelivr for Vega, and the test answers from Drop's own dev copies.
 const from = createRequire(import.meta.url)
@@ -63,61 +70,56 @@ test("a vega block names the page's colors instead of copying them", async () =>
   assert.doesNotMatch(JSON.stringify(spec), /#[\da-f]{3,8}\b/i)
   writeFileSync(join(dir, "report.json"), JSON.stringify(report))
   execFileSync("node", [join(skill, "scripts/build.mjs"), "report.json", "report.html"], { cwd: dir, stdio: "pipe" })
-  const browser = await chromium.launch()
-  try {
-    const page = await browser.newPage({ viewport: { width: 1300, height: 900 } })
-    page.setDefaultTimeout(5000)
-    const errors = []
-    page.on("pageerror", (error) => errors.push(String(error)))
-    await page.route("https://cdn.jsdelivr.net/npm/**", (route) => {
-      const name = Object.keys(vega).find((key) => route.request().url().includes(`/npm/${key}/`))
-      return name ? route.fulfill({ contentType: "text/javascript", body: readFileSync(vega[name]) }) : route.abort()
-    })
-    await page.route("https://fonts.googleapis.com/**", (route) => route.abort())
+  const page = await browser.newPage({ viewport: { width: 1300, height: 900 } })
+  page.setDefaultTimeout(5000)
+  const errors = []
+  page.on("pageerror", (error) => errors.push(String(error)))
+  await page.route("https://cdn.jsdelivr.net/npm/**", (route) => {
+    const name = Object.keys(vega).find((key) => route.request().url().includes(`/npm/${key}/`))
+    return name ? route.fulfill({ contentType: "text/javascript", body: readFileSync(vega[name]) }) : route.abort()
+  })
+  await page.route("https://fonts.googleapis.com/**", (route) => route.abort())
 
-    for (const theme of ["light", "dark"]) {
-      await page.goto(`file://${join(dir, "report.html")}?theme=${theme}#overview`)
-      await page.waitForFunction(() => document.querySelector('.rp-chart[data-state="ok"] svg'))
-      const colors = await page.evaluate(() => {
-        const svg = document.querySelector(".rp-chart svg")
-        const fill = (el) => getComputedStyle(el).fill
-        const css = (name) => {
-          const probe = document.createElement("i")
-          probe.style.color = getComputedStyle(document.documentElement).getPropertyValue(name)
-          document.body.append(probe)
-          const color = getComputedStyle(probe).color
-          probe.remove()
-          return color
-        }
-        const sidebar = Object.fromEntries(
-          [...document.querySelectorAll(".rp-side .rp-dot, aside .rp-dot")].map((dot) => [
-            dot.parentElement.textContent.replace(/\d+$/, "").trim(),
-            getComputedStyle(dot).backgroundColor,
+  for (const theme of ["light", "dark"]) {
+    await page.goto(`file://${join(dir, "report.html")}?theme=${theme}#overview`)
+    await page.waitForFunction(() => document.querySelector('.rp-chart[data-state="ok"] svg'))
+    const colors = await page.evaluate(() => {
+      const svg = document.querySelector(".rp-chart svg")
+      const fill = (el) => getComputedStyle(el).fill
+      const css = (name) => {
+        const probe = document.createElement("i")
+        probe.style.color = getComputedStyle(document.documentElement).getPropertyValue(name)
+        document.body.append(probe)
+        const color = getComputedStyle(probe).color
+        probe.remove()
+        return color
+      }
+      const sidebar = Object.fromEntries(
+        [...document.querySelectorAll(".rp-side .rp-dot, aside .rp-dot")].map((dot) => [
+          dot.parentElement.textContent.replace(/\d+$/, "").trim(),
+          getComputedStyle(dot).backgroundColor,
+        ]),
+      )
+      return {
+        bars: Object.fromEntries(
+          [...svg.querySelectorAll('.mark-rect path[aria-label*="team: "]')].map((bar) => [
+            bar.getAttribute("aria-label").match(/team: (\w+)/)[1],
+            fill(bar),
           ]),
-        )
-        return {
-          bars: Object.fromEntries(
-            [...svg.querySelectorAll('.mark-rect path[aria-label*="team: "]')].map((bar) => [
-              bar.getAttribute("aria-label").match(/team: (\w+)/)[1],
-              fill(bar),
-            ]),
-          ),
-          sidebar,
-          rule: getComputedStyle(svg.querySelector(".mark-rule.role-mark line")).stroke,
-          text: [...new Set([...svg.querySelectorAll(".mark-text.role-mark text")].map(fill))],
-          fg: css("--rp-fg"),
-        }
-      })
-      assert.deepEqual(Object.keys(colors.bars).sort(), ["Alpha", "Beta", "Gamma"], theme)
-      for (const [team, color] of Object.entries(colors.bars))
-        assert.equal(color, colors.sidebar[team], `${team} in ${theme}`)
-      assert.equal(colors.rule, "rgb(207, 63, 78)", theme)
-      assert.deepEqual(colors.text, [colors.fg], theme)
-    }
-    assert.deepEqual(errors, [])
-  } finally {
-    await browser.close()
+        ),
+        sidebar,
+        rule: getComputedStyle(svg.querySelector(".mark-rule.role-mark line")).stroke,
+        text: [...new Set([...svg.querySelectorAll(".mark-text.role-mark text")].map(fill))],
+        fg: css("--rp-fg"),
+      }
+    })
+    assert.deepEqual(Object.keys(colors.bars).sort(), ["Alpha", "Beta", "Gamma"], theme)
+    for (const [team, color] of Object.entries(colors.bars))
+      assert.equal(color, colors.sidebar[team], `${team} in ${theme}`)
+    assert.equal(colors.rule, "rgb(207, 63, 78)", theme)
+    assert.deepEqual(colors.text, [colors.fg], theme)
   }
+  assert.deepEqual(errors, [])
 }, 60_000)
 
 for (const [name, layer, datasets, expected] of [
@@ -211,52 +213,47 @@ for (const [name, layer, datasets, expected] of [
         cwd: dir,
         stdio: "pipe",
       })
-      const browser = await chromium.launch()
-      try {
-        const page = await browser.newPage()
-        await page.route("https://cdn.jsdelivr.net/npm/**", (route) => {
-          const key = Object.keys(vega).find((key) => route.request().url().includes(`/npm/${key}/`))
-          return key ? route.fulfill({ contentType: "text/javascript", body: readFileSync(vega[key]) }) : route.abort()
-        })
-        await page.route("https://fonts.googleapis.com/**", (route) => route.abort())
-        await page.goto(`file://${join(dir, "report.html")}?theme=light#overview`)
-        await page.waitForFunction(() => document.querySelector('.rp-chart[data-state="ok"] svg'))
-        const actual = await page.evaluate(() => {
-          const svg = document.querySelector(".rp-chart svg")
-          return {
-            fills: [...svg.querySelectorAll(".mark-rect.role-mark path")].map((el) => el.getAttribute("fill")),
-            text: [...svg.querySelectorAll(".mark-text.role-mark text")].map((el) => el.textContent),
-            gradients: [...svg.querySelectorAll("linearGradient")].map((gradient) =>
-              [...gradient.querySelectorAll("stop")].map((el) => el.getAttribute("stop-color")),
-            ),
-            dots: [...document.querySelectorAll(".rp-dot")].map((el) => el.style.background),
-          }
-        })
-        if (expected.text) assert.deepEqual(actual.text.sort(), expected.text)
-        if (expected.fills) assert.deepEqual(actual.fills.sort(), expected.fills.sort())
-        if (expected.palette) {
-          assert.equal(actual.fills.length, 3)
-          assert.ok(actual.fills.every((v) => /^#[\da-f]{6}$/i.test(v)))
+      const page = await browser.newPage()
+      await page.route("https://cdn.jsdelivr.net/npm/**", (route) => {
+        const key = Object.keys(vega).find((key) => route.request().url().includes(`/npm/${key}/`))
+        return key ? route.fulfill({ contentType: "text/javascript", body: readFileSync(vega[key]) }) : route.abort()
+      })
+      await page.route("https://fonts.googleapis.com/**", (route) => route.abort())
+      await page.goto(`file://${join(dir, "report.html")}?theme=light#overview`)
+      await page.waitForFunction(() => document.querySelector('.rp-chart[data-state="ok"] svg'))
+      const actual = await page.evaluate(() => {
+        const svg = document.querySelector(".rp-chart svg")
+        return {
+          fills: [...svg.querySelectorAll(".mark-rect.role-mark path")].map((el) => el.getAttribute("fill")),
+          text: [...svg.querySelectorAll(".mark-text.role-mark text")].map((el) => el.textContent),
+          gradients: [...svg.querySelectorAll("linearGradient")].map((gradient) =>
+            [...gradient.querySelectorAll("stop")].map((el) => el.getAttribute("stop-color")),
+          ),
+          dots: [...document.querySelectorAll(".rp-dot")].map((el) => el.style.background),
         }
-        if (expected.stops) {
-          assert.equal(actual.gradients.length, 3)
-          for (const stops of actual.gradients) assert.deepEqual(stops, ["#4d97de", "#3ca694"])
-        }
-        if (expected.sidebar) {
-          assert.equal(actual.fills.length, 3)
-          const normalized = await page.evaluate(
-            (fills) =>
-              fills.map((fill) => {
-                const el = document.createElement("i")
-                el.style.background = fill
-                return el.style.background
-              }),
-            actual.fills,
-          )
-          assert.deepEqual(normalized.sort(), actual.dots.sort())
-        }
-      } finally {
-        await browser.close()
+      })
+      if (expected.text) assert.deepEqual(actual.text.sort(), expected.text)
+      if (expected.fills) assert.deepEqual(actual.fills.sort(), expected.fills.sort())
+      if (expected.palette) {
+        assert.equal(actual.fills.length, 3)
+        assert.ok(actual.fills.every((v) => /^#[\da-f]{6}$/i.test(v)))
+      }
+      if (expected.stops) {
+        assert.equal(actual.gradients.length, 3)
+        for (const stops of actual.gradients) assert.deepEqual(stops, ["#4d97de", "#3ca694"])
+      }
+      if (expected.sidebar) {
+        assert.equal(actual.fills.length, 3)
+        const normalized = await page.evaluate(
+          (fills) =>
+            fills.map((fill) => {
+              const el = document.createElement("i")
+              el.style.background = fill
+              return el.style.background
+            }),
+          actual.fills,
+        )
+        assert.deepEqual(normalized.sort(), actual.dots.sort())
       }
     },
     60_000,
@@ -334,32 +331,27 @@ test("named Vega sources preserve parsing, shared references and independent sou
   }
   writeFileSync(join(dir, "named.json"), JSON.stringify(input))
   execFileSync("node", [join(skill, "scripts/build.mjs"), "named.json", "named.html"], { cwd: dir, stdio: "pipe" })
-  const browser = await chromium.launch()
-  try {
-    const page = await browser.newPage()
-    page.setDefaultTimeout(5000)
-    await page.route("https://cdn.jsdelivr.net/npm/**", (route) => {
-      const key = Object.keys(vega).find((key) => route.request().url().includes(`/npm/${key}/`))
-      return key ? route.fulfill({ contentType: "text/javascript", body: readFileSync(vega[key]) }) : route.abort()
-    })
-    await page.route("https://fonts.googleapis.com/**", (route) => route.abort())
-    await page.goto(`file://${join(dir, "named.html")}#overview?team=Beta`)
-    for (const name of names) {
-      const svg = page.locator(`.rp-chart[aria-label="${name}"][data-state="ok"] svg`)
-      await svg.waitFor()
-      assert.equal(await svg.locator(".mark-symbol.role-mark path").count(), 1, name)
-      assert.deepEqual(await svg.locator(".mark-text.role-mark text").allTextContents(), ["February"], name)
-    }
-    for (const [title, labels] of [
-      ["Local dataset", ["February", "Local", "Lookup: Local"]],
-      ["Generated dataset", ["February", "1", "2"]],
-    ]) {
-      const svg = page.locator(`.rp-chart[aria-label="${title}"][data-state="ok"] svg`)
-      await svg.waitFor()
-      assert.deepEqual(await svg.locator(".mark-text.role-mark text").allTextContents(), labels, title)
-    }
-  } finally {
-    await browser.close()
+  const page = await browser.newPage()
+  page.setDefaultTimeout(5000)
+  await page.route("https://cdn.jsdelivr.net/npm/**", (route) => {
+    const key = Object.keys(vega).find((key) => route.request().url().includes(`/npm/${key}/`))
+    return key ? route.fulfill({ contentType: "text/javascript", body: readFileSync(vega[key]) }) : route.abort()
+  })
+  await page.route("https://fonts.googleapis.com/**", (route) => route.abort())
+  await page.goto(`file://${join(dir, "named.html")}#overview?team=Beta`)
+  for (const name of names) {
+    const svg = page.locator(`.rp-chart[aria-label="${name}"][data-state="ok"] svg`)
+    await svg.waitFor()
+    assert.equal(await svg.locator(".mark-symbol.role-mark path").count(), 1, name)
+    assert.deepEqual(await svg.locator(".mark-text.role-mark text").allTextContents(), ["February"], name)
+  }
+  for (const [title, labels] of [
+    ["Local dataset", ["February", "Local", "Lookup: Local"]],
+    ["Generated dataset", ["February", "1", "2"]],
+  ]) {
+    const svg = page.locator(`.rp-chart[aria-label="${title}"][data-state="ok"] svg`)
+    await svg.waitFor()
+    assert.deepEqual(await svg.locator(".mark-text.role-mark text").allTextContents(), labels, title)
   }
 }, 60_000)
 
