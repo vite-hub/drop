@@ -946,17 +946,14 @@ export async function publishApp(
                 ),
               ),
           )
-          const inserts = [...changed.values()].map((file) =>
-            db.insert(dropFiles).select((qb) =>
-              qb
-                .select({
-                  dropId: drops.id,
-                  path: sql<string>`${file.path}`.as("path"),
-                  blobKey: sql<string>`${file.blobKey}`.as("blob_key"),
-                  size: sql<number>`${file.size}`.as("size"),
-                })
-                .from(drops)
-                .where(won),
+          const inserts = chunkParameters([...changed.values()], { per: 3, reserved: 2 }).map((chunk) =>
+            db.insert(dropFiles).select(
+              sql`SELECT ${drops.id}, v.column1, v.column2, v.column3
+                FROM ${drops}, (VALUES ${sql.join(
+                  chunk.map((file) => sql`(${file.path}, ${file.blobKey}, ${file.size})`),
+                  sql`, `,
+                )}) AS v
+                WHERE ${won}`,
             ),
           )
           await quota.commit(
