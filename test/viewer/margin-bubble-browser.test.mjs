@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises"
 import { chromium, firefox } from "playwright"
 import { test } from "vite-plus/test"
 import { PREVIEW_SANDBOX } from "../../app/utils/feedback.ts"
-import { DOCUMENT_FONT_FACES } from "../../shared/document-fonts.ts"
+import { documentFontFaces } from "../../shared/document-fonts.ts"
 import { planDocument } from "../../shared/documents.ts"
 import { assertCommentIcon } from "./comment-icon.mjs"
 
@@ -11,7 +11,7 @@ import { assertCommentIcon } from "./comment-icon.mjs"
 const css = (name) => readFile(new URL(`../../shared/${name}`, import.meta.url), "utf8")
 const [typeset, shell, theme] = await Promise.all(["typeset.css", "document-shell.css", "theme.css"].map(css))
 const claude = await readFile(new URL("../../public/agents/claude.svg", import.meta.url), "utf8")
-const FONTS = DOCUMENT_FONT_FACES
+const FONTS = documentFontFaces()
 
 const html = `<h1>Lund</h1>
 <p>I launched Formula 100, a Spanish course based on the method I used to learn Swedish.</p>

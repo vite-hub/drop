@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises"
 import { chromium } from "playwright"
 import { test } from "vite-plus/test"
 import { PREVIEW_SANDBOX } from "../../app/utils/feedback.ts"
-import { DOCUMENT_FONT_FACES } from "../../shared/document-fonts.ts"
+import { documentFontFaces } from "../../shared/document-fonts.ts"
 import { planDocument } from "../../shared/documents.ts"
 
 const { renderMarkdownCached } = await import("../../server/utils/markdown-document.ts")
@@ -30,7 +30,7 @@ const { html } = await renderMarkdownCached("math-comments", async () => markdow
 // Vitest reads CSS `?raw` imports as empty strings, so the frame gets the real stylesheets the way the app builds them.
 const css = (name) => readFile(new URL(`../../shared/${name}`, import.meta.url), "utf8")
 const [typeset, shell, theme] = await Promise.all(["typeset.css", "document-shell.css", "theme.css"].map(css))
-const FONTS = DOCUMENT_FONT_FACES
+const FONTS = documentFontFaces()
 
 const comment = (id, quote) => ({
   id,

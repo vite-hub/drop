@@ -10,14 +10,24 @@ const SUBSET_RANGES = {
     "U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD",
 } as const
 
-const face = (family: string, directory: string, stem: string, weights: string, subset: keyof typeof SUBSET_RANGES) =>
-  `@font-face { font-family: "${family}"; font-style: normal; font-weight: ${weights}; font-display: swap; src: url("/vendor/fonts/${directory}/${stem}-${subset}-wght-normal.woff2") format("woff2"); unicode-range: ${SUBSET_RANGES[subset]}; }`
+const face = (
+  origin: string,
+  family: string,
+  directory: string,
+  stem: string,
+  weights: string,
+  subset: keyof typeof SUBSET_RANGES,
+) =>
+  `@font-face { font-family: "${family}"; font-style: normal; font-weight: ${weights}; font-display: swap; src: url("${origin}/vendor/fonts/${directory}/${stem}-${subset}-wght-normal.woff2") format("woff2"); unicode-range: ${SUBSET_RANGES[subset]}; }`
 
-export const DOCUMENT_FONT_FACES = [
-  ...(["cyrillic-ext", "cyrillic", "vietnamese", "latin-ext", "latin"] as const).map((subset) =>
-    face("Geist", "geist", "geist", "400 700", subset),
-  ),
-  ...(["cyrillic-ext", "cyrillic", "symbols2", "vietnamese", "latin-ext", "latin"] as const).map((subset) =>
-    face("Geist Mono", "geist-mono", "geist-mono", "400 600", subset),
-  ),
-].join("\n")
+export const documentFontFaces = (origin = globalThis.location?.origin ?? "") => {
+  const base = origin === "null" ? "" : origin
+  return [
+    ...(["cyrillic-ext", "cyrillic", "vietnamese", "latin-ext", "latin"] as const).map((subset) =>
+      face(base, "Geist", "geist", "geist", "400 700", subset),
+    ),
+    ...(["cyrillic-ext", "cyrillic", "symbols2", "vietnamese", "latin-ext", "latin"] as const).map((subset) =>
+      face(base, "Geist Mono", "geist-mono", "geist-mono", "400 600", subset),
+    ),
+  ].join("\n")
+}
