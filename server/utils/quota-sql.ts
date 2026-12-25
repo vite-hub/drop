@@ -42,7 +42,6 @@ FROM retained`
 
 const pending = `FROM quota_reservations WHERE owner_id = (SELECT owner FROM scope) AND committed = 0 AND created_at >= (SELECT cutoff FROM scope)`
 
-// One pass over the owner's drops, kept once: without MATERIALIZED, SQLite runs the sums again for each mention of a column.
 const usageCTE = `WITH RECURSIVE scope AS (SELECT ? AS owner, ? AS month, ? AS cutoff), ${trashed}, own AS MATERIALIZED (
   SELECT
     count(CASE WHEN kind != 'folder' AND d.id NOT IN (SELECT id FROM trashed)
