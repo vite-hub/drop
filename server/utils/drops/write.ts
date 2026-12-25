@@ -29,7 +29,7 @@ import { shareReviewFor } from "../trust"
 import type { Identity } from "../identity"
 import { notifyQueues } from "../inbox-notices"
 import { background, logDrop } from "../logs"
-import { checkAppSize, requireKeepSlot, withDropQuota } from "../quotas"
+import { checkAppSize, ownerFileBytes, requireFileSize, requireKeepSlot, withDropQuota } from "../quotas"
 import { expiryPolicy } from "../expiry"
 import { nextPlacedAt, touchFolder, uniqueSlug, withAncestors } from "../nodes"
 import { modeFor, shareFor } from "../share"
@@ -248,8 +248,8 @@ export async function createDocDrop(
   event?: H3Event,
 ) {
   await drainBlobCleanup()
-  if (input.bytes.byteLength > MAX_FILE_BYTES)
-    throw new HTTPError({ status: 413, statusText: "The file exceeds the 4 MiB limit." })
+  const file = { name: input.filename, size: input.bytes.byteLength }
+  requireFileSize(file)
   let filename = input.filename.replace(/[/\\]/g, "-").slice(0, 200) || "drop"
   let contentType = detectContentType(input.bytes) ?? "application/octet-stream"
   const { attachment } = input
@@ -319,6 +319,7 @@ export async function createDocDrop(
   const parentId = attachment?.id ?? previous?.parentId ?? folder?.id ?? null
   const ownerId =
     attachment?.ownerId ?? previous?.ownerId ?? (folder && !folder.teamFolder ? folder.ownerId : who.userId)
+  if (file.size > MAX_FILE_BYTES) requireFileSize(file, await ownerFileBytes(who, ownerId))
   if (input.actions && kind !== "html") throw new HTTPError({ status: 400, message: ONLY_HTML_ACTIONS })
   if (input.actions && new Set(input.actions.map(({ id }) => id)).size < input.actions.length)
     throw new HTTPError({ status: 400, message: "Give each action an id of its own." })

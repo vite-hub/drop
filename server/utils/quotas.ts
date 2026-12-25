@@ -8,6 +8,8 @@ import { PUBLISH_BURST, publishBurst } from "./publish-burst"
 import {
   MAX_APP_BYTES,
   MAX_APP_FILES,
+  MAX_FILE_BYTES,
+  MAX_LARGE_FILE_BYTES,
   SERVER_APP_UNPACKED,
   MIB,
   planLimits,
@@ -19,6 +21,7 @@ import {
 } from "#shared/quotas"
 import { useServerEnv } from "vite-hub/env"
 import { codeImages, dropFiles, drops, quotaReservations, user } from "../databases/default/index"
+import type { Identity } from "./identity"
 import { isPaying } from "./teams"
 import { appFileChunks, bindQuotaSQL, QUOTA_RESERVATION_TTL_MS, reserveSQL, usageSQL } from "./quota-sql"
 
@@ -102,6 +105,19 @@ async function ownerLimits(ownerId: string) {
   const limits = planLimits(config.enabled ? plan : "unlimited", config.pro, config.freeKept)
   const app = config.enabled ? { files: limits.appFiles, bytes: limits.appBytes } : config.app
   return { enabled: config.enabled, plan, paid, limits, app }
+}
+
+const TEXT_FILE = /\.(md|markdown|html?|txt|excalidraw)$/i
+
+export function requireFileSize(file: { name: string; size: number }, limit = MAX_LARGE_FILE_BYTES) {
+  const most = TEXT_FILE.test(file.name) ? MAX_FILE_BYTES : limit
+  if (file.size > most)
+    throw new HTTPError({ status: 413, statusText: `The file exceeds the ${most / MIB} MiB limit.` })
+}
+
+export async function ownerFileBytes(who: Identity, ownerId: string) {
+  if (who.role === "admin") return MAX_LARGE_FILE_BYTES
+  return (await ownerLimits(ownerId)).limits.fileBytes
 }
 
 const currentMonth = () => new Date().toISOString().slice(0, 7)

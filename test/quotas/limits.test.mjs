@@ -87,6 +87,7 @@ test("plans, warnings, and non-retryable agent guidance", () => {
     bytes: 100 * MIB,
     writes: 1000,
     kept: 10,
+    fileBytes: 4 * MIB,
     appFiles: 300,
     appBytes: 10 * MIB,
   })

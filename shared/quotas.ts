@@ -5,6 +5,8 @@ export type Plan = (typeof PLANS)[number]
 export const TIERS = ["free", "pro"] as const
 export const MIB = 1024 * 1024
 export const MAX_FILE_BYTES = 4 * MIB
+/** Photos, videos, PDFs and other files Drop stores without parsing, for Pro, admins and Drops without quotas. */
+export const MAX_LARGE_FILE_BYTES = 25 * MIB
 export const MAX_APP_FILES = 1000
 export const MAX_APP_BYTES = 25 * MIB
 export const SERVER_APP_UNPACKED = 4
@@ -17,6 +19,7 @@ interface PlanLimits {
   bytes: number | null
   writes: number | null
   kept: number | null
+  fileBytes: number
   appFiles: number
   appBytes: number
 }
@@ -27,17 +30,34 @@ export function planLimits(
   freeKept = DEFAULT_FREE_KEPT,
 ): PlanLimits {
   if (plan === "free")
-    return { drops: 50, bytes: 100 * MIB, writes: 1000, kept: freeKept, appFiles: 300, appBytes: 10 * MIB }
+    return {
+      drops: 50,
+      bytes: 100 * MIB,
+      writes: 1000,
+      kept: freeKept,
+      fileBytes: MAX_FILE_BYTES,
+      appFiles: 300,
+      appBytes: 10 * MIB,
+    }
   if (plan === "pro")
     return {
       drops: pro.drops ?? DEFAULT_PRO_LIMITS.drops,
       bytes: pro.bytes ?? DEFAULT_PRO_LIMITS.bytes,
       writes: pro.writes ?? DEFAULT_PRO_LIMITS.writes,
       kept: null,
+      fileBytes: MAX_LARGE_FILE_BYTES,
       appFiles: MAX_APP_FILES,
       appBytes: MAX_APP_BYTES,
     }
-  return { drops: null, bytes: null, writes: null, kept: null, appFiles: MAX_APP_FILES, appBytes: MAX_APP_BYTES }
+  return {
+    drops: null,
+    bytes: null,
+    writes: null,
+    kept: null,
+    fileBytes: MAX_LARGE_FILE_BYTES,
+    appFiles: MAX_APP_FILES,
+    appBytes: MAX_APP_BYTES,
+  }
 }
 
 export interface Usage {
