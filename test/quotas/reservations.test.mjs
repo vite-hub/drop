@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { beforeEach, test, vi } from "vite-plus/test"
 import { initLogger } from "evlog"
-import { migrate, reset, sql, state, who } from "../cost/harness.mjs"
+import { migrate, planOf, queries, reset, sql, state, who } from "../cost/harness.mjs"
 const { getUsage, withDropQuota } = await import("../../server/utils/quotas.ts")
 const { default: cleanup } = await import("../../server/schedules/cleanup.ts")
 
@@ -40,6 +40,15 @@ test("usage and publishing recover stale quota capacity without waiting for the 
   })
   assert.equal((await getUsage("owner")).writes.used, 1)
   assert.ok(sql.prepare("SELECT id FROM quota_reservations WHERE id='crashed'").get())
+})
+
+test("a publish reads the owner's usage once, in the statement that reserves", async () => {
+  queries.length = 0
+  await withDropQuota("owner", { drops: 1, bytes: 10, writes: 1 }, undefined, (quota) => quota.commit([]))
+  const usage = queries.filter(({ query }) => /\busage AS\b/.test(query))
+  assert.equal(usage.length, 1)
+  assert.match(usage[0].query, /INSERT INTO quota_reservations/)
+  assert.match(planOf(usage[0]), /MATERIALIZE usage/)
 })
 
 test("hourly cleanup releases only stale pending reservations and logs each release once", async () => {
