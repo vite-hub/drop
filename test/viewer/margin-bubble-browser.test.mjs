@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import { chromium, firefox } from "playwright"
+import { launch } from "./shared-browser.mjs"
 import { test } from "vite-plus/test"
 import { PREVIEW_SANDBOX } from "../../app/utils/feedback.ts"
 import { planDocument } from "../../shared/documents.ts"
@@ -77,7 +78,7 @@ async function open(browser) {
 
 for (const engine of [chromium, firefox]) {
   test(`${engine.name()}: a bubble shows Drop's comment icon, centers its face, and stays put under a resting pointer`, async () => {
-    await using browser = await engine.launch()
+    await using browser = await launch(engine)
     const { page, frame } = await open(browser)
     const bubble = await frame.evaluate(() => {
       const el = document.querySelector('drop-bubble[data-id="c1"]')
@@ -114,7 +115,7 @@ for (const engine of [chromium, firefox]) {
   }, 120_000)
 
   test(`${engine.name()}: clicking a margin chip in Comments mode anchors to the paragraph`, async () => {
-    await using browser = await engine.launch()
+    await using browser = await launch(engine)
     const { page, frame } = await open(browser)
     const pill = await frame.locator('drop-bubble[data-id="c2"] .pl').boundingBox()
     const point = { x: pill.x + 2, y: pill.y + pill.height / 2 }

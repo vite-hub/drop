@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { chromium } from "playwright"
+import { launch } from "./shared-browser.mjs"
 import { compile } from "tailwindcss"
 import { ModuleKind, transpileModule } from "typescript"
 import { build } from "vite-plus"
@@ -266,7 +267,7 @@ async function open(page, query = "") {
 }
 
 test("Zen peek keeps the folder count reachable from the toolbar", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage({ reducedMotion: "reduce" })
   page.setDefaultTimeout(5000)
   await open(page, "?counter&zen")
@@ -297,7 +298,7 @@ test("Zen peek keeps the folder count reachable from the toolbar", async () => {
 }, 30_000)
 
 test("the folder list can be tapped to reach items outside the dot window", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage({
     viewport: { width: 375, height: 667 },
     hasTouch: true,
@@ -329,7 +330,7 @@ test("the folder list can be tapped to reach items outside the dot window", asyn
 }, 30_000)
 
 test("the folder list keeps title space when its container narrows without a viewport resize", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage({ viewport: { width: 1024, height: 768 } })
   await open(page, "?linked")
   await page.locator("[data-folder-nav]").waitFor()
@@ -349,7 +350,7 @@ test("the folder list keeps title space when its container narrows without a vie
 })
 
 test("a press that lands while the previous item loads moves the dot, and only the item the presses stop on opens", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage({ reducedMotion: "reduce" })
   await open(page)
   const nav = page.locator("[data-folder-nav]")
@@ -364,7 +365,7 @@ test("a press that lands while the previous item loads moves the dot, and only t
 }, 30_000)
 
 test("J and K step through the folder's items, a dot opens its item, [ opens the list, and J stops at the end", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage({ reducedMotion: "reduce" })
   await open(page)
   const nav = page.locator("[data-folder-nav]")
@@ -417,7 +418,7 @@ test("J and K step through the folder's items, a dot opens its item, [ opens the
 }, 30_000)
 
 test("on a computer the count and the up and down chevrons sit under the pill, and the count opens the list", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, reducedMotion: "reduce" })
   await open(page, "?counter")
   const nav = page.locator(".review-below [data-folder-nav]")
@@ -451,7 +452,7 @@ test("on a computer the count and the up and down chevrons sit under the pill, a
 }, 30_000)
 
 test("in a narrow window a mouse opens the folder list from the icon after the dots", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage({ viewport: { width: 600, height: 700 }, reducedMotion: "reduce" })
   page.setDefaultTimeout(5000)
   await open(page, "?long")
@@ -463,7 +464,7 @@ test("in a narrow window a mouse opens the folder list from the icon after the d
 }, 30_000)
 
 test("on a phone a tap on the dots turns them into Previous, the count and Next in the same row, and a tap elsewhere turns them back", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage({
     viewport: { width: 375, height: 667 },
     hasTouch: true,
@@ -500,7 +501,7 @@ test("on a phone a tap on the dots turns them into Previous, the count and Next 
 }, 30_000)
 
 test("outside a folder the pill has no folder group, and a menu row that opens a dialog closes the menu", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage({ reducedMotion: "reduce" })
   await open(page, "?outside")
   await page.getByRole("button", { name: "Comments", exact: true }).waitFor()
@@ -521,7 +522,7 @@ test("outside a folder the pill has no folder group, and a menu row that opens a
 }, 30_000)
 
 test("a framed doc hands J, K, L and [ to the viewer", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage()
   await page.route("**/*", (route) =>
     route.fulfill(
@@ -547,7 +548,7 @@ test("a framed doc hands J, K, L and [ to the viewer", async () => {
 }, 30_000)
 
 test("a linked item in the public viewer can open its review folder", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage({ reducedMotion: "reduce" })
   await open(page, "?linked&at=2&public&in=f")
   await page.locator("[data-folder-nav]").waitFor()
@@ -557,7 +558,7 @@ test("a linked item in the public viewer can open its review folder", async () =
 }, 30_000)
 
 test("an item linked from another folder is marked in the list and opens through this folder", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage({ reducedMotion: "reduce" })
   await open(page, "?linked&at=1")
   await page.locator("[data-folder-nav]").waitFor()
@@ -592,7 +593,7 @@ test("an item linked from another folder is marked in the list and opens through
 })
 
 test("over the Inbox the dots step past the last loaded row while more can load, and the count goes back to the list", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage({
     viewport: { width: 390, height: 844 },
     hasTouch: true,
@@ -618,7 +619,7 @@ test("over the Inbox the dots step past the last loaded row while more can load,
 }, 30_000)
 
 test("on a phone the comment field sits on the bottom edge, and a tap focuses it without opening the comments panel", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage({
     viewport: { width: 390, height: 844 },
     hasTouch: true,

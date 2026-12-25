@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import { chromium } from "playwright"
+import { launch } from "./shared-browser.mjs"
 import { test } from "vite-plus/test"
 import { PREVIEW_SANDBOX } from "../../app/utils/feedback.ts"
 import { planDocument } from "../../shared/documents.ts"
@@ -96,7 +97,7 @@ test(
   { timeout: 90_000 },
   async () => {
     const [one, two] = [await body("morph-v1", V1, 1_700_000_000_000), await body("morph-v2", V2, 1_800_000_000_000)]
-    await using browser = await chromium.launch()
+    await using browser = await launch(chromium)
     const { page, frame } = await open(browser, one)
     await send(page, { type: "page-link", href: "https://drop.test/d/morphmorph12" })
     await send(page, { type: "markers", markers: [text("gone", "Paragraph 8."), text("kept", "Paragraph 3.")] })
@@ -134,7 +135,7 @@ test(
 
 test("the changed blocks' tint doesn't animate under reduced motion", { timeout: 60_000 }, async () => {
   const [one, two] = [await body("morph-v1", V1, 1), await body("morph-v2", V2, 1)]
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await open(browser, one, "reduce")
   await morph(page, one, two)
   const animation = await frame.evaluate(() => getComputedStyle(document.querySelector(".drop-changed")).animationName)
@@ -148,7 +149,7 @@ test(
     const two = await body("morph-v2", V2, 1)
     const three = await body("morph-v3", V3, 1)
     const withStatus = await body("morph-v2-status", `---\nstatus: draft\n---\n\n${V2}`, 1)
-    await using browser = await chromium.launch()
+    await using browser = await launch(chromium)
     const { page, frame } = await open(browser, two)
     const before = await frame.evaluate(() => document.querySelector("article").innerHTML)
     for (const next of [three, withStatus]) {
@@ -160,7 +161,7 @@ test(
 
 test("a morph while a zoom dialog is open asks for a reload, so the zoom's source stays in the page", async () => {
   const [one, two] = [await body("morph-v1", V1, 1), await body("morph-v2", V2, 1)]
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await open(browser, one)
   await frame.evaluate(() => document.body.appendChild(document.createElement("dialog")).showModal())
   assert.deepEqual(await morph(page, one, two), { __drop: true, type: "morphed", fallback: true })
@@ -169,7 +170,7 @@ test("a morph while a zoom dialog is open asks for a reload, so the zoom's sourc
 test("a block added at the top while the reader is at the top shows, instead of landing above the view", async () => {
   const one = await body("morph-top-v1", V1, 1)
   const two = await body("morph-top-v2", `An opening paragraph, new in this version.\n\n${V1}`, 1)
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await open(browser, one)
   assert.equal((await morph(page, one, two)).changed, 1)
   const after = await frame.evaluate(() => ({

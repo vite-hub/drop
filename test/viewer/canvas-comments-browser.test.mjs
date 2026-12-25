@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { chromium } from "playwright"
+import { launch } from "./shared-browser.mjs"
 import { test } from "vite-plus/test"
 import { PREVIEW_SANDBOX } from "../../app/utils/feedback.ts"
 import { injectRuntime, loadPicker, withVariantBar } from "../../shared/plan-runtime.ts"
@@ -87,7 +88,7 @@ const panAndMeasure = (frame, dx) =>
   }, dx)
 
 test("pins and areas on a canvas item move with it in the same frame as the pan", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await open(browser)
   await page.evaluate((marker) => send({ type: "markers", markers: [marker] }), marker)
   await frame.waitForFunction(() =>
@@ -102,7 +103,7 @@ test("pins and areas on a canvas item move with it in the same frame as the pan"
 }, 30_000)
 
 test("with Space down in the page, letting go of ⌘ puts the Hand down, so a click comments again", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await open(browser, { bar: true })
   await page.evaluate(() => send({ type: "tool", tool: "comment", clickComments: true }))
   await frame.waitForFunction(() => document.querySelector("drop-comments").shadowRoot.querySelector(".draw"))
@@ -123,7 +124,7 @@ test("with Space down in the page, letting go of ⌘ puts the Hand down, so a cl
 }, 30_000)
 
 test("an area drawn across two canvas items goes on the one it covers most, and stays on it while it's written", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await open(browser)
   await page.evaluate(() => send({ type: "tool", tool: "comment" }))
   await frame.waitForFunction(() => document.querySelector("drop-comments").shadowRoot.querySelector(".draw"))
@@ -158,7 +159,7 @@ test("an area drawn across two canvas items goes on the one it covers most, and 
 }, 30_000)
 
 test("Space held under the comment tool pans the canvas instead of drawing an area, until the drag ends", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await open(browser, { bar: true })
   await page.evaluate(() => send({ type: "tool", tool: "comment" }))
   await frame.waitForFunction(() => document.querySelector("drop-comments").shadowRoot.querySelector(".draw"))
@@ -216,7 +217,7 @@ test("Space held under the comment tool pans the canvas instead of drawing an ar
 }, 30_000)
 
 test("a pan with areas on the canvas measures their items once a frame, not once per area", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await open(browser)
   const markers = Array.from({ length: 8 }, (_, n) => ({
     ...marker,
@@ -256,7 +257,7 @@ test("a pan with areas on the canvas measures their items once a frame, not once
 }, 30_000)
 
 test("canvasmove repositions existing area and pin nodes in place without reshow rebuilds, and unobserves removed targets", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await open(browser)
   await page.evaluate((marker) => send({ type: "markers", markers: [marker] }), marker)
   await frame.waitForFunction(() =>
@@ -333,7 +334,7 @@ test("comment screenshots on a multi-page prototype skip off-screen and hidden i
   ).join("")}</body></html>`
   const runtime = injectRuntime(multi, false, 0, true)
   const escaped = withVariantBar(runtime).replaceAll("&", "&amp;").replaceAll('"', "&quot;")
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const context = await browser.newContext({ viewport: { width: 1200, height: 700 } })
   await context.route("**/*", (route) => {
     const url = new URL(route.request().url())
@@ -452,7 +453,7 @@ test("off-screen variants with SVG IDs stay pruned while preserving referenced g
   ).join("")}</body></html>`
   const runtime = injectRuntime(multi, false, 0, true)
   const escaped = withVariantBar(runtime).replaceAll("&", "&amp;").replaceAll('"', "&quot;")
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const context = await browser.newContext({ viewport: { width: 1200, height: 700 } })
   await context.route("**/*", (route) => {
     const url = new URL(route.request().url())
@@ -541,7 +542,7 @@ test("a Fit All canvas comment skips pages outside its crop box and encodes WebP
   ).join("")}</body></html>`
   const runtime = injectRuntime(multi, false, 0, true)
   const escaped = withVariantBar(runtime).replaceAll("&", "&amp;").replaceAll('"', "&quot;")
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const context = await browser.newContext({ viewport: { width: 1200, height: 700 } })
   await context.route("**/*", (route) => {
     const url = new URL(route.request().url())

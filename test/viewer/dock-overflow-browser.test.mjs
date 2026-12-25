@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { chromium, firefox, webkit } from "playwright"
+import { launch } from "./shared-browser.mjs"
 import { compile } from "tailwindcss"
 import { ModuleKind, transpileModule } from "typescript"
 import { build } from "vite-plus"
@@ -542,7 +543,7 @@ function phone(width, height) {
 }
 
 test("GitHub review on folders only offers the review form", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage()
   await openDock(page, "?github&folder")
   await page.getByRole("button", { name: "Review", exact: true }).click()
@@ -554,7 +555,7 @@ test("GitHub review on folders only offers the review form", async () => {
 }, 15000)
 
 test("GitHub review pushes the document aside and keeps both drafts across tabs", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage({ viewport: { width: 1200, height: 800 }, reducedMotion: "reduce" })
   await openDock(page, "?github")
   const width = () => page.locator("main").evaluate((el) => el.clientWidth)
@@ -594,7 +595,7 @@ test("GitHub review pushes the document aside and keeps both drafts across tabs"
 }, 15000)
 
 test("working dots overlap the avatar even when the toolbar enlarges touch targets", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   for (const hasTouch of [false, true]) {
     const page = await browser.newPage({ viewport: { width: hasTouch ? 390 : 1240, height: 933 }, hasTouch })
     await openDock(page, "?presence")
@@ -608,7 +609,7 @@ test("working dots overlap the avatar even when the toolbar enlarges touch targe
 }, 15_000)
 
 test("opening another question's row preserves each written draft", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage({ reducedMotion: "reduce" })
   page.setDefaultTimeout(5000)
   await openDock(page, "?decision&multipleQuestions&general&prompt")
@@ -633,7 +634,7 @@ test("opening another question's row preserves each written draft", async () => 
 }, 15_000)
 
 test("with questions, the Page tab waits beside them, and folds into one pair of tabs with Question", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage(desktop)
   page.setDefaultTimeout(5000)
   await openDock(page, "?decision&general")
@@ -647,7 +648,7 @@ test("with questions, the Page tab waits beside them, and folds into one pair of
 }, 30_000)
 
 test("a prototype's items step from the row of tabs, beside Question and Page: the name and n / N, then next and previous", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage(desktop)
   page.setDefaultTimeout(5000)
   await openDock(page, "?decision&general&variants")
@@ -699,7 +700,7 @@ test("a prototype's items step from the row of tabs, beside Question and Page: t
 }, 30_000)
 
 test("an open card sits on the pill, and the other tabs stay in view above it, tucked behind its top edge", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage(desktop)
   page.setDefaultTimeout(5000)
   await openDock(page, "?decision&general&variants")
@@ -734,7 +735,7 @@ test("an open card sits on the pill, and the other tabs stay in view above it, t
 }, 30_000)
 
 test("the tallest Questions card keeps the tabs and last question reachable in a short desktop window", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage(desktop)
   page.setDefaultTimeout(5000)
   await openDock(page, "?decision&multipleQuestions&general&variants")
@@ -758,7 +759,7 @@ test("the tallest Questions card keeps the tabs and last question reachable in a
 }, 30_000)
 
 test("wrapped dock tabs round each row's exposed corners and rejoin when widened", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage(phone(320, 600))
   await openDock(page, "?decision&general&variants")
   await page.locator('[data-decision] [aria-label="Fold"]').tap()
@@ -811,7 +812,7 @@ test("wrapped dock tabs round each row's exposed corners and rejoin when widened
 }, 30_000)
 
 test("the items tab keeps touch taps within each control's horizontal edges", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage(phone(390, 844))
   page.setDefaultTimeout(5000)
   await openDock(page, "?decision&general&variants")
@@ -838,7 +839,7 @@ test("the items tab keeps touch taps within each control's horizontal edges", as
 }, 30_000)
 
 test("the portalled item list owns number and Escape shortcuts while focused", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage(desktop)
   page.setDefaultTimeout(5000)
   await openDock(page, "?decision&variants&saves")
@@ -863,7 +864,7 @@ test("the portalled item list owns number and Escape shortcuts while focused", a
 }, 30_000)
 
 test("a lone question heads the pill itself, with no count and no row, and its options always open", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage()
   await openDock(page, "?decision")
   const head = page.locator("[data-decision] h2")
@@ -876,7 +877,7 @@ test("a lone question heads the pill itself, with no count and no row, and its o
 })
 
 test("the poll checkmark stroke stays off the attach and send icons", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage({ reducedMotion: "reduce" })
   await openDock(page, "?decision&answered")
   const panel = page.locator(".panel[data-open]")
@@ -888,7 +889,7 @@ test("the poll checkmark stroke stays off the attach and send icons", async () =
 }, 30_000)
 
 test("a question thread says who wrote each message and when: minutes ago within 50 minutes, then the clock time", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage()
   await openDock(page, "?decision&thread")
   const who = page.locator("[data-decision] .msg .who")
@@ -900,7 +901,7 @@ test("a question thread says who wrote each message and when: minutes ago within
 })
 
 test("Resolve thread is as tall as the answer box beside it, with a mouse and on touch", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   for (const hasTouch of [false, true]) {
     const page = await browser.newPage({ hasTouch })
     await openDock(page, "?decision&thread")
@@ -916,7 +917,7 @@ test("Resolve thread is as tall as the answer box beside it, with a mouse and on
 }, 30_000)
 
 test("each question row starts with its number and keeps its circle on the first line", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage({ viewport: { width: 360, height: 700 }, reducedMotion: "reduce" })
   await openDock(page, "?decision&multipleQuestions&longQuestion")
   const rows = page.locator("[data-decision] .row")
@@ -935,7 +936,7 @@ test("each question row starts with its number and keeps its circle on the first
 }, 30_000)
 
 test("long replies appear once and distinct descriptions sit below their titles", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage({ viewport: { width: 460, height: 720 }, reducedMotion: "reduce" })
   await openDock(page, "?decision&replies&saves&multipleQuestions")
   const panel = page.locator("[data-decision]")
@@ -970,7 +971,7 @@ test("long replies appear once and distinct descriptions sit below their titles"
 }, 30_000)
 
 test("an answered question shows each option's share and the faces of the people who picked it", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage({
     viewport: { width: 560, height: 700 },
     reducedMotion: "reduce",
@@ -1024,7 +1025,7 @@ test("an answered question shows each option's share and the faces of the people
 }, 30_000)
 
 test("an answered question's circle sits on its first line, level with an unanswered one's", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage({ reducedMotion: "reduce" })
   await openDock(page, "?decision&multipleQuestions&answered")
   const offsets = await page.locator("[data-decision] .row").evaluateAll((rows) =>
@@ -1053,7 +1054,7 @@ for (const [name, engine, device] of [
   ["Chromium on a phone", chromium, { hasTouch: true }],
 ])
   test(`each option's circle sits on the first line of its text in ${name}`, async () => {
-    await using browser = await engine.launch()
+    await using browser = await launch(engine)
     const page = await browser.newPage({ viewport: { width: 360, height: 700 }, reducedMotion: "reduce", ...device })
     for (const path of ["?decision&rich", "?decision&rich&multiple", "?decision&rich&multipleQuestions"]) {
       await openDock(page, path)
@@ -1129,7 +1130,7 @@ for (const [name, engine] of [
   ["Firefox", firefox],
 ])
   test(`the list fades only at an edge with more to scroll to, and never over the answer box in ${name}`, async () => {
-    await using browser = await engine.launch()
+    await using browser = await launch(engine)
     const page = await browser.newPage({ viewport: { width: 360, height: 700 }, reducedMotion: "reduce" })
     for (const [path, openSecond] of [
       ["?decision", false],
@@ -1192,7 +1193,7 @@ for (const [name, engine] of [
   }, 60_000)
 
 test("the bottom fade clears on the first frame an answer box scrolls into view with motion enabled", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage({ viewport: { width: 360, height: 700 }, reducedMotion: "no-preference" })
   await openDock(page, "?decision")
   const scroller = page.locator(".scroller")
@@ -1217,7 +1218,7 @@ test("the bottom fade clears on the first frame an answer box scrolls into view 
 }, 30_000)
 
 test("a doc's Question button unfolds the pill on that question and focuses its row", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage()
   await openDock(page, "?decision&multipleQuestions")
   await page.locator('[data-decision] [aria-label="Fold"]').click({ timeout: 5000 })
@@ -1235,7 +1236,7 @@ test("a doc's Question button unfolds the pill on that question and focuses its 
 }, 30_000)
 
 test("Tab skips the closing Questions card, and focus returns to its tab only if it stayed in the dock", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage({ reducedMotion: "no-preference" })
   await openDock(page, "?decision&multipleQuestions")
   const decision = page.locator("[data-decision]")
@@ -1270,7 +1271,7 @@ test("Tab skips the closing Questions card, and focus returns to its tab only if
 test.each([360, 1000])(
   "Comments follows Questions through fold, unfold and reversal (%ipx)",
   async (width) => {
-    await using browser = await chromium.launch()
+    await using browser = await launch(chromium)
     const page = await browser.newPage({
       viewport: { width, height: width === 360 ? 480 : 420 },
       reducedMotion: "no-preference",
@@ -1332,7 +1333,7 @@ test.each([360, 1000])(
 )
 
 test("the folding Questions card does not intercept clicks on Comments", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage({ viewport: { width: 360, height: 480 }, reducedMotion: "no-preference" })
   await openDock(page, "?decision&multipleQuestions&comments")
   const decision = page.locator("[data-decision]")
@@ -1355,7 +1356,7 @@ test("the folding Questions card does not intercept clicks on Comments", async (
 }, 30_000)
 
 test("the requested answer receives focus after unfolding or reversing the Questions card", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage({ reducedMotion: "no-preference" })
   for (const reverse of [false, true]) {
     await openDock(page, "?decision&multipleQuestions")
@@ -1381,7 +1382,7 @@ test("the requested answer receives focus after unfolding or reversing the Quest
 }, 30_000)
 
 test("the phone question keeps focus inside and scrolls to Save in a reduced visual viewport", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage({ viewport: { width: 375, height: 667 }, reducedMotion: "reduce" })
   await page.addInitScript(() => {
     const viewport = Object.assign(new EventTarget(), {
@@ -1426,7 +1427,7 @@ test("the phone question keeps focus inside and scrolls to Save in a reduced vis
 }, 30_000)
 
 test("a phone can scroll to and submit a written decision with nine choices", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage(phone(375, 667))
   for (const comments of [false, true]) {
     await openDock(page, `?decision${comments ? "&comments" : ""}`)
@@ -1449,7 +1450,7 @@ test("a phone can scroll to and submit a written decision with nine choices", as
 })
 
 test("a failed answer save retains staged additions and removals for retry", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage({ reducedMotion: "reduce" })
   await openDock(page, "?decision&retry")
   const panel = page.locator(".panel[data-open]")
@@ -1488,7 +1489,7 @@ test("a failed answer save retains staged additions and removals for retry", asy
 })
 
 test("a first pick near the end of a long multiple-choice question keeps it in view and shows Done", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage(phone(375, 667))
   // A second question below gives the list room to scroll past the first.
   await openDock(page, "?decision&multiple&multipleQuestions&saves")
@@ -1515,7 +1516,7 @@ test("a first pick near the end of a long multiple-choice question keeps it in v
 }, 30_000)
 
 test("a poll with columns shows its options as picture cards, three across on a desktop and two on a phone, picked by click or keyboard", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   for (const [viewport, across] of [
     [{ width: 1000, height: 800 }, 3],
     [{ width: 375, height: 667 }, 2],
@@ -1542,7 +1543,7 @@ test("a poll with columns shows its options as picture cards, three across on a 
 }, 30_000)
 
 test("collapsed prototype tools stay on one row with full phone touch targets", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage(phone(320, 600))
   for (const width of [320, 375, 393, 430]) {
     await page.setViewportSize({ width, height: 600 })
@@ -1580,7 +1581,7 @@ test("collapsed prototype tools stay on one row with full phone touch targets", 
 }, 30_000)
 
 test("the folder's dots sit in the gap under the pill with fully reachable targets", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   for (const hasTouch of [false, true]) {
     const page = await browser.newPage({ viewport: { width: 320, height: 600 }, hasTouch, reducedMotion: "reduce" })
     for (const width of [320, 375, 640, 1024, 1440]) {
@@ -1625,7 +1626,7 @@ test("the folder's dots sit in the gap under the pill with fully reachable targe
 }, 60_000)
 
 test("on the canvas, Space on a clicked Comments button holds the Hand; on one reached with Tab it presses it", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage({ viewport: { width: 1000, height: 600 }, reducedMotion: "reduce" })
   await openDock(page, "?canvas")
   const comments = page
@@ -1658,7 +1659,7 @@ test("on the canvas, Space on a clicked Comments button holds the Hand; on one r
 })
 
 test("a Space hold ends even when this window never hears Space let go", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage({ viewport: { width: 1000, height: 600 }, reducedMotion: "reduce" })
   await openDock(page, "?canvas")
   const comments = page
@@ -1690,7 +1691,7 @@ test("a Space hold ends even when this window never hears Space let go", async (
 })
 
 test("the phone canvas dock reports its top as a bottom ViteHub mark appears, moves, or disappears", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage(canvasPhone)
   await openDock(page, "?canvas&noMark")
   const toolbar = page.getByRole("group", { name: "Document tools" })
@@ -1725,7 +1726,7 @@ test("the phone canvas dock reports its top as a bottom ViteHub mark appears, mo
 })
 
 test("deep subtree mutations do not trigger dock pill layout reads, while direct html pill changes do", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage(canvasPhone)
   await openDock(page, "?canvas&noMark")
   const toolbar = page.getByRole("group", { name: "Document tools" })
@@ -1790,7 +1791,7 @@ test("deep subtree mutations do not trigger dock pill layout reads, while direct
 })
 
 test("with a phone's keyboard up, the canvas dock rests on the keyboard, not above a bottom ViteHub mark's room", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage(canvasPhone)
   await openDock(page, "?canvas&noMark")
   await page.getByRole("group", { name: "Document tools" }).getByRole("button", { name: "Zoom, 100%" }).waitFor()
@@ -1817,7 +1818,7 @@ test.each([
 ])(
   "All comments stays usable and minimizable at %ix%i (touch: %s)",
   async (width, height, hasTouch) => {
-    await using browser = await chromium.launch()
+    await using browser = await launch(chromium)
     const page = await browser.newPage({ viewport: { width, height }, reducedMotion: "reduce", hasTouch })
     const press = (button) => (hasTouch ? button.tap() : button.click())
     await openDock(page, "?noMark&vitehub")
@@ -1934,7 +1935,7 @@ async function openDock(page, path = "") {
 }
 
 test("revealing Zen tools preserves a tooltip while starting a comment", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage({ reducedMotion: "reduce" })
   await openDock(page, "?zen")
   const frame = page.frameLocator("iframe")
@@ -1955,7 +1956,7 @@ test("revealing Zen tools preserves a tooltip while starting a comment", async (
 }, 30_000)
 
 test("the pill hides while a phone's keyboard is up, its tabs stay, and it returns when the keyboard closes", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage(phone(375, 700))
   await openDock(page, "?decision&general")
   const pill = page.locator(".review-place")
@@ -1971,7 +1972,7 @@ test("the pill hides while a phone's keyboard is up, its tabs stay, and it retur
 }, 30_000)
 
 test("with a phone's keyboard up, the whole-page card rests on it and takes the room the pill leaves", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage(phone(384, 780))
   await openDock(page, "?composer=6")
   await page.getByRole("button", { name: /^Comment on the whole page/ }).tap()
@@ -2001,7 +2002,7 @@ test("with a phone's keyboard up, the whole-page card rests on it and takes the 
 }, 30_000)
 
 test("with Safari's keyboard up, which shrinks and pans only the visual viewport, the card stays in what's visible", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage(phone(384, 780))
   await page.addInitScript(() => {
     const real = window.visualViewport
@@ -2046,7 +2047,7 @@ test("with Safari's keyboard up, which shrinks and pans only the visual viewport
 }, 30_000)
 
 test("pinching alone leaves the pill alone, and keyboard transitions work while zoomed", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage(phone(375, 700))
   await openDock(page, "?decision&general")
   const pill = page.locator(".review-place")
@@ -2081,7 +2082,7 @@ test("pinching alone leaves the pill alone, and keyboard transitions work while 
 }, 30_000)
 
 test("a keyboard peek keeps toolbar focus until focus leaves", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage({ reducedMotion: "reduce" })
   await openDock(page, "?zen")
   const handle = page.getByRole("button", { name: "Show tools" })
@@ -2097,7 +2098,7 @@ test("a keyboard peek keeps toolbar focus until focus leaves", async () => {
 }, 30_000)
 
 test("comment tools wrap independently on phones and share a track on wider docks", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage({ viewport: { width: 390, height: 600 }, hasTouch: true })
   await openDock(page, "?prompt")
   const toolbar = page.getByRole("group", { name: "Document tools" })
@@ -2116,7 +2117,7 @@ test("comment tools wrap independently on phones and share a track on wider dock
 }, 30_000)
 
 test("⋯ opens one menu with every action, its shortcut and its value, and closes on a pick", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage(desktop)
   page.setDefaultTimeout(5000)
   await openDock(page)
@@ -2157,7 +2158,7 @@ test("⋯ opens one menu with every action, its shortcut and its value, and clos
 }, 30_000)
 
 test("in comment mode the tab behind the pill opens a box: Enter sends a page comment, Shift+Enter starts a new line", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   for (const width of [320, 1000]) {
     const page = await browser.newPage({ viewport: { width, height: 700 }, reducedMotion: "reduce" })
     page.setDefaultTimeout(5000)
@@ -2214,7 +2215,7 @@ test("in comment mode the tab behind the pill opens a box: Enter sends a page co
 }, 30_000)
 
 test("Comments focuses the page field without the Page tab and keeps unsent text across toggles", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage({ reducedMotion: "reduce" })
   page.setDefaultTimeout(5000)
   await openDock(page, "?prompt&composer=1")
@@ -2275,7 +2276,7 @@ test("Comments focuses the page field without the Page tab and keeps unsent text
 }, 30_000)
 
 test("the comment mode toggle replaces separate Whole page and Stop commenting buttons", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage({ viewport: { width: 1280, height: 600 }, reducedMotion: "reduce" })
   page.setDefaultTimeout(5000)
   await openDock(page, "?prompt&unseen=2")
@@ -2302,7 +2303,7 @@ test("the comment mode toggle replaces separate Whole page and Stop commenting b
 }, 30_000)
 
 test("switching between All comments and Whole page leaves one card open and keeps focus and the draft", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage(phone(360, 360))
   page.setDefaultTimeout(5000)
   await openDock(page, "?composer=1")
@@ -2336,7 +2337,7 @@ test("switching between All comments and Whole page leaves one card open and kee
 }, 30_000)
 
 test("switching to the list preserves the page draft, and an offline send shows no toast", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage(desktop)
   page.setDefaultTimeout(5000)
   await openDock(page, "?composer=0")
@@ -2368,7 +2369,7 @@ test("switching to the list preserves the page draft, and an offline send shows 
 }, 30_000)
 
 test("switching app pages keeps each comment draft and its attachments on the original page", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage(desktop)
   page.setDefaultTimeout(5000)
   await openDock(page, "?composer=0&app")
@@ -2416,7 +2417,7 @@ test("switching app pages keeps each comment draft and its attachments on the or
 }, 30_000)
 
 test("a popover closing as Zen folds focuses the handle unless dismissed from outside", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage({ reducedMotion: "reduce" })
   page.setDefaultTimeout(5000)
   for (const outside of [false, true]) {
@@ -2432,7 +2433,7 @@ test("a popover closing as Zen folds focuses the handle unless dismissed from ou
 }, 30_000)
 
 test("the tab counts your own unanswered page comments without marking them, as nothing waits on you", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage(desktop)
   page.setDefaultTimeout(5000)
   await openDock(page, "?composer=3&idle&mine")
@@ -2445,7 +2446,7 @@ test("the tab counts your own unanswered page comments without marking them, as 
 }, 30_000)
 
 test("the tab counts the open whole-page comments, lists them above the box, and a row opens its thread", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage(desktop)
   page.setDefaultTimeout(5000)
   await openDock(page, "?composer=2&idle")

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { chromium } from "playwright"
+import { launch } from "./shared-browser.mjs"
 import { test } from "vite-plus/test"
 import { PREVIEW_SANDBOX } from "../../app/utils/feedback.ts"
 import { parseFrameMessage } from "../../shared/frame-messages.ts"
@@ -50,7 +51,7 @@ test(
   "frame input reports activity without sharing a cursor, including while a comment tool holds events",
   { timeout: 30_000 },
   async () => {
-    await using browser = await chromium.launch()
+    await using browser = await launch(chromium)
     const { context, page, frame } = await open(browser)
     // Input inside the frame does not reach the outer window's idle listeners.
     await page.evaluate(() => {
@@ -96,7 +97,7 @@ test(
   "a doc's frame draws the others' cursors on their elements, and shares the reader's only when asked",
   { timeout: 30_000 },
   async () => {
-    await using browser = await chromium.launch()
+    await using browser = await launch(chromium)
     const { context, page, frame } = await open(browser)
 
     // Alone, the reader's pointer stays in the frame.
@@ -156,8 +157,9 @@ test(
 )
 
 test("a cursor's name fades once it stays still, and comes back when it moves", { timeout: 30_000 }, async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { context, page, frame } = await open(browser)
+  await page.clock.install()
   await page.evaluate((ben) => send({ type: "cursors", cursors: [ben], share: false }), BEN)
   const still = () =>
     frame.evaluate(() =>
@@ -165,11 +167,12 @@ test("a cursor's name fades once it stays still, and comes back when it moves", 
     )
   await frame.waitForFunction(() => document.querySelector("drop-comments").shadowRoot.querySelector(".pc"))
   assert.equal(await still(), false)
-  await page.waitForTimeout(3200)
+  await page.clock.fastForward(3200)
   assert.equal(await still(), true)
   await page.evaluate((ben) => send({ type: "cursors", cursors: [{ ...ben, x: 600 }], share: false }), BEN)
-  await page.waitForTimeout(50)
-  assert.equal(await still(), false)
+  await frame.waitForFunction(
+    () => !document.querySelector("drop-comments").shadowRoot.querySelector(".pc").classList.contains("still"),
+  )
   await context.close()
 })
 
@@ -187,7 +190,7 @@ test(
     timeout: 30_000,
   },
   async () => {
-    await using browser = await chromium.launch()
+    await using browser = await launch(chromium)
     const { context, page, frame } = await open(browser)
     // Alone too: whoever comes in next sees what's selected.
     await frame.evaluate(() => {
@@ -253,7 +256,7 @@ test(
 )
 
 test("a retained app frame discards a pending selection from the previous route", { timeout: 30_000 }, async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { context, page, frame } = await open(browser, { hosted: true })
   await frame.evaluate(async () => {
     const text = document.querySelector("#box").firstChild
@@ -291,7 +294,7 @@ test("a retained app frame discards a pending selection from the previous route"
 })
 
 test("a peer's tint is clipped to the reader's nested scrollports", { timeout: 30_000 }, async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { context, page, frame } = await open(browser)
   await frame.evaluate(() => {
     document.querySelector("#box").innerHTML = `<div id="outer" style="width:180px;overflow:hidden">
@@ -331,7 +334,7 @@ for (const [position, containingBlock] of [
     `a peer's ${position} selection escapes an intervening overflow clip but not its containing block's clip`,
     { timeout: 30_000 },
     async () => {
-      await using browser = await chromium.launch()
+      await using browser = await launch(chromium)
       const { context, page, frame } = await open(browser)
       const word = await frame.evaluate((position) => {
         document.querySelector("#box").innerHTML = `<div id="shell" style="height:24px;overflow:hidden">
@@ -369,7 +372,7 @@ test(
   "pointer-only updates and unrelated attribute churn do not rebuild unchanged selection tints",
   { timeout: 30_000 },
   async () => {
-    await using browser = await chromium.launch()
+    await using browser = await launch(chromium)
     const { context, page, frame } = await open(browser)
     const selection = { selector: "#box", start: 2, end: 5 }
     await page.evaluate(

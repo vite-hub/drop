@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import { chromium } from "playwright"
+import { launch } from "./shared-browser.mjs"
 import { test } from "vite-plus/test"
 import { previewSandbox } from "../../app/utils/feedback.ts"
 import { parseFrameMessage } from "../../shared/frame-messages.ts"
@@ -64,7 +65,7 @@ const videoTime = (frame) =>
     .then(() => frame.evaluate(() => document.querySelector("video").currentTime))
 
 test("a video in a doc reports where the reader stopped it, and starts there next time", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const first = await open(browser)
   await first.page.evaluate(() => window.tell({ type: "media-times", times: {} }))
   await videoTime(first.frame)
@@ -98,7 +99,7 @@ test("a video in a doc reports where the reader stopped it, and starts there nex
 }, 30_000)
 
 test("an app restores a distinct destination clip without reloading the frame", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await open(browser, SOURCE, { app: true })
   assert.equal(await videoTime(frame), 0)
   await frame.evaluate((source) => {

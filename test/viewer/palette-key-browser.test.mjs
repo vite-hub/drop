@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { chromium } from "playwright"
+import { launch } from "./shared-browser.mjs"
 import { test } from "vite-plus/test"
 import { PREVIEW_SANDBOX } from "../../app/utils/feedback.ts"
 import { planDocument } from "../../shared/documents.ts"
@@ -61,7 +62,7 @@ test(
   "⌘K in a drop's frame opens Drop's palette on a Mac, from a field in the page too",
   { timeout: 30_000 },
   async () => {
-    await using browser = await chromium.launch()
+    await using browser = await launch(chromium)
     const { page, frame } = await openDoc(browser, MAC)
     assert.deepEqual(await press(page, frame, "Meta+k"), { posted: 1, prevented: true })
     await frame.focus("#field")
@@ -78,7 +79,7 @@ test(
   "Ctrl+K in a drop's frame opens Drop's palette off a Mac, and keeps the browser's search bar away",
   { timeout: 30_000 },
   async () => {
-    await using browser = await chromium.launch()
+    await using browser = await launch(chromium)
     const { page, frame } = await openDoc(browser, LINUX)
     assert.deepEqual(await press(page, frame, "Control+k"), { posted: 1, prevented: true })
     assert.deepEqual(await press(page, frame, "Meta+k"), { posted: 0, prevented: false })
@@ -87,7 +88,7 @@ test(
 )
 
 test("a page that uses ⌘K itself keeps it", { timeout: 30_000 }, async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const own = PAGE.replace(
     "</body>",
     `<script>document.addEventListener("keydown", (e) => { if (e.key === "k" && e.ctrlKey) e.preventDefault() })</script></body>`,
@@ -97,7 +98,7 @@ test("a page that uses ⌘K itself keeps it", { timeout: 30_000 }, async () => {
 })
 
 test("the prototype Move handle relays Ctrl+K unless it uses the key", { timeout: 30_000 }, async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const prototype = `<!doctype html><html><head></head><body>
       <section id="v-one" data-variant="One" data-width="240" data-height="180"><div id="widget"></div></section>
       <section id="v-two" data-variant="Two" data-width="240" data-height="180">Two</section>${RECORD}</body></html>`
@@ -166,14 +167,14 @@ async function openSite(browser, { framed = true, answer = true } = {}) {
 }
 
 test("Ctrl+K on a reviewed site in Drop's frame opens Drop's palette", { timeout: 30_000 }, async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await openSite(browser)
   assert.deepEqual(await press(page, frame, "Control+k"), { posted: 1, prevented: true })
   assert.deepEqual(await press(page, frame, "k"), { posted: 0, prevented: false })
 })
 
 test("a reviewed site keeps Ctrl+K on its own, or in a frame that isn't Drop's", { timeout: 30_000 }, async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const alone = await openSite(browser, { framed: false })
   assert.deepEqual(await press(alone.page, alone.frame, "Control+k"), { posted: 0, prevented: false })
   const elsewhere = await openSite(browser, { answer: false })
@@ -182,7 +183,7 @@ test("a reviewed site keeps Ctrl+K on its own, or in a frame that isn't Drop's",
 
 // Z, zen mode, is one of the pill's keys the frame passes on, like V or U: never from a field, never with ⌘ or Ctrl.
 test("Z in a drop's frame toggles Drop's zen mode, but not from a field", { timeout: 30_000 }, async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await openDoc(browser, LINUX)
   const zKeys = () => page.evaluate(() => window.posts.filter((m) => m.type === "key" && m.key === "z").length)
   await page.keyboard.press("z")

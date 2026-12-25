@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { chromium } from "playwright"
+import { launch } from "./shared-browser.mjs"
 import { test } from "vite-plus/test"
 import { PREVIEW_SANDBOX } from "../../app/utils/feedback.ts"
 import { injectRuntime, loadPicker } from "../../shared/plan-runtime.ts"
@@ -129,7 +130,7 @@ async function setTool(page, tool) {
 
 for (const touch of [false, true]) {
   test(`click comments select the current element without a prior pointer move (${touch ? "touch" : "mouse"})`, async () => {
-    await using browser = await chromium.launch()
+    await using browser = await launch(chromium)
     const { page, frame } = await open(browser, { hasTouch: touch })
     const box = await frame.locator("#v-a-row").boundingBox()
     const x = box.x + 20,
@@ -152,7 +153,7 @@ for (const touch of [false, true]) {
 }
 
 test("a click comment keeps a picture of its box, with room around it and none of Drop's comment layer", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await open(browser)
   const box = await frame.locator("#v-a-row").boundingBox()
   await page.evaluate(() => send({ type: "tool", tool: "comment", clickComments: true }))
@@ -176,7 +177,7 @@ test("a click comment keeps a picture of its box, with room around it and none o
 })
 
 test("Escape the page used itself stays in the page; any other Escape goes to Drop", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   // No items, so no picker, which takes Escape itself to go back to the canvas.
   const { page, frame } = await open(browser, { page: '<!doctype html><body><p id="text">A plain page.</p></body>' })
   await frame.evaluate(() => {
@@ -193,7 +194,7 @@ test("Escape the page used itself stays in the page; any other Escape goes to Dr
 }, 20_000)
 
 test("in Comments mode a finger's drag scrolls the page and marks no area", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await open(browser, { hasTouch: true, isMobile: true })
   await frame.evaluate(() => (document.body.style.height = "3000px"))
   await page.evaluate(() => send({ type: "tool", tool: "comment", clickComments: true }))
@@ -210,7 +211,7 @@ test("in Comments mode a finger's drag scrolls the page and marks no area", asyn
 })
 
 test("click comments hit-test again when the page changes under a stationary pointer", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await open(browser)
   const box = await frame.locator("#v-a-row").boundingBox()
   await page.evaluate(() => send({ type: "tool", tool: "comment", clickComments: true }))
@@ -233,7 +234,7 @@ test("click comments hit-test again when the page changes under a stationary poi
 })
 
 test("under the Comment tool a pinned tooltip stays open through focus leaving, the drawn box, and its click", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await open(browser)
   await frame.click("#v-a-trigger")
   assert.equal(await isOpen(frame), true)
@@ -279,7 +280,7 @@ test("under the Comment tool a pinned tooltip stays open through focus leaving, 
 }, 30_000)
 
 test("a comment on a closed tooltip pins to its trigger, and one in a variant that isn't on draws nothing", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await open(browser)
   await page.evaluate(
     (markers) => send({ type: "markers", markers }),
@@ -344,7 +345,7 @@ test("a comment on a closed tooltip pins to its trigger, and one in a variant th
 }, 30_000)
 
 test("a tooltip opened by hover alone closes once the tool is put down away from it", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await open(browser)
   await frame.hover("#v-a-trigger")
   assert.equal(await isOpen(frame), true)
@@ -356,7 +357,7 @@ test("a tooltip opened by hover alone closes once the tool is put down away from
 }, 30_000)
 
 test("under the Comment tool a box drawn in a modal dialog comments on the dialog", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await open(browser)
   await frame.evaluate(() => document.getElementById("v-a-dialog").showModal())
   await setTool(page, "comment")
@@ -383,7 +384,7 @@ const cssHover = `<!doctype html><html><head><style>
 </body></html>`
 
 test("under the Comment tool a tooltip shown only by CSS :hover stays open while a box is drawn and posted", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await open(browser, { page: cssHover })
   await frame.hover(".metric")
   await frame.locator("#css-tip").waitFor({ state: "visible" })
@@ -412,7 +413,7 @@ const slide = (color) =>
 
 for (const legacy of [false, true]) {
   test(`image comments follow the original slide across replacements and swaps (legacy=${legacy})`, async () => {
-    await using browser = await chromium.launch()
+    await using browser = await launch(chromium)
     const { page, frame } = await open(browser, {
       page: `<!doctype html><html><body><main id="stage"><button><img width="400" height="200" src="${slide("red")}" alt="After"></button></main></body></html>`,
     })

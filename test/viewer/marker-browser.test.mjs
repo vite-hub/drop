@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { chromium } from "playwright"
+import { launch } from "./shared-browser.mjs"
 import { test } from "vite-plus/test"
 import { PREVIEW_SANDBOX } from "../../app/utils/feedback.ts"
 import { planDocument } from "../../shared/documents.ts"
@@ -61,7 +62,7 @@ const posted = (page, type) =>
   )
 
 test("the Marker keeps a hovered tooltip open, reads the words under a stroke, and sends the snapshot", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await open(browser)
   const metric = await frame.locator(".metric").boundingBox()
   await page.mouse.move(metric.x + 20, metric.y + metric.height / 2)
@@ -119,7 +120,7 @@ test("the Marker keeps a hovered tooltip open, reads the words under a stroke, a
 })
 
 test("Escape under the Marker goes to Drop, and an undone stroke leaves nothing to send", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await open(browser)
   // The page has focus, as after pressing B in it.
   await page.mouse.click(600, 500)
@@ -140,7 +141,7 @@ test("Escape under the Marker goes to Drop, and an undone stroke leaves nothing 
 
 for (const adopted of [false, true]) {
   test(`the Marker freezes nested open shadow roots with ${adopted ? "adopted" : "inline"} hover styles`, async () => {
-    await using browser = await chromium.launch()
+    await using browser = await launch(chromium)
     const { page, frame } = await open(
       browser,
       `<!doctype html><body><outer-widget></outer-widget><script>
@@ -176,7 +177,7 @@ for (const adopted of [false, true]) {
 }
 
 test("a finished bowed arrow anchors and persists its complete rendered bounds", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await open(
     browser,
     `<!doctype html><style>
@@ -221,7 +222,7 @@ test("a finished bowed arrow anchors and persists its complete rendered bounds",
 })
 
 test("keyboard scrolling stays locked under the Marker and resumes in Browse", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await open(
     browser,
     "<!doctype html><style>body { height: 3000px }</style><p>Scrollable page</p>",
@@ -241,7 +242,7 @@ test("keyboard scrolling stays locked under the Marker and resumes in Browse", a
 })
 
 test("a canceled capture cannot post over or unlock a new Marker session", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await open(browser)
   await frame.evaluate(() => {
     self.delayCaptures = true
@@ -284,7 +285,7 @@ test("a canceled capture cannot post over or unlock a new Marker session", async
 })
 
 test("the Marker's Text tip types labels in the frame, keeps Drop's keys out of them, and draws them on the snapshot", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await open(browser)
   await frame.evaluate(() => {
     document.body.style.minHeight = "3000px"
@@ -423,7 +424,7 @@ test("the Marker's Text tip types labels in the frame, keeps Drop's keys out of 
 }, 30_000)
 
 test("a sent Marker comment keeps its strokes on the page, over its area, where they were drawn", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await open(
     browser,
     `<!doctype html><style>body { margin: 0 } #card { position: absolute; left: 60px; top: 60px; width: 600px; height: 320px }</style><main id="card"></main>`,

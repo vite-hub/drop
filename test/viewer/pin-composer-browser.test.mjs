@@ -2,8 +2,9 @@ import assert from "node:assert/strict"
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { chromium } from "playwright"
+import { launch } from "./shared-browser.mjs"
 import { createServer } from "vite-plus"
-import { test } from "vite-plus/test"
+import { afterAll, beforeAll, test } from "vite-plus/test"
 import { compileScript, parse } from "vue/compiler-sfc"
 import { transpileModule, ModuleKind } from "typescript"
 
@@ -133,8 +134,9 @@ writeFileSync(
   app.mount("#app")`,
 )
 
-async function open(browser) {
-  const server = await createServer({
+let server
+beforeAll(async () => {
+  server = await createServer({
     configFile: false,
     root,
     logLevel: "warn",
@@ -143,8 +145,11 @@ async function open(browser) {
     server: { host: "127.0.0.1", port: 0 },
   })
   await server.listen()
+}, 30_000)
+afterAll(() => server.close())
+
+async function open(browser) {
   const page = await browser.newPage()
-  page.on("close", () => void server.close())
   await page.goto(server.resolvedUrls.local[0])
   await page.locator("textarea").waitFor()
   return page
@@ -158,7 +163,7 @@ const pastePicture = (page, name) =>
   }, name)
 
 test("a pasted image waits in the draft for ↵, and the next comment starts empty", { timeout: 60_000 }, async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await open(browser)
   const field = page.locator("textarea")
   // The bubble around the box is its frame, so the box draws no edge of its own on focus (Drop comment #14).
@@ -203,7 +208,7 @@ test(
   "mention choices remain visible, survive replacement, and Send leaves the draft empty",
   { timeout: 60_000 },
   async () => {
-    await using browser = await chromium.launch()
+    await using browser = await launch(chromium)
     const page = await open(browser)
     await page.locator("#app").evaluate((el) => {
       Object.assign(el.style, { width: "288px", maxHeight: "300px", overflowY: "auto" })
@@ -254,7 +259,7 @@ test(
 // A dictation tool pastes what was said, often several lines. The comment goes in the paste itself: if the field took
 // the text first, the card would grow to hold it and be painted that tall for a few frames before the send closed it.
 test("pasted text sends in the paste, so the box never grows to hold it", { timeout: 60_000 }, async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await open(browser)
   const field = page.locator("textarea")
   const said = "The order makes me read it twice.\r\nSay what changes first, then why.\nAnd drop the last sentence."
@@ -304,7 +309,7 @@ test(
   "guest lookups preserve keyboard input in the pin, anchored dock, and default dock composers",
   { timeout: 30_000 },
   async () => {
-    await using browser = await chromium.launch()
+    await using browser = await launch(chromium)
     for (const inDock of [false, true, "panel"]) {
       // Each presentation starts with an empty draft; remounting intentionally preserves existing text.
       const page = await open(browser)

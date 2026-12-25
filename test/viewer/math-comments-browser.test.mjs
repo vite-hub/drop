@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import { chromium } from "playwright"
+import { launch } from "./shared-browser.mjs"
 import { test } from "vite-plus/test"
 import { PREVIEW_SANDBOX } from "../../app/utils/feedback.ts"
 import { planDocument } from "../../shared/documents.ts"
@@ -76,7 +77,7 @@ async function open(browser, markers) {
 }
 
 test("comments quote, anchor, and mark text around and inside math, and leave the MathML whole", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   // What the frame quotes when a reader selects into the inline formula, and across the display formula.
   const probe = await open(browser, [])
   const quotes = await probe.frame.evaluate(() => {
@@ -155,7 +156,7 @@ test("comments quote, anchor, and mark text around and inside math, and leave th
 }, 30_000)
 
 test("runtime selections preserve compatibility characters in prose across math", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   for (const prose of ["The 10 µm", "The area in m²", "Office ﬁles"]) {
     const probe = await open(browser, [])
     await probe.frame.evaluate((prose) => {

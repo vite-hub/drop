@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { chromium, firefox } from "playwright"
+import { launch } from "./shared-browser.mjs"
 import { test } from "vite-plus/test"
 import { frameAllow, previewSandbox } from "../../app/utils/feedback.ts"
 import { planDocument } from "../../shared/documents.ts"
@@ -120,7 +121,7 @@ test(
   "a doc's header gets site icons, related drops, its buttons, and its facts under See more",
   { timeout: 30000 },
   async () => {
-    await using browser = await chromium.launch()
+    await using browser = await launch(chromium)
     const { page, frame } = await open(browser)
     await page.evaluate((header) => window.tell(header), HEADER)
     await frame.locator("drop-doc-actions button").first().waitFor()
@@ -330,7 +331,7 @@ for (const [name, type] of [
       `${name}: the header's Copy reads Copied while it's copied, ${reduced ? "crossfading" : "morphing"}, and the button opens for it`,
       { timeout: 40000 },
       async () => {
-        await using browser = await type.launch()
+        await using browser = await launch(type)
         const { page, frame } = await open(browser)
         await page.emulateMedia({ reducedMotion: reduced ? "reduce" : "no-preference" })
         await page.evaluate((header) => window.tell(header), HEADER)
@@ -389,7 +390,7 @@ for (const [name, type] of [
   }
 
   test(`${name}: the Markdown is asked for before the pointer comes`, { timeout: 40000 }, async () => {
-    await using browser = await type.launch()
+    await using browser = await launch(type)
     const { page, frame } = await open(browser)
     await page.evaluate((header) => window.tell(header), HEADER)
     await page.waitForFunction(() => window.posts.some((m) => m.type === "doc-intent"), null, { timeout: 5000 })
@@ -402,7 +403,7 @@ for (const [name, type] of [
   })
 
   test(`${name}: a copy from the menu shows Copied on the button`, { timeout: 40000 }, async () => {
-    await using browser = await type.launch()
+    await using browser = await launch(type)
     const { page, frame } = await open(browser)
     await page.evaluate((header) => window.tell(header), HEADER)
     await frame.getByRole("button", { name: "More ways to save this doc" }).click()
@@ -420,7 +421,7 @@ for (const [name, type] of [
 
 // portal#1254's doc listed six links and thirteen related drops, and its Links row filled half a screen.
 test("a long Links row shows its first links and opens the rest behind N more", { timeout: 30000 }, async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const own = Array.from({ length: 6 }, (_, i) => ({
     url: `https://github.com/acme/app/pull/${i + 1}`,
     title: `PR #${i + 1}`,
@@ -475,7 +476,7 @@ test("a long Links row shows its first links and opens the rest behind N more", 
 })
 
 test("comments on folded links have a pin by the disclosure", { timeout: 30000 }, async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const resources = Array.from({ length: 8 }, (_, i) => ({
     url: `https://github.com/acme/app/pull/${i + 1}`,
     title: `Resource ${i + 1}`,
@@ -504,7 +505,7 @@ test("comments on folded links have a pin by the disclosure", { timeout: 30000 }
 })
 
 test("a quote across two links stays anchored when the disclosure appears", { timeout: 30000 }, async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const resources = Array.from({ length: 8 }, (_, index) => ({
     url: `https://github.com/acme/app/pull/${index + 1}`,
     title: `Resource ${index + 1}`,
@@ -552,7 +553,7 @@ test("a quote across two links stays anchored when the disclosure appears", { ti
 })
 
 test("reopening Links mid-collapse animates to the expanded height", { timeout: 30000 }, async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const resources = Array.from({ length: 8 }, (_, i) => ({
     url: `https://github.com/acme/app/pull/${i + 1}`,
     title: `A long resource label ${i + 1}`,
@@ -581,7 +582,7 @@ test("reopening Links mid-collapse animates to the expanded height", { timeout: 
 
 // Quiver's oauth2-proxy answered /api/favicons/ with its sign-in page, and every chip lost its icon to an empty space.
 test("a site icon that doesn't load shows its site's letter tile", { timeout: 30000 }, async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await open(browser, {
     signIn: true,
     resources: [{ url: "https://github.com/acme/app/pull/212" }, { url: "https://acme.netlify.app/" }],
@@ -604,7 +605,7 @@ test("a site icon that doesn't load shows its site's letter tile", { timeout: 30
 })
 
 test("Copy says so in the frame when the Markdown doesn't load", { timeout: 30000 }, async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await open(browser)
   await page.evaluate((header) => window.tell(header), HEADER)
   const copy = frame.getByRole("button", { name: "Copy as Markdown" })
@@ -626,7 +627,7 @@ test(
   "the save menu has an Include comments switch only when the doc has open comments",
   { timeout: 30000 },
   async () => {
-    await using browser = await chromium.launch()
+    await using browser = await launch(chromium)
     const { page, frame } = await open(browser)
     await page.evaluate((header) => window.tell(header), HEADER)
     const arrow = frame.getByRole("button", { name: "More ways to save this doc" })
@@ -657,7 +658,7 @@ test(
 
 // Firefox 159 failed to copy in production (Drop comment #12): the frame writes in Firefox too, and says when it can't.
 test("Copy writes from the frame in Firefox", { timeout: 30000 }, async () => {
-  await using browser = await firefox.launch()
+  await using browser = await launch(firefox)
   const { page, frame } = await open(browser)
   await page.evaluate((header) => window.tell(header), HEADER)
   const copy = frame.getByRole("button", { name: "Copy as Markdown" })
@@ -685,7 +686,7 @@ test(
       icon: null,
       description: null,
     }
-    await using browser = await chromium.launch()
+    await using browser = await launch(chromium)
     const { page, frame } = await open(browser, { resources: [], label })
     await page.setViewportSize({ width: 390, height: 844 })
     const before = await frame.locator("h1").boundingBox()

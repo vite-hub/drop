@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { chromium } from "playwright"
+import { launch } from "./shared-browser.mjs"
 import { test } from "vite-plus/test"
 import { PREVIEW_SANDBOX } from "../../app/utils/feedback.ts"
 import { imageSource, planDocument } from "../../shared/documents.ts"
@@ -13,7 +14,7 @@ test("an SVG source becomes a data URL and a data URL stays as it is", () => {
 })
 
 test("the image page swaps its picture in place when the viewer sends swap-image", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage()
   await page.setContent("<!doctype html><iframe></iframe>")
   await page.evaluate(
@@ -47,7 +48,7 @@ test("the image page swaps its picture in place when the viewer sends swap-image
 }, 30_000)
 
 test("image drops render via Blob and iframe-side ObjectURL in an opaque-origin sandbox, revoking on swap and pagehide", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const page = await browser.newPage()
   const srcdoc = planDocument("image", "")
   assert.ok(!srcdoc.includes("<img data-drop-page-image src="), "initial image frame carries no inline image src")

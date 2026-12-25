@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import { chromium } from "playwright"
+import { launch } from "./shared-browser.mjs"
 import { test } from "vite-plus/test"
 import { PREVIEW_SANDBOX } from "../../app/utils/feedback.ts"
 import { planDocument } from "../../shared/documents.ts"
@@ -117,7 +118,7 @@ const drawn = (frame) =>
   })
 
 test("open text comments on a wide doc sit beside their text as bubbles and margin cards", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await open(browser, 1440)
   const geometry = () =>
     frame.evaluate(() => {
@@ -210,7 +211,7 @@ test("open text comments on a wide doc sit beside their text as bubbles and marg
 }, 30_000)
 
 test("on a narrow doc every comment keeps its pin, with no sideways scroll", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { frame } = await open(browser, 390)
   const narrow = await drawn(frame)
   assert.equal(narrow.rail, "reserved")
@@ -220,7 +221,7 @@ test("on a narrow doc every comment keeps its pin, with no sideways scroll", asy
 }, 30_000)
 
 test("leaving the frame clears quote hover while keeping the open thread raised", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await open(browser, 1440)
   // Leave room in the parent for the pointer to exit the iframe without crossing other text inside it.
   await page.locator("iframe").evaluate((el) => {
@@ -275,7 +276,7 @@ test("leaving the frame clears quote hover while keeping the open thread raised"
 }, 30_000)
 
 test("a comment being written on a selection keeps its card's place in the margin, where the card lands once sent", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await open(browser, 1440)
   const toFrame = (message) =>
     page.evaluate(
@@ -323,7 +324,7 @@ test("a comment being written on a selection keeps its card's place in the margi
 }, 30_000)
 
 test("a margin card's avatar without a picture is tinted by its author's name", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { frame } = await open(browser, 1440)
   const colors = await frame.evaluate(() =>
     [...document.querySelector("drop-comments").shadowRoot.querySelectorAll(".rail .g .cr-av")].map(
@@ -335,7 +336,7 @@ test("a margin card's avatar without a picture is tinted by its author's name", 
 }, 30_000)
 
 test("an open thread is written in where it is: over its margin card, else beside its pin, and a page click puts it away", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await open(browser, 1440)
   const say = (message) =>
     page.evaluate(
@@ -409,7 +410,7 @@ test("an open thread is written in where it is: over its margin card, else besid
 }, 30_000)
 
 test("a saved area is a 1px grey line with no fill, firmer while its thread is open, and the one drawn is ViteHub's comment blue", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await open(browser, 1440)
   const look = () =>
     frame.evaluate(() => {
@@ -468,7 +469,7 @@ test("a saved area is a 1px grey line with no fill, firmer while its thread is o
 }, 30_000)
 
 test("margin quotes deepen the same blue on hover without an underline on light and dark docs", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   for (const dark of [false, true]) {
     const { context, frame } = await open(browser, 1440, dark)
     await frame.waitForFunction(() => CSS.highlights.get("drop-margin")?.size === 5)
@@ -501,7 +502,7 @@ test("margin quotes deepen the same blue on hover without an underline on light 
 }, 30_000)
 
 test("with comments hidden, an area Drop still shows draws alone, and pops out with its pin when it goes", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await open(browser, 1440)
   const say = (message) =>
     page.evaluate(
@@ -532,7 +533,7 @@ test("with comments hidden, an area Drop still shows draws alone, and pops out w
 }, 30_000)
 
 test("missing earlier-version anchors stay unplaced while overlays are hidden or temporarily revealed", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await open(browser, 1440)
   const missing = [
     text("missing-text", "A paragraph removed in version two", { earlier: true }),
@@ -560,7 +561,7 @@ test("missing earlier-version anchors stay unplaced while overlays are hidden or
 }, 30_000)
 
 test("words selected inside text the page is editing get no Comment or Suggest bar", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await open(browser, 1440)
   const select = (selector) =>
     frame.evaluate((selector) => {
@@ -590,7 +591,7 @@ test("words selected inside text the page is editing get no Comment or Suggest b
 }, 30_000)
 
 test("a comment stays on the selected occurrence of repeated words after the paragraph is replaced", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await open(browser, 1440)
   await frame.evaluate(() => {
     const p = document.createElement("p")
@@ -641,7 +642,7 @@ test("a comment stays on the selected occurrence of repeated words after the par
 })
 
 test("a truncated quote keeps the next selected character as context", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await open(browser, 1440)
   await frame.evaluate(() => {
     const p = document.createElement("p")
@@ -658,7 +659,7 @@ test("a truncated quote keeps the next selected character as context", async () 
 })
 
 test("rendering many margin cards batches height reads instead of forcing a layout per card", async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, frame } = await open(browser, 1440)
   // Keep document height stable so adding 12 cards doesn't toggle a vertical scrollbar and trigger a second render.
   await frame.evaluate(() => {

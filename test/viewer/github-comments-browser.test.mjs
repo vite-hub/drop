@@ -2,8 +2,9 @@ import assert from "node:assert/strict"
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { chromium } from "playwright"
+import { launch } from "./shared-browser.mjs"
 import { createServer } from "vite-plus"
-import { test } from "vite-plus/test"
+import { afterAll, beforeAll, test } from "vite-plus/test"
 import { compileScript, parse } from "vue/compiler-sfc"
 import { ModuleKind, transpileModule } from "typescript"
 
@@ -76,8 +77,9 @@ writeFileSync(
   view.mount("#app")`,
 )
 
-async function open(browser) {
-  const server = await createServer({
+let server
+beforeAll(async () => {
+  server = await createServer({
     configFile: false,
     root,
     logLevel: "warn",
@@ -89,8 +91,11 @@ async function open(browser) {
     server: { host: "127.0.0.1", port: 0, fs: { strict: false } },
   })
   await server.listen()
+}, 30_000)
+afterAll(() => server.close())
+
+async function open(browser) {
   const page = await browser.newPage()
-  page.on("close", () => void server.close())
   const posts = []
   await page.route("**/api/drops/doc/github-thread", async (route) => {
     posts.push(route.request().postDataJSON())
@@ -105,7 +110,7 @@ const rows = (page) =>
   page.locator("button[data-thread-id]").evaluateAll((items) => items.map((item) => item.dataset.threadId))
 
 test("the chips filter the PR's threads and Drop's own", { timeout: 60_000 }, async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page } = await open(browser)
   assert.deepEqual(await rows(page), ["d1", "github:PRRT_1", "github:200"])
   await page.locator("[data-part=comment-panel-source]", { hasText: "GitHub" }).click()
@@ -116,7 +121,7 @@ test("the chips filter the PR's threads and Drop's own", { timeout: 60_000 }, as
 })
 
 test("a GitHub thread opens in its row, and Reply and Resolve call the route", { timeout: 60_000 }, async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, posts } = await open(browser)
   await page.locator('button[data-thread-id="github:PRRT_1"]').click()
   await page.getByText("Done in the next push").waitFor()
@@ -132,7 +137,7 @@ test("a GitHub thread opens in its row, and Reply and Resolve call the route", {
 })
 
 test("a Drop thread still moves to its pin while it opens in the row", { timeout: 60_000 }, async () => {
-  await using browser = await chromium.launch()
+  await using browser = await launch(chromium)
   const { page, posts } = await open(browser)
   await page.locator('button[data-thread-id="d1"]').click()
   assert.deepEqual(await page.evaluate(() => window.located), ["locate:d1"])
