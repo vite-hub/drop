@@ -767,7 +767,6 @@ async function startEdit(point?: ReadEditPoint) {
   }
   void live.open()
 }
-// The address changes before the next drop loads, so an edit=1 on another path is for the viewer that comes next.
 const openedPath = route.path
 onMounted(() =>
   watch(

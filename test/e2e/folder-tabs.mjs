@@ -134,6 +134,7 @@ await shot("3-new-doc")
 await tab("Launch plan").click()
 await page.waitForURL((url) => url.pathname.includes(plan.id))
 check(await current("Launch plan"), "a click on a tab leaves the editor")
+check(await tab("Untitled doc").isVisible(), "the new tab stays after switching to a prefetched sibling")
 
 await page.goto(at(`/drops/${alone.id}`))
 await page.locator(".folder-counter").waitFor()
