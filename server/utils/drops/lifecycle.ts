@@ -42,6 +42,7 @@ export async function restoreDrop(row: DropRow, now = Date.now()) {
 }
 
 const DELETE_BATCH = 50
+const CLEANUP_PAGES = 10
 
 export async function deleteDrop(row: DropRow, gone = new Set<string>()) {
   await drainBlobCleanup()
@@ -145,8 +146,8 @@ export async function deleteExpiredDrops(
     .from(drops)
     .where(and(isNotNull(drops.parentId), sql`NOT EXISTS (SELECT 1 FROM drops p WHERE p.id = ${drops.parentId})`))
     .limit(limit)
-  await drainBlobCleanup()
-  await drainCommentCleanup()
+  await drainBlobCleanup(CLEANUP_PAGES)
+  await drainCommentCleanup(CLEANUP_PAGES)
   for (const row of due) {
     await deleteDrop(row)
     note({ id: row.id, owner: row.ownerId, reason: row.trashReason })
