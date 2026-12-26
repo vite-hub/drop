@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { beforeEach, test } from "vite-plus/test"
+import { chromium } from "playwright"
 import { writeXlsx } from "hucre/xlsx"
 import { state, calls, migrate, reset, insertDrop } from "./harness.mjs"
 const { dropDetail, findDrop } = await import("../../server/utils/drops.ts")
@@ -32,6 +33,33 @@ test("a workbook shows each visible sheet's formatted values, merges, and no tra
   assert.match(html, /<td class="n">\$0\.35<\/td>/)
   assert.match(html, /<td colspan="2">Piece<\/td><td>Price<\/td><\/tr>/)
   assert.doesNotMatch(html, /<th>D<\/th>|<th>3<\/th>/)
+})
+
+test("only opened sheets have cells, and switching back keeps the table", { timeout: 30_000 }, async () => {
+  const text = "</script><img src=x> &amp;"
+  const bytes = await writeXlsx({
+    sheets: [
+      { name: "Summary", rows: [["Total"]] },
+      { name: "Details", rows: [[text]] },
+    ],
+  })
+  const html = await renderSpreadsheet(bytes, ".xlsx")
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage()
+    await page.setContent(planDocument("file", "", false, html))
+    assert.deepEqual(await page.locator(".sheet td").allTextContents(), ["Total"])
+    const details = page.getByRole("tab", { name: "Details" })
+    await details.click()
+    assert.equal(await page.locator(".sheet:not([hidden]) td").textContent(), text)
+    assert.equal(await page.locator(".sheet img").count(), 0)
+    const cell = await page.locator(".sheet:not([hidden]) td").elementHandle()
+    await page.getByRole("tab", { name: "Summary" }).click()
+    await details.click()
+    assert.equal(await cell.isVisible(), true)
+  } finally {
+    await browser.close()
+  }
 })
 
 test("a CSV infers numbers and escapes its text", async () => {
