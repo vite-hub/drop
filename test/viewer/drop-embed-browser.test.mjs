@@ -325,10 +325,10 @@ test("a PDF, image or video drop and an attached PDF show in the doc's flow, the
   const video = await doc.waitForSelector(`${box(VIDEO)}[data-kind="video"] > video`)
   const first = await video.evaluate((element) => element.src)
   assert.match(await video.evaluate((element) => `${element.controls} ${element.src}`), /^true blob:/)
-  assert.deepEqual(
-    await doc.$$eval('figure[data-kind="video"] > video', (videos) => videos.map((el) => el.src)),
-    [first, first],
-  )
+  assert.deepEqual(await doc.$$eval('figure[data-kind="video"] > video', (videos) => videos.map((el) => el.src)), [
+    first,
+    first,
+  ])
   // Its bytes are let go once the box shows something else.
   await page.evaluate((link) => {
     frames[0].postMessage({ __drop: true, type: "embed-data", link, error: "Gone." }, "*")
