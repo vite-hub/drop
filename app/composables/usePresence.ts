@@ -69,6 +69,7 @@ export function usePresence(
   const tick = ref(0)
   const notices = ref(0)
   const approvalNotices = ref(0)
+  const boardNotices = ref(0)
   const agents = new Map<
     string,
     { person: PresencePerson; until: number; work?: { thread: number; last: string; until: number } }
@@ -160,7 +161,9 @@ export function usePresence(
         if (current !== generation) return
         const notice = v.safeParse(WatchNotice, body)
         if (notice.success) return watching(notice.output)
-        if (body && typeof body === "object" && "type" in body && body.type === "approval") approvalNotices.value++
+        const kind = body && typeof body === "object" && "type" in body ? body.type : undefined
+        if (kind === "approval") approvalNotices.value++
+        else if (kind === "board") boardNotices.value++
         else notices.value++
       })
       room.value = joined
@@ -293,6 +296,7 @@ export function usePresence(
     commented,
     commentsChange,
     approvalNotices,
+    boardNotices,
     notices,
   }
 }

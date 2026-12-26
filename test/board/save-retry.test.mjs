@@ -20,7 +20,7 @@ const source = readFileSync(new URL("../../app/components/viewer/ViewerBoard.cli
 const syncSource = source.slice(source.indexOf("function restoreSnapshot("), source.indexOf("</script>"))
 const code = ts.transpileModule(syncSource, { compilerOptions: { target: ts.ScriptTarget.ESNext } }).outputText
 
-function viewerSync(unsaved, fetch, emit = () => {}) {
+function viewerSync(unsaved, fetch, emit = () => {}, page = { hidden: false }) {
   return new Function(
     "props",
     "emit",
@@ -36,7 +36,6 @@ function viewerSync(unsaved, fetch, emit = () => {}) {
     "requestAnimationFrame",
     "ref",
     "useTimeoutFn",
-    "useIntervalFn",
     "useRafFn",
     "base64",
     `${code}; return { sync, restoreSnapshot }`,
@@ -53,14 +52,10 @@ function viewerSync(unsaved, fetch, emit = () => {}) {
     () => "refused",
     saveRetryDelay,
     { addEventListener() {}, removeEventListener() {} },
-    { hidden: false },
+    page,
     () => {},
     ref,
     useTimeoutFn,
-    (callback, interval) => {
-      const timer = setInterval(callback, interval)
-      return { pause: () => clearInterval(timer) }
-    },
     useRafFn,
     base64,
   )
@@ -278,3 +273,55 @@ for (const kind of ["MCP note", "layer reorder"])
     assert.deepEqual(emit.mock.lastCall, ["revision", null])
     board.stop()
   })
+
+test("an untouched board asks the server less and less, and a change, a wake or a shown tab asks at once", async () => {
+  vi.useFakeTimers()
+  const first = { id: "first", version: 1, versionNonce: 10, index: "a0" }
+  let stored = [first]
+  const fetch = vi.fn(async () => ({ snapshot: { elements: structuredClone(stored) }, decisionRevision: 1 }))
+  const page = { hidden: false }
+  const { sync, restoreSnapshot } = viewerSync({}, fetch, () => {}, page)
+  const ex = {
+    restoreElements: (elements) => elements,
+    reconcileElements: (local, remote) => [...new Map([...local, ...remote].map((e) => [e.id, e])).values()],
+    CaptureUpdateAction: { NEVER: "NEVER" },
+  }
+  let scene = restoreSnapshot(ex, stored)
+  const api = {
+    getSceneElements: () => scene,
+    getSceneElementsIncludingDeleted: () => scene,
+    getAppState: () => ({}),
+    updateScene: ({ elements }) => (scene = elements),
+  }
+  const board = sync(ex, api, stored, false)
+  await vi.advanceTimersByTimeAsync(60_000)
+  assert.equal(fetch.mock.calls.length, 4)
+  await vi.advanceTimersByTimeAsync(60_000)
+  assert.equal(fetch.mock.calls.length, 6)
+
+  stored = [first, { id: "second", version: 1, versionNonce: 20, index: "a1" }]
+  board.wake(true)
+  await vi.advanceTimersByTimeAsync(0)
+  assert.equal(fetch.mock.calls.length, 7)
+  assert.equal(scene.length, 2)
+  await vi.advanceTimersByTimeAsync(3000)
+  assert.equal(fetch.mock.calls.length, 8)
+
+  await vi.advanceTimersByTimeAsync(60_000)
+  const settled = fetch.mock.calls.length
+  board.wake(false)
+  await vi.advanceTimersByTimeAsync(3000)
+  assert.equal(fetch.mock.calls.length, settled + 1)
+
+  page.hidden = true
+  await vi.advanceTimersByTimeAsync(10 * 60_000)
+  assert.equal(fetch.mock.calls.length, settled + 1)
+  board.wake(true)
+  await vi.advanceTimersByTimeAsync(0)
+  assert.equal(fetch.mock.calls.length, settled + 1)
+  page.hidden = false
+  board.wake(true)
+  await vi.advanceTimersByTimeAsync(0)
+  assert.equal(fetch.mock.calls.length, settled + 2)
+  await board.stop()
+})

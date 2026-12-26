@@ -7,6 +7,7 @@ import { findDrop, permissions } from "../../../../utils/drops"
 import { writeBoard } from "../../../../utils/boards"
 import { identify } from "../../../../utils/identity"
 import { logDrop } from "../../../../utils/logs"
+import { noticeBoard } from "../../../../utils/presence"
 import { routeId } from "../../../../utils/params"
 
 const IndexRepair = v.object({
@@ -31,7 +32,8 @@ export default defineValidatedHandler({
       throw new HTTPError({ status: 404, statusText: "You can't draw on this board." })
     await requireRateLimit(event, "board", { key: who?.userId ?? clientAddress(event), limit: 120, window: "1m" })
     const { elements, indexRepairs, agent } = await event.req.json()
-    const { updatedAt } = await writeBoard(drop, { elements, indexRepairs, who }, agentMetadata(agent))
+    const { updatedAt, changed } = await writeBoard(drop, { elements, indexRepairs, who }, agentMetadata(agent))
+    if (changed) await noticeBoard(event, drop)
     logDrop(event, drop, { change: "board" })
     return { updatedAt }
   },

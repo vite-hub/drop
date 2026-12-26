@@ -4141,6 +4141,7 @@ watch(
               v-else-if="drop.kind === 'board'"
               :key="drop.id"
               :drop="drop"
+              :changes="presence.boardNotices.value"
               @revision="applyBoardRevision"
             />
             <LazyViewerLink v-else-if="drop.kind === 'link'" :key="drop.id" :drop="drop" />

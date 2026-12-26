@@ -8,6 +8,7 @@ import { findDropByRef, permissions } from "../../utils/drops"
 import { writeBoard } from "../../utils/boards"
 import { requireIdentity } from "../../utils/identity"
 import { logDrop } from "../../utils/logs"
+import { noticeBoard } from "../../utils/presence"
 import { BoardEdgeInput, BoardItemInput } from "../board"
 
 export default defineMcpTool({
@@ -46,6 +47,7 @@ export default defineMcpTool({
     if (drop.head || drop.expired)
       throw new HTTPError({ status: 409, message: "That's an older version of the board; edit the latest one." })
     const { board, changed } = await writeBoard(drop, { edit, who }, agentMetadata(agent))
+    if (changed) await noticeBoard(event, drop)
     logDrop(event, drop, { change: "board" })
     return {
       content: [
