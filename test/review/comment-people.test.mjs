@@ -96,7 +96,13 @@ test("@ suggests the drop's people, and only to people signed in", async () => {
   state.who = bo
   await comment("shared", { ...page, body: "Hi" })
   state.who = who
+  queries.length = 0
   const shared = await listPeople("shared")
+  assert.equal(
+    queries.filter(({ query }) => /from "drops" left join "user"/i.test(query)).length,
+    shared.length,
+    "only the permission check for each person loads the full drop",
+  )
   assert.deepEqual(
     shared.map((person) => person.id),
     ["bo", "owner"],
@@ -110,6 +116,15 @@ test("@ suggests the drop's people, and only to people signed in", async () => {
   assert.deepEqual(
     (await listPeople("shared", "lind")).map((person) => person.id),
     ["bo"],
+  )
+  sql.exec("DELETE FROM drops WHERE id = 'shared'")
+  assert.deepEqual(
+    await comments.options.people.search("", 20, {
+      user: { id: "owner", identity: who },
+      subject: { kind: "drop", id: "shared" },
+    }),
+    [],
+    "an old comment alone cannot put Bo in the circle",
   )
 })
 
