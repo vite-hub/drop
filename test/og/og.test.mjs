@@ -137,6 +137,8 @@ test("a host without Browser Run, or a caller past the render limit, gets the ge
   insertDrop("open", { visibility: "public" })
   state.ogBrowser = false
   assert.equal((await card("open.png")).headers.get("location"), "/og.png")
+  assert.equal(calls.get, 0)
+  assert.equal(state.ogRenders.length, 0)
   assert.equal(calls.writes.length, 0)
 
   state.ogBrowser = true

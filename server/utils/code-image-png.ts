@@ -27,7 +27,6 @@ export async function renderCodePng(
 }
 
 export async function renderOgPng(event: H3Event, page: { html: string; width: number; height: number }) {
-  if (!PNG_CODE_IMAGES) return null
   const [error, png] = await useBrowser().screenshot({
     html: page.html,
     viewport: { width: page.width, height: page.height },
