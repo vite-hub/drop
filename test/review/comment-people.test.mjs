@@ -9,7 +9,7 @@ import { createCommentsHandler, defineCommentsPlugin } from "vite-hub/comments/r
 import { commentsOperations, commentsRuntime } from "vite-hub/comments/server"
 import { H3Event } from "vite-hub/server"
 import { beforeEach, test, vi } from "vite-plus/test"
-import { insertDrop, migrate, reset, sql, state, threads, who } from "../cost/harness.mjs"
+import { insertDrop, migrate, planOf, queries, reset, sql, state, threads, who } from "../cost/harness.mjs"
 
 const { default: comments } = await import("../../server/comments.ts")
 const { default: commentsPost } = await import("../../server/api/drops/[id]/comments.post.ts")
@@ -131,8 +131,12 @@ test("@ adds the writer's teams, and on a team deployment everyone who may read 
     (await listPeople("shared")).map((person) => person.id),
     ["ada", "owner"],
   )
+  queries.length = 0
   const posted = await comment("shared", { ...page, body: "@Ada look", mentions: ["ada"] })
+  const membership = queries.find(({ query }) => query.includes('from "member"'))
+  assert.match(planOf(membership), /member_user_organization_idx .*user_id=.*organization_id=/)
   sql.exec("DELETE FROM member WHERE id = 'm2'")
+  assert.deepEqual((await listPeople("shared")).map((person) => person.id), ["owner"])
   state.identities.owner = state.who = who
   const edited = await within(
     messagePatch,
