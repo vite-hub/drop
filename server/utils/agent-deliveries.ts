@@ -32,7 +32,7 @@ interface Source {
   author: string | null
 }
 
-function sources(agentIds: string[]) {
+function sources(agentIds: string[], deliveryIds?: string[]) {
   return db.all<Source>(sql`
     SELECT r.id, a.drop_id AS dropId, r.agent_id AS agentId, r.message_id AS messageId, r.version,
       r.at, r.comment, r.question, r.claimed_at AS claimedAt,
@@ -54,6 +54,7 @@ function sources(agentIds: string[]) {
         (SELECT v.user_id FROM drop_picks v WHERE v.drop_id=d.id AND v.question_id=r.question AND v.answer_id=r.message_id))
       END
     WHERE r.agent_id IN (SELECT value FROM json_each(${JSON.stringify(agentIds)})) AND r.acknowledged_at IS NULL
+      ${deliveryIds ? sql`AND r.id IN (SELECT value FROM json_each(${JSON.stringify(deliveryIds)}))` : sql``}
       AND CASE WHEN r.comment IS NOT NULL THEN EXISTS (
         SELECT 1 FROM vitehub_comment_messages m JOIN vitehub_comment_threads t ON t.id=m.thread_id
           WHERE m.id=r.message_id AND t.subject_id=d.id AND t.status='open')
@@ -78,7 +79,13 @@ async function wakers(event: H3Event, who: Identity, rows: Source[]) {
   )
 }
 
-export async function pendingMentions(event: H3Event, who: Identity, dropId?: string, keyHash?: string) {
+export async function pendingMentions(
+  event: H3Event,
+  who: Identity,
+  dropId?: string,
+  keyHash?: string,
+  deliveryIds?: string[],
+) {
   if (!keyHash && who.actorKind !== "browser")
     throw new HTTPError({ status: 403, message: "Open this drop in your browser." })
   const rows = await db
@@ -101,7 +108,7 @@ export async function pendingMentions(event: H3Event, who: Identity, dropId?: st
   const agents = rows
     .filter((row) => allowed.includes(row.dropId))
     .map((row) => ({ ...agentPerson(row), dropId: row.dropId }))
-  const candidates = agents.length ? await sources(agents.map(({ id }) => id)) : []
+  const candidates = agents.length ? await sources(agents.map(({ id }) => id), deliveryIds) : []
   const trusted = await wakers(event, who, candidates)
   const pending = candidates.map(({ author, superseded, ...row }) => ({
     ...row,
@@ -143,7 +150,8 @@ export async function mentionPage(
 
 export async function wakingEvents(event: H3Event, who: Identity, keyHash: string, rows: EventRow[], since: number) {
   if (!rows.length) return { events: [], truncated: false }
-  const { pending } = await pendingMentions(event, who, undefined, keyHash)
+  const deliveryIds = rows.map((row) => row.delivery)
+  const { pending } = await pendingMentions(event, who, undefined, keyHash, deliveryIds)
   const open = rows.filter((row) => pending.some((item) => item.id === row.delivery && item.wake))
   const events = open.filter((row) => row.at >= since)
   return { events, truncated: events.length < open.length }

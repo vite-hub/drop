@@ -2,7 +2,7 @@
 import assert from "node:assert/strict"
 import { afterEach, beforeEach, test } from "vite-plus/test"
 import { H3Event, toResponse } from "vite-hub/server"
-import { migrate, settle, sql, state } from "../cost/harness.mjs"
+import { migrate, queries, settle, sql, state } from "../cost/harness.mjs"
 import { ada, agent, ask, mate, mcp, seed } from "./people.mjs"
 
 const { mcpFor } = await import("../../server/mcp/index.ts")
@@ -130,6 +130,23 @@ test("a null cursor starts now, and a reply then arrives once with only its deli
   assert.deepEqual(after.events, [])
   assert.equal(after.cursor, page.cursor)
   assert.ok(after.nextPollMs > 0)
+})
+
+test("a poll checks only the deliveries on its page even when older replies are pending", async () => {
+  await start()
+  await answer("Still pending")
+  const { cursor } = await poll(null)
+  await answer("New reply")
+  const backlog = await pending()
+  assert.equal(backlog.length, 2)
+  queries.length = 0
+  const page = await poll(cursor)
+  const sources = queries.find(({ query }) => query.includes("FROM agent_deliveries r JOIN"))
+  assert.ok(sources)
+  const rows = sql.prepare(sources.query).all(...sources.params)
+  assert.equal(rows.length, 1)
+  assert.deepEqual(deliveries(page), [rows[0].id])
+  assert.deepEqual(await pending(), backlog)
 })
 
 test("on reconnect only the current publisher wakes for feedback, even on a previous thread", async () => {
