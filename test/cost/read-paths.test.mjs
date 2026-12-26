@@ -49,13 +49,18 @@ const navigation = {
 const fileQueries = () => queries.filter(({ query }) => /from "drop_files"/i.test(query))
 
 test("site review preflight and discovery look up exact and wildcard addresses without scanning drops", async () => {
-  const origin = "https://s99900.example.org"
+  const origin = "https://preview.example.org"
+  insertDrop("exact", { kind: "site", site_url: origin, blob_key: null, updated_at: 2 })
   insertDrop("preview", { kind: "site", site_url: "https://*.example.org", blob_key: null })
   const request = event("/api/review/comments", "OPTIONS")
   request.req.headers.set("origin", origin)
   queries.length = 0
   assert.equal((await reviewPreflight(request)).status, 204)
-  assert.deepEqual((await sitesFor(origin, who)).map(({ site }) => site.id), ["preview"])
+  const reviews = await sitesFor(origin, who)
+  assert.deepEqual(
+    reviews.map(({ site }) => site.id),
+    ["exact", "preview"],
+  )
   const reads = queries.filter(({ params }) => params.includes(origin))
   assert.equal(reads.length, 2)
   for (const read of reads) {
