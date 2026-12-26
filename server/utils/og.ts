@@ -4,18 +4,32 @@ import { hex, sha256 } from "#shared/utils/bytes"
 import { dropTexts } from "../databases/default/index"
 import type { DropKind } from "#shared/types"
 import { SEARCH_KINDS } from "./search"
+import { permissions } from "./drops/access"
 import type { DropRow } from "./drops/types"
 import { escapeUTF8 as escapeHtml } from "entities"
 import { clip, EXCERPT_LENGTH, excerptOf, markdownLead, plainLine } from "./document-text"
 import { defaultTreeAdapter, parse, type DefaultTreeAdapterTypes } from "parse5"
+
+const publicExcerpts = new Map<string, { digest: string; excerpt: string | undefined }>()
+
+async function pageExcerpt(row: DropRow, source: string) {
+  if (source.length < 64 * 1024 || !permissions(row, null).view) return docLead("html", source).excerpt
+  const digest = hex(await sha256(new TextEncoder().encode(source)))
+  const previous = publicExcerpts.get(row.id)
+  if (previous?.digest === digest) return previous.excerpt
+  const excerpt = docLead("html", source).excerpt
+  if (publicExcerpts.size >= 128) publicExcerpts.delete(publicExcerpts.keys().next().value!)
+  publicExcerpts.set(row.id, { digest, excerpt: structuredClone(excerpt) })
+  return excerpt
+}
 
 export async function dropExcerpt(row: DropRow, source?: string) {
   let text: string | null | undefined
   if (row.kind === "folder") text = row.note
   else if (row.kind === "site") text = row.siteUrl
   else if (row.kind === "link") text = row.note ?? row.siteUrl
-  else if (source !== undefined && (row.kind === "markdown" || row.kind === "html"))
-    return docLead(row.kind, source).excerpt
+  else if (source !== undefined && row.kind === "html") return pageExcerpt(row, source)
+  else if (source !== undefined && row.kind === "markdown") return docLead(row.kind, source).excerpt
   else if (SEARCH_KINDS.some((kind) => kind === row.kind)) {
     const [found] = await db
       .select({ text: sql<string>`substr(${dropTexts.text}, 1, ${EXCERPT_LENGTH * 2})` })
