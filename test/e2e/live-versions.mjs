@@ -2094,17 +2094,28 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
   const menu = await page.getByRole("menu").boundingBox()
   const anchor = await trigger.boundingBox()
   assert.ok(menu.x <= anchor.x && menu.x + menu.width >= anchor.x, "the menu opens at the clock")
-  await tomorrow.click()
-  await hotel.waitFor({ state: "hidden" })
-  await page.getByRole("button", { name: "Undo" }).click()
-  await page.getByRole("button", { name: "Undo" }).waitFor({ state: "hidden" })
-  await hotel.waitFor()
-  // The restored row can move under the pointer as the list settles after Undo.
-  await done.press("Enter")
-  await hotel.waitFor({ state: "hidden" })
-  await page.getByRole("button", { name: "Undo" }).click()
-  await page.getByRole("button", { name: "Undo" }).waitFor({ state: "hidden" })
-  await hotel.waitFor()
+  // Optimistic rows can reappear briefly before the previous write's refresh removes them.
+  // Wait for the filtered list to confirm each change before acting on the row again.
+  const changeHotel = async (action, present) => {
+    await Promise.all([
+      page.waitForResponse(async (response) => {
+        const { pathname, searchParams } = new URL(response.url())
+        if (pathname !== "/api/inbox" || !response.ok()) return false
+        if (searchParams.get("folder") !== folder.id || searchParams.get("view") !== "pending") return false
+        const { items } = await response.json()
+        return items.some((item) => item.id === card.id) === present
+      }),
+      action(),
+    ])
+    await hotel.waitFor({ state: present ? "visible" : "hidden" })
+  }
+  const undo = page.getByRole("button", { name: "Undo" })
+  await changeHotel(() => tomorrow.click(), false)
+  await changeHotel(() => undo.click(), true)
+  await undo.waitFor({ state: "hidden" })
+  await changeHotel(() => done.press("Enter"), false)
+  await changeHotel(() => undo.click(), true)
+  await undo.waitFor({ state: "hidden" })
   await page.mouse.move(0, 0)
   assert.ok(!(await visibleAction(clock)))
   await navigate("j")

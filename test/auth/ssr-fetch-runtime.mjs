@@ -30,6 +30,7 @@ const reset = (value) => {
   calls = 0
   answer = value
 }
+const client = process.argv.includes("--client")
 const modules = new Map()
 const synthetic = (id, exports) => {
   if (!modules.has(id))
@@ -94,12 +95,12 @@ async function load(path, isApp = false) {
   if (isApp) {
     source = stripTypeScriptTypes(source).replaceAll("createUseFetch(", "createUseFetch.__nuxt_factory(")
     source =
-      'import { createUseFetch, useRequestURL, useRequestHeaders, useRequestEvent, keys } from "#test/context";\n' +
+      'import { createUseFetch, useRequestURL, useRequestHeaders, useRequestEvent, keys, useNuxtApp, clearNuxtData, watchSyncEffect, nextTick, toValue } from "#test/context";\n' +
       source
   }
   source = source
-    .replaceAll("import.meta.server", "true")
-    .replaceAll("import.meta.client", "false")
+    .replaceAll("import.meta.server", String(!client))
+    .replaceAll("import.meta.client", String(client))
     .replaceAll("import.meta.dev", "false")
     .replaceAll("import.meta.prerender", "false")
   const module = new SourceTextModule(source, {
@@ -123,6 +124,11 @@ const fetchModule = await load(resolve(nuxt, "dist/app/composables/fetch.js"))
 await fetchModule.link(link)
 await fetchModule.evaluate()
 stubs["#test/context"] = {
+  useNuxtApp: () => app,
+  clearNuxtData: (await load(resolve(nuxt, "dist/app/composables/asyncData.js"))).namespace.clearNuxtData,
+  watchSyncEffect: vue.watchSyncEffect,
+  nextTick: vue.nextTick,
+  toValue: vue.toValue,
   createUseFetch: fetchModule.namespace.createUseFetch,
   useRequestURL: () => new URL("https://drop.example/d/fixture"),
   useRequestHeaders: () => ({ cookie: "fixture-session" }),
@@ -134,6 +140,31 @@ const apiModule = await load(source, true)
 await apiModule.link(link)
 await apiModule.evaluate()
 const { useMe, useApi } = apiModule.namespace
+
+if (client) {
+  reset(null)
+  const key = vue.ref("drop:a")
+  const read = (scope, key) => scope.run(() => useApi("/api/drops/a", { key, getCachedData: (id) => ({ id }) }))
+  const viewer = vue.effectScope()
+  const other = vue.effectScope()
+  await read(viewer, key)
+  await read(other, "drop:a")
+  key.value = "drop:b"
+  await vue.nextTick()
+  assert.equal(app._asyncData["drop:a"].data.value.id, "drop:a")
+  other.stop()
+  await vue.nextTick()
+  assert.equal("drop:a" in app._asyncData, false)
+  key.value = "drop:c"
+  await vue.nextTick()
+  assert.deepEqual(Object.keys(app._asyncData), ["drop:c"])
+  viewer.stop()
+  await vue.nextTick()
+  assert.deepEqual(Object.keys(app._asyncData), [])
+  assert.deepEqual(Object.keys(app.payload.data), [])
+  assert.deepEqual(Object.keys(app.payload._errors), [])
+  process.exit(0)
+}
 
 // Production recorded 94 /api/me calls in one render. Middleware finishes before the layout/page,
 // then sidebar rows and viewer children subscribe to the same key.
