@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks"
-import { and, asc, eq, inArray, isNull, or, type SQL, sql } from "drizzle-orm"
+import { and, asc, eq, exists, inArray, isNull, or, type SQL, sql } from "drizzle-orm"
 import { H3Event } from "vite-hub/server"
 import type { CommentSubject, CommentsUser, CommentUser } from "vite-hub/comments"
 import { defineComments, defineCommentSubject } from "vite-hub/comments"
@@ -74,18 +74,18 @@ async function circleOf(subject: CommentSubject | undefined, writer: Identity | 
       )) ||
     sql`0`
   const teams = teamsEnabled() ? Object.keys(writer?.teams ?? {}) : []
-  const onTeam = teams.length
-    ? inArray(users.id, db.select({ id: member.userId }).from(member).where(inArray(member.organizationId, teams)))
-    : null
-  return { onDrop, onTeam }
+  return { onDrop, onTeam: teams.length ? inArray(member.organizationId, teams) : null }
 }
 
 async function inCircle(circle: Circle | null, id: string) {
   if (!circle) return true
+  const teammate = circle.onTeam
+    ? exists(db.select({ id: member.userId }).from(member).where(and(circle.onTeam, eq(member.userId, users.id))))
+    : undefined
   const [found] = await db
     .select({ id: users.id })
     .from(users)
-    .where(and(eq(users.id, id), circle.onTeam ? or(circle.onDrop, circle.onTeam) : circle.onDrop))
+    .where(and(eq(users.id, id), or(circle.onDrop, teammate)))
     .limit(1)
   return Boolean(found)
 }
@@ -162,7 +162,10 @@ export default defineComments({
     async search(query, limit, { user, thread, subject }) {
       const on = subject ?? thread?.subject
       const circle = await circleOf(on, identityIn(user))
-      const scope = circle ? (circle.onTeam ? or(circle.onDrop, circle.onTeam) : circle.onDrop) : undefined
+      const teammates = circle?.onTeam
+        ? inArray(users.id, db.select({ id: member.userId }).from(member).where(circle.onTeam))
+        : undefined
+      const scope = circle ? or(circle.onDrop, teammates) : undefined
       const [people, agents] = await Promise.all([
         searchPeople(query, limit, scope),
         user && !user.guest && (on?.kind === "drop" || on?.kind === "site")
