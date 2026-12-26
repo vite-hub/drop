@@ -108,7 +108,12 @@ export async function pendingMentions(
   const agents = rows
     .filter((row) => allowed.includes(row.dropId))
     .map((row) => ({ ...agentPerson(row), dropId: row.dropId }))
-  const candidates = agents.length ? await sources(agents.map(({ id }) => id), deliveryIds) : []
+  const candidates = agents.length
+    ? await sources(
+        agents.map(({ id }) => id),
+        deliveryIds,
+      )
+    : []
   const trusted = await wakers(event, who, candidates)
   const pending = candidates.map(({ author, superseded, ...row }) => ({
     ...row,
