@@ -11,7 +11,7 @@ export function diffLines(before: string, after: string, limit = 1_000_000): Dif
   const x = a.slice(start, a.length - end),
     y = b.slice(start, b.length - end)
   const middle =
-    x.length * y.length > limit
+    !x.length || !y.length || x.length * y.length > limit
       ? [...x.map((text) => ({ type: "remove" as const, text })), ...y.map((text) => ({ type: "add" as const, text }))]
       : common(x, y)
   return [
@@ -22,12 +22,18 @@ export function diffLines(before: string, after: string, limit = 1_000_000): Dif
 }
 
 function common(x: string[], y: string[]): DiffLine[] {
+  const ids = new Map<string, number>()
+  const shorter = x.length < y.length ? x : y
+  for (const [index, text] of shorter.entries()) ids.set(text, index + 1)
+  const id = (text: string) => ids.get(text) ?? 0
+  const left = Uint32Array.from(x, id)
+  const right = Uint32Array.from(y, id)
   const width = y.length + 1
   const lengths = new Uint32Array((x.length + 1) * width)
   for (let i = x.length - 1; i >= 0; i--) {
     for (let j = y.length - 1; j >= 0; j--)
       lengths[i * width + j] =
-        x[i] === y[j]
+        left[i] === right[j]
           ? lengths[(i + 1) * width + j + 1]! + 1
           : Math.max(lengths[(i + 1) * width + j]!, lengths[i * width + j + 1]!)
   }
@@ -35,7 +41,7 @@ function common(x: string[], y: string[]): DiffLine[] {
   let i = 0,
     j = 0
   while (i < x.length && j < y.length) {
-    if (x[i] === y[j]) {
+    if (left[i] === right[j]) {
       lines.push({ type: "same", text: x[i]! })
       i++
       j++
