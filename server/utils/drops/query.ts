@@ -184,9 +184,11 @@ async function resolveRows(rows: (typeof drops.$inferSelect)[], days: number) {
   return rows.map((row) => resolveNode(row, ancestors.get(row.id) ?? [], days))
 }
 
-const appListing = (ownerId: string | undefined, event?: H3Event) => ({
-  ownerId,
-  pagesOnly: event?.url.searchParams.get("omit") === "assets",
+type AppPaths = boolean | "pages"
+
+const appListing = (ownerId: string | undefined, appPaths?: AppPaths) => ({
+  ownerId: appPaths === false ? undefined : ownerId,
+  pagesOnly: appPaths === "pages",
 })
 
 async function listedFiles(ids: string[], pagesOnly: boolean) {
@@ -314,7 +316,7 @@ const ofKinds = (kinds?: DropKind[]) => (kinds?.length ? inArray(drops.kind, kin
 export async function listDrops(
   who: Identity,
   event?: H3Event,
-  options: { trash?: boolean; query?: string; kinds?: DropKind[]; limit?: number } = {},
+  options: { appPaths?: AppPaths; trash?: boolean; query?: string; kinds?: DropKind[]; limit?: number } = {},
 ): Promise<DropSummary[]> {
   const { days } = expiryPolicy(event)
   const owned = eq(drops.ownerId, who.userId)
@@ -328,7 +330,7 @@ export async function listDrops(
     )
     const trashedIds = new Set(rows.map((row) => row.id))
     const listed = rows.filter((row) => !row.ancestors?.some((ancestor) => trashedIds.has(ancestor.id)))
-    const summaries = await summarize(listed, days, appListing(who.userId, event))
+    const summaries = await summarize(listed, days, appListing(who.userId, options.appPaths))
     return summaries.sort((a, b) => b.trashedAt! - a.trashedAt!)
   }
   const words = searchWords(options.query)
@@ -338,10 +340,10 @@ export async function listDrops(
     : and(isNull(drops.parentId), eq(drops.teamFolder, false))
   const found = await dropsMatching(and(owned, scope, not(inTrash(days))), words, options.limit ?? 500)
   const rows = (await resolveRows(found.rows, days)).filter((row) => !row.expired)
-  return summarize(rows, days, { ...appListing(who.userId, event), path: deep, snippets: found.snippets })
+  return summarize(rows, days, { ...appListing(who.userId, options.appPaths), path: deep, snippets: found.snippets })
 }
 
-export async function listTree(who: Identity, event?: H3Event, open?: string): Promise<DropTree> {
+export async function listTree(who: Identity, event?: H3Event, open?: string, appPaths?: AppPaths): Promise<DropTree> {
   const { days } = expiryPolicy(event)
   const roots = and(
     eq(drops.ownerId, who.userId),
@@ -357,13 +359,13 @@ export async function listTree(who: Identity, event?: H3Event, open?: string): P
     db.select({ total: count() }).from(drops).where(roots),
   ])
   const rows = await resolveRows(found, days)
-  return { drops: await summarize(rows, days, appListing(who.userId, event)), total: summary!.total }
+  return { drops: await summarize(rows, days, appListing(who.userId, appPaths)), total: summary!.total }
 }
 
 export async function listFolder(
   folder: DropRow,
   event?: H3Event,
-  options: { query?: string; kinds?: DropKind[]; who?: Identity | null; limit?: number; includePaths?: boolean } = {},
+  options: { appPaths?: AppPaths; query?: string; kinds?: DropKind[]; who?: Identity | null; limit?: number } = {},
 ): Promise<DropSummary[]> {
   const { days } = expiryPolicy(event)
   const words = searchWords(options.query)
@@ -382,7 +384,7 @@ export async function listFolder(
     .filter((row) => folder.expired || !row.expired)
     .map((row) => ({ ...row, ownerBanned: folder.ownerBanned }))
   const summaries = await summarize(listed, days, {
-    ...appListing(options.includePaths && !folder.teamFolder ? folder.ownerId : undefined, event),
+    ...appListing(folder.teamFolder ? undefined : folder.ownerId, options.appPaths),
     path: deep,
     below: folder.id,
     snippets: found.snippets,
@@ -918,7 +920,7 @@ export async function listSharedWithMe(who: Identity, event?: H3Event): Promise<
   }))
 }
 
-export async function listPinned(who: Identity, event?: H3Event): Promise<DropSummary[]> {
+export async function listPinned(who: Identity, event?: H3Event, appPaths?: AppPaths): Promise<DropSummary[]> {
   const pinnedIds = sql`SELECT ${dropPins.dropId} FROM ${dropPins} WHERE ${dropPins.userId} = ${who.userId}`
   const rows = await db
     .select({ drop: drops, owner: user })
@@ -947,7 +949,7 @@ export async function listPinned(who: Identity, event?: H3Event): Promise<DropSu
     )
   ).filter((node) => canPinDrop(node, who))
   const byId = new Map(nodes.map((node) => [node.id, node]))
-  return (await summarize(nodes, days, { ...appListing(who.userId, event), folderIds: sql`(${pinnedIds})` })).map(
+  return (await summarize(nodes, days, { ...appListing(who.userId, appPaths), folderIds: sql`(${pinnedIds})` })).map(
     (summary) => {
       const node = byId.get(summary.id)!
       const path = openableAncestors(node, who, days)
@@ -1325,7 +1327,7 @@ async function bodyOf(
   const detail: Partial<DropDetail> = {}
   let cachedExcerpt: string | null | undefined
   if (row.kind === "folder") {
-    detail.children = await listFolder(row, event, { who, includePaths: !options.omitContent })
+    detail.children = await listFolder(row, event, { who, appPaths: appText !== "agent" && !options.omitContent })
     detail.items = detail.children.length
   }
   if (row.kind === "app" && !row.server) {
