@@ -1,6 +1,7 @@
 import { Extension } from "@tiptap/core"
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model"
 import { Plugin, PluginKey } from "@tiptap/pm/state"
+import { ReplaceStep } from "@tiptap/pm/transform"
 import { Decoration, DecorationSet } from "@tiptap/pm/view"
 import { type CodeLanguage, codeLanguage, loadHighlighter } from "#shared/highlighter"
 
@@ -70,11 +71,26 @@ export const CodeHighlight = Extension.create({
   name: "codeHighlight",
   addProseMirrorPlugins() {
     return [
-      new Plugin({
+      new Plugin<DecorationSet>({
         key,
         state: {
           init: (_, { doc }) => decorate(doc),
-          apply: (tr, previous) => (tr.docChanged || tr.getMeta(key) ? decorate(tr.doc) : previous),
+          apply(tr, previous) {
+            if (tr.getMeta(key)) return decorate(tr.doc)
+            if (!tr.docChanged) return previous
+            const [step] = tr.steps
+            if (tr.steps.length === 1 && step instanceof ReplaceStep) {
+              const from = tr.before.resolve(step.from)
+              const content = step.slice.content
+              if (
+                from.parent.type.name === "paragraph" &&
+                from.sameParent(tr.before.resolve(step.to)) &&
+                (!content.size || (content.childCount === 1 && content.firstChild?.isText))
+              )
+                return previous.map(tr.mapping, tr.doc)
+            }
+            return decorate(tr.doc)
+          },
         },
         props: { decorations: (state) => key.getState(state) },
         view(view) {
