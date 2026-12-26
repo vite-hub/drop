@@ -90,7 +90,7 @@ test("a PDF, image or video drop and an attached PDF show in the doc's flow, the
   const { html } = await renderMarkdownCached(
     "embed-kinds-browser.md",
     async () =>
-      `# Doc\n\n![CV](${CV})\n\n${embed(PDF)}${embed(IMAGE)}${embed(VIDEO)}${embed(LONG)}${embed(HUGE)}![Letter](${CV_PAST_CAP})\n`,
+      `# Doc\n\n![CV](${CV})\n\n${embed(PDF)}${embed(IMAGE)}${embed(VIDEO)}${embed(LONG)}${embed(HUGE)}![Letter](${CV_PAST_CAP})\n\n${embed(IMAGE)}${embed(VIDEO)}`,
   )
   // The doc's PDF boxes on this Drop get their file, as DropViewer sends the doc (useAttachmentData).
   const srcdoc = planDocument("markdown", "", false, deferPdfs(html, "https://drop.test"))
@@ -282,6 +282,14 @@ test("a PDF, image or video drop and an attached PDF show in the doc's flow, the
   )
   const firstImage = await image.evaluate((element) => element.src)
   assert.match(firstImage, /^blob:null\//)
+  const copies = () =>
+    doc.$$eval('figure[data-kind="image"] > img', (images) =>
+      images.map((img) => [img.src, img.getAttribute("data-comment-id")]),
+    )
+  assert.deepEqual(await copies(), [
+    [firstImage, `drop-embed:${IMAGE}`],
+    [firstImage, `drop-embed:${IMAGE}:1`],
+  ])
   await doc.evaluate(async (url) => {
     dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }))
     dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }))
@@ -312,9 +320,15 @@ test("a PDF, image or video drop and an attached PDF show in the doc's flow, the
     ),
     "revoked",
   )
+  const replaced = await copies()
+  assert.equal(replaced[0][0], replaced[1][0])
   const video = await doc.waitForSelector(`${box(VIDEO)}[data-kind="video"] > video`)
   const first = await video.evaluate((element) => element.src)
   assert.match(await video.evaluate((element) => `${element.controls} ${element.src}`), /^true blob:/)
+  assert.deepEqual(
+    await doc.$$eval('figure[data-kind="video"] > video', (videos) => videos.map((el) => el.src)),
+    [first, first],
+  )
   // Its bytes are let go once the box shows something else.
   await page.evaluate((link) => {
     frames[0].postMessage({ __drop: true, type: "embed-data", link, error: "Gone." }, "*")
