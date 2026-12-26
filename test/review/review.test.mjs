@@ -58,7 +58,7 @@ const { default: dropCommentsPost } = await import("../../server/api/drops/[id]/
 const { default: reviewScript } = await import("../../server/routes/review.js.get.ts")
 const { default: reviewPresenceScript } = await import("../../server/routes/review-presence.js.get.ts")
 const { default: publish } = await import("../../server/mcp/tools/publish.ts")
-const { default: readDrop } = await import("../../server/mcp/tools/read_drop.ts")
+const { default: readDrop, byPage } = await import("../../server/mcp/tools/read_drop.ts")
 const { default: readFile } = await import("../../server/mcp/tools/read_file.ts")
 const { default: updateDrop } = await import("../../server/mcp/tools/update_drop.ts")
 const { default: replyTool } = await import("../../server/mcp/tools/reply.ts")
@@ -1440,6 +1440,29 @@ test("acknowledging a site list preserves unread comments on other pages and out
   assert.equal(pricing.threads.length, 1)
   assert.equal((await json(await acknowledge([pricing.threads[0].messageId]))).unseen.count, 1)
   assert.equal((await json(await count(reader.token, "/"))).unseen.count, 1)
+})
+
+test("read_drop groups a large review in comment order and reads each page once", () => {
+  let reads = 0
+  const items = Array.from({ length: 10_000 }, (_, n) => ({
+    n,
+    createdAt: n,
+    get page() {
+      reads++
+      return n === 0 ? "/about" : n === 1 ? null : `/pricing?plan=${n}#faq`
+    },
+  }))
+  const groups = byPage(items, "/about#team")
+  assert.equal(reads, items.length)
+  assert.deepEqual(
+    groups.map(({ path, asked }) => [path, asked]),
+    [
+      ["/about", true],
+      ["/pricing", false],
+      ["/", false],
+    ],
+  )
+  assert.deepEqual(groups[1].items.map((item) => item.n), items.slice(2).map((item) => item.n))
 })
 
 test("read_drop lists a site's comments as page content, and update_drop resolves them", async () => {

@@ -514,14 +514,14 @@ const latest = (list: SiteReviewItem[]) => Math.max(...list.map((item) => item.c
 
 const pathOf = (page: string | null) => (page ?? "/").replace(/[?#].*$/, "") || "/"
 
-function byPage(items: SiteReviewItem[], page: string | null) {
-  const groups = new Map<string, SiteReviewItem[]>()
-  for (const item of items) groups.set(pathOf(item.page), [...(groups.get(pathOf(item.page)) ?? []), item])
+export function byPage(items: SiteReviewItem[], page: string | null) {
+  const groups = Map.groupBy(items, (item) => pathOf(item.page))
+  const asked = page === null ? null : pathOf(page)
   return [...groups]
     .map(([path, list]) => ({
       path,
       items: list,
-      asked: page !== null && path === pathOf(page),
+      asked: path === asked,
     }))
     .sort((a, b) => Number(b.asked) - Number(a.asked) || latest(b.items) - latest(a.items))
 }
