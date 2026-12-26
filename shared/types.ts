@@ -45,6 +45,7 @@ export interface DropSummary {
   updatedAt: number
   placedAt: number
   paths?: string[]
+  fileCount?: number
   server?: AppServer
   expiresAt: number | null
   lifetime: Lifetime

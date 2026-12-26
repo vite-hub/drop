@@ -338,6 +338,7 @@ export const ReportActionSchema = v.object({ action: v.picklist(["dismiss", "qua
 export const PeeksQuerySchema = v.object({ ids: v.pipe(v.string(), v.maxLength(90 * 24)) })
 
 export const DropsQuerySchema = v.object({
+  omit: v.optional(v.string()),
   q: v.optional(v.string()),
   kind: v.optional(v.string()),
   folder: v.optional(v.pipe(v.string(), v.maxLength(600))),
@@ -348,7 +349,10 @@ export const DropsQuerySchema = v.object({
   limit: v.optional(v.pipe(v.string(), v.regex(/^[1-9]\d{0,2}$/))),
 })
 
-export const DropTreeQuerySchema = v.object({ open: v.optional(v.pipe(v.string(), v.maxLength(100))) })
+export const DropTreeQuerySchema = v.object({
+  omit: v.optional(v.string()),
+  open: v.optional(v.pipe(v.string(), v.maxLength(100))),
+})
 
 export const SearchQuerySchema = v.object({ q: v.optional(v.string()), kind: v.optional(v.string()) })
 export const LinkQuerySchema = v.object({ v: v.optional(v.string()) })
