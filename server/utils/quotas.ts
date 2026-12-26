@@ -8,10 +8,10 @@ import { PUBLISH_BURST, publishBurst } from "./publish-burst"
 import {
   MAX_APP_BYTES,
   MAX_APP_FILES,
-  MAX_FILE_BYTES,
   MAX_LARGE_FILE_BYTES,
   SERVER_APP_UNPACKED,
   MIB,
+  fileSizeError,
   planLimits,
   quotaFailure,
   quotaToolFailure,
@@ -107,12 +107,9 @@ async function ownerLimits(ownerId: string) {
   return { enabled: config.enabled, plan, paid, limits, app }
 }
 
-const TEXT_FILE = /\.(md|markdown|html?|txt|excalidraw)$/i
-
-export function requireFileSize(file: { name: string; size: number }, limit = MAX_LARGE_FILE_BYTES) {
-  const most = TEXT_FILE.test(file.name) ? MAX_FILE_BYTES : limit
-  if (file.size > most)
-    throw new HTTPError({ status: 413, statusText: `The file exceeds the ${most / MIB} MiB limit.` })
+export function requireFileSize(file: { name: string; size: number }, limit?: number) {
+  const statusText = fileSizeError(file, limit)
+  if (statusText) throw new HTTPError({ status: 413, statusText })
 }
 
 export async function ownerFileBytes(who: Identity, ownerId: string) {
