@@ -525,3 +525,44 @@ test(
     await context.close()
   },
 )
+
+test("scrolling a peer's selection skips text outside its endpoints", { timeout: 30_000 }, async (t) => {
+  const browser = await chromium.launch()
+  t.onTestFinished(() => browser.close())
+  const { context, page } = await open(browser)
+  await page.waitForFunction(() => window.__presence)
+  await page.evaluate(() => {
+    const padding = "<span>x</span>".repeat(100)
+    const article = document.createElement("article")
+    article.style.height = "2000px"
+    document.body.prepend(article)
+    article.innerHTML = padding + "<br><b>first</b><style>b { color: red }</style><em>last</em><br>" + padding
+  })
+  await page.evaluate(
+    (ben) =>
+      window.__presence.set(2, ben, {
+        active: true,
+        at: location.href,
+        selection: { selector: "article", start: 102, end: 107 },
+      }),
+    BEN,
+  )
+  const boxes = page.locator("drop-review .ps i")
+  await boxes.first().waitFor()
+  const positions = () => boxes.evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().top))
+  const before = await positions()
+  assert.equal(before.length, 2)
+  await page.evaluate(() => {
+    const { value: next } = Object.getOwnPropertyDescriptor(TreeWalker.prototype, "nextNode")
+    window.skippedTextVisits = 0
+    TreeWalker.prototype.nextNode = function () {
+      const node = Reflect.apply(next, this, [])
+      if (node?.parentElement?.matches("article > span")) window.skippedTextVisits++
+      return node
+    }
+    scrollBy(0, 10)
+  })
+  await expect.poll(positions).toEqual(before.map((top) => top - 10))
+  assert.equal(await page.evaluate(() => window.skippedTextVisits), 0)
+  await context.close()
+})

@@ -15,10 +15,14 @@ export const PRESENCE_CURSORS = String.raw`function mountCursors(root, under, { 
     const r = el.getBoundingClientRect();
     return { selector: pathOf(el), x: r.width ? Math.round(((x - r.left) / r.width) * 1000) : 0, y: r.height ? Math.round(((y - r.top) / r.height) * 1000) : 0 };
   }
-  function textIn(el) {
+  function textIn(el, range) {
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, { acceptNode: (node) => (node.parentElement && node.parentElement.closest("style, script") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
     const out = [];
-    while (walker.nextNode()) out.push(walker.currentNode);
+    if (range) {
+      walker.currentNode = range.startContainer;
+      out.push(walker.currentNode);
+    }
+    while (walker.currentNode !== range?.endContainer && walker.nextNode()) out.push(walker.currentNode);
     return out;
   }
   function selectionOf(range) {
@@ -161,8 +165,8 @@ export const PRESENCE_CURSORS = String.raw`function mountCursors(root, under, { 
     if (el.nodeType !== 1) el = el.parentElement;
     if (!el) return [];
     const boxes = [];
-    for (const text of textIn(el)) {
-      if (!range.intersectsNode(text) || getComputedStyle(text.parentElement).visibility !== "visible") continue;
+    for (const text of textIn(el, range)) {
+      if (getComputedStyle(text.parentElement).visibility !== "visible") continue;
       const clip = clipFor(text.parentElement, clips), part = document.createRange();
       part.selectNodeContents(text);
       if (text === range.startContainer) part.setStart(text, range.startOffset);
