@@ -77,3 +77,41 @@ test("an image's link button copies the file's own address, not the data: URL th
   // The click copied; it didn't open the image's zoom.
   assert.deepEqual(await posted(page, "image"), [])
 })
+
+test("redrawing image links batches layout and keeps buttons aligned after scrolling", async () => {
+  await using browser = await chromium.launch()
+  const { page, frame } = await open(browser)
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send("Performance.enable")
+  const layouts = async () =>
+    (await cdp.send("Performance.getMetrics")).metrics.find((m) => m.name === "LayoutCount").value
+  await frame.evaluate(async () => {
+    const article = document.querySelector("article.typeset")
+    const image = article.querySelector("img[data-drop-src]")
+    image.style.cssText = "width:260px;height:120px"
+    for (let i = 0; i < 40; i++) article.append(image.cloneNode())
+    await document.fonts.ready
+    scrollTo(0, 500)
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+  })
+  const before = await layouts()
+  const aligned = await frame.evaluate(() => {
+    document.dispatchEvent(new Event("drop:morphed"))
+    const buttons = document
+      .querySelector("drop-comments")
+      .shadowRoot.querySelectorAll('[aria-label="Copy image link"]')
+    const images = document.querySelectorAll("article.typeset img[data-drop-src]")
+    return (
+      scrollY > 0 &&
+      buttons.length === 41 &&
+      [...buttons].every((button, i) => {
+        const box = button.getBoundingClientRect()
+        const image = images[i].getBoundingClientRect()
+        return Math.abs(box.right - image.right + 6) < 1 && Math.abs(box.top - image.top - 6) < 1
+      })
+    )
+  })
+  const count = (await layouts()) - before
+  assert.ok(aligned)
+  assert.ok(count < 10, `redrawing 41 image links took ${count} layouts`)
+})
