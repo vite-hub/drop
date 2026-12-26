@@ -1,7 +1,10 @@
-export function pageAt(pages: string[], path: string): string | null {
+export function pageAt(pages: string[] | ReadonlySet<string>, path: string): string | null {
   const clean = path.replace(/^\/+/, "")
   const candidates = [clean, `${clean.replace(/\/$/, "")}/index.html`.replace(/^\//, ""), `${clean}.html`]
-  return candidates.find((candidate) => candidate && pages.includes(candidate)) ?? null
+  for (const candidate of candidates) {
+    if (candidate && (Array.isArray(pages) ? pages.includes(candidate) : pages.has(candidate))) return candidate
+  }
+  return null
 }
 
 export const pageUrl = (page: string): string =>
