@@ -292,10 +292,11 @@ const ofKinds = (kinds?: DropKind[]) => (kinds?.length ? inArray(drops.kind, kin
 export async function listDrops(
   who: Identity,
   event?: H3Event,
-  options: { trash?: boolean; query?: string; kinds?: DropKind[]; limit?: number } = {},
+  options: { appPaths?: boolean; trash?: boolean; query?: string; kinds?: DropKind[]; limit?: number } = {},
 ): Promise<DropSummary[]> {
   const { days } = expiryPolicy(event)
   const owned = eq(drops.ownerId, who.userId)
+  const ownerId = options.appPaths === false ? undefined : who.userId
   if (options.trash) {
     const rows = await resolveRows(
       await db
@@ -306,7 +307,7 @@ export async function listDrops(
     )
     const trashedIds = new Set(rows.map((row) => row.id))
     const listed = rows.filter((row) => !row.ancestors?.some((ancestor) => trashedIds.has(ancestor.id)))
-    const summaries = await summarize(listed, days, { ownerId: who.userId })
+    const summaries = await summarize(listed, days, { ownerId })
     return summaries.sort((a, b) => b.trashedAt! - a.trashedAt!)
   }
   const words = searchWords(options.query)
@@ -316,7 +317,7 @@ export async function listDrops(
     : and(isNull(drops.parentId), eq(drops.teamFolder, false))
   const found = await dropsMatching(and(owned, scope, not(inTrash(days))), words, options.limit ?? 500)
   const rows = (await resolveRows(found.rows, days)).filter((row) => !row.expired)
-  return summarize(rows, days, { ownerId: who.userId, path: deep, snippets: found.snippets })
+  return summarize(rows, days, { ownerId, path: deep, snippets: found.snippets })
 }
 
 export async function listTree(who: Identity, event?: H3Event, open?: string): Promise<DropTree> {
@@ -341,7 +342,7 @@ export async function listTree(who: Identity, event?: H3Event, open?: string): P
 export async function listFolder(
   folder: DropRow,
   event?: H3Event,
-  options: { query?: string; kinds?: DropKind[]; who?: Identity | null; limit?: number } = {},
+  options: { appPaths?: boolean; query?: string; kinds?: DropKind[]; who?: Identity | null; limit?: number } = {},
 ): Promise<DropSummary[]> {
   const { days } = expiryPolicy(event)
   const words = searchWords(options.query)
@@ -360,7 +361,7 @@ export async function listFolder(
     .filter((row) => folder.expired || !row.expired)
     .map((row) => ({ ...row, ownerBanned: folder.ownerBanned }))
   const summaries = await summarize(listed, days, {
-    ownerId: folder.teamFolder ? undefined : folder.ownerId,
+    ownerId: folder.teamFolder || options.appPaths === false ? undefined : folder.ownerId,
     path: deep,
     below: folder.id,
     snippets: found.snippets,
@@ -1299,7 +1300,7 @@ async function bodyOf(
   const detail: Partial<DropDetail> = {}
   let cachedExcerpt: string | null | undefined
   if (row.kind === "folder") {
-    detail.children = await listFolder(row, event, { who })
+    detail.children = await listFolder(row, event, { who, appPaths: appText !== "agent" })
     detail.items = detail.children.length
   }
   if (row.kind === "app" && !row.server) {

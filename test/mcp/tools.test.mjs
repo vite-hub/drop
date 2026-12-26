@@ -12,6 +12,7 @@ import { sessionLink } from "../../shared/agents.ts"
 import {
   flushComments,
   objects,
+  queries,
   sql,
   state,
   migrate,
@@ -2992,6 +2993,39 @@ test("reply with resolve: true after the agent already resolved the comment leav
   assert.ok(
     again.replies.every((item) => item.createdAt <= again.resolvedAt),
     "resolves takes back a thread someone replied to after it was resolved",
+  )
+})
+
+test("agent lists skip app paths at the top level, in folders and in Trash", async () => {
+  insertDrop("box", { kind: "folder", blob_key: null })
+  for (const [id, fields] of [
+    ["root", {}],
+    ["inside", { parent_id: "box" }],
+    ["gone", { trashed_at: Date.now(), trash_reason: "deleted" }],
+  ]) {
+    insertDrop(id, { kind: "app", blob_key: null, ...fields })
+    sql.prepare("INSERT INTO drop_files (drop_id, path, blob_key, size) VALUES (?, 'index.html', ?, 1)").run(id, id)
+  }
+  queries.length = 0
+  for (const [input, id] of [
+    [{}, "root"],
+    [{ folder: "box" }, "inside"],
+    [{ trash: true }, "gone"],
+  ]) {
+    const { drops } = (await call(listDrops, input)).structuredContent
+    assert.deepEqual(
+      drops.filter((drop) => drop.kind === "app").map((drop) => drop.id),
+      [id],
+    )
+  }
+  const folder = await call(readDrop, { id: "box" })
+  assert.deepEqual(
+    folder.structuredContent.children.map((child) => child.id),
+    ["inside"],
+  )
+  assert.equal(
+    queries.some(({ query }) => /from "drop_files"/i.test(query)),
+    false,
   )
 })
 

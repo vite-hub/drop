@@ -60,10 +60,10 @@ export default defineMcpTool({
     if (folder && (!inside || inside.kind !== "folder" || !permissions(inside, who).view))
       throw new HTTPError({ status: 404, message: `No folder with id ${folder}.` })
     const list = inside
-      ? listFolder(inside, event, { query, kinds, who })
+      ? listFolder(inside, event, { query, kinds, who, appPaths: false })
       : sharedWithMe
         ? listSharedWithMe(who, event)
-        : listDrops(who, event, trash ? { trash } : { query, kinds })
+        : listDrops(who, event, { trash, query, kinds, appPaths: false })
     const [all, usage] = await Promise.all([list, getUsage(who.userId)])
     const matched = all.filter(
       (drop) =>
