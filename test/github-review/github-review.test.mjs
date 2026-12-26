@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { H3Event } from "vite-hub/server"
 import { mcpClient } from "../mcp/client.mjs"
 import { afterEach, beforeEach, test, vi } from "vite-plus/test"
-import { insertDrop, migrate, objects, reset, sql, state, who } from "../cost/harness.mjs"
+import { insertDrop, migrate, objects, queries, reset, sql, state, who } from "../cost/harness.mjs"
 
 const { default: commentsPost } = await import("../../server/api/drops/[id]/comments.post.ts")
 const { default: reviewGet } = await import("../../server/api/drops/[id]/github-review.get.ts")
@@ -351,6 +351,29 @@ test("a drop lists the drops that share its pull request, with what is left to s
   const after = await list()
   assert.deepEqual(state(after), { first: [0, true], second: [2, false] })
   assert.match(after.find((row) => row.id === "second").path, /^\/d\/[^/]+\/second$/)
+})
+
+test("review counts skip empty drops and attachments but include resolved threads", async () => {
+  insertDrop("folder", { kind: "folder", blob_key: null, share: "private" })
+  const child = { parent_id: "folder", share: "private" }
+  insertDrop("pr-link", { ...child, kind: "link", blob_key: null, site_url: PR })
+  for (let i = 0; i < 220; i++) insertDrop(`doc${i}`, child)
+  await connect()
+  await comment("doc73", "Already resolved here")
+  sql.exec("UPDATE vitehub_comment_threads SET status = 'resolved'")
+  reviewHistory()
+  const list = () => within(reviewGet, request("/api/drops/doc0/github-review", { params: { id: "doc0" } }))
+  queries.length = 0
+  const rows = await list()
+  assert.equal(rows.length, 220)
+  assert.deepEqual(
+    rows.filter((row) => row.pending).map((row) => row.id),
+    ["doc73"],
+  )
+  assert.equal(queries.filter(({ query }) => query.includes('from "comment_attachments"')).length, 0)
+  assert.ok(queries.filter(({ query }) => query.includes('from "vitehub_comment_threads"')).length <= 3)
+  state.who = { ...who, userId: "other" }
+  await assert.rejects(list(), { status: 404 })
 })
 
 test("a changed folder PR rejects a stale verdict without calling GitHub", async () => {
