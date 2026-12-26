@@ -6,6 +6,12 @@ import { requireIdentity } from "../../utils/identity"
 export default defineValidatedHandler({
   validate: { query: DropTreeQuerySchema },
   async handler(event) {
-    return listTree(await requireIdentity(event), event, event.url.searchParams.get("open") || undefined)
+    const query = event.url.searchParams
+    return listTree(
+      await requireIdentity(event),
+      event,
+      query.get("open") || undefined,
+      query.get("omit") === "assets" ? "pages" : undefined,
+    )
   },
 })

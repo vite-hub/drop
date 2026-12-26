@@ -975,11 +975,14 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
         setTimeout(() => { chip.innerHTML = LINK_ICON; chip.setAttribute("aria-label", label); }, 1400);
       };
     }
-    const widths = chips.map(([chip]) => chip.offsetWidth);
-    chips.forEach(([chip, r], i) => {
-      chip.style.left = r.right + scrollX - widths[i] - 6 + "px";
-      chip.style.top = r.top + scrollY + 6 + "px";
-    });
+    if (chips.length) {
+      const widths = chips.map(([chip]) => chip.offsetWidth);
+      const x = scrollX, y = scrollY;
+      chips.forEach(([chip, r], i) => {
+        chip.style.left = r.right + x - widths[i] - 6 + "px";
+        chip.style.top = r.top + y + 6 + "px";
+      });
+    }
     for (const el of watched) if (el !== document.documentElement && !nextW.has(el)) { resized.unobserve(el); watched.delete(el); }
     nextW = null;
     if (unplaced.join() !== lastUnplaced) { lastUnplaced = unplaced.join(); post({ type: "unplaced", ids: unplaced }); }
