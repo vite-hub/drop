@@ -3013,11 +3013,20 @@ test("agent lists skip app paths at the top level, in folders and in Trash", asy
     [{ trash: true }, "gone"],
   ]) {
     const { drops } = (await call(listDrops, input)).structuredContent
-    assert.deepEqual(drops.filter((drop) => drop.kind === "app").map((drop) => drop.id), [id])
+    assert.deepEqual(
+      drops.filter((drop) => drop.kind === "app").map((drop) => drop.id),
+      [id],
+    )
   }
   const folder = await call(readDrop, { id: "box" })
-  assert.deepEqual(folder.structuredContent.children.map((child) => child.id), ["inside"])
-  assert.equal(queries.some(({ query }) => /from "drop_files"/i.test(query)), false)
+  assert.deepEqual(
+    folder.structuredContent.children.map((child) => child.id),
+    ["inside"],
+  )
+  assert.equal(
+    queries.some(({ query }) => /from "drop_files"/i.test(query)),
+    false,
+  )
 })
 
 test("list_drops rejects misspelled filters instead of listing unrelated drops", async () => {
