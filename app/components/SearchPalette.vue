@@ -57,6 +57,7 @@ const searched = computed(() => {
   return pool.find(matches) ?? (new Set(starting.map((drop) => drop.id)).size === 1 ? starting[0] : undefined)
 })
 
+const unknownFolder = computed(() => Boolean(named.value) && !searched.value)
 const request = computed(() => ({
   url: searched.value ? "/api/drops" : "/api/search",
   query: {
@@ -68,6 +69,7 @@ const request = computed(() => ({
 const asked = refDebounced(request, 150)
 const { data: found, status } = useApi<DropSummary[]>(() => asked.value.url, {
   key: keys.search,
+  enabled: () => open.value && !!term.value.trim() && !unknownFolder.value,
   query: computed(() => asked.value.query),
   default: () => [],
   immediate: false,
@@ -257,8 +259,7 @@ const topResults = computed<CommandPaletteGroup<CommandPaletteItem>[]>(() => {
   ]
 })
 
-const settled = computed(() => JSON.stringify(asked.value) === JSON.stringify(request.value))
-const unknownFolder = computed(() => Boolean(named.value) && !searched.value)
+const settled = computed(() => toRaw(asked.value) === request.value)
 const groups = computed<CommandPaletteGroup<CommandPaletteItem>[]>(() => [
   ...topResults.value,
   ...(filtered.value
