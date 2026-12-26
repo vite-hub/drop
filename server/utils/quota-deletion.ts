@@ -72,8 +72,6 @@ export async function deleteRetainedDrops(
 ) {
   const token = crypto.randomUUID()
   const now = Date.now()
-  // A move can commit while the previous batch drains. Walk up from just this
-  // batch inside the transaction, using UNION to stop on parent cycles.
   const eligible = sql`(
     WITH RECURSIVE ancestors(candidate, id) AS (
       SELECT id, id FROM drops WHERE id IN (SELECT value FROM json_each(${JSON.stringify(rows.map((row) => row.id))}))
