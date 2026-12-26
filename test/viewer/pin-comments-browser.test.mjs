@@ -733,3 +733,53 @@ test("on touch, holding a selection keeps the draft highlight and drops the nati
   }))
   assert.deepEqual(state, { ranges: 0, draftHighlight: 1 })
 }, 30_000)
+
+test("scrolling a selection moves its toolbar without reading the whole article again", async ({ onTestFinished }) => {
+  const browser = await chromium.launch()
+  onTestFinished(() => browser.close())
+  const { page, frame } = await open(browser, 900, [], view, "<p>before</p><p>one</p><p>two</p>".repeat(40))
+  await frame.evaluate(() => {
+    const article = document.querySelector("article")
+    const paragraphs = article.querySelectorAll("p")
+    getSelection().setBaseAndExtent(paragraphs[1].firstChild, 0, paragraphs[2].firstChild, 3)
+  })
+  const latest = async () => {
+    const result = await page.waitForFunction(() => window.posts.find((m) => m.type === "selection"))
+    await page.evaluate(() => {
+      window.posts = []
+    })
+    return result.jsonValue()
+  }
+  const first = await latest()
+  assert.equal(first.quote, "one two")
+  await frame.evaluate(() => {
+    const article = document.querySelector("article")
+    window.reads = 0
+    Object.defineProperty(article, "innerText", {
+      get() {
+        window.reads++
+        return Reflect.get(HTMLElement.prototype, "innerText", article)
+      },
+    })
+    scrollBy(0, 50)
+  })
+  const moved = await latest()
+  assert.deepEqual(moved, {
+    ...first,
+    rect: { ...first.rect, top: first.rect.top - 50, bottom: first.rect.bottom - 50 },
+  })
+  assert.equal(await frame.evaluate(() => window.reads), 0)
+  await frame.evaluate(() => {
+    document.querySelector("article p").firstChild.data = "updated"
+    scrollBy(0, 50)
+  })
+  assert.equal((await latest()).quoteContext.prefix, "updated")
+  await frame.evaluate(() => {
+    const p = document.querySelectorAll("article p")
+    getSelection().setBaseAndExtent(p[4].firstChild, 0, p[5].firstChild, 3)
+    scrollBy(0, 50)
+  })
+  assert.match((await latest()).quoteContext.prefix, /onetwobefore$/)
+  await frame.evaluate(() => getSelection().removeAllRanges())
+  assert.equal((await latest()).clear, true)
+}, 30_000)

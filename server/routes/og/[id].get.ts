@@ -2,6 +2,7 @@ import { useLogger } from "evlog/nitro/v3"
 import { defineHandler, getValidatedRouterParams, type H3Event, redirect } from "vite-hub/server"
 import { useStorage } from "nitro/storage"
 import * as v from "valibot"
+import { isBrowserAvailable } from "vite-hub/browser"
 import { requireRateLimit } from "vite-hub/rate-limit"
 import { clientAddress } from "../../utils/client-address"
 import { renderOgPng } from "../../utils/code-image-png"
@@ -38,7 +39,7 @@ export default defineHandler(async (event) => {
   })
   if (cached) return png(event, cached)
 
-  if (!(await rendersAllowed(event))) return generic()
+  if (!(await rendersAllowed(event)) || !isBrowserAvailable()) return generic()
   const source = blobKey
     ? await readText(blobKey).catch((error: unknown) => {
         useLogger(event).warn("OG card source read failed", {

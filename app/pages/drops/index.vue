@@ -160,19 +160,13 @@ const warm = useWarmRows((id) => {
 })
 function walk(event: KeyboardEvent) {
   if (event.key === "Escape" && selected.value) return void (selected.value = null)
-  const across = layout.value === "grid" ? columns() : 1
-  const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: across, ArrowUp: -across }[event.key]
+  const step = dropGridStep(event.key, layout.value === "grid" ? list.value : null)
   if (!step || !order.value.length) return
   event.preventDefault()
   const at = order.value.findIndex((drop) => drop.id === selected.value)
   const next = order.value[Math.min(order.value.length - 1, Math.max(0, at === -1 ? 0 : at + step))]!
   if (wide.value) selected.value = next.id
   list.value?.querySelector<HTMLElement>(`[data-id="${next.id}"] a`)?.focus()
-}
-function columns() {
-  const cards = [...(list.value?.querySelectorAll<HTMLElement>("ul[data-grid] > li") ?? [])]
-  const top = cards[0]?.offsetTop
-  return Math.max(1, cards.filter((card) => card.offsetTop === top).length)
 }
 async function trashOne(drop: DropSummary) {
   if ((await remove(drop)) && selected.value === drop.id) selected.value = null
