@@ -4,7 +4,23 @@ import { QuotaFailureSchema, type QuotaFailure } from "#shared/quotas"
 
 // doctor-disable-next-line nuxt/fetch/keyed-composable-registration-required -- Nuxt registers createUseFetch exports from composables/ itself (the build passes useApi its key); Doctor's manifest stringifies those entries to "[object Object]"
 export const useApi = createUseFetch((defaults) => {
-  if (import.meta.client) return {}
+  if (import.meta.client) {
+    const { key, getCachedData } = defaults
+    if (getCachedData && key) {
+      const app = useNuxtApp()
+      watchSyncEffect((onCleanup) => {
+        const id = toValue(key)
+        onCleanup(() => {
+          void nextTick(() => {
+            if (app._asyncData[id]?._deps !== 0) return
+            delete app._asyncData[id]
+            clearNuxtData(id)
+          })
+        })
+      })
+    }
+    return {}
+  }
   const origin = useRequestURL().origin
   const page = useRequestEvent()
   return {
