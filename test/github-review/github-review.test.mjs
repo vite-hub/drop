@@ -355,6 +355,29 @@ test("a drop lists the drops that share its pull request, with what is left to s
   assert.match(after.find((row) => row.id === "second").path, /^\/d\/[^/]+\/second$/)
 })
 
+test("review counts skip empty drops and attachments but include resolved threads", async () => {
+  insertDrop("folder", { kind: "folder", blob_key: null, share: "private" })
+  const child = { parent_id: "folder", share: "private" }
+  insertDrop("pr-link", { ...child, kind: "link", blob_key: null, site_url: PR })
+  for (let i = 0; i < 220; i++) insertDrop(`doc${i}`, child)
+  await connect()
+  await comment("doc73", "Already resolved here")
+  sql.exec("UPDATE vitehub_comment_threads SET status = 'resolved'")
+  reviewHistory()
+  const list = () => within(reviewGet, request("/api/drops/doc0/github-review", { params: { id: "doc0" } }))
+  queries.length = 0
+  const rows = await list()
+  assert.equal(rows.length, 220)
+  assert.deepEqual(
+    rows.filter((row) => row.pending).map((row) => row.id),
+    ["doc73"],
+  )
+  assert.equal(queries.filter(({ query }) => query.includes('from "comment_attachments"')).length, 0)
+  assert.ok(queries.filter(({ query }) => query.includes('from "vitehub_comment_threads"')).length <= 3)
+  state.who = { ...who, userId: "other" }
+  await assert.rejects(list(), { status: 404 })
+})
+
 test("a changed folder PR rejects a stale verdict without calling GitHub", async () => {
   insertDrop("folder", { kind: "folder", blob_key: null })
   insertDrop("pr-link", { kind: "link", parent_id: "folder", blob_key: null, site_url: OTHER_PR })
