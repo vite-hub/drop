@@ -28,6 +28,9 @@ patchedDependencies:
   # basic auth without a Node request, and request middlewares registered only for features in use. Delete when
   # Baroshem/nuxt-security#769 ships.
   nuxt-security@2.7.0: patches/nuxt-security@2.7.0.patch
+  # Stops the frame loop that waits for collaborators' lasers while a board has no collaborators, so an open board
+  # idles at no CPU. Excalidraw's main branch already dropped the loop; delete at the next Excalidraw release.
+  "@excalidraw/excalidraw@0.18.1": patches/@excalidraw__excalidraw@0.18.1.patch
 
 # Only workerd (local Workers runtime) needs its install script.
 allowBuilds:
