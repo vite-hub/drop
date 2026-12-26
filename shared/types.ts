@@ -278,6 +278,7 @@ export interface FolderReview {
   folder: { id: string; link: string; slug: string; title: string }
   at: number
   items: FolderReviewItem[]
+  adds?: true
 }
 
 export interface GitHubPull {

@@ -90,8 +90,10 @@ export function useShareUrl(
 
 const refresh = () => refreshNuxtData([...LISTS, keys.usage])
 
-const refreshAfterCreate = (parent?: Pick<DropSummary, "id">) =>
+const refreshAfterCreate = (parent?: Pick<DropSummary, "id">) => {
+  if (parent) invalidatePrefetchedFolder(parent.id)
   void refreshNuxtData([...LISTS, keys.usage, ...(parent ? [keys.folder(parent.id), keys.drop(parent.id)] : [])])
+}
 
 export function useDropActions() {
   const { data: cached } = useNuxtData<DropSummary[]>(keys.drops)

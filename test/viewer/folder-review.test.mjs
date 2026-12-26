@@ -7,6 +7,7 @@ import { useViewerKey } from "../../app/composables/useViewerKey.ts"
 import { keys } from "../../app/utils/keys.ts"
 import {
   clearPrefetched,
+  invalidatePrefetchedFolder,
   carryPrefetched,
   duringSessionChange,
   holdPrefetched,
@@ -422,4 +423,18 @@ test.each([0, 150_000])("an image neighbour's file is warm after %d ms in a visi
   } finally {
     scope.stop()
   }
+})
+
+test("creating a drop expires sibling tabs only in its folder", async () => {
+  const sibling = prefetchedDropKey(keys.drop("b"))
+  const linked = prefetchedDropKey(keys.drop("c"), "folder")
+  const other = prefetchedDropKey(keys.drop("d"))
+  for (const key of [sibling, linked, other]) {
+    const id = key === other ? "other" : "folder"
+    await prefetch(key, async () => ({ folderReview: { folder: { id } } }))
+  }
+  invalidatePrefetchedFolder("folder")
+  assert.equal(await takePrefetched(sibling), undefined)
+  assert.equal(await takePrefetched(linked), undefined)
+  assert.ok(await takePrefetched(other))
 })
