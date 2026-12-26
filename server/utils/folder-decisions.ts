@@ -5,7 +5,7 @@ import { childReviews, type DropRow, listFolder } from "./drops"
 import type { Identity } from "./identity"
 
 export async function folderDecisions(folder: DropRow, who: Identity, event: H3Event) {
-  const children = await listFolder(folder, event, { who })
+  const children = await listFolder(folder, event, { who, appPaths: false })
   const reviews = await childReviews(folder, children, who, event.url.origin, event)
   const rows: Record<string, FolderRowStatus> = {}
   for (const child of children) {

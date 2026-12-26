@@ -19,7 +19,7 @@ interface FolderComment {
 }
 
 export async function folderComments(folder: DropRow, who: Identity | null, event: H3Event) {
-  const children = await listFolder(folder, event, { who })
+  const children = await listFolder(folder, event, { who, appPaths: false })
   const targetOf = (child: DropSummary) =>
     child.kind === "link" && child.href ? linkedDropTarget(child.href, event.url.origin) : null
   const found = await findDrops(
