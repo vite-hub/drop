@@ -1,6 +1,6 @@
 import { publicationSession } from "../agent-mentions"
 import type { AgentMetadata } from "#shared/agent"
-import { and, eq, exists, inArray, isNotNull, isNull, lte, ne, notExists, sql } from "drizzle-orm"
+import { and, eq, exists, gt, inArray, isNotNull, isNull, lte, ne, notExists, sql } from "drizzle-orm"
 import { type H3Event, HTTPError } from "vite-hub/server"
 import * as v from "valibot"
 import { blob, detectContentType } from "vite-hub/blob"
@@ -147,16 +147,23 @@ async function queueBlobCleanup(keys: string[], cleanupNotBefore: number) {
   }
 }
 
-export async function drainBlobCleanup() {
-  await deleteBlobKeys(
-    (
+const BLOB_DRAIN_PAGE = 90
+
+export async function drainBlobCleanup(pages = 1) {
+  let after = ""
+  for (let page = 0; page < pages; page++) {
+    const keys = (
       await db
         .select({ key: blobCleanup.blobKey })
         .from(blobCleanup)
-        .where(lte(blobCleanup.createdAt, Date.now()))
-        .limit(20)
-    ).map((item) => item.key),
-  )
+        .where(and(lte(blobCleanup.createdAt, Date.now()), gt(blobCleanup.blobKey, after)))
+        .orderBy(blobCleanup.blobKey)
+        .limit(BLOB_DRAIN_PAGE)
+    ).map((item) => item.key)
+    await deleteBlobKeys(keys)
+    if (keys.length < BLOB_DRAIN_PAGE) return
+    after = keys.at(-1)!
+  }
 }
 
 export async function deleteBlobKeys(keys: string[], cleanupNotBefore = Date.now()) {

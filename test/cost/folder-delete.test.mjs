@@ -1,10 +1,21 @@
 import assert from "node:assert/strict"
 import { beforeEach, test } from "vite-plus/test"
-import { insertDrop, insertVersion, migrate, objects, reset, roundTrips, sql, state, threads } from "./harness.mjs"
+import {
+  insertDrop,
+  insertVersion,
+  migrate,
+  objects,
+  queries,
+  reset,
+  roundTrips,
+  sql,
+  state,
+  threads,
+} from "./harness.mjs"
 
 state.liveEditing = true
 const { default: comments } = await import("../../server/comments.ts")
-const { deleteDrop, findDrop } = await import("../../server/utils/drops.ts")
+const { deleteDrop, deleteExpiredDrops, drainBlobCleanup, findDrop } = await import("../../server/utils/drops.ts")
 const { drainCommentCleanup } = await import("../../server/utils/comments.ts")
 
 migrate()
@@ -147,4 +158,160 @@ test("a document moved out between batches keeps its files and comments", async 
   assert.deepEqual(left().threads, [`drop:${id}`])
   assert.equal(objects.size, 4)
   assert.ok(objects.has(`drafts/${id}/v2.md`))
+})
+
+const count = (table) => sql.prepare(`SELECT count(*) AS n FROM ${table}`).get().n
+
+async function appFolder(root, apps, files) {
+  insertDrop(root, { kind: "folder", blob_key: null })
+  for (let app = 0; app < apps; app++) {
+    const id = `${root}-app${app}`
+    insertDrop(id, { kind: "app", blob_key: null, parent_id: root })
+    for (let file = 0; file < files; file++) {
+      const key = `apps/${id}/file${file}.txt`
+      sql.prepare("INSERT INTO drop_files VALUES (?, ?, ?, 8)").run(id, `file${file}.txt`, key)
+      objects.set(key, { body: new Blob(["file"]) })
+    }
+  }
+}
+
+test("a folder of apps with many files stays inside D1's limits on bound parameters and statement size", async () => {
+  await appFolder("big", 60, 120)
+  const before = queries.length
+  await deleteDrop(await findDrop("big"))
+  assert.equal(objects.size, 0)
+  assert.equal(count("blob_cleanup"), 0)
+  assert.equal(count("drops"), 0)
+  for (const { query, params } of queries.slice(before)) {
+    assert.ok(params.length <= 100, `${params.length} bound parameters in ${query.slice(0, 80)}`)
+    assert.ok(query.length <= 100_000, `${query.length} characters in ${query.slice(0, 80)}`)
+  }
+})
+
+test("storage failing for one batch leaves its files queued, no row pointing at a missing file, and a drain finishes", async () => {
+  await folder("gone", 120, false)
+  const remove = state.blob.delete
+  let calls = 0
+  state.blob.delete = async (keys) => (++calls === 2 ? [new Error("injected blob delete failure")] : remove(keys))
+  try {
+    await deleteDrop(await findDrop("gone"))
+  } finally {
+    state.blob.delete = remove
+  }
+  assert.equal(count("drops"), 0)
+  assert.equal(count("drop_versions"), 0)
+  assert.ok(objects.size > 0)
+  assert.deepEqual(
+    [...objects.keys()].sort(),
+    sql
+      .prepare("SELECT blob_key FROM blob_cleanup ORDER BY blob_key")
+      .all()
+      .map((row) => row.blob_key),
+  )
+  await drainBlobCleanup()
+  assert.equal(count("blob_cleanup"), 0)
+  assert.equal(objects.size, 0)
+})
+
+test("one hourly cleanup finishes the backlog that a storage outage left", async () => {
+  await folder("gone", 120, false)
+  state.failDelete = true
+  await deleteDrop(await findDrop("gone"))
+  state.failDelete = false
+  assert.ok(count("blob_cleanup") > 400)
+  assert.equal(objects.size, count("blob_cleanup"))
+  await deleteExpiredDrops(new Date())
+  assert.equal(count("blob_cleanup"), 0)
+  assert.equal(objects.size, 0)
+})
+
+test("one hourly cleanup removes the comments that an outage left behind", async () => {
+  await folder("gone", 60)
+  sql.exec(`CREATE TRIGGER fail_comment_cleanup BEFORE DELETE ON vitehub_comment_threads
+    BEGIN SELECT RAISE(ABORT, 'Comments unavailable'); END`)
+  try {
+    await deleteDrop(await findDrop("gone"))
+  } finally {
+    sql.exec("DROP TRIGGER fail_comment_cleanup")
+  }
+  assert.ok(count("comment_cleanup") > 60)
+  await deleteExpiredDrops(new Date())
+  assert.equal(count("comment_cleanup"), 0)
+  assert.deepEqual(threads(), [])
+})
+
+test("a database error in the second batch leaves the first one gone and a tree that a second delete finishes", async () => {
+  await folder("gone", 120, false)
+  await doc("beside", null, false)
+  const total = count("drops")
+  sql.exec(`CREATE TRIGGER fail_second_batch BEFORE DELETE ON drops
+    WHEN (SELECT count(*) FROM drops) <= ${total - 50}
+    BEGIN SELECT RAISE(ABORT, 'Database unavailable'); END`)
+  try {
+    await assert.rejects(deleteDrop(await findDrop("gone")), /Database unavailable|Failed query/)
+  } finally {
+    sql.exec("DROP TRIGGER fail_second_batch")
+  }
+  assert.equal(count("drops"), total - 50)
+  assert.equal(
+    sql
+      .prepare(
+        "SELECT count(*) AS n FROM drops WHERE parent_id IS NOT NULL AND parent_id NOT IN (SELECT id FROM drops)",
+      )
+      .get().n,
+    0,
+  )
+  for (const { blob_key: key } of sql.prepare("SELECT blob_key FROM drops WHERE blob_key IS NOT NULL").all())
+    assert.ok(objects.has(key), `${key} is missing`)
+  await deleteDrop(await findDrop("gone"))
+  assert.deepEqual(
+    sql
+      .prepare("SELECT id FROM drops")
+      .all()
+      .map((row) => row.id),
+    ["beside"],
+  )
+  assert.equal(count("drop_versions"), 1)
+  assert.deepEqual([...objects.keys()].sort(), [
+    "beside-v1.md",
+    "beside.md",
+    "drafts/beside/v1.md",
+    "drafts/beside/v2.md",
+  ])
+  assert.equal(count("blob_cleanup"), 0)
+})
+
+test("two deletes of the same folder at once end with the tree gone and no queue left", async () => {
+  await doc("beside", null)
+  const beside = left()
+  await folder("gone", 120)
+  const row = await findDrop("gone")
+  await Promise.all([deleteDrop(row), deleteDrop(row)])
+  assert.deepEqual(left(), beside)
+})
+
+test("a document added while a folder is deleted becomes an orphan that the hourly cleanup removes", async () => {
+  insertDrop("box", { kind: "folder", blob_key: null })
+  for (let i = 0; i < 51; i++) await doc(`note${i}`, "box", false)
+  sql.exec(`CREATE TRIGGER add_late AFTER DELETE ON blob_cleanup
+    WHEN NOT EXISTS (SELECT 1 FROM drops WHERE id = 'late')
+    BEGIN INSERT INTO drops (id, owner_id, kind, title, filename, blob_key, size, version, share, actor_kind, actor_name, created_at, updated_at, placed_at, last_accessed_at, parent_id)
+      SELECT 'late', owner_id, 'folder', 'late', 'late', NULL, 0, 1, share, actor_kind, actor_name, created_at, updated_at, placed_at, last_accessed_at, 'box' FROM drops WHERE id = 'box';
+    END`)
+  try {
+    await deleteDrop(await findDrop("box"))
+  } finally {
+    sql.exec("DROP TRIGGER add_late")
+  }
+  assert.deepEqual(
+    sql
+      .prepare("SELECT id FROM drops")
+      .all()
+      .map((row) => row.id),
+    ["late"],
+  )
+  const result = await deleteExpiredDrops(new Date())
+  assert.equal(result.orphans, 1)
+  assert.equal(count("drops"), 0)
+  assert.equal(count("blob_cleanup"), 0)
 })

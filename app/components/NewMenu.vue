@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { DropdownMenuItem } from "~/utils/controls"
 
-const { folder = true } = defineProps<{ folder?: boolean }>()
+const { folder = true, compact = false } = defineProps<{ folder?: boolean; compact?: boolean }>()
 const emit = defineEmits<{ folder: []; site: []; doc: []; board: [] }>()
 
 const items = computed<DropdownMenuItem[]>(() => [
@@ -42,11 +42,11 @@ const items = computed<DropdownMenuItem[]>(() => [
       aria-label="New"
       icon="i-mingcute-add-line"
       size="sm"
-      trailing-icon="i-mingcute-down-line"
+      :trailing-icon="compact ? undefined : 'i-mingcute-down-line'"
       :ui="{ trailingIcon: 'max-sm:hidden size-3.5 text-dimmed' }"
       variant="ghost"
     >
-      <span class="max-sm:hidden">New</span>
+      <span v-if="!compact" class="max-sm:hidden">New</span>
     </UiButton>
   </UiDropdownMenu>
 </template>

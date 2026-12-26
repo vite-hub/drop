@@ -40,6 +40,19 @@ export function prefetchedDropKey(key: string, folder?: string) {
   return JSON.stringify([key, folder ?? null])
 }
 
+export function invalidatePrefetchedFolder(id: string) {
+  for (const key of new Set([...held.keys(), ...kept.keys()])) {
+    const entry = held.get(key)
+    const raw = snapshot(entry?.data ?? kept.get(key))
+    const review = raw && "folderReview" in raw && snapshot(raw.folderReview)
+    const folder = review && "folder" in review && snapshot(review.folder)
+    if (folder && "id" in folder && folder.id === id) {
+      if (raw) freshness.delete(raw)
+      held.delete(key)
+    }
+  }
+}
+
 export function invalidatePrefetchedDrop(
   { id, link }: { id: string; link?: string },
   { pinned }: { pinned?: boolean } = {},

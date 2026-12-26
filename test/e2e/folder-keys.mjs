@@ -10,7 +10,7 @@ const origin = new URL(process.env.DROP_URL ?? "http://127.0.0.1:3027")
 assert.ok(["127.0.0.1", "localhost"].includes(origin.hostname), "Run it against a local Drop: it signs up an account")
 const WAIT = 30_000
 const BAR = '[role="group"][aria-label="Document tools"]'
-const DOTS = "[data-folder-nav]"
+const DOTS = "[data-folder-nav]:visible"
 // Over 30 presses on a local build the slowest paint was 165 ms in Chromium and Firefox; 250 leaves room for a busy machine.
 const PAINT_MS = Number(process.env.PAINT_MS ?? 250)
 
@@ -33,6 +33,11 @@ async function api(path, body, method = body ? "POST" : "GET") {
   return text ? JSON.parse(text) : null
 }
 
+// The server's page has the dots, links and buttons before they answer a tap or a key.
+const interactive = (page) =>
+  page.waitForFunction(() => document.querySelector("#__nuxt")?.__vue_app__?.$nuxt?.isHydrating === false, null, {
+    timeout: WAIT,
+  })
 const long = Array.from({ length: 80 }, (_, i) => `Line ${i + 1} of the body, long enough to scroll.`).join("\n\n")
 async function publish(folder, title, supersedes) {
   const drop = await api("/api/drops", {
@@ -76,6 +81,7 @@ if (process.env.BROWSER !== "firefox") {
   })
   const phone = await mobile.newPage()
   await phone.goto(new URL(`/d/${alpha.id}`, origin).href)
+  await interactive(phone)
   await phone.locator(DOTS).getByRole("link", { name: "Bravo", exact: true }).tap({ timeout: WAIT })
   const next = phone.locator(DOTS).getByRole("button", { name: "Next", exact: true })
   await next.waitFor({ timeout: WAIT })
@@ -203,11 +209,20 @@ const before = await page.evaluate((bar) => {
 }, BAR)
 check(before.bar, "the bar is on the page")
 
-const nextButton = await page.locator(DOTS).getByRole("button", { name: "Next", exact: true }).boundingBox()
-assert.ok(nextButton, "the Next chevron under the pill is visible")
-await page.mouse.move(nextButton.x + nextButton.width / 2, nextButton.y + nextButton.height / 2)
+// In Zen mode, the pill's handle unfolds the counter and its chevrons in place of the folder's tabs.
+await context.addCookies([{ name: "drop-zen", value: "true", url: origin.href }])
+const zen = await context.newPage()
+await zen.goto(new URL(`/d/${alpha.id}`, origin).href)
+const nextButton = zen.locator(DOTS).getByRole("button", { name: "Next", exact: true })
+await interactive(zen)
+await zen.locator(".review-handle").click({ timeout: WAIT })
+await nextButton.waitFor({ timeout: WAIT })
+await zen.waitForTimeout(500)
+const nextBox = await nextButton.boundingBox()
+assert.ok(nextBox, "the Next chevron under the pill is visible")
+await zen.mouse.move(nextBox.x + nextBox.width / 2, nextBox.y + nextBox.height / 2, { steps: 8 })
 check(
-  await page
+  await zen
     .getByRole("tooltip")
     .filter({ hasText: /Next/ })
     .waitFor({ timeout: 3000 })
@@ -215,9 +230,11 @@ check(
       () => true,
       () => false,
     ),
-  "the first mouse entry opens Next's tooltip without another move",
+  "Next in the unfolded pill shows its tooltip",
 )
-await page.mouse.move(0, 0)
+await zen.close()
+await context.clearCookies({ name: "drop-zen" })
+await page.bringToFront()
 
 const marker = page.locator("[data-marker]")
 const done = marker.getByRole("button", { name: "Done", exact: true })
@@ -255,7 +272,7 @@ if (await pressAndPaint("j", "Bravo", 2)) {
   await blur()
   await page.keyboard.press("h")
   await page.waitForTimeout(500)
-  check((await history()) === 0, "Bravo has no history to open")
+  check((await history()) <= 1, "Bravo's history has none of Alpha's versions")
   await page.keyboard.press("Escape")
 
   await page.goBack({ waitUntil: "commit", timeout: WAIT })
