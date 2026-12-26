@@ -59,7 +59,7 @@ async function scan(upload: Uint8Array, server: boolean) {
     )
     .pipeThrough(createTarDecoder({ strict: true }))
     .getReader()
-  const files = new Map<string, Uint8Array>()
+  const files = new Map<string, Uint8Array<ArrayBuffer>>()
   const paths = new Set<string>()
   const folders = new Set<string>()
   const links = new Set<string>()
@@ -149,7 +149,7 @@ function serverArchive({ paths, bytes, contentType }: Scan, server?: Partial<App
 export async function readAppArchive(
   upload: Uint8Array,
   server?: Partial<AppServer>,
-): Promise<{ files: Record<string, Uint8Array> } | ServerArchive> {
+): Promise<{ files: Record<string, Uint8Array<ArrayBuffer>> } | ServerArchive> {
   const scanned = await scan(upload, Boolean(server))
   const root = server ? undefined : staticRoot(scanned.paths)
   if (root === undefined) return serverArchive(scanned, server)
