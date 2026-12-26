@@ -5,6 +5,7 @@ import type { Router } from "vue-router"
 const RENEW = 90_000
 const OFFLINE_ITEMS = 20
 const OFFLINE_RENEW = 5 * 60_000
+const visibleFolders = new Set<() => string | undefined>()
 const offlinePasses = new Map<string, { started: number; current: () => boolean }>()
 
 function scheduleIdle(run: () => void): () => void {
@@ -221,7 +222,11 @@ export function useFolderReview(
 
   const visibility = useDocumentVisibility()
   let cancelIdle: (() => void) | undefined
-  onScopeDispose(() => cancelIdle?.())
+  const visibleFolder = () => (visibility.value === "visible" ? review.value?.folder.id : undefined)
+  onScopeDispose(() => {
+    visibleFolders.delete(visibleFolder)
+    cancelIdle?.()
+  })
 
   async function keepFolder() {
     const context = review.value
@@ -234,7 +239,7 @@ export function useFolderReview(
     offlinePasses.set(folder, pass)
     function canWarm() {
       if (!pass.current() || offlinePasses.get(folder) !== pass) return false
-      if (navigator.onLine && visibility.value === "visible") return true
+      if (navigator.onLine && [...visibleFolders].some((read) => read() === folder)) return true
       offlinePasses.delete(folder)
       return false
     }
@@ -282,11 +287,12 @@ export function useFolderReview(
     void warm(items.value[context.at - 1], context.folder.id, { renew })
   }
   onMounted(() => {
+    visibleFolders.add(visibleFolder)
     warmAround(false)
     scheduleKeepFolder()
   })
   const renewTimer = useIntervalFn(() => {
-    if (shown.value && visibility.value === "visible" && navigator.onLine) warmAround(true)
+    if (visibility.value === "visible") warmAround(true)
   }, RENEW)
   watch(
     () => shown.value && visibility.value === "visible",
