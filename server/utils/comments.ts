@@ -1,5 +1,5 @@
 import { commentAnchor } from "#shared/comment-anchor"
-import { and, count, desc, eq, inArray, like, or, type SQL, sql } from "drizzle-orm"
+import { and, count, desc, eq, gt, inArray, like, or, type SQL, sql } from "drizzle-orm"
 import { HTTPError } from "vite-hub/server"
 import * as v from "valibot"
 import type {
@@ -778,8 +778,22 @@ async function removeQueuedComments(pending: typeof commentCleanup.$inferSelect)
   }
 }
 
-export const drainCommentCleanup = async () =>
-  removeComments(await db.select().from(commentCleanup).orderBy(commentCleanup.createdAt).limit(20))
+const COMMENT_DRAIN_PAGE = 20
+
+export async function drainCommentCleanup(pages = 1) {
+  let after = ""
+  for (let page = 0; page < pages; page++) {
+    const pending = await db
+      .select()
+      .from(commentCleanup)
+      .where(gt(commentCleanup.dropId, after))
+      .orderBy(commentCleanup.dropId)
+      .limit(COMMENT_DRAIN_PAGE)
+    await removeComments(pending)
+    if (pending.length < COMMENT_DRAIN_PAGE) return
+    after = pending.at(-1)!.dropId
+  }
+}
 
 const COMMENT_CLEANUP_WORKERS = 8
 
