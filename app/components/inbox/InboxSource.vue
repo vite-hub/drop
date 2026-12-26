@@ -9,7 +9,6 @@ const photo = computed(() => (item.recipientName ? null : item.author.image) ?? 
 </script>
 
 <template>
-  <!-- Keep these Simple Icons paths in the Inbox chunk, outside Nuxt Icon’s global client bundle. -->
   <span
     aria-hidden="true"
     class="relative grid size-8.5 shrink-0 place-items-center rounded-full text-sm font-medium text-toned"
