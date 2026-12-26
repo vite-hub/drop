@@ -1117,8 +1117,8 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
           else openThread(item.n);
         });
         // Pointing at a pin outlines the element it belongs to.
-        pin.addEventListener("pointerenter", () => { hoverN = item.n; layout(); });
-        pin.addEventListener("pointerleave", () => { if (hoverN === item.n) { hoverN = null; layout(); } });
+        pin.addEventListener("pointerenter", () => { hoverN = item.n; outline(); });
+        pin.addEventListener("pointerleave", () => { if (hoverN === item.n) { hoverN = null; outline(); } });
         pinLayer.appendChild(pin);
         pinFor.set(item.n, pin);
       }
@@ -1153,6 +1153,19 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   const schedule = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; layout(); }); };
   // Pins closer than this to each other become one pin with their count, so none hides another or what's under it.
   const NEAR = 24;
+  function focusedPin(placed, now = performance.now()) {
+    const row = !list.hidden && ((listPointer && $(".row-item:hover", list)) || $(".row-item:focus-visible", list));
+    const focusN = openN ?? hoverN ?? (row ? Number(row.dataset.n) : null);
+    const item = focusN !== null && threads.find((t) => t.n === focusN);
+    const focused = item && placed?.find(([shown]) => shown === item);
+    const at = focused ? focused[1] : item && pointOf(item, now);
+    return { item, at };
+  }
+  function outline({ item, at } = focusedPin()) {
+    mark.hidden = !at;
+    if (at) place(mark, { left: at.rect.left - 3, top: at.rect.top - 3, width: at.rect.width + 6, height: at.rect.height + 6 });
+    if (openN !== null && item && !thread.hidden) placeThread(at);
+  }
   function layout() {
     const now = performance.now();
     // Every element is measured before any pin moves: a move between two measurements made the browser recompute
@@ -1160,11 +1173,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const placed = [];
     for (const item of threads) if (item !== sending && pinFor.has(item.n)) placed.push([item, pointOf(item, now)]);
     if (sending && pinFor.has(sending.n)) placed.push([sending, pointOf(sending, now)]);
-    const row = !list.hidden && ((listPointer && $(".row-item:hover", list)) || $(".row-item:focus-visible", list));
-    const focusN = openN ?? hoverN ?? (row ? Number(row.dataset.n) : null);
-    const item = focusN !== null && threads.find((t) => t.n === focusN);
-    const focused = item && placed.find(([shown]) => shown === item);
-    const at = focused ? focused[1] : item && pointOf(item, now);
+    const focus = focusedPin(placed, now);
     placeTour();
     pinLayer.hidden = step >= 0 || !pinsShown || !draw.hidden || !paint.hidden || !gauge.hidden;
     if (!inked.hidden && !editor.open) inked.style.translate = inkAt.x - scrollX + "px " + (inkAt.y - scrollY) + "px";
@@ -1213,9 +1222,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       const replies = answered.filter((person) => person !== activity);
       pin.setAttribute("aria-label", many ? pin.title : pin.dataset.label + (unread ? ", unread reply" : "") + (activity ? ", " + pin.title : "") + (replies.length ? ", answered by " + replies.map((person) => person.name).join(", ") : ""));
     }
-    mark.hidden = !at;
-    if (at) place(mark, { left: at.rect.left - 3, top: at.rect.top - 3, width: at.rect.width + 6, height: at.rect.height + 6 });
-    if (openN !== null && item && !thread.hidden) placeThread(at);
+    outline(focus);
     paintCount(now);
   }
 

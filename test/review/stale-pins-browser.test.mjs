@@ -158,9 +158,26 @@ test("a pin on a button sits beside it, pins on one spot become one, and pointin
   assert.equal(overlaps(box, next), false, "or the one beside it")
   assert.equal(await pin.getAttribute("aria-label"), "2 comments here")
 
+  const reads = await pin.evaluate((target) => {
+    const other = document.querySelectorAll("h2")[1]
+    const measure = other.getBoundingClientRect.bind(other)
+    let count = 0
+    other.getBoundingClientRect = () => {
+      count++
+      return measure()
+    }
+    target.dispatchEvent(new PointerEvent("pointerenter"))
+    target.dispatchEvent(new PointerEvent("pointerleave"))
+    delete other.getBoundingClientRect
+    return count
+  })
+  assert.equal(reads, 0, "hover leaves unrelated pins alone")
   await pin.hover()
   const mark = await ui.locator("div.mark").boundingBox()
   assert.ok(Math.abs(mark.x + 3 - button.x) < 1 && Math.abs(mark.width - 6 - button.width) < 1, "outlines Save changes")
+
+  await page.mouse.move(5, 5)
+  await ui.locator("div.mark").waitFor({ state: "hidden" })
 
   // A press on it lists its two comments.
   await pin.click()
