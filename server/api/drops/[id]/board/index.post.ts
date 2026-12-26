@@ -33,7 +33,7 @@ export default defineValidatedHandler({
     await requireRateLimit(event, "board", { key: who?.userId ?? clientAddress(event), limit: 120, window: "1m" })
     const { elements, indexRepairs, agent } = await event.req.json()
     const { updatedAt, changed } = await writeBoard(drop, { elements, indexRepairs, who }, agentMetadata(agent))
-    if (changed) await noticeBoard(event, drop)
+    if (changed) await noticeBoard(event, drop, updatedAt)
     logDrop(event, drop, { change: "board" })
     return { updatedAt }
   },

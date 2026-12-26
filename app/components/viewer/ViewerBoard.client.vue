@@ -3,7 +3,7 @@ import type { Board, BoardElement, BoardIndexRepair } from "#shared/board"
 import type { DropDetail } from "#shared/types"
 import type { PointerDownState } from "@excalidraw/excalidraw/types"
 
-const props = defineProps<{ drop: DropDetail; changes?: number }>()
+const props = defineProps<{ drop: DropDetail; notice?: { at: number }; live?: boolean }>()
 const emit = defineEmits<{ revision: [revision: number | null] }>()
 const host = useTemplateRef<HTMLElement>("host")
 const colorMode = useColorMode()
@@ -23,7 +23,7 @@ let excalidraw: Excalidraw | undefined
 let board: Api | undefined
 let editable = false
 let boardChange: ((elements: readonly BoardElement[]) => void) | undefined
-let wake: ((now: boolean) => void) | undefined
+let wake: ((now: boolean, at?: number) => void) | undefined
 let renderBoard = () => {}
 let gesture: PointerDownState | undefined
 let deferredVersion: number | undefined
@@ -85,7 +85,6 @@ onMounted(async () => {
               if (props.drop.version !== version) void takeVersion(props.drop.version)
             },
             onPointerDown: (_tool, pointer) => {
-              wake?.(false)
               if (editable) gesture = pointer
             },
             onPointerUp: (_tool, pointer) => {
@@ -110,8 +109,12 @@ useEventListener("pointercancel", (event) => gesture?.eventListeners.onUp?.(even
 const visibility = useDocumentVisibility()
 const online = useOnline()
 watch(
-  () => props.changes,
-  () => wake?.(true),
+  () => props.notice,
+  (notice) => wake?.(true, notice?.at),
+)
+watch(
+  () => props.live,
+  (live) => wake?.(Boolean(live)),
 )
 watch(
   () => visibility.value === "visible" && online.value,
@@ -258,6 +261,7 @@ function layerIndexRepairs(stored: BoardElement[], restored: ReturnType<typeof r
 let imageQueue = Promise.resolve()
 const POLL_MS = 3000
 const IDLE_POLL_MS = 30_000
+const PULL_GAP_MS = 1000
 
 function sync(
   ex: Excalidraw,
@@ -322,7 +326,6 @@ function sync(
       emit("revision", null)
       failures = 0
       schedule()
-      nudge(false)
     }
   }
 
@@ -333,10 +336,11 @@ function sync(
     saving.value = true
     try {
       // doctor-disable-next-line nuxt/fetch/no-raw-fetch-in-setup -- a save, from Excalidraw's callbacks in the browser
-      await $fetch(`/api/drops/${id}/board`, {
+      const { updatedAt } = await $fetch(`/api/drops/${id}/board`, {
         method: "POST",
         body: { elements, ...(indexRepairs.length && { indexRepairs }) },
       })
+      mine.add(updatedAt)
       for (const element of elements) {
         if (element.version > (known.get(element.id) ?? 0)) known.set(element.id, element.version)
         if (!pending.has(element.id)) queued.delete(element.id)
@@ -362,9 +366,9 @@ function sync(
 
   async function pull() {
     if (stopped) return
-    quiet++
     const data = await $fetch<BoardSnapshot>(`/api/drops/${id}/board`, { query: { v: version } })
     if (stopped) return
+    quiet++
     const local = new Map(api.getSceneElementsIncludingDeleted().map((element) => [element.id, element]))
     const remote = restoreSnapshot(ex, data.snapshot.elements)
     if (canEdit) indexRepairs = layerIndexRepairs(data.snapshot.elements, remote)
@@ -406,22 +410,47 @@ function sync(
   }
   const refreshScene = () => pull().catch((error: unknown) => reportClientError("board-pull", error, { drop: id }))
   let quiet = 0
+  let pulling = false
+  let again = false
+  let pulledAt = 0
+  const mine = new Set<number>()
   const pollDelay = ref(POLL_MS)
   const poll = useTimeoutFn(pollNow, pollDelay, { immediate: false })
   function pollNow() {
     poll.stop()
     // doctor-disable-next-line nuxt/hydration/no-browser-global-in-universal-code -- sync() starts only once Excalidraw has mounted, and afterGesture never starts on the server
-    if (!stopped && !document.hidden) busy = busy.then(refreshScene).finally(pollLater)
+    if (stopped || document.hidden) return
+    if (pulling) {
+      again = true
+      return
+    }
+    pulling = true
+    busy = busy.then(refreshScene).finally(() => {
+      pulling = false
+      pulledAt = Date.now()
+      if (again) pullSoon()
+      else pollLater()
+    })
+  }
+  function pullSoon() {
+    again = false
+    pollDelay.value = Math.max(0, pulledAt + PULL_GAP_MS - Date.now())
+    poll.start()
   }
   function pollLater() {
     if (stopped) return
-    pollDelay.value = Math.min(POLL_MS * 2 ** quiet, IDLE_POLL_MS)
+    pollDelay.value = props.live ? Math.min(POLL_MS * 2 ** quiet, IDLE_POLL_MS) : POLL_MS
     poll.start()
   }
-  function nudge(now: boolean) {
+  function nudge(now: boolean, at?: number) {
+    if (at !== undefined) {
+      void busy.finally(() => !mine.delete(at) && nudge(true))
+      return
+    }
     quiet = 0
-    if (now) pollNow()
-    else if (pollDelay.value > POLL_MS && poll.isPending.value) pollLater()
+    if (!now) pollLater()
+    else if (pulling) again = true
+    else pullSoon()
   }
   pollLater()
 

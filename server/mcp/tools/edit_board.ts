@@ -46,8 +46,8 @@ export default defineMcpTool({
       throw new HTTPError({ status: 404, message: `No board with id ${id} you can edit.` })
     if (drop.head || drop.expired)
       throw new HTTPError({ status: 409, message: "That's an older version of the board; edit the latest one." })
-    const { board, changed } = await writeBoard(drop, { edit, who }, agentMetadata(agent))
-    if (changed) await noticeBoard(event, drop)
+    const { board, changed, updatedAt } = await writeBoard(drop, { edit, who }, agentMetadata(agent))
+    if (changed) await noticeBoard(event, drop, updatedAt)
     logDrop(event, drop, { change: "board" })
     return {
       content: [
