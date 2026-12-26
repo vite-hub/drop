@@ -91,6 +91,9 @@ export const drops = sqliteTable(
       .on(table.teamId)
       .where(sql`${table.teamFolder} = 1 AND ${table.parentId} IS NULL`),
     index("drops_share_idx").on(table.share, table.updatedAt),
+    index("drops_site_url_idx")
+      .on(table.siteUrl)
+      .where(sql`${table.siteUrl} IS NOT NULL`),
     uniqueIndex("drops_notes_folder_idx")
       .on(table.ownerId)
       .where(sql`${table.role} = 'notes-folder' and ${table.trashedAt} is null`),

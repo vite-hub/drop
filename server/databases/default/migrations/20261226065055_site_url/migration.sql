@@ -1,0 +1,1 @@
+CREATE INDEX `drops_site_url_idx` ON `drops` (`site_url`) WHERE "drops"."site_url" IS NOT NULL;

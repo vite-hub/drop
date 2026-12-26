@@ -3,7 +3,18 @@ import assert from "node:assert/strict"
 import { afterEach, beforeEach, test, vi } from "vite-plus/test"
 import { H3Event, toResponse } from "vite-hub/server"
 import { mcpClient } from "../mcp/client.mjs"
-import { flushComments, insertDrop, migrate, objects, reset, sql, state, threads, who } from "../cost/harness.mjs"
+import {
+  flushComments,
+  insertDrop,
+  migrate,
+  objects,
+  queries,
+  reset,
+  sql,
+  state,
+  threads,
+  who,
+} from "../cost/harness.mjs"
 import {
   commentPrompt,
   feedbackMarkdown,
@@ -1301,6 +1312,21 @@ for (const source of ["document", "folder"]) {
     })
   }
 }
+
+test("related drops load a page together and keep tied matches in descending id order", async () => {
+  site("site", { owner_id: "ada" })
+  state.who = ada
+  const resources = JSON.stringify([{ url: SITE + "/pricing" }])
+  const ids = Array.from({ length: 20 }, (_, i) => `match-${i}`)
+  for (const id of ids) insertDrop(id, { owner_id: "ada", resources })
+  queries.length = 0
+  const result = await dropRelated(request("/api/drops/site/related"))
+  assert.deepEqual(
+    result.map((group) => group.id),
+    ids.sort().reverse(),
+  )
+  assert.equal(queries.length, 4, "the seed, matching ids, their drops with ancestors and matching sites")
+})
 
 test("ineligible, already seen, and inexact candidates do not consume the related result budget", async () => {
   const PR = "https://github.com/acme/app/pull/12"
