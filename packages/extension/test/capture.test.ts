@@ -80,6 +80,18 @@ beforeEach(async () => {
 })
 afterEach(() => vi.unstubAllGlobals())
 
+test("stores repeated inline images once and keeps each complete image URL distinct", async () => {
+  const first = "data:image/png;base64," + "A".repeat(8192)
+  const second = first + "BBBB"
+  html = [first, second, first].map((src) => `<img src="${src}">`).join("")
+  await start()
+  const { screens } = (await draft())!
+  const [a, b] = screens[0]!.assets
+  expect(await session.get(`asset:7:${a}`)).toBe(first)
+  expect(await session.get(`asset:7:${b}`)).toBe(second)
+  expect(screens[0]!.html).toBe([a, b, a].map((id) => `<img src="${token(id!)}">`).join(""))
+})
+
 test("deduplicates paths across queries, fragments and cycles, skipping actions and other sites", () => {
   const seen = new Set(["/"])
   const links = [
