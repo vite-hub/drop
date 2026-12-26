@@ -1462,7 +1462,10 @@ test("read_drop groups a large review in comment order and reads each page once"
       ["/", false],
     ],
   )
-  assert.deepEqual(groups[1].items.map((item) => item.n), items.slice(2).map((item) => item.n))
+  assert.deepEqual(
+    groups[1].items.map((item) => item.n),
+    items.slice(2).map((item) => item.n),
+  )
 })
 
 test("read_drop lists a site's comments as page content, and update_drop resolves them", async () => {
