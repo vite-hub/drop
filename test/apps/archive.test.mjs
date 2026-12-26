@@ -187,3 +187,17 @@ test("a script of a data type, such as a lesson in Markdown, isn't checked for l
     'index.html loads script "empty.js", but empty.js isn\'t in the app.',
   ])
 })
+
+test("upload link checks resolve short page URLs against the file index", async () => {
+  const { appLinkIssues, pageAt } = await import("../../shared/project-bundle.ts")
+  const pages = new Set(["index.html", "guide/index.html", "guide.html", "next.html"])
+  assert.equal(pageAt(pages, "/"), "index.html")
+  assert.equal(pageAt(pages, "/guide"), "guide/index.html")
+  assert.equal(pageAt(pages, "/next"), "next.html")
+  assert.equal(pageAt(pages, "/missing"), null)
+
+  const home = '<a href="/"></a><a href="/guide/"></a><a href="/next"></a><a href="/missing"></a>'
+  assert.deepEqual(appLinkIssues({ "index.html": home }, [...pages]), [
+    'index.html links to "/missing", but missing isn\'t in the app.',
+  ])
+})

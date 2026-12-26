@@ -247,7 +247,6 @@ function tagAttributes(attributes: string) {
 
 export function appLinkIssues(sent: ProjectFiles, paths: string[]): string[] {
   const all = new Set(paths)
-  const pages = paths.filter((path) => path.endsWith(".html"))
   const importMap = Object.entries(sent).some(
     ([path, text]) =>
       /\.html?$/i.test(path) &&
@@ -260,7 +259,7 @@ export function appLinkIssues(sent: ProjectFiles, paths: string[]): string[] {
     if (/[`$]|\{\{/.test(ref)) return
     const target = resolvePath(from, ref.trim())
     if (target === null || (target === "" && !page)) return
-    if (all.has(target) || (page && pageAt(pages, `/${target}`) !== null)) return
+    if (all.has(target) || (page && pageAt(all, target) !== null)) return
     issues.add(
       `${from} ${page ? "links to" : `loads ${what}`} "${ref}", but ${target || "index.html"} isn't in the app.`,
     )
