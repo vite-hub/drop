@@ -23,6 +23,13 @@ interface PlanLimits {
   appBytes: number
 }
 
+const TEXT_FILE = /\.(md|markdown|html?|txt|excalidraw)$/i
+
+export function fileSizeError(file: { name: string; size: number }, limit = MAX_LARGE_FILE_BYTES) {
+  const most = TEXT_FILE.test(file.name) ? MAX_FILE_BYTES : limit
+  if (file.size > most) return `The file exceeds the ${most / MIB} MiB limit.`
+}
+
 export function planLimits(
   plan: Plan,
   pro: { drops?: number; bytes?: number; writes?: number } = {},
