@@ -8,7 +8,19 @@ import {
   listPendingWebhookDeliveries,
   listWebhookDeliveries,
 } from "vite-hub/webhooks/runtime"
-import { deferred, event, insertDrop, migrate, reset, settle, sql, state, who } from "../cost/harness.mjs"
+import {
+  deferred,
+  event,
+  insertDrop,
+  migrate,
+  planOf,
+  queries,
+  reset,
+  settle,
+  sql,
+  state,
+  who,
+} from "../cost/harness.mjs"
 import { createLedger, eventIdOf } from "./ledger.mjs"
 
 const hooks = await import("../../server/utils/webhooks.ts")
@@ -40,7 +52,8 @@ beforeEach(async () => {
   state.webhookHosts = "hooks.example, other.example"
   state.ledger = createLedger()
   sql.exec(`CREATE TEMP VIEW IF NOT EXISTS vitehub_webhook_deliveries AS
-    SELECT value ->> 'webhook' AS webhook, value ->> 'state' AS state FROM json_each(ledger_rows())`)
+    SELECT value ->> 'webhook' AS webhook, value ->> 'state' AS state, value ->> 'id' AS id,
+      value ->> 'createdAt' AS created_at, value ->> 'body' AS body FROM json_each(ledger_rows())`)
   await subscriptions({
     hooks: {
       hook: (name, handler) => {
@@ -549,6 +562,36 @@ test("a destination gets 30 requests a minute, and the rest wait their turn", as
   sql.prepare("UPDATE webhook_sends SET at = at - ?").run(MINUTE + 1)
   await state.ledger.sweep(Date.now() + MINUTE + 1)
   assert.equal(target.calls.length, 31)
+})
+
+test("repair looks up each active endpoint and ignores unrelated failures and superseded attempts", async () => {
+  const hook = await active()
+  const webhook = `@${endpointOf(hook.id)}`
+  sql.exec("DROP VIEW temp.vitehub_webhook_deliveries")
+  for (const statement of webhooksTables) sql.exec(statement)
+  const store = createDrizzleWebhookStore(state.db)
+  const now = Date.now()
+  for (const [id, state, target] of [
+    ["a", "dead", webhook],
+    ["b", "sent", webhook],
+    ["c", "cancelled", webhook],
+    ["d", "dead", "@removed"],
+  ]) {
+    await store.record({ id, webhook: target, key: id, event: "drop.comment.created", body: "{}", dueAt: now, now })
+    sql.prepare("UPDATE vitehub_webhook_deliveries SET state = ? WHERE id = ?").run(state, id)
+  }
+  const check = vi.spyOn(state.ledger, "listWebhookDeliveries")
+  queries.length = 0
+  await repairWebhooks()
+  assert.equal(check.mock.calls.length, 0)
+  const plan = planOf(queries[0])
+  assert.match(plan, /vitehub_webhook_deliveries_pending \(webhook=\?\)/)
+  assert.match(plan, /vitehub_webhook_deliveries_webhook \(webhook=\? AND created_at>\?\)/)
+
+  // ViteHub keeps an expired send for deduplication but omits it from delivery history.
+  sql.exec("UPDATE vitehub_webhook_deliveries SET body = '' WHERE id = 'b'")
+  await repairWebhooks()
+  assert.equal(check.mock.calls.length, 1)
 })
 
 test("the 1,000th pending delivery pauses the webhook across real ViteHub pages with tied timestamps", async () => {

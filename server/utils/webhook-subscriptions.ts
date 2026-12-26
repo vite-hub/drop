@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from "drizzle-orm"
+import { and, eq, sql } from "drizzle-orm"
 import * as v from "valibot"
 import { db } from "vite-hub/database"
 import { listMemberDeliveries } from "vite-hub/webhooks"
@@ -126,10 +126,18 @@ export async function endpointsOf(data: unknown) {
 }
 
 export async function repairWebhooks() {
-  const candidates = db
-    .select({ webhook: webhookDeliveries.webhook })
-    .from(webhookDeliveries)
-    .where(inArray(webhookDeliveries.state, ["pending", "dead"]))
+  const ledger = sql`${ledgerName("")} || ${webhooks.endpointId}`
+  const needsCheck = sql`
+    EXISTS (SELECT 1 FROM ${webhookDeliveries} WHERE state IN ('pending', 'dead') LIMIT 1)
+    AND (
+      EXISTS (SELECT 1 FROM ${webhookDeliveries} WHERE webhook = ${ledger} AND state = 'pending' LIMIT 1)
+      OR (
+        SELECT state FROM ${webhookDeliveries}
+        WHERE webhook = ${ledger} AND created_at >= ${webhooks.activatedAt}
+          AND state IN ('sent', 'dead') AND body <> ''
+        ORDER BY created_at DESC, id DESC LIMIT 1
+      ) = 'dead'
+    )`
   const active = await db
     .select({
       id: webhooks.id,
@@ -138,7 +146,7 @@ export async function repairWebhooks() {
       activatedAt: webhooks.activatedAt,
     })
     .from(webhooks)
-    .where(and(eq(webhooks.state, "active"), inArray(sql`${ledgerName("")} || ${webhooks.endpointId}`, candidates)))
+    .where(and(eq(webhooks.state, "active"), needsCheck))
   let paused = 0
   for (const { id, managerId, endpointId, activatedAt } of active) {
     if (!endpointId || activatedAt === null) continue
