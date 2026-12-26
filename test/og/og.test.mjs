@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { beforeEach, test } from "vite-plus/test"
+import { beforeEach, test, vi } from "vite-plus/test"
 import { calls, event, insertDrop, migrate, objects, reset, sql, state, who } from "../cost/harness.mjs"
 const { default: ogHandler } = await import("../../server/routes/og/[id].get.ts")
 const { default: detailHandler } = await import("../../server/api/drops/[id].get.ts")
@@ -216,4 +216,35 @@ test("the drop page's detail carries the excerpt from the doc's own text", async
   request.context.params = { id: "doc" }
   const detail = await detailHandler(request)
   assert.equal(detail.excerpt, "The first words of the doc.")
+})
+
+test("only large public pages reuse their description, and only for the same source", async () => {
+  const { Parser } = await import("parse5")
+  const parse = vi.spyOn(Parser, "parse")
+  insertDrop("page", { kind: "html", filename: "page.html", blob_key: "page.html" })
+  const put = (word) => {
+    const source = `<nav>Skip</nav><h1>Title</h1><p>${word} &amp; more.</p><script>${"x".repeat(150000)}</script>`
+    objects.set("page.html", { body: new Blob([source]), uploadedAt: new Date() })
+    return source
+  }
+  const open = async () => {
+    const request = event("/api/drops/page")
+    request.context.params = { id: "page" }
+    return detailHandler(request)
+  }
+  const source = put("First")
+  assert.equal((await open()).excerpt, "First & more.")
+  assert.equal((await open()).content, source)
+  assert.equal(parse.mock.calls.length, 1)
+  put("Other")
+  assert.equal((await open()).excerpt, "Other & more.")
+  assert.equal(parse.mock.calls.length, 2)
+  sql.exec("UPDATE drops SET last_accessed_at = 1 WHERE id = 'page'")
+  await assert.rejects(open(), { status: 410 })
+  sql.prepare("UPDATE drops SET share = 'private', last_accessed_at = ? WHERE id = 'page'").run(Date.now())
+  await assert.rejects(open(), { status: 404 })
+  state.who = who
+  assert.equal((await open()).excerpt, "Other & more.")
+  assert.equal((await open()).excerpt, "Other & more.")
+  assert.equal(parse.mock.calls.length, 4)
 })
