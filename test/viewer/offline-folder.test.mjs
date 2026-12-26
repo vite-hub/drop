@@ -262,6 +262,47 @@ test("an image-heavy public folder stays navigable after the image budget fills"
   }
 })
 
+test("closing a folder stops pending offline work and reopening can finish it", async () => {
+  const pending = Promise.withResolvers()
+  const items = ["a", "b", "c"].map((id) => ({ id, link: id }))
+  const fetch = vi.fn(async (url, options) =>
+    url === "/api/drops/a" && options.priority === "low" ? pending.promise : { url },
+  )
+  const offline = () => fetch.mock.calls.filter(([, options]) => options.priority === "low").map(([url]) => url)
+  mountFolder("closed", items, 0, fetch).stop()
+  pending.resolve({ content: `![shot](${image})` })
+  await new Promise(setImmediate)
+  assert.deepEqual(offline(), ["/api/drops/a", "/api/drops/a/comments"])
+
+  const reopened = mountFolder("closed", items, 0, fetch)
+  try {
+    await new Promise(setImmediate)
+    assert.ok(offline().includes("/api/drops/c/comments"))
+    assert.ok(offline().includes(image))
+  } finally {
+    reopened.stop()
+  }
+})
+
+test("moving to another viewer in the same folder continues the original offline pass", async () => {
+  const pending = Promise.withResolvers()
+  const items = ["a", "b", "c"].map((id) => ({ id, link: id }))
+  const fetch = vi.fn(async (url, options) =>
+    url === "/api/drops/a" && options.priority === "low" ? pending.promise : { url },
+  )
+  mountFolder("moving", items, 0, fetch).stop()
+  const next = mountFolder("moving", items, 1, fetch)
+  try {
+    pending.resolve({})
+    await new Promise(setImmediate)
+    const offline = fetch.mock.calls.filter(([, options]) => options.priority === "low")
+    assert.equal(offline.length, 6)
+    assert.equal(offline.at(-1)[0], "/api/drops/c/comments")
+  } finally {
+    next.stop()
+  }
+})
+
 test("a pass cannot start new requests after a session change", async () => {
   const pending = Promise.withResolvers()
   const fetch = vi.fn(async (url, options) =>
