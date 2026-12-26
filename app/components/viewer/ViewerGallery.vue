@@ -4,6 +4,18 @@ import type { DropGalleryItem } from "#shared/types"
 const props = defineProps<{ items: DropGalleryItem[]; at: number; to: (item: DropGalleryItem) => string }>()
 const emit = defineEmits<{ show: [index: number]; step: [by: -1 | 1] }>()
 const strip = useTemplateRef<HTMLElement>("strip")
+const thumbnails = useTemplateRefsList<HTMLImageElement>()
+useIntersectionObserver(
+  () => thumbnails.value.filter((image) => !image.src),
+  (entries, observer) => {
+    for (const { target, isIntersecting } of entries) {
+      if (!isIntersecting || !(target instanceof HTMLImageElement)) continue
+      target.src = target.dataset.src!
+      observer.unobserve(target)
+    }
+  },
+  { root: strip, rootMargin: "0px 44px" },
+)
 const ringed = (inline: ScrollLogicalPosition) =>
   strip.value?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest", inline })
 onMounted(() => ringed("center"))
@@ -60,7 +72,13 @@ function pick(event: MouseEvent, index: number) {
           :to="to(item)"
           @click="pick($event, index)"
         >
-          <img alt="" class="size-full object-cover object-top" loading="lazy" :src="item.thumbnail" />
+          <img
+            :key="item.thumbnail"
+            :ref="thumbnails.set"
+            alt=""
+            class="size-full object-cover object-top"
+            :data-src="item.thumbnail"
+          />
         </NuxtLink>
       </UiTooltip>
     </div>
