@@ -295,7 +295,7 @@ function pollingBoard(fetch, options) {
 }
 const gets = (fetch) => fetch.mock.calls.filter(([, options]) => options?.method !== "POST").length
 
-test("a live board asks less and less while untouched, and a notice or a shown tab asks at once", async () => {
+test("a live board asks less and less while untouched, and a notice, a reconnect or a shown tab asks at once", async () => {
   vi.useFakeTimers()
   let stored = [{ id: "first", version: 1, versionNonce: 10, index: "a0" }]
   const fetch = vi.fn(async () => ({ snapshot: { elements: structuredClone(stored) }, decisionRevision: 1 }))
@@ -311,8 +311,13 @@ test("a live board asks less and less while untouched, and a notice or a shown t
   await vi.advanceTimersByTimeAsync(0)
   assert.equal(fetch.mock.calls.length, 7)
   assert.equal(view.scene.length, 2)
-  await vi.advanceTimersByTimeAsync(3000)
+  view.board.wake(true)
+  await vi.advanceTimersByTimeAsync(0)
   assert.equal(fetch.mock.calls.length, 8)
+  await vi.advanceTimersByTimeAsync(5900)
+  assert.equal(fetch.mock.calls.length, 8)
+  await vi.advanceTimersByTimeAsync(100)
+  assert.equal(fetch.mock.calls.length, 9)
 
   await vi.advanceTimersByTimeAsync(60_000)
   const settled = fetch.mock.calls.length
@@ -346,7 +351,7 @@ test("a board without live updates, or whose fetches fail, keeps asking every 3 
   await failingBoard.board.stop()
 })
 
-test("a live board skips the notice of its own save and joins a burst of notices into two fetches", async () => {
+test("a live board skips the notice of its own save and joins a burst of notices into one fetch now and one 3 seconds later", async () => {
   vi.useFakeTimers()
   const fetch = vi.fn(async (_url, options) => {
     await new Promise((resolve) => setTimeout(resolve, 300))
@@ -366,6 +371,33 @@ test("a live board skips the notice of its own save and joins a burst of notices
     await vi.advanceTimersByTimeAsync(50)
   }
   await vi.advanceTimersByTimeAsync(2000)
+  assert.equal(gets(fetch), 1)
+  await vi.advanceTimersByTimeAsync(2000)
   assert.equal(gets(fetch), 2)
+  await view.board.stop()
+})
+
+test("twenty notices during a blocked refresh leave the next save ahead of one follow-up", async () => {
+  vi.useFakeTimers()
+  const blocked = Promise.withResolvers()
+  const requests = []
+  const fetch = async (_url, options) => {
+    requests.push(options.method ?? "GET")
+    if (options.method === "POST") return { updatedAt: 100 }
+    await blocked.promise
+    return { snapshot: { elements: [] } }
+  }
+  const view = pollingBoard(fetch, { props: { live: true }, canEdit: true })
+  view.board.wake(true)
+  await vi.advanceTimersByTimeAsync(0)
+  for (let at = 1; at <= 20; at++) view.board.wake(true, at)
+  view.board.onChange([{ id: "drawn", version: 1, versionNonce: 30, index: "a1" }])
+  await vi.advanceTimersByTimeAsync(5000)
+  assert.deepEqual(requests, ["GET"])
+  blocked.resolve()
+  await vi.advanceTimersByTimeAsync(2999)
+  assert.deepEqual(requests, ["GET", "POST"])
+  await vi.advanceTimersByTimeAsync(1)
+  assert.deepEqual(requests, ["GET", "POST", "GET"])
   await view.board.stop()
 })

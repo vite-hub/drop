@@ -261,7 +261,6 @@ function layerIndexRepairs(stored: BoardElement[], restored: ReturnType<typeof r
 let imageQueue = Promise.resolve()
 const POLL_MS = 3000
 const IDLE_POLL_MS = 30_000
-const PULL_GAP_MS = 1000
 
 function sync(
   ex: Excalidraw,
@@ -340,7 +339,7 @@ function sync(
         method: "POST",
         body: { elements, ...(indexRepairs.length && { indexRepairs }) },
       })
-      mine.add(updatedAt)
+      lastSavedAt = updatedAt
       for (const element of elements) {
         if (element.version > (known.get(element.id) ?? 0)) known.set(element.id, element.version)
         if (!pending.has(element.id)) queued.delete(element.id)
@@ -413,7 +412,7 @@ function sync(
   let pulling = false
   let again = false
   let pulledAt = 0
-  const mine = new Set<number>()
+  let lastSavedAt: number | undefined
   const pollDelay = ref(POLL_MS)
   const poll = useTimeoutFn(pollNow, pollDelay, { immediate: false })
   function pollNow() {
@@ -428,13 +427,17 @@ function sync(
     busy = busy.then(refreshScene).finally(() => {
       pulling = false
       pulledAt = Date.now()
-      if (again) pullSoon()
-      else pollLater()
+      if (!again) return pollLater()
+      again = false
+      pullSoon()
     })
   }
   function pullSoon() {
-    again = false
-    pollDelay.value = Math.max(0, pulledAt + PULL_GAP_MS - Date.now())
+    if (pulling) {
+      again = true
+      return
+    }
+    pollDelay.value = Math.max(0, pulledAt + POLL_MS - Date.now())
     poll.start()
   }
   function pollLater() {
@@ -444,13 +447,13 @@ function sync(
   }
   function nudge(now: boolean, at?: number) {
     if (at !== undefined) {
-      void busy.finally(() => !mine.delete(at) && nudge(true))
+      if (pulling) again = true
+      else void busy.finally(() => !stopped && at !== lastSavedAt && pullSoon())
       return
     }
     quiet = 0
-    if (!now) pollLater()
-    else if (pulling) again = true
-    else pullSoon()
+    if (now) pollNow()
+    else pollLater()
   }
   pollLater()
 
