@@ -419,10 +419,38 @@ async function imagesOf(list: CommentList): Promise<Attachments> {
   return new Map((await attachmentsUnder(list.parents)).map((file) => [file.id, toAttachment(file)]))
 }
 
+async function populatedSubjects(ids: string[]) {
+  if (ids.length < 2) return new Set(ids)
+  const threads = commentsSchema.vitehubCommentThreads
+  const found = await db
+    .selectDistinct({ id: threads.subjectId })
+    .from(threads)
+    .where(
+      and(
+        inArray(threads.subjectKind, ["drop", "site"]),
+        inArray(threads.subjectId, sql`(SELECT value FROM json_each(${JSON.stringify(ids)}))`),
+      ),
+    )
+  return new Set(found.map((row) => row.id))
+}
+
+async function visibleThreads(row: Commented, list: CommentList, selection: Exclude<ThreadSelection, OneThread>) {
+  const threads = await threadsOf(list, list.subject.kind === "drop" ? row.version : undefined, selection)
+  return list.shot ? threads.filter((thread) => thread.meta.dropId === row.id) : threads
+}
+
+export async function recentThreadsForDrops(rows: Commented[]) {
+  const lists = await Promise.all(rows.map(commentList))
+  const populated = await populatedSubjects(lists.map((list) => list.subject.id))
+  return Promise.all(
+    lists.map(async (list, i) => (populated.has(list.subject.id) ? visibleThreads(rows[i]!, list, "recent") : [])),
+  )
+}
+
 export async function threadsFor(row: Commented, selection: ThreadSelection = "recent") {
   const list = await commentList(row)
-  const version = list.subject.kind === "drop" ? row.version : undefined
   if (typeof selection !== "string") {
+    const version = list.subject.kind === "drop" ? row.version : undefined
     const [thread, attachments] = await Promise.all([
       typeof selection === "number"
         ? findCommentByNumber(row, selection, list)
@@ -432,8 +460,8 @@ export async function threadsFor(row: Commented, selection: ThreadSelection = "r
     const visible = thread && (version === undefined || (thread.revision != null && thread.revision <= version))
     return { threads: visible ? [thread] : [], attachments }
   }
-  const [threads, attachments] = await Promise.all([threadsOf(list, version, selection), imagesOf(list)])
-  return { threads: list.shot ? threads.filter((thread) => thread.meta.dropId === row.id) : threads, attachments }
+  const [threads, attachments] = await Promise.all([visibleThreads(row, list, selection), imagesOf(list)])
+  return { threads, attachments }
 }
 
 export function appendToGroup<T>(groups: Map<string, T[]>, key: string, value: T) {

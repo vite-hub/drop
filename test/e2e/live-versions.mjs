@@ -2097,9 +2097,10 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
   await tomorrow.click()
   await hotel.waitFor({ state: "hidden" })
   await page.getByRole("button", { name: "Undo" }).click()
+  await page.getByRole("button", { name: "Undo" }).waitFor({ state: "hidden" })
   await hotel.waitFor()
-  await hotel.hover()
-  await done.click()
+  // The restored row can move under the pointer as the list settles after Undo.
+  await done.press("Enter")
   await hotel.waitFor({ state: "hidden" })
   await page.getByRole("button", { name: "Undo" }).click()
   await page.getByRole("button", { name: "Undo" }).waitFor({ state: "hidden" })

@@ -3,7 +3,7 @@ import { linkedDropTarget } from "#shared/links"
 import type { DropSummary } from "#shared/types"
 import type { H3Event } from "vite-hub/server"
 import { agentOf, openThreadsForDrops } from "./comments"
-import { type DropRow, findDropAt, findDrops, listFolder, permissions, toSummary } from "./drops"
+import { type DropRow, findDrops, findPinnedVersions, listFolder, permissions, toSummary } from "./drops"
 import type { Identity } from "./identity"
 
 const FOLDER_COMMENTS = 50
@@ -35,26 +35,26 @@ export async function folderComments(folder: DropRow, who: Identity | null, even
   )
   const open = (drop: DropRow | undefined) =>
     drop && !drop.expired && !drop.trashedAt && permissions(drop, who).view ? drop : undefined
-  const candidates = await Promise.all(
-    children.map(async (child) => {
-      if (child.kind === "folder") return
-      const row = open(found.get(child.id))
-      if (!row) return
-      const target = targetOf(child)
-      if (!target) return child.kind !== "link" ? { row } : undefined
-      const head = open(found.get(target.id))
-      if (!head) return
-      const version = target.version
-      const shown =
-        version !== undefined && version !== head.version
-          ? open((await findDropAt(target.id, version, event)) ?? undefined)
-          : head
-      if (shown) return { row: shown, version, linked: true as const }
-    }),
-  )
-  const sources = new Map<string, { row: DropRow; version?: number; linked?: true }>()
-  for (const source of candidates) {
-    if (!source) continue
+  type Source = { row: DropRow; version?: number; linked?: true }
+  const candidates: Source[] = []
+  for (const child of children) {
+    if (child.kind === "folder") continue
+    const row = open(found.get(child.id))
+    if (!row) continue
+    const target = targetOf(child)
+    if (!target) {
+      if (child.kind !== "link") candidates.push({ row })
+      continue
+    }
+    const head = open(found.get(target.id))
+    if (head) candidates.push({ row: head, version: target.version, linked: true })
+  }
+  const shown = await findPinnedVersions(candidates)
+  const sources = new Map<string, Source>()
+  for (const [index, candidate] of candidates.entries()) {
+    const row = open(shown[index])
+    if (!row) continue
+    const source = { ...candidate, row }
     const existing = sources.get(source.row.id)
     if (!existing || (source.version ?? Infinity) > (existing.version ?? Infinity) || !source.linked)
       sources.set(source.row.id, source)

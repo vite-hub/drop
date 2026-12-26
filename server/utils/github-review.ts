@@ -12,7 +12,7 @@ import { COMMENT_IMAGE_TYPES } from "#shared/schemas"
 import { isPublic } from "#shared/share"
 import type { GitHubPull, GitHubReviewLink, PullDiff, PullDrop } from "#shared/types"
 import { account, drops } from "../databases/default/index"
-import { threadsFor } from "./comments"
+import { recentThreadsForDrops, threadsFor } from "./comments"
 import { type DropRow, findDrop, findDrops, listFolder, permissions, readText, toSummary } from "./drops"
 import { type Identity, requireIdentity } from "./identity"
 import { resourcesOf } from "./resources"
@@ -583,20 +583,19 @@ export async function pullDrops(event: H3Event, row: DropRow, who: Identity, pre
   if (row.kind !== "folder" && !found.has(row.id)) rows.unshift(row)
   const { github: provider, id } = await githubFor(event, who.userId)
   const github = pullRequests(provider)
-  const coverage = reviewCoverage(await github.reviews(pull.repo, pull.number), id)
-  return Promise.all(
-    rows.map(async (child) => {
-      const { threads } = await threadsFor(child)
-      return {
-        id: child.id,
-        title: child.title,
-        kind: child.kind,
-        path: dropPath(toSummary(child)),
-        pending: unsentIn(threads, who, coverage, child.id === row.id ? pull.preview : undefined).length,
-        reviewed: threads.some((thread) => thread.messages.some((message) => coverage.sent.has(message.id))),
-      }
-    }),
-  )
+  const [reviews, byDrop] = await Promise.all([github.reviews(pull.repo, pull.number), recentThreadsForDrops(rows)])
+  const coverage = reviewCoverage(reviews, id)
+  return rows.map((child, i) => {
+    const threads = byDrop[i]!
+    return {
+      id: child.id,
+      title: child.title,
+      kind: child.kind,
+      path: dropPath(toSummary(child)),
+      pending: unsentIn(threads, who, coverage, child.id === row.id ? pull.preview : undefined).length,
+      reviewed: threads.some((thread) => thread.messages.some((message) => coverage.sent.has(message.id))),
+    }
+  })
 }
 
 export async function sendReview(
