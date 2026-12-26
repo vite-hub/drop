@@ -42,7 +42,7 @@ const finishGroup = (group: InboxGroup) => (item: InboxItem, until?: number) =>
     class="flex flex-col"
   >
     <li v-for="row in rows" :key="row.group.key">
-      <h2 v-if="row.heading" class="px-2.5 pt-4 pb-1 text-xs font-medium text-muted">{{ row.heading }}</h2>
+      <h2 v-if="row.heading" class="px-2.5 pt-2 pb-1 text-xs font-medium text-muted">{{ row.heading }}</h2>
       <InboxRow
         :count="row.group.items.length"
         :finish="finishGroup(row.group)"

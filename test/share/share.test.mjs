@@ -3,7 +3,7 @@ import { beforeEach, test } from "vite-plus/test"
 import { H3Event } from "vite-hub/server"
 import { mcpClient, toolResult } from "../mcp/client.mjs"
 import { migrations } from "../../scripts/migrations.mjs"
-import { sql, state, migrate, reset, who, insertDrop, event } from "../cost/harness.mjs"
+import { sql, state, migrate, reset, who, insertDrop, event, planOf, queries } from "../cost/harness.mjs"
 state.liveEditing = true
 const { createDocDrop, findDrop, listDrops, listFolders, listSharedWithMe, permissions, publishApp } =
   await import("../../server/utils/drops.ts")
@@ -587,4 +587,55 @@ test("anyone on the team trashes what's in a team folder; only admins change the
     (await call(updateTool, { id: mine.id, description: "Before and after shots." })).description,
     "Before and after shots.",
   )
+})
+
+test("Shared with me reads the drops someone opened and their team's folders, not every drop", async () => {
+  state.mode = "personal"
+  sql.prepare("INSERT INTO user (id, name, email, banned) VALUES ('banned', 'Bea', 'bea@example.com', 1)").run()
+  const reader = { ...who, teams: { design: "member" } }
+  const theirs = (id, extra = {}) => insertDrop(id, { owner_id: "mate", ...extra })
+  const folder = { kind: "folder", blob_key: null }
+  const teamFolder = (team) => ({ ...folder, visibility: "team", team_folder: 1, team_id: team })
+  theirs("opened", { updated_at: 50 })
+  theirs("commented", { access: "comment", updated_at: 40 })
+  theirs("edited", { access: "edit", updated_at: 40 })
+  theirs("tied", { updated_at: 40 })
+  theirs("box", { ...folder, updated_at: 30 })
+  theirs("boxed", { parent_id: "box", updated_at: 60 })
+  theirs("attached", { parent_id: "opened", updated_at: 70 })
+  theirs("sketch", { kind: "image", parent_id: "opened", draft_image: 1, updated_at: 70 })
+  theirs("closed", { visibility: "private", updated_at: 70 })
+  theirs("waiting", { share_review: "pending", updated_at: 70 })
+  theirs("trashed", { trashed_at: 5, updated_at: 70 })
+  theirs("removed", { quarantined_at: 5, updated_at: 70 })
+  theirs("unopened", { updated_at: 70 })
+  insertDrop("spam", { owner_id: "banned", updated_at: 70 })
+  insertDrop("mine", { updated_at: 70 })
+  theirs("design", { ...teamFolder("design"), updated_at: 20 })
+  theirs("design-open", { ...teamFolder("design"), share: "public", updated_at: 10 })
+  theirs("design-sub", { ...teamFolder("design"), parent_id: "design", updated_at: 70 })
+  theirs("sales", { ...teamFolder("sales"), updated_at: 70 })
+  const visit = sql.prepare("INSERT INTO drop_visits (user_id, drop_id, at) VALUES ('owner', ?, 1)")
+  for (const { id } of sql.prepare("SELECT id FROM drops WHERE id NOT IN ('unopened', 'design')").all()) visit.run(id)
+
+  queries.length = 0
+  const ids = async (person) => (await listSharedWithMe(person)).map((drop) => drop.id)
+  const expected = ["design", "design-open", "opened", "commented", "edited", "tied", "box"]
+  assert.deepEqual(await ids(reader), expected)
+  const memberships = Object.fromEntries(Array.from({ length: 48 }, (_, i) => [`team-${i}`, "member"]))
+  const queryIndex = queries.length
+  assert.deepEqual(await ids({ ...reader, teams: { ...memberships, ...reader.teams } }), expected)
+  assert.ok(queries[queryIndex].params.length <= 100, `D1 received ${queries[queryIndex].params.length} parameters`)
+  const plan = planOf(queries[0])
+  assert.deepEqual(plan.match(/^(SEARCH|SCAN) drops .*$/gm), [
+    "SEARCH drops USING INDEX drops_root_team_idx (team_id=?)",
+    "SEARCH drops USING INDEX sqlite_autoindex_drops_1 (id=?)",
+  ])
+
+  queries.length = 0
+  assert.deepEqual(await ids(who), ["design-open", "opened", "commented", "edited", "tied", "box"])
+  assert.deepEqual(planOf(queries[0]).match(/^(SEARCH|SCAN) drops .*$/gm), [
+    "SEARCH drops USING INDEX sqlite_autoindex_drops_1 (id=?)",
+  ])
+  assert.deepEqual(await ids({ ...who, userId: "nobody" }), [])
 })

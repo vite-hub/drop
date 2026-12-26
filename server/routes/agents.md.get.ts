@@ -41,7 +41,7 @@ The first call opens Drop in the user's browser to sign in; there is no key to a
 ## Limits to check first
 
 - An app is static files, hand-written or a built \`dist/\` folder sent as one archive, fonts, images and wasm included, or a built Node server published with \`archive: { server: {} }\`. That server runs in each reader's browser and its data starts fresh on each visit, so deploy an app that needs a shared database to a preview and publish its address as a site.
-- An app holds at most ${app.files} files and ${Math.round((app.bytes / MIB) * 10) / 10} MiB. A doc or file holds at most 4 MiB.
+- An app holds at most ${app.files} files and ${Math.round((app.bytes / MIB) * 10) / 10} MiB. A doc holds at most 4 MiB, and any other file, such as a video or a PDF, at most ${limits.fileBytes / MIB} MiB.
 - An app with a server may unpack to ${Math.round(((app.bytes * SERVER_APP_UNPACKED) / MIB) * 10) / 10} MiB, in a \`.tar.gz\` of at most ${Math.floor(maxArchiveBytes() / MIB)} MiB.
 ${owner}
 - At most 30 publishes a minute. That limit is the only one worth waiting out: the error says how many seconds.

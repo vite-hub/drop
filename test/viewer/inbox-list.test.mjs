@@ -7,8 +7,10 @@ import {
   inboxDay,
   inboxDropTarget,
   inboxGroups,
+  inboxPreview,
   inboxQuery,
   inboxRowUpdates,
+  inboxSource,
   inboxTrail,
   inboxThread,
   phoneBar,
@@ -27,6 +29,27 @@ const item = (extra = {}) => ({
   ...extra,
 })
 const drop = (id, title = id, url = `/d/${id}/${title}`) => ({ id, title, url })
+
+test("Inbox rows omit repeated titles and generated subjects but keep a distinct message", () => {
+  const card = item({ kind: "task", drop: drop("a", "Plan review"), body: "Plan  review\n" })
+  assert.deepEqual(inboxPreview(card), { title: "Plan review", excerpt: "" })
+  const body = "Here is the revised plan. ".repeat(5)
+  const message = item({ conversationId: "c", subject: body.slice(0, 80), body })
+  assert.equal(inboxPreview(message).excerpt, "")
+  assert.deepEqual(inboxPreview({ ...message, subject: "Plan" }), { title: "Plan", excerpt: body })
+  assert.equal(inboxPreview(item({ drop: drop("a", "Plan review") })).excerpt, "Looks good")
+})
+
+test("only explicit queue sources select a project mark or look up an X handle", () => {
+  const task = (subject) => inboxSource(item({ kind: "task", subject }), author.id)
+  assert.equal(task("Q-42 · ViteHub Auth: sign in").project, "ViteHub")
+  assert.equal(task("X: @_somebody (topic)").handle, "_somebody")
+  assert.equal(task("X: @name.example").handle, undefined)
+  assert.equal(task("Ask @somebody about X").handle, undefined)
+  const subject = "X: @somebody"
+  assert.equal(inboxSource(item({ kind: "message", subject }), author.id).handle, undefined)
+  assert.equal(inboxSource(item({ kind: "task", subject }), "another-user").handle, undefined)
+})
 
 test("drop completion follows the active thread rather than the original Inbox row", () => {
   const first = item({ threadId: "first" })

@@ -151,14 +151,15 @@ const renameLegacyProps = (markdown: string) =>
 
 export const parseMarkdown = (markdown: string) => parse(renameLegacyProps(markdown))
 
+const readerSecurity = markdownSecurity(true)
+const readerPlugins = renderPlugins.map((plugin) =>
+  plugin.name === "comark-outline" ? outline({ rail: true }) : plugin,
+)
 const parseForReaders = createMarkdownParser({
-  plugins: renderPlugins.map((plugin) => {
-    if (plugin.name === "comark-outline") return outline({ rail: true })
-    if (plugin.name === "security") return markdownSecurity(true)
-    return plugin
-  }),
+  plugins: readerPlugins.map((plugin) => (plugin.name === "security" ? readerSecurity : plugin)),
   registerDefaultPlugins: false,
 })
+type ReaderDocument = Awaited<ReturnType<typeof parseForReaders>>
 
 type MarkdownNode = Awaited<ReturnType<typeof parseMarkdown>>["nodes"][number]
 
@@ -533,12 +534,16 @@ const checkTours: ComarkPlugin<{ issues?: string[] }> = {
   },
 }
 
-export async function lintMarkdown(markdown: string, event?: H3Event): Promise<MarkdownProblem[]> {
+async function lintDocument(markdown: string, event?: H3Event) {
   const source = renameLegacyProps(markdown)
-  const plugins = source.includes("::before-after") ? [checkTours, ...renderPlugins] : renderPlugins
+  const tours = source.includes("::before-after")
+  let state: Parameters<NonNullable<ComarkPlugin["post"]>>[0] | undefined
+  const capture: ComarkPlugin = { name: "drop-parsed", post: (parsed) => void (state = parsed) }
+  const plugins = tours ? [checkTours, ...renderPlugins] : [...readerPlugins, capture]
   const found = await lint(source, { plugins, components: LINT_COMPONENTS })
+  const document: ReaderDocument | undefined = state && (await readerSecurity.post?.(state), state.tree)
   const lines = source.split("\n")
-  return found.flatMap(({ rule, severity, line, column, message, fix, cause }): MarkdownProblem[] => {
+  const problems = found.flatMap(({ rule, severity, line, column, message, fix, cause }): MarkdownProblem[] => {
     if (cause !== undefined && !(rule === "comark/invalid-frontmatter" || message.startsWith("Comark could not"))) {
       logError(event, cause, { action: "markdown_lint", rule, message })
       return []
@@ -555,15 +560,18 @@ export async function lintMarkdown(markdown: string, event?: H3Event): Promise<M
     const error = cause !== undefined || severity === "error" || DROP_ERROR_RULE.test(rule)
     return [{ rule, severity: error ? "error" : "warning", line, ...(column && { column }), message, fix }]
   })
+  return { problems, document }
 }
+
+export const lintMarkdown = async (markdown: string, event?: H3Event) => (await lintDocument(markdown, event)).problems
 
 export const problemLine = ({ line, column, rule, message, fix }: MarkdownProblem) =>
   `${line}${column ? `:${column}` : ""} ${rule} ${message}${fix ? ` ${fix}` : ""}`
 
-export async function requirePublishableMarkdown(markdown: string, event?: H3Event): Promise<MarkdownProblem[]> {
-  const problems = await lintMarkdown(markdown, event)
+export async function requirePublishableMarkdown(markdown: string, event?: H3Event) {
+  const { problems, document } = await lintDocument(markdown, event)
   const errors = problems.filter((problem) => problem.severity === "error")
-  if (!errors.length) return problems
+  if (!errors.length) return { problems, document }
   const [first] = errors
   throw new HTTPError({
     status: 400,
@@ -602,9 +610,9 @@ function docPollsOf(nodes: MarkdownNode[]) {
   return polls
 }
 
-export async function docQuestionIds(markdown: string) {
+export async function docQuestionIds(markdown: string, parsed?: ReaderDocument) {
   if (!/poll/i.test(markdown)) return []
-  const { nodes } = await parseForReaders(renameLegacyProps(markdown))
+  const { nodes } = parsed ?? (await parseForReaders(renameLegacyProps(markdown)))
   return [...docPollsOf(nodes).values()].map((poll) => poll.id)
 }
 
@@ -612,9 +620,10 @@ export async function renderMarkdownBody(
   markdown: string,
   blobKey: string,
   event?: H3Event,
+  parsed?: ReaderDocument,
 ): Promise<{ title: string; html: string; tour?: TourStep[]; retry?: true; failed?: true }> {
   try {
-    const document = await parseForReaders(renameLegacyProps(markdown))
+    const document = parsed ?? (await parseForReaders(renameLegacyProps(markdown)))
     boxLonePdfs(document.nodes)
     capProseImageWidths(document.nodes)
     widenImages(document.nodes)
@@ -702,8 +711,12 @@ export async function renderMarkdownBody(
   }
 }
 
-export const renderMarkdownCached = (key: string, markdown: () => Promise<string>, event?: H3Event) =>
-  cachedMarkdown(key, markdown, (text) => renderMarkdownBody(text, key, event), event)
+export const renderMarkdownCached = (
+  key: string,
+  markdown: () => Promise<string>,
+  event?: H3Event,
+  parsed?: ReaderDocument,
+) => cachedMarkdown(key, markdown, (text) => renderMarkdownBody(text, key, event, parsed), event)
 
 export async function renderMarkdownDocument(
   markdown: () => Promise<string>,

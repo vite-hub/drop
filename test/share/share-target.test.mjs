@@ -5,7 +5,7 @@ import { beforeEach, test } from "vite-plus/test"
 import { migrate, reset, sql, state, who } from "../cost/harness.mjs"
 
 const { default: shareHandler } = await import("../../server/routes/share.post.ts")
-const { MAX_FILE_BYTES } = await import("../../shared/schemas.ts")
+const { MAX_FILE_BYTES, MAX_LARGE_FILE_BYTES } = await import("../../shared/quotas.ts")
 
 migrate()
 beforeEach(() => {
@@ -153,9 +153,50 @@ test("a URL over the link limit after normalization is saved as Markdown alongsi
 test("a file over the size limit is refused and nothing from that share is saved", async () => {
   const shared = await share([
     ["files", new File([PNG], "photo.png", { type: "image/png" })],
-    ["files", new File([new Uint8Array(MAX_FILE_BYTES + 1)], "video.mp4", { type: "video/mp4" })],
+    ["files", new File([new Uint8Array(MAX_LARGE_FILE_BYTES + 1)], "video.mp4", { type: "video/mp4" })],
   ])
   assert.equal(shared.status, 413)
+  assert.match(shared.message, /25 MiB/)
+  assert.equal(rows().length, 0)
+})
+
+const MAX_SHARED_BYTES = 40 * 1024 * 1024
+const video = (size) => ["files", new File([new Uint8Array(size)], "video.mp4", { type: "video/mp4" })]
+
+test("Pro accounts and admins share files up to 25 MiB, and Free accounts up to 4 MiB", async () => {
+  state.quotasEnabled = true
+  sql.prepare("UPDATE user SET plan = 'free' WHERE id = ?").run(who.userId)
+  const free = await share([video(MAX_FILE_BYTES + 1)])
+  assert.equal(free.status, 413)
+  assert.match(free.message, /4 MiB/)
+  assert.equal(rows().length, 0)
+
+  state.who = { ...who, role: "admin" }
+  assert.equal((await share([video(MAX_FILE_BYTES + 1)])).status, 303)
+
+  state.who = { ...who }
+  sql.prepare("UPDATE user SET plan = 'pro' WHERE id = ?").run(who.userId)
+  assert.equal((await share([video(MAX_LARGE_FILE_BYTES)])).status, 303)
+  assert.deepEqual(
+    rows()
+      .filter((row) => row.kind === "file")
+      .map((row) => row.size)
+      .sort((a, b) => a - b),
+    [MAX_FILE_BYTES + 1, MAX_LARGE_FILE_BYTES],
+  )
+})
+
+test("text files keep the 4 MiB limit, and a share holds 40 MiB in all", async () => {
+  const text = await share([["files", new File([new Uint8Array(MAX_FILE_BYTES + 1)], "notes.md")]])
+  assert.equal(text.status, 413)
+  assert.match(text.message, /4 MiB/)
+  const cut = await share([["files", new File([new Uint8Array(MAX_FILE_BYTES + 1)], `${"a".repeat(197)}.md.bak`)]])
+  assert.equal(cut.status, 413, "a name cut to .md is a text file")
+  const both = await share([video(MAX_LARGE_FILE_BYTES), video(MAX_LARGE_FILE_BYTES)])
+  assert.equal(both.status, 413)
+  assert.match(both.message, /Share 40 MiB at most/)
+  const byOne = await share([video(MAX_SHARED_BYTES / 2), video(MAX_SHARED_BYTES / 2 + 1)])
+  assert.equal(byOne.status, 413, "form overhead isn't room for more file")
   assert.equal(rows().length, 0)
 })
 
