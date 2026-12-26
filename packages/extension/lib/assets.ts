@@ -113,7 +113,7 @@ export async function fill<T extends Screen>(
       }),
     )
 
-  const characters = new Set(shown)
+  let characters: Set<string> | undefined
   async function inline(text: string, ancestors: string[] = []): Promise<string> {
     let result = ""
     let end = 0
@@ -128,6 +128,7 @@ export async function fill<T extends Screen>(
         continue
       }
       assets.delete(url)
+      characters ??= new Set(shown)
       const { css, urls } = localize(await (await fetch(data)).text(), url, characters)
       const chain = [...ancestors, url]
       await add([...urls].filter((asset) => !chain.includes(asset)))
@@ -140,13 +141,16 @@ export async function fill<T extends Screen>(
   let html = await inline(screen.html)
   const css: string[] = []
   for (const sheet of screen.css) css.push(await inline(sheet))
+  const images = new Map<string, string>()
   for (const [data] of screen.html.matchAll(INLINE)) {
+    if (images.has(data)) continue
     const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(data))
     const url = `inline:${new Uint8Array(digest).join("-")}`
     files[url] = data
     assets.add(url)
-    html = html.replaceAll(data, token(url))
+    images.set(data, token(url))
   }
+  if (images.size) html = html.replace(INLINE, (data) => images.get(data) ?? data)
   return { ...screen, html, css, assets: [...assets], files }
 }
 

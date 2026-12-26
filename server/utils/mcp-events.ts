@@ -113,7 +113,8 @@ export function mcpEvents(): ExtensionPlugin {
           [`notifications/events/${method}`, { ...params, _meta }] as const
         const { transportSignal, notify } = event.context.mcp ?? {}
         if (transportSignal && notify) {
-          for await (const message of open(transportSignal)) notify(...tag(message))
+          const signal = AbortSignal.any([transportSignal, event.req.signal])
+          for await (const message of open(signal)) notify(...tag(message))
           return { _meta }
         }
         const cancelled = new AbortController()

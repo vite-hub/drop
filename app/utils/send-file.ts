@@ -1,3 +1,4 @@
+import { fileSizeError } from "#shared/quotas"
 import * as v from "valibot"
 
 export function sendFile<Schema extends v.GenericSchema>(
@@ -7,6 +8,10 @@ export function sendFile<Schema extends v.GenericSchema>(
   options: { onProgress?: (fraction: number) => void } = {},
 ): Promise<v.InferOutput<Schema>> {
   return new Promise((resolve, reject) => {
+    const file = body.get("file")
+    const error = file instanceof File && fileSizeError(file)
+    if (error) return reject(new SendFileError(413, error, undefined, {}))
+
     const request = new XMLHttpRequest()
     request.open("POST", url)
     request.responseType = "text"

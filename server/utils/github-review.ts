@@ -566,7 +566,8 @@ export async function pullDrops(event: H3Event, row: DropRow, who: Identity, pre
   const pull = await pullRequestFor(row, who, event, preview)
   if (!pull) return []
   const folder = row.kind === "folder" ? row : row.parentId ? await findDrop(row.parentId, event) : null
-  const inside = folder && permissions(folder, who).view ? await listFolder(folder, event, { who }) : []
+  const inside =
+    folder && permissions(folder, who).view ? await listFolder(folder, event, { who, appPaths: false }) : []
   const found = await findDrops(
     inside.filter((child) => child.kind !== "folder" && child.kind !== "link").map((child) => child.id),
     event,

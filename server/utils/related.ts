@@ -5,7 +5,7 @@ import { siteAddressesFor, siteMatches } from "#shared/review"
 import { isPublic } from "#shared/share"
 import type { DropResource } from "#shared/types"
 import { drops, dropVisits } from "../databases/default/index"
-import { type DropRow, findDrop, permissions, reaches } from "./drops"
+import { type DropRow, findDrops, permissions, reaches } from "./drops"
 import type { Identity } from "./identity"
 import { listedNode } from "./nodes"
 import { resourcesOf } from "./resources"
@@ -59,14 +59,13 @@ async function findableMatches(
       .orderBy(desc(drops.updatedAt), desc(drops.id))
       .limit(PER_HOP)
       .offset(offset)
-    const candidates = await Promise.all(rows.filter((row) => !skip.has(row.id)).map((row) => findDrop(row.id, event)))
-    found.push(
-      ...(await findableBy(
-        who,
-        candidates.filter((drop): drop is DropRow => drop !== null && matches(drop)),
-        event,
-      )),
-    )
+    const ids = rows.map((row) => row.id).filter((id) => !skip.has(id))
+    const candidates = await findDrops(ids, event)
+    const matching = ids.flatMap((id) => {
+      const drop = candidates.get(id)
+      return drop && matches(drop) ? [drop] : []
+    })
+    found.push(...(await findableBy(who, matching, event)))
     if (rows.length < PER_HOP) break
   }
   return newestFirst(found)

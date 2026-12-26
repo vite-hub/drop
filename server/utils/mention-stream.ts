@@ -78,6 +78,7 @@ export async function openMentionStream(
         sent = Date.now()
       }
       for (const item of batch.events) {
+        if (signal.aborted) return
         yield { method: "event", params: { ...occurrence(item), cursor: String(item.seq) } }
         sent = Date.now()
       }
@@ -86,7 +87,7 @@ export async function openMentionStream(
         yield { method: "heartbeat", params: { cursor: String(position) } }
         sent = Date.now()
       }
-      if (Date.now() >= ends || pages >= MAX_PAGES) return
+      if (signal.aborted || Date.now() >= ends || pages >= MAX_PAGES) return
       if (!batch.hasMore) {
         if (!failures) floor = 0
         await pause(Math.min(CHECK_MS, sent + heartbeatMs - Date.now()), signal)

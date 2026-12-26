@@ -1114,6 +1114,7 @@ test("a folder listing shows each item's pick next to the approval text", async 
 
 test("folder-decisions says where each task stands: its open question, else its latest answer", async () => {
   insertDrop("folder", { kind: "folder", blob_key: null, title: "Review" })
+  insertDrop("app", { kind: "app", parent_id: "folder", blob_key: null })
   const ask = async (title) =>
     (await call(publish, doc({ markdown: `# ${title}`, decisions: decision, folder: "folder" }))).structuredContent.id
   const first = await ask("First")
@@ -1131,7 +1132,9 @@ test("folder-decisions says where each task stands: its open question, else its 
   state.who = who
   const request = event("/api/drops/folder/folder-decisions")
   request.context.params = { id: "folder" }
+  queries.length = 0
   const { rows } = await folderDecisionsGet(request)
+  assert.ok(!queries.some(({ query }) => /from "drop_files"/i.test(query)))
   const shown = (id) =>
     rows[id] && {
       version: rows[id].version,
@@ -1208,6 +1211,7 @@ test("folder decisions resolve more than one statement's worth of answer images"
 
 test("folder children carry where a linked drop lives, and folder-comments lists them", async () => {
   insertDrop("folder", { kind: "folder", blob_key: null, title: "Review" })
+  insertDrop("app", { kind: "app", parent_id: "folder", blob_key: null })
   insertDrop("elsewhere", { kind: "folder", blob_key: null, title: "Elsewhere" })
   insertDrop("target", { parent_id: "elsewhere", title: "Target", updated_at: 5 })
   insertDrop("own", { parent_id: "folder", title: "Own", updated_at: 4 })
@@ -1250,7 +1254,9 @@ test("folder children carry where a linked drop lives, and folder-comments lists
   assert.equal(children.find((child) => child.id === "own").where, undefined)
   const folderRequest = event("/api/drops/folder/folder-comments")
   folderRequest.context.params = { id: "folder" }
+  queries.length = 0
   const { comments } = await folderCommentsGet(folderRequest)
+  assert.ok(!queries.some(({ query }) => /from "drop_files"/i.test(query)))
   assert.deepEqual(
     comments
       .map((comment) => [comment.drop.id, comment.drop.linked ?? false, comment.body, comment.author.name])
