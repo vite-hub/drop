@@ -449,7 +449,12 @@ const SHEET_TABS_SCRIPT = String.raw`(() => {
   const tabs = [...document.querySelectorAll(".sheet-tabs button")];
   tabs.forEach((tab) => tab.addEventListener("click", () => {
     tabs.forEach((other) => other.setAttribute("aria-selected", String(other === tab)));
-    document.querySelectorAll(".sheet").forEach((sheet) => { sheet.hidden = sheet.dataset.sheet !== tab.dataset.sheet; });
+    document.querySelectorAll(".sheet").forEach((sheet) => {
+      sheet.hidden = sheet.dataset.sheet !== tab.dataset.sheet;
+      if (!sheet.hidden && sheet.firstElementChild?.matches('script[type="text/plain"]')) {
+        sheet.innerHTML = sheet.firstElementChild.textContent;
+      }
+    });
   }));
 })()`
 

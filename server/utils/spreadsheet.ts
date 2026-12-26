@@ -134,10 +134,11 @@ async function renderSheets(bytes: Uint8Array, extension: string): Promise<{ htm
       html:
         tabs +
         sheets
-          .map(
-            (sheet, i) =>
-              `<section class="sheet" data-sheet="${i}"${i ? " hidden" : ""}>${sheetTable(sheet)}</section>`,
-          )
+          .map((sheet, i) => {
+            const table = sheetTable(sheet)
+            const content = i ? `<script type="text/plain">${table}</script>` : table
+            return `<section class="sheet" data-sheet="${i}"${i ? " hidden" : ""}>${content}</section>`
+          })
           .join(""),
     }
   } catch (error) {
