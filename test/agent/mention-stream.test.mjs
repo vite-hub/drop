@@ -97,6 +97,7 @@ async function stream(input, options) {
   }
   let reading
   const self = {
+    read,
     /** The next message, or undefined when none arrives within `ms`. */
     async within(ms) {
       const arrived = {}
@@ -210,6 +211,37 @@ test("a reconnect replays what its cursor missed, page after page, and active ne
   assert.equal((await resumed.expect("active")).cursor, seen[108].cursor)
   assert.equal((await resumed.expect("event")).eventId, seen[109].eventId)
   assert.equal(await resumed.within(5000), undefined)
+})
+
+test("disconnecting mid-replay stops before the next page and leaves the remaining mentions for reconnect", async () => {
+  await start()
+  const cursor = head()
+  for (let index = 0; index < 110; index++) await answer(`Reply ${index}`)
+  const input = params({ cursor: String(cursor) })
+  for (const meta of [undefined, { progressToken: "p" }]) {
+    const controller = new AbortController()
+    const live = await stream(input, { meta, signal: controller.signal })
+    // Read without advancing the clock so the push transport is still replaying when we abort.
+    await live.read()
+    let last
+    for (let index = 0; index < 10; index++) last = (await live.read()).params.cursor
+    assert.equal(last, String(cursor + 10))
+    queries.length = 0
+    controller.abort()
+    await vi.advanceTimersByTimeAsync(60_000)
+    assert.equal(queries.length, 0)
+    let buffered = 0
+    while (await live.read()) buffered++
+    assert.ok(buffered < 90, "the disconnected stream finished replaying the page")
+    assert.equal(queries.length, 0)
+    await live.close()
+
+    const resumed = await stream(params({ cursor: last }), { meta })
+    assert.equal((await resumed.expect("active")).cursor, last)
+    for (let index = 11; index <= 110; index++)
+      assert.equal((await resumed.expect("event")).cursor, String(cursor + index))
+    await resumed.close()
+  }
 })
 
 test("a quiet stream sends a heartbeat at the granted interval, with the position it has checked", async () => {
