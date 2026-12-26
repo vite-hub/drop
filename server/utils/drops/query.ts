@@ -296,6 +296,22 @@ export function findDropAt(id: string, version?: number, event?: H3Event) {
   })
 }
 
+export async function findPinnedVersions(pins: { row: DropRow; version?: number }[]) {
+  const pairs = pins.flatMap(({ row, version }) =>
+    version !== undefined && version !== row.version ? [[row.id, version]] : [],
+  )
+  if (!pairs.length) return pins.map(({ row }) => row)
+  const older = await db.select().from(dropVersions).where(sql`(${dropVersions.dropId}, ${dropVersions.version}) IN (
+      SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(${JSON.stringify(pairs)})
+    )`)
+  const versions = new Map(older.map((item) => [`${item.dropId}@${item.version}`, item]))
+  return pins.map(({ row, version }) => {
+    if (version === undefined || version === row.version) return row
+    const saved = versions.get(`${row.id}@${version}`)
+    return saved && atVersion(row, saved)
+  })
+}
+
 function atVersion(row: DropRow, older: typeof dropVersions.$inferSelect): DropRow {
   const { dropId: _, ...fields } = older
   return { ...row, ...fields, head: row.head ?? row.raw ?? row }
