@@ -176,3 +176,16 @@ test("another reader cannot infer a shared session from redacted links", () => {
   assert.equal(entries.length, 2)
   assert.notEqual(entries[0].key, entries[1].key)
 })
+
+test("a long discussion keeps every reply and lists each thread once in chronological order", () => {
+  const comments = Array.from({ length: 500 }, (_, i) =>
+    comment(String(i), "Ana", 3, T0 + i, {
+      replies: Array.from({ length: 119 }, (_, j) => reply("Ana", T0 + (j + 1) * 500 + i)),
+    }),
+  )
+  const entries = buildActivity([], comments.toReversed())
+  assert.equal(entries.length, 1)
+  assert.equal(entries[0].count, 60_000)
+  assert.equal(entries[0].at, T0 + 59_999)
+  assert.deepEqual(entries[0].threads, comments.map(({ id }) => id))
+})
