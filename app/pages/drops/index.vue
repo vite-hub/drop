@@ -108,6 +108,7 @@ useIntersectionObserver(more, ([entry]) => {
 
 const now = useRelativeNow()
 const mounted = useMounted()
+const today = computed(() => (mounted.value ? new Date(now.value).setHours(0, 0, 0, 0) : now.value))
 const groups = computed(() => {
   const list = visible.value.slice(0, shown.value)
   if (current.value === "pinned" && !searching.value) return list.length ? [{ label: "", drops: list }] : []
@@ -120,7 +121,7 @@ const groups = computed(() => {
     ]
   }
   const timeZone = mounted.value ? undefined : "UTC"
-  const label = (at: number) => dayGroup(at, now.value, timeZone)
+  const label = (at: number) => dayGroup(at, today.value, timeZone)
   const out: Array<{ label: string; drops: DropSummary[] }> = []
   for (const drop of list) {
     const name = label(place.value === "trash" ? (drop.trashedAt ?? drop.updatedAt) : drop.updatedAt)
