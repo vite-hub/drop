@@ -19,6 +19,7 @@ import {
 
 const { childReviews, findDrop, findDropAt, listDrops, listFolder, searchEverything } =
   await import("../../server/utils/drops.ts")
+const { reviewPreflight, sitesFor } = await import("../../server/utils/review.ts")
 const { folderComments } = await import("../../server/utils/folder-comments.ts")
 const { addReply, addThread } = await import("../../server/utils/comments.ts")
 const { unseenOn } = await import("../../server/utils/seen.ts")
@@ -46,6 +47,23 @@ const navigation = {
   "sec-fetch-dest": "document",
 }
 const fileQueries = () => queries.filter(({ query }) => /from "drop_files"/i.test(query))
+
+test("site review preflight and discovery look up exact and wildcard addresses without scanning drops", async () => {
+  const origin = "https://s99900.example.org"
+  insertDrop("preview", { kind: "site", site_url: "https://*.example.org", blob_key: null })
+  const request = event("/api/review/comments", "OPTIONS")
+  request.req.headers.set("origin", origin)
+  queries.length = 0
+  assert.equal((await reviewPreflight(request)).status, 204)
+  assert.deepEqual((await sitesFor(origin, who)).map(({ site }) => site.id), ["preview"])
+  const reads = queries.filter(({ params }) => params.includes(origin))
+  assert.equal(reads.length, 2)
+  for (const read of reads) {
+    const plan = planOf(read)
+    assert.match(plan, /SEARCH drops USING INDEX drops_site_url_idx/, plan)
+    assert.doesNotMatch(plan, /SCAN drops\b/, plan)
+  }
+})
 
 test("a list reads the files of the apps it shows, through their index, in statements under D1's 100 bindings", async () => {
   for (let i = 0; i < 130; i++) {
