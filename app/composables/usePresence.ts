@@ -37,6 +37,7 @@ const WatchNotice = v.object({
   image: v.nullable(v.string()),
   working: v.optional(v.object({ thread: v.number(), last: v.string() })),
 })
+const BoardNotice = v.object({ type: v.literal("board"), at: v.number() })
 
 const PresenceState = v.object({
   active: v.fallback(v.optional(v.boolean()), undefined),
@@ -69,6 +70,8 @@ export function usePresence(
   const tick = ref(0)
   const notices = ref(0)
   const approvalNotices = ref(0)
+  const boardNotice = shallowRef<{ at: number }>()
+  const live = ref(false)
   const agents = new Map<
     string,
     { person: PresencePerson; until: number; work?: { thread: number; last: string; until: number } }
@@ -114,6 +117,7 @@ export function usePresence(
     const online = snapshot.current.status() === "connected"
     if (fresh || (online && !connected)) commentsChange.value++
     connected = online
+    live.value = online
   }
   let generation = 0
   let typed: string | null = null
@@ -127,6 +131,7 @@ export function usePresence(
     typed = null
     tokens.clear()
     connected = false
+    live.value = false
     room.value?.destroy()
     room.value = undefined
   }
@@ -160,7 +165,9 @@ export function usePresence(
         if (current !== generation) return
         const notice = v.safeParse(WatchNotice, body)
         if (notice.success) return watching(notice.output)
-        if (body && typeof body === "object" && "type" in body && body.type === "approval") approvalNotices.value++
+        const board = v.safeParse(BoardNotice, body)
+        if (board.success) boardNotice.value = board.output
+        else if (body && typeof body === "object" && "type" in body && body.type === "approval") approvalNotices.value++
         else notices.value++
       })
       room.value = joined
@@ -293,6 +300,8 @@ export function usePresence(
     commented,
     commentsChange,
     approvalNotices,
+    boardNotice,
+    live,
     notices,
   }
 }

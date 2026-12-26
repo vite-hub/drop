@@ -42,7 +42,7 @@ export async function noticeWorking(
 async function notifyPresence(
   event: H3Event | undefined,
   id: string,
-  body: { type: "approval" | "comments" } | ({ type: "watch" } & WorkingNotice),
+  body: { type: "approval" | "comments" } | { type: "board"; at: number } | ({ type: "watch" } & WorkingNotice),
 ) {
   try {
     const room = await presenceRoom(event, { id })
@@ -56,6 +56,11 @@ async function notifyPresence(
 export async function noticeApproval(event: H3Event, drop: Pick<DropRow, "id">) {
   if (!PRESENCE) return
   await notifyPresence(event, drop.id, { type: "approval" })
+}
+
+export async function noticeBoard(event: H3Event, drop: Pick<DropRow, "id">, at: number) {
+  if (!PRESENCE) return
+  await notifyPresence(event, drop.id, { type: "board", at })
 }
 
 export async function noticeComments(event: H3Event | undefined, drop: Pick<DropRow, "id">, threads: DropThread[]) {

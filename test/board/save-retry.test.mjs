@@ -20,7 +20,7 @@ const source = readFileSync(new URL("../../app/components/viewer/ViewerBoard.cli
 const syncSource = source.slice(source.indexOf("function restoreSnapshot("), source.indexOf("</script>"))
 const code = ts.transpileModule(syncSource, { compilerOptions: { target: ts.ScriptTarget.ESNext } }).outputText
 
-function viewerSync(unsaved, fetch, emit = () => {}) {
+function viewerSync(unsaved, fetch, emit = () => {}, { page = { hidden: false }, props = {}, report } = {}) {
   return new Function(
     "props",
     "emit",
@@ -36,31 +36,27 @@ function viewerSync(unsaved, fetch, emit = () => {}) {
     "requestAnimationFrame",
     "ref",
     "useTimeoutFn",
-    "useIntervalFn",
     "useRafFn",
     "base64",
     `${code}; return { sync, restoreSnapshot }`,
   )(
-    { drop: { id: "board" } },
+    { drop: { id: "board" }, ...props },
     emit,
     {},
     unsaved,
     fetch,
-    (kind, error) => {
-      if (kind === "board-pull") throw error
-    },
+    report ??
+      ((kind, error) => {
+        if (kind === "board-pull") throw error
+      }),
     (error) => error.status,
     () => "refused",
     saveRetryDelay,
     { addEventListener() {}, removeEventListener() {} },
-    { hidden: false },
+    page,
     () => {},
     ref,
     useTimeoutFn,
-    (callback, interval) => {
-      const timer = setInterval(callback, interval)
-      return { pause: () => clearInterval(timer) }
-    },
     useRafFn,
     base64,
   )
@@ -278,3 +274,130 @@ for (const kind of ["MCP note", "layer reorder"])
     assert.deepEqual(emit.mock.lastCall, ["revision", null])
     board.stop()
   })
+
+function pollingBoard(fetch, options) {
+  const { sync, restoreSnapshot } = viewerSync({}, fetch, () => {}, options)
+  const ex = {
+    restoreElements: (elements) => elements,
+    reconcileElements: (local, remote) => [...new Map([...local, ...remote].map((e) => [e.id, e])).values()],
+    CaptureUpdateAction: { NEVER: "NEVER" },
+  }
+  const first = { id: "first", version: 1, versionNonce: 10, index: "a0" }
+  const view = { scene: restoreSnapshot(ex, [first]) }
+  const api = {
+    getSceneElements: () => [],
+    getSceneElementsIncludingDeleted: () => view.scene,
+    getAppState: () => ({}),
+    updateScene: ({ elements }) => (view.scene = elements),
+  }
+  view.board = sync(ex, api, [first], Boolean(options.canEdit))
+  return view
+}
+const gets = (fetch) => fetch.mock.calls.filter(([, options]) => options?.method !== "POST").length
+
+test("a live board asks less and less while untouched, and a notice, a reconnect or a shown tab asks at once", async () => {
+  vi.useFakeTimers()
+  let stored = [{ id: "first", version: 1, versionNonce: 10, index: "a0" }]
+  const fetch = vi.fn(async () => ({ snapshot: { elements: structuredClone(stored) }, decisionRevision: 1 }))
+  const page = { hidden: false }
+  const view = pollingBoard(fetch, { page, props: { live: true } })
+  await vi.advanceTimersByTimeAsync(60_000)
+  assert.equal(fetch.mock.calls.length, 4)
+  await vi.advanceTimersByTimeAsync(60_000)
+  assert.equal(fetch.mock.calls.length, 6)
+
+  stored = [...stored, { id: "second", version: 1, versionNonce: 20, index: "a1" }]
+  view.board.wake(true, 1)
+  await vi.advanceTimersByTimeAsync(0)
+  assert.equal(fetch.mock.calls.length, 7)
+  assert.equal(view.scene.length, 2)
+  view.board.wake(true)
+  await vi.advanceTimersByTimeAsync(0)
+  assert.equal(fetch.mock.calls.length, 8)
+  await vi.advanceTimersByTimeAsync(5900)
+  assert.equal(fetch.mock.calls.length, 8)
+  await vi.advanceTimersByTimeAsync(100)
+  assert.equal(fetch.mock.calls.length, 9)
+
+  await vi.advanceTimersByTimeAsync(60_000)
+  const settled = fetch.mock.calls.length
+  view.board.wake(false)
+  await vi.advanceTimersByTimeAsync(3000)
+  assert.equal(fetch.mock.calls.length, settled + 1)
+
+  page.hidden = true
+  await vi.advanceTimersByTimeAsync(10 * 60_000)
+  view.board.wake(true, 2)
+  await vi.advanceTimersByTimeAsync(2000)
+  assert.equal(fetch.mock.calls.length, settled + 1)
+  page.hidden = false
+  view.board.wake(true)
+  await vi.advanceTimersByTimeAsync(0)
+  assert.equal(fetch.mock.calls.length, settled + 2)
+  await view.board.stop()
+})
+
+test("a board without live updates, or whose fetches fail, keeps asking every 3 seconds", async () => {
+  vi.useFakeTimers()
+  const snapshot = { snapshot: { elements: [{ id: "first", version: 1, versionNonce: 10, index: "a0" }] } }
+  const offline = vi.fn(async () => structuredClone(snapshot))
+  const quietBoard = pollingBoard(offline, {})
+  const failing = vi.fn(async () => Promise.reject(new Error("offline")))
+  const failingBoard = pollingBoard(failing, { props: { live: true }, report: () => {} })
+  await vi.advanceTimersByTimeAsync(60_000)
+  assert.equal(offline.mock.calls.length, 20)
+  assert.equal(failing.mock.calls.length, 20)
+  await quietBoard.board.stop()
+  await failingBoard.board.stop()
+})
+
+test("a live board skips the notice of its own save and joins a burst of notices into one fetch now and one 3 seconds later", async () => {
+  vi.useFakeTimers()
+  const fetch = vi.fn(async (_url, options) => {
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    if (options?.method === "POST") return { updatedAt: 111 }
+    return { snapshot: { elements: [{ id: "first", version: 1, versionNonce: 10, index: "a0" }] } }
+  })
+  const view = pollingBoard(fetch, { props: { live: true }, canEdit: true, report: () => {} })
+  view.board.onChange([{ id: "drawn", version: 1, versionNonce: 30, index: "a1" }])
+  await vi.advanceTimersByTimeAsync(800)
+  view.board.wake(true, 111)
+  await vi.advanceTimersByTimeAsync(2000)
+  assert.equal(fetch.mock.calls.length - gets(fetch), 1)
+  assert.equal(gets(fetch), 0)
+
+  for (let at = 200; at < 210; at++) {
+    view.board.wake(true, at)
+    await vi.advanceTimersByTimeAsync(50)
+  }
+  await vi.advanceTimersByTimeAsync(2000)
+  assert.equal(gets(fetch), 1)
+  await vi.advanceTimersByTimeAsync(2000)
+  assert.equal(gets(fetch), 2)
+  await view.board.stop()
+})
+
+test("twenty notices during a blocked refresh leave the next save ahead of one follow-up", async () => {
+  vi.useFakeTimers()
+  const blocked = Promise.withResolvers()
+  const requests = []
+  const fetch = async (_url, options) => {
+    requests.push(options.method ?? "GET")
+    if (options.method === "POST") return { updatedAt: 100 }
+    await blocked.promise
+    return { snapshot: { elements: [] } }
+  }
+  const view = pollingBoard(fetch, { props: { live: true }, canEdit: true })
+  view.board.wake(true)
+  await vi.advanceTimersByTimeAsync(0)
+  for (let at = 1; at <= 20; at++) view.board.wake(true, at)
+  view.board.onChange([{ id: "drawn", version: 1, versionNonce: 30, index: "a1" }])
+  await vi.advanceTimersByTimeAsync(5000)
+  assert.deepEqual(requests, ["GET"])
+  blocked.resolve()
+  await vi.advanceTimersByTimeAsync(2999)
+  assert.deepEqual(requests, ["GET", "POST"])
+  await vi.advanceTimersByTimeAsync(1)
+  assert.deepEqual(requests, ["GET", "POST", "GET"])
+  await view.board.stop()
+})
