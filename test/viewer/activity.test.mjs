@@ -187,5 +187,8 @@ test("a long discussion keeps every reply and lists each thread once in chronolo
   assert.equal(entries.length, 1)
   assert.equal(entries[0].count, 60_000)
   assert.equal(entries[0].at, T0 + 59_999)
-  assert.deepEqual(entries[0].threads, comments.map(({ id }) => id))
+  assert.deepEqual(
+    entries[0].threads,
+    comments.map(({ id }) => id),
+  )
 })
