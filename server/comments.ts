@@ -7,7 +7,13 @@ import { foldName, rankMentionName } from "vite-hub/comments/client"
 import { commentsSchema } from "vite-hub/comments/database"
 import { blob } from "vite-hub/blob"
 import { db } from "vite-hub/database"
-import { commentReplySessions, commentResolutionSessions, member, user as users } from "./databases/default/index"
+import {
+  commentReplySessions,
+  commentResolutionSessions,
+  drops,
+  member,
+  user as users,
+} from "./databases/default/index"
 import { type Identity, identify, identityOf } from "./utils/identity"
 import { agentsByIds, canMentionAgent, searchAgents } from "./utils/agent-mentions"
 import { sharePolicy } from "./utils/share"
@@ -55,20 +61,19 @@ interface Circle {
   onTeam: SQL | null
 }
 
-async function circleOf(subject: CommentSubject | undefined, writer: Identity | null): Promise<Circle | null> {
+function circleOf(subject: CommentSubject | undefined, writer: Identity | null): Circle | null {
   if (sharePolicy().mode === "team" || (subject && subject.kind !== "drop" && subject.kind !== "site")) return null
-  const owner = subject ? (await import("./utils/drops").then(({ findDrop }) => findDrop(subject.id)))?.ownerId : null
   const onDrop =
     (subject &&
-      owner &&
       or(
-        eq(users.id, owner),
+        inArray(users.id, db.select({ id: drops.ownerId }).from(drops).where(eq(drops.id, subject.id))),
         inArray(
           users.id,
           db
             .select({ id: messages.authorId })
             .from(messages)
             .innerJoin(threads, eq(messages.threadId, threads.id))
+            .innerJoin(drops, eq(drops.id, subject.id))
             .where(eq(threads.scope, `${subject.kind}:${subject.id}`)),
         ),
       )) ||
@@ -166,7 +171,7 @@ export default defineComments({
   people: {
     async search(query, limit, { user, thread, subject }) {
       const on = subject ?? thread?.subject
-      const circle = await circleOf(on, identityIn(user))
+      const circle = circleOf(on, identityIn(user))
       const teammates = circle?.onTeam
         ? inArray(users.id, db.select({ id: member.userId }).from(member).where(circle.onTeam))
         : undefined
@@ -192,7 +197,7 @@ export default defineComments({
     if (user.id === mentioned.id) return true
     const edited = editing.getStore()
     if (thread?.messages.find((message) => message.id === edited)?.mentions.includes(mentioned.id)) return true
-    return inCircle(await circleOf(on, identityIn(user) ?? (await identityOf(user.id))), mentioned.id)
+    return inCircle(circleOf(on, identityIn(user) ?? (await identityOf(user.id))), mentioned.id)
   },
 
   async onAction(event) {
