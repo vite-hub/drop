@@ -98,8 +98,8 @@ async function submit() {
     <p v-if="copy.at.value" class="text-xs text-muted">
       Offline copy from {{ new Date(copy.at.value).toLocaleString() }}
     </p>
-    <div class="flex items-center justify-between gap-2">
-      <h1 class="text-lg font-semibold text-balance text-highlighted">{{ subject }}</h1>
+    <div class="flex items-start justify-between gap-3">
+      <h1 class="min-w-0 text-lg font-semibold text-pretty break-words text-highlighted">{{ subject }}</h1>
       <slot />
     </div>
     <p v-if="thread.status.value === 'error'" class="text-sm text-error" role="alert">

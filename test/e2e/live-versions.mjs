@@ -2031,7 +2031,12 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
   }
   await api(owner, "/api/inbox/follow", { folderId: folder.id, follow: true, queue: true }, "PUT")
   const page = await tab(owner)
-  const selected = (title) => page.locator('button[aria-current="true"]').filter({ hasText: title }).waitFor()
+  const selected = (title) =>
+    page.locator('#inbox-list button[aria-current="true"]').filter({ hasText: title }).waitFor()
+  const navigate = async (key) => {
+    await page.locator('[aria-modal="true"], :modal, [data-pill-customize]').first().waitFor({ state: "detached" })
+    await page.keyboard.press(key)
+  }
   const preview = (title) =>
     page.frameLocator(`iframe[title="${title}"]:not([inert])`).getByRole("heading", { name: title })
   const bar = page.locator(BAR)
@@ -2044,7 +2049,12 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
     await route.continue()
   })
   await page.goto(new URL(`/inbox?folder=${folder.id}`, origin).href)
-  await page.getByRole("button", { name: "Folder: Decisions" }).waitFor()
+  const filter = page.getByRole("button", { name: "Folder: Decisions" })
+  await filter.click()
+  await page.getByRole("option", { name: "All folders" }).click()
+  await page.getByRole("button", { name: "Filter by folder" }).click()
+  await page.getByRole("option", { name: /Decisions/ }).click()
+  await filter.waitFor()
   const hotel = page.getByRole("button", { name: /Pick a hotel/ })
   await hotel.waitFor()
   const queue = async () => (await api(owner, "/api/inbox?view=queue")).items
@@ -2092,10 +2102,11 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
   await done.click()
   await hotel.waitFor({ state: "hidden" })
   await page.getByRole("button", { name: "Undo" }).click()
+  await page.getByRole("button", { name: "Undo" }).waitFor({ state: "hidden" })
   await hotel.waitFor()
   await page.mouse.move(0, 0)
   assert.ok(!(await visibleAction(clock)))
-  await page.keyboard.press("j")
+  await navigate("j")
   await selected("Pick a hotel")
   await page.locator(BAR).waitFor()
   await pickMore(page, "Share")
@@ -2114,7 +2125,7 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
   await panel.getByRole("button", { name: "Close sharing" }).click()
   await panel.waitFor({ state: "hidden" })
   try {
-    await page.keyboard.press("j")
+    await navigate("j")
     await selected("Book tickets")
     assert.ok(await until(() => loadingTickets), "the incoming card is still loading")
     await preview("Pick a hotel").waitFor()
@@ -2131,7 +2142,8 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
   await openMore(page)
   await page.getByRole("menuitem", { name: "Done", exact: true }).waitFor()
   await page.keyboard.press("Escape")
-  await page.keyboard.press("k")
+  await page.getByRole("menu").waitFor({ state: "hidden" })
+  await navigate("k")
   await selected("Pick a hotel")
   await preview("Pick a hotel").waitFor()
   await bar.getByRole("button", { name: "More", exact: true }).click()

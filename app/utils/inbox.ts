@@ -1,5 +1,5 @@
 import type { InboxSwipe } from "~/composables/useInboxSwipe"
-import { inboxVersion, type InboxItem } from "../../shared/inbox"
+import { inboxSummary, inboxVersion, type InboxItem } from "../../shared/inbox"
 
 export type InboxGroup = {
   key: string
@@ -19,6 +19,21 @@ const VERBS: Record<InboxItem["kind"], string> = {
 }
 
 export const inboxVerb = (item: InboxItem) => VERBS[item.kind]
+
+export function inboxPreview(item: InboxItem) {
+  const title = item.conversationId ? item.subject : (item.drop?.title ?? item.subject)
+  const heading = title.replace(/\s+/g, " ").trim()
+  const repeated = heading === inboxSummary(item.body).trim() || heading === item.body.replace(/\s+/g, " ").trim()
+  return { title, excerpt: repeated ? "" : item.body }
+}
+
+export function inboxSource(item: InboxItem, userId: string | undefined) {
+  if (item.kind !== "task" || item.author.id !== userId) return {}
+  const title = item.subject
+  const handle = /^X: @([a-zA-Z0-9_]{1,15})(?=\s|$)/.exec(title)?.[1]
+  const project = /^(?:Q-\d+ · )?(ViteHub|Drop|Discord|Nuxt|T3)(?=[: ]|$)/.exec(title)?.[1]
+  return { handle, project }
+}
 
 export function conversationNeedsRefresh(items: InboxItem[], feed: InboxItem[]) {
   if (!items.length || !feed.length) return false

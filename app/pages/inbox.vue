@@ -387,7 +387,7 @@ const visibility = useDocumentVisibility()
 watch(visibility, (state) => later.hide(state !== "visible"), { immediate: true })
 useEventListener("pagehide", () => later.flush(true))
 onScopeDispose(() => later.flush(true))
-defineShortcuts({ escape: () => (detail.value && !showList.value ? close() : undefined) })
+defineShortcuts({ escape: () => (detail.value && (!wide.value || conversationId.value) ? close() : undefined) })
 </script>
 
 <template>
@@ -439,7 +439,7 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? close() : und
     >
       <template #body>
         <div class="flex min-h-0 flex-1 flex-col">
-          <div class="mb-2 flex h-12 shrink-0 items-center gap-1 border-b border-default px-2">
+          <div class="flex h-12 shrink-0 items-center gap-1 border-b border-default px-2">
             <SidebarToggle class="lg:hidden" />
             <SidebarExpand />
             <div class="flex min-w-0 items-center overflow-x-auto" role="group" aria-label="Inbox view">
@@ -463,7 +463,7 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? close() : und
               </button>
             </div>
             <span class="flex-1" />
-            <InboxFolders :model-value="folder" @update:model-value="filterFolder" />
+            <InboxFolders v-if="folder" :model-value="folder" @update:model-value="filterFolder" />
             <UiTooltip v-if="view === 'messages' && (unread || releaseUnread)" :text="markLabel">
               <UiButton
                 :aria-label="markLabel"
@@ -482,7 +482,7 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? close() : und
           <div
             ref="scroll"
             @scroll.passive="listTop = scroll?.scrollTop ?? 0"
-            class="min-h-0 flex-1 overflow-y-auto px-2 pb-24"
+            class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-24"
           >
             <InboxRelease
               v-if="view === 'messages' && !folder"
@@ -519,8 +519,15 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? close() : und
               @hold="later.hold"
               @open="open"
             />
-            <div v-if="next" class="flex justify-center py-3">
-              <UiButton label="Show older" :loading="list.loadingMore.value" variant="ghost" @click="list.more()" />
+            <div v-if="next || !folder" class="flex items-center justify-center gap-2 py-3">
+              <InboxFolders v-if="!folder" :model-value="folder" @update:model-value="filterFolder" />
+              <UiButton
+                v-if="next"
+                label="Show older"
+                :loading="list.loadingMore.value"
+                variant="ghost"
+                @click="list.more()"
+              />
             </div>
           </div>
           <p class="sr-only" role="status">{{ announcement }}</p>
@@ -611,9 +618,12 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? close() : und
             </div>
             <LazyReleaseNotes v-else-if="release" class="mx-auto w-full max-w-3xl p-4 sm:p-8" />
             <InboxEnd v-else-if="empty" />
-            <div v-else-if="items.length" class="m-auto max-w-xs px-6 text-center">
+            <div
+              v-else-if="items.length"
+              class="grid flex-1 place-content-center justify-items-center gap-3 px-6 text-center"
+            >
               <Icon name="i-mingcute-inbox-line" class="size-6 text-dimmed" />
-              <p class="mt-3 text-sm text-muted">Pick a message to read it here.</p>
+              <p class="text-sm text-muted">Pick a message to read it here.</p>
             </div>
           </template>
         </WorkspacePanel>
