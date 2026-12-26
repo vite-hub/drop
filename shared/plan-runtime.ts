@@ -1180,17 +1180,34 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   // Words selected while the page edits them (contenteditable, as a move tool's text editing) are being typed, not
   // read, so they get no Comment or Suggest bar.
   const editing = (node) => Boolean((node && node.nodeType === 1 ? node : node?.parentElement)?.isContentEditable);
+  let articleSelection = null;
+  function forgetSelection() {
+    articleSelection = null;
+    selectionChanges.disconnect();
+  }
+  const selectionChanges = new MutationObserver(forgetSelection);
   function reportSelection() {
     const sel = getSelection();
     const range = sel && sel.rangeCount && !sel.isCollapsed && !host.contains(sel.anchorNode) && !editing(sel.anchorNode) ? sel.getRangeAt(0) : null;
     const rect = range && range.getBoundingClientRect();
     const text = range ? readQuote(sel, range).trim().replace(/\s+/g, " ") : "";
-    if (!text) { if (lastQuote) post({ type: "selection", clear: true }); lastQuote = ""; return; }
+    if (!text) { forgetSelection(); if (lastQuote) post({ type: "selection", clear: true }); lastQuote = ""; return; }
     const block = blockOf(range.commonAncestorContainer);
+    const position = { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
+    if (articleSelection && block === article && text === articleSelection.text &&
+        !range.compareBoundaryPoints(Range.START_TO_START, lastRange) && !range.compareBoundaryPoints(Range.END_TO_END, lastRange)) {
+      return post({ ...articleSelection.message, rect: position });
+    }
+    forgetSelection();
     const { exact, prefix, suffix } = commentText.capture(block, range, { ...quoteOptions, selectedText: text, maxLength: 500 });
     lastQuote = exact;
     lastRange = range.cloneRange();
-    post({ type: "selection", quote: lastQuote, quoteContext: { prefix, suffix }, selector: pathOf(block), label: labelOf(block), rect: { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom } });
+    const message = { type: "selection", quote: lastQuote, quoteContext: { prefix, suffix }, selector: pathOf(block), label: labelOf(block) };
+    if (block === article) {
+      articleSelection = { text, message };
+      selectionChanges.observe(article, { childList: true, characterData: true, attributes: true, subtree: true });
+    }
+    post({ ...message, rect: position });
   }
   let selectionTimer = 0;
   // A click on the page away from its pins puts away the open thread, and in the Pin style the composer beside a pin
@@ -1212,6 +1229,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     clearTimeout(selectionTimer); selectionTimer = setTimeout(reportSelection, 250);
   });
   document.addEventListener("keyup", (e) => { if (e.shiftKey || e.key === "Shift") reportSelection(); });
+  addEventListener("resize", forgetSelection);
   document.addEventListener("scroll", () => { if (lastQuote) reportSelection(); placeDraft(); }, { passive: true });
 
   // A draft's Copy prompt asks Drop to copy, as code blocks do: Drop knows the doc's link, and the sandbox has no clipboard.
