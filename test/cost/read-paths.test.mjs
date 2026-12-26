@@ -328,21 +328,65 @@ test("GET /api/drops/:id supports ?omit=content, keeps folderReview on ?prefetch
   assert.equal(prefetched.content, "# Source")
 })
 
+const pageMeta = {
+  kind: "page",
+  selector: "",
+  ox: 0,
+  oy: 0,
+  ow: 0,
+  oh: 0,
+  quote: null,
+  label: null,
+  page: null,
+  elementX: null,
+  elementY: null,
+}
+
+test("folder comments batch only readable pinned versions and keep the latest available pin per target", async () => {
+  addMate()
+  insertDrop("folder", { kind: "folder", blob_key: null })
+  const pin = (id, version) =>
+    insertDrop(`link-${id}-${version}`, {
+      kind: "link",
+      blob_key: null,
+      parent_id: "folder",
+      site_url: `https://drop.example/d/${id}?v=${version}`,
+    })
+  for (let i = 0; i < 120; i++) {
+    const id = `target-${i}`
+    insertDrop(id, { version: 4, share: i === 3 ? "private" : "public" })
+    if (i !== 2) insertVersion(id, 1)
+    pin(id, 1)
+    if (i < 4) {
+      const thread = await addThread(await findDrop(id), {
+        fields: pageMeta,
+        body: id,
+        author: { id: "owner", name: "Owner" },
+      })
+      sql.prepare("UPDATE vitehub_comment_threads SET created_at = ?, revision = 1 WHERE id = ?").run(i, thread.id)
+    }
+  }
+  insertVersion("target-0", 2)
+  pin("target-0", 2)
+  pin("target-0", 3)
+  const folder = await findDrop("folder")
+  queries.length = 0
+  const { comments } = await folderComments(folder, mate, event("/api/drops/folder/folder-comments"))
+  assert.deepEqual(
+    comments.map(({ drop }) => [drop.title, drop.version]),
+    [
+      ["target-1 v1", 1],
+      ["target-0 v2", 2],
+    ],
+  )
+  const lookups = queries.filter(({ query }) => query.includes('from "drop_versions"'))
+  assert.equal(lookups.length, 1)
+  assert.ok(lookups[0].params.length <= 100)
+  assert.equal(sql.prepare(lookups[0].query).all(...lookups[0].params).length, 119)
+})
+
 test("childReviews and folderComments batch DB queries instead of N+1", async () => {
   insertDrop("folder", { kind: "folder", blob_key: null, share: "public" })
-  const pageMeta = {
-    kind: "page",
-    selector: "",
-    ox: 0,
-    oy: 0,
-    ow: 0,
-    oh: 0,
-    quote: null,
-    label: null,
-    page: null,
-    elementX: null,
-    elementY: null,
-  }
   for (let i = 0; i < 5; i++) {
     insertDrop(`target-${i}`, { title: `Target ${i}`, share: "public" })
     insertDrop(`link-${i}`, {
