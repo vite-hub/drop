@@ -24,7 +24,7 @@ export default defineValidatedHandler({
       if (!folder || folder.kind !== "folder" || !permissions(folder, who).view)
         throw new HTTPError({ status: 404, statusText: "No folder with that id." })
       const limit = query.has("limit") ? Number(query.get("limit")) : undefined
-      return listFolder(folder, event, { query: words, kinds, who, limit })
+      return listFolder(folder, event, { query: words, kinds, who, limit, includePaths: true })
     }
     if (query.has("folders")) return listFolders(who, event)
     if (query.has("pinned")) return listPinned(who, event)

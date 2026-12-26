@@ -8,7 +8,7 @@ import { type Share, SHARES, SHARE_LABELS } from "#shared/share"
 import type { DropDetail, DropSummary, DropTree } from "#shared/types"
 import type { EmbedCheck } from "~/utils/private-embeds"
 
-export const useDrops = () => useApi("/api/drops", { key: keys.drops, default: () => [] })
+export const useDrops = () => useApi("/api/drops", { key: keys.drops, query: { omit: "assets" }, default: () => [] })
 
 const OpenDrop = v.fallback(v.object({ id: v.optional(v.string()) }), {})
 
@@ -16,7 +16,7 @@ export function useDropTree({ params }: Pick<RouteLocationNormalizedLoaded, "par
   const { id: open } = v.parse(OpenDrop, params)
   return useApi("/api/drops/tree", {
     key: keys.tree,
-    query: open ? { open } : {},
+    query: { open, omit: "assets" },
     default: (): DropTree => ({ drops: [], total: 0 }),
   })
 }
@@ -45,7 +45,7 @@ export function usePinned() {
   const pending = new WeakMap<object, PinConfirmations>()
   return useApi("/api/drops", {
     key: keys.pinned,
-    query: { pinned: "1" },
+    query: { pinned: "1", omit: "assets" },
     default: () => [],
     onRequest: ({ options }) => {
       pending.set(options, { ...confirmed.value })
@@ -69,14 +69,15 @@ export function useDropPin(drop: () => DropSummary) {
   })
 }
 
-export const useTrash = () => useApi("/api/drops", { key: keys.trash, query: { trash: "1" }, default: () => [] })
+export const useTrash = () =>
+  useApi("/api/drops", { key: keys.trash, query: { trash: "1", omit: "assets" }, default: () => [] })
 
 export const useUsage = () => useApi("/api/usage", { key: keys.usage })
 
 export const useFolder = (id: MaybeRefOrGetter<string>) =>
   useApi("/api/drops", {
     key: () => keys.folder(toValue(id)),
-    query: computed(() => ({ folder: toValue(id) })),
+    query: computed(() => ({ folder: toValue(id), omit: "assets" })),
     default: () => [],
   })
 

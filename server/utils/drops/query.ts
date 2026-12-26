@@ -15,6 +15,7 @@ import {
   type SQLWrapper,
   sql,
 } from "drizzle-orm"
+import * as v from "valibot"
 import { type H3Event, HTTPError } from "vite-hub/server"
 import { blob } from "vite-hub/blob"
 import { chunkParameters, db } from "vite-hub/database"
@@ -183,11 +184,40 @@ async function resolveRows(rows: (typeof drops.$inferSelect)[], days: number) {
   return rows.map((row) => resolveNode(row, ancestors.get(row.id) ?? [], days))
 }
 
+const appListing = (ownerId: string | undefined, event?: H3Event) => ({
+  ownerId,
+  pagesOnly: event?.url.searchParams.get("omit") === "assets",
+})
+
+async function listedFiles(ids: string[], pagesOnly: boolean) {
+  const { dropId, path } = dropFiles
+  if (pagesOnly) {
+    const rows = await db
+      .select({
+        dropId,
+        fileCount: count(),
+        pages: sql<string>`json_group_array(${path}) FILTER (WHERE ${path} GLOB '*.html')`,
+      })
+      .from(dropFiles)
+      .where(inArray(dropId, ids))
+      .groupBy(dropId)
+    return rows.map(
+      ({ dropId: id, fileCount, pages }) =>
+        [id, { fileCount, paths: v.parse(v.array(v.string()), JSON.parse(pages)).sort() }] as const,
+    )
+  }
+  const rows = await db.select({ dropId, path }).from(dropFiles).where(inArray(dropId, ids))
+  return [...Map.groupBy(rows, (file) => file.dropId)].map(
+    ([id, files]) => [id, { paths: files.map((file) => file.path).sort() }] as const,
+  )
+}
+
 async function summarize(
   rows: DropRow[],
   days: number,
   options: {
     ownerId?: string
+    pagesOnly?: boolean
     path?: boolean
     below?: string
     snippets?: Map<string, string | undefined>
@@ -200,14 +230,7 @@ async function summarize(
     ),
   ]
   const [files, counts, labels] = await Promise.all([
-    Promise.all(
-      chunkParameters(apps).map((chunk) =>
-        db
-          .select({ dropId: dropFiles.dropId, path: dropFiles.path })
-          .from(dropFiles)
-          .where(inArray(dropFiles.dropId, chunk)),
-      ),
-    ),
+    Promise.all(chunkParameters(apps).map((chunk) => listedFiles(chunk, Boolean(options.pagesOnly)))),
     itemCounts(
       rows.some((row) => row.kind === "folder") && options.folderIds
         ? options.folderIds
@@ -215,9 +238,7 @@ async function summarize(
     ),
     labelsOf(rows),
   ])
-  const paths = new Map(
-    [...Map.groupBy(files.flat(), (file) => file.dropId)].map(([id, list]) => [id, list.map((f) => f.path).sort()]),
-  )
+  const byApp = new Map<string, Pick<DropSummary, "paths" | "fileCount">>(files.flat())
   const pathOf = (row: DropRow) => {
     const above = row.ancestors ?? []
     const stop = options.below ? above.findIndex((node) => node.id === options.below) : -1
@@ -225,7 +246,8 @@ async function summarize(
   }
   return Promise.all(
     rows.map(async (row) => ({
-      ...toSummary(row, row.kind === "app" && !row.server ? (paths.get(row.id) ?? []) : undefined, days),
+      ...toSummary(row, undefined, days),
+      ...(row.kind === "app" && !row.server ? (byApp.get(row.id) ?? { paths: [] }) : {}),
       ...(await noteDomain(row)),
       ...(labels.has(row.id) ? { label: labels.get(row.id)! } : {}),
       ...(row.kind === "folder" ? { items: counts.get(row.id) ?? 0 } : {}),
@@ -306,7 +328,7 @@ export async function listDrops(
     )
     const trashedIds = new Set(rows.map((row) => row.id))
     const listed = rows.filter((row) => !row.ancestors?.some((ancestor) => trashedIds.has(ancestor.id)))
-    const summaries = await summarize(listed, days, { ownerId: who.userId })
+    const summaries = await summarize(listed, days, appListing(who.userId, event))
     return summaries.sort((a, b) => b.trashedAt! - a.trashedAt!)
   }
   const words = searchWords(options.query)
@@ -316,7 +338,7 @@ export async function listDrops(
     : and(isNull(drops.parentId), eq(drops.teamFolder, false))
   const found = await dropsMatching(and(owned, scope, not(inTrash(days))), words, options.limit ?? 500)
   const rows = (await resolveRows(found.rows, days)).filter((row) => !row.expired)
-  return summarize(rows, days, { ownerId: who.userId, path: deep, snippets: found.snippets })
+  return summarize(rows, days, { ...appListing(who.userId, event), path: deep, snippets: found.snippets })
 }
 
 export async function listTree(who: Identity, event?: H3Event, open?: string): Promise<DropTree> {
@@ -335,13 +357,13 @@ export async function listTree(who: Identity, event?: H3Event, open?: string): P
     db.select({ total: count() }).from(drops).where(roots),
   ])
   const rows = await resolveRows(found, days)
-  return { drops: await summarize(rows, days, { ownerId: who.userId }), total: summary!.total }
+  return { drops: await summarize(rows, days, appListing(who.userId, event)), total: summary!.total }
 }
 
 export async function listFolder(
   folder: DropRow,
   event?: H3Event,
-  options: { query?: string; kinds?: DropKind[]; who?: Identity | null; limit?: number } = {},
+  options: { query?: string; kinds?: DropKind[]; who?: Identity | null; limit?: number; includePaths?: boolean } = {},
 ): Promise<DropSummary[]> {
   const { days } = expiryPolicy(event)
   const words = searchWords(options.query)
@@ -360,7 +382,7 @@ export async function listFolder(
     .filter((row) => folder.expired || !row.expired)
     .map((row) => ({ ...row, ownerBanned: folder.ownerBanned }))
   const summaries = await summarize(listed, days, {
-    ownerId: folder.teamFolder ? undefined : folder.ownerId,
+    ...appListing(options.includePaths && !folder.teamFolder ? folder.ownerId : undefined, event),
     path: deep,
     below: folder.id,
     snippets: found.snippets,
@@ -925,18 +947,20 @@ export async function listPinned(who: Identity, event?: H3Event): Promise<DropSu
     )
   ).filter((node) => canPinDrop(node, who))
   const byId = new Map(nodes.map((node) => [node.id, node]))
-  return (await summarize(nodes, days, { ownerId: who.userId, folderIds: sql`(${pinnedIds})` })).map((summary) => {
-    const node = byId.get(summary.id)!
-    const path = openableAncestors(node, who, days)
-    return {
-      ...summary,
-      pinned: true,
-      ...(path.length ? { path } : {}),
-      ...(node.ownerId === who.userId || summary.teamFolder
-        ? {}
-        : { owner: { name: owners.get(node.id)!.name, image: owners.get(node.id)!.image } }),
-    }
-  })
+  return (await summarize(nodes, days, { ...appListing(who.userId, event), folderIds: sql`(${pinnedIds})` })).map(
+    (summary) => {
+      const node = byId.get(summary.id)!
+      const path = openableAncestors(node, who, days)
+      return {
+        ...summary,
+        pinned: true,
+        ...(path.length ? { path } : {}),
+        ...(node.ownerId === who.userId || summary.teamFolder
+          ? {}
+          : { owner: { name: owners.get(node.id)!.name, image: owners.get(node.id)!.image } }),
+      }
+    },
+  )
 }
 
 export const canPinDrop = (drop: DropRow, who: Identity) =>
@@ -1162,6 +1186,7 @@ export async function dropDetail(
     origin,
     event,
     appText,
+    options,
     labelsPromise.then((map) => map.get(row.id) ?? null),
   )
   const liveChecksPromise =
@@ -1294,12 +1319,13 @@ async function bodyOf(
   origin: string,
   event: H3Event | undefined,
   appText: AppText,
+  options: DropDetailOptions,
   labelPromise?: Promise<DropLabel | null>,
 ): Promise<Partial<DropDetail>> {
   const detail: Partial<DropDetail> = {}
   let cachedExcerpt: string | null | undefined
   if (row.kind === "folder") {
-    detail.children = await listFolder(row, event, { who })
+    detail.children = await listFolder(row, event, { who, includePaths: !options.omitContent })
     detail.items = detail.children.length
   }
   if (row.kind === "app" && !row.server) {
