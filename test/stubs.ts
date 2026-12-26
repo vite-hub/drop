@@ -16,6 +16,7 @@ const modules: Record<string, string> = {
 }
 // Server modules Drop reads from Nitro and ViteHub at runtime, backed by test/cost/harness.mjs's `globalThis.dropTest`.
 const stubs: Record<string, string> = {
+  "vite-hub/browser": "export const isBrowserAvailable = () => globalThis.dropTest.ogBrowser",
   // ViteHub's real helpers, on the test database: a copy with no Databases of its own reads them from this global.
   "vite-hub/database": `globalThis[Symbol.for("vitehub.database.runtime")] = () => ({ databases: { default: { db: globalThis.dropTest.db } }, configured: new Set(["default"]) })
 export { chunkParameters, withIdempotency } from "@vite-hub/database"
