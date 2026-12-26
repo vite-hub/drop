@@ -25,7 +25,7 @@ const detail = computed(() => {
   const where = drop.path?.length ? ` · in ${drop.path.map((crumb) => crumb.title).join(" / ")}` : ""
   if (folder.value) return `${itemCount(drop.items ?? 0)}${where}`
   if (drop.href) return `${linkSource(drop.href)}${where}`
-  return `${drop.kind === "app" && drop.paths ? `${drop.filename} · ${drop.paths.length} files` : drop.filename}${where}`
+  return `${drop.kind === "app" && drop.paths ? `${drop.filename} · ${drop.fileCount ?? drop.paths.length} files` : drop.filename}${where}`
 })
 </script>
 

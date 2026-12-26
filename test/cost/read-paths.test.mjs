@@ -25,6 +25,8 @@ const { unseenOn } = await import("../../server/utils/seen.ts")
 const { labelsOf } = await import("../../server/utils/labels.ts")
 const { default: comments } = await import("../../server/comments.ts")
 const { requireBlobAccess } = await import("../../server/utils/content-access.ts")
+const { default: listHandler } = await import("../../server/api/drops/index.get.ts")
+const { default: treeHandler } = await import("../../server/api/drops/tree.get.ts")
 const { default: detailHandler } = await import("../../server/api/drops/[id].get.ts")
 const { DAY_MS } = await import("../../shared/expiry.ts")
 
@@ -75,6 +77,48 @@ test("a list reads the files of the apps it shows, through their index, in state
     const plan = planOf(read)
     assert.match(plan, /SEARCH drop_files USING (COVERING )?INDEX drop_files_path_idx/, plan)
     assert.doesNotMatch(plan, /SCAN drop_files/, plan)
+  }
+})
+
+test("dashboard lists keep page links and file counts without sending app assets", async () => {
+  insertDrop("app", { kind: "app", blob_key: null })
+  insertFiles("app", ["index.html", "z.js", "a/page.html", "other.HTML", "also.htm", "icon.svg"])
+  state.who = who
+  const [full] = await listHandler(event("/api/drops"))
+  const [compact] = await listHandler(event("/api/drops?omit=assets"))
+  assert.deepEqual(compact, { ...full, paths: ["a/page.html", "index.html"], fileCount: 6 })
+  const tree = await treeHandler(event("/api/drops/tree?omit=assets"))
+  assert.deepEqual(tree.drops, [compact])
+  assert.match(planOf(fileQueries().at(-1)), /SEARCH drop_files USING COVERING INDEX drop_files_path_idx/)
+})
+
+test("opening a folder skips app files while its sidebar keeps the pages", async () => {
+  insertDrop("folder", { kind: "folder", blob_key: null, share: "private" })
+  insertDrop("app", { kind: "app", parent_id: "folder", blob_key: null, updated_at: 4 })
+  insertDrop("doc", { parent_id: "folder", updated_at: 3 })
+  insertFiles("app", ["index.html", "assets/main.js"])
+  const read = (suffix) => {
+    const request = event(`/api/drops/folder${suffix}`)
+    request.context.params = { id: "folder" }
+    return detailHandler(request)
+  }
+  state.who = who
+  const full = await read("")
+  assert.deepEqual(full.children[0].paths, ["assets/main.js", "index.html"])
+  queries.length = 0
+  const compact = await read("?omit=content")
+  assert.equal(fileQueries().length, 0)
+  assert.deepEqual(compact.children, [{ ...full.children[0], paths: [] }, full.children[1]])
+  assert.deepEqual((await read("?omit=assets")).children, full.children)
+  const [sidebar, other] = await Promise.all([
+    listHandler(event("/api/drops?folder=folder&omit=assets")),
+    listDrops(mate, event("/api/drops?omit=assets")),
+  ])
+  assert.deepEqual(sidebar, [{ ...full.children[0], paths: ["index.html"], fileCount: 2 }, full.children[1]])
+  assert.deepEqual(other, [])
+  for (const viewer of [mate, null]) {
+    state.who = viewer
+    await assert.rejects(read("?omit=content"), { status: 404 })
   }
 })
 

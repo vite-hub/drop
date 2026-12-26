@@ -27,7 +27,7 @@ const {
   execute: loadTrash,
 } = useApi<DropSummary[]>("/api/drops", {
   key: keys.trash,
-  query: { trash: "1" },
+  query: { trash: "1", omit: "assets" },
   default: () => [],
   immediate: place.value === "trash",
 })
@@ -75,7 +75,7 @@ const {
   execute: search,
 } = useApi<DropSummary[]>("/api/drops", {
   key: keys.dropSearch,
-  query: computed(() => ({ q: query.value || undefined, kind: kind.value || undefined })),
+  query: computed(() => ({ omit: "assets", q: query.value || undefined, kind: kind.value || undefined })),
   default: () => [],
   immediate: searching.value,
   watch: false,

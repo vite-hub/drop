@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { getSchema } from "@tiptap/core"
 import { StarterKit } from "@tiptap/starter-kit"
 import { EditorState, TextSelection } from "@tiptap/pm/state"
+import { Decoration } from "@tiptap/pm/view"
 import { test, vi } from "vite-plus/test"
 import { loadHighlighter } from "../../shared/highlighter.ts"
 
@@ -77,6 +78,30 @@ test("only the code blocks a transaction touches are tokenised again, and the de
   assert.equal(spy.mock.calls.length, 0)
 
   spy.mockRestore()
+  check()
+})
+
+test("typing and deleting in prose shifts existing colors without rebuilding code decorations", async () => {
+  await prepareLanguage("javascript")
+  const [plugin] = CodeHighlight.config.addProseMirrorPlugins()
+  let state = EditorState.create({ doc: doc(), plugins: [plugin] })
+  const check = () => assert.deepEqual(shown(plugin.getState(state), state.doc), shown(decorate(state.doc), state.doc))
+  assert.ok(plugin.getState(state).find().length)
+
+  const inline = vi.spyOn(Decoration, "inline")
+  try {
+    state = state.apply(state.tr.insertText(" more", 3))
+    state = state.apply(state.tr.delete(2, 4))
+    assert.equal(inline.mock.calls.length, 0)
+  } finally {
+    inline.mockRestore()
+  }
+  check()
+
+  state = state.apply(state.tr.insertText("let ", firstCodeBlock(state) + 1))
+  check()
+  const block = schema.nodes.codeBlock.create({ language: "js" }, schema.text("return 42"))
+  state = state.apply(state.tr.insert(2, block))
   check()
 })
 

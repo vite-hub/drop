@@ -21,6 +21,7 @@ function renamed(title: string | null) {
 const origin = useRequestURL().origin
 const { data: detail } = useApi<DropDetail>(() => `/api/drops/${props.child.id}`, {
   key: () => keys.drop(props.child.id),
+  query: { omit: "content" },
   server: false,
 })
 const link = useShareUrl(() => props.child)
