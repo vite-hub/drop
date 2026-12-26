@@ -24,6 +24,7 @@ const { addReviewComment } = await import("../../server/utils/review.ts")
 // activity events and the member ledger of ViteHub Webhooks (test/webhooks/ledger.mjs stands in for it), to a receiver
 // that checks the signature: one delivery per webhook, retries, caps, and the checks that run again before every try.
 migrate()
+sql.function("ledger_rows", () => JSON.stringify(state.ledger.deliveries))
 
 const MINUTE = 60_000
 // What ViteHub Events calls a Drop activity: the id the receiver, the history and a replay all show.
@@ -38,6 +39,8 @@ beforeEach(async () => {
   sql.prepare("INSERT INTO user (id, name, email) VALUES ('mate', 'Mate', 'mate@example.com')").run()
   state.webhookHosts = "hooks.example, other.example"
   state.ledger = createLedger()
+  sql.exec(`CREATE TEMP VIEW IF NOT EXISTS vitehub_webhook_deliveries AS
+    SELECT value ->> 'webhook' AS webhook, value ->> 'state' AS state FROM json_each(ledger_rows())`)
   await subscriptions({
     hooks: {
       hook: (name, handler) => {
@@ -401,6 +404,30 @@ test("a doc trashed or moved into notes between tries sends nothing more, withou
   assert.equal(webhookRow(hook.id).state, "active")
 })
 
+test("the schedule checks only endpoints with pending or failed deliveries", async () => {
+  insertDrop("doc")
+  const healthy = await active()
+  const gone = await active({ url: "https://other.example/gone" })
+  const target = receiver()
+  state.ledger.fetcher = (url, init) =>
+    url.endsWith("/gone") ? new Response(null, { status: 410 }) : target.fetcher(url, init)
+  await comment("doc")
+  await wake()
+  const pending = vi.spyOn(state.ledger, "listWebhookDeliveries")
+  const settled = vi.spyOn(state.ledger, "listMemberDeliveries")
+  assert.equal(await repairWebhooks(), 1)
+  assert.deepEqual(
+    pending.mock.calls.map(([options]) => options.webhook),
+    [`@${endpointOf(gone.id)}`],
+  )
+  assert.deepEqual(
+    settled.mock.calls.map(([, options]) => options.endpointId),
+    [endpointOf(gone.id)],
+  )
+  assert.equal(webhookRow(healthy.id).state, "active")
+  assert.equal(webhookRow(gone.id).paused_reason, "gone")
+})
+
 test("410 pauses at once, and ten failed deliveries in a row pause too", async () => {
   insertDrop("doc")
   const gone = await active()
@@ -527,6 +554,7 @@ test("a destination gets 30 requests a minute, and the rest wait their turn", as
 test("the 1,000th pending delivery pauses the webhook across real ViteHub pages with tied timestamps", async () => {
   const hook = await active()
   const webhook = `@${endpointOf(hook.id)}`
+  sql.exec("DROP VIEW temp.vitehub_webhook_deliveries")
   for (const statement of webhooksTables) sql.exec(statement)
   const store = createDrizzleWebhookStore(state.db)
   installWebhooks({ webhooks: {}, store })

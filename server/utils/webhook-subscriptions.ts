@@ -1,9 +1,9 @@
-import { and, eq, sql } from "drizzle-orm"
+import { and, eq, inArray, sql } from "drizzle-orm"
 import * as v from "valibot"
 import { db } from "vite-hub/database"
 import { listMemberDeliveries } from "vite-hub/webhooks"
 import type { MemberAuthorization, MemberAuthorizeRequest } from "vite-hub/webhooks"
-import type { ListWebhookDeliveriesOptions } from "vite-hub/webhooks/database"
+import { type ListWebhookDeliveriesOptions, webhookDeliveries } from "vite-hub/webhooks/database"
 import { listWebhookDeliveries } from "vite-hub/webhooks/runtime"
 import { webhookSends, webhooks } from "../databases/default/index"
 import { WEBHOOK_EVENTS, WEBHOOK_LIMITS } from "#shared/webhooks"
@@ -126,6 +126,10 @@ export async function endpointsOf(data: unknown) {
 }
 
 export async function repairWebhooks() {
+  const candidates = db
+    .select({ webhook: webhookDeliveries.webhook })
+    .from(webhookDeliveries)
+    .where(inArray(webhookDeliveries.state, ["pending", "dead"]))
   const active = await db
     .select({
       id: webhooks.id,
@@ -134,7 +138,7 @@ export async function repairWebhooks() {
       activatedAt: webhooks.activatedAt,
     })
     .from(webhooks)
-    .where(eq(webhooks.state, "active"))
+    .where(and(eq(webhooks.state, "active"), inArray(sql`${ledgerName("")} || ${webhooks.endpointId}`, candidates)))
   let paused = 0
   for (const { id, managerId, endpointId, activatedAt } of active) {
     if (!endpointId || activatedAt === null) continue
