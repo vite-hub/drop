@@ -66,11 +66,7 @@ function actionsOf(comments: DropComment[]): Action[] {
 }
 
 function bursts(actions: Action[]): ActivityEntry[] {
-  const groups = new Map<string, Action[]>()
-  for (const action of actions) {
-    const key = `${action.type}:${action.person.id}:${action.version}`
-    groups.set(key, [...(groups.get(key) ?? []), action])
-  }
+  const groups = Map.groupBy(actions, (action) => `${action.type}:${action.person.id}:${action.version}`)
   return [...groups.values()].flatMap((group) => {
     const runs: Action[][] = []
     for (const action of group.toSorted((a, b) => a.at - b.at)) {
