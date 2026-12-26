@@ -8,7 +8,19 @@ import {
   listPendingWebhookDeliveries,
   listWebhookDeliveries,
 } from "vite-hub/webhooks/runtime"
-import { deferred, event, insertDrop, migrate, reset, settle, sql, state, who } from "../cost/harness.mjs"
+import {
+  deferred,
+  event,
+  insertDrop,
+  migrate,
+  planOf,
+  queries,
+  reset,
+  settle,
+  sql,
+  state,
+  who,
+} from "../cost/harness.mjs"
 import { createLedger, eventIdOf } from "./ledger.mjs"
 
 const hooks = await import("../../server/utils/webhooks.ts")
@@ -24,6 +36,7 @@ const { addReviewComment } = await import("../../server/utils/review.ts")
 // activity events and the member ledger of ViteHub Webhooks (test/webhooks/ledger.mjs stands in for it), to a receiver
 // that checks the signature: one delivery per webhook, retries, caps, and the checks that run again before every try.
 migrate()
+sql.function("ledger_rows", () => JSON.stringify(state.ledger.deliveries))
 
 const MINUTE = 60_000
 // What ViteHub Events calls a Drop activity: the id the receiver, the history and a replay all show.
@@ -38,6 +51,9 @@ beforeEach(async () => {
   sql.prepare("INSERT INTO user (id, name, email) VALUES ('mate', 'Mate', 'mate@example.com')").run()
   state.webhookHosts = "hooks.example, other.example"
   state.ledger = createLedger()
+  sql.exec(`CREATE TEMP VIEW IF NOT EXISTS vitehub_webhook_deliveries AS
+    SELECT value ->> 'webhook' AS webhook, value ->> 'state' AS state, value ->> 'id' AS id,
+      value ->> 'createdAt' AS created_at, value ->> 'body' AS body FROM json_each(ledger_rows())`)
   await subscriptions({
     hooks: {
       hook: (name, handler) => {
@@ -401,6 +417,30 @@ test("a doc trashed or moved into notes between tries sends nothing more, withou
   assert.equal(webhookRow(hook.id).state, "active")
 })
 
+test("the schedule checks only endpoints with pending or failed deliveries", async () => {
+  insertDrop("doc")
+  const healthy = await active()
+  const gone = await active({ url: "https://other.example/gone" })
+  const target = receiver()
+  state.ledger.fetcher = (url, init) =>
+    url.endsWith("/gone") ? new Response(null, { status: 410 }) : target.fetcher(url, init)
+  await comment("doc")
+  await wake()
+  const pending = vi.spyOn(state.ledger, "listWebhookDeliveries")
+  const settled = vi.spyOn(state.ledger, "listMemberDeliveries")
+  assert.equal(await repairWebhooks(), 1)
+  assert.deepEqual(
+    pending.mock.calls.map(([options]) => options.webhook),
+    [`@${endpointOf(gone.id)}`],
+  )
+  assert.deepEqual(
+    settled.mock.calls.map(([, options]) => options.endpointId),
+    [endpointOf(gone.id)],
+  )
+  assert.equal(webhookRow(healthy.id).state, "active")
+  assert.equal(webhookRow(gone.id).paused_reason, "gone")
+})
+
 test("410 pauses at once, and ten failed deliveries in a row pause too", async () => {
   insertDrop("doc")
   const gone = await active()
@@ -524,9 +564,40 @@ test("a destination gets 30 requests a minute, and the rest wait their turn", as
   assert.equal(target.calls.length, 31)
 })
 
+test("repair looks up each active endpoint and ignores unrelated failures and superseded attempts", async () => {
+  const hook = await active()
+  const webhook = `@${endpointOf(hook.id)}`
+  sql.exec("DROP VIEW temp.vitehub_webhook_deliveries")
+  for (const statement of webhooksTables) sql.exec(statement)
+  const store = createDrizzleWebhookStore(state.db)
+  const now = Date.now()
+  for (const [id, state, target] of [
+    ["a", "dead", webhook],
+    ["b", "sent", webhook],
+    ["c", "cancelled", webhook],
+    ["d", "dead", "@removed"],
+  ]) {
+    await store.record({ id, webhook: target, key: id, event: "drop.comment.created", body: "{}", dueAt: now, now })
+    sql.prepare("UPDATE vitehub_webhook_deliveries SET state = ? WHERE id = ?").run(state, id)
+  }
+  const check = vi.spyOn(state.ledger, "listWebhookDeliveries")
+  queries.length = 0
+  await repairWebhooks()
+  assert.equal(check.mock.calls.length, 0)
+  const plan = planOf(queries[0])
+  assert.match(plan, /vitehub_webhook_deliveries_pending \(webhook=\?\)/)
+  assert.match(plan, /vitehub_webhook_deliveries_webhook \(webhook=\? AND created_at>\?\)/)
+
+  // ViteHub keeps an expired send for deduplication but omits it from delivery history.
+  sql.exec("UPDATE vitehub_webhook_deliveries SET body = '' WHERE id = 'b'")
+  await repairWebhooks()
+  assert.equal(check.mock.calls.length, 1)
+})
+
 test("the 1,000th pending delivery pauses the webhook across real ViteHub pages with tied timestamps", async () => {
   const hook = await active()
   const webhook = `@${endpointOf(hook.id)}`
+  sql.exec("DROP VIEW temp.vitehub_webhook_deliveries")
   for (const statement of webhooksTables) sql.exec(statement)
   const store = createDrizzleWebhookStore(state.db)
   installWebhooks({ webhooks: {}, store })

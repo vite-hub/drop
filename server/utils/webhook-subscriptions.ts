@@ -3,7 +3,7 @@ import * as v from "valibot"
 import { db } from "vite-hub/database"
 import { listMemberDeliveries } from "vite-hub/webhooks"
 import type { MemberAuthorization, MemberAuthorizeRequest } from "vite-hub/webhooks"
-import type { ListWebhookDeliveriesOptions } from "vite-hub/webhooks/database"
+import { type ListWebhookDeliveriesOptions, webhookDeliveries } from "vite-hub/webhooks/database"
 import { listWebhookDeliveries } from "vite-hub/webhooks/runtime"
 import { webhookSends, webhooks } from "../databases/default/index"
 import { WEBHOOK_EVENTS, WEBHOOK_LIMITS } from "#shared/webhooks"
@@ -126,6 +126,18 @@ export async function endpointsOf(data: unknown) {
 }
 
 export async function repairWebhooks() {
+  const ledger = sql`${ledgerName("")} || ${webhooks.endpointId}`
+  const needsCheck = sql`
+    EXISTS (SELECT 1 FROM ${webhookDeliveries} WHERE state IN ('pending', 'dead') LIMIT 1)
+    AND (
+      EXISTS (SELECT 1 FROM ${webhookDeliveries} WHERE webhook = ${ledger} AND state = 'pending' LIMIT 1)
+      OR (
+        SELECT state FROM ${webhookDeliveries}
+        WHERE webhook = ${ledger} AND created_at >= ${webhooks.activatedAt}
+          AND state IN ('sent', 'dead') AND body <> ''
+        ORDER BY created_at DESC, id DESC LIMIT 1
+      ) = 'dead'
+    )`
   const active = await db
     .select({
       id: webhooks.id,
@@ -134,7 +146,7 @@ export async function repairWebhooks() {
       activatedAt: webhooks.activatedAt,
     })
     .from(webhooks)
-    .where(eq(webhooks.state, "active"))
+    .where(and(eq(webhooks.state, "active"), needsCheck))
   let paused = 0
   for (const { id, managerId, endpointId, activatedAt } of active) {
     if (!endpointId || activatedAt === null) continue
