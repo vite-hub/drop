@@ -136,7 +136,10 @@ test("@ adds the writer's teams, and on a team deployment everyone who may read 
   const membership = queries.find(({ query }) => query.includes('from "member"'))
   assert.match(planOf(membership), /member_user_organization_idx .*user_id=.*organization_id=/)
   sql.exec("DELETE FROM member WHERE id = 'm2'")
-  assert.deepEqual((await listPeople("shared")).map((person) => person.id), ["owner"])
+  assert.deepEqual(
+    (await listPeople("shared")).map((person) => person.id),
+    ["owner"],
+  )
   state.identities.owner = state.who = who
   const edited = await within(
     messagePatch,

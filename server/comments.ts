@@ -80,7 +80,12 @@ async function circleOf(subject: CommentSubject | undefined, writer: Identity | 
 async function inCircle(circle: Circle | null, id: string) {
   if (!circle) return true
   const teammate = circle.onTeam
-    ? exists(db.select({ id: member.userId }).from(member).where(and(circle.onTeam, eq(member.userId, users.id))))
+    ? exists(
+        db
+          .select({ id: member.userId })
+          .from(member)
+          .where(and(circle.onTeam, eq(member.userId, users.id))),
+      )
     : undefined
   const [found] = await db
     .select({ id: users.id })
