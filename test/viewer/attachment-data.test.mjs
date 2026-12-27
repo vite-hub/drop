@@ -52,6 +52,8 @@ test("useAttachmentData clears image and media caches on drop.id change and scop
   assert.equal(fetches.length, 2, "switching back restores deferred loading")
   const secondImage = await attached.load("/f/pic.png")
   const secondMedia = await attached.load("/f/clip.mp4")
+  assert.ok(secondImage instanceof Blob, "Markdown sends the original blob to the frame")
+  assert.equal(await secondImage.text(), "/f/pic.png#3")
   assert.notEqual(secondImage, firstImage, "drop.id change clears cached images")
   assert.notEqual(secondMedia, firstMedia, "drop.id change clears cached media")
   assert.deepEqual(fetches, ["/f/pic.png", "/f/clip.mp4", "/f/pic.png", "/f/clip.mp4"])
