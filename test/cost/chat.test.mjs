@@ -144,6 +144,25 @@ test("chat skips old message bodies and still reads a reply to the oldest commen
   )
 })
 
+test("a burst on one old thread counts once and returns the newest replies", async () => {
+  const { drop, first } = await seed(4000)
+  sql
+    .prepare(`WITH RECURSIVE numbers(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM numbers WHERE i<10000)
+      INSERT INTO vitehub_comment_messages (id, thread_id, body, author_id, author_name, mentions, attachments, created_at)
+      SELECT 'reply-' || i, ?, 'New', 'owner', 'Owner', '[]', '[]', 4000+i FROM numbers`)
+    .run(first.id)
+  queries.length = 0
+  const result = await chatOf(drop, who, 4000)
+  assert.equal(result.more, true)
+  assert.equal(result.entries.length, 200)
+  assert.equal(result.entries[0].messageId, "reply-9801")
+  assert.equal(result.cursor, 14000)
+  const probe = queries.find(({ query }) => query.includes("vitehub_comment_messages") && query.includes("max("))
+  const statement = sql.prepare(probe.query)
+  statement.setReturnArrays(true)
+  assert.deepEqual(statement.get(...probe.params), [4000, 4000, 1])
+})
+
 test("chat uses creation times and keeps version and ordering rules when threads change together", async () => {
   const { drop, first } = await seed(3)
   sql.exec(`

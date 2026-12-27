@@ -494,9 +494,13 @@ export async function chatComments(row: Commented, reader: Reader, since: number
   const threads = commentsSchema.vitehubCommentThreads
   const messages = commentsSchema.vitehubCommentMessages
   const [activity] = await db
-    .select({ total: count(), latest: max(threads.createdAt), messages: count(messages.threadId) })
+    .select({
+      total: count(),
+      latest: max(threads.createdAt),
+      hasReplies: sql`max(exists (select 1 from ${messages}
+        where ${messages.threadId} = ${threads.id} and ${messages.createdAt} > ${since}))`.mapWith(Boolean),
+    })
     .from(threads)
-    .leftJoin(messages, and(eq(messages.threadId, threads.id), gt(messages.createdAt, since)))
     .where(
       and(
         eq(threads.subjectKind, subject.kind),
@@ -504,7 +508,7 @@ export async function chatComments(row: Commented, reader: Reader, since: number
         subject.kind === "drop" ? lte(threads.revision, row.version) : undefined,
       ),
     )
-  if (activity && !activity.messages && (activity.latest ?? 0) <= since && activity.total <= THREAD_LIMIT) return null
+  if (activity && !activity.hasReplies && (activity.latest ?? 0) <= since && activity.total <= THREAD_LIMIT) return null
   return listComments(row, reader, "all")
 }
 
