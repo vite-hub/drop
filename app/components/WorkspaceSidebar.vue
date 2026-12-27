@@ -14,6 +14,7 @@ const width = computed({
 })
 watch(collapsed, (value) => (settings.value = { size: width.value, collapsed: value }))
 const [DefineNav, Nav] = createReusableTemplate()
+const mounted = useMounted()
 const wide = useMediaQuery("(min-width: 64rem)")
 watch(wide, (value) => {
   if (value) open.value = false
@@ -26,7 +27,7 @@ watch(wide, (value) => {
     <div class="flex shrink-0 flex-col gap-0.5 border-t border-default p-2"><slot name="footer" /></div>
   </DefineNav>
   <aside
-    v-if="(docs || !hidden) && !open"
+    v-if="(docs || !hidden) && !open && (!mounted || wide)"
     class="relative hidden shrink-0 flex-col border-r border-default bg-muted lg:flex"
     :style="{ width: width + 'rem' }"
   >
