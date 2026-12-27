@@ -25,7 +25,10 @@ export function useAgentDraft(
   const newest = (id: string, base: number) =>
     fetched.value?.id === id && fetched.value.base === base ? fetched.value.rev : 0
   let generation = 0
+  let deferred = false
   async function load() {
+    deferred = watching.value && options.busy()
+    if (!watching.value || deferred) return
     const current = ++generation
     const { id, version } = drop.value
     const draft = await $fetch<AgentDraftDetail>(`/api/drops/${id}/draft`).catch((error: unknown) => {
@@ -51,7 +54,11 @@ export function useAgentDraft(
     },
   )
 
-  watch([fetched, () => mounted.value && !options.busy()], ([draft, free]) => free && (held.value = draft))
+  watch([fetched, () => mounted.value && !options.busy()], ([draft, free]) => {
+    if (!free) return
+    held.value = draft
+    if (deferred) void fetchSoon()
+  })
 
   const shown = computed(() => {
     const draft = held.value
