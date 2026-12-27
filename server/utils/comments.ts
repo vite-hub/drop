@@ -434,8 +434,16 @@ async function populatedSubjects(ids: string[]) {
   return new Set(found.map((row) => row.id))
 }
 
-async function visibleThreads(row: Commented, list: CommentList, selection: Exclude<ThreadSelection, OneThread>) {
-  const threads = await threadsOf(list, list.subject.kind === "drop" ? row.version : undefined, selection)
+export async function visibleThreads(row: Commented, list: CommentList, selection: ThreadSelection) {
+  const version = list.subject.kind === "drop" ? row.version : undefined
+  if (typeof selection !== "string") {
+    const thread =
+      typeof selection === "number"
+        ? await findCommentByNumber(row, selection, list)
+        : await findCommentById(row, selection.id, list)
+    return thread && (version === undefined || (thread.revision != null && thread.revision <= version)) ? [thread] : []
+  }
+  const threads = await threadsOf(list, version, selection)
   return list.shot ? threads.filter((thread) => thread.meta.dropId === row.id) : threads
 }
 
@@ -449,17 +457,6 @@ export async function recentThreadsForDrops(rows: Commented[]) {
 
 export async function threadsFor(row: Commented, selection: ThreadSelection = "recent") {
   const list = await commentList(row)
-  if (typeof selection !== "string") {
-    const version = list.subject.kind === "drop" ? row.version : undefined
-    const [thread, attachments] = await Promise.all([
-      typeof selection === "number"
-        ? findCommentByNumber(row, selection, list)
-        : findCommentById(row, selection.id, list),
-      imagesOf(list),
-    ])
-    const visible = thread && (version === undefined || (thread.revision != null && thread.revision <= version))
-    return { threads: visible ? [thread] : [], attachments }
-  }
   const [threads, attachments] = await Promise.all([visibleThreads(row, list, selection), imagesOf(list)])
   return { threads, attachments }
 }

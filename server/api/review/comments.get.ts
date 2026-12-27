@@ -14,7 +14,7 @@ export default reviewApi(
       const reader = readerOf(who, guest)
       const [items, waiting, unseen] = await Promise.all([
         siteItems(site, reader, event.url.origin, { page: page ? reviewPage(site, claims.o, page) : undefined }),
-        waitingSiteItems(site, reader, event.url.origin, claims.o),
+        waitingSiteItems(site, reader, claims.o),
         claims.a ? undefined : unseenOn([site.id], who, true),
       ])
       return {
