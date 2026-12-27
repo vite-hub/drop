@@ -105,3 +105,20 @@ test("columns are stored per Drop kind, apart from the old panel layout", async 
 test("a Drop with no pull request, or a reader who is sent no link, keeps the panel layout", async () => {
   assert.doesNotMatch(await render({}), /workbench-columns/)
 })
+
+test("a restored timeline tab waits until opened to render its events", async () => {
+  const Workbench = (_, { slots }) => slots["surface-timeline"]?.()
+  modules["vite-hub/ui"] = { Workbench }
+  const timeline = (tab) =>
+    renderToString(
+      vue.h(
+        layout(),
+        { tab, review: true, hasComments: false, ticket: false, chat: false },
+        {
+          timeline: () => vue.h("p", "Timeline events"),
+        },
+      ),
+    )
+  assert.doesNotMatch(await timeline("review"), /Timeline events/)
+  assert.match(await timeline("timeline"), /Timeline events/)
+})
