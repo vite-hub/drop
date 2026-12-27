@@ -1,0 +1,122 @@
+import assert from "node:assert/strict"
+import { useDebounceFn } from "@vueuse/core"
+import { afterEach, test, vi } from "vite-plus/test"
+import { computed, effectScope, getCurrentScope, onScopeDispose, ref } from "vue"
+import { useUploads } from "../../app/composables/useUploads"
+import { keys } from "../../app/utils/keys"
+
+vi.stubGlobal("keys", keys)
+const { useDropActions } = await import("../../app/composables/useDrops")
+vi.unstubAllGlobals()
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
+
+function setup(sendFile, folder) {
+  vi.useFakeTimers()
+  const refresh = vi.fn()
+  const selected = ref(null)
+  const scope = effectScope()
+  const fail = vi.fn()
+  const globals = {
+    computed,
+    useDebounceFn,
+    ref,
+    getCurrentScope,
+    onScopeDispose,
+    keys,
+    sendFile,
+    useDropActions,
+    EmbedCheckSchema: {},
+    refreshNuxtData: refresh,
+    useNotify: () => ({ done: vi.fn(), privateEmbeds: vi.fn(), fail }),
+    useState: (_, init) => ref(init()),
+    useNuxtData: () => ({ data: ref() }),
+    useNuxtApp: vi.fn(),
+    useConfirm: vi.fn(),
+    useSiteDialog: vi.fn(),
+    useFileDialog: () => ({ onChange: vi.fn() }),
+    useDropZone: () => ({}),
+  }
+  for (const [name, value] of Object.entries(globals)) vi.stubGlobal(name, value)
+  const uploads = scope.run(() => useUploads(ref(null), { selected, wide: ref(true), folder }))
+  return { ...uploads, refresh, selected, fail, scope }
+}
+
+const files = ["a", "b", "c"].map((name) => new File(["text"], name))
+const dashboard = [keys.drops, keys.tree, keys.usage]
+
+test("a dashboard batch refreshes once, including when its last file fails", async () => {
+  const sent = []
+  const { uploadFiles, refresh, selected, fail, scope } = setup(async (_, form, schema, { onProgress }) => {
+    const id = form.get("file").name
+    sent.push(id)
+    onProgress(0.5)
+    if (id === "c") throw new Error("offline")
+    return { id, share: "private" }
+  })
+  await uploadFiles(files)
+  await vi.runAllTimersAsync()
+  assert.deepEqual(sent, ["a", "b", "c"])
+  assert.deepEqual(refresh.mock.calls, [[dashboard]])
+  assert.equal(fail.mock.calls.length, 1)
+  assert.equal(selected.value, "b")
+  scope.stop()
+})
+
+test("completed uploads appear while the next file is stalled", async () => {
+  const stalled = Promise.withResolvers()
+  const { uploadFiles, pending, refresh, selected, scope } = setup(async (_, form) => {
+    const id = form.get("file").name
+    if (id === "b") await stalled.promise
+    return { id, share: "private" }
+  })
+  const uploading = uploadFiles(files)
+  await vi.advanceTimersByTimeAsync(1000)
+  assert.deepEqual(refresh.mock.calls, [[dashboard]])
+  assert.deepEqual(
+    pending.value.map((row) => row.progress),
+    [0, null],
+  )
+  stalled.resolve()
+  await uploading
+  await vi.runAllTimersAsync()
+  assert.deepEqual(refresh.mock.calls, [[dashboard], [dashboard]])
+  assert.equal(selected.value, "c")
+  scope.stop()
+})
+
+test("overlapping batches refresh from the server at each finish", async () => {
+  const stalled = Promise.withResolvers()
+  const { uploadFiles, refresh, selected, scope } = setup(async (_, form) => {
+    const id = form.get("file").name
+    if (id === "b") await stalled.promise
+    return { id, share: "private" }
+  })
+  const first = uploadFiles(files.slice(0, 2))
+  await vi.advanceTimersByTimeAsync(1)
+  await uploadFiles(files.slice(2))
+  assert.equal(selected.value, "c")
+  assert.deepEqual(refresh.mock.calls, [[dashboard]])
+  stalled.resolve()
+  await first
+  await vi.runAllTimersAsync()
+  assert.equal(selected.value, "b")
+  assert.deepEqual(refresh.mock.calls, [[dashboard], [dashboard]])
+  scope.stop()
+})
+
+test("folder uploads still refresh the parent for every file", async () => {
+  const { uploadFiles, refresh, scope } = setup(
+    async (_, form) => ({ id: form.get("file").name, share: "private" }),
+    () => ({ id: "parent", title: "Folder" }),
+  )
+  await uploadFiles(files)
+  assert.deepEqual(
+    refresh.mock.calls,
+    files.map(() => [[...dashboard, keys.folder("parent"), keys.drop("parent")]]),
+  )
+  scope.stop()
+})

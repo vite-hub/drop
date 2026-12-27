@@ -1,3 +1,4 @@
+import type { UseDebounceFnReturn } from "@vueuse/core"
 import * as v from "valibot"
 import type { RouteLocationNormalizedLoaded } from "vue-router"
 import type { Lifetime } from "#shared/expiry"
@@ -126,10 +127,11 @@ export function useDropActions() {
     return before
   }
 
+  let refreshSoon: UseDebounceFnReturn<typeof refresh> | undefined
   async function upload(
     file: File,
     folder?: Pick<DropSummary, "id" | "title">,
-    options: { onProgress?: (fraction: number) => void } = {},
+    options: { onProgress?: (fraction: number) => void; more?: boolean } = {},
   ) {
     const form = new FormData()
     form.append("file", file)
@@ -141,13 +143,23 @@ export function useDropActions() {
         v.object({ id: v.string(), share: v.picklist(SHARES), ...EmbedCheckSchema }),
         { onProgress: options.onProgress },
       )
-      await (folder ? refreshNuxtData([...LISTS, keys.usage, keys.folder(folder.id), keys.drop(folder.id)]) : refresh())
+      if (folder) await refreshNuxtData([...LISTS, keys.usage, keys.folder(folder.id), keys.drop(folder.id)])
+      else if (options.more) {
+        refreshSoon ??= useDebounceFn(refresh, 500, { maxWait: 2000 })
+        void refreshSoon()
+      } else {
+        refreshSoon?.cancel()
+        await refresh()
+      }
       notify.done(folder ? `Dropped into ${folder.title}` : `Uploaded · ${SHARE_LABELS[result.share]}`)
       notify.privateEmbeds({ privateEmbeds, uncheckedEmbeds, embedCheckFailed })
       return result
     } catch (error) {
       notify.fail("Upload failed", error)
-      await refreshNuxtData(keys.usage)
+      if (refreshSoon?.isPending.value) {
+        refreshSoon.cancel()
+        await refresh()
+      } else await refreshNuxtData(keys.usage)
     }
   }
 
