@@ -301,6 +301,20 @@ export async function syncExistingLabel(row: Labelled, input: LabelInput) {
   if (label) await syncLabel(label, input)
 }
 
+function labelFilters(keys: Map<string, Set<string>>) {
+  const owners = [...keys]
+  if (owners.length === 1) {
+    const [ownerId, set] = owners[0]!
+    return chunkParameters([...set], { reserved: 1 }).map((chunk) =>
+      and(eq(dropLabels.ownerId, ownerId), inArray(dropLabels.key, chunk)),
+    )
+  }
+  const pairs = owners.flatMap(([ownerId, set]) => [...set].map((key) => sql`(${ownerId}, ${key})`))
+  return chunkParameters(pairs, { per: 2 }).map(
+    (chunk) => sql`(${dropLabels.ownerId}, ${dropLabels.key}) IN (VALUES ${sql.join(chunk, sql`, `)})`,
+  )
+}
+
 export async function labelsOf(rows: Labelled[]): Promise<Map<string, DropLabel>> {
   const source = new Map<string, Pick<Labelled, "ownerId" | "labelKey" | "labelNumber">>()
   for (const row of rows) if (row.kind !== "link" && row.labelKey && row.labelNumber != null) source.set(row.id, row)
@@ -310,16 +324,7 @@ export async function labelsOf(rows: Labelled[]): Promise<Map<string, DropLabel>
     keys.get(item.ownerId)!.add(item.labelKey!)
   }
   const defs = new Map<string, LabelRow>()
-  const batches = await Promise.all(
-    [...keys].flatMap(([ownerId, set]) =>
-      chunkParameters([...set], { reserved: 10 }).map((chunk) =>
-        db
-          .select()
-          .from(dropLabels)
-          .where(and(eq(dropLabels.ownerId, ownerId), inArray(dropLabels.key, chunk))),
-      ),
-    ),
-  )
+  const batches = await Promise.all(labelFilters(keys).map((filter) => db.select().from(dropLabels).where(filter)))
   for (const batch of batches) for (const label of batch) defs.set(definitionKey(label.ownerId, label.key), label)
   const identities = new Map(
     await Promise.all(

@@ -466,7 +466,46 @@ test("unseenOn aggregates per drop in SQL and parallelizes chunked lookups", asy
   assert.equal(rowsReturned, 110, "unseenOn summary returns one row per drop instead of one row per unread message")
 })
 
-test("labelsOf parallelizes owner queries and readAttachment reuses ancestors without a second drop query", async () => {
+test("shared drops read only their owners' label pairs through the composite index", async () => {
+  state.who = who
+  const user = sql.prepare("INSERT INTO user (id, name, email) VALUES (?, ?, ?)")
+  const label = sql.prepare("INSERT INTO drop_labels (owner_id, key, name, color) VALUES (?, ?, ?, '#112233')")
+  const visit = sql.prepare("INSERT INTO drop_visits (user_id, drop_id, at) VALUES ('owner', ?, 1)")
+  for (let i = 0; i < 120; i++) {
+    const owner = `author${i}`
+    user.run(owner, owner, `${owner}@example.com`)
+    label.run(owner, "PERS", owner)
+    label.run(owner, "WORK", "Other")
+    insertDrop(owner, { owner_id: owner, label_key: i ? "PERS" : "WORK", label_number: 1, updated_at: i + 1 })
+    visit.run(owner)
+  }
+  insertDrop("repeat", { owner_id: "author1", label_key: "PERS", label_number: 2, updated_at: 121 })
+  insertDrop("missing", { owner_id: "author1", label_key: "NONE", label_number: 1, updated_at: 122 })
+  visit.run("repeat")
+  visit.run("missing")
+  queries.length = 0
+  const [missing, repeat, ...shared] = await listHandler(event("/api/drops?shared=1"))
+  assert.equal(missing.id, "missing")
+  assert.ok(!missing.label)
+  assert.equal(repeat.label.id, "PERS-2")
+  assert.equal(repeat.label.definitionId, shared.at(-2).label.definitionId)
+  assert.equal(shared.length, 120)
+  assert.equal(shared[0].id, "author119")
+  assert.equal(shared.at(-1).label.name, "Other")
+  for (const drop of shared.slice(0, -1)) assert.equal(drop.label.name, drop.id)
+  assert.equal(new Set(shared.map((drop) => drop.label.definitionId)).size, 120)
+  const reads = queries.filter(({ query }) => query.includes('"drop_labels"'))
+  assert.ok(reads.length <= 3, `${reads.length} label queries`)
+  let returned = 0
+  for (const read of reads) {
+    assert.ok(read.params.length <= 100)
+    assert.match(planOf(read), /SEARCH drop_labels .*\(owner_id=\? AND key=\?\)/)
+    returned += sql.prepare(read.query).all(...read.params).length
+  }
+  assert.equal(returned, 120)
+})
+
+test("labelsOf batches owners and readAttachment reuses ancestors without a second drop query", async () => {
   addMate()
   sql
     .prepare(
