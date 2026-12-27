@@ -80,15 +80,32 @@ async function loadIndex(base: string, id: string, cached: SiteIndex | undefined
   return serializeLinkWrite(async () => {
     await requireLink(id)
     for (const origin of added) addOrigin(next, origin)
-    await stored.set(`index:${id}`, next)
+    await writeIndex(next)
     return next
   })
+}
+
+const reading = new Map<string, Promise<SiteIndex | undefined>>()
+
+function writeIndex(index: SiteIndex) {
+  reading.delete(index.connection)
+  return stored.set(`index:${index.connection}`, index)
+}
+
+function readIndex(id: string) {
+  const pending = reading.get(id)
+  if (pending) return pending
+  const task = stored.get(`index:${id}`).finally(() => {
+    if (reading.get(id) === task) reading.delete(id)
+  })
+  reading.set(id, task)
+  return task
 }
 
 export async function siteIndex({ fresh = false, expected }: { fresh?: boolean; expected?: string } = {}) {
   const link = expected === undefined ? await linked() : await requireLink(expected)
   if (!link) return undefined
-  const cached = await stored.get(`index:${link.id}`)
+  const cached = await readIndex(link.id)
   const pending = indexing.get(link.id)
   if (pending) return pending.task
   const usable = cached?.connection === link.id ? cached : undefined
@@ -101,7 +118,7 @@ export async function siteIndex({ fresh = false, expected }: { fresh?: boolean; 
 
 export async function lastIndex(from: string, expected?: string) {
   const id = expected ?? (await linked(from))?.id
-  return id ? stored.get(`index:${id}`) : undefined
+  return id ? readIndex(id) : undefined
 }
 
 export const indexed = (index: SiteIndex | undefined, origin: string) =>
@@ -118,7 +135,7 @@ function remember(origin: string, id: string) {
   return serializeLinkWrite(async () => {
     const index = await stored.get(`index:${id}`)
     if (index?.connection === id && addOrigin(index, origin)) {
-      await stored.set(`index:${id}`, index)
+      await writeIndex(index)
     }
     indexing.get(id)?.added.push(origin)
   })
@@ -155,6 +172,7 @@ const sessions = new Map<string, Held>()
 const opening = new Map<string, Promise<Held | null>>()
 
 onUnlink((id) => {
+  reading.delete(id)
   for (const [key, { token }] of sessions) {
     if (!key.startsWith(`${id}\n`)) continue
     release(token)
