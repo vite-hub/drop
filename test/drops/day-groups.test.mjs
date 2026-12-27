@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { stripTypeScriptTypes } from "node:module"
 import { computed, ref } from "vue"
-import { afterEach, beforeEach, test } from "vite-plus/test"
+import { afterEach, beforeEach, test, vi } from "vite-plus/test"
 import { dayGroup } from "../../app/utils/day-groups.ts"
 
 // Node reads TZ again whenever it's assigned, so these days are Madrid's, with their daylight-saving changes.
@@ -69,4 +69,18 @@ test("the dashboard keeps its groups between clock ticks and regroups at local m
   assert.equal(groups.value, initial)
   now.value += 30_000
   assert.equal(groups.value[0].label, "Yesterday")
+})
+
+test("historical rows share a formatter and follow the local month after a time zone change", () => {
+  const formatRow = vi.spyOn(Date.prototype, "toLocaleDateString")
+  const now = Date.UTC(2026, 11, 27)
+  const summer = Date.UTC(2026, 5, 30, 22, 30)
+  const winter = Date.UTC(2026, 0, 31, 22, 30)
+  assert.equal(dayGroup(summer, now, "UTC"), "June 2026")
+  assert.equal(dayGroup(summer, now), "July 2026")
+  assert.equal(dayGroup(winter, now), "January 2026")
+  process.env.TZ = "America/New_York"
+  assert.equal(dayGroup(summer, now), "June 2026")
+  assert.equal(dayGroup(Date.UTC(2026, 0, 1, 2), now), "December 2025")
+  assert.equal(formatRow.mock.calls.length, 0)
 })
