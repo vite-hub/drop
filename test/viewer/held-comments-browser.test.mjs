@@ -404,6 +404,42 @@ test("under the Comment tool a tooltip shown only by CSS :hover stays open while
   await frame.locator("#css-tip").waitFor({ state: "hidden" })
 }, 30_000)
 
+test("Measure reads shared hover rules once per hold and refreshes them on the next hold", async ({
+  onTestFinished,
+}) => {
+  const browser = await chromium.launch()
+  onTestFinished(() => browser.close())
+  const { page, frame } = await open(browser, {
+    page: `<!doctype html><div id="outer"></div>
+    <script>
+      const sheet = new CSSStyleSheet()
+      let reads = 0
+      const rules = Object.getOwnPropertyDescriptor(CSSStyleSheet.prototype, "cssRules").get
+      Object.defineProperty(sheet, "cssRules", { get() { reads++; return rules.call(this) } })
+      const outer = document.querySelector("#outer").attachShadow({ mode: "open" })
+      outer.innerHTML = "<div></div>"
+      const inner = outer.firstChild.attachShadow({ mode: "open" })
+      outer.adoptedStyleSheets = inner.adoptedStyleSheets = [sheet]
+      inner.innerHTML = "<button>Details</button>"
+    </script>`,
+  })
+  const button = frame.locator("button")
+  await button.focus()
+  for (const [index, color] of ["rgb(10, 20, 30)", "rgb(40, 50, 60)"].entries()) {
+    await frame.evaluate((color) => sheet.replaceSync("button:hover { color: " + color + " }"), color)
+    await button.hover()
+    await setTool(page, "measure")
+    await frame.waitForFunction(() => inner.querySelector("[data-drop-hover]"))
+    await page.mouse.move(800, 500)
+    assert.equal(await button.evaluate((el) => getComputedStyle(el).color), color)
+    assert.equal(await frame.evaluate(() => reads), index + 1)
+    await setTool(page, "browse")
+    await frame.waitForFunction(() => !inner.querySelector("[data-drop-hover]"))
+    assert.equal(await frame.evaluate(() => [outer, inner].some((root) => root.querySelector("style"))), false)
+    assert.equal(await button.evaluate((el) => el.matches(":focus")), true)
+  }
+}, 30_000)
+
 const slide = (color) =>
   "data:image/svg+xml," +
   encodeURIComponent(
