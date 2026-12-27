@@ -47,6 +47,7 @@ import {
   siteCommentList,
   threadsFor,
   toComment,
+  visibleThreads,
 } from "./comments"
 import { guestIdOf } from "./guests"
 import { siteCoversDrop } from "./content-origin"
@@ -847,21 +848,19 @@ export function reviewThreadOf(
   )
 }
 
-export async function waitingSiteItems(
-  site: DropRow,
-  reader: Reader,
-  origin: string,
-  preview: string,
-  comment?: number,
-) {
-  const items = await siteItems(site, reader, origin, { selection: comment ?? "open" })
+export async function waitingSiteItems(site: DropRow, reader: Reader, preview: string, comment?: number) {
+  const threads = await visibleThreads(site, siteCommentList(site), comment ?? "open")
   const within = site.siteUrl && isSitePattern(site.siteUrl) ? `${preview}/` : null
-  return items.filter((item) => (!within || item.page?.startsWith(within)) && awaitsAgent(item))
+  const attachments = new Map<string, CommentAttachment>()
+  return threads
+    .filter(({ meta }) => !meta.requestPending && (!within || meta.page?.startsWith(within)))
+    .map((thread) => toComment(thread, reader, attachments))
+    .filter(awaitsAgent)
 }
 
 export async function sitePrompt(site: DropRow, who: Identity, link: string, preview: string, comment?: number) {
   const url = new URL(link)
-  const items = await waitingSiteItems(site, readerOf(who, null), url.origin, preview, comment)
+  const items = await waitingSiteItems(site, readerOf(who, null), preview, comment)
   const waiting = waitingForAnswer(items, { me: who.userId })
   if (!waiting.length) return null
   const selected = comment === undefined ? undefined : waiting[0]

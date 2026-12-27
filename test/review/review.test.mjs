@@ -25,7 +25,7 @@ import {
 const { previewLabel, previewOrigin, reviewBookmarklet, reviewQuery, siteAddress, siteAddressesFor, siteMatches } =
   await import("../../shared/review.ts")
 const { REVIEW_SCRIPT } = await import("../../shared/review-script.ts")
-const { readReviewToken, reviewThreads, seal, sealChoice, signReviewToken, unseal } =
+const { readReviewToken, reviewThreads, seal, sealChoice, signReviewToken, sitePrompt, unseal } =
   await import("../../server/utils/review.ts")
 const { presenceRoom } = await import("../../server/utils/presence.ts")
 const { default: sitesPost } = await import("../../server/api/review/sites.post.ts")
@@ -1533,6 +1533,25 @@ test("Copy prompt includes waiting feedback older than the page list", async () 
   assert.deepEqual([elsewhere.threads.length, elsewhere.waiting], [0, 1])
   const { prompt } = await openPost(post("/api/review/open", { token: body.token, prompt: true }))
   assert.match(prompt, /^Resolve my comments on https:/)
+})
+
+test("copying one or all waiting comments reads no screenshots or attachments", async () => {
+  site()
+  state.who = who
+  const { body } = await token()
+  await comment(body.token, { page: "/pricing" }, { screenshot: PNG, images: [PNG] })
+  const review = await findDrop("site")
+  const link = "https://drop.example/d/site/site"
+  queries.length = 0
+  assert.equal(
+    await sitePrompt(review, who, link, SITE, 1),
+    `Resolve only my comment #1 on ${link}?path=%2Fpricing&comment=1`,
+  )
+  assert.equal(await sitePrompt(review, who, link, SITE), `Resolve my comments on ${link}?threads=1`)
+  assert.equal(
+    queries.some(({ query }) => /\b(drops|comment_attachments)\b/i.test(query)),
+    false,
+  )
 })
 
 test("a comment prompt takes just its thread, screenshot selection and saved preview page to the agent", async () => {
