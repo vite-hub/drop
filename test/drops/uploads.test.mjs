@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { useDebounceFn } from "@vueuse/core"
+import { useDebounceFn, useEventListener } from "@vueuse/core"
 import { afterEach, test, vi } from "vite-plus/test"
 import { computed, effectScope, getCurrentScope, onScopeDispose, ref } from "vue"
 import { useUploads } from "../../app/composables/useUploads"
@@ -21,8 +21,11 @@ function setup(sendFile, folder) {
   const scope = effectScope()
   const fail = vi.fn()
   const globals = {
+    navigator: { onLine: true },
+    window: new EventTarget(),
     computed,
     useDebounceFn,
+    useEventListener,
     ref,
     getCurrentScope,
     onScopeDispose,
@@ -120,3 +123,29 @@ test("folder uploads still refresh the parent for every file", async () => {
   )
   scope.stop()
 })
+
+for (const delay of [0, 1000]) {
+  test(`dashboard reloads once on reconnect after a failure delayed by ${delay} ms`, async () => {
+    const stalled = Promise.withResolvers()
+    const { uploadFiles, refresh, selected, scope } = setup(async (_, form) => {
+      const id = form.get("file").name
+      if (id === "a") return { id, share: "private" }
+      navigator.onLine = false
+      await stalled.promise
+      throw new Error("offline")
+    })
+    const uploading = uploadFiles(files)
+    await vi.advanceTimersByTimeAsync(delay)
+    stalled.resolve()
+    await uploading
+    await vi.runAllTimersAsync()
+    assert.equal(selected.value, "a")
+    assert.equal(refresh.mock.calls.some(([list]) => list.includes(keys.drops)), false)
+    refresh.mockClear()
+    navigator.onLine = true
+    window.dispatchEvent(new Event("online"))
+    window.dispatchEvent(new Event("online"))
+    assert.deepEqual(refresh.mock.calls, [[dashboard]])
+    scope.stop()
+  })
+}

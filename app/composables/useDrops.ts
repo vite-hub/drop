@@ -90,7 +90,12 @@ export function useShareUrl(
   return computed(() => `${origin}${dropPath(toValue(drop), toValue(version))}`)
 }
 
-const refresh = () => refreshNuxtData([...LISTS, keys.usage])
+const onReconnect = () => void refresh()
+
+async function refresh() {
+  if (navigator.onLine) await refreshNuxtData([...LISTS, keys.usage])
+  if (!navigator.onLine) useEventListener(window, "online", onReconnect, { once: true })
+}
 
 const refreshAfterCreate = (parent?: Pick<DropSummary, "id">) => {
   if (parent) invalidatePrefetchedFolder(parent.id)
