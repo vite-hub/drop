@@ -613,6 +613,28 @@ test("the diff of a drop's pull request lists GitHub's files in order, with the 
   ])
 })
 
+test("the diff only indexes patches with inline comments", async ({ onTestFinished }) => {
+  await pullDrop()
+  const unrelated = "@@ -1 +1 @@\n-old\n+unrelated"
+  vi.stubGlobal("fetch", async (url) =>
+    new URL(url).pathname.includes("/compare/")
+      ? Response.json({
+          files: [
+            { filename: "other.ts", patch: unrelated },
+            { filename: "server/api/drops.get.ts", patch },
+          ],
+        })
+      : diffResponse(url),
+  )
+  const split = vi.spyOn(String.prototype, "split")
+  onTestFinished(() => split.mockRestore())
+  const result = await diff("doc")
+  assert.equal(result.files[0].patch, unrelated)
+  assert.equal(result.comments.length, 3)
+  assert.equal(split.mock.contexts.filter((source) => source === patch).length, 1)
+  assert.equal(split.mock.contexts.includes(unrelated), false)
+})
+
 test("a comment on a pasted row the pull request no longer has stays off the diff", async () => {
   await pullDrop()
   const currentPatch = patch.replace("+12,3", "+12,4").replace("+  const limit", "+  audit(user)\n+  const limit")
