@@ -112,7 +112,7 @@ function walk(event: KeyboardEvent) {
   const index = Math.min(list.length - 1, Math.max(0, at + step))
   const item = list[index]!
   next.value = item.kind === "folder" ? item : null
-  links[index]?.focus()
+  warm.focus(event, links[index])
   if (next.value) void showNext()
 }
 const about = computed(() =>
@@ -156,6 +156,7 @@ const about = computed(() =>
           class="flex flex-col gap-px"
           @focusin="warm.focusin"
           @keydown="walk"
+          @keyup="warm.keyup"
           @pointerdown="warm.pointerdown"
           @pointerleave="warm.pointerleave"
           @pointerover="warm.pointerover"

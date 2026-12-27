@@ -62,6 +62,40 @@ test("leaving the list cancels the 80 ms hover warm-up", () => {
   assert.deepEqual(warm.mock.calls, [["a"]])
 })
 
+test("holding an arrow warms the first step and the row at release", () => {
+  vi.useFakeTimers()
+  vi.stubGlobal("Element", Row)
+  vi.stubGlobal("useTimeoutFn", useTimeoutFn)
+  const warm = vi.fn()
+  const rows = useWarmRows(warm)
+  function step(id, repeat) {
+    const target = new Row()
+    target.dataset.id = id
+    target.focus = () => rows.focusin({ target })
+    rows.focus({ repeat }, target)
+    return target
+  }
+
+  step("a", false)
+  step("b", true)
+  vi.advanceTimersByTime(35)
+  const target = step("c", true)
+  rows.pointerleave()
+  assert.deepEqual(warm.mock.calls, [["a"]])
+  rows.keyup({ target, key: "ArrowDown" })
+  assert.deepEqual(warm.mock.calls, [["a"], ["c"]])
+  vi.advanceTimersByTime(80)
+  assert.equal(warm.mock.calls.length, 2)
+
+  step("d", true)
+  vi.advanceTimersByTime(80)
+  assert.deepEqual(warm.mock.calls.at(-1), ["d"])
+  step("e", true)
+  rows.pointerdown({ target })
+  vi.advanceTimersByTime(80)
+  assert.deepEqual(warm.mock.calls, [["a"], ["c"], ["d"], ["c"]])
+})
+
 test.each([false, true])("a quick row press joins the warm reads (failed warm-up: %s)", async (fail) => {
   const detail = { id: "a", title: "A" }
   const comments = [{ id: "note" }]

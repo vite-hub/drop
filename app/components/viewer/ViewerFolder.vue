@@ -325,7 +325,7 @@ function walk(event: KeyboardEvent) {
   const at = ordered.value.findIndex((child) => child.id === selected.value)
   const next = Math.min(ordered.value.length - 1, Math.max(0, at === -1 ? 0 : at + step))
   if (wide.value) selected.value = ordered.value[next]!.id
-  rowOf(ordered.value[next]!.id)?.focus()
+  warm.focus(event, rowOf(ordered.value[next]!.id))
 }
 
 const { pending, uploading, uploadFiles, openPicker, isOverDropZone } = useUploads(useTemplateRef("root"), {
@@ -494,6 +494,7 @@ async function newBoard() {
                 @drop="dragDrop"
                 @focusin="warm.focusin"
                 @keydown="walk"
+                @keyup="warm.keyup"
                 @pointerdown="warm.pointerdown"
                 @pointerleave="warm.pointerleave"
                 @pointerover="warm.pointerover"
