@@ -4,6 +4,8 @@ import { sql, queries, migrate, reset, insertDrop, who } from "./harness.mjs"
 const { addThread } = await import("../../server/utils/comments.ts")
 const { findDrop } = await import("../../server/utils/drops.ts")
 const { chatOf } = await import("../../server/utils/chat.ts")
+const { mcp } = await import("../agent/people.mjs")
+const { default: chat } = await import("../../server/mcp/tools/chat.ts")
 migrate()
 
 async function seed(n) {
@@ -42,7 +44,7 @@ async function seed(n) {
   sql.exec(
     "UPDATE vitehub_comment_threads SET status='resolved',resolved_at=n,resolved_by=json_object('id','owner','name','Owner') WHERE n>1",
   )
-  return { drop, first }
+  return { drop: { ...drop, largeChat: true }, first }
 }
 
 function reply(first, at) {
@@ -52,6 +54,33 @@ function reply(first, at) {
     )
     .run(first.id, at)
 }
+
+test("only large chats check for new messages before loading comments", async () => {
+  const call = mcp([chat])
+  const agent = { ...who, actorKind: "agent", actorName: "Claude Code" }
+  for (const n of [10, 2000]) {
+    const { first } = await seed(n)
+    queries.length = 0
+    await findDrop("plan")
+    assert.ok(!queries.some(({ query }) => query.includes("vitehub_comment_threads")))
+    if (n === 10) reply(first, n + 1)
+    queries.length = 0
+    const result = await call(agent, chat, { id: "plan", since: n })
+    assert.deepEqual(
+      result.structuredContent.entries.map((entry) => entry.body),
+      n === 10 ? ["New"] : [],
+    )
+    const reads = queries.filter(({ query }) => query.includes("vitehub_comment_messages"))
+    assert.equal(
+      reads.some(({ query }) => query.includes("max(")),
+      n === 2000,
+    )
+    assert.equal(
+      reads.some(({ query }) => query.includes('"body"')),
+      n === 10,
+    )
+  }
+})
 
 test("chat skips old message bodies and still reads a reply to the oldest comment", async () => {
   const { drop, first } = await seed(2000)

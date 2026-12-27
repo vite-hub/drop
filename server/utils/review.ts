@@ -285,8 +285,8 @@ async function siteForPage(address: string, who: Identity, event: H3Event) {
   return found ? { site: found.site, page: reviewPage(found.site, url.origin, url.pathname) } : null
 }
 
-export async function findDropOrSite(ref: string, who: Identity, event: H3Event) {
-  const drop = await findDropByRef(ref, event)
+export async function findDropOrSite(ref: string, who: Identity, event: H3Event, purpose?: "chat") {
+  const drop = await findDropByRef(ref, event, purpose)
   if (drop) return { drop, page: null }
   const found = await siteForPage(ref, who, event)
   return { drop: found?.site ?? null, page: found?.page ?? null }
