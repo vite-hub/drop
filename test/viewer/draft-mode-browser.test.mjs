@@ -44,7 +44,7 @@ async function open(markdown = source, name = "draft-mode.md") {
         <script>window.posts = []; addEventListener("message", (e) => {
           if (!e.data?.__drop) return;
           window.posts.push(e.data)
-          if (e.data.type === "edit-at") document.querySelector("textarea").focus()
+          if (e.data.type === "edit-at") document.querySelector("textarea").focus({ preventScroll: true })
           if (e.data.type === "selection" && e.data.quote) document.querySelector("iframe").focus()
         });
         window.toFrame = (m) => document.querySelector("iframe").contentWindow.postMessage({ __drop: true, ...m }, "*");</script>`,
@@ -266,16 +266,28 @@ test("only an editable document sends a caret, leaving links, drafts and word se
     assert.deepEqual(await posted("edit-at"), [])
     await page.evaluate(() => window.toFrame({ type: "editable", on: true }))
     await frame.waitForFunction(() => document.documentElement.hasAttribute("data-drop-editable"))
-    await paragraph.dblclick({ position: { x: 16, y: 10 } })
-    await page.waitForTimeout(300)
-    assert.ok(await frame.evaluate(() => getSelection().toString()))
+    // Let the first click's edit-at message focus the editor before the second press selects the word.
+    const position = await paragraph.evaluate((el) => {
+      const range = document.createRange()
+      range.setStart(el.firstChild, 2)
+      range.setEnd(el.firstChild, 3)
+      const letter = range.getBoundingClientRect()
+      const box = el.getBoundingClientRect()
+      return { x: letter.left - box.left + letter.width / 2, y: letter.top - box.top + letter.height / 2 }
+    })
+    await paragraph.click({ position })
+    await page.waitForFunction(() => document.activeElement.tagName === "TEXTAREA")
+    await page.mouse.down({ clickCount: 2 })
+    await page.mouse.up({ clickCount: 2 })
+    await page.waitForFunction(() => window.posts.some((m) => m.type === "selection" && m.quote === "Packing"))
+    assert.equal(await frame.evaluate(() => getSelection().toString().trim()), "Packing")
     assert.equal(await page.evaluate(() => document.activeElement.tagName), "IFRAME")
     const clicks = (await posted("edit-at")).length
     await frame.locator(".drop-draft-notes").click()
     await frame.locator("a[href='https://example.com/map']").first().click()
     await page.waitForTimeout(300)
     assert.equal((await posted("edit-at")).length, clicks)
-    await paragraph.click({ position: { x: 16, y: 10 } })
+    await paragraph.click({ position })
     const point = await readPoint(clicks)
     await page.keyboard.type("d")
     assert.equal(await page.locator("textarea").inputValue(), "d")
