@@ -111,15 +111,80 @@ test("overlapping batches refresh from the server at each finish", async () => {
   scope.stop()
 })
 
-test("folder uploads still refresh the parent for every file", async () => {
-  const { uploadFiles, refresh, scope } = setup(
-    async (_, form) => ({ id: form.get("file").name, share: "private" }),
-    () => ({ id: "parent", title: "Folder" }),
-  )
+function folderSetup(sendFile, folder = () => ({ id: "parent", title: "Folder" })) {
+  vi.stubGlobal("navigator", { onLine: true })
+  vi.stubGlobal("window", new EventTarget())
+  return setup(sendFile, folder)
+}
+
+const parentKeys = [...dashboard, keys.folder("parent"), keys.drop("parent")]
+
+test("folder uploads refresh once and select the last success when the final file fails", async () => {
+  const { uploadFiles, refresh, selected, fail, scope } = folderSetup(async (_, form) => {
+    const id = form.get("file").name
+    if (id === "c") throw new Error("failed")
+    return { id, share: "private" }
+  })
   await uploadFiles(files)
+  await vi.runAllTimersAsync()
+  assert.deepEqual(refresh.mock.calls, [[parentKeys]])
+  assert.equal(selected.value, "b")
+  assert.equal(fail.mock.calls.length, 1)
+  scope.stop()
+})
+
+test("overlapping batches stay in their original folders after navigation", async () => {
+  let parent = "parent"
+  const sent = []
+  const stalled = Promise.withResolvers()
+  const { uploadFiles, refresh, selected, scope } = folderSetup(
+    async (_, form) => {
+      const id = form.get("file").name
+      sent.push([id, form.get("folder")])
+      if (id === "b") await stalled.promise
+      return { id, share: "private" }
+    },
+    () => ({ id: parent, title: parent }),
+  )
+  const first = uploadFiles(files)
+  await vi.advanceTimersByTimeAsync(1)
+  parent = "next"
+  await uploadFiles(files.slice(0, 1))
+  stalled.resolve()
+  await first
+  assert.deepEqual(sent, [
+    ["a", "parent"],
+    ["b", "parent"],
+    ["a", "next"],
+    ["c", "parent"],
+  ])
+  assert.deepEqual(refresh.mock.calls, [[[...parentKeys, keys.folder("next"), keys.drop("next")]], [parentKeys]])
+  assert.equal(selected.value, "a")
+  scope.stop()
+})
+
+test("a deferred folder refresh interrupted offline retries on reconnect", async () => {
+  const stalled = Promise.withResolvers()
+  const { uploadFiles, refresh, scope } = folderSetup(async (_, form) => {
+    const id = form.get("file").name
+    if (id === "a") return { id, share: "private" }
+    await stalled.promise
+    throw new Error("offline")
+  })
+  refresh.mockImplementationOnce(() => {
+    navigator.onLine = false
+    window.dispatchEvent(new Event("offline"))
+  })
+  const uploading = uploadFiles(files.slice(0, 2))
+  await vi.advanceTimersByTimeAsync(1000)
+  stalled.resolve()
+  await uploading
+  navigator.onLine = true
+  window.dispatchEvent(new Event("online"))
+  await vi.runAllTimersAsync()
   assert.deepEqual(
-    refresh.mock.calls,
-    files.map(() => [[...dashboard, keys.folder("parent"), keys.drop("parent")]]),
+    refresh.mock.calls.filter(([list]) => list.includes(keys.tree)),
+    [[parentKeys], [parentKeys]],
   )
   scope.stop()
 })
