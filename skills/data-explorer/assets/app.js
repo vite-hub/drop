@@ -1840,9 +1840,9 @@ function tableBlock(block) {
         .map((c) => [c.field, rows.map((r) => r[c.field]).filter((v) => typeof v === "number")])
         .map(([k, xs]) => [k, [Math.max(...xs), Math.min(...xs)]]),
     );
-    const shown = rows.slice(0, own.shown);
     const clickField = block.columns.find((c) => clickable(c.field))?.field;
     const rank = block.rank ?? block.style !== "rows";
+    const body = h("tbody");
     const table = h(
       "table",
       {},
@@ -1890,10 +1890,22 @@ function tableBlock(block) {
               ),
             ),
           ),
-      h(
-        "tbody",
-        {},
-        shown.map((row, i) =>
+      body,
+    );
+    const step = block.more ?? block.limit ?? 12;
+    const more = h("button", {
+      class: "rp-more",
+      onclick: () => {
+        own.shown += step;
+        appendRows();
+        if (own.shown >= rows.length) more.remove();
+        scrollHint(wrap.querySelector(".rp-scroll"));
+      },
+    });
+    const appendRows = () => {
+      for (let i = body.rows.length; i < Math.min(rows.length, own.shown); i++) {
+        const row = rows[i];
+        body.append(
           h(
             "tr",
             {
@@ -1915,17 +1927,12 @@ function tableBlock(block) {
               return td;
             }),
           ),
-        ),
-      ),
-    );
-    const step = block.more ?? block.limit ?? 12;
-    const more =
-      rows.length > own.shown &&
-      h(
-        "button",
-        { class: "rp-more", onclick: () => ((own.shown += step), draw()) },
-        own.shown + step >= rows.length ? `Show all ${rows.length}` : `Show ${step} more`,
-      );
+        );
+      }
+      more.textContent =
+        own.shown + step >= rows.length ? `Show all ${rows.length}` : `Show ${step} more`;
+    };
+    appendRows();
     wrap.replaceChildren(
       ...(block.search
         ? [
@@ -1946,7 +1953,7 @@ function tableBlock(block) {
           ]
         : []),
       h("div", { class: "rp-scroll" }, table),
-      more || "",
+      rows.length > own.shown ? more : "",
     );
     if (wrap.isConnected) scrollHint(wrap.querySelector(".rp-scroll"));
     return rows.length;

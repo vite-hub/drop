@@ -148,11 +148,20 @@ test("line names, month ticks, a negative amount, headers and the table button r
     assert.equal(await block("All at once").locator(".rp-more").textContent(), "Show all 15")
     const more = block("Five at a time").locator(".rp-more")
     assert.equal(await more.textContent(), "Show 5 more")
-    await more.click()
+    await more.press("Enter")
+    assert.equal(await more.evaluate((button) => button === document.activeElement), true)
     assert.equal(await more.textContent(), "Show all 15")
-    await more.click()
+    await page.keyboard.press("Space")
     assert.equal(await more.count(), 0)
-    assert.equal(await block("Five at a time").locator("tbody tr").count(), 15)
+    const table = block("Five at a time")
+    assert.deepEqual(
+      await table.locator("tbody .rp-rank").allTextContents(),
+      names.map((_, i) => String(i + 1)),
+    )
+    assert.deepEqual(
+      await table.locator("tbody td[data-field=name]").allTextContents(),
+      names.map((row) => row.name),
+    )
     assert.deepEqual(errors, [])
   } finally {
     await browser.close()
