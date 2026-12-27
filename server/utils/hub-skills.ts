@@ -246,11 +246,11 @@ function lookup(entry: HubEntry) {
 
 async function buildSkill({ entry, files, key }: ReturnType<typeof lookup>, read: ReturnType<typeof pool>) {
   const contents = await drained(files.map(async ([path, file]) => [path, await read(() => textOf(file))] as const))
-  const skill = skillOf(
-    entry.name,
-    Object.fromEntries(contents.filter((file): file is readonly [string, string] => file[1] !== undefined)),
+  const decoded = Object.fromEntries(
+    contents.filter((file): file is readonly [string, string] => file[1] !== undefined),
   )
-  keep(key, skill)
+  const skill = skillOf(entry.name, decoded)
+  if (decoded["SKILL.md"] !== undefined) keep(key, skill)
   return skill
 }
 
@@ -292,9 +292,12 @@ async function textOf(file: { blobKey: string; text: boolean }) {
   }
 }
 
-async function hubSkills(id: string, event?: H3Event, only?: string) {
+async function hubEntries(id: string, event?: H3Event, only?: string) {
   const tree = await hubTree(id, event)
-  const entries = (tree ?? []).filter((entry) => only === undefined || entry.name === only)
+  return (tree ?? []).filter((entry) => only === undefined || entry.name === only)
+}
+
+async function buildSkills(entries: HubEntry[]) {
   const release = await buildBudget.acquire(
     costOf(
       entries.flatMap((entry) => [...entry.files.values()]),
@@ -315,22 +318,16 @@ async function hubSkills(id: string, event?: H3Event, only?: string) {
 }
 
 export async function hubSkillNames(id: string, event?: H3Event, only?: string): Promise<string[]> {
-  const entries = ((await hubTree(id, event)) ?? []).filter((entry) => only === undefined || entry.name === only)
+  const entries = await hubEntries(id, event, only)
   if (!entries.length) return []
-  const docs = entries.map((entry) => entry.files.get("SKILL.md")!)
-  const release = await buildBudget.acquire(costOf(docs, docs.length))
-  if (!release) return []
+  const result = await buildSkills(
+    entries.map(({ name, files }) => ({ name, files: new Map([["SKILL.md", files.get("SKILL.md")!]]) })),
+  )
+  if (!result) return []
   try {
-    const read = pool(READ_POOL)
-    const names = await drained(
-      entries.map(async (entry, index) => {
-        const text = await read(() => textOf(docs[index]!))
-        return text === undefined ? undefined : skillOf(entry.name, { "SKILL.md": text })?.name
-      }),
-    )
-    return names.filter((name) => name !== undefined)
+    return result.skills.map((skill) => skill.name)
   } finally {
-    release()
+    result.release()
   }
 }
 
@@ -364,7 +361,7 @@ export async function serveHubSkills(event: H3Event): Promise<Response | undefin
     const response = await serveSkills(
       event.req,
       async () => {
-        const result = await hubSkills(id, event, only)
+        const result = await buildSkills(await hubEntries(id, event, only))
         busy = !result
         release = result?.release
         return result?.skills ?? []
