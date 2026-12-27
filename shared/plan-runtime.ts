@@ -1855,6 +1855,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
    */
   function freeze() {
     const roots = [document], hovering = [], styles = [];
+    const hoverRules = new Map();
     for (const root of roots) {
       // Selectors and stylesheets are scoped to each root, including nested web components.
       for (const el of root.querySelectorAll("*")) if (el !== host && el.shadowRoot) roots.push(el.shadowRoot);
@@ -1864,9 +1865,18 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
       // A stylesheet from another origin can't be read, so its hover looks go when the pointer moves.
       const rules = [];
       for (const sheet of new Set([...root.styleSheets, ...root.adoptedStyleSheets])) {
-        let list = null;
-        try { list = sheet.cssRules; } catch (e) { continue; }
-        for (const rule of Array.from(list || [])) if (rule.cssText.includes(":hover")) rules.push(rule.cssText.replace(/:hover/g, "[data-drop-hover]"));
+        if (!hoverRules.has(sheet)) {
+          let list;
+          try { list = sheet.cssRules; } catch (e) { continue; }
+          const matches = [];
+          for (const rule of list) {
+            const css = rule.cssText;
+            if (css.includes(":hover")) matches.push(css.replace(/:hover/g, "[data-drop-hover]"));
+          }
+          hoverRules.set(sheet, matches.join("\n"));
+        }
+        const css = hoverRules.get(sheet);
+        if (css) rules.push(css);
       }
       const style = document.createElement("style");
       style.textContent = rules.join("\n");
