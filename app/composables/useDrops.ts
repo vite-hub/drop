@@ -127,7 +127,27 @@ export function useDropActions() {
     return before
   }
 
-  let refreshSoon: UseDebounceFnReturn<typeof refresh> | undefined
+  const parents = new Set<string>()
+  const reconnect = () => void refreshUploads()
+  async function refreshUploads() {
+    if (!parents.size) return refresh()
+    const ids = [...parents]
+    parents.clear()
+    const retry = () => {
+      for (const id of ids) parents.add(id)
+      useEventListener(window, "online", reconnect, { once: true })
+    }
+    if (!navigator.onLine) return retry()
+    const stop = useEventListener(window, "offline", retry, { once: true })
+    try {
+      await refreshNuxtData([...LISTS, keys.usage, ...ids.flatMap((id) => [keys.folder(id), keys.drop(id)])])
+    } finally {
+      stop()
+      if (!navigator.onLine) retry()
+    }
+  }
+
+  let refreshSoon: UseDebounceFnReturn<typeof refreshUploads> | undefined
   async function upload(
     file: File,
     folder?: Pick<DropSummary, "id" | "title">,
@@ -143,13 +163,13 @@ export function useDropActions() {
         v.object({ id: v.string(), share: v.picklist(SHARES), ...EmbedCheckSchema }),
         { onProgress: options.onProgress },
       )
-      if (folder) await refreshNuxtData([...LISTS, keys.usage, keys.folder(folder.id), keys.drop(folder.id)])
-      else if (options.more) {
-        refreshSoon ??= useDebounceFn(refresh, 500, { maxWait: 2000 })
+      if (folder) parents.add(folder.id)
+      if (options.more) {
+        refreshSoon ??= useDebounceFn(refreshUploads, 500, { maxWait: 2000 })
         void refreshSoon()
       } else {
         refreshSoon?.cancel()
-        await refresh()
+        await refreshUploads()
       }
       notify.done(folder ? `Dropped into ${folder.title}` : `Uploaded · ${SHARE_LABELS[result.share]}`)
       notify.privateEmbeds({ privateEmbeds, uncheckedEmbeds, embedCheckFailed })
@@ -158,7 +178,7 @@ export function useDropActions() {
       notify.fail("Upload failed", error)
       if (refreshSoon?.isPending.value) {
         refreshSoon.cancel()
-        await refresh()
+        await refreshUploads()
       } else await refreshNuxtData(keys.usage)
     }
   }
