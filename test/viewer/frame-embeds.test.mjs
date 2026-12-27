@@ -5,6 +5,7 @@ import { computed, effectScope, nextTick, onScopeDispose, ref, shallowRef, watch
 import { useDocEmbeds } from "../../app/composables/useDocEmbeds.ts"
 import { useViewerFrame } from "../../app/composables/useViewerFrame.ts"
 import { answeredBy, frameAvatar } from "../../app/utils/frame-faces.ts"
+import { injectRuntime } from "../../shared/plan-runtime.ts"
 import { planDocument } from "../../shared/documents.ts"
 
 const LINK = "k7f2q9m4x8wd"
@@ -220,6 +221,34 @@ test("markers credit the agent that started a thread and show the responsible ac
   const marker = sent.findLast(({ type }) => type === "markers").markers[0]
   assert.equal(marker.author, "Codex (Max)")
   assert.match(marker.image, /^data:image\/svg\+xml,/)
+})
+
+test("a frame stops formatting errors at its report limit and keeps logging to the console", () => {
+  const html = injectRuntime("<p>App</p>", false, 0, true)
+  const source = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].find(([, code]) =>
+    code.includes('"runtime-error"'),
+  )
+  const messages = []
+  const original = vi.fn()
+  const logger = { error: original }
+  const listeners = {}
+  new Script(source[1]).runInNewContext({
+    console: logger,
+    addEventListener: (name, listener) => (listeners[name] = listener),
+    parent: { postMessage: (message) => messages.push(message.message) },
+  })
+  logger.error("0")
+  for (let i = 0; i < 20; i++) logger.error(String(i))
+  const payload = { toJSON: vi.fn(() => "large") }
+  logger.error(payload)
+  listeners.unhandledrejection({ reason: payload })
+  assert.deepEqual(
+    messages,
+    Array.from({ length: 20 }, (_, i) => String(i)),
+  )
+  assert.equal(original.mock.calls.length, 22)
+  assert.equal(original.mock.lastCall[0], payload)
+  assert.equal(payload.toJSON.mock.calls.length, 0)
 })
 
 test("an error the open page reports is sent for the version that threw it, and the viewer shows what Drop stored", async () => {
