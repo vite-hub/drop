@@ -4,13 +4,17 @@ import { expiryPolicy, inTrash } from "../expiry"
 
 export function activePublications(now: number, event: unknown) {
   const active = not(inTrash(expiryPolicy(event instanceof H3Event ? event : undefined).days, now))
-  return sql`WITH RECURSIVE tree(id, kind) AS (
-    SELECT id, kind FROM drops WHERE parent_id IS NULL AND ${active} AND quarantined_at IS NULL
+  return sql`WITH RECURSIVE active AS NOT MATERIALIZED (
+    SELECT * FROM drops NOT INDEXED WHERE quarantined_at IS NULL AND ${active}
+  ), folders AS MATERIALIZED (
+    SELECT id, parent_id FROM active WHERE kind = 'folder'
+  ), tree(id) AS (
+    SELECT id FROM folders WHERE parent_id IS NULL
     UNION ALL
-    SELECT d.id, d.kind FROM drops d JOIN tree t ON t.id = d.parent_id
-    WHERE t.kind = 'folder' AND d.trashed_at IS NULL AND d.quarantined_at IS NULL
+    SELECT f.id FROM folders f JOIN tree t ON t.id = f.parent_id
   ), publications AS (
-    SELECT d.* FROM tree t JOIN drops d ON d.id = t.id
-    WHERE t.kind != 'folder' AND d.role IS NULL AND NOT d.draft_image
+    SELECT * FROM active
+    WHERE kind != 'folder' AND role IS NULL AND NOT draft_image
+      AND (parent_id IS NULL OR parent_id IN (SELECT id FROM tree))
   )`
 }
