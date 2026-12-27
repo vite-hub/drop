@@ -4,7 +4,7 @@ import { faviconUrl } from "#shared/resources"
 const props = defineProps<{ url: string }>()
 const tries = computed(() => [faviconUrl(props.url)])
 const index = ref(0)
-const mounted = useMounted()
+const visible = useElementVisibility(useTemplateRef<HTMLElement>("placeholder"))
 watch(
   () => props.url,
   () => (index.value = 0),
@@ -12,7 +12,7 @@ watch(
 </script>
 
 <template>
-  <span v-if="!mounted" class="size-4 shrink-0" />
+  <span v-if="!visible" ref="placeholder" class="size-4 shrink-0" />
   <img
     v-else-if="index < tries.length"
     :key="tries[index]"
