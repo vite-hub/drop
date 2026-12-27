@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test, vi } from "vite-plus/test"
-import { sql, queries, migrate, reset, insertDrop, who } from "./harness.mjs"
+import { sql, queries, migrate, reset, insertDrop, insertVersion, who } from "./harness.mjs"
 const { addThread } = await import("../../server/utils/comments.ts")
 const { findDrop } = await import("../../server/utils/drops.ts")
 const { chatOf } = await import("../../server/utils/chat.ts")
@@ -80,6 +80,10 @@ test("only large chats check for new messages before loading comments", async ()
       n === 10,
     )
   }
+  queries.length = 0
+  const posted = await call(agent, chat, { id: "plan", since: 2000, comment: 1, message: "On it" })
+  assert.equal(posted.structuredContent.entries[0].body, "On it")
+  assert.ok(!queries.some(({ query }) => query.includes("vitehub_comment_messages") && query.includes("max(")))
 })
 
 test("chat skips old message bodies and still reads a reply to the oldest comment", async () => {
@@ -161,3 +165,46 @@ test("idle chat preserves the full read limit", async () => {
   sql.exec("DELETE FROM vitehub_comment_threads WHERE n=10001")
   assert.deepEqual(await chatOf(drop, who, 10_001), { entries: [], cursor: 10_001, more: false })
 }, 30000)
+
+for (const historical of [false, true]) {
+  test(`an idle comment read cannot advance past a reply tied with a ${historical ? "past question" : "question reply"}`, async () => {
+    const { drop, first } = await seed(2)
+    const decisions = [{ id: "layout", question: "Layout?", options: [{ title: "Tabs" }] }]
+    if (historical) {
+      insertVersion(drop.id, 1, { created_at: 3, decisions: JSON.stringify(decisions) })
+      drop.version = 2
+      drop.createdAt = 4
+    } else {
+      drop.decisions = decisions
+      sql.exec(`INSERT INTO drop_pick_messages (id, drop_id, question_id, user_id, body, version, at)
+        VALUES ('answer', 'plan', 'layout', 'owner', 'Tabs', 1, 3)`)
+    }
+    const prepare = sql.prepare.bind(sql)
+    let wrote = false
+    const spy = vi.spyOn(sql, "prepare").mockImplementation((query) => {
+      const statement = prepare(query)
+      if (!wrote && query.includes('from "vitehub_comment_threads"')) {
+        const all = statement.all.bind(statement)
+        statement.all = (...args) => {
+          const rows = all(...args)
+          wrote = true
+          reply(first, 3)
+          return rows
+        }
+      }
+      return statement
+    })
+    try {
+      const result = await chatOf(drop, who, 2)
+      assert.equal(wrote, true)
+      assert.equal(result.cursor, 3)
+      assert.deepEqual(
+        result.entries.map((entry) => entry.body),
+        ["New", historical ? "Layout?" : "Tabs"],
+      )
+      assert.deepEqual((await chatOf(drop, who, result.cursor)).entries, [])
+    } finally {
+      spy.mockRestore()
+    }
+  })
+}

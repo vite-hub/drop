@@ -504,7 +504,7 @@ export async function chatComments(row: Commented, reader: Reader, since: number
         subject.kind === "drop" ? lte(threads.revision, row.version) : undefined,
       ),
     )
-  if (activity && !activity.messages && (activity.latest ?? 0) <= since && activity.total <= THREAD_LIMIT) return []
+  if (activity && !activity.messages && (activity.latest ?? 0) <= since && activity.total <= THREAD_LIMIT) return null
   return listComments(row, reader, "all")
 }
 

@@ -5,7 +5,7 @@ import { questionContent } from "#shared/poll-results"
 import type { CommentAgent, DropComment, DropDecision, DropPick } from "#shared/types"
 import { dropVersions } from "../databases/default/index"
 import { messageAuthor } from "../mcp/format"
-import { chatComments } from "./comments"
+import { chatComments, listComments } from "./comments"
 import { decisionsOf } from "./decisions"
 import type { DropRow } from "./drops"
 import type { Identity } from "./identity"
@@ -38,7 +38,7 @@ const CHAT_LIMIT = 200
 
 export async function chatOf(drop: DropRow, who: Identity, since = 0) {
   const current = drop.head ?? drop
-  const [comments, asked, older] = await Promise.all([
+  const [loaded, asked, older] = await Promise.all([
     chatComments(drop, who.userId, drop.largeChat ? since : 0),
     decisionsOf(current, who, true, since),
     db
@@ -47,8 +47,7 @@ export async function chatOf(drop: DropRow, who: Identity, since = 0) {
       .where(eq(dropVersions.dropId, drop.id))
       .orderBy(asc(dropVersions.version)),
   ])
-  const entries: ChatEntry[] = [
-    ...comments.flatMap((comment) => fromComment(comment, current.ownerId)),
+  const decisions: ChatEntry[] = [
     ...questionsOf(current, older, asked?.decisions ?? []),
     ...(asked?.decisions ?? []).flatMap((decision) => [
       ...answersOf(decision.id, decision.decide ? [decision.pick] : (decision.votes ?? [decision.pick]), who, current),
@@ -67,6 +66,9 @@ export async function chatOf(drop: DropRow, who: Identity, since = 0) {
     ]),
     ...(asked?.previousDecisionAnswers ?? []).flatMap((pick) => answersOf(pick.id, [pick], who, current)),
   ]
+  if (!loaded && !decisions.some((entry) => entry.at > since)) return { entries: [], cursor: since, more: false }
+  const comments = loaded ?? (await listComments(drop, who.userId, "all"))
+  const entries = [...comments.flatMap((comment) => fromComment(comment, current.ownerId)), ...decisions]
   const after = entries.filter((entry) => entry.at > since).sort((a, b) => a.at - b.at)
   const cursor = Math.max(since, ...entries.map((entry) => entry.at))
   return { entries: after.slice(-CHAT_LIMIT), cursor, more: after.length > CHAT_LIMIT }
