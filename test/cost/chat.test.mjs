@@ -98,8 +98,8 @@ test("chat uses creation times and keeps version and ordering rules when threads
   assert.equal(current.cursor, 3)
 })
 
-for (const at of [3, 4, 5]) {
-  test(`chat keeps a concurrent reply in another thread when the selected thread changes again at ${at}`, async () => {
+for (const at of [null, 3, 4, 5]) {
+  test(`chat includes a concurrent reply in another thread ${at ? `with a follow-up at ${at}` : "at the same timestamp"}`, async () => {
     const { drop, first } = await seed(2)
     reply(first, 3)
     const prepare = sql.prepare.bind(sql)
@@ -109,22 +109,26 @@ for (const at of [3, 4, 5]) {
         const insert = prepare(
           "INSERT INTO vitehub_comment_messages (id, thread_id, body, author_id, author_name, mentions, attachments, created_at) VALUES (?, ?, 'More', 'owner', 'Owner', '[]', '[]', ?)",
         )
-        insert.run("other", "thread-2", Math.min(at, 4))
-        insert.run("later", first.id, at)
+        insert.run("other", "thread-2", Math.min(at ?? 3, 4))
+        if (at) insert.run("later", first.id, at)
       }
       return prepare(query)
     })
     try {
       const current = await chatOf(drop, who, 2)
       const next = await chatOf(drop, who, current.cursor)
-      assert.deepEqual([...current.entries, ...next.entries].map((entry) => entry.messageId).sort(), [
-        "later",
-        "other",
-        "reply",
-      ])
-      assert.equal(next.cursor, at)
+      const ids = [...current.entries, ...next.entries].map((entry) => entry.messageId).sort()
+      assert.deepEqual(ids, at ? ["later", "other", "reply"] : ["other", "reply"])
+      assert.equal(next.cursor, at ?? 3)
     } finally {
       spy.mockRestore()
     }
   })
 }
+
+test("idle chat preserves the full read limit", async () => {
+  const { drop } = await seed(10_001)
+  await assert.rejects(chatOf(drop, who, 10_001), (error) => error.status === 503)
+  sql.exec("DELETE FROM vitehub_comment_threads WHERE n=10001")
+  assert.deepEqual(await chatOf(drop, who, 10_001), { entries: [], cursor: 10_001, more: false })
+}, 30000)

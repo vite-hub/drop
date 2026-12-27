@@ -1,5 +1,5 @@
 import { commentAnchor } from "#shared/comment-anchor"
-import { and, count, desc, eq, gt, inArray, isNotNull, like, lte, min, or, type SQL, sql } from "drizzle-orm"
+import { and, count, desc, eq, gt, inArray, like, lte, max, or, type SQL, sql } from "drizzle-orm"
 import { HTTPError } from "vite-hub/server"
 import * as v from "valibot"
 import type {
@@ -493,9 +493,8 @@ export async function chatComments(row: Commented, reader: Reader, since: number
   const { subject } = await commentList(row)
   const threads = commentsSchema.vitehubCommentThreads
   const messages = commentsSchema.vitehubCommentMessages
-  const newer = or(gt(threads.createdAt, since), isNotNull(messages.id))!
-  const groups = await db
-    .select({ newer: newer.as("newer"), total: count(), id: min(threads.id), messageId: min(messages.id) })
+  const [activity] = await db
+    .select({ total: count(), latest: max(threads.createdAt), messages: count(messages.threadId) })
     .from(threads)
     .leftJoin(messages, and(eq(messages.threadId, threads.id), gt(messages.createdAt, since)))
     .where(
@@ -505,14 +504,8 @@ export async function chatComments(row: Commented, reader: Reader, since: number
         subject.kind === "drop" ? lte(threads.revision, row.version) : undefined,
       ),
     )
-    .groupBy(sql`newer`)
-  const changed = groups.find((group) => group.newer)
-  if (groups.reduce((sum, group) => sum + group.total, 0) > THREAD_LIMIT || (changed && changed.total > 1))
-    return listComments(row, reader, "all")
-  if (!changed?.id) return []
-  const selected = await listComments(row, reader, { id: changed.id })
-  const raced = selected[0]?.replies.some((reply) => reply.createdAt > since && reply.id !== changed.messageId)
-  return raced ? listComments(row, reader, "all") : selected
+  if (activity && !activity.messages && (activity.latest ?? 0) <= since && activity.total <= THREAD_LIMIT) return []
+  return listComments(row, reader, "all")
 }
 
 export async function listComments(row: Commented, reader: Reader, selection: ThreadSelection = "recent") {
