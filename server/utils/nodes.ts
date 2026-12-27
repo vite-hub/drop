@@ -171,8 +171,8 @@ export const listedNode = sql`("drops"."parent_id" IS NULL OR EXISTS (SELECT 1 F
 
 export async function uniqueSlug(parentId: string | null, slug: string, id?: string | null) {
   if (!parentId || !slug) return slug
-  const batchSize = 10
-  for (let start = 1; ; start += batchSize) {
+  for (let start = 1; ;) {
+    const batchSize = start === 1 ? 10 : 500
     const candidates = Array.from({ length: batchSize }, (_, i) => {
       const n = start + i
       if (n === 1) return slug
@@ -187,12 +187,16 @@ export async function uniqueSlug(parentId: string | null, slug: string, id?: str
           eq(drops.parentId, parentId),
           isNull(drops.trashedAt),
           id ? ne(drops.id, id) : undefined,
-          inArray(drops.slug, candidates),
+          inArray(
+            drops.slug,
+            start === 1 ? candidates : sql`(SELECT value FROM json_each(${JSON.stringify(candidates)}))`,
+          ),
         ),
       )
     const taken = new Set(siblings.map((row) => row.slug))
     const available = candidates.find((candidate) => !taken.has(candidate))
     if (available) return available
+    start += batchSize
   }
 }
 
