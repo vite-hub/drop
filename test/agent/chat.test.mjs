@@ -1,7 +1,7 @@
 // The chat tool: one stream of what was said on a drop, read and written by the owner's agent.
 import assert from "node:assert/strict"
 import { afterEach, beforeEach, test } from "vite-plus/test"
-import { migrate, settle, sql } from "../cost/harness.mjs"
+import { migrate, queries, settle, sql } from "../cost/harness.mjs"
 import { ada, agent, ask, mate, mcp, seed } from "./people.mjs"
 
 const { default: commentsPost } = await import("../../server/api/drops/[id]/comments.post.ts")
@@ -105,4 +105,44 @@ test("same-id poll changes preserve the original answer and advance the cursor o
   assert.equal(entries[0].version, original)
   assert.equal(entries[1].version, original)
   assert.equal(entries[1].body, "Which layout?")
+})
+
+test("incremental chat loads only newer question replies but keeps earlier votes for access", async () => {
+  await next(poll("layout", "Which layout?"))
+  const since = (await read()).cursor + 60_000
+  const post = sql.prepare(
+    "INSERT INTO drop_pick_messages (id, drop_id, question_id, user_id, body, version, at, edited_at) VALUES (?, 'doc', 'layout', 'ada', ?, 2, ?, ?)",
+  )
+  post.run("old", "Edited", since, since + 2)
+  post.run("a", "First", since + 1, null)
+  post.run("b", "Second", since + 1, null)
+  const reader = { ...mate, actorKind: "agent" }
+  const changes = async () => (await call(reader, chat, { id: "doc", since })).structuredContent
+  assert.deepEqual((await changes()).entries, [])
+  assert.equal((await answer(mate, "layout", [0])).status, 200)
+  const { entries, cursor } = await changes()
+  assert.deepEqual(
+    entries.map((entry) => entry.body),
+    ["First", "Second"],
+  )
+  assert.equal(cursor, since + 1)
+  queries.length = 0
+  assert.deepEqual(
+    (await read({ since })).entries.map((entry) => entry.messageId),
+    ["a", "b"],
+  )
+  const messages = queries.find(({ query }) => query.includes('from "drop_pick_messages"'))
+  assert.equal(sql.prepare(messages.query).all(...messages.params).length, 2)
+  assert.deepEqual((await read({ since: cursor })).entries, [])
+})
+
+test("an earlier reply still shows a non-voter that a revised question is closed", async () => {
+  await next(poll("layout", "Which layout?"))
+  const since = (await read()).cursor
+  sql.exec(`INSERT INTO drop_pick_messages (id, drop_id, question_id, user_id, body, version, at)
+    VALUES ('reply', 'doc', 'layout', 'mate', 'Done', 2, ${since});
+    INSERT INTO drop_pick_resolutions (drop_id, question_id, user_id, at) VALUES ('doc', 'layout', 'mate', ${since})`)
+  await next(poll("layout", "Which layout now?"))
+  const result = await call({ ...mate, actorKind: "agent" }, chat, { id: "doc", since })
+  assert.deepEqual(brief(result.structuredContent.entries), ["question layout closed"])
 })

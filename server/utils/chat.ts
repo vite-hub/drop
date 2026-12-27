@@ -40,7 +40,7 @@ export async function chatOf(drop: DropRow, who: Identity, since = 0) {
   const current = drop.head ?? drop
   const [comments, asked, older] = await Promise.all([
     listComments(drop, who.userId, "all"),
-    decisionsOf(current, who, true),
+    decisionsOf(current, who, true, since),
     db
       .select({ version: dropVersions.version, createdAt: dropVersions.createdAt, decisions: dropVersions.decisions })
       .from(dropVersions)
