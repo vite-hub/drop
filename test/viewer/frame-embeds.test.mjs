@@ -302,7 +302,8 @@ const reader = (found, pins = {}) =>
       return found
     }
     if (url === `/api/drops/${LINK}/pdf-pins`) return pins
-    assert.deepEqual(options, { responseType: "blob" })
+    assert.equal(options.responseType, "blob")
+    assert.equal(options.signal.aborted, false)
     return new Blob(["bytes"], { type: url.endsWith(".png") ? "image/png" : "video/mp4" })
   }
 
@@ -419,6 +420,27 @@ function versioned() {
   }
   return { state, fetch }
 }
+
+test("updating a doc stops its linked videos and the new frame checks access again", async () => {
+  const started = Promise.withResolvers()
+  let allowed = true
+  const { drop, receive, sent } = viewer("markdown", async (path, options) => {
+    if (path === `/api/drops/${LINK}`) return allowed ? DROPS.video : null
+    started.resolve(options.signal)
+    return new Promise((_, reject) => {
+      options.signal?.addEventListener("abort", () => reject(options.signal.reason))
+    })
+  })
+  receive({ type: "embeds", links: [LINK] })
+  const signal = await started.promise
+  allowed = false
+  drop.value = { ...drop.value, version: 2 }
+  await nextTick()
+  assert.equal(signal?.aborted, true)
+  receive({ type: "embeds", links: [LINK] })
+  await vi.waitFor(() => assert.equal(sent.length, 1))
+  assert.match(sent[0].error, /private/)
+})
 
 test("opening an embedded image uses the version shown even if an older download finishes last", async () => {
   const started = Promise.withResolvers()
