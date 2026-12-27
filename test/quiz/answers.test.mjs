@@ -536,10 +536,19 @@ test("the drop's page carries the reader's answers and the results of only the b
   })
   state.who = { ...who, userId: "cy", name: "Cy", email: "cy@example.com" }
   assert.deepEqual((await detail("quiz")).quiz, { answers: {}, results: {} }, "signed in, nothing answered yet")
+  const plan = planOf(queries.findLast(({ query }) => query.includes("AS people") && query.includes("drop_answers")))
+  assert.equal(plan.match(/drop_answers_user_idx \(link=\? AND user_id=\?\)/g)?.length, 2, plan)
   state.who = null
   assert.equal((await detail("quiz")).quiz, undefined, "a guest's answers don't count")
   state.who = { ...ada, actorKind: "agent", actorName: "Claude Code" }
   assert.equal((await detail("quiz")).quiz, undefined, "agents read answers through read_drop")
+})
+
+test("reader results restore a missing answers index on first use", async () => {
+  await recordAnswer("doc", "ada", { id: "capital", kind: "question", choice: ["lyon"], correct: false })
+  sql.exec("DROP INDEX drop_answers_user_idx")
+  const results = await quizResults("doc", { answeredBy: "ada" })
+  assert.deepEqual(results.get("capital"), { kind: "question", counts: { lyon: 1 }, total: 1 })
 })
 
 const NOTE_HTML =
