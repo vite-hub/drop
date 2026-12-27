@@ -71,6 +71,7 @@ import { unseenOn } from "../seen"
 import {
   dropApprovals,
   dropFiles,
+  dropPickMessages,
   dropPins,
   drops,
   dropVersions,
@@ -140,18 +141,25 @@ function resolveFound(row: Found, byId: Map<string, DropRow>, event?: H3Event) {
   )
 }
 
-async function findOne(hit: SQL, event?: H3Event, purpose?: "chat"): Promise<DropRow | null> {
+type ChatLookup = { since: number; userId: string }
+
+async function findOne(hit: SQL, event?: H3Event, chat?: ChatLookup): Promise<DropRow | null> {
   const threads = commentsSchema.vitehubCommentThreads
   const rows = await db
     .select({
       drop: drops,
       owner: user,
       hit: sql<number>`${drops.id} = (${hit})`.mapWith(Number),
-      ...(purpose === "chat"
+      ...(chat
         ? {
-            largeChat: sql`exists (select 1 from ${threads}
+            probeComments: sql`exists (select 1 from ${threads}
           where ${threads.subjectKind} = case when ${drops.kind} = 'site' then 'site' else 'drop' end
-          and ${threads.subjectId} = ${drops.id} limit 1 offset 499)`.mapWith(Boolean),
+          and ${threads.subjectId} = ${drops.id} limit 1 offset 499)
+          and not exists (select 1 from json_each(${drops.decisions}) q cross join ${dropPickMessages}
+            where ${drops.ownerId} = ${chat.userId}
+            and ${dropPickMessages.dropId} = ${drops.id}
+            and ${dropPickMessages.questionId} = json_extract(q.value, '$.id')
+            and ${dropPickMessages.at} > ${chat.since})`.mapWith(Boolean),
           }
         : {}),
     })
@@ -163,7 +171,7 @@ async function findOne(hit: SQL, event?: H3Event, purpose?: "chat"): Promise<Dro
   const found = await resolveFound(row, indexFound(rows), event)
 
   logDrop(event, found)
-  return row.largeChat ? { ...found, largeChat: true } : found
+  return row.probeComments ? { ...found, probeComments: true } : found
 }
 
 export async function findDrops(ids: string[], event?: H3Event): Promise<Map<string, DropRow>> {
@@ -288,11 +296,11 @@ export function findDrop(id: string, event?: H3Event) {
   return memoizeLookup(event, `${id}@`, () => findOne(sql`${id}`, event))
 }
 
-export async function findDropByRef(ref: string, event?: H3Event, purpose?: "chat") {
+export async function findDropByRef(ref: string, event?: H3Event, chat?: ChatLookup) {
   const link = ref.trim().match(/\/d\/([^/?#]+)[^?#]*(?:\?(?:[^#]*&)?v=(\d+))?/)
   const id = link?.[1] ?? ref.trim()
   if (link?.[2]) return findDropAt(id, Number(link[2]), event)
-  return purpose === "chat" ? findOne(sql`${id}`, event, purpose) : findDrop(id, event)
+  return chat ? findOne(sql`${id}`, event, chat) : findDrop(id, event)
 }
 
 export function findDropAt(id: string, version?: number, event?: H3Event) {

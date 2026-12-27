@@ -39,7 +39,7 @@ const CHAT_LIMIT = 200
 export async function chatOf(drop: DropRow, who: Identity, since = 0) {
   const current = drop.head ?? drop
   const [loaded, asked, older] = await Promise.all([
-    chatComments(drop, who.userId, drop.largeChat ? since : 0),
+    chatComments(drop, who.userId, drop.probeComments ? since : 0),
     decisionsOf(current, who, true, since),
     db
       .select({ version: dropVersions.version, createdAt: dropVersions.createdAt, decisions: dropVersions.decisions })

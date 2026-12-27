@@ -4,7 +4,7 @@ import type { Grant } from "../nodes"
 
 export type DropRow = typeof drops.$inferSelect & {
   head?: typeof drops.$inferSelect
-  largeChat?: boolean
+  probeComments?: boolean
   ownerBanned?: boolean
   ownerProfile?: { name: string; image: string | null }
   expired?: boolean

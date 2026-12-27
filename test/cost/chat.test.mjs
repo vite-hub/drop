@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test, vi } from "vite-plus/test"
-import { sql, queries, migrate, reset, insertDrop, insertVersion, who } from "./harness.mjs"
+import { sql, queries, planOf, migrate, reset, insertDrop, insertVersion, who } from "./harness.mjs"
 const { addThread } = await import("../../server/utils/comments.ts")
 const { findDrop } = await import("../../server/utils/drops.ts")
 const { chatOf } = await import("../../server/utils/chat.ts")
@@ -44,7 +44,7 @@ async function seed(n) {
   sql.exec(
     "UPDATE vitehub_comment_threads SET status='resolved',resolved_at=n,resolved_by=json_object('id','owner','name','Owner') WHERE n>1",
   )
-  return { drop: { ...drop, largeChat: true }, first }
+  return { drop: { ...drop, probeComments: true }, first }
 }
 
 function reply(first, at) {
@@ -84,6 +84,29 @@ test("only large chats check for new messages before loading comments", async ()
   const posted = await call(agent, chat, { id: "plan", since: 2000, comment: 1, message: "On it" })
   assert.equal(posted.structuredContent.entries[0].body, "On it")
   assert.ok(!queries.some(({ query }) => query.includes("vitehub_comment_messages") && query.includes("max(")))
+})
+
+test("a new question reply lets the owner read comments directly, then idle reads still probe", async () => {
+  await seed(500)
+  const call = mcp([chat])
+  const agent = { ...who, actorKind: "agent", actorName: "Claude Code" }
+  const questions = [{ id: "layout", question: "Layout?", options: [{ title: "Tabs" }] }]
+  sql.prepare("UPDATE drops SET decisions=? WHERE id='plan'").run(JSON.stringify(questions))
+  sql.exec(`INSERT INTO drop_pick_messages (id, drop_id, question_id, user_id, body, version, at)
+    VALUES ('answer', 'plan', 'layout', 'owner', 'Tabs', 1, 501)`)
+  for (const since of [500, 501]) {
+    queries.length = 0
+    const { structuredContent } = await call(agent, chat, { id: "plan", since })
+    assert.deepEqual(
+      structuredContent.entries.map((entry) => entry.body),
+      since === 500 ? ["Tabs"] : [],
+    )
+    assert.equal(structuredContent.cursor, 501)
+    const lookup = queries.find(({ query }) => query.includes('from "drops"') && query.includes("drop_pick_messages"))
+    assert.match(planOf(lookup), /drop_pick_messages_question_idx .*at>\?/)
+    const probe = queries.some(({ query }) => query.includes("vitehub_comment_messages") && query.includes("max("))
+    assert.equal(probe, since === 501)
+  }
 })
 
 test("chat skips old message bodies and still reads a reply to the oldest comment", async () => {
