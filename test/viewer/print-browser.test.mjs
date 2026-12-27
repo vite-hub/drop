@@ -108,6 +108,49 @@ test(
   },
 )
 
+test("Export as PDF checks legacy area placement once per print", async () => {
+  await using browser = await chromium.launch()
+  const { page, frame } = await open(browser, previewSandbox("markdown"))
+  const comments = [1, 2, 3].map((n) => ({
+    n,
+    kind: "area",
+    selector: "p",
+    areaLayout: n === 3 ? "plain" : undefined,
+    by: "Ada",
+    body: "Check this",
+    files: [],
+    replies: [],
+  }))
+  await frame.evaluate(() => {
+    const article = document.querySelector("article")
+    const query = article.querySelectorAll.bind(article)
+    let scans = 0
+    article.querySelectorAll = (selector) => {
+      if (selector === "p, li") scans++
+      return query(selector)
+    }
+    window.print = () => {
+      window.printed.push({ scans, text: article.querySelector("p").textContent })
+      dispatchEvent(new Event("afterprint"))
+    }
+  })
+  for (const count of [1, 2]) {
+    await page.evaluate((comments) => window.tell({ type: "print", comments }), comments)
+    await frame.waitForFunction((count) => window.printed.length === count, count)
+    assert.equal(await frame.locator("[data-drop-print]").count(), 0)
+    if (count === 1)
+      await frame.evaluate(() =>
+        document
+          .querySelector("article")
+          .insertAdjacentHTML("beforeend", "<p>" + "Long paragraph ".repeat(30) + "</p>"),
+      )
+  }
+  assert.deepEqual(await frame.evaluate(() => window.printed), [
+    { scans: 1, text: "Launch on November 18.[1][2][3]" },
+    { scans: 2, text: "Launch on November 18.[3]" },
+  ])
+})
+
 // A doc script's own wait on Export as PDF: `steps` are [ms, "progress" | "settle"] from the moment it starts.
 async function waitOn(frame, steps) {
   await frame.evaluate((steps) => {
