@@ -51,7 +51,7 @@ export function previewLabel(siteUrl: string, origin: string): string | null {
 }
 
 export const siteMatches = (address: string, origin: string): boolean =>
-  isSitePattern(address) ? previewLabel(address, origin) !== null : exactOrigin(origin) === origin && address === origin
+  isSitePattern(address) ? previewLabel(address, origin) !== null : address === origin && exactOrigin(origin) === origin
 
 export function siteCovers(siteUrl: string | null | undefined, address: string): boolean {
   const origin = exactOrigin(address)
