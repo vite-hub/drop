@@ -234,3 +234,39 @@ test("each peer state is parsed once per tick across people, cursors, threads, a
     scope.stop()
   }
 })
+
+test("a pointer is shared while another reader has this page active in any tab", async () => {
+  const { scope, presence, room } = openPresence()
+  try {
+    await vi.dynamicImportSettled()
+    const ben = { id: "ben", name: "Ben", color: "#E11D48" }
+    room.people = () => [
+      { ...ben, clientId: 2 },
+      { ...ben, clientId: 3 },
+    ]
+    const here = { at: "v1", active: false }
+    room.states = () =>
+      new Map([
+        [2, { at: "v2" }],
+        [3, here],
+      ])
+    const update = room.onUpdate.mock.calls[0][0]
+    update()
+    assert.equal(presence.people.value.length, 1)
+    const spot = { selector: "h1", x: 5, y: 7 }
+    room.setLocal.mockClear()
+    presence.point(spot)
+    assert.equal(room.setLocal.mock.calls.length, 0)
+    here.active = true
+    update()
+    await nextTick()
+    presence.point(spot)
+    assert.deepEqual(room.setLocal.mock.lastCall, ["cursor", spot])
+    here.at = "v2"
+    update()
+    await nextTick()
+    assert.deepEqual(room.setLocal.mock.lastCall, ["cursor", null])
+  } finally {
+    scope.stop()
+  }
+})
