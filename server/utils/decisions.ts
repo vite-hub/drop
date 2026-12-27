@@ -1,5 +1,5 @@
 import { deliveryHash } from "./delivery"
-import { and, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm"
+import { and, desc, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm"
 import { type H3Event, HTTPError } from "vite-hub/server"
 import * as v from "valibot"
 import { chunkParameters, db } from "vite-hub/database"
@@ -121,15 +121,16 @@ export async function decisionsOf(
   row: Pick<DropRow, "id" | "decisions" | "version" | "ownerId">,
   who: Identity | null,
   includeRemoved: boolean,
+  messagesSince = 0,
 ) {
   const count = row.decisions?.length ?? 0
   if (!count && !includeRemoved) return undefined
+  const owner = Boolean(who && who.userId === row.ownerId)
   const [picks, threads, resolutions] = await Promise.all([
     picksOf([row.id], who).then((found) => found.get(row.id) ?? []),
-    count ? threadsOf(row.id, who) : new Map<string, DropPickMessage[]>(),
+    count ? threadsOf(row.id, who, owner ? messagesSince : 0) : new Map<string, DropPickMessage[]>(),
     count ? resolutionsOf(row.id, who) : new Map<string, DropThreadResolution>(),
   ])
-  const owner = Boolean(who && who.userId === row.ownerId)
   return {
     decisions: count
       ? row.decisions?.map((decision) =>
@@ -169,12 +170,12 @@ const toMessage = (row: MessageRow, who: Identity | null, files: Files): DropPic
   }
 }
 
-async function threadsOf(dropId: string, who: Identity | null) {
+async function threadsOf(dropId: string, who: Identity | null, since: number) {
   const rows = await db
     .select({ ...messageColumns, by: user.name })
     .from(dropPickMessages)
     .leftJoin(user, eq(user.id, dropPickMessages.userId))
-    .where(eq(dropPickMessages.dropId, dropId))
+    .where(and(eq(dropPickMessages.dropId, dropId), since ? gt(dropPickMessages.at, since) : undefined))
     .orderBy(dropPickMessages.at)
   const files = await answerImagesById(rows.flatMap((row) => row.images ?? []))
   const found = new Map<string, DropPickMessage[]>()
