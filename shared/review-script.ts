@@ -3080,6 +3080,8 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const people = current.room.people();
     const me = current.you;
     const others = new Map(), here = herePage(), shown = [];
+    const wasSharing = current.sharePointer;
+    current.sharePointer = false;
     for (const person of people) {
       if (person.id === me) continue;
       const state = states.get(person.clientId) || {};
@@ -3088,7 +3090,9 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       const draft = typing && typing.spot;
       const target = typing && Number.isInteger(typing.thread) ? { thread: typing.thread } : draft && typeof draft.selector === "string" ? { selector: draft.selector } : null;
       if (!others.has(person.id) || target) others.set(person.id, { ...person, target });
-      if (state.at !== here || (!cursorsShown && !draft)) continue;
+      if (state.at !== here) continue;
+      current.sharePointer = true;
+      if (!cursorsShown && !draft) continue;
       const found = draft || state.cursor;
       const spot = found && typeof found.selector === "string" && Number.isFinite(found.x) && Number.isFinite(found.y) ? found : null;
       const s = cursorsShown && state.selection, selection = s && typeof s.selector === "string" && Number.isInteger(s.start) && Number.isInteger(s.end) && s.start >= 0 && s.end > s.start ? { selector: s.selector.slice(0, 1000), start: s.start, end: s.end } : null;
@@ -3111,6 +3115,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       if (!list.hidden) renderList();
       schedule();
     }
+    if (wasSharing && !current.sharePointer) pointerLeft();
     renderPeople([...others.values()]);
     cursors.set(shown);
     // Someone wrote a comment, here or in Drop: this page's threads load now, not at the next poll.
@@ -3172,7 +3177,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   // The reviewer's pointer, at most every 50 ms, only while someone else is here to see it.
   function pointerMoved(e) {
     lastInput = Date.now();
-    if (!presence || peopleGroup.hidden || e.pointerType === "touch") return;
+    if (!presence?.sharePointer || e.pointerType === "touch") return;
     pointerAt = { x: e.clientX, y: e.clientY };
     const wait = 50 - (Date.now() - pointerSent);
     if (wait <= 0) sendPointer();
@@ -3180,7 +3185,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   }
   function sendPointer() {
     pointerTimer = 0;
-    if (!presence || !pointerAt) return;
+    if (!presence?.sharePointer || !pointerAt) return;
     pointerSent = Date.now();
     presence.room.setLocal("cursor", cursors.anchorAt(pointerAt.x, pointerAt.y));
     pointerAt = null;

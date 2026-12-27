@@ -254,7 +254,18 @@ export function usePresence(
     return list
   })
 
-  const sharing = computed(() => people.value.some((person) => !person.agent))
+  const sharing = computed(() => {
+    const snapshot = peerStates.value
+    if (!snapshot) return false
+    const here = options.at()
+    return snapshot.people.some(({ id, clientId }) => {
+      const state = snapshot.states.get(clientId)
+      return id !== me.value?.id && state?.active !== false && (state?.at ?? null) === here
+    })
+  })
+  watch(sharing, (share) => {
+    if (!share) point(null)
+  })
   const threads = computed((previous?: Map<number, { name: string; image?: string; label: string }>) => {
     const entries = new Map<number, { name: string; image?: string; label: string }>()
     for (const { name, image, typing, agent } of people.value) {

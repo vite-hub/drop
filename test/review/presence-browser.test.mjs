@@ -353,6 +353,13 @@ test("review.js shows who else is on the review and their cursors on this page",
     y: 250,
   })
 
+  await page.evaluate((ben) => window.__presence.set(2, ben, { active: true, at: "https://site.test/other" }), BEN)
+  assert.equal(await people.isVisible(), true)
+  assert.equal(await page.evaluate(() => window.__presence.local.cursor), undefined)
+  await page.mouse.move(160, 225)
+  await page.waitForTimeout(100)
+  assert.equal(await page.evaluate(() => window.__presence.local.cursor), undefined)
+
   // Ben's tab goes idle: he leaves the faces instead of staying there grayed out.
   await page.evaluate((ben) => window.__presence.set(2, ben, { active: false, at: "https://site.test/" }), BEN)
   await people.waitFor({ state: "hidden" })
