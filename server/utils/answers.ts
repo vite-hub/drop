@@ -255,7 +255,7 @@ export async function pollVoters(
   reader: string,
   question?: string,
 ): Promise<Map<string, Record<string, PollVoter[]>>> {
-  const only = question === undefined ? sql`` : sql` AND a.question = ${question}`
+  const only = question === undefined ? sql`` : sql` AND question = ${question}`
   const rows = await reading(() =>
     db.all<{ question: string; option: string; name: string | null; image: string | null; mine: number }>(sql`
       SELECT question, option, name, image, mine FROM (
@@ -264,11 +264,10 @@ export async function pollVoters(
             PARTITION BY a.question, o.value ORDER BY a.user_id = ${reader} DESC, a.updated_at, a.user_id
           ) AS place
         FROM drop_answers a JOIN json_each(a.choice) o LEFT JOIN user u ON u.id = a.user_id
-        WHERE a.link = ${link} AND a.kind = 'poll'${only}
-          AND EXISTS (
-            SELECT 1 FROM drop_answers ballot
-            WHERE ballot.link = a.link AND ballot.question = a.question AND ballot.user_id = ${reader}
-              AND ballot.kind = 'poll' AND ballot.choice <> '[]'
+        WHERE a.link = ${link} AND a.kind = 'poll'
+          AND a.question IN (
+            SELECT question FROM drop_answers
+            WHERE link = ${link} AND user_id = ${reader} AND kind = 'poll' AND choice <> '[]'${only}
           )
       ) WHERE place <= ${POLL_FACES} ORDER BY question, option, place`),
   )
