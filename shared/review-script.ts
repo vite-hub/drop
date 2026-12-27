@@ -3222,10 +3222,19 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     if (!hasActiveLayout()) return;
     const changes = records.filter((record) => host !== record.target && !host.contains(record.target));
     if (!changes.length) return;
-    const labels = changes.filter((record) => record.type !== "attributes" || record.attributeName === "alt");
-    const views = changes.some((record) => record.type === "childList" || commentTargets.attributes.includes(record.attributeName));
+    const labels = new Set();
+    let children = false, views = false;
+    for (const record of changes) {
+      if (record.type === "childList") {
+        children = true;
+        views ||= [...record.addedNodes, ...record.removedNodes].some((node) => node.nodeType === Node.ELEMENT_NODE);
+      } else if (commentTargets.attributes.includes(record.attributeName)) views = true;
+      if (record.type !== "attributes" || record.attributeName === "alt") {
+        for (let node = record.target; node && !labels.has(node); node = node.parentNode) labels.add(node);
+      }
+    }
     for (const [n, known] of elementFor)
-      if ((views && known.dynamic) || (known.el && labels.some((record) => known.el.contains(record.target)))) elementFor.delete(n);
+      if (labels.has(known.el) || (known.dynamic && (views || (children && !known.el)))) elementFor.delete(n);
     changedAt = performance.now();
     if (document.visibilityState === "hidden") return;
     if (!mutateTimer) {
