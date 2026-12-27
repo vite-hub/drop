@@ -152,14 +152,13 @@ async function findOne(hit: SQL, event?: H3Event, chat?: ChatLookup): Promise<Dr
       hit: sql<number>`${drops.id} = (${hit})`.mapWith(Number),
       ...(chat
         ? {
-            probeComments: sql`exists (select 1 from ${threads}
+            probeComments: sql`case when ${drops.ownerId} = ${chat.userId} then exists (select 1 from ${threads}
           where ${threads.subjectKind} = case when ${drops.kind} = 'site' then 'site' else 'drop' end
           and ${threads.subjectId} = ${drops.id} limit 1 offset 3999)
           and not exists (select 1 from json_each(${drops.decisions}) q cross join ${dropPickMessages}
-            where ${drops.ownerId} = ${chat.userId}
-            and ${dropPickMessages.dropId} = ${drops.id}
+            where ${dropPickMessages.dropId} = ${drops.id}
             and ${dropPickMessages.questionId} = json_extract(q.value, '$.id')
-            and ${dropPickMessages.at} > ${chat.since})`.mapWith(Boolean),
+            and ${dropPickMessages.at} > ${chat.since}) else 0 end`.mapWith(Boolean),
           }
         : {}),
     })

@@ -86,6 +86,22 @@ test("only large chats check for new messages before loading comments", async ()
   assert.ok(!queries.some(({ query }) => query.includes("vitehub_comment_messages") && query.includes("max(")))
 })
 
+test("only the owner's chat uses the comment count hint", async () => {
+  const { first } = await seed(4000)
+  const call = mcp([chat])
+  const reader = { ...who, userId: "other", actorKind: "agent", actorName: "Claude Code" }
+  const input = { id: "plan", since: 4000 }
+  queries.length = 0
+  assert.deepEqual((await call(reader, chat, input)).structuredContent.entries, [])
+  assert.ok(!queries.some(({ query }) => query.includes("vitehub_comment_messages") && query.includes("max(")))
+  reply(first, 4001)
+  assert.equal((await call(reader, chat, input)).structuredContent.entries[0].body, "New")
+  sql.exec("UPDATE drops SET share='private'")
+  queries.length = 0
+  assert.equal((await call(reader, chat, input)).isError, true)
+  assert.equal(queries.length, 1)
+})
+
 test("a new question reply lets the owner read comments directly, then idle reads still probe", async () => {
   await seed(4000)
   const call = mcp([chat])
