@@ -147,6 +147,20 @@ const DEFERRED_FILES_SCRIPT = String.raw`(() => {
     if (!m || !m.__drop || e.source !== parent || m.type !== "file-data") return;
     const elements = pending.get(m.path);
     if (!elements) return;
+    if (m.data instanceof Blob && m.data.type.startsWith("image/")) {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        pending.delete(m.path);
+        if (reader.result) for (const image of [...elements, ...zoomed]) {
+          if (image.dataset.dropImage !== m.path) continue;
+          image.src = reader.result;
+          image.removeAttribute("data-drop-image");
+        }
+        onArrive();
+      };
+      reader.readAsDataURL(m.data);
+      return;
+    }
     pending.delete(m.path);
     if (m.data instanceof Blob) {
       let url;
@@ -162,16 +176,8 @@ const DEFERRED_FILES_SCRIPT = String.raw`(() => {
         media.removeAttribute("data-drop-media");
         firstFrame(media);
       }
-      onArrive();
-      return;
     }
     onArrive();
-    if (!String(m.data).startsWith("data:image/")) return;
-    for (const image of [...elements, ...zoomed]) {
-      if (image.dataset.dropImage !== m.path) continue;
-      image.src = m.data;
-      image.removeAttribute("data-drop-image");
-    }
   });
 })()`
 

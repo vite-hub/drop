@@ -239,6 +239,7 @@ async function openLazy(
             <script>window.posts = []; window.rejected = []; window.delivered = [];
               const answering = ${JSON.stringify(answering)};
               const videos = ${JSON.stringify(videos)};
+              const image = new Blob([Uint8Array.from(atob(${JSON.stringify(PNG.split(",")[1])}), (c) => c.charCodeAt(0))], { type: "image/png" });
               const video = (kind) => kind === "broken"
                 ? new Blob(["not a video"], { type: "video/webm" })
                 : new Blob([Uint8Array.from(atob(${JSON.stringify(WEBM)}), (c) => c.charCodeAt(0))], { type: "video/webm" });
@@ -252,7 +253,7 @@ async function openLazy(
                 if (!(await window.parseFrameMessage(e.data))) return window.rejected.push(e.data);
                 window.posts.push(e.data);
                 if (e.data.type === "files" && answering.files) for (const path of e.data.paths)
-                  answer(source, { type: "file-data", path, data: videos[path] ? video(videos[path]) : ${JSON.stringify(PNG)} });
+                  answer(source, { type: "file-data", path, data: videos[path] ? video(videos[path]) : image });
                 // An attached PDF has one page; any other link is an HTML drop.
                 if (e.data.type === "embeds" && answering.embeds) for (const link of e.data.links)
                   answer(source, link.startsWith("/f/")
