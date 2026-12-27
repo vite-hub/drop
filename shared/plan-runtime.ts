@@ -810,6 +810,21 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   }
 
   const shownMarkers = () => (view.pins ? markers : markers.filter((m) => view.only.has(m.id)));
+  function quoteLines(rects) {
+    const lines = [];
+    for (const r of rects) {
+      if (!r.width) continue;
+      const line = lines.find((l) => r.top < l.bottom && r.bottom > l.top);
+      if (line) { line.left = Math.min(line.left, r.left); line.right = Math.max(line.right, r.right); line.top = Math.min(line.top, r.top); line.bottom = Math.max(line.bottom, r.bottom); }
+      else lines.push({ left: r.left, right: r.right, top: r.top, bottom: r.bottom });
+    }
+    return lines;
+  }
+  const railOrder = (a, b) => a.last.top - b.last.top || a.last.left - b.last.left;
+  const railHit = (id, range, last, lines) => ({
+    id, range, last, top: last.top + scrollY,
+    boxes: lines.map((l) => ({ left: l.left + scrollX, right: l.right + scrollX, top: l.top + scrollY, bottom: l.bottom + scrollY })),
+  });
   function render() {
     nextW = new Set(); moved = [];
     const vRects = new Map(), vr = (el, r) => {
@@ -881,13 +896,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
         }
         const rects = range.getClientRects(), last = rects[rects.length - 1];
         if (!last) continue;
-        const lines = [];
-        for (const r of rects) {
-          if (!r.width) continue;
-          const line = lines.find((l) => r.top < l.bottom && r.bottom > l.top);
-          if (line) { line.left = Math.min(line.left, r.left); line.right = Math.max(line.right, r.right); line.top = Math.min(line.top, r.top); line.bottom = Math.max(line.bottom, r.bottom); }
-          else lines.push({ left: r.left, right: r.right, top: r.top, bottom: r.bottom });
-        }
+        const lines = quoteLines(rects);
         const tn = range.commonAncestorContainer;
         places.push({ m, range, last, lines, railedHere, v: railedHere || pins ? null : vr(tn.nodeType === 1 ? tn : tn.parentElement) });
       }
@@ -909,7 +918,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
           track(v, box, x, y, 0, 0, w, h, 0, 0, m.ink ? drawInk(into, box, m, x, y, w, h) : null, m.ink);
         }
       } else {
-        if (railedHere) { railed.push({ m, last, lines }); continue; }
+        if (railedHere) { railed.push({ m, range, last, lines }); continue; }
         if (pins && article.contains(range.commonAncestorContainer)) { gutterPin(m, last, gutterX); continue; }
         for (const l of lines) track(v, areaBox(marks, l.left + scrollX - 2, l.top + scrollY - 1, l.right - l.left + 4, l.bottom - l.top + 2, m, true), l.left + scrollX, l.top + scrollY, -2, -1, l.right - l.left, l.bottom - l.top, 4, 2);
         x = last.right + scrollX + 2; y = last.top + scrollY;
@@ -917,7 +926,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
       const round = m.kind !== "text";
       track(v, placePin(m, x, y, into || marks, false), b ? x : last.right + scrollX, b ? y : last.top + scrollY, round ? -PIN / 2 : 2, round ? -PIN / 2 : -PIN);
     }
-    railHits = railed.map(({ m, lines }) => ({ id: m.id, boxes: lines.map((l) => ({ left: l.left + scrollX, right: l.right + scrollX, top: l.top + scrollY, bottom: l.bottom + scrollY })) }));
+    railHits = railed.map(({ m, range, last, lines }) => railHit(m.id, range, last, lines));
     if (pins && draftLines.length) gutterPin(null, draftLines[draftLines.length - 1], gutterX);
     if (!drafted) draftPinShown = false;
     if (!pins && draftLines.length) railed.push({ m: null, last: draftLines[draftLines.length - 1], lines: [] });
@@ -1047,7 +1056,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     rail.className = "cr rail";
     rail.style.cssText = "left:" + (box.left + scrollX) + "px;top:" + (box.top + scrollY) + "px;width:" + box.width + "px";
     const entries = [];
-    for (const { m, last } of railed.sort((a, b) => a.last.top - b.last.top || a.last.left - b.last.left)) {
+    for (const { m, last } of railed.sort(railOrder)) {
       if (!m) {
         const group = document.createElement("div"), slot = document.createElement("div");
         group.className = "g slot"; slot.className = "cr-card";
@@ -2737,10 +2746,24 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   // A web font that arrives late moves the words, and with them each comment's bubble and card.
   if (document.fonts) document.fonts.addEventListener("loadingdone", () => render());
   // So does a block that scrolls on its own, such as a wide table, under a comment in the margin.
-  let scrollFrame = 0;
+  function scrollRail() {
+    if (drafted || railHits.length !== markers.length) return render();
+    const next = [];
+    for (const { id, range, top } of railHits) {
+      const rects = range.getClientRects(), last = rects[rects.length - 1];
+      if (!last || last.top + scrollY !== top) return render();
+      next.push(railHit(id, range, last, quoteLines(rects)));
+    }
+    const before = railHits.toSorted(railOrder);
+    if (next.toSorted(railOrder).some((hit, i) => hit.id !== before[i].id)) return render();
+    railHits = next;
+  }
+  let scrollUpdate = null;
   addEventListener("scroll", (e) => {
-    if (e.target === document || !railHits.length || scrollFrame) return;
-    scrollFrame = requestAnimationFrame(() => { scrollFrame = 0; render(); });
+    if (!(e.target instanceof Element) || !railHits.length) return;
+    if (!scrollUpdate) requestAnimationFrame(() => { const update = scrollUpdate; scrollUpdate = null; update(); });
+    if (e.target.querySelector("pre, img, .cr-card")) scrollUpdate = render;
+    else scrollUpdate ||= scrollRail;
   }, { capture: true, passive: true });
   // The page and every anchor: an area must follow its element even when the page keeps its size.
   const resized = new ResizeObserver(render);
