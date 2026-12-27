@@ -533,6 +533,10 @@ body {
   padding-inline: 0.5rem;
 }
 
+#drop-review:has(> [data-slot="workbench-main"] iframe) > [data-slot="workbench-panel"] {
+  transition: none;
+}
+
 /* On a phone the review panel is a sheet over the page: it rests below the screen, comes up under the finger
    (usePhoneSheet sets --sheet-y and --sheet-shade while it moves) and the page stays behind it, dimmed. */
 @media (width < 40rem) {
