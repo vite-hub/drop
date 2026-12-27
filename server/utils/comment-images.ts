@@ -205,14 +205,16 @@ export async function storeImages(
     )
     const stored: string[] = []
     try {
-      for (const [index, row] of rows.entries()) {
-        const image = images[index]!
-        const [storageError] = await blob.put(row.blobKey!, image.bytes, {
-          contentType: image.contentType,
-        })
-        if (storageError) throw storageFailure(storageError)
-        stored.push(row.blobKey!)
-      }
+      const uploads = await Promise.allSettled(
+        rows.map(async (row, index) => {
+          const image = images[index]!
+          const [storageError] = await blob.put(row.blobKey!, image.bytes, { contentType: image.contentType })
+          if (storageError) throw storageFailure(storageError)
+          stored.push(row.blobKey!)
+        }),
+      )
+      const failed = uploads.find((result) => result.status === "rejected")
+      if (failed) throw failed.reason
       await quota.commit([
         db.insert(drops).values(rows),
         db
