@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { RelativeTime } from "vite-hub/ui"
 import type { InboxItem } from "#shared/inbox"
+import type { Viewer } from "#shared/types"
 
 const {
   item,
@@ -71,7 +72,7 @@ function holdMenu(open: boolean) {
 
 const senderOrRecipient = computed(() => (item.recipientName ? `To ${item.recipientName}` : item.author.name))
 const isUnread = computed(() => unread || !item.read)
-const { data: me } = useMe()
+const { data: me } = useNuxtData<Viewer | null>(keys.me)
 const mention = computed(() => {
   const name = me.value?.name
   return item.kind === "mention" && name && item.body.startsWith(`@${name}`) ? name : undefined
