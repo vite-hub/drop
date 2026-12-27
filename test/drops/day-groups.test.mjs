@@ -1,4 +1,7 @@
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { stripTypeScriptTypes } from "node:module"
+import { computed, ref } from "vue"
 import { afterEach, beforeEach, test } from "vite-plus/test"
 import { dayGroup } from "../../app/utils/day-groups.ts"
 
@@ -38,4 +41,32 @@ test("before hydration the days are UTC's, so the server and the first render ag
   const now = Date.UTC(2026, 9, 26, 10)
   assert.equal(dayGroup(Date.UTC(2026, 9, 25, 0, 30), now, "UTC"), "Yesterday")
   assert.equal(dayGroup(Date.UTC(2026, 9, 24, 23, 30), now, "UTC"), "This week")
+})
+
+test("the dashboard keeps its groups between clock ticks and regroups at local midnight", () => {
+  const page = readFileSync(new URL("../../app/pages/drops/index.vue", import.meta.url), "utf8")
+  const source = page.slice(page.indexOf("const now = useRelativeNow()"), page.indexOf("const order = computed"))
+  const now = ref(local("2026-10-25T23:59:00"))
+  const mounted = ref(false)
+  const drop = { updatedAt: now.value }
+  const bindings = {
+    computed,
+    dayGroup,
+    useRelativeNow: () => now,
+    useMounted: () => mounted,
+    visible: ref([drop]),
+    shown: ref(24),
+    current: ref("all"),
+    place: ref("all"),
+  }
+  const groups = new Function(...Object.keys(bindings), stripTypeScriptTypes(source) + "\nreturn groups")(
+    ...Object.values(bindings),
+  )
+  assert.equal(groups.value[0].label, "Today")
+  mounted.value = true
+  const initial = groups.value
+  now.value += 30_000
+  assert.equal(groups.value, initial)
+  now.value += 30_000
+  assert.equal(groups.value[0].label, "Yesterday")
 })
