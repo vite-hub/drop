@@ -58,54 +58,54 @@ function reply(first, at) {
 test("only large chats check for new messages before loading comments", async () => {
   const call = mcp([chat])
   const agent = { ...who, actorKind: "agent", actorName: "Claude Code" }
-  for (const n of [10, 2000]) {
+  for (const n of [10, 3999, 4000]) {
     const { first } = await seed(n)
     queries.length = 0
     await findDrop("plan")
     assert.ok(!queries.some(({ query }) => query.includes("vitehub_comment_threads")))
-    if (n === 10) reply(first, n + 1)
+    if (n < 4000) reply(first, n + 1)
     queries.length = 0
     const result = await call(agent, chat, { id: "plan", since: n })
     assert.deepEqual(
       result.structuredContent.entries.map((entry) => entry.body),
-      n === 10 ? ["New"] : [],
+      n < 4000 ? ["New"] : [],
     )
     const reads = queries.filter(({ query }) => query.includes("vitehub_comment_messages"))
     assert.equal(
       reads.some(({ query }) => query.includes("max(")),
-      n === 2000,
+      n === 4000,
     )
     assert.equal(
       reads.some(({ query }) => query.includes('"body"')),
-      n === 10,
+      n < 4000,
     )
   }
   queries.length = 0
-  const posted = await call(agent, chat, { id: "plan", since: 2000, comment: 1, message: "On it" })
+  const posted = await call(agent, chat, { id: "plan", since: 4000, comment: 1, message: "On it" })
   assert.equal(posted.structuredContent.entries[0].body, "On it")
   assert.ok(!queries.some(({ query }) => query.includes("vitehub_comment_messages") && query.includes("max(")))
 })
 
 test("a new question reply lets the owner read comments directly, then idle reads still probe", async () => {
-  await seed(500)
+  await seed(4000)
   const call = mcp([chat])
   const agent = { ...who, actorKind: "agent", actorName: "Claude Code" }
   const questions = [{ id: "layout", question: "Layout?", options: [{ title: "Tabs" }] }]
   sql.prepare("UPDATE drops SET decisions=? WHERE id='plan'").run(JSON.stringify(questions))
   sql.exec(`INSERT INTO drop_pick_messages (id, drop_id, question_id, user_id, body, version, at)
-    VALUES ('answer', 'plan', 'layout', 'owner', 'Tabs', 1, 501)`)
-  for (const since of [500, 501]) {
+    VALUES ('answer', 'plan', 'layout', 'owner', 'Tabs', 1, 4001)`)
+  for (const since of [4000, 4001]) {
     queries.length = 0
     const { structuredContent } = await call(agent, chat, { id: "plan", since })
     assert.deepEqual(
       structuredContent.entries.map((entry) => entry.body),
-      since === 500 ? ["Tabs"] : [],
+      since === 4000 ? ["Tabs"] : [],
     )
-    assert.equal(structuredContent.cursor, 501)
+    assert.equal(structuredContent.cursor, 4001)
     const lookup = queries.find(({ query }) => query.includes('from "drops"') && query.includes("drop_pick_messages"))
     assert.match(planOf(lookup), /drop_pick_messages_question_idx .*at>\?/)
     const probe = queries.some(({ query }) => query.includes("vitehub_comment_messages") && query.includes("max("))
-    assert.equal(probe, since === 501)
+    assert.equal(probe, since === 4001)
   }
 })
 

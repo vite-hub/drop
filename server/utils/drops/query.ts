@@ -154,7 +154,7 @@ async function findOne(hit: SQL, event?: H3Event, chat?: ChatLookup): Promise<Dr
         ? {
             probeComments: sql`exists (select 1 from ${threads}
           where ${threads.subjectKind} = case when ${drops.kind} = 'site' then 'site' else 'drop' end
-          and ${threads.subjectId} = ${drops.id} limit 1 offset 499)
+          and ${threads.subjectId} = ${drops.id} limit 1 offset 3999)
           and not exists (select 1 from json_each(${drops.decisions}) q cross join ${dropPickMessages}
             where ${drops.ownerId} = ${chat.userId}
             and ${dropPickMessages.dropId} = ${drops.id}
