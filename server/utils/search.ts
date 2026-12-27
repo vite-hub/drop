@@ -3,7 +3,7 @@ import { and, eq, inArray, isNotNull, isNull, type SQL, sql } from "drizzle-orm"
 import { blob } from "vite-hub/blob"
 import { db } from "vite-hub/database"
 import { drops, dropTexts, dropVersions } from "../databases/default/index"
-import { boardText, parseBoard } from "#shared/board"
+import { type Board, boardText, parseBoard } from "#shared/board"
 import { splitFrontmatter } from "#shared/frontmatter"
 import { markdownBodyText } from "./document-text"
 import { DROP_KINDS } from "#shared/types"
@@ -20,11 +20,11 @@ const ENTITIES = new Map([
   ["nbsp", " "],
 ])
 
-export function searchableText(kind: string, source: string) {
+export function searchableText(kind: string, source: string | Board) {
   let text = source
-  if (kind === "board") {
+  if (kind === "board" || typeof text !== "string") {
     try {
-      text = boardText(parseBoard(source))
+      text = boardText(typeof source === "string" ? parseBoard(source) : source)
     } catch {
       text = ""
     }
@@ -142,7 +142,7 @@ export async function searchDrops(where: SQL | undefined, words: string[], limit
   }))
 }
 
-export function textStatements(row: { id: string; kind: string }, source: string | undefined) {
+export function textStatements(row: { id: string; kind: string }, source: string | Board | undefined) {
   const remove = db.delete(dropTexts).where(eq(dropTexts.dropId, row.id))
   if (source === undefined || !SEARCH_KINDS.some((kind) => kind === row.kind)) return [remove] as const
   return [remove, db.insert(dropTexts).values({ dropId: row.id, text: searchableText(row.kind, source) })] as const
