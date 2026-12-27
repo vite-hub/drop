@@ -175,6 +175,39 @@ describe("notes API", () => {
     expect(notes.indexed(await notes.siteIndex(), "https://example.org")).toBe(false)
   })
 
+  test("a failed read is isolated to its connection and can be retried", async () => {
+    const { lastIndex, siteIndex } = await import("../lib/notes")
+    const first = await siteIndex()
+    const { session } = await import("../lib/storage")
+    const get = vi.spyOn(session, "get").mockRejectedValueOnce(new Error("storage failed"))
+    const failed = lastIndex(DROP, connection)
+    const other = lastIndex(DROP, "other")
+    await expect(failed).rejects.toThrow("storage failed")
+    expect(await other).toBeUndefined()
+    expect(await lastIndex(DROP, connection)).toEqual(first)
+    get.mockRestore()
+  })
+
+  test("a pending read cannot hide a new note or survive unlinking", async () => {
+    const { lastIndex, reviewSession, siteIndex } = await import("../lib/notes")
+    const { unlink } = await import("../lib/oauth")
+    const first = await siteIndex()
+    const pending = Promise.withResolvers<typeof first>()
+    const { session } = await import("../lib/storage")
+    const get = vi.spyOn(session, "get").mockReturnValueOnce(pending.promise)
+    const previous = lastIndex(DROP, connection)
+    await reviewSession(site, "notes", { create: true })
+    expect((await lastIndex(DROP, connection))?.origins).toEqual([site])
+
+    get.mockReturnValueOnce(pending.promise)
+    const beforeUnlink = lastIndex(DROP, connection)
+    await unlink({ revoke: false })
+    expect(await lastIndex(DROP, connection)).toBeUndefined()
+    pending.resolve(first)
+    await Promise.all([previous, beforeUnlink])
+    get.mockRestore()
+  })
+
   test("creating notes adds the site to the index without asking again", async () => {
     const notes = await import("../lib/notes")
     expect(notes.indexed(await notes.siteIndex(), site)).toBe(false)

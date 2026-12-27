@@ -134,6 +134,28 @@ describe("linked", () => {
     expect(await start(site, { drop: DROP }, { collapsed: true })).toMatchObject({ collapsed: true })
   })
 
+  test("tabs share overlapping index reads and retry after a dropped request", async () => {
+    const { start } = await import("../lib/host")
+    const { siteIndex } = await import("../lib/notes")
+    drop.options.wholePageComments = true
+    const index = await siteIndex()
+    const key = `index:${index!.connection}`
+    await fakeBrowser.storage.session.set({ [key]: { ...index, at: 0 } })
+    const get = vi.spyOn(fakeBrowser.storage.session, "get")
+    const offline = vi.fn(() => Promise.reject(new TypeError("offline")))
+    vi.stubGlobal("fetch", offline)
+    const tabs = await Promise.all(Array.from({ length: 8 }, () => start(site, { drop: DROP })))
+    expect(tabs).toEqual(Array(8).fill(expect.objectContaining({ wholePageComments: true })))
+    expect(offline).toHaveBeenCalledOnce()
+    expect(get.mock.calls.filter(([name]) => name === key)).toHaveLength(2)
+    get.mockRestore()
+
+    vi.stubGlobal("fetch", drop.fetch)
+    drop.options.wholePageComments = false
+    drop.reviews.set(site, [review])
+    expect(await start(site, { drop: DROP })).toMatchObject({ targets: [review, { id: "notes" }] })
+  })
+
   test("when the index can't be reached, a site it didn't list asks Drop nothing more", async () => {
     const { siteIndex } = await import("../lib/notes")
     const index = await siteIndex({ fresh: true })
