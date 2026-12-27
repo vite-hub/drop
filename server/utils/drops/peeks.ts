@@ -9,6 +9,7 @@ export const PEEK_TEXT = 360
 export const PEEK_INSIDE = 3
 const MAX_PEEKS = 90
 
+const unindexedOwnerId = sql<string>`+${drops.ownerId}`
 const excerpt = sql<string | null>`substr(${dropTexts.text}, 1, ${PEEK_TEXT})`
 const CALLOUT = /\[!(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]/gi
 const hasText = (kind: string) => SEARCH_KINDS.some((searched) => searched === kind)
@@ -29,7 +30,7 @@ export async function peeksOf(ownerId: string, ids: string[]): Promise<DropPeeks
     })
     .from(drops)
     .leftJoin(dropTexts, eq(dropTexts.dropId, drops.id))
-    .where(and(eq(drops.ownerId, ownerId), inArray(drops.id, wanted), isNull(drops.quarantinedAt)))
+    .where(and(eq(unindexedOwnerId, ownerId), inArray(drops.id, wanted), isNull(drops.quarantinedAt)))
   const ancestors = await ancestorsOf(requested)
   const rows = requested.filter((row) => !ancestors.get(row.id)?.some((parent) => parent.quarantinedAt))
   const folders = rows.flatMap((row) => (row.kind === "folder" ? [row.id] : []))
@@ -67,7 +68,7 @@ function newestInside(ownerId: string, folders: string[]) {
     .from(drops)
     .where(
       and(
-        eq(drops.ownerId, ownerId),
+        eq(unindexedOwnerId, ownerId),
         inArray(drops.parentId, folders),
         isNull(drops.trashedAt),
         isNull(drops.quarantinedAt),
