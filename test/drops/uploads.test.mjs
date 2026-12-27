@@ -140,7 +140,10 @@ for (const delay of [0, 1000]) {
     await uploading
     await vi.runAllTimersAsync()
     assert.equal(selected.value, "a")
-    assert.equal(refresh.mock.calls.some(([list]) => list.includes(keys.drops)), false)
+    assert.equal(
+      refresh.mock.calls.some(([list]) => list.includes(keys.drops)),
+      false,
+    )
     refresh.mockClear()
     navigator.onLine = true
     window.dispatchEvent(new Event("online"))
@@ -149,3 +152,26 @@ for (const delay of [0, 1000]) {
     scope.stop()
   })
 }
+
+test("overlapping refreshes recover once when the connection returns before they settle", async () => {
+  const stalled = Promise.withResolvers()
+  const { uploadFiles, refresh, scope } = setup(async (_, form) => ({ id: form.get("file").name, share: "private" }))
+  refresh.mockReturnValueOnce(stalled.promise).mockReturnValueOnce(stalled.promise)
+  const batches = [uploadFiles(files.slice(0, 2)), uploadFiles(files.slice(2))]
+  await vi.advanceTimersByTimeAsync(1)
+  assert.deepEqual(refresh.mock.calls, [[dashboard], [dashboard]])
+  const reconnect = () => {
+    navigator.onLine = false
+    window.dispatchEvent(new Event("offline"))
+    navigator.onLine = true
+    window.dispatchEvent(new Event("online"))
+  }
+  reconnect()
+  stalled.resolve()
+  await Promise.all(batches)
+  await vi.runAllTimersAsync()
+  assert.deepEqual(refresh.mock.calls, [[dashboard], [dashboard], [dashboard]])
+  reconnect()
+  assert.equal(refresh.mock.calls.length, 3)
+  scope.stop()
+})

@@ -92,9 +92,19 @@ export function useShareUrl(
 
 const onReconnect = () => void refresh()
 
+function waitForReconnect() {
+  useEventListener(window, "online", onReconnect, { once: true })
+}
+
 async function refresh() {
-  if (navigator.onLine) await refreshNuxtData([...LISTS, keys.usage])
-  if (!navigator.onLine) useEventListener(window, "online", onReconnect, { once: true })
+  if (!navigator.onLine) return waitForReconnect()
+  const stop = useEventListener(window, "offline", () => waitForReconnect(), { once: true })
+  try {
+    await refreshNuxtData([...LISTS, keys.usage])
+  } finally {
+    stop()
+    if (!navigator.onLine) waitForReconnect()
+  }
 }
 
 const refreshAfterCreate = (parent?: Pick<DropSummary, "id">) => {
