@@ -126,3 +126,36 @@ test.each([
     }
   },
 )
+
+test("a newer publication cancels the link check that would hold it up", async () => {
+  const say = vi.fn()
+  const drop = ref({ id: "doc", link: "doc", version: 1 })
+  const refresh = vi.fn(async () => {
+    drop.value.version = 3
+  })
+  const fetchLink = vi.fn(async () => ({ latest: 3 }))
+  fetchLink.mockImplementationOnce(
+    (_url, options) =>
+      new Promise((_resolve, reject) => {
+        options?.signal.addEventListener("abort", () => reject(options.signal.reason))
+      }),
+  )
+  const mounted = setup(say, refresh, fetchLink)
+  const scope = effectScope()
+  try {
+    scope.run(() => useLatestVersion(drop, { enabled: true, busy: () => false }))
+    mounted.value = true
+    await nextTick()
+    await vi.dynamicImportSettled()
+    room.latest.value = { version: 2 }
+    await nextTick()
+    room.latest.value = { version: 3 }
+    await nextTick()
+    assert.equal(fetchLink.mock.calls[0][1]?.signal.aborted, true)
+    await vi.waitFor(() => assert.equal(say.mock.calls.length, 1))
+    assert.equal(say.mock.calls[0][0], "v3 published")
+    assert.equal(refresh.mock.calls.length, 1)
+  } finally {
+    scope.stop()
+  }
+})
