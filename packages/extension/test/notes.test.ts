@@ -148,6 +148,17 @@ describe("review API proxy", () => {
 })
 
 describe("notes API", () => {
+  test("checking an index of exact sites parses the tab URL at most once", async () => {
+    const { indexed } = await import("../lib/notes")
+    const origins = Array.from({ length: 1000 }, (_, i) => `https://site${i}.example.com`)
+    const index = { connection, drop: DROP, origins, at: Date.now() }
+    const parse = vi.fn(URL)
+    vi.stubGlobal("URL", parse)
+    expect(indexed(index, origins.at(-1)!)).toBe(true)
+    expect(parse.mock.calls.length).toBeLessThanOrEqual(1)
+    expect(indexed({ ...index, origins: ["http://example.com"] }, "http://example.com")).toBe(false)
+  })
+
   test("the index is kept for the browser session and revalidates with its ETag", async () => {
     drop.reviews.set(site, [review])
     const notes = await import("../lib/notes")
