@@ -4009,7 +4009,7 @@ watch(
           @show="inFolder.show"
         >
           <template v-if="drop.folderReview.adds" #add>
-            <NewMenu
+            <LazyNewMenu
               compact
               :folder="false"
               @board="addToFolder(createBoard)"
@@ -4018,7 +4018,7 @@ watch(
             />
           </template>
         </LazyViewerFolderNav>
-        <UiAlert
+        <LazyUiAlert
           v-if="owner && trashed"
           :actions="[
             {
@@ -4040,7 +4040,7 @@ watch(
           icon="i-mingcute-delete-2-line"
           :title="expiryLabel(drop, now)"
         />
-        <UiAlert
+        <LazyUiAlert
           v-else-if="older"
           :actions="[
             { label: `Open v${latest.version}`, color: 'neutral', variant: 'outline', size: 'sm', to: latestTo },
@@ -4051,7 +4051,7 @@ watch(
           icon="i-mingcute-history-line"
           :title="`You're reading v${drop.version}`"
         />
-        <UiAlert
+        <LazyUiAlert
           v-else-if="sentVersion && sentNotice"
           :actions="[
             {
@@ -4088,7 +4088,7 @@ watch(
           </select>
         </div>
 
-        <ViewerTopNav
+        <LazyViewerTopNav
           v-if="!inInbox && folderShown && drop.folderReview"
           class="sm:hidden"
           :open="phone && folderListOpen"
