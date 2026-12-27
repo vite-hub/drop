@@ -37,12 +37,13 @@ export function useUploads(
     }))
     pending.value.push(...added.map(({ row }) => row))
     let last: { id: string } | undefined
-    for (const { file, row } of added) {
+    for (const [index, { file, row }] of added.entries()) {
       const at = () => pending.value.find((item) => item.key === row.key)
       const started = at()
       if (started) started.progress = 0
       last =
         (await upload(file, options.folder?.(), {
+          more: index < added.length - 1,
           onProgress: (fraction) => {
             const item = at()
             if (item) item.progress = fraction
