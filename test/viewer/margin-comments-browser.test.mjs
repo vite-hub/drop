@@ -729,9 +729,16 @@ test("scrolling tracks sticky and transformed quotes without replacing cards", a
   await page.evaluate(
     (markers) =>
       document.querySelector("iframe").contentWindow.postMessage({ __drop: true, type: "markers", markers }, "*"),
-    ["Sticky", "Moving", "Outside"].map((quote, i) => text(`s${i}`, quote)),
+    [
+      text("s0", "Sticky"),
+      text("s1", "Moving", {
+        replies: 1,
+        repliers: [{ name: "Ben", image: "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==" }],
+      }),
+      text("s2", "Outside"),
+    ],
   )
-  await frame.waitForFunction(() => document.querySelector('drop-bubble[data-id="s2"]'))
+  await frame.waitForFunction(() => document.querySelector('#wide drop-bubble[data-id="s1"] img'))
   const result = await frame.evaluate(async () => {
     const tick = () => new Promise((resolve) => requestAnimationFrame(resolve))
     await tick()

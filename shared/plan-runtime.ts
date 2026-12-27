@@ -2757,12 +2757,13 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     const before = railHits.toSorted(railOrder);
     if (next.toSorted(railOrder).some((hit, i) => hit.id !== before[i].id)) return render();
     railHits = next;
+    if (drawn) placeDraft();
   }
   let scrollUpdate = null;
   addEventListener("scroll", (e) => {
     if (!(e.target instanceof Element) || !railHits.length) return;
     if (!scrollUpdate) requestAnimationFrame(() => { const update = scrollUpdate; scrollUpdate = null; update(); });
-    if (e.target.querySelector("pre, img, .cr-card")) scrollUpdate = render;
+    if (e.target.querySelector("pre, img:not(drop-bubble img), .cr-card")) scrollUpdate = render;
     else scrollUpdate ||= scrollRail;
   }, { capture: true, passive: true });
   // The page and every anchor: an area must follow its element even when the page keeps its size.
