@@ -115,21 +115,42 @@ export async function recordScenes() {
 
   const offsets: number[] = []
   const looks = new Map<Element, string[]>()
-  for (let y = 0; ; y = Math.min(end, y + step)) {
-    scrollTo({ top: y, behavior: "instant" })
-    await settle()
-    let moved = false
-    for (const el of [root, body, ...body.querySelectorAll("*")]) {
-      const seen = looks.get(el) ?? []
-      looks.set(el, seen)
-      seen[offsets.length] = JSON.stringify(lookOf(el))
-      moved ||= seen.at(-1) !== seen.at(-2)
-      const { visibility, display } = getComputedStyle(el)
-      if (visibility === "visible" && display !== "none") shown.add(el)
+  const current = new Map<Node, string>()
+  function invalidate(records: MutationRecord[]) {
+    for (const record of records) {
+      if (record.type === "childList") current.clear()
+      else current.delete(record.target)
     }
-    await film(offsets.length, moved)
-    offsets.push(y)
-    if (y >= end) break
+  }
+  const observer = new MutationObserver(invalidate)
+  observer.observe(root, { attributes: true })
+  observer.observe(body, { attributes: true, childList: true, subtree: true })
+  try {
+    for (let y = 0; ; y = Math.min(end, y + step)) {
+      scrollTo({ top: y, behavior: "instant" })
+      await settle()
+      invalidate(observer.takeRecords())
+      let moved = false
+      for (const el of [root, body, ...body.querySelectorAll("*")]) {
+        const seen = looks.get(el) ?? []
+        if (!seen.length) looks.set(el, seen)
+        let look = current.get(el)
+        if (!look) {
+          look = JSON.stringify(lookOf(el))
+          current.set(el, look)
+        }
+        seen[offsets.length] = look
+        moved ||= seen.at(-1) !== seen.at(-2)
+        if (shown.has(el)) continue
+        const { visibility, display } = getComputedStyle(el)
+        if (visibility === "visible" && display !== "none") shown.add(el)
+      }
+      await film(offsets.length, moved)
+      offsets.push(y)
+      if (y >= end) break
+    }
+  } finally {
+    observer.disconnect()
   }
 
   for (const [canvas, { frames, cuts }] of reels) {
