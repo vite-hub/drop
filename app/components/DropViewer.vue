@@ -4009,7 +4009,7 @@ watch(
           @show="inFolder.show"
         >
           <template v-if="drop.folderReview.adds" #add>
-            <NewMenu
+            <LazyNewMenu
               compact
               :folder="false"
               @board="addToFolder(createBoard)"
@@ -4018,7 +4018,7 @@ watch(
             />
           </template>
         </LazyViewerFolderNav>
-        <UiAlert
+        <LazyUiAlert
           v-if="owner && trashed"
           :actions="[
             {
@@ -4040,7 +4040,7 @@ watch(
           icon="i-mingcute-delete-2-line"
           :title="expiryLabel(drop, now)"
         />
-        <UiAlert
+        <LazyUiAlert
           v-else-if="older"
           :actions="[
             { label: `Open v${latest.version}`, color: 'neutral', variant: 'outline', size: 'sm', to: latestTo },
@@ -4051,7 +4051,7 @@ watch(
           icon="i-mingcute-history-line"
           :title="`You're reading v${drop.version}`"
         />
-        <UiAlert
+        <LazyUiAlert
           v-else-if="sentVersion && sentNotice"
           :actions="[
             {
@@ -4077,10 +4077,18 @@ watch(
             <Icon :name="SHARE_ICONS[drop.share]" class="size-3 shrink-0" />
             <span class="truncate">{{ drop.slug || drop.link }}{{ appAt }}</span>
           </span>
-          <LazyUiSelect v-if="pages.length > 1" v-model="page" class="w-40 font-mono" :items="pages" size="xs" />
+          <select
+            v-if="pages.length > 1"
+            v-model="page"
+            v-memo="[pages, page]"
+            aria-label="App page"
+            class="h-7 w-40 cursor-pointer truncate rounded-md bg-default px-2 font-mono text-xs ring ring-default focus-visible:outline-2 focus-visible:outline-inverted"
+          >
+            <option v-for="path in pages" :key="path" :value="path">{{ path }}</option>
+          </select>
         </div>
 
-        <ViewerTopNav
+        <LazyViewerTopNav
           v-if="!inInbox && folderShown && drop.folderReview"
           class="sm:hidden"
           :open="phone && folderListOpen"

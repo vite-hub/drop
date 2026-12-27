@@ -4,8 +4,10 @@ import { test } from "vite-plus/test"
 import { parse } from "vue/compiler-sfc"
 
 // Nuxt imports a component the template names as is into the page's chunk, and only `Lazy<Name>` loads on first render.
-// A doc reader never sees these views, so naming one without `Lazy` puts it back on every doc page (~22 KB gzip).
+// A typical doc reader doesn't need these views, so naming one without `Lazy` puts it back on every doc page (~22 KB gzip).
 const VIEWS = [
+  "NewMenu",
+  "UiAlert",
   "ViewerBoard",
   "ViewerComments",
   "ViewerConnections",
@@ -24,11 +26,12 @@ const VIEWS = [
   "ViewerPullDiff",
   "ViewerShare",
   "ViewerSite",
+  "ViewerTopNav",
   "ViewerVariants",
   "ViewerVideo",
 ]
 
-test("the drop viewer loads the views a doc doesn't use only when it shows them", () => {
+test("the drop viewer loads conditional views only when it shows them", () => {
   const source = readFileSync(new URL("../../app/components/DropViewer.vue", import.meta.url), "utf8")
   const { template } = parse(source).descriptor
   assert.ok(template)
