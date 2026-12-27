@@ -69,7 +69,7 @@ export async function writeBoard(
       .update(drops)
       .set({ size: bytes.byteLength, updatedAt: now, ...(changed ? { decisionsRevisedAt: reviseDecisions(now) } : {}) })
       .where(eq(drops.id, drop.id)),
-    ...textStatements(drop, text),
+    ...textStatements(drop, board),
     ...(changed && change.who ? [recordAction(drop, change.who, "board", agent, now)] : []),
   ])
   return { board, changed, updatedAt: now }

@@ -1,9 +1,11 @@
 import assert from "node:assert/strict"
-import { beforeEach, test } from "vite-plus/test"
+import { beforeEach, test, vi } from "vite-plus/test"
 import { H3Event } from "vite-hub/server"
 import { mcpClient } from "../mcp/client.mjs"
 import { sql, state, migrate, reset, insertDrop, who, objects, queries } from "../cost/harness.mjs"
 const { findDrop, listDrops, recordSharedVisit, searchEverything } = await import("../../server/utils/drops.ts")
+const boards = await import("../../shared/board.ts")
+const { writeBoard } = await import("../../server/utils/boards.ts")
 const { updateDrop } = await import("../../server/utils/drop-update.ts")
 const { indexMissingTexts, likePattern, MAX_SEARCH_TEXT, searchableText } = await import("../../server/utils/search.ts")
 const { default: publish } = await import("../../server/mcp/tools/publish.ts")
@@ -67,6 +69,24 @@ test("search reads a doc as text: no front matter, markup, tags, scripts or enti
     "the title's <h1> goes",
   )
   assert.equal(searchableText("markdown", "word ".repeat(20_000)).length, MAX_SEARCH_TEXT)
+})
+
+test("a board save indexes the merged scene without parsing it again", async () => {
+  const made = await call(publish, {
+    board: { items: [{ id: "old", type: "note", text: "First" }] },
+    title: "Board",
+    note: "Draft",
+    lifetime: "review",
+  })
+  const drop = await findDrop(made.id)
+  const parse = vi.spyOn(boards, "parseBoard")
+  try {
+    await writeBoard(drop, { who: owner, edit: { add: [{ type: "note", id: "new", text: "Second  note" }] } })
+    assert.equal(textOf(made.id), "First Second note")
+    assert.equal(parse.mock.calls.length, 1)
+  } finally {
+    parse.mockRestore()
+  }
 })
 
 test.each([
