@@ -136,7 +136,12 @@ test("an agent's reply is new for its human until they open it", async () => {
 })
 
 test("opening a long thread records the loaded replies in one write and notifies once", async () => {
-  const first = comment("doc", mate, 10, Array.from({ length: 200 }, () => [mate, 10]))
+  const first = comment(
+    "doc",
+    mate,
+    10,
+    Array.from({ length: 200 }, () => [mate, 10]),
+  )
   const loaded = Array.from({ length: 200 }, (_, index) => `t1-${index}`)
   let writes = 0
   state.holdWrites = () => {
@@ -146,5 +151,8 @@ test("opening a long thread records the loaded replies in one write and notifies
   assert.equal(writes, 1)
   await markSeen("doc", who, loaded)
   assert.deepEqual((await unseenOn(["doc"], who, true)).get("doc").messages, ["t1-200"])
-  assert.deepEqual(state.notices.map((notice) => notice.users), [[who.userId]])
+  assert.deepEqual(
+    state.notices.map((notice) => notice.users),
+    [[who.userId]],
+  )
 })
