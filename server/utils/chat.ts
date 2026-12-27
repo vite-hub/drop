@@ -5,7 +5,7 @@ import { questionContent } from "#shared/poll-results"
 import type { CommentAgent, DropComment, DropDecision, DropPick } from "#shared/types"
 import { dropVersions } from "../databases/default/index"
 import { messageAuthor } from "../mcp/format"
-import { listComments } from "./comments"
+import { chatComments } from "./comments"
 import { decisionsOf } from "./decisions"
 import type { DropRow } from "./drops"
 import type { Identity } from "./identity"
@@ -39,7 +39,7 @@ const CHAT_LIMIT = 200
 export async function chatOf(drop: DropRow, who: Identity, since = 0) {
   const current = drop.head ?? drop
   const [comments, asked, older] = await Promise.all([
-    listComments(drop, who.userId, "all"),
+    chatComments(drop, who.userId, since),
     decisionsOf(current, who, true),
     db
       .select({ version: dropVersions.version, createdAt: dropVersions.createdAt, decisions: dropVersions.decisions })

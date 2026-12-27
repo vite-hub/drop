@@ -1,5 +1,5 @@
 import { commentAnchor } from "#shared/comment-anchor"
-import { and, count, desc, eq, gt, inArray, like, or, type SQL, sql } from "drizzle-orm"
+import { and, count, desc, eq, exists, gt, inArray, like, lte, min, or, type SQL, sql } from "drizzle-orm"
 import { HTTPError } from "vite-hub/server"
 import * as v from "valibot"
 import type {
@@ -393,6 +393,8 @@ export function toComment(
 type OneThread = number | { id: string }
 export type ThreadSelection = "recent" | "open" | "all" | OneThread
 
+const THREAD_LIMIT = 10_000
+
 async function threadsOf(
   list: CommentList,
   version: number | undefined,
@@ -408,7 +410,7 @@ async function threadsOf(
     if (error) throw commentsFailure(error)
     return threads.flatMap((thread) => dropThread(thread) ?? [])
   }
-  const [error, result] = await listCommentThreads(comments, query, 10_000)
+  const [error, result] = await listCommentThreads(comments, query, THREAD_LIMIT)
   if (error) throw commentsFailure(error)
   if (result.more)
     throw new HTTPError({ status: 503, statusText: "More than 10,000 comments match; not all could be read" })
@@ -485,6 +487,37 @@ export async function openByPage(row: Commented, within?: string) {
 
 const answeredByAgent = (thread: { messages: { actor?: CommentActor }[] }) =>
   thread.messages.length > 1 && Boolean(thread.messages.at(-1)?.actor)
+
+export async function chatComments(row: Commented, reader: Reader, since: number) {
+  if (!since) return listComments(row, reader, "all")
+  const { subject } = await commentList(row)
+  const threads = commentsSchema.vitehubCommentThreads
+  const messages = commentsSchema.vitehubCommentMessages
+  const newer = or(
+    gt(threads.createdAt, since),
+    exists(
+      db
+        .select({ id: messages.threadId })
+        .from(messages)
+        .where(and(eq(messages.threadId, threads.id), gt(messages.createdAt, since))),
+    ),
+  )!
+  const groups = await db
+    .select({ newer: newer.as("newer"), total: count(), id: min(threads.id) })
+    .from(threads)
+    .where(
+      and(
+        eq(threads.subjectKind, subject.kind),
+        eq(threads.subjectId, subject.id),
+        subject.kind === "drop" ? lte(threads.revision, row.version) : undefined,
+      ),
+    )
+    .groupBy(sql`newer`)
+  const changed = groups.find((group) => group.newer)
+  if (groups.reduce((sum, group) => sum + group.total, 0) > THREAD_LIMIT || (changed && changed.total > 1))
+    return listComments(row, reader, "all")
+  return changed?.id ? listComments(row, reader, { id: changed.id }) : []
+}
 
 export async function listComments(row: Commented, reader: Reader, selection: ThreadSelection = "recent") {
   const { threads, attachments } = await threadsFor(row, selection)
