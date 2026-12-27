@@ -154,8 +154,14 @@ test("line names, month ticks, a negative amount, headers and the table button r
     await page.keyboard.press("Space")
     assert.equal(await more.count(), 0)
     const table = block("Five at a time")
-    assert.deepEqual(await table.locator("tbody .rp-rank").allTextContents(), names.map((_, i) => String(i + 1)))
-    assert.deepEqual(await table.locator("tbody td[data-field=name]").allTextContents(), names.map((row) => row.name))
+    assert.deepEqual(
+      await table.locator("tbody .rp-rank").allTextContents(),
+      names.map((_, i) => String(i + 1)),
+    )
+    assert.deepEqual(
+      await table.locator("tbody td[data-field=name]").allTextContents(),
+      names.map((row) => row.name),
+    )
     assert.deepEqual(errors, [])
   } finally {
     await browser.close()
