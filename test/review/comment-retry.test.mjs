@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { beforeEach, test } from "vite-plus/test"
+import { beforeEach, test, vi } from "vite-plus/test"
 import { H3Event, toResponse } from "vite-hub/server"
 import { insertDrop, insertVersion, migrate, objects, reset, sql, state, threads, who } from "../cost/harness.mjs"
 const { signReviewToken } = await import("../../server/utils/review.ts")
@@ -86,6 +86,48 @@ test("a comment with an image sent twice is one thread and one stored image", as
   // Another key is another comment.
   await dropCommentsPost(commentOn(page({ requestId: crypto.randomUUID() })))
   assert.equal(threads().length, 2)
+})
+
+test("comment images upload together and keep their order when the first finishes last", async () => {
+  insertDrop("doc")
+  state.who = who
+  const body = form(page({ requestId: KEY }))
+  body.append("image", new Blob([PNG]), "second.png")
+  const put = state.blob.put
+  const upload = vi.spyOn(state.blob, "put").mockImplementationOnce(async (...args) => {
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.equal(upload.mock.calls.length, 2)
+    return put(...args)
+  })
+  const send = () => dropCommentsPost(request("/api/drops/doc/comments", { method: "POST", body }))
+  const first = await send()
+  assert.deepEqual(
+    first.attachments.map((file) => file.filename),
+    ["mock.png", "second.png"],
+  )
+  assert.deepEqual((await send()).attachments, first.attachments)
+  assert.equal(upload.mock.calls.length, 2)
+})
+
+test("a failed upload cleans up even images that finish after the failure", async () => {
+  insertDrop("doc")
+  state.who = who
+  const body = form(page())
+  body.append("image", new Blob([PNG]), "second.png")
+  const put = state.blob.put
+  const upload = vi
+    .spyOn(state.blob, "put")
+    .mockImplementationOnce(async () => [new Error("storage unavailable")])
+    .mockImplementationOnce(async (...args) => {
+      await new Promise((resolve) => setImmediate(resolve))
+      return put(...args)
+    })
+  const response = await answer(dropCommentsPost, request("/api/drops/doc/comments", { method: "POST", body }))
+  assert.equal(response.status, 503)
+  assert.equal(upload.mock.calls.length, 2)
+  assert.equal(objects.size, 1)
+  assert.equal(images(), 0)
+  assert.equal(threads().length, 0)
 })
 
 test("two sends of one comment at once store one thread and one image", async () => {
