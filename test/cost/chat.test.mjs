@@ -86,6 +86,25 @@ test("only large chats check for new messages before loading comments", async ()
   assert.ok(!queries.some(({ query }) => query.includes("vitehub_comment_messages") && query.includes("max(")))
 })
 
+test("chat checks the thread count only on the requested drop", async () => {
+  await seed(4000)
+  insertDrop("folder", { kind: "folder" })
+  sql.exec(`
+    UPDATE drops SET parent_id='folder' WHERE id='plan';
+    UPDATE vitehub_comment_threads SET subject_id='folder', scope='drop:folder';
+  `)
+  const call = mcp([chat])
+  const agent = { ...who, actorKind: "agent", actorName: "Claude Code" }
+  queries.length = 0
+  const result = await call(agent, chat, { id: "plan", since: 4000 })
+  assert.deepEqual(result.structuredContent.entries, [])
+  const lookup = queries.find(({ query }) => query.includes('from "drops"') && query.includes("drop_pick_messages"))
+  const statement = sql.prepare(lookup.query)
+  statement.setReturnArrays(true)
+  const rows = statement.all(...lookup.params)
+  assert.deepEqual(rows.map((row) => row.at(-1)), [0, 0])
+})
+
 test("only the owner's chat uses the comment count hint", async () => {
   const { first } = await seed(4000)
   const call = mcp([chat])
