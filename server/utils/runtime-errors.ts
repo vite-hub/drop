@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm"
+import { eq, lte, sql } from "drizzle-orm"
 import { db } from "vite-hub/database"
 import { dropRuntimeErrors, type DropRuntimeError } from "../databases/default/drops"
 
@@ -9,41 +9,37 @@ export async function recordRuntimeErrors(
   version: number,
   reports: Omit<DropRuntimeError, "count" | "lastAt">[],
 ) {
-  const key = eq(dropRuntimeErrors.dropId, dropId)
-  const returning = { dropId: dropRuntimeErrors.dropId }
-  for (;;) {
-    const [entry] = await db.select().from(dropRuntimeErrors).where(key).limit(1)
-    if (entry && entry.version > version) return
-    const errors = entry?.version === version ? entry.errors.map((error) => ({ ...error })) : []
-    const now = Date.now()
-    for (const report of reports) {
-      const same = errors.find(
-        (error) =>
-          error.kind === report.kind &&
-          error.message === report.message &&
-          error.source === report.source &&
-          error.page === report.page,
+  const now = Date.now()
+  const errors = sql`(
+    SELECT json_group_array(json_set(value, '$.count', total, '$.lastAt', stamp))
+    FROM (
+      SELECT value, sum(occurrences) AS total, max(reportedAt) AS stamp
+      FROM (
+        SELECT key AS position, value, value ->> 'count' AS occurrences, value ->> 'lastAt' AS reportedAt
+        FROM ${dropRuntimeErrors}, json_each(${dropRuntimeErrors.errors})
+        WHERE ${dropRuntimeErrors.dropId} = ${dropId} AND ${dropRuntimeErrors.version} = ${version}
+        UNION ALL
+        SELECT key + ${MAX_ERRORS}, value, 1, ${now} FROM json_each(${JSON.stringify(reports)})
       )
-      if (same) {
-        same.count++
-        same.lastAt = now
-      } else errors.push({ ...report, count: 1, lastAt: now })
-    }
-    errors.sort((a, b) => b.lastAt - a.lastAt)
-    const row = { version, errors: errors.slice(0, MAX_ERRORS), updatedAt: now }
-    const written = entry
-      ? await db
-          .update(dropRuntimeErrors)
-          .set(row)
-          .where(and(key, eq(dropRuntimeErrors.version, entry.version), eq(dropRuntimeErrors.errors, entry.errors)))
-          .returning(returning)
-      : await db
-          .insert(dropRuntimeErrors)
-          .values({ dropId, ...row })
-          .onConflictDoNothing()
-          .returning(returning)
-    if (written.length) return row.errors
-  }
+      GROUP BY value -> 'kind', value -> 'message', value -> 'source', value -> 'page'
+      ORDER BY stamp DESC, min(position)
+      LIMIT ${MAX_ERRORS}
+    )
+  )`
+  const [stored] = await db
+    .insert(dropRuntimeErrors)
+    .values({ dropId, version, errors, updatedAt: now })
+    .onConflictDoUpdate({
+      target: dropRuntimeErrors.dropId,
+      set: {
+        version,
+        errors: sql`excluded.errors`,
+        updatedAt: sql`max(${dropRuntimeErrors.updatedAt}, excluded.updated_at)`,
+      },
+      setWhere: lte(dropRuntimeErrors.version, version),
+    })
+    .returning({ errors: dropRuntimeErrors.errors })
+  return stored?.errors
 }
 
 export async function runtimeErrors(dropId: string, version: number): Promise<DropRuntimeError[]> {
