@@ -4077,7 +4077,15 @@ watch(
             <Icon :name="SHARE_ICONS[drop.share]" class="size-3 shrink-0" />
             <span class="truncate">{{ drop.slug || drop.link }}{{ appAt }}</span>
           </span>
-          <LazyUiSelect v-if="pages.length > 1" v-model="page" class="w-40 font-mono" :items="pages" size="xs" />
+          <select
+            v-if="pages.length > 1"
+            v-model="page"
+            v-memo="[pages, page]"
+            aria-label="App page"
+            class="h-7 w-40 cursor-pointer truncate rounded-md bg-default px-2 font-mono text-xs ring ring-default focus-visible:outline-2 focus-visible:outline-inverted"
+          >
+            <option v-for="path in pages" :key="path" :value="path">{{ path }}</option>
+          </select>
         </div>
 
         <ViewerTopNav
