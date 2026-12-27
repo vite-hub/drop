@@ -168,3 +168,36 @@ test("a failed language load can be retried on the next edit", async () => {
     vi.unstubAllGlobals()
   }
 })
+
+test("typing in multiline code resumes both themes at a complete line and invalidates earlier edits", async () => {
+  await prepareLanguage("javascript")
+  const { shiki } = await loadHighlighter("js", ["github-light", "github-dark"])
+  const [plugin] = CodeHighlight.config.addProseMirrorPlugins()
+  const block = schema.node(
+    "codeBlock",
+    { language: "js" },
+    schema.text("const a = 1\r\n/* 🦊\ncomment\n*/ const b = 2"),
+  )
+  let state = EditorState.create({ doc: schema.node("doc", null, [block, block]), plugins: [plugin] })
+  const edit = (text, offset, remove = 0) => {
+    const pos = state.doc.firstChild.nodeSize + 1 + offset
+    state = state.apply(state.tr.insertText(text, pos, pos + remove))
+    const fresh = schema.nodeFromJSON(state.doc.toJSON())
+    assert.deepEqual(shown(plugin.getState(state), state.doc), shown(decorate(fresh), fresh))
+  }
+  const cursor = block.textContent.indexOf("comment")
+  edit("a", cursor)
+  const spy = vi.spyOn(shiki, "codeToTokens")
+  try {
+    edit("b", cursor + 1)
+    assert.equal(spy.mock.calls[0][0], "abcomment\n*/ const b = 2")
+  } finally {
+    spy.mockRestore()
+  }
+  edit("*/\n", cursor)
+  edit("`", block.textContent.indexOf("/*"), 2)
+  edit("`", cursor)
+  edit("", 0, cursor)
+  edit("\n", 0)
+  edit("x", 0)
+})
