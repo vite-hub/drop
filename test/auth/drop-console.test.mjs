@@ -115,7 +115,7 @@ test("storage counts retained files, previous versions and code images once, inc
   ])
 })
 
-test("console metrics walk only reachable folders and count their active publications", async () => {
+test("console metrics skip hidden subtrees and look up active publications by rowid", async () => {
   state.expiryDays = 30
   insertDrop("root", { kind: "folder" })
   insertDrop("nested", { kind: "folder", parent_id: "root", created_at: 1, last_accessed_at: null })
@@ -130,7 +130,12 @@ test("console metrics walk only reachable folders and count their active publica
   }
 
   const { rows } = await analytics.run({ days: 30 }, { app: {} })
-  assert.deepEqual(rows.map((row) => row.published), [1])
-  assert.doesNotMatch(planOf(queries.at(-1)), /drops_parent_idx/)
+  assert.deepEqual(
+    rows.map((row) => row.published),
+    [1],
+  )
+  const plan = planOf(queries.at(-1))
+  assert.match(plan, /drops_parent_idx/)
+  assert.match(plan, /SEARCH d USING INTEGER PRIMARY KEY/)
   assert.equal((await storage.run({}, { app: {} })).unopened, 1)
 })
