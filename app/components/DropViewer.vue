@@ -1011,6 +1011,10 @@ const inFolder = useFolderReview(drop, {
     !inboxStep && !editing.value && !live.opening.value && !trashed.value && !older.value && !shownVersion.value,
 })
 const { items: folderItems, at: folderAt, listOpen: folderListOpen, shown: folderShown } = inFolder
+const folderList = computed(() => {
+  const folder = drop.value.folderReview?.folder
+  return folder && { to: inFolder.to(folder), folder, items: folderItems.value, link: inFolder.to }
+})
 const folderTabs = computed(
   () => !inInbox.value && !zenOn.value && !trashed.value && folderAt.value >= 0 && folderItems.value.length > 1,
 )
@@ -4001,7 +4005,7 @@ watch(
           :at="folderAt"
           :folder="drop.folderReview.folder.title"
           :items="folderItems"
-          :list="{ to: inFolder.to(drop.folderReview.folder), items: folderItems, link: inFolder.to }"
+          :list="folderList"
           :plain="!folderShown"
           :to="inFolder.to"
           variant="tabs"
@@ -4087,7 +4091,7 @@ watch(
           :at="folderAt"
           :back="`Back to ${drop.folderReview.folder.title}`"
           :items="folderItems"
-          :list="{ to: inFolder.to(drop.folderReview.folder), items: folderItems, link: inFolder.to }"
+          :list="folderList"
           :name="drop.folderReview.folder.title"
           :to="inFolder.to"
           @update:open="folderListOpen = $event"
@@ -4426,7 +4430,7 @@ watch(
                   :open="!phone && folderListOpen"
                   :at="folderAt"
                   :folder="drop.folderReview.folder.title"
-                  :list="{ to: inFolder.to(drop.folderReview.folder), items: folderItems, link: inFolder.to }"
+                  :list="folderList"
                   :items="folderItems"
                   :to="inFolder.to"
                   variant="counter"

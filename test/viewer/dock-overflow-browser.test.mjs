@@ -155,6 +155,8 @@ const entry = `
       drop: event => { picks.value = [...event.dataTransfer.files].map(file => ({ file, url: "" })) },
     }
   }
+  window.useCopy = () => ({ copy: () => {} })
+  window.useRequestURL = () => new URL(location.href)
   window.useNotify = () => ({ done: title => window.toasts.push(title) })
   window.injectSiteCommentFields = () => undefined
   window.injectDropComments = () => ({
@@ -396,7 +398,7 @@ const entry = `
         decision: pageTab,
         ...(inFolder ? {
           below: () => Vue.h(FolderNav, {
-            folder: "Reviews", list: { to: "/drops/folder", items: folderItems, link: folderLink },
+            folder: "Reviews", list: { to: "/drops/folder", folder: { link: "folder", slug: "" }, items: folderItems, link: folderLink },
             items: folderItems, at: 1, to: folderLink,
           }),
         } : {}),

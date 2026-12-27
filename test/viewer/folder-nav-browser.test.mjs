@@ -27,7 +27,7 @@ for (const name of ["ViewerReviewDock", "ViewerFolderNav", "ViewerFolderCells", 
     code =
       code.replace("export default", "const component =") + `\ncomponent.__scopeId = "${id}"; export default component`
   }
-  modules.set(name, code)
+  modules.set(name, code.replace("#shared/links", `${root}shared/links.ts`))
   for (const match of descriptor.scriptSetup.content.matchAll(/"([^"]*)"/g)) candidates.push(...match[1].split(/\s+/))
   for (const match of descriptor.template.content.matchAll(/class="([^"]*)"/g))
     candidates.push(...match[1].split(/\s+/))
@@ -96,6 +96,9 @@ const entry = `
   }
   window.requests = []
   window.failures = []
+  window.copies = []
+  window.useCopy = () => ({ copy: (text, { announce }) => window.copies.push([announce, text]) })
+  window.useRequestURL = () => new URL(location.href)
   window.useNotify = () => ({ fail: (title) => window.failures.push(title) })
   window.$fetch = async (url, options) => {
     window.requests.push(options.method + " " + url)
@@ -104,7 +107,7 @@ const entry = `
   const params = new URL(location.href).searchParams
   const titles = params.has("long")
     ? Array.from({ length: 30 }, (_, index) => "Item " + (index + 1))
-    : ["Plan", "Pull request", "Notes", "Second pull request"]
+    : ["Plan", "Pull request", params.has("brackets") ? "[Draft] Notes" : "Notes", "Second pull request"]
   const items = titles.map((title, index) => ({
     id: "d" + index,
     link: "l" + index,
@@ -144,7 +147,7 @@ const entry = `
       const nav = () =>
         Vue.h(FolderNav, {
           folder: drop.value.folderReview.folder.title,
-          list: { to: folder.to(drop.value.folderReview.folder), items: folder.items.value, link: folder.to },
+          list: { to: folder.to(drop.value.folderReview.folder), folder: drop.value.folderReview.folder, items: folder.items.value, link: folder.to },
           items: folder.items.value,
           at: folder.at.value,
           to: folder.to,
@@ -294,6 +297,34 @@ test("Zen peek keeps the folder count reachable from the toolbar", async () => {
   await count.hover()
   await page.mouse.move(0, 0)
   await handle.waitFor()
+}, 30_000)
+
+test("the folder list copies the folder, its link and the open item's link", async () => {
+  await using browser = await chromium.launch()
+  const page = await browser.newPage({ reducedMotion: "reduce" })
+  page.setDefaultTimeout(5000)
+  await open(page, "?at=1&brackets")
+  await page.locator("[data-folder-nav]").waitFor()
+  await page.keyboard.press("[")
+  const list = page.getByRole("navigation", { name: "In Reviews" })
+  for (const name of ["Copy folder", "Copy folder link", "Copy link"])
+    await list.getByRole("button", { name, exact: true }).click()
+  assert.deepEqual(await page.evaluate(() => window.copies), [
+    [
+      "Folder copied",
+      [
+        "[Reviews](https://drop.test/d/f/reviews)",
+        "",
+        "- [Plan](https://drop.test/d/l0/s0)",
+        "- [Pull request](https://drop.test/d/l1/s1)",
+        "- [\\[Draft\\] Notes](https://drop.test/d/l2/s2)",
+        "- [Second pull request](https://drop.test/d/l3/s3)",
+      ].join("\n"),
+    ],
+    ["Folder link copied", "https://drop.test/d/f/reviews"],
+    ["Link copied", "https://drop.test/d/l1/s1"],
+  ])
+  assert.equal(await list.isVisible(), true, "the list stays open for another copy")
 }, 30_000)
 
 test("the folder list can be tapped to reach items outside the dot window", async () => {
