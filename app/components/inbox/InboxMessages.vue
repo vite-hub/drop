@@ -18,9 +18,10 @@ const emit = defineEmits<{ open: [item: InboxItem]; hold: [id: string | undefine
 
 const now = useNow({ scheduler: (update) => useIntervalFn(update, 60_000) })
 const rows = computed(() => {
+  const label = inboxDayLabel(now.value)
   let last: string | undefined
   return inboxGroups(items).map((group) => {
-    const day = inboxDay(group.head.createdAt, now.value)
+    const day = label(group.head.createdAt)
     const heading = day === last ? undefined : day
     last = day
     const fading = group.items.find((entry) => leaving.has(entry.id))

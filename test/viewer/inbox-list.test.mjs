@@ -1,10 +1,10 @@
 import assert from "node:assert/strict"
-import { test } from "vite-plus/test"
+import { test, vi } from "vite-plus/test"
 import { inboxSnoozeOptions } from "../../app/utils/inbox-snooze.ts"
 import {
   conversationNeedsRefresh,
   followable,
-  inboxDay,
+  inboxDayLabel,
   inboxDropTarget,
   inboxGroups,
   inboxPreview,
@@ -157,12 +157,42 @@ test("an item that leaves the list while it is open keeps its place between its 
 })
 
 test("rows are headed Today, Yesterday, then the date", () => {
-  const now = new Date(2026, 5, 10, 9)
-  assert.equal(inboxDay(new Date(2026, 5, 10, 0, 1).getTime(), now), "Today")
-  assert.equal(inboxDay(new Date(2026, 5, 9, 23, 59).getTime(), now), "Yesterday")
-  assert.match(inboxDay(new Date(2026, 5, 3, 12).getTime(), now), /3/)
-  assert.doesNotMatch(inboxDay(new Date(2026, 5, 3, 12).getTime(), now), /2026/)
-  assert.match(inboxDay(new Date(2025, 5, 3, 12).getTime(), now), /2025/)
+  const label = inboxDayLabel(new Date(2026, 5, 10, 9))
+  assert.equal(label(new Date(2026, 5, 10, 0, 1).getTime()), "Today")
+  assert.equal(label(new Date(2026, 5, 9, 23, 59).getTime()), "Yesterday")
+  assert.match(label(new Date(2026, 5, 3, 12).getTime()), /3/)
+  assert.doesNotMatch(label(new Date(2026, 5, 3, 12).getTime()), /2026/)
+  assert.match(label(new Date(2025, 5, 3, 12).getTime()), /2025/)
+})
+
+test("older headings reuse one formatter per year style only within a list update", () => {
+  const formatters = vi.spyOn(Intl, "DateTimeFormat")
+  try {
+    const now = new Date(2026, 0, 4)
+    const label = inboxDayLabel(now)
+    label(now.getTime())
+    label(new Date(2026, 0, 3).getTime())
+    assert.equal(formatters.mock.calls.length, 0)
+    for (const year of [2026, 2025, 2024]) {
+      for (const day of [1, 2]) {
+        const date = new Date(year, 0, day)
+        assert.equal(
+          label(date.getTime()),
+          date.toLocaleDateString(undefined, {
+            weekday: "short",
+            day: "numeric",
+            month: "short",
+            ...(year === 2026 ? {} : { year: "numeric" }),
+          }),
+        )
+      }
+    }
+    assert.equal(formatters.mock.calls.length, 2)
+    inboxDayLabel(now)(new Date(2026, 0, 1).getTime())
+    assert.equal(formatters.mock.calls.length, 3)
+  } finally {
+    formatters.mockRestore()
+  }
 })
 
 test("messages group by conversation, whatever they attach", () => {
