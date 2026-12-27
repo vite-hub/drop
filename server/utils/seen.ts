@@ -20,29 +20,26 @@ function fromOthers(who: Identity) {
 export async function markSeen(event: H3Event, dropId: string, who: Identity) {
   assertBodySize(event, 1024 * 1024)
   const { messages: ids } = await readValidatedBody(event, SeenBody)
-  let changed = false
-  for (const chunk of chunkParameters([...new Set(ids)], { reserved: 6 })) {
-    const inserted = await db
-      .insert(dropSeen)
-      .select(
-        db
-          .select({ userId: sql<string>`${who.userId}`.as("user_id"), messageId: messages.id })
-          .from(messages)
-          .innerJoin(threads, eq(threads.id, messages.threadId))
-          .where(
-            and(
-              inArray(threads.subjectKind, ["drop", "site"]),
-              eq(threads.subjectId, dropId),
-              fromOthers(who),
-              inArray(messages.id, chunk),
-            ),
+  if (!ids.length) return
+  const inserted = await db
+    .insert(dropSeen)
+    .select(
+      db
+        .select({ userId: sql<string>`${who.userId}`.as("user_id"), messageId: messages.id })
+        .from(messages)
+        .innerJoin(threads, eq(threads.id, messages.threadId))
+        .where(
+          and(
+            inArray(threads.subjectKind, ["drop", "site"]),
+            eq(threads.subjectId, dropId),
+            fromOthers(who),
+            inArray(messages.id, sql`(SELECT value FROM json_each(${JSON.stringify(ids)}))`),
           ),
-      )
-      .onConflictDoNothing()
-      .returning({ id: dropSeen.messageId })
-    if (inserted.length) changed = true
-  }
-  if (changed) await notifyInbox([who.userId], event)
+        ),
+    )
+    .onConflictDoNothing()
+    .returning({ id: dropSeen.messageId })
+  if (inserted.length) await notifyInbox([who.userId], event)
 }
 
 function unreadWhere(chunk: string[], who: Identity) {
