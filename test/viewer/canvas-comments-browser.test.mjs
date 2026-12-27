@@ -255,6 +255,73 @@ test("a pan with areas on the canvas measures their items once a frame, not once
   assert.ok(recalcs <= 90, `30 pans recalculated styles ${recalcs} times`)
 }, 30_000)
 
+test("canvas zoom keeps pen paths and scales their tips with the transformed target", async ({ onTestFinished }) => {
+  const browser = await chromium.launch()
+  onTestFinished(() => browser.close())
+  const { page, frame } = await open(browser)
+  await frame.evaluate(() => {
+    document.querySelector("#v-two p").style.transform = "scale(.75, .5)"
+  })
+  const ink = {
+    w: 120,
+    h: 60,
+    strokes: [
+      {
+        tool: "pen",
+        width: 4,
+        color: "#123456",
+        points: [
+          [0, 0],
+          [120, 60],
+        ],
+      },
+    ],
+  }
+  await page.evaluate((m) => send({ type: "markers", markers: [m] }), { ...marker, selector: "#v-two p", ink })
+  const path = frame.locator("drop-comments .marks .inkp path")
+  await path.waitFor()
+  await frame.waitForTimeout(250)
+  const result = await path.evaluate(async (line) => {
+    const target = document.querySelector("#v-two p")
+    const before = target.getBoundingClientRect().width
+    document.body.dispatchEvent(
+      new WheelEvent("wheel", {
+        ctrlKey: true,
+        deltaY: -24,
+        clientX: 600,
+        clientY: 40,
+        bubbles: true,
+        cancelable: true,
+      }),
+    )
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    const item = target.getBoundingClientRect()
+    const root = document.querySelector("drop-comments").shadowRoot
+    const current = root.querySelector(".marks .inkp path")
+    const bounds = current.getBoundingClientRect()
+    const pin = root.querySelector('.marks [data-slot="comment-mark-pin"]').getBoundingClientRect()
+    const tip = Number(current.getAttribute("stroke-width")) * current.getScreenCTM().a
+    const variant = document.querySelector("#v-two")
+    variant.style.setProperty("transform", variant.style.transform + " scaleY(.5)", "important")
+    document.dispatchEvent(new Event("canvasmove"))
+    const stretched = root.querySelector(".marks .inkp path")
+    const narrowTip = Number(stretched.getAttribute("stroke-width")) * stretched.getScreenCTM().a
+    return {
+      same: current === line,
+      zoom: item.width / before,
+      left: bounds.left - (item.left + item.width * 0.1),
+      top: bounds.top - (item.top + item.height * 0.1),
+      pin: pin.left + pin.width / 2 - bounds.left,
+      width: bounds.width - item.width / 2,
+      tip: tip - (4 * item.width) / 240,
+      narrowTip: narrowTip - tip / 2,
+    }
+  })
+  assert.ok(result.zoom > 1.2)
+  for (const key of ["left", "top", "pin", "width", "tip", "narrowTip"]) assert.ok(Math.abs(result[key]) < 0.2, key)
+  assert.ok(result.same, "zoom reuses the saved path")
+}, 30_000)
+
 test("canvasmove repositions existing area and pin nodes in place without reshow rebuilds, and unobserves removed targets", async () => {
   await using browser = await chromium.launch()
   const { page, frame } = await open(browser)

@@ -438,14 +438,30 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
    * A Marker comment's strokes, over its area at page coordinates. They were saved in pixels of the area as drawn, so
    * they stretch with it when the anchor reflows, and their tips scale with its narrower side.
    */
-  function drawInk(parentEl, box, m, left, top, width, height) {
+  function drawInk(parentEl, box, m, left, top, width, height, variant) {
     const svg = document.createElementNS(SVG, "svg");
     svg.setAttribute("class", m.resolved ? "inkp done" : "inkp");
     svg.style.left = left + "px"; svg.style.top = top + "px";
-    commentInk.replay(m.ink, svg, width, height);
+    const ink = m.ink;
+    let scalable = variant && width && height && ink.strokes.every((s) => s.tool === "pen" || s.tool === "marker");
+    const scale = scalable ? Math.min(width / ink.w, height / ink.h) : 1;
+    const baseW = width / scale, baseH = height / scale;
+    commentInk.replay(ink, svg, baseW, baseH);
+    if (scalable) { svg.style.transformOrigin = "0 0"; svg.style.scale = String(scale); }
+    function resize(w, h) {
+      const next = w / baseW;
+      if (scalable && Math.abs(h - baseH * next) < .01) {
+        svg.style.scale = String(next);
+        return;
+      }
+      scalable = false;
+      svg.style.scale = "";
+      svg.replaceChildren();
+      commentInk.replay(ink, svg, w, h);
+    }
     box.dataset.ink = "";
     parentEl.appendChild(svg);
-    return svg;
+    return { svg, resize };
   }
 
   // Comark's zoom (comark-zoom) shows a copy of an item, such as an annotated screenshot, with a layer over the copy.
@@ -786,12 +802,12 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
 
   let moved = null;
   const vBox = (v, r = v.getBoundingClientRect()) => r.width && r.height ? { v, l: r.left + scrollX, t: r.top + scrollY, w: r.width, h: r.height } : null;
-  const track = (vr, el, x, y, dx, dy, w, h, dw = 0, dh = 0, svg, ink) => vr && moved.push([vr.v, el, (x - vr.l) / vr.w, (y - vr.t) / vr.h, dx, dy, w == null ? -1 : w / vr.w, h / vr.h, dw, dh, w + dw, h + dh, svg, ink]);
+  const track = (vr, el, x, y, dx, dy, w, h, dw = 0, dh = 0, ink) => vr && moved.push([vr.v, el, (x - vr.l) / vr.w, (y - vr.t) / vr.h, dx, dy, w == null ? -1 : w / vr.w, h / vr.h, dw, dh, w + dw, h + dh, ink]);
   function repositionCanvas() {
     if (zoom || (markers.length && !moved)) return render();
     const rs = new Map();
     for (const t of moved || []) {
-      if (!t[0].isConnected || !t[1].isConnected || (t[12] && !t[12].isConnected)) return render();
+      if (!t[0].isConnected || !t[1].isConnected || (t[12] && !t[12].svg.isConnected)) return render();
       if (!rs.has(t[0])) { const b = vBox(t[0]); if (!b) return render(); rs.set(t[0], b); }
     }
     for (const t of moved || []) {
@@ -801,9 +817,9 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
         const w = t[6] * r.w + t[8], h = t[7] * r.h + t[9];
         if (Math.abs(w - t[10]) > .1 || Math.abs(h - t[11]) > .1) {
           t[10] = w; t[11] = h; s.width = w + "px"; s.height = h + "px";
-          if (t[12]) { t[12].replaceChildren(); commentInk.replay(t[13], t[12], w, h); }
+          if (t[12]) t[12].resize(w, h);
         }
-        if (t[12]) { t[12].style.left = x + "px"; t[12].style.top = y + "px"; }
+        if (t[12]) { t[12].svg.style.left = x + "px"; t[12].svg.style.top = y + "px"; }
       }
     }
     placeDraft();
@@ -915,7 +931,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
         x = b.left + (m.ox / 1000) * b.width; y = b.top + (m.oy / 1000) * b.height;
         if (m.ow || m.oh) {
           const w = (m.ow / 1000) * b.width, h = (m.oh / 1000) * b.height, box = areaBox(into, x, y, w, h, m);
-          track(v, box, x, y, 0, 0, w, h, 0, 0, m.ink ? drawInk(into, box, m, x, y, w, h) : null, m.ink);
+          track(v, box, x, y, 0, 0, w, h, 0, 0, m.ink ? drawInk(into, box, m, x, y, w, h, v) : null);
         }
       } else {
         if (railedHere) { railed.push({ m, range, last, lines }); continue; }
