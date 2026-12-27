@@ -64,16 +64,17 @@ export function useLatestVersion(
   })
   watch([latest, waits, () => drop.value.id], ([announced, waiting, id], _before, onCleanup) => {
     if (announced <= drop.value.version) return
-    let stale = false
+    const controller = new AbortController()
+    const { signal } = controller
     retryDelay.value = 250
     onCleanup(() => {
-      stale = true
+      controller.abort()
       retry.stop()
     })
-    const current = () => !stale && enabled() && announced > drop.value.version
+    const current = () => !signal.aborted && enabled() && announced > drop.value.version
     const resolveNotice = async () => {
       if (!current()) return
-      const target = await $fetch<DropLink>(`/api/links/${drop.value.link}`).catch(() => null)
+      const target = await $fetch<DropLink>(`/api/links/${drop.value.link}`, { signal }).catch(() => null)
       if (!current()) return
       if (target && target.latest < announced) {
         retry.start(() => {
@@ -93,7 +94,7 @@ export function useLatestVersion(
         return
       }
       await follow()
-      if (notice && !stale && drop.value.version === version) say(version, showChanges)
+      if (notice && !signal.aborted && drop.value.version === version) say(version, showChanges)
     }
     return resolveNotice()
   })
