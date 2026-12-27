@@ -2929,6 +2929,7 @@ export const OPAQUE_ORIGIN_SHIM = String.raw`(() => {
 
 const ERROR_REPORTER = String.raw`(() => {
   const seen = new Set();
+  const full = () => seen.size >= 20;
   const text = (value) => {
     if (value instanceof Error) return value.name + ": " + value.message;
     if (typeof value === "string") return value;
@@ -2937,19 +2938,22 @@ const ERROR_REPORTER = String.raw`(() => {
   const report = (kind, message, source) => {
     message = String(message || "").slice(0, 500);
     const key = kind + message + (source || "");
-    if (!message || seen.has(key) || seen.size >= 20) return;
+    if (!message || seen.has(key) || full()) return;
     seen.add(key);
     parent.postMessage({ __drop: true, type: "runtime-error", kind, message, source: source ? String(source).slice(0, 300) : undefined }, "*");
   };
   addEventListener("error", (event) => {
+    if (full()) return;
     const target = event.target;
     if (target && target !== window && (target.src || target.href)) return report("load", "Failed to load " + String(target.src || target.href).replace(location.origin, ""), target.tagName && target.tagName.toLowerCase());
     report("error", event.error ? text(event.error) : event.message, event.filename ? event.filename.replace(location.origin, "") + ":" + event.lineno : undefined);
   }, true);
-  addEventListener("unhandledrejection", (event) => report("rejection", "Unhandled rejection: " + text(event.reason)));
+  addEventListener("unhandledrejection", (event) => {
+    if (!full()) report("rejection", "Unhandled rejection: " + text(event.reason));
+  });
   const original = console.error;
   console.error = function (...args) {
-    report("console", args.map(text).join(" "));
+    if (!full()) report("console", args.map(text).join(" "));
     return original.apply(this, args);
   };
 })();`
