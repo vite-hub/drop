@@ -167,7 +167,7 @@ function walk(event: KeyboardEvent) {
   const at = order.value.findIndex((drop) => drop.id === selected.value)
   const next = order.value[Math.min(order.value.length - 1, Math.max(0, at === -1 ? 0 : at + step))]!
   if (wide.value) selected.value = next.id
-  list.value?.querySelector<HTMLElement>(`[data-id="${next.id}"] a`)?.focus()
+  warm.focus(event, list.value?.querySelector<HTMLElement>(`[data-id="${next.id}"] a`))
 }
 async function trashOne(drop: DropSummary) {
   if ((await remove(drop)) && selected.value === drop.id) selected.value = null
@@ -442,6 +442,7 @@ async function newTeamFolder() {
               ref="list"
               @focusin="warm.focusin"
               @keydown="walk"
+              @keyup="warm.keyup"
               @pointerdown="warm.pointerdown"
               @pointerleave="warm.pointerleave"
               @pointerover="warm.pointerover"
