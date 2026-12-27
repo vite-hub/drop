@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { beforeEach, test, vi } from "vite-plus/test"
-import { insertDrop, insertVersion, migrate, reset, sql, state, who } from "../cost/harness.mjs"
+import { insertDrop, insertVersion, migrate, planOf, queries, reset, sql, state, who } from "../cost/harness.mjs"
 import { DAY_MS } from "../../shared/expiry.ts"
 
 const { default: analytics } = await import("../../server/operations/drop/analytics.ts")
@@ -113,4 +113,29 @@ test("storage counts retained files, previous versions and code images once, inc
     { category: "current", kind: "markdown", items: 1, bytes: 12 },
     { category: "history", kind: "markdown", items: 1, bytes: 5 },
   ])
+})
+
+test("console metrics skip hidden subtrees and look up active publications by rowid", async () => {
+  state.expiryDays = 30
+  insertDrop("root", { kind: "folder" })
+  insertDrop("nested", { kind: "folder", parent_id: "root", created_at: 1, last_accessed_at: null })
+  insertDrop("hidden", { kind: "folder", parent_id: "nested", quarantined_at: today })
+  insertDrop("deleted", { kind: "folder", parent_id: "nested", trashed_at: today })
+  const common = { parent_id: "nested", created_at: start, publication_intent: "explicit" }
+  insertDrop("page", { ...common, visibility: "private" })
+  insertDrop("draft", { ...common, draft_image: 1 })
+  insertDrop("note", { ...common, role: "notes" })
+  for (const parent_id of ["hidden", "deleted", "page", "missing"]) {
+    insertDrop(parent_id + "-child", { ...common, parent_id })
+  }
+
+  const { rows } = await analytics.run({ days: 30 }, { app: {} })
+  assert.deepEqual(
+    rows.map((row) => row.published),
+    [1],
+  )
+  const plan = planOf(queries.at(-1))
+  assert.match(plan, /drops_parent_idx/)
+  assert.match(plan, /SEARCH d USING INTEGER PRIMARY KEY/)
+  assert.equal((await storage.run({}, { app: {} })).unopened, 1)
 })
