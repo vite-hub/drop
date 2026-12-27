@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { test } from "vite-plus/test"
+import { test, vi } from "vite-plus/test"
 import { sql, queries, migrate, reset, insertDrop, who } from "./harness.mjs"
 const { addThread } = await import("../../server/utils/comments.ts")
 const { findDrop } = await import("../../server/utils/drops.ts")
@@ -97,3 +97,34 @@ test("chat uses creation times and keeps version and ordering rules when threads
   )
   assert.equal(current.cursor, 3)
 })
+
+for (const at of [3, 4, 5]) {
+  test(`chat keeps a concurrent reply in another thread when the selected thread changes again at ${at}`, async () => {
+    const { drop, first } = await seed(2)
+    reply(first, 3)
+    const prepare = sql.prepare.bind(sql)
+    let reads = 0
+    const spy = vi.spyOn(sql, "prepare").mockImplementation((query) => {
+      if (query.includes('from "vitehub_comment_threads"') && ++reads === 2) {
+        const insert = prepare(
+          "INSERT INTO vitehub_comment_messages (id, thread_id, body, author_id, author_name, mentions, attachments, created_at) VALUES (?, ?, 'More', 'owner', 'Owner', '[]', '[]', ?)",
+        )
+        insert.run("other", "thread-2", Math.min(at, 4))
+        insert.run("later", first.id, at)
+      }
+      return prepare(query)
+    })
+    try {
+      const current = await chatOf(drop, who, 2)
+      const next = await chatOf(drop, who, current.cursor)
+      assert.deepEqual([...current.entries, ...next.entries].map((entry) => entry.messageId).sort(), [
+        "later",
+        "other",
+        "reply",
+      ])
+      assert.equal(next.cursor, at)
+    } finally {
+      spy.mockRestore()
+    }
+  })
+}
