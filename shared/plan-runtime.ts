@@ -2417,6 +2417,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
       const replies = note.replies.length ? [el("ul", ...note.replies.map((reply) => el("li", ...said(reply))))] : [];
       return Object.assign(el("li", where, ...said(note), ...suggestion, ...replies), { value: note.n });
     });
+    const shapeRisk = legacyAreaRisk();
     const places = notes.map((note) => {
       if (note.kind === "page") return null;
       if (note.kind === "text") {
@@ -2426,7 +2427,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
         end.collapse(false);
         return end;
       }
-      const target = elementForMarker(note);
+      const target = elementForMarker(note, shapeRisk);
       if (!target) return null;
       const range = document.createRange();
       if (/^(img|video|svg|table|iframe|canvas)$/i.test(target.localName)) range.setStartAfter(target);
