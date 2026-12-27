@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { beforeEach, test } from "vite-plus/test"
-import { sql, migrate, reset, insertDrop, roundTrips } from "../cost/harness.mjs"
+import { sql, migrate, reset, insertDrop, roundTrips, queries, planOf } from "../cost/harness.mjs"
 const { peeksOf, PEEK_INSIDE, PEEK_TEXT } = await import("../../server/utils/drops/peeks.ts")
 
 migrate()
@@ -96,4 +96,14 @@ test("previews fetch excerpts with the cards, even across a full batch of folder
     }
   }
   assert.equal(await roundTrips(() => peeksOf("owner", folders)), 2)
+})
+
+test("a dashboard batch looks up cards and their children without scanning the owner's drops", async () => {
+  const ids = Array.from({ length: 24 }, (_, i) => `card${i}`)
+  for (const [i, id] of ids.entries()) insertDrop(id, { kind: i % 3 === 0 ? "folder" : "markdown" })
+  const start = queries.length
+  await peeksOf("owner", ids)
+  const [cards, children] = queries.slice(start).map(planOf)
+  assert.match(cards, /SEARCH drops .*\(id=\?\)/)
+  assert.match(children, /SEARCH drops .*\(parent_id=\?\)/)
 })
