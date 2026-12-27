@@ -275,6 +275,32 @@ for (const kind of ["MCP note", "layer reorder"])
     board.stop()
   })
 
+test("a remote edit restores only the changed shape when layers stay in place", async () => {
+  vi.useFakeTimers()
+  const first = { id: "first", index: "a0", version: 1, versionNonce: 10 }
+  const second = { id: "second", index: "a1", version: 1, versionNonce: 20 }
+  const edited = { ...second, versionNonce: 15, x: 42 }
+  const emit = vi.fn()
+  const { sync } = viewerSync({}, async () => ({ snapshot: { elements: [first, edited] }, decisionRevision: 42 }), emit)
+  const ex = {
+    restoreElements: vi.fn((elements) => elements),
+    reconcileElements: (local, remote) => [local[0], ...remote],
+    CaptureUpdateAction: { NEVER: "NEVER" },
+  }
+  let scene = [first, second]
+  const api = {
+    getSceneElementsIncludingDeleted: () => scene,
+    getAppState: () => ({}),
+    updateScene: ({ elements }) => (scene = elements),
+  }
+  const board = sync(ex, api, scene, false, scene)
+  await vi.advanceTimersByTimeAsync(3000)
+  assert.deepEqual(scene, [first, edited])
+  assert.deepEqual(emit.mock.lastCall, ["revision", 42])
+  assert.deepEqual(ex.restoreElements.mock.calls[0][0], [edited])
+  board.stop()
+})
+
 function pollingBoard(fetch, options) {
   const { sync, restoreSnapshot } = viewerSync({}, fetch, () => {}, options)
   const ex = {
