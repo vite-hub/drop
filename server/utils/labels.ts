@@ -1,5 +1,5 @@
 import { avatar } from "unlogo"
-import { and, eq, inArray, notExists, sql } from "drizzle-orm"
+import { and, between, eq, inArray, notExists, sql } from "drizzle-orm"
 import { HTTPError } from "vite-hub/server"
 import * as v from "valibot"
 import { chunkParameters, db } from "vite-hub/database"
@@ -149,19 +149,21 @@ function hashColor(text: string) {
 
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
-function keyCandidates(name: string): string[] {
+function keyCandidates(name: string, wanted?: string) {
   const letters = lastSegment(name)
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toUpperCase()
     .replace(/[^A-Z]/g, "")
   const base = (letters || "PROJ").slice(0, 4).padEnd(4, "X")
-  const out = new Set([base])
+  const out = new Set<string>()
+  if (wanted && KEY_PATTERN.test(wanted)) out.add(wanted)
+  out.add(base)
   for (const a of ALPHABET) out.add(base.slice(0, 3) + a)
   for (const a of ALPHABET) for (const b of ALPHABET) out.add(base.slice(0, 2) + a + b)
   out.delete(GENERAL_KEY)
   out.delete(LEGACY_GENERAL_KEY)
-  return [...out]
+  return out
 }
 
 const lastSegment = (name: string) =>
@@ -228,12 +230,9 @@ async function resolveLabel(ownerId: string, source: LabelSource | undefined, in
     if (adopted) return syncLabel(adopted, input)
   }
   const name = input?.name ?? project ?? lastSegment(ref)
-  const wanted = input?.key?.toUpperCase()
-  const candidates = [
-    ...(wanted && KEY_PATTERN.test(wanted) && wanted !== GENERAL_KEY && wanted !== LEGACY_GENERAL_KEY ? [wanted] : []),
-    ...keyCandidates(name),
-  ]
-  for (const key of new Set(candidates)) {
+  const candidates = keyCandidates(name, input?.key?.toUpperCase())
+  let conflicts = 0
+  for (const key of candidates) {
     const [created] = await db
       .insert(dropLabels)
       .values({
@@ -248,6 +247,14 @@ async function resolveLabel(ownerId: string, source: LabelSource | undefined, in
       .onConflictDoNothing()
       .returning()
     if (created) return created
+    if (++conflicts === 2) {
+      const prefix = key.slice(0, 2)
+      const occupied = await db
+        .select({ key: dropLabels.key })
+        .from(dropLabels)
+        .where(and(eq(dropLabels.ownerId, ownerId), between(dropLabels.key, prefix + "AA", prefix + "ZZ")))
+      for (const row of occupied) candidates.delete(row.key)
+    }
     const [raced] = await lookup()
     if (raced) return syncLabel(raced, input)
   }
