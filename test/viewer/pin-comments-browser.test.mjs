@@ -226,7 +226,10 @@ test("an earlier area follows a moved paragraph while its label is unique", asyn
   await post()
   assert.equal(await area.count(), 0)
   assert.equal(await second.count(), 0)
-  assert.deepEqual(await page.evaluate(() => posts.findLast((message) => message.type === "unplaced").ids), ["c1", "c2"])
+  assert.deepEqual(await page.evaluate(() => posts.findLast((message) => message.type === "unplaced").ids), [
+    "c1",
+    "c2",
+  ])
 })
 
 test("an edited list item cannot restore an earlier area with an unknown layout", async () => {
