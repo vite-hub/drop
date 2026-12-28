@@ -225,7 +225,7 @@ if (import.meta.client && route.query.billing === "done") {
           <UiButton :disabled="full || !email.trim()" label="Invite" :loading="inviting" type="submit" />
         </form>
         <div class="overflow-hidden rounded-lg border border-default">
-          <ul class="divide-y divide-default text-sm">
+          <ul v-memo="[detail, status, me?.id, team?.role, cancelling]" class="divide-y divide-default text-sm">
             <li v-if="status === 'pending' && !detail" class="flex items-center gap-3 px-4 py-2.5">
               <UiSkeleton class="size-8 rounded-full" />
               <div class="flex-1 space-y-1.5">
