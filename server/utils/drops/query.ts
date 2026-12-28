@@ -1416,7 +1416,10 @@ async function bodyOf(
       if (sheets.SPREADSHEET_EXTENSIONS.has(extension) && row.size <= MAX_FILE_BYTES)
         detail.html = await sheets.renderSpreadsheetCached(key, extension, () => readBytes(key), event)
     }
-    detail.url = rawFileUrl(row.blobKey, origin)
+    detail.url =
+      row.kind === "board"
+        ? `${origin}/api/drops/${row.id}/board?raw&v=${row.version}`
+        : rawFileUrl(row.blobKey, origin)
   }
   if (cachedExcerpt === undefined) {
     const { dropExcerpt } = await import("../og")

@@ -161,3 +161,10 @@ test("a members-only Drop logs a signed-out reader's browser error", async () =>
     { message: "Could not open this page", browserError: { kind: "nuxt", path: "/d/abc/plan", level: "error" } },
   ])
 })
+
+test("only raw board downloads reach the board's own view check without membership", async () => {
+  const path = "/api/drops/abc/board"
+  assert.equal((await request(path + "?raw&v=1")).status, 200)
+  assert.equal((await request(path + "?v=1")).status, 401)
+  assert.equal((await request(path + "?raw", "POST")).status, 401)
+})
