@@ -648,7 +648,14 @@ await step("5c. Markdown: the bottom edge and the chat it opens stay above the p
       if (typeFirst) {
         await field.fill("A comment in progress")
         await page.getByRole("button", { name: "Close" }).tap({ timeout: WAIT })
-        await page.locator(".drop-doc .ProseMirror").getByText("Our First stop.").tap()
+        // Opening Chat saves and closes the editor. Resume from the updated reading frame.
+        const updated = await until(async () => {
+          const current = await docFrame(page)
+          return (await current?.getByText("Our First stop.", { exact: true }).isVisible()) && current
+        })
+        await updated.locator("html[data-drop-editable]").waitFor({ state: "attached", timeout: WAIT })
+        await updated.getByText("Our First stop.", { exact: true }).tap({ position: { x: 1, y: 8 }, timeout: WAIT })
+        await updated.locator("drop-comments .ec").waitFor({ state: "visible", timeout: WAIT })
         await page.keyboard.type("Then ")
         await page.locator(".drop-doc .ProseMirror").getByText("Then ").waitFor({ timeout: WAIT })
         await lip.tap({ timeout: WAIT })
