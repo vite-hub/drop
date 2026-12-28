@@ -136,7 +136,7 @@ defineExpose({ focus: () => composer.value?.focus() })
               </span>
               <span class="text-xs text-warning">Replaced by a newer question</span>
             </section>
-            <div v-else-if="item.id === firstQuestion" class="my-1.5 w-full">
+            <div v-else-if="item.id === firstQuestion" class="chat-question my-1.5 w-full">
               <slot name="decision" />
             </div>
           </MessageScrollerItem>
@@ -157,3 +157,31 @@ defineExpose({ focus: () => composer.value?.focus() })
     </div>
   </div>
 </template>
+
+<style scoped>
+.chat-question :deep(.decision:not([data-full]) .frame) {
+  box-shadow: none;
+  border-color: transparent;
+  background: var(--ui-bg-muted);
+}
+.chat-question :deep(.decision:not([data-full]) .head h2) {
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+.chat-question :deep(.opts:not(.cards)) {
+  gap: 6px;
+}
+.chat-question :deep(.opts:not(.cards) .opt) {
+  min-height: 40px;
+  padding: 9px 10px;
+  border: 1px solid var(--ui-border);
+  border-radius: 12px;
+}
+.chat-question :deep(.opt:not(:hover, [aria-pressed="true"], [data-results])) {
+  background: var(--ui-bg);
+}
+.chat-question :deep(.opt[aria-pressed="true"]) {
+  border-color: var(--ui-text-highlighted);
+}
+</style>

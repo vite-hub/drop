@@ -199,9 +199,11 @@ check(
   midway.held && midway.top > 500 && midway.top < 700,
   `a pull from the bottom 15% follows the finger (${midway.top})`,
 )
-check(await rests(true), "and lets go into an open chat")
+check(await rests(true), "and lets go into an open sheet")
 check((await scrolled()) === before, "without scrolling the page under it")
-check(await page.getByRole("log", { name: "Chat" }).isVisible(), "the chat is what opens")
+check((await page.locator("#drop-review [role=tab]").count()) === 0, "the launcher starts with no tabs")
+await page.locator(".launcher").getByRole("button", { name: "Chat" }).tap()
+await page.getByRole("log", { name: "Chat" }).waitFor({ state: "visible", timeout: WAIT })
 check(
   await page.evaluate(() => !document.activeElement?.matches("textarea, input, [contenteditable]")),
   "the keyboard stays down until a field is tapped",
@@ -209,6 +211,8 @@ check(
 await shot("3-chat")
 
 for (const name of ["All comments", "Actions"]) {
+  await page.getByRole("button", { name: "Open tab" }).tap()
+  await page.getByRole("menuitem", { name }).tap()
   const tab = page.getByRole("tab", { name })
   await tab.tap()
   const box = await tab.boundingBox()

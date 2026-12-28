@@ -1532,7 +1532,7 @@ test("Copy prompt includes waiting feedback older than the page list", async () 
   const elsewhere = await json(await count(body.token, "/contact"))
   assert.deepEqual([elsewhere.threads.length, elsewhere.waiting], [0, 1])
   const { prompt } = await openPost(post("/api/review/open", { token: body.token, prompt: true }))
-  assert.match(prompt, /^Resolve my comments on https:/)
+  assert.match(prompt, /^https:/)
 })
 
 test("copying one or all waiting comments reads no screenshots or attachments", async () => {
@@ -1543,11 +1543,8 @@ test("copying one or all waiting comments reads no screenshots or attachments", 
   const review = await findDrop("site")
   const link = "https://drop.example/d/site/site"
   queries.length = 0
-  assert.equal(
-    await sitePrompt(review, who, link, SITE, 1),
-    `Resolve only my comment #1 on ${link}?path=%2Fpricing&comment=1`,
-  )
-  assert.equal(await sitePrompt(review, who, link, SITE), `Resolve my comments on ${link}?threads=1`)
+  assert.equal(await sitePrompt(review, who, link, SITE, 1), `${link}?path=%2Fpricing&comment=1`)
+  assert.equal(await sitePrompt(review, who, link, SITE), `${link}?threads=1`)
   assert.equal(
     queries.some(({ query }) => /\b(drops|comment_attachments)\b/i.test(query)),
     false,
@@ -1575,7 +1572,7 @@ test("a comment prompt takes just its thread, screenshot selection and saved pre
     openPost(post("/api/review/open", { token, prompt: true, comment, path: "/elsewhere" }))
   const { link, prompt } = await copy(2)
   const target = `${link}?preview=pr12-acme&path=%2Fpricing%3Fplan%3Dpro%23faq&pr=12&commit=abc1234&comment=2`
-  assert.equal(prompt, `Resolve only my comment #2 on ${target}`)
+  assert.equal(prompt, target)
   assert.equal((await copy(3)).prompt, null)
   assert.equal((await copy(2, (await token("https://pr13-acme.preview.example.com")).body.token)).prompt, null)
   assert.deepEqual(threads(), before)
@@ -1618,7 +1615,7 @@ test("the prompt includes waiting threads, a comment link includes only its thre
   const copied = await openPost(post("/api/review/open", { token: body.token, prompt: true }))
   assert.equal((await openPost(post("/api/review/open", { token: body.token, prompt: true, comment: 2 }))).prompt, null)
   const link = `${copied.link}?threads=1`
-  assert.equal(copied.prompt, `Resolve my comments on ${link}`)
+  assert.equal(copied.prompt, link)
   const { default: access } = await import("../../server/middleware/0.drop-access.ts")
   const readMarkdown = async (href) => {
     const url = new URL(href)
@@ -1712,7 +1709,7 @@ test("an agent on a pull request finds the review by its preview's address, says
   const copy = () => openPost(post("/api/review/open", { token: ole, prompt: true }))
   const copied = await copy()
   const link = `${copied.link}?preview=pr12-acme&threads=1%2C2`
-  assert.equal(copied.prompt, `Resolve my comments on ${link}`)
+  assert.equal(copied.prompt, link)
   const { default: access } = await import("../../server/middleware/0.drop-access.ts")
   const fetched = await access(request(link.slice(new URL(link).origin.length), { headers: { accept: "*/*" } }))
   const markdown = await fetched.text()

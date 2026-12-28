@@ -45,9 +45,9 @@ const STYLE =
 .btn.on, .zoom-controls [aria-pressed=true] { background: var(--soft); }
 .icon { display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
 .icon:hover { color: var(--fg); }
-.draw { position: fixed; inset: 0; cursor: crosshair; touch-action: none; background: rgb(0 0 0 / .04); }
+.draw { position: fixed; inset: 0; cursor: crosshair; touch-action: none; }
 /* Where a mouse hovers, the page keeps the pointer until the press, so its tooltips and menus open under Comments. */
-@media (hover: hover) and (pointer: fine) { .draw:not(.cover) { pointer-events: none; } }
+@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) { .draw:not(.cover) { pointer-events: none; } }
 .gauge { position: fixed; inset: 0; cursor: default; touch-action: none; }
 .hint { position: fixed; left: 50%; top: 16px; transform: translateX(-50%); padding: 6px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); box-shadow: 0 4px 16px rgb(0 0 0 / .12); white-space: nowrap; }
 .box { position: fixed; border: 2px solid var(--mark); border-radius: 4px; background: color-mix(in oklab, var(--mark) 16%, transparent); pointer-events: none; }
@@ -58,7 +58,7 @@ const STYLE =
 .pop { width: min(288px, 100dvw - 16px); max-height: calc(100dvh - 16px); overflow-y: auto; border: 0; border-radius: 6px 18px 18px 18px; box-shadow: 0 0 0 1px var(--border), 0 2px 4px rgb(0 0 0 / .06), 0 10px 24px -6px rgb(0 0 0 / .18); }
 .pop.above { border-radius: 18px 18px 18px 6px; }
 /* The whole-page box takes the hidden pill's place, at the bottom centre. */
-.pop.docked { width: min(360px, 100dvw - 16px); border-radius: 18px; }
+.pop.docked { width: min(480px, 100dvw - 44px); border-radius: 18px; }
 .pop:has(textarea:focus-visible) { box-shadow: 0 0 0 1px var(--ring), 0 2px 4px rgb(0 0 0 / .06), 0 10px 24px -6px rgb(0 0 0 / .18); }
 .pop .field { border: 0; background: none; }
 .thread { width: min(340px, 100dvw - 16px); max-height: min(448px, 100dvh - 32px); border-radius: 16px; font-size: 13px; line-height: 1.5; }
@@ -122,7 +122,7 @@ const STYLE =
 .compose { flex: none; padding: 8px; border-top: 1px solid var(--border); }
 .pop .compose { padding: 0; border: 0; }
 /* One rounded row, as Drop's comment box: images, the note, and a round send button. */
-.field { display: flex; align-items: flex-end; gap: 7px; padding: 7px; border: 1px solid var(--border); border-radius: 18px; background: var(--bg); }
+.field { display: flex; align-items: center; gap: 7px; padding: 7px; border: 1px solid var(--border); border-radius: 18px; background: var(--bg); }
 .field :is(.icon, .send) { position: relative; touch-action: manipulation; }
 .field :is(.icon, .send)::after { content: ""; position: absolute; inset: -6px; }
 @media (any-pointer: coarse) {
@@ -367,7 +367,7 @@ const MARKUP = `<div class="ui">
 ${FOLDER}
 <span class="pill-actions" slot="actions"></span>
 <div class="seg bar" slot="review"><div class="people" role="group" aria-label="People here" hidden><button type="button" data-act="people" aria-pressed="true"></button></div><span class="more"></span></div>
-<div class="draw" hidden><div class="hint">Click a spot or drag over an area. Esc cancels.</div><div class="aim" hidden></div></div>
+<div class="draw" hidden><div class="aim" hidden></div></div>
 <div class="box" hidden></div>
 <div class="paint" hidden><div class="hint">Draw on what should change. Shift draws straight, Enter when done, Esc cancels.</div></div>
 ${TOOLS}
@@ -819,7 +819,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   // it again with the note.
   let sending = null, sendingBox = false;
   let folder = null, folderFor = null, folderReads = 0, approving = null;
-  let threads = [], openCount = 0, commentsTitle = "Comment on the page", waitingAll = 0, dropAgent = false, unseen = null, openN = null, hoverN = null, listOnly = null, pinsShown = true, here = "", counted = "";
+  let threads = [], commentsTitle = "Comment on the page", waitingAll = 0, dropAgent = false, unseen = null, openN = null, hoverN = null, listOnly = null, pinsShown = true, here = "", counted = "";
   let listPointer = false;
   let strokes = [], forgetStroke = () => {}, still = null, inkAt = { x: 0, y: 0 };
   const pinFor = new Map(), elementFor = new Map(), imageUrls = new Map(), shownImages = new Set();
@@ -868,7 +868,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
         // only this page's: an agent's reply ends the wait.
         { id: "prompt", label: "Copy prompt", icon: ICON.prompt, group: "Comments", bar: ${page} && !dropAgent, title: "Copy a prompt for all comments waiting for an answer", press: () => copyPrompt() },
       ] : []),
-      { id: "comments", label: step >= 0 ? "Select area" : "Comments", icon: step >= 0 ? "M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6" : !draw.hidden || !pop.hidden ? ICON.commenting : ICON.comment, group: "Comments", bar: true, named: true, pressed: !draw.hidden || !pop.hidden, count: openCount, title: commentsTitle, press: () => pressComment(false) },
+      { id: "comments", label: step >= 0 ? "Select area" : "Comments", icon: step >= 0 ? "M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6" : !draw.hidden || !pop.hidden ? ICON.commenting : ICON.comment, group: "Comments", bar: true, named: true, pressed: !draw.hidden || !pop.hidden, title: commentsTitle, press: () => pressComment(false) },
       ...(${allowsWholePage} && step >= 0 ? [
         { id: "page", label: "General comment", icon: ICON.comment, group: "Comments", bar: true, named: true, press: () => pressComment(true) },
       ] : []),
@@ -1133,7 +1133,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     layout();
   }
 
-  // The count on the toolbar is of the open threads that are still on the page; outdated ones wait behind the list's toggle.
+  // The count in the tooltip is of the open threads that are still on the page; outdated ones wait behind the list's toggle.
   function paintCount(now) {
     const outdated = threads.filter((item) => !item.resolved && away(item, now)).length;
     const open = threads.filter((item) => !item.resolved).length - outdated;
@@ -1142,7 +1142,6 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const key = open + "/" + outdated + "/" + news;
     if (key === counted) return;
     counted = key;
-    openCount = open;
     commentsTitle = "Comment on the page" + (open ? ". " + open + " open comment" + (open === 1 ? "" : "s") + " on this page" : "") +
       (outdated ? ", " + outdated + " outdated" : "") + (news ? ", " + news + " new on this review since you last looked, latest from " + unseen.by : "");
     actions.update();
@@ -2165,15 +2164,27 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   draw.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return;
     e.preventDefault();
+    if (!e.isPrimary) return;
     draw.setPointerCapture(e.pointerId);
     start = { x: e.clientX, y: e.clientY };
   });
   function dragArea(e) {
+    if (e.pointerType === "touch") {
+      const dx = Math.abs(e.clientX - start.x), dy = Math.abs(e.clientY - start.y);
+      if (!start.gesture && Math.max(dx, dy) >= 8) start.gesture = dx < 8 && dy > dx * 3 ? "scroll" : "draw";
+      if (start.gesture === "scroll") {
+        scrollBy({ top: start.y - e.clientY, behavior: "instant" });
+        start.y = e.clientY;
+        box.hidden = true;
+        return;
+      }
+    }
     const r = rectOf(start, { x: e.clientX, y: e.clientY });
     box.hidden = Math.max(r.width, r.height) < 6;
     place(box, r);
   }
   function pick(e) {
+    if (start.gesture === "scroll") { start = null; return; }
     let r = rectOf(start, { x: e.clientX, y: e.clientY });
     const point = r.width < 6 && r.height < 6 ? { x: e.clientX, y: e.clientY } : null;
     start = null;
@@ -2193,8 +2204,8 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     place(box, r);
     composeSelection(r, target, point);
   }
-  draw.addEventListener("pointermove", (e) => { if (start) dragArea(e); else aimAt(e); });
-  draw.addEventListener("pointerup", (e) => { if (start) pick(e); });
+  draw.addEventListener("pointermove", (e) => { if (!e.isPrimary) return; if (start) dragArea(e); else aimAt(e); });
+  draw.addEventListener("pointerup", (e) => { if (e.isPrimary && start) pick(e); });
   draw.addEventListener("pointercancel", () => { start = null; box.hidden = true; });
 
   // Where a mouse hovers, the layer lets the pointer through until the press (.draw in the styles), so a chart's
@@ -2316,7 +2327,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     newBox.note.placeholder = area.wholePage ? "Comment on the whole page" : ${JSON.stringify(commentPlaceholder({ pin: true }))};
     pop.hidden = false;
     placeDraft();
-    newBox.note.focus({ preventScroll: true });
+    if (!area.pick || matchMedia("(pointer: fine)").matches) newBox.note.focus({ preventScroll: true });
     layout();
   }
   function positionComposer(rect) {
@@ -3283,6 +3294,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   addEventListener("message", (e) => {
     const m = e.data;
     if (e.source !== parent || e.origin !== drop || !m || m.__drop !== true) return;
+    if (m.type === "scroll-by" && inDrop && paint.hidden && Number.isFinite(m.delta)) scrollBy(0, m.delta);
     if (m.type === "scroll-key") keyScroll(m.key, m.shift === true);
     // Drop's own box over the frame: the element under it, named as a box drawn here would be (see compose).
     if (m.type === "describe" && inDrop) {

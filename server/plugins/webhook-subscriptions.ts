@@ -1,9 +1,9 @@
 import { definePlugin } from "nitro"
 import { H3Event } from "vite-hub/server"
 import { configureMemberSubscriptions, memberEndpointHosts } from "vite-hub/webhooks"
-import { activityTypeOf } from "#shared/webhooks"
+import { activityTypeOf } from "#shared/webhook-config"
 import { afterResponse } from "../utils/logs"
-import { installationHosts } from "../utils/webhook-endpoints"
+import { installationHosts } from "../utils/webhook-hosts"
 
 const READS = new Set(["GET", "HEAD", "OPTIONS"])
 

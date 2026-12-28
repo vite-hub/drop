@@ -62,7 +62,7 @@ test("a Drop linked to a pull request opens in columns, with the preview as the 
   assert.match(html, /The Drop/)
   assert.match(html, /data-slot="workbench-columns"/)
   assert.doesNotMatch(html, /data-tab="home"/, "the home column is not a panel tab")
-  assert.match(html, /data-tab="review"/)
+  assert.doesNotMatch(html, /data-tab="review"/)
 })
 
 test("a doc with a tour link gets the preview next to it, and only then", async () => {
@@ -70,13 +70,14 @@ test("a doc with a tour link gets the preview next to it, and only then", async 
   assert.doesNotMatch(await render({ home: "markdown" }), /data-tab="preview"/)
 })
 
-test("the Ticket tab follows the closing issue, independently of chat", async () => {
-  const both = await render({ ticket: true, chat: true })
-  assert.match(both, /data-tab="ticket"/)
-  assert.match(both, /data-tab="chat"/)
-  assert.match(await render({ ticket: true, chat: false }), /data-tab="ticket"/)
-  assert.match(await render({ review: false, ticket: true, chat: false }), /data-tab="ticket"/)
-  assert.doesNotMatch(await render({ ticket: false, chat: true }), /data-tab="ticket"/)
+test("the sidebar offers Ticket and Chat without opening tabs until a reader chooses one", async () => {
+  const both = await render({ tab: "launcher", ticket: true, chat: true })
+  assert.match(both, /Ticket/)
+  assert.match(both, /Chat/)
+  assert.doesNotMatch(both, /data-tab=/)
+  assert.match(await render({ tab: "launcher", review: false, ticket: true, chat: false }), /Ticket/)
+  assert.doesNotMatch(await render({ tab: "launcher", ticket: false, chat: true }), /Ticket/)
+  assert.match(await render({ tab: "ticket", ticket: true, chat: false }), /data-tab="ticket"/)
 })
 
 test("columns are stored per Drop kind, apart from the old panel layout", async () => {
@@ -95,7 +96,7 @@ test("columns are stored per Drop kind, apart from the old panel layout", async 
   }
   assert.equal((await seen({ home: "site" })).storageKey, "drop-review-columns-site")
   assert.equal((await seen({ home: "doc" })).storageKey, "drop-review-columns-doc")
-  assert.equal((await seen({})).storageKey, "drop-review")
+  assert.equal((await seen({})).storageKey, "drop-review-tabs")
   const { surfaces, home } = await seen({ home: "site" })
   assert.equal(home, "home")
   assert.equal(surfaces.find((surface) => surface.id === "home").mainOnly, true, "the preview refuses the panel")

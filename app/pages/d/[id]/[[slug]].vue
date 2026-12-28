@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import "vite-hub/ui/styles/review.css"
+import "vite-hub/ui/styles/core.css"
+import "~/assets/css/review-dock.css"
+
 import { type DropLink, dropPath } from "#shared/links"
 import { isPublic } from "#shared/share"
 
@@ -98,7 +102,7 @@ const here = useHerePath()
     :drop="drop.data.value"
   />
   <template v-else-if="me">
-    <DropViewer v-if="drop.data.value" :key="viewerKey" :drop="drop.data.value" public-view />
+    <LazyDropViewer v-if="drop.data.value" :key="viewerKey" :drop="drop.data.value" public-view />
     <WorkspacePanel v-else id="drop-missing">
       <template #header>
         <WorkspaceNavbar :ui="{ root: 'h-12 gap-2 px-2 sm:px-3' }">
@@ -120,7 +124,7 @@ const here = useHerePath()
     </WorkspacePanel>
   </template>
   <Workspace v-else-if="drop.data.value">
-    <DropViewer :key="viewerKey" :drop="drop.data.value" public-view />
+    <LazyDropViewer :key="viewerKey" :drop="drop.data.value" public-view />
     <LazyShortcutsModal v-if="shortcutsLoaded" />
   </Workspace>
   <ContentUnavailable

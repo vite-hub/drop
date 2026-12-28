@@ -45,7 +45,8 @@ import { logAudit } from "./logs"
 import { keyedName, seal, unseal } from "./review"
 import { sameSecret } from "./same-secret"
 import { isTeamDrop, runsTeam, settingsRole, teamOf, teamsEnabled } from "./teams"
-import { installationHosts, openEndpoint, resumeEndpoint, retireEndpoint } from "./webhook-endpoints"
+import { installationHosts } from "./webhook-hosts"
+import { openEndpoint, resumeEndpoint, retireEndpoint } from "./webhook-endpoints"
 import { postWebhook, type WebhookResponse } from "./webhook-transport"
 
 type Row = typeof webhooks.$inferSelect

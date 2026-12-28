@@ -26,6 +26,22 @@ const emit = defineEmits<{ toggle: []; pins: [] }>()
     aria-label="Comments"
   >
     <UiTooltip
+      v-if="pins"
+      :text="pinsShown ? 'Hide comments' : 'Show comments'"
+      :content="{ side: 'top', sideOffset: 8 }"
+    >
+      <button
+        :aria-label="pinsShown ? 'Hide comments' : 'Show comments'"
+        :aria-pressed="!pinsShown"
+        data-usage="pins"
+        class="grid size-7 shrink-0 place-items-center rounded-md text-toned transition-colors hover:bg-elevated hover:text-highlighted focus-visible:outline-2 focus-visible:outline-inverted active:scale-96 motion-reduce:active:scale-100 pointer-coarse:ml-0"
+        type="button"
+        @click="emit('pins')"
+      >
+        <Icon :name="pinsShown ? 'i-mingcute-eye-line' : 'i-mingcute-eye-close-line'" class="size-3.5" />
+      </button>
+    </UiTooltip>
+    <UiTooltip
       v-if="!hideTrigger"
       :text="on ? 'Stop commenting' : canUseMode ? 'Comment on the page' : 'Show comments'"
       :kbds="shortcut ? [shortcut] : undefined"
@@ -38,12 +54,15 @@ const emit = defineEmits<{ toggle: []; pins: [] }>()
         :aria-controls="canUseMode ? undefined : listId"
         :aria-expanded="canUseMode ? undefined : listOpen"
         :aria-keyshortcuts="shortcut"
-        :icon-only="iconOnly"
+        :icon-only="iconOnly && !pins"
         class="shrink-0"
         data-review-trigger
         data-usage="comments"
         @click="emit('toggle')"
-      />
+      >
+        <template v-if="pins" #icon><span hidden /></template>
+        <template #count><span hidden /></template>
+      </CommentTrigger>
     </UiTooltip>
     <LazyCommentsRecovery v-if="waiting" :reference="reference">
       <UiTooltip text="Show what wasn't sent" :content="{ side: 'top', sideOffset: 8 }">
@@ -58,18 +77,6 @@ const emit = defineEmits<{ toggle: []; pins: [] }>()
       </UiTooltip>
     </LazyCommentsRecovery>
     <span class="sr-only" role="status">{{ waiting ? `${waiting} not sent` : "" }}</span>
-    <UiTooltip v-if="pins" text="Hide comments" :content="{ side: 'top', sideOffset: 8 }">
-      <button
-        aria-label="Hide comments"
-        :aria-pressed="!pinsShown"
-        data-usage="pins"
-        class="-ml-1 grid size-7 shrink-0 place-items-center rounded-md text-toned transition-colors hover:bg-elevated hover:text-highlighted focus-visible:outline-2 focus-visible:outline-inverted active:scale-96 motion-reduce:active:scale-100 pointer-coarse:ml-0"
-        type="button"
-        @click="emit('pins')"
-      >
-        <Icon :name="pinsShown ? 'i-mingcute-eye-line' : 'i-mingcute-eye-close-line'" class="size-3.5" />
-      </button>
-    </UiTooltip>
   </div>
 </template>
 
@@ -85,5 +92,9 @@ const emit = defineEmits<{ toggle: []; pins: [] }>()
 /* Amber over the dock's toned buttons (ViewerReviewDock), on hover too: what wasn't sent. */
 .comment-track button[data-waiting]:not([aria-expanded="true"]) {
   color: var(--ui-warning);
+}
+
+.comment-track :deep([data-unseen]) {
+  display: none;
 }
 </style>

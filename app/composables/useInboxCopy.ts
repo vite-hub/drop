@@ -5,10 +5,13 @@ export function useInboxCopy(key: () => string, show: (saved: InboxPage) => void
   const { account } = useInboxDelivery()
   const at = ref<number>()
   let shownKey: string | undefined
+  let shownOwner: string | undefined
   const slow = useTimeoutFn((tell: () => void) => tell(), 3000, { immediate: false })
   const requests = new WeakMap<object, { owner?: string; key: string }>()
   const hooks = {
     onRequest({ options }: FetchContext) {
+      const timeout = AbortSignal.timeout(25_000)
+      options.signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout
       requests.set(options, { owner: account(), key: key() })
     },
     onResponse({ options, response }: FetchContext) {
@@ -23,7 +26,11 @@ export function useInboxCopy(key: () => string, show: (saved: InboxPage) => void
         const session = prefetchedSession()
         const current = () => session() && !signal.aborted && account() === owner && requested === key()
         let waiting = true
-        if (shownKey !== requested) at.value = undefined
+        if (shownOwner !== owner || shownKey !== requested) {
+          shownOwner = owner
+          shownKey = undefined
+          at.value = undefined
+        }
         const showSaved = async () => {
           const saved = await savedInbox(owner, requested)
           if (!saved || !waiting || !current()) return

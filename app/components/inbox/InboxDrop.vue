@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { InboxAction, InboxNav, InboxStep, InboxUndo } from "~/utils/inbox"
 import { dropPath } from "#shared/links"
+import "~/assets/css/review-dock.css"
 
 const { id, version, action, nav } = defineProps<{
   id: string

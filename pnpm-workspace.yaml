@@ -4,6 +4,15 @@ packages:
 blockExoticSubdeps: false
 
 overrides:
+  # Only the toolbar needs vite-hub/vitehub#8423. Keep its runtime dependencies on Drop's release.
+  "@vite-hub/ui": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/ui@cd0b3cceee17719df34fce368046e6a867688cc1
+  "@vite-hub/ui>@vite-hub/comments": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/comments@cd0b3cceee17719df34fce368046e6a867688cc1
+  "@vite-hub/comments>@vite-hub/auth": 0.17.1
+  "@vite-hub/comments>@vite-hub/database": 0.17.1
+  "@vite-hub/comments>@vite-hub/forge": 0.17.1
+  "@vite-hub/comments>@vite-hub/realtime": 0.17.1
+  "@vite-hub/comments>@vite-hub/runtime": 0.17.1
+  "@vite-hub/ui>@vite-hub/web-container": 0.17.1
   # Keep Content on the same preset as the app.
   "@vite-hub/content>comark-ui": 0.19.0
   # Keep ViteHub auth and the app on one Better Auth type surface.

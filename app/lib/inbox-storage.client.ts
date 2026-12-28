@@ -5,7 +5,7 @@ export function inboxCache(account: string) {
   return createLocalCache({
     account,
     name: INBOX_COPY,
-    maxAge: 24 * 3600_000,
+    maxAge: 7 * 24 * 3600_000,
     maxEntries: 50,
     maxBytes: 16 * 1024 ** 2,
   })

@@ -543,11 +543,11 @@ test("Copy prompt in the extension gets the prompt with its own token, and a pag
   assert.equal(sent.status, 200, await sent.clone().text())
   const copied = await prompt(token)
   assert.equal(copied.status, 200)
-  assert.equal(copied.body.prompt, "Resolve my comments on https://drop.example/d/site/site?threads=1")
+  assert.equal(copied.body.prompt, "https://drop.example/d/site/site?threads=1")
   const selected = (n) => reply(promptGet, request(`/api/review/prompt?comment=${n}`, { headers: bearer(token) }))
   assert.deepEqual((await selected(1)).body, {
     comment: 1,
-    prompt: "Resolve only my comment #1 on https://drop.example/d/site/site?path=%2Fpricing&comment=1",
+    prompt: "https://drop.example/d/site/site?path=%2Fpricing&comment=1",
   })
   assert.equal((await selected(2)).body.prompt, null)
   assert.equal((await selected("bad")).status, 400)

@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import "vite-hub/ui/styles/review.css"
+import "vite-hub/ui/styles/core.css"
+import "~/assets/css/review-dock.css"
+
 definePageMeta({ key: "drop" })
 const route = useRoute("drops-id")
 const { drop, comments } = provideDrop(
@@ -13,7 +17,7 @@ const here = useHerePath()
 </script>
 
 <template>
-  <DropViewer v-if="drop.data.value" :key="viewerKey" :drop="drop.data.value" />
+  <LazyDropViewer v-if="drop.data.value" :key="viewerKey" :drop="drop.data.value" />
   <WorkspacePanel v-else id="drop-missing">
     <template #header>
       <WorkspaceNavbar :ui="{ root: 'h-12 gap-2 px-2 sm:px-3' }">

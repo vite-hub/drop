@@ -1,7 +1,7 @@
 import * as v from "valibot"
+import { WEBHOOK_EVENTS, type WebhookEvent } from "./webhook-config"
 
-export const WEBHOOK_EVENTS = ["comment.created", "approval.granted", "decision.changed"] as const
-export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number]
+export * from "./webhook-config"
 
 export const WEBHOOK_EVENT_INFO: Record<WebhookEvent, { label: string; when: string; excludes: string }> = {
   "comment.created": { label: "Comments", when: "A new message or reply", excludes: "Edits and agents" },
@@ -190,10 +190,6 @@ export interface ActivityEvent {
   threadId?: string
 }
 
-export const activityEventName = (type: WebhookEvent) => `drop.${type}` as const
-export const activityTypeOf = (name: string): WebhookEvent | null =>
-  WEBHOOK_EVENTS.find((type) => name === activityEventName(type)) ?? null
-
 export interface WebhookPayload {
   schema: 1
   id: string
@@ -237,15 +233,6 @@ export interface WebhookTestPayload {
   code: string
   expires_at: string
 }
-
-export const parseWebhookHosts = (text: string) => [
-  ...new Set(
-    text
-      .split(",")
-      .map((host) => host.trim().toLowerCase())
-      .filter(Boolean),
-  ),
-]
 
 export function webhookTarget(url: string, hosts: readonly string[]) {
   if (!URL.canParse(url)) return { problem: "url" } as const

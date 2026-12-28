@@ -100,6 +100,13 @@ body {
       pointer-events: none;
       opacity: 0;
     }
+    &:has(> .inbox-actions):is(:hover, :has(:focus-visible), [data-menu-open]) .inbox-meta {
+      visibility: hidden;
+    }
+    &:has(> .inbox-actions) .inbox-meta {
+      min-width: 3.5rem;
+      justify-content: flex-end;
+    }
     &:is(:hover, :has(:focus-visible), [data-menu-open]) .inbox-heading {
       padding-right: 3.25rem;
 

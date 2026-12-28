@@ -175,7 +175,7 @@ onMounted(() => {
 })
 const commentsOpen = ref(false)
 const chatAvailable = computed(() => hasComments.value && drop.value.canComment)
-const panelTab = ref<"comments" | "chat" | "actions">("comments")
+const panelTab = ref<"comments" | "chat" | "actions" | "launcher">("comments")
 const chatOpened = ref(false)
 onMounted(() => {
   if (!chatAvailable.value) return
@@ -235,7 +235,7 @@ async function closeReview() {
   await nextTick()
   restoreToolFocus(reviewDock.value?.toolbar?.querySelector<HTMLElement>('[data-usage="github-review"]') ?? undefined)
 }
-function showPanel(tab: "comments" | "chat" | "actions") {
+function showPanel(tab: "comments" | "chat" | "actions" | "launcher") {
   reviewOpen.value = false
   pageTab.value?.close("never")
   shareOpen.value = false
@@ -257,6 +257,14 @@ async function showChat(focus = true) {
   const chat = await until(chatRef).toBeTruthy()
   await whenHeld()
   if (focus && !coarse.value) chat.focus()
+}
+async function toggleSidebar() {
+  if (reviewTab.value) return closeReview()
+  if (!(await leaveText())) return
+  if (popover.value) await dismissPopover()
+  commentMode.value = false
+  await nextTick()
+  showPanel("launcher")
 }
 function toggleChat() {
   if (chatShown.value) closeComments()
@@ -1890,10 +1898,10 @@ const pillActions = computed(() => {
   if (chatAvailable.value && !trashed.value)
     review.push({
       type: "checkbox",
-      label: "Chat",
-      icon: "i-mingcute-chat-1-line",
-      checked: chatShown.value,
-      ...pick("agent", toggleChat),
+      label: "Sidebar",
+      icon: "i-mingcute-layout-right-line",
+      checked: !!reviewTab.value,
+      ...pick("agent", toggleSidebar),
     })
   const danger: DropdownMenuItem[] = [
     ...(visitor.value
@@ -2140,7 +2148,7 @@ const readerId = computed(
     "",
 )
 const waiting = computed(() => waitingForAnswer(publishedComments.value, { me: readerId.value }))
-const prompt = () => feedbackPrompt(feedbackUrl(drop.value, feedbackLink.value), waiting.value, pageErrors.value.length)
+const prompt = () => feedbackPrompt(feedbackUrl(drop.value, feedbackLink.value), waiting.value)
 const currentLink = computed(() => {
   if (!site) return link.value
   const comment = threadComment.value
@@ -2200,10 +2208,11 @@ const canDock = computed(() =>
 )
 const docked = computed(() => phone.value && canDock.value)
 const reviewLayout = useTemplateRef<InstanceType<typeof ViewerReviewLayout>>("reviewLayout")
-function openSheet() {
+async function openSheet() {
   popover.value = lightbox.value = null
   commentMode.value = false
-  showPanel("chat")
+  await nextTick()
+  showPanel("launcher")
 }
 function pickAction(run: () => unknown) {
   closeComments()
@@ -3659,6 +3668,17 @@ function decisionKey(key: string) {
 const decisionRef = useTemplateRef<InstanceType<typeof ViewerDecision>>("decisionRef")
 let pendingQuestion: { questions: typeof decisions.value; index: number; option?: number; reply?: string } | undefined
 const questionsInChat = computed(() => chatAvailable.value && !trashed.value)
+onMounted(() => {
+  if (!inInbox.value || route.query.comment || route.query.question) return
+  const stop = watchEffect(
+    () => {
+      if (!questionsInChat.value || (!comments.value.length && !decisions.value?.length)) return
+      stop()
+      if (!reviewTab.value && !popover.value && !commentMode.value) showPanel("chat")
+    },
+    { flush: "post" },
+  )
+})
 function showQuestion(index: number, option?: number, reply?: string) {
   questionOpened.value = true
   if (questionsInChat.value) void showChat(false)
@@ -3984,6 +4004,7 @@ watch(
     @timeline="showReview('timeline')"
     @comments="showComments"
     @chat="showChat(false)"
+    @launcher="showPanel('launcher')"
     @actions="showPanel('actions')"
     @peek="chatOpened = true"
     @open="openSheet"
@@ -4598,7 +4619,7 @@ watch(
                   :reference="reviewDock?.toolbar ?? undefined"
                   :list-open="listShown && !popover"
                   :list-id="sidePanel ? 'drop-review' : 'drop-comments'"
-                  :pins="!inInbox && showPinToggle"
+                  :pins="commentMode && inBar(action)"
                   :pins-shown="overlays.pins"
                   @toggle="toggleCommentMode"
                   @pins="toggleOverlay('pins')"

@@ -10,7 +10,6 @@ export function useInbox(view: "pending" | "done" = "pending", folder?: () => st
   const copy = useInboxCopy(key, (saved) => (page.data.value = saved))
   const page = useApi<InboxPage>("/api/inbox", {
     key,
-    timeout: 25_000,
     query,
     ...copy.options,
     server: false,
@@ -120,7 +119,10 @@ export function useInbox(view: "pending" | "done" = "pending", folder?: () => st
     const refreshLoaded = async () => {
       if (view === "pending" || page.status.value !== "idle") await refresh()
     }
-    onMounted(() => useLiveInbox(() => me.value?.id, key, refreshLoaded))
+    onMounted(() => {
+      useLiveInbox(() => me.value?.id, key, refreshLoaded)
+      useEventListener(window, "online", refreshLoaded)
+    })
     delivery.lists.set(key, refreshLoaded)
     onScopeDispose(() => delivery.lists.delete(key))
   }

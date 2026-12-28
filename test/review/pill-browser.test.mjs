@@ -409,10 +409,10 @@ const menuItems = (pill) => pill.locator("[data-item]").evaluateAll((items) => i
 test("the prompt icon sits before Comments while there is feedback to copy", async () => {
   await using browser = await chromium.launch()
   const { context, pill } = await open(browser, "", { threads: [{ ...THREADS[0], waiting: true }] })
-  await pill.locator("[data-action=comments] .count").waitFor()
+  await pill.locator("[data-action=prompt]").waitFor()
   assert.deepEqual(await barActions(pill), ["prompt", "comments", "share"])
   assert.equal(await pill.locator("[data-action=prompt]").textContent(), "")
-  assert.equal(await pill.locator("[data-action=comments]").getAttribute("aria-label"), "Comments, 1")
+  assert.equal(await pill.locator("[data-action=comments]").textContent(), "Comments")
   assert.equal(await pill.locator("[data-action=comments]").getAttribute("aria-pressed"), "false")
   await pill.getByRole("button", { name: "More", exact: true }).click()
   assert.deepEqual(await menuItems(pill), ["mark", "measure", "pins", "list", "copy", "open", "customize"])
@@ -1152,7 +1152,7 @@ test("in Drop's review frame Copy prompt moves into More while Drop's bar shows 
       { site: SITE, agent },
     )
   await hello(false)
-  await pill.locator("[data-action=comments] .count").waitFor()
+  await pill.locator("[data-action=prompt]").waitFor()
   await expect.poll(() => barActions(pill)).toContain("prompt")
   await hello(true)
   await expect.poll(() => barActions(pill)).not.toContain("prompt")

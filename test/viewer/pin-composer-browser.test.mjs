@@ -91,7 +91,7 @@ writeFileSync(
     const users = async () => window.guest ? [] : [{ id: "ana", name: "Ana Ruiz" }, { id: "reviewer", name: "F.P. Silva" }]
     const comments = {
       user, people, users,
-      subject: Vue.ref({ kind: "drop", id: "shared" }),
+      scope: Vue.ref("page"), positions: Vue.ref(new Map()), subject: Vue.ref({ kind: "drop", id: "shared" }),
       client: { transport: { supportsAttachments: false } },
       threads: Vue.ref([]), counts: Vue.ref({ open: 0, resolved: 0 }), status: Vue.ref("ready"),
     }
