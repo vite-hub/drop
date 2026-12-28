@@ -342,7 +342,7 @@ Drop ignores either message when it carries any other field.
 
 On Android, open Drop in Chrome while signed in, open Chrome's menu and choose **Add to Home screen**, then **Install**. After that, **Drop** appears in Android's share menu. Share a photo, a screenshot, a PDF, a link or some text to it, and Drop opens on what it saved.
 
-Each file becomes a private drop in your **Shared from phone** folder, which Drop creates the first time. A single link becomes a link drop, and other text becomes a Markdown doc. A file can be up to 25 MiB (4 MiB on the free plan, and for Markdown, HTML and text files), and one share can carry 10 files and 40 MiB in all. If you are signed out, nothing is saved: sign in and share again.
+Each file becomes a private drop in your **Shared from phone** folder, which Drop creates the first time. A single link becomes a link drop, and other text becomes a Markdown doc. Markdown, HTML and text files can be up to 5 MiB. Other files can be up to 25 MiB (4 MiB on the free plan). One share can carry 10 files and 40 MiB in all. If you are signed out, nothing is saved: sign in and share again.
 
 Your connected agent finds the folder with `list_folders`, lists it with `list_drops`, newest first, and reads each item with `read_drop` or `read_file`. Ask it for "what I just shared from my phone".
 

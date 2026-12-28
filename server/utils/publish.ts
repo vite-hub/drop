@@ -48,6 +48,7 @@ import { requireMultipart, stagedArchive, type StagedApp } from "./app-upload"
 import { readAppArchive, readServerArchive } from "./app-archive"
 import { perDropOrigins } from "./content-origin"
 import { addedResources, frontmatterResources, resourceList, ResourcesInput, saveResources } from "./resources"
+import { MAX_DOCUMENT_BYTES, MIB } from "#shared/quotas"
 import { MAX_RESOURCE_URL } from "#shared/resources"
 import { signUpload } from "./uploads"
 import { attachedImages, DocImagesInput, linkImages, planImages, signImageUpload } from "./doc-images"
@@ -91,14 +92,14 @@ export const PublishInput = v.object({
   markdown: v.optional(
     v.pipe(
       v.string(),
-      v.maxLength(MAX_FILE_BYTES),
+      v.maxLength(MAX_DOCUMENT_BYTES),
       v.description("A doc in Markdown. For a doc saved on disk, pass file with its .md name instead and upload it."),
     ),
   ),
   html: v.optional(
     v.pipe(
       v.string(),
-      v.maxLength(MAX_FILE_BYTES),
+      v.maxLength(MAX_DOCUMENT_BYTES),
       v.description(
         "A self-contained HTML page. If a container switches views, change its data-comment-id with each view so comments stay with it. For a page saved on disk, pass file with its .html name instead.",
       ),
@@ -210,7 +211,7 @@ export const PublishInput = v.object({
         ),
       }),
       v.description(
-        "Any other file: a screenshot, a video, a PDF, or a doc saved as .md or .html, which publishes like markdown or html. For a generated screenshot, try local lossless compression before naming the file. At most 25 MiB on Pro and self-hosted Drops, 4 MiB on Free, and 4 MiB for .md, .html and .txt. Images get pin and area comments. Embed its fileUrl in a doc to make it part of that doc. Without base64 you get an uploadUrl: upload the file with `curl --fail-with-body -T <path> '<uploadUrl>'`, then check the returned id and version. Images and binary files also return a fileUrl. For a .md with images, it also prints each image's uploadUrl.",
+        `Any other file: a screenshot, a video, a PDF, or a doc saved as .md or .html, which publishes like markdown or html. For a generated screenshot, try local lossless compression before naming the file. At most 25 MiB on Pro and self-hosted Drops, 4 MiB on Free, and ${MAX_DOCUMENT_BYTES / MIB} MiB for .md, .html and .txt. Images get pin and area comments. Embed its fileUrl in a doc to make it part of that doc. Without base64 you get an uploadUrl: upload the file with \`curl --fail-with-body -T <path> '<uploadUrl>'\`, then check the returned id and version. Images and binary files also return a fileUrl. For a .md with images, it also prints each image's uploadUrl.`,
       ),
     ),
   ),
@@ -692,7 +693,7 @@ async function publishDrop(
       filename = html ? "doc.html" : "doc.md"
       bytes = new TextEncoder().encode(source)
     }
-    if (MARKDOWN_FILE.test(filename) && bytes.byteLength <= MAX_FILE_BYTES) {
+    if (MARKDOWN_FILE.test(filename) && bytes.byteLength <= MAX_DOCUMENT_BYTES) {
       let markdown: string
       try {
         markdown = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes)
