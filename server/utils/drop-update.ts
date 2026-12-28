@@ -143,7 +143,8 @@ export async function updateDrop(found: DropRow, who: Identity, { agent, ...body
     body.trashed === true
       ? { trashedAt: drop.trashedAt ?? now, trashReason: drop.trashReason ?? ("deleted" as const), expired: true }
       : {}
-  if (drop.parentId && Object.keys(share).length) drop = (await findDrop(drop.id, event)) ?? drop
+  if (stored.share !== own.share || (drop.parentId && Object.keys(share).length))
+    drop = (await findDrop(drop.id, event)) ?? drop
   else drop = { ...drop, ...change, raw: { ...own, ...change } }
   if (drop.kind === "folder") await notifyQueues(event, drop.id)
   else await notifyQueues(event, found.parentId, drop.parentId)
