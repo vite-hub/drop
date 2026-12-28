@@ -51,7 +51,14 @@ const SOURCES = [
   { id: "drop", label: "Drop", icon: "i-mingcute-document-2-line" },
 ]
 const activeSources = ref(SOURCES.map(({ id }) => id))
-const dropComments = computed(() => new Map(props.comments.map((comment) => [comment.id, comment])))
+const dropComments = computed(() => {
+  const rows = new Map<string, DropComment>()
+  for (const comment of props.comments) {
+    const { id } = comment
+    if (!rows.has(id)) rows.set(id, comment)
+  }
+  return rows
+})
 const githubComments = computed(() => new Map((github?.comments.value ?? []).map((comment) => [comment.id, comment])))
 const own = computed(() => state.threads.value.toSorted((left, right) => rank(group(left)) - rank(group(right))))
 const alone = { ...state, threads: own }

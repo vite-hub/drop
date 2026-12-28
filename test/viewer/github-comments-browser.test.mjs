@@ -150,7 +150,7 @@ test("a Drop thread still moves to its pin while it opens in the row", { timeout
   assert.deepEqual(posts, [])
 })
 
-test("refreshing screenshot previews scales linearly with the number of threads", { timeout: 60_000 }, async () => {
+test("refreshing screenshot previews keeps the first match and scales linearly", { timeout: 60_000 }, async () => {
   await using browser = await chromium.launch()
   const { page } = await open(browser)
   const [small, large] = await page.evaluate(async () => {
@@ -166,11 +166,15 @@ test("refreshing screenshot previews scales linearly with the number of threads"
         },
         attachments: index === 0 ? [{ filename: "screenshot.png", contentType: "image/png", url }] : [],
       }))
+      window.dropRows.value.push({ id: "d0", attachments: [] })
       await window.nextTick()
       return count
     }
     return [await refresh(16, "/old.png"), await refresh(64, "/new.png")]
   })
-  assert.equal(await page.locator('[data-thread-id="d0"] img[data-review-thumb]').getAttribute("src"), "/new.png")
+  const previews = page.locator('[data-thread-id="d0"] img[data-review-thumb]')
+  assert.deepEqual(await previews.evaluateAll((images) => images.map((image) => image.getAttribute("src"))), [
+    "/new.png",
+  ])
   assert.ok(large <= small * 6, `quadrupling the rows grew id reads from ${small} to ${large}`)
 })
