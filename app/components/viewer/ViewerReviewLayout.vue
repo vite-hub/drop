@@ -72,7 +72,6 @@ const surfaces = computed(() => [
 const workbench = useTemplateRef<{ $el: HTMLElement; locateSurface: (id: string) => { kind: string } | null }>(
   "workbench",
 )
-// A column or window restored from the saved layout shows its surface while `tab` is still null.
 const placed = (id: Tab) => ["column", "window"].includes(workbench.value?.locateSurface(id)?.kind ?? "")
 const mountTimeline = computed((previous?: boolean) => previous || props.tab === "timeline" || placed("timeline"))
 const panelOpen = computed(() => !!props.tab && workbench.value?.locateSurface(props.tab)?.kind !== "column")
