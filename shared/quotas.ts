@@ -5,6 +5,7 @@ export type Plan = (typeof PLANS)[number]
 export const TIERS = ["free", "pro"] as const
 export const MIB = 1024 * 1024
 export const MAX_FILE_BYTES = 4 * MIB
+export const MAX_DOCUMENT_BYTES = 5 * MIB
 export const MAX_LARGE_FILE_BYTES = 25 * MIB
 export const MAX_APP_FILES = 1000
 export const MAX_APP_BYTES = 25 * MIB
@@ -23,10 +24,11 @@ interface PlanLimits {
   appBytes: number
 }
 
-const TEXT_FILE = /\.(md|markdown|html?|txt|excalidraw)$/i
+const DOCUMENT_FILE = /\.(md|markdown|html?|txt)$/i
+const BOARD_FILE = /\.excalidraw$/i
 
 export function fileSizeError(file: { name: string; size: number }, limit = MAX_LARGE_FILE_BYTES) {
-  const most = TEXT_FILE.test(file.name) ? MAX_FILE_BYTES : limit
+  const most = DOCUMENT_FILE.test(file.name) ? MAX_DOCUMENT_BYTES : BOARD_FILE.test(file.name) ? MAX_FILE_BYTES : limit
   if (file.size > most) return `The file exceeds the ${most / MIB} MiB limit.`
 }
 
@@ -45,20 +47,11 @@ export function planLimits(
       appFiles: 300,
       appBytes: 10 * MIB,
     }
-  if (plan === "pro")
-    return {
-      drops: pro.drops ?? DEFAULT_PRO_LIMITS.drops,
-      bytes: pro.bytes ?? DEFAULT_PRO_LIMITS.bytes,
-      writes: pro.writes ?? DEFAULT_PRO_LIMITS.writes,
-      kept: null,
-      fileBytes: MAX_LARGE_FILE_BYTES,
-      appFiles: MAX_APP_FILES,
-      appBytes: MAX_APP_BYTES,
-    }
+  const unlimited = plan === "unlimited"
   return {
-    drops: null,
-    bytes: null,
-    writes: null,
+    drops: unlimited ? null : (pro.drops ?? DEFAULT_PRO_LIMITS.drops),
+    bytes: unlimited ? null : (pro.bytes ?? DEFAULT_PRO_LIMITS.bytes),
+    writes: unlimited ? null : (pro.writes ?? DEFAULT_PRO_LIMITS.writes),
     kept: null,
     fileBytes: MAX_LARGE_FILE_BYTES,
     appFiles: MAX_APP_FILES,

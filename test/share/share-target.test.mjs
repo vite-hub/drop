@@ -6,6 +6,7 @@ import { migrate, reset, sql, state, who } from "../cost/harness.mjs"
 
 const { default: shareHandler } = await import("../../server/routes/share.post.ts")
 const { MAX_FILE_BYTES, MAX_LARGE_FILE_BYTES } = await import("../../shared/quotas.ts")
+const documentLimit = 5 * 1024 * 1024
 
 migrate()
 beforeEach(() => {
@@ -186,12 +187,23 @@ test("Pro accounts and admins share files up to 25 MiB, and Free accounts up to 
   )
 })
 
-test("text files keep the 4 MiB limit, and a share holds 40 MiB in all", async () => {
-  const text = await share([["files", new File([new Uint8Array(MAX_FILE_BYTES + 1)], "notes.md")]])
+test("Free accounts can share a 5 MiB document", async () => {
+  sql.prepare("UPDATE user SET plan = 'free' WHERE id = ?").run(who.userId)
+  const html = "<!doctype html><!--".padEnd(documentLimit - 3) + "-->"
+  const shared = await share([["files", new File([html], "review.html")]])
+  assert.equal(shared.status, 303, shared.message)
+  assert.equal(rows().find((row) => row.kind === "html")?.size, documentLimit)
+})
+
+test("documents are limited to 5 MiB, boards to 4 MiB and shares to 40 MiB", async () => {
+  const text = await share([["files", new File([new Uint8Array(documentLimit + 1)], "notes.md")]])
   assert.equal(text.status, 413)
-  assert.match(text.message, /4 MiB/)
-  const cut = await share([["files", new File([new Uint8Array(MAX_FILE_BYTES + 1)], `${"a".repeat(197)}.md.bak`)]])
-  assert.equal(cut.status, 413, "a name cut to .md is a text file")
+  assert.match(text.message, /5 MiB/)
+  const board = await share([["files", new File([new Uint8Array(MAX_FILE_BYTES + 1)], "board.excalidraw")]])
+  assert.equal(board.status, 413)
+  assert.match(board.message, /4 MiB/)
+  const cut = await share([["files", new File([new Uint8Array(documentLimit + 1)], `${"a".repeat(197)}.md.bak`)]])
+  assert.equal(cut.status, 413, "a name cut to .md is a document")
   const both = await share([video(MAX_LARGE_FILE_BYTES), video(MAX_LARGE_FILE_BYTES)])
   assert.equal(both.status, 413)
   assert.match(both.message, /Share 40 MiB at most/)
