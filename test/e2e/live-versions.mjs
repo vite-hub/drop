@@ -150,8 +150,12 @@ async function until(condition, timeout = WAIT) {
 }
 const shows = (page, text, timeout) => until(async () => (await frameText(page)).includes(text), timeout)
 
-async function open(page, path, selector = BAR) {
+async function open(page, path, selector) {
   await page.goto(new URL(path, origin).href)
+  await waitForHydration(page, selector)
+}
+
+async function waitForHydration(page, selector = BAR) {
   await page.locator(selector).first().waitFor({ state: "attached", timeout: WAIT })
   await page.waitForFunction(() => document.querySelector("#__nuxt")?.__vue_app__?.$nuxt?.isHydrating === false, null, {
     timeout: WAIT,
@@ -1638,6 +1642,7 @@ await step("17. Markdown: remove a pasted image-only decision message", async (c
   check((await patched).ok(), "the viewer removes the saved message")
   await image.first().waitFor({ state: "detached", timeout: WAIT })
   await writer.reload()
+  await waitForHydration(writer)
   await openChat(writer)
   await field.waitFor({ timeout: WAIT })
   check((await image.count()) === 0, "the image stays removed after reload")
