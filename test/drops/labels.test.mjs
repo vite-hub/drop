@@ -3,7 +3,7 @@ import { beforeEach, test } from "vite-plus/test"
 import { H3Event, toResponse } from "vite-hub/server"
 import { createMcpHandler } from "nitro-mcp-toolkit"
 import { readFileSync } from "node:fs"
-import { event, insertDrop, sql, state, migrate, reset, who } from "../cost/harness.mjs"
+import { event, insertDrop, queries, sql, state, migrate, reset, who } from "../cost/harness.mjs"
 const { default: publish } = await import("../../server/mcp/tools/publish.ts")
 const { default: readDrop } = await import("../../server/mcp/tools/read_drop.ts")
 const { default: listDrops } = await import("../../server/mcp/tools/list_drops.ts")
@@ -110,6 +110,21 @@ test("a project gets a label once: key from label.key or the project, then it ne
   assert.match(clash.label.key, /^[A-Z]{4}$/)
   const renamedLookalike = await idOf(publish, from("ViteHub"))
   assert.notEqual(renamedLookalike.label.key, "VHUB", "a project only matches its own reference, never a label's name")
+})
+
+test("crowded project keys skip occupied suffixes in order and stay scoped to the owner", async () => {
+  const add = sql.prepare("INSERT INTO drop_labels (owner_id, key, name, color) VALUES (?, ?, 'Vite', '#112233')")
+  for (const suffix of "ABCDEFGHIJKLMNOPQRSTUVWXYZ") add.run(who.userId, "VIT" + suffix)
+  add.run(who.userId, "ACME")
+  add.run(who.userId, "VIAA")
+  add.run(who.userId, "VIAC")
+  sql.prepare("INSERT INTO user (id, name, email) VALUES ('mate', 'Mate', 'mate@example.com')").run()
+  add.run("mate", "VIAB")
+  const first = await idOf(publish, from("vite-new", { label: { key: "acme" } }))
+  assert.equal(first.label.id, "VIAB-1")
+  assert.ok(queries.filter(({ query }) => query.includes('insert into "drop_labels"')).length <= 3)
+  const [second, third] = await Promise.all([idOf(publish, from("vite-next")), idOf(publish, from("vite-next"))])
+  assert.deepEqual([second.label.id, third.label.id].sort(), ["VIAD-1", "VIAD-2"])
 })
 
 test("a project with no repository takes the general label, whatever its name", async () => {
