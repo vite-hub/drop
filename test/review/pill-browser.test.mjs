@@ -1105,7 +1105,7 @@ test("a tour keeps the redirected path and the page's filter when a base element
   await tour.getByText("Price").waitFor()
   assert.equal(await page.locator("h1").innerText(), "Free")
   await page.keyboard.press("Escape")
-  assert.equal(page.url(), SITE + "/billing/?plan=free#drop-tour=" + key)
+  await expect.poll(() => page.url()).toBe(SITE + "/billing/?plan=free#drop-tour=" + key)
   await pill.getByRole("button", { name: "Start Tour" }).click()
   await tour.getByLabel("Next").click()
   await tour.getByText("Price").waitFor()
