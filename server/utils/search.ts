@@ -148,6 +148,15 @@ export function textStatements(row: { id: string; kind: string }, source: string
   return [remove, db.insert(dropTexts).values({ dropId: row.id, text: searchableText(row.kind, source) })] as const
 }
 
+export function insertCurrentText(id: string, key: string, text: string) {
+  return db.insert(dropTexts).select((qb) =>
+    qb
+      .select({ dropId: drops.id, text: sql<string>`${text}`.as("text") })
+      .from(drops)
+      .where(and(eq(drops.id, id), eq(drops.blobKey, key))),
+  )
+}
+
 export async function indexMissingTexts(limit = 100) {
   const missing = await db
     .select({ id: drops.id, kind: drops.kind, blobKey: drops.blobKey })
@@ -171,14 +180,7 @@ export async function indexMissingTexts(limit = 100) {
       failed.push({ drop: doc.id, error: failure instanceof Error ? failure.message : String(failure) })
       continue
     }
-    const added = await db
-      .insert(dropTexts)
-      .select((qb) =>
-        qb
-          .select({ dropId: drops.id, text: sql<string>`${searchableText(doc.kind, source)}`.as("text") })
-          .from(drops)
-          .where(and(eq(drops.id, doc.id), eq(drops.blobKey, key))),
-      )
+    const added = await insertCurrentText(doc.id, key, searchableText(doc.kind, source))
       .onConflictDoNothing()
       .returning({ id: dropTexts.dropId })
     indexed += added.length

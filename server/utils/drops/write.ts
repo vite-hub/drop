@@ -133,7 +133,7 @@ export function lifetimeFields(
   return { lifetime, keepReason: who.actorKind === "agent" ? reason! : null }
 }
 
-async function queueBlobCleanup(keys: string[], cleanupNotBefore: number) {
+export async function queueBlobCleanup(keys: string[], cleanupNotBefore: number) {
   const unique = [...new Set(keys)]
   if (!unique.length) return
   try {

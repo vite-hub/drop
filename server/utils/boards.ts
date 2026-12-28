@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm"
+import { and, eq } from "drizzle-orm"
 import { HTTPError } from "vite-hub/server"
 import { blob } from "vite-hub/blob"
 import { db } from "vite-hub/database"
@@ -18,11 +18,19 @@ import {
 import { recordAction } from "./drop-actions"
 import type { AgentMetadata } from "#shared/agent"
 import { base64, fromBase64 } from "#shared/utils/bytes"
-import { drops } from "../databases/default/index"
+import { drops, dropTexts } from "../databases/default/index"
 import { reviseDecisions } from "./decisions"
-import { type DropRow, escapesFolder, MAX_FILE_BYTES, readText, storageFailure } from "./drops"
+import {
+  deleteBlobKeys,
+  type DropRow,
+  escapesFolder,
+  MAX_FILE_BYTES,
+  queueBlobCleanup,
+  readText,
+  storageFailure,
+} from "./drops"
 import type { Identity } from "./identity"
-import { textStatements } from "./search"
+import { insertCurrentText, searchableText } from "./search"
 
 export async function readBoard(drop: DropRow): Promise<Board> {
   if (drop.kind !== "board" || !drop.blobKey)
@@ -35,6 +43,8 @@ export async function readBoard(drop: DropRow): Promise<Board> {
   }
 }
 
+const SAVE_ATTEMPTS = 6
+
 export async function writeBoard(
   drop: DropRow,
   change:
@@ -42,37 +52,63 @@ export async function writeBoard(
     | { edit: BoardEdit; who: Identity },
   agent?: AgentMetadata,
 ) {
-  const board = await readBoard(drop)
-  let put: BoardElement[]
-  if ("edit" in change) {
-    try {
-      ;({ put } = boardChanges(board, change.edit, change.who.actorName))
-    } catch (error) {
-      throw new HTTPError({ status: 400, message: error instanceof Error ? error.message : String(error) })
-    }
-  } else put = change.elements.filter(isBoardElement)
-  const changed = mergeElements(
-    board,
-    put,
-    change.who?.actorName,
-    "indexRepairs" in change ? change.indexRepairs : undefined,
-  )
-  const text = serializeBoard(board)
-  const bytes = new TextEncoder().encode(text)
-  if (bytes.byteLength > MAX_FILE_BYTES)
-    throw new HTTPError({ status: 413, statusText: "The board is over the 4 MiB limit. Split it into two boards." })
-  const [error] = await blob.put(drop.blobKey!, bytes, { contentType: BOARD_CONTENT_TYPE })
-  if (error) throw storageFailure(error)
-  const now = Date.now()
-  await db.batch([
-    db
+  let stored = drop.blobKey
+  for (let attempt = 0; attempt < SAVE_ATTEMPTS; attempt++) {
+    if (attempt)
+      [{ stored } = { stored: null }] = await db
+        .select({ stored: drops.blobKey })
+        .from(drops)
+        .where(eq(drops.id, drop.id))
+        .limit(1)
+    const board = await readBoard({ ...drop, blobKey: stored })
+    let put: BoardElement[]
+    if ("edit" in change) {
+      try {
+        ;({ put } = boardChanges(board, change.edit, change.who.actorName))
+      } catch (error) {
+        throw new HTTPError({ status: 400, message: error instanceof Error ? error.message : String(error) })
+      }
+    } else put = change.elements.filter(isBoardElement)
+    const changed = mergeElements(
+      board,
+      put,
+      change.who?.actorName,
+      "indexRepairs" in change ? change.indexRepairs : undefined,
+    )
+    const text = serializeBoard(board)
+    const bytes = new TextEncoder().encode(text)
+    if (bytes.byteLength > MAX_FILE_BYTES)
+      throw new HTTPError({ status: 413, statusText: "The board is over the 4 MiB limit. Split it into two boards." })
+    const key = `${crypto.randomUUID()}.excalidraw`
+    const [error] = await blob.put(key, bytes, { contentType: BOARD_CONTENT_TYPE })
+    if (error) throw storageFailure(error)
+    const now = Date.now()
+    const saved = await db
       .update(drops)
-      .set({ size: bytes.byteLength, updatedAt: now, ...(changed ? { decisionsRevisedAt: reviseDecisions(now) } : {}) })
-      .where(eq(drops.id, drop.id)),
-    ...textStatements(drop, board),
-    ...(changed && change.who ? [recordAction(drop, change.who, "board", agent, now)] : []),
-  ])
-  return { board, changed, updatedAt: now }
+      .set({
+        blobKey: key,
+        size: bytes.byteLength,
+        updatedAt: now,
+        ...(changed ? { decisionsRevisedAt: reviseDecisions(now) } : {}),
+      })
+      .where(and(eq(drops.id, drop.id), eq(drops.blobKey, stored!)))
+      .returning({ id: drops.id })
+    if (!saved.length) {
+      await deleteBlobKeys([key])
+      continue
+    }
+    await queueBlobCleanup([stored!], now + 60_000)
+    const searchText = searchableText(drop.kind, board)
+    await db.batch([
+      insertCurrentText(drop.id, key, searchText).onConflictDoUpdate({
+        target: dropTexts.dropId,
+        set: { text: searchText },
+      }),
+      ...(changed && change.who ? [recordAction(drop, change.who, "board", agent, now)] : []),
+    ])
+    return { board, changed, updatedAt: now }
+  }
+  throw new HTTPError({ status: 409, statusText: "Other people are saving this board. Try again." })
 }
 
 const imageKey = (drop: DropRow, name: string) => (escapesFolder(name) ? null : `boards/${drop.id}/${name}.png`)
