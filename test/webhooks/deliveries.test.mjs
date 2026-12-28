@@ -250,6 +250,16 @@ test("activity from before the webhook was on, or an event that isn't Drop's, qu
 const cursorRow = () => sql.prepare("SELECT seq FROM activity_cursor WHERE name = 'events'").get()?.seq ?? 0
 const lastSeq = () => sql.prepare("SELECT max(seq) AS seq FROM watch_events").get().seq
 
+test("each event in a backlog looks up only its owner's webhooks", async () => {
+  insertDrop("doc")
+  await active()
+  await comment("doc")
+  queries.length = 0
+  assert.equal(await publishActivity(), 1)
+  const lookup = queries.find(({ query }) => query.includes('"webhooks"."cursor" <'))
+  assert.match(planOf(lookup), /webhooks_owner_idx \(owner_kind=\? AND owner_id=\?\)/)
+})
+
 test("a restart finds recent activity behind more than 500 old rows that no webhook takes", async () => {
   insertDrop("doc")
   await active()

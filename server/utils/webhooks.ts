@@ -735,7 +735,7 @@ export async function matchingWebhooks(activity: ActivityEvent) {
     .from(webhooks)
     .where(
       and(
-        eq(webhooks.state, "active"),
+        sql`likely(${eq(webhooks.state, "active")})`,
         lt(webhooks.cursor, activity.seq),
         team === null
           ? and(eq(webhooks.ownerKind, "user"), eq(webhooks.ownerId, activity.ownerId))
