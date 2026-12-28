@@ -5,8 +5,7 @@ import { WriterAgentInput } from "./agent"
 import { CARD_REASONS } from "./content-unavailable"
 import { LIFETIMES, MAX_KEEP_REASON } from "./expiry"
 import { MAX_SLUG, slugify } from "./links"
-import { PageActionsInput } from "./page-actions"
-import { fileSizeError, MAX_DOCUMENT_BYTES, MAX_FILE_BYTES, MIB } from "./quotas"
+import { MAX_FILE_BYTES } from "./quotas"
 import { FieldValuesSchema } from "./comment-fields"
 import { MAX_REVIEW_PAGE, REVIEW_COMMIT, REVIEW_PR, SITE_ADDRESS_RULE, siteAddress } from "./review"
 import { SHARES } from "./share"
@@ -34,31 +33,6 @@ export const InboxFollowSchema = v.object({
   follow: v.boolean(),
   queue: v.optional(v.pipe(v.boolean(), v.description("Use a folder you own as an Inbox queue."))),
 })
-
-export const NewDocSchema = v.pipe(
-  v.object({
-    share: v.optional(v.picklist(SHARES)),
-    folder: v.optional(v.pipe(v.string(), v.maxLength(600))),
-    filename: v.pipe(v.string(), v.minLength(1), v.maxLength(200)),
-    content: v.pipe(
-      v.string(),
-      v.maxLength(MAX_DOCUMENT_BYTES, `The file exceeds the ${MAX_DOCUMENT_BYTES / MIB} MiB limit.`),
-    ),
-    title: v.optional(v.string()),
-    supersedes: v.optional(v.string()),
-    base: v.optional(PublishBaseSchema),
-    revision: v.optional(v.string()),
-    actions: v.optional(PageActionsInput),
-  }),
-  v.forward(
-    v.partialCheck(
-      [["filename"], ["content"]],
-      ({ filename, content }) => !fileSizeError({ name: filename, size: content.length }, MAX_FILE_BYTES),
-      `The file exceeds the ${MAX_FILE_BYTES / MIB} MiB limit.`,
-    ),
-    ["content"],
-  ),
-)
 
 export const PositionSchema = v.pipe(
   v.union([
