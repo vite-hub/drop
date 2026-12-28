@@ -44,9 +44,11 @@ export function searchableText(kind: string, source: string | Board) {
   } else {
     text = markdownBodyText(splitFrontmatter(text).body.replace(/^\s*#\s[^\n]*\n/, ""))
   }
-  text = text.replace(/\s+/g, " ").trim()
-  if (text.length <= MAX_SEARCH_TEXT) return text
-  return text.slice(0, MAX_SEARCH_TEXT).replace(/[\uD800-\uDBFF]$/, "")
+  for (let end = MAX_SEARCH_TEXT * 2; ; end *= 2) {
+    const prefix = text.slice(0, end).replace(/\s+/g, " ").trim()
+    if (prefix.length > MAX_SEARCH_TEXT) return prefix.slice(0, MAX_SEARCH_TEXT).replace(/[\uD800-\uDBFF]$/, "")
+    if (end >= text.length) return prefix
+  }
 }
 
 export const searchWords = (query?: string) =>

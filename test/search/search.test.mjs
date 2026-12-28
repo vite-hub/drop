@@ -71,6 +71,32 @@ test("search reads a doc as text: no front matter, markup, tags, scripts or enti
   assert.equal(searchableText("markdown", "word ".repeat(20_000)).length, MAX_SEARCH_TEXT)
 })
 
+test("search stops folding whitespace once the index is full", () => {
+  const source = "word ".repeat(MAX_SEARCH_TEXT)
+  const replace = vi.spyOn(String.prototype, "replace")
+  try {
+    assert.equal(searchableText("html", source), source.slice(0, MAX_SEARCH_TEXT))
+    assert.ok(
+      !replace.mock.calls.some(
+        ([pattern], index) => String(pattern) === "/\\s+/g" && replace.mock.contexts[index] === source,
+      ),
+    )
+  } finally {
+    replace.mockRestore()
+  }
+})
+
+test("search counts visible text after markup and whitespace and keeps complete characters", () => {
+  const gap = " \n".repeat(2 * MAX_SEARCH_TEXT)
+  const prefix = "a".repeat(MAX_SEARCH_TEXT - 1)
+  for (const kind of ["html", "markdown"]) {
+    assert.equal(searchableText(kind, `start${gap}end`), "start end")
+    assert.equal(searchableText(kind, `${prefix}🚀${gap}end`), prefix)
+    assert.equal(searchableText(kind, `${prefix}${gap}end`), prefix + " ")
+  }
+  assert.equal(searchableText("html", `<script>${prefix}${prefix}secret</script>Found`), "Found")
+})
+
 test("a board save indexes the merged scene without parsing it again", async () => {
   const made = await call(publish, {
     board: { items: [{ id: "old", type: "note", text: "First" }] },
