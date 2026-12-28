@@ -11,6 +11,7 @@ const STALE = new Error("The doc's frame asking for this has gone")
 
 const close = (pdf: PDFDocumentProxy) => pdf.loadingTask.destroy()
 
+type EmbedDetail = Pick<DropDetail, "kind" | "title" | "filename" | "url" | "content">
 type PagePins = Record<number, EmbedPin[]>
 type Read = { data: EmbedData; src?: string }
 
@@ -98,7 +99,7 @@ export function useDocEmbeds(
         return { data: { error: `“${title}” couldn't load here.` } }
       })
     }
-    const found = await $fetch<DropDetail>(`/api/drops/${encodeURIComponent(link)}`).catch(() => null)
+    const found = await $fetch<EmbedDetail>(`/api/drops/${encodeURIComponent(link)}?embed=1`).catch(() => null)
     if (!found || asked !== generation) return { data: { error: UNREACHABLE } }
     const { signal } = media
     const readBlob = (url: string) => $fetch<Blob>(url, { responseType: "blob", signal })
