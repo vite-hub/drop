@@ -124,6 +124,7 @@ const entry = `
       : { folder: { id: "f", link: "f", slug: "reviews", title: "Reviews" }, at, items },
   })
   const drop = Vue.ref(detail(Number(params.get("at") ?? 0)))
+  window.review = drop
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: "/drops/:id", component: {} }] })
   await router.push("/drops/" + drop.value.id)
   window.useRouter = () => router
@@ -148,7 +149,7 @@ const entry = `
           items: folder.items.value,
           at: folder.at.value,
           to: folder.to,
-          variant: counter ? "counter" : "dots",
+          variant: params.has("tabs") ? "tabs" : counter ? "counter" : "dots",
           open: folder.listOpen.value,
           "onUpdate:open": (value) => (folder.listOpen.value = value),
           onShow: folder.show,
@@ -226,9 +227,13 @@ const entry = `
     ],
   })
   app.component("Icon", { props: ["name"], render: (icon) => Vue.h("span", { class: "iconify", "data-icon": icon.name }) })
+  window.linkRenders = 0
   app.component("NuxtLink", {
     props: { to: String },
-    setup: (props, { attrs, slots }) => () => Vue.h("a", { ...attrs, href: props.to }, slots.default?.()),
+    setup: (props, { attrs, slots }) => () => {
+      window.linkRenders++
+      return Vue.h("a", { ...attrs, href: props.to }, slots.default?.())
+    },
   })
   app.mount("#app")
 `
@@ -347,6 +352,29 @@ test("the folder list keeps title space when its container narrows without a vie
   const title = await list.getByText("Notes", { exact: true }).boundingBox()
   assert.ok(title?.width > 250, `Expected room for the title; got ${title?.width}px`)
 })
+
+test("moving between tabs updates only the two highlights and keeps changed siblings current", async () => {
+  await using browser = await chromium.launch()
+  const page = await browser.newPage()
+  await open(page, "?long&tabs")
+  const tabs = page.locator('[data-usage="folder-tab"]')
+  await tabs.first().waitFor()
+  await page.evaluate(() => (window.linkRenders = 0))
+  await page.keyboard.press("j")
+  await page.locator("#at", { hasText: "d1" }).waitFor()
+  assert.equal(await tabs.nth(1).getAttribute("aria-current"), "page")
+  assert.equal(await tabs.first().getAttribute("aria-current"), null)
+  assert.equal(await page.evaluate(() => window.linkRenders), 2)
+
+  await page.evaluate(() => {
+    const items = window.review.value.folderReview.items
+    items[3] = { ...items[3], title: "Updated", linked: true, unseen: { count: 3 } }
+  })
+  const changed = tabs.nth(3)
+  assert.equal(await changed.getAttribute("title"), "Updated")
+  assert.equal(await changed.getAttribute("href"), "/drops/d3?in=f")
+  assert.ok(await changed.locator('[aria-label="3 new"]').isVisible())
+}, 30_000)
 
 test("a press that lands while the previous item loads moves the dot, and only the item the presses stop on opens", async () => {
   await using browser = await chromium.launch()
