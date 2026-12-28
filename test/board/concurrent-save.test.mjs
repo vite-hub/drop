@@ -1,8 +1,10 @@
 import assert from "node:assert/strict"
 import { beforeEach, test, vi } from "vite-plus/test"
+import { H3Event } from "vite-hub/server"
 import { mcpClient } from "../mcp/client.mjs"
 import { sql, state, migrate, reset, who, objects } from "../cost/harness.mjs"
-const { findDrop } = await import("../../server/utils/drops.ts")
+const { dropDetail, findDrop } = await import("../../server/utils/drops.ts")
+const { default: boardFile } = await import("../../server/api/drops/[id]/board/index.get.ts")
 const { readBoard, writeBoard } = await import("../../server/utils/boards.ts")
 const { default: publish } = await import("../../server/mcp/tools/publish.ts")
 
@@ -104,4 +106,17 @@ test("a failed search batch still queues the replaced board for cleanup", async 
   } finally {
     spy.mockRestore()
   }
+})
+
+test("the download link an open page holds still gives the board after someone saves", async () => {
+  const drop = await createBoard()
+  const { url } = await dropDetail(drop, owner, "https://drop.example")
+  await writeBoard(drop, { who: owner, edit: { add: [{ type: "note", id: "ana", text: "ana" }] } })
+  const event = new H3Event(new Request(url))
+  event.context.params = { id: drop.id }
+  const file = await (await boardFile(event)).json()
+  assert.deepEqual(
+    file.elements.map((element) => element.id).filter((id) => ["first", "ana"].includes(id)),
+    ["first", "ana"],
+  )
 })
