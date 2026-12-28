@@ -268,7 +268,7 @@ test("a draft that is gone by the second look is skipped without an error", asyn
   const { head } = state.blob
   state.blob.head = async (key) => {
     objects.delete(key)
-    return head(key)
+    return [Object.assign(new Error("No such blob"), { code: "BLOB_NOT_FOUND" }), null]
   }
   try {
     assert.deepEqual(await cleanupIdleAgentDrafts(new Date()), { deleted: 0 })
