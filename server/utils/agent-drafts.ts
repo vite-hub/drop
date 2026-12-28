@@ -133,7 +133,8 @@ export async function cleanupIdleAgentDrafts(at: Date) {
   const failures: unknown[] = []
   await Promise.all(
     idle.map(async (path) => {
-      const [, file] = await blob.head(path)
+      const [unread, file] = await blob.head(path)
+      if (unread && unread.code !== "BLOB_NOT_FOUND") failures.push(unread)
       if (!file || fresh(file.uploadedAt.getTime(), at.getTime())) return
       const [error] = await blob.delete([path])
       if (error) failures.push(error)
