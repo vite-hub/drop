@@ -102,7 +102,10 @@ test("chat checks the thread count only on the requested drop", async () => {
   const statement = sql.prepare(lookup.query)
   statement.setReturnArrays(true)
   const rows = statement.all(...lookup.params)
-  assert.deepEqual(rows.map((row) => row.at(-1)), [0, 0])
+  assert.deepEqual(
+    rows.map((row) => row.at(-1)),
+    [0, 0],
+  )
 })
 
 test("only the owner's chat uses the comment count hint", async () => {
