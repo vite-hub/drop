@@ -270,3 +270,67 @@ test("a pointer is shared while another reader has this page active in any tab",
     scope.stop()
   }
 })
+
+test("cursor updates leave reviewers and agent work alone while room and thread changes still reach viewers", async () => {
+  const { scope, presence, room, comments } = openPresence()
+  try {
+    await vi.dynamicImportSettled()
+    const update = room.onUpdate.mock.calls[0][0]
+    const notice = room.onNotice.mock.calls[0][0]
+    const peer = { id: "ben", name: "Ben", clientId: 2, color: "#E11D48" }
+    const state = { at: "v1", cursor: { selector: "p", x: 1, y: 2 } }
+    let online = true
+    room.status = () => (online ? "connected" : "disconnected")
+    room.people = () => (online ? [peer] : [])
+    room.states = vi.fn(() => (online ? new Map([[2, state]]) : new Map()))
+    const read = vi.fn(() => 7)
+    comments.value = [
+      {
+        get n() {
+          return read()
+        },
+        messageId: "m",
+        replies: [],
+      },
+    ]
+    update()
+    const agent = { type: "watch", owner: "Ada", name: "Codex", image: null, working: { thread: 7, last: "m" } }
+    notice(agent)
+    assert.equal(presence.threads.value.get(7).label, "Working")
+    const render = vi.fn()
+    scope.run(() => watch(presence.people, render))
+    read.mockClear()
+    state.cursor.x = 9
+    update()
+    await nextTick()
+    assert.equal(presence.cursors.value[0].x, 9)
+    assert.equal(render.mock.calls.length, 0)
+    assert.equal(read.mock.calls.length, 0)
+
+    room.states.mockClear()
+    notice(agent)
+    await nextTick()
+    assert.equal(room.states.mock.calls.length, 0)
+    assert.equal(render.mock.calls.length, 0)
+    state.typing = { thread: 2 }
+    update()
+    await nextTick()
+    assert.equal(render.mock.calls.length, 1)
+    assert.equal(presence.threads.value.get(2).name, "Ben")
+    comments.value[0].resolved = true
+    assert.equal(presence.threads.value.has(7), false)
+    online = false
+    update()
+    assert.equal(presence.live.value, false)
+    assert.equal(presence.threads.value.size, 0)
+    assert.equal(presence.cursors.value.length, 0)
+    online = true
+    peer.name = "Bea"
+    update()
+    assert.equal(presence.live.value, true)
+    assert.equal(presence.commentsChange.value, 2)
+    assert.equal(presence.threads.value.get(2).name, "Bea")
+  } finally {
+    scope.stop()
+  }
+})
