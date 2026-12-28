@@ -639,3 +639,12 @@ test("Shared with me reads the drops someone opened and their team's folders, no
   ])
   assert.deepEqual(await ids({ ...who, userId: "nobody" }), [])
 })
+
+test("a share change applies even when someone else changed it after the page loaded", async () => {
+  const folder = await teamFolder("Plans", "What the team plans")
+  const [first, stale] = [await findDrop(folder.id), await findDrop(folder.id)]
+  await updateDrop(first, admin, { share: "team_edit" })
+  const answered = await updateDrop(stale, admin, { share: "team" })
+  assert.equal(answered.share, "team")
+  assert.equal((await findDrop(folder.id)).share, "team", "the team no longer edits")
+})

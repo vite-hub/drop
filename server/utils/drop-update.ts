@@ -100,9 +100,13 @@ export async function updateDrop(found: DropRow, who: Identity, { agent, ...body
     })
   const own = drop.raw ?? drop
   const share: { share?: Share; shareReview?: "pending" | "rejected" | null } = {}
-  if (body.share !== undefined && body.share !== own.share) {
+  const [stored = own] =
+    body.share === undefined
+      ? []
+      : await db.select({ share: drops.share }).from(drops).where(eq(drops.id, own.id)).limit(1)
+  if (body.share !== undefined && body.share !== stored.share) {
     share.share = shareFor(body.share, { ...drop, team: modeFor(drop, event) === "team" }, event)
-    if (isPublic(body.share) !== isPublic(own.share))
+    if (isPublic(body.share) !== isPublic(stored.share))
       share.shareReview = isPublic(body.share) ? await shareReviewFor(drop.ownerId, event) : null
   }
   const title = {
