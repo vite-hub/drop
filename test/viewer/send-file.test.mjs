@@ -13,7 +13,7 @@ function upload(name, size) {
 }
 
 for (const [name, limit] of [
-  ["page.HTML", 4],
+  ["page.HTML", 5],
   ["photo.jpg", 25],
 ]) {
   test(`${name} over the limit fails before opening a request`, async () => {
