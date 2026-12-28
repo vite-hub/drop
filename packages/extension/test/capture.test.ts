@@ -3,6 +3,7 @@ import { fakeBrowser } from "wxt/testing/fake-browser"
 import { fetchAsset } from "../lib/assets"
 import { captureScreen, discardCapture, recoverFiles, saveCapture, stopCapture } from "../lib/capture"
 import { crawl, destinations, routerLinks, TooLarge, waitForPage } from "../lib/crawl"
+import * as screenModule from "../lib/screen"
 import { readScreen, type Screen } from "../lib/screen"
 import { snapshotHtml } from "../lib/snapshot"
 import { session } from "../lib/storage"
@@ -299,6 +300,19 @@ test("bounds automatic visits even when every discovered path is unavailable", a
   )
   expect(canVisit).toHaveBeenCalledTimes(99)
   expect(append).not.toHaveBeenCalled()
+})
+
+test("bounds path parsing by the number of links when choosing between sections", async () => {
+  await start()
+  const first = (await draft())!.screens[0]!
+  first.links = Array.from({ length: 200 }, (_, i) => origin + `/teams/${i % 10}/people/${i}`)
+  const parse = vi.spyOn(screenModule, "pageOf")
+  try {
+    await crawl(first, 100, new AbortController().signal, async () => false, vi.fn(), { windowId: 3 }, vi.fn(), {})
+    expect(parse.mock.calls.length).toBeLessThan(first.links.length * 5)
+  } finally {
+    parse.mockRestore()
+  }
 })
 
 test("keeps waiting for a page while someone looks at its tab", async () => {
