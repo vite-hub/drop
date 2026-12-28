@@ -170,7 +170,7 @@ const FAQ = [
 
         <section class="mx-auto max-w-6xl px-4 sm:px-6">
           <figure>
-            <LandingLoopStory />
+            <LazyLandingLoopStory hydrate-on-visible />
             <figcaption class="sr-only">
               Claude Code drops a launch plan linked to its pull request. You comment on one line, and Claude Code reads
               the comment and publishes version 2 with the fix.

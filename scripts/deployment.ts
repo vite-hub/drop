@@ -10,7 +10,6 @@ export function deployment(env: Record<string, string | undefined> = process.env
   if (!explicit && legacy && !HOSTS.some((host) => host === legacy))
     throw new Error(`DROP_HOST must be one of ${HOSTS.join(", ")}; migrate to VITEHUB_HOST (node for VPS).`)
   const detected = explicit ?? detectHost(legacy ? { ...env, VITEHUB_HOST: legacy === "vps" ? "node" : legacy } : env)
-  if (detected === "aws-lambda") throw new Error("Drop does not support AWS Lambda.")
   const host: Host = detected === "node" ? "vps" : (detected ?? (env.DROP_DATABASE_URL ? "vps" : "cloudflare"))
 
   const database =

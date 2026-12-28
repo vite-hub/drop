@@ -585,8 +585,8 @@ test("repair looks up each active endpoint and ignores unrelated failures and su
   await repairWebhooks()
   assert.equal(check.mock.calls.length, 0)
   const plan = planOf(queries[0])
-  assert.match(plan, /vitehub_webhook_deliveries_webhook_state_created \(webhook=\? AND state=\?\)/)
-  assert.match(plan, /vitehub_webhook_deliveries_webhook_created \(webhook=\? AND created_at>\?\)/)
+  assert.match(plan, /vitehub_webhook_deliveries_pending \(webhook=\?\)/)
+  assert.match(plan, /vitehub_webhook_deliveries_webhook \(webhook=\? AND created_at>\?\)/)
 
   // ViteHub keeps an expired send for deduplication but omits it from delivery history.
   sql.exec("UPDATE vitehub_webhook_deliveries SET body = '' WHERE id = 'b'")

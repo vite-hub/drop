@@ -1,0 +1,12 @@
+diff --git a/dist/mcp-resource-client-a511ae7b.js b/dist/mcp-resource-client-a511ae7b.js
+index 092ca14..a5dd4aa 100644
+--- a/dist/mcp-resource-client-a511ae7b.js
++++ b/dist/mcp-resource-client-a511ae7b.js
+@@ -1,5 +1,5 @@
+-import { Protocol } from "@modelcontextprotocol/sdk/shared/protocol.js";
+-import { InitializeResultSchema, LATEST_PROTOCOL_VERSION, ListResourcesResultSchema, ReadResourceResultSchema, SUPPORTED_PROTOCOL_VERSIONS } from "@modelcontextprotocol/sdk/types.js";
++const { Protocol } = await import("@modelcontextprotocol/sdk/shared/protocol.js");
++const { InitializeResultSchema, LATEST_PROTOCOL_VERSION, ListResourcesResultSchema, ReadResourceResultSchema, SUPPORTED_PROTOCOL_VERSIONS } = await import("@modelcontextprotocol/sdk/types.js");
+ import { i as sourceError } from "./path-2a8c2acd.js";
+ // src/sources/mcp-resource-client.ts
+ function unsupportedProtocolVersion(version) {
