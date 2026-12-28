@@ -1,7 +1,7 @@
 // The chat tool: one stream of what was said on a drop, read and written by the owner's agent.
 import assert from "node:assert/strict"
 import { afterEach, beforeEach, test } from "vite-plus/test"
-import { migrate, queries, settle, sql } from "../cost/harness.mjs"
+import { insertVersion, migrate, queries, settle, sql } from "../cost/harness.mjs"
 import { ada, agent, ask, mate, mcp, seed } from "./people.mjs"
 
 const { default: commentsPost } = await import("../../server/api/drops/[id]/comments.post.ts")
@@ -61,6 +61,30 @@ test("a newer question supersedes the one it replaces", async () => {
   await next(poll("layout", "Which layout?"))
   await next(poll("color", "Which color?"))
   assert.deepEqual(brief((await read()).entries), ["question layout closed", "question color"])
+})
+
+test("chat only loads history from the revision before the first newer question", async () => {
+  const decisions = JSON.stringify([{ id: "layout", question: "Which layout?", options: [{ title: "Tabs" }] }])
+  for (let i = 1; i <= 100; i++) insertVersion("doc", i, { decisions })
+  insertVersion("doc", 102, { decisions })
+  insertVersion("doc", 103)
+  insertVersion("doc", 104, { decisions })
+  sql.exec("UPDATE drops SET version = 105, created_at = 105 WHERE id = 'doc'")
+
+  queries.length = 0
+  const { entries, cursor } = await read({ since: 100 })
+  assert.deepEqual(brief(entries), ["question layout closed"])
+  assert.equal(entries[0].version, 104)
+  assert.equal(cursor, 104)
+  const history = queries.find(({ query }) => query.includes('from "drop_versions"'))
+  assert.deepEqual(
+    sql
+      .prepare(history.query)
+      .all(...history.params)
+      .map((row) => row.version),
+    [100, 102, 103, 104],
+  )
+  assert.deepEqual((await read({ since: cursor })).entries, [])
 })
 
 test("anchored comments show in the stream with where they point", async () => {

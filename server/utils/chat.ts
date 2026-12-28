@@ -1,4 +1,4 @@
-import { asc, eq } from "drizzle-orm"
+import { and, asc, eq, gte, sql } from "drizzle-orm"
 import { db } from "vite-hub/database"
 import { formatElementReference } from "#shared/element-reference"
 import { questionContent } from "#shared/poll-results"
@@ -44,7 +44,7 @@ export async function chatOf(drop: DropRow, who: Identity, since = 0) {
     db
       .select({ version: dropVersions.version, createdAt: dropVersions.createdAt, decisions: dropVersions.decisions })
       .from(dropVersions)
-      .where(eq(dropVersions.dropId, drop.id))
+      .where(and(eq(dropVersions.dropId, drop.id), questionHistory(drop.id, since)))
       .orderBy(asc(dropVersions.version)),
   ])
   const entries: ChatEntry[] = [
@@ -101,6 +101,17 @@ function fromComment(comment: DropComment, ownerId: string): ChatEntry[] {
       replyTo: { comment: comment.n },
     })),
   ]
+}
+
+function questionHistory(dropId: string, since: number) {
+  const beforeFirstQuestion = sql`(
+    SELECT coalesce(max(version), 0) FROM drop_versions
+    WHERE drop_id = ${dropId} AND version < coalesce(
+      (SELECT min(version) FROM drop_versions WHERE drop_id = ${dropId} AND created_at > ${since} AND decisions IS NOT NULL),
+      (SELECT max(version) + 1 FROM drop_versions WHERE drop_id = ${dropId})
+    )
+  )`
+  return gte(dropVersions.version, beforeFirstQuestion)
 }
 
 type Asked = DropDecision & { resolved?: unknown }
