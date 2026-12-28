@@ -23,6 +23,7 @@ import type {
   DropApproval,
   DropAttachment,
   DropCrumb,
+  DiffDetail,
   DropDetail,
   DropQuiz,
   DropGalleryItem,
@@ -1332,6 +1333,18 @@ function onlyShown(quiz: DropQuiz, html: string): DropQuiz {
 }
 
 const rawFileUrl = (key: string, origin: string) => new URL(`/f/${key}?raw`, origin).href
+
+export async function diffDetail(
+  { kind, version, filename, size, blobKey }: DropRow,
+  origin: string,
+): Promise<DiffDetail> {
+  const detail: DiffDetail = { kind, version, filename, size }
+  if (blobKey && kind !== "app") {
+    detail.url = rawFileUrl(blobKey, origin)
+    if (TEXT_KINDS.has(kind)) detail.content = await readText(blobKey)
+  }
+  return detail
+}
 
 export async function embedDetail({ kind, title, filename, blobKey }: DropRow, origin: string) {
   const detail = { kind, title, filename }

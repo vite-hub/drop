@@ -519,3 +519,38 @@ test("doc embeds read metadata without opening the body unless it is HTML", asyn
   assert.deepEqual(await embed("page"), { kind: "html", title: "page", filename: "page.html", content: "# Source" })
   assert.equal(calls.get, 1)
 })
+
+test("comparisons read the requested source and file metadata without rendering either revision", async () => {
+  const read = (id, version) => {
+    const request = event(`/api/drops/${id}?diff=1&v=${version}`)
+    request.context.params = { id }
+    return detailHandler(request)
+  }
+  insertDrop("doc", { version: 2 })
+  insertVersion("doc", 1)
+  const source = "---\ntitle: Old\n---\n\n# First 🐝\r\n\n"
+  await state.blob.put("doc-v1.md", source)
+  assert.deepEqual(await read("doc", 1), {
+    kind: "markdown",
+    version: 1,
+    filename: "doc.md",
+    size: 8,
+    url: "https://drop.example/f/doc-v1.md?raw",
+    content: source,
+  })
+  assert.equal((await read("doc", 2)).content, "# Source")
+  await missing(() => read("doc", 3))
+  insertDrop("page", { kind: "html", visibility: "private" })
+  await missing(() => read("page", 1))
+  state.who = { ...who, userId: "another" }
+  await missing(() => read("page", 1))
+  state.who = who
+  assert.equal((await read("page", 1)).content, "# Source")
+  state.who = null
+  insertDrop("photo", { kind: "image", blob_key: "photo.png" })
+  insertDrop("sheet", { kind: "file", filename: "sheet.csv" })
+  const reads = calls.get
+  assert.equal((await read("photo", 1)).url, "https://drop.example/f/photo.png?raw")
+  assert.equal((await read("sheet", 1)).filename, "sheet.csv")
+  assert.equal(calls.get, reads)
+})
