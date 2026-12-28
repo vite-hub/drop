@@ -98,7 +98,7 @@ const here = useHerePath()
     :drop="drop.data.value"
   />
   <template v-else-if="me">
-    <LazyDropViewer v-if="drop.data.value" :key="viewerKey" :drop="drop.data.value" public-view />
+    <DropViewer v-if="drop.data.value" :key="viewerKey" :drop="drop.data.value" public-view />
     <WorkspacePanel v-else id="drop-missing">
       <template #header>
         <WorkspaceNavbar :ui="{ root: 'h-12 gap-2 px-2 sm:px-3' }">
@@ -120,7 +120,7 @@ const here = useHerePath()
     </WorkspacePanel>
   </template>
   <Workspace v-else-if="drop.data.value">
-    <LazyDropViewer :key="viewerKey" :drop="drop.data.value" public-view />
+    <DropViewer :key="viewerKey" :drop="drop.data.value" public-view />
     <LazyShortcutsModal v-if="shortcutsLoaded" />
   </Workspace>
   <ContentUnavailable

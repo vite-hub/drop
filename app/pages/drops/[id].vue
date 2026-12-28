@@ -13,7 +13,7 @@ const here = useHerePath()
 </script>
 
 <template>
-  <LazyDropViewer v-if="drop.data.value" :key="viewerKey" :drop="drop.data.value" />
+  <DropViewer v-if="drop.data.value" :key="viewerKey" :drop="drop.data.value" />
   <WorkspacePanel v-else id="drop-missing">
     <template #header>
       <WorkspaceNavbar :ui="{ root: 'h-12 gap-2 px-2 sm:px-3' }">
