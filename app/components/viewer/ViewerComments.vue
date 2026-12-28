@@ -51,6 +51,14 @@ const SOURCES = [
   { id: "drop", label: "Drop", icon: "i-mingcute-document-2-line" },
 ]
 const activeSources = ref(SOURCES.map(({ id }) => id))
+const dropComments = computed(() => {
+  const rows = new Map<string, DropComment>()
+  for (const comment of props.comments) {
+    const { id } = comment
+    if (!rows.has(id)) rows.set(id, comment)
+  }
+  return rows
+})
 const githubComments = computed(() => new Map((github?.comments.value ?? []).map((comment) => [comment.id, comment])))
 const own = computed(() => state.threads.value.toSorted((left, right) => rank(group(left)) - rank(group(right))))
 const alone = { ...state, threads: own }
@@ -73,12 +81,12 @@ const deliveryMessages = computed(() => {
 
 const screenshotOf = (id: string) => props.screenshots?.get(id) ?? null
 const shotOf = (id: string) =>
-  props.comments
-    .find((item) => item.id === id)
+  dropComments.value
+    .get(id)
     ?.attachments.find((file) => file.contentType.startsWith("image/") && file.filename.startsWith("screenshot."))
 
 function select(thread: { id: string }) {
-  const comment = props.comments.find((item) => item.id === thread.id)
+  const comment = dropComments.value.get(thread.id)
   if (!comment) return
   if (linked.value) emit("locate", comment)
   else emit("focus", comment)
@@ -155,7 +163,7 @@ function select(thread: { id: string }) {
           <ViewerScreenshotImage
             data-review-thumb
             class="mt-1.5 max-h-24 w-fit"
-            :comment="comments.find((item) => item.id === thread.id)!"
+            :comment="dropComments.get(thread.id)!"
             :url="screenshotOf(thread.id)!.url"
           />
         </template>
