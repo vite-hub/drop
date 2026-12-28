@@ -4,6 +4,50 @@ packages:
 blockExoticSubdeps: false
 
 overrides:
+  "@vite-hub/agent": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/agent@cd0b3cceee17719df34fce368046e6a867688cc1
+  "@vite-hub/auth": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/auth@cd0b3cceee17719df34fce368046e6a867688cc1
+  "@vite-hub/blob": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/blob@cd0b3cceee17719df34fce368046e6a867688cc1
+  "@vite-hub/browser": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/browser@cd0b3cceee17719df34fce368046e6a867688cc1
+  "@vite-hub/bundle": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/bundle@cd0b3cceee17719df34fce368046e6a867688cc1
+  "@vite-hub/channels": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/channels@cd0b3cceee17719df34fce368046e6a867688cc1
+  "@vite-hub/choices": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/choices@cd0b3cceee17719df34fce368046e6a867688cc1
+  "@vite-hub/cli": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/cli@cd0b3cceee17719df34fce368046e6a867688cc1
+  "@vite-hub/cms": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/cms@cd0b3cceee17719df34fce368046e6a867688cc1
+  "@vite-hub/codemods": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/codemods@cd0b3cceee17719df34fce368046e6a867688cc1
+  "@vite-hub/comments": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/comments@cd0b3cceee17719df34fce368046e6a867688cc1
+  "@vite-hub/compress": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/compress@cd0b3cceee17719df34fce368046e6a867688cc1
+  "@vite-hub/connections": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/connections@cd0b3cceee17719df34fce368046e6a867688cc1
+  "@vite-hub/content": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/content@cd0b3cceee17719df34fce368046e6a867688cc1
+  "@vite-hub/daemon": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/daemon@cd0b3cceee17719df34fce368046e6a867688cc1
+  "@vite-hub/database": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/database@cd0b3cceee17719df34fce368046e6a867688cc1
+  "@vite-hub/device": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/device@cd0b3cceee17719df34fce368046e6a867688cc1
+  "@vite-hub/docs": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/docs@cd0b3cceee17719df34fce368046e6a867688cc1
+  "@vite-hub/email": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/email@cd0b3cceee17719df34fce368046e6a867688cc1
+  "@vite-hub/env": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/env@cd0b3cceee17719df34fce368046e6a867688cc1
+  "@vite-hub/forge": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/forge@cd0b3cceee17719df34fce368046e6a867688cc1
+  "@vite-hub/forms": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/forms@cd0b3cceee17719df34fce368046e6a867688cc1
+  "@vite-hub/gateways": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/gateways@cd0b3cceee17719df34fce368046e6a867688cc1
+  "@vite-hub/i18n": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/i18n@cd0b3cceee17719df34fce368046e6a867688cc1
+  "@vite-hub/kit": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/kit@cd0b3cceee17719df34fce368046e6a867688cc1
+  "@vite-hub/kv": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/kv@cd0b3cceee17719df34fce368046e6a867688cc1
+  "@vite-hub/markdown-template": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/markdown-template@cd0b3cceee17719df34fce368046e6a867688cc1
+  "@vite-hub/mcp": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/mcp@cd0b3cceee17719df34fce368046e6a867688cc1
+  "@vite-hub/presets": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/presets@cd0b3cceee17719df34fce368046e6a867688cc1
+  "@vite-hub/queue": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/queue@cd0b3cceee17719df34fce368046e6a867688cc1
+  "@vite-hub/rate-limit": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/rate-limit@cd0b3cceee17719df34fce368046e6a867688cc1
+  "@vite-hub/realtime": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/realtime@cd0b3cceee17719df34fce368046e6a867688cc1
+  "@vite-hub/runtime": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/runtime@cd0b3cceee17719df34fce368046e6a867688cc1
+  "@vite-hub/sandbox": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/sandbox@cd0b3cceee17719df34fce368046e6a867688cc1
+  "@vite-hub/schedule": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/schedule@cd0b3cceee17719df34fce368046e6a867688cc1
+  "@vite-hub/shell": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/shell@cd0b3cceee17719df34fce368046e6a867688cc1
+  "@vite-hub/source": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/source@cd0b3cceee17719df34fce368046e6a867688cc1
+  "@vite-hub/sync": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/sync@cd0b3cceee17719df34fce368046e6a867688cc1
+  "@vite-hub/ui": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/ui@cd0b3cceee17719df34fce368046e6a867688cc1
+  "@vite-hub/web-container": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/web-container@cd0b3cceee17719df34fce368046e6a867688cc1
+  "@vite-hub/web-push": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/web-push@cd0b3cceee17719df34fce368046e6a867688cc1
+  "@vite-hub/webhooks": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/webhooks@cd0b3cceee17719df34fce368046e6a867688cc1
+  "@vite-hub/workflow": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/workflow@cd0b3cceee17719df34fce368046e6a867688cc1
+  "@vite-hub/workspace": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/workspace@cd0b3cceee17719df34fce368046e6a867688cc1
   # Keep Content on the same preset as the app.
   "@vite-hub/content>comark-ui": 0.19.0
   # Keep ViteHub auth and the app on one Better Auth type surface.
@@ -16,9 +60,6 @@ patchedDependencies:
   # Keeps the Doctor cache valid across `nuxt prepare`: the manifest names a new buildId each time.
   # Workaround: words-with-agents/vite-doctor#1101. Delete, with `cache` in doctor.config.ts, at the next vite-doctor bump.
   vite-doctor: patches/vite-doctor.patch
-  # Imports the optional MCP SDK on use. The published chunk imports it by name, and Drop's build fails without the SDK.
-  # Workaround: vite-hub/vitehub#8028. Delete with the next ViteHub release.
-  "@vite-hub/source@0.17.1": patches/@vite-hub__source@0.17.1.patch
   # Logs the error behind a JSON-RPC "Internal error"; upstream returns it without a trace.
   # Preserves the full server identity in both protocol eras.
   # Names a refused token `invalid_token` on the 401 challenge (RFC 6750 §3.1), as h3js/mcp@998d52a does; unreleased.

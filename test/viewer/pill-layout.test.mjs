@@ -26,7 +26,7 @@ test("actions follow the saved order, and one it doesn't know takes its menu pla
 
 test("reordering the actions a drop has keeps the others in their slots", () => {
   const order = reorderPill(PILL_ACTIONS, ["details", "share", "edit"])
-  assert.deepEqual(order.slice(0, 4), ["copy-prompt", "comments", "details", "share"])
+  assert.deepEqual(order.slice(0, 5), ["copy-prompt", "comments", "agent", "details", "share"])
   assert.equal(order.length, PILL_ACTIONS.length)
   assert.equal(order.indexOf("download"), PILL_ACTIONS.indexOf("download"))
   assert.equal(order.indexOf("edit"), PILL_ACTIONS.indexOf("edit"))
@@ -48,7 +48,7 @@ test("Draft stays in the menu by default, and a saved copy of the old default mo
     bar: ["comments", "share", "draft", "done"],
     named: ["comments", "share", "draft", "done"],
   }
-  assert.deepEqual(currentPill(saved).bar, ["copy-prompt", "comments", "share", "agent", "done"])
+  assert.deepEqual(currentPill(saved).bar, ["copy-prompt", "comments", "agent", "share", "done"])
   assert.deepEqual(currentPill(saved).named, ["comments", "share", "done"])
   for (const custom of [
     { ...saved, named: saved.named.filter((id) => id !== "share") },
@@ -60,14 +60,14 @@ test("Draft stays in the menu by default, and a saved copy of the old default mo
   assert.deepEqual(currentPill(chosen).bar, ["copy-prompt", "share", "draft"])
 })
 
-test("Chat joins the pill for a saved copy of the old default and for nobody who customized it", () => {
-  assert.deepEqual(PILL_DEFAULT.bar, ["copy-prompt", "comments", "share", "agent", "done"])
+test("Sidebar joins the pill for a saved copy of the old default and for nobody who customized it", () => {
+  assert.deepEqual(PILL_DEFAULT.bar, ["copy-prompt", "comments", "agent", "share", "done"])
   const saved = {
     order: PILL_ACTIONS.filter((id) => id !== "copy-prompt"),
     bar: ["comments", "share", "done"],
     named: ["comments", "share", "done"],
   }
-  assert.deepEqual(currentPill(saved).bar, ["copy-prompt", "comments", "share", "agent", "done"])
+  assert.deepEqual(currentPill(saved).bar, ["copy-prompt", "comments", "agent", "share", "done"])
   assert.deepEqual(currentPill({ ...saved, bar: ["comments", "done"] }).bar, ["copy-prompt", "comments", "done"])
 })
 
@@ -85,7 +85,15 @@ test("Copy prompt starts as an icon before Comments and respects a saved layout"
   const upgraded = currentPill(saved)
   assert.deepEqual(upgraded.order, ["share", "copy-prompt", "comments"])
   assert.deepEqual(currentPill(saved, true).bar, saved.bar)
-  assert.ok(!INBOX_PILL_DEFAULT.bar.includes("copy-prompt"))
+  assert.deepEqual(INBOX_PILL_DEFAULT.bar, ["comments", "agent"])
   const hidden = { ...upgraded, bar: saved.bar }
   assert.deepEqual(currentPill(hidden), hidden)
+})
+
+test("an existing Inbox gets Sidebar next to Comments and can move it back into the menu", () => {
+  const order = [...INBOX_PILL_DEFAULT.order.filter((id) => id !== "agent"), "agent"]
+  const saved = { ...INBOX_PILL_DEFAULT, order, bar: ["comments"] }
+  const upgraded = currentPill(saved, true)
+  assert.deepEqual(upgraded, INBOX_PILL_DEFAULT)
+  assert.deepEqual(currentPill({ ...upgraded, bar: ["comments"] }, true).bar, ["comments"])
 })

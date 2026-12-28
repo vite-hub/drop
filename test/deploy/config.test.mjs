@@ -27,6 +27,7 @@ test("host detection and explicit hosts select compatible storage", () => {
 test("invalid configuration fails instead of changing providers", () => {
   for (const env of [
     { DROP_HOST: "unknown" },
+    { VITEHUB_HOST: "aws-lambda" },
     { VITEHUB_HOST: "node", DROP_DATABASE: "postgres" },
     { VITEHUB_HOST: "vercel", DROP_DATABASE: "sqlite" },
     { VITEHUB_HOST: "cloudflare", DROP_DATABASE_URL: "file:test.db" },

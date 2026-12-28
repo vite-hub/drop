@@ -3,6 +3,7 @@ import { afterEach, test, vi } from "vite-plus/test"
 import { computed, ref, shallowRef, watch } from "vue"
 
 afterEach(() => {
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
 
@@ -48,9 +49,12 @@ async function setup(backend, { view = "pending" } = {}) {
     return release
   }
   const silent = new Set()
-  const fetchPage = vi.fn(async (_url, { query, timeout }) => {
+  const timeoutSignal = AbortSignal.timeout.bind(AbortSignal)
+  vi.spyOn(AbortSignal, "timeout").mockImplementation(() => timeoutSignal(1))
+  const fetchPage = vi.fn(async (_url, { query, timeout, signal }) => {
     if (silent.has(query.cursor ?? "first")) {
       await new Promise((_resolve, reject) => {
+        signal?.addEventListener("abort", () => reject(signal.reason), { once: true })
         if (typeof timeout === "number") setTimeout(() => reject(new Error("timeout")), 0)
       })
     }
@@ -68,7 +72,10 @@ async function setup(backend, { view = "pending" } = {}) {
   }))
   vi.stubGlobal("useNotify", () => ({ fail: (message) => notices.push(message) }))
   vi.stubGlobal("useMe", () => ({ data: ref({ id: "ada" }) }))
-  vi.stubGlobal("useInboxCopy", () => ({ options: {}, at: ref() }))
+  vi.stubGlobal("useTimeoutFn", () => ({ start: vi.fn(), stop: vi.fn() }))
+  vi.stubGlobal("prefetchedSession", () => () => true)
+  const { useInboxCopy } = await import("../../app/composables/useInboxCopy.ts")
+  vi.stubGlobal("useInboxCopy", useInboxCopy)
   vi.stubGlobal("useState", (name, init) => (states[name] ??= ref(init())))
   vi.stubGlobal("rememberInbox", vi.fn())
   vi.stubGlobal(
@@ -90,7 +97,13 @@ async function setup(backend, { view = "pending" } = {}) {
       async refresh() {
         error.value = undefined
         try {
-          data.value = await fetchPage("/api/inbox", { query: {}, timeout: options.timeout })
+          const signal = new AbortController().signal
+          const request = { signal }
+          options.onRequest({ options: request })
+          data.value = await options.middleware[0](
+            () => fetchPage("/api/inbox", { query: {}, signal: request.signal }),
+            { signal },
+          )
         } catch (thrown) {
           data.value = options.default()
           error.value = thrown
@@ -325,4 +338,14 @@ test("an older page that never answers times out, keeps the pages before it and 
   silent.clear()
   await list.more()
   assert.equal(ids(list).length, 9)
+})
+
+test("a network timeout leaves the saved Inbox visible", async () => {
+  const backend = server(1)
+  const { list, silent } = await setup(backend)
+  const saved = backend.answer()
+  globalThis.savedInbox.mockResolvedValue({ at: 1, value: saved })
+  silent.add("first")
+  await list.refresh()
+  assert.deepEqual(list.items.value, saved.items)
 })

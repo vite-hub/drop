@@ -4,7 +4,7 @@ import "vite-hub/ui/styles/core.css"
 
 type Tab = "preview" | "review" | "ticket" | "diff" | "timeline" | "comments" | "chat" | "actions"
 const props = defineProps<{
-  tab: Tab | null
+  tab: Tab | "launcher" | null
   review: boolean
   ticket: boolean
   hasComments: boolean
@@ -15,6 +15,7 @@ const props = defineProps<{
   actions?: boolean
 }>()
 const emit = defineEmits<{
+  launcher: []
   close: []
   preview: []
   review: []
@@ -52,26 +53,26 @@ const mounted = useMounted()
 const surfaces = computed(() => [
   ...(homeSurface.value ? [homeSurface.value] : []),
   ...(props.review || props.ticket || props.preview || (props.chat && mounted.value)
-    ? all
-        .filter(({ id }) =>
-          id === "preview"
-            ? props.preview
-            : id === "review" || id === "diff" || id === "timeline"
-              ? props.review
-              : id === "ticket"
-                ? props.ticket
-                : id === "comments"
-                  ? props.hasComments
-                  : id === "actions"
-                    ? props.actions && props.phoneSheet
-                    : props.chat,
-        )
-        .map((surface) => ({ ...surface, pinned: !props.home }))
+    ? all.filter(({ id }) =>
+        id === "preview"
+          ? props.preview
+          : id === "review" || id === "diff" || id === "timeline"
+            ? props.review
+            : id === "ticket"
+              ? props.ticket
+              : id === "comments"
+                ? props.hasComments
+                : id === "actions"
+                  ? props.actions && props.phoneSheet
+                  : props.chat,
+      )
     : []),
 ])
-const workbench = useTemplateRef<{ $el: HTMLElement; locateSurface: (id: string) => { kind: string } | null }>(
-  "workbench",
-)
+const workbench = useTemplateRef<{
+  $el: HTMLElement
+  openSurface: (id: string) => void
+  locateSurface: (id: string) => { kind: string } | null
+}>("workbench")
 const placed = (id: Tab) => ["column", "window"].includes(workbench.value?.locateSurface(id)?.kind ?? "")
 const mountTimeline = computed((previous?: boolean) => previous || props.tab === "timeline" || placed("timeline"))
 const panelOpen = computed(() => !!props.tab && workbench.value?.locateSurface(props.tab)?.kind !== "column")
@@ -142,8 +143,8 @@ defineExpose({ sheet })
     :home="homeSurface?.id"
     panel-label="Review panel"
     :default-width="384"
-    :storage-key="home ? `drop-review-columns-${home}` : 'drop-review'"
-    :surface="tab ?? surfaces.find(({ id }) => id !== 'home')?.id ?? 'review'"
+    :storage-key="home ? `drop-review-columns-${home}` : 'drop-review-tabs'"
+    :surface="tab === 'launcher' ? null : tab"
     :panel-open="panelOpen"
     keep-mounted
     :data-phone-sheet="phoneSheet || undefined"
@@ -154,24 +155,40 @@ defineExpose({ sheet })
     @pointerup="sheet.handle.pointerup"
     @pointercancel="sheet.handle.pointercancel"
     @update:surface="
-      $event === 'preview'
-        ? emit('preview')
-        : $event === 'review'
-          ? emit('review')
-          : $event === 'ticket'
-            ? emit('ticket')
-            : $event === 'diff'
-              ? emit('diff')
-              : $event === 'timeline'
-                ? emit('timeline')
-                : $event === 'chat'
-                  ? emit('chat')
-                  : $event === 'actions'
-                    ? emit('actions')
-                    : emit('comments')
+      !$event
+        ? emit('launcher')
+        : $event === 'preview'
+          ? emit('preview')
+          : $event === 'review'
+            ? emit('review')
+            : $event === 'ticket'
+              ? emit('ticket')
+              : $event === 'diff'
+                ? emit('diff')
+                : $event === 'timeline'
+                  ? emit('timeline')
+                  : $event === 'chat'
+                    ? emit('chat')
+                    : $event === 'actions'
+                      ? emit('actions')
+                      : emit('comments')
     "
-    @update:panel-open="emit('close')"
+    @update:panel-open="$event ? emit('launcher') : emit('close')"
   >
+    <template v-if="!tab || tab === 'launcher'" #launcher>
+      <div class="launcher grid grid-cols-2 gap-2 p-4">
+        <button
+          v-for="surface in surfaces.filter((item) => item.id !== 'home')"
+          :key="surface.id"
+          type="button"
+          class="flex flex-col items-center gap-2 rounded-xl border border-default p-4 text-sm text-toned transition-colors hover:bg-elevated hover:text-highlighted focus-visible:outline-2"
+          @click="workbench?.openSurface(surface.id)"
+        >
+          <component :is="surface.icon" class="size-5" />
+          {{ surface.label }}
+        </button>
+      </div>
+    </template>
     <slot v-if="!home" />
     <template v-if="home" #surface-home><slot /></template>
     <template v-if="preview" #surface-preview><slot name="preview" /></template>
@@ -193,3 +210,9 @@ defineExpose({ sheet })
     </template>
   </Workbench>
 </template>
+
+<style scoped>
+#drop-review :deep([data-slot="workbench-panel"]:has(.launcher) [data-slot="workbench-new-tab"]) {
+  display: none;
+}
+</style>

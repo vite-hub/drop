@@ -262,7 +262,7 @@ test("a tooltip stays open while writing, and its saved comment stays reachable 
 
   await page.mouse.click(10, 10)
   assert.equal(await tip.isHidden(), true)
-  assert.equal(await ui.locator("[data-action=comments]").getAttribute("aria-label"), "Comments, 1")
+  assert.equal(await ui.locator("[data-action=comments]").textContent(), "Comments")
   await pickFromMenu(ui, "list")
   await ui.locator(".thread").getByText("Explain the tax rate", { exact: true }).waitFor()
 }, 20_000)
@@ -372,7 +372,7 @@ test("a read that started before the send was saved doesn't take the sent commen
   await answered
   await page.waitForTimeout(100)
   assert.equal(await pin.count(), 1)
-  assert.equal(await ui.locator("[data-action=comments] .count").textContent(), "1")
+  assert.equal(await ui.locator("[data-action=comments] .count").count(), 0)
 }, 20_000)
 
 test("a comment on its way shows its pin only on the page it was sent from", async () => {

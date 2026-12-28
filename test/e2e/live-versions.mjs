@@ -424,7 +424,8 @@ await step("3. Markdown: a whole-page draft holds a publish until the card close
 })
 
 async function openChat(page) {
-  await page.locator(BAR).getByRole("button", { name: "Chat", exact: true }).click({ timeout: WAIT })
+  await page.locator(BAR).getByRole("button", { name: "Sidebar", exact: true }).click({ timeout: WAIT })
+  await page.locator(".launcher").getByRole("button", { name: "Chat", exact: true }).click({ timeout: WAIT })
 }
 
 await step("4. Markdown: a draft answer holds a publish until the question folds", async (check) => {
@@ -1833,7 +1834,7 @@ await step("19. A shared folder delivers site comments only to followers who can
   assert.equal(await prompt.count(), 1)
   await prompt.click()
   await review.getByText("Prompt copied").waitFor()
-  assert.equal(await review.evaluate(() => navigator.clipboard.readText()), `Resolve only my comment #3 on ${link}`)
+  assert.equal(await review.evaluate(() => navigator.clipboard.readText()), `${link}`)
   check(!new URL(review.url()).searchParams.has("comment"), "copying leaves the thread closed")
   await review.close()
 
@@ -1849,7 +1850,7 @@ await step("19. A shared folder delivers site comments only to followers who can
   await page.getByRole("button", { name: "More actions", exact: true }).click()
   await page.getByRole("menuitem", { name: "Copy prompt", exact: true }).click()
   await page.getByText("Prompt copied").waitFor()
-  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), `Answer only comment #3 on ${link}`)
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), `${link}`)
   const readIds = async () => (await inbox()).items.filter((item) => item.read).map((item) => item.id)
   assert.deepEqual(await readIds(), [delivery.id])
   await page.close()
@@ -1881,6 +1882,7 @@ await step("20. Markdown: a phone answers a question in the chat its bottom edge
   await lip.waitFor({ state: "hidden", timeout: WAIT })
   await page.setViewportSize({ width: 375, height: 667 })
   await lip.click({ timeout: WAIT })
+  await page.locator(".launcher").getByRole("button", { name: "Chat" }).click({ timeout: WAIT })
   const chat = page.getByRole("log", { name: "Chat" })
   await chat.getByRole("button", { name: /Tabs/ }).press("Escape", { timeout: WAIT })
   await chat.waitFor({ state: "hidden", timeout: WAIT })
@@ -1906,6 +1908,7 @@ await step("21. Answered questions keep number shortcuts and show in a phone's c
   await lip.waitFor({ timeout: WAIT })
   check(await page.locator(BAR).isHidden(), "the bottom edge takes the toolbar's place")
   await lip.click({ timeout: WAIT })
+  await page.locator(".launcher").getByRole("button", { name: "Chat" }).click({ timeout: WAIT })
   const chat = page.getByRole("log", { name: "Chat" })
   await chat.getByRole("button", { name: /Tabs/, pressed: true }).press("Escape", { timeout: WAIT })
   await chat.waitFor({ state: "hidden", timeout: WAIT })

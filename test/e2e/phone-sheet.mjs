@@ -201,6 +201,8 @@ check(
 )
 check(await rests(true), "and lets go into an open chat")
 check((await scrolled()) === before, "without scrolling the page under it")
+check((await page.locator("#drop-review [role=tab]").count()) === 0, "the launcher starts with no tabs")
+await page.locator(".launcher").getByRole("button", { name: "Chat" }).tap()
 check(await page.getByRole("log", { name: "Chat" }).isVisible(), "the chat is what opens")
 check(
   await page.evaluate(() => !document.activeElement?.matches("textarea, input, [contenteditable]")),
@@ -209,6 +211,8 @@ check(
 await shot("3-chat")
 
 for (const name of ["All comments", "Actions"]) {
+  await page.getByRole("button", { name: "Open tab" }).tap()
+  await page.getByRole("menuitem", { name }).tap()
   const tab = page.getByRole("tab", { name })
   await tab.tap()
   const box = await tab.boundingBox()

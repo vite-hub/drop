@@ -679,7 +679,9 @@ watch(
   }
 
   .review-toolbar:has(:deep([data-review-canvas]))
-    :deep([data-comment-trigger] :is([data-slot="label"], [data-slot="comment-count"]:not([data-unseen]))),
+    :deep(
+      [data-comment-trigger]:not([data-chosen]) :is([data-slot="label"], [data-slot="comment-count"]:not([data-unseen]))
+    ),
   .review-toolbar :deep([data-review-zoom] > .iconify) {
     display: none;
   }
@@ -689,7 +691,7 @@ watch(
 @media (width < 26rem) {
   :root:has(> :is(vitehub-pill, vitehub-tools-off)[edge="bottom"])
     .review-toolbar:has(:deep(:is([data-usage="copy-prompt"], [data-usage="agent"])))
-    :deep([data-comment-trigger] [data-slot="label"]) {
+    :deep([data-comment-trigger]:not([data-chosen]) [data-slot="label"]) {
     display: none;
   }
 }
