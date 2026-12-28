@@ -1331,6 +1331,15 @@ function onlyShown(quiz: DropQuiz, html: string): DropQuiz {
   return { ...quiz, answers: Object.fromEntries(Object.entries(quiz.answers).filter(([id]) => shown.has(id))) }
 }
 
+const rawFileUrl = (key: string, origin: string) => new URL(`/f/${key}?raw`, origin).href
+
+export async function embedDetail({ kind, title, filename, blobKey }: DropRow, origin: string) {
+  const detail = { kind, title, filename }
+  if (blobKey && kind === "html") return { ...detail, content: await readText(blobKey) }
+  if (blobKey && (kind === "image" || kind === "file")) return { ...detail, url: rawFileUrl(blobKey, origin) }
+  return detail
+}
+
 async function bodyOf(
   row: DropRow,
   who: Identity | null,
@@ -1388,7 +1397,7 @@ async function bodyOf(
       if (sheets.SPREADSHEET_EXTENSIONS.has(extension) && row.size <= MAX_FILE_BYTES)
         detail.html = await sheets.renderSpreadsheetCached(key, extension, () => readBytes(key), event)
     }
-    detail.url = new URL(`/f/${row.blobKey}?raw`, origin).href
+    detail.url = rawFileUrl(row.blobKey, origin)
   }
   if (cachedExcerpt === undefined) {
     const { dropExcerpt } = await import("../og")

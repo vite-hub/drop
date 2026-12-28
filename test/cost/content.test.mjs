@@ -492,3 +492,30 @@ test("full-history deletion queues every blob beyond the version display bounds"
   assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_versions").get().n, 0)
   assert.equal(sql.prepare("SELECT count(*) AS n FROM blob_cleanup").get().n, 300)
 })
+
+test("doc embeds read metadata without opening the body unless it is HTML", async () => {
+  const embed = (id, version = "") => {
+    const request = event(`/api/drops/${id}?embed=1${version}`)
+    request.context.params = { id }
+    return detailHandler(request)
+  }
+  insertDrop("doc")
+  insertDrop("deck", { kind: "file", filename: "slides.pdf", blob_key: "new.pdf", version: 2 })
+  insertVersion("deck", 1, { kind: "file", filename: "slides.pdf", blob_key: "old.pdf" })
+  insertDrop("page", { kind: "html", filename: "page.html", visibility: "private" })
+  assert.deepEqual(await embed("doc"), { kind: "markdown", title: "doc", filename: "doc.md" })
+  assert.deepEqual(await embed("deck"), {
+    kind: "file",
+    title: "deck",
+    filename: "slides.pdf",
+    url: "https://drop.example/f/new.pdf?raw",
+  })
+  assert.equal((await embed("deck", "&v=1")).url, "https://drop.example/f/old.pdf?raw")
+  await missing(() => embed("page"))
+  state.who = { ...who, userId: "another" }
+  await missing(() => embed("page"))
+  assert.equal(calls.get, 0)
+  state.who = who
+  assert.deepEqual(await embed("page"), { kind: "html", title: "page", filename: "page.html", content: "# Source" })
+  assert.equal(calls.get, 1)
+})

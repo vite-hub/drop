@@ -5,6 +5,7 @@ import { appConnections } from "../../utils/connections"
 import { contentOrigin, perDropOrigins, serverHostId, standaloneOrigins } from "../../utils/content-origin"
 import {
   dropDetail,
+  embedDetail,
   expiredLink,
   findDropAt,
   permissions,
@@ -37,6 +38,7 @@ export default defineHandler(async (event) => {
       Promise.all([countView(event, drop, who, "beacon"), recordSharedVisit(drop, who, event)]),
       "drop-visit",
     )
+  if (event.url.searchParams.get("embed") === "1") return embedDetail(drop, event.url.origin)
   const frameOrigin = drop.kind === "app" || drop.kind === "html" ? await contentOrigin(event, drop.id) : null
   const served = drop.kind === "app" && !!frameOrigin && perDropOrigins(event)
   const hub =
