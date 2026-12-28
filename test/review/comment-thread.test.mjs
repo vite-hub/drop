@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { createMcpHandler } from "nitro-mcp-toolkit"
 import { H3Event, toResponse } from "vite-hub/server"
 import { beforeEach, test } from "vite-plus/test"
-import { insertDrop, migrate, reset, sql, state, who } from "../cost/harness.mjs"
+import { insertDrop, insertVersion, migrate, reset, sql, state, who } from "../cost/harness.mjs"
 
 const { default: threadGet } = await import("../../server/api/drops/[id]/comments/[threadId].get.ts")
 const { default: pinsGet } = await import("../../server/api/drops/[id]/pdf-pins.get.ts")
@@ -96,6 +96,27 @@ test("one thread reads as it does in the list, resolved or not", async () => {
   )
   sql.prepare("UPDATE vitehub_comment_threads SET status = 'resolved' WHERE id = ?").run(first.id)
   assert.equal((await one("notes", first.id)).id, first.id)
+})
+
+test("the review loads every thread across pages and keeps the selected revision", async () => {
+  insertDrop("long-review", { version: 2 })
+  insertVersion("long-review", 1)
+  const latest = await comment("long-review")
+  sql.prepare(`
+    WITH RECURSIVE numbers(n) AS (SELECT 2 UNION ALL SELECT n + 1 FROM numbers WHERE n < 1001)
+    INSERT INTO vitehub_comment_threads
+      (id, scope, n, subject_kind, subject_id, anchor, metadata, revision, status, author_id, created_at, updated_at)
+    SELECT 'thread-' || numbers.n, scope, numbers.n, subject_kind, subject_id, anchor, metadata, 1,
+      CASE WHEN numbers.n = 2 THEN 'resolved' ELSE 'open' END, author_id, created_at, updated_at
+    FROM vitehub_comment_threads JOIN numbers WHERE id = ?
+  `).run(latest.id)
+  state.who = owner
+  const threads = await all("long-review")
+  assert.equal(threads.length, 1001)
+  assert.equal(new Set(threads.map((thread) => thread.id)).size, 1001)
+  assert.equal(threads.find((thread) => thread.n === 2).resolved, true)
+  const earlier = await get(listGet, "/api/drops/long-review/comments?v=1", { id: "long-review" })
+  assert.deepEqual(earlier.map((thread) => thread.n), Array.from({ length: 1000 }, (_, i) => i + 2))
 })
 
 test("a thread is a 404 on any other drop, on a drop the caller cannot open, and when it does not exist", async () => {
