@@ -449,10 +449,6 @@ watch(
 }
 
 .review-toolbar {
-  position: relative;
-  inset: auto;
-  z-index: auto;
-  max-width: 100%;
   /* Unfolding: the pill grows out of the handle and shows at once, as the + segment grows. */
   clip-path: inset(0 0 0 0 round 12px);
   transition:
@@ -534,40 +530,6 @@ watch(
   max-width: calc(100% - 6rem);
 }
 
-/* A spacer separates a group from what came before it, so with nothing before it, it would only widen the pill's
-   left padding. */
-.review-toolbar > :deep(span[aria-hidden="true"]:empty:first-child) {
-  display: none;
-}
-.review-toolbar > :deep(div:empty) {
-  position: absolute;
-}
-
-/* Keep PagePill's button styles when a tool also has standalone Tailwind utilities. */
-@layer utilities {
-  .review-toolbar :deep(button) {
-    height: revert-layer;
-    gap: revert-layer;
-    padding: revert-layer;
-    border-radius: revert-layer;
-    color: revert-layer;
-    background: revert-layer;
-    font: revert-layer;
-    outline: revert-layer;
-    outline-offset: revert-layer;
-    transition: revert-layer;
-  }
-}
-
-.review-toolbar :deep([aria-label="Preview tools"] button),
-.review-toolbar :deep([data-marker] button[data-icon]),
-.review-toolbar :deep([data-move-tools] button[data-icon]),
-.review-toolbar :deep(button[data-pill-icon]) {
-  width: 28px;
-  justify-content: center;
-  padding: 0;
-}
-
 .review-toolbar :deep(button[data-review-primary]) {
   background: var(--ui-bg-inverted);
   color: var(--ui-text-inverted);
@@ -584,11 +546,6 @@ watch(
 
 .review-toolbar :deep(button[data-chosen]:focus-visible) {
   outline-offset: -1px;
-}
-
-.review-toolbar :deep(button > :is(.iconify, [data-slot="comment-icon"])) {
-  width: 15px;
-  height: 15px;
 }
 
 @media (prefers-reduced-motion: reduce) {

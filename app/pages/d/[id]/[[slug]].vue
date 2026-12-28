@@ -1,5 +1,4 @@
 <script setup lang="ts">
-// Size the server-rendered dock before the viewer hydrates.
 import "vite-hub/ui/styles/review.css"
 import "vite-hub/ui/styles/core.css"
 import "~/assets/css/review-dock.css"

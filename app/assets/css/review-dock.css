@@ -33,3 +33,50 @@
 .review-dock > .review-bar {
   padding-bottom: env(safe-area-inset-bottom);
 }
+
+/* Keep the server-rendered PagePill in the dock before the lazy viewer loads. */
+.review-place > .review-toolbar {
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  max-width: 100%;
+}
+
+/* A spacer separates a group from what came before it, so with nothing before it, it would only widen the pill's
+   left padding. */
+.review-place > .review-toolbar > span[aria-hidden="true"]:empty:first-child {
+  display: none;
+}
+.review-place > .review-toolbar > div:empty {
+  position: absolute;
+}
+
+/* Keep PagePill's button styles when a tool also has standalone Tailwind utilities. */
+@layer utilities {
+  .review-place > .review-toolbar button {
+    height: revert-layer;
+    gap: revert-layer;
+    padding: revert-layer;
+    border-radius: revert-layer;
+    color: revert-layer;
+    background: revert-layer;
+    font: revert-layer;
+    outline: revert-layer;
+    outline-offset: revert-layer;
+    transition: revert-layer;
+  }
+}
+
+.review-place > .review-toolbar [aria-label="Preview tools"] button,
+.review-place > .review-toolbar [data-marker] button[data-icon],
+.review-place > .review-toolbar [data-move-tools] button[data-icon],
+.review-place > .review-toolbar button[data-pill-icon] {
+  width: 28px;
+  justify-content: center;
+  padding: 0;
+}
+
+.review-place > .review-toolbar button > :is(.iconify, [data-slot="comment-icon"]) {
+  width: 15px;
+  height: 15px;
+}
