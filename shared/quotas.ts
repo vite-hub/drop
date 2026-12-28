@@ -47,20 +47,11 @@ export function planLimits(
       appFiles: 300,
       appBytes: 10 * MIB,
     }
-  if (plan === "pro")
-    return {
-      drops: pro.drops ?? DEFAULT_PRO_LIMITS.drops,
-      bytes: pro.bytes ?? DEFAULT_PRO_LIMITS.bytes,
-      writes: pro.writes ?? DEFAULT_PRO_LIMITS.writes,
-      kept: null,
-      fileBytes: MAX_LARGE_FILE_BYTES,
-      appFiles: MAX_APP_FILES,
-      appBytes: MAX_APP_BYTES,
-    }
+  const unlimited = plan === "unlimited"
   return {
-    drops: null,
-    bytes: null,
-    writes: null,
+    drops: unlimited ? null : (pro.drops ?? DEFAULT_PRO_LIMITS.drops),
+    bytes: unlimited ? null : (pro.bytes ?? DEFAULT_PRO_LIMITS.bytes),
+    writes: unlimited ? null : (pro.writes ?? DEFAULT_PRO_LIMITS.writes),
     kept: null,
     fileBytes: MAX_LARGE_FILE_BYTES,
     appFiles: MAX_APP_FILES,
