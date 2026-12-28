@@ -17,7 +17,7 @@ const { outputText } = transpileModule(
   { compilerOptions: { module: ModuleKind.CommonJS } },
 )
 const modules = { vue, "vite-hub/ui": ui }
-const layout = () => {
+const layout = (useTemplateRef = vue.useTemplateRef) => {
   const exports = {}
   new Function(
     "require",
@@ -38,7 +38,7 @@ const layout = () => {
     vue.h,
     vue.computed,
     vue.watch,
-    vue.useTemplateRef,
+    useTemplateRef,
     () => vue.ref(false),
     () => ({ held: vue.ref(false), handle: {} }),
     () => vue.ref(false),
@@ -121,4 +121,22 @@ test("a restored timeline tab waits until opened to render its events", async ()
     )
   assert.doesNotMatch(await timeline("review"), /Timeline events/)
   assert.match(await timeline("timeline"), /Timeline events/)
+})
+
+test("a column or window restored from the saved layout shows its content before any tab is opened", async () => {
+  const Workbench = (_, { slots }) => ["review", "diff", "timeline"].map((id) => slots[`surface-${id}`]?.())
+  modules["vite-hub/ui"] = { Workbench }
+  const located = { review: { kind: "column", column: 1 }, diff: { kind: "window" }, timeline: { kind: "panel" } }
+  const restored = layout(() => vue.ref({ locateSurface: (id) => located[id] ?? null }))
+  const surface = (name) => (slot) => vue.h("p", `${name} ${slot.placed ? "on screen" : "waits"}`)
+  const html = await renderToString(
+    vue.h(
+      restored,
+      { tab: null, review: true, hasComments: false, ticket: false, chat: false },
+      { review: surface("review"), diff: surface("diff"), timeline: surface("timeline") },
+    ),
+  )
+  assert.match(html, /review on screen/)
+  assert.match(html, /diff on screen/)
+  assert.doesNotMatch(html, /timeline/, "a tab in the closed panel still waits")
 })
