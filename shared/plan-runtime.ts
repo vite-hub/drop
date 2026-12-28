@@ -573,6 +573,10 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     const wrapper = "div:is([data-wide], [data-fit]):has(> table)";
     const legacy = article && /^(.*\barticle) > table(?::nth-of-type\((\d+)\))?( > .+)?$/.exec(marker.selector || "");
     if (!legacy || query(legacy[1]) !== article || !article.querySelector(":scope > " + wrapper)) {
+      // A positional selector can point to a different block after a republish.
+      if (marker.earlier && marker.kind === "area" && /^[a-z]/.test(marker.selector) && !marker.imageKey && marker.label?.includes(' "') && !marker.label.startsWith('img "')) {
+        return commentTargets.findTarget({ selector: "", label: marker.label });
+      }
       const legacyLabel = AUTHORED && !commentTargets.scoped(marker.selector) ? marker.label : undefined;
       // An embedded image has no content hash an old comment could still match, so its label stands in for it.
       const embedded = exact && marker.label && exact.matches('img[data-comment-id^="drop-embed:"]') && sameAnchor(exact, marker);
