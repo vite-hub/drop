@@ -150,7 +150,12 @@ const popover = {
     </UiPopover>
     <span aria-hidden="true" class="mx-1 h-4 w-px shrink-0 bg-(--ui-border)" />
     <ul ref="tabs" class="flex min-w-0 items-center gap-1 overflow-x-auto p-0.5 [scrollbar-width:none]">
-      <li v-for="(item, index) in list?.items" :key="item.id" class="w-44 min-w-24 shrink">
+      <li
+        v-for="(item, index) in list?.items"
+        :key="item.id"
+        v-memo="[index, index === at, item.title, item.kind, item.unseen?.count, list?.link(item)]"
+        class="w-44 min-w-24 shrink"
+      >
         <NuxtLink
           :aria-current="index === at ? 'page' : undefined"
           class="flex h-7 items-center gap-1.5 rounded-md px-2 text-muted outline-none hover:bg-elevated hover:text-highlighted focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted) aria-[current=page]:bg-accented/70 aria-[current=page]:font-medium aria-[current=page]:text-highlighted"
