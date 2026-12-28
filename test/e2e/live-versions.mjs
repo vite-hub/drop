@@ -62,8 +62,11 @@ async function step(name, run) {
   try {
     await run(check)
   } catch (error) {
-    const line = error instanceof Error && error.stack?.match(/live-versions\.mjs:\d+/g)?.[0]
-    failures.push(`threw: ${error instanceof Error ? error.message.split("\n")[0] : error}${line ? ` (${line})` : ""}`)
+    // Every frame of this file, so a failure inside a shared helper also names the line that called it.
+    const lines = error instanceof Error ? [...new Set(error.stack?.match(/live-versions\.mjs:\d+/g))].join(" < ") : ""
+    failures.push(
+      `threw: ${error instanceof Error ? error.message.split("\n")[0] : error}${lines ? ` (${lines})` : ""}`,
+    )
   }
   results.push({ name, failures })
   console.log(`${failures.length ? "FAIL" : "PASS"} ${name}${failures.map((line) => `\n  - ${line}`).join("")}`)
@@ -2031,8 +2034,17 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
   }
   await api(owner, "/api/inbox/follow", { folderId: folder.id, follow: true, queue: true }, "PUT")
   const page = await tab(owner)
-  const selected = (title) =>
-    page.locator('#inbox-list button[aria-current="true"]').filter({ hasText: title }).waitFor()
+  const selected = async (title) => {
+    const current = page.locator('#inbox-list button[aria-current="true"]')
+    try {
+      await current.filter({ hasText: title }).waitFor()
+    } catch {
+      const rows = await page.locator("#inbox-list li").allInnerTexts()
+      throw new Error(
+        `"${title}" was never the selected card. Selected: ${JSON.stringify(await current.allInnerTexts())}, listed: ${JSON.stringify(rows)}`,
+      )
+    }
+  }
   const navigate = async (key) => {
     await page.locator('[aria-modal="true"], :modal, [data-pill-customize]').first().waitFor({ state: "detached" })
     await page.keyboard.press(key)
