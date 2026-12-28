@@ -400,8 +400,10 @@ test.each([0, 150_000])("an image neighbour's file is warm after %d ms in a visi
     prefetchedDropKey,
     onMounted: (run) => (mounted = run),
     useIntervalFn: (run, interval) => {
-      const timer = setInterval(run, interval)
-      onScopeDispose(() => clearInterval(timer))
+      let timer
+      const pause = () => (timer = void clearInterval(timer))
+      onScopeDispose(pause)
+      return { resume: () => (timer ??= setInterval(run, interval)), pause }
     },
   }))
     vi.stubGlobal(name, value)
