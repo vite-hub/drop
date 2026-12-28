@@ -391,42 +391,6 @@ watch(
   }
 }
 
-/* On a phone the bar is part of the screen's bottom edge, and the keyboard pushes it up. */
-.review-dock[data-docked][data-docked] {
-  --review-dock-gap: 0px;
-  inset-inline: 0;
-  bottom: var(--review-keyboard-inset, 0px);
-}
-.review-dock[data-docked]::before {
-  content: none;
-}
-.review-dock[data-docked] > :not(.review-bar) {
-  max-width: calc(100% - 1rem);
-}
-@media (width < 40rem) {
-  .review-dock[data-phone-bar][data-phone-bar] {
-    --review-dock-gap: 0px;
-    inset-inline: 0;
-    bottom: var(--review-keyboard-inset, 0px);
-  }
-  .review-dock[data-phone-bar]::before {
-    content: none;
-  }
-  .review-dock[data-phone-bar] > :not(.review-bar) {
-    max-width: calc(100% - 1rem);
-  }
-  .review-dock[data-phone-bar][data-bare] > .review-place {
-    display: none;
-  }
-  .review-dock[data-phone-bar]
-    > .review-tabs:not(:has(> :not([data-state="none"], [data-phone-screen]:not([data-full]), [data-page-tab]))) {
-    display: none;
-  }
-}
-.review-bar {
-  padding-bottom: env(safe-area-inset-bottom);
-}
-
 .review-tabs {
   --toolbar-tuck: 8px;
   --review-card-height: max(0px, calc(var(--review-card-room, 100dvh) - 1rem - var(--review-comments-space)));
