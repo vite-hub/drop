@@ -286,7 +286,9 @@ export function useFolderReview(
     void warm(items.value[context.at + 1], context.folder.id, { renew })
     void warm(items.value[context.at - 1], context.folder.id, { renew })
   }
+  const mounted = shallowRef(false)
   onMounted(() => {
+    mounted.value = true
     visibleFolders.add(visibleFolder)
     warmAround(false)
     scheduleKeepFolder()
@@ -295,7 +297,7 @@ export function useFolderReview(
     if (visibility.value === "visible") warmAround(true)
   }, RENEW)
   watch(
-    () => shown.value && visibility.value === "visible",
+    () => mounted.value && shown.value && visibility.value === "visible",
     (active) => (active ? renewTimer?.resume() : renewTimer?.pause()),
     { immediate: true },
   )

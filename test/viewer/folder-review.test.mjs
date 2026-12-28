@@ -425,6 +425,34 @@ test.each([0, 150_000])("an image neighbour's file is warm after %d ms in a visi
   }
 })
 
+test("a folder rendered on the server starts no renewal timer", async () => {
+  vi.useFakeTimers()
+  mockViewer(vi.fn(async () => ({})))
+  vi.stubGlobal("navigator", undefined)
+  let timer
+  for (const [name, value] of Object.entries({
+    keys,
+    prefetch,
+    prefetchedDropKey,
+    useIntervalFn: (run, interval) => ({
+      resume: () => (timer ??= setInterval(run, interval)),
+      pause: () => (timer = void clearInterval(timer)),
+    }),
+  }))
+    vi.stubGlobal(name, value)
+  const item = (id) => ({ id, link: id, slug: id })
+  const drop = shallowRef({ id: "a", folderReview: { folder: { id: "f" }, at: 0, items: [item("a"), item("b")] } })
+  const scope = effectScope()
+  try {
+    scope.run(() => useFolderReview(drop, { publicView: false, available: () => true }))
+    await vi.advanceTimersByTimeAsync(90_000)
+    assert.equal(timer, undefined)
+  } finally {
+    clearInterval(timer)
+    scope.stop()
+  }
+})
+
 test("creating a drop expires sibling tabs only in its folder", async () => {
   const sibling = prefetchedDropKey(keys.drop("b"))
   const linked = prefetchedDropKey(keys.drop("c"), "folder")
