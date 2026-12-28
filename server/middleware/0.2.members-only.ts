@@ -32,17 +32,17 @@ export default defineHandler(async (event) => {
   if (!membersOnly()) return
   const path = event.url.pathname
   if (path.startsWith("/api/auth/") && !path.startsWith("/api/auth/admin/")) return
-  if (/^\/api\/(?:health|mcp|sign-in|client-events)$/.test(path)) return
+  if (/^\/api\/(?:health|mcp|sign-in|client-events|agent\/feed(?:\/(?:ack|bye))?)$/.test(path)) return
   if (path.startsWith("/api/favicons/")) return
   if (path === "/_vitehub/browser-errors") return
-  if (/^\/api\/agent\/feed(?:\/(?:ack|bye))?$/.test(path)) return
   if (REVIEW_SCRIPT.test(path) || SELF_CHECKED_ROOM.test(path) || SEND_PAIR.test(path)) return
   if (/^\/api\/(?:uploads\/(?:images\/)?|review-images\/)[^/]+$/.test(path)) return
   if (/^\/(?:api|[dfi])(?:\/|$)/.test(path) || VITEHUB_DATA.test(path)) {
     event.res.headers.set("Cache-Control", "private, no-store")
-    if (event.req.method === "GET" && /^\/api\/drops\/[^/]+\/open$/.test(path)) return
-    if (event.req.method === "GET" && event.url.searchParams.has("raw") && /^\/api\/drops\/[^/]+\/board$/.test(path))
-      return
+    if (event.req.method === "GET") {
+      if (/^\/api\/drops\/[^/]+\/open$/.test(path)) return
+      if (/^\/api\/drops\/[^/]+\/board$/.test(path) && event.url.searchParams.has("raw")) return
+    }
     if (PUBLIC_LINK.test(path) || HUB_SKILLS_PATH.test(path)) return
     if (isInternalNotice(event)) return
     await requireIdentity(event)
