@@ -566,7 +566,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     };
   }
 
-  function elementForMarker(marker, shapeRisk = legacyAreaRisk()) {
+  function elementForMarker(marker, shapeRisk = legacyAreaRisk(), byLabel = new Map()) {
     if (!marker) return null;
     const exact = query(marker.selector);
     if (article && marker.kind === "area" && marker.areaLayout !== "plain" && (marker.earlier || (exact && shapeRisk(exact)))) return null;
@@ -575,7 +575,8 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (!legacy || query(legacy[1]) !== article || !article.querySelector(":scope > " + wrapper)) {
       // A positional selector can point to a different block after a republish.
       if (marker.earlier && marker.kind === "area" && /^[a-z]/.test(marker.selector) && !marker.imageKey && marker.label?.includes(' "') && !marker.label.startsWith('img "')) {
-        return commentTargets.findTarget({ selector: "", label: marker.label });
+        if (!byLabel.has(marker.label)) byLabel.set(marker.label, commentTargets.findTarget({ selector: "", label: marker.label }));
+        return byLabel.get(marker.label);
       }
       const legacyLabel = AUTHORED && !commentTargets.scoped(marker.selector) ? marker.label : undefined;
       // An embedded image has no content hash an old comment could still match, so its label stands in for it.
@@ -882,10 +883,10 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     // The strike's style is in BUBBLES too: a deletion with no margin open still needs it.
     if (redlined.length && !BUBBLES.isConnected) document.head.appendChild(BUBBLES);
     const places = [];
-    const shapeRisk = legacyAreaRisk();
+    const shapeRisk = legacyAreaRisk(), byLabel = new Map();
     for (const m of markers) {
       if (m.kind === "image" || m.kind === "area") {
-        const el = elementForMarker(m, shapeRisk);
+        const el = elementForMarker(m, shapeRisk, byLabel);
         if (!el) { unplaced.push(m.id); continue; }
         if (!shown.includes(m)) continue;
         watch(el);
@@ -2446,7 +2447,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
       const replies = note.replies.length ? [el("ul", ...note.replies.map((reply) => el("li", ...said(reply))))] : [];
       return Object.assign(el("li", where, ...said(note), ...suggestion, ...replies), { value: note.n });
     });
-    const shapeRisk = legacyAreaRisk();
+    const shapeRisk = legacyAreaRisk(), byLabel = new Map();
     const places = notes.map((note) => {
       if (note.kind === "page") return null;
       if (note.kind === "text") {
@@ -2456,7 +2457,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
         end.collapse(false);
         return end;
       }
-      const target = elementForMarker(note, shapeRisk);
+      const target = elementForMarker(note, shapeRisk, byLabel);
       if (!target) return null;
       const range = document.createRange();
       if (/^(img|video|svg|table|iframe|canvas)$/i.test(target.localName)) range.setStartAfter(target);

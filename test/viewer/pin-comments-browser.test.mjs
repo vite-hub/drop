@@ -196,12 +196,27 @@ test("an earlier area follows a moved paragraph while its label is unique", asyn
     ow: 200,
     oh: 200,
   })
-  const post = () => page.evaluate((marker) => toFrame({ type: "markers", markers: [marker] }), marker)
+  const repeated = [marker, { ...marker, id: "c2", n: 2, ox: 500 }]
+  const post = () => page.evaluate((markers) => toFrame({ type: "markers", markers }), repeated)
+  await frame.evaluate(() => {
+    const get = document.getElementsByTagName.bind(document)
+    window.scans = 0
+    document.getElementsByTagName = (tag) => {
+      if (tag === "p") window.scans++
+      return get(tag)
+    }
+    window.addEventListener("message", (event) => {
+      if (event.data?.type === "markers") window.markerScans = window.scans
+    })
+  })
   await post()
+  assert.equal(await frame.evaluate(() => window.markerScans), 1)
   const target = await frame.locator("article > p").last().boundingBox()
   const area = frame.locator('[data-slot="comment-mark-area"][data-for="c1"]')
   assert.equal(await area.count(), 1)
+  const second = frame.locator('[data-slot="comment-mark-area"][data-for="c2"]')
   const bounds = await area.boundingBox()
+  assert.ok((await second.boundingBox()).x > bounds.x)
   assert.ok(bounds.y >= target.y && bounds.y + bounds.height <= target.y + target.height)
 
   await frame
@@ -210,7 +225,8 @@ test("an earlier area follows a moved paragraph while its label is unique", asyn
     .evaluate((paragraph) => paragraph.after(paragraph.cloneNode(true)))
   await post()
   assert.equal(await area.count(), 0)
-  assert.deepEqual(await page.evaluate(() => posts.findLast((message) => message.type === "unplaced").ids), ["c1"])
+  assert.equal(await second.count(), 0)
+  assert.deepEqual(await page.evaluate(() => posts.findLast((message) => message.type === "unplaced").ids), ["c1", "c2"])
 })
 
 test("an edited list item cannot restore an earlier area with an unknown layout", async () => {
