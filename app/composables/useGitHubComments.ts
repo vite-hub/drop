@@ -19,7 +19,7 @@ function useGitHubComments(options: {
     server: false,
   })
   watch(options.linked, (linked) => linked && execute())
-  const comments = ref<GitHubComment[]>([])
+  const comments = shallowRef<GitHubComment[]>([])
   watch(data, (read) => (comments.value = read?.comments ?? []), { immediate: true })
   const subject = computed(options.subject)
 
