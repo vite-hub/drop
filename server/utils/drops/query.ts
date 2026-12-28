@@ -854,8 +854,14 @@ export async function setApproval(drop: DropRow, who: Identity, approved: boolea
 export async function listFolders(who: Identity, event?: H3Event): Promise<DropSummary[]> {
   const { days } = expiryPolicy(event)
   const mine = and(eq(drops.ownerId, who.userId), eq(drops.teamFolder, false))
+  const hasTeams = sharePolicy(event).mode === "team" || Object.keys(who.teams ?? {}).length > 0
   const rows = await resolveRows(
-    await newest(and(eq(drops.kind, "folder"), or(mine, teamFolderSql(`"drops"`, who, event))), 500),
+    await db
+      .select()
+      .from(drops)
+      .where(and(eq(drops.kind, "folder"), hasTeams ? or(mine, teamFolderSql(`"drops"`, who, event)) : mine))
+      .orderBy(desc(drops.updatedAt), sql`"drops".rowid`)
+      .limit(500),
     days,
   )
   return summarize(

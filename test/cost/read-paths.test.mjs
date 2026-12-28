@@ -540,3 +540,40 @@ test("labelsOf batches owners and readAttachment reuses ancestors without a seco
     "readAttachment reuses row.ancestors[0] without querying parentId a second time",
   )
 })
+
+test("the folder picker reads personal folders by owner and keeps tied folders in insertion order", async () => {
+  addMate()
+  state.who = who
+  const folder = { kind: "folder", blob_key: null }
+  insertDrop("parent", folder)
+  insertDrop("second", folder)
+  insertDrop("child", { ...folder, parent_id: "parent", updated_at: 2 })
+  insertDrop("private", { ...folder, owner_id: "mate" })
+  insertDrop("team", { ...folder, owner_id: "mate", team_folder: 1, team_id: "acme", updated_at: 3 })
+  insertDrop("other", { ...folder, team_folder: 1, team_id: "other", updated_at: 4 })
+  const folders = () => listHandler(event("/api/drops?folders=1"))
+  queries.length = 0
+  const personal = await folders()
+  assert.deepEqual(
+    personal.map((row) => row.id),
+    ["child", "parent", "second"],
+  )
+  assert.deepEqual(
+    personal[0].path.map((crumb) => crumb.id),
+    ["parent"],
+  )
+  const plan = planOf(queries[0])
+  assert.match(plan, /SEARCH drops USING INDEX drops_owner_idx/, plan)
+
+  state.who = { ...who, teams: { acme: "member" } }
+  assert.deepEqual(
+    (await folders()).map((row) => row.id),
+    ["team", "child", "parent", "second"],
+  )
+  state.who = who
+  state.mode = "team"
+  assert.deepEqual(
+    (await folders()).map((row) => row.id),
+    ["other", "team", "child", "parent", "second"],
+  )
+})
