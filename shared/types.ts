@@ -427,6 +427,8 @@ export interface GitHubPullRead {
   truncated?: GitHubTruncated[]
 }
 
+export type DiffDetail = Pick<DropDetail, "kind" | "version" | "filename" | "size" | "content" | "url">
+
 export interface DropDetail extends DropSummary {
   revision?: string
   siteScreenshot?: boolean

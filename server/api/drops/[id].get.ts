@@ -4,6 +4,7 @@ import { appFilesGrant } from "../../utils/app-files"
 import { appConnections } from "../../utils/connections"
 import { contentOrigin, perDropOrigins, serverHostId, standaloneOrigins } from "../../utils/content-origin"
 import {
+  diffDetail,
   dropDetail,
   embedDetail,
   expiredLink,
@@ -39,6 +40,7 @@ export default defineHandler(async (event) => {
       "drop-visit",
     )
   if (event.url.searchParams.get("embed") === "1") return embedDetail(drop, event.url.origin)
+  if (version && event.url.searchParams.get("diff") === "1") return diffDetail(drop, event.url.origin)
   const frameOrigin = drop.kind === "app" || drop.kind === "html" ? await contentOrigin(event, drop.id) : null
   const served = drop.kind === "app" && !!frameOrigin && perDropOrigins(event)
   const hub =
