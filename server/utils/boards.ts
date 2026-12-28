@@ -18,7 +18,7 @@ import {
 import { recordAction } from "./drop-actions"
 import type { AgentMetadata } from "#shared/agent"
 import { base64, fromBase64 } from "#shared/utils/bytes"
-import { drops } from "../databases/default/index"
+import { drops, dropTexts } from "../databases/default/index"
 import { reviseDecisions } from "./decisions"
 import {
   deleteBlobKeys,
@@ -30,7 +30,7 @@ import {
   storageFailure,
 } from "./drops"
 import type { Identity } from "./identity"
-import { textStatements } from "./search"
+import { insertCurrentText, searchableText } from "./search"
 
 export async function readBoard(drop: DropRow): Promise<Board> {
   if (drop.kind !== "board" || !drop.blobKey)
@@ -97,11 +97,15 @@ export async function writeBoard(
       await deleteBlobKeys([key])
       continue
     }
+    await queueBlobCleanup([stored!], now + 60_000)
+    const searchText = searchableText(drop.kind, board)
     await db.batch([
-      ...textStatements(drop, board),
+      insertCurrentText(drop.id, key, searchText).onConflictDoUpdate({
+        target: dropTexts.dropId,
+        set: { text: searchText },
+      }),
       ...(changed && change.who ? [recordAction(drop, change.who, "board", agent, now)] : []),
     ])
-    await queueBlobCleanup([stored!], now + 60_000)
     return { board, changed, updatedAt: now }
   }
   throw new HTTPError({ status: 409, statusText: "Other people are saving this board. Try again." })

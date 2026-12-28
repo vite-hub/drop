@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { beforeEach, test } from "vite-plus/test"
+import { beforeEach, test, vi } from "vite-plus/test"
 import { mcpClient } from "../mcp/client.mjs"
 import { sql, state, migrate, reset, who, objects } from "../cost/harness.mjs"
 const { findDrop } = await import("../../server/utils/drops.ts")
@@ -13,7 +13,7 @@ beforeEach(() => {
   state.who = owner
 })
 
-test("two people saving a board at the same moment both keep their change", async () => {
+async function createBoard() {
   const body = await mcpClient([publish])(publish, {
     board: { items: [{ id: "first", type: "note", text: "First" }] },
     title: "Board",
@@ -21,7 +21,12 @@ test("two people saving a board at the same moment both keep their change", asyn
     lifetime: "review",
   })
   const { id } = body.result.structuredContent
-  const drop = await findDrop(id)
+  return findDrop(id)
+}
+
+test("two people saving a board at the same moment both keep their change", async () => {
+  const drop = await createBoard()
+  const { id } = drop
 
   // Both saves read the stored board before either writes, as two requests in different Workers do.
   const { get } = state.blob
@@ -67,4 +72,36 @@ test("two people saving a board at the same moment both keep their change", asyn
     "the two boards that were replaced are queued for cleanup, and the losing upload is gone",
   )
   assert.equal(queued.length, 2)
+})
+
+test("a delayed search update cannot overwrite a newer board", async () => {
+  const drop = await createBoard()
+  const batch = state.db.batch.bind(state.db)
+  const spy = vi.spyOn(state.db, "batch").mockImplementationOnce(async (queries) => {
+    await writeBoard(await findDrop(drop.id), {
+      who: owner,
+      edit: { add: [{ type: "note", id: "ben", text: "ben" }] },
+    })
+    return batch(queries)
+  })
+  try {
+    await writeBoard(drop, { who: owner, edit: { add: [{ type: "note", id: "ana", text: "ana" }] } })
+    assert.equal(sql.prepare("SELECT text FROM drop_texts WHERE drop_id = ?").get(drop.id).text, "First ana ben")
+  } finally {
+    spy.mockRestore()
+  }
+})
+
+test("a failed search batch still queues the replaced board for cleanup", async () => {
+  const drop = await createBoard()
+  const spy = vi.spyOn(state.db, "batch").mockRejectedValueOnce(new Error("index failed"))
+  try {
+    await assert.rejects(
+      writeBoard(drop, { who: owner, edit: { add: [{ type: "note", id: "ana", text: "ana" }] } }),
+      /index failed/,
+    )
+    assert.ok(sql.prepare("SELECT 1 FROM blob_cleanup WHERE blob_key = ?").get(drop.blobKey))
+  } finally {
+    spy.mockRestore()
+  }
 })
