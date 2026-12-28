@@ -3,6 +3,7 @@ import type { drizzleAdapter } from "better-auth/adapters/drizzle"
 import { APIError } from "better-auth/api"
 import { organization } from "better-auth/plugins"
 
+const userBatchSize = 90
 const errors = organization().$ERROR_CODES
 
 export function teamLimitAdapter(database: ReturnType<typeof drizzleAdapter>): ReturnType<typeof drizzleAdapter> {
@@ -18,24 +19,32 @@ export function teamLimitAdapter(database: ReturnType<typeof drizzleAdapter>): R
 function withLimitErrors(adapter: DBTransactionAdapter): DBTransactionAdapter {
   return {
     ...adapter,
-    // Better Auth looks up a roster's users with one `id in (...)` query capped at 100 rows, and
-    // D1 takes 100 values a query. Ask for every listed user, 90 at a time.
-    async findMany(input) {
+    async findMany<T>(input: Parameters<DBTransactionAdapter["findMany"]>[0]) {
       const [where] = input.where ?? []
       if (
         input.model !== "user" ||
         input.where?.length !== 1 ||
-        where?.operator !== "in" ||
-        !Array.isArray(where.value)
+        where?.field !== "id" ||
+        where.operator !== "in" ||
+        !Array.isArray(where.value) ||
+        where.value.length <= userBatchSize ||
+        input.sortBy ||
+        input.offset ||
+        (input.limit !== 100 && input.limit !== where.value.length)
       )
-        return adapter.findMany(input)
-      const ids = where.value as string[]
+        return adapter.findMany<T>(input)
+      const ids = where.value
       const pages = []
-      for (let start = 0; start < ids.length; start += 90)
+      for (let start = 0; start < ids.length; start += userBatchSize)
         pages.push(
-          adapter.findMany({ ...input, limit: 90, where: [{ ...where, value: ids.slice(start, start + 90) }] }),
+          adapter.findMany<T>({
+            ...input,
+            limit: userBatchSize,
+            where: [{ ...where, value: ids.slice(start, start + userBatchSize) }],
+          }),
         )
-      return (await Promise.all(pages)).flat() as never
+      const users: T[] = []
+      return users.concat(...(await Promise.all(pages)))
     },
     async create(input) {
       try {
