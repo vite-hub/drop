@@ -62,13 +62,15 @@ writeFileSync(
   window.injectSiteCommentFields = () => undefined
   window.useCommentsRecovery = () => ({ open: Vue.ref(false) })
   window.located = []
+  window.dropRows = Vue.shallowRef([{ id: "d1", attachments: [] }])
+  window.dropThreads = comments.threads
   const view = Vue.createApp({
     setup() {
       window.github = provideGitHubComments({ dropId: () => "doc", linked: () => true, preview: () => undefined, subject: () => subject })
       const status = Vue.ref("open")
       return () => Vue.h("div", { style: "width:360px;height:640px;display:flex" }, Vue.h(Panel, {
         status: status.value, "onUpdate:status": (value) => (status.value = value),
-        comments: [{ id: "d1", attachments: [] }], canComment: true, outdated: new Set(), unsent: new Map(), recoveryCount: 0, unlistedHere: false,
+        comments: window.dropRows.value, canComment: true, outdated: new Set(), unsent: new Map(), recoveryCount: 0, unlistedHere: false,
         onFocus: (comment) => window.located.push("focus:" + comment.id), onLocate: (comment) => window.located.push("locate:" + comment.id),
       }))
     },
@@ -146,4 +148,29 @@ test("a Drop thread still moves to its pin while it opens in the row", { timeout
   assert.deepEqual(await page.evaluate(() => window.located), ["locate:d1"])
   await page.getByText("Tighten the intro").first().waitFor()
   assert.deepEqual(posts, [])
+})
+
+test("refreshing screenshot previews scales linearly with the number of threads", { timeout: 60_000 }, async () => {
+  await using browser = await chromium.launch()
+  const { page } = await open(browser)
+  const [small, large] = await page.evaluate(async () => {
+    const first = window.dropThreads.value[0]
+    const refresh = async (length, url) => {
+      const threads = Array.from({ length }, (_, n) => ({ ...first, id: "d" + n, n }))
+      window.dropThreads.value = threads
+      let count = 0
+      window.dropRows.value = threads.map(({ id }, index) => ({
+        get id() {
+          count++
+          return id
+        },
+        attachments: index === 0 ? [{ filename: "screenshot.png", contentType: "image/png", url }] : [],
+      }))
+      await window.nextTick()
+      return count
+    }
+    return [await refresh(16, "/old.png"), await refresh(64, "/new.png")]
+  })
+  assert.equal(await page.locator('[data-thread-id="d0"] img[data-review-thumb]').getAttribute("src"), "/new.png")
+  assert.ok(large <= small * 6, `quadrupling the rows grew id reads from ${small} to ${large}`)
 })
