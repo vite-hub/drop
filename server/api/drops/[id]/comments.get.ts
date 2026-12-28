@@ -12,5 +12,8 @@ export default defineHandler(async (event) => {
   if (!drop || !permissions(drop, who).view) throw new HTTPError({ status: 404, statusText: "No drop with that id." })
   const guest = who ? null : await guestOf(event, { mint: permissions(drop, null).comment })
   event.res.headers.set("Cache-Control", "private, no-store")
-  return withAuthorEmails(await listComments(drop, readerOf(who, guest), "all"), drop, who)
+  const threads = await listComments(drop, readerOf(who, guest), {
+    onTruncated: () => event.res.headers.set("X-Comments-Truncated", "true"),
+  })
+  return withAuthorEmails(threads, drop, who)
 })

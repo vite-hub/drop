@@ -45,11 +45,15 @@ const comment = async (drop, author = "ada") =>
     author: { id: author, name: author },
   })
 
-function get(handler, path, params) {
+function get(handler, path, params, inspect = () => {}) {
   const event = new H3Event(new Request(`https://drop.example${path}`))
   event.context.log = { set() {}, error() {} }
   event.context.params = params
-  return authRequest.run(event, () => handler(event))
+  return authRequest.run(event, async () => {
+    const result = await handler(event)
+    inspect(event.res.headers)
+    return result
+  })
 }
 const one = (drop, threadId) => get(threadGet, `/api/drops/${drop}/comments/${threadId}`, { id: drop, threadId })
 const all = (drop) => get(listGet, `/api/drops/${drop}/comments`, { id: drop })
@@ -98,25 +102,43 @@ test("one thread reads as it does in the list, resolved or not", async () => {
   assert.equal((await one("notes", first.id)).id, first.id)
 })
 
-test("the review loads every thread across pages and keeps the selected revision", async () => {
+async function seedReview(count) {
   insertDrop("long-review", { version: 2 })
   insertVersion("long-review", 1)
   const latest = await comment("long-review")
-  sql.prepare(`
-    WITH RECURSIVE numbers(n) AS (SELECT 2 UNION ALL SELECT n + 1 FROM numbers WHERE n < 1001)
+  sql
+    .prepare(`
+    WITH RECURSIVE numbers(n) AS (SELECT 2 UNION ALL SELECT n + 1 FROM numbers WHERE n < ?)
     INSERT INTO vitehub_comment_threads
       (id, scope, n, subject_kind, subject_id, anchor, metadata, revision, status, author_id, created_at, updated_at)
     SELECT 'thread-' || numbers.n, scope, numbers.n, subject_kind, subject_id, anchor, metadata, 1,
-      CASE WHEN numbers.n = 2 THEN 'resolved' ELSE 'open' END, author_id, created_at, updated_at
+      CASE WHEN numbers.n = 2 THEN 'resolved' ELSE 'open' END, author_id, created_at, updated_at + numbers.n
     FROM vitehub_comment_threads JOIN numbers WHERE id = ?
-  `).run(latest.id)
+  `)
+    .run(count, latest.id)
   state.who = owner
+}
+
+test("the review keeps the newest threads and signals truncation above the read limit", async () => {
+  await seedReview(10001)
+  const threads = await get(listGet, "/api/drops/long-review/comments", { id: "long-review" }, (headers) =>
+    assert.equal(headers.get("X-Comments-Truncated"), "true"),
+  )
+  assert.equal(threads.length, 10000)
+  assert.equal(threads.at(-1).n, 10001)
+})
+
+test("the review loads every thread across pages and keeps the selected revision", async () => {
+  await seedReview(1001)
   const threads = await all("long-review")
   assert.equal(threads.length, 1001)
   assert.equal(new Set(threads.map((thread) => thread.id)).size, 1001)
   assert.equal(threads.find((thread) => thread.n === 2).resolved, true)
   const earlier = await get(listGet, "/api/drops/long-review/comments?v=1", { id: "long-review" })
-  assert.deepEqual(earlier.map((thread) => thread.n), Array.from({ length: 1000 }, (_, i) => i + 2))
+  assert.deepEqual(
+    earlier.map((thread) => thread.n),
+    Array.from({ length: 1000 }, (_, i) => i + 2),
+  )
 })
 
 test("a thread is a 404 on any other drop, on a drop the caller cannot open, and when it does not exist", async () => {
