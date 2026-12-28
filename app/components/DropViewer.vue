@@ -263,6 +263,7 @@ async function toggleSidebar() {
   if (!(await leaveText())) return
   if (popover.value) await dismissPopover()
   commentMode.value = false
+  await nextTick()
   showPanel("launcher")
 }
 function toggleChat() {
@@ -2207,9 +2208,10 @@ const canDock = computed(() =>
 )
 const docked = computed(() => phone.value && canDock.value)
 const reviewLayout = useTemplateRef<InstanceType<typeof ViewerReviewLayout>>("reviewLayout")
-function openSheet() {
+async function openSheet() {
   popover.value = lightbox.value = null
   commentMode.value = false
+  await nextTick()
   showPanel("launcher")
 }
 function pickAction(run: () => unknown) {

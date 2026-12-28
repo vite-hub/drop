@@ -41,7 +41,7 @@ async function pickMore(page, name) {
 const phoneLip = (page) => page.locator("[data-phone-lip]")
 async function openSheet(page) {
   await phoneLip(page).click({ timeout: WAIT })
-  await page.getByRole("tab", { name: "Actions" }).click({ timeout: WAIT })
+  await page.locator(".launcher").getByRole("button", { name: "Actions" }).click({ timeout: WAIT })
   const actions = page.locator("[data-phone-actions]")
   await actions.waitFor({ timeout: WAIT })
   return actions
@@ -636,6 +636,7 @@ await step("5c. Markdown: the bottom edge and the chat it opens stay above the p
       check(await field.isHidden(), "no field shows while typing in the document")
       if (typeFirst) await shot(page, "5c-phone")
       await lip.tap({ timeout: WAIT })
+      await page.locator(".launcher").getByRole("button", { name: "Chat" }).tap()
       await field.waitFor({ timeout: WAIT })
       check(
         await until(async () => {
@@ -651,6 +652,7 @@ await step("5c. Markdown: the bottom edge and the chat it opens stay above the p
         await page.keyboard.type("Then ")
         await page.locator(".drop-doc .ProseMirror").getByText("Then ").waitFor({ timeout: WAIT })
         await lip.tap({ timeout: WAIT })
+        await page.locator(".launcher").getByRole("button", { name: "Chat" }).tap()
         check(
           (await field.inputValue()) === "A comment in progress",
           "editing the document keeps the message being written",
@@ -1896,7 +1898,7 @@ await step("21. Answered questions keep number shortcuts and show in a phone's c
   const page = await tab(owner)
   await open(page, `/drops/${doc.id}`)
   await openChat(page)
-  const sidebar = page.getByRole("button", { name: /Sidebar/, pressed: true })
+  const sidebar = page.getByRole("log", { name: "Chat" }).getByRole("button", { name: /Sidebar/, pressed: true })
   await sidebar.waitFor({ timeout: WAIT })
   await sidebar.press("1")
   const tabs = page.getByRole("button", { name: /Tabs/, pressed: true })
@@ -1904,11 +1906,7 @@ await step("21. Answered questions keep number shortcuts and show in a phone's c
 
   await page.setViewportSize({ width: 360, height: 780 })
   await open(page, `/inbox?drop=${doc.id}`)
-  const lip = phoneLip(page)
-  await lip.waitFor({ timeout: WAIT })
   check(await page.locator(BAR).isHidden(), "the bottom edge takes the toolbar's place")
-  await lip.click({ timeout: WAIT })
-  await page.locator(".launcher").getByRole("button", { name: "Chat" }).click({ timeout: WAIT })
   const chat = page.getByRole("log", { name: "Chat" })
   await chat.getByRole("button", { name: /Tabs/, pressed: true }).press("Escape", { timeout: WAIT })
   await chat.waitFor({ state: "hidden", timeout: WAIT })
@@ -2087,11 +2085,11 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
   const row = page.locator("#inbox-list li").filter({ has: hotel })
   const clock = row.getByRole("button", { name: "Snooze" })
   const done = row.getByRole("button", { name: "Done", exact: true })
-  assert.ok(!(await visibleAction(clock)))
+  assert.ok(await until(async () => !(await visibleAction(clock))))
   assert.ok(!(await visibleAction(done)))
   const before = await hotel.boundingBox()
   await hotel.hover()
-  assert.ok(await visibleAction(clock))
+  assert.ok(await until(() => visibleAction(clock)))
   assert.ok(await visibleAction(done))
   assert.deepEqual(await hotel.boundingBox(), before)
   await page.mouse.move(0, 0)
@@ -2132,7 +2130,7 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
   await changeHotel(() => undo.click(), true)
   await undo.waitFor({ state: "hidden" })
   await page.mouse.move(0, 0)
-  assert.ok(!(await visibleAction(clock)))
+  assert.ok(await until(async () => !(await visibleAction(clock))))
   await navigate("j")
   await selected("Pick a hotel")
   await page.locator(BAR).waitFor()

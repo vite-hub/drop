@@ -45,9 +45,9 @@ const STYLE =
 .btn.on, .zoom-controls [aria-pressed=true] { background: var(--soft); }
 .icon { display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
 .icon:hover { color: var(--fg); }
-.draw { position: fixed; inset: 0; cursor: crosshair; touch-action: pan-y pinch-zoom; }
+.draw { position: fixed; inset: 0; cursor: crosshair; touch-action: none; }
 /* Where a mouse hovers, the page keeps the pointer until the press, so its tooltips and menus open under Comments. */
-.draw:not(.cover) { pointer-events: none; }
+@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) { .draw:not(.cover) { pointer-events: none; } }
 .gauge { position: fixed; inset: 0; cursor: default; touch-action: none; }
 .hint { position: fixed; left: 50%; top: 16px; transform: translateX(-50%); padding: 6px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); box-shadow: 0 4px 16px rgb(0 0 0 / .12); white-space: nowrap; }
 .box { position: fixed; border: 2px solid var(--mark); border-radius: 4px; background: color-mix(in oklab, var(--mark) 16%, transparent); pointer-events: none; }
@@ -2164,15 +2164,27 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   draw.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return;
     e.preventDefault();
+    if (!e.isPrimary) return;
     draw.setPointerCapture(e.pointerId);
     start = { x: e.clientX, y: e.clientY };
   });
   function dragArea(e) {
+    if (e.pointerType === "touch") {
+      const dx = Math.abs(e.clientX - start.x), dy = Math.abs(e.clientY - start.y);
+      if (!start.gesture && Math.max(dx, dy) >= 8) start.gesture = dx < 8 && dy > dx * 3 ? "scroll" : "draw";
+      if (start.gesture === "scroll") {
+        scrollBy({ top: start.y - e.clientY, behavior: "instant" });
+        start.y = e.clientY;
+        box.hidden = true;
+        return;
+      }
+    }
     const r = rectOf(start, { x: e.clientX, y: e.clientY });
     box.hidden = Math.max(r.width, r.height) < 6;
     place(box, r);
   }
   function pick(e) {
+    if (start.gesture === "scroll") { start = null; return; }
     let r = rectOf(start, { x: e.clientX, y: e.clientY });
     const point = r.width < 6 && r.height < 6 ? { x: e.clientX, y: e.clientY } : null;
     start = null;
@@ -2192,8 +2204,8 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     place(box, r);
     composeSelection(r, target, point);
   }
-  draw.addEventListener("pointermove", (e) => { if (start) dragArea(e); else aimAt(e); });
-  draw.addEventListener("pointerup", (e) => { if (start) pick(e); });
+  draw.addEventListener("pointermove", (e) => { if (!e.isPrimary) return; if (start) dragArea(e); else aimAt(e); });
+  draw.addEventListener("pointerup", (e) => { if (e.isPrimary && start) pick(e); });
   draw.addEventListener("pointercancel", () => { start = null; box.hidden = true; });
 
   // Where a mouse hovers, the layer lets the pointer through until the press (.draw in the styles), so a chart's

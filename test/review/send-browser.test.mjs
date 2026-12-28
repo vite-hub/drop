@@ -673,3 +673,37 @@ test("review-script skips 1Hz layout when idle or hidden, ignores noisy attribut
     reads: 0,
   })
 }, 25_000)
+
+test("touch picking scrolls vertically, draws a tall box and intercepts the first tap on a frame", async () => {
+  await using browser = await chromium.launch()
+  const source = html.replace(
+    "<h1",
+    '<iframe style="position:fixed;left:500px;top:50px" srcdoc="<button>Open</button>"></iframe><h1 style="height:3000px"',
+  )
+  const { page, ui } = await open(browser, source, { hasTouch: true })
+  await page.frames()[1].evaluate(() => document.addEventListener("pointerdown", () => (window.pressed = true)))
+  const comments = ui.getByRole("button", { name: /^Comments\b/ })
+  await comments.tap()
+  await page.touchscreen.tap(520, 70)
+  assert.equal(await page.frames()[1].evaluate(() => Boolean(window.pressed)), false)
+  assert.ok(await ui.locator(".draw").isHidden())
+  await page.keyboard.press("Escape")
+  await comments.tap()
+  const cdp = await page.context().newCDPSession(page)
+  const drag = async (dx) => {
+    for (let i = 0; i <= 10; i++) {
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: i ? "touchMove" : "touchStart",
+        touchPoints: [{ x: 80 + dx * i, y: 380 - 25 * i }],
+      })
+    }
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+  }
+  await drag(0)
+  assert.ok(await page.evaluate(() => scrollY > 100))
+  assert.ok(await ui.locator(".draw").isVisible())
+  await drag(10)
+  assert.ok(await ui.locator(".draw").isHidden())
+  const box = await ui.locator(".box").boundingBox()
+  assert.ok(box && box.height > 200 && box.width > 80)
+}, 20_000)
