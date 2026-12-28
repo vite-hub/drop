@@ -100,9 +100,13 @@ export async function updateDrop(found: DropRow, who: Identity, { agent, ...body
     })
   const own = drop.raw ?? drop
   const share: { share?: Share; shareReview?: "pending" | "rejected" | null } = {}
-  if (body.share !== undefined && body.share !== own.share) {
+  const [stored = own] =
+    body.share === undefined
+      ? []
+      : await db.select({ share: drops.share }).from(drops).where(eq(drops.id, own.id)).limit(1)
+  if (body.share !== undefined && body.share !== stored.share) {
     share.share = shareFor(body.share, { ...drop, team: modeFor(drop, event) === "team" }, event)
-    if (isPublic(body.share) !== isPublic(own.share))
+    if (isPublic(body.share) !== isPublic(stored.share))
       share.shareReview = isPublic(body.share) ? await shareReviewFor(drop.ownerId, event) : null
   }
   const title = {
@@ -139,7 +143,8 @@ export async function updateDrop(found: DropRow, who: Identity, { agent, ...body
     body.trashed === true
       ? { trashedAt: drop.trashedAt ?? now, trashReason: drop.trashReason ?? ("deleted" as const), expired: true }
       : {}
-  if (drop.parentId && Object.keys(share).length) drop = (await findDrop(drop.id, event)) ?? drop
+  if (stored.share !== own.share || (drop.parentId && Object.keys(share).length))
+    drop = (await findDrop(drop.id, event)) ?? drop
   else drop = { ...drop, ...change, raw: { ...own, ...change } }
   if (drop.kind === "folder") await notifyQueues(event, drop.id)
   else await notifyQueues(event, found.parentId, drop.parentId)
