@@ -391,7 +391,7 @@ export function toComment(
 }
 
 type OneThread = number | { id: string }
-export type ThreadSelection = "recent" | "open" | "all" | OneThread
+export type ThreadSelection = "recent" | "open" | "all" | { onTruncated: () => void } | OneThread
 
 async function threadsOf(
   list: CommentList,
@@ -410,8 +410,11 @@ async function threadsOf(
   }
   const [error, result] = await listCommentThreads(comments, query, 10_000)
   if (error) throw commentsFailure(error)
-  if (result.more)
-    throw new HTTPError({ status: 503, statusText: "More than 10,000 comments match; not all could be read" })
+  if (result.more) {
+    if (typeof selection === "string")
+      throw new HTTPError({ status: 503, statusText: "More than 10,000 comments match; not all could be read" })
+    selection.onTruncated()
+  }
   return result.threads.flatMap((thread) => dropThread(thread) ?? [])
 }
 
@@ -436,7 +439,7 @@ async function populatedSubjects(ids: string[]) {
 
 export async function visibleThreads(row: Commented, list: CommentList, selection: ThreadSelection) {
   const version = list.subject.kind === "drop" ? row.version : undefined
-  if (typeof selection !== "string") {
+  if (typeof selection === "number" || (typeof selection === "object" && "id" in selection)) {
     const thread =
       typeof selection === "number"
         ? await findCommentByNumber(row, selection, list)
