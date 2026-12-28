@@ -51,7 +51,8 @@ writeFileSync(
   const user = Vue.computed(() => me)
   const comments = useComments({ client, subject: Vue.computed(() => subject), user, can: () => true, hotkey: false })
   window.useMe = () => ({ data: Vue.ref(me) })
-  window.useApi = () => ({ data: Vue.ref({ comments: window.githubComments }), execute: async () => {} })
+  window.pull = Vue.shallowRef({ comments: window.githubComments })
+  window.useApi = () => ({ data: window.pull, execute: async () => {} })
   window.keys = { pullComments: (id) => "pull-comments:" + id }
   window.$fetch = async (url, options) => {
     const response = await fetch(url, { method: options.method, headers: { "content-type": "application/json" }, body: JSON.stringify(options.body) })
@@ -63,7 +64,7 @@ writeFileSync(
   window.located = []
   const view = Vue.createApp({
     setup() {
-      provideGitHubComments({ dropId: () => "doc", linked: () => true, preview: () => undefined, subject: () => subject })
+      window.github = provideGitHubComments({ dropId: () => "doc", linked: () => true, preview: () => undefined, subject: () => subject })
       const status = Vue.ref("open")
       return () => Vue.h("div", { style: "width:360px;height:640px;display:flex" }, Vue.h(Panel, {
         status: status.value, "onUpdate:status": (value) => (status.value = value),
@@ -104,7 +105,7 @@ async function open(browser) {
 const rows = (page) =>
   page.locator("button[data-thread-id]").evaluateAll((items) => items.map((item) => item.dataset.threadId))
 
-test("the chips filter the PR's threads and Drop's own", { timeout: 60_000 }, async () => {
+test("source chips filter Drop and GitHub threads across a refresh", { timeout: 60_000 }, async () => {
   await using browser = await chromium.launch()
   const { page } = await open(browser)
   assert.deepEqual(await rows(page), ["d1", "github:PRRT_1", "github:200"])
@@ -113,6 +114,13 @@ test("the chips filter the PR's threads and Drop's own", { timeout: 60_000 }, as
   await page.locator("[data-part=comment-panel-source]", { hasText: "GitHub" }).click()
   await page.locator("[data-part=comment-panel-source]", { hasText: "Drop" }).click()
   assert.deepEqual(await rows(page), ["github:PRRT_1", "github:200"])
+  assert.ok(
+    await page.evaluate(() => window.github.comments.value[0].replies[0] === window.githubComments[0].replies[0]),
+  )
+  await page.evaluate(() => {
+    window.pull.value = { comments: [window.githubComments[1]] }
+  })
+  assert.deepEqual(await rows(page), ["github:200"])
 })
 
 test("a GitHub thread opens in its row, and Reply and Resolve call the route", { timeout: 60_000 }, async () => {
