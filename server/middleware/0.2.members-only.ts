@@ -41,6 +41,8 @@ export default defineHandler(async (event) => {
   if (/^\/(?:api|[dfi])(?:\/|$)/.test(path) || VITEHUB_DATA.test(path)) {
     event.res.headers.set("Cache-Control", "private, no-store")
     if (event.req.method === "GET" && /^\/api\/drops\/[^/]+\/open$/.test(path)) return
+    if (event.req.method === "GET" && event.url.searchParams.has("raw") && /^\/api\/drops\/[^/]+\/board$/.test(path))
+      return
     if (PUBLIC_LINK.test(path) || HUB_SKILLS_PATH.test(path)) return
     if (isInternalNotice(event)) return
     await requireIdentity(event)
