@@ -72,10 +72,8 @@ const surfaces = computed(() => [
 const workbench = useTemplateRef<{ $el: HTMLElement; locateSurface: (id: string) => { kind: string } | null }>(
   "workbench",
 )
-const mountTimeline = computed((previous?: boolean) => {
-  if (previous || props.tab === "timeline") return true
-  return workbench.value?.locateSurface("timeline")?.kind === "column"
-})
+const placed = (id: Tab) => ["column", "window"].includes(workbench.value?.locateSurface(id)?.kind ?? "")
+const mountTimeline = computed((previous?: boolean) => previous || props.tab === "timeline" || placed("timeline"))
 const panelOpen = computed(() => !!props.tab && workbench.value?.locateSurface(props.tab)?.kind !== "column")
 watch(
   () => props.tab,
@@ -178,11 +176,13 @@ defineExpose({ sheet })
     <template v-if="home" #surface-home><slot /></template>
     <template v-if="preview" #surface-preview><slot name="preview" /></template>
     <template #surface-review>
-      <div class="min-h-0 flex-1 overflow-y-auto"><slot name="review" /></div>
+      <div class="min-h-0 flex-1 overflow-y-auto"><slot name="review" :placed="placed('review')" /></div>
     </template>
-    <template v-if="review" #surface-diff><slot name="diff" /></template>
+    <template v-if="review" #surface-diff><slot name="diff" :placed="placed('diff')" /></template>
     <template v-if="ticket" #surface-ticket><slot name="ticket" /></template>
-    <template v-if="review && mountTimeline" #surface-timeline><slot name="timeline" /></template>
+    <template v-if="review && mountTimeline" #surface-timeline
+      ><slot name="timeline" :placed="placed('timeline')"
+    /></template>
     <template v-if="hasComments" #surface-comments><slot name="comments" /></template>
     <template v-if="chat" #surface-chat><slot name="chat" /></template>
     <template v-if="actions && phoneSheet" #surface-actions><slot name="actions" /></template>

@@ -4712,26 +4712,26 @@ watch(
         allow="clipboard-write"
       />
     </template>
-    <template #review>
+    <template #review="{ placed }">
       <LazyViewerPullRequest
         v-if="githubReview && !trashed"
         :key="drop.id"
         :drop-id="drop.id"
         :review="githubReview"
-        :open="reviewTab === 'review'"
+        :open="placed || reviewTab === 'review'"
         :refresh-target="() => state.drop.refresh()"
         @diff="showReview('diff')"
         @sent="reviewTab === 'review' && closeReview()"
       />
     </template>
-    <template #diff>
+    <template #diff="{ placed }">
       <LazyViewerPullDiff
-        v-if="githubReview && !trashed && diffOpened"
+        v-if="githubReview && !trashed && (diffOpened || placed)"
         :key="drop.id"
         :comments="comments"
         :drop-id="drop.id"
         :review="githubReview"
-        :shown="reviewTab === 'diff'"
+        :shown="placed || reviewTab === 'diff'"
       >
         <template #comment="{ comment }">
           <LazyViewerCommentThread
@@ -4756,13 +4756,13 @@ watch(
         @pull="showReview()"
       />
     </template>
-    <template #timeline>
+    <template #timeline="{ placed }">
       <LazyViewerTimeline
         v-if="githubReview && !trashed"
         :key="drop.id"
         :comments="comments"
         :drop-id="drop.id"
-        :open="reviewTab === 'timeline'"
+        :open="placed || reviewTab === 'timeline'"
         :review="githubReview"
         @select="focusComment"
       />
