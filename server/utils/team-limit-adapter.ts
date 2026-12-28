@@ -18,6 +18,25 @@ export function teamLimitAdapter(database: ReturnType<typeof drizzleAdapter>): R
 function withLimitErrors(adapter: DBTransactionAdapter): DBTransactionAdapter {
   return {
     ...adapter,
+    // Better Auth looks up a roster's users with one `id in (...)` query capped at 100 rows, and
+    // D1 takes 100 values a query. Ask for every listed user, 90 at a time.
+    async findMany(input) {
+      const [where] = input.where ?? []
+      if (
+        input.model !== "user" ||
+        input.where?.length !== 1 ||
+        where?.operator !== "in" ||
+        !Array.isArray(where.value)
+      )
+        return adapter.findMany(input)
+      const ids = where.value as string[]
+      const pages = []
+      for (let start = 0; start < ids.length; start += 90)
+        pages.push(
+          adapter.findMany({ ...input, limit: 90, where: [{ ...where, value: ids.slice(start, start + 90) }] }),
+        )
+      return (await Promise.all(pages)).flat() as never
+    },
     async create(input) {
       try {
         return await adapter.create(input)

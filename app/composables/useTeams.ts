@@ -37,7 +37,9 @@ export function useTeams() {
     return team
   }
 
-  const full = (id: string) => unwrap(auth.organization.getFullOrganization({ query: { organizationId: id } }))
+  // Better Auth sends 100 members unless asked for more.
+  const full = (id: string) =>
+    unwrap(auth.organization.getFullOrganization({ query: { organizationId: id, membersLimit: 10_000 } }))
 
   const invite = (id: string, email: string, role: "member" | "admin") =>
     unwrap(auth.organization.inviteMember({ organizationId: id, email, role }))
