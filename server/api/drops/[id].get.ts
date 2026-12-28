@@ -30,10 +30,7 @@ export default defineHandler(async (event) => {
     throw new HTTPError({ status: 404, statusText: "This drop is private, or it was deleted." })
   event.res.headers.set("Cache-Control", "private, no-store")
   const prefetch = event.url.searchParams.get("prefetch") === "1"
-  const omitContent = event.url.searchParams
-    .getAll("omit")
-    .flatMap((value) => value.split(","))
-    .includes("content")
+  const omit = new Set(event.url.searchParams.getAll("omit").flatMap((value) => value.split(",")))
   if (who && !prefetch)
     await afterResponse(
       event,
@@ -61,11 +58,12 @@ export default defineHandler(async (event) => {
       event,
       served ? "none" : "all",
       event.url.searchParams.get("in") ?? undefined,
-      { omitContent },
+      { omitContent: omit.has("content") },
     ),
     hub,
     drop.kind === "app" || drop.kind === "html" ? runtimeErrors(drop.id, drop.version) : undefined,
   ])
+  if (drop.kind === "markdown" && omit.has("html")) delete detail.html
   if (install) detail.install = install
   if (errors?.length) detail.errors = errors
   const head = drop.head ?? drop.raw ?? drop

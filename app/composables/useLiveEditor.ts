@@ -64,8 +64,8 @@ export function useLiveEditor(
     const id = documentId.value
     const draft = id ? draftOf(id) : null
     if (!draft) return
-    const head = await $fetch<DropDetail>(`/api/drops/${draft.id}`).catch((error: unknown) =>
-      v.is(GoneSchema, error) ? null : undefined,
+    const head = await $fetch<DropDetail>(`/api/drops/${draft.id}`, { query: { omit: "content,html" } }).catch(
+      (error: unknown) => (v.is(GoneSchema, error) ? null : undefined),
     )
     if (generation !== lookGeneration || documentId.value !== id || refused.value !== undefined) return
     if (head === undefined || (head?.canEdit && (head.liveDocumentId ?? draftPath(head.id, head.version)) === id))

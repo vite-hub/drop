@@ -4,6 +4,7 @@ import { event, insertDrop, migrate, reset, sql, state, who } from "../cost/harn
 
 state.liveEditing = true
 const { default: drafts } = await import("../../server/realtime/drafts.ts")
+const { default: detail } = await import("../../server/api/drops/[id].get.ts")
 const { default: openEditor } = await import("../../server/api/drops/[id]/edit.post.ts")
 const { default: approve } = await import("../../server/api/drops/[id]/approval.put.ts")
 const { createDocDrop, dropDetail, findDrop, findDropAt, readText, setApproval } =
@@ -32,6 +33,24 @@ beforeEach(() => {
   state.who = who
   state.identities = { owner: who, teammate }
   insertDrop(id, { share: "public_edit" })
+})
+
+test("reconnect checks keep the shared room and permissions without downloading the document", async () => {
+  const read = (suffix) => {
+    const request = event(`/api/drops/${id}${suffix}`)
+    request.context.params = { id }
+    return detail(request)
+  }
+  await save((await drafts.document.load(room)).digest, "# Peer edit", teammate)
+  const { content, html, ...rest } = await read("")
+  assert.equal(content, "# Peer edit")
+  assert.ok(html)
+  assert.equal(rest.liveDocumentId, room.documentId)
+  assert.deepEqual(await read("?omit=content,html"), rest)
+  state.who = null
+  const visitor = await read("?omit=content,html")
+  assert.equal(visitor.canEdit, false)
+  assert.equal(visitor.liveDocumentId, undefined)
 })
 
 test("typing publishes without leaving the room, retaining only the last text of a five-minute version", async () => {

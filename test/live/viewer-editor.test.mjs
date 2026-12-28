@@ -216,3 +216,29 @@ test("an agent publishing before a flush leaves the local text available to copy
   assert.equal(await live.leave(), false)
   assert.equal(room.editor.value.destroy.mock.calls.length, 0)
 })
+
+test("a delayed access check cannot disconnect an editor that has already rejoined", async () => {
+  vi.useFakeTimers()
+  try {
+    const { live, room, fetch, disconnect } = setup()
+    await live.open()
+    const pending = Promise.withResolvers()
+    fetch.mockRejectedValueOnce(new Error("Offline")).mockReturnValueOnce(pending.promise)
+    room.realtime.status.value = "disconnected"
+    await nextTick()
+    await vi.advanceTimersByTimeAsync(5_000)
+    assert.equal(live.writable.value, true)
+    await vi.advanceTimersByTimeAsync(30_000)
+    for (const call of fetch.mock.calls.slice(1))
+      assert.deepEqual(call, [`/api/drops/${id}`, { query: { omit: "content,html" } }])
+    room.realtime.status.value = "connected"
+    await nextTick()
+    pending.resolve({ id, version: 4, canEdit: false })
+    await vi.advanceTimersByTimeAsync(30_000)
+    assert.equal(disconnect.mock.calls.length, 0)
+    assert.equal(live.writable.value, true)
+    assert.equal(fetch.mock.calls.length, 3)
+  } finally {
+    vi.useRealTimers()
+  }
+})
