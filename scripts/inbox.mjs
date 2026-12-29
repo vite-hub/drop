@@ -6,6 +6,7 @@ import { DatabaseSync } from "node:sqlite"
 import { setTimeout as sleep } from "node:timers/promises"
 import { parseArgs, stripVTControlCharacters } from "node:util"
 
+const INBOX_MAX_IDS = 100
 const DEFAULT_URL = "https://drop.vitehub.dev"
 
 const HELP = `Usage: drop-inbox <command> [options]
@@ -397,11 +398,21 @@ export async function run(
     case "read": {
       if (!args.length) throw new UsageError(`Usage: drop-inbox ${command} <item-id...>`)
       const ids = [...new Set(args)]
-      const data = await api("/api/inbox/read", {
-        method: "PUT",
-        body: JSON.stringify({ ids, done: command === "read" ? undefined : command === "done" }),
-      })
-      show(data, `Marked ${ids.length} ${command === "restore" ? "pending" : command}.`)
+      const state = command === "restore" ? "pending" : command
+      const done = command === "read" ? undefined : command === "done"
+      let data
+      for (let start = 0; start < ids.length; start += INBOX_MAX_IDS) {
+        try {
+          data = await api("/api/inbox/read", {
+            method: "PUT",
+            body: JSON.stringify({ ids: ids.slice(start, start + INBOX_MAX_IDS), done }),
+          })
+        } catch (error) {
+          if (!start) throw error
+          throw new Error(`Marked ${start} of ${ids.length} ${state}. ${error.message}`, { cause: error })
+        }
+      }
+      show(data, `Marked ${ids.length} ${state}.`)
       return
     }
     case "follow":
