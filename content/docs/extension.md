@@ -7,7 +7,7 @@ description: Drop's extension for Chrome and Firefox puts the review toolbar on 
 
 The **Drop extension** puts Drop's review toolbar on any website you open. Click something on the page, write a note and press **Send** to save it with a screenshot. To close the box without sending, click outside it or press :kbd[Esc].
 
-The toolbar starts with **Comments**. Open **More** (⋯) for **Share**, **Marker**, **Measure** and the other tools. When comments are waiting for an answer, **More** → **Copy prompt** copies a prompt for your agent.
+The toolbar starts with **Comments**. Open **More** (⋯) for **Share**, **Marker**, **Measure** and the other tools. Choose **Copy comments** to copy the text of unanswered comments across pages in the current review or private notes, with page paths and replies. Paste it into any agent and edit it before sending. **More** → **Copy prompt** copies a link for agents with Drop access.
 
 Choose **More** → **Customize pill…** to put **Copy prompt** on the bar. **Aa** shows or hides its label. If the review belongs to a folder, check **Folder navigation** to show your position and the previous and next buttons.
 
@@ -20,17 +20,17 @@ To change the shortcuts for **Comments** (:kbd[C]) or **Measure** (:kbd[S]), ope
 | Chrome | [Chrome Web Store](https://chromewebstore.google.com/detail/odjfncmfkicfogfdjhpoccoadbmpfhdc) |
 | Firefox 128 or newer | [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/vitehub-drop/) |
 
-On the **welcome page**, choose your Drop and connect your account. Once connected, press **Done** or open **Try an example page**. You can also skip connecting until you send your first comment.
+On the **welcome page**, press **Get started** to connect your account. For a team or self-hosted server, press **Choose a Drop** first. Once connected, press **Done** or open **Try an example page**. You can also skip connecting until you send your first comment.
 
-To leave your first comment, open a page and click **Drop** next to the address bar. If you haven't pinned it, look in the Extensions menu. Choose **Comments** at the bottom of the page, click what you want to comment on, write your comment and press **Send**. To comment on the whole page instead, type in the box that opens above the bottom edge without clicking the page.
+To leave your first comment, open a page and click **Drop** next to the address bar. If you haven't pinned it, look in the Extensions menu. Choose **Add comment** in the popup or **Comments** at the bottom of the page, click what you want to comment on, write your comment and press **Send**. To comment on the whole page instead, type in the box that opens above the bottom edge without clicking the page.
 
 To comment on a chart's tooltip or a menu that opens on hover, keep the pointer over it, press :kbd[C] and click. It stays open while you write, and the screenshot shows it.
 
 ## Save a private HTML copy {#capture}
 
-Open the first screen in your app. Press **Drop** next to the address bar and choose **Start capture**. Allow access to this site if your browser asks. Stay signed in to the same Drop account in your browser and the extension.
+Open the first screen in your app. Press **Drop** next to the address bar and open **Save an HTML copy**. **Capture current screen** saves only what you see. You can leave comments without making a copy. Stay signed in to the same Drop account in your browser and the extension.
 
-**Follow links** starts at **All pages**: Drop keeps following links until it finds nothing new. Choose one to four levels to stay close to the page you start on. With two levels, if Home links to People and People links to a profile, Drop captures all three. **Current screen** keeps just the page you see.
+For more pages, change **Follow links** from **Current screen** and press **Capture linked pages**. Allow site access if asked. **All pages** follows links until Drop finds nothing new or reaches 100 pages. Choose one to four levels to stay close to the page you start on. With two levels, if Home links to People and People links to a profile, Drop captures all three. **Current screen** keeps just the page you see.
 
 Links inside closed menus count too. In a Vue or Nuxt app, **All pages** also visits the pages in its router that no link on screen leads to. Drop takes turns between sections, so a long list of people or posts doesn't crowd out the rest of the app.
 
@@ -154,7 +154,7 @@ Every permission that reaches websites is optional. The extension asks for no si
 | **One site** (optional) | Show the hand when you turn on **On this site**, or read background tabs during automatic capture. Also asked for each site that **Get missing files** needs, and given back afterwards. |
 | **Every site** (optional) | Show the hand on every page. Asked for when you turn on **On every page**. |
 
-When you turn on **On every page**, your browser warns that Drop can "read and change all your data on all websites". Browsers say that about every extension that shows something on pages. Capturing pages still requires **Start capture**.
+When you turn on **On every page**, your browser warns that Drop can "read and change all your data on all websites". Browsers say that about every extension that shows something on pages. Capturing pages still requires a separate action under **Save an HTML copy**.
 
 ## What's sent, and when {#data}
 
@@ -166,7 +166,7 @@ The extension talks only to Drops you choose. It sends comments, screenshots and
 | Press Drop on a site, once connected | A request for the list of sites where you have notes or reviews. It names no site. |
 | Browse with **On this site** or **On every page** on, once connected | The same list, at most every five minutes as pages open. It names no site. |
 | Open Drop on a site that has your notes or a review | That site's address, to find where comments go. |
-| Press **Start capture** or **Add this screen** | No capture data. The draft stays in the browser session. Automatic capture visits linked pages on the original site. |
+| Capture one or more screens | No capture data. The draft stays in the browser session. Automatic capture visits linked pages on the original site. |
 | Press **Get missing files** | Nothing. The extension downloads the files from the sites you allow, which see an ordinary request for them. |
 | Press **Save private drop** | A check of your signed-in account, then the HTML file named after the site, with your account email. |
 | Press **Send** | Your comment or reply: the text, any images you attach, the page's address, a description of the element you picked, where you clicked, a screenshot (with a second copy that has your box drawn on it), the window size and your browser's user agent. On a site with no notes and no review, this creates your notes for that site. |
@@ -206,7 +206,7 @@ This section is the privacy policy of the Drop browser extension.
 
 **What it's for.** Drop saves your private HTML copies and shows your comments to you and anyone on the review. The extension doesn't sell your data, use it for ads, or pass it to anyone but the Drop you connect. Its use of your data follows the Chrome Web Store User Data Policy, including the Limited Use requirements.
 
-**HTML copies.** After **Start capture**, Drop visits linked pages on the same site in background tabs using your signed-in session, unless you choose **Current screen**. It keeps page addresses, rendered content and the files the pages use in browser session storage until you save, discard or close the original tab. This can include private text, images and the values you see in fields, except password, one-time-code and card fields. If files from other sites are missing, **Get missing files** asks for access to those sites, downloads the files and gives the access back. Only **Save private drop** sends the copy, the site hostname and your account email to your selected Drop. It uses your browser's signed-in Drop session.
+**HTML copies.** Drop copies only the current screen by default. **Capture linked pages** visits other pages on the same site in background tabs using your signed-in session. It keeps page addresses, rendered content and the files the pages use in browser session storage until you save, discard or close the original tab. This can include private text, images and the values you see in fields, except password, one-time-code and card fields. If files from other sites are missing, **Get missing files** asks for access to those sites, downloads the files and gives the access back. Only **Save private drop** sends the copy, the site hostname and your account email to your selected Drop. It uses your browser's signed-in Drop session.
 
 **Screenshots.** A screenshot is taken only when you mark something for a comment, and leaves your browser only when you press **Send**. During a capture, Drop also photographs drawings the page won't hand over, such as 3D scenes. It keeps only the drawing, as part of the copy. It shows the visible part of the tab, without Drop's toolbar.
 

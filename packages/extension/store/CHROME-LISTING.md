@@ -17,15 +17,15 @@
 The same text as [Firefox's](AMO-LISTING.md#description) in plain text, without the Firefox-only lines. The dashboard locks the listing while a version is in review: ⋯ → Cancelar reseña, edit, Guardar borrador, then Enviar a revisión.
 
 ```text
-Drop lets you comment on web pages. Press Drop next to the address bar, click something on the page and write a note. It's saved with a screenshot, and you'll see it on the page again when you come back. You can also draw on the page and measure sizes and gaps.
+Drop lets you comment on web pages. Press Drop next to the address bar, choose Add comment, click something on the page and write a note. It's saved with a screenshot, and you'll see it on the page again when you come back. You can also draw on the page and measure sizes and gaps.
 
 Notes are kept in Drop, a web app for reviewing documents and websites. Sign in to drop.vitehub.dev or your team's own Drop to save them. If the site has a review you can comment on, your comments go there and everyone on that review sees them. Otherwise they go to your private notes.
 
-Comments work on HTTPS pages and local HTTP addresses. On other HTTP pages you can still draw and measure.
+Use Copy comments to paste unanswered feedback from across the site into any agent. Comments work on HTTPS pages and local HTTP addresses. On other HTTP pages you can still draw and measure.
 
 HTML copies
 
-Start capture follows links on the same site in background tabs, up to 100 pages. When you choose Save private drop, the HTML copy is sent to your Drop. It can include personal data shown on those pages.
+Drop copies the current screen by default. Capture linked pages follows links on the same site in background tabs, up to 100 pages. When you choose Save private drop, the HTML copy is sent to your Drop. It can include personal data shown on those pages.
 
 Privacy
 

@@ -41,7 +41,7 @@ function mockWelcomeTab() {
 async function atStep2() {
   const browser = await startBrowser()
   const wrapper = await render(Welcome)
-  await press(wrapper, "Get started")
+  await press(wrapper, "Choose a Drop")
   return { browser, wrapper }
 }
 
@@ -64,18 +64,26 @@ const continueButton = (wrapper: Awaited<ReturnType<typeof render>>) =>
   wrapper.findAll("button").find((button) => button.text() === "Continue")!
 
 describe("welcome", () => {
-  test("a three-segment bar tracks each step and focus moves to its heading", async () => {
+  test("Get started goes straight to the connection without making people choose a server", async () => {
+    await startBrowser()
+    const wrapper = await render(Welcome)
+    await press(wrapper, "Get started")
+    expect(heading(wrapper)).toBe("Connect to your Drop")
+    expect(progress(wrapper)).toEqual({ label: "Step 2 of 2", segments: 2, filled: 2 })
+  })
+
+  test("choosing a server stays in the first step and focuses its heading", async () => {
     await startBrowser()
     const wrapper = await render(Welcome)
     expect(heading(wrapper)).toBe("Comment on any website")
-    expect(progress(wrapper)).toEqual({ label: "Step 1 of 3", segments: 3, filled: 1 })
-    await press(wrapper, "Get started")
+    expect(progress(wrapper)).toEqual({ label: "Step 1 of 2", segments: 2, filled: 1 })
+    await press(wrapper, "Choose a Drop")
     expect(heading(wrapper)).toBe("Where is your Drop?")
     expect(document.activeElement).toBe(wrapper.find("h1").element)
-    expect(progress(wrapper)).toEqual({ label: "Step 2 of 3", segments: 3, filled: 2 })
+    expect(progress(wrapper)).toEqual({ label: "Step 1 of 2", segments: 2, filled: 1 })
     await press(wrapper, "Continue")
     expect(document.activeElement).toBe(wrapper.find("h1").element)
-    expect(progress(wrapper)).toEqual({ label: "Step 3 of 3", segments: 3, filled: 3 })
+    expect(progress(wrapper)).toEqual({ label: "Step 2 of 2", segments: 2, filled: 2 })
   })
 
   test("skipping the connection also ends the progress bar", async () => {
@@ -148,7 +156,7 @@ describe("welcome", () => {
     const browser = await startBrowser()
     browser.answers.permission = false
     const wrapper = await render(Welcome)
-    await press(wrapper, "Get started")
+    await press(wrapper, "Choose a Drop")
     await choose(wrapper, "team")
     await type(wrapper, "#drop-address", "drop.example.com")
     await wrapper.find("form").trigger("submit")
@@ -174,7 +182,7 @@ describe("welcome", () => {
   test("site access comes first on hosted Drop and a denial can be retried", async () => {
     const browser = await startBrowser({ drop: DEFAULT_DROP })
     const wrapper = await render(Welcome)
-    await press(wrapper, "Get started")
+    await press(wrapper, "Choose a Drop")
     await press(wrapper, "Continue")
     expect(granted(wrapper)).toEqual({ site: false, account: false })
     expect(wrapper.text()).toContain("Choose Allow in your browser")
@@ -315,7 +323,7 @@ describe("welcome", () => {
       const { default: FirefoxWelcome } = await import("../../entrypoints/welcome/App.vue")
       await startBrowser()
       const wrapper = await render(FirefoxWelcome)
-      await press(wrapper, "Get started")
+      await press(wrapper, "Choose a Drop")
       await press(wrapper, "Continue")
       await press(wrapper, "Skip for now")
       expect(wrapper.text()).toContain("Extensions menu")
@@ -330,7 +338,7 @@ describe("welcome", () => {
     await fakeBrowser.storage.local.set({ kept })
     await linkTo(browser.drop)
     const wrapper = await render(Welcome)
-    await press(wrapper, "Get started")
+    await press(wrapper, "Choose a Drop")
     await press(wrapper, "Continue")
     expect(heading(wrapper)).toBe("You're connected")
     expect(wrapper.text()).toContain("next to the address bar")
@@ -344,7 +352,7 @@ describe("welcome", () => {
     const browser = await startBrowser({ drop: DEFAULT_DROP })
     await linkTo(browser.drop)
     const wrapper = await render(Welcome)
-    await press(wrapper, "Get started")
+    await press(wrapper, "Choose a Drop")
     await press(wrapper, "Continue")
     expect(granted(wrapper)).toEqual({ site: false, account: true })
     await press(wrapper, "Connect")

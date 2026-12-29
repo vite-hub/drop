@@ -490,6 +490,39 @@ test("clicking outside or pressing Escape dismisses a comment without sending", 
   assert.equal((await sent(page, "upload")).length, 0)
 }, 30_000)
 
+test("Copy comments collects feedback from other pages without opening a window or submitting it", async () => {
+  await using browser = await chromium.launch()
+  const { page, ui } = await open(browser)
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: SITE })
+  const comments = "Page: /pricing\nChange the price\nPage: /cart\nShow the total"
+  await page.evaluate((comments) => {
+    window.waiting = 2
+    window.promptAnswer = { status: 200, type: "application/json", text: JSON.stringify({ comments }) }
+  }, comments)
+  await inject(page)
+  const copy = ui.getByRole("button", { name: "Copy comments" })
+  await copy.click()
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(comments)
+  assert.ok(
+    (await sent(page, "call")).some(
+      ({ path, method }) => method === "POST" && path === "/api/review/prompt/refresh?format=markdown",
+    ),
+  )
+  await page.evaluate(() => {
+    window.promptAnswer = { status: 200, type: "application/json", text: JSON.stringify({ prompt: "old link" }) }
+  })
+  await copy.click()
+  await ui.getByText(/Couldn't copy comments/).waitFor()
+  await page.evaluate(() => {
+    window.promptAnswer = { status: 404, type: "application/json", text: "{}" }
+  })
+  await copy.click()
+  await ui.getByText("Update Drop to copy comments as text.").waitFor()
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), comments)
+  assert.deepEqual(await sent(page, "open"), [])
+  assert.deepEqual(await sent(page, "upload"), [])
+}, 30_000)
+
 test("Copy prompt in the extension copies in the press, with a window fallback for older Drops or clipboard rejection", async () => {
   await using browser = await chromium.launch()
   const { page, elsewhere, ui } = await open(browser)
