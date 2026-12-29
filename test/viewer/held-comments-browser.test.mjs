@@ -491,3 +491,31 @@ for (const legacy of [false, true]) {
     assert.equal((await pins(frame)).length, 1)
   }, 20_000)
 }
+
+test("placing text pins batches layout even on a scrolled page", async ({ onTestFinished }) => {
+  const browser = await chromium.launch()
+  onTestFinished(() => browser.close())
+  const markers = Array.from({ length: 100 }, (_, i) =>
+    marker("c" + i, "#p" + i, { kind: "text", quote: "Paragraph " + i }),
+  )
+  const { page, frame } = await open(browser, {
+    page: "<!doctype html><body>" + markers.map((m, i) => `<p id="p${i}">${m.quote}</p>`).join("") + "</body>",
+  })
+  await frame.evaluate(() => scrollTo(0, 500))
+  const session = await page.context().newCDPSession(page)
+  await session.send("Performance.enable")
+  const layouts = async () =>
+    (await session.send("Performance.getMetrics")).metrics.find((m) => m.name === "LayoutCount").value
+  const before = await layouts()
+  await page.evaluate((markers) => send({ type: "markers", markers }), markers)
+  await frame.waitForFunction(
+    (count) =>
+      document.querySelector("drop-comments").shadowRoot.querySelectorAll('[data-slot="comment-mark-pin"]').length ===
+      count,
+    markers.length,
+  )
+  const count = (await layouts()) - before
+  assert.ok(count < markers.length, `Drawing ${markers.length} pins took ${count} layouts`)
+  const top = await frame.locator("#p50").evaluate((p) => p.getBoundingClientRect().top + scrollY)
+  assert.ok(Math.abs((await pins(frame)).find((p) => p.id === "c50").top - top) < 5)
+}, 30_000)

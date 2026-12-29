@@ -4714,6 +4714,7 @@ watch(
               </UiTooltip>
               <LazyViewerShare
                 v-if="shareLoaded"
+                :key="drop.id"
                 v-model:open="shareOpen"
                 :url="shareLink"
                 :drop="drop"

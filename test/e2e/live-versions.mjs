@@ -2140,7 +2140,7 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
   await page.locator(BAR).waitFor()
   await (await openInboxTools(page)).getByRole("button", { name: "Share", exact: true }).click()
   const panel = page.getByRole("dialog", { name: "Share drop" })
-  const copy = panel.getByRole("button", { name: "Copy link" })
+  const copy = panel.getByRole("button", { name: "Copy link", exact: true })
   const access = panel.getByRole("combobox", { name: "Who can open it" })
   assert.equal(await access.innerText(), "Restricted")
   assert.ok(await copy.isEnabled())
@@ -2162,7 +2162,8 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
     await panel.getByRole("status").filter({ hasText: hint }).waitFor()
     await access.filter({ hasText: label }).waitFor()
     await panel.locator('[aria-busy="true"]').waitFor({ state: "hidden" })
-    assert.ok(await panel.getByRole("button", { name: /^(Copy link|Copied)$/ }).isEnabled())
+    assert.equal(await copy.count(), 1)
+    assert.ok(await copy.isEnabled())
   }
   await panel.getByRole("button", { name: "Close sharing" }).click()
   await panel.waitFor({ state: "hidden" })
