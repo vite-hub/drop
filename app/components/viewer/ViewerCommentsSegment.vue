@@ -34,7 +34,7 @@ const emit = defineEmits<{ toggle: []; pins: [] }>()
         :aria-label="pinsShown ? 'Hide comments' : 'Show comments'"
         :aria-pressed="!pinsShown"
         data-usage="pins"
-        class="grid size-7 shrink-0 place-items-center rounded-md text-toned transition-colors hover:bg-elevated hover:text-highlighted focus-visible:outline-2 focus-visible:outline-inverted active:scale-96 motion-reduce:active:scale-100 pointer-coarse:ml-0"
+        class="grid size-7 shrink-0 place-items-center rounded-md text-toned transition-colors hover:bg-elevated hover:text-highlighted active:scale-96 motion-reduce:active:scale-100 pointer-coarse:ml-0"
         type="button"
         @click="emit('pins')"
       >
@@ -68,7 +68,7 @@ const emit = defineEmits<{ toggle: []; pins: [] }>()
       <UiTooltip text="Show what wasn't sent" :content="{ side: 'top', sideOffset: 8 }">
         <button
           :aria-label="`${waiting} not sent`"
-          class="-ml-0.5 inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 text-xs font-medium tabular-nums transition-colors hover:bg-elevated focus-visible:outline-2 focus-visible:outline-inverted active:scale-96 motion-reduce:active:scale-100"
+          class="-ml-0.5 inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 text-xs font-medium tabular-nums transition-colors hover:bg-elevated active:scale-96 motion-reduce:active:scale-100"
           data-waiting
           type="button"
         >

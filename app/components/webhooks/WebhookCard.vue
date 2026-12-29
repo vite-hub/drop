@@ -187,7 +187,7 @@ const menu = computed<DropdownMenuItem[][]>(() => [
 </script>
 
 <template>
-  <li class="space-y-3 px-4 py-3.5">
+  <li class="space-y-3 px-4 py-3">
     <div class="flex items-start gap-3">
       <div class="min-w-0 flex-1 space-y-1">
         <p class="flex flex-wrap items-center gap-x-2 gap-y-1">

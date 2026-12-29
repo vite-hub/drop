@@ -241,7 +241,7 @@ const openOptions = () => browser.runtime.openOptionsPage()
             Follow links
             <select
               v-model="depth"
-              class="h-9 rounded-md bg-default px-2 text-highlighted ring ring-default ring-inset"
+              class="h-9 rounded-md bg-default px-2 text-highlighted ring ring-accented ring-inset"
             >
               <option :value="MAX_PAGES">All pages</option>
               <option :value="0">Current screen</option>

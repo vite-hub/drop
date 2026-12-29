@@ -1199,6 +1199,7 @@ async function ownerProfileOf(id: string) {
 
 export interface DropDetailOptions {
   omitContent?: boolean
+  omitExcerpt?: boolean
 }
 
 export async function dropDetail(
@@ -1432,6 +1433,7 @@ async function bodyOf(
         ? `${origin}/api/drops/${row.id}/board?raw&v=${row.version}`
         : rawFileUrl(row.blobKey, origin)
   }
+  if (options.omitExcerpt) return detail
   if (cachedExcerpt === undefined) {
     const { dropExcerpt } = await import("../og")
     detail.excerpt = await dropExcerpt(row, detail.content)

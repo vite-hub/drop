@@ -168,7 +168,7 @@ const about = computed(() =>
           >
             <NuxtLink
               :aria-current="next?.id === item.id ? 'true' : undefined"
-              class="flex items-center gap-2 rounded-md px-2 py-1 outline-none select-none focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted) focus-visible:ring-inset"
+              class="flex items-center gap-2 rounded-md px-2 py-1 outline-none select-none focus-visible:ring-2 focus-visible:ring-inverted focus-visible:ring-inset"
               :class="
                 pinned?.id === item.id
                   ? 'z-20 bg-accented'

@@ -10,7 +10,7 @@ defineEmits<{ pick: [site: { choice: string; title: string; owner: string; addre
   <ul class="divide-y divide-default overflow-hidden rounded-lg border border-default">
     <li v-for="site in sites" :key="site.choice">
       <button
-        class="flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-muted disabled:opacity-60"
+        class="flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
         :disabled="pending !== null"
         type="button"
         @click="$emit('pick', site)"

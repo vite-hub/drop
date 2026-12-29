@@ -17,7 +17,7 @@ function openRelease() {
     <button
       ref="trigger"
       type="button"
-      class="flex h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-sm font-medium text-highlighted transition-colors outline-none hover:bg-accented/60 focus-visible:ring-2 focus-visible:ring-(--ring)"
+      class="flex h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-sm font-medium text-highlighted transition-colors outline-none hover:bg-accented/60 focus-visible:ring-2 focus-visible:ring-inverted"
       @click="openRelease"
     >
       <span class="relative shrink-0">

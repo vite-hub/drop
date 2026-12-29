@@ -9,7 +9,7 @@ const { releaseTitle, version, unread, markRead } = useReleaseNotice()
     <button
       type="button"
       :aria-current="selected ? 'true' : undefined"
-      class="flex w-full min-w-0 cursor-pointer items-start gap-2.5 rounded-lg py-2.5 pr-3 pl-2.5 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--ui-border-inverted)"
+      class="flex w-full min-w-0 cursor-pointer items-start gap-2.5 rounded-lg py-2.5 pr-3 pl-2.5 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-inverted"
       :class="selected ? 'bg-accented/70' : 'group-hover:bg-elevated'"
       @click="emit('open')"
     >

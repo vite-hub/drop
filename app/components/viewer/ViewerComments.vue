@@ -97,7 +97,7 @@ function select(thread: { id: string }) {
   <div ref="root" class="flex min-h-0 flex-1 flex-col">
     <button
       v-if="recoveryCount"
-      class="mx-2 mt-2 flex shrink-0 items-center gap-1.5 rounded-md bg-(--warning-surface) px-2.5 py-1.5 text-left text-xs text-(--warning) transition-colors hover:bg-(--warning-surface)/70 focus-visible:outline-2 focus-visible:outline-inverted"
+      class="mx-2 mt-2 flex shrink-0 items-center gap-1.5 rounded-md bg-(--warning-surface) px-2.5 py-1.5 text-left text-xs text-(--warning) transition-colors hover:bg-(--warning-surface)/70"
       data-unsent-elsewhere
       type="button"
       @click="recovery = true"
@@ -115,7 +115,7 @@ function select(thread: { id: string }) {
     >
       <span class="min-w-0 flex-1 tabular-nums">{{ scopeCount }} threads from Activity</span>
       <button
-        class="cursor-pointer font-medium text-default outline-none hover:underline focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted)"
+        class="cursor-pointer font-medium text-default outline-none hover:underline focus-visible:ring-2 focus-visible:ring-inverted"
         type="button"
         @click="emit('clearScope')"
       >
