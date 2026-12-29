@@ -2208,12 +2208,6 @@ const canDock = computed(() =>
 )
 const docked = computed(() => phone.value && canDock.value)
 const reviewLayout = useTemplateRef<InstanceType<typeof ViewerReviewLayout>>("reviewLayout")
-async function openSheet() {
-  popover.value = lightbox.value = null
-  commentMode.value = false
-  await nextTick()
-  showPanel("launcher")
-}
 function pickAction(run: () => unknown) {
   closeComments()
   void nextTick(run)
@@ -4007,7 +4001,6 @@ watch(
     @launcher="showPanel('launcher')"
     @actions="showPanel('actions')"
     @peek="chatOpened = true"
-    @open="openSheet"
     @close="closeReview"
   >
     <WorkspacePanel
