@@ -25,8 +25,10 @@ const root = useTemplateRef<HTMLElement>("root")
 const siteFields = injectSiteCommentFields()
 const suggestions = computed(() => {
   const rows = new Map<string, { quote: string; suggestion: string }>()
-  for (const { id, quote, suggestion } of props.comments)
-    if (quote && suggestion !== null) rows.set(id, { quote, suggestion })
+  for (const comment of props.comments) {
+    const { quote, suggestion } = comment
+    if (quote && suggestion !== null) rows.set(comment.id, { quote, suggestion })
+  }
   return rows
 })
 
@@ -80,6 +82,14 @@ const deliveryMessages = computed(() => {
   return messages
 })
 
+const customPreview = computed(
+  () =>
+    githubComments.value.size > 0 ||
+    props.unsent.size > 0 ||
+    !!props.screenshots?.size ||
+    suggestions.value.size > 0 ||
+    props.comments.some((comment) => comment.attachments.length > 0),
+)
 const screenshotOf = (id: string) => props.screenshots?.get(id) ?? null
 const shotOf = (id: string) =>
   dropComments.value
@@ -150,7 +160,7 @@ function select(thread: { id: string }) {
         </span>
         <template v-else>{{ label }}</template>
       </template>
-      <template #preview="{ thread, text }">
+      <template v-if="customPreview" #preview="{ thread, text }">
         <template v-if="githubComments.get(thread.id)">
           <span class="mb-0.5 flex items-center gap-1 text-xs text-muted">
             <Icon name="i-mingcute-github-line" class="size-3" />GitHub ·
