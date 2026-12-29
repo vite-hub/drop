@@ -77,7 +77,7 @@ function offlinePage() {
   return new Response(
     `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Inbox · Offline</title>
-    <style>body{color-scheme:light dark;background:Canvas;color:CanvasText;font:1rem/1.5 system-ui;margin:auto;max-width:42rem;padding:1rem}summary{cursor:pointer;font-weight:600;padding-block:1rem}details{border-bottom:1px solid GrayText}p{white-space:pre-wrap;overflow-wrap:anywhere}</style>
+    <style>body{color-scheme:light dark;background:Canvas;color:CanvasText;font:1rem/1.5 system-ui;margin:auto;max-width:42rem;padding:1rem}summary{cursor:pointer;font-weight:600;padding-block:1rem}details{border-bottom:1px solid GrayText}details[open]{content-visibility:auto;contain-intrinsic-block-size:auto 14rem}p{white-space:pre-wrap;overflow-wrap:anywhere}</style>
     <h1>Inbox</h1><p id="status">Offline. Reconnect to load Inbox.</p><main></main><a href="/inbox">Try again</a>
     <script src="/inbox-offline-reader.js"></script></html>`,
     {
