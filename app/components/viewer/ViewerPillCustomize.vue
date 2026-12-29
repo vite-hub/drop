@@ -120,7 +120,7 @@ function undoReset() {
           <UiButton aria-label="Close" icon="i-mingcute-close-line" size="xs" variant="ghost" @click="open = false" />
         </div>
         <p class="px-1 text-xs text-pretty text-muted">
-          Checked actions show in the bar, the rest in ⋯, in this order. Aa shows the name next to the icon. Select a
+          Checked actions appear in the bar. The rest stay in the menu. Aa shows the name next to the icon. Select a
           shortcut and press a letter, with or without Shift. Backspace clears it.
         </p>
         <p v-if="conflict" role="alert" class="px-1 text-xs text-error">{{ conflict }}</p>
@@ -157,8 +157,8 @@ function undoReset() {
               :model-value="layout.bar.includes(row.id)"
               @update:model-value="toggle('bar', row.id, $event === true)"
             />
-            <UiTooltip v-else text="Opens a submenu, so it stays in ⋯">
-              <UiCheckbox aria-label="Only in ⋯" disabled :model-value="false" />
+            <UiTooltip v-else text="Opens a submenu, so it stays in the menu">
+              <UiCheckbox aria-label="Menu only" disabled :model-value="false" />
             </UiTooltip>
             <Icon v-if="row.icon" class="size-3.75 shrink-0 text-muted" :name="row.icon" />
             <span class="min-w-0 flex-1 truncate text-sm">{{ row.label }}</span>

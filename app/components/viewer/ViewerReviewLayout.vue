@@ -2,7 +2,7 @@
 import { Workbench } from "vite-hub/ui"
 import "vite-hub/ui/styles/core.css"
 
-type Tab = "preview" | "review" | "ticket" | "diff" | "timeline" | "comments" | "chat" | "actions"
+type Tab = "preview" | "review" | "ticket" | "diff" | "timeline" | "comments" | "chat" | "actions" | "meta"
 const props = defineProps<{
   tab: Tab | "launcher" | null
   review: boolean
@@ -13,6 +13,8 @@ const props = defineProps<{
   home?: string
   phoneSheet?: boolean
   actions?: boolean
+  inbox?: boolean
+  meta?: boolean
 }>()
 const emit = defineEmits<{
   launcher: []
@@ -25,6 +27,7 @@ const emit = defineEmits<{
   comments: []
   chat: []
   actions: []
+  meta: []
   peek: []
 }>()
 const Icon = resolveComponent("Icon")
@@ -36,7 +39,8 @@ const all = [
   { id: "diff", label: "Diff", icon: () => h(Icon, { name: "i-mingcute-code-line" }) },
   { id: "comments", label: "All comments", icon: () => h(Icon, { name: "i-mingcute-chat-1-line" }) },
   { id: "timeline", label: "Timeline", icon: () => h(Icon, { name: "i-mingcute-history-line" }) },
-  { id: "actions", label: "Actions", icon: () => h(Icon, { name: "i-mingcute-more-2-line" }) },
+  { id: "meta", label: "Meta", icon: () => h(Icon, { name: "i-mingcute-information-line" }) },
+  { id: "actions", label: "Tools", icon: () => h(Icon, { name: "i-mingcute-settings-6-line" }) },
 ]
 const homeSurface = computed(() =>
   props.home
@@ -62,8 +66,10 @@ const surfaces = computed(() => [
               : id === "comments"
                 ? props.hasComments
                 : id === "actions"
-                  ? props.actions && props.phoneSheet
-                  : props.chat,
+                  ? props.actions
+                  : id === "meta"
+                    ? props.meta
+                    : props.chat,
       )
     : []),
 ])
@@ -150,6 +156,7 @@ defineExpose({ sheet })
     :surface="activeSurface"
     :panel-open="panelOpen"
     keep-mounted
+    :data-inbox-panel="inbox || undefined"
     :data-phone-sheet="phoneSheet || undefined"
     :data-sheet-held="sheet.held.value || undefined"
     @keydown.esc="escape"
@@ -174,7 +181,9 @@ defineExpose({ sheet })
                     ? emit('chat')
                     : $event === 'actions'
                       ? emit('actions')
-                      : emit('comments')
+                      : $event === 'meta'
+                        ? emit('meta')
+                        : emit('comments')
     "
     @update:panel-open="$event ? emit('launcher') : emit('close')"
   >
@@ -205,7 +214,8 @@ defineExpose({ sheet })
     /></template>
     <template v-if="hasComments" #surface-comments><slot name="comments" /></template>
     <template v-if="chat" #surface-chat><slot name="chat" /></template>
-    <template v-if="actions && phoneSheet" #surface-actions><slot name="actions" /></template>
+    <template v-if="meta" #surface-meta><slot name="meta" /></template>
+    <template v-if="actions" #surface-actions><slot name="actions" /></template>
     <template v-if="phoneSheet" #panel-controls>
       <button aria-label="Close" class="sheet-close" type="button" @click="close">
         <Icon class="size-5" name="i-mingcute-down-line" />
@@ -217,5 +227,19 @@ defineExpose({ sheet })
 <style scoped>
 #drop-review :deep([data-slot="workbench-panel"]:has(.launcher) [data-slot="workbench-new-tab"]) {
   display: none;
+}
+#drop-review[data-inbox-panel] :deep([data-slot="workbench-panel-header"]) {
+  border-bottom: 0;
+}
+#drop-review[data-inbox-panel] :deep([data-slot="workbench-panel-toggle"]:not([data-action])) {
+  display: none;
+}
+#drop-review[data-inbox-panel]:not([data-phone-sheet]) :deep([data-slot="workbench-tab"]) {
+  border-radius: 6px;
+  height: 1.5rem;
+  font-size: 0.75rem;
+}
+#drop-review[data-inbox-panel] :deep([data-slot="workbench-tab"][data-active]) {
+  background: var(--ui-bg-elevated);
 }
 </style>

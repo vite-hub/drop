@@ -1,3 +1,8 @@
+/* Anchor the server-rendered pill before the lazy viewer styles arrive. */
+.review-dock {
+  --review-dock-gap: max(1rem, env(safe-area-inset-bottom));
+}
+
 /* On a phone the bar is part of the screen's bottom edge, and the keyboard pushes it up. */
 .review-dock[data-docked][data-docked] {
   --review-dock-gap: 0px;

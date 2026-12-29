@@ -363,7 +363,6 @@ watch(
 
 <style scoped>
 .review-dock {
-  --review-dock-gap: max(1rem, env(safe-area-inset-bottom));
   --review-comments-space: 0px;
 }
 .review-dock[data-comments-open] {

@@ -211,7 +211,7 @@ check(
 )
 await shot("3-chat")
 
-for (const name of ["All comments", "Actions"]) {
+for (const name of ["All comments", "Tools"]) {
   await page.getByRole("button", { name: "Open tab" }).tap()
   await page.getByRole("menuitem", { name }).tap()
   const tab = page.getByRole("tab", { name })
