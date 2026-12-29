@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { beforeEach, test, vi } from "vite-plus/test"
 import { H3, H3Event, toResponse } from "vite-hub/server"
 import { createMcpHandler } from "nitro-mcp-toolkit"
-import { insertDrop, migrate, objects, reset, sql, state, who } from "../cost/harness.mjs"
+import { insertDrop, migrate, objects, queries, reset, sql, state, who } from "../cost/harness.mjs"
 const { default: publish } = await import("../../server/mcp/tools/publish.ts")
 const { default: imagePut } = await import("../../server/api/uploads/images/[ticket].put.ts")
 const { default: uploadPut } = await import("../../server/api/uploads/[ticket].put.ts")
@@ -244,6 +244,22 @@ test("deleting the doc deletes its images", async () => {
   await deleteDrop(await findDrop(doc.id))
   assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM drops").get().n, 0)
   assert.equal(objects.has(blob_key), false)
+})
+
+test("revising a doc with its published image URLs skips the attachment lookup", async () => {
+  const first = await call({ markdown: "![](./A.png)", images: [{ name: "A.png" }], lifetime: "review" })
+  const { id, images } = first.structuredContent
+  await upload(images[0].uploadUrl)
+  const markdown = `# Revised\n\n${await source(id)}`
+
+  queries.length = 0
+  const revised = await call({ previous: id, markdown })
+  assert.equal(revised.isError, undefined, revised.message)
+  assert.equal(await source(id), markdown)
+  assert.equal(
+    queries.some(({ query, params }) => /from "drops"/i.test(query) && params.includes("image")),
+    false,
+  )
 })
 
 test("with previous, ./name finds the images the doc has, and a new A.png replaces the old one", async () => {
