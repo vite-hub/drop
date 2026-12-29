@@ -51,10 +51,12 @@ jobs:
       # WebKit: Export as PDF has a test for Safari's video that stops before its first frame.
       # A no-op while the image's tag matches the lockfile. If they drift, this downloads the missing
       # browsers from Playwright's CDN (no apt) instead of failing the tests.
-      - name: Check Playwright browsers
+      - &browsers
+        name: Check Playwright browsers
         timeout-minutes: 5
         run: pnpm exec playwright install chromium firefox webkit
-      - run: pnpm test
+      # Split the suite across the two runners that already have Playwright and the workspace.
+      - run: pnpm test --shard=1/2
       - run: pnpm --filter @vite-hub/drop-extension typecheck
       - run: pnpm --filter @vite-hub/drop-extension test
       - name: Build
@@ -72,9 +74,6 @@ jobs:
     container:
       image: mcr.microsoft.com/playwright:v1.65.1-resolute
       options: --user 1001
-    env:
-      DROP_HOST: vps
-      DROP_DATABASE_URL: file:.data/database/drop.db
     steps:
       - uses: actions/checkout@v4
         with:
@@ -87,11 +86,15 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - *browsers
+      - run: pnpm test --shard=2/2
+      # Keep the VPS settings out of both test shards.
       - run: pnpm exec nuxt build
-      - name: Check Playwright's Chromium
-        timeout-minutes: 5
-        run: pnpm exec playwright install chromium
+        env: &vps
+          DROP_HOST: vps
+          DROP_DATABASE_URL: file:.data/database/drop.db
       - name: Live versions
+        env: *vps
         shell: bash
         run: |
           secret() { node -p 'crypto.randomBytes(32).toString("base64")'; }
