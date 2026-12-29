@@ -3142,7 +3142,7 @@ const seenList = computed(() => {
   const selected = popover.value?.type === "thread" ? popover.value.id : null
   if (lightbox.value) {
     if (!selected || !pinThread.value || !imageComments.value.some((comment) => comment.id === selected)) return null
-  } else if (!listShown.value) return null
+  } else if (!listShown.value && !(commentsRef.value && reviewLayout.value?.commentsPlaced)) return null
   return publishedComments.value.flatMap((comment) => {
     if (selected ? comment.id !== selected : activityScope.value && !activityScope.value.includes(comment.id)) return []
     if (!selected && comment.resolved !== (commentsStatus.value === "resolved")) return []

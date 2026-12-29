@@ -142,7 +142,7 @@ function grip(event: PointerEvent) {
   if (event.target.matches('[data-slot="workbench-panel"]') || (header && !event.target.closest("button")))
     sheet.handle.pointerdown(event)
 }
-defineExpose({ sheet })
+defineExpose({ sheet, commentsPlaced: computed(() => placed("comments")) })
 </script>
 
 <template>
