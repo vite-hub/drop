@@ -26,7 +26,6 @@ const emit = defineEmits<{
   chat: []
   actions: []
   peek: []
-  open: []
 }>()
 const Icon = resolveComponent("Icon")
 const all = [
@@ -95,8 +94,12 @@ const sheet = usePhoneSheet({
   panel,
   open: () => Boolean(props.phoneSheet && panelOpen.value),
   peek: () => emit("peek"),
-  show: () => emit("open"),
+  show: () => emit("chat"),
   hide: () => emit("close"),
+})
+const activeSurface = computed(() => {
+  if (props.tab === "launcher") return null
+  return props.tab ?? (sheet.held.value ? "chat" : null)
 })
 const keyboard = useKeyboardOpen()
 watch([keyboard, () => props.phoneSheet], ([up, phone], _, cleanup) => {
@@ -144,7 +147,7 @@ defineExpose({ sheet })
     panel-label="Review panel"
     :default-width="384"
     :storage-key="home ? `drop-review-columns-${home}` : 'drop-review-tabs'"
-    :surface="tab === 'launcher' ? null : tab"
+    :surface="activeSurface"
     :panel-open="panelOpen"
     keep-mounted
     :data-phone-sheet="phoneSheet || undefined"
@@ -175,7 +178,7 @@ defineExpose({ sheet })
     "
     @update:panel-open="$event ? emit('launcher') : emit('close')"
   >
-    <template v-if="!tab || tab === 'launcher'" #launcher>
+    <template v-if="!activeSurface" #launcher>
       <div class="launcher grid grid-cols-2 gap-2 p-4">
         <button
           v-for="surface in surfaces.filter((item) => item.id !== 'home')"

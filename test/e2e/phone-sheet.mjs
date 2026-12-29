@@ -165,6 +165,7 @@ const sheet = () =>
     return {
       top: Math.round(panel.getBoundingClientRect().top),
       open: review.hasAttribute("data-panel-open"),
+      tab: panel.querySelector('[role="tab"][aria-selected="true"]')?.dataset.tab,
       held: review.hasAttribute("data-sheet-held"),
       shown: getComputedStyle(panel).visibility === "visible",
     }
@@ -199,10 +200,10 @@ check(
   midway.held && midway.top > 500 && midway.top < 700,
   `a pull from the bottom 15% follows the finger (${midway.top})`,
 )
+check(midway.tab === "chat", "the pull shows Chat under the finger")
 check(await rests(true), "and lets go into an open sheet")
 check((await scrolled()) === before, "without scrolling the page under it")
-check((await page.locator("#drop-review [role=tab]").count()) === 0, "the launcher starts with no tabs")
-await page.locator(".launcher").getByRole("button", { name: "Chat" }).tap()
+check((await sheet()).tab === "chat", "the sheet opens directly to Chat")
 await page.getByRole("log", { name: "Chat" }).waitFor({ state: "visible", timeout: WAIT })
 check(
   await page.evaluate(() => !document.activeElement?.matches("textarea, input, [contenteditable]")),
@@ -224,12 +225,12 @@ check(
   await page.locator("[data-phone-actions]").getByRole("button").first().isVisible(),
   "Actions lists what the drop can do",
 )
-await page.getByRole("tab", { name: "Chat" }).tap()
 
 await drag(22, 500, { steps: 10 })
 check(await rests(false), "a drag down from the sheet's top edge closes it")
 await lip.tap()
 check(await rests(true), "a tap on the bottom edge opens it")
+check((await sheet()).tab === "chat", "a tap reopens Chat even after leaving Actions selected")
 await page.getByRole("button", { name: "Close", exact: true }).tap()
 check(await rests(false), "Close closes it")
 await drag(VIEWPORT.height - 44, VIEWPORT.height - 84, { steps: 6, gap: 30 })

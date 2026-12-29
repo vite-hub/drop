@@ -3,6 +3,7 @@ import { mkdir, readFile } from "node:fs/promises"
 import { DatabaseSync } from "node:sqlite"
 import { crc32, deflateSync } from "node:zlib"
 import { chromium } from "playwright"
+import { openPhoneActions } from "./phone-actions.mjs"
 
 // DROP_URL=http://127.0.0.1:3027 node test/e2e/live-versions.mjs checks that an open viewer takes a newly published
 // version in place. Run it against a local Drop built for VPS (`DROP_HOST=vps nuxt build`, then
@@ -37,15 +38,7 @@ async function pickMore(page, name) {
     .click()
 }
 
-/** On a phone, the bottom edge opens a sheet with the chat, the comments and what the drop can do. */
 const phoneLip = (page) => page.locator("[data-phone-lip]")
-async function openSheet(page) {
-  await phoneLip(page).click({ timeout: WAIT })
-  await page.locator(".launcher").getByRole("button", { name: "Actions" }).click({ timeout: WAIT })
-  const actions = page.locator("[data-phone-actions]")
-  await actions.waitFor({ timeout: WAIT })
-  return actions
-}
 
 const browser = await chromium.launch()
 const results = []
@@ -640,7 +633,6 @@ await step("5c. Markdown: the bottom edge and the chat it opens stay above the p
       check(await field.isHidden(), "no field shows while typing in the document")
       if (typeFirst) await shot(page, "5c-phone")
       await lip.tap({ timeout: WAIT })
-      await page.locator(".launcher").getByRole("button", { name: "Chat" }).tap()
       await field.waitFor({ timeout: WAIT })
       check(
         await until(async () => {
@@ -663,7 +655,7 @@ await step("5c. Markdown: the bottom edge and the chat it opens stay above the p
         await page.keyboard.type("Then ")
         await page.locator(".drop-doc .ProseMirror").getByText("Then ").waitFor({ timeout: WAIT })
         await lip.tap({ timeout: WAIT })
-        await page.locator(".launcher").getByRole("button", { name: "Chat" }).tap()
+        await field.waitFor({ timeout: WAIT })
         check(
           (await field.inputValue()) === "A comment in progress",
           "editing the document keeps the message being written",
@@ -1754,7 +1746,7 @@ await step("18. The Inbox and What’s new share the release’s read state", as
     await link.waitFor({ state: "hidden", timeout: WAIT })
 
     await tablet.setViewportSize({ width: 390, height: 844 })
-    await (await openSheet(tablet)).getByRole("link", { name: "Inbox" }).tap()
+    await (await openPhoneActions(tablet)).getByRole("link", { name: "Inbox" }).tap()
     await tablet.locator("#inbox-list").waitFor({ timeout: WAIT })
   } finally {
     await mobile.close()
@@ -1896,7 +1888,6 @@ await step("20. Markdown: a phone answers a question in the chat its bottom edge
   await lip.waitFor({ state: "hidden", timeout: WAIT })
   await page.setViewportSize({ width: 375, height: 667 })
   await lip.click({ timeout: WAIT })
-  await page.locator(".launcher").getByRole("button", { name: "Chat" }).click({ timeout: WAIT })
   const chat = page.getByRole("log", { name: "Chat" })
   await chat.getByRole("button", { name: /Tabs/ }).press("Escape", { timeout: WAIT })
   await chat.waitFor({ state: "hidden", timeout: WAIT })
@@ -1991,7 +1982,7 @@ await step("22. Open one Inbox thread without reading its neighbour, then switch
   assert.equal(await dots.count(), 2, "each thread is an item to move to")
   await page.locator("[data-top-nav]").getByRole("button", { name: "Back to Inbox" }).click()
   await button(/both tickets/).click()
-  await (await openSheet(page)).getByRole("button", { name: "Done", exact: true }).click()
+  await (await openPhoneActions(page)).getByRole("button", { name: "Done", exact: true }).click()
   await button("Undo").waitFor()
   await thread.filter({ hasText: "Table for two?" }).waitFor()
   assert.equal(await dots.count(), 0, "the finished thread took its dot")
