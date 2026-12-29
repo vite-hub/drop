@@ -21,12 +21,17 @@ const forTeam = computed(() => me.value?.mode === "team" || Boolean(props.drop.t
 const saving = ref(false)
 const notify = useNotify()
 const failure = ref<string>()
+let active = true
+onBeforeUnmount(() => {
+  active = false
+})
+
 async function pick(next: Share) {
   if (saving.value || next === own.value) return
   failure.value = undefined
   saving.value = true
   await setShare(props.drop, next, (error) => {
-    if (open.value) failure.value = notify.problem(error, "Couldn't change sharing")
+    if (active && open.value) failure.value = notify.problem(error, "Couldn't change sharing")
     else notify.fail("Couldn't change sharing", error)
   })
   saving.value = false
@@ -97,7 +102,9 @@ const focusReturn = useViewerPopoverReturn(() => emit("restoreFocus", returnFocu
               variant="ghost"
               @update:model-value="pick"
             />
-            <span v-else class="text-sm font-medium text-highlighted">{{ SHARE_LABELS[drop.share] }}</span>
+            <span v-else class="text-sm font-medium text-highlighted">
+              {{ drop.shareReview ? (forTeam ? "Team access" : "Restricted") : SHARE_LABELS[drop.share] }}
+            </span>
           </div>
           <UiButton
             aria-live="polite"
@@ -109,9 +116,13 @@ const focusReturn = useViewerPopoverReturn(() => emit("restoreFocus", returnFocu
           />
         </div>
         <div :id="hintId" class="space-y-1 text-sm text-pretty text-muted" role="status">
-          <p v-if="drop.sharedFrom" class="wrap-anywhere font-medium text-highlighted">
-            {{ SHARE_LABELS[drop.share] }} via {{ drop.sharedFrom.title }}
-          </p>
+          <template v-if="drop.sharedFrom">
+            <p v-if="drop.shareReview" class="wrap-anywhere">In the folder “{{ drop.sharedFrom.title }}”</p>
+            <p v-else-if="drop.isOwner" class="wrap-anywhere font-medium text-highlighted">
+              {{ SHARE_LABELS[drop.share] }} via {{ drop.sharedFrom.title }}
+            </p>
+            <p v-else class="wrap-anywhere">Shared via {{ drop.sharedFrom.title }}</p>
+          </template>
           <template v-if="drop.shareReview">
             <p class="font-medium text-highlighted">
               {{ drop.shareReview === "pending" ? "Public link awaiting admin approval" : "Public link rejected" }}
@@ -120,10 +131,8 @@ const focusReturn = useViewerPopoverReturn(() => emit("restoreFocus", returnFocu
               {{ forTeam ? "The team can still open this drop." : "Only the owner and admins can open this drop." }}
             </p>
           </template>
-          <template v-else>
-            <p>{{ shareHint(drop.share, drop.kind) }}</p>
-            <p v-if="drop.sharedFrom && drop.isOwner">Move this drop to the top level to remove folder access.</p>
-          </template>
+          <p v-else>{{ shareHint(drop.share, drop.kind) }}</p>
+          <p v-if="drop.sharedFrom && drop.isOwner">Move this drop to the top level to remove folder access.</p>
         </div>
         <p v-if="failure" class="flex items-start gap-1.5 text-sm wrap-anywhere text-error" role="alert">
           <Icon name="i-mingcute-warning-line" class="mt-0.5 size-4 shrink-0" />
