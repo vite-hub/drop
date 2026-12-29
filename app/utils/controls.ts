@@ -38,6 +38,5 @@ export interface CommandPaletteGroup<T> {
   items: T[]
 }
 export const floatingPanel = "z-50 rounded-lg bg-default text-default shadow-lg ring ring-default outline-none"
-/** A row in a menu, select or palette. The highlighted one is where Enter goes, so it looks the same in all three. */
 export const menuRow =
   "flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm text-default outline-none data-highlighted:bg-elevated data-disabled:pointer-events-none data-disabled:opacity-50"
