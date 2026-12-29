@@ -92,7 +92,10 @@ test("a batch only requests cards that need preview data", async () => {
 
 test("closing the canvas skips queued previews except those another card still needs", async () => {
   const first = Promise.withResolvers()
-  const fetch = vi.fn().mockReturnValueOnce(first.promise).mockResolvedValue({ shared: { text: "Still visible" } })
+  const fetch = vi
+    .fn()
+    .mockReturnValueOnce(first.promise)
+    .mockResolvedValue({ shared: { text: "Still visible" } })
   const { show, flush } = cards(fetch)
   const canvas = effectScope()
   canvas.run(() => {
