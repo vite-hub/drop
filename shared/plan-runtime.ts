@@ -740,7 +740,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     clock.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
     dot.appendChild(clock);
   }
-  function gutterPin(m, last, x) {
+  function gutterPin(m, last, x, scrollY) {
     const dot = document.createElement("button");
     dot.type = "button";
     dot.dataset.slot = "comment-mark-pin"; dot.dataset.shape = "point";
@@ -883,6 +883,8 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     for (const m of redlined) insertSuggestion(m, ranges.get(m.id));
     // The strike's style is in BUBBLES too: a deletion with no margin open still needs it.
     if (redlined.length && !BUBBLES.isConnected) document.head.appendChild(BUBBLES);
+    // Reading the scroll position after each pin insertion would force a layout per pin.
+    const { scrollX, scrollY } = window;
     const places = [];
     const shapeRisk = legacyAreaRisk(), byLabel = new Map();
     for (const m of markers) {
@@ -941,7 +943,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
         }
       } else {
         if (railedHere) { railed.push({ m, range, last, lines }); continue; }
-        if (pins && article.contains(range.commonAncestorContainer)) { gutterPin(m, last, gutterX); continue; }
+        if (pins && article.contains(range.commonAncestorContainer)) { gutterPin(m, last, gutterX, scrollY); continue; }
         for (const l of lines) track(v, areaBox(marks, l.left + scrollX - 2, l.top + scrollY - 1, l.right - l.left + 4, l.bottom - l.top + 2, m, true), l.left + scrollX, l.top + scrollY, -2, -1, l.right - l.left, l.bottom - l.top, 4, 2);
         x = last.right + scrollX + 2; y = last.top + scrollY;
       }
@@ -949,7 +951,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
       track(v, placePin(m, x, y, into || marks, false), b ? x : last.right + scrollX, b ? y : last.top + scrollY, round ? -PIN / 2 : 2, round ? -PIN / 2 : -PIN);
     }
     railHits = railed.map(({ m, range, last, lines }) => railHit(m.id, range, last, lines));
-    if (pins && draftLines.length) gutterPin(null, draftLines[draftLines.length - 1], gutterX);
+    if (pins && draftLines.length) gutterPin(null, draftLines[draftLines.length - 1], gutterX, scrollY);
     if (!drafted) draftPinShown = false;
     if (!pins && draftLines.length) railed.push({ m: null, last: draftLines[draftLines.length - 1], lines: [] });
     if (railed.length) drawRail(railed);
