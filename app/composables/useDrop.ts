@@ -122,7 +122,10 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
     drop: () => toValue(id),
     async created(_requestId, comment) {
       if (comment) {
-        updateSavedComments((before) => [...before.filter((item) => item.id !== comment.id), comment])
+        updateSavedComments((before) => {
+          const list = !before.length && comments.status.value === "pending" ? offlineComments(commentsKey()) : before
+          return [...list.filter((item) => item.id !== comment.id), comment]
+        })
       } else await Promise.all([comments.refresh(), refreshNuxtData(keys.review(toValue(id)))])
       notifyWrote()
     },

@@ -1,3 +1,4 @@
+import type { DropComment } from "#shared/types"
 import type { NuxtApp } from "#app"
 
 const FRESH = 120_000
@@ -322,10 +323,19 @@ export function prefetchedOptions(
   }
 }
 
+export function offlineComments(key: string): DropComment[] {
+  const data = kept.get(key)
+  return !sessionChanges && Array.isArray(data) ? data : []
+}
+
 export function forgetPrefetched(key: string, offline?: unknown) {
   offlineReads.delete(key)
   held.delete(key)
   kept.delete(key)
   dropImage(key)
-  if (offline !== undefined) keepOffline(key, offline)
+  if (offline !== undefined && !sessionChanges) {
+    keepOffline(key, offline)
+    const raw = snapshot(offline)
+    if (raw) freshness.set(raw, { key, expires: 0 })
+  }
 }
