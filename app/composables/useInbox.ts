@@ -17,7 +17,7 @@ export function useInbox(view: "pending" | "done" = "pending", folder?: () => st
     immediate: view === "pending" && Boolean(me.value),
     default: () => ({ items: [], following: [], followedFolders: [] }),
   })
-  type Older = { items: InboxItem[]; next?: string } | null
+  type Older = { items: InboxItem[]; pages: number; next?: string } | null
   const olderPages = useState<Record<string, Older>>(`inbox-older:${me.value?.id}`, () => ({}))
   const older = computed({
     get: () => olderPages.value[key()] ?? null,
@@ -67,6 +67,7 @@ export function useInbox(view: "pending" | "done" = "pending", folder?: () => st
     const requested = key()
     const owner = delivery.account()
     const count = loadedCount()
+    const previousPages = older.value?.pages ?? 0
     const firstPageBeforeRefresh = page.data.value
     readMeanwhile.clear()
     await page.refresh()
@@ -79,10 +80,12 @@ export function useInbox(view: "pending" | "done" = "pending", folder?: () => st
     const seen = new Set(page.data.value.items.map((item) => item.id))
     const fetched: InboxItem[] = []
     let cursor = page.data.value.next
-    const chain = Boolean(cursor) && seen.size < count
+    let pages = 0
+    const needsMore = () => pages < previousPages || seen.size < count
+    const chain = Boolean(cursor) && needsMore()
     if (chain) loadingMore.value = true
     try {
-      while (cursor && seen.size < count && delivery.account() === owner && requested === key()) {
+      while (cursor && needsMore() && delivery.account() === owner && requested === key()) {
         const result = await loadPage(requested, cursor, owner)
         if (delivery.account() !== owner) return
         for (const item of result.items) {
@@ -91,6 +94,7 @@ export function useInbox(view: "pending" | "done" = "pending", folder?: () => st
           fetched.push(item)
         }
         cursor = result.next
+        pages++
       }
     } catch (error) {
       notify.fail("Couldn't load more", error)
@@ -98,7 +102,7 @@ export function useInbox(view: "pending" | "done" = "pending", folder?: () => st
       if (chain) loadingMore.value = false
     }
     if (delivery.account() !== owner) return
-    olderPages.value = { ...olderPages.value, [requested]: chain ? { items: fetched, next: cursor } : null }
+    olderPages.value = { ...olderPages.value, [requested]: chain ? { items: fetched, pages, next: cursor } : null }
     if (readMeanwhile.size) setRead(readMeanwhile, true)
   }
 
@@ -159,6 +163,7 @@ export function useInbox(view: "pending" | "done" = "pending", folder?: () => st
       if (delivery.account() !== owner || requested !== key() || next.value !== cursor) return false
       olderPages.value[requested] = {
         items: [...(olderPages.value[requested]?.items ?? []), ...result.items],
+        pages: (olderPages.value[requested]?.pages ?? 0) + 1,
         next: result.next,
       }
       return true

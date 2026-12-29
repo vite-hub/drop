@@ -382,4 +382,8 @@ test("refreshing through empty older pages does not offer the same pages again",
   assert.deepEqual(backend.calls, ["first", "a", "b"])
   assert.equal(list.next.value, undefined)
   assert.deepEqual(ids(list), ["m:001"])
+  backend.calls.length = 0
+  await list.refresh()
+  assert.deepEqual(backend.calls, ["first", "a", "b"])
+  assert.equal(list.next.value, undefined)
 })
