@@ -110,6 +110,7 @@ export const GUEST_ACCOUNT = "guest"
 
 interface DropTransportHost {
   fetch: typeof $fetch
+  waitForGuest?: (drop: string) => Promise<void>
   as?: string
   created: (requestId: string, drop: string, comment: DropComment | null, threadId: string) => void | Promise<void>
   replied: (requestId: string, drop: string | undefined, threadId: string, reply: CommentReply) => void
@@ -139,6 +140,7 @@ export function dropTransport(host: DropTransportHost): CommentsTransport {
         throw Object.assign(new Error("This comment lost where it goes. Copy its words and write it again."), {
           status: 400,
         })
+      if (host.waitForGuest) await host.waitForGuest(target.drop)
       const files = input.files ?? []
       if (target.route === "review") {
         const [screenshot, ...images] = files

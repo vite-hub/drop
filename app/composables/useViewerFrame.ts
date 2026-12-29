@@ -325,7 +325,14 @@ export function useViewerFrame(options: {
         return frameSrc.value
           ? { id, src: frameSrc.value, place: isApp.value ? location.value : frameSrc.value, rev: frameKey.value }
           : null
-      return srcdoc.value ? { id, srcdoc: srcdoc.value, ...(isApp.value ? { place: page.value } : {}) } : null
+      return srcdoc.value
+        ? {
+            id,
+            srcdoc: srcdoc.value,
+            inlineAuthored: (isApp.value || drop.value.kind === "html") && !isPrototype.value,
+            ...(isApp.value ? { place: page.value } : {}),
+          }
+        : null
     },
     () => {
       if (!mounted.value || drop.value.kind !== "markdown" || !documentsModule.value || !planRuntime.value) return []

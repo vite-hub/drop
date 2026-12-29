@@ -1,7 +1,15 @@
 import { type FrameMessage, parseFrameMessage } from "#shared/frame-messages"
 import { promiseTimeout } from "@vueuse/core"
 
-type Doc = { id: string; srcdoc?: string; src?: string; place?: string; rev?: number; cacheKey?: string }
+type Doc = {
+  id: string
+  srcdoc?: string
+  src?: string
+  place?: string
+  rev?: number
+  cacheKey?: string
+  inlineAuthored?: boolean
+}
 type DocFrame = Doc & { key: number }
 export type DocFrames = { list: DocFrame[]; shown?: number; leaving?: number }
 type ScrollAt = Omit<Extract<FrameMessage, { type: "scroll-at" }>, "type">
@@ -89,6 +97,7 @@ export function useDocFrames(
     }
     if (before.shown !== after.shown) {
       cancelVisible()
+      if (after.list.some((frame) => frame.key === after.shown && frame.inlineAuthored)) documentVisible()
       fading.value = undefined
     }
     state.value = after

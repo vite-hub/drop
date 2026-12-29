@@ -113,7 +113,12 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
 
   const subject = () => ({ kind: "drop", id: toValue(id) })
   const app = useCommentsOutbox()
+  const disposed = ref(false)
+  onScopeDispose(() => {
+    disposed.value = true
+  })
   app.attach({
+    reading: () => !disposed.value && comments.status.value === "pending",
     drop: () => toValue(id),
     async created(_requestId, comment) {
       if (comment) {

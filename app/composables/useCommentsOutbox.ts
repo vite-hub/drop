@@ -14,6 +14,7 @@ import { readOutboxAuthor, writeOutboxAuthor } from "../lib/comment-outbox-stora
 
 interface OutboxPage {
   drop: () => string
+  reading: () => boolean
   created: (requestId: string, comment: DropComment | null) => void | Promise<void>
   replied: (requestId: string, threadId: string, reply: CommentReply) => void
   refresh: () => Promise<unknown>
@@ -238,7 +239,16 @@ export function createCommentsOutbox(
         if (!who) return
         const transport = dropTransport({
           fetch: $fetch,
-          ...(who.account === GUEST_ACCOUNT ? {} : { as: who.account }),
+          ...(who.account === GUEST_ACCOUNT
+            ? {
+                async waitForGuest(drop: string) {
+                  const page = pageOf(drop)
+                  if (!page?.reading()) return
+                  await until(() => page.reading() && page.drop() === drop && !me.value).toBe(false)
+                  if (me.value) throw new Error("The comment author changed.")
+                },
+              }
+            : { as: who.account }),
           async created(requestId, drop, comment, threadId) {
             sentHere.add(requestId)
             accepted.set(requestId, threadId)

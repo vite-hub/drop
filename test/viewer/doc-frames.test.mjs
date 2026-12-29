@@ -103,6 +103,14 @@ test("a host shell and early runtime ready cannot displace the outgoing app", as
     await vi.advanceTimersByTimeAsync(3_000)
     assert.equal(frames.top.value, fourth, "a readable page replaces the old frame even without document-loaded")
     assert.equal(frames.frames.value.length, 1)
+
+    app.value = { ...doc("app"), inlineAuthored: true }
+    await nextTick()
+    const inline = frames.shown.value
+    bind(inline)
+    assert.equal(frames.top.value, fourth)
+    await vi.advanceTimersByTimeAsync(3_000)
+    assert.equal(frames.top.value, inline, "inline HTML has no host to announce visibility")
   } finally {
     scope.stop()
     vi.useRealTimers()

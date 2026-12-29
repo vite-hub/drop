@@ -12,6 +12,7 @@ import {
   duringSessionChange,
   forgetPrefetched,
   holdPrefetched,
+  readKept,
   takePrefetched,
   prefetch,
   prefetchedOptions,
@@ -313,6 +314,7 @@ test("a comment saved during the initial read replaces the stale request", async
   const key = keys.comments("doc")
   const stale = Promise.withResolvers()
   const warming = prefetch(key, () => stale.promise)
+  const folder = readKept(key, () => stale.promise)
   state.comments.status.value = "pending"
   answer = (_url, body) => comment("saved", body.body, body.requestId)
   await state.addComment(place, "New feedback")
@@ -326,7 +328,7 @@ test("a comment saved during the initial read replaces the stale request", async
   try {
     await options.middleware[0](async () => state.comments.data.value, context)
     stale.resolve([])
-    await warming
+    await Promise.all([warming, folder])
     assert.equal(await takePrefetched(key), undefined)
     const reopened = await options.middleware[0](offline, context)
     assert.equal(reopened[0].body, "New feedback")
@@ -875,7 +877,11 @@ test("a guest's comment says nobody's name", { timeout: 10_000 }, async () => {
   answer = (_url, body) => comment("c1", body.body, body.requestId)
   const { state } = open()
 
+  state.comments.status.value = "pending"
   await state.addComment(place, "The chart is cut off")
+  await vi.waitFor(() => assert.equal(app.entries.value[0]?.status, "sending"))
+  assert.equal(fetches.length, 0)
+  state.comments.status.value = "success"
   await vi.waitFor(() => assert.equal(state.list.value[0]?.id, "c1"), { timeout: 5_000 })
   assert.equal("as" in fetches[0].body, false)
 })
