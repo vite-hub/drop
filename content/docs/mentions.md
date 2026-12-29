@@ -33,9 +33,19 @@ Only enable this for trusted Drop and Everyplace connections. The hook adds the 
 
 Publish as usual. The first publication connects the session and starts the listener. If Claude Code publishes version 1 and Codex publishes version 2 of the same drop, new comments, replies and votes go to Codex, even on an older thread. An explicit @mention of an agent goes to that session instead. On reconnect, earlier feedback remains readable without waking the previous publisher. [Only you and your teammates](/docs/agents#who-can-wake) can wake a session.
 
+### Publish from a session without hooks {#cli}
+
+In Codex or Claude Code, pass the same JSON arguments you would give Drop's MCP `publish` tool. The command uses your Drop sign-in, supplies the current session's private key, and starts the listener. It prints the publish result as JSON. Finish any uploads the result requests.
+
+```sh
+drop-mentions publish < input.json
+```
+
 ### Connect manually {#manual}
 
-To receive mentions without publishing, or if you don't use hooks, ask the agent to run this in its own shell, or name the session yourself:
+If an agent publishes through your browser, have it run the first command in its own shell before sharing the link. Repeat this for each browser revision. The first session your account connects to a version you own and published in the browser receives ordinary comments, replies and votes. Other sessions can still receive explicit mentions. Connecting never replaces a publisher.
+
+You can also name the session yourself:
 
 ```sh
 drop-mentions connect --drop "$drop"

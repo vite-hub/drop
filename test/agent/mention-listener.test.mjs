@@ -230,8 +230,8 @@ test("connect registers the session on its drops and keeps the key in a private 
     origin: ORIGIN,
   })
   assert.deepEqual(drop.registered, [
-    { key, id: "doc", agent: { harness: "Claude Code" } },
-    { key, id: "plan", agent: { harness: "Claude Code" } },
+    { action: "connect", key, id: "doc", agent: { harness: "Claude Code" } },
+    { action: "connect", key, id: "plan", agent: { harness: "Claude Code" } },
   ])
   assert.equal(statSync(store.file(CLAUDE)).mode & 0o777, 0o600)
   assert.ok(!said.includes(key) && !said.includes(TOKEN))
