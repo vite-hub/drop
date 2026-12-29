@@ -9,6 +9,7 @@ const props = withDefaults(
     at: number
     to: (item: T) => string
     variant?: "counter" | "dots" | "tabs"
+    owner?: boolean
     plain?: boolean
     more?: boolean
     listLabel?: string
@@ -55,6 +56,7 @@ const keys = computed(() => (props.list ? "J K [" : "J K"))
 const meta = (item: FolderReviewItem) => item.where?.title ?? KIND_LABELS[item.kind]
 const here = computed(() => props.at >= 0 && props.at < props.items.length)
 const label = computed(() => (here.value ? `${props.folder}, ${props.at + 1} of ${props.items.length}` : props.folder))
+const canvas = ref(false)
 const tabs = useTemplateRef<HTMLElement>("tabs")
 function showCurrentTab() {
   tabs.value?.querySelector("[aria-current=page]")?.scrollIntoView({ block: "nearest", inline: "nearest" })
@@ -130,25 +132,40 @@ const popover = {
   <nav
     v-if="variant === 'tabs'"
     :aria-label="label"
-    :aria-keyshortcuts="keys"
+    aria-keyshortcuts="J K"
     class="flex max-sm:hidden h-10 shrink-0 items-center gap-1 border-b border-default px-2 text-xs"
     data-folder-nav
   >
-    <UiPopover v-model:open="open" :content="{ ...popover.content, align: 'start', side: 'bottom' }" :ui="popover.ui">
-      <button
-        aria-keyshortcuts="["
-        :aria-label="`${open ? 'Hide' : 'Show'} the folder's items`"
-        class="flex h-7 max-w-48 shrink-0 items-center gap-1.5 rounded-md px-2 text-muted outline-none hover:bg-elevated hover:text-highlighted focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted) aria-expanded:bg-elevated"
-        data-usage="folder-list"
-        type="button"
-      >
-        <Icon class="size-3.5 shrink-0" name="i-mingcute-folder-line" />
-        <span class="truncate">{{ folder }}</span>
-        <Icon class="size-3 shrink-0" name="i-mingcute-down-line" />
-      </button>
-      <template #content><ReuseList /></template>
-    </UiPopover>
+    <NuxtLink
+      v-if="list"
+      v-memo="[list.to, folder]"
+      :to="list.to"
+      :title="folder"
+      class="flex h-7 max-w-48 shrink-0 items-center gap-1.5 rounded-md px-2 text-muted outline-none hover:bg-elevated hover:text-highlighted focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted)"
+    >
+      <Icon class="size-3.5 shrink-0" name="i-mingcute-folder-line" />
+      <span class="truncate">{{ folder }}</span>
+    </NuxtLink>
     <span aria-hidden="true" class="mx-1 h-4 w-px shrink-0 bg-(--ui-border)" />
+    <button
+      class="flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-muted hover:bg-elevated hover:text-highlighted focus-visible:outline-2"
+      type="button"
+      aria-haspopup="dialog"
+      @click="canvas = true"
+    >
+      <Icon class="size-3.5" name="i-mingcute-grid-line" />
+      Canvas
+    </button>
+    <LazyViewerFolderCanvas
+      v-if="canvas && list"
+      :key="list.to"
+      :at="at"
+      :folder="folder"
+      :list="list"
+      :owner="owner"
+      @close="canvas = false"
+      @pick="pick"
+    />
     <ul ref="tabs" class="flex min-w-0 items-center gap-1 overflow-x-auto p-0.5 [scrollbar-width:none]">
       <li
         v-for="(item, index) in list?.items"

@@ -1,13 +1,15 @@
 import type { DropPeek, DropPeeks, DropSummary } from "#shared/types"
 
+type PreviewItem = Pick<DropSummary, "id" | "updatedAt" | "kind" | "items" | "thumbnail">
+
 const BATCH = 90
 
 const peeks = () => useState<Record<string, DropPeek | null>>("drop-peeks", () => ({}))
-const keyOf = (drop: DropSummary) => `${drop.id}@${drop.updatedAt}`
+const keyOf = (drop: PreviewItem) => `${drop.id}@${drop.updatedAt}`
 let waiting = new Map<string, string>()
 const inFlight = new Set<string>()
 
-function needsPeek({ kind, items, thumbnail }: DropSummary) {
+function needsPeek({ kind, items, thumbnail }: PreviewItem) {
   if (kind === "image") return !thumbnail
   if (kind === "folder") return items !== 0
   return kind === "markdown" || kind === "html" || kind === "board"
@@ -35,7 +37,7 @@ async function flush() {
   }
 }
 
-export function usePeek(drop: () => DropSummary) {
+export function usePeek(drop: () => PreviewItem) {
   const store = peeks()
   if (import.meta.client)
     watch(

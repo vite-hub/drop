@@ -16,7 +16,13 @@ const root = fileURLToPath(new URL("../../", import.meta.url))
 const modules = new Map()
 const candidates = []
 let styles = dockStyles
-for (const name of ["ViewerReviewDock", "ViewerFolderNav", "ViewerFolderCells", "ViewerMoreMenu"]) {
+for (const name of [
+  "ViewerReviewDock",
+  "ViewerFolderNav",
+  "ViewerFolderCanvas",
+  "ViewerFolderCells",
+  "ViewerMoreMenu",
+]) {
   const { descriptor } = parse(readFileSync(`${root}app/components/viewer/${name}.vue`, "utf8"))
   const id = `data-v-${name}`
   let code = transpileModule(compileScript(descriptor, { id, inlineTemplate: true }).content, {
@@ -66,6 +72,7 @@ const entry = `
   import { createMemoryHistory, createRouter } from "vue-router"
   import Dock from "ViewerReviewDock"
   import FolderNav from "ViewerFolderNav"
+  import Canvas from "ViewerFolderCanvas"
   import FolderCells from "ViewerFolderCells"
   import { KIND_ICONS, KIND_LABELS } from "${root}app/utils/format.ts"
   import More from "ViewerMoreMenu"
@@ -171,6 +178,7 @@ const entry = `
           onStep: (by) => (window.inbox.push(by), (inboxAt.value += by)),
         })
       if (params.has("inbox")) return () => [inboxNav(), Vue.h("output", { id: "at" }, String(inboxAt.value))]
+      if (params.has("tabs")) return () => [nav(), Vue.h("output", { id: "at" }, drop.value.id)]
       const docked = params.has("docked")
       return () => [
         Vue.h(Dock, { open: false, heading: "none", overlay: true, folded: params.has("zen"), docked, bare: docked }, {
@@ -197,6 +205,10 @@ const entry = `
   })
   const passthrough = { setup: (_, { slots }) => () => slots.default?.() }
   app.component("UiTooltip", passthrough)
+  app.component("LazyViewerFolderCanvas", Canvas)
+  app.component("UiModal", { setup: (_, { slots }) => () => Vue.h(Vue.Teleport, { to: "body" }, Vue.h("section", { role: "dialog", style: "position:fixed;inset:0;display:flex;flex-direction:column;background:white;z-index:100" }, slots.content())) })
+  app.component("UiButton", { setup: (_, { slots, attrs }) => () => Vue.h("button", null, slots.default?.() ?? attrs["aria-label"]) })
+  app.component("DropPreview", { render: () => null })
   app.component("ViewerFolderCells", FolderCells)
   app.config.globalProperties.KIND_ICONS = KIND_ICONS
   app.component("UiPopover", {
@@ -352,6 +364,41 @@ test("the folder list keeps title space when its container narrows without a vie
   const title = await list.getByText("Notes", { exact: true }).boundingBox()
   assert.ok(title?.width > 250, `Expected room for the title; got ${title?.width}px`)
 })
+
+test("the folder canvas fits all drops and remembers pan and zoom after opening one", async () => {
+  await using browser = await chromium.launch()
+  const page = await browser.newPage()
+  page.setDefaultTimeout(5000)
+  await open(page, "?tabs&linked")
+  const canvas = page.getByRole("button", { name: "Canvas" })
+  await canvas.click()
+  const dialog = page.getByRole("dialog")
+  const first = dialog.getByRole("link").first()
+  assert.equal(await dialog.getByRole("link").count(), 4)
+  assert.equal(await dialog.getByRole("link", { name: "Notes" }).getAttribute("href"), "/drops/d2?in=f")
+  await expect.poll(async () => (await first.boundingBox())?.width).toBe(320)
+  const initial = await first.boundingBox()
+  await dialog.getByRole("button", { name: "Zoom in" }).click()
+  const enlarged = await first.boundingBox()
+  assert.equal(enlarged.width, 400)
+  await page.mouse.move(enlarged.x + 30, enlarged.y + 30)
+  await page.mouse.down()
+  await page.mouse.move(enlarged.x + 90, enlarged.y + 50, { steps: 4 })
+  await page.mouse.up()
+  const moved = await first.boundingBox()
+  assert.equal(moved.x, enlarged.x + 60)
+  assert.equal(moved.y, enlarged.y + 20)
+  await dialog.getByRole("link", { name: "Notes" }).click()
+  await page.locator("#at", { hasText: "d2" }).waitFor()
+  await page.reload()
+  await canvas.click()
+  await expect.poll(() => first.boundingBox()).toEqual(moved)
+  await dialog.getByRole("button", { name: "Fit" }).click()
+  await expect.poll(() => first.boundingBox()).toEqual(initial)
+  await dialog.getByRole("button", { name: "Close canvas" }).click()
+  assert.equal(await dialog.count(), 0)
+  assert.equal(await page.locator('[data-usage="folder-list"]').count(), 0)
+}, 30_000)
 
 test("moving between tabs updates only the two highlights and keeps changed siblings current", async () => {
   await using browser = await chromium.launch()
