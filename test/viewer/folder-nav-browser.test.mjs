@@ -41,6 +41,7 @@ modules.set(
   export const RelativeTime = { render: () => null }
 `,
 )
+modules.set("../lib/frame-runtime", "export const loadHtmlRuntime = async () => {}")
 modules.set(
   "useFolderReview",
   transpileModule(readFileSync(`${root}app/composables/useFolderReview.ts`, "utf8"), {
