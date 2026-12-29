@@ -39,8 +39,8 @@ export const PILL_DEFAULT: PillLayout = {
 
 export const INBOX_PILL_DEFAULT: PillLayout = {
   ...PILL_DEFAULT,
-  order: ["done", ...PILL_ACTIONS.filter((id) => id !== "done")],
-  bar: ["comments", "agent"],
+  order: [...PILL_ACTIONS.filter((id) => id !== "agent"), "agent"],
+  bar: ["comments", "done", "agent"],
 }
 
 export function arrangePill<T extends { id: string }>(actions: T[], order: readonly string[]) {
@@ -88,8 +88,10 @@ export function currentPill(saved: PillLayout, inbox = false): PillLayout {
   let layout = addChatToDefault(dropDraftDefault(saved))
   if (
     inbox &&
-    layout.order.join() === ["done", "copy-prompt", ...ORIGINAL_ACTIONS.slice(0, -1)].join() &&
-    layout.bar.join() === "comments"
+    ((layout.order.join() === ["done", "copy-prompt", ...ORIGINAL_ACTIONS.slice(0, -1)].join() &&
+      layout.bar.join() === "comments") ||
+      (layout.order.join() === ["done", ...PILL_ACTIONS.filter((id) => id !== "done")].join() &&
+        layout.bar.join() === "comments,agent"))
   )
     layout = { ...layout, order: INBOX_PILL_DEFAULT.order, bar: INBOX_PILL_DEFAULT.bar }
   if (

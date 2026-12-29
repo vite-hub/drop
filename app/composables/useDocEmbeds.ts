@@ -1,3 +1,4 @@
+import { loadHtmlRuntime } from "../lib/frame-runtime"
 import type { PDFDocumentProxy } from "pdfjs-dist"
 import { MAX_PDFS } from "#shared/embedded-images"
 import { EMBED_PAGES, type EmbedData, type EmbedMessage, type EmbedPin } from "#shared/frame-messages"
@@ -153,8 +154,7 @@ export function useDocEmbeds(
     if (!("kind" in data) || data.kind !== "html") return send({ type: "embed-data", link, ...data })
     let html: string
     try {
-      const { awaitsPicker, embedDocument, loadPicker } = await import("#shared/plan-runtime")
-      if (awaitsPicker(data.html)) await loadPicker()
+      const { embedDocument } = await loadHtmlRuntime(data.html)
       html = embedDocument(data.html, dark.value)
     } catch (error) {
       reportClientError("doc-embed", error, { drop: link })

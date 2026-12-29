@@ -62,10 +62,10 @@
   },
   {
     "name": "share",
-    "alt": "Share drop with the Team can edit menu and Copy link, then Invite your agent with a Copy prompt button that shows agent logos.",
-    "caption": "Choose who can open it, or invite your agent",
+    "alt": "Share drop with Team can edit selected, a Copy link button and a note that team members can comment and edit Markdown together.",
+    "caption": "Check access before copying the link",
     "width": 368,
-    "height": 148,
+    "height": 156,
     "formats": ["webp", "png"]
   },
   {

@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { PickerCommand, ViewerVariants } from "~/composables/useViewerFrame"
-import { pickerKey } from "~/utils/picker-key"
 
 const props = defineProps<{ state: ViewerVariants }>()
 const emit = defineEmits<{ command: [command: PickerCommand, index?: number] }>()

@@ -15,10 +15,6 @@ const { version: releaseVersion, unread: releaseUnread, markRead: markRelease } 
 const view = computed<InboxView>(() => (route.query.view === "done" ? "done" : "messages"))
 const done = computed(() => view.value === "done")
 const list = computed(() => (done.value ? history : pending))
-const tabs = [
-  { value: "messages", label: "Inbox" },
-  { value: "done", label: "Done" },
-] as const
 const items = computed(() => list.value.items.value)
 const next = computed(() => list.value.next.value)
 const status = computed(() => list.value.status.value)
@@ -442,26 +438,10 @@ defineShortcuts({ escape: () => (detail.value && (!wide.value || conversationId.
           <div class="flex h-12 shrink-0 items-center gap-1 border-b border-default px-2">
             <SidebarToggle class="lg:hidden" />
             <SidebarExpand />
-            <div class="flex min-w-0 items-center overflow-x-auto" role="group" aria-label="Inbox view">
-              <button
-                v-for="item in tabs"
-                :key="item.value"
-                :aria-pressed="view === item.value"
-                class="relative flex h-12 shrink-0 cursor-pointer items-center justify-center gap-1.5 px-2 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-inverted"
-                :class="
-                  view === item.value
-                    ? 'text-highlighted after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full after:bg-inverted'
-                    : 'text-muted hover:text-highlighted'
-                "
-                type="button"
-                @click="showView(item.value)"
-              >
-                {{ item.label }}
-                <span v-if="item.value === 'messages' && unread" class="text-xs text-muted tabular-nums">{{
-                  unread
-                }}</span>
-              </button>
-            </div>
+            <h1 class="flex items-center gap-1.5 px-2 text-sm font-medium text-highlighted">
+              {{ done ? "Done" : "Inbox" }}
+              <span v-if="!done && unread" class="text-xs text-muted tabular-nums">{{ unread }}</span>
+            </h1>
             <span class="flex-1" />
             <InboxFolders v-if="folder" :model-value="folder" @update:model-value="filterFolder" />
             <UiTooltip v-if="view === 'messages' && (unread || releaseUnread)" :text="markLabel">
@@ -519,7 +499,13 @@ defineShortcuts({ escape: () => (detail.value && (!wide.value || conversationId.
               @hold="later.hold"
               @open="open"
             />
-            <div v-if="next || !folder" class="flex items-center justify-center gap-2 py-3">
+            <div class="flex items-center justify-center gap-2 py-3">
+              <UiButton
+                variant="ghost"
+                size="sm"
+                :label="done ? 'Back to Inbox' : 'View done'"
+                @click="showView(done ? 'messages' : 'done')"
+              />
               <InboxFolders v-if="!folder" :model-value="folder" @update:model-value="filterFolder" />
               <UiButton
                 v-if="next"

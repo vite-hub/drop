@@ -513,6 +513,8 @@ for (const [method, width] of [
       const option = page.getByRole("button", { name: /Static/ })
       await option.press("Space")
       await page.getByRole("button", { name: /Static/, pressed: true }).waitFor()
+      // The :active scale transition temporarily shifts the option's bounding box.
+      await option.evaluate((button) => Promise.all(button.getAnimations().map((animation) => animation.finished)))
       assert.equal(await option.locator(".count").count(), 0, "one answer shows no percent")
     } else {
       const reply = method === "text" ? "Use both" : DICTATED

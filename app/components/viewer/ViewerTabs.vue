@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { PickerCommand, ViewerVariants } from "~/composables/useViewerFrame"
 import type { DropSummary } from "#shared/types"
-import { pickerKey } from "~/utils/picker-key"
 
 const props = defineProps<{
   drops?: Pick<DropSummary, "id" | "title" | "kind">[]

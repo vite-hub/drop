@@ -9,6 +9,7 @@ const props = withDefaults(
     at: number
     to: (item: T) => string
     variant?: "counter" | "dots"
+    owner?: boolean
     more?: boolean
     listLabel?: string
   }>(),
@@ -54,6 +55,7 @@ const keys = computed(() => (props.list ? "J K [" : "J K"))
 const meta = (item: FolderReviewItem) => item.where?.title ?? KIND_LABELS[item.kind]
 const here = computed(() => props.at >= 0 && props.at < props.items.length)
 const label = computed(() => (here.value ? `${props.folder}, ${props.at + 1} of ${props.items.length}` : props.folder))
+const canvas = ref(false)
 const popover = {
   content: { align: "center", side: "top", sideOffset: 8, collisionPadding: 8, onOpenAutoFocus: focusCurrent },
   ui: {
@@ -144,6 +146,26 @@ const popover = {
     </UiPopover>
     <ReuseArrow :by="-1" />
     <ReuseArrow :by="1" />
+    <button
+      v-if="list"
+      aria-label="Canvas"
+      title="Folder canvas"
+      type="button"
+      aria-haspopup="dialog"
+      @click="canvas = true"
+    >
+      <Icon class="size-3.5" name="i-mingcute-grid-line" />
+    </button>
+    <LazyViewerFolderCanvas
+      v-if="canvas && list"
+      :key="list.to"
+      :at="at"
+      :folder="folder"
+      :list="list"
+      :owner="owner"
+      @close="canvas = false"
+      @pick="pick"
+    />
     <slot name="add" />
   </div>
 
