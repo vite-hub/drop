@@ -568,8 +568,6 @@ export const lintMarkdown = async (markdown: string, event?: H3Event) => (await 
 export const problemLine = ({ line, column, rule, message, fix }: MarkdownProblem) =>
   `${line}${column ? `:${column}` : ""} ${rule} ${message}${fix ? ` ${fix}` : ""}`
 
-// A gateway may pass on only the first line of a refusal and mask what it quotes, so that line names where to
-// start without the doc's words. The rule here is the one whose name alone doesn't say what to write.
 const PLAIN_FIX: Record<string, string> = { "comark/quiz/no-options": ": start each option with - [ ]" }
 
 export async function requirePublishableMarkdown(markdown: string, event?: H3Event) {
