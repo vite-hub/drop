@@ -100,7 +100,9 @@ Prefer Drop's MCP `publish` with the session's publishing hook. If the hook or t
 
 Call `list_folders` and use a folder that fits the audience and purpose. Publish ONE page with `publish`: `html`, a `title`, a `slug`, `lifetime: "temporary"` unless it goes in a folder, and a `changelog` that names the question the items answer. Fix any warnings from `publish` and submit corrections with `previous` and `base`. Only open the prototype if the user asks for a visual check. One page holds every item; a doc of links or one drop per item splits the comments and the comparison.
 
-Give the user the link first. On touchscreens, tap an item to use its controls. On desktop, double-click its name or press 1–9 to open it full size. Press ← or → to step between items and Esc to return to the canvas.
+Give the user the link first. A single item opens in focus, so reviewers can use its controls immediately.
+
+For multiple items, include navigation tips. On touchscreens, tap an item to use its controls. On desktop, double-click its name or press 1–9 to open it full size. Press ← or → to step between items and Esc to return to the canvas.
 
 For one design, invite comments on the screen and skip the vote. For competing designs, ask which one they like as a decision in the same publish, so it shows in the drop's chat: a `::poll` that asks "Which do you like?" with one option per design, named as on the canvas (`1. Pricing · three tiers`, `2. Pricing · mobile stack`…). Each round's publish asks again with the items still in play; the new question replaces the old one.
 
