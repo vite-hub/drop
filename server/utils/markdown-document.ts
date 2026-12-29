@@ -568,6 +568,8 @@ export const lintMarkdown = async (markdown: string, event?: H3Event) => (await 
 export const problemLine = ({ line, column, rule, message, fix }: MarkdownProblem) =>
   `${line}${column ? `:${column}` : ""} ${rule} ${message}${fix ? ` ${fix}` : ""}`
 
+const PLAIN_FIX: Record<string, string> = { "comark/quiz/no-options": ": start each option with - [ ]" }
+
 export async function requirePublishableMarkdown(markdown: string, event?: H3Event) {
   const { problems, document } = await lintDocument(markdown, event)
   const errors = problems.filter((problem) => problem.severity === "error")
@@ -579,7 +581,7 @@ export async function requirePublishableMarkdown(markdown: string, event?: H3Eve
       errors.length === 1
         ? `Line ${first!.line}: ${first!.message}`
         : `This doc has ${errors.length} errors. Line ${first!.line}: ${first!.message}`,
-    message: `Drop didn't publish this doc. Fix ${errors.length === 1 ? "this error" : "these errors"} and publish again:\n${errors.map((error) => `- ${problemLine(error)}`).join("\n")}`,
+    message: `Drop didn't publish this doc. Fix ${errors.length === 1 ? "this error" : `these ${errors.length} errors`} and publish again, from line ${first!.line} (${first!.rule}${PLAIN_FIX[first!.rule] ?? ""}):\n${errors.map((error) => `- ${problemLine(error)}`).join("\n")}`,
     data: { problems },
   })
 }
