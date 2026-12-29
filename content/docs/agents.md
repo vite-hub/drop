@@ -25,9 +25,9 @@ Drop is on Executor Explore as [`@vitehub.dev/drop`](https://executor.sh/explore
 
 ### Invite your agent to a drop {#invite}
 
-Open **Share** on a drop and choose **Copy prompt** next to **Invite your agent**. Paste it into Claude, Codex, ChatGPT or any other agent. The prompt is one line that asks the agent to read the drop. On a drop of yours, it also asks the agent to register for mentions and address the feedback. If you have no agent connected yet, a second line gives this Drop's MCP address.
+Open **Share** and choose **Copy link**. Paste the link into your connected agent and ask it to read the drop. The agent uses your account, so you can leave a private drop **Restricted**.
 
-The agent signs in through your browser and acts as you, so it opens and comments on what you can. The prompt has no key in it, so you can paste it anywhere.
+To send the comments waiting for a reply, choose **Copy prompt** in the [review toolbar](/docs/review#comments).
 
 ## How sign-in works {#sign-in}
 
@@ -80,7 +80,7 @@ A doc becomes `<its path>/<slug>.md`, except the doc with slug `skill`, which be
 
 | Hub's share | Install | Update |
 | --- | --- | --- |
-| Public link, or Public, anyone comments | `npx skills add <folder link>` | `npx skills update` |
+| Public link, Public comments, or Public editing | `npx skills add <folder link>` | `npx skills update` |
 | Restricted, Team, or Team can edit | Ask your agent to download it over MCP and run the CLI on the copy | Ask the agent again |
 
 A public hub's link works as a skills CLI source. The **Install** button on the hub's page copies the command, and on a skill's folder it adds `--skill <name>` to install only that skill:

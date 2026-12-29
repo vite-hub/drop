@@ -139,7 +139,6 @@ export function useDropActions() {
     const before = data.value
     if (before) data.value = change(before)
     scope.stop()
-    return before
   }
 
   const parents = new Set<string>()
@@ -198,13 +197,9 @@ export function useDropActions() {
     }
   }
 
-  async function setShare(drop: Pick<DropSummary, "id">, share: Share) {
+  async function setShare(drop: Pick<DropSummary, "id">, share: Share, onError?: (error: unknown) => void) {
     const before = [...(cached.value ?? []), ...(tree.value?.drops ?? [])].find((item) => item.id === drop.id)?.share
     patch(drop.id, { share })
-    const shown = editDetail(keys.drop(drop.id), (detail) => ({
-      ...detail,
-      ...(detail.sharedFrom ? { ownShare: share } : { share }),
-    }))
     try {
       const { privateEmbeds, uncheckedEmbeds, embedCheckFailed, ...result } = await $fetch<DropSummary & EmbedCheck>(
         `/api/drops/${drop.id}`,
@@ -224,8 +219,8 @@ export function useDropActions() {
       return true
     } catch (error) {
       if (before) patch(drop.id, { share: before })
-      if (shown) editDetail(keys.drop(drop.id), (detail) => ({ ...shown, pinned: detail.pinned }))
-      notify.fail("Couldn't change sharing", error)
+      if (onError) onError(error)
+      else notify.fail("Couldn't change sharing", error)
       return false
     }
   }

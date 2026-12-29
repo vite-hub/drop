@@ -77,7 +77,7 @@ const AROUND = [
 
 const HOSTED = ["Sign in with GitHub", "Free for one or two people", "Drops nobody opens expire, unless you keep them"]
 const SELF_HOSTED = [
-  "Team mode: open to the team, closed to the internet",
+  "Choose whether your team can create public links",
   "Cloudflare, Vercel, Netlify, Deno Deploy, or your own server",
   "Any sign-in Better Auth supports",
   "Free for one or two people, $9 per member a month from 3",
@@ -98,7 +98,7 @@ const FAQ = [
   },
   {
     q: "Who can see what my agent drops?",
-    a: "Anyone with the link can read a new top-level drop by default. On a team Drop, teammates also see it in the Team tab. Choose Team for internal work or Restricted to limit access to you and admins.",
+    a: "New drops outside folders start with a public link unless the host disables public links. Anyone with that link can read the drop. Choose Restricted for just you and admins. On a team host or in a team folder, you can also choose Team. A folder always grants its own access to the drops inside.",
   },
   {
     q: "How is this different from a gist or a shared drive?",
@@ -198,7 +198,7 @@ const FAQ = [
             <div class="mt-auto pt-4">
               <p
                 v-if="step.prompt"
-                class="truncate rounded-md border border-default bg-muted px-3 py-2 font-mono text-xs text-highlighted"
+                class="rounded-md border border-default bg-muted px-3 py-2 font-mono text-xs text-highlighted"
               >
                 <span class="text-dimmed">›</span> {{ step.prompt }}
               </p>
@@ -294,7 +294,7 @@ const FAQ = [
                 {{ item.q }}
                 <Icon
                   name="i-mingcute-add-line"
-                  class="size-4 shrink-0 text-muted transition-transform duration-200 group-open:rotate-45"
+                  class="size-4 shrink-0 text-muted motion-safe:transition-transform motion-safe:duration-200 group-open:rotate-45"
                 />
               </summary>
               <p class="max-w-[60ch] pb-5 text-sm leading-relaxed text-pretty text-muted">{{ item.a }}</p>

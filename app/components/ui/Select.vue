@@ -12,6 +12,7 @@ import {
 } from "reka-ui"
 import { twMerge } from "tailwind-merge"
 defineOptions({ inheritAttrs: false })
+const descriptionId = useId()
 const field = inject(inputField, undefined)
 const model = defineModel<T>({ required: true })
 const props = defineProps<{
@@ -66,7 +67,8 @@ const current = computed(() => options.value.find((option) => option.value === m
       >
         <SelectViewport class="p-1">
           <SelectItem
-            v-for="item in options"
+            v-for="(item, index) in options"
+            :aria-describedby="item.description ? `${descriptionId}-${index}` : undefined"
             :key="item.value"
             :value="item.value"
             :disabled="item.disabled"
@@ -75,9 +77,13 @@ const current = computed(() => options.value.find((option) => option.value === m
             <Icon v-if="item.icon" :name="item.icon" class="size-4 shrink-0 text-muted" :class="ui?.itemLeadingIcon" />
             <span class="min-w-0 flex-1"
               ><SelectItemText :class="ui?.itemLabel">{{ item.label }}</SelectItemText>
-              <span v-if="item.description" class="block text-muted" :class="ui?.itemDescription">{{
-                item.description
-              }}</span></span
+              <span
+                v-if="item.description"
+                :id="`${descriptionId}-${index}`"
+                class="block text-muted"
+                :class="ui?.itemDescription"
+                >{{ item.description }}</span
+              ></span
             >
             <SelectItemIndicator><Icon name="i-mingcute-check-line" class="size-4" /></SelectItemIndicator>
           </SelectItem> </SelectViewport></SelectContent
