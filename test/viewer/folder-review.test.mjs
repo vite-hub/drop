@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { afterEach, beforeEach, test, vi } from "vite-plus/test"
 import { computed, effectScope, getCurrentScope, onScopeDispose, ref, shallowRef, toRaw, watch } from "vue"
 import { createMemoryHistory, createRouter } from "vue-router"
-import { currentFolderMove, useFolderReview, warmDrop } from "../../app/composables/useFolderReview.ts"
+import { currentFolderMove, readDropDetail, useFolderReview, warmDrop } from "../../app/composables/useFolderReview.ts"
 import { useViewerKey } from "../../app/composables/useViewerKey.ts"
 import { keys } from "../../app/utils/keys.ts"
 import {
@@ -52,6 +52,27 @@ function mockViewer(fetch) {
   vi.stubGlobal("useIntervalFn", () => {})
   vi.stubGlobal("useRouter", () => createRouter({ history: createMemoryHistory(), routes: [] }))
 }
+
+test("prefetching an HTML drop warms the runtime and only prototypes load the picker", async () => {
+  const runtime = vi.fn(() => vi.importActual("../../shared/plan-runtime.ts"))
+  vi.doMock("../../shared/plan-runtime.ts", runtime)
+  const prototype = '<section data-variant="One">Screen</section>'
+  const next = { kind: "html", content: "<p>Plain page</p>" }
+  vi.stubGlobal("$fetch", async () => next)
+  try {
+    assert.equal(await readDropDetail("a", undefined, undefined, "low"), next)
+    await vi.dynamicImportSettled()
+    assert.equal(runtime.mock.calls.length, 1)
+    const { awaitsPicker } = await import("../../shared/plan-runtime.ts")
+    assert.equal(awaitsPicker(prototype), true)
+    next.content = prototype
+    await readDropDetail("b", undefined, "folder", "auto")
+    await vi.dynamicImportSettled()
+    assert.equal(awaitsPicker(prototype), false)
+  } finally {
+    vi.doUnmock("../../shared/plan-runtime.ts")
+  }
+})
 
 test("only folder steps reuse the viewer, and same-version detail writes keep its key", async () => {
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: "/drops/:id", component: {} }] })
