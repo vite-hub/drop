@@ -1404,7 +1404,7 @@ onKeyStroke(["[", "]", "Enter"], (event) => {
   if (!marking.value) {
     if (event.key !== "[") return
     usage.key("[", () => {
-      const done = inFolder.press("[", false)
+      const done = folderKey("[")
       if (done) event.preventDefault()
       return done
     })
@@ -3826,6 +3826,7 @@ function focusOption(key: string) {
   return true
 }
 function folderKey(key: string) {
+  if (key === "[" && folderTabs.value && !phone.value) return false
   return inFolder.press(key, marking.value)
 }
 function frameShortcut(key: string, under?: ViewerTool) {
@@ -4034,15 +4035,14 @@ watch(
       <template #body>
         <LazyViewerFolderNav
           v-if="folderTabs && drop.folderReview"
-          :open="!phone && folderListOpen"
           :at="folderAt"
           :folder="drop.folderReview.folder.title"
           :items="folderItems"
           :list="{ to: inFolder.to(drop.folderReview.folder), items: folderItems, link: inFolder.to }"
           :plain="!folderShown"
           :to="inFolder.to"
+          :owner="owner"
           variant="tabs"
-          @update:open="folderListOpen = $event"
           @show="inFolder.show"
         >
           <template v-if="drop.folderReview.adds" #add>
