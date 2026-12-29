@@ -1,6 +1,6 @@
 import { vi } from "vite-plus/test"
 import { effectScope, onScopeDispose, readonly, ref, shallowRef, toRaw, toValue, watch } from "vue"
-import { createEventHook, createInjectionState, useEventListener, useTimeoutFn } from "@vueuse/core"
+import { createEventHook, createInjectionState, until, useEventListener, useTimeoutFn } from "@vueuse/core"
 import { keys } from "../../app/utils/keys.ts"
 import { toThread } from "../../app/utils/comment-threads.ts"
 
@@ -31,6 +31,7 @@ export const commentFields = () => ({
 
 export const vueState = { readonly, ref, shallowRef, toRaw }
 export const outboxImports = {
+  until,
   toValue,
   watch,
   onScopeDispose,

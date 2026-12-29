@@ -10,7 +10,11 @@ import {
   carryPrefetched,
   clearPrefetched,
   duringSessionChange,
+  forgetPrefetched,
+  offlineComments,
   holdPrefetched,
+  readKept,
+  takePrefetched,
   prefetch,
   prefetchedOptions,
 } from "../../app/utils/prefetched.ts"
@@ -42,6 +46,7 @@ const { createCommentsOutbox, outboxUtils, provideDrop } = await loadOutbox({
   ...outboxImports,
   useApi: (_url, options) => ({
     data: ref(options.default?.()),
+    status: ref("success"),
     refresh: async () => void pageRefreshes.push(toValue(options.key)),
   }),
   reportClientError: () => {},
@@ -58,6 +63,8 @@ const { createCommentsOutbox, outboxUtils, provideDrop } = await loadOutbox({
   useUserSession: () => ({ signOut }),
   duringSessionChange,
   carryPrefetched,
+  forgetPrefetched,
+  offlineComments,
   useCookie: (name) => {
     assert.equal(name, RETURNING_COOKIE)
     return returning
@@ -302,6 +309,55 @@ test("a reply to a queued site screenshot uses its actual thread ID after replay
   assert.equal(fetches.length, 3)
   assert.equal(fetches[0].body.requestId, fetches[1].body.requestId)
   assert.equal(fetches[2].url, "/api/comments/site-thread/replies")
+})
+
+test("a comment saved during the initial read replaces the stale request", async () => {
+  const { state } = open()
+  const key = keys.comments("doc")
+  await readKept(key, async () => [comment("old", "Earlier")])
+  const stale = Promise.withResolvers()
+  const warming = prefetch(key, () => stale.promise)
+  const folder = readKept(key, () => stale.promise)
+  state.comments.status.value = "pending"
+  answer = (_url, body) => comment("saved", body.body, body.requestId)
+  await state.addComment(place, "New feedback")
+  await vi.waitFor(() => assert.ok(pageRefreshes.includes("comments:doc")))
+  assert.deepEqual(
+    state.list.value.map((item) => item.body),
+    ["Earlier", "New feedback"],
+  )
+  const options = prefetchedOptions(() => key)
+  const context = { signal: new AbortController().signal }
+  try {
+    const replacement = await options.middleware[0](offline, context)
+    assert.deepEqual(
+      replacement.map((item) => item.body),
+      ["Earlier", "New feedback"],
+    )
+    state.comments.data.value = replacement
+    stale.resolve([])
+    await Promise.all([warming, folder])
+    assert.equal(await takePrefetched(key), undefined)
+    const reads = pageRefreshes.length
+    answer = () => reply("r1", "One more thing")
+    await state.addReply("saved", "One more thing")
+    await vi.waitFor(() => assert.equal(pageRefreshes.length, reads + 1))
+    state.comments.status.value = "success"
+    answer = () => reply("r2", "Another reply")
+    await state.addReply("saved", "Another reply")
+    await vi.waitFor(() => assert.equal(state.comments.data.value[1].replies.length, 2))
+    const reopened = await options.middleware[0](offline, context)
+    assert.deepEqual(
+      reopened.map((item) => item.body),
+      ["Earlier", "New feedback"],
+    )
+    assert.deepEqual(
+      reopened[1].replies.map((item) => item.body),
+      ["One more thing", "Another reply"],
+    )
+  } finally {
+    clearPrefetched()
+  }
 })
 
 test("a comment sent with no network returns at once, shows waiting, and lands once", { timeout: 10_000 }, async () => {
@@ -839,7 +895,11 @@ test("a guest's comment says nobody's name", { timeout: 10_000 }, async () => {
   answer = (_url, body) => comment("c1", body.body, body.requestId)
   const { state } = open()
 
+  state.comments.status.value = "pending"
   await state.addComment(place, "The chart is cut off")
+  await vi.waitFor(() => assert.equal(app.entries.value[0]?.status, "sending"))
+  assert.equal(fetches.length, 0)
+  state.comments.status.value = "success"
   await vi.waitFor(() => assert.equal(state.list.value[0]?.id, "c1"), { timeout: 5_000 })
   assert.equal("as" in fetches[0].body, false)
 })

@@ -97,6 +97,11 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
   }
   const notifyWrote = () => {
     markLocalWrite()
+    if (comments.status.value === "pending") {
+      forgetPrefetched(commentsKey(), comments.data.value)
+      preferPrimaryComments()
+      void comments.refresh({ dedupe: "cancel" })
+    }
     void wrote.trigger()
   }
   const wroteRecently = (windowMs = 3_000) => Date.now() - lastLocalWrite < windowMs
@@ -108,11 +113,20 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
 
   const subject = () => ({ kind: "drop", id: toValue(id) })
   const app = useCommentsOutbox()
+  const disposed = ref(false)
+  onScopeDispose(() => {
+    disposed.value = true
+  })
   app.attach({
+    reading: () => !disposed.value && comments.status.value === "pending",
     drop: () => toValue(id),
     async created(_requestId, comment) {
-      if (comment) updateSavedComments((before) => [...before.filter((item) => item.id !== comment.id), comment])
-      else await Promise.all([comments.refresh(), refreshNuxtData(keys.review(toValue(id)))])
+      if (comment) {
+        updateSavedComments((before) => {
+          const list = !before.length && comments.status.value === "pending" ? offlineComments(commentsKey()) : before
+          return [...list.filter((item) => item.id !== comment.id), comment]
+        })
+      } else await Promise.all([comments.refresh(), refreshNuxtData(keys.review(toValue(id)))])
       notifyWrote()
     },
     replied(_requestId, threadId, reply) {

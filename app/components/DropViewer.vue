@@ -1051,6 +1051,8 @@ const {
   frameScheme,
   pageScheme,
   isPrototype,
+  imageFailed,
+  authoredVisible,
   ready,
   send,
   unplaced,
@@ -1147,17 +1149,19 @@ watch(
   },
   { flush: "sync" },
 )
-const loadingPrototype = computed(
+const loadingFrame = computed(
   () =>
-    isPrototype.value &&
-    !ready.value &&
+    !drop.value.server &&
+    ["markdown", "html", "app", "image"].includes(drop.value.kind) &&
+    (imageFailed.value || !ready.value) &&
+    !authoredVisible.value &&
     docFrames.top.value === docFrames.shown.value &&
     !editing.value &&
     !shownVersion.value,
 )
-const { ready: slowPrototype, start: restartPrototypeTimer } = useTimeout(10000, { controls: true })
-watch(loadingPrototype, (loading) => {
-  if (loading) restartPrototypeTimer()
+const { ready: slowFrame, start: restartFrameTimer } = useTimeout(10000, { controls: true })
+watch(loadingFrame, (loading) => {
+  if (loading) restartFrameTimer()
 })
 const canvasShown = computed(() => prototypeCanvas.value && !editing.value && !lightbox.value && !shownVersion.value)
 function canvasTool(command: "move" | "hand") {
@@ -4356,13 +4360,19 @@ watch(
             </ViewerDevice>
 
             <div
-              v-if="loadingPrototype"
+              v-if="loadingFrame"
               role="status"
               class="absolute inset-0 z-10 flex items-center justify-center gap-2 bg-default text-sm text-muted"
             >
-              <Icon name="i-mingcute-loading-line" class="size-4 motion-safe:animate-spin" aria-hidden="true" />
-              Loading canvas…
-              <UiButton v-if="slowPrototype" label="Reload" variant="outline" @click="reloadNuxtApp()" />
+              <Icon
+                v-if="!imageFailed"
+                name="i-mingcute-loading-line"
+                class="size-4 motion-safe:animate-spin"
+                aria-hidden="true"
+              />
+              <template v-if="imageFailed">Couldn't load this image.</template>
+              <template v-else>{{ isPrototype ? "Loading canvas…" : "Loading Drop…" }}</template>
+              <UiButton v-if="imageFailed || slowFrame" label="Reload" variant="outline" @click="reloadNuxtApp()" />
             </div>
 
             <template v-if="galleryShown">
@@ -4404,8 +4414,7 @@ watch(
             :phone-bar="canDock"
             :bare="!dockTools"
             :class="{
-              invisible:
-                loadingPrototype || siteRef?.capturing || (variants?.immersive && !variants.canvas && !reviewing),
+              invisible: loadingFrame || siteRef?.capturing || (variants?.immersive && !variants.canvas && !reviewing),
             }"
             :editing="editing || !!editPoint"
             :open="dockOpen && !reviewTab && (panelTab === 'comments' || !!popover || !!siteRef?.pending)"

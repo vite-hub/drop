@@ -19,7 +19,7 @@ const { data: me } = await useMe()
 const pinned = computed(() => Number(route.query.v) || undefined)
 const presenting = computed(() => route.query.present !== undefined)
 const { drop, comments } = provideDrop(() => route.params.id, pinned)
-await Promise.all([drop, comments])
+if (import.meta.server || route.query.comment) await Promise.all([drop, comments])
 
 const detailLink = computed<Pick<DropLink, "link" | "slug" | "from"> | null>(() => {
   const detail = drop.data.value
@@ -30,13 +30,9 @@ const detailLink = computed<Pick<DropLink, "link" | "slug" | "from"> | null>(() 
   return { link: detail.link, slug: detail.slug, ...(from ? { from } : {}) }
 })
 
-const fallbackLink = shallowRef<DropLink | null>(null)
+const nuxtApp = useNuxtApp()
 const requestFetch = useRequestFetch()
 async function resolveFallbackLink() {
-  if (detailLink.value) {
-    fallbackLink.value = null
-    return
-  }
   const id = route.params.id
   const v = pinned.value
   const cached = import.meta.client ? await takePrefetched<DropLink>(keys.dropLink(id, v)) : undefined
@@ -45,24 +41,24 @@ async function resolveFallbackLink() {
     (await requestFetch<DropLink>(`/api/links/${id}`, {
       query: v ? { v } : {},
     }).catch(() => null))
-  if (route.params.id === id && pinned.value === v) fallbackLink.value = resolved
+  if (route.params.id === id && pinned.value === v) return resolved
 }
-await resolveFallbackLink()
 
 async function settle() {
-  const link = detailLink.value ?? fallbackLink.value
+  const link = detailLink.value ?? (await resolveFallbackLink())
   if (!link || route.path === dropPath(link)) return
-  await navigateTo(
-    { path: dropPath(link), query: { ...route.query, ...(link.from ? { from: link.from } : {}) } },
-    { replace: true },
+  await nuxtApp.runWithContext(() =>
+    navigateTo(
+      { path: dropPath(link), query: { ...route.query, ...(link.from ? { from: link.from } : {}) } },
+      { replace: true },
+    ),
   )
 }
-await settle()
+if (drop.status.value === "success" || drop.status.value === "error") await settle()
 watch(
   () => [drop.status.value, detailLink.value, drop.error.value] as const,
   async ([status]) => {
-    if (status === "pending") return
-    await resolveFallbackLink()
+    if (status !== "success" && status !== "error") return
     await settle()
   },
 )
@@ -96,13 +92,15 @@ const here = useHerePath()
 </script>
 
 <template>
-  <LazyViewerPresent
-    v-if="presenting && drop.data.value"
-    :key="`${drop.data.value.id}@${drop.data.value.version}`"
-    :drop="drop.data.value"
-  />
+  <Suspense v-if="presenting && drop.data.value">
+    <LazyViewerPresent :key="`${drop.data.value.id}@${drop.data.value.version}`" :drop="drop.data.value" />
+    <template #fallback><p role="status" class="m-auto text-sm text-muted">Loading Drop…</p></template>
+  </Suspense>
   <template v-else-if="me">
-    <LazyDropViewer v-if="drop.data.value" :key="viewerKey" :drop="drop.data.value" public-view />
+    <Suspense v-if="drop.data.value">
+      <LazyDropViewer :key="viewerKey" :drop="drop.data.value" public-view />
+      <template #fallback><p role="status" class="m-auto text-sm text-muted">Loading Drop…</p></template>
+    </Suspense>
     <WorkspacePanel v-else id="drop-missing">
       <template #header>
         <WorkspaceNavbar :ui="{ root: 'h-12 gap-2 px-2 sm:px-3' }">
@@ -119,19 +117,29 @@ const here = useHerePath()
         </WorkspaceNavbar>
       </template>
       <template #body>
-        <ContentUnavailable :status="drop.error.value?.status ?? 500" :path="here" :waiting-for-review="waiting" />
+        <ContentUnavailable
+          v-if="drop.error.value"
+          :status="drop.error.value.status"
+          :path="here"
+          :waiting-for-review="waiting"
+        />
+        <p v-else role="status" class="m-auto text-sm text-muted">Loading Drop…</p>
       </template>
     </WorkspacePanel>
   </template>
   <Workspace v-else-if="drop.data.value">
-    <LazyDropViewer :key="viewerKey" :drop="drop.data.value" public-view />
+    <Suspense>
+      <LazyDropViewer :key="viewerKey" :drop="drop.data.value" public-view />
+      <template #fallback><p role="status" class="m-auto text-sm text-muted">Loading Drop…</p></template>
+    </Suspense>
     <LazyShortcutsModal v-if="shortcutsLoaded" />
   </Workspace>
   <ContentUnavailable
-    v-else
+    v-else-if="drop.error.value"
     class="min-h-dvh"
-    :status="drop.error.value?.status ?? 500"
+    :status="drop.error.value.status"
     :path="here"
     :waiting-for-review="waiting"
   />
+  <p v-else role="status" class="grid min-h-dvh place-items-center text-sm text-muted">Loading Drop…</p>
 </template>
