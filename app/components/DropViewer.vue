@@ -1300,7 +1300,7 @@ const viewerShortcuts: Record<string, () => unknown> = {
   },
   i: () =>
     usage.key("i", () =>
-      runShortcut(() => (inboxPanel.value ? showPanel("actions") : (moreOpen.value = !moreOpen.value))),
+      runShortcut(() => (panelTools.value ? showPanel("actions") : (moreOpen.value = !moreOpen.value))),
     ),
   r: () => usage.key("r", toggleCommentArea),
   v: () => {
@@ -1968,7 +1968,9 @@ const pillActions = computed(() => {
 type PillAction = (typeof pillActions.value.actions)[number]
 const inBar = (action: PillAction) =>
   !docked.value && !MENU_ONLY.includes(action.id) && pillLayout.value.bar.includes(action.id)
-const inboxSidebar = computed(() => inboxPanel.value && pillLayout.value.bar.includes("agent"))
+// Switching panels dismisses an open thread and clears its comment from the Open drop URL.
+const panelTools = computed(() => inboxPanel.value && !popover.value)
+const inboxSidebar = computed(() => panelTools.value && pillLayout.value.bar.includes("agent"))
 const barActions = computed(() =>
   pillActions.value.actions.filter((action) => action.id === "comments" || inBar(action)),
 )

@@ -103,8 +103,8 @@ export const DOC_HEADER_CSS = `
 article > dl.cfm, .drop-head { position: relative; grid-template-columns: max-content minmax(0, 1fr); column-gap: 1rem; }
 article > dl.cfm > div, .drop-head > div, drop-doc-label, drop-doc-facts, drop-doc-facts > div, drop-doc-facts > div > div { grid-column: 1 / -1; grid-template-columns: subgrid; column-gap: 1rem; }
 .drop-head.drop-acts > div:first-of-type > dd { padding-right: 7.5rem; }
-article > dl.drop-head.drop-inbox:not(:has(> div:not([data-key="links"], [data-key="updated"]))) { float: right; display: block; margin: 0 0 .5rem .75rem; padding: 0; border: 0; width: max-content; }
-.drop-head.drop-inbox > :is(drop-doc-label, drop-doc-more, drop-doc-facts, [data-key="updated"], [data-key="links"]) { display: none; }
+article > dl.drop-head.drop-inbox:not(.drop-revealed):not(:has(> div:not([data-key="links"], [data-key="updated"]))) { float: right; display: block; margin: 0 0 .5rem .75rem; padding: 0; border: 0; width: max-content; }
+.drop-head.drop-inbox > :is(drop-doc-label, drop-doc-more, drop-doc-facts, [data-key="updated"], [data-key="links"]):not(.drop-target) { display: none; }
 .drop-head.drop-inbox > drop-doc-actions { position: static; }
 article > dl.drop-inbox + h1 { margin-top: 0; }
 drop-doc-actions { position: absolute; top: 0; right: 0; display: flex; align-items: center; height: 2rem; user-select: none; }
@@ -572,6 +572,16 @@ export const DOC_HEADER_SCRIPT = String.raw`(() => {
     set(wasOpen);
     place();
   }
+
+  box.addEventListener("drop:reveal-anchor", (event) => {
+    if (!box.classList.contains("drop-inbox") || !(event.target instanceof Element)) return;
+    const row = event.target.closest('[data-key="links"], [data-key="updated"]');
+    if (row?.parentElement !== box) return;
+    box.classList.add("drop-revealed");
+    row.classList.add("drop-target");
+    row.querySelector('.drop-links-toggle[aria-expanded="false"]')?.click();
+    linksLayout();
+  });
 
   // A long Links row: its first LINKS_SHOWN chips, the doc's own ahead of related drops, then "N more", which opens the
   // rest. The row grows to its new height and the chips it reveals fade in; it stays open when the related drops change.

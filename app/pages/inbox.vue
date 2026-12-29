@@ -10,7 +10,7 @@ const folder = computed(() => textValue(route.query.folder))
 const pending = useInbox("pending", () => folder.value)
 const history = useInbox("done", () => folder.value)
 const { unread } = pending
-const { version: releaseVersion, unread: releaseUnread } = useReleaseNotice()
+const { version: releaseVersion, unread: releaseUnread, markRead: markRelease } = useReleaseNotice()
 
 const view = computed<InboxView>(() => (route.query.view === "done" ? "done" : "messages"))
 const done = computed(() => view.value === "done")
@@ -70,6 +70,7 @@ const close = () => go(viewQuery.value)
 const sent = () => close()
 const backLabel = "Back to Inbox"
 
+const markLabel = computed(() => (next.value ? "Mark loaded items as read" : "Mark all as read"))
 const groups = computed(() => inboxGroups(items.value))
 const selected = computed(() => items.value.find((item) => item.id === itemId.value))
 const conversationTarget = computed(() => {
@@ -86,6 +87,11 @@ watch(
   },
   { immediate: true },
 )
+function readAll() {
+  markRelease()
+  void list.value.markRead(items.value)
+}
+
 const listed = computed(() =>
   groups.value.map(({ key, head, items: updates }) => ({
     key,
@@ -438,6 +444,15 @@ defineShortcuts({ escape: () => (detail.value && (!wide.value || conversationId.
             </h1>
             <span class="flex-1" />
             <InboxFolders v-if="folder" :model-value="folder" @update:model-value="filterFolder" />
+            <UiTooltip v-if="view === 'messages' && (unread || releaseUnread)" :text="markLabel">
+              <UiButton
+                :aria-label="markLabel"
+                icon="i-mingcute-check-circle-line"
+                size="sm"
+                variant="ghost"
+                @click="readAll"
+              />
+            </UiTooltip>
           </div>
 
           <InboxDelivery />

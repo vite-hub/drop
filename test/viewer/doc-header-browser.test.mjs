@@ -501,6 +501,12 @@ test("comments on folded links have a pin by the disclosure", { timeout: 30000 }
   await expandedPin.waitFor()
   await frame.getByRole("button", { name: "Show fewer links" }).click()
   await foldedPin.waitFor()
+
+  await page.evaluate((header) => window.tell({ ...header, inbox: true }), HEADER)
+  await toggle.waitFor({ state: "hidden" })
+  await page.evaluate(() => window.tell({ type: "focus", id: "c1", open: true }))
+  await frame.getByRole("button", { name: "Show fewer links" }).waitFor()
+  await expandedPin.waitFor()
 })
 
 test("a quote across two links stays anchored when the disclosure appears", { timeout: 30000 }, async () => {
@@ -549,6 +555,12 @@ test("a quote across two links stays anchored when the disclosure appears", { ti
   assert.equal(await selectQuote(), "Resource6Resource7")
   await frame.getByRole("button", { name: "Show fewer links" }).click()
   await foldedPin.waitFor()
+
+  await page.evaluate((header) => window.tell({ ...header, inbox: true }), HEADER)
+  await toggle.waitFor({ state: "hidden" })
+  await page.evaluate(() => window.tell({ type: "focus", id: "cross", open: true }))
+  await frame.getByRole("button", { name: "Show fewer links" }).waitFor()
+  await expandedPin.waitFor()
 })
 
 test("reopening Links mid-collapse animates to the expanded height", { timeout: 30000 }, async () => {
