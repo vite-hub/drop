@@ -120,15 +120,17 @@ test("a saved comments tab waits for the reader, but visible columns and windows
       vue.h(
         layout(() => vue.ref({ locateSurface: () => ({ kind: placement }) })),
         { tab, review: false, hasComments: true, ticket: false, chat: true },
-        { comments: () => vue.h("p", "Comment rows") },
+        { comments: ({ shown }) => vue.h("p", shown ? "Comment rows" : "Hidden rows") },
       ),
     )
   }
-  assert.doesNotMatch(await comments(null, "panel"), /Comment rows/)
-  assert.doesNotMatch(await comments("meta", "panel"), /Comment rows/)
+  assert.doesNotMatch(await comments(null, "panel"), /rows/)
+  assert.doesNotMatch(await comments("meta", "panel"), /rows/)
   assert.match(await comments("comments", "panel"), /Comment rows/)
   assert.match(await comments(null, "column"), /Comment rows/)
   assert.match(await comments(null, "window"), /Comment rows/)
+  assert.match(await comments("chat", "column"), /Comment rows/)
+  assert.match(await comments("meta", "window"), /Comment rows/)
 })
 
 test("a restored timeline tab waits until opened to render its events", async () => {

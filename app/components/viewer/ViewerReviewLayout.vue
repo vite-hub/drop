@@ -213,9 +213,13 @@ defineExpose({ sheet })
     <template v-if="review && mountTimeline" #surface-timeline
       ><slot name="timeline" :placed="placed('timeline')"
     /></template>
-    <template v-if="hasComments" #surface-comments
-      ><slot v-if="mountComments || placed('comments')" name="comments"
-    /></template>
+    <template v-if="hasComments" #surface-comments>
+      <slot
+        v-if="mountComments || placed('comments')"
+        name="comments"
+        :shown="tab === 'comments' || placed('comments')"
+      />
+    </template>
     <template v-if="chat" #surface-chat><slot name="chat" /></template>
     <template v-if="meta" #surface-meta><slot name="meta" /></template>
     <template v-if="actions" #surface-actions><slot name="actions" /></template>

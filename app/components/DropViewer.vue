@@ -114,7 +114,7 @@ const { createBoard, createDoc, newSite, remove, restore, setPinned } = useDropA
 const [DefineDetails, ReuseDetails] = createReusableTemplate()
 const [DefineActivity, ReuseActivity] = createReusableTemplate()
 const [DefineCommentTarget, ReuseCommentTarget] = createReusableTemplate()
-const [DefineList, ReuseList] = createReusableTemplate()
+const [DefineList, ReuseList] = createReusableTemplate<{ shown: boolean }>()
 const [DefineComposer, ReuseComposer] = createReusableTemplate()
 const { width: windowWidth, height: windowHeight } = useWindowSize()
 
@@ -3954,10 +3954,10 @@ watch(
       <span class="truncate">{{ drop.title }}</span>
     </p>
   </DefineCommentTarget>
-  <DefineList>
+  <DefineList v-slot="{ shown }">
     <LazyViewerComments
       v-if="!popover && !siteRef?.pending"
-      v-show="panelTab === 'comments'"
+      v-show="shown"
       ref="commentsRef"
       :class="sidePanel && '[&_[data-slot=comment-panel-title]]:sr-only'"
       v-model:status="commentsStatus"
@@ -4516,7 +4516,7 @@ watch(
             <template #panel>
               <ReuseCommentTarget v-if="!popover || popover.type === 'thread'" />
               <ReuseComposer v-if="!floating" />
-              <ReuseList v-if="!sidePanel && mountDockList" />
+              <ReuseList v-if="!sidePanel && mountDockList" :shown="panelTab === 'comments'" />
             </template>
             <template v-if="coarse && selectionBarShown" #float>
               <div
@@ -4837,7 +4837,7 @@ watch(
         @select="focusComment"
       />
     </template>
-    <template #comments><ReuseList v-if="sidePanel" /></template>
+    <template #comments="{ shown }"><ReuseList v-if="sidePanel" :shown="shown" /></template>
     <template #meta>
       <LazyViewerMetadata v-if="docHeader" :header="docHeader" :drop="drop" />
     </template>
