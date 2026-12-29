@@ -65,6 +65,11 @@ test("the rest of /api/review still needs a member", async () => {
   }
 })
 
+test("a public link can refresh comments through the same share check as the initial read", async () => {
+  assert.equal((await request("/api/drops/abc/comments/refresh", "POST")).status, 200)
+  assert.equal((await request("/api/drops/abc/comments/other", "POST")).status, 401)
+})
+
 // Like a public link's page, a folder's skills check the folder's share themselves (server/utils/hub-skills.ts).
 test("a members-only Drop lets a folder's skill discovery through, and nothing else below a link", async () => {
   for (const path of [

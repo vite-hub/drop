@@ -18,6 +18,7 @@ const OPEN = {
   "GET /api/drops/x": "checks the drop's share",
   "PATCH /api/drops/x": "checks the drop's share and the caller's role",
   "DELETE /api/drops/x": "checks the drop's share and the caller's role",
+  "POST /api/drops/x/comments/refresh": "checks the drop's share",
   "GET /api/drops/x/comments": "checks the drop's share",
   "GET /api/drops/x/open": "checks the drop's share and the owner's plan",
   "POST /api/drops/x/comments": "checks the drop's share",

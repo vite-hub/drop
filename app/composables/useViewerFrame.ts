@@ -170,10 +170,12 @@ export function useViewerFrame(options: {
 
   let imagePage: { id: string; dark: boolean; shown?: Blob } | undefined
   const imageBlob = shallowRef<Blob>()
+  const imageFailed = ref(false)
   onMounted(() =>
     watch(
       () => (drop.value.kind === "image" ? drop.value.url : undefined),
       async (url) => {
+        imageFailed.value = false
         if (!url || imagePage?.id !== drop.value.id) imageBlob.value = undefined
         if (!url) return
         const blob =
@@ -184,7 +186,10 @@ export function useViewerFrame(options: {
               return undefined
             },
           ))
-        if (drop.value.url === url) imageBlob.value = blob
+        if (drop.value.url === url) {
+          imageBlob.value = blob
+          imageFailed.value = !blob
+        }
       },
       { immediate: true },
     ),
@@ -522,9 +527,20 @@ export function useViewerFrame(options: {
       clip: { top: shown?.top ?? 0, bottom: shown?.bottom ?? 0 },
     }
   }
+  const revealed = ref<number>()
+  const authoredVisible = computed(
+    () =>
+      (isApp.value || drop.value.kind === "html") &&
+      !isPrototype.value &&
+      docFrames.shown.value !== undefined &&
+      (!contentOrigin.value || revealed.value === docFrames.shown.value),
+  )
   const frameOrigin = computed(() => drop.value.serverOrigin ?? contentOrigin.value)
   const { ready, send } = useDropFrame(frame, frameOrigin, docFrames.spareElements, (message, box) => {
     switch (message.type) {
+      case "document-visible":
+        revealed.value = docFrames.shown.value
+        return
       case "download-png":
         return void offerPng(message)
       case "comark-quiz:ready":
@@ -982,6 +998,8 @@ export function useViewerFrame(options: {
     frameScheme,
     pageScheme,
     isPrototype,
+    imageFailed,
+    authoredVisible,
     ready,
     send,
     unplaced,

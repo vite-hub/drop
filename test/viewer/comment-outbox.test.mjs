@@ -42,6 +42,7 @@ const { createCommentsOutbox, outboxUtils, provideDrop } = await loadOutbox({
   ...outboxImports,
   useApi: (_url, options) => ({
     data: ref(options.default?.()),
+    status: ref("success"),
     refresh: async () => void pageRefreshes.push(toValue(options.key)),
   }),
   reportClientError: () => {},
@@ -302,6 +303,23 @@ test("a reply to a queued site screenshot uses its actual thread ID after replay
   assert.equal(fetches.length, 3)
   assert.equal(fetches[0].body.requestId, fetches[1].body.requestId)
   assert.equal(fetches[2].url, "/api/comments/site-thread/replies")
+})
+
+test("a comment saved during the initial read replaces the stale request", async () => {
+  const { state } = open()
+  state.comments.status.value = "pending"
+  answer = (_url, body) => comment("saved", body.body, body.requestId)
+  await state.addComment(place, "New feedback")
+  await vi.waitFor(() => assert.ok(pageRefreshes.includes("comments:doc")))
+  assert.deepEqual(
+    state.list.value.map((item) => item.body),
+    ["New feedback"],
+  )
+  const reads = pageRefreshes.length
+  answer = () => reply("r1", "One more thing")
+  await state.addReply("saved", "One more thing")
+  await vi.waitFor(() => assert.equal(pageRefreshes.length, reads + 1))
+  assert.equal(state.comments.data.value[0].replies[0].body, "One more thing")
 })
 
 test("a comment sent with no network returns at once, shows waiting, and lands once", { timeout: 10_000 }, async () => {

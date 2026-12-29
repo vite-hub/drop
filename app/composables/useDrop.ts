@@ -97,6 +97,10 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
   }
   const notifyWrote = () => {
     markLocalWrite()
+    if (comments.status.value === "pending") {
+      preferPrimaryComments()
+      void comments.refresh({ dedupe: "cancel" })
+    }
     void wrote.trigger()
   }
   const wroteRecently = (windowMs = 3_000) => Date.now() - lastLocalWrite < windowMs
@@ -111,8 +115,9 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
   app.attach({
     drop: () => toValue(id),
     async created(_requestId, comment) {
-      if (comment) updateSavedComments((before) => [...before.filter((item) => item.id !== comment.id), comment])
-      else await Promise.all([comments.refresh(), refreshNuxtData(keys.review(toValue(id)))])
+      if (comment) {
+        updateSavedComments((before) => [...before.filter((item) => item.id !== comment.id), comment])
+      } else await Promise.all([comments.refresh(), refreshNuxtData(keys.review(toValue(id)))])
       notifyWrote()
     },
     replied(_requestId, threadId, reply) {
