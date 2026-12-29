@@ -5,7 +5,7 @@ const { code } = defineProps<{ code: string }>()
 <template>
   <div class="flex items-start rounded-md border border-default bg-muted">
     <pre
-      class="min-w-0 flex-1 overflow-x-auto rounded-md px-3 py-2.5 font-mono text-xs leading-5 text-highlighted outline-none focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted)"
+      class="min-w-0 flex-1 overflow-x-auto rounded-md px-3 py-2.5 font-mono text-xs leading-5 text-highlighted outline-none focus-visible:ring-2 focus-visible:ring-inverted"
       tabindex="0"
     ><code>{{ code }}</code></pre>
     <DropCopyButton aria-label="Copy" class="m-1 shrink-0" size="xs" :value="code" />

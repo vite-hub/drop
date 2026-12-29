@@ -29,7 +29,7 @@ const address = computed(() =>
   <li class="group relative" :data-id="drop.id">
     <NuxtLink
       :aria-current="selected ? 'true' : undefined"
-      class="block rounded-xl outline-none select-none focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted) focus-visible:ring-offset-4 focus-visible:ring-offset-(--ui-bg)"
+      class="block rounded-xl outline-none select-none focus-visible:ring-2 focus-visible:ring-inverted focus-visible:ring-offset-4 focus-visible:ring-offset-(--ui-bg)"
       :to="`/drops/${drop.id}`"
       draggable="false"
       @click.capture="emit('pick', $event)"

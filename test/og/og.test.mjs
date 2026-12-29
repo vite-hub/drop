@@ -229,16 +229,17 @@ test("only large public pages reuse their description, and only for the same sou
     objects.set("page.html", { body: new Blob([source]), uploadedAt: new Date() })
     return source
   }
-  const open = async () => {
-    const request = event("/api/drops/page")
+  const open = async (query = "") => {
+    const request = event(`/api/drops/page${query}`)
     request.context.params = { id: "page" }
     return detailHandler(request)
   }
   const source = put("First")
-  assert.equal((await open()).excerpt, "First & more.")
+  assert.equal((await open("?omit=content")).excerpt, "First & more.")
+  assert.equal((await open("?prefetch=1")).excerpt, "First & more.")
   assert.equal((await open()).content, source)
   assert.equal(parse.mock.calls.length, 1)
-  put("Other")
+  const other = put("Other")
   assert.equal((await open()).excerpt, "Other & more.")
   assert.equal(parse.mock.calls.length, 2)
   sql.exec("UPDATE drops SET last_accessed_at = 1 WHERE id = 'page'")
@@ -249,6 +250,14 @@ test("only large public pages reuse their description, and only for the same sou
   assert.equal((await open()).excerpt, "Other & more.")
   assert.equal((await open()).excerpt, "Other & more.")
   assert.equal(parse.mock.calls.length, 4)
+  parse.mockClear()
+  for (const query of ["?omit=content", "?prefetch=1"]) {
+    const detail = await open(query)
+    assert.equal(detail.content, other)
+    assert.equal(detail.excerpt, undefined)
+  }
+  assert.equal(parse.mock.calls.length, 0)
+  parse.mockRestore()
 })
 
 test("simultaneous cold cards share one render after each caller passes the limit", async () => {

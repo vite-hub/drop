@@ -37,7 +37,7 @@ function press(name: string, step: number) {
   fields.set(name, values.value[name] === step && !fields.required(name) ? undefined : step)
 }
 const control =
-  "h-7 min-w-0 rounded-md border border-default bg-default px-2 text-default outline-none focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted)"
+  "h-7 min-w-0 rounded-md border border-default bg-default px-2 text-default outline-none focus-visible:ring-2 focus-visible:ring-inverted"
 </script>
 
 <template>
@@ -66,7 +66,7 @@ const control =
             v-for="step in row.steps"
             :key="step"
             type="button"
-            class="h-7 min-w-7 cursor-pointer rounded-md border border-default px-1 font-medium text-default outline-none hover:bg-elevated focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted) aria-pressed:border-inverted aria-pressed:bg-inverted aria-pressed:text-inverted"
+            class="h-7 min-w-7 cursor-pointer rounded-md border border-default px-1 font-medium text-default outline-none hover:bg-elevated focus-visible:ring-2 focus-visible:ring-inverted aria-pressed:border-inverted aria-pressed:bg-inverted aria-pressed:text-inverted"
             :aria-pressed="values[row.name] === step"
             @click="press(row.name, step)"
           >
@@ -88,7 +88,7 @@ const control =
           v-else-if="row.property.type === 'boolean'"
           :id="row.id"
           type="checkbox"
-          class="size-4 accent-(--ui-bg-inverted) outline-none focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted)"
+          class="size-4 accent-(--ui-bg-inverted) outline-none focus-visible:ring-2 focus-visible:ring-inverted"
           :checked="values[row.name] === true"
           @change="check(row.name, $event)"
         />

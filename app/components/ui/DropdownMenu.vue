@@ -22,7 +22,7 @@ const { modal = true } = defineProps<{
         :class="
           twMerge(
             floatingPanel,
-            'max-h-(--reka-dropdown-menu-content-available-height) min-w-44 overflow-y-auto rounded-[12px] p-1 py-2',
+            'max-h-(--reka-dropdown-menu-content-available-height) min-w-44 overflow-y-auto p-1',
             ui?.content,
           )
         "

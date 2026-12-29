@@ -388,7 +388,7 @@ async function newBoard() {
         <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
           <button
             v-if="searchable && palette"
-            class="flex h-8 w-full cursor-text items-center gap-2 rounded-md px-2.5 text-sm text-dimmed ring-1 ring-default ring-inset transition-colors hover:bg-elevated/50 hover:text-muted focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted) focus-visible:outline-none sm:w-64"
+            class="flex h-8 w-full cursor-text items-center gap-2 rounded-md px-2.5 text-sm text-dimmed ring-1 ring-default ring-inset transition-colors hover:bg-elevated/50 hover:text-muted focus-visible:ring-2 focus-visible:ring-inverted focus-visible:outline-none sm:w-64"
             type="button"
             @click="searchFolder"
           >
@@ -447,7 +447,7 @@ async function newBoard() {
           <button
             v-for="entry in labelCounts"
             :key="entry.label.definitionId"
-            class="inline-flex items-center gap-1 rounded-md opacity-70 outline-none hover:opacity-100 focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted) aria-pressed:opacity-100"
+            class="inline-flex items-center gap-1 rounded-md opacity-70 outline-none hover:opacity-100 focus-visible:ring-2 focus-visible:ring-inverted aria-pressed:opacity-100"
             :aria-pressed="labelFilter === entry.label.definitionId"
             type="button"
             @click="labelFilter = labelFilter === entry.label.definitionId ? null : entry.label.definitionId"
@@ -460,17 +460,12 @@ async function newBoard() {
           <DropUpload v-for="item in pending" :key="item.key" class="px-2 py-1.5" layout="row" :upload="item" />
         </ul>
         <ViewerFolderResults v-if="search.trim()" :folder="drop.id" :public-view="publicView" :query="search" />
-        <div
+        <EmptyState
           v-else-if="!children.length && !uploading"
-          class="rounded-lg border border-dashed border-default px-6 py-16 text-center"
-        >
-          <Icon name="i-mingcute-folder-open-line" class="size-6 text-dimmed" />
-          <p class="mt-3 font-medium text-highlighted">Nothing in this folder yet</p>
-          <p class="mx-auto mt-1 max-w-sm text-sm text-muted">
-            {{ adds ? "Drop or paste files here, upload them, ask" : "Ask" }} your agent to publish into
-            {{ drop.title }}, or move a drop here with Move to folder in its menu.
-          </p>
-        </div>
+          :description="`${adds ? 'Drop or paste files here, upload them, ask' : 'Ask'} your agent to publish into ${drop.title}, or move a drop here with Move to folder in its menu.`"
+          icon="i-mingcute-folder-open-line"
+          title="Nothing in this folder yet"
+        />
         <template v-else>
           <div class="folder-table -mx-2">
             <div aria-hidden="true" class="folder-row border-b border-default px-2 pb-1.5 text-xs text-dimmed">
@@ -546,7 +541,7 @@ async function newBoard() {
                     <NuxtLink
                       v-else
                       :aria-current="picked?.id === child.id ? 'true' : undefined"
-                      class="folder-row rounded-md px-2 py-1.5 outline-none select-none focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted) focus-visible:ring-inset"
+                      class="folder-row rounded-md px-2 py-1.5 outline-none select-none focus-visible:ring-2 focus-visible:ring-inverted focus-visible:ring-inset"
                       :class="picked?.id === child.id ? 'bg-accented/70' : 'hover:bg-elevated'"
                       :data-id="child.id"
                       draggable="false"

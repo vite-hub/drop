@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { chromium } from "playwright"
 import { test } from "vite-plus/test"
 const { awaitsPicker, injectRuntime, loadPicker } = await import("../../shared/plan-runtime.ts")
 const { retryingLoad } = await import("../../app/lib/retry-load.ts")
@@ -41,4 +42,52 @@ test("a failed picker chunk is reported and tried again, and a new start retries
   assert.equal(loads, 2, "one try and one retry")
   assert.equal(await down(), false)
   assert.equal(loads, 4, "the next start tries again")
+})
+
+test("the first canvas frame fits all items while fonts are still pending", async ({ onTestFinished }) => {
+  const browser = await chromium.launch()
+  onTestFinished(() => browser.close())
+  const tab = await browser.newPage({ viewport: { width: 1000, height: 700 } })
+  await loadPicker()
+  const items = ["One", "Two", "Three"].map(
+    (name) => `<section id="v-${name}" data-variant="${name}" data-width="800" data-height="500">${name}</section>`,
+  )
+  const html = `<!doctype html><html><head><script>
+    Object.defineProperty(document.fonts, "ready", { value: new Promise(() => {}) })
+  </script></head><body>${items.join("")}</body></html>`
+  await tab.setContent(injectRuntime(html, false, 0, true))
+  const visible = await tab.evaluate(async () => {
+    await new Promise(requestAnimationFrame)
+    return [...document.querySelectorAll("[data-variant]")].filter((item) => {
+      const box = item.getBoundingClientRect()
+      return box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight
+    }).length
+  })
+  assert.equal(visible, items.length)
+})
+
+test("a shared view stays on its item as the row above grows", async ({ onTestFinished }) => {
+  const browser = await chromium.launch()
+  onTestFinished(() => browser.close())
+  const tab = await browser.newPage({ viewport: { width: 1000, height: 700 } })
+  await loadPicker()
+  const html = `<!doctype html><html><head></head><body>
+    <section id="v-one" data-variant="One" data-width="3000" style="height:500px"></section>
+    <section id="v-two" data-variant="Two" data-width="3000" data-height="500"></section>
+  </body></html>`
+  await tab.route("https://picker.test/**", (route) =>
+    route.fulfill({ contentType: "text/html", body: injectRuntime(html, false, 0, true) }),
+  )
+  await tab.goto("https://picker.test/view#@v-two,500,250,100z")
+  const [before, after] = await tab.evaluate(async () => {
+    const center = () => document.querySelector("#v-two").getBoundingClientRect().top + 250
+    await new Promise(requestAnimationFrame)
+    const initial = center()
+    document.querySelector("#v-one").style.height = "1500px"
+    await new Promise(requestAnimationFrame)
+    await new Promise(requestAnimationFrame)
+    return [initial, center()]
+  })
+  assert.ok(Math.abs(before - 350) < 50)
+  assert.equal(after, before)
 })

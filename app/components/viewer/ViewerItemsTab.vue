@@ -60,7 +60,7 @@ function onListKey(event: KeyboardEvent) {
             <li v-for="(variant, index) in state.variants" :key="variant.id || index">
               <button
                 :aria-current="index === state.current ? 'page' : undefined"
-                class="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left outline-none hover:bg-elevated focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted) focus-visible:ring-inset aria-[current=page]:bg-accented/70"
+                class="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left outline-none hover:bg-elevated focus-visible:ring-2 focus-visible:ring-inverted focus-visible:ring-inset aria-[current=page]:bg-accented/70"
                 type="button"
                 @click="pick(index)"
               >
@@ -74,7 +74,7 @@ function onListKey(event: KeyboardEvent) {
           </ol>
           <div class="mt-1 border-t border-default pt-1">
             <button
-              class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-muted outline-none hover:bg-elevated hover:text-highlighted focus-visible:text-highlighted focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted) focus-visible:ring-inset"
+              class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-muted outline-none hover:bg-elevated hover:text-highlighted focus-visible:text-highlighted focus-visible:ring-2 focus-visible:ring-inverted focus-visible:ring-inset"
               type="button"
               @click="pick('canvas')"
             >

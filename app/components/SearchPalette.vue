@@ -83,7 +83,7 @@ function where(drop: DropSummary) {
 const kinds = DROP_KINDS.map((kind) => ({ kind, label: KIND_LABELS[kind] }))
 const pending = computed(() => status.value === "pending" || !settled.value)
 const chip = (on: boolean) => [
-  "flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md px-2 text-xs font-medium ring-1 ring-inset transition-colors outline-none focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted)",
+  "flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md px-2 text-xs font-medium ring-1 ring-inset transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inverted",
   on ? "bg-inverted text-inverted ring-inverted" : "text-muted ring-default hover:bg-elevated hover:text-highlighted",
 ]
 
@@ -308,7 +308,7 @@ const groups = computed<CommandPaletteGroup<CommandPaletteItem>[]>(() => [
 </script>
 
 <template>
-  <UiModal v-model:open="open" title="Search" :ui="{ content: 'max-w-3xl rounded-xl' }"
+  <UiModal v-model:open="open" title="Search" :ui="{ content: 'max-w-3xl' }"
     ><template #content>
       <UiCommandPalette
         close
