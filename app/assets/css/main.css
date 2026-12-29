@@ -544,6 +544,16 @@ body {
   transition: none;
 }
 
+/* Only the panel moves. Inheriting these values restyles every message on each frame. */
+@property --sheet-y {
+  syntax: "*";
+  inherits: false;
+}
+@property --sheet-shade {
+  syntax: "*";
+  inherits: false;
+}
+
 /* On a phone the review panel is a sheet over the page: it rests below the screen, comes up under the finger
    (usePhoneSheet sets --sheet-y and --sheet-shade while it moves) and the page stays behind it, dimmed. */
 @media (width < 40rem) {
