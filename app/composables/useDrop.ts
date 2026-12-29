@@ -98,6 +98,7 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
   const notifyWrote = () => {
     markLocalWrite()
     if (comments.status.value === "pending") {
+      forgetPrefetched(commentsKey())
       preferPrimaryComments()
       void comments.refresh({ dedupe: "cancel" })
     }

@@ -540,6 +540,7 @@ export function useViewerFrame(options: {
     switch (message.type) {
       case "document-visible":
         revealed.value = docFrames.shown.value
+        if (authoredVisible.value) docFrames.documentVisible()
         return
       case "download-png":
         return void offerPng(message)

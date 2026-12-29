@@ -10,7 +10,9 @@ import {
   carryPrefetched,
   clearPrefetched,
   duringSessionChange,
+  forgetPrefetched,
   holdPrefetched,
+  takePrefetched,
   prefetch,
   prefetchedOptions,
 } from "../../app/utils/prefetched.ts"
@@ -59,6 +61,7 @@ const { createCommentsOutbox, outboxUtils, provideDrop } = await loadOutbox({
   useUserSession: () => ({ signOut }),
   duringSessionChange,
   carryPrefetched,
+  forgetPrefetched,
   useCookie: (name) => {
     assert.equal(name, RETURNING_COOKIE)
     return returning
@@ -307,6 +310,9 @@ test("a reply to a queued site screenshot uses its actual thread ID after replay
 
 test("a comment saved during the initial read replaces the stale request", async () => {
   const { state } = open()
+  const key = keys.comments("doc")
+  const stale = Promise.withResolvers()
+  const warming = prefetch(key, () => stale.promise)
   state.comments.status.value = "pending"
   answer = (_url, body) => comment("saved", body.body, body.requestId)
   await state.addComment(place, "New feedback")
@@ -315,6 +321,18 @@ test("a comment saved during the initial read replaces the stale request", async
     state.list.value.map((item) => item.body),
     ["New feedback"],
   )
+  const options = prefetchedOptions(() => key)
+  const context = { signal: new AbortController().signal }
+  try {
+    await options.middleware[0](async () => state.comments.data.value, context)
+    stale.resolve([])
+    await warming
+    assert.equal(await takePrefetched(key), undefined)
+    const reopened = await options.middleware[0](offline, context)
+    assert.equal(reopened[0].body, "New feedback")
+  } finally {
+    clearPrefetched()
+  }
   const reads = pageRefreshes.length
   answer = () => reply("r1", "One more thing")
   await state.addReply("saved", "One more thing")

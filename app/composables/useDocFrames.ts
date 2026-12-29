@@ -87,10 +87,12 @@ export function useDocFrames(
       answers.get(key)?.(null)
       answers.delete(key)
     }
-    if (before.shown !== after.shown) fading.value = undefined
+    if (before.shown !== after.shown) {
+      cancelVisible()
+      fading.value = undefined
+    }
     state.value = after
   }
-  watch([current, spares], arrange, { immediate: true })
 
   const frameOf = (key?: number) => state.value.list.find((frame) => frame.key === key)
   const post = (key: number, message: Record<string, unknown>) =>
@@ -150,8 +152,22 @@ export function useDocFrames(
     answers.get(key)?.(message)
   })
 
+  const { start: documentVisible, stop: cancelVisible } = useTimeoutFn(
+    () => {
+      const key = state.value.shown
+      if (key === undefined || loaded.has(key) || pending.has(key)) return
+      loaded.add(key)
+      arrange()
+    },
+    SETTLE_MS,
+    { immediate: false },
+  )
+
+  watch([current, spares], arrange, { immediate: true })
+
   return {
     ask,
+    documentVisible,
     frames: computed(() => state.value.list),
     shown: computed(() => state.value.shown),
     top: computed(() => state.value.leaving ?? state.value.shown),
