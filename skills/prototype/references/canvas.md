@@ -9,6 +9,35 @@ What readers get, so you can tell them:
 - Canvas with a mouse or trackpad: drag empty space, hold Space and drag (in Comments mode too), or middle-drag to pan. The Hand tool in Drop's bar (H; V back to Move) pans from anywhere, over items and live pages too, as in Figma; the wheel pans too, except over something that scrolls, and a scroll stays in that list to its end rather than carrying on into the canvas; Ctrl/⌘ + wheel or pinch to zoom; Fit and Reset in Drop's bar. Click a name to copy it, drag the handle beside it to move the item. Names and notes keep their size on screen, so zoomed out a label shows only what fits above its item without touching another: the note goes first, then the name. Panning stops before the last item leaves the screen, and the minimap in the bottom-right corner jumps the camera anywhere: click a spot or drag the screen's box. The canvas remembers each reader's camera and the items they moved, by section `id`; Reset layout in the zoom menu puts every item back at its `data-x`/`data-y`, or in the default rows. ⌘Z or Ctrl+Z takes back the last move or Reset layout, and ⇧⌘Z or Ctrl+Y redoes it; a field being typed in keeps its own undo.
 - Focus: double-click a name, press Enter on it, or press 1–9. ← and → step, and so do the arrows beside the item's name and count, a tab above Drop's bar next to Question and Page; the count opens the list of items. Esc, or Canvas at the end of that list, goes back to the canvas, centred on that item. The address's `#v-…` opens that item in focus. On the canvas the address keeps where the reader looks, as Google Maps does: `#@v-…,x,y,zoomz` is the screen's middle, x and y plane px from that item's top-left corner, at that zoom percent, so a reload, a pasted address or Copy link opens on the same spot. Fit clears it. Drop's address adds the version (`,v3`): the spot opens only on that version, and a new version opens fitted, as the items may have changed.
 
+## Run an existing screen
+
+For “let me iterate on the Inbox on desktop and phone”, start both items on the current Inbox with the same messages. Keep the app's header, navigation, transitions and document renderer. Copying rendered markup loses the handlers that open a message or take you back.
+
+1. Look for an existing demo, component story or test fixture. Run the real screen against fictional records. Include the data for the second click too, such as a message's document and replies. Keep writes in memory or a disposable test database. Never package production responses, session cookies or credentials.
+2. If everyone can use a deployed preview **inside** a Drop frame, point both items at that route with [`data-src`](#live-pages-as-items). Check framing, sign-in and network access. A reviewer on a phone may have no route to a developer's machine.
+3. Otherwise build the screen as a standalone client with its styles, fonts and sample responses. Use the project's build tools to inline the assets. Replace network calls at the data boundary and keep the app's event handlers. Give each size its own frame so media queries use that width and opening a message in one leaves the other alone.
+
+For a self-contained build, put the following inside the page from step 3 of the skill. Replace `SCREEN_HTML` at build time with the complete HTML string, serialized with `JSON.stringify(html).replaceAll("<", "\\u003c")` so inner script tags cannot close the outer script. Include the build once.
+
+```html
+<section id="v-inbox-desktop" data-variant="Inbox · desktop" data-width="1440" data-height="900">
+  <iframe title="Desktop Inbox" width="1440" height="900"></iframe>
+</section>
+<section id="v-inbox-phone" data-variant="Inbox · phone" data-width="390" data-height="844">
+  <iframe title="Phone Inbox" width="390" height="844"></iframe>
+</section>
+<style>
+  #v-inbox-desktop, #v-inbox-phone { --prototype-pad: 0 }
+  body > [data-variant] > iframe { display: block; border: 0 }
+</style>
+<script>
+  const screenHtml = SCREEN_HTML
+  for (const frame of document.querySelectorAll("body > [data-variant] > iframe")) frame.srcdoc = screenHtml
+</script>
+```
+
+Test the assembled canvas locally with the picker. For a self-contained build, test with the fixture server offline. Open the same message in both items, go back on the phone and mark it done on desktop. Check the document opens, the phone returns to its list and the desktop item moves to Done. Tell the reviewer which actions are simulated and what resets on reload.
+
 ## Live pages as items
 
 A section with `data-src` shows that URL in a frame, live, as an item like any other. That is how one page compares deployed builds (a pull request's preview, production, an older commit) with HTML sketches:
