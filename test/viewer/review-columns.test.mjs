@@ -107,6 +107,32 @@ test("a Drop with no pull request, or a reader who is sent no link, keeps the pa
   assert.doesNotMatch(await render({}), /workbench-columns/)
 })
 
+test("a saved comments tab waits for the reader, but visible columns and windows render immediately", async () => {
+  const comments = (tab, kind) => {
+    let placement = "panel"
+    const Workbench = (_, { slots }) => {
+      // Workbench can move a tab to a column without changing the selected panel tab.
+      placement = kind
+      return slots["surface-comments"]?.()
+    }
+    modules["vite-hub/ui"] = { Workbench }
+    return renderToString(
+      vue.h(
+        layout(() => vue.ref({ locateSurface: () => ({ kind: placement }) })),
+        { tab, review: false, hasComments: true, ticket: false, chat: true },
+        { comments: ({ shown }) => vue.h("p", shown ? "Comment rows" : "Hidden rows") },
+      ),
+    )
+  }
+  assert.doesNotMatch(await comments(null, "panel"), /rows/)
+  assert.doesNotMatch(await comments("meta", "panel"), /rows/)
+  assert.match(await comments("comments", "panel"), /Comment rows/)
+  assert.match(await comments(null, "column"), /Comment rows/)
+  assert.match(await comments(null, "window"), /Comment rows/)
+  assert.match(await comments("chat", "column"), /Comment rows/)
+  assert.match(await comments("meta", "window"), /Comment rows/)
+})
+
 test("a restored timeline tab waits until opened to render its events", async () => {
   const Workbench = (_, { slots }) => slots["surface-timeline"]?.()
   modules["vite-hub/ui"] = { Workbench }

@@ -22,6 +22,7 @@ const build = new Function(
     const drop = computed(() => state.drop.data.value)
     const publishedComments = computed(() => state.comments.data.value)
     const commentsOpen = ref(false), listShown = commentsOpen, commentsStatus = ref("open"), lightbox = ref(null)
+    const commentsRef = ref(null), reviewLayout = ref({ commentsPlaced: false })
     const activityScope = ref(null), popover = ref(null)
     const pinThread = computed(() => Boolean(popover.value?.x))
     const imageComments = computed(() => publishedComments.value.filter((comment) => lightbox.value?.includes(comment.id)))
@@ -29,11 +30,28 @@ const build = new Function(
     ${unread}
     ${refresh}
     ${acknowledge}
-    return { activityScope, commentsOpen, lightbox, popover, unseen, refreshComments }
+    return { activityScope, commentsRef, reviewLayout, commentsOpen, lightbox, popover, unseen, refreshComments }
     `,
     {},
   ).outputText,
 )
+
+test("placed comments are acknowledged only when mounted with the Drop source visible", async () => {
+  const { fetch, scope, view } = viewer()
+  try {
+    view.reviewLayout.value.commentsPlaced = true
+    await nextTick()
+    assert.equal(fetch.mock.calls.length, 0)
+    view.commentsRef.value = { showsDrop: false }
+    await nextTick()
+    assert.equal(fetch.mock.calls.length, 0)
+    view.commentsRef.value.showsDrop = true
+    await nextTick()
+    assert.deepEqual(fetch.mock.calls[0], ["/api/drops/doc/seen", { method: "PUT", body: { messages: ["first"] } }])
+  } finally {
+    scope.stop()
+  }
+})
 
 test("receipts follow the Activity scope and acknowledge newly shown threads on Show all", async () => {
   const { fetch, scope, state, view } = viewer()

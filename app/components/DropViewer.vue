@@ -114,7 +114,7 @@ const { createBoard, createDoc, newSite, remove, restore, setPinned } = useDropA
 const [DefineDetails, ReuseDetails] = createReusableTemplate()
 const [DefineActivity, ReuseActivity] = createReusableTemplate()
 const [DefineCommentTarget, ReuseCommentTarget] = createReusableTemplate()
-const [DefineList, ReuseList] = createReusableTemplate()
+const [DefineList, ReuseList] = createReusableTemplate<{ shown: boolean }>()
 const [DefineComposer, ReuseComposer] = createReusableTemplate()
 const { width: windowWidth, height: windowHeight } = useWindowSize()
 
@@ -183,6 +183,7 @@ onMounted(() => {
   void import("~/components/viewer/ViewerChat.vue").catch((error: unknown) => reportClientError("chat-preload", error))
 })
 const listShown = computed(() => commentsOpen.value && panelTab.value === "comments")
+const mountDockList = computed((previous?: boolean) => previous || listShown.value)
 const chatShown = computed(() => reviewTab.value === "chat")
 const unseen = ref(drop.value.unseen?.count ?? 0)
 let unseenRequest = 0
@@ -206,7 +207,11 @@ const siteRef = useTemplateRef<{
   pending: boolean
   showPreview: () => void
 }>("siteRef")
-const commentsRef = useTemplateRef<{ focusComposer: () => void; focusComment: (id: string) => void }>("commentsRef")
+const commentsRef = useTemplateRef<{
+  showsDrop: boolean
+  focusComposer: () => void
+  focusComment: (id: string) => void
+}>("commentsRef")
 const chatRef = useTemplateRef<{ focus: () => void }>("chatRef")
 const reviewDock = useTemplateRef<InstanceType<typeof ViewerReviewDock>>("reviewDock")
 const moreMenu = useTemplateRef<InstanceType<typeof ViewerMoreMenu>>("moreMenu")
@@ -3141,7 +3146,8 @@ const seenList = computed(() => {
   const selected = popover.value?.type === "thread" ? popover.value.id : null
   if (lightbox.value) {
     if (!selected || !pinThread.value || !imageComments.value.some((comment) => comment.id === selected)) return null
-  } else if (!listShown.value) return null
+  } else if (!listShown.value && !(commentsRef.value && reviewLayout.value?.commentsPlaced)) return null
+  if (!selected && commentsRef.value?.showsDrop === false) return null
   return publishedComments.value.flatMap((comment) => {
     if (selected ? comment.id !== selected : activityScope.value && !activityScope.value.includes(comment.id)) return []
     if (!selected && comment.resolved !== (commentsStatus.value === "resolved")) return []
@@ -3953,10 +3959,10 @@ watch(
       <span class="truncate">{{ drop.title }}</span>
     </p>
   </DefineCommentTarget>
-  <DefineList>
+  <DefineList v-slot="{ shown }">
     <LazyViewerComments
       v-if="!popover && !siteRef?.pending"
-      v-show="panelTab === 'comments'"
+      v-show="shown"
       ref="commentsRef"
       :class="sidePanel && '[&_[data-slot=comment-panel-title]]:sr-only'"
       v-model:status="commentsStatus"
@@ -4515,7 +4521,7 @@ watch(
             <template #panel>
               <ReuseCommentTarget v-if="!popover || popover.type === 'thread'" />
               <ReuseComposer v-if="!floating" />
-              <ReuseList v-if="!sidePanel" />
+              <ReuseList v-if="!sidePanel && mountDockList" :shown="panelTab === 'comments'" />
             </template>
             <template v-if="coarse && selectionBarShown" #float>
               <div
@@ -4836,7 +4842,7 @@ watch(
         @select="focusComment"
       />
     </template>
-    <template #comments><ReuseList v-if="sidePanel" /></template>
+    <template #comments="{ shown }"><ReuseList v-if="sidePanel" :shown="shown" /></template>
     <template #meta>
       <LazyViewerMetadata v-if="docHeader" :header="docHeader" :drop="drop" />
     </template>

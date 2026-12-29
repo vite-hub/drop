@@ -79,6 +79,7 @@ const workbench = useTemplateRef<{
   locateSurface: (id: string) => { kind: string } | null
 }>("workbench")
 const placed = (id: Tab) => ["column", "window"].includes(workbench.value?.locateSurface(id)?.kind ?? "")
+const mountComments = computed((previous?: boolean) => previous || props.tab === "comments")
 const mountTimeline = computed((previous?: boolean) => previous || props.tab === "timeline" || placed("timeline"))
 const panelOpen = computed(() => !!props.tab && workbench.value?.locateSurface(props.tab)?.kind !== "column")
 watch(
@@ -141,7 +142,7 @@ function grip(event: PointerEvent) {
   if (event.target.matches('[data-slot="workbench-panel"]') || (header && !event.target.closest("button")))
     sheet.handle.pointerdown(event)
 }
-defineExpose({ sheet })
+defineExpose({ sheet, commentsPlaced: computed(() => placed("comments")) })
 </script>
 
 <template>
@@ -212,7 +213,13 @@ defineExpose({ sheet })
     <template v-if="review && mountTimeline" #surface-timeline
       ><slot name="timeline" :placed="placed('timeline')"
     /></template>
-    <template v-if="hasComments" #surface-comments><slot name="comments" /></template>
+    <template v-if="hasComments" #surface-comments>
+      <slot
+        v-if="mountComments || placed('comments')"
+        name="comments"
+        :shown="tab === 'comments' || placed('comments')"
+      />
+    </template>
     <template v-if="chat" #surface-chat><slot name="chat" /></template>
     <template v-if="meta" #surface-meta><slot name="meta" /></template>
     <template v-if="actions" #surface-actions><slot name="actions" /></template>
