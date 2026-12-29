@@ -49,7 +49,7 @@ function pick(event: MouseEvent, index: number) {
     <UiTooltip :content="{ side: 'top', sideOffset: 8 }" :kbds="['←']" text="Previous image">
       <button
         aria-label="Previous image"
-        class="inline-flex shrink-0 items-center disabled:opacity-40"
+        class="inline-flex shrink-0 items-center disabled:opacity-50"
         :disabled="at <= 0"
         type="button"
         @click="emit('step', -1)"
@@ -86,7 +86,7 @@ function pick(event: MouseEvent, index: number) {
     <UiTooltip :content="{ side: 'top', sideOffset: 8 }" :kbds="['→']" text="Next image">
       <button
         aria-label="Next image"
-        class="inline-flex shrink-0 items-center disabled:opacity-40"
+        class="inline-flex shrink-0 items-center disabled:opacity-50"
         :disabled="at >= items.length - 1"
         type="button"
         @click="emit('step', 1)"

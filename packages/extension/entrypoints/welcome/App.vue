@@ -219,7 +219,7 @@ function tryIt(url: string) {
               v-for="page in TRY_PAGES"
               :key="page.url"
               :href="page.url"
-              class="flex items-center gap-3 rounded-md p-3 transition-colors hover:bg-muted active:bg-elevated focus-visible:outline-2 focus-visible:outline-primary"
+              class="flex items-center gap-3 rounded-md p-3 transition-colors hover:bg-muted active:bg-elevated"
               @click.prevent="tryIt(page.url)"
             >
               <Icon :name="page.icon" class="size-5 shrink-0 text-muted" />

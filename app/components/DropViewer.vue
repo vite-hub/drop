@@ -4119,7 +4119,7 @@ watch(
             v-model="page"
             v-memo="[pages, page]"
             aria-label="App page"
-            class="h-7 w-40 cursor-pointer truncate rounded-md bg-default px-2 font-mono text-xs ring ring-default focus-visible:outline-2 focus-visible:outline-inverted"
+            class="h-7 w-40 cursor-pointer truncate rounded-md bg-default px-2 font-mono text-xs ring ring-accented"
           >
             <option v-for="path in pages" :key="path" :value="path">{{ path }}</option>
           </select>

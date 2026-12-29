@@ -104,10 +104,7 @@ watch(
           <p>Couldn't load your webhooks.</p>
           <UiButton color="neutral" label="Try again" size="sm" variant="outline" @click="() => refresh()" />
         </div>
-        <div
-          v-else-if="list && !list.enabled"
-          class="rounded-lg border border-dashed border-default px-4 py-6 text-center text-sm text-muted"
-        >
+        <div v-else-if="list && !list.enabled" class="text-sm text-muted">
           <p class="font-medium text-highlighted">Webhooks are off on this Drop</p>
           <p>Whoever runs it turns them on by listing the hosts Drop may send to.</p>
         </div>
@@ -174,7 +171,7 @@ watch(
                 @changed="refresh"
               />
             </ul>
-            <p v-else class="rounded-lg border border-dashed border-default px-4 py-5 text-sm text-muted">
+            <p v-else class="text-sm text-muted">
               No webhooks yet.
               <template v-if="group.canManage && group.hosts.length"
                 >A new one starts as a draft and sends nothing until you verify it.</template
