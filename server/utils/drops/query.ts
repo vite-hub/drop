@@ -371,7 +371,14 @@ export async function listTree(who: Identity, event?: H3Event, open?: string, ap
   const [found, [summary], opened] = await db.batch([
     newest(roots, TREE_ROWS),
     db.select({ total: count() }).from(drops).where(roots),
-    ...(open ? [db.select().from(drops).where(and(eq(drops.id, open), roots))] : []),
+    ...(open
+      ? [
+          db
+            .select()
+            .from(drops)
+            .where(and(eq(drops.id, open), roots)),
+        ]
+      : []),
   ])
   if (opened?.[0] && !found.some((row) => row.id === open)) found.push(opened[0])
   const rows = await resolveRows(found, days)
