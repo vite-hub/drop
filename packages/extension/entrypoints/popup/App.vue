@@ -7,6 +7,7 @@ import UiSwitch from "../../../../app/components/ui/Switch.vue"
 import { computed, onMounted, onScopeDispose, ref, watch } from "vue"
 import { browser } from "wxt/browser"
 import DropSelect from "../../components/DropSelect.vue"
+import { siteAddress } from "../../../../shared/review"
 import { MAX_PAGES } from "../../lib/crawl"
 import { send, type InjectResult } from "../../lib/messages"
 import { dropTitle, hostOf, useBackground, useSiteAccess } from "../../lib/page"
@@ -71,7 +72,19 @@ function setRule(address: string, drop: string) {
   return act("rule.set", { address, drop, tabId: tabId.value })
 }
 
-const depth = ref(MAX_PAGES)
+const opening = ref(false)
+async function addComment() {
+  if (tabId.value === undefined) return
+  opening.value = true
+  const opened = await browser.tabs
+    .sendMessage(tabId.value, { type: "pill.comment" }, { frameId: 0 })
+    .catch(() => false)
+  opening.value = false
+  if (opened) window.close()
+  else error.value = "Couldn't open comments. Reload the page and try again."
+}
+
+const depth = ref(0)
 const capture = computed(() => state.value?.capture)
 const canCapture = computed(
   () =>
@@ -145,7 +158,21 @@ const openOptions = () => browser.runtime.openOptionsPage()
         <UiButton block label="Restore site access" @click="connect" />
       </div>
       <div v-else-if="!state.account" class="border-b border-default p-4">
+        <p v-if="!siteNote" class="mb-2 text-muted">
+          Connect once to save comments across pages and copy them together.
+        </p>
         <UiButton block label="Connect to Drop" @click="connect" />
+      </div>
+
+      <div v-else-if="site && !site.blocked && injected?.ok" class="grid gap-2 border-b border-default p-4">
+        <template v-if="siteAddress(site.origin)">
+          <UiButton block label="Add comment" :loading="opening" @click="addComment" />
+          <p class="text-xs text-muted">
+            Click or drag on the page. When you're done, choose Copy comments on the toolbar to paste this site's
+            feedback into your agent.
+          </p>
+        </template>
+        <p v-else class="text-muted">Comments need HTTPS or localhost.</p>
       </div>
 
       <fieldset
@@ -236,35 +263,38 @@ const openOptions = () => browser.runtime.openOptionsPage()
             <UiButton variant="ghost" label="Discard" :disabled="!!busy" @click="act('capture.discard', { tabId })" />
           </div>
         </template>
-        <template v-else>
-          <label class="flex items-center justify-between gap-2">
-            Follow links
-            <select
-              v-model="depth"
-              class="h-9 rounded-md bg-default px-2 text-highlighted ring ring-accented ring-inset"
-            >
-              <option :value="MAX_PAGES">All pages</option>
-              <option :value="0">Current screen</option>
-              <option v-for="level in 4" :key="level" :value="level">
-                {{ level }} {{ level === 1 ? "level" : "levels" }}
-              </option>
-            </select>
-          </label>
-          <UiButton
-            block
-            label="Start capture"
-            variant="outline"
-            :disabled="!!busy"
-            :loading="busy === 'capture.add'"
-            @click="addScreen"
-          />
-          <p class="text-xs text-muted">
-            <template v-if="depth"
-              >Visit up to {{ MAX_PAGES }} pages on {{ siteHost }} in background tabs. One copy per path.</template
-            >
-            Captures can include personal data. Review before saving privately.
-          </p>
-        </template>
+        <details v-else>
+          <summary class="cursor-pointer font-medium text-highlighted">Save an HTML copy</summary>
+          <div class="mt-3 grid gap-2">
+            <label class="flex items-center justify-between gap-2">
+              Follow links
+              <select
+                v-model="depth"
+                class="h-9 rounded-md bg-default px-2 text-highlighted ring ring-accented ring-inset"
+              >
+                <option :value="MAX_PAGES">All pages</option>
+                <option :value="0">Current screen</option>
+                <option v-for="level in 4" :key="level" :value="level">
+                  {{ level }} {{ level === 1 ? "level" : "levels" }}
+                </option>
+              </select>
+            </label>
+            <UiButton
+              block
+              :label="depth ? 'Capture linked pages' : 'Capture current screen'"
+              variant="outline"
+              :disabled="!!busy"
+              :loading="busy === 'capture.add'"
+              @click="addScreen"
+            />
+            <p class="text-xs text-muted">
+              <template v-if="depth"
+                >Visit up to {{ MAX_PAGES }} pages on {{ siteHost }} in background tabs. One copy per path.</template
+              >
+              Captures can include personal data. Review before saving privately.
+            </p>
+          </div>
+        </details>
       </section>
 
       <UiSwitch

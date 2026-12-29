@@ -33,6 +33,27 @@ test("does not mount when ViteHub's pill arrives while targets are loading", asy
   expect(mountReview).not.toHaveBeenCalled()
 })
 
+test("Add comment waits for slow targets and answers if the page takes over", async () => {
+  vi.stubGlobal("defineContentScript", defineContentScript)
+  const { fakeBrowser } = await import("wxt/testing/fake-browser")
+  const { default: script } = await import("../../entrypoints/review.content")
+  const targets = Promise.withResolvers<PillStart>()
+  vi.mocked(send).mockReturnValueOnce(targets.promise)
+  Reflect.apply(script.main, script, [])
+  const first = vi.fn()
+  const reply = vi.fn()
+  void fakeBrowser.runtime.onMessage.trigger({ type: "pill.comment" }, {}, first)
+  expect(first).not.toHaveBeenCalled()
+  void fakeBrowser.runtime.onMessage.trigger({ type: "pill.comment" }, {}, reply)
+  expect(first).toHaveBeenCalledWith(false)
+  expect(reply).not.toHaveBeenCalled()
+  void fakeBrowser.runtime.onMessage.trigger({ type: "pill.rules" }, {}, vi.fn())
+  document.documentElement.append(document.createElement("vitehub-pill"))
+  targets.resolve({ drop: "https://drop.example", connection: null, targets: [] })
+  await vi.waitFor(() => expect(reply).toHaveBeenCalledWith(false))
+  expect(mountReview).not.toHaveBeenCalled()
+})
+
 function mockToolbar() {
   vi.mocked(mountReview).mockImplementation(() => {
     const element = document.createElement("drop-review")

@@ -215,7 +215,7 @@ async function boundHost(
         request.path,
         {
           method: request.method,
-          mutation: request.method !== "GET",
+          mutation: request.method !== "GET" && !request.path.startsWith("/api/review/prompt/refresh?"),
           ...(json === undefined ? {} : { body: () => JSON.stringify(json), type: "application/json" }),
         },
         expected,
