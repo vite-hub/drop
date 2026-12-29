@@ -77,7 +77,7 @@ export function planImages(names: { name: string }[], origin: string): DocImage[
 
 const notCommentImage = sql`NOT EXISTS (SELECT 1 FROM comment_attachments WHERE comment_attachments.drop_id = ${drops.id})`
 
-export async function attachedImages(doc: Pick<DropRow, "id">, origin: string): Promise<Map<string, string>> {
+async function attachedImages(doc: Pick<DropRow, "id">, origin: string): Promise<Map<string, string>> {
   const rows = await db
     .select({ filename: drops.filename, blobKey: drops.blobKey })
     .from(drops)
@@ -122,7 +122,17 @@ const parseImageDestinations = createMarkdownParser({
   plugins: [frontmatter(), components(), attributes(), referencePlugin],
 })
 
-export async function linkImages(markdown: string, files: Map<string, string>) {
+export async function linkImages(
+  markdown: string,
+  previous: Pick<DropRow, "id"> | null,
+  origin: string,
+  planned: DocImage[] = [],
+) {
+  if (!markdown.includes("./")) return { markdown, missing: [] }
+
+  const files = previous ? await attachedImages(previous, origin) : new Map<string, string>()
+  for (const image of planned) files.set(image.name, image.fileUrl)
+
   const candidates = new Map<string, { start: number; end: number; name: string; url?: string }>()
   const nonce = crypto.randomUUID()
   const probe = markdown.replace(RELATIVE, (reference, name: string, start: number) => {

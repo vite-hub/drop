@@ -51,14 +51,7 @@ import { addedResources, frontmatterResources, resourceList, ResourcesInput, sav
 import { MAX_DOCUMENT_BYTES, MIB } from "#shared/quotas"
 import { MAX_RESOURCE_URL } from "#shared/resources"
 import { signUpload } from "./uploads"
-import {
-  attachedImages,
-  DocImagesInput,
-  linkImages,
-  planImages,
-  signImageUpload,
-  tightImageStorage,
-} from "./doc-images"
+import { DocImagesInput, linkImages, planImages, signImageUpload, tightImageStorage } from "./doc-images"
 
 const MARKDOWN_FILE = /\.(?:md|markdown)$/i
 const MAX_CHANGELOG = 200
@@ -707,9 +700,7 @@ async function publishDrop(
       } catch {
         throw new HTTPError({ status: 400, statusText: "Text files must contain valid UTF-8." })
       }
-      const files = previous ? await attachedImages(previous, event.url.origin) : new Map<string, string>()
-      for (const image of planned) files.set(image.name, image.fileUrl)
-      const linked = await linkImages(markdown, files)
+      const linked = await linkImages(markdown, previous, event.url.origin, planned)
       if (linked.missing.length)
         throw new HTTPError({
           status: 400,
