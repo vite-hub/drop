@@ -35,7 +35,7 @@ const to = (comment: FolderComment) => {
     <ul class="-mx-2 flex flex-col gap-px">
       <li v-for="comment in comments" :key="comment.id">
         <NuxtLink
-          class="flex items-start gap-3 rounded-md px-2 py-1.5 outline-none hover:bg-elevated focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted)"
+          class="flex items-start gap-3 rounded-md px-2 py-1.5 outline-none hover:bg-elevated focus-visible:ring-2 focus-visible:ring-inverted"
           :to="to(comment)"
         >
           <UiAvatar :alt="comment.author.name" size="2xs" :src="comment.author.image ?? undefined" />

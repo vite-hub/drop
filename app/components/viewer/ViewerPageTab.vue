@@ -214,7 +214,7 @@ defineExpose({ focus, close, composing })
         >
           <li v-for="comment in comments" :key="comment.id">
             <button
-              class="flex w-full items-start gap-2 px-3 py-2 text-left transition-colors hover:bg-elevated focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-inverted"
+              class="flex w-full items-start gap-2 px-3 py-2 text-left transition-colors hover:bg-elevated focus-visible:-outline-offset-2"
               :data-comment="comment.id"
               type="button"
               @click="open(comment)"

@@ -6,7 +6,7 @@ const ready = useUpdateReady()
   <UiTooltip v-if="ready" text="A new version of Drop is out. Reload to use it.">
     <button
       aria-label="Update ready, reload"
-      class="flex h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left text-sm font-medium text-highlighted transition-colors outline-none hover:bg-accented/60 focus-visible:ring-2 focus-visible:ring-(--ring)"
+      class="flex h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left text-sm font-medium text-highlighted transition-colors outline-none hover:bg-accented/60 focus-visible:ring-2 focus-visible:ring-inverted"
       type="button"
       @click="reloadNuxtApp()"
     >

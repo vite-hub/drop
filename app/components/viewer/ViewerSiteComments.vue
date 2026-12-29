@@ -53,10 +53,7 @@ function pageLabel(url: URL) {
       <slot />
       <UiTabs v-if="resolvedCount" v-model="filter" :items="tabs" size="xs" />
     </div>
-    <p
-      v-if="!visible.length"
-      class="rounded-lg border border-dashed border-default px-6 py-10 text-center text-sm text-pretty text-muted"
-    >
+    <p v-if="!visible.length" class="text-sm text-pretty text-muted">
       {{
         filter === "resolved"
           ? "Nothing resolved yet."

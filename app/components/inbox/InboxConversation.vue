@@ -120,7 +120,7 @@ async function submit() {
         <p class="text-sm break-words whitespace-pre-wrap text-default">{{ item.body }}</p>
         <button
           v-if="item.drop"
-          class="flex w-fit max-w-full cursor-pointer items-center gap-1.5 rounded-md border border-default px-2 py-1 text-xs text-toned outline-none hover:bg-elevated focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted)"
+          class="flex w-fit max-w-full cursor-pointer items-center gap-1.5 rounded-md border border-default px-2 py-1 text-xs text-toned outline-none hover:bg-elevated focus-visible:ring-2 focus-visible:ring-inverted"
           type="button"
           @click="emit('drop', item.drop.id)"
         >

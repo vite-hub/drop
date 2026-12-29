@@ -121,7 +121,7 @@ const label = computed(() =>
         @touchcancel="cancel"
         :aria-current="selected ? 'true' : undefined"
         :aria-label="label"
-        class="relative transition-colors duration-150 ease-out col-span-full row-start-1 w-full min-w-0 touch-pan-y touch-pinch-zoom cursor-pointer gap-y-1 rounded-lg pr-3 pl-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--ui-border-inverted)"
+        class="relative transition-colors duration-150 ease-out col-span-full row-start-1 w-full min-w-0 touch-pan-y touch-pinch-zoom cursor-pointer gap-y-1 rounded-lg pr-3 pl-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-inverted"
         :class="[
           selected ? 'bg-accented/70' : 'group-hover:bg-elevated group-data-menu-open:bg-elevated',
           leaving && 'opacity-60',
