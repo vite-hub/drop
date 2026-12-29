@@ -2796,6 +2796,20 @@ test("publish lints Markdown as Drop renders it: errors with their line stop it,
     assert.match(refused.message, /Drop didn't publish this doc/)
     assert.match(refused.message, problem)
   }
+  // A gateway may show only the first line and mask what it quotes: it still says where and how to start.
+  const poll = await call(publish, {
+    markdown: "# Plan\n\n::poll{#Q-1165}\nWhich one?\n\n- One\n- Two\n::\n",
+    note: "Broken",
+    lifetime: "review",
+  })
+  const [firstLine] = poll.message.split("\n")
+  assert.equal(
+    firstLine,
+    "[400] Drop didn't publish this doc. Fix this error and publish again, from line 3 (comark/quiz/no-options: start each option with - [ ]):",
+  )
+  assert.match(poll.message, /\n- 3:1 comark\/quiz\/no-options `::poll` 1 \(`#Q-1165`\) has no options\./)
+  const several = await call(publish, { markdown: "# Plan\n\n::compare\n", note: "Broken", lifetime: "review" })
+  assert.match(several.message, /^\[400\] .* Fix these 2 errors and publish again, from line 3 \(comark\/unclosed-block\):\n/)
   // Refused before storing anything: no drop, no file, no quota held.
   assert.equal(count("drops"), before.drops)
   assert.equal(count("quota_reservations"), before.reservations)
