@@ -72,7 +72,7 @@ try {
   out.checks.check = await step(
     "step 2 can retry a denied site permission and find a Drop on this computer",
     async () => {
-      await button("Get started").click()
+      await button("Choose a Drop").click()
       await driver.findElement(By.xpath(`//label[contains(., "A team or self-hosted Drop")]`)).click()
       await driver.findElement(By.css("#drop-address")).sendKeys(`http://localhost:${HTTP_PORT}`)
       await checkAddress(false)

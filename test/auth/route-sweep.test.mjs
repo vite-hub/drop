@@ -47,6 +47,8 @@ const OPEN = {
   "POST /api/review/seen": "review.js: checks its review token and the reviewer's sign-in",
   "OPTIONS /api/review/seen": "review.js: CORS preflight",
   "POST /api/review/presence": "review.js: checks its review token",
+  "POST /api/review/prompt/refresh":
+    "browser extension: checks its review token is the extension's and the reviewer may open the review",
   "GET /api/review/prompt":
     "browser extension: checks its review token is the extension's and the reviewer may open the review",
   "GET /api/review/link":

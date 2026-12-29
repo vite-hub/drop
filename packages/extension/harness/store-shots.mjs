@@ -118,7 +118,7 @@ try {
   await welcome.setViewportSize(SIZE)
   await welcome.waitForSelector("h1")
 
-  await button(welcome, "Get started").click()
+  await button(welcome, "Choose a Drop").click()
   await button(welcome, "Continue").click()
   await welcome.getByText("Connect to your Drop").waitFor()
   await button(welcome, "Skip for now").click()

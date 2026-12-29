@@ -75,6 +75,7 @@ export type ReviewHost = {
   collapsed?: boolean
   commentError?: string
   unfold?: () => boolean
+  comment?: () => void
   drafts?: Map<string, unknown>
   connection?: string | null
   keepDraft?: () => void
