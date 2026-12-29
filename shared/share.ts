@@ -13,16 +13,16 @@ export const SHARE_LABELS: Record<Share, string> = {
   team: "Team",
   team_edit: "Team can edit",
   public: "Public link",
-  public_comment: "Public, anyone comments",
-  public_edit: "Public, anyone edits",
+  public_comment: "Public comments",
+  public_edit: "Public editing",
 }
 export const SHARE_HINTS: Record<Share, string> = {
-  private: "The link alone gives no access.",
-  team: "The team finds it, opens it, and comments.",
-  team_edit: "The team also edits it with you.",
-  public: "Anyone with the link opens it. Sign in to comment.",
-  public_comment: "Anyone with the link opens it and comments, no sign-in.",
-  public_edit: "Anyone with the link comments. Signed in, they and their agents publish new versions.",
+  private: "Copying the link doesn’t give anyone access.",
+  team: "Team members can find this drop and comment.",
+  team_edit: "Team members can comment and edit Markdown together.",
+  public: "Anyone with the link can view. Sign in to comment.",
+  public_comment: "Anyone with the link can comment without signing in.",
+  public_edit: "Anyone with the link can comment. Signed-in people and their agents can publish new versions.",
 }
 export const SHARE_ICONS: Record<Share, string> = {
   private: "i-mingcute-lock-line",

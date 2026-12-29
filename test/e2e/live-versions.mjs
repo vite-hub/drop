@@ -2143,9 +2143,22 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
   const access = panel.getByRole("combobox", { name: "Who can open it" })
   assert.equal(await access.innerText(), "Restricted")
   assert.ok(await copy.isEnabled())
-  for (const label of ["Public link", "Restricted"]) {
+  for (const [label, hint] of [
+    ["Public link", "Sign in to comment"],
+    ["Public comments", "without signing in"],
+    ["Public editing", "Signed-in people and their agents"],
+    ["Restricted", "Copying the link"],
+  ]) {
     await access.click()
-    await page.getByRole("option", { name: label }).click()
+    const option = page.getByRole("option", { name: label, exact: true })
+    assert.ok(
+      await option.evaluate(
+        (el, text) => document.getElementById(el.getAttribute("aria-describedby"))?.textContent.includes(text),
+        hint,
+      ),
+    )
+    await option.click()
+    await panel.getByRole("status").filter({ hasText: hint }).waitFor()
     await access.filter({ hasText: label }).waitFor()
     await panel.locator('[aria-busy="true"]').waitFor({ state: "hidden" })
     assert.ok(await panel.getByRole("button", { name: /^(Copy link|Copied)$/ }).isEnabled())
