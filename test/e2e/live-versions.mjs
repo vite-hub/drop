@@ -1820,6 +1820,7 @@ await step("19. A shared folder delivers site comments only to followers who can
   const withShot = listed.filter({ hasText: "Unwatched" })
   await withShot.locator("img[alt^='Screenshot']").waitFor({ state: "attached" })
   const copyImage = withShot.getByRole("button", { name: "Copy full screenshot for comment" })
+  await copyImage.waitFor({ state: "visible" })
   assert.equal(await copyImage.count(), 1)
   await copyImage.click()
   await review.getByText("Image copied").waitFor()
