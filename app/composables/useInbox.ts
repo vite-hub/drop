@@ -27,7 +27,12 @@ export function useInbox(view: "pending" | "done" = "pending", folder?: () => st
 
   const items = computed(() => {
     const seen = new Set(page.data.value.items.map((item) => item.id))
-    const loaded = [...page.data.value.items, ...(older.value?.items ?? []).filter((item) => !seen.has(item.id))]
+    const loaded = [...page.data.value.items]
+    for (const item of older.value?.items ?? []) {
+      if (seen.has(item.id)) continue
+      seen.add(item.id)
+      loaded.push(item)
+    }
     const hidden = new Set<string>()
     const read = new Set<string>()
     const waiting = delivery.entries.value.flatMap(({ input, error }) => (error ? [] : [input]))
@@ -93,7 +98,7 @@ export function useInbox(view: "pending" | "done" = "pending", folder?: () => st
       if (chain) loadingMore.value = false
     }
     if (delivery.account() !== owner) return
-    olderPages.value = { ...olderPages.value, [requested]: fetched.length ? { items: fetched, next: cursor } : null }
+    olderPages.value = { ...olderPages.value, [requested]: chain ? { items: fetched, next: cursor } : null }
     if (readMeanwhile.size) setRead(readMeanwhile, true)
   }
 
