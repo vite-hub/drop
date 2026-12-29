@@ -322,9 +322,10 @@ export function prefetchedOptions(
   }
 }
 
-export function forgetPrefetched(key: string) {
+export function forgetPrefetched(key: string, offline?: unknown) {
   offlineReads.delete(key)
   held.delete(key)
   kept.delete(key)
   dropImage(key)
+  if (offline !== undefined) keepOffline(key, offline)
 }

@@ -326,6 +326,8 @@ test("a comment saved during the initial read replaces the stale request", async
   const options = prefetchedOptions(() => key)
   const context = { signal: new AbortController().signal }
   try {
+    const replacement = await options.middleware[0](offline, context)
+    assert.equal(replacement[0].body, "New feedback")
     await options.middleware[0](async () => state.comments.data.value, context)
     stale.resolve([])
     await Promise.all([warming, folder])

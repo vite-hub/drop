@@ -1153,7 +1153,7 @@ const loadingFrame = computed(
   () =>
     !drop.value.server &&
     ["markdown", "html", "app", "image"].includes(drop.value.kind) &&
-    !ready.value &&
+    (imageFailed.value || !ready.value) &&
     !authoredVisible.value &&
     docFrames.top.value === docFrames.shown.value &&
     !editing.value &&
