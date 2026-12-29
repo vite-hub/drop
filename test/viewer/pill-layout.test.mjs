@@ -85,15 +85,26 @@ test("Copy prompt starts as an icon before Comments and respects a saved layout"
   const upgraded = currentPill(saved)
   assert.deepEqual(upgraded.order, ["share", "copy-prompt", "comments"])
   assert.deepEqual(currentPill(saved, true).bar, saved.bar)
-  assert.deepEqual(INBOX_PILL_DEFAULT.bar, ["comments", "agent"])
+  assert.deepEqual(INBOX_PILL_DEFAULT.bar, ["comments", "done", "agent"])
   const hidden = { ...upgraded, bar: saved.bar }
   assert.deepEqual(currentPill(hidden), hidden)
 })
 
 test("an existing Inbox gets Sidebar next to Comments and can move it back into the menu", () => {
-  const order = [...INBOX_PILL_DEFAULT.order.filter((id) => id !== "agent"), "agent"]
+  const order = ["done", ...INBOX_PILL_DEFAULT.order.filter((id) => id !== "done")]
   const saved = { ...INBOX_PILL_DEFAULT, order, bar: ["comments"] }
   const upgraded = currentPill(saved, true)
   assert.deepEqual(upgraded, INBOX_PILL_DEFAULT)
   assert.deepEqual(currentPill({ ...upgraded, bar: ["comments"] }, true).bar, ["comments"])
+})
+
+test("the previous Inbox default puts Done before the sidebar without changing custom buttons", () => {
+  const order = ["done", ...PILL_DEFAULT.order.filter((id) => id !== "done")]
+  const saved = { ...INBOX_PILL_DEFAULT, order, bar: ["comments", "agent"] }
+  const next = currentPill(saved, true)
+  assert.deepEqual(
+    next.order.filter((id) => next.bar.includes(id)),
+    ["comments", "done", "agent"],
+  )
+  assert.deepEqual(currentPill({ ...saved, bar: ["agent"] }, true).bar, ["agent"])
 })

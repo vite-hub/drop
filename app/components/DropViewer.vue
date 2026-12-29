@@ -175,7 +175,8 @@ onMounted(() => {
 })
 const commentsOpen = ref(false)
 const chatAvailable = computed(() => hasComments.value && drop.value.canComment)
-const panelTab = ref<"comments" | "chat" | "actions" | "launcher">("comments")
+const panelTab = ref<"comments" | "chat" | "actions" | "meta" | "launcher">("comments")
+const inboxPanel = computed(() => inInbox.value && chatAvailable.value && !trashed.value)
 const chatOpened = ref(false)
 onMounted(() => {
   if (!chatAvailable.value) return
@@ -235,7 +236,7 @@ async function closeReview() {
   await nextTick()
   restoreToolFocus(reviewDock.value?.toolbar?.querySelector<HTMLElement>('[data-usage="github-review"]') ?? undefined)
 }
-function showPanel(tab: "comments" | "chat" | "actions" | "launcher") {
+function showPanel(tab: "comments" | "chat" | "actions" | "meta" | "launcher") {
   reviewOpen.value = false
   pageTab.value?.close("never")
   shareOpen.value = false
@@ -264,7 +265,7 @@ async function toggleSidebar() {
   if (popover.value) await dismissPopover()
   commentMode.value = false
   await nextTick()
-  showPanel("launcher")
+  showPanel(inboxPanel.value ? "chat" : "launcher")
 }
 function toggleChat() {
   if (chatShown.value) closeComments()
@@ -1297,7 +1298,10 @@ const viewerShortcuts: Record<string, () => unknown> = {
     if (canvasShown.value) return canvasTool("hand")
     usage.key("h", () => runShortcut(showDetails))
   },
-  i: () => usage.key("i", () => runShortcut(() => (moreOpen.value = !moreOpen.value))),
+  i: () =>
+    usage.key("i", () =>
+      runShortcut(() => (inboxPanel.value ? showPanel("actions") : (moreOpen.value = !moreOpen.value))),
+    ),
   r: () => usage.key("r", toggleCommentArea),
   v: () => {
     tool.value = "browse"
@@ -1582,6 +1586,7 @@ const docHeader = computed<DocHeader | null>(() => {
   ]
   const origin = import.meta.client ? location.origin : ""
   return {
+    inbox: inboxPanel.value,
     ...(exportedComments.value.length ? { includeComments: includeComments.value } : {}),
     actions: [
       ...(copiesMarkdown.value ? [{ id: "markdown" as const, label: "Copy as Markdown", kbd: "M" }] : []),
@@ -1963,6 +1968,7 @@ const pillActions = computed(() => {
 type PillAction = (typeof pillActions.value.actions)[number]
 const inBar = (action: PillAction) =>
   !docked.value && !MENU_ONLY.includes(action.id) && pillLayout.value.bar.includes(action.id)
+const inboxSidebar = computed(() => inboxPanel.value && pillLayout.value.bar.includes("agent"))
 const barActions = computed(() =>
   pillActions.value.actions.filter((action) => action.id === "comments" || inBar(action)),
 )
@@ -2247,7 +2253,8 @@ const sheetItems = computed<DropdownMenuItem[][]>(() => {
     : { label: "Inbox", icon: "i-mingcute-inbox-line", to: "/inbox" }
   const groups = moreItems.value.map((group) =>
     group.flatMap((item) => {
-      if (item.action === "done") return []
+      if (item.action === "done" && (docked.value || pillLayout.value.bar.includes("done"))) return []
+      if (inboxPanel.value && item.usageControl === "agent") return []
       if (item.usageControl !== "comments") return [item]
       return canUseCommentMode.value ? [{ ...item, label: "Comment on a spot" }] : []
     }),
@@ -3663,14 +3670,21 @@ const decisionRef = useTemplateRef<InstanceType<typeof ViewerDecision>>("decisio
 let pendingQuestion: { questions: typeof decisions.value; index: number; option?: number; reply?: string } | undefined
 const questionsInChat = computed(() => chatAvailable.value && !trashed.value)
 onMounted(() => {
-  if (!inInbox.value || route.query.comment || route.query.question) return
-  const stop = watchEffect(
-    () => {
-      if (!questionsInChat.value || (!comments.value.length && !decisions.value?.length)) return
-      stop()
-      if (!reviewTab.value && !popover.value && !commentMode.value) showPanel("chat")
+  watch(
+    () => drop.value.id,
+    (_, __, onCleanup) => {
+      if (!inInbox.value || route.query.comment || route.query.question) return
+      const stop = watchEffect(
+        () => {
+          if (!questionsInChat.value || (phone.value && !comments.value.length && !decisions.value?.length)) return
+          stop()
+          if (!reviewTab.value && !popover.value && !commentMode.value) showPanel("chat")
+        },
+        { flush: "post" },
+      )
+      onCleanup(stop)
     },
-    { flush: "post" },
+    { immediate: true, flush: "post" },
   )
 })
 function showQuestion(index: number, option?: number, reply?: string) {
@@ -3983,7 +3997,9 @@ watch(
   <ViewerReviewLayout
     ref="reviewLayout"
     :phone-sheet="phone"
-    :actions="docked"
+    :actions="docked || inboxPanel"
+    :inbox="inboxSidebar"
+    :meta="inboxPanel && !!docHeader"
     :tab="reviewTab"
     :review="!!githubReview && !trashed"
     :ticket="!!ticket && !trashed"
@@ -4000,6 +4016,7 @@ watch(
     @chat="showChat(false)"
     @launcher="showPanel('launcher')"
     @actions="showPanel('actions')"
+    @meta="showPanel('meta')"
     @peek="chatOpened = true"
     @close="closeReview"
   >
@@ -4679,7 +4696,7 @@ watch(
               />
               <ViewerMoreMenu
                 ref="moreMenu"
-                :bare="docked"
+                :bare="docked || inboxSidebar"
                 v-model:open="moreOpen"
                 v-model:pop="detailsPop"
                 :active="toolOn"
@@ -4782,8 +4799,16 @@ watch(
       />
     </template>
     <template #comments><ReuseList v-if="sidePanel" /></template>
+    <template #meta>
+      <LazyViewerMetadata v-if="docHeader" :header="docHeader" :drop="drop" />
+    </template>
     <template #actions>
-      <LazyViewerPhoneActions v-if="reviewTab === 'actions'" :done="sheetDone" :items="sheetItems" @pick="pickAction" />
+      <LazyViewerPhoneActions
+        v-if="reviewTab === 'actions'"
+        :done="docked ? sheetDone : undefined"
+        :items="sheetItems"
+        @pick="pickAction"
+      />
     </template>
     <template #chat>
       <LazyViewerChat
@@ -4811,6 +4836,7 @@ watch(
         <template #decision>
           <LazyViewerDecision
             v-if="decisions && questionsInChat"
+            in-chat
             v-model:shown="shownQuestion"
             :key="`${drop.id}:${drop.version}:${decisionsRevision ?? 0}`"
             ref="decisionRef"

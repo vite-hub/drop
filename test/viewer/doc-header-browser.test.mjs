@@ -79,9 +79,9 @@ async function open(
     resources = [{ url: "https://github.com/acme/app/pull/212", title: "PR #212" }],
     label = null,
     signIn = false,
+    source = "---\nstatus: Ready\n---\n\n# Plan\n\nLaunch on November 18.\n",
   } = {},
 ) {
-  const source = "---\nstatus: Ready\n---\n\n# Plan\n\nLaunch on November 18.\n"
   const { html } = await renderMarkdownCached("doc-header.md", async () => source)
   const body = await absoluteFavicons(
     await withDocProperties(html, { resources, updatedAt: Date.UTC(2026, 10, 16), label }),
@@ -700,5 +700,27 @@ test(
 
     await page.evaluate((header) => window.tell({ ...header, related: [], label: null }), HEADER)
     await frame.locator("drop-doc-label").waitFor({ state: "detached" })
+  },
+)
+
+test(
+  "Inbox puts Copy beside the title and leaves the full header on standalone drops",
+  { timeout: 30000 },
+  async () => {
+    await using browser = await chromium.launch()
+    const { page, frame } = await open(browser, { source: "# Plan\n\nReady." })
+    await page.locator("iframe").evaluate((el) => (el.width = "650"))
+    await page.evaluate((header) => window.tell({ ...header, inbox: true }), HEADER)
+    const copy = frame.locator(".drop-split")
+    await copy.waitFor()
+    assert.equal(await frame.locator("drop-doc-label").isVisible(), false)
+    assert.equal(await frame.locator(".drop-more").isVisible(), false)
+    const title = await frame.locator("h1").boundingBox()
+    const button = await copy.boundingBox()
+    assert.ok(button.y < title.y + title.height && title.y < button.y + button.height)
+    await frame.locator(".drop-arrow").click()
+    assert.ok(await frame.locator(".drop-menu").isVisible())
+    await page.evaluate((header) => window.tell(header), HEADER)
+    await frame.locator(".drop-more").waitFor()
   },
 )

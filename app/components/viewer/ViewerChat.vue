@@ -160,6 +160,7 @@ defineExpose({ focus: () => composer.value?.focus() })
 
 <style scoped>
 .chat-question :deep(.decision:not([data-full]) .frame) {
+  border-radius: 5px 17px 17px;
   box-shadow: none;
   border-color: transparent;
   background: var(--ui-bg-muted);
@@ -169,19 +170,37 @@ defineExpose({ focus: () => composer.value?.focus() })
   line-height: 1.4;
   text-wrap: pretty;
 }
-.chat-question :deep(.opts:not(.cards)) {
-  gap: 6px;
-}
 .chat-question :deep(.opts:not(.cards) .opt) {
-  min-height: 40px;
-  padding: 9px 10px;
-  border: 1px solid var(--ui-border);
-  border-radius: 12px;
+  position: relative;
+  min-height: 44px;
+  padding-bottom: 14px;
 }
-.chat-question :deep(.opt:not(:hover, [aria-pressed="true"], [data-results])) {
-  background: var(--ui-bg);
+.chat-question :deep(.opts:not(.cards) .opt:not(:hover)) {
+  background: transparent;
 }
-.chat-question :deep(.opt[aria-pressed="true"]) {
-  border-color: var(--ui-text-highlighted);
+.chat-question :deep(.opts:not(.cards) .mark) {
+  border: 1px solid var(--ui-text-dimmed);
+}
+.chat-question :deep(.opts:not(.cards) .opt::after) {
+  content: "";
+  position: absolute;
+  inset: auto 8px 5px 31px;
+  height: 4px;
+  border-radius: 4px;
+  background: var(--ui-bg-accented);
+}
+.chat-question :deep(.opts:not(.cards) .opt[data-results]::before) {
+  inset: auto auto 5px 31px;
+  width: calc(100% - 39px);
+  height: 4px;
+  z-index: 1;
+  border-radius: 4px;
+  background: var(--ui-text-muted);
+  transform-origin: left;
+  scale: var(--share) 1;
+  transition: scale 240ms var(--ease);
+}
+.chat-question :deep(.opts:not(.cards) .opt[aria-pressed="true"]::before) {
+  background: var(--ui-text-highlighted);
 }
 </style>
