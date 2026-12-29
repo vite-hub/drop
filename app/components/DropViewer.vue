@@ -183,6 +183,7 @@ onMounted(() => {
   void import("~/components/viewer/ViewerChat.vue").catch((error: unknown) => reportClientError("chat-preload", error))
 })
 const listShown = computed(() => commentsOpen.value && panelTab.value === "comments")
+const mountDockList = computed((previous?: boolean) => previous || listShown.value)
 const chatShown = computed(() => reviewTab.value === "chat")
 const unseen = ref(drop.value.unseen?.count ?? 0)
 let unseenRequest = 0
@@ -4515,7 +4516,7 @@ watch(
             <template #panel>
               <ReuseCommentTarget v-if="!popover || popover.type === 'thread'" />
               <ReuseComposer v-if="!floating" />
-              <ReuseList v-if="!sidePanel" />
+              <ReuseList v-if="!sidePanel && mountDockList" />
             </template>
             <template v-if="coarse && selectionBarShown" #float>
               <div
