@@ -339,7 +339,7 @@ async function check(binding, state, seen, { drop, wake, full, now, current, mor
   return { ...next, wokeFor: due.length, note: result.note }
 }
 
-async function follow(session, { store, signIn, client, wake, log, signal, now, wait }) {
+async function follow(session, { store, signIn, client, discover, wake, log, signal, now, wait }) {
   let full = true
   let supported
   let failures = 0
@@ -441,7 +441,7 @@ async function follow(session, { store, signIn, client, wake, log, signal, now, 
       signedIn = signIn(binding.origin)
       const drop = client(new URL(binding.origin))
       if (supported?.origin !== binding.origin)
-        supported = { origin: binding.origin, delivery: await drop.requireDelivery() }
+        supported = { origin: binding.origin, delivery: await discover(binding.origin, signedIn, drop) }
       delay = await (supported.delivery === "push" ? stream : poll)(binding, drop)
       if (!delay) continue
     } catch (error) {
@@ -471,7 +471,17 @@ const pauseFor = (ms, signal) => sleep(ms, undefined, { signal }).catch(() => {}
 export async function listen({ env, fetch, store, wake, log, signal, now = Date.now, wait = pauseFor }) {
   const client = (base) => dropClient(base, { env, fetch, now, signal })
   const signIn = (origin) => fileStore(env).get(origin)
-  const context = { store, signIn, client, wake, log, signal, now, wait }
+  const discovering = new Map()
+  function discover(origin, signedIn, drop) {
+    const current = discovering.get(origin)
+    if (current && isDeepStrictEqual(current.signedIn, signedIn)) return current.delivery
+    const delivery = drop.requireDelivery().finally(() => {
+      if (discovering.get(origin)?.delivery === delivery) discovering.delete(origin)
+    })
+    discovering.set(origin, { signedIn, delivery })
+    return delivery
+  }
+  const context = { store, signIn, client, discover, wake, log, signal, now, wait }
   const active = new Map()
   while (!signal.aborted) {
     for (const { session } of store.list())

@@ -157,6 +157,31 @@ const opened = (count = 1) => until(() => drop.streams.length >= count && drop.s
 const woke = (listener, count) => until(() => listener.wakes.length === count)
 const cursor = () => store.state(store.get(SESSION)).cursor
 
+test("sessions starting together discover delivery once and keep separate streams", async () => {
+  const other = crypto.randomUUID()
+  store.set({ ...store.get(SESSION), session: crypto.randomUUID(), key: other })
+  drop.mention("only theirs", { to: other })
+  const listener = start()
+  await opened(2)
+  await woke(listener, 1)
+  assert.deepEqual(listener.wakes, [other])
+  assert.deepEqual(new Set(drop.live.map((stream) => stream.key)), new Set([key, other]))
+  assert.equal(drop.count("server/discover"), 1)
+  assert.equal(drop.count("events/list"), 1)
+})
+
+test("a failed discovery is retried and a later session discovers delivery again", async () => {
+  drop.fail = ({ method }) => {
+    if (method === "server/discover" && drop.count(method) === 1) throw new Error("offline")
+  }
+  start()
+  await opened()
+  store.set({ ...store.get(SESSION), session: crypto.randomUUID(), key: crypto.randomUUID() })
+  await opened(2)
+  assert.equal(drop.count("server/discover"), 3)
+  assert.equal(drop.count("events/list"), 2)
+})
+
 for (const delivery of [["push", "poll"], ["push"]])
   test(`a mention wakes the session over the open stream when Drop offers ${delivery.join(" and ")}`, async () => {
     drop.delivery = delivery
