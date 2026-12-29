@@ -16,7 +16,7 @@ const root = fileURLToPath(new URL("../../", import.meta.url))
 const modules = new Map()
 const candidates = []
 let styles = dockStyles
-for (const name of ["ViewerReviewDock", "ViewerFolderNav", "ViewerFolderCells", "ViewerMoreMenu"]) {
+for (const name of ["ViewerReviewDock", "ViewerTabs", "ViewerFolderNav", "ViewerFolderCells", "ViewerMoreMenu"]) {
   const { descriptor } = parse(readFileSync(`${root}app/components/viewer/${name}.vue`, "utf8"))
   const id = `data-v-${name}`
   let code = transpileModule(compileScript(descriptor, { id, inlineTemplate: true }).content, {
@@ -65,6 +65,7 @@ const entry = `
   import { PopoverRoot, PopoverTrigger, PopoverPortal, PopoverContent } from "reka-ui"
   import { createMemoryHistory, createRouter } from "vue-router"
   import Dock from "ViewerReviewDock"
+  import ViewerTabs from "ViewerTabs"
   import FolderNav from "ViewerFolderNav"
   import FolderCells from "ViewerFolderCells"
   import { KIND_ICONS, KIND_LABELS } from "${root}app/utils/format.ts"
@@ -149,7 +150,7 @@ const entry = `
           items: folder.items.value,
           at: folder.at.value,
           to: folder.to,
-          variant: params.has("tabs") ? "tabs" : counter ? "counter" : "dots",
+          variant: counter ? "counter" : "dots",
           open: folder.listOpen.value,
           "onUpdate:open": (value) => (folder.listOpen.value = value),
           onShow: folder.show,
@@ -171,6 +172,14 @@ const entry = `
           onStep: (by) => (window.inbox.push(by), (inboxAt.value += by)),
         })
       if (params.has("inbox")) return () => [inboxNav(), Vue.h("output", { id: "at" }, String(inboxAt.value))]
+      if (params.has("tabs")) return () => [
+        Vue.h(ViewerTabs,{drops:folder.items.value,current:drop.value.id}),
+        Vue.h("output",{id:"at"},drop.value.id),
+      ]
+      if (params.has("canvas")) {
+        const canvas=Vue.ref({canvas:true,current:0,variants:[{id:"a",label:"One"},{id:"b",label:"Two"}]})
+        return () => Vue.h(ViewerTabs,{canvas:canvas.value,onPick:i=>{canvas.value.current=i;canvas.value.canvas=false},onCanvas:()=>canvas.value.canvas=true})
+      }
       const docked = params.has("docked")
       return () => [
         Vue.h(Dock, { open: false, heading: "none", overlay: true, folded: params.has("zen"), docked, bare: docked }, {
@@ -357,7 +366,7 @@ test("moving between tabs updates only the two highlights and keeps changed sibl
   await using browser = await chromium.launch()
   const page = await browser.newPage()
   await open(page, "?long&tabs")
-  const tabs = page.locator('[data-usage="folder-tab"]')
+  const tabs = page.locator('[data-usage="related-tab"]')
   await tabs.first().waitFor()
   await page.evaluate(() => (window.linkRenders = 0))
   await page.keyboard.press("j")
@@ -372,9 +381,21 @@ test("moving between tabs updates only the two highlights and keeps changed sibl
   })
   const changed = tabs.nth(3)
   assert.equal(await changed.getAttribute("title"), "Updated")
-  assert.equal(await changed.getAttribute("href"), "/drops/d3?in=f")
-  assert.ok(await changed.locator('[aria-label="3 new"]').isVisible())
+  assert.equal(await changed.getAttribute("href"), "/drops/d3")
+  assert.equal(await changed.textContent(), "Updated")
 }, 30_000)
+
+test("canvas tabs focus an option and return to the overview", async () => {
+  await using browser = await chromium.launch()
+  const page = await browser.newPage()
+  await open(page, "?canvas")
+  const current = page.locator("nav [aria-current=page]")
+  assert.equal(await current.innerText(), "Canvas")
+  await page.getByRole("button", { name: "Two" }).click()
+  assert.equal(await current.innerText(), "Two")
+  await page.getByRole("button", { name: "Canvas" }).click()
+  assert.equal(await current.innerText(), "Canvas")
+}, 30000)
 
 test("a press that lands while the previous item loads moves the dot, and only the item the presses stop on opens", async () => {
   await using browser = await chromium.launch()

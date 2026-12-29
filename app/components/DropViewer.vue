@@ -1019,9 +1019,6 @@ const inFolder = useFolderReview(drop, {
     !inboxStep && !editing.value && !live.opening.value && !trashed.value && !older.value && !shownVersion.value,
 })
 const { items: folderItems, at: folderAt, listOpen: folderListOpen, shown: folderShown } = inFolder
-const folderTabs = computed(
-  () => !inInbox.value && !zenOn.value && !trashed.value && folderAt.value >= 0 && folderItems.value.length > 1,
-)
 async function addToFolder(create: (parent: { id: string }) => Promise<{ id: string } | undefined>, query = "") {
   const folder = drop.value.folderReview?.folder
   const added = folder && (await create(folder))
@@ -1463,7 +1460,7 @@ const relatesTo = computed(() =>
 )
 const related = ref<RelatedDrop[]>([])
 watch(
-  () => (drop.value.kind === "markdown" ? relatesTo.value : undefined),
+  relatesTo,
   async (id) => {
     related.value = []
     if (!id) return
@@ -1475,6 +1472,28 @@ watch(
   },
   { immediate: true },
 )
+
+const showTabs = computed(
+  () =>
+    !phone.value &&
+    !inInbox.value &&
+    !zenOn.value &&
+    !trashed.value &&
+    !editing.value &&
+    !lightbox.value &&
+    !shownVersion.value,
+)
+const canvasTabs = computed(() => {
+  const prototype = variants.value
+  return showTabs.value && prototype && !prototype.immersive && prototype.variants.length > 1 ? prototype : null
+})
+const relatedTabs = computed(() => {
+  if (!showTabs.value || !related.value.length || canvasTabs.value) return []
+  const { id, title, kind } = drop.value
+  return [{ id, title, kind }, ...related.value].sort(
+    (a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id),
+  )
+})
 
 function viewsFact(views: { person: number; anonymous: number; agent: number }): DocHeaderFact {
   const total = views.person + views.anonymous + views.agent
@@ -4009,29 +4028,13 @@ watch(
       :ui="{ body: 'p-0 sm:p-0 gap-0 sm:gap-0 overflow-hidden' }"
     >
       <template #body>
-        <LazyViewerFolderNav
-          v-if="folderTabs && drop.folderReview"
-          :open="!phone && folderListOpen"
-          :at="folderAt"
-          :folder="drop.folderReview.folder.title"
-          :items="folderItems"
-          :list="{ to: inFolder.to(drop.folderReview.folder), items: folderItems, link: inFolder.to }"
-          :plain="!folderShown"
-          :to="inFolder.to"
-          variant="tabs"
-          @update:open="folderListOpen = $event"
-          @show="inFolder.show"
-        >
-          <template v-if="drop.folderReview.adds" #add>
-            <LazyNewMenu
-              compact
-              :folder="false"
-              @board="addToFolder(createBoard)"
-              @doc="addToFolder(createDoc, '?edit=1')"
-              @site="newSite(drop.folderReview.folder)"
-            />
-          </template>
-        </LazyViewerFolderNav>
+        <LazyViewerTabs
+          v-if="canvasTabs"
+          :canvas="canvasTabs"
+          @pick="picker('show', $event)"
+          @canvas="picker('canvas')"
+        />
+        <LazyViewerTabs v-else-if="relatedTabs.length" :drops="relatedTabs" :current="drop.id" />
         <LazyUiAlert
           v-if="owner && trashed"
           :actions="[
@@ -4437,12 +4440,12 @@ watch(
                 @edit="startEdit()"
               />
               <LazyViewerItemsTab
-                v-if="variants && !variants.canvas && !editing && !lightbox && !shownVersion"
+                v-if="variants && !canvasTabs && !variants.canvas && !editing && !lightbox && !shownVersion"
                 :state="variants"
                 @command="picker"
               />
             </template>
-            <template v-if="folderShown && !folderTabs && drop.folderReview" #below>
+            <template v-if="folderShown && drop.folderReview" #below>
               <div class="max-sm:hidden">
                 <LazyViewerFolderNav
                   :open="!phone && folderListOpen"
@@ -4455,7 +4458,17 @@ watch(
                   @update:open="folderListOpen = $event"
                   @show="inFolder.show"
                   @step="inFolder.step"
-                />
+                >
+                  <template v-if="drop.folderReview.adds" #add>
+                    <LazyNewMenu
+                      compact
+                      :folder="false"
+                      @board="addToFolder(createBoard)"
+                      @doc="addToFolder(createDoc, '?edit=1')"
+                      @site="newSite(drop.folderReview.folder)"
+                    />
+                  </template>
+                </LazyViewerFolderNav>
               </div>
             </template>
             <template #panel>
@@ -4578,7 +4591,7 @@ watch(
                   <ViewerPresence :people="presence.people.value" />
                 </UiButton>
               </UiTooltip>
-              <LazyViewerResources v-if="hasLinks" :related-to="relatesTo" :resources="drop.resources ?? []" />
+              <LazyViewerResources v-if="hasLinks" :related="related" :resources="drop.resources ?? []" />
               <UiButton
                 v-if="sideReview"
                 aria-controls="drop-review"

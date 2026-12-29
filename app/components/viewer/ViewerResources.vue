@@ -2,22 +2,7 @@
 import { resourceLabel } from "#shared/resources"
 import type { DropResource, RelatedDrop } from "#shared/types"
 
-const props = defineProps<{ resources: DropResource[]; relatedTo?: string }>()
-const related = ref<RelatedDrop[]>([])
-watch(
-  () => props.relatedTo,
-  async (id) => {
-    related.value = []
-    if (!id) return
-    const found = await $fetch<RelatedDrop[]>(`/api/drops/${id}/related`).catch((error: unknown) => {
-      reportClientError("related", error, { drop: id })
-      return []
-    })
-    if (props.relatedTo === id) related.value = found
-  },
-  { immediate: true },
-)
-
+const props = defineProps<{ resources: DropResource[]; related: RelatedDrop[] }>()
 const label = (resource: DropResource) => {
   const host = new URL(resource.url).hostname.replace(/^www\./, "")
   return { ...resource, label: resourceLabel(resource), host: resource.title ? host : "" }
@@ -25,13 +10,13 @@ const label = (resource: DropResource) => {
 type Row = { key: string; drop?: RelatedDrop; link?: ReturnType<typeof label> }
 const rows = computed<Row[]>(() => [
   ...props.resources.map((resource) => ({ key: resource.url, link: label(resource) })),
-  ...related.value.flatMap((drop) => [
+  ...props.related.flatMap((drop) => [
     { key: drop.id, drop },
     ...drop.links.map((resource) => ({ key: resource.url, link: label(resource) })),
   ]),
 ])
 const count = computed(() => rows.value.length)
-const chipUrls = computed(() => [...props.resources, ...related.value.flatMap((drop) => drop.links)].map((r) => r.url))
+const chipUrls = computed(() => [...props.resources, ...props.related.flatMap((drop) => drop.links)].map((r) => r.url))
 const shown = computed(() => chipUrls.value.slice(0, 3))
 const more = computed(() => Math.max(0, chipUrls.value.length - shown.value.length))
 const rings =
