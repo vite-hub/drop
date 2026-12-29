@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import type { ViewerVariants } from "~/composables/useViewerFrame"
+import type { PickerCommand, ViewerVariants } from "~/composables/useViewerFrame"
 import type { DropSummary } from "#shared/types"
+import { pickerKey } from "~/utils/picker-key"
 
 const props = defineProps<{
   drops?: Pick<DropSummary, "id" | "title" | "kind">[]
   current?: string
   canvas?: ViewerVariants
 }>()
-defineEmits<{ pick: [index: number]; canvas: [] }>()
+const emit = defineEmits<{ command: [command: PickerCommand, index?: number] }>()
 const tabs = useTemplateRef<HTMLElement>("tabs")
 watchEffect(
   () => {
@@ -21,11 +22,12 @@ watchEffect(
 <template>
   <nav
     ref="tabs"
+    @keydown="canvas && pickerKey($event, canvas.variants.length, emit)"
     :aria-label="canvas ? 'Canvas options' : 'Related drops'"
     class="flex h-10 shrink-0 items-center gap-1 overflow-x-auto border-b border-default px-2 text-xs [scrollbar-width:none]"
   >
     <template v-if="canvas">
-      <button type="button" :aria-current="canvas.canvas ? 'page' : undefined" @click="$emit('canvas')">
+      <button type="button" :aria-current="canvas.canvas ? 'page' : undefined" @click="emit('command', 'canvas')">
         <Icon name="i-mingcute-grid-line" /> Canvas
       </button>
       <button
@@ -34,7 +36,7 @@ watchEffect(
         type="button"
         :title="item.note || item.label"
         :aria-current="!canvas.canvas && canvas.current === index ? 'page' : undefined"
-        @click="$emit('pick', index)"
+        @click="emit('command', 'show', index)"
       >
         <Icon name="i-mingcute-layout-line" />
         <span class="truncate">{{ item.label || item.id }}</span>

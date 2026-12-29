@@ -178,7 +178,14 @@ const entry = `
       ]
       if (params.has("canvas")) {
         const canvas=Vue.ref({canvas:true,current:0,variants:[{id:"a",label:"One"},{id:"b",label:"Two"}]})
-        return () => Vue.h(ViewerTabs,{canvas:canvas.value,onPick:i=>{canvas.value.current=i;canvas.value.canvas=false},onCanvas:()=>canvas.value.canvas=true})
+        function onCommand(command, index) {
+          const state = canvas.value
+          state.canvas = command === "canvas"
+          if (command === "show") state.current = index
+          if (command === "next") state.current++
+          if (command === "prev") state.current--
+        }
+        return () => Vue.h(ViewerTabs, { canvas: canvas.value, onCommand })
       }
       const docked = params.has("docked")
       return () => [
@@ -248,6 +255,7 @@ const entry = `
 `
 const bundle = await build({
   configFile: false,
+  resolve: { alias: { "~": root + "app" } },
   logLevel: "silent",
   define: { "process.env.NODE_ENV": JSON.stringify("production") },
   plugins: [
@@ -392,6 +400,18 @@ test("canvas tabs focus an option and return to the overview", async () => {
   const current = page.locator("nav [aria-current=page]")
   assert.equal(await current.innerText(), "Canvas")
   await page.getByRole("button", { name: "Two" }).click()
+  assert.equal(await current.innerText(), "Two")
+  await page.keyboard.press("ArrowLeft")
+  assert.equal(await current.innerText(), "One")
+  await page.keyboard.press("ArrowRight")
+  assert.equal(await current.innerText(), "Two")
+  await page.keyboard.press("1")
+  assert.equal(await current.innerText(), "One")
+  await page.keyboard.press("Shift+ArrowRight")
+  assert.equal(await current.innerText(), "One")
+  await page.keyboard.press("Escape")
+  assert.equal(await current.innerText(), "Canvas")
+  await page.keyboard.press("2")
   assert.equal(await current.innerText(), "Two")
   await page.getByRole("button", { name: "Canvas" }).click()
   assert.equal(await current.innerText(), "Canvas")

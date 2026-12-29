@@ -4028,12 +4028,7 @@ watch(
       :ui="{ body: 'p-0 sm:p-0 gap-0 sm:gap-0 overflow-hidden' }"
     >
       <template #body>
-        <LazyViewerTabs
-          v-if="canvasTabs"
-          :canvas="canvasTabs"
-          @pick="picker('show', $event)"
-          @canvas="picker('canvas')"
-        />
+        <LazyViewerTabs v-if="canvasTabs" :canvas="canvasTabs" @command="picker" />
         <LazyViewerTabs v-else-if="relatedTabs.length" :drops="relatedTabs" :current="drop.id" />
         <LazyUiAlert
           v-if="owner && trashed"
