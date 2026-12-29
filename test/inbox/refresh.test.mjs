@@ -349,3 +349,55 @@ test("a network timeout leaves the saved Inbox visible", async () => {
   await list.refresh()
   assert.deepEqual(list.items.value, saved.items)
 })
+
+test("older pages after an empty page show each message once and keep its first copy", async () => {
+  const backend = server(0)
+  backend.answer = (cursor) => {
+    backend.calls.push(cursor ?? "first")
+    if (!cursor) return { items: [], next: "a" }
+    if (cursor === "a") return { items: [item(1)], next: "b" }
+    return { items: [item(1, { body: "stale" }), item(2)] }
+  }
+  const { list } = await setup(backend)
+  await list.refresh()
+  await list.more()
+  await list.more()
+  assert.deepEqual(backend.calls, ["first", "a", "b"])
+  assert.deepEqual(list.items.value, [item(1), item(2)])
+  await list.refresh()
+  assert.deepEqual(list.items.value, [item(1), item(2)])
+  assert.equal(list.next.value, undefined)
+})
+
+test("refreshing through empty older pages does not offer the same pages again", async () => {
+  const backend = server(4)
+  const { list } = await setup(backend)
+  await load(backend, list, 2)
+  backend.answer = (cursor) => {
+    backend.calls.push(cursor ?? "first")
+    if (!cursor) return { items: [item(1)], next: "a" }
+    return { items: [], next: cursor === "a" ? "b" : undefined }
+  }
+  await list.refresh()
+  assert.deepEqual(backend.calls, ["first", "a", "b"])
+  assert.equal(list.next.value, undefined)
+  assert.deepEqual(ids(list), ["m:001"])
+  backend.calls.length = 0
+  await list.refresh()
+  assert.deepEqual(backend.calls, ["first", "a", "b"])
+  assert.equal(list.next.value, undefined)
+})
+
+test("refresh keeps older pages loaded while the first request is pending", async () => {
+  const backend = server(6)
+  const { hold, list } = await setup(backend)
+  await load(backend, list, 1)
+  const release = hold(undefined)
+  const refreshing = list.refresh()
+  await list.more()
+  assert.equal(ids(list).length, 6)
+  release()
+  await refreshing
+  assert.equal(ids(list).length, 6)
+  assert.equal(list.next.value, undefined)
+})
