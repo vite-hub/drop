@@ -16,9 +16,10 @@ Wakes a Codex or Claude Code session when someone mentions it or replies to it o
 Sign in once first: drop-inbox login
 
 Commands:
+  publish                                 Read MCP publish arguments as JSON from stdin and connect this session
   hook codex|claude                       PreToolUse hook for automatic connection on publish
   connect [codex|claude <session-id>]     Let Drop wake this session. Inside a session, run it without arguments.
-      --drop <id>                         Register the session on this drop (repeatable)
+      --drop <id>                         Receive feedback after a browser publish (repeatable)
       --cwd <folder>                      The session's folder (default: this one)
       --key-stdin                         Read the agentKey the session already uses from stdin
   list                                    The connected sessions
@@ -574,12 +575,33 @@ async function bind({ agent, session, cwd, base, env, store, given, manual }) {
       const drop = dropClient(base, { env, fetch: manual.fetch })
       if (manual.ids) writeJson(pending, { key })
       for (const id of manual.ids ?? [undefined])
-        await drop.mentions(id ? { key, agent: { harness: HARNESS[agent] }, id } : { key })
+        await drop.mentions(id ? { action: "connect", key, agent: { harness: HARNESS[agent] }, id } : { key })
     }
     store.set({ agent, session, cwd, home: env[HOME_VARIABLE[agent]] || undefined, origin: base.origin, key })
     rmSync(pending, { force: true })
     return key
   })
+}
+
+async function publishDrop({ args, env, stdin, store, service, fetch, out, err }) {
+  if (args.length) throw new UsageError("Usage: drop-mentions publish < input.json")
+  const [agent, session] = currentSession(env)
+  const input = JSON.parse(await stdin())
+  if (!input || typeof input !== "object" || Array.isArray(input)) throw new UsageError("Expected publish arguments.")
+  const base = endpoint(env)
+  const key = await bind({ agent, session, cwd: process.cwd(), base, env, store })
+  if (!key) throw new UsageError("This session is connected to another Drop or harness.")
+  const client = dropClient(base, { env, fetch })
+  const result = await client.rpc("tools/call", { name: "publish", arguments: { ...input, agentKey: key } })
+  if (result.isError)
+    throw new Error(
+      result.content
+        .map((block) => block.text)
+        .join(" ")
+        .replaceAll(key, "[key]"),
+    )
+  out(JSON.stringify(result.structuredContent))
+  err(await startListener({ service, env, fetch, base, key }))
 }
 
 async function publishHook({ args, env, stdin, store, service, out, err }) {
@@ -658,6 +680,8 @@ export async function run(argv, { env = process.env, fetch = globalThis.fetch, s
   if (Object.keys(values).length) throw new UsageError(`"${command}" takes no options. Run: drop-mentions help`)
   const log = (session, text) => err(`${new Date().toISOString()} ${session.slice(0, 8)} ${text}`)
   switch (command) {
+    case "publish":
+      return publishDrop({ args, env, stdin, store, service, fetch, out, err })
     case "hook":
       return publishHook({ args, env, stdin, store, service, out, err })
     case "disconnect":

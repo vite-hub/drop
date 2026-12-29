@@ -146,6 +146,24 @@ test("agent mentions reach only the selected session once per chat, comment and 
   )
 })
 
+test("connecting after a browser publish routes the first ordinary comment only to the publisher's first session", async () => {
+  const teammate = { ...mate, actorKind: "agent", actorName: "Codex" }
+  await pull({ action: "connect", id: "doc" }, teammate)
+  await pull({ action: "connect", id: "doc" })
+  await pull({ action: "connect", id: "doc", key: other })
+  const created = await ask(ada, comment, "/api/drops/doc/comments", {
+    id: "doc",
+    method: "POST",
+    body: { kind: "page", selector: "", ox: 0, oy: 0, body: "Move this tab." },
+  })
+  assert.equal(created.status, 200, created.text)
+  const { pending } = await pull()
+  assert.equal(pending.length, 1)
+  assert.ok(pending[0].eventId && pending[0].wake !== false)
+  assert.deepEqual((await pull({ key: other })).pending, [])
+  assert.deepEqual((await pull({}, teammate)).pending, [])
+})
+
 test("a poll answer reaches the publisher of its exact version", async () => {
   await poll()
   await answer({ options: [1] })
