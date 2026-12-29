@@ -36,13 +36,16 @@ const build = new Function(
   ).outputText,
 )
 
-test("placed comments are acknowledged once mounted even with another tab selected", async () => {
+test("placed comments are acknowledged only when mounted with the Drop source visible", async () => {
   const { fetch, scope, view } = viewer()
   try {
     view.reviewLayout.value.commentsPlaced = true
     await nextTick()
     assert.equal(fetch.mock.calls.length, 0)
-    view.commentsRef.value = {}
+    view.commentsRef.value = { showsDrop: false }
+    await nextTick()
+    assert.equal(fetch.mock.calls.length, 0)
+    view.commentsRef.value.showsDrop = true
     await nextTick()
     assert.deepEqual(fetch.mock.calls[0], ["/api/drops/doc/seen", { method: "PUT", body: { messages: ["first"] } }])
   } finally {

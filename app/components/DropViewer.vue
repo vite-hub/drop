@@ -207,7 +207,11 @@ const siteRef = useTemplateRef<{
   pending: boolean
   showPreview: () => void
 }>("siteRef")
-const commentsRef = useTemplateRef<{ focusComposer: () => void; focusComment: (id: string) => void }>("commentsRef")
+const commentsRef = useTemplateRef<{
+  showsDrop: boolean
+  focusComposer: () => void
+  focusComment: (id: string) => void
+}>("commentsRef")
 const chatRef = useTemplateRef<{ focus: () => void }>("chatRef")
 const reviewDock = useTemplateRef<InstanceType<typeof ViewerReviewDock>>("reviewDock")
 const moreMenu = useTemplateRef<InstanceType<typeof ViewerMoreMenu>>("moreMenu")
@@ -3143,6 +3147,7 @@ const seenList = computed(() => {
   if (lightbox.value) {
     if (!selected || !pinThread.value || !imageComments.value.some((comment) => comment.id === selected)) return null
   } else if (!listShown.value && !(commentsRef.value && reviewLayout.value?.commentsPlaced)) return null
+  if (!selected && commentsRef.value?.showsDrop === false) return null
   return publishedComments.value.flatMap((comment) => {
     if (selected ? comment.id !== selected : activityScope.value && !activityScope.value.includes(comment.id)) return []
     if (!selected && comment.resolved !== (commentsStatus.value === "resolved")) return []

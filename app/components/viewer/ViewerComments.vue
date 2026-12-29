@@ -23,12 +23,6 @@ const github = injectGitHubComments()
 const linked = computed(() => Boolean(github?.linked.value))
 const root = useTemplateRef<HTMLElement>("root")
 const siteFields = injectSiteCommentFields()
-defineExpose({
-  focusComposer: () => root.value?.querySelector<HTMLElement>("[data-slot='comment-panel-composer'] textarea")?.focus(),
-  focusComment: (id: string) =>
-    root.value?.querySelector<HTMLButtonElement>(`[data-thread-id="${CSS.escape(id)}"]`)?.focus(),
-})
-
 const suggestions = computed(() => {
   const rows = new Map<string, { quote: string; suggestion: string }>()
   for (const { id, quote, suggestion } of props.comments)
@@ -51,6 +45,13 @@ const SOURCES = [
   { id: "drop", label: "Drop", icon: "i-mingcute-document-2-line" },
 ]
 const activeSources = ref(SOURCES.map(({ id }) => id))
+defineExpose({
+  showsDrop: computed(() => !linked.value || activeSources.value.includes("drop")),
+  focusComposer: () => root.value?.querySelector<HTMLElement>("[data-slot='comment-panel-composer'] textarea")?.focus(),
+  focusComment: (id: string) =>
+    root.value?.querySelector<HTMLButtonElement>(`[data-thread-id="${CSS.escape(id)}"]`)?.focus(),
+})
+
 const dropComments = computed(() => {
   const rows = new Map<string, DropComment>()
   for (const comment of props.comments) {
