@@ -353,6 +353,7 @@ function mountViewer(drop) {
   const dark = ref("light")
   const neighbour = ref({ id: "b", kind: "markdown", version: 1, content: "# B", html: "<h1>B</h1>" })
   const deferAttachments = vi.fn((item) => item.html ?? "")
+  const sent = []
   let readSpares
   let receive
   for (const [name, value] of Object.entries({
@@ -376,7 +377,7 @@ function mountViewer(drop) {
     useViewerQuiz: () => ({ receive: () => {} }),
     useDropFrame: (_frame, _origin, _spares, handler) => {
       receive = handler
-      return { ready: ref(false), send: () => {} }
+      return { ready: ref(false), send: (message) => sent.push(message) }
     },
     useDocFrames: (_current, spares) => {
       readSpares = spares
@@ -405,8 +406,32 @@ function mountViewer(drop) {
       },
     }),
   )
-  return { scope, dark, viewer, neighbour, deferAttachments, readSpares, receive }
+  return { scope, dark, viewer, neighbour, deferAttachments, readSpares, receive, sent }
 }
+
+test("a cold HTML host receives the complete prototype once without loading the Markdown renderer", async () => {
+  const renderer = vi.fn(() => documents)
+  vi.doMock("../../shared/documents.ts", renderer)
+  const drop = ref({
+    id: "prototype",
+    kind: "html",
+    contentOrigin: "https://prototype.example",
+    content: '<section data-variant="One">Screen</section>',
+  })
+  const { scope, receive, sent } = mountViewer(drop)
+  try {
+    receive({ type: "host", path: "/" })
+    await vi.dynamicImportSettled()
+    const pages = sent.filter((message) => message.type === "document")
+    assert.equal(pages.length, 1)
+    assert.match(pages[0].html, /<script data-drop-picker>/)
+    assert.equal(renderer.mock.calls.length, 0)
+  } finally {
+    vi.doUnmock("../../shared/documents.ts")
+    scope.stop()
+    vi.unstubAllGlobals()
+  }
+})
 
 test("an HTML update waits for the new image before replacing the visible frame", async () => {
   const image = Promise.withResolvers()
