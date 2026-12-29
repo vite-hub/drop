@@ -59,15 +59,9 @@ export function useInbox(view: "pending" | "done" = "pending", folder?: () => st
   let again = false
   const readMeanwhile = new Set<string>()
 
-  function loadedCount() {
-    return new Set([...page.data.value.items, ...(older.value?.items ?? [])].map((item) => item.id)).size
-  }
-
   async function reload() {
     const requested = key()
     const owner = delivery.account()
-    const count = loadedCount()
-    const previousPages = older.value?.pages ?? 0
     const firstPageBeforeRefresh = page.data.value
     readMeanwhile.clear()
     await page.refresh()
@@ -77,6 +71,9 @@ export function useInbox(view: "pending" | "done" = "pending", folder?: () => st
       if (readMeanwhile.size) setRead(readMeanwhile, true)
       return
     }
+    const loaded = [...firstPageBeforeRefresh.items, ...(older.value?.items ?? [])]
+    const count = new Set(loaded.map((item) => item.id)).size
+    const previousPages = older.value?.pages ?? 0
     const seen = new Set(page.data.value.items.map((item) => item.id))
     const fetched: InboxItem[] = []
     let cursor = page.data.value.next

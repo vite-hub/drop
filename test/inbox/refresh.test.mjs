@@ -387,3 +387,17 @@ test("refreshing through empty older pages does not offer the same pages again",
   assert.deepEqual(backend.calls, ["first", "a", "b"])
   assert.equal(list.next.value, undefined)
 })
+
+test("refresh keeps older pages loaded while the first request is pending", async () => {
+  const backend = server(6)
+  const { hold, list } = await setup(backend)
+  await load(backend, list, 1)
+  const release = hold(undefined)
+  const refreshing = list.refresh()
+  await list.more()
+  assert.equal(ids(list).length, 6)
+  release()
+  await refreshing
+  assert.equal(ids(list).length, 6)
+  assert.equal(list.next.value, undefined)
+})
