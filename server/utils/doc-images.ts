@@ -14,7 +14,7 @@ import { imageDrop } from "./comment-images"
 import { type DropRow, findDrop, permissions, storageFailure } from "./drops"
 import { deleteBlobKeys } from "./drops/write"
 import type { Identity } from "./identity"
-import { withDropQuota } from "./quotas"
+import { getUsage, withDropQuota } from "./quotas"
 import { seal, unseal } from "./review"
 
 const MAX_DOC_IMAGES = 30
@@ -196,6 +196,13 @@ export async function signImageUpload(
     method: "PUT" as const,
     expiresAt: new Date(ticket.e).toISOString(),
   }
+}
+
+export async function tightImageStorage(ownerId: string, images: number) {
+  const { enabled, bytes } = await getUsage(ownerId)
+  if (!enabled || bytes.limit === null) return undefined
+  const left = Math.max(0, bytes.limit - bytes.used)
+  return left < images * MAX_FILE_BYTES ? left : undefined
 }
 
 export async function readImageUpload(event: H3Event, sealed: string, now = Date.now()) {

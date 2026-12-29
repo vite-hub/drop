@@ -8,6 +8,7 @@ const { default: imagePut } = await import("../../server/api/uploads/images/[tic
 const { default: uploadPut } = await import("../../server/api/uploads/[ticket].put.ts")
 const { deleteDrop, deleteExpiredDrops, findDrop } = await import("../../server/utils/drops.ts")
 const { drainBlobCleanup } = await import("../../server/utils/drops/write.ts")
+const { getUsage } = await import("../../server/utils/quotas.ts")
 const { requireBlobAccess } = await import("../../server/utils/content-access.ts")
 const { default: membersOnly } = await import("../../server/middleware/0.2.members-only.ts")
 
@@ -562,4 +563,22 @@ test("a signed file rejects missing keep reasons and duplicate image names befor
   assert.match((await call({ file, lifetime: "keep" })).message, /keepReason/)
   const images = [{ name: "A.png" }, { name: "A.png" }]
   assert.match((await call({ file, images, lifetime: "review" })).message, /twice/)
+})
+
+test("a publish with images says how much storage is left when they may not fit", async () => {
+  state.quotasEnabled = true
+  const roomy = await call({ markdown: "![](./A.png)", images: [{ name: "A.png" }], lifetime: "review" })
+  assert.equal(roomy.structuredContent.storageLeftBytes, undefined)
+  assert.doesNotMatch(roomy.content[0].text, /Storage left/)
+
+  const { bytes } = await getUsage("owner")
+  insertDrop("full", { size: bytes.limit - bytes.used - 2048, blob_key: "full.md" })
+  const tight = await call({ markdown: "![](./B.png)", images: [{ name: "B.png" }], lifetime: "review" })
+  const left = tight.structuredContent.storageLeftBytes
+  assert.ok(left > 0 && left < 2048, `the doc itself took some of the 2048 bytes: ${left}`)
+  assert.match(tight.content[0].text, new RegExp(`Storage left: ${Math.floor(left / 1024)} KiB for this image`))
+
+  const [image] = tight.structuredContent.images
+  await assert.rejects(upload(image.uploadUrl, Buffer.concat([png, Buffer.alloc(left)])), /Plan limit for storage/)
+  assert.equal((await upload(image.uploadUrl)).fileUrl, image.fileUrl, "an image within the storage left is stored")
 })
