@@ -26,7 +26,7 @@ export default defineMcpTool({
         v.pipe(
           v.string(),
           v.description(
-            "Search titles, filenames, slugs, notes and saved URLs. For example, #12 finds a link to PR 12. Outside Trash and Shared with me, also search document text, resources and earlier version notes.",
+            "Search by label ID (VHUB-58), title, filename, slug, note or saved URL. #12 finds a link to PR 12. Outside Trash and Shared with me, also search document text, resources and earlier version notes.",
           ),
         ),
       ),
@@ -70,10 +70,12 @@ export default defineMcpTool({
         (!kind || drop.kind === kind) &&
         (shared === undefined || (drop.share !== "private") === shared) &&
         (!(trash || sharedWithMe) ||
-          words.every((word) =>
-            `${drop.title} ${drop.filename} ${drop.slug} ${drop.note ?? ""} ${drop.href ?? ""}`
-              .toLowerCase()
-              .includes(word),
+          words.every(
+            (word) =>
+              drop.label?.id.toLowerCase() === word ||
+              `${drop.title} ${drop.filename} ${drop.slug} ${drop.note ?? ""} ${drop.href ?? ""}`
+                .toLowerCase()
+                .includes(word),
           )),
     )
     const drops = matched.slice(0, limit).map((drop) => mcpDrop(drop, event.url.origin))

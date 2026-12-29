@@ -1,5 +1,5 @@
 import { Buffer } from "node:buffer"
-import { and, eq, inArray, isNotNull, isNull, type SQL, sql } from "drizzle-orm"
+import { and, eq, inArray, isNotNull, isNull, or, type SQL, sql } from "drizzle-orm"
 import { blob } from "vite-hub/blob"
 import { db } from "vite-hub/database"
 import { drops, dropTexts, dropVersions } from "../databases/default/index"
@@ -90,10 +90,18 @@ const named = sql`lower(${drops.title} || ' ' || ${drops.filename} || ' ' || coa
 const like = (text: SQL | typeof dropTexts.text | typeof dropVersions.note, pattern: string) =>
   sql`${text} LIKE ${pattern} ESCAPE '\\'`
 
+const labelMatch = (word: string) =>
+  /^[a-z]{4}-\d+$/.test(word)
+    ? sql`(${drops.labelKey} || '-' || ${drops.labelNumber}) IS ${word.toUpperCase()}`
+    : undefined
+
 const nameFlags = (words: string[]) =>
   words.length
     ? sql`(SELECT ${sql.join(
-        words.map((word, bit) => sql`((${like(sql`name`, namePattern(word))}) << ${sql.raw(`${bit}`)})`),
+        words.map((word, bit) => {
+          const match = or(labelMatch(word), like(sql`name`, namePattern(word)))
+          return sql`((${match}) << ${sql.raw(`${bit}`)})`
+        }),
         sql` | `,
       )} FROM (SELECT ${named} AS name))`
     : sql`0`
@@ -122,12 +130,17 @@ function cleanSnippet(snippet: string | null) {
 
 export async function searchDrops(where: SQL | undefined, words: string[], limit: number) {
   const every = sql.raw(`${2 ** words.length - 1}`)
+  const query = words.join(" ")
+  const priority = sql`CASE
+    WHEN ${labelMatch(query) ?? sql`0`} THEN 3
+    WHEN lower(${drops.title}) = ${query} THEN 2
+    ELSE 1 END`
   const elsewhere = words.map(
     (word, bit) =>
       sql`(found.words >> ${sql.raw(`${bit}`)} & 1 OR ${like(dropTexts.text, likePattern(word))} OR EXISTS (SELECT 1 FROM ${dropVersions} WHERE ${dropVersions.dropId} = found.id AND ${like(dropVersions.note, likePattern(word))}))`,
   )
-  const hits = sql`(WITH found AS MATERIALIZED (SELECT ${drops.id} AS id, ${drops.updatedAt} AS at, ${nameFlags(words)} AS words FROM ${drops} WHERE ${where ?? sql`1`})
-    SELECT id, at, NULL AS snippet, 1 AS named FROM (SELECT id, at FROM found WHERE words = ${every} ORDER BY at DESC LIMIT ${limit})
+  const hits = sql`(WITH found AS MATERIALIZED (SELECT ${drops.id} AS id, ${drops.updatedAt} AS at, ${nameFlags(words)} AS words, ${priority} AS priority FROM ${drops} WHERE ${where ?? sql`1`})
+    SELECT * FROM (SELECT id, at, NULL AS snippet, priority FROM found WHERE words = ${every} ORDER BY priority DESC, at DESC LIMIT ${limit})
     UNION ALL
     SELECT id, at, snippet, 0 FROM (SELECT found.id, found.at, ${snippetOf(words)} AS snippet FROM found LEFT JOIN ${dropTexts} ON ${dropTexts.dropId} = found.id
       WHERE ${sql.join([sql`found.words <> ${every}`, ...elsewhere], sql` AND `)}
@@ -137,7 +150,7 @@ export async function searchDrops(where: SQL | undefined, words: string[], limit
     .from(hits)
     .crossJoin(drops)
     .where(eq(drops.id, sql`hits.id`))
-    .orderBy(sql`hits.named DESC`, sql`hits.at DESC`)
+    .orderBy(sql`hits.priority DESC`, sql`hits.at DESC`)
   return rows.map((row) => ({
     drop: row.drop,
     snippet: cleanSnippet(row.snippet),
