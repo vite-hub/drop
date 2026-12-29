@@ -1648,7 +1648,7 @@ await step("18. The Inbox and What’s new share the release’s read state", as
   const { reader, writer } = await openReaders(V1)
   const inbox = (page) => page.locator(BAR).getByRole("button", { name: /^Inbox/ })
   check(!(await inbox(reader).count()), "guests have no Inbox")
-  if (!check(await inbox(writer).isVisible(), "the signed-in reader can open Inbox from the pill")) return
+  if (!check(await until(() => inbox(writer).isVisible()), "the signed-in reader can open Inbox from the pill")) return
   const whatsNew = writer.getByRole("button", { name: /^What's new/ })
   await whatsNew.waitFor()
   await inbox(writer).press("Enter")
