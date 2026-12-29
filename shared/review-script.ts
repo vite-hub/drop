@@ -721,6 +721,7 @@ const EXTENSION_UNFOLD = String.raw`// The content script keeps drafts only for 
   }
   bridge.comment = () => {
     bridge.unfold();
+    if (!paint.hidden) return say("Finish or cancel your drawing before adding a comment.");
     if (!pop.hidden || !draw.hidden) return;
     if (openN !== null && (busy || replyBox.note.value || replyBox.files().length)) return say("Finish your reply before adding a comment.");
     void pressComment(false);

@@ -490,6 +490,24 @@ test("clicking outside or pressing Escape dismisses a comment without sending", 
   assert.equal((await sent(page, "upload")).length, 0)
 }, 30_000)
 
+test("Add comment from the popup preserves an unfinished Marker drawing", async () => {
+  await using browser = await chromium.launch()
+  const { page, ui } = await open(browser)
+  await inject(page)
+  await pickFromMenu(ui, "mark")
+  const done = ui.getByRole("button", { name: "Done", exact: true })
+  await done.waitFor()
+  await page.mouse.move(120, 60)
+  await page.mouse.down()
+  await page.mouse.move(240, 60, { steps: 5 })
+  await page.mouse.up()
+  assert.equal(await done.isEnabled(), true)
+  await page.evaluate(() => globalThis.__dropReviewHost.comment())
+  await ui.getByText("Finish or cancel your drawing before adding a comment.").waitFor()
+  assert.equal(await done.isVisible(), true)
+  assert.equal(await done.isEnabled(), true)
+}, 30_000)
+
 test("Copy comments collects feedback from other pages without opening a window or submitting it", async () => {
   await using browser = await chromium.launch()
   const { page, ui } = await open(browser)
