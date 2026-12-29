@@ -198,7 +198,6 @@ export async function signImageUpload(
   }
 }
 
-/** Storage the owner has left, when the pending images could need more than that. */
 export async function tightImageStorage(ownerId: string, images: number) {
   const { enabled, bytes } = await getUsage(ownerId)
   if (!enabled || bytes.limit === null) return undefined
