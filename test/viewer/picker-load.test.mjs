@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { chromium } from "playwright"
 import { test } from "vite-plus/test"
 const { awaitsPicker, injectRuntime, loadPicker } = await import("../../shared/plan-runtime.ts")
 const { retryingLoad } = await import("../../app/lib/retry-load.ts")
@@ -41,4 +42,26 @@ test("a failed picker chunk is reported and tried again, and a new start retries
   assert.equal(loads, 2, "one try and one retry")
   assert.equal(await down(), false)
   assert.equal(loads, 4, "the next start tries again")
+})
+
+test("the first canvas frame fits all items while fonts are still pending", async ({ onTestFinished }) => {
+  const browser = await chromium.launch()
+  onTestFinished(() => browser.close())
+  const tab = await browser.newPage({ viewport: { width: 1000, height: 700 } })
+  await loadPicker()
+  const items = ["One", "Two", "Three"].map(
+    (name) => `<section id="v-${name}" data-variant="${name}" data-width="800" data-height="500">${name}</section>`,
+  )
+  const html = `<!doctype html><html><head><script>
+    Object.defineProperty(document.fonts, "ready", { value: new Promise(() => {}) })
+  </script></head><body>${items.join("")}</body></html>`
+  await tab.setContent(injectRuntime(html, false, 0, true))
+  const visible = await tab.evaluate(async () => {
+    await new Promise(requestAnimationFrame)
+    return [...document.querySelectorAll("[data-variant]")].filter((item) => {
+      const box = item.getBoundingClientRect()
+      return box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight
+    }).length
+  })
+  assert.equal(visible, items.length)
 })
