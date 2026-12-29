@@ -59,6 +59,11 @@ export const searchWords = (query?: string) =>
     .filter(Boolean)
     .slice(0, 10) ?? []
 
+export const searchTerms = (query = "") => ({
+  query: query.trim().toLowerCase(),
+  words: searchWords(query),
+})
+
 export const searchKinds = (param?: string | null) => DROP_KINDS.filter((kind) => param?.split(",").includes(kind))
 
 export function likePattern(...parts: string[]) {
@@ -128,9 +133,12 @@ function cleanSnippet(snippet: string | null) {
   return `${prefix}${chars.slice(start, end).join("").trim()}${cut ? "…" : ""}`.trim()
 }
 
-export async function searchDrops(where: SQL | undefined, words: string[], limit: number) {
+export async function searchDrops(
+  where: SQL | undefined,
+  { query, words }: ReturnType<typeof searchTerms>,
+  limit: number,
+) {
   const every = sql.raw(`${2 ** words.length - 1}`)
-  const query = words.join(" ")
   const priority = sql`CASE
     WHEN ${labelMatch(query) ?? sql`0`} THEN 3
     WHEN lower(${drops.title}) = ${query} THEN 2

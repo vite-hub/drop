@@ -229,13 +229,21 @@ test("a label finds its drop before newer mentions, even with a one-result limit
   const box = await folder("Research", { share: "private" })
   const plan = await doc("# Launch plan\n\nShip the prototype", { folder: box.id, share: "private" })
   const label = plan.label.id
-  await doc(`# ${label}`, { share: "private" })
+  const mention = await doc(`# ${label}`, { share: "private" })
   const [first] = await searchEverything(owner, label.toLowerCase(), undefined, { limit: 1 })
   assert.equal(first?.id, plan.id)
   assert.deepEqual(titles(await searchEverything(mate, label)), [])
   assert.equal((await call(listTool, { query: `${label} prototype`, folder: box.id })).drops[0]?.id, plan.id)
   await call(updateTool, { id: plan.id, trash: true })
-  assert.equal((await call(listTool, { query: label, trash: true })).drops[0]?.id, plan.id)
+  await call(updateTool, { id: mention.id, trash: true })
+  sql.prepare("UPDATE drops SET trashed_at = trashed_at + 1 WHERE id = ?").run(mention.id)
+  assert.equal((await call(listTool, { query: label, trash: true, limit: 1 })).drops[0]?.id, plan.id)
+})
+
+test("exact titles preserve numeric references", async () => {
+  insertDrop("literal", { title: "PR #12", updated_at: 1 })
+  insertDrop("normalized", { title: "PR 12", updated_at: 2 })
+  assert.deepEqual(titles(await listDrops(owner, undefined, { query: "pr #12", limit: 1 })), ["PR #12"])
 })
 
 test("exact titles outrank newer partial matches before the result limit", async () => {

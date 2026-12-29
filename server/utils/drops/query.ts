@@ -60,7 +60,7 @@ import {
   withAncestors,
 } from "../nodes"
 import { modeFor, shareNow, sharePolicy } from "../share"
-import { searchDrops, searchWords } from "../search"
+import { searchDrops, searchTerms } from "../search"
 import { resourcesOf } from "../resources"
 import { labelsOf } from "../labels"
 import { decisionsOf, picksOf } from "../decisions"
@@ -265,9 +265,14 @@ type Moment = typeof drops.updatedAt | typeof drops.placedAt
 const newest = (where: SQL | undefined, limit: number, by: Moment = drops.updatedAt) =>
   db.select().from(drops).where(where).orderBy(desc(by)).limit(limit)
 
-async function dropsMatching(where: SQL | undefined, words: string[], limit: number, by?: Moment) {
-  if (!words.length) return { rows: await newest(where, limit, by), snippets: undefined }
-  const found = await searchDrops(where, words, limit)
+async function dropsMatching(
+  where: SQL | undefined,
+  terms: ReturnType<typeof searchTerms>,
+  limit: number,
+  by?: Moment,
+) {
+  if (!terms.words.length) return { rows: await newest(where, limit, by), snippets: undefined }
+  const found = await searchDrops(where, terms, limit)
   return { rows: found.map((item) => item.drop), snippets: new Map(found.map((item) => [item.drop.id, item.snippet])) }
 }
 
@@ -350,12 +355,12 @@ export async function listDrops(
     const summaries = await summarize(listed, days, appListing(who.userId, options.appPaths))
     return summaries.sort((a, b) => b.trashedAt! - a.trashedAt!)
   }
-  const words = searchWords(options.query)
-  const deep = words.length > 0 || Boolean(options.kinds?.length)
+  const terms = searchTerms(options.query)
+  const deep = terms.words.length > 0 || Boolean(options.kinds?.length)
   const scope = deep
     ? and(listedNode, ofKinds(options.kinds))
     : and(isNull(drops.parentId), eq(drops.teamFolder, false))
-  const found = await dropsMatching(and(owned, scope, not(inTrash(days))), words, options.limit ?? 500)
+  const found = await dropsMatching(and(owned, scope, not(inTrash(days))), terms, options.limit ?? 500)
   const rows = (await resolveRows(found.rows, days)).filter((row) => !row.expired)
   return summarize(rows, days, { ...appListing(who.userId, options.appPaths), path: deep, snippets: found.snippets })
 }
@@ -391,13 +396,13 @@ export async function listFolder(
   options: { appPaths?: AppPaths; query?: string; kinds?: DropKind[]; who?: Identity | null; limit?: number } = {},
 ): Promise<DropSummary[]> {
   const { days } = expiryPolicy(event)
-  const words = searchWords(options.query)
-  const deep = words.length > 0 || Boolean(options.kinds?.length)
+  const terms = searchTerms(options.query)
+  const deep = terms.words.length > 0 || Boolean(options.kinds?.length)
   const inside = deep ? inArray(drops.parentId, foldersUnder(folder.id)) : eq(drops.parentId, folder.id)
   const owned = folder.teamFolder ? undefined : eq(drops.ownerId, folder.ownerId)
   const found = await dropsMatching(
     and(owned, inside, ofKinds(options.kinds), isNull(drops.trashedAt)),
-    words,
+    terms,
     Math.min(options.limit ?? 500, deep ? 200 : 500),
     deep ? undefined : drops.placedAt,
   )
@@ -1012,7 +1017,7 @@ export async function setPinned(dropId: string, who: Identity, pinned: boolean) 
 
 async function searchShared(
   who: Identity,
-  words: string[],
+  terms: ReturnType<typeof searchTerms>,
   kinds: DropKind[],
   limit: number,
   event?: H3Event,
@@ -1037,7 +1042,7 @@ async function searchShared(
       or(reachable(`"drops"`), inArray(drops.parentId, openFolders)),
       sql`EXISTS (SELECT 1 FROM user u WHERE u.id = ${drops.ownerId} AND coalesce(u.banned, 0) = 0)`,
     ),
-    words,
+    terms,
     limit,
   )
   const { days } = expiryPolicy(event)
@@ -1073,11 +1078,11 @@ export async function searchEverything(
   options: { kinds?: DropKind[]; limit?: number } = {},
 ): Promise<DropSummary[]> {
   const { kinds = [], limit = 30 } = options
-  const words = searchWords(query)
-  if (!words.length && !kinds.length) return []
+  const terms = searchTerms(query)
+  if (!terms.words.length && !kinds.length) return []
   const [own, shared] = await Promise.all([
     listDrops(who, event, { query, kinds, limit }),
-    searchShared(who, words, kinds, limit, event),
+    searchShared(who, terms, kinds, limit, event),
   ])
   return [...own, ...shared]
 }
