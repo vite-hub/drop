@@ -31,7 +31,7 @@ const detail = computed(() => {
 
 <template>
   <li
-    class="group relative grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 py-3 pr-4 transition-colors hover:bg-muted md:grid-cols-[auto_minmax(0,1fr)_8.5rem_8rem_auto]"
+    class="group relative grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 py-3 pr-4 transition-colors hover:bg-muted md:grid-cols-[auto_minmax(0,1fr)_8.5rem_12rem_auto]"
     :class="INDENT[Math.min(depth, INDENT.length - 1)]"
   >
     <button
@@ -123,6 +123,7 @@ const detail = computed(() => {
       :class="shared ? 'text-highlighted' : 'text-muted'"
       :icon="SHARE_ICONS[drop.share]"
       :items="choices"
+      :ui="{ content: 'w-[min(21rem,calc(100vw-2rem))]', itemDescription: 'text-xs whitespace-normal' }"
       :model-value="drop.share"
       size="sm"
       variant="ghost"

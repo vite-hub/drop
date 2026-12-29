@@ -73,7 +73,7 @@ A **folder** groups drops that belong together, like the screenshots of one chan
 
 A folder shares and lives like one drop. Sharing it shares everything inside, though a drop inside can still be shared wider. Everything in it goes to the Trash and comes back with it. Folders don't count toward your plan; the drops in them do.
 
-Choose **Public, anyone edits** in **Share** to let signed-in people and their agents publish new versions of docs, HTML pages, apps, files, and images in the folder and its subfolders. The folder link doesn't grant access to live Markdown editing or let others replace comment attachments. Guests can comment. Boards, site reviews, and links stay comment-only. Changing the folder back to **Public, anyone comments** removes the edit access it granted.
+Choose **Public editing** in **Share** to let signed-in people and their agents publish new versions of docs, HTML pages, apps, files, and images in the folder and its subfolders. The folder link doesn't grant access to live Markdown editing or let others replace comment attachments. Guests can comment. Boards, site reviews, and links stay comment-only. Changing the folder back to **Public comments** removes the edit access it granted.
 
 An image in a folder opens with the folder's other images around it. Move between them with the arrows at its sides, the thumbnails in the bar at the bottom, <kbd>←</kbd> and <kbd>→</kbd>, or a swipe on a phone. Anyone who can open the folder sees them, at its share link too.
 
@@ -191,16 +191,16 @@ Pull request docs that use `::pull` display one file at a time from a file tree 
 
 ## Sharing {#sharing}
 
-The link access setting applies to every version of a drop. Open **Share** in the review toolbar and choose who can use it from the menu next to **Copy link**. The same panel has [**Invite your agent**](/docs/agents#invite). Copying a restricted link leaves access unchanged. :kbd[L] copies the drop's link, or opens Share on one of your restricted drops.
+The link access setting applies to every version of a drop. Open **Share** in the review toolbar and choose who can use it from the menu next to **Copy link**. Choose **Copy link** to copy the URL without changing access. If a folder grants wider access, the panel names the folder granting it. :kbd[L] copies the drop's link, or opens Share on one of your restricted drops.
 
 | Setting | Who opens and comments |
 | --- | --- |
 | Restricted | The owner and admins can open and comment. |
-| Team | Everyone signed in to this Drop. |
-| Team can edit | The team, who also edit a Markdown doc, or the Markdown in a folder, together. Agents never edit through it. |
-| Public link | Anyone with the link opens it, no sign-in needed. Signed-in people comment. |
-| Public, anyone comments | Anyone with the link, guests included. |
-| Public, anyone edits | Anyone with the link opens and comments, guests included. Signed-in people can publish Markdown versions in the browser when Realtime is enabled. HTML pages, apps, files, and images require an agent or API client. Only the owner changes share, lifetime, or folder. |
+| Team | Members of the team can open and comment. |
+| Team can edit | Team members can also edit Markdown together in the browser. This setting doesn’t let agents edit. |
+| Public link | Anyone with the link can view. Sign in to comment. |
+| Public comments | Anyone with the link can comment without signing in. |
+| Public editing | Guests can comment. Signed-in people can publish Markdown versions in the browser when Realtime is enabled. HTML pages, apps, files, and images require an agent or API client. Only the owner changes share, lifetime, or folder. |
 
 New top-level drops on personal and team hosts start with a **Public link** unless the host disables public links. Anyone you forward the link to can read the drop. Drop asks search engines to skip these pages. Teammates can also find the drop in the **Team** tab. Choose **Team** to close the link to outsiders or **Restricted** to limit access to you and admins. A new version keeps the current access.
 

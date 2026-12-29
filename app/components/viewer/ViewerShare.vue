@@ -13,23 +13,29 @@ const open = defineModel<boolean>("open", { default: false })
 const { setShare } = useDropActions()
 const { copy, copied } = useCopy()
 const { data: me } = useMe()
-const shared = computed(() => props.drop.share !== "private")
+const hintId = useId()
 const own = computed<Share>(() => props.drop.ownShare ?? props.drop.share)
 const choices = computed(() => shareItems(me.value, props.drop))
 const forTeam = computed(() => me.value?.mode === "team" || Boolean(props.drop.team))
 
 const saving = ref(false)
+const notify = useNotify()
+const failure = ref<string>()
 async function pick(next: Share) {
   if (saving.value || next === own.value) return
-  if (!shared.value && next !== "private") void copy(props.url)
+  failure.value = undefined
   saving.value = true
-  await setShare(props.drop, next)
+  await setShare(props.drop, next, (error) => {
+    if (open.value) failure.value = notify.problem(error, "Couldn't change sharing")
+    else notify.fail("Couldn't change sharing", error)
+  })
   saving.value = false
 }
 
 const headingId = useId()
 let returnFocus: HTMLElement | undefined
 function focusPanel(event: Event) {
+  failure.value = undefined
   returnFocus =
     props.invoker ??
     props.reference?.querySelector<HTMLElement>('[data-usage="share"], [data-usage="more"]') ??
@@ -59,9 +65,10 @@ const focusReturn = useViewerPopoverReturn(() => emit("restoreFocus", returnFocu
       <div class="flex flex-col gap-3 p-4">
         <div class="flex items-center justify-between gap-2">
           <h2 :id="headingId" class="text-sm text-muted">Share drop</h2>
+          <span class="ms-auto text-xs text-muted" role="status">{{ saving ? "Saving access…" : "" }}</span>
           <UiButton
             aria-label="Close sharing"
-            class="-mr-1 hover:bg-inverted/8 active:bg-inverted/12"
+            class="-mr-1 pointer-coarse:size-11 hover:bg-inverted/8 active:bg-inverted/12"
             icon="i-mingcute-close-line"
             size="xs"
             variant="ghost"
@@ -73,9 +80,10 @@ const focusReturn = useViewerPopoverReturn(() => emit("restoreFocus", returnFocu
             <UiSelect
               v-if="drop.isOwner"
               aria-label="Who can open it"
-              class="-ml-2 h-auto max-w-full py-0.5 ps-2 pe-7 text-start font-medium before:absolute before:inset-x-0 before:-inset-y-1 *:whitespace-normal pointer-coarse:before:-inset-y-2.5"
+              class="-ml-2 h-auto max-w-full py-0.5 ps-2 pe-7 text-start font-medium before:absolute before:inset-x-0 before:-inset-y-1 *:whitespace-normal pointer-coarse:min-h-11"
               :content="{ align: 'start' }"
               :aria-busy="saving"
+              :aria-describedby="hintId"
               :items="choices"
               :model-value="own"
               size="sm"
@@ -100,21 +108,27 @@ const focusReturn = useViewerPopoverReturn(() => emit("restoreFocus", returnFocu
             @click="copy(url)"
           />
         </div>
-        <p v-if="drop.sharedFrom" class="text-xs text-muted">
-          Shared through {{ drop.sharedFrom.title }} ({{ SHARE_LABELS[drop.share] }}). This drop can only be shared more
-          widely.
-        </p>
-        <div v-if="drop.shareReview" class="flex items-start gap-2.5 rounded-lg bg-elevated p-2.5">
-          <Icon name="i-mingcute-time-line" class="mt-px size-4 shrink-0 text-muted" />
-          <div class="min-w-0 text-xs">
+        <div :id="hintId" class="space-y-1 text-sm text-pretty text-muted" role="status">
+          <p v-if="drop.sharedFrom" class="wrap-anywhere font-medium text-highlighted">
+            {{ SHARE_LABELS[drop.share] }} via {{ drop.sharedFrom.title }}
+          </p>
+          <template v-if="drop.shareReview">
             <p class="font-medium text-highlighted">
-              {{ drop.shareReview === "pending" ? "Waiting for review" : "Share rejected" }}
+              {{ drop.shareReview === "pending" ? "Public link awaiting admin approval" : "Public link rejected" }}
             </p>
-            <p class="text-muted">
-              An admin reviews public links on this Drop. It still works for you{{ forTeam ? " and the team" : "" }}.
+            <p>
+              {{ forTeam ? "The team can still open this drop." : "Only the owner and admins can open this drop." }}
             </p>
-          </div>
+          </template>
+          <template v-else>
+            <p>{{ shareHint(drop.share, drop.kind) }}</p>
+            <p v-if="drop.sharedFrom && drop.isOwner">Move this drop to the top level to remove folder access.</p>
+          </template>
         </div>
+        <p v-if="failure" class="flex items-start gap-1.5 text-sm wrap-anywhere text-error" role="alert">
+          <Icon name="i-mingcute-warning-line" class="mt-0.5 size-4 shrink-0" />
+          Couldn’t save access. {{ failure }}
+        </p>
       </div>
     </template>
   </UiPopover>

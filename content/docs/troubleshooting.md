@@ -52,7 +52,7 @@ Agents stop here and ask you. They don't retry or delete your work.
 
 **The bookmarklet does nothing.** The page's Content Security Policy blocks it. Add the [script tag](/docs/sites#install) to the site's preview builds instead.
 
-**You can't comment while signed out.** Guests can comment only on a review shared as **Public, anyone comments**. Sign in, or ask the review's owner to share it that way.
+**You can't comment while signed out.** Guests can comment only on a review shared as **Public comments**. Sign in, or ask the review's owner to share it that way.
 
 ## Prototype canvases {#canvas}
 
