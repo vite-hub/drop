@@ -65,3 +65,29 @@ test("the first canvas frame fits all items while fonts are still pending", asyn
   })
   assert.equal(visible, items.length)
 })
+
+test("a shared view stays on its item as the row above grows", async ({ onTestFinished }) => {
+  const browser = await chromium.launch()
+  onTestFinished(() => browser.close())
+  const tab = await browser.newPage({ viewport: { width: 1000, height: 700 } })
+  await loadPicker()
+  const html = `<!doctype html><html><head></head><body>
+    <section id="v-one" data-variant="One" data-width="3000" style="height:500px"></section>
+    <section id="v-two" data-variant="Two" data-width="3000" data-height="500"></section>
+  </body></html>`
+  await tab.route("https://picker.test/**", (route) =>
+    route.fulfill({ contentType: "text/html", body: injectRuntime(html, false, 0, true) }),
+  )
+  await tab.goto("https://picker.test/view#@v-two,500,250,100z")
+  const [before, after] = await tab.evaluate(async () => {
+    const center = () => document.querySelector("#v-two").getBoundingClientRect().top + 250
+    await new Promise(requestAnimationFrame)
+    const initial = center()
+    document.querySelector("#v-one").style.height = "1500px"
+    await new Promise(requestAnimationFrame)
+    await new Promise(requestAnimationFrame)
+    return [initial, center()]
+  })
+  assert.ok(Math.abs(before - 350) < 50)
+  assert.equal(after, before)
+})
