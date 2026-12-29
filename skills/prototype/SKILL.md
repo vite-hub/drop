@@ -90,6 +90,8 @@ Canvas details (flows, URL items for live previews, every page of a preview, var
 
 Check the audience before publishing. On personal and team hosts, anyone with the link can view a new top-level prototype by default. For internal prototypes on a team host use `share: "team"` outside public folders. For sensitive prototypes use `share: "private"` outside shared folders. Otherwise omit `share`, including on revisions, and report the access Drop returns.
 
+Prefer Drop's MCP `publish` with the session's publishing hook. If the hook or tool is unavailable, pipe the same JSON arguments to `drop-mentions publish`. If you have to publish through a signed-in browser, run `drop-mentions connect --drop <id>` in the publishing session after every version, before returning the link. Keep the session key out of the browser.
+
 Call `list_folders` and use a folder that fits the audience and purpose. Publish ONE page with `publish`: `html`, a `title`, a `slug`, `lifetime: "temporary"` unless it goes in a folder, and a `changelog` that names the question the items answer. Fix any warnings from `publish` and submit corrections with `previous` and `base`. Only open the prototype if the user asks for a visual check. One page holds every item; a doc of links or one drop per item splits the comments and the comparison.
 
 Give the user that link first, then tell reviewers how to answer: the page opens on the canvas; click a name to copy it, double-click it (or press 1–9) to open the item full size and ← → to step, Esc to go back; comment on the parts they like or dislike.

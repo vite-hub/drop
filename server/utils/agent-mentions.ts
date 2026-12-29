@@ -6,6 +6,7 @@ import { HTTPError } from "vite-hub/server"
 import { declaredAgent } from "#shared/agents"
 import { agentPublications, agentTargets as targets } from "../databases/default/agent-mentions"
 import { deliveryHash } from "./delivery"
+import type { DropRow } from "./drops"
 import type { Identity } from "./identity"
 
 export const agentPerson = ({ id, name }: typeof targets.$inferSelect) => ({
@@ -57,6 +58,18 @@ export async function registerWriter(who: Identity, dropId: string, key?: string
   const { id, insert } = await registration(who, dropId, await sessionHash(who, key), harness)
   await insert
   return { ...who, agentTarget: id }
+}
+
+export async function connectSession(who: Identity, drop: DropRow, keyHash: string, harness?: string) {
+  const { id, insert } = await registration(who, drop.id, keyHash, harness)
+  if (drop.actorKind !== "browser" || drop.publisherId !== who.userId || drop.ownerId !== who.userId) {
+    await insert
+    return
+  }
+  await db.batch([
+    insert,
+    db.insert(agentPublications).values({ dropId: drop.id, version: drop.version, agentId: id }).onConflictDoNothing(),
+  ])
 }
 
 export async function publicationSession(
