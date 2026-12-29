@@ -38,3 +38,5 @@ export interface CommandPaletteGroup<T> {
   items: T[]
 }
 export const floatingPanel = "z-50 rounded-lg bg-default text-default shadow-lg ring ring-default outline-none"
+export const menuRow =
+  "flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm text-default outline-none data-highlighted:bg-elevated data-disabled:pointer-events-none data-disabled:opacity-50"

@@ -8,7 +8,7 @@ const href = computed(() => props.drop.href!)
 
 <template>
   <div class="grid flex-1 place-items-center p-6 sm:p-10">
-    <div class="w-full max-w-md rounded-lg border border-default bg-default p-5">
+    <div class="w-full max-w-md rounded-xl border border-default bg-default p-6">
       <div class="flex items-center gap-2 text-sm text-muted">
         <ViewerResourceIcon :url="href" />
         <span class="truncate font-mono text-xs">{{ linkSource(href) }}</span>

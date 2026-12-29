@@ -62,12 +62,12 @@ async function connect() {
 </script>
 
 <template>
-  <main class="grid min-h-dvh place-items-center px-6 py-12">
+  <main class="grid min-h-dvh place-items-center bg-default px-4 py-12">
     <div class="w-full max-w-sm">
       <NuxtLink class="mb-8 flex justify-center gap-2 font-semibold text-highlighted" to="/"
         ><DropMark class="h-5 w-7" />Drop</NuxtLink
       >
-      <div class="rounded-xl border border-default p-6">
+      <div class="rounded-xl border border-default bg-default p-6">
         <h1 class="text-lg font-semibold text-highlighted">
           {{ me ? "Choose your Drop account" : "Sign in to Drop" }}
         </h1>

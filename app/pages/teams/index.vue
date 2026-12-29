@@ -52,7 +52,7 @@ async function submit() {
       </form>
       <ul v-if="teams.length" class="divide-y divide-default overflow-hidden rounded-lg border border-default">
         <li v-for="team in teams" :key="team.id">
-          <NuxtLink :to="`/teams/${team.id}`" class="flex items-center gap-3 px-4 py-3 text-sm hover:bg-elevated/50">
+          <NuxtLink :to="`/teams/${team.id}`" class="flex items-center gap-3 px-4 py-3 text-sm hover:bg-muted">
             <Icon name="i-mingcute-group-2-line" class="size-4 text-muted" />
             <span class="min-w-0 flex-1 truncate font-medium text-highlighted">{{ team.name }}</span>
             <UiBadge v-if="team.pastDue" color="error" label="Payment failed" variant="subtle" />

@@ -46,7 +46,7 @@ watch(
               <li
                 v-for="shortcut in group.shortcuts"
                 :key="shortcut.label"
-                class="flex items-center justify-between gap-4 px-3 py-2 text-sm"
+                class="flex items-center justify-between gap-4 px-3 py-2.5 text-sm"
               >
                 <span class="text-toned">{{ shortcut.label }}</span>
                 <span class="flex shrink-0 gap-1"><UiKbd v-for="key in shortcut.keys" :key="key" :value="key" /></span>

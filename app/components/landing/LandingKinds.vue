@@ -39,7 +39,7 @@ const COLUMNS = [3, 2, 1]
     <li v-for="kind in KINDS" :key="kind.key" :class="'wide' in kind && 'lg:col-span-2'">
       <NuxtLink
         :to="kind.to"
-        class="group flex h-full flex-col rounded-xl border border-default bg-default p-2 shadow-xs outline-none transition-colors hover:border-accented focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted)"
+        class="group flex h-full flex-col rounded-xl border border-default bg-default p-2 shadow-xs outline-none transition-colors hover:border-accented focus-visible:ring-2 focus-visible:ring-inverted"
       >
         <div
           aria-hidden="true"

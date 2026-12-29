@@ -6,5 +6,5 @@ const peek = usePeek(() => props.item)
 </script>
 
 <template>
-  <DropPreview :kind="item.kind" :peek="peek" :thumbnail="item.thumbnail" :title="item.title" />
+  <DropPreview :kind="item.kind" :peek="peek ?? undefined" :thumbnail="item.thumbnail" :title="item.title" />
 </template>

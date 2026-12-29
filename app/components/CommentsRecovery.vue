@@ -61,7 +61,7 @@ onScopeDispose(() => (open.value = false))
     }"
     :ui="{
       content:
-        'z-[70] flex max-h-[min(60dvh,var(--reka-popover-content-available-height))] w-[min(30rem,calc(100vw-1rem))] flex-col overflow-hidden rounded-[12px] shadow-md motion-reduce:animate-none',
+        'z-[70] flex max-h-[min(60dvh,var(--reka-popover-content-available-height))] w-[min(30rem,calc(100vw-1rem))] flex-col overflow-hidden shadow-md motion-reduce:animate-none',
     }"
   >
     <slot>

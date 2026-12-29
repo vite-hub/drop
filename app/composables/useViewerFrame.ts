@@ -3,6 +3,7 @@ import type * as DocumentsModule from "#shared/documents"
 import { DOC_WIDTHS, type DocWidth } from "#shared/doc-width"
 import type { EditPoint, FrameMessage } from "#shared/frame-messages"
 import type * as PlanRuntime from "#shared/plan-runtime"
+import { loadPicker, PROTOTYPE } from "#shared/prototype-picker"
 import type * as ProjectBundle from "#shared/project-bundle"
 import { appLocation, appPageFor, appStaticPageFor } from "#shared/project-url"
 import type { DropComment, DropDetail, DropRuntimeError } from "#shared/types"
@@ -212,10 +213,17 @@ export function useViewerFrame(options: {
     pages.value.includes(path) &&
     files.value[path] === undefined &&
     !readPages.value.has(path)
+  const isPrototype = computed(() => {
+    const source = isApp.value ? (readPages.value.get(page.value) ?? files.value[page.value]) : drop.value.content
+    return !drop.value.server && (isApp.value || drop.value.kind === "html") && PROTOTYPE.test(source ?? "")
+  })
   const pickerLoaded = shallowRef(false)
-  const startPicker = retryingLoad(async () => (await planRuntimeLoader.load()).loadPicker(), {
+  const startPicker = retryingLoad(loadPicker, {
     ready: () => (pickerLoaded.value = true),
     failed: (error) => reportClientError("prototype-picker", error, { drop: drop.value.id }),
+  })
+  watchEffect(() => {
+    if (mounted.value && isPrototype.value && !pickerLoaded.value) void startPicker()
   })
   function waitsForPicker(html: string) {
     if (!planRuntime.value?.awaitsPicker(html)) return false
@@ -957,6 +965,7 @@ export function useViewerFrame(options: {
     frameKey,
     frameScheme,
     pageScheme,
+    isPrototype,
     ready,
     send,
     unplaced,

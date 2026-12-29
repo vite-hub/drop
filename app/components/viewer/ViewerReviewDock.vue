@@ -275,7 +275,7 @@ watch(
           ref="panel"
           :aria-label="label"
           tabindex="-1"
-          class="pointer-events-auto relative flex h-[min(28rem,60dvh)] origin-bottom min-h-0 w-full max-w-md flex-col overflow-hidden rounded-[12px] bg-default shadow-md ring ring-default outline-none focus-visible:ring-2 focus-visible:ring-inverted"
+          class="pointer-events-auto relative flex h-[min(28rem,60dvh)] origin-bottom min-h-0 w-full max-w-md flex-col overflow-hidden rounded-lg bg-default shadow-md ring ring-default outline-none focus-visible:ring-2 focus-visible:ring-inverted"
           @keydown.esc.stop.prevent="emit('close')"
         >
           <div
