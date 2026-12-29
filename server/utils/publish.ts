@@ -51,7 +51,14 @@ import { addedResources, frontmatterResources, resourceList, ResourcesInput, sav
 import { MAX_DOCUMENT_BYTES, MIB } from "#shared/quotas"
 import { MAX_RESOURCE_URL } from "#shared/resources"
 import { signUpload } from "./uploads"
-import { attachedImages, DocImagesInput, linkImages, planImages, signImageUpload } from "./doc-images"
+import {
+  attachedImages,
+  DocImagesInput,
+  linkImages,
+  planImages,
+  signImageUpload,
+  tightImageStorage,
+} from "./doc-images"
 
 const MARKDOWN_FILE = /\.(?:md|markdown)$/i
 const MAX_CHANGELOG = 200
@@ -773,10 +780,12 @@ async function publishDrop(
   const drop = mcpDrop((await withLabels([toSummary(fresh)], [fresh]))[0]!, event.url.origin, fresh)
   const pages = appPaths ? appPageLinks(drop.url, appPaths) : []
   const images = await Promise.all(planned.map((image) => signImageUpload(event, who, row, image)))
+  const storageLeft = images.length ? await tightImageStorage((fresh.raw ?? fresh).ownerId, images.length) : undefined
   const embeds = embedWarnings(await privateEmbeds([fresh], who, event))
   const result = {
     ...drop,
     ...(images.length ? { images } : {}),
+    ...(storageLeft === undefined ? {} : { storageLeftBytes: storageLeft }),
     ...(pages.length ? { pages: pages.slice(0, MAX_LISTED_PAGES) } : {}),
     ...(resolved.length ? { resolved } : {}),
     ...(changed.length ? { changed } : {}),
@@ -791,7 +800,7 @@ async function publishDrop(
       ? `\n\n${lead} Fix them and publish again with previous:\n${warnings.map((warning) => `- ${warning}`).join("\n")}`
       : "") + embedSection(embeds)
   return {
-    text: `Published${drop.version > 1 ? ` v${drop.version}` : ""}${resolved.length ? `, resolved ${resolved.map((n) => `#${n}`).join(", ")}` : ""}:\n${dropLine(drop)}${folderLife(drop, input.lifetime)}${pages.length > 1 ? `\n\n${pagesSection(pages)}` : ""}${images.length ? `\n\n${imagesSection(images)}` : ""}${check}${changedNotice(changed)}`,
+    text: `Published${drop.version > 1 ? ` v${drop.version}` : ""}${resolved.length ? `, resolved ${resolved.map((n) => `#${n}`).join(", ")}` : ""}:\n${dropLine(drop)}${folderLife(drop, input.lifetime)}${pages.length > 1 ? `\n\n${pagesSection(pages)}` : ""}${images.length ? `\n\n${imagesSection(images, storageLeft)}` : ""}${check}${changedNotice(changed)}`,
     result,
   }
 }
@@ -833,6 +842,10 @@ async function uploadedApp(upload: Uint8Array | StagedApp | undefined, server: P
   return { server: { ...read, key: staged.blobKey, size: staged.size } }
 }
 
-function imagesSection(images: { name: string; uploadUrl: string }[]) {
-  return `Image uploads pending. Upload each image once within 15 minutes and check its returned fileUrl before sharing the doc.\n${images.map((image) => `curl --fail-with-body -T <path to ${image.name}> '${image.uploadUrl}'`).join("\n")}`
+function imagesSection(images: { name: string; uploadUrl: string }[], storageLeft?: number) {
+  const left =
+    storageLeft === undefined
+      ? ""
+      : ` Storage left: ${storageLeft < MIB ? `${Math.floor(storageLeft / 1024)} KiB` : `${Math.floor((storageLeft / MIB) * 10) / 10} MiB`} for ${images.length === 1 ? "this image" : `these ${images.length} images together`}. Uploads past that fail and leave the doc without them: check their sizes first, and compress them or ask the user to free storage.`
+  return `Image uploads pending. Upload each image once within 15 minutes and check its returned fileUrl before sharing the doc.${left}\n${images.map((image) => `curl --fail-with-body -T <path to ${image.name}> '${image.uploadUrl}'`).join("\n")}`
 }
