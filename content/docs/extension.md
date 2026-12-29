@@ -5,7 +5,7 @@ description: Drop's extension for Chrome and Firefox puts the review toolbar on 
 
 ## What it does {#what}
 
-The **Drop extension** puts Drop's review toolbar on any website you open, even one you don't run. Click something on the page, write a note and press **Send** to save it with a screenshot. To close the box without sending, click outside it or press :kbd[Esc].
+The **Drop extension** puts Drop's review toolbar on any website you open. Click something on the page, write a note and press **Send** to save it with a screenshot. To close the box without sending, click outside it or press :kbd[Esc].
 
 The toolbar starts with **Comments**. Open **More** (⋯) for **Share**, **Marker**, **Measure** and the other tools. When comments are waiting for an answer, **More** → **Copy prompt** copies a prompt for your agent.
 

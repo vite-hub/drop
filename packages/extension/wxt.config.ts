@@ -48,7 +48,7 @@ export default defineConfig({
     name: NAME,
     version: BETA ?? packageVersion(),
     description:
-      "Comment on HTTPS sites: click anything on a page and save a note with a screenshot to a site review or your private notes.",
+      "Click anything on a webpage to save a note with a screenshot. Draw and measure on the page, or capture a private HTML copy.",
     permissions: [
       "activeTab",
       "scripting",
