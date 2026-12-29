@@ -368,13 +368,19 @@ export async function listTree(who: Identity, event?: H3Event, open?: string, ap
     eq(drops.teamFolder, false),
     not(inTrash(days)),
   )
-  const recent = db.select({ id: drops.id }).from(drops).where(roots).orderBy(desc(drops.updatedAt)).limit(TREE_ROWS)
-  const [found, [summary]] = await db.batch([
-    open
-      ? newest(and(roots, or(inArray(drops.id, recent), eq(drops.id, open))), TREE_ROWS + 1)
-      : newest(roots, TREE_ROWS),
+  const [found, [summary], opened] = await db.batch([
+    newest(roots, TREE_ROWS),
     db.select({ total: count() }).from(drops).where(roots),
+    ...(open
+      ? [
+          db
+            .select()
+            .from(drops)
+            .where(and(eq(drops.id, open), roots)),
+        ]
+      : []),
   ])
+  if (opened?.[0] && !found.some((row) => row.id === open)) found.push(opened[0])
   const rows = await resolveRows(found, days)
   return { drops: await summarize(rows, days, appListing(who.userId, appPaths)), total: summary!.total }
 }
