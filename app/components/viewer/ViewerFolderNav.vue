@@ -75,7 +75,7 @@ const popover = {
         <li v-for="(item, index) in list?.items" :key="item.id" class="folder-row">
           <NuxtLink
             :aria-current="index === at ? 'page' : undefined"
-            class="folder-row rounded-md px-2 py-1.5 outline-none hover:bg-elevated focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted) focus-visible:ring-inset aria-[current=page]:bg-accented/70"
+            class="folder-row rounded-md px-2 py-1.5 outline-none hover:bg-elevated focus-visible:ring-2 focus-visible:ring-inverted focus-visible:ring-inset aria-[current=page]:bg-accented/70"
             :to="list?.link(item)"
             @click="pick($event, index)"
           >
@@ -138,7 +138,7 @@ const popover = {
       <button
         aria-keyshortcuts="["
         :aria-label="`${open ? 'Hide' : 'Show'} the folder's items`"
-        class="flex h-7 max-w-48 shrink-0 items-center gap-1.5 rounded-md px-2 text-muted outline-none hover:bg-elevated hover:text-highlighted focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted) aria-expanded:bg-elevated"
+        class="flex h-7 max-w-48 shrink-0 items-center gap-1.5 rounded-md px-2 text-muted outline-none hover:bg-elevated hover:text-highlighted focus-visible:ring-2 focus-visible:ring-inverted aria-expanded:bg-elevated"
         data-usage="folder-list"
         type="button"
       >
@@ -158,7 +158,7 @@ const popover = {
       >
         <NuxtLink
           :aria-current="index === at ? 'page' : undefined"
-          class="flex h-7 items-center gap-1.5 rounded-md px-2 text-muted outline-none hover:bg-elevated hover:text-highlighted focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted) aria-[current=page]:bg-accented/70 aria-[current=page]:font-medium aria-[current=page]:text-highlighted"
+          class="flex h-7 items-center gap-1.5 rounded-md px-2 text-muted outline-none hover:bg-elevated hover:text-highlighted focus-visible:ring-2 focus-visible:ring-inverted aria-[current=page]:bg-accented/70 aria-[current=page]:font-medium aria-[current=page]:text-highlighted"
           data-usage="folder-tab"
           draggable="false"
           :title="item.title"
@@ -270,7 +270,7 @@ const popover = {
       >
         <button
           aria-label="Show folder items"
-          class="folder-list-trigger grid shrink-0 place-items-center rounded text-muted hover:text-highlighted focus-visible:outline-2 focus-visible:outline-(--ui-border-inverted) pointer-coarse:hidden"
+          class="folder-list-trigger grid shrink-0 place-items-center rounded text-muted hover:text-highlighted pointer-coarse:hidden"
           title="Show folder items"
           type="button"
         >

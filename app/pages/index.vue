@@ -289,7 +289,7 @@ const FAQ = [
           <div class="-mt-4 divide-y divide-default">
             <details v-for="item in FAQ" :key="item.q" class="group">
               <summary
-                class="flex cursor-pointer list-none items-center justify-between gap-4 py-4 font-medium text-highlighted outline-none focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted) [&::-webkit-details-marker]:hidden"
+                class="flex cursor-pointer list-none items-center justify-between gap-4 py-4 font-medium text-highlighted outline-none focus-visible:ring-2 focus-visible:ring-inverted [&::-webkit-details-marker]:hidden"
               >
                 {{ item.q }}
                 <Icon

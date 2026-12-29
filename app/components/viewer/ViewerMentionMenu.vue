@@ -91,7 +91,7 @@ onBeforeUnmount(() => {
         type="button"
         role="option"
         :aria-selected="index === i"
-        class="flex w-full items-center gap-2 rounded-md p-1.5 aria-selected:bg-elevated"
+        class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 aria-selected:bg-elevated"
         @pointermove="index = i"
         @mousedown.prevent="active.command(item)"
       >

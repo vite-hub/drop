@@ -9,7 +9,7 @@ const model = defineModel<string>({ required: true })
 <template>
   <select
     v-model="model"
-    class="h-9 min-w-0 cursor-pointer truncate rounded-md bg-default px-2 text-sm text-highlighted ring ring-default ring-inset focus-visible:outline-2 focus-visible:outline-inverted disabled:opacity-50"
+    class="h-9 min-w-0 cursor-pointer truncate rounded-md bg-default px-2 text-sm text-highlighted ring ring-accented ring-inset disabled:cursor-not-allowed disabled:opacity-50"
   >
     <option v-if="inherit" value="">{{ inherit }}</option>
     <option v-for="{ drop } in drops" :key="drop" :value="drop">{{ hostOf(drop) }}</option>

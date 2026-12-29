@@ -489,15 +489,15 @@ defineShortcuts({ escape: () => (detail.value && (!wide.value || conversationId.
               :selected="release"
               @open="go({ release: releaseVersion })"
             />
-            <div
+            <EmptyState
               v-if="error && !items.length"
-              class="mx-2 rounded-lg border border-dashed border-default px-6 py-12 text-center"
-              role="alert"
+              class="mx-2"
+              error
+              icon="i-mingcute-warning-line"
+              title="Couldn't load your Inbox"
             >
-              <Icon name="i-mingcute-warning-line" class="size-6 text-error" />
-              <p class="mt-3 font-medium text-highlighted">Couldn't load your Inbox</p>
-              <UiButton class="mt-4" label="Try again" variant="outline" @click="refresh()" />
-            </div>
+              <UiButton label="Try again" variant="outline" @click="refresh()" />
+            </EmptyState>
             <ul
               v-else-if="(status === 'pending' || status === 'idle') && !items.length"
               aria-hidden="true"

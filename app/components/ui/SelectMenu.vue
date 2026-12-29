@@ -35,7 +35,7 @@ const groups = computed(() => [
       :size="size"
       :disabled="disabled"
       :variant="variant ?? 'outline'"
-      class="justify-between"
+      class="justify-between ring-accented"
       :trailing-icon="trailingIcon ?? 'i-mingcute-down-line'"
     />
     <template #content>

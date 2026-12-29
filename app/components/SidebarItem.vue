@@ -20,7 +20,7 @@ const NuxtLink = resolveComponent("NuxtLink")
     <component
       :is="to ? NuxtLink : 'button'"
       :aria-current="active ? 'page' : undefined"
-      class="flex h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+      class="flex h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inverted"
       :class="[
         active ? 'bg-accented text-highlighted' : 'text-muted hover:bg-accented/60 hover:text-highlighted',
         $slots.default && 'pr-8',

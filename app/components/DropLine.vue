@@ -28,7 +28,7 @@ const about = computed(() => {
   <li class="group relative" :data-id="drop.id">
     <NuxtLink
       :aria-current="selected ? 'true' : undefined"
-      class="-mx-2 flex h-10 min-w-0 items-center gap-3 rounded-md px-2 text-sm outline-none select-none focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted)"
+      class="-mx-2 flex h-10 min-w-0 items-center gap-3 rounded-md px-2 text-sm outline-none select-none focus-visible:ring-2 focus-visible:ring-inverted"
       :class="selected ? 'bg-accented/70' : 'hover:bg-elevated'"
       :to="`/drops/${drop.id}`"
       draggable="false"

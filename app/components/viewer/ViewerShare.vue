@@ -52,7 +52,7 @@ const focusReturn = useViewerPopoverReturn(() => emit("restoreFocus", returnFocu
     :reference="reference"
     :ui="{
       content:
-        'w-[min(23rem,calc(100vw-1rem))] max-h-[min(36rem,calc(100dvh-5rem))] overflow-y-auto overscroll-contain rounded-[12px]',
+        'w-[min(23rem,calc(100vw-1rem))] max-h-[min(36rem,calc(100dvh-5rem))] overflow-y-auto overscroll-contain',
     }"
   >
     <template #content>

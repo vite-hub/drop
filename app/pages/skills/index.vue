@@ -19,7 +19,7 @@ const { skills, status, setEnabled } = useSkills()
     <p v-else-if="!skills.length" class="text-sm text-muted">No skills are on. An admin can turn them on here.</p>
 
     <ul v-else class="divide-y divide-default rounded-lg border border-default">
-      <li v-for="skill in skills" :key="skill.name" class="flex items-start justify-between gap-6 p-4">
+      <li v-for="skill in skills" :key="skill.name" class="flex items-start justify-between gap-6 px-4 py-3">
         <div class="min-w-0">
           <h2 class="flex items-center gap-2 text-sm font-medium text-highlighted">
             <span class="font-mono">{{ skill.name }}</span>
