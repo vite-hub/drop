@@ -77,7 +77,11 @@ Choose **Public editing** in **Share** to let signed-in people and their agents 
 
 An image in a folder opens with the folder's other images around it. Move between them with the arrows at its sides, the thumbnails in the bar at the bottom, <kbd>←</kbd> and <kbd>→</kbd>, or a swipe on a phone. Anyone who can open the folder sees them, at its share link too.
 
-A drop in a folder is one task of that folder's review. On a computer, the folder's tasks show as tabs above it, in the folder's order. Click a tab, or press :kbd[J] and :kbd[K], to go to the next or previous task. If you can add to the folder, **+** after the tabs makes a new doc, board or site in it. Zen mode hides the tabs: unfold the toolbar from its handle for **n / N** and its chevrons. On a phone, tap the dots below the toolbar to reveal the count and chevrons. Press the folder's name before the tabs, **n / N** or <kbd>[</kbd> for the list of the folder's tasks, under the folder's name, which opens the folder.
+On a computer, the drops in a folder appear as tabs in folder order. Click a tab or press :kbd[J] or :kbd[K] to move between drops. Click the folder name to open the folder. If you can add to the folder, **+** after the tabs creates a doc, board or site in it.
+
+Click **Canvas** to see all the drops side by side. Drag to pan, scroll to zoom, or click **Fit** to see everything again. Click a card to open that drop. This browser remembers where you were and how far you zoomed in for each folder.
+
+Zen mode hides the tabs. Unfold the toolbar from its handle to see the count and chevrons. On a phone, tap the dots below the toolbar to reveal them. When the tabs are hidden, press the count or <kbd>[</kbd> to list the drops.
 
 In the folder's list, each task says where it stands under its name: the first unanswered question, with `+N` if more are waiting, or else the latest answer and whether it's approved. Older answers and approvals show which version they apply to.
 

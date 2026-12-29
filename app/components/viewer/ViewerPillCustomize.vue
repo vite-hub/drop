@@ -110,7 +110,7 @@ function undoReset() {
     :reference="reference"
     :ui="{
       content:
-        'w-[min(22rem,calc(100vw-1rem))] max-h-[min(36rem,calc(100dvh-5rem))] overflow-y-auto overscroll-contain rounded-[12px]',
+        'w-[min(22rem,calc(100vw-1rem))] max-h-[min(36rem,calc(100dvh-5rem))] overflow-y-auto overscroll-contain',
     }"
   >
     <template #content>
@@ -166,7 +166,7 @@ function undoReset() {
               v-if="!MENU_ONLY.includes(row.id)"
               :aria-label="`Shortcut for ${row.label}`"
               :value="row.kbd ?? ''"
-              class="h-7 w-15 rounded-md border border-default bg-muted text-center font-mono text-xs focus-visible:outline-2 focus-visible:outline-inverted"
+              class="h-7 w-15 rounded-md border border-default bg-muted text-center font-mono text-xs"
               placeholder="None"
               readonly
               @blur="conflict = ''"

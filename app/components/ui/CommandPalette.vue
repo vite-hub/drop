@@ -60,7 +60,7 @@ function choose(item: CommandPaletteItem, event: Event) {
       class="max-h-90 min-h-0 divide-y divide-default overflow-auto overscroll-contain text-sm outline-none"
     >
       <ListboxGroup v-for="group in filtered" :key="group.id" class="p-1">
-        <ListboxGroupLabel v-if="group.label" class="px-1.5 py-1 text-xs font-medium text-highlighted">{{
+        <ListboxGroupLabel v-if="group.label" class="px-2 py-1.5 text-xs font-medium text-highlighted">{{
           group.label
         }}</ListboxGroupLabel>
         <ListboxItem
@@ -68,7 +68,8 @@ function choose(item: CommandPaletteItem, event: Event) {
           :key="item.id ?? index"
           :value="group.id + '-' + index"
           :disabled="item.disabled"
-          class="flex cursor-pointer items-start gap-2 rounded-md px-2 py-1.5 outline-none data-highlighted:bg-muted data-disabled:opacity-50"
+          class="items-start"
+          :class="menuRow"
           @select="choose(item, $event)"
         >
           <Icon v-if="item.icon" :name="item.icon" class="mt-0.5 size-4 shrink-0 text-muted" />

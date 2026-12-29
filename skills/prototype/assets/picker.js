@@ -286,7 +286,7 @@
   const place = (it, x, y) => {
     it.x = clamp(x, -LIMIT, LIMIT); it.y = clamp(y, -LIMIT, LIMIT);
     moves.set(it.el.id, [it.x, it.y]);
-    fitted = null; schedule();
+    placement = null; schedule();
   };
   // Undo and redo: each step keeps the layout from before a move or a Reset layout, and goes back saved as a drag is.
   const undos = [], redos = [];
@@ -301,9 +301,9 @@
     return true;
   }
 
-  let mode = "", current = -1, gesture = null, space = false, tool = "move", frame = 0, settleTimer = 0, touched = false, suppressUntil = 0;
-  let synced = false, reportedZoom = 0, placed = false, wanted = null, shared = "";
-  let dockBottom = 72, fitted = null;
+  let mode = "", current = -1, gesture = null, space = false, tool = "move", frame = 0, settleTimer = 0, suppressUntil = 0;
+  let synced = false, reportedZoom = 0, shared = "";
+  let dockBottom = 72, placement = null;
   let photo = null, tapTimer = 0;
   let labelFocusFrame = 0;
   const cam = saved.camera ? { ...saved.camera } : { x: 48, y: 64, z: 1 };
@@ -325,7 +325,7 @@
   function setDockBottom(bottom) {
     if (bottom === dockBottom) return;
     dockBottom = bottom;
-    if (mode === "canvas" && fitted) fit(fitted);
+    if (mode === "canvas") reapplyPlacement();
   }
   function dockMinimap() {
     if (mode !== "canvas" || !bar.isConnected) return;
@@ -509,7 +509,7 @@
   // A pan by dx, dy that stops at the fence, with a short blue flash on the side it stopped at.
   function pan(dx, dy) {
     const from = { x: cam.x, y: cam.y };
-    cam.x += dx; cam.y += dy; touched = true; fitted = null;
+    cam.x += dx; cam.y += dy; placement = null;
     const hit = bound(from);
     if (hit) for (const side of "lrtb") if (hit[side]) flash(side);
     schedule();
@@ -564,7 +564,7 @@
   };
   function centreOn(x, y) {
     const v = view();
-    cam.x = v.w / 2 - x * cam.z; cam.y = v.h / 2 - y * cam.z; touched = true; fitted = null;
+    cam.x = v.w / 2 - x * cam.z; cam.y = v.h / 2 - y * cam.z; placement = null;
     bound(); schedule();
   }
   let mapDrag = null;
@@ -602,7 +602,7 @@
     z = clamp(z, Math.min(floor(), cam.z), MAX_Z);
     const wx = (px - cam.x) / cam.z, wy = (py - cam.y) / cam.z;
     cam.z = z; cam.x = x - wx * z; cam.y = y - wy * z;
-    touched = true; fitted = null; bound(); schedule(); settle();
+    placement = null; bound(); schedule(); settle();
   }
   const zoomCenter = (f) => { const v = view(); zoomAt(cam.z * f, v.w / 2, v.h / 2); };
   const box = (it) => ({ x: it.x, y: it.y, w: it.mw || it.w, h: it.mh || it.h || 1 });
@@ -610,7 +610,7 @@
   function fit(list = items) {
     const v = view(), top = 56, bottom = dockBottom, side = mobile.matches ? 16 : 64, b = extent(list);
     if (!b) return;
-    fitted = list;
+    placement = { list };
     const { x0, y0, x1, y1 } = b;
     const z = clamp(Math.min((v.w - side * 2) / (x1 - x0), (v.h - top - bottom) / (y1 - y0), 1), MIN_Z, MAX_Z);
     cam.z = z;
@@ -618,7 +618,7 @@
     cam.y = top + Math.max(0, (v.h - top - bottom - (y1 - y0) * z) / 2) - y0 * z;
     bound(); schedule(); settle();
   }
-  function reset() { cam.x = 48; cam.y = 64; cam.z = 1; touched = true; fitted = null; bound(); schedule(); settle(); }
+  function reset() { cam.x = 48; cam.y = 64; cam.z = 1; placement = null; bound(); schedule(); settle(); }
   // The view in the address: the screen's middle (between the labels and the bar), from the item nearest it, so it
   // lands on the same spot for a reader whose items stand elsewhere (moved, or on another version) or whose screen is
   // another size. Fitting everything has none: a link without one fits the reader's own screen.
@@ -633,7 +633,7 @@
   }
   function viewText() {
     const anchors = items.filter((it) => it.el.id);
-    if (mode !== "canvas" || fitted === items || !anchors.length) return "";
+    if (mode !== "canvas" || placement?.list === items || !anchors.length) return "";
     const m = middle(), px = (m.x - cam.x) / cam.z, py = (m.y - cam.y) / cam.z;
     const gap = (it) => { const b = box(it); return Math.hypot(Math.max(b.x - px, 0, px - b.x - b.w), Math.max(b.y - py, 0, py - b.y - b.h)); };
     const it = anchors.reduce((a, b) => (gap(b) < gap(a) ? b : a));
@@ -643,13 +643,12 @@
     const m = middle();
     cam.z = clamp(v.z, MIN_Z, MAX_Z);
     cam.x = m.x - (v.it.x + v.ox) * cam.z; cam.y = m.y - (v.it.y + v.oy) * cam.z;
-    touched = true; fitted = null; bound(); schedule(); settle();
+    placement = { view: v }; bound(); schedule(); settle();
   }
   // A view from the address or Drop: on the canvas once it's laid out.
   function goTo(v) {
-    wanted = v;
-    if (mode !== "canvas") toCanvas();
-    else if (placed) { wanted = null; look(v); }
+    if (mode === "canvas") look(v);
+    else toCanvas(v);
   }
   function share() {
     const next = viewText();
@@ -668,7 +667,7 @@
   function reveal(it) {
     const v = view(), b = box(it);
     if (b.w * cam.z > v.w - 64 || b.h * cam.z > v.h - 56 - dockBottom) return fit([it]);
-    fitted = null;
+    placement = null;
     cam.x = (v.w - b.w * cam.z) / 2 - b.x * cam.z;
     cam.y = Math.max(56, (v.h - dockBottom - b.h * cam.z) / 2) - b.y * cam.z;
     bound(); schedule(); settle();
@@ -682,9 +681,14 @@
     }
     return changed;
   }
+  // Keep the requested item-relative view or fit until a reader moves the camera.
+  function reapplyPlacement() {
+    if (placement?.view) look(placement.view);
+    else if (placement?.list) fit(placement.list);
+  }
   function updateArrangement() {
     arrange();
-    if (fitted) fit(fitted);
+    if (placement) reapplyPlacement();
     else { bound(); schedule(); settle(); }
   }
   const sizes = new ResizeObserver(() => {
@@ -695,7 +699,7 @@
   const restore = (it) => { if (it.authored == null) it.el.removeAttribute("style"); else it.el.setAttribute("style", it.authored); };
   const set = (el, props) => { for (const [p, val] of props) el.style.setProperty(p, val, "important"); };
 
-  function toCanvas() {
+  function toCanvas(wanted) {
     if (mode === "canvas") return;
     const from = mode === "focus" ? items[current] : null;
     const previous = photo?.el.getBoundingClientRect();
@@ -715,23 +719,15 @@
     tags.classList.add("on");
     bar.classList.add("canvas");
     hand();
-    schedule();
-    const recenter = from && mobile.matches && !wanted && saved.camera;
-    if (recenter) {
+    // Fit before the first paint. The size observer refits items that grow as fonts or images arrive.
+    if (wanted) look(wanted);
+    else if (from && mobile.matches && saved.camera) {
       const b = box(from);
       look({ it: from, ox: b.w / 2, oy: b.h / 2, z: saved.camera.z });
       if (previous) requestAnimationFrame(() => animateFrom(from.el, previous));
-    }
-    // Coming back from focus centres that item; the first visit fits everything, unless a camera is saved.
-    const go = () => requestAnimationFrame(() => requestAnimationFrame(() => {
-      if (mode !== "canvas" || gesture?.kind === "move") return;
-      placed = true;
-      if (wanted) { look(wanted); wanted = null; }
-      else if (from && !recenter) reveal(from);
-      else if (!saved.camera && !touched) fit();
-      else { bound(); schedule(); settle(); }
-    }));
-    (document.fonts ? document.fonts.ready : Promise.resolve()).then(go, go);
+    } else if (from) reveal(from);
+    else if (!saved.camera) fit();
+    else { bound(); schedule(); settle(); }
     // An item's id leaves the address; a view on its way stays.
     if (!wanted) hash(null);
     window.dispatchEvent(new Event("resize"));
@@ -744,7 +740,7 @@
     if (mode === "focus" && i === current) return;
     const previous = mode === "canvas" && mobile.matches ? items[i].el.getBoundingClientRect() : null;
     leavePhoto();
-    fitted = null;
+    placement = null;
     if (mode === "canvas") {
       saved.camera = { ...cam };
       for (const it of items) sizes.unobserve(it.el);
@@ -836,7 +832,7 @@
 
   $(".prev").onclick = () => toFocus(current - 1);
   $(".next").onclick = () => toFocus(current + 1);
-  $(".back").onclick = toCanvas;
+  $(".back").onclick = () => toCanvas();
   $(".out").onclick = () => zoomCenter(1 / 1.25);
   $(".in").onclick = () => zoomCenter(1.25);
   $(".fit").onclick = () => fit();

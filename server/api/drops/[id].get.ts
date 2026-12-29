@@ -1,5 +1,6 @@
 import { defineHandler, HTTPError } from "vite-hub/server"
 import { slugify } from "#shared/links"
+import { isPublic } from "#shared/share"
 import { appFilesGrant } from "../../utils/app-files"
 import { appConnections } from "../../utils/connections"
 import { contentOrigin, perDropOrigins, serverHostId, standaloneOrigins } from "../../utils/content-origin"
@@ -62,7 +63,10 @@ export default defineHandler(async (event) => {
       event,
       served ? "none" : "all",
       event.url.searchParams.get("in") ?? undefined,
-      { omitContent: omit.has("content") },
+      {
+        omitContent: omit.has("content"),
+        omitExcerpt: (prefetch || omit.has("content")) && drop.kind === "html" && !isPublic(drop.share),
+      },
     ),
     hub,
     drop.kind === "app" || drop.kind === "html" ? runtimeErrors(drop.id, drop.version) : undefined,

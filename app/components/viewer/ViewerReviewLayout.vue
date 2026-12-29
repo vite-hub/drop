@@ -193,7 +193,7 @@ defineExpose({ sheet })
           v-for="surface in surfaces.filter((item) => item.id !== 'home')"
           :key="surface.id"
           type="button"
-          class="flex flex-col items-center gap-2 rounded-xl border border-default p-4 text-sm text-toned transition-colors hover:bg-elevated hover:text-highlighted focus-visible:outline-2"
+          class="flex flex-col items-center gap-2 rounded-xl border border-default p-4 text-sm text-toned transition-colors hover:bg-elevated hover:text-highlighted"
           @click="workbench?.openSurface(surface.id)"
         >
           <component :is="surface.icon" class="size-5" />

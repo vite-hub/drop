@@ -3,6 +3,7 @@ import type * as DocumentsModule from "#shared/documents"
 import { DOC_WIDTHS, type DocWidth } from "#shared/doc-width"
 import type { EditPoint, FrameMessage } from "#shared/frame-messages"
 import type * as PlanRuntime from "#shared/plan-runtime"
+import { loadPicker, PROTOTYPE } from "#shared/prototype-picker"
 import type * as ProjectBundle from "#shared/project-bundle"
 import { appLocation, appPageFor, appStaticPageFor } from "#shared/project-url"
 import type { DropComment, DropDetail, DropRuntimeError } from "#shared/types"
@@ -161,8 +162,8 @@ export function useViewerFrame(options: {
     ([isMounted, kind, isServerApp]) => {
       if (!isMounted || isServerApp) return
       if (kind === "app") void ensureAppRuntime()
-      else if (kind === "markdown" || kind === "html" || kind === "image" || kind === "file")
-        void ensureDocumentRuntime()
+      else if (kind === "html") void ensurePlanRuntime()
+      else if (kind === "markdown" || kind === "image" || kind === "file") void ensureDocumentRuntime()
     },
     { immediate: true },
   )
@@ -212,10 +213,17 @@ export function useViewerFrame(options: {
     pages.value.includes(path) &&
     files.value[path] === undefined &&
     !readPages.value.has(path)
+  const isPrototype = computed(() => {
+    const source = isApp.value ? (readPages.value.get(page.value) ?? files.value[page.value]) : drop.value.content
+    return !drop.value.server && (isApp.value || drop.value.kind === "html") && PROTOTYPE.test(source ?? "")
+  })
   const pickerLoaded = shallowRef(false)
-  const startPicker = retryingLoad(async () => (await planRuntimeLoader.load()).loadPicker(), {
+  const startPicker = retryingLoad(loadPicker, {
     ready: () => (pickerLoaded.value = true),
     failed: (error) => reportClientError("prototype-picker", error, { drop: drop.value.id }),
+  })
+  watchEffect(() => {
+    if (mounted.value && isPrototype.value && !pickerLoaded.value) void startPicker()
   })
   function waitsForPicker(html: string) {
     if (!planRuntime.value?.awaitsPicker(html)) return false
@@ -266,7 +274,14 @@ export function useViewerFrame(options: {
     const { kind } = drop.value
     if (!mounted.value || kind === "folder" || kind === "site" || kind === "board" || kind === "link") return ""
     if (kind === "app") return appDocument(page.value)
-    if (!documentsModule.value || !planRuntime.value) return ""
+    if (!planRuntime.value) return ""
+    if (kind === "html") {
+      if (!attached.ready.value) return built?.id === drop.value.id ? built.content : ""
+      const source = attached.inline(drop.value.content ?? "")
+      if (waitsForPicker(source)) return ""
+      return planRuntime.value.injectRuntime(source, dark.value, startInset, true, globalThis.location?.origin)
+    }
+    if (!documentsModule.value) return ""
     if (kind === "image") {
       if (imagePage?.id !== drop.value.id || imagePage.dark !== dark.value) {
         if (!imageBlob.value) return ""
@@ -275,9 +290,8 @@ export function useViewerFrame(options: {
       return documentsModule.value.planDocument("image", "", dark.value, "", startInset)
     }
     if (attached.deferred.value) return markdownDocument(drop.value, docBody.value)
-    if (!attached.ready.value) return kind === "html" && built?.id === drop.value.id ? built.content : ""
+    if (!attached.ready.value) return ""
     const source = attached.inline(drop.value.content ?? "")
-    if (kind === "html" && waitsForPicker(source)) return ""
     return documentsModule.value.planDocument(
       kind,
       source,
@@ -416,9 +430,18 @@ export function useViewerFrame(options: {
     const reply = () => {
       asked = true
       frameDocument = srcdoc.value
+      if (drop.value.kind === "html" && !frameDocument) {
+        if (!planRuntime.value) void ensurePlanRuntime()
+        if (isPrototype.value && !pickerLoaded.value) void startPicker()
+        return
+      }
       send({ type: "document", html: frameDocument, ...(grant !== undefined ? { grant } : {}) })
     }
-    if (planRuntime.value && (isApp.value ? projectBundle.value : documentsModule.value)) return reply()
+    if (
+      drop.value.kind === "html" ||
+      (planRuntime.value && (isApp.value ? projectBundle.value : documentsModule.value))
+    )
+      return reply()
     const { id, version } = drop.value
     const key = frameKey.value
     const shown = frame.value
@@ -760,6 +783,7 @@ export function useViewerFrame(options: {
       }
       if (id === oldId && origin === oldOrigin) {
         if (!origin && (!before || value === before)) return
+        if (origin && asked && !frameDocument && value && drop.value.kind === "html") return sendDocument()
         if (
           origin &&
           (asked ? value === frameDocument && (at === false || at === frameLocation) : frameSrc.value === hostUrl())
@@ -957,6 +981,7 @@ export function useViewerFrame(options: {
     frameKey,
     frameScheme,
     pageScheme,
+    isPrototype,
     ready,
     send,
     unplaced,

@@ -15,7 +15,8 @@
     cursor: pointer;
   }
   :focus-visible {
-    outline-color: var(--ui-primary);
+    outline: 2px solid var(--ui-border-inverted);
+    outline-offset: 2px;
   }
 }
 

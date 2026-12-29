@@ -50,7 +50,7 @@ const link = computed(() => (props.to != null ? resolveComponent("NuxtLink") : p
     :aria-busy="loading || undefined"
     :class="
       twMerge(
-        'inline-flex shrink-0 cursor-pointer items-center rounded-md font-medium whitespace-nowrap transition-[color,background-color,border-color,box-shadow,scale] duration-150 ease-out motion-safe:active:not-disabled:not-aria-disabled:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-inverted disabled:cursor-not-allowed disabled:opacity-75 aria-disabled:opacity-75',
+        'inline-flex shrink-0 cursor-pointer items-center rounded-md font-medium whitespace-nowrap transition-[color,background-color,border-color,box-shadow,scale] duration-150 ease-out motion-safe:active:not-disabled:not-aria-disabled:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50',
         sizes[size],
         looks[variant],
         square && 'p-0 justify-center',

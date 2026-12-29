@@ -1040,88 +1040,99 @@ const shownDrop = computed<DropDetail>((shown) => {
   return writing.value ? { ...drop.value, content: writing.value.content, html: writing.value.html } : drop.value
 })
 const inboxNeighbours = inject(inboxNeighboursKey, undefined)
-const { docFrames, contentOrigin, frameScheme, pageScheme, ready, send, unplaced, openPath, picker, whenHeld } =
-  useViewerFrame({
-    drop: shownDrop,
-    frame: serverFrameRef,
-    app,
-    pinned,
-    inset: ref(0),
-    bottom: computed(() => {
-      const top = reviewDock.value?.top
-      if (prototypeCanvas.value && top && !lightbox.value) return Math.max(0, Math.ceil(frameBottom.value - top))
-      return hasComments.value && !trashed.value && !dockClearance.value ? 72 : 0
-    }),
-    width: docWidth,
-    zen: zenOn,
-    annotations,
-    draft: () => Boolean(writing.value),
-    clickComments: commentMode,
-    threadOverCard: computed(() => Boolean(threadSpot.value?.rail)),
-    comments: computed(() => ({
-      style: "card" as const,
-      me: me.value ? { name: me.value.name, image: me.value.image ?? null } : null,
-      only: [...shownWhileHidden.value],
-    })),
-    variantBar: true,
-    variants,
-    arrow: (key) => galleryShown.value && gallery.step(key === "ArrowLeft" ? -1 : 1),
-    swipe: computed(() => swipeable.value),
-    touch: (message, box) => cardSwipe.touch(message, box),
-    pull: computed(() => pullZone.value),
-    pulled: (message, box) => pullSheet(message, box),
-    shortcut: frameShortcut,
-    skipLegacyShortcut: (key, under) =>
-      key !== "c" &&
-      key !== "e" &&
-      !(under === "mark" && key === "b") &&
-      overridesPillDefault(key === "D" ? "Shift+D" : key.toUpperCase()),
-    viewerShortcuts: framePillKeys,
-    viewerShortcut: framePillShortcut,
-    presence,
-    unreadMessages,
-    neighbours: () => inboxNeighbours?.value ?? inFolder.neighbours.value,
-    question: openQuestion,
-    tour: startTour,
-    questions: (placed, shown) => (docQuestions.value = { placed, shown }),
-    editable: clickToEdit,
-    editLayout({ top, left, width, blockTop }) {
-      headerHeight.value = top
-      editorColumn.value = { marginLeft: left + "px", width: width + "px" }
-      clickedTop = blockTop
-    },
-    editAt,
-    draftPrompt: (id) => void copy(`Address draft #${id} in ${link.value}`, { announce: "Prompt copied" }),
-    draftMode,
-    draftOpen: (open) => openDraftNotes(open),
-    draftMove: (place) => draftNotes.value && (draftNotes.value = { ...draftNotes.value, place }),
-    draftAct: (act, id) => void runDraftAct(act, id),
-    draftTools,
-    heading: (id, copySection) => {
-      const here = new URL(route.fullPath, link.value)
-      here.hash = id
-      history.replaceState(history.state, "", `${here.pathname}${here.search}${here.hash}`)
-      if (!copySection) return
-      const shared = new URL(link.value)
-      shared.hash = id
-      void copy(shared.href, { announce: "Link to the section copied" })
-    },
-    docAction: (action) => {
-      if (action === "markdown") void copyMarkdown()
-      else if (action === "download") download()
-      else if (action === "comments") includeComments.value = !includeComments.value
-      else if (printsPdf.value) exportPdf()
-    },
-    docIntent: (what) => (what === "markdown" ? sendMarkdown() : void sendFolder()),
-    docCopied: (ok, error) => {
-      if (!ok) reportClientError("copy", new Error(`The doc header's Copy: ${error ?? "refused"}`))
-    },
-    openDrop: (id) => void router.push(`/drops/${id}`),
-    palette: usePaletteOpener(),
-    toggleZen: zenShortcut,
-    escape: leaveZen,
-    errors: pageErrors,
-  })
+const {
+  docFrames,
+  contentOrigin,
+  frameScheme,
+  pageScheme,
+  isPrototype,
+  ready,
+  send,
+  unplaced,
+  openPath,
+  picker,
+  whenHeld,
+} = useViewerFrame({
+  drop: shownDrop,
+  frame: serverFrameRef,
+  app,
+  pinned,
+  inset: ref(0),
+  bottom: computed(() => {
+    const top = reviewDock.value?.top
+    if (prototypeCanvas.value && top && !lightbox.value) return Math.max(0, Math.ceil(frameBottom.value - top))
+    return hasComments.value && !trashed.value && !dockClearance.value ? 72 : 0
+  }),
+  width: docWidth,
+  zen: zenOn,
+  annotations,
+  draft: () => Boolean(writing.value),
+  clickComments: commentMode,
+  threadOverCard: computed(() => Boolean(threadSpot.value?.rail)),
+  comments: computed(() => ({
+    style: "card" as const,
+    me: me.value ? { name: me.value.name, image: me.value.image ?? null } : null,
+    only: [...shownWhileHidden.value],
+  })),
+  variantBar: true,
+  variants,
+  arrow: (key) => galleryShown.value && gallery.step(key === "ArrowLeft" ? -1 : 1),
+  swipe: computed(() => swipeable.value),
+  touch: (message, box) => cardSwipe.touch(message, box),
+  pull: computed(() => pullZone.value),
+  pulled: (message, box) => pullSheet(message, box),
+  shortcut: frameShortcut,
+  skipLegacyShortcut: (key, under) =>
+    key !== "c" &&
+    key !== "e" &&
+    !(under === "mark" && key === "b") &&
+    overridesPillDefault(key === "D" ? "Shift+D" : key.toUpperCase()),
+  viewerShortcuts: framePillKeys,
+  viewerShortcut: framePillShortcut,
+  presence,
+  unreadMessages,
+  neighbours: () => inboxNeighbours?.value ?? inFolder.neighbours.value,
+  question: openQuestion,
+  tour: startTour,
+  questions: (placed, shown) => (docQuestions.value = { placed, shown }),
+  editable: clickToEdit,
+  editLayout({ top, left, width, blockTop }) {
+    headerHeight.value = top
+    editorColumn.value = { marginLeft: left + "px", width: width + "px" }
+    clickedTop = blockTop
+  },
+  editAt,
+  draftPrompt: (id) => void copy(`Address draft #${id} in ${link.value}`, { announce: "Prompt copied" }),
+  draftMode,
+  draftOpen: (open) => openDraftNotes(open),
+  draftMove: (place) => draftNotes.value && (draftNotes.value = { ...draftNotes.value, place }),
+  draftAct: (act, id) => void runDraftAct(act, id),
+  draftTools,
+  heading: (id, copySection) => {
+    const here = new URL(route.fullPath, link.value)
+    here.hash = id
+    history.replaceState(history.state, "", `${here.pathname}${here.search}${here.hash}`)
+    if (!copySection) return
+    const shared = new URL(link.value)
+    shared.hash = id
+    void copy(shared.href, { announce: "Link to the section copied" })
+  },
+  docAction: (action) => {
+    if (action === "markdown") void copyMarkdown()
+    else if (action === "download") download()
+    else if (action === "comments") includeComments.value = !includeComments.value
+    else if (printsPdf.value) exportPdf()
+  },
+  docIntent: (what) => (what === "markdown" ? sendMarkdown() : void sendFolder()),
+  docCopied: (ok, error) => {
+    if (!ok) reportClientError("copy", new Error(`The doc header's Copy: ${error ?? "refused"}`))
+  },
+  openDrop: (id) => void router.push(`/drops/${id}`),
+  palette: usePaletteOpener(),
+  toggleZen: zenShortcut,
+  escape: leaveZen,
+  errors: pageErrors,
+})
 const { bottom: frameBottom } = useElementBounding(() => (prototypeCanvas.value ? docFrames.element.value : null))
 watch(
   [() => drop.value.id, () => drop.value.version],
@@ -1131,6 +1142,18 @@ watch(
   },
   { flush: "sync" },
 )
+const loadingPrototype = computed(
+  () =>
+    isPrototype.value &&
+    !ready.value &&
+    docFrames.top.value === docFrames.shown.value &&
+    !editing.value &&
+    !shownVersion.value,
+)
+const { ready: slowPrototype, start: restartPrototypeTimer } = useTimeout(10000, { controls: true })
+watch(loadingPrototype, (loading) => {
+  if (loading) restartPrototypeTimer()
+})
 const canvasShown = computed(() => prototypeCanvas.value && !editing.value && !lightbox.value && !shownVersion.value)
 function canvasTool(command: "move" | "hand") {
   if (command === "hand") {
@@ -1385,7 +1408,7 @@ onKeyStroke(["[", "]", "Enter"], (event) => {
   if (!marking.value) {
     if (event.key !== "[") return
     usage.key("[", () => {
-      const done = inFolder.press("[", false)
+      const done = folderKey("[")
       if (done) event.preventDefault()
       return done
     })
@@ -3818,6 +3841,7 @@ function focusOption(key: string) {
   return true
 }
 function folderKey(key: string) {
+  if (key === "[" && folderTabs.value && !phone.value) return false
   return inFolder.press(key, marking.value)
 }
 function frameShortcut(key: string, under?: ViewerTool) {
@@ -4029,15 +4053,14 @@ watch(
       <template #body>
         <LazyViewerFolderNav
           v-if="folderTabs && drop.folderReview"
-          :open="!phone && folderListOpen"
           :at="folderAt"
           :folder="drop.folderReview.folder.title"
           :items="folderItems"
           :list="{ to: inFolder.to(drop.folderReview.folder), items: folderItems, link: inFolder.to }"
           :plain="!folderShown"
           :to="inFolder.to"
+          :owner="owner"
           variant="tabs"
-          @update:open="folderListOpen = $event"
           @show="inFolder.show"
         >
           <template v-if="drop.folderReview.adds" #add>
@@ -4114,7 +4137,7 @@ watch(
             v-model="page"
             v-memo="[pages, page]"
             aria-label="App page"
-            class="h-7 w-40 cursor-pointer truncate rounded-md bg-default px-2 font-mono text-xs ring ring-default focus-visible:outline-2 focus-visible:outline-inverted"
+            class="h-7 w-40 cursor-pointer truncate rounded-md bg-default px-2 font-mono text-xs ring ring-accented"
           >
             <option v-for="path in pages" :key="path" :value="path">{{ path }}</option>
           </select>
@@ -4326,6 +4349,16 @@ watch(
               </div>
             </ViewerDevice>
 
+            <div
+              v-if="loadingPrototype"
+              role="status"
+              class="absolute inset-0 z-10 flex items-center justify-center gap-2 bg-default text-sm text-muted"
+            >
+              <Icon name="i-mingcute-loading-line" class="size-4 motion-safe:animate-spin" aria-hidden="true" />
+              Loading canvas…
+              <UiButton v-if="slowPrototype" label="Reload" variant="outline" @click="reloadNuxtApp()" />
+            </div>
+
             <template v-if="galleryShown">
               <UiTooltip v-if="prevImage" :kbds="['←']" :text="prevImage.title">
                 <UiButton
@@ -4364,7 +4397,10 @@ watch(
             :docked="docked"
             :phone-bar="canDock"
             :bare="!dockTools"
-            :class="{ invisible: siteRef?.capturing || (variants?.immersive && !variants.canvas && !reviewing) }"
+            :class="{
+              invisible:
+                loadingPrototype || siteRef?.capturing || (variants?.immersive && !variants.canvas && !reviewing),
+            }"
             :editing="editing || !!editPoint"
             :open="dockOpen && !reviewTab && (panelTab === 'comments' || !!popover || !!siteRef?.pending)"
             :label="panelTab === 'chat' ? 'Chat' : 'Comments'"
