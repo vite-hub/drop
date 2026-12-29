@@ -1,3 +1,4 @@
+import { picker, PROTOTYPE } from "./prototype-picker"
 import { createCommentInk, createCommentTargets, createCommentText } from "vite-hub/comments/anchor"
 import ACTIVITY_CSS from "./comment-activity.css?raw"
 import THEME from "./theme.css?raw"
@@ -3008,7 +3009,7 @@ const DROP_TOKEN =
   /var\(\s*--(?:background|foreground|muted|muted-foreground|card|border|primary|primary-foreground|destructive|code-background|chart-\d|positive|caution|negative)\s*[,)]/
 const usesDropTheme = (html: string) => DROP_TOKEN.test(html) && !/--background\s*:/.test(html)
 
-const PROTOTYPE = /<[a-z][^>]*\sdata-variant[\s=>]/i
+export { awaitsPicker, loadPicker } from "./prototype-picker"
 const SCRIPT_SRC = /\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i
 const PICKER_URL = /^(?:[^?#]*\/)?prototype\/assets\/picker\.js(?:[?#].*)?$/i
 function isPastedPicker(source: string): boolean {
@@ -3019,18 +3020,6 @@ function isPastedPicker(source: string): boolean {
       /["'`]drop-prototype(?:-canvas)?:["'`]\s*\+\s*location\.pathname/.test(source))
   )
 }
-let picker: string | undefined
-let pickerLoad: Promise<string> | undefined
-export function loadPicker(): Promise<string> {
-  return (pickerLoad ??= import("../skills/prototype/assets/picker.js?raw").then(
-    (module) => (picker = module.default),
-    (error: unknown) => {
-      pickerLoad = undefined
-      throw error
-    },
-  ))
-}
-export const awaitsPicker = (html: string) => picker === undefined && PROTOTYPE.test(html)
 function withPicker(html: string): string {
   if (!PROTOTYPE.test(html)) return html
   if (picker === undefined) throw new Error("A prototype's frame needs the picker: await loadPicker() first.")
