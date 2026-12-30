@@ -137,7 +137,7 @@ function servicePath(env, saved = "") {
   const current = [...(env.PATH ?? "").split(delimiter), dirname(process.execPath)].filter(usable)
   const path = current.join(delimiter)
   const same = (name) => !find(name, path) || find(name, path) === find(name, saved)
-  if (saved && ["codex", "claude"].every(same)) return saved
+  if (saved && ["codex", "claude", "t3"].every(same)) return saved
   return [...new Set([...current, ...saved.split(delimiter).filter(usable)])].join(delimiter)
 }
 

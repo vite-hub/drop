@@ -142,10 +142,38 @@ test("publishing connects one session per harness and adds only its own stable k
   assert.notEqual(key, other)
   assert.deepEqual(claude.hookSpecificOutput, {
     hookEventName: "PreToolUse",
+    additionalContext:
+      "Comments reach this Claude Code session only after it closes. Tell the person if it stays open.",
     updatedInput: { path: wrapper.path, expectedEndpoint: ORIGIN + "/mcp", input: { ...revise, agentKey: other } },
   })
   assert.equal(connected().length, 2)
   assert.equal(statSync(sessionStore(env).file(CODEX)).mode & 0o777, 0o600)
+})
+
+test("publishing from T3 Code connects the thread, and says when comments cannot reach it", async () => {
+  await connect("claude")
+  const { key } = sessionStore(env).get(CLAUDE)
+  const context = async (agent) => JSON.parse(await hook(agent)).hookSpecificOutput.additionalContext
+  const terminal = env
+  mkdirSync(at("t3-bin"))
+  const PATH = `${at("t3-bin")}:${env.PATH}`
+  const answer = (script) => program(at("t3-bin/t3"), script)
+  env = { ...terminal, PATH, CLAUDE_CODE_ENTRYPOINT: "t3-code", T3CODE_THREAD_ID: "thread", T3CODE_HOME: at("t3") }
+  answer(`echo '{"thread":{"activeRunId":"run","pendingRequestCount":0}}'`)
+  assert.equal(await context("claude"), undefined)
+  const { t3, key: kept } = sessionStore(env).get(CLAUDE)
+  assert.deepEqual([t3, kept], [{ thread: "thread", home: at("t3") }, key])
+
+  answer("echo 'No running T3 Code server' >&2; exit 1")
+  assert.match(await context("claude"), /cannot reach this T3 Code thread now: .*No running T3 Code server/)
+
+  // Codex runs hooks without the variables T3 Code gives its shell.
+  env = { ...terminal, PATH, CODEX_INTERNAL_ORIGINATOR_OVERRIDE: "T3 Code" }
+  assert.match(await context("codex"), /Run this in the session's shell: drop-mentions connect/)
+
+  env = terminal
+  assert.match(await context("claude"), /only after it closes/)
+  assert.equal(sessionStore(env).get(CLAUDE).t3, undefined)
 })
 
 test("the publishing hook ignores other tools, nested sessions and other endpoints", async () => {
