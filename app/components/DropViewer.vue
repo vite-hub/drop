@@ -757,7 +757,10 @@ function formatSelection(item: EditorTool) {
   void startEdit()
 }
 const editorUnplaced = shallowRef(new Set<string>())
-const editorRef = useTemplateRef<{ reveal: (id: string) => void }>("editorRef")
+const editorRef = useTemplateRef<{
+  reveal: (id: string) => void
+  draftText: () => CommentedText | undefined
+}>("editorRef")
 function escapeEditor() {
   if (popover.value) popover.value = null
   else if (commentsOpen.value) hideComments()
@@ -2482,6 +2485,11 @@ watch(shownVersion, (version) => {
   }
 })
 
+async function saveForComment() {
+  if (live.status.value !== "connected" || !(await live.save()))
+    throw new Error("Save your edits before posting this comment.")
+}
+
 const { submit } = usePinSubmit({
   popover,
   draft: reviewDraft,
@@ -2490,9 +2498,15 @@ const { submit } = usePinSubmit({
   shotFor: (id) => annotations.shotFor(id),
   ready: () => !editing.value && Boolean(outbox.ready()),
   async prepare() {
-    await outbox.writable()
-    if (editing.value && (live.status.value !== "connected" || !(await live.save())))
-      throw new Error("Save your edits before posting this comment.")
+    const open = popover.value
+    if (!outbox.ready()) await outbox.writable()
+    if (!editing.value || open !== popover.value) return
+    await saveForComment()
+    if (open !== popover.value || open?.type !== "new" || open.pending.kind !== "text") return
+    const text = editorRef.value?.draftText()
+    if (!text) throw new Error("The selected text is gone. Select it again before posting.")
+    open.pending.quote = text.quote
+    open.pending.quoteContext = text.quoteContext
   },
   addComment: state.addComment,
   closed: () => send({ type: "clear-selection" }),
@@ -3249,6 +3263,7 @@ provideGitHubComments({
   subject: () => commentSubject(drop.value),
 })
 provideDropComments({
+  prepareComment: () => (editing.value ? saveForComment() : undefined),
   fields: siteFields,
   source: () => panelComments.value,
   scope: () => activityScope.value,

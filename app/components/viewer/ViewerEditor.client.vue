@@ -61,7 +61,7 @@ const comments = useEditorComments(() => props.editor, {
   place: (rect, id) => emit("place", rect, id),
   unplaced: (ids) => emit("unplaced", ids),
 })
-defineExpose({ reveal: comments.reveal })
+defineExpose({ reveal: comments.reveal, draftText: comments.draftText })
 const content = useTemplateRef<{ run: (tool: EditorTool, event: Event) => void }>("content")
 function comment() {
   const text = props.canComment && comments.selected()

@@ -112,7 +112,10 @@ export function useEditorComments(
   function selected(): CommentedText | undefined {
     const current = editor()
     if (!current || current.state.selection.empty) return
-    const { from, to } = current.state.selection
+    return capture(current, current.state.selection)
+  }
+  function capture(current: Editor, { from, to }: { from: number; to: number }) {
+    if (from >= to) return
     const range = rangeOf(current, from, to)
     const { exact, prefix, suffix } = text.capture(current.view.dom, range, {
       ...QUOTE,
@@ -130,6 +133,18 @@ export function useEditorComments(
       label: targets.labelOf(block),
       rect: range.getBoundingClientRect(),
     }
+  }
+  function draftText() {
+    const current = editor()
+    if (current && draft) return capture(current, draft)
+    const open = options.open()
+    if (!current || open?.type !== "new" || !open.pending.quote) return
+    const range = locate(current, open.pending.quote, open.pending.quoteContext)
+    if (range)
+      return capture(current, {
+        from: current.view.posAtDOM(range.startContainer, range.startOffset),
+        to: current.view.posAtDOM(range.endContainer, range.endOffset),
+      })
   }
   function select({ quote, quoteContext }: CommentedText) {
     const current = editor()
@@ -154,5 +169,5 @@ export function useEditorComments(
       .find(({ comment }) => comment.id === id)
       ?.range.startContainer.parentElement?.scrollIntoView({ block: "center" })
   }
-  return { selected, select, commentAt, reveal }
+  return { selected, draftText, select, commentAt, reveal }
 }
