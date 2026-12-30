@@ -30,7 +30,7 @@ export type InboxItem = {
 
 export type InboxListView = "pending" | "done" | "queue" | "snoozed"
 
-export type InboxFolder = { queue?: boolean; id: string; title: string; updatedAt: number }
+type InboxFolder = { queue?: boolean; id: string; title: string; updatedAt: number }
 
 export type InboxPage = {
   items: InboxItem[]

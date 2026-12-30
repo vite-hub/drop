@@ -3,6 +3,12 @@ import type { CommandPaletteGroup, CommandPaletteItem } from "~/utils/controls"
 import { DROP_KINDS, type DropSummary } from "#shared/types"
 
 const { data: me } = useMe()
+const inbox = useInbox()
+const release = useReleaseNotice()
+function readInbox() {
+  release.markRead()
+  void inbox.markRead(inbox.items.value)
+}
 const shortcutsOpen = useShortcutsOpen()
 const signOut = useSignOut()
 const { createDoc, createBoard, createFolder, newSite, upload } = useDropActions()
@@ -108,6 +114,10 @@ const pages = computed<CommandPaletteItem[]>(() =>
       },
     },
     { label: "Inbox", icon: "i-mingcute-inbox-line", to: "/inbox" },
+    { label: "Done in Inbox", icon: "i-mingcute-check-circle-line", to: "/inbox?view=done" },
+    ...(inbox.unread.value || release.unread.value
+      ? [{ label: "Mark Inbox as read", icon: "i-mingcute-check-line", onSelect: readInbox }]
+      : []),
     me.value?.mode === "team"
       ? { label: "Team", icon: "i-mingcute-group-2-line", to: "/drops?tab=with-me" }
       : { label: "Shared with me", icon: "i-mingcute-folder-open-line", to: "/drops?tab=with-me" },

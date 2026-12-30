@@ -37,7 +37,6 @@ function server(count, size = 3) {
 }
 
 async function setup(backend, { view = "pending" } = {}) {
-  const folder = ref()
   const key = ref("inbox")
   const account = ref("ada")
   const states = {}
@@ -112,8 +111,8 @@ async function setup(backend, { view = "pending" } = {}) {
     }
   })
   const { useInbox } = await import("../../app/composables/useInbox.ts")
-  const list = useInbox(view, () => folder.value)
-  return { account, folder, hold, key, list, notices, fetchPage, silent }
+  const list = useInbox(view)
+  return { account, hold, key, list, notices, fetchPage, silent }
 }
 
 const ids = (list) => list.items.value.map((entry) => entry.id)
@@ -216,24 +215,6 @@ test("an account switch midway stops the refresh and keeps what was loaded", asy
   await running
   assert.deepEqual(backend.calls, ["first", "m:002", "m:005"])
   assert.equal(ids(list).length, 12)
-  assert.equal(list.loadingMore.value, false)
-})
-
-test("a folder change midway stops the refresh and keeps the pages fetched so far for the folder it started in", async () => {
-  const backend = server(12)
-  const { folder, hold, list } = await setup(backend)
-  await load(backend, list, 4)
-  const release = hold("m:005")
-  const running = list.refresh()
-  await vi.waitFor(() => assert.deepEqual(backend.calls, ["first", "m:002"]))
-  folder.value = "docs"
-  release()
-  await running
-  assert.deepEqual(backend.calls, ["first", "m:002", "m:005"])
-  assert.equal(ids(list).length, 3)
-  folder.value = undefined
-  assert.equal(ids(list).length, 9)
-  assert.equal(list.next.value, "m:008")
   assert.equal(list.loadingMore.value, false)
 })
 
