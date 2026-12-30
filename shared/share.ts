@@ -71,7 +71,7 @@ export function shareBlock(
   if (isPublic(share)) {
     if (!publicLinks) return "Public links are off on this Drop."
     if (share === "public_edit" && !LINK_EDITABLE.has(drop.kind))
-      return "Boards, site reviews, and links can't be edited publicly."
+      return "Boards, site reviews, and links can only be shared publicly for viewing or commenting."
     return null
   }
   if (mode !== "team")

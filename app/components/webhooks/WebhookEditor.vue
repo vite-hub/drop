@@ -285,7 +285,7 @@ const estimateText = computed(() => {
           :required="!webhook"
           :help="
             webhook
-              ? `Currently sends to ${webhook.host}. Enter a new URL to change it.`
+              ? `Sends to ${webhook.host}. Drop never shows the full URL again; enter a new URL to change it.`
               : `HTTPS only, on ${listText(group.hosts)}.`
           "
         >
@@ -306,7 +306,7 @@ const estimateText = computed(() => {
           color="warning"
           icon="i-mingcute-pause-circle-line"
           title="Changing the URL pauses this webhook"
-          description="Creates a new signing secret and requires a new test before sending again."
+          description="Creates a new signing secret and requires a new test code before sending again."
           :actions="[]"
         />
 

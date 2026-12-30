@@ -119,7 +119,8 @@ async function answer(allow: boolean) {
             <li v-for="item in grant.items" :key="item">{{ item }}</li>
           </ul>
           <p class="mt-3 text-sm leading-relaxed text-muted">
-            Acts as {{ user?.email ?? user?.name ?? "you" }}. Check that this code matches your terminal.
+            Acts as {{ user?.email ?? user?.name ?? "you" }}. Allow only if you just ran
+            <code class="font-mono">drop-inbox login</code> and your terminal shows this code.
           </p>
           <p class="mt-4 rounded-lg bg-muted p-4 text-center font-mono text-2xl font-semibold tracking-[0.2em]">
             {{ shown }}

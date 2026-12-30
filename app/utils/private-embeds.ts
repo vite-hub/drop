@@ -38,7 +38,8 @@ export function privateEmbedsNotice({ privateEmbeds: embeds = [], uncheckedEmbed
   if (embedCheckFailed)
     return {
       title: "Embeds weren't checked",
-      description: "Saved, but Drop couldn't check if embedded drops are visible. Open the doc to check.",
+      description:
+        "Saved, but Drop couldn't check if people with the public link can open embedded drops. Open the doc to check.",
     }
   const rest = partial(uncheckedEmbeds)
   if (!embeds.length) return rest ? { title: "Some embeds weren't checked", description: rest } : null

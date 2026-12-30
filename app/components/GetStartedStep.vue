@@ -45,8 +45,13 @@ const tabsUi = {
     </template>
 
     <template v-else-if="step === 'share'">
-      <p v-if="team">Teammates find your drops in Team. Use Share to switch between Public, Team, and Restricted.</p>
-      <p v-else>Anyone with a public link can read the drop. Use Share to switch to Restricted.</p>
+      <p v-if="team">
+        Teammates find your drops in Team, and anyone with a public link can read them. In Share, pick Team to close the
+        link or Restricted for just you and admins.
+      </p>
+      <p v-else>
+        Anyone with a public link can read the drop. In Share, pick Restricted to limit access to you and admins.
+      </p>
       <UiButton
         v-if="firstDoc"
         :label="`Open ${firstDoc.title}`"

@@ -140,7 +140,7 @@ async function answer(accept: boolean) {
           </p>
           <p v-else-if="destination" class="mt-4 text-xs leading-relaxed text-warning">
             Sends access to <span class="font-mono font-medium break-all">{{ destination.label }}</span>. Allow only if
-            you started this there.
+            you started this connection from an agent running on that host.
           </p>
           <p class="mt-4 text-xs leading-relaxed text-muted">Disconnect any time in Agents.</p>
           <div class="mt-6 grid grid-cols-2 gap-2">

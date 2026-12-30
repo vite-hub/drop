@@ -19,7 +19,7 @@ test("signed-out content errors lead with sign-in, which comes back to the origi
   assert.equal(response.status, 404)
   assert.match(html, /<h1[^>]*>Sign in to open this drop<\/h1>/)
   // Signed out, nothing yet says private or deleted: that's for the card an account that can't open it sees.
-  assert.match(html, /Drops shared with you open after you sign in\./)
+  assert.match(html, /Drops shared with you or your team open after you sign in\./)
   assert.doesNotMatch(html, /private|deleted/)
   assert.match(html, /Sign in with GitHub/)
   // Pressing it lets GitHub offer every account (`choose`).

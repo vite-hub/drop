@@ -30,8 +30,8 @@ const description = computed(() => {
       ? "New drops start shared with the team. Public links are off."
       : "New drops start restricted. Public links are off."
   return team
-    ? "New top-level drops are public. Ask your agent to use Team for internal work."
-    : "New top-level drops are public. Ask your agent to use Restricted for private work."
+    ? "Anyone with the link can read new top-level drops. Ask your agent to use Team for internal work."
+    : "Anyone with the link can read new top-level drops. Ask your agent to use Restricted for private work."
 })
 </script>
 

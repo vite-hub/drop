@@ -38,7 +38,7 @@ async function copy() {
             Verify <code class="font-mono text-xs text-highlighted">x-hub-signature-256</code> (<code
               class="font-mono text-xs"
               >sha256=…</code
-            >) against the HMAC-SHA256 of the raw body.
+            >) against the HMAC-SHA256 of the raw body before trusting a request.
           </li>
           <li>
             Deduplicate using the body <code class="font-mono text-xs">id</code> (per event) or

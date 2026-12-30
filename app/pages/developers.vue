@@ -86,8 +86,8 @@ watch(
           <h2 id="webhooks-title" class="text-sm font-medium text-highlighted">Webhooks</h2>
           <template v-if="list?.enabled">
             <p class="text-sm text-pretty text-muted">
-              Drop posts signed events with IDs only for comments, approvals, and decisions. Only connect servers you
-              verify and can share data with.
+              Drop posts signed events with IDs only for comments, approvals, and decisions. Only connect a server you
+              can verify and are allowed to share this data with.
             </p>
             <p class="text-sm text-muted">
               For personal alerts, use your
