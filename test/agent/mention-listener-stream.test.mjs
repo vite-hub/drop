@@ -128,7 +128,7 @@ function simulatedDrop() {
 /** Starts a listener whose pauses are cut to a few milliseconds. Its clock is `drop.now`. */
 function start({ wake = async () => ({}) } = {}) {
   const stop = new AbortController()
-  const self = { lines: [], delays: [], wakes: [] }
+  const self = { lines: [], delays: [], reconnects: [], wakes: [] }
   const done = listen({
     env,
     fetch: drop.fetch,
@@ -142,6 +142,7 @@ function start({ wake = async () => ({}) } = {}) {
     },
     now: () => drop.now,
     wait(ms, signal) {
+      if (signal === stop.signal && ms !== 2000) self.reconnects.push(ms)
       if (ms !== 2000) self.delays.push(ms)
       return sleep(Math.min(ms, 10), undefined, { signal }).catch(() => {})
     },
@@ -307,6 +308,31 @@ test("a busy session is tried again on the same stream, and its cursor waits wit
   assert.deepEqual(listener.lines, ["The session is open", "Woke it for 1 mention."])
 })
 
+for (const cut of ["close", "error"]) {
+  test(`a busy session waits before listing and waking again after a stream ${cut}`, async () => {
+    let attempts = 0
+    const listener = start({
+      wake: async () => {
+        if (++attempts === 1) {
+          if (cut === "close") drop.streams[0].finish()
+          else drop.streams[0].end("error", new Error("offline"))
+          drop.mention("d2")
+          return { waiting: "The session is open" }
+        }
+        return {}
+      },
+    })
+    await until(() => cursor() === "0")
+    drop.mention("d1")
+    await until(() => cursor() === "2")
+    assert.equal(attempts, 2)
+    assert.equal(drop.count("tools/call"), 3)
+    assert.equal(drop.streams[1].cursor, "0")
+    assert.deepEqual(listener.reconnects, [30_000])
+    assert.equal(listener.lines.at(-1), "Woke it for 2 mentions.")
+  })
+}
+
 test("a stream that ends normally is reopened from its last cursor after a short random pause", async () => {
   const listener = start()
   await opened()
@@ -341,6 +367,18 @@ test("streams that end right after their messages still wake the session, once, 
   await until(() => cursor() === "1")
   await quiet()
   assert.equal(next.wakes.length, 1)
+})
+
+test("a busy wake at stream completion survives a preceding error notification", async () => {
+  const listener = start({ wake: async () => ({ waiting: "The session is open" }) })
+  await until(() => cursor() === "0")
+  const [live] = drop.streams
+  drop.mention("d1")
+  live.send("error", { error: { code: -32603, message: "Could not check" } })
+  live.finish()
+  await until(() => listener.reconnects.length > 0)
+  assert.equal(listener.reconnects[0], 30_000)
+  assert.equal(cursor(), "0")
 })
 
 test("an error notification keeps the stream, and an ending after it backs off", async () => {
