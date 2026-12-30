@@ -4,6 +4,7 @@ import { test } from "vite-plus/test"
 import { documentFontFaces } from "../../shared/document-fonts.ts"
 import { planDocument } from "../../shared/documents.ts"
 import { embedDocument, injectRuntime, themeCss } from "../../shared/plan-runtime.ts"
+import { TYPESET_CSS } from "../../shared/typeset.ts"
 
 const config = readFileSync(new URL("../../nuxt.config.ts", import.meta.url), "utf8")
 const sources = { geist: "@fontsource-variable/geist", "geist-mono": "@fontsource-variable/geist-mono" }
@@ -34,6 +35,17 @@ test("every font face points at a file the app serves with the same character ra
   }
 })
 
+test("long documents keep their links and apply the theme after the fallback styles", () => {
+  const links = Array.from(
+    { length: 1000 },
+    (_, i) => `<h2 id="s${i}">Title</h2><a href="#s${i}">Here</a><a href="https://example.test/">Site</a>`,
+  ).join("")
+  const document = planDocument("markdown", "", true, links)
+  assert.ok(document.includes(`<article class="typeset">${links}</article>`))
+  assert.ok(document.includes(`<head><style>${TYPESET_CSS}</style>`))
+  assert.ok(document.indexOf(themeCss()) > document.indexOf(TYPESET_CSS))
+})
+
 test("a document that runs on another origin asks the app origin for its fonts", () => {
   const before = globalThis.location
   globalThis.location = { origin: APP }
@@ -48,7 +60,7 @@ test("a document that runs on another origin asks the app origin for its fonts",
     }
     for (const [name, document] of Object.entries(documents)) {
       const urls = [...document.matchAll(/src: url\("([^"]+\.woff2)"\)/g)].map((match) => match[1])
-      assert.equal(urls.length > 0, true, name)
+      assert.equal(urls.length, faces.length, name)
       for (const url of urls) assert.ok(url.startsWith(`${APP}/vendor/fonts/`), `${name} ${url}`)
     }
   } finally {
