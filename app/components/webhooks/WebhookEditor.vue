@@ -91,15 +91,15 @@ const choices = computed(() => {
   return items
 })
 const sources = computed(() => [
-  { value: "drop", label: "One doc", description: "Only this doc's activity." },
-  { value: "folder", label: "A folder", description: "The folder and everything in it, now and later." },
+  { value: "drop", label: "One doc", description: "Activity from this doc only." },
+  { value: "folder", label: "A folder", description: "This folder and everything inside, now and later." },
   {
     value: "all",
-    label: team ? "All the team's docs" : "All your docs",
+    label: team ? "All team docs" : "All your docs",
     description: teamDrop
-      ? "Every doc the team can open, now and later."
+      ? "Every team-visible doc, now and later."
       : team
-        ? "Every doc in the team's folders, now and later."
+        ? "Every doc in team folders, now and later."
         : "Every doc you own, now and later.",
   },
 ])
@@ -258,8 +258,8 @@ const estimateText = computed(() => {
     :title="webhook ? `Edit ${webhook.name}` : 'New webhook'"
     :description="
       webhook
-        ? 'A name or description changes at once. Fewer events or a smaller source apply at once too.'
-        : 'Saving makes an inactive draft and sends nothing. You test it next.'
+        ? 'Name, description, or narrower settings apply right away.'
+        : 'Saves as a draft without sending anything. Test it next.'
     "
     :ui="{ content: 'sm:max-w-2xl wrap-anywhere' }"
     @update:open="(open) => !open && emit('close', null)"
@@ -285,7 +285,7 @@ const estimateText = computed(() => {
           :required="!webhook"
           :help="
             webhook
-              ? `Sends to ${webhook.host} now. Drop never shows the full URL again; to change it, enter a new one.`
+              ? `Currently sends to ${webhook.host}. Enter a new URL to change it.`
               : `HTTPS only, on ${listText(group.hosts)}.`
           "
         >
@@ -306,7 +306,7 @@ const estimateText = computed(() => {
           color="warning"
           icon="i-mingcute-pause-circle-line"
           title="Changing the URL pauses this webhook"
-          description="It gets a new signing secret and needs a new test and code before it sends again."
+          description="Creates a new signing secret and requires a new test before sending again."
           :actions="[]"
         />
 
@@ -403,15 +403,15 @@ const estimateText = computed(() => {
             <Icon name="i-mingcute-chart-bar-line" class="size-4 shrink-0 text-muted" />
             <span v-if="estimating && !estimate" class="text-muted">Counting…</span>
             <span v-else-if="estimateText">{{ estimateText }}</span>
-            <span v-else-if="estimateFailed" class="text-muted">Couldn't count the docs. You can still save.</span>
-            <span v-else class="text-muted">Pick events and a source to see what it covers.</span>
+            <span v-else-if="estimateFailed" class="text-muted">Couldn't count docs. You can still save.</span>
+            <span v-else class="text-muted">Pick events and a source to estimate activity.</span>
           </p>
           <details class="group">
             <summary class="cursor-pointer text-xs text-muted select-none hover:text-highlighted">
               What your server gets
             </summary>
             <p class="mt-2 text-xs text-muted">
-              A signed JSON body with IDs only: no text, titles, emails, links or authors. This one is made up.
+              Signed JSON with IDs only: no text, titles, emails, links, or authors. Sample below.
             </p>
             <pre
               class="mt-2 overflow-x-auto rounded-md border border-default bg-default p-2.5 font-mono text-xs"

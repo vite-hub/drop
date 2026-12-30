@@ -26,12 +26,12 @@ export function deliveryLine(delivery: CommentDelivery, since: number, now: numb
   if (status === 402) return { state: "plan", text: why || "Plan limit reached", actions: ["retry"] }
   if (delivery.status === "failed") {
     if (status === 0)
-      return { state: "refused", text: why || "The browser didn't save this comment", actions: ["retry", "discard"] }
+      return { state: "refused", text: why || "Browser couldn't save comment", actions: ["retry", "discard"] }
     if (status === 403 || status === 404)
       return { state: "gone", text: "This drop no longer takes comments", actions: ["copy", "discard"] }
     return {
       state: "refused",
-      text: why || "The server didn't take this comment",
+      text: why || "Couldn't save comment",
       actions: ["edit", "discard"],
     }
   }

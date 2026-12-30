@@ -45,7 +45,7 @@ const rows = computed(() => {
       "writes",
       "Writes",
       `${amount(value.writes.used)} / ${amount(value.writes.limit)}`,
-      "File writes this month. They start over on the 1st (UTC).",
+      "File writes this month. Resets on the 1st (UTC).",
     ),
   ]
 })
@@ -75,7 +75,7 @@ const rows = computed(() => {
       </div>
     </div>
     <p v-if="near" class="text-pretty text-muted">
-      {{ reached ? "Plan limit reached." : "Near your plan's limit." }}
+      {{ reached ? "Plan limit reached." : "Near plan limit." }}
       <NuxtLink
         class="whitespace-nowrap text-highlighted underline decoration-(--ui-border-accented) underline-offset-4 transition-colors hover:decoration-(--ui-text-highlighted)"
         :to="usage.selfHostUrl"

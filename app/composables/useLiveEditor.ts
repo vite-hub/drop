@@ -144,8 +144,8 @@ export function useLiveEditor(
       if (!draft || draft.id !== dropId) throw new Error("The server returned a draft for a different drop.")
       if (head !== version) {
         notify.alert(
-          `The editor opened v${head}, but you're viewing v${version}`,
-          "Reload this page, then click where you want to type.",
+          `Editor opened v${head}, but you're viewing v${version}`,
+          "Reload the page to edit the latest version.",
         )
         return
       }
@@ -174,9 +174,9 @@ export function useLiveEditor(
   async function mayClose() {
     if (!atRisk.value) return true
     return await confirm({
-      title: "Your last edits haven't saved",
-      description: "If you leave now, you may lose changes that are still in this tab.",
-      confirmLabel: "Close and lose them",
+      title: "Unsaved edits",
+      description: "Leaving now may lose unsaved changes in this tab.",
+      confirmLabel: "Discard changes",
       destructive: true,
     })
   }

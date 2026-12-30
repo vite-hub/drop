@@ -73,18 +73,18 @@ test("one share state resolves what it lets people do", () => {
     "a team folder is never private, and public links can be off",
   )
   // The share dialog greys out every state the list leaves out and shows why.
-  assert.equal(shareBlock("team", "personal", true, { kind: "markdown" }), "This Drop is personal, so it has no team.")
+  assert.equal(shareBlock("team", "personal", true, { kind: "markdown" }), "Teams aren't enabled on this Drop.")
   assert.equal(
     shareBlock("team", "personal", true, { kind: "markdown" }, true),
-    "Only drops in a team's folders share with a team.",
+    "Move this drop to a team folder to share with a team.",
   )
   assert.equal(
     shareBlock("team_edit", "team", true, { kind: "html" }),
-    "Only Markdown docs and folders can be edited together.",
+    "Only Markdown docs and folders support collaborative editing.",
   )
   assert.equal(
     shareBlock("private", "team", false, { kind: "folder", teamFolder: true }),
-    "A team folder always reaches the team.",
+    "Team folders are always shared with the team.",
   )
   assert.equal(shareBlock("public", "team", false, { kind: "markdown" }), "Public links are off on this Drop.")
 
@@ -153,7 +153,7 @@ test("a personal drop opens by link and stays out of strangers' lists", async ()
   state.publicLinks = false
   assert.equal((await doc("# No public links")).share, "private")
   const refused = await call(publish, { markdown: "# x", note: "x", lifetime: "review", share: "team" })
-  assert.match(refused.message, /personal/)
+  assert.match(refused.message, /Teams aren't enabled/)
 })
 
 test.each(["personal", "team"])("%s apps, links and files follow link approval on creation", async (mode) => {

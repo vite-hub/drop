@@ -10,26 +10,26 @@ export const SHORTCUT_GROUPS: { title: string; where: string; shortcuts: Shortcu
     where: "Any page, signed in",
     shortcuts: [
       { keys: ["?"], label: "Show keyboard shortcuts" },
-      { keys: ["meta", "k"], label: "Search, act on the drop open, or make a new one" },
-      { keys: ["meta", "b"], label: "Hide or show the sidebar", where: "Outside Docs, signed in" },
-      { keys: ["/"], label: "Search the Drops page", where: "The Drops page" },
+      { keys: ["meta", "k"], label: "Open search and commands" },
+      { keys: ["meta", "b"], label: "Toggle sidebar", where: "Outside Docs, signed in" },
+      { keys: ["/"], label: "Search drops", where: "The Drops page" },
     ],
   },
   {
     title: "In a drop",
     where: "A drop's page",
     shortcuts: [
-      { keys: ["c"], label: "Open the comments" },
-      { keys: ["h"], label: "Open the activity" },
-      { keys: ["i"], label: "Open the details", where: "A drop you manage" },
+      { keys: ["c"], label: "Open comments" },
+      { keys: ["h"], label: "Open activity" },
+      { keys: ["i"], label: "Open details", where: "A drop you manage" },
       { keys: ["r"], label: "Comment on an area" },
-      { keys: ["l"], label: "Copy the link" },
-      { keys: ["j"], label: "Go to the folder's next task, or the previous one with K", where: "A drop in a folder" },
-      { keys: ["["], label: "Show the folder's tasks", where: "When folder tabs are hidden" },
+      { keys: ["l"], label: "Copy link" },
+      { keys: ["j"], label: "Next or previous task in folder (J / K)", where: "A drop in a folder" },
+      { keys: ["["], label: "Show folder tasks", where: "When folder tabs are hidden" },
       { keys: ["m"], label: "Copy as Markdown", where: "A Markdown doc" },
-      { keys: ["w"], label: "Switch the text width: readable, wide, or widest", where: "A Markdown doc" },
-      { keys: ["z"], label: "Zen mode: hide the outline and the doc's header, and fold the review pill to a handle" },
-      { keys: ["escape"], label: "Close a comment, leave area mode, go back from a version, or leave zen mode" },
+      { keys: ["w"], label: "Cycle text width", where: "A Markdown doc" },
+      { keys: ["z"], label: "Toggle zen mode" },
+      { keys: ["escape"], label: "Close overlay or exit mode" },
     ],
   },
   {
@@ -37,10 +37,10 @@ export const SHORTCUT_GROUPS: { title: string; where: string; shortcuts: Shortcu
     where: "A folder's page",
     shortcuts: [
       { keys: ["/"], label: "Search this folder" },
-      { keys: ["arrowdown"], label: "Preview the next drop, or the previous one with ↑", where: "A wide window" },
-      { keys: ["enter"], label: "Open the drop picked" },
-      { keys: ["F2"], label: "Rename the drop picked", where: "A drop you manage" },
-      { keys: ["escape"], label: "Close the preview" },
+      { keys: ["arrowdown"], label: "Preview next or previous drop (↓ / ↑)", where: "A wide window" },
+      { keys: ["enter"], label: "Open selected drop" },
+      { keys: ["F2"], label: "Rename selected drop", where: "A drop you manage" },
+      { keys: ["escape"], label: "Close preview" },
     ],
   },
   {
@@ -49,7 +49,7 @@ export const SHORTCUT_GROUPS: { title: string; where: string; shortcuts: Shortcu
     shortcuts: [
       {
         keys: ["F2"],
-        label: "Rename the drop in place. Enter saves and Escape keeps the name",
+        label: "Rename drop",
         where: "A drop you manage",
       },
     ],
@@ -57,7 +57,7 @@ export const SHORTCUT_GROUPS: { title: string; where: string; shortcuts: Shortcu
   {
     title: "Editing",
     where: "The live editor",
-    shortcuts: [{ keys: ["meta", "s"], label: "Save now" }],
+    shortcuts: [{ keys: ["meta", "s"], label: "Save" }],
   },
 ]
 

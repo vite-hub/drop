@@ -105,7 +105,7 @@ const detail = computed(() => {
       }}</span>
     </div>
     <span v-else-if="!changeable" class="hidden items-center gap-1.5 text-sm text-muted md:flex">
-      <Icon :name="SHARE_ICONS[drop.share]" class="size-3.5" />{{ drop.teamFolder ? "The team's" : status }}
+      <Icon :name="SHARE_ICONS[drop.share]" class="size-3.5" />{{ drop.teamFolder ? "Team" : status }}
     </span>
     <span
       v-else-if="drop.sharedFrom"
@@ -134,7 +134,7 @@ const detail = computed(() => {
     <div v-if="trashed" class="relative z-10 flex items-center gap-1">
       <UiButton icon="i-mingcute-back-line" label="Restore" size="sm" variant="outline" @click="emit('restore')" />
       <UiButton
-        :aria-label="`Delete ${drop.title} for good`"
+        :aria-label="`Delete ${drop.title} permanently`"
         color="error"
         icon="i-mingcute-delete-2-line"
         size="sm"

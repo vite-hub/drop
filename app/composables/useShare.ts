@@ -4,7 +4,7 @@ import type { DropSummary, Viewer } from "#shared/types"
 export function shareHint(value: Share, kind: DropSummary["kind"]) {
   if (value === "team_edit" && kind !== "markdown" && kind !== "folder") return SHARE_HINTS.team
   if (value === "public_edit" && kind === "folder")
-    return "Anyone with the link can comment. Signed-in people and their agents can publish new versions of docs, HTML pages, apps, files and images inside."
+    return "Anyone with the link can comment. Signed-in users and their agents can publish new versions inside."
   return SHARE_HINTS[value]
 }
 

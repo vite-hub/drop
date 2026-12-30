@@ -12,8 +12,8 @@ const creating = ref(false)
 const description = computed(() => {
   if (!me.value?.teams) return undefined
   return free.value
-    ? `A team shares its folders with its members. Up to ${free.value} members is free; a bigger team pays per member.`
-    : "A team shares its folders with its members, and their agents publish into them."
+    ? `Share folders with your team. Up to ${free.value} members free; larger teams pay per member.`
+    : "Share folders with your team and their agents."
 })
 
 async function submit() {
@@ -25,7 +25,7 @@ async function submit() {
     name.value = ""
     await navigateTo(`/teams/${team.id}`)
   } catch (error) {
-    notify.fail("Couldn't make the team", error)
+    notify.fail("Couldn't create team", error)
   } finally {
     creating.value = false
   }
@@ -35,8 +35,8 @@ async function submit() {
 <template>
   <PageShell id="teams" title="Teams" :count="teams.length" :description="description">
     <p v-if="me && !me.teams" class="text-sm text-muted">
-      This Drop has no teams.
-      <template v-if="me.mode === 'team'">Everyone signed in here is one team already.</template>
+      Teams are off on this Drop.
+      <template v-if="me.mode === 'team'">Everyone here is already in one team.</template>
     </p>
     <template v-else>
       <form class="mb-6 flex max-w-md gap-2" @submit.prevent="submit">
@@ -61,9 +61,7 @@ async function submit() {
           </NuxtLink>
         </li>
       </ul>
-      <p v-else class="text-sm text-muted">
-        You're on no team yet. Make one, or open an invitation link someone sent you.
-      </p>
+      <p v-else class="text-sm text-muted">No teams yet. Create one above, or open an invite link.</p>
     </template>
   </PageShell>
 </template>

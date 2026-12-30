@@ -2,8 +2,8 @@ import { APIError } from "better-auth/api"
 import { defineErrorCatalog } from "evlog"
 import { HTTPError } from "vite-hub/server"
 
-const membershipUnavailable = "GitHub membership verification is unavailable. Try again shortly."
-const reauth = "GitHub sign-in expired or was revoked. Sign in again to Drop."
+const membershipUnavailable = "Couldn't verify GitHub membership. Try again shortly."
+const reauth = "GitHub sign-in expired. Sign in again."
 
 const entries = {
   SIGN_IN_REQUIRED: { status: 401, message: "Sign in, or connect your agent through Drop's MCP server." },
@@ -15,12 +15,11 @@ const entries = {
   GITHUB_REAUTH_REQUIRED: { status: 401, message: reauth },
   GITHUB_ORG_ACCESS_REQUIRED: {
     status: 403,
-    message:
-      "GitHub organization access could not be verified. Reauthorize Drop with read:org and any required organization SSO access.",
+    message: "Couldn't verify GitHub organization access. Reauthorize Drop with read:org and organization SSO.",
   },
   GITHUB_MEMBERSHIP_UNAVAILABLE: { status: 503, message: membershipUnavailable },
   GITHUB_MEMBERSHIP_REQUIRED: { status: 403, message: "Active organization membership required." },
-  GITHUB_IDENTITY_UNAVAILABLE: { status: 503, message: "GitHub identity is unavailable. Try again shortly." },
+  GITHUB_IDENTITY_UNAVAILABLE: { status: 503, message: "Couldn't reach GitHub. Try again shortly." },
   PROXY_SIGN_IN_FAILED: { status: 403, message: "Proxy sign-in failed." },
 } as const
 

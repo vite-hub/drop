@@ -1466,14 +1466,14 @@ test("update_drop shares, trashes, and restores; the Trash lists separately", as
   )
   assert.match(
     (await call(updateDrop, { id: doc.id, trash: true })).structuredContent.status,
-    /^In the Trash\. Deleted for good in 15 days$/,
+    /^In Trash\. Permanently deleted in 15 days$/,
   )
   assert.deepEqual((await call(listDrops, {})).structuredContent.drops, [])
   assert.equal((await call(listDrops, { trash: true })).structuredContent.drops[0].id, doc.id)
-  assert.match((await call(updateDrop, { id: doc.id, title: "Renamed" })).message, /Restore it first/)
+  assert.match((await call(updateDrop, { id: doc.id, title: "Renamed" })).message, /Restore this drop from Trash first/)
   assert.equal(
     (await call(updateDrop, { id: doc.id, trash: false })).structuredContent.status,
-    "Goes to the Trash in 30 days",
+    "Moves to Trash in 30 days",
   )
 })
 
@@ -1764,10 +1764,10 @@ test("an agent adds a pull request to a kept folder as a link; it lists, changes
   assert.equal(link.kind, "link")
   assert.equal(link.href, pr)
   assert.equal(link.lifetime, "keep", "it lives with the kept folder")
-  assert.equal(link.status, "Never deleted")
+  assert.equal(link.status, "Never expires")
   assert.match(
     added.content[0].text,
-    /^Added a link:\n- Get listed on Microsoft Marketplace \(link to https:\/\/github\.com\/quiverdk\/website\/pull\/33, team, keep, never deleted\)/,
+    /^Added a link:\n- Get listed on Microsoft Marketplace \(link to https:\/\/github\.com\/quiverdk\/website\/pull\/33, team, keep, never expires\)/,
   )
 
   // A private repository (GitHub answers 404 without a token) goes by its repo and number.
@@ -1805,7 +1805,7 @@ test("an agent adds a pull request to a kept folder as a link; it lists, changes
   sql.prepare("UPDATE drops SET last_accessed_at = 1, created_at = 1").run()
   assert.ok(
     (await call(listDrops, { folder: folder.id })).structuredContent.drops.every(
-      (drop) => drop.status === "Never deleted",
+      (drop) => drop.status === "Never expires",
     ),
   )
   const read = await call(readDrop, { id: link.id })
@@ -1839,10 +1839,10 @@ test("an agent adds a pull request to a kept folder as a link; it lists, changes
   assert.equal(moved.lifetime, "review", "moved, it lives with its new folder")
   const top = (await call(updateDrop, { id: named.id, folder: "" })).structuredContent
   assert.equal(top.lifetime, "review", "out at the top, it keeps the lifetime it lived by")
-  assert.match((await call(updateDrop, { id: named.id, trash: true })).structuredContent.status, /^In the Trash/)
+  assert.match((await call(updateDrop, { id: named.id, trash: true })).structuredContent.status, /^In Trash/)
   assert.equal(
     (await call(updateDrop, { id: named.id, trash: false })).structuredContent.status,
-    "Goes to the Trash in 30 days",
+    "Moves to Trash in 30 days",
   )
 })
 
@@ -1906,7 +1906,7 @@ test("publish into a folder says the folder's lifetime wins; update_drop on a fo
 
   const updated = await call(updateDrop, { id: folder.id, lifetime: "keep", keepReason: "Reference" })
   assert.equal(updated.structuredContent.items, 4)
-  assert.match(updated.content[0].text, /^Updated:\n- SEO \(folder, 4 items, public, keep, never deleted\)/)
+  assert.match(updated.content[0].text, /^Updated:\n- SEO \(folder, 4 items, public, keep, never expires\)/)
   assert.ok(
     (await call(listDrops, { folder: folder.id })).structuredContent.drops.every((drop) => drop.lifetime === "keep"),
   )

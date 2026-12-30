@@ -1,17 +1,17 @@
 <script setup lang="ts">
 useSeoMeta({ title: "Reports" })
 const { data, refresh, error } = await useApi("/api/admin/reports", { key: keys.adminReports })
-const { busy, run } = useAdminAction((id) => `/api/admin/reports/${id}`, "Could not update report", refresh)
+const { busy, run } = useAdminAction((id) => `/api/admin/reports/${id}`, "Couldn't update report", refresh)
 const confirm = useConfirm()
 const CONFIRMS = {
   quarantine: {
     title: "Quarantine this drop?",
-    description: "Drop stops serving it, including its older versions.",
+    description: "Hides this drop and its older versions.",
     confirmLabel: "Quarantine",
   },
   ban: {
-    title: "Ban the publisher of this version?",
-    description: "Drop stops serving every drop they own.",
+    title: "Ban this publisher?",
+    description: "Hides all drops owned by this publisher.",
     confirmLabel: "Ban publisher",
   },
 }
@@ -25,11 +25,11 @@ async function act(id: string, action: "dismiss" | "quarantine" | "ban") {
     id="reports"
     title="Reports"
     :count="data?.length"
-    description="Quarantine stops serving a drop, including its older versions. Ban stops all drops owned by the publisher."
+    description="Quarantine hides a drop and its older versions. Ban hides all drops owned by the publisher."
   >
     <template #actions><UiButton to="/admin/review" label="Review shares" size="sm" variant="ghost" /></template>
     <p v-if="error" role="alert" class="text-sm">Only admins can read reports.</p>
-    <p v-else-if="!data?.length" role="status" class="text-sm text-muted">No reports. New ones show up here.</p>
+    <p v-else-if="!data?.length" role="status" class="text-sm text-muted">No reports yet.</p>
     <div v-for="report in data" :key="report.id" class="mb-4 space-y-3 rounded-lg border border-default p-4">
       <h2 class="font-medium">{{ report.reason }} · {{ report.status }}</h2>
       <p class="break-all font-mono text-xs">{{ report.target }}</p>

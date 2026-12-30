@@ -86,7 +86,7 @@ async function submit() {
     submitted.set(key, original)
     draft.clear(saved)
   } catch (error) {
-    failure.value = errorText(error, "Couldn't send the reply. Try again.")
+    failure.value = errorText(error, "Couldn't send reply. Try again.")
   } finally {
     sending.value = false
   }
@@ -103,11 +103,11 @@ async function submit() {
       <slot />
     </div>
     <p v-if="thread.status.value === 'error'" class="text-sm text-error" role="alert">
-      Couldn't load this conversation.
+      Couldn't load conversation.
       <UiButton label="Try again" size="xs" variant="link" @click="thread.refresh()" />
     </p>
     <p v-else-if="!items.length" class="text-sm text-muted">
-      {{ thread.status.value === "success" ? "This conversation is no longer available." : "Loading…" }}
+      {{ thread.status.value === "success" ? "Conversation unavailable." : "Loading…" }}
     </p>
     <ol v-else v-memo="[items, me?.id]" class="flex flex-col gap-5" aria-label="Messages">
       <li v-for="item in items" :key="item.id" class="flex flex-col gap-1.5">
@@ -143,7 +143,7 @@ async function submit() {
       <p class="whitespace-pre-wrap">{{ row.text }}</p>
       <p class="text-xs text-muted" role="status">{{ row.error || (row.paused ? "Sign in to send" : "Pending") }}</p>
     </div>
-    <p v-if="draftError" class="text-sm text-error" role="alert">Couldn't save your draft. Copy it before leaving.</p>
+    <p v-if="draftError" class="text-sm text-error" role="alert">Couldn't save draft. Copy it before leaving.</p>
     <form v-if="items.length" class="flex flex-col gap-2" @submit.prevent="submit">
       <UiTextarea
         v-model="reply"

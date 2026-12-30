@@ -30,8 +30,8 @@ const description = computed(() => {
       ? "New drops start shared with the team. Public links are off."
       : "New drops start restricted. Public links are off."
   return team
-    ? "Anyone with the link can read a new top-level drop. Ask your agent to use Team for internal work."
-    : "Anyone with the link can read a new top-level drop. Ask your agent to keep sensitive work restricted."
+    ? "New top-level drops are public. Ask your agent to use Team for internal work."
+    : "New top-level drops are public. Ask your agent to use Restricted for private work."
 })
 </script>
 
@@ -59,7 +59,7 @@ const description = computed(() => {
             >The <NuxtLink to="/skills" class="underline underline-offset-4">skills</NuxtLink> come with the
             server.</span
           >
-          <UiTooltip text="A starter HTML plan your agent can fill in and drop">
+          <UiTooltip text="Starter HTML plan for your agent">
             <DropCopyButton label="Copy plan template" size="sm" :value="PLAN_TEMPLATE" />
           </UiTooltip>
         </div>
@@ -73,7 +73,7 @@ const description = computed(() => {
           <UiSkeleton class="h-9 w-full" />
         </li>
         <li v-else-if="!agents.length" class="px-4 py-8 text-center text-sm text-muted">
-          None yet. An agent shows up here once you allow it.
+          No agents connected. Run a command above and allow access.
         </li>
         <li v-for="agent in agents" :key="agent.id" class="flex items-center gap-3 px-4 py-3">
           <span class="grid size-9 shrink-0 place-items-center rounded-lg bg-elevated ring-1 ring-default ring-inset">
