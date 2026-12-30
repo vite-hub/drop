@@ -416,7 +416,9 @@ const annotations = useViewerAnnotations({
     if (autoShot) images.add([autoShot])
   },
   onMoveOver: () =>
-    notify.say(`Design mode sends up to ${MAX_MOVE_CHANGES} elements at a time. Undo some, or send these first.`),
+    notify.say(
+      `Undo changes until at most ${MAX_MOVE_CHANGES} elements differ. After sending, reset the design to start another batch.`,
+    ),
   onPageClick: () => {
     if (pinThread.value) popover.value = null
   },

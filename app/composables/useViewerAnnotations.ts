@@ -4,6 +4,7 @@ import { MAX_COMMENT_LABEL, type CommentInput } from "#shared/schemas"
 import type { DropComment, DropDetail } from "#shared/types"
 import type { UiControl } from "#shared/ui-usage"
 import type { FrameBox } from "~/composables/useDropFrame"
+import type { Sent } from "./useDrop"
 
 type PendingComment = Omit<CommentInput, "body" | "mentions">
 type Area = { ox: number; oy: number; ow: number; oh: number }
@@ -266,11 +267,13 @@ export function useViewerAnnotations(options: {
     moveGeneration++
     Object.assign(moves, { undo: false, redo: false, rev: 0, sent: -1 })
   }
-  async function sendMoves<T extends object>(sending: Promise<T>) {
+  async function sendMoves(sending: Promise<Sent<DropComment>>) {
     const generation = moveGeneration
     const { rev } = moves
     const result = await sending
-    if ("value" in result && generation === moveGeneration) moves.sent = Math.max(moves.sent, rev)
+    if ("value" in result && result.value.delivery?.status !== "failed" && generation === moveGeneration) {
+      moves.sent = Math.max(moves.sent, rev)
+    }
     return result
   }
   watch(tool, () => (finishing.value = false))

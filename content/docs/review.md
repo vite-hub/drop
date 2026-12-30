@@ -185,7 +185,7 @@ Design mode shows an agent a design change instead of describing it. On an HTML 
 
 The page keeps your edits when you put the tool down with **Close**, :kbd[Esc] or :kbd[M], and you can click, type, scroll and open menus with them in place. Open Design mode again to change more or undo. **Reset design** on the pill asks first, then puts the page back as published.
 
-**Send design** (:kbd[⌘Enter]) opens a comment with a before and after picture and the list of everything that differs from the published page, up to 20 elements at a time. Each change has a number, in the list and on its element in both halves of the picture (a removed element only in the before half). In the after half, a dashed box and a line show where the element came from. The note is optional, and :kbd[Enter] sends it. Your edits stay on the page after you send or cancel the comment.
+**Send design** (:kbd[⌘Enter]) opens a comment with a before and after picture and the list of everything that differs from the published page, up to 20 elements. If you go over the limit, undo changes until at most 20 elements differ. After sending, use **Reset design** to start another batch. Each change has a number, in the list and on its element in both halves of the picture (a removed element only in the before half). In the after half, a dashed box and a line show where the element came from. The note is optional, and :kbd[Enter] sends it. Your edits stay on the page after you send or cancel the comment.
 
 Only you see the edits, and nothing is saved to the drop: reloading the page puts it back as published. A new version waits until you send your edits, reset them or choose **See changes** on its notice, then loads without them.
 

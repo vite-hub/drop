@@ -626,6 +626,9 @@ test("design edits count as sent only once their comment is kept", async () => {
   await state.sendMoves(Promise.resolve({ error: "The browser didn't save it." }))
   assert.equal(state.designUnsent.value, true)
 
+  await state.sendMoves(Promise.resolve({ value: { delivery: { status: "failed" } } }))
+  assert.equal(state.designUnsent.value, true)
+
   const saving = Promise.withResolvers()
   const sent = state.sendMoves(saving.promise)
   assert.equal(state.designUnsent.value, true)
