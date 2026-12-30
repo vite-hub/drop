@@ -549,11 +549,11 @@ useEventListener("focus", () => {
   syncComments()
 })
 // A decision refresh also loads the latest document. Keep it queued while edits are unsent.
-const approvalRefreshPending = ref(false)
+const detailRefreshPending = ref(false)
 watch(presence.approvalNotices, () => {
-  if (drop.value.decisions?.length) approvalRefreshPending.value = true
+  if (drop.value.decisions?.length) detailRefreshPending.value = true
 })
-watch([() => drop.value.id, () => drop.value.version], () => (approvalRefreshPending.value = false))
+watch([() => drop.value.id, () => drop.value.version], () => (detailRefreshPending.value = false))
 
 function stopTyping() {
   presence.type(null)
@@ -3409,10 +3409,10 @@ watch(
   { immediate: true },
 )
 const deciding = ref(false)
-watch([approvalRefreshPending, deciding, annotations.designUnsent], ([pending, saving, unsent]) => {
+watch([detailRefreshPending, deciding, annotations.designUnsent], ([pending, saving, unsent]) => {
   if (!pending || saving || unsent) return
-  approvalRefreshPending.value = false
-  if (drop.value.decisions?.length) void state.drop.refresh()
+  detailRefreshPending.value = false
+  void state.drop.refresh()
 })
 const inlineQuestion = ref<string | null>(null)
 watch(
@@ -3470,7 +3470,7 @@ function setAnswer(
 const inboxDelivery = useInboxDelivery()
 function deferLatest(id: string) {
   if (drop.value.id !== id || !annotations.designUnsent.value || route.query.v) return false
-  approvalRefreshPending.value = true
+  detailRefreshPending.value = true
   return true
 }
 inboxDelivery.deferLatest.add(deferLatest)
@@ -3667,7 +3667,7 @@ async function decide(
       }
     }
     notify.fail(value === null ? "Couldn't clear your answer" : "Couldn't save your answer", error)
-    if (httpStatus(error) === 409) approvalRefreshPending.value = true
+    if (httpStatus(error) === 409) detailRefreshPending.value = true
     return onSaved?.(false)
   } finally {
     deciding.value = false

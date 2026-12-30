@@ -2157,7 +2157,8 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   function resetMove() {
     // The page may have loaded again while the reviewer confirmed.
     mover?.reset();
-    publishedPaths.clear();
+    // Reset restores design changes only. A page removal can still shift every sibling after it.
+    if ([...publishedPaths].every(([el, path]) => el.isConnected && query(path) === el)) publishedPaths.clear();
   }
   // A selector counts an element's siblings, so an edit that moves, copies or rewrites elements changes the selectors
   // around it. Comments are saved for everyone, on the published page: these are the selectors there of every element

@@ -290,6 +290,12 @@ test("comments point at the published page while the edits show", { timeout: 60_
       const onA = { ...marker, id: "a", n: 2, selector: "#row > div:nth-of-type(1)", label: 'div "A"' }
       await send({ type: "markers", markers: [onA, onB] })
       await expect.poll(() => page.evaluate(() => posts.findLast((m) => m.type === "unplaced")?.ids)).toEqual(["a"])
+      await send({ type: "move", do: "reset" })
+      await send({ type: "markers", markers: [onB] })
+      await expect.poll(() => page.evaluate(() => posts.findLast((m) => m.type === "unplaced")?.ids)).toEqual([])
+      await send({ type: "markers", markers: [onA, onB] })
+      await expect.poll(() => page.evaluate(() => posts.findLast((m) => m.type === "unplaced")?.ids)).toEqual(["a"])
+      await expect.poll(pin).toBe(before - 110)
     },
     true,
     LIVE,

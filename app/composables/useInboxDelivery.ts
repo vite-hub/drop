@@ -1,3 +1,4 @@
+import { deferDropRefresh, dropRefreshGuards } from "../utils/drop-refresh"
 import type { DeliveryEntry, DeliveryResult } from "vite-hub/sync/vue"
 import type { InboxSend } from "#shared/inbox"
 import type { DecisionAnswer } from "~/utils/decision-answer"
@@ -92,7 +93,7 @@ function createInboxDelivery() {
   const release = (input?: Operation) => {
     if (input) settling.value = settling.value.filter((applied) => applied !== input)
   }
-  const deferLatest = new Set<(id: string) => boolean>()
+  const deferLatest = dropRefreshGuards(app)
   const lists = new Map<() => string, () => Promise<void>>()
   watch(
     queue.entries,
@@ -119,7 +120,7 @@ function createInboxDelivery() {
     const loads = new Map<string, () => Promise<void>>()
     if (input?.kind === "decision") {
       invalidatePrefetchedDrop({ id: input.dropId })
-      if (![...deferLatest].some((defer) => defer(input.dropId))) update.push(keys.drop(input.dropId))
+      if (!deferDropRefresh(app, input.dropId)) update.push(keys.drop(input.dropId))
       update.push(keys.drop(input.dropId, input.v))
     } else if (input?.kind === "message" && input.body.conversationId) {
       const key = keys.conversation(input.body.conversationId)
