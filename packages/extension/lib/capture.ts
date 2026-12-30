@@ -160,10 +160,8 @@ export function captureScreen(
         }
         await browser.scripting.executeScript({ target, func: recordScenes })
         let screen = await look()
-        if (screen && frameTarget) {
-          if (screen.unpainted) screen.unread.push(page)
-        } else if (screen?.unpainted && id === tabId) {
-          const lost = await readDrawings(id, source.windowId, screen.unpainted)
+        if (screen?.unpainted && id === tabId) {
+          const lost = await readDrawings(id, source.windowId, screen.unpainted, frameTarget)
           screen = await look()
           if (lost) screen?.unread.push(page)
         }

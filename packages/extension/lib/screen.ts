@@ -462,7 +462,8 @@ export async function readScreen(expected: string, loading = false): Promise<Scr
   function destination(node: Element) {
     if (!node.matches("a[href], button, [role=button], [role=link]")) return
     const href = node.getAttribute("href") ?? node.getAttribute("data-href") ?? node.getAttribute("data-url")
-    const target = href && URL.parse(href, document.baseURI)
+    const base = location.href === "about:srcdoc" && href?.startsWith("#") ? location.href : document.baseURI
+    const target = href && URL.parse(href, base)
     if (!target || target.origin !== location.origin || target.protocol !== location.protocol) return
     if (target.username || target.password) return
     if (

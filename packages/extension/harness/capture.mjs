@@ -35,7 +35,10 @@ try {
       return res.end(`<iframe data-drop-design="runner" src="${origin}/runner"></iframe>`)
     }
     if (path === "/d/original" || path === "/d/inline") {
-      const source = path === "/d/inline" ? 'srcdoc="<h1>Inline design</h1>"' : `src="${origin}/design"`
+      const source =
+        path === "/d/inline"
+          ? 'srcdoc="<h1 id=heading>Inline design</h1><a href=#heading>Top</a>"'
+          : `src="${origin}/design"`
       res.writeHead(200, { "content-type": "text/html" })
       return res.end(`<html data-drop-comment="viewer"><header>Viewer toolbar</header>
         <iframe data-drop-design inert srcdoc="<h1>Previous design</h1>"></iframe>
@@ -265,6 +268,7 @@ try {
   assert.match(uploads[1], /Live edit/)
   await original.goto(drop + "/d/inline")
   await saveDesign(original.url(), "Inline design")
+  assert.match(uploads[2], /data-targets="0#heading/)
   await original.goto(drop + "/d/server")
   await saveDesign(original.url(), "Server design")
   assert.doesNotMatch(uploads[3], /Runner shell|Nested embed/)

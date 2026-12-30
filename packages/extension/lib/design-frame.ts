@@ -7,9 +7,18 @@ export async function designFrame(tabId: number) {
       const frame = document.querySelector<HTMLIFrameElement>("iframe[data-drop-design]:not([inert])")
       if (!frame) return null
       const origin = frame.hasAttribute("srcdoc") ? location.origin : new URL(frame.src).origin
+      const rect = frame.getBoundingClientRect()
+      const x = rect.width / frame.offsetWidth
+      const y = rect.height / frame.offsetHeight
+      const viewport = {
+        left: (rect.left + frame.clientLeft * x) / innerWidth,
+        top: (rect.top + frame.clientTop * y) / innerHeight,
+        width: (frame.clientWidth * x) / innerWidth,
+        height: (frame.clientHeight * y) / innerHeight,
+      }
       for (let index = 0; index < window.length; index++)
         if (window[index] === frame.contentWindow)
-          return { index, origin, runner: frame.dataset.dropDesign === "runner" }
+          return { index, origin, viewport, runner: frame.dataset.dropDesign === "runner" }
       return null
     },
   })
@@ -32,5 +41,5 @@ export async function designTarget(tabId: number, origin: string) {
   const frame = frames.find(({ result }) => result)
   if (!frame?.result || (frame.result !== "about:srcdoc" && new URL(frame.result).origin !== origin))
     throw new Error("Couldn't read the design. Wait for it to load and allow access to its site.")
-  return { frameIds: [frame.frameId], url: frame.result }
+  return { viewport: viewer.viewport, frameIds: [frame.frameId], url: frame.result }
 }
