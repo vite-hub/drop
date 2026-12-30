@@ -1892,6 +1892,15 @@ const pillActions = computed(() => {
           },
         ]
       : []),
+    ...(canEditDocument.value && !live.opening.value && !writing.value
+      ? [
+          {
+            label: "Edit document",
+            icon: "i-mingcute-pencil-line",
+            ...pick("edit", () => startEdit()),
+          },
+        ]
+      : []),
     ...(canEditDocument.value
       ? [
           {

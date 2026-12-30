@@ -606,6 +606,14 @@ await step("5b. Markdown: click, type, publish in place and comment from the sam
     ),
     "the comment belongs to the edited version",
   )
+  await open(page, `/drops/${doc.id}`)
+  await bar.getByRole("button", { name: "More", exact: true }).press("Enter")
+  await page.getByRole("menuitem", { name: "Edit document", exact: true }).press("Enter")
+  await editor.waitFor()
+  check(
+    await until(() => editor.evaluate((el) => el.contains(document.activeElement))),
+    "keyboard users can start typing from More",
+  )
   await reader.close()
   await page.close()
 })
