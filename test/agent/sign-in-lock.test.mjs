@@ -15,7 +15,6 @@ import { sessionStore } from "../../scripts/mentions.mjs"
 const SESSION = "01a29a47-a599-7580-a514-c4949ed8ca42"
 
 test("the CLI and listener refresh a shared sign-in once", () => sharedRefresh("normal"), 20_000)
-test("both processes recover after a truncated response", () => sharedRefresh("truncated"), 20_000)
 test("a refresh without rotation keeps the previous refresh token", () => sharedRefresh("unchanged"), 20_000)
 
 async function sharedRefresh(mode) {
@@ -41,7 +40,6 @@ async function sharedRefresh(mode) {
       if (refreshed.length === 1) {
         cli = start("inbox.mjs", "list")
         if (mode === "normal") await new Promise((done) => setTimeout(done, 1500))
-        if (mode === "truncated") return response.end("{")
         if (mode === "unchanged") return answer({ access_token: "new", expires_in: 3600 })
       }
       return answer({ access_token: "new", refresh_token: "refresh-2", expires_in: 3600 })
@@ -65,7 +63,7 @@ async function sharedRefresh(mode) {
     ])
     const [code] = await cli.exit
     assert.equal(code, 0, (await cli.output).join("\n"))
-    assert.deepEqual(refreshed, mode === "truncated" ? ["refresh-1", "refresh-1"] : ["refresh-1"])
+    assert.deepEqual(refreshed, ["refresh-1"])
     assert.deepEqual(new Set(used.map(([url]) => url)), new Set(["/mcp", "/api/inbox"]))
     assert.ok(used.every(([, authorization]) => authorization === "Bearer new"))
     assert.equal(signIn.get(origin).refreshToken, mode === "unchanged" ? "refresh-1" : "refresh-2")
@@ -77,16 +75,28 @@ async function sharedRefresh(mode) {
   }
 }
 
-test("two incomplete responses leave the saved sign-in untouched", async () => {
-  let requests = 0
-  const store = {
-    get: () => ({ clientId: "script", accessToken: "old", refreshToken: "refresh-1", expiresAt: 0 }),
-    set: () => assert.fail("an incomplete response must not replace the saved sign-in"),
+test("a truncated rotation leaves the sign-in untouched and neither client replays it", async () => {
+  const root = mkdtempSync(join(tmpdir(), "drop-sign-in-"))
+  try {
+    const env = { XDG_CONFIG_HOME: root }
+    const base = new URL("https://drop.example")
+    const store = fileStore(env)
+    const original = { clientId: "script", accessToken: "old", refreshToken: "refresh-1", expiresAt: 0 }
+    store.set(base.origin, original)
+    const requests = []
+    const fetch = async (_, { body }) => {
+      const token = body.get("refresh_token")
+      requests.push(token)
+      if (token === "fresh") return Response.json({ access_token: "new", refresh_token: "next" })
+      return requests.length === 1 ? new Response("{") : new Response("{}", { status: 400 })
+    }
+    const read = () => savedToken({ base, store: fileStore(env), fetch, now: Date.now })
+    await Promise.all([assert.rejects(read(), /incomplete/), assert.rejects(read(), /incomplete/)])
+    assert.deepEqual(requests, ["refresh-1"])
+    assert.deepEqual(store.get(base.origin), original)
+    store.set(base.origin, { ...original, refreshToken: "fresh" })
+    assert.equal(await read(), "new")
+  } finally {
+    rmSync(root, { recursive: true, force: true })
   }
-  const fetch = async () => {
-    requests++
-    return new Response("{")
-  }
-  await assert.rejects(savedToken({ base: new URL("https://drop.example"), store, fetch, now: Date.now }), /incomplete/)
-  assert.equal(requests, 2)
 })

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { createHash } from "node:crypto"
 import { chmodSync, mkdirSync, openAsBlob, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { basename, dirname, join } from "node:path"
@@ -111,7 +112,7 @@ export async function withLock(path, task) {
         await sleep(100)
       }
     }
-    return await task()
+    return await task(lock)
   } finally {
     lock.close()
   }
@@ -141,7 +142,7 @@ const tokenRequest = (fetch, base, form) =>
 
 function saved(clientId, { data }, now, previous) {
   const refreshToken = data?.refresh_token ?? previous
-  if (!data?.access_token || !refreshToken) throw new Error("Drop returned an incomplete sign-in. Try again.")
+  if (!data?.access_token || !refreshToken) return undefined
   return {
     clientId,
     accessToken: data.access_token,
@@ -193,7 +194,9 @@ async function login({ base, fetch, store, out, wait, now }) {
       client_id: clientId,
     })
     if (answer.ok) {
-      await withSignIn(store, () => store.set(origin, saved(clientId, answer, now)))
+      const entry = saved(clientId, answer, now)
+      if (!entry) throw new Error("Drop returned an incomplete sign-in. Try again.")
+      await withSignIn(store, () => store.set(origin, entry))
       return out(`Signed in. The sign-in is saved in ${store.file}.`)
     }
     const { error } = answer.data
@@ -206,23 +209,34 @@ async function login({ base, fetch, store, out, wait, now }) {
   throw new Error("Nobody approved this script in time. Run drop-inbox login again.")
 }
 
-export const savedToken = (options) => withSignIn(options.store, () => currentToken(options))
+export const savedToken = (options) => withSignIn(options.store, (lock) => currentToken(options, lock))
 
-async function currentToken({ base, fetch, store, now }) {
+async function currentToken({ base, fetch, store, now }, lock) {
   const current = store.get(base.origin)
   if (!current) return undefined
   if (current.expiresAt - 60_000 > now()) return current.accessToken
-  const refresh = () =>
-    tokenRequest(fetch, base, {
-      grant_type: "refresh_token",
-      refresh_token: current.refreshToken,
-      client_id: current.clientId,
-    })
-  let refreshed = await refresh()
-  if (refreshed.ok && !refreshed.data?.access_token) refreshed = await refresh()
+  // A successful refresh may have rotated the token before the response was cut off.
+  // Replaying it revokes the whole family, including for the other process.
+  const hash = createHash("sha256").update(String(current.refreshToken)).digest("hex")
+  const incomplete = new UsageError("Drop returned an incomplete refresh. Run: drop-inbox login")
+  const recorded = lock?.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'incomplete_refresh'").get()
+  if (recorded && lock.prepare("SELECT hash FROM incomplete_refresh WHERE origin = ?").get(base.origin)?.hash === hash)
+    throw incomplete
+  const refreshed = await tokenRequest(fetch, base, {
+    grant_type: "refresh_token",
+    refresh_token: current.refreshToken,
+    client_id: current.clientId,
+  })
   if (!refreshed.ok) throw new UsageError("The saved sign-in no longer works. Run: drop-inbox login")
-  store.set(base.origin, saved(current.clientId, refreshed, now, current.refreshToken))
-  return refreshed.data.access_token
+  const entry = saved(current.clientId, refreshed, now, current.refreshToken)
+  if (!entry) {
+    lock?.exec("CREATE TABLE IF NOT EXISTS incomplete_refresh (origin TEXT PRIMARY KEY, hash TEXT)")
+    lock?.prepare("INSERT OR REPLACE INTO incomplete_refresh VALUES (?, ?)").run(base.origin, hash)
+    lock?.exec("COMMIT")
+    throw incomplete
+  }
+  store.set(base.origin, entry)
+  return entry.accessToken
 }
 
 const stripControls = (value) => value.replace(/\p{Cc}/gu, "")
