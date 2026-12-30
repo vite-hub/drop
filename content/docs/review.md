@@ -244,6 +244,6 @@ On new `publish`, set `publicationIntent` to `explicit` (user requested/schedule
 
 ### Restoring a drop
 
-Expired or deleted drops move to the **Trash** and their links stop working (files still count toward storage). Restore within 15 days before permanent deletion, or delete permanently / empty Trash immediately. Agents can trash and restore; only people can permanently delete.
+Expired or deleted drops move to the **Trash** and their links stop working (files still count toward storage). Restore within 15 days; after that it is permanently deleted with its comments and files (or delete permanently / empty Trash immediately). Agents can trash and restore; only people can permanently delete.
 
 Admins can change the 30-day default or restrict Never delete to admins.

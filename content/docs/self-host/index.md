@@ -24,10 +24,10 @@ Pick a host above to start. Below are the shared settings for sign-in, teams, do
 
 Settings are read at runtime (restart to apply; only host and database are set at build time). Each setting also accepts a `VITEHUB_` prefix (such as `VITEHUB_DROP_MODE`), which takes precedence. `VITEHUB_MEMBERS` is owned by ViteHub Auth (`VITEHUB_DROP_MEMBERS` is unsupported). Booleans accept `true`, `false`, `1`, or `0`; invalid values stop startup.
 
-- **Who signs in:** sign-ups are invite-only by default (needs a pending invitation for a verified email). Admins can switch to **Anyone** under **Auth → Users** in [ViteHub Console](/docs/self-host#github) (use **Anyone** behind oauth2-proxy and restrict with `github-org:` in `VITEHUB_MEMBERS`). `VITEHUB_MEMBERS` restricts sign-in, publishing, and MCP to admins and listed entries: `github:<id>`, verified email, `@domain`, or `github-org:<org>` (requests `read:org`). Public links stay open without sign-in. Removed members lose sessions within 5 minutes ([ViteHub Auth docs](https://vitehub.dev/docs/auth/configure#choose-who-can-sign-in)).
+- **Who signs in:** sign-ups are invite-only by default (needs a pending invitation for a verified email). Admins can switch to **Anyone** under **Auth → Users** in [ViteHub Console](/docs/self-host#github), letting anyone with a GitHub account sign up as a Member (existing accounts sign in either way; use **Anyone** behind oauth2-proxy and restrict with `github-org:` in `VITEHUB_MEMBERS`). `VITEHUB_MEMBERS` restricts sign-in, publishing, and MCP to admins and listed entries: `github:<id>`, verified email, `@domain`, or `github-org:<org>` (requests `read:org`). Public links stay open without sign-in. Removed members lose sessions within 5 minutes ([ViteHub Auth docs](https://vitehub.dev/docs/auth/configure#choose-who-can-sign-in)).
 - **First admin:** the first user to sign in becomes admin regardless of sign-up mode. On a public host, set `VITEHUB_MEMBERS` or `VITEHUB_ADMINS` before deploying so a stranger cannot claim admin first. Admins can read private drops.
 - **Manage roles:** with an active Drop admin session, matching verified email, and Console Auth write access, assign `admin` or `member` in **Auth → Users** (Console team membership alone grants no Drop admin rights; the last admin cannot be demoted or deleted). Via Console MCP: get the user ID from **Auth → Users** and call `run_destructive_operation` with `auth.set-role`, `confirm: true`, and `{ "userId": "usr_123", "role": "admin" }`.
-- **Admin recovery:** if no admin exists (including installs upgraded from before 0.6.0, whose migration resets cached admins to members), set `VITEHUB_ADMINS=github:<numeric id>`, restart, sign in, then remove it (the role stays; while set, first-user admin promotion is disabled).
+- **Admin recovery:** if nobody is an admin or you lost the admin account (including installs upgraded from before 0.6.0, whose migration resets cached admins to members), set `VITEHUB_ADMINS=github:<numeric id>`, restart, sign in, then remove it (the role stays; while set, first-user admin promotion is disabled).
 - **ViteHub page permissions:** set **Comments** per app in **Console → Members** (or MCP `update_member` with `projectSections`): **Off** (no page access), **Read** (view all page threads and paths, which may include drop IDs/titles), or **Full** (post on the site too). Ordinary members have read-only inbox and Console MCP; **Mine** matches Drop posts only when both emails are verified; site guests get no page access. Drop and hosted-site threads keep their own sharing rules.
 - **Self-hosted Console:** upgrade Console to include [ViteHub #7022](https://github.com/vite-hub/vitehub/pull/7022) before relying on **Off** or **Read** (existing site sessions cache signed permissions up to 12 hours; reopen from Console to refresh). Set `VITEHUB_CONSOLE_URL` to your Console origin (`https://console.example.com`) to route `/_vitehub`, **Console**, and the Comments pill. On Node/VPS, also set `VITEHUB_PUBLIC_URL=https://drop.example.com` at runtime in Docker (or compile `DROP_PUBLIC_URL` in custom builds, which takes precedence). Forward `POST /_vitehub/rpc/<operation>` and `/_vitehub/site` unchanged. Opening `/_vitehub` grants a 12-hour site cookie for ViteHub page tools only (never drop access or impersonation). Admins reach **Review shares** and **Reports** via Search.
 - **Other sign-in:** configure Better Auth in `server/auth.ts`, or [reuse GitHub oauth2-proxy](/docs/self-host/vps#auth-proxy).
@@ -44,14 +44,14 @@ DROP_MODE=team
 VITEHUB_MEMBERS=github-org:your-org
 ```
 
-- New top-level drops start as **Public link** in both modes unless `DROP_PUBLIC_LINKS=false` (then **Restricted** on personal hosts, **Team** on team hosts). Existing public links stay open until changed.
+- New top-level drops start as **Public link** in both modes (anyone with the link can read them) unless `DROP_PUBLIC_LINKS=false` (then **Restricted** on personal hosts, **Team** on team hosts). Existing public links stay open until changed.
 - In team mode, everyone signed in is a teammate, the sidebar leads with **Team**, and admins create [team folders](/docs/review#folders) (**New › Folder** with the team switch, or **New team folder**).
 
 ## Teams on a personal Drop {#teams}
 
-Set `DROP_TEAMS=true` on a personal Drop to let users create teams with email invites and shared folders (Drop sends no email; share the invite link directly).
+Set `DROP_TEAMS=true` on a personal Drop to let users create teams with email invites and shared folders (Drop sends no email; share the invite link, and the invitee joins by opening it signed in with that email). Drops in team folders reach its members and their agents, nobody else.
 
-Account deletion removes team memberships and decrements Stripe seats (even when past due): owned teams pass to the oldest admin or member, and solo teams are permanently deleted with their contents once their subscription is canceled. Past-due Stripe seat updates run first and roll back if a later step fails; local changes commit together (if Stripe restoration also fails, verify team quantities in Stripe before retrying).
+Account deletion removes team memberships and decrements Stripe seats (even when past due): owned teams pass to the oldest admin or member. A solo team with nobody else on it is permanently deleted with its folders, files, and comments, except while it still pays (cancel its subscription first, then delete the account). Past-due Stripe seat updates run first and roll back if a later step fails; local changes commit together so on failure the account keeps all its teams and you can retry (if Stripe restoration also fails, verify team quantities in Stripe before retrying).
 
 | Variable | What it does |
 | --- | --- |
@@ -64,7 +64,7 @@ Account deletion removes team memberships and decrements Stripe seats (even when
 
 ### Bill teams through Stripe {#billing}
 
-Billing activates when `DROP_TEAMS=true` and all three required Stripe variables are set. Teams past their free seat count need the Team plan (14-day trial, per-member pricing, Pro plan for every member; shown on `/pricing`). Failed payments revert the team to Free until its card is updated in Stripe's billing portal.
+Billing activates when `DROP_TEAMS=true` and all three required Stripe variables are set. Teams past their free seat count need the Team plan (14-day trial, per-member pricing, Pro plan for every member; shown on `/pricing`). When Stripe can't charge a team's card, the team is on Free until payment succeeds, including after Stripe stops retrying; owners and admins update the card in Stripe's billing portal instead of starting a second subscription.
 
 | Variable | What it does |
 | --- | --- |
@@ -89,7 +89,7 @@ To show the **Review** button on PR-linked drops ([Questions and pull requests](
 2. Set `VITEHUB_WEBHOOKS_KEY` (generate once with `openssl rand -base64 32` and keep across deploys so encrypted URLs and secrets stay readable).
 3. Open **Developers** to create a webhook, verify your server, and choose documents and events (team Drops: admins only, excludes **Restricted** drops). Drop checks document and team access before every delivery and replay.
 
-Writes wake the publisher and checkpoint progress (recovery runs every minute on supported hosts; source activity is retained 24 hours). Automatic retries use ViteHub Queue:
+Writes wake the publisher and checkpoint progress (recovery runs every minute on supported hosts; Drop keeps source activity for 24 hours, so a longer outage can lose unpublished events). Automatic retries use ViteHub Queue:
 
 - **Cloudflare:** create `vitehub-webhooks` via `vitehub provision` or `wrangler queues create vitehub-webhooks` before deploy.
 - **Node:** run one process with persistent `.data/queue` (covered by Docker `/app/.data`, or `.vitehub/data/queue` when built with `DROP_WEBHOOK_HOSTS`).
@@ -112,7 +112,7 @@ JSON payload with IDs and timestamp (`comment.created` includes `thread_id` and 
 }
 ```
 
-Fetch content via `GET /api/drops/{drop_id}/comments/{thread_id}` or MCP `read_drop` with `thread` (match `messageId` to the thread or a reply `id`; site review threads also carry `siteUrl` and `screenshotUrl`). `authorEmail` is returned only when the caller and author share the drop's team.
+Fetch content via `GET /api/drops/{drop_id}/comments/{thread_id}` with a token of someone who can open the drop, or MCP `read_drop` with `thread` (match `messageId` to the thread or a reply `id`; site review threads also carry `siteUrl` and `screenshotUrl`). `authorEmail` is returned only when the caller and author share the drop's team, or the caller owns the drop and shares a team with the author.
 
 ## Give apps their own domain {#content-origin}
 
@@ -150,7 +150,7 @@ Shortening `DROP_EXPIRY_DAYS` applies to existing drops immediately.
 
 | Setting or page | What it does |
 | --- | --- |
-| `DROP_SHARE_APPROVAL=true` | Holds member public links for admin approval on `/admin/review` (team access and pre-existing links stay active; admins bypass). |
+| `DROP_SHARE_APPROVAL=true` | Holds a member's public links until an admin approves that member on `/admin/review`, releasing all their links including later ones (team access and pre-existing links stay active; admins bypass). |
 | `/report` | Public abuse reporting. Admins review on `/admin/reports` to dismiss, quarantine a drop, or ban its publisher (quarantining all their drops). Logs audit events; sends no email. |
 | `DROP_ABUSE_EMAIL` | Public contact email shown on `/abuse`. |
 
@@ -240,7 +240,7 @@ npx wrangler login
 npx wrangler d1 create my-drop
 ```
 
-Add its ID, name, your Cloudflare account ID, and an account API token with **Account › D1 › Edit** to your host settings.
+Add its ID, name, your Cloudflare account ID, and an account API token with **Account › D1 › Edit**, limited to your account, to your host settings.
 
 | Host | Applies migrations with |
 | --- | --- |

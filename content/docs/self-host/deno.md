@@ -11,7 +11,7 @@ description: Drop on Deno Deploy with Cloudflare D1 and an S3-compatible bucket 
 The [Deno Deploy button](https://docs.deno.com/deploy/reference/button/) clones Drop and uses `deno.jsonc` to install, build, run D1 migrations in the pre-deploy hook, and start the server:
 
 1. [Create a D1 database and account API token](/docs/self-host#database).
-2. Create an R2 bucket and an R2 API token with **Object Read and Write** access (keep the access key ID and secret access key):
+2. Create an R2 bucket, then under **R2 → Manage API tokens** create a token with **Object Read and Write** access for that bucket only (keep the access key ID and secret access key):
 
    ```sh
    npx wrangler r2 bucket create my-drop

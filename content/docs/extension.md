@@ -33,7 +33,7 @@ Save a static HTML copy of any readable web page (including another Drop) as a n
 
 Closing the floating progress panel keeps capture running; reopen it via **Drop** → **Show progress**.
 
-- **What gets captured:** text, styles, fonts, icons, images, open dialogs/menus, scroll positions, scroll-triggered sections (via one scroll pass), 3D scenes (as a still image), visible field values, and personal data below the fold. Excludes password, one-time-code, and card fields, scripts, and nested iframes. On HTML/app Drops, **Capture current screen** strips the viewer toolbar and comments.
+- **What gets captured:** text, styles, fonts, icons, images, open dialogs/menus, scroll positions, scroll-triggered sections (via one scroll pass), 3D scenes (as a still image), visible field values, personal data, and content below the fold. Excludes password, one-time-code, and card fields, scripts, and nested iframes. On HTML/app Drops, **Capture current screen** strips the viewer toolbar and comments.
 - **How link crawling works:** opens up to two background tabs at a time using your signed-in session (only capture sites you trust). Follows same-origin links/buttons (including closed menus and Vue/Nuxt router paths in **All pages**), balances sections, deduplicates by path (query strings count as one page; `#/` routes count as paths), follows redirects, and skips other Drops, sign-out/action links, and form submissions.
 - **Missing files & limits:** if cross-origin assets are blocked, click **Get missing files** to allow temporary access and fetch them. Stops at 100 pages and 4 MiB (compressing large images first, then dropping overflow pages and listing them).
 - **Viewing copies:** links work between captured screens, or switch screens in the bottom corner. Each screen is its own HTML template for later editing; copies have no live app connection.
@@ -89,7 +89,7 @@ In Chrome, the toolbar persists across pages on the same site and works on web P
 By default, Drop opens only on demand:
 
 - **One site:** click **Drop** on the site, toggle **On this site**, and allow access. Manage or remove saved sites under **Saved sites** in Settings.
-- **Every site:** open **Settings** → **On every page** → **Save**, and allow access. Drop loads comments only on sites with notes or reviews and sends nothing elsewhere until you comment or capture.
+- **Every site:** open **Settings** → **On every page** → **Save**, and allow access. Drop loads comments only on sites with notes or reviews; elsewhere it tells your Drop nothing about the site until you send a comment or save a copy.
 
 ## Where comments go {#comments}
 
