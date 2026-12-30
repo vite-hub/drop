@@ -107,6 +107,10 @@ test("an agent's version keeps every person's text, and may only write suggestio
     createDocDrop(as, { filename, bytes: new TextEncoder().encode(text), supersedes: first.id, base })
   for (const changed of [
     body.replace("quiet", "silent"),
+    body.replace("#d1", "#d2"),
+    body.replace("Fran", "Sam"),
+    body.replace("Somewhere", "Agent text.\n::\n\n::draft{#d2}\nSomewhere"),
+    body + "\n::draft{#extra}\nAgent text.\n::\n",
     body.replace("**quiet**", "quiet"),
     body.replace("- Parking\n", ""),
     body.replace("No id.", "An id."),

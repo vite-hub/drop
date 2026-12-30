@@ -355,7 +355,7 @@ const draftRenderer =
       : ""
     const suggestions = reply
       ? `<div class="drop-draft-reply" role="group" aria-label="Suggestions to copy">${draftWriter(writer)}` +
-        `<div class="drop-draft-reply-text">${reply}${stale ? `<small>Written before the last change ${prompt}</small>` : ""}</div>` +
+        `<div class="drop-draft-suggestion"><div class="drop-draft-reply-text">${reply}</div>${stale ? `<small>Written before the last change ${prompt}</small>` : ""}</div>` +
         `${discard}<button type="button" class="drop-draft-icon" data-draft-copy="${escapeHtml(copySource ?? "")}" aria-label="Copy ${suggestion}" title="Copy">${DRAFT_COPY_ICON}</button></div>`
       : prompt && `<div class="drop-draft-ask">${prompt}</div>`
     const warning = target
@@ -376,9 +376,9 @@ export async function humanTexts(markdown: string) {
     (node) => Array.isArray(node) && node[0] === "draft",
     (node) => {
       if (!Array.isArray(node)) return
-      const [, , ...children] = node
+      const [, attrs, ...children] = node
       const written = children.filter((child) => !isReplySlot(child))
-      if (written.length) texts.push(JSON.stringify(written))
+      if (written.length) texts.push(JSON.stringify([attrs?.id, attrs?.author, written]))
     },
   )
   return texts

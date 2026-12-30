@@ -235,17 +235,14 @@ async function requireHumanTexts(previous: DropRow, blobKey: string, text: strin
   const { humanTexts, renderMarkdownCached } = await import("../markdown-document")
   const { source } = await renderMarkdownCached(blobKey, () => readText(blobKey), event)
   const written = await humanTexts(source)
-  if (!written.length) return
   const published = await humanTexts(text ?? "")
-  for (const item of written) {
-    const at = published.indexOf(item)
-    if (at < 0)
-      throw new HTTPError({
-        status: 409,
-        message: `Nothing was published: only people change the text of a Human only block (::draft), and this version of ${previous.id} changes or removes one. Call read_drop, keep each ::draft block's text exactly as it is, and write your suggestion in its #reply slot.`,
-      })
-    published.splice(at, 1)
-  }
+  written.sort()
+  published.sort()
+  if (written.length !== published.length || written.some((item, index) => item !== published[index]))
+    throw new HTTPError({
+      status: 409,
+      message: `Nothing was published: only people change the text of a Human only block (::draft). Call read_drop, keep each ::draft block's id, author and text in ${previous.id} exactly as they are, and write your suggestion in its #reply slot.`,
+    })
 }
 
 export async function createDocDrop(

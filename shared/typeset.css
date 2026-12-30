@@ -144,7 +144,7 @@
   align-items: start;
 }
 
-.typeset .drop-draft-reply-text small {
+.typeset .drop-draft-suggestion > small {
   display: block;
   color: var(--muted-foreground);
   font-size: 12.5px;
@@ -264,7 +264,7 @@
     padding-inline-end: 0;
   }
 
-  .typeset .drop-draft-reply-text {
+  .typeset .drop-draft-suggestion {
     margin-inline-start: 9px;
   }
 

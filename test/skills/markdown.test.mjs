@@ -471,7 +471,7 @@ test("a Human only block shows the person's text, then a suggestion with its wri
   )
   assert.match(signed.html, /title="Claude Code" style="background-image:url\(\/agents\/claude\.svg\)"/)
   assert.match(signed.html, /aria-label="Copy Claude Code’s text"/)
-  assert.match(signed.html, /<small>Written before the last change <button[^>]*data-draft-prompt="d1"/)
+  assert.match(signed.html, /<\/div><small>Written before the last change <button[^>]*data-draft-prompt="d1"/)
 
   const other = await renderMarkdownCached("draft-agent.md", async () =>
     DRAFT.replace('author="Fran"}', 'author="Fran" agent="<b>Marta Ruiz</b>"}'),
