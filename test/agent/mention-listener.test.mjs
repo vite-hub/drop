@@ -1,4 +1,4 @@
-// The listener against a simulated Drop and stand-in `codex`, `claude` and `t3` programs. No real session is contacted.
+// The listener against a simulated Drop and stand-in `codex` and `claude` programs. No real session is contacted.
 import assert from "node:assert/strict"
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -67,7 +67,7 @@ const calls = () =>
         .split("\n")
         .map((line) => JSON.parse(line))
     : []
-const wakes = () => calls().filter(({ args }) => args[0] === "queue" || args[0] === "-p" || args[1] === "send")
+const wakes = () => calls().filter(({ args }) => args[0] === "queue" || args[0] === "-p")
 
 const agents = (...entries) => ({ when: ["agents"], out: JSON.stringify(entries) })
 
@@ -470,109 +470,6 @@ test("an open Claude Code session is left alone, idle or not, and wakes when it 
   assert.deepEqual(
     calls().map(({ args }) => args[0]),
     ["agents", "agents", "agents", "agents", "-p"],
-  )
-})
-
-const THREAD = "mcp:thread"
-const inT3 = (more) => ({ ...env, T3CODE_THREAD_ID: THREAD, T3CODE_HOME: join(root, "t3"), ...more })
-const claudeInT3 = () => inT3({ CLAUDE_CODE_SESSION_ID: CLAUDE, CLAUDE_CODE_ENTRYPOINT: "t3-code" })
-const codexInT3 = () => inT3({ CODEX_THREAD_ID: CODEX, CODEX_INTERNAL_ORIGINATOR_OVERRIDE: "T3 Code" })
-const thread = ({ run = null, questions = 0 } = {}) => {
-  const out = JSON.stringify({ thread: { activeRunId: run, pendingRequestCount: questions } })
-  return program("t3", [{ when: ["thread", "show"], out }])
-}
-
-test("a session in T3 Code wakes in its own thread, once, while T3 Code holds it open", async () => {
-  program("claude", [agents({ sessionId: CLAUDE, pid: 7, kind: "interactive", status: "idle" })])
-  thread()
-  for (const [session, inside] of [
-    [CLAUDE, claudeInT3()],
-    [CODEX, codexInT3()],
-  ]) {
-    const drop = simulatedDrop()
-    await mentions(["connect"], { fetch: drop.fetch, env: inside })
-    const before = calls().length
-    drop.mention(store.get(session).key, "d1")
-    const { lines } = await listening(drop, [nothing, nothing, nothing])
-    assert.deepEqual(lines, [`${session} Woke it for 1 mention.`])
-    assert.deepEqual(
-      calls()
-        .slice(before)
-        .map(({ name, args, DROP_TOKEN }) => [name, args, DROP_TOKEN]),
-      [
-        ["t3", ["thread", "show", THREAD, "--messages", "0", "--json", "--base-dir", join(root, "t3")], undefined],
-        [
-          "t3",
-          ["thread", "send", THREAD, wakeMessage(store.file(session)), "--json", "--base-dir", join(root, "t3")],
-          undefined,
-        ],
-      ],
-    )
-    await mentions(["disconnect", session])
-  }
-})
-
-test("a T3 Code session waits for its thread ID before waking pending mentions", async () => {
-  const drop = simulatedDrop()
-  const inside = codexInT3()
-  await mentions(["connect"], { fetch: drop.fetch, env: { ...inside, T3CODE_THREAD_ID: undefined } })
-  drop.mention(store.get(CODEX).key, "d1")
-  await listening(drop, [nothing])
-  assert.deepEqual(calls(), [])
-
-  thread()
-  await mentions(["connect"], { fetch: drop.fetch, env: inside })
-  await listening(drop, [nothing])
-  assert.deepEqual(
-    wakes().map(({ name }) => name),
-    ["t3"],
-  )
-})
-
-test("a T3 Code thread that works or waits on a question gets one message after its turn", async () => {
-  thread({ run: "run:1" })
-  const drop = simulatedDrop()
-  await mentions(["connect"], { fetch: drop.fetch, env: claudeInT3() })
-  const { key } = store.get(CLAUDE)
-  drop.mention(key, "d1")
-  const { lines, delays } = await listening(drop, [
-    () => drop.mention(key, "d2"),
-    () => thread({ questions: 1 }),
-    () => {
-      assert.equal(wakes().length, 0)
-      thread()
-    },
-    nothing,
-    nothing,
-  ])
-  assert.deepEqual(delays.slice(0, 3), [30_000, 30_000, 30_000])
-  assert.match(lines[0], /T3 Code thread is working/)
-  assert.equal(lines[1], `${CLAUDE} Woke it for 2 mentions.`)
-  assert.equal(wakes().length, 1)
-})
-
-test("a T3 Code thread that cannot be reached is tried again without resuming the session elsewhere", async () => {
-  program("claude", [agents()])
-  program("t3", [{ when: ["thread"], code: 1, err: "No running T3 Code server" }])
-  const drop = simulatedDrop()
-  await mentions(["connect"], { fetch: drop.fetch, env: claudeInT3() })
-  drop.mention(store.get(CLAUDE).key, "d1")
-  const { lines } = await listening(drop, [() => thread(), nothing])
-  assert.match(lines[0], /t3 thread show failed \(1\): No running T3 Code server/)
-  assert.match(lines[1], /Woke it for 1 mention/)
-  assert.deepEqual([...new Set(calls().map(({ name }) => name))], ["t3"])
-})
-
-test("a session someone starts in a T3 Code terminal is not mistaken for the thread's agent", async () => {
-  program("claude", [agents()])
-  const drop = simulatedDrop()
-  const pane = inT3({ CLAUDE_CODE_SESSION_ID: CLAUDE, CLAUDE_CODE_ENTRYPOINT: "cli" })
-  await mentions(["connect"], { fetch: drop.fetch, env: pane })
-  drop.mention(store.get(CLAUDE).key, "d1")
-  await listening(drop, [nothing])
-  assert.deepEqual(
-    wakes().map(({ name }) => name),
-    ["claude"],
   )
 })
 
