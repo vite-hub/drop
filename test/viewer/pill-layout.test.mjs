@@ -8,6 +8,7 @@ import {
   PILL_DEFAULT,
   pillShortcut,
   reorderPill,
+  showDetailRow,
 } from "../../app/utils/pill-layout.ts"
 
 const rows = (...ids) => ids.map((id) => ({ id }))
@@ -107,4 +108,10 @@ test("the previous Inbox default puts Done before the sidebar without changing c
     ["comments", "done", "agent"],
   )
   assert.deepEqual(currentPill({ ...saved, bar: ["agent"] }, true).bar, ["agent"])
+})
+
+test("Details keeps available page tools when the document menu is unavailable", () => {
+  const actions = ["share", "mark", "rulers", "zen", "download", "trash"]
+  assert.deepEqual(actions.filter((id) => showDetailRow(id, false)), ["mark", "rulers", "zen", "download"])
+  assert.deepEqual(actions.filter((id) => showDetailRow(id, true)), ["download"])
 })

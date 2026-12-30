@@ -2332,7 +2332,7 @@ const sheetItems = computed<DropdownMenuItem[][]>(() => {
 })
 const detailItems = computed(() =>
   sheetItems.value
-    .map((group) => group.filter((item) => !IN_DETAILS.has(String(item.action ?? item.usageControl))))
+    .map((group) => group.filter((item) => showDetailRow(String(item.action ?? item.usageControl), menuOffered.value)))
     .filter((group) => group.length),
 )
 const detailIcons = computed(() => {
