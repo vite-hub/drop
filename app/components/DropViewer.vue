@@ -749,9 +749,7 @@ async function finishTyping() {
   return placed === true
 }
 const format = shallowRef<{ text: CommentedText; tool: EditorTool }>()
-const canFormat = computed(
-  () => canEditDocument.value && !route.query.v && (selection.value?.quote.length ?? 0) < 490,
-)
+const canFormat = computed(() => canEditDocument.value && !route.query.v && (selection.value?.quote.length ?? 0) < 490)
 function formatSelection(item: EditorTool) {
   if (!selection.value) return
   format.value = { text: selection.value, tool: item }

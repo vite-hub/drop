@@ -4,6 +4,7 @@ import { createCommentTargets, createCommentText } from "vite-hub/comments/ancho
 import type { DropComment } from "#shared/types"
 import type { CommentedText, ViewerPopover } from "./useViewerAnnotations"
 
+const BLOCK = /^(?:p|h[1-6]|ul|ol|li|blockquote|pre|table|tbody|tr|th|td)(?::nth-of-type\([1-9]\d*\))?$/
 const QUOTE = {
   trim: true,
   rendered: true,
@@ -45,12 +46,7 @@ export function useEditorComments(
     const path = selector.split(/\s*>\s*/)
     const article = path.indexOf("article")
     const blocks = path.slice(article + 1)
-    const scoped =
-      article >= 0 &&
-      blocks.length > 0 &&
-      blocks.every((part) =>
-        /^(?:p|h[1-6]|ul|ol|li|blockquote|pre|table|tbody|tr|th|td)(?::nth-of-type\([1-9]\d*\))?$/.test(part),
-      )
+    const scoped = article >= 0 && blocks.length > 0 && blocks.every((part) => BLOCK.test(part))
     const block = scoped ? view.dom.querySelector<HTMLElement>(`:scope > ${blocks.join(" > ")}`) : null
     const anchor = { exact, prefix, suffix }
     const match = block
@@ -92,8 +88,10 @@ export function useEditorComments(
       found.filter(({ comment }) => pick(comment)).map(({ range }) => range)
     show("vh-comment-active", id ? ranges((comment) => comment.id === id) : [])
     show("vh-comment-draft", writing ? [writing] : [])
-    show("vh-comment", ranges((comment) => comment.id !== id && visible(comment) && !comment.resolved))
-    show("vh-comment-resolved", ranges((comment) => comment.id !== id && visible(comment) && comment.resolved))
+    const marked = (resolved: boolean) =>
+      ranges((comment) => comment.id !== id && visible(comment) && comment.resolved === resolved)
+    show("vh-comment", marked(false))
+    show("vh-comment-resolved", marked(true))
   }
   const markSoon = useDebounceFn(mark, 150)
 
