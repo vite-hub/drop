@@ -201,9 +201,9 @@ async function login({ base, fetch, store, out, wait, now }) {
     }
     const { error } = answer.data
     if (error === "slow_down") interval += 5
-    else if (error !== "authorization_pending")
+    else if (error && error !== "authorization_pending")
       throw new Error(
-        error === "access_denied" ? "The sign-in was denied." : `The sign-in failed: ${field(String(error ?? ""))}`,
+        error === "access_denied" ? "The sign-in was denied." : `The sign-in failed: ${field(String(error))}`,
       )
   }
   throw new Error("Nobody approved this script in time. Run drop-inbox login again.")

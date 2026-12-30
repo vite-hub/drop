@@ -165,9 +165,13 @@ On an HTML doc or app, choose **Design mode** under **More** (⋯) or press :kbd
 
 - Drag text, headings, or buttons to reposition or reorder (click a card or section first to move it whole).
 - Double-click text to reword; press :kbd[Backspace] on a picked element to remove it (:kbd[⌘Z] / :kbd[⌘⇧Z] undo/redo).
-- Click **Done** (:kbd[⌘Enter]) to send a comment with a numbered before/after image and up to 20 changes (dashed box and line mark moved elements; note optional; :kbd[Enter] sends). Nothing saves to the drop; the page resets on send, :kbd[Esc], or **Cancel**.
+- Choose **Close**, :kbd[Esc], or :kbd[M] to use the page with your edits in place. Reopen Design mode to edit or undo.
+- Choose **Send design** (:kbd[⌘Enter]) to preview a comment listing all changes since publication. If more than 20 elements differ, undo edits until 20 or fewer remain. The before/after image numbers each change. Dashed boxes and lines show where elements moved from. Removed elements appear only in the before image.
+- Add an optional note and press :kbd[Enter] to send. Sending or canceling keeps your edits. Confirm **Reset design** to restore the published page and start a new batch.
 
-Agents read each element's old and new position via `read_drop` and update the source markup/styles. Pages whose framework re-renders may snap elements back while dragging.
+Only you see your edits. They never save to the drop. Reloading clears them. A new version waits until you send, reset, or choose **See changes**, then loads without your edits.
+
+Agents read each element's old and new position via `read_drop` and update the markup and styles. If the page redraws and puts an element back, Drop omits that change from the comment.
 
 ### Questions and pull requests {#decisions}
 

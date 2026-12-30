@@ -297,8 +297,8 @@ importers:
         specifier: 0.8.6
         version: 0.8.6
       movemode:
-        specifier: 0.0.4
-        version: 0.0.4(typescript@6.0.3)
+        specifier: https://pkg.pr.new/onmax/movemode@74e9d58e931c457776ee4b033bb19a0bcf389603
+        version: https://pkg.pr.new/onmax/movemode@74e9d58e931c457776ee4b033bb19a0bcf389603(typescript@6.0.3)
       mrmime:
         specifier: ^2.0.1
         version: 2.0.1
@@ -8923,8 +8923,9 @@ packages:
     resolution: {integrity: sha512-LYSks0tNVqbtez/9OB0YFP6qLRSqkdAxJWOQpVaR67lNTbj2zNLyYpowkRMia5lXLCZKzxwoxkxH2MbbBR2aEg==}
     engines: {node: '>=18.0.0'}
 
-  movemode@0.0.4:
-    resolution: {integrity: sha512-mN2alUX7PSPWPAt7gKDnu4UM0Tb9JGq/PHL8YvG2NcD2G6JOLYpEL+sEfAaoWBJ/M46MjqIC+r4kPhRbBsCa8A==}
+  movemode@https://pkg.pr.new/onmax/movemode@74e9d58e931c457776ee4b033bb19a0bcf389603:
+    resolution: {integrity: sha512-mkOM0ZRfWPtZBvBhhYEvYeFJqjak49LAg0j21Su+pan+rmt+ACKLSkiJK5jPf6q+DXdLTPx7H7NSEQSIxp0BvQ==, tarball: https://pkg.pr.new/onmax/movemode@74e9d58e931c457776ee4b033bb19a0bcf389603}
+    version: 0.0.4
     engines: {node: '>=22.12.0'}
 
   mrmime@2.0.1:
@@ -20177,7 +20178,7 @@ snapshots:
 
   modern-tar@0.8.6: {}
 
-  movemode@0.0.4(typescript@6.0.3):
+  movemode@https://pkg.pr.new/onmax/movemode@74e9d58e931c457776ee4b033bb19a0bcf389603(typescript@6.0.3):
     dependencies:
       valibot: 1.6.0(typescript@6.0.3)
     transitivePeerDependencies:

@@ -14,6 +14,7 @@ import {
   findDrop,
   lifetimeFields,
   noteDomain,
+  openableAncestors,
   permissions,
   restoreDrop,
   toSummary,
@@ -161,6 +162,9 @@ export async function updateDrop(found: DropRow, who: Identity, { agent, ...body
       : {}
   return {
     ...summary,
+    ...(body.folder !== undefined
+      ? { ancestors: openableAncestors(updated, who, days), lifetimeFixed: rootOf(updated).teamFolder }
+      : {}),
     ...(drop.kind === "folder" ? { items: (await itemCounts([drop.id])).get(drop.id) ?? 0 } : {}),
     ...embeds,
   }

@@ -12,9 +12,9 @@ import { getMigrations } from "better-auth/db/migration"
 import { oauthDeviceAuthorization } from "@better-auth/oauth-provider"
 // The package itself: vitest swaps `vite-hub/auth/mcp` for a stub (test/stubs.ts).
 import { mcpOAuth } from "@vite-hub/auth/mcp"
-import { expect, test } from "vite-plus/test"
+import { expect, test, vi } from "vite-plus/test"
 import { run, fileStore } from "../../scripts/inbox.mjs"
-import { deviceConsent } from "../../server/utils/device-consent.ts"
+import { deviceConsent, deviceTokenLimit } from "../../server/utils/device-consent.ts"
 
 // `verifyAppAccessToken()` is internal to @vite-hub/auth, so it is read from its built chunk, as extension-oauth does.
 const dist = "node_modules/@vite-hub/auth/dist"
@@ -38,6 +38,16 @@ async function setUp() {
     secret: "test-secret-for-device-login-1234567890abcdef",
     emailAndPassword: { enabled: true },
     disabledPaths: ["/device/token"],
+    rateLimit: {
+      enabled: true,
+      customRules: {
+        "/oauth2/register": false,
+        "/sign-up/email": false,
+        "/device*": false,
+        "/device/*": false,
+        ...deviceTokenLimit,
+      },
+    },
     plugins: [
       ...mcpOAuth({ resource: mcp, loginPage: "/oauth" }),
       oauthDeviceAuthorization({ verificationUri: "/device", expiresIn: "10m" }),
@@ -130,6 +140,32 @@ test("login prints a link and a code, and the approved token passes Drop's MCP t
   expect(error).toBeUndefined()
   expect(caller.user.email).toBe("ana@example.com")
   expect(caller.clientName).toBe("Drop inbox script")
+})
+
+test("a terminal can wait minutes for the approval, through an answer that says nothing", async () => {
+  const cli = script(world)
+  let polls = 0
+  const statuses = []
+  vi.useFakeTimers({ toFake: ["Date"] })
+  await cli
+    .call(["login"], {
+      fetch: async (url, init) => {
+        if (!String(url).endsWith("/oauth2/token")) return world.fetch(url, init)
+        const response =
+          polls === 10
+            ? Response.json({ message: "Too many requests." }, { status: 429 })
+            : await world.fetch(url, init)
+        statuses.push(response.status)
+        return response
+      },
+      wait: async (ms) => {
+        vi.setSystemTime(Date.now() + ms)
+        if (++polls === 30) await cli.wait()
+        assert.ok(polls <= 30)
+      },
+    })
+    .finally(() => vi.useRealTimers())
+  expect(statuses).toEqual(statuses.map((_, index) => (index === 29 ? 200 : index === 9 ? 429 : 400)))
 })
 
 test("the plugin's own /device/token, which mints a browser session, is off", async () => {
