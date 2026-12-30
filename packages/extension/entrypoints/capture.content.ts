@@ -5,6 +5,7 @@ import styles from "../assets/capture.css?inline"
 
 declare const __DROP_E2E__: boolean
 declare global {
+  var __dropProgressPanel: HTMLElement | undefined
   var __closeDropProgress: (() => void) | undefined
 }
 
@@ -28,10 +29,12 @@ export default defineContentScript({
     function close() {
       app.unmount()
       host.remove()
+      globalThis.__dropProgressPanel = undefined
       globalThis.__closeDropProgress = undefined
     }
     globalThis.__closeDropProgress = close
     app.mount(panel)
+    globalThis.__dropProgressPanel = panel
     panel.showPopover()
   },
 })

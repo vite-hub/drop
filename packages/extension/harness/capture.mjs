@@ -37,7 +37,7 @@ try {
     if (path === "/d/original" || path === "/d/inline") {
       const source =
         path === "/d/inline"
-          ? 'srcdoc="<h1 id=heading>Inline design</h1><a href=#heading>Top</a>"'
+          ? 'srcdoc="<h1 id=caf&#233;>Inline design</h1><a href=#caf%C3%A9>Top</a>"'
           : `src="${origin}/design"`
       res.writeHead(200, { "content-type": "text/html" })
       return res.end(`<html data-drop-comment="viewer"><header>Viewer toolbar</header>
@@ -268,7 +268,7 @@ try {
   assert.match(uploads[1], /Live edit/)
   await original.goto(drop + "/d/inline")
   await saveDesign(original.url(), "Inline design")
-  assert.match(uploads[2], /data-targets="0#heading/)
+  assert.match(uploads[2], /data-targets="0#caf%C3%A9/)
   await original.goto(drop + "/d/server")
   await saveDesign(original.url(), "Server design")
   assert.doesNotMatch(uploads[3], /Runner shell|Nested embed/)

@@ -125,7 +125,21 @@ async function photograph(tabId: number, windowId: number, index: number, design
 
 export async function readDrawings(tabId: number, windowId: number, count: number, design?: DrawingFrame) {
   let read = 0
-  for (let index = 0; index < Math.min(count, MAX_DRAWINGS); index++)
-    if (await photograph(tabId, windowId, index, design)) read++
-  return count - read
+  const progress = (hidden: boolean) =>
+    browser.scripting.executeScript({
+      target: { tabId },
+      func: (hide: boolean) => {
+        const panel = globalThis.__dropProgressPanel
+        if (panel) panel.style.visibility = hide ? "hidden" : ""
+      },
+      args: [hidden],
+    })
+  try {
+    if (design) await progress(true)
+    for (let index = 0; index < Math.min(count, MAX_DRAWINGS); index++)
+      if (await photograph(tabId, windowId, index, design)) read++
+    return count - read
+  } finally {
+    if (design) await progress(false)
+  }
 }
