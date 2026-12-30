@@ -188,7 +188,7 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
       const displayed = drop.data.value
       const at = toValue(version)
       const revision = at ?? displayed?.version ?? 0
-      const pinned = at ?? (displayed?.kind === "app" ? undefined : displayed?.version)
+      const pinned = at ?? (displayed?.kind === "app" && !input.changes ? undefined : displayed?.version)
       const target = toValue(id)
       const inputSubject = subject()
       const client = app.ready() ?? (await app.writable())
