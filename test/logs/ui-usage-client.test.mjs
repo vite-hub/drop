@@ -119,7 +119,7 @@ test("mode changes retain visible controls; reappearances and new drops count ag
       await nextTick()
       frame()
     }
-    usage.key("e", () => false)
+    usage.key("d", () => false)
     usage.key("h", () => undefined)
     usage.key("w", () => true)
     flush()

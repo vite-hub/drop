@@ -23,7 +23,6 @@ export const SHORTCUT_GROUPS: { title: string; where: string; shortcuts: Shortcu
       { keys: ["h"], label: "Open the activity" },
       { keys: ["i"], label: "Open the details", where: "A drop you manage" },
       { keys: ["r"], label: "Comment on an area" },
-      { keys: ["e"], label: "Focus the text", where: "An editable Markdown doc" },
       { keys: ["l"], label: "Copy the link" },
       { keys: ["j"], label: "Go to the folder's next task, or the previous one with K", where: "A drop in a folder" },
       { keys: ["["], label: "Show the folder's tasks", where: "When folder tabs are hidden" },

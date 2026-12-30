@@ -1321,10 +1321,7 @@ const viewerShortcuts: Record<string, () => unknown> = {
     if (selection.value) return commentOnSelection()
     usage.key("c", () => hasComments.value && !trashed.value && runShortcut(toggleCommentMode))
   },
-  e: () => {
-    if (selection.value) return commentOnSelection(true)
-    usage.key("e", () => canEditDocument.value && runShortcut(() => startEdit()))
-  },
+  e: () => selection.value && commentOnSelection(true),
   d: () => usage.key("d", () => canEditDocument.value && runShortcut(toggleDraftMode)),
   h: () => {
     if (canvasShown.value) return canvasTool("hand")
@@ -4217,7 +4214,7 @@ watch(
               :markdown="drop.content"
               :header-height="headerHeight"
             >
-              <template #actions><LazyViewerEditActions done :live="live" /></template>
+              <template #actions><LazyViewerEditActions :live="live" /></template>
             </LazyViewerEditor>
             <LazyViewerFolder
               v-if="drop.kind === 'folder'"

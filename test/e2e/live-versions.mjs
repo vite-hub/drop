@@ -532,6 +532,9 @@ await step("5b. Markdown: click, type, publish in place and comment from the sam
   await shot(page, "5b-caret")
   await page.keyboard.press("Escape")
   await caret.waitFor({ state: "hidden" })
+  await page.keyboard.press("e")
+  await page.waitForTimeout(500)
+  check(opens === 0 && !(await editor.count()), "E does not open the editor")
   const previewVisible = async () => {
     const frame = await docFrame(page)
     if (!frame) return false
@@ -568,7 +571,10 @@ await step("5b. Markdown: click, type, publish in place and comment from the sam
   check(await commentMode(page).isVisible(), "Comments stays on the toolbar")
   check(await bar.getByRole("button", { name: "More", exact: true }).isVisible(), "More stays on the toolbar")
   check(!(await page.locator("[data-edit-actions]").count()), "there is no separate editor toolbar")
-  check(!(await page.getByRole("button", { name: /^(Save|Publish)$/ }).count()), "no manual publish step")
+  check(
+    !(await page.getByRole("button", { name: /^(Save|Publish|Done)$/ }).count()),
+    "no manual publish or finish step",
+  )
   const heading = await editor.locator("h1").boundingBox()
   check(Math.abs(heading.height - title.height) < 1 && Math.abs(heading.y - title.y) < 1, "the heading stays in place")
   await shot(page, "5b-typing")
