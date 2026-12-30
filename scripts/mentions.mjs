@@ -45,10 +45,6 @@ const UUID = /^[\da-f]{8}-[\da-f]{4}-[1-8][\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12
 const HARNESS = { codex: "Codex", claude: "Claude Code" }
 const HOME_VARIABLE = { codex: "CODEX_HOME", claude: "CLAUDE_CONFIG_DIR" }
 const SESSION_VARIABLE = { codex: "CODEX_THREAD_ID", claude: "CLAUDE_CODE_SESSION_ID" }
-const T3_AGENT = {
-  codex: ["CODEX_INTERNAL_ORIGINATOR_OVERRIDE", "T3 Code"],
-  claude: ["CLAUDE_CODE_ENTRYPOINT", "t3-code"],
-}
 
 const LEASE = 15 * 60_000
 const MAX_WAKES = 5
@@ -272,50 +268,17 @@ async function wakeClaude({ session }, message, exec, current, start) {
   return start(["-p", "--resume", session, message])
 }
 
-function t3Thread({ thread, home }, env) {
-  const { DROP_TOKEN: _, ...inherited } = env
-  const folder = home ? ["--base-dir", home] : []
-  const exec = (command, ...args) =>
-    runCommand("t3", ["thread", command, thread, ...args, "--json", ...folder], { env: inherited })
-  return {
-    async busy() {
-      const shown = await exec("show", "--messages", "0")
-      if (shown.code !== 0) throw failure("t3 thread show", shown)
-      const { activeRunId, pendingRequestCount } = JSON.parse(shown.stdout).thread
-      return activeRunId !== null || pendingRequestCount > 0
-    },
-    send: (message) => exec("send", message),
-  }
-}
-
-const CONNECT_T3 =
-  "Comments cannot reach this T3 Code thread yet. Run this in the session's shell: drop-mentions connect"
-
-async function wakeT3({ t3 }, message, env, current) {
-  if (!t3.thread) return { waiting: CONNECT_T3 }
-  const thread = t3Thread(t3, env)
-  if (await thread.busy()) return { waiting: "The T3 Code thread is working. It wakes when the turn ends" }
-  if (!current()) return { obsolete: true }
-  const sent = await thread.send(message)
-  if (sent.timedOut) return { note: "t3 thread send did not finish in time" }
-  if (sent.code !== 0) throw failure("t3 thread send", sent)
-  return {}
-}
-
 export function commandWaker({ env, store, started = STARTED }) {
   return (binding) => {
-    const message = wakeMessage(store.file(binding.session))
-    const current = () => isDeepStrictEqual(store.get(binding.session), binding)
-    if (binding.t3) return wakeT3(binding, message, env, current)
     const { DROP_TOKEN: _, ...inherited } = env
     const childEnv = { ...inherited, [HOME_VARIABLE[binding.agent]]: binding.home }
     const options = { cwd: binding.cwd, env: childEnv, started }
     const wake = binding.agent === "codex" ? wakeCodex : wakeClaude
     return wake(
       binding,
-      message,
+      wakeMessage(store.file(binding.session)),
       (args, timeout) => runCommand(binding.agent, args, { ...options, timeout }),
-      current,
+      () => isDeepStrictEqual(store.get(binding.session), binding),
       (args) => startTurn(binding.agent, args, options),
     )
   }
@@ -543,31 +506,6 @@ function currentSession(env) {
   return [agent, env[name]]
 }
 
-const inT3 = (agent, env) => env[T3_AGENT[agent][0]] === T3_AGENT[agent][1]
-
-function threadOf({ agent, session, env, before }) {
-  if (env[SESSION_VARIABLE[agent]] !== session) return before?.t3
-  if (!inT3(agent, env)) return undefined
-  return env.T3CODE_THREAD_ID
-    ? { thread: env.T3CODE_THREAD_ID, home: env.T3CODE_HOME }
-    : (before?.t3 ?? { thread: null })
-}
-
-async function limits({ agent, t3 }, env) {
-  if (t3) {
-    if (!t3.thread) return [CONNECT_T3]
-    try {
-      await t3Thread(t3, env).busy()
-      return []
-    } catch (error) {
-      return [`Comments cannot reach this T3 Code thread now: ${field(error.message)}. Tell the person.`]
-    }
-  }
-  if (agent === "claude")
-    return ["Comments reach this Claude Code session only after it closes. Tell the person if it stays open."]
-  return []
-}
-
 const BY_HAND = "Keep this running to wake it: drop-mentions listen"
 
 async function startListener({ service, env, fetch, base, key }) {
@@ -642,17 +580,7 @@ async function bind({ agent, session, cwd, base, env, store, given, manual }) {
   return withLock(`${store.file(session)}.connect.lock`, async () => {
     const pending = store.pendingFile(session, base.origin)
     const before = store.get(session)
-    const t3 = threadOf({ agent, session, env, before })
-    if (!manual && before) {
-      if (before.origin !== base.origin || before.agent !== agent) return undefined
-      const binding = { ...before, t3 }
-      if (before.t3 && !t3) {
-        binding.cwd = cwd
-        binding.home = env[HOME_VARIABLE[agent]] || undefined
-      }
-      if (!isDeepStrictEqual(before.t3, t3)) store.set(binding)
-      return binding
-    }
+    if (!manual && before) return before.origin === base.origin && before.agent === agent ? before.key : undefined
     const key = given ?? (before?.origin === base.origin ? before.key : (readJson(pending)?.key ?? crypto.randomUUID()))
     if (store.list().some((other) => other.session !== session && other.key === key))
       throw new UsageError("Another connected session uses this key. Each session needs its own.")
@@ -662,10 +590,9 @@ async function bind({ agent, session, cwd, base, env, store, given, manual }) {
       for (const id of manual.ids ?? [undefined])
         await drop.mentions(id ? { action: "connect", key, agent: { harness: HARNESS[agent] }, id } : { key })
     }
-    const binding = { agent, session, cwd, home: env[HOME_VARIABLE[agent]] || undefined, origin: base.origin, key, t3 }
-    store.set(binding)
+    store.set({ agent, session, cwd, home: env[HOME_VARIABLE[agent]] || undefined, origin: base.origin, key })
     rmSync(pending, { force: true })
-    return binding
+    return key
   })
 }
 
@@ -675,9 +602,8 @@ async function publishDrop({ args, env, stdin, store, service, fetch, out, err }
   const input = JSON.parse(await stdin())
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new UsageError("Expected publish arguments.")
   const base = endpoint(env)
-  const binding = await bind({ agent, session, cwd: process.cwd(), base, env, store })
-  if (!binding) throw new UsageError("This session is connected to another Drop or harness.")
-  const { key } = binding
+  const key = await bind({ agent, session, cwd: process.cwd(), base, env, store })
+  if (!key) throw new UsageError("This session is connected to another Drop or harness.")
   const client = dropClient(base, { env, fetch })
   const result = await client.rpc("tools/call", { name: "publish", arguments: { ...input, agentKey: key } })
   if (result.isError)
@@ -688,7 +614,7 @@ async function publishDrop({ args, env, stdin, store, service, fetch, out, err }
         .replaceAll(key, "[key]"),
     )
   out(JSON.stringify(result.structuredContent))
-  err([await startListener({ service, env, fetch, base, key }), ...(await limits(binding, env))].join("\n"))
+  err(await startListener({ service, env, fetch, base, key }))
 }
 
 async function publishHook({ args, env, stdin, store, service, out, err }) {
@@ -710,22 +636,19 @@ async function publishHook({ args, env, stdin, store, service, out, err }) {
   }
   signedIn()
 
-  const own = { ...env, [SESSION_VARIABLE[agent]]: session }
-  const binding = await bind({ agent, session, cwd, base, env: own, store })
-  if (!binding) return
+  const key = await bind({ agent, session, cwd, base, env, store })
+  if (!key) return
   try {
     await service.reconcile({ verify: signedIn })
   } catch {
     err("Drop could not start the listener. Run: drop-mentions autostart on")
   }
-  const updated = { ...publish, agentKey: binding.key }
-  const [additionalContext] = await limits(binding, own)
+  const updated = { ...publish, agentKey: key }
   out(
     JSON.stringify({
       hookSpecificOutput: {
         hookEventName: "PreToolUse",
         ...(agent === "codex" ? { permissionDecision: "allow" } : {}),
-        additionalContext,
         updatedInput: gateway ? { ...input, expectedEndpoint, input: updated } : updated,
       },
     }),
@@ -741,13 +664,12 @@ async function connect({ args, values, env, fetch, stdin, store, service, out })
   const given = values["key-stdin"] ? ((await stdin?.()) ?? "").trim() : undefined
   if (given !== undefined && !UUID.test(given)) throw new UsageError("Send the session's agentKey, a UUID, on stdin.")
   const base = endpoint(env)
-  const binding = await bind({ agent, session, cwd, base, env, store, given, manual: { fetch, ids: values.drop } })
+  const agentKey = await bind({ agent, session, cwd, base, env, store, given, manual: { fetch, ids: values.drop } })
   out(
     [
       `Connected ${HARNESS[agent]} session ${session}.`,
       `Its key is in ${store.file(session)}. The session passes it as agentKey when it publishes or writes on Drop.`,
-      await startListener({ service, env, fetch, base, key: binding.key }),
-      ...(await limits(binding, env)),
+      await startListener({ service, env, fetch, base, key: agentKey }),
     ].join("\n"),
   )
 }
