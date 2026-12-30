@@ -215,8 +215,6 @@ async function currentToken({ base, fetch, store, now }, lock) {
   const current = store.get(base.origin)
   if (!current) return undefined
   if (current.expiresAt - 60_000 > now()) return current.accessToken
-  // A successful refresh may have rotated the token before the response was cut off.
-  // Replaying it revokes the whole family, including for the other process.
   const hash = createHash("sha256").update(String(current.refreshToken)).digest("hex")
   const incomplete = new UsageError("Drop returned an incomplete refresh. Run: drop-inbox login")
   const recorded = lock?.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'incomplete_refresh'").get()
