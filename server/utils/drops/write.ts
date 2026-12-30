@@ -231,6 +231,23 @@ export function requirePublishBase(
     })
 }
 
+async function requireHumanTexts(previous: DropRow, blobKey: string, text: string | undefined, event?: H3Event) {
+  const { humanTexts, renderMarkdownCached } = await import("../markdown-document")
+  const { source } = await renderMarkdownCached(blobKey, () => readText(blobKey), event)
+  const written = await humanTexts(source)
+  if (!written.length) return
+  const published = await humanTexts(text ?? "")
+  for (const item of written) {
+    const at = published.indexOf(item)
+    if (at < 0)
+      throw new HTTPError({
+        status: 409,
+        message: `Nothing was published: only people change the text of a Human only block (::draft), and this version of ${previous.id} changes or removes one. Call read_drop, keep each ::draft block's text exactly as it is, and write your suggestion in its #reply slot.`,
+      })
+    published.splice(at, 1)
+  }
+}
+
 export async function createDocDrop(
   who: Identity,
   input: LifetimeInput & {
@@ -357,6 +374,8 @@ export async function createDocDrop(
       status: 400,
       message: "This doc asks its questions with ::poll blocks in its body. Leave out decisions.",
     })
+  if (who.actorKind === "agent" && previous?.kind === "markdown" && previous.blobKey)
+    await requireHumanTexts(previous, previous.blobKey, kind === "markdown" ? text : undefined, event)
   const decisions = asked ?? input.decisions
   const squash =
     input.live?.editorCount === 1 &&

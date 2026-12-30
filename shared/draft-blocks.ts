@@ -2,7 +2,6 @@ import * as v from "valibot"
 
 export const DRAFT_ID = /^[\w-]{1,40}$/
 export const MAX_DRAFT_NOTES = 4000
-export const MAX_DRAFT_REPLY = 20_000
 
 export const DraftAnchor = v.variant("kind", [
   v.object({
@@ -16,17 +15,15 @@ export const DraftAnchor = v.variant("kind", [
 ])
 export type DraftAnchor = v.InferOutput<typeof DraftAnchor>
 
-const DraftNotes = v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(MAX_DRAFT_NOTES))
-const DraftReply = v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(MAX_DRAFT_REPLY))
+const DraftNotes = v.pipe(v.string(), v.trim(), v.maxLength(MAX_DRAFT_NOTES))
 
 const DraftId = v.pipe(v.string(), v.regex(DRAFT_ID))
 
 export const DraftWrite = v.variant("op", [
-  v.object({ op: v.literal("add"), anchor: DraftAnchor, notes: DraftNotes }),
+  v.object({ op: v.literal("add"), anchor: DraftAnchor, notes: v.pipe(DraftNotes, v.minLength(1)) }),
   v.object({ op: v.literal("edit"), id: DraftId, notes: DraftNotes }),
-  v.object({ op: v.literal("reply"), id: DraftId, text: DraftReply }),
-  v.object({ op: v.literal("use"), id: DraftId, from: v.picklist(["notes", "reply"]) }),
-  v.object({ op: v.literal("delete"), id: DraftId }),
+  v.object({ op: v.literal("promote"), id: DraftId }),
+  v.object({ op: v.literal("discard"), id: DraftId }),
 ])
 export type DraftWrite = v.InferOutput<typeof DraftWrite>
 
@@ -160,7 +157,7 @@ export function addDraft(
 ): { body: string; id: string } | { error: string } {
   const block = blockAt(body, anchor)
   if (!block)
-    return { error: "Drop couldn't find that paragraph in the Markdown. Click the text to add the draft directly." }
+    return { error: "Drop couldn't find that paragraph in the Markdown. Click the text to write there directly." }
   const id = nextDraftId(body)
   const name = authorAttr(author)
   const opener = `::draft{#${id}${name ? ` author="${name}"` : ""}}`
@@ -177,10 +174,11 @@ interface Range {
   start: number
   end: number
   source: string
+  reply?: string
 }
 
 export function draftRanges(body: string) {
-  const ranges = new Map<string, Range & { reply?: Range }>()
+  const ranges = new Map<string, Range>()
   const seen = new Set<string>()
   for (const block of blocksOf(body)) {
     const id = block.draft
@@ -198,16 +196,10 @@ export function draftRanges(body: string) {
     const notes = reply < 0 ? lines : lines.slice(0, reply)
     if (unsafe(notes)) continue
     const source = notes.join("\n").trimEnd()
-    const range: Range & { reply?: Range } = { start, end: start + source.length, source }
+    const range: Range = { start, end: start + source.length, source }
     if (reply >= 0) {
-      const after = lines.slice(reply + 1)
-      const blank = after.findIndex((line) => line.trim())
-      const text = blank < 0 ? [] : after.slice(blank)
-      const replyStart =
-        start + lines.slice(0, reply + 1 + Math.max(0, blank)).reduce((at, line) => at + line.length + 1, 0)
-      const replySource = text.join("\n").trimEnd()
-      if (replySource && !unsafe(text))
-        range.reply = { start: replyStart, end: replyStart + replySource.length, source: replySource }
+      const text = lines.slice(reply + 1)
+      if (!unsafe(text)) range.reply = text.join("\n").trim()
     }
     ranges.set(id, range)
   }
@@ -227,71 +219,61 @@ function draftBlock(body: string, id: string) {
 
 const ATTR_TOKEN = /[^\s=]+="[^"]*"|\S+/g
 
-function withAttr(opener: string, name: string, value: string | true | null) {
+function withoutAttrs(opener: string, names: string[], add: string[] = []) {
   const attrs = (opener.match(DRAFT_OPEN)?.[1] ?? "").match(ATTR_TOKEN) ?? []
-  const kept = attrs.filter((token) => token !== name && !token.startsWith(`${name}=`))
-  if (value === true) kept.push(name)
-  else if (value !== null) kept.push(`${name}="${authorAttr(value)}"`)
-  return `::draft{${kept.join(" ")}}`
-}
-
-function editOpener(body: string, id: string, edit: (opener: string) => string) {
-  const block = draftBlock(body, id)
-  if (!block) return body
-  return body.slice(0, block.start) + edit(block.opener) + body.slice(block.start + block.opener.length)
-}
-
-const replaceRange = (body: string, range: Range, text: string) => {
-  const suffix = body.slice(range.end)
-  const separator = /^\r?\n/.test(suffix) ? "" : "\n"
-  return body.slice(0, range.start) + notesMarkdown(text) + separator + suffix
+  return `::draft{${[...attrs.filter((token) => !names.includes(token.split("=", 1)[0]!)), ...add].join(" ")}}`
 }
 
 const locateError = (id: string) => ({
-  error: `Draft #${id} couldn't be safely located. Click the text to edit it directly.`,
+  error: `Drop couldn't safely find the Human only block #${id}. Click the text to edit it directly.`,
 })
 
 export function editDraftNotes(body: string, id: string, notes: string): { body: string } | { error: string } {
   const range = draftRanges(body).get(id)
-  if (!range) return locateError(id)
-  const next = replaceRange(body, range, notes)
-  if (next === body || (draftBlock(next, id)?.reply ?? -1) < 0) return { body: next }
-  return { body: editOpener(next, id, (opener) => withAttr(opener, "stale", true)) }
-}
-
-export function editDraftReply(
-  body: string,
-  id: string,
-  text: string,
-  editor: string,
-): { body: string } | { error: string } {
-  const reply = draftRanges(body).get(id)?.reply
-  if (!reply) return locateError(id)
-  const next = replaceRange(body, reply, text)
-  if (next === body) return { body }
+  const block = draftBlock(body, id)
+  if (!range || !block) return locateError(id)
+  const text = notesMarkdown(notes)
+  if (text === range.source) return { body }
+  const answered = block.reply >= 0
+  if (!text && !answered) return deleteDraft(body, id)
+  const openerEnd = block.start + block.opener.length
+  const opener = answered ? withoutAttrs(block.opener, ["stale"], ["stale"]) : block.opener
+  const after = body.slice(range.end)
   return {
-    body: editOpener(next, id, (opener) => {
-      const named = authorAttr(editor)
-      return withAttr(named ? withAttr(opener, "edited", named) : opener, "stale", null)
-    }),
+    body:
+      body.slice(0, block.start) +
+      opener +
+      body.slice(openerEnd, range.start) +
+      text +
+      (/^\r?\n/.test(after) ? "" : "\n") +
+      after,
   }
 }
 
-export function useDraft(body: string, id: string, from: "notes" | "reply"): { body: string } | { error: string } {
+const notesOf = ({ lines, reply }: { lines: string[]; reply: number }) =>
+  lines
+    .slice(0, reply < 0 ? undefined : reply)
+    .join("\n")
+    .trim()
+
+export function promoteDraft(body: string, id: string): { body: string } | { error: string } {
   const block = draftBlock(body, id)
   if (!block) return locateError(id)
-  const part =
-    from === "notes"
-      ? block.lines.slice(0, block.reply < 0 ? undefined : block.reply)
-      : block.reply < 0
-        ? []
-        : block.lines.slice(block.reply + 1)
-  const text = part.join("\n").trim()
-  if (!text) return { error: from === "reply" ? `Draft #${id} has no reply to use yet.` : `Draft #${id} has no notes.` }
+  const text = notesOf(block)
+  if (!text) return { error: `The Human only block #${id} has no text to promote.` }
   return { body: body.slice(0, block.start) + text + body.slice(block.end) }
 }
 
-export function deleteDraft(body: string, id: string): { body: string } | { error: string } {
+export function discardReply(body: string, id: string): { body: string } | { error: string } {
+  const block = draftBlock(body, id)
+  if (!block) return locateError(id)
+  const text = notesOf(block)
+  if (!text) return deleteDraft(body, id)
+  const opener = withoutAttrs(block.opener, ["agent", "stale", "edited"])
+  return { body: `${body.slice(0, block.start)}${opener}\n${text}\n::${body.slice(block.end)}` }
+}
+
+function deleteDraft(body: string, id: string): { body: string } | { error: string } {
   const block = draftBlock(body, id)
   if (!block) return locateError(id)
   const before = body.slice(0, block.start).replace(/\n+$/, "")
