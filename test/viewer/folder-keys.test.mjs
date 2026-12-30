@@ -119,7 +119,7 @@ test("each ⋯ action counts under its own usage id and shows its shortcut", asy
     Marker: "B",
     "Rulers and guides": "U",
     Measure: "S",
-    "Move elements": "M",
+    "Design mode": "M",
     "X-ray": "X",
     "Zen mode": "Z",
     Draft: "D",

@@ -1855,8 +1855,8 @@ const pillActions = computed(() => {
       ? [
           {
             type: "checkbox" as const,
-            label: "Move elements",
-            icon: "i-mingcute-move-line",
+            label: "Design mode",
+            icon: "i-mingcute-pencil-ruler-line",
             kbds: ["M"],
             checked: moving.value,
             ...pick("rearrange", () => setTool("move")),
@@ -2877,9 +2877,9 @@ function dropPalette() {
     ...(tooled && canMove.value
       ? [
           {
-            label: "Move elements",
-            description: "Drag things where you want them, then send that as a comment",
-            icon: "i-mingcute-move-line",
+            label: "Design mode",
+            description: "Move, restyle and reword the page, then send that as a comment",
+            icon: "i-mingcute-pencil-ruler-line",
             kbds: ["M"],
             active: moving.value,
             onSelect: usage.palette("rearrange", () => setTool("move")),
