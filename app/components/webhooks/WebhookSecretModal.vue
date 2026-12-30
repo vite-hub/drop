@@ -41,8 +41,9 @@ async function copy() {
             >) against the HMAC-SHA256 of the raw body before trusting a request.
           </li>
           <li>
-            Deduplicate using the body <code class="font-mono text-xs">id</code> (per event) or
-            <code class="font-mono text-xs text-highlighted">x-vitehub-delivery</code> (per delivery).
+            Ignore events you’ve already processed.
+            <code class="font-mono text-xs text-highlighted">x-vitehub-delivery</code> names each delivery, and the
+            body's <code class="font-mono text-xs">id</code> stays the same for an event.
           </li>
           <li v-if="rotation">Accept both secrets until you switch. Drop still signs with the old one.</li>
         </ol>
