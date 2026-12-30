@@ -54,7 +54,7 @@ function key(event: KeyboardEvent) {
       :ui="{ content: 'w-[min(22rem,calc(100vw-1rem))] max-h-[min(30rem,70dvh)] overflow-y-auto overscroll-contain' }"
     >
       <button
-        :aria-label="`${name(shown)}, ${state.current + 1} of ${count}. ${listOpen ? 'Hide' : 'Show'} every item`"
+        :aria-label="`${name(shown)}, ${state.current + 1} of ${count}. ${listOpen ? 'Hide' : 'Show'} all items`"
         class="flex h-7 max-w-[32ch] min-w-0 shrink items-center gap-1.5 pr-1 pl-2.5 outline-none hover:text-toned focus-visible:ring-2 focus-visible:ring-inverted focus-visible:ring-inset"
         data-variant-count
         :title="shown.note || undefined"
@@ -88,7 +88,7 @@ function key(event: KeyboardEvent) {
               @click="pick('canvas')"
             >
               <Icon aria-hidden="true" class="size-4 shrink-0" name="i-mingcute-layout-grid-line" />
-              <span class="flex-1">Canvas, every item side by side</span>
+              <span class="flex-1">Canvas view</span>
               <UiKbd class="shrink-0" value="Esc" />
             </button>
           </div>

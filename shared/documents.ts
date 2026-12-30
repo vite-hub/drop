@@ -306,7 +306,7 @@ const EMBEDS_SCRIPT = String.raw`(() => {
       nodes.push(page);
     }
     if (total > MAX_PAGES) {
-      const rest = note("The doc shows the first " + MAX_PAGES + " of " + total + " pages. ");
+      const rest = note("Showing first " + MAX_PAGES + " of " + total + " pages. ");
       rest.append(opener(link, href, "Open " + title), " for the rest.");
       nodes.push(rest);
     }
@@ -410,7 +410,7 @@ const EMBEDS_SCRIPT = String.raw`(() => {
         continue;
       }
       if (typeof m.html !== "string") {
-        const why = note(String(m.error || "This drop can't show here."));
+        const why = note(String(m.error || "Can't display this drop here."));
         if (typeof m.href === "string") why.append(opener(m.link, m.href, box.dataset.title || m.href));
         box.replaceChildren(why);
         continue;

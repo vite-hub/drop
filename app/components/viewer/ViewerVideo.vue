@@ -198,7 +198,7 @@ function copyFrame() {
     },
     (error) => {
       reportClientError("copy", error)
-      notify.alert("Couldn't copy the frame")
+      notify.alert("Couldn't copy frame")
     },
   )
 }
@@ -212,7 +212,7 @@ async function commentOnFrame() {
     if (frame) emit("frame", frame)
   } catch (error) {
     reportClientError("video-frame", error)
-    notify.alert("Couldn't take the frame")
+    notify.alert("Couldn't capture frame")
   } finally {
     commenting.value = false
   }

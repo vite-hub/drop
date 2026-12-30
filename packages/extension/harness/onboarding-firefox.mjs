@@ -101,7 +101,7 @@ try {
       const text = await ready.getText()
       writeFileSync(join(shots, "welcome-examples-firefox.png"), await driver.takeScreenshot(), "base64")
       if (
-        !text.includes("next to the address bar") ||
+        !text.includes("in your toolbar") ||
         !text.includes("Comments") ||
         text.includes("Pin Drop") ||
         text.includes("PDF")

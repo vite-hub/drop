@@ -809,7 +809,7 @@ await step("5c. Refused with 400: Edit, resend, it lands", async (check) => {
     )
   ) {
     await edit.first().click()
-    const box = page.getByRole("textbox", { name: "Edit the comment" })
+    const box = page.getByRole("textbox", { name: "Edit comment" })
     await box.fill(FIXED)
     await box.press("Enter")
     const resend = page.getByRole("button", { name: /^(Retry|Resend|Send)/ })
@@ -1293,7 +1293,7 @@ await step(
     if (check(await appears(again), "the refused comment offers Retry or Edit")) {
       console.log(`  the refused comment offers ${await again.first().textContent()}`)
       await again.first().click()
-      const box = tab.getByRole("textbox", { name: "Edit the comment" })
+      const box = tab.getByRole("textbox", { name: "Edit comment" })
       if (await appears(box, 1000)) {
         check((await box.inputValue()) === REFUSED, "Edit starts from the refused words")
         await box.press("Enter")

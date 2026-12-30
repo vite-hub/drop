@@ -22,7 +22,7 @@ const choice = defineModel<Hand>("choice", { default: "press" })
         {
           value: 'press',
           label: 'When I click Drop',
-          description: 'The hand stays hidden except on sites you’ve saved.',
+          description: 'Hidden except on saved sites.',
         },
         {
           value: 'everywhere',
@@ -40,14 +40,14 @@ const choice = defineModel<Hand>("choice", { default: "press" })
 
     <p v-if="denied" class="flex gap-2 text-sm text-error" role="alert" data-testid="hand-denied">
       <Icon name="i-mingcute-warning-line" class="mt-0.5 size-4 shrink-0" />
-      <span>Access denied. Select “On every page” again and choose Allow to retry.</span>
+      <span>Access denied. Select “On every page” and choose Allow.</span>
     </p>
     <div
       v-else-if="choice === 'everywhere' && current !== 'everywhere'"
       class="rounded-lg bg-elevated p-3 text-sm text-muted"
       data-testid="hand-warning"
     >
-      When you save, your browser asks to let Drop “read and change all your data on all websites”.
+      Saving asks your browser to let Drop “read and change all your data on all websites”.
     </div>
   </div>
 </template>

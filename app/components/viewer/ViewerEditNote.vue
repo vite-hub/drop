@@ -30,11 +30,11 @@ function copy() {
       <div class="p-3">
         <p class="flex items-center gap-1.5 text-sm font-medium text-highlighted">
           <Icon aria-hidden="true" class="size-4 shrink-0 text-muted" name="i-mingcute-lock-line" />
-          This doc can't be edited in Drop
+          Can't edit in Drop
         </p>
         <p class="mt-1 text-sm/5 text-pretty text-muted">{{ note }}</p>
         <p class="mt-2 text-sm/5 text-pretty text-muted">
-          Ask your agent to change it instead. It publishes the new version at this link, and comments carry over.
+          Ask your agent to update it. New versions keep this link and its comments.
         </p>
         <div class="mt-3 flex items-center gap-2">
           <UiButton icon="i-mingcute-copy-2-line" label="Copy Markdown" size="xs" variant="outline" @click="copy" />

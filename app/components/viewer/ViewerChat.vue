@@ -78,7 +78,7 @@ defineExpose({ focus: () => composer.value?.focus() })
       <MessageScrollerViewport>
         <MessageScrollerContent aria-label="Chat" class="gap-0.5! px-3 py-3.5" :items="ids" role="log">
           <p v-if="!items.length" class="m-auto max-w-xs p-6 text-center text-sm text-balance text-muted">
-            No messages yet. What you write here is a comment on the whole drop.
+            No messages yet. Messages here comment on the whole drop.
           </p>
           <MessageScrollerItem v-for="{ item, day, sender, gap, joined } in rows" :key="item.id" :message-id="item.id">
             <p v-if="day" class="mt-2 mb-1 text-center text-xs text-muted">{{ day }}</p>

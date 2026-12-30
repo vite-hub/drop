@@ -30,7 +30,6 @@ const to = (comment: FolderComment) => {
     <h2 class="mb-1.5 flex items-baseline gap-2 border-b border-default pb-1.5 text-xs text-dimmed">
       <span>Open comments</span>
       <span class="tabular-nums">{{ comments.length }}</span>
-      <span class="ml-auto">They stay on each drop</span>
     </h2>
     <ul class="-mx-2 flex flex-col gap-px">
       <li v-for="comment in comments" :key="comment.id">

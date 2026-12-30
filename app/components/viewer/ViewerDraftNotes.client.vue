@@ -89,8 +89,8 @@ onMounted(async () => {
       Placeholder.configure({
         placeholder:
           props.part === "reply"
-            ? "Write the paragraph. Ctrl+Enter starts a new paragraph."
-            : "Write your notes for this part. Ctrl+Enter starts a new paragraph.",
+            ? "Write reply. Ctrl+Enter for a new paragraph."
+            : "Add notes. Ctrl+Enter for a new paragraph.",
       }),
       DraftKeys,
     ],

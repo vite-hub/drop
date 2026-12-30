@@ -238,7 +238,7 @@ test(
     await page.locator("#menu").evaluate((menu) => menu.showPopover())
     await shortcut()
     assert.equal(await pressed(), "false", "Measure cannot intercept a native popover")
-    assert.match(await page.locator("drop-review .toast").innerText(), /Close the site's popover/)
+    assert.match(await page.locator("drop-review .toast").innerText(), /Close popovers, dialogs, or fullscreen/)
     await pickFromMenu(ui, "measure")
     assert.equal(await pressed(), "false")
     assert.equal(await page.locator("#menu").evaluate((menu) => menu.matches(":popover-open")), true)

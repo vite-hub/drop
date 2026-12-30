@@ -90,7 +90,7 @@ function openHere(event: SubmitEvent) {
     navigate(new URL(typed.value))
     return
   }
-  addressError.value = `Enter a preview that matches ${props.drop.siteUrl}, like ${example.value}.`
+  addressError.value = `URL must match ${props.drop.siteUrl}, such as ${example.value}.`
   if (event.currentTarget instanceof HTMLFormElement) event.currentTarget.querySelector("input")?.focus()
 }
 </script>
@@ -133,7 +133,7 @@ function openHere(event: SubmitEvent) {
       <section v-else class="space-y-3">
         <h2 class="text-lg font-medium text-highlighted">Choose a preview</h2>
         <p class="text-sm text-pretty text-muted">
-          Paste a build URL that matches <span class="font-mono text-default">{{ drop.siteUrl }}</span>.
+          Enter a URL matching <span class="font-mono text-default">{{ drop.siteUrl }}</span>.
         </p>
         <form class="flex flex-wrap items-center gap-2" novalidate @submit.prevent="openHere">
           <UiInput
@@ -209,10 +209,9 @@ function openHere(event: SubmitEvent) {
             data-extension-prompt
           >
             <div class="min-w-0 flex-1 space-y-1">
-              <h3 class="text-sm font-medium text-highlighted">Install the extension</h3>
+              <h3 class="text-sm font-medium text-highlighted">Browser extension</h3>
               <p class="text-sm text-pretty text-muted">
-                Comment on {{ host }} itself: press Drop in your browser's toolbar on any of its pages. Nothing changes
-                on the site, and it works where this page stays blank.
+                Comment directly on {{ host }} from your browser toolbar. Works even if the preview above can't load.
               </p>
             </div>
             <UiButton
@@ -226,10 +225,10 @@ function openHere(event: SubmitEvent) {
           </li>
           <li v-if="drop.isOwner" class="space-y-3 py-4">
             <div class="space-y-1">
-              <h3 class="text-sm font-medium text-highlighted">Add a script tag (works for everyone)</h3>
+              <h3 class="text-sm font-medium text-highlighted">Script tag</h3>
               <p class="text-sm text-pretty text-muted">
-                Add this tag to preview builds, never production. Each preview gets a Comment button, and only people
-                this review is shared with can use it. A strict Content Security Policy needs to allow {{ origin }}.
+                Add to preview builds only, never production. Shows a comment button for people with access. Strict CSPs
+                must allow {{ origin }}.
               </p>
             </div>
             <AgentsCodeBlock :code="snippet" />
@@ -238,13 +237,13 @@ function openHere(event: SubmitEvent) {
             <div class="min-w-0 flex-1 space-y-1">
               <h3 class="text-sm font-medium text-highlighted">Bookmarklet</h3>
               <p class="text-sm text-pretty text-muted">
-                Nothing to install; it lasts until you reload. Drag the button to your {{ bar }}
+                Drag to your {{ bar }}
                 <span class="inline-flex gap-0.5 align-middle"
                   ><UiKbd v-for="key in BAR_KEYS" :key="key" :value="key" /></span
-                >{{ afterBar }}
+                >{{ afterBar }} Lasts until reload.
               </p>
             </div>
-            <UiTooltip :text="`Drag it to your ${bar}, then click it on any page of ${host}`">
+            <UiTooltip :text="`Drag to your ${bar}, then click on ${host}`">
               <a
                 class="inline-flex h-8 shrink-0 cursor-grab items-center gap-1.5 rounded-md border border-default bg-elevated px-3 text-sm font-medium text-highlighted transition-colors hover:bg-accented focus-visible:ring-2 focus-visible:ring-inverted focus-visible:outline-none active:cursor-grabbing"
                 :href="bookmarklet"

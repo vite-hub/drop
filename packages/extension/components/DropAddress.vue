@@ -154,10 +154,8 @@ async function run(drop: string) {
       </div>
 
       <div id="address-status" aria-live="polite" class="text-sm wrap-anywhere" data-testid="drop-status">
-        <p v-if="status.kind === 'idle'" class="text-muted">
-          If your browser asks, choose Allow to check this address.
-        </p>
-        <p v-else-if="status.kind === 'asking'" class="text-muted">Choose Allow in your browser's window.</p>
+        <p v-if="status.kind === 'idle'" class="text-muted">Choose Allow if your browser asks.</p>
+        <p v-else-if="status.kind === 'asking'" class="text-muted">Choose Allow in the browser prompt.</p>
         <p v-else-if="status.kind === 'checking'" class="text-muted">
           Checking <span class="font-mono">{{ host }}</span>…
         </p>
@@ -166,39 +164,27 @@ async function run(drop: string) {
           <span>Found <b class="font-medium">{{ status.name }}</b> at <span class="font-mono">{{ host }}</span>.</span>
         </p>
         <div v-else-if="status.kind === 'elsewhere'" class="flex flex-col items-start gap-3 rounded-lg bg-elevated p-3">
-          <p>This Drop lives at <span class="font-mono">{{ hostOf(status.home) }}</span>.</p>
+          <p>Found at <span class="font-mono">{{ hostOf(status.home) }}</span>.</p>
           <UiButton size="sm" :label="`Use ${hostOf(status.home)}`" @click="useHome" />
         </div>
         <p v-else class="flex gap-2 text-error" role="alert">
           <Icon name="i-mingcute-warning-line" class="mt-0.5 size-4 shrink-0" />
           <span v-if="status.kind === 'denied'"
-            >Your browser didn't let Drop check <span class="font-mono">{{ host }}</span>. Press Check and choose
-            Allow.</span
+            >Browser blocked access to <span class="font-mono">{{ host }}</span>. Click Check and choose Allow.</span
           >
-          <span v-else-if="problem === 'insecure'"
-            >Use an address that starts with https://. Only a Drop on this computer can use http://.</span
-          >
-          <span v-else-if="problem === 'invalid-address'"
-            >That isn't a web address. It looks like drop.example.com.</span
-          >
+          <span v-else-if="problem === 'insecure'">Use https:// (http:// only works on localhost).</span>
+          <span v-else-if="problem === 'invalid-address'">Enter a valid address, like drop.example.com.</span>
           <span v-else-if="problem === 'unreachable'"
-            >Nothing answers at <span class="font-mono">{{ host }}</span>. Check the spelling, or ask whoever runs your
-            Drop for its address.</span
+            >Can't reach <span class="font-mono">{{ host }}</span>. Check the spelling or confirm the address.</span
           >
           <span v-else-if="problem === 'not-a-drop'"
-            ><span class="font-mono">{{ host }}</span> is a website, but not a Drop. Ask whoever runs your Drop for its
-            address.</span
+            ><span class="font-mono">{{ host }}</span> isn't a Drop server. Check the address.</span
           >
-          <span v-else-if="problem === 'outdated'"
-            >This Drop needs an update before the extension works. Ask whoever runs it to update Drop.</span
-          >
+          <span v-else-if="problem === 'outdated'">This Drop needs an update to work with the extension.</span>
           <span v-else-if="problem === 'redirects'"
-            ><span class="font-mono">{{ host }}</span> sends visitors on to another address. Type the address you see
-            when your Drop is open.</span
+            ><span class="font-mono">{{ host }}</span> redirects elsewhere. Enter the final address.</span
           >
-          <span v-else
-            ><span class="font-mono">{{ host }}</span> has a problem right now. Try again in a few minutes.</span
-          >
+          <span v-else><span class="font-mono">{{ host }}</span> returned an error. Try again shortly.</span>
         </p>
       </div>
     </form>

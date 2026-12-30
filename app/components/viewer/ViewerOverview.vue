@@ -27,25 +27,25 @@ const views = computed(() => {
   const total = counts.person + counts.anonymous + counts.agent
   return {
     total,
-    tip: `${total} ${total === 1 ? "view" : "views"}: each viewer counts once a day, the owner's own visits don't`,
+    tip: `${total} ${total === 1 ? "view" : "views"} (one per viewer per day, excluding owner)`,
     by: [
       {
         label: "signed in",
         icon: "i-mingcute-user-3-line",
         n: counts.person,
-        tip: `${counts.person} by people signed in`,
+        tip: `${counts.person} signed-in views`,
       },
       {
         label: "anonymous",
         icon: "i-mingcute-incognito-mode-line",
         n: counts.anonymous,
-        tip: `${counts.anonymous} by visitors not signed in`,
+        tip: `${counts.anonymous} anonymous views`,
       },
       {
         label: "agents",
         icon: "i-mingcute-sparkles-line",
         n: counts.agent,
-        tip: `${counts.agent} by agents reading it, yours included`,
+        tip: `${counts.agent} agent views (including yours)`,
       },
     ],
   }
@@ -122,7 +122,7 @@ async function save() {
           autofocus
           class="w-full"
           :maxlength="2000"
-          placeholder="What belongs here, and how to name and write it."
+          placeholder="What belongs in this folder"
           :rows="4"
           :ui="{ base: 'field-sizing-content min-h-[calc(4lh+--spacing(3))] max-h-[calc(16lh+--spacing(3))]' }"
           @keydown.meta.enter.prevent="save"
@@ -136,7 +136,7 @@ async function save() {
       </form>
       <p v-else-if="drop.note" class="mt-1.5 whitespace-pre-line text-pretty text-highlighted">{{ drop.note }}</p>
       <p v-else class="mt-1.5 text-pretty text-muted">
-        What belongs here and how to name it. Agents read this before they publish into the folder.
+        Describe what belongs here. Agents read this before publishing.
       </p>
     </section>
 

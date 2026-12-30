@@ -113,7 +113,7 @@ watch(
     } else if (position === "end") {
       editor.commands.focus(position)
     } else if (!props.firstKeys?.value && !props.commands.some(({ text }) => text)) {
-      notify.say("The draft differs from this version. Click where you want to type.")
+      notify.say("Draft differs from this version. Click where you want to type.")
     }
     emit("focused", typeof position === "number")
   },

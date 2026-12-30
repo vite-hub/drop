@@ -96,7 +96,7 @@ describe("welcome", () => {
     await startBrowser()
     const wrapper = await render(Welcome)
     const pitch = wrapper.get("[data-testid=pitch]").text()
-    expect(pitch).toContain("On shared reviews, your team can reply.")
+    expect(pitch).toContain("or reply together on shared reviews.")
     expect(pitch).not.toMatch(/screenshot/i)
   })
 
@@ -124,17 +124,17 @@ describe("welcome", () => {
   test("step 2 explains the browser's prompt before it shows", async () => {
     const { wrapper } = await atStep2()
     await choose(wrapper, "team")
-    expect(status(wrapper)).toContain("choose Allow to check this address.")
+    expect(status(wrapper)).toContain("Choose Allow if your browser asks.")
     expect(continueButton(wrapper).attributes("disabled")).toBeDefined()
   })
 
   test.each([
-    ["a typo", "not an address", "That isn't a web address. It looks like drop.example.com."],
-    ["plain http", "http://drop.example.com", "Use an address that starts with https://."],
-    ["an address nothing answers at", "drop.exmaple.com", "Nothing answers at drop.exmaple.com. Check the spelling"],
-    ["a site that isn't a Drop", "www.example.com", "www.example.com is a website, but not a Drop."],
-    ["a Drop that needs an update", "old.example.com", "This Drop needs an update before the extension works."],
-    ["an address that redirects", "go.example.com", "go.example.com sends visitors on to another address."],
+    ["a typo", "not an address", "Enter a valid address, like drop.example.com."],
+    ["plain http", "http://drop.example.com", "Use https://"],
+    ["an address nothing answers at", "drop.exmaple.com", "Can't reach drop.exmaple.com. Check the spelling"],
+    ["a site that isn't a Drop", "www.example.com", "www.example.com isn't a Drop server."],
+    ["a Drop that needs an update", "old.example.com", "This Drop needs an update to work with the extension."],
+    ["an address that redirects", "go.example.com", "go.example.com redirects elsewhere."],
   ])("step 2 explains %s", async (_name, address, message) => {
     const { browser, wrapper } = await checkOwn(address)
     expect(status(wrapper)).toContain(message)
@@ -145,7 +145,7 @@ describe("welcome", () => {
 
   test("step 2 offers the address a Drop says it lives at, and asks for it again", async () => {
     const { browser, wrapper } = await checkOwn("acme.example.com")
-    expect(status(wrapper)).toContain("This Drop lives at drop.example.com.")
+    expect(status(wrapper)).toContain("Found at drop.example.com.")
     await press(wrapper, "Use drop.example.com")
     expect(browser.asked).toEqual(["https://acme.example.com/*", "https://drop.example.com/*"])
     expect(status(wrapper)).toBe("Found Example Drop at drop.example.com.")
@@ -161,7 +161,7 @@ describe("welcome", () => {
     await type(wrapper, "#drop-address", "drop.example.com")
     await wrapper.find("form").trigger("submit")
     await settle()
-    expect(status(wrapper)).toContain("Press Check and choose Allow.")
+    expect(status(wrapper)).toContain("Click Check and choose Allow.")
     expect(continueButton(wrapper).attributes("disabled")).toBeDefined()
     browser.answers.permission = true
     await wrapper.find("form").trigger("submit")
@@ -189,12 +189,12 @@ describe("welcome", () => {
     browser.answers.permission = false
     await press(wrapper, "Connect")
     expect(fakeBrowser.identity.launchWebAuthFlow).not.toHaveBeenCalled()
-    expect(wrapper.find("[role=alert]").text()).toContain("Your browser blocked access to drop.vitehub.dev")
+    expect(wrapper.find("[role=alert]").text()).toContain("Browser blocked access to drop.vitehub.dev")
     browser.answers.permission = true
     browser.answers.consent = "deny"
     await press(wrapper, "Connect")
     expect(granted(wrapper)).toEqual({ site: true, account: false })
-    expect(wrapper.find("[role=alert]").text()).toContain("choose Allow in Drop")
+    expect(wrapper.find("[role=alert]").text()).toContain("choose Allow")
     browser.answers.consent = "approve"
     await press(wrapper, "Connect")
     expect(heading(wrapper)).toBe("You're connected")
@@ -207,7 +207,7 @@ describe("welcome", () => {
     await press(wrapper, "Connect")
     expect(heading(wrapper)).toBe("Connect to your Drop")
     expect(granted(wrapper)).toEqual({ site: true, account: false })
-    expect(wrapper.find("[role=alert]").text()).toContain("Press Connect again and choose Allow in Drop.")
+    expect(wrapper.find("[role=alert]").text()).toContain("Click Connect and choose Allow.")
     browser.answers.consent = "approve"
     await press(wrapper, "Connect")
     expect(heading(wrapper)).toBe("You're connected")
@@ -234,7 +234,7 @@ describe("welcome", () => {
     await press(wrapper, "Connect")
     expect(browser.closed).not.toHaveBeenCalled()
     const alert = wrapper.find("[role=alert]").text()
-    expect(alert).toBe("A Drop sign-in window is still open. Close it, then press Connect again.")
+    expect(alert).toBe("Close the open sign-in window, then click Connect again.")
   })
 
   test("changing the address clears its grant indicator and any previous consent error", async () => {
@@ -265,7 +265,7 @@ describe("welcome", () => {
       const wrapper = await render(Welcome)
       expect(heading(wrapper)).toBe("Connect to your Drop")
       expect(progress(wrapper)).toBeUndefined()
-      expect(wrapper.text().includes("Press Send again")).toBe(source === "draft")
+      expect(wrapper.text().includes("Click Send again")).toBe(source === "draft")
       browser.answers.consent = "deny"
       await press(wrapper, "Connect")
       expect(update).not.toHaveBeenCalled()
@@ -296,7 +296,7 @@ describe("welcome", () => {
         return
       }
       expect(heading(wrapper)).toBe("You're connected")
-      expect(wrapper.text()).toContain("original tab is no longer available")
+      expect(wrapper.text()).toContain("original tab was closed")
       expect(remove).not.toHaveBeenCalled()
       await press(wrapper, "Done")
       expect(remove).toHaveBeenCalledWith(9)
@@ -341,7 +341,7 @@ describe("welcome", () => {
     await press(wrapper, "Choose a Drop")
     await press(wrapper, "Continue")
     expect(heading(wrapper)).toBe("You're connected")
-    expect(wrapper.text()).toContain("next to the address bar")
+    expect(wrapper.text()).toContain("in your toolbar")
     expect(wrapper.text()).not.toContain("Pin Drop")
     expect(wrapper.text()).not.toContain("Extensions menu")
     expect(browser.asked).toEqual([])
