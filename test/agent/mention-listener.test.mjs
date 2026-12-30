@@ -512,6 +512,23 @@ test("a session in T3 Code wakes in its own thread, once, while T3 Code holds it
   }
 })
 
+test("a T3 Code session waits for its thread ID before waking pending mentions", async () => {
+  const drop = simulatedDrop()
+  const inside = codexInT3()
+  await mentions(["connect"], { fetch: drop.fetch, env: { ...inside, T3CODE_THREAD_ID: undefined } })
+  drop.mention(store.get(CODEX).key, "d1")
+  await listening(drop, [nothing])
+  assert.deepEqual(calls(), [])
+
+  thread()
+  await mentions(["connect"], { fetch: drop.fetch, env: inside })
+  await listening(drop, [nothing])
+  assert.deepEqual(
+    wakes().map(({ name }) => name),
+    ["t3"],
+  )
+})
+
 test("a T3 Code thread that works or waits on a question gets one message after its turn", async () => {
   thread({ run: "run:1" })
   const drop = simulatedDrop()

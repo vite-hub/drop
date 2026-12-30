@@ -288,7 +288,11 @@ function t3Thread({ thread, home }, env) {
   }
 }
 
+const CONNECT_T3 =
+  "Comments cannot reach this T3 Code thread yet. Run this in the session's shell: drop-mentions connect"
+
 async function wakeT3({ t3 }, message, env, current) {
+  if (!t3.thread) return { waiting: CONNECT_T3 }
   const thread = t3Thread(t3, env)
   if (await thread.busy()) return { waiting: "The T3 Code thread is working. It wakes when the turn ends" }
   if (!current()) return { obsolete: true }
@@ -544,11 +548,14 @@ const inT3 = (agent, env) => env[T3_AGENT[agent][0]] === T3_AGENT[agent][1]
 function threadOf({ agent, session, env, before }) {
   if (env[SESSION_VARIABLE[agent]] !== session) return before?.t3
   if (!inT3(agent, env)) return undefined
-  return env.T3CODE_THREAD_ID ? { thread: env.T3CODE_THREAD_ID, home: env.T3CODE_HOME } : before?.t3
+  return env.T3CODE_THREAD_ID
+    ? { thread: env.T3CODE_THREAD_ID, home: env.T3CODE_HOME }
+    : (before?.t3 ?? { thread: null })
 }
 
 async function limits({ agent, t3 }, env) {
   if (t3) {
+    if (!t3.thread) return [CONNECT_T3]
     try {
       await t3Thread(t3, env).busy()
       return []
@@ -556,8 +563,6 @@ async function limits({ agent, t3 }, env) {
       return [`Comments cannot reach this T3 Code thread now: ${field(error.message)}. Tell the person.`]
     }
   }
-  if (inT3(agent, env))
-    return ["Comments cannot reach this T3 Code thread yet. Run this in the session's shell: drop-mentions connect"]
   if (agent === "claude")
     return ["Comments reach this Claude Code session only after it closes. Tell the person if it stays open."]
   return []
