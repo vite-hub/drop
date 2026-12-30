@@ -5,6 +5,7 @@ import { addDraft, deleteDraft, DraftWrite, editDraftNotes, editDraftReply, useD
 import { joinFrontmatter, splitFrontmatter } from "#shared/frontmatter"
 import { PublishBaseSchema } from "#shared/schemas"
 import { createDocDrop, findDrop, permissions, readText, toSummary } from "../../../utils/drops"
+import { matchesRevision } from "../../../utils/drops/revision"
 import { identify } from "../../../utils/identity"
 import { unpublishedEdits } from "../../../utils/live-drafts"
 import { routeId } from "../../../utils/params"
@@ -27,10 +28,10 @@ export default defineValidatedHandler({
       throw new HTTPError({ status: 404, statusText: "You can't change drafts in this drop." })
     await requireRateLimit(event, "drop-version", { key: `${drop.id}:${who.userId}`, limit: 20, window: "1m" })
     const input = await event.req.json()
-    if (input.base !== drop.version)
+    if (input.base !== drop.version || !matchesRevision(drop, input.revision))
       throw new HTTPError({
         status: 409,
-        statusText: `v${drop.version} was published since you opened the doc. ${
+        statusText: `The text changed since you opened the doc. ${
           input.op === "use" || input.op === "delete"
             ? "Look at it, then try again."
             : "Your draft is still in the box: save it again."
