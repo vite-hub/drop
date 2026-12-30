@@ -62,7 +62,7 @@
   },
   {
     "name": "share",
-    "alt": "Share drop with Team can edit selected, a Copy link button and a note that team members can comment and edit Markdown together.",
+    "alt": "Share drop with six access options and Team can edit selected, a note that team members can comment and edit Markdown together, a Copy link button, and a Copy prompt button to invite an agent.",
     "caption": "Check access before copying the link",
     "width": 368,
     "height": 156,
