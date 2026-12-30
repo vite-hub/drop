@@ -88,8 +88,8 @@ async function store(tabId: number, draft: Capture, screens: SavedScreen[], load
   Object.assign(draft, next)
 }
 
-async function append(tabId: number, draft: Capture, { files, ...screen }: LoadedScreen) {
-  if (!(await canRead(draft, new URL(screen.url))))
+async function append(tabId: number, draft: Capture, { files, ...screen }: LoadedScreen, viewer?: string) {
+  if (!(await canRead(draft, new URL(viewer ?? screen.url))))
     throw new Error("Return to the original site and Drop account to continue.")
   const sheets = new Map(draft.screens.flatMap((item) => item.css).map((css, index) => [css, index]))
   const css: string[] = []
@@ -161,8 +161,6 @@ export function captureScreen(
         await browser.scripting.executeScript({ target, func: recordScenes })
         let screen = await look()
         if (screen && frameTarget) {
-          screen.url = page
-          screen.links = []
           if (screen.unpainted) screen.unread.push(page)
         } else if (screen?.unpainted && id === tabId) {
           const lost = await readDrawings(id, source.windowId, screen.unpainted)
@@ -172,7 +170,7 @@ export function captureScreen(
         return screen && fill(screen, files.from(id, frameTarget?.frameIds), (asset) => asset in draft.assets)
       }
       const add = async (screen: LoadedScreen) => {
-        await append(tabId, draft, screen)
+        await append(tabId, draft, screen, design ? url : undefined)
         files.forget(Object.keys(draft.assets))
       }
       const first = await read(tabId, url)

@@ -8,7 +8,8 @@ export async function designFrame(tabId: number) {
       if (!frame) return null
       const origin = frame.hasAttribute("srcdoc") ? location.origin : new URL(frame.src).origin
       for (let index = 0; index < window.length; index++)
-        if (window[index] === frame.contentWindow) return { index, origin }
+        if (window[index] === frame.contentWindow)
+          return { index, origin, runner: frame.dataset.dropDesign === "runner" }
       return null
     },
   })
@@ -20,8 +21,13 @@ export async function designTarget(tabId: number, origin: string) {
   if (viewer?.origin !== origin) throw new Error("The design changed. Reopen Drop and try again.")
   const frames = await browser.scripting.executeScript({
     target: { tabId, allFrames: true },
-    func: (index: number) => (parent === top && window === parent[index] ? location.href : null),
-    args: [viewer.index],
+    func: (index: number, runner: boolean) => {
+      if (!top) return null
+      const design = top[index]
+      if (!runner) return parent === top && window === design ? location.href : null
+      return parent === design && window.frameElement?.matches("iframe#app:not([hidden])") ? location.href : null
+    },
+    args: [viewer.index, viewer.runner],
   })
   const frame = frames.find(({ result }) => result)
   if (!frame?.result || (frame.result !== "about:srcdoc" && new URL(frame.result).origin !== origin))

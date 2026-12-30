@@ -30,6 +30,10 @@ try {
   let rejectUpload = true
   server.on("request", async (req, res) => {
     const path = req.url
+    if (path === "/d/server") {
+      res.writeHead(200, { "content-type": "text/html" })
+      return res.end(`<iframe data-drop-design="runner" src="${origin}/runner"></iframe>`)
+    }
     if (path === "/d/original" || path === "/d/inline") {
       const source = path === "/d/inline" ? 'srcdoc="<h1>Inline design</h1>"' : `src="${origin}/design"`
       res.writeHead(200, { "content-type": "text/html" })
@@ -79,6 +83,16 @@ try {
     { name: "app-session", value: "private-cookie", url: origin, httpOnly: true, sameSite: "Lax" },
   ])
   app.on("request", (req, res) => {
+    if (req.url === "/runner") {
+      res.writeHead(200, { "content-type": "text/html" })
+      return res.end('Runner shell<iframe id="app" src="/preview"></iframe>')
+    }
+    if (req.url === "/preview") {
+      res.writeHead(200, { "content-type": "text/html" })
+      return res.end(
+        '<h1 id="heading">Server design</h1><a href="#heading">Top</a><iframe srcdoc="Nested embed"></iframe>',
+      )
+    }
     if (req.url === "/design") {
       res.writeHead(200, { "content-type": "text/html" })
       return res.end('<h1>Original design</h1><input value="Before"><drop-comments>Reviewer note</drop-comments>')
@@ -251,7 +265,11 @@ try {
   assert.match(uploads[1], /Live edit/)
   await original.goto(drop + "/d/inline")
   await saveDesign(original.url(), "Inline design")
-  assert.equal(uploads.length, 3)
+  await original.goto(drop + "/d/server")
+  await saveDesign(original.url(), "Server design")
+  assert.doesNotMatch(uploads[3], /Runner shell|Nested embed/)
+  assert.match(uploads[3], /data-targets="0#heading/)
+  assert.equal(uploads.length, 4)
   console.log(
     "Verified two levels and all pages, closed menus, router pages, redirects, path deduplication, manual states, private upload and offline navigation.",
   )

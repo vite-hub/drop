@@ -4308,7 +4308,7 @@ watch(
                 <iframe
                   :key="`${drop.version}-${serverRuns}`"
                   ref="serverFrameRef"
-                  data-drop-design
+                  data-drop-design="runner"
                   class="block min-h-0 w-full flex-1 bg-default"
                   :src="serverFrame"
                   allow="cross-origin-isolated; fullscreen; clipboard-write"
