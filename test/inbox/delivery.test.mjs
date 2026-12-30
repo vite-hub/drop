@@ -3,6 +3,7 @@ import { createEventHook } from "@vueuse/core"
 import { afterEach, test, vi } from "vite-plus/test"
 import { effectScope, nextTick, ref, shallowRef, watch } from "vue"
 import { useInboxDelivery } from "../../app/composables/useInboxDelivery.ts"
+import { deferDropRefresh, dropRefreshGuards } from "../../app/utils/drop-refresh.ts"
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -13,6 +14,8 @@ function setup() {
   const app = { runWithContext: (run) => run() }
   let queue
   for (const [name, value] of Object.entries({
+    deferDropRefresh,
+    dropRefreshGuards,
     createEventHook,
     effectScope,
     shallowRef,

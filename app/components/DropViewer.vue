@@ -548,7 +548,6 @@ useEventListener("focus", () => {
   if (Date.now() - lastCommentsSync < (livePresence ? FOCUS_REFRESH_REALTIME_MS : FOCUS_REFRESH_MS)) return
   syncComments()
 })
-// A decision refresh also loads the latest document. Keep it queued while edits are unsent.
 const detailRefreshPending = ref(false)
 watch(presence.approvalNotices, () => {
   if (drop.value.decisions?.length) detailRefreshPending.value = true

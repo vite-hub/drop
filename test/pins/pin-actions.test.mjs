@@ -3,6 +3,7 @@ import { useEventBus } from "@vueuse/core"
 import { afterEach, test, vi } from "vite-plus/test"
 import { computed, effectScope, reactive, ref, toRaw, toRef } from "vue"
 import { warmDrop } from "../../app/composables/useFolderReview"
+import { deferDropRefresh } from "../../app/utils/drop-refresh"
 import { keys } from "../../app/utils/keys"
 import {
   clearPrefetched,
@@ -24,6 +25,7 @@ afterEach(() => {
 })
 
 function setup(data, fetch) {
+  vi.stubGlobal("deferDropRefresh", deferDropRefresh)
   const state = new Map()
   const refresh = vi.fn()
   vi.stubGlobal("useNuxtApp", () => ({ payload: { data } }))
