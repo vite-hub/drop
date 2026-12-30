@@ -171,9 +171,12 @@ test("publishing from T3 Code connects the thread, and says when comments cannot
   env = { ...terminal, PATH, CODEX_INTERNAL_ORIGINATOR_OVERRIDE: "T3 Code" }
   assert.match(await context("codex"), /Run this in the session's shell: drop-mentions connect/)
 
-  env = terminal
-  assert.match(await context("claude"), /only after it closes/)
-  assert.equal(sessionStore(env).get(CLAUDE).t3, undefined)
+  env = { ...terminal, CLAUDE_CONFIG_DIR: at("native") }
+  const native = JSON.parse(await hook("claude", { cwd: root }))
+  assert.match(native.hookSpecificOutput.additionalContext, /only after it closes/)
+  const binding = sessionStore(env).get(CLAUDE)
+  assert.equal(binding.t3, undefined)
+  assert.deepEqual([binding.cwd, binding.home, binding.key], [root, at("native"), key])
 })
 
 test("the publishing hook ignores other tools, nested sessions and other endpoints", async () => {

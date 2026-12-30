@@ -646,6 +646,10 @@ async function bind({ agent, session, cwd, base, env, store, given, manual }) {
     if (!manual && before) {
       if (before.origin !== base.origin || before.agent !== agent) return undefined
       const binding = { ...before, t3 }
+      if (before.t3 && !t3) {
+        binding.cwd = cwd
+        binding.home = env[HOME_VARIABLE[agent]] || undefined
+      }
       if (!isDeepStrictEqual(before.t3, t3)) store.set(binding)
       return binding
     }
