@@ -658,7 +658,7 @@ test("a prototype's items step from the row of tabs, beside Question and Page: t
   const count = page.locator("[data-variant-count]")
   const shown = async () => (await count.innerText()).replace(/\s+/g, " ").trim()
   assert.equal(await shown(), "Tabla 3 / 4")
-  assert.equal(await count.getAttribute("aria-label"), "Tabla, 3 of 4. Show every item")
+  assert.equal(await count.getAttribute("aria-label"), "Tabla, 3 of 4. Show all items")
   assert.equal(await page.locator(".review-toolbar [data-variant-count]").count(), 0, "the pill keeps to its tools")
   const group = page.getByRole("group", { name: "Prototype" })
   await group.getByRole("button", { name: "Next", exact: true }).click()

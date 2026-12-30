@@ -290,7 +290,7 @@ test("Zen peek keeps the folder count reachable from the toolbar", async () => {
   await open(page, "?counter&zen")
   const handle = page.getByRole("button", { name: "Show tools" })
   const comments = page.getByRole("button", { name: "Comments", exact: true })
-  const count = page.getByRole("button", { name: "Show the folder's items" })
+  const count = page.getByRole("button", { name: "Show folder items" })
   await handle.click()
   await comments.hover()
   await count.hover()
@@ -328,7 +328,7 @@ test("the folder list can be tapped to reach items outside the dot window", asyn
   assert.equal(await dots.getByRole("link").count(), 15)
   assert.equal(await dots.getByRole("button").count(), 0, "a phone shows only the dots")
   await dots.getByRole("link").first().tap()
-  await dots.getByRole("button", { name: "Show the folder's items" }).tap()
+  await dots.getByRole("button", { name: "Show folder items" }).tap()
   const list = page.getByRole("navigation", { name: "In Reviews" })
   await list.getByRole("link", { name: "Open folder" }).waitFor()
   const comments = page.getByRole("button", { name: "Comments", exact: true })
@@ -507,20 +507,20 @@ test("on a computer the count and the up and down chevrons sit under the pill, a
       .getByRole("button")
       .evaluateAll((buttons) => buttons.map((button) => [button.ariaLabel, button.disabled])),
     [
-      ["Show the folder's items", false],
+      ["Show folder items", false],
       ["Previous", true],
       ["Next", false],
     ],
   )
-  assert.equal((await nav.getByRole("button", { name: "Show the folder's items" }).textContent()).trim(), "1/4")
+  assert.equal((await nav.getByRole("button", { name: "Show folder items" }).textContent()).trim(), "1/4")
   const width = (await nav.boundingBox()).width
   assert.ok(width <= 90, `the count and chevrons stay compact; got ${width}px`)
   await nav.getByRole("button", { name: "Next" }).click()
   await page.locator("#at", { hasText: "d1" }).waitFor()
-  assert.equal((await nav.getByRole("button", { name: /folder's items/ }).textContent()).trim(), "2/4")
+  assert.equal((await nav.getByRole("button", { name: /folder items/ }).textContent()).trim(), "2/4")
   await nav.getByRole("button", { name: "Previous" }).click()
   await page.locator("#at", { hasText: "d0" }).waitFor()
-  await nav.getByRole("button", { name: /folder's items/ }).click()
+  await nav.getByRole("button", { name: /folder items/ }).click()
   const list = page.getByRole("navigation", { name: "In Reviews" })
   await list.getByRole("link", { name: /Notes/ }).click()
   await page.locator("#at", { hasText: "d2" }).waitFor()
