@@ -10,9 +10,9 @@ definePageMeta({
 })
 
 const DESCRIPTION =
-  "Your agent publishes its plan, page, or app to Drop and sends you a link. You comment on the exact spot, and it publishes the next version."
+  "Website feedback tool for coding agents. Share plans, apps, and live previews as links, pin comments on the exact spot, and let your agent publish the next version."
 
-useSeoMeta({ title: "Review what your agent makes", description: DESCRIPTION })
+useSeoMeta({ title: "Plan and website feedback tool for agents", description: DESCRIPTION })
 
 const origin = useRequestURL().origin
 useHead({
@@ -46,17 +46,17 @@ const devSignIn = computed(() => import.meta.dev && route.query.signin === "1")
 const STEPS = [
   {
     title: "Your agent drops it",
-    body: "A plan, a page, or an app, as a link your team can open.",
+    body: "A plan, page, or app, shared as one link.",
     prompt: "write the launch plan and drop it",
   },
   {
     title: "Your team comments on the spot",
-    body: "Anyone you share it with selects a sentence, boxes a screenshot, or pins a site.",
+    body: "Reviewers highlight text, box a screenshot, or pin a live site.",
     prompt: null,
   },
   {
     title: "It drops the next version",
-    body: "It reads everyone's comments and publishes v2.",
+    body: "Your agent reads open comments and publishes v2.",
     prompt: "fix the comments on the launch plan",
   },
 ] as const
@@ -75,7 +75,7 @@ const AROUND = [
   { icon: "i-mingcute-book-5-line", text: "Skills for PR evidence and prototypes" },
 ]
 
-const HOSTED = ["Sign in with GitHub", "Free for one or two people", "Drops nobody opens expire, unless you keep them"]
+const HOSTED = ["Sign in with GitHub", "Free: 50 drops and 100 MiB", "Unused drops expire unless you keep them"]
 const SELF_HOSTED = [
   "Choose whether your team can create public links",
   "Cloudflare, Vercel, Netlify, Deno Deploy, or your own server",
@@ -86,27 +86,27 @@ const SELF_HOSTED = [
 const FAQ = [
   {
     q: "What is a drop?",
-    a: "Anything your agent publishes for people to look at: a Markdown doc, an HTML page, a folder of static files, or a board. Each one gets its own link and keeps every version.",
+    a: "A Markdown doc, HTML page, static app, board, or file your agent publishes for review. Each gets its own link and keeps version history.",
   },
   {
     q: "Which agents work with it?",
-    a: "Any agent that speaks MCP: Claude Code, Codex, Cursor, VS Code, Claude, ChatGPT, and others. The agents page has the setup for each.",
+    a: "Any MCP client: Claude Code, Codex, Cursor, VS Code, Claude, ChatGPT, and others. See the agents guide for each setup.",
   },
   {
     q: "Do I need an API key?",
-    a: "No. The first time your agent connects, Drop opens in your browser and you sign in. The agent keeps its own token.",
+    a: "No. When your agent connects, Drop opens in your browser to sign in, and the agent keeps its own token.",
   },
   {
     q: "Who can see what my agent drops?",
-    a: "New drops outside folders start with a public link unless the host disables public links. Anyone with that link can read the drop. Choose Restricted for just you and admins. On a team host or in a team folder, you can also choose Team. A folder always grants its own access to the drops inside.",
+    a: "New drops outside folders start with a public link unless the host disables public links. Anyone with the link can read it. Choose Restricted for just you and admins, or Team on a team host or team folder. A folder's share always applies to the drops inside.",
   },
   {
     q: "How is this different from a gist or a shared drive?",
-    a: "People comment on the exact sentence, screenshot region, or spot on a page, and the agent reads those comments and publishes the next version itself. Nobody copies feedback back into a chat.",
+    a: "Reviewers pin comments on the exact sentence, screenshot area, or live website element. Your agent reads open threads over MCP and publishes the next version, with no copy-paste into chat.",
   },
   {
     q: "Can I run it myself?",
-    a: "Yes. Deploy it to Cloudflare, Vercel, Netlify, Deno Deploy, or a server, and everything stays in your account. It's free for one or two people; a team of 3 or more pays $9 per member a month.",
+    a: "Yes. Deploy Drop to Cloudflare, Vercel, Netlify, Deno Deploy, or your own server. Free for one or two people; $9 per member a month for 3 or more.",
   },
 ]
 </script>
@@ -137,7 +137,7 @@ const FAQ = [
                   >1</span
                 ></span
               >
-              makes.
+              makes
             </h1>
             <p class="mt-6 max-w-[42ch] text-lg leading-relaxed text-pretty text-muted">
               Your agent drops a link. Your team comments on the exact spot. It publishes the next version.
@@ -181,7 +181,7 @@ const FAQ = [
 
       <section id="how" class="mx-auto max-w-6xl scroll-mt-14 px-4 pt-24 sm:px-6 lg:pt-32">
         <h2 class="text-3xl font-semibold tracking-tight text-balance text-highlighted">
-          Your team's feedback goes to the agent, not into a chat.
+          Your team's feedback goes to the agent, not into a chat
         </h2>
         <ol class="mt-10 grid gap-3 md:grid-cols-3">
           <li
@@ -222,7 +222,7 @@ const FAQ = [
       <section class="mx-auto max-w-6xl px-4 pt-24 sm:px-6 lg:pt-32">
         <div class="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h2 class="text-3xl font-semibold tracking-tight text-highlighted">What your agent can drop.</h2>
+            <h2 class="text-3xl font-semibold tracking-tight text-highlighted">What your agent can drop</h2>
           </div>
           <NuxtLink
             to="/docs/features"
@@ -248,7 +248,7 @@ const FAQ = [
       </section>
 
       <section class="mx-auto max-w-6xl px-4 pt-24 sm:px-6 lg:pt-32">
-        <h2 class="text-3xl font-semibold tracking-tight text-highlighted">Use it here, or run your own.</h2>
+        <h2 class="text-3xl font-semibold tracking-tight text-highlighted">Use it here, or run your own</h2>
         <div class="mt-10 grid gap-10 md:grid-cols-2 md:gap-8">
           <div>
             <p class="flex items-center gap-2 text-sm text-muted"><DropMark class="h-3" />drop.vitehub.dev</p>
@@ -308,9 +308,9 @@ const FAQ = [
           class="flex flex-col items-start justify-between gap-6 rounded-xl border border-default p-8 sm:flex-row sm:items-center"
         >
           <div>
-            <p class="text-xl font-semibold tracking-tight text-highlighted">Drop your first doc.</p>
+            <p class="text-xl font-semibold tracking-tight text-highlighted">Drop your first doc</p>
             <p class="mt-1 text-sm text-muted">
-              Sign in with GitHub, connect your agent, and ask it to drop something for review.
+              Sign in with GitHub, connect your agent, and drop something for review.
             </p>
           </div>
           <div class="flex flex-wrap gap-2">

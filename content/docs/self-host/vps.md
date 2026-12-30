@@ -1,6 +1,6 @@
 ---
 title: Run it on a VPS
-description: One Node.js process in Docker, with local SQLite and a Docker volume for all persistent data. Put a reverse proxy in front for HTTPS.
+description: Single Node.js container with local SQLite and a Docker volume behind your HTTPS reverse proxy.
 ---
 
 ::docs-deploy-buttons{host="vps"}
@@ -11,13 +11,12 @@ description: One Node.js process in Docker, with local SQLite and a Docker volum
 
 ## Before you start {#need}
 
-You need a server with Docker Compose and a domain pointing at it. SQLite, files, and KV stay on your server.
-
-[Create a GitHub OAuth app](/docs/self-host#github) with callback `https://<your-domain>/api/auth/callback/github`. Generate `BETTER_AUTH_SECRET` with `openssl rand -base64 32`. Once Drop is running, [sign in as the first admin](/docs/self-host#github).
+- A server with Docker Compose and a domain pointing to it (SQLite, files, and KV stay on disk).
+- A [GitHub OAuth app](/docs/self-host#github) with callback `https://<your-domain>/api/auth/callback/github`, and `BETTER_AUTH_SECRET` from `openssl rand -base64 32`.
 
 ## Run Drop {#steps}
 
-Paste this on the server. Fill the sign-in settings when the editor opens:
+Run on the server and fill in `.env` when the editor opens:
 
 ```sh
 mkdir my-drop && cd my-drop
@@ -27,18 +26,18 @@ ${EDITOR:-nano} .env
 docker compose up -d
 ```
 
-Compose pulls **`ghcr.io/vite-hub/drop`**, Drop's published image for amd64 and arm64, and starts it. It binds port 3000 to localhost and keeps the SQLite database, files, and cleanup history in the `drop-data` volume. Drop applies pending migrations before it listens; if one fails, it doesn't start. `curl -s localhost:3000/api/health` answers with the version it runs.
+Compose pulls **`ghcr.io/vite-hub/drop`** (amd64/arm64), binds port 3000 to localhost, stores SQLite, files, and cleanup history in the `drop-data` volume, and applies migrations before listening (failing startup if one fails). Verify with `curl -s localhost:3000/api/health`, then [sign in as the first admin](/docs/self-host#github).
 
 | Tag | What it runs |
 | --- | --- |
-| `latest` | The newest release. Compose's default. |
-| `0.1.0`, `0.1` | One release, or the newest patch of a minor version. Set `DROP_IMAGE_TAG=0.1` in `.env` to stay on it. |
-| `main` | Every change merged into Drop, like drop.vitehub.dev. |
-| `sha-<commit>` | One commit, by its first 7 characters. |
+| `latest` | Latest release (Compose default). |
+| `0.1.0`, `0.1` | Exact release or latest patch of a minor (`DROP_IMAGE_TAG=0.1` in `.env`). |
+| `main` | Latest `main` build, same as drop.vitehub.dev. |
+| `sha-<commit>` | Specific commit (first 7 characters). |
 
 ## Serve HTTPS {#proxy}
 
-With [Caddy](https://caddyserver.com), add this to your Caddyfile and reload it:
+**Caddy** (add to Caddyfile and reload):
 
 ```caddy
 drop.example.com {
@@ -49,7 +48,7 @@ drop.example.com {
 }
 ```
 
-Caddy forwards the host and HTTPS scheme and overwrites `X-Forwarded-For` with the connecting client's address. With nginx, use these settings in the location that proxies to Drop:
+**nginx** (in the Drop `location`; default `1m` body limit rejects uploads with 413, while Drop accepts 25 MiB files, 40 MiB phone shares, and ~27 MiB app archives):
 
 ```nginx
 proxy_pass http://127.0.0.1:3000;
@@ -59,11 +58,9 @@ proxy_set_header X-Forwarded-For $remote_addr;
 client_max_body_size 41m;
 ```
 
-Drop uses only `X-Forwarded-For` for authentication rate limits on a VPS. The proxy must overwrite it, and the backend must be accessible only through that proxy: keep Compose's localhost port binding, or bind a non-Docker server to `127.0.0.1` and block external access to port 3000. Never pass through a client-supplied IP header or use `$proxy_add_x_forwarded_for`. These recipes assume the proxy accepts client connections directly.
+Auth rate limits read only `X-Forwarded-For`. The proxy must overwrite it (never forward a client IP header or use `$proxy_add_x_forwarded_for`), and port 3000 must stay bound to `127.0.0.1` behind the proxy. Keep the GitHub OAuth app homepage and callback on your HTTPS domain.
 
-nginx's default body limit of 1m answers 413 to any upload over 1 MB; Drop takes files up to 25 MiB, phone shares up to 40 MiB, and app archives up to about 27 MiB. Keep the OAuth app's homepage and callback on that HTTPS domain.
-
-To [give apps their own domain](/docs/self-host#content-origin), proxy a wildcard hostname (with a wildcard certificate) to the same port, with the same headers, and set `DROP_CONTENT_ORIGIN` to it, such as `https://*.drop-usercontent.example.com`, and `VITEHUB_SECRET` to the output of `openssl rand -base64 32`.
+To [give apps their own domain](/docs/self-host#content-origin), proxy a wildcard hostname with a wildcard TLS cert to port 3000 using the same headers, and set `DROP_CONTENT_ORIGIN` (such as `https://*.drop-usercontent.example.com`) plus `VITEHUB_SECRET` (`openssl rand -base64 32`).
 
 ## Settings {#env}
 
@@ -82,9 +79,10 @@ extra:
 
 ## Reuse GitHub oauth2-proxy {#auth-proxy}
 
-**The proxy guards sign-in, and Drop guards the rest.** Put oauth2-proxy in front of `/signin/start` only. There it forwards the person's GitHub token, and Drop turns it into its own 30-day session. Every other path goes straight to Drop. Without a session it answers 401, except where a drop's share, a review token, an upload ticket or an MCP token lets the request in. Public links, MCP, uploads and [site review](/docs/sites) need no list of exempt paths, and an expired proxy cookie can't break a page that is already open. If the proxy used to keep the whole host private, check which drops have public links before you switch: those links now open without it.
+Put oauth2-proxy in front of `/signin/start` only, where it forwards the GitHub token and Drop creates its own 30-day session. Every other path goes straight to Drop (returning 401 without a session, share, review token, upload ticket, or MCP token), so public links, MCP, uploads, and [site review](/docs/sites) need no exemptions and expired proxy cookies never interrupt open pages. If the proxy previously guarded the whole host, audit public links before switching.
 
-Set `DROP_AUTH_PROXY=true` and `VITEHUB_MEMBERS=github-org:your-org`. Native GitHub client credentials are unnecessary in this mode. Set the same public callback URL in the GitHub OAuth app and in oauth2-proxy, replacing `drop.example.com` with your Drop hostname:
+1. Set `DROP_AUTH_PROXY=true`, `VITEHUB_MEMBERS=github-org:your-org`, and `DROP_AUTH_PROXY_COOKIE=__Host-drop-auth` (clears the proxy cookie on logout while letting **Use another account** hand it to `/oauth2/sign_out`). Native GitHub OAuth credentials are not needed.
+2. Match the callback URL in the GitHub OAuth app and oauth2-proxy (replace `drop.example.com`):
 
 ```sh
 --provider=github --github-org=your-org --email-domain="*" --scope="user:email read:org"
@@ -93,7 +91,7 @@ Set `DROP_AUTH_PROXY=true` and `VITEHUB_MEMBERS=github-org:your-org`. Native Git
 --cookie-name=__Host-drop-auth --cookie-secure=true
 ```
 
-Set `DROP_AUTH_PROXY_COOKIE=__Host-drop-auth` so signing out of Drop clears it too. **Use another account** leaves the cookie to oauth2-proxy's `/oauth2/sign_out`, which needs it to end the proxy session. With nginx and oauth2-proxy on port 4180, add this `map` in nginx's `http` block. It keeps the full original sign-in URL for the internal fallback, but leaves the header unset for direct requests to `/oauth2/`, so their normal return targets still work.
+3. With nginx + oauth2-proxy on port 4180, add this `map` to `http` (preserves the return URL for `/signin/start` without breaking direct `/oauth2/` requests):
 
 ```nginx
 map $request_uri $drop_auth_return {
@@ -102,7 +100,7 @@ map $request_uri $drop_auth_return {
 }
 ```
 
-Add these locations next to the [one that proxies to Drop](#proxy):
+4. Add these locations beside your [Drop proxy location](#proxy), and add `proxy_set_header X-Auth-Request-Access-Token "";` to the main Drop location so only `/signin/start` carries the token:
 
 ```nginx
 location /oauth2/ {
@@ -133,9 +131,7 @@ location = /signin/start {
 }
 ```
 
-Add `proxy_set_header X-Auth-Request-Access-Token "";` to the location that proxies to Drop, so only `/signin/start` carries the token.
-
-With ingress-nginx, the same split takes three Ingresses for one host, since an Ingress reaches only Services in its own namespace. In Drop's namespace, one sends `/signin/start` (`pathType: Exact`) to Drop with the annotations below, and one sends `/` to Drop with none. In oauth2-proxy's namespace, the third sends `/oauth2` to oauth2-proxy.
+For ingress-nginx, use three Ingresses on the same host: `/signin/start` (`pathType: Exact`) to Drop with the annotations below, `/` to Drop without them, and `/oauth2` to oauth2-proxy in its namespace:
 
 ```yaml
 nginx.ingress.kubernetes.io/auth-url: http://oauth2-proxy.auth.svc.cluster.local:4180/oauth2/auth
@@ -143,19 +139,15 @@ nginx.ingress.kubernetes.io/auth-signin: https://$host/oauth2/start?rd=$escaped_
 nginx.ingress.kubernetes.io/auth-response-headers: X-Auth-Request-Access-Token
 ```
 
-**Drop reads the token only on `/signin/start`.** It drops `X-Auth-Request-Access-Token` from every other request without asking GitHub, since there a client could have sent it. On `/signin/start` the proxy overwrites it, so keep Drop reachable only through the proxy. Leave the `DROP_CONTENT_ORIGIN` hostname out of oauth2-proxy: it serves no drop content itself.
+Drop ignores `X-Auth-Request-Access-Token` on every path except `/signin/start`, where the proxy overwrites it. Keep Drop reachable only through the proxy, and exclude `DROP_CONTENT_ORIGIN` from oauth2-proxy. Drop rechecks org membership every 5 minutes and revokes access on failure.
 
-Drop checks membership again with the stored token every five minutes, and a failed check denies access. When a Drop session ends, Drop's sign-in goes through oauth2-proxy again.
+If sign-in fails, inspect `/signin/start`'s `data.code`: `401` (GitHub rejected token), `403` (missing `read:org`, org SSO, or active membership), or `503` (GitHub unavailable or rate-limited; retry later).
 
-If sign-in fails, check the response from `/signin/start`. A 401 means GitHub rejected the token. A 403 asking for organization access means the OAuth grant needs `read:org` or organization SSO authorization. A membership-required 403 means GitHub returned no active membership. A 503 means GitHub was unavailable, returned an invalid response, or rate-limited the request; retry later. The error's `data.code` tells these apart without including credentials.
-
-The [ViteHub Console](/docs/self-host#github) calls `POST /_vitehub/rpc/<operation>` from its own server with a signature, and Drop refuses any call that its `VITEHUB_CONSOLE_KEY_<NAME>` doesn't verify. Forward the public `Host`, since the signature covers the URL. For admin access, use the same verified email for the Console and an active Drop admin account. Set page permissions for linked team members in **Console → Members → Comments**. **Read** includes every page thread and its path. **Full** also allows posting on the site. Pass `/_vitehub/site` through so members can sign in to the page tools. Comments on individual drops and hosted sites stay under Drop’s sharing rules.
-
-If you self-host the Console too, upgrade it to a build that includes [ViteHub #7022](https://github.com/vite-hub/vitehub/pull/7022) before relying on **Off** or **Read**. Existing site sessions can keep their signed permissions for up to 12 hours. Reopen the site from the upgraded Console to refresh the session.
+For [ViteHub Console](/docs/self-host#github): forward the public `Host` for signed `POST /_vitehub/rpc/<operation>` calls (verified by `VITEHUB_CONSOLE_KEY_<NAME>`), pass `/_vitehub/site` through, use the same verified email for Console and an active Drop admin, and configure team page permissions in **Console → Members → Comments** (**Read** shows all page threads/paths; **Full** allows posting; drop/site threads keep Drop's sharing rules). Upgrade a self-hosted Console to include [ViteHub #7022](https://github.com/vite-hub/vitehub/pull/7022) before relying on **Off** or **Read** (existing site sessions last up to 12 hours; reopen from Console to refresh).
 
 ## Keep an existing D1 database {#d1}
 
-The published image uses SQLite: the database is fixed when an image is built. To keep a D1 database, build the image from a checkout with `compose.build.yaml`, and keep the four Cloudflare settings from your existing deployment in `.env`:
+The published image builds for SQLite. To stay on D1, build from source with `compose.build.yaml` and keep your four Cloudflare D1 settings in `.env`:
 
 ```sh
 git clone https://github.com/vite-hub/drop my-drop && cd my-drop
@@ -164,7 +156,7 @@ ${EDITOR:-nano} .env
 docker compose -f compose.yaml -f compose.build.yaml up -d --build
 ```
 
-For signed [ViteHub Console](/docs/self-host#github) calls, also set `VITEHUB_PUBLIC_URL=https://drop.example.com` in the container's runtime environment, or set `DROP_PUBLIC_URL=https://drop.example.com` in `.env` to compile the origin into a custom build. Drop runs the D1 migrations before it starts. To update, `git pull` and run the same command. Changing to SQLite needs a separate data migration.
+For signed [ViteHub Console](/docs/self-host#github) calls, set `VITEHUB_PUBLIC_URL=https://drop.example.com` at runtime or `DROP_PUBLIC_URL=https://drop.example.com` in `.env` at build time. Drop runs D1 migrations on startup. Update via `git pull` and re-run the same command. Moving from D1 to SQLite requires a separate data migration.
 
 ## Updates and backups {#data}
 
@@ -173,9 +165,9 @@ docker compose pull
 docker compose up -d
 ```
 
-**Drop backs up its database before it migrates.** When a new image brings migrations, it copies the SQLite file to `.data/database/backups/` in the volume first, and keeps the three newest copies. Release notes say which versions migrate.
+Before migrating, Drop backs up SQLite to `.data/database/backups/` and keeps the 3 newest copies (see release notes for migrating versions). Destructive migrations halt startup with the blocked SQL in the log; keep the previous tag until release notes cover the upgrade.
 
-To go back, stop Drop, restore the copy from before the upgrade, set `DROP_IMAGE_TAG` in `.env` to the version you ran before, and start it:
+To roll back, set `DROP_IMAGE_TAG` in `.env` to the previous version and restore the backup:
 
 ```sh
 docker compose stop
@@ -184,25 +176,23 @@ docker compose run --rm --no-deps --entrypoint sh drop -c \
 docker compose up -d
 ```
 
-Drop refuses a migration that would delete existing data, and stops with the statements in its log. Keep the previous tag until that release's notes say how to upgrade.
+Backups cover only the database; stop Drop and back up the full volume for files and KV. `docker compose pull` keeps the volume; `docker compose down -v` deletes it.
 
-The copies cover the database only. For files and KV too, stop Drop and back up the whole volume. Pulling a new image keeps the volume; `docker compose down -v` deletes it.
-
-Run one instance. Rate limits count in its memory. Code images are SVG, and an hourly timer deletes expired images.
+Run one instance only (in-memory rate limits, SVG code images, hourly cleanup timer).
 
 ## Run the image elsewhere {#image}
 
-`ghcr.io/vite-hub/drop` runs on any container platform, such as Kubernetes, with the same settings as `.env`:
+Run `ghcr.io/vite-hub/drop` on Kubernetes or any container platform with the same `.env` variables:
 
 | | |
 | --- | --- |
 | Port | `3000`, or `PORT`. |
-| Volume | `/app/.data`, persistent. The image runs as user 1000; on Kubernetes set `fsGroup: 1000`. |
-| Instances | One. SQLite has one writer, so replace the old instance before starting the new one (Kubernetes `strategy: Recreate`). |
-| Health | `GET /api/health` answers `{ ok, version, commit }` without a sign-in. It checks only the database, not KV or Blob. |
-| Restarts | For the published SQLite image, point a liveness probe at `/api/health`, not just a readiness probe. Readiness takes a stuck instance out of traffic but does not restart it. Liveness restarts the container. |
+| Volume | Persistent `/app/.data` (runs as UID 1000; set `fsGroup: 1000` on Kubernetes). |
+| Instances | One for SQLite (`strategy: Recreate` so only one writer runs). |
+| Health | `GET /api/health` returns `{ ok, version, commit }` without sign-in (checks database only, not KV or Blob). |
+| Restarts | Point a liveness probe (not just readiness) at `/api/health` for SQLite so a stuck container restarts. |
 
-For the published SQLite image on Kubernetes, give startup time for migrations, then restart after about a minute of failed liveness checks:
+Kubernetes probes for SQLite (raise `failureThreshold` on `startupProbe` for large databases that copy before migrating):
 
 ```yaml
 startupProbe:
@@ -217,8 +207,4 @@ livenessProbe:
   failureThreshold: 6
 ```
 
-Raise the startup limit if your database is large: a release that migrates copies the database first.
-
-If you build the image with [D1](#d1), use `/api/health` for readiness and a database-independent HTTP check for startup and liveness. Restarting Drop won't fix a remote D1 outage.
-
-To update, restart it on a moving tag such as `latest`, with the image pulled again (Kubernetes `imagePullPolicy: Always`), or change a pinned tag.
+With a custom [D1](#d1) build, use `/api/health` for readiness and a database-independent HTTP check for startup/liveness (restarting Drop won't fix a remote D1 outage). Update by restarting with `imagePullPolicy: Always` on a moving tag (`latest`) or bumping a pinned tag.

@@ -27,7 +27,7 @@ const { height } = useElementSize(content, undefined, { box: "border-box" })
     >
       <div ref="content" class="p-1.5">
         <div class="flex items-center justify-between gap-3 p-1">
-          <h2 class="sr-only">Try it now</h2>
+          <h2 class="sr-only">Connect your agent</h2>
           <div role="group" aria-label="Your agent" class="flex flex-wrap items-center gap-0.5">
             <UiTooltip
               v-for="item in TRY"
