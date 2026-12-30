@@ -89,8 +89,8 @@ const signInTo = computed(() => ({ path: "/signin", query: { redirect: route.ful
           <p class="mt-2 text-sm leading-relaxed text-muted">
             {{
               doc === null
-                ? "The review opens for people it's shared with. Your comments reach its owner either way."
-                : "The document opens for people it's shared with."
+                ? "Only people this review is shared with can open it. Your comments still reach its owner."
+                : "Only people this doc is shared with can open it."
             }}
           </p>
           <UiButton block class="mt-6" icon="i-simple-icons-github" label="Sign in with GitHub" :to="signInTo" />

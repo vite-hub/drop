@@ -34,15 +34,15 @@ watch(
 const failure = ref("")
 const sending = ref(false)
 const ATTACH = [
-  { value: "none", label: "No attachment" },
-  { value: "drop", label: "A drop" },
-  { value: "link", label: "A link" },
+  { value: "none", label: "None" },
+  { value: "drop", label: "Drop" },
+  { value: "link", label: "Link" },
 ] as const
 
 async function submit() {
   if (sending.value) return
   failure.value = ""
-  if (attach.value === "drop" && !dropId.value) return void (failure.value = "Choose the drop to attach.")
+  if (attach.value === "drop" && !dropId.value) return void (failure.value = "Choose a drop to attach.")
   const input: InboxSend = {
     to: to.value.trim(),
     subject: subject.value.trim(),
@@ -58,7 +58,7 @@ async function submit() {
     draft.clear(saved)
     emit("sent")
   } catch (error) {
-    failure.value = errorText(error, "Couldn't send the message. Try again.")
+    failure.value = errorText(error, "Couldn't send message. Try again.")
   } finally {
     sending.value = false
   }
@@ -67,12 +67,10 @@ async function submit() {
 
 <template>
   <form class="mx-auto flex w-full max-w-xl flex-col gap-4 px-4 py-6 sm:px-6 lg:py-10" @submit.prevent="submit">
-    <p v-if="draft.error.value" role="alert" class="text-sm text-error">
-      Couldn’t save your draft. Copy it before leaving.
-    </p>
+    <p v-if="draft.error.value" role="alert" class="text-sm text-error">Couldn’t save draft. Copy it before leaving.</p>
     <fieldset v-if="draft.ready.value || draft.error.value" :disabled="!draft.ready.value || sending" class="contents">
       <h1 class="text-lg font-semibold text-highlighted">New message</h1>
-      <UiFormField label="To" name="to" description="The email of their Drop account.">
+      <UiFormField label="To" name="to" description="Their Drop account email.">
         <UiInput
           v-model="to"
           autocomplete="off"
@@ -125,11 +123,11 @@ async function submit() {
           required
           type="url"
         />
-        <p v-if="attach === 'drop'" class="text-xs text-muted">Sending it doesn't change who can open it.</p>
+        <p v-if="attach === 'drop'" class="text-xs text-muted">Doesn't change who can open the drop.</p>
       </fieldset>
       <p v-if="failure" class="text-sm text-error" role="alert">{{ failure }}</p>
       <div class="flex items-center justify-end gap-3">
-        <span class="text-xs text-muted">Stays in Drop. No email is sent.</span>
+        <span class="text-xs text-muted">Stays in Drop. No email sent.</span>
         <UiButton label="Send" :loading="sending" trailing-icon="i-mingcute-send-plane-line" type="submit" />
       </div>
     </fieldset>

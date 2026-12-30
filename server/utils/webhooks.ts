@@ -57,7 +57,7 @@ const HOUR = 3_600_000
 
 const fail = (status: number, code: string, message: string) =>
   new HTTPError({ status, statusText: message, data: { code } })
-const notFound = () => fail(404, "WEBHOOK_NOT_FOUND", "No such webhook.")
+const notFound = () => fail(404, "WEBHOOK_NOT_FOUND", "Webhook not found.")
 
 const ownerOf = (row: Pick<Row, "ownerKind" | "ownerId">): Owner => ({ kind: row.ownerKind, id: row.ownerId })
 const ownerKey = (owner: Owner) => `${owner.kind}:${owner.id}`
@@ -93,7 +93,7 @@ function allowedHosts(policy: WebhookTeamPolicy | undefined, event?: H3Event) {
 async function requireRecentSignIn(event: H3Event) {
   const signedIn = (await sessionOf(event))?.session.createdAt
   if (!signedIn || Date.now() - new Date(signedIn).getTime() > WEBHOOK_LIMITS.recentSignInMs)
-    throw fail(403, "WEBHOOK_SIGN_IN_AGAIN", "Sign in again to change where your activity goes.")
+    throw fail(403, "WEBHOOK_SIGN_IN_AGAIN", "Sign in again to change webhooks.")
 }
 
 function ownerFor(who: Who, input: WebhookOwnerInput): Owner {
@@ -101,10 +101,10 @@ function ownerFor(who: Who, input: WebhookOwnerInput): Owner {
 }
 
 async function requireManage(event: H3Event, who: Who, owner: Owner) {
-  if (!installationHosts(event).length) throw fail(503, "WEBHOOKS_OFF", "This Drop sends no webhooks.")
+  if (!installationHosts(event).length) throw fail(503, "WEBHOOKS_OFF", "Webhooks are off on this Drop.")
   const policy = owner.kind === "team" ? await teamPolicy(owner.id) : undefined
   if (!ownersOpen(owner, event) || !mayManage(who, owner, policy))
-    throw fail(403, "WEBHOOK_NOT_ALLOWED", "You can't set up webhooks for this.")
+    throw fail(403, "WEBHOOK_NOT_ALLOWED", "You can't manage these webhooks.")
   return policy
 }
 

@@ -209,10 +209,10 @@ test("the review body quotes each comment, then links its screenshots or ends th
 test("GitHub refusing an author's own approval says they can only comment", () => {
   const error = reviewFailure(422, "Unprocessable Entity: Can not approve your own pull request")
   assert.equal(error.status, 422)
-  assert.match(error.statusText, /only lets you comment/)
+  assert.match(error.statusText, /only allows comments/)
   assert.match(
     reviewFailure(422, "Can not request changes on your own pull request").statusText,
-    /only lets you comment/,
+    /only allows comments/,
   )
   assert.equal(reviewFailure(500, "Server Error").status, 502)
 })

@@ -24,19 +24,19 @@ const tabsUi = {
       </div>
       <AgentsCodeBlock :code="snippets[client]" />
       <p>
-        {{ MCP_HINTS[client] }} It shows up under
-        <NuxtLink class="text-highlighted underline" to="/agents">Agents</NuxtLink> once you allow it.
+        {{ MCP_HINTS[client] }} Connected agents appear in
+        <NuxtLink class="text-highlighted underline" to="/agents">Agents</NuxtLink>.
       </p>
     </template>
 
     <template v-else-if="step === 'drop'">
-      <p>Ask your agent for something to review. It answers with the link.</p>
+      <p>Ask your agent for something to review. It replies with a link.</p>
       <AgentsCodeBlock :code="MCP_FIRST_PROMPT" />
       <p class="flex flex-wrap items-center gap-x-2 gap-y-1">
-        Or add a Markdown, HTML, or image file.
+        Or upload a Markdown, HTML, or image file.
         <UiButton
           icon="i-mingcute-upload-2-line"
-          label="Upload a file"
+          label="Upload file"
           size="xs"
           variant="outline"
           @click="emit('upload')"
@@ -45,13 +45,8 @@ const tabsUi = {
     </template>
 
     <template v-else-if="step === 'share'">
-      <p v-if="team">
-        Teammates can find your drops in the Team tab. Anyone with a public link can read them. Choose Team in Share to
-        close the link, or Restricted to limit access to you and admins.
-      </p>
-      <p v-else>
-        Anyone with a public link can read the drop. Choose Restricted in Share to limit access to you and admins.
-      </p>
+      <p v-if="team">Teammates find your drops in Team. Use Share to switch between Public, Team, and Restricted.</p>
+      <p v-else>Anyone with a public link can read the drop. Use Share to switch to Restricted.</p>
       <UiButton
         v-if="firstDoc"
         :label="`Open ${firstDoc.title}`"
@@ -65,8 +60,8 @@ const tabsUi = {
 
     <template v-else>
       <p>
-        Comment on a live site, like a preview build, through the browser extension or a script tag. Notes arrive with
-        screenshots your agent can read.
+        Comment on any live site with the browser extension or a script tag. Comments include screenshots for your
+        agent.
       </p>
       <UiButton
         icon="i-mingcute-globe-line"

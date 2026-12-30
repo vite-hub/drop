@@ -35,7 +35,7 @@ watch(
         <header class="flex items-start gap-3 border-b border-default py-3 pr-3 pl-5">
           <div class="min-w-0 flex-1 pt-1">
             <h2 id="shortcuts-title" class="text-sm font-medium text-highlighted">Keyboard shortcuts</h2>
-            <p class="mt-0.5 text-xs text-muted">Press <UiKbd value="?" /> to open this again, Esc to close it.</p>
+            <p class="mt-0.5 text-xs text-muted">Press <UiKbd value="?" /> to toggle, Esc to close.</p>
           </div>
           <UiButton aria-label="Close" icon="i-mingcute-close-line" size="sm" variant="ghost" @click="open = false" />
         </header>

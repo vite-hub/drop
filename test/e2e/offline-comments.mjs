@@ -768,7 +768,7 @@ await step("5b. Recover after leaving a drop that becomes unavailable", async (c
       recovery.getByRole("link", { name: "pasted.png" }).click(),
     ])
     check(download.suggestedFilename() === "pasted.png" && !(await download.failure()), "the saved image downloads")
-    await recovery.getByRole("button", { name: "Discard draft" }).click()
+    await recovery.getByRole("button", { name: "Discard" }).click()
     await recovery.waitFor({ state: "hidden" })
     check((await entriesWith(tab, words)).length === 0, "Discard removes the local draft")
     check((await tab.goto(revoked.page))?.status() === 404, "recovery worked without restoring access")

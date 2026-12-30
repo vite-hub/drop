@@ -10,15 +10,15 @@ async function copy() {
     () => false,
   )
   if (written) notify.done("Secret copied")
-  else notify.alert("Couldn't copy the secret", "Select it and copy it by hand.")
+  else notify.alert("Couldn't copy secret", "Select and copy it manually.")
 }
 </script>
 
 <template>
   <UiModal
     persistent
-    :title="rotation ? 'Your new signing secret' : 'Your signing secret'"
-    :description="`Drop signs every request to ${host} with it. You won't see it again.`"
+    :title="rotation ? 'New signing secret' : 'Signing secret'"
+    :description="`Signs every request to ${host}. Shown once.`"
   >
     <template #body>
       <div class="space-y-4 text-sm">
@@ -33,21 +33,21 @@ async function copy() {
           <UiButton color="neutral" icon="i-mingcute-copy-2-line" label="Copy" variant="outline" @click="copy" />
         </div>
         <ol class="list-decimal space-y-1.5 pl-5 text-muted">
-          <li>Save the secret in your server’s secret store.</li>
+          <li>Store this secret in your server’s secret store.</li>
           <li>
-            Compute the HMAC-SHA256 of the raw request body with it and compare it with
-            <code class="font-mono text-xs text-highlighted">x-hub-signature-256</code>
-            (<code class="font-mono text-xs">sha256=…</code>) before trusting a request.
+            Verify <code class="font-mono text-xs text-highlighted">x-hub-signature-256</code> (<code
+              class="font-mono text-xs"
+              >sha256=…</code
+            >) against the HMAC-SHA256 of the raw body.
           </li>
           <li>
-            Ignore events you’ve already processed.
-            <code class="font-mono text-xs text-highlighted">x-vitehub-delivery</code> names each delivery, and the
-            body's <code class="font-mono text-xs">id</code> stays the same for an event.
+            Deduplicate using the body <code class="font-mono text-xs">id</code> (per event) or
+            <code class="font-mono text-xs text-highlighted">x-vitehub-delivery</code> (per delivery).
           </li>
-          <li v-if="rotation">Check both secrets until you switch. Drop keeps signing with the old one until then.</li>
+          <li v-if="rotation">Accept both secrets until you switch. Drop still signs with the old one.</li>
         </ol>
-        <p class="text-xs text-muted">Lost it later? Rotate it from the webhook's menu.</p>
-        <label class="flex items-center gap-2"> <UiCheckbox v-model="saved" /> I've stored the secret </label>
+        <p class="text-xs text-muted">Lost it? Rotate it from the webhook menu.</p>
+        <label class="flex items-center gap-2"> <UiCheckbox v-model="saved" /> I've saved the secret </label>
       </div>
     </template>
     <template #footer>

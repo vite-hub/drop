@@ -233,7 +233,7 @@ export function useDropActions() {
       await refreshNuxtData([...details(drop.id), keys.pinned])
       return true
     } catch (error) {
-      notify.fail("Couldn't change this drop's lifetime", error)
+      notify.fail("Couldn't change lifetime", error)
       return false
     }
   }
@@ -251,7 +251,7 @@ export function useDropActions() {
       ])
       return true
     } catch (error) {
-      notify.fail("Couldn't rename it", error)
+      notify.fail("Couldn't rename", error)
       return false
     }
   }
@@ -262,7 +262,7 @@ export function useDropActions() {
       await refreshNuxtData([keys.drop(folder), keys.folder(folder)])
       return true
     } catch (error) {
-      notify.fail("Couldn't move it", error)
+      notify.fail("Couldn't move", error)
       return false
     }
   }
@@ -273,7 +273,7 @@ export function useDropActions() {
     try {
       await $fetch(`/api/drops/${drop.id}/pin`, { method: pinned ? "PUT" : "DELETE" })
     } catch (error) {
-      notify.fail(pinned ? "Couldn't pin it" : "Couldn't unpin it", error)
+      notify.fail(pinned ? "Couldn't pin" : "Couldn't unpin", error)
       return false
     } finally {
       pinWrites.value = pinWrites.value.filter((id) => id !== drop.id)
@@ -296,13 +296,13 @@ export function useDropActions() {
       invalidatePrefetchedDrop(drop)
       edit((list) => list.filter((item) => item.id !== drop.id))
       await refreshNuxtData([keys.tree, keys.pinned, keys.usage, keys.trash, keys.drop(drop.id), ...folders()])
-      notify.say("Moved to the Trash", {
+      notify.say("Moved to Trash", {
         icon: "i-mingcute-delete-2-line",
         action: { label: "Undo", onClick: () => void restore(drop) },
       })
       return true
     } catch (error) {
-      notify.fail("Couldn't move it to the Trash", error)
+      notify.fail("Couldn't move to Trash", error)
       return false
     }
   }
@@ -324,9 +324,9 @@ export function useDropActions() {
       drop.kind === "folder" ? "with everything in it" : "with every version, its comments, and the files it embeds"
     if (
       !(await confirm({
-        title: "Delete this drop for good?",
+        title: "Delete permanently?",
         description: `${drop.title}, ${what}. This can't be undone.`,
-        confirmLabel: "Delete",
+        confirmLabel: "Delete permanently",
         destructive: true,
       }))
     )
@@ -349,7 +349,7 @@ export function useDropActions() {
     try {
       if (
         !(await confirm({
-          title: "Empty the Trash?",
+          title: "Empty Trash?",
           description: `${count} ${count === 1 ? "drop" : "drops"}, with every version, comment, and embedded file. This can't be undone.`,
           confirmLabel: "Empty Trash",
           destructive: true,
@@ -364,7 +364,7 @@ export function useDropActions() {
       await refreshNuxtData([keys.trash, keys.usage])
       return true
     } catch (error) {
-      notify.fail("Couldn't empty the Trash", error)
+      notify.fail("Couldn't empty Trash", error)
       await refreshNuxtData([keys.trash, keys.usage])
       return false
     } finally {
@@ -389,7 +389,7 @@ export function useDropActions() {
       ])
       return folder
     } catch (error) {
-      notify.fail("Couldn't create the folder", error)
+      notify.fail("Couldn't create folder", error)
     }
   }
 
@@ -407,7 +407,7 @@ export function useDropActions() {
         : Object.fromEntries(reviewQuery(input.url, new URL(input.url)))
       await navigateTo({ path: `/drops/${site.id}`, query })
     } catch (error) {
-      notify.fail("Couldn't create the site review", error)
+      notify.fail("Couldn't create site review", error)
     }
   }
 
@@ -420,7 +420,7 @@ export function useDropActions() {
       refreshAfterCreate(parent)
       return doc
     } catch (error) {
-      notify.fail("Couldn't create the doc", error)
+      notify.fail("Couldn't create doc", error)
     }
   }
 
@@ -433,7 +433,7 @@ export function useDropActions() {
       refreshAfterCreate(parent)
       return board
     } catch (error) {
-      notify.fail("Couldn't create the board", error)
+      notify.fail("Couldn't create board", error)
     }
   }
 
@@ -444,7 +444,7 @@ export function useDropActions() {
       await refreshNuxtData([keys.drop(folder.id), keys.sharedWithMe])
       return true
     } catch (error) {
-      notify.fail("Couldn't save the description", error)
+      notify.fail("Couldn't save description", error)
       return false
     }
   }
@@ -462,11 +462,11 @@ export function useDropActions() {
       useEventBus("drop:moved").emit()
       const around = [drop.parentId, folder?.id].flatMap((id) => (id == null ? [] : [keys.drop(id)]))
       await refreshNuxtData([...LISTS, keys.pinned, ...details(drop.id), ...around, ...folders()])
-      notify.done(folder ? `Moved to ${folder.title}` : "Moved to the top")
+      notify.done(folder ? `Moved to ${folder.title}` : "Moved to top level")
       notify.privateEmbeds(moved)
       return true
     } catch (error) {
-      notify.fail("Couldn't move it", error)
+      notify.fail("Couldn't move", error)
       return false
     }
   }

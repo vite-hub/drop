@@ -21,7 +21,7 @@ async function join() {
     const joined = await teams.accept(id)
     await navigateTo(`/teams/${joined.invitation.organizationId}`)
   } catch (failure) {
-    notify.fail("Couldn't join the team", failure)
+    notify.fail("Couldn't join team", failure)
     joining.value = false
   }
 }
@@ -38,14 +38,14 @@ async function join() {
       <template v-else-if="invitation">
         <p>
           <span class="font-medium text-highlighted">{{ invitation.inviterEmail }}</span> invited you to
-          <span class="font-medium text-highlighted">{{ invitation.organizationName }}</span>. Its folders, and what its
-          members share in them, open to you and your agents.
+          <span class="font-medium text-highlighted">{{ invitation.organizationName }}</span>. Team folders and their
+          drops will open to you and your agents.
         </p>
-        <UiButton label="Join the team" :loading="joining" @click="join" />
+        <UiButton label="Join team" :loading="joining" @click="join" />
       </template>
       <p v-else-if="error" class="text-muted">
-        This invitation is for another email, was cancelled, or has expired. Sign in with the email it was sent to, or
-        ask for a new link.
+        This invite is for another email, was cancelled, or expired. Sign in with the invited email or ask for a new
+        link.
       </p>
     </div>
   </PageShell>
