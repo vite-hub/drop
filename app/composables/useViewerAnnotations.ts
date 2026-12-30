@@ -262,6 +262,12 @@ export function useViewerAnnotations(options: {
   const moves = reactive({ undo: false, redo: false, rev: 0, sent: -1 })
   const designUnsent = computed(() => moves.undo && moves.rev !== moves.sent)
   const forgetMoves = () => Object.assign(moves, { undo: false, redo: false, rev: 0, sent: -1 })
+  async function sendMoves<T extends object>(sending: Promise<T>) {
+    const { rev } = moves
+    const result = await sending
+    if ("value" in result && moves.rev >= rev) moves.sent = rev
+    return result
+  }
   watch(tool, () => (finishing.value = false))
   function mark(tip: MarkTip = pen.tip) {
     pen.tip = tip
@@ -526,6 +532,7 @@ export function useViewerAnnotations(options: {
     moves,
     designUnsent,
     forgetMoves,
+    sendMoves,
     move,
     mark,
     resize,

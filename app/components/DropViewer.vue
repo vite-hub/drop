@@ -2474,8 +2474,8 @@ const { submit } = usePinSubmit({
   ready: () => Boolean(outbox.ready()),
   prepare: () => outbox.writable(),
   addComment: (place, ...rest) => {
-    if (place.changes) annotations.moves.sent = annotations.moves.rev
-    return state.addComment(place, ...rest)
+    const sending = state.addComment(place, ...rest)
+    return place.changes ? annotations.sendMoves(sending) : sending
   },
   closed: () => send({ type: "clear-selection" }),
   sent: showSent,

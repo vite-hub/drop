@@ -619,6 +619,29 @@ test("pressing the selection bar holds a text selection past an iframe clear, th
   }
 })
 
+test("design edits count as sent only once their comment is kept", async () => {
+  const state = viewer("html")
+  const edit = (rev) => state.receive({ type: "moves", undo: true, redo: false, rev }, { top: 0, left: 0, scale: 1 })
+  edit(1)
+  await state.sendMoves(Promise.resolve({ error: "The browser didn't save it." }))
+  assert.equal(state.designUnsent.value, true)
+
+  const saving = Promise.withResolvers()
+  const sent = state.sendMoves(saving.promise)
+  assert.equal(state.designUnsent.value, true)
+  saving.resolve({ value: { id: "c1" } })
+  assert.deepEqual(await sent, { value: { id: "c1" } })
+  assert.equal(state.designUnsent.value, false)
+
+  // The page loads again while a comment is saving, so its edits are other ones.
+  edit(2)
+  const late = state.sendMoves(Promise.resolve({ value: { id: "c2" } }))
+  state.forgetMoves()
+  await late
+  edit(2)
+  assert.equal(state.designUnsent.value, true)
+})
+
 test("closing or sending an oversized image edit keeps the draft and blocks the editor submit", async () => {
   const scope = effectScope()
   scopes.push(scope)
