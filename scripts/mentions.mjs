@@ -344,6 +344,7 @@ async function follow(session, { store, signIn, client, discover, wake, log, sig
   let supported
   let failures = 0
   let nextCheck = 0
+  let busyUntil = 0
   let said
   const say = (text) => {
     if (text && text !== said) log(session, text)
@@ -406,14 +407,15 @@ async function follow(session, { store, signIn, client, discover, wake, log, sig
           if (["active", "event", "heartbeat"].includes(type)) seen.cursor = params.cursor ?? null
           if (type === "active") full = true
           if (type === "event") seen.events.set(params.data.delivery, params.eventId)
-          if (type === "active" || type === "event") checkAt = Math.min(checkAt, now() + SETTLE)
+          if (!busyUntil && (type === "active" || type === "event")) checkAt = Math.min(checkAt, now() + SETTLE)
           if (type !== "heartbeat") continue
           failures = 0
           if (full || seen.events.size || seen.cursor === saved) continue
         }
         const { obsolete, retry } = await attempt(binding, drop, seen)
         if (obsolete) return 0
-        checkAt = retry ? now() + retry : nextCheck
+        busyUntil = retry ? now() + retry : 0
+        checkAt = busyUntil || nextCheck
         if (retry) continue
         saved = seen.cursor
         seen.events.clear()
@@ -423,7 +425,7 @@ async function follow(session, { store, signIn, client, discover, wake, log, sig
       link.abort()
       reading?.catch(() => {})
     }
-    const { obsolete, retry } = full || seen.events.size ? await attempt(binding, drop, seen) : {}
+    const { obsolete, retry } = !busyUntil && (full || seen.events.size) ? await attempt(binding, drop, seen) : {}
     if (obsolete) return 0
     if (trouble) throw new Error(trouble)
     failures = 0
@@ -432,6 +434,7 @@ async function follow(session, { store, signIn, client, discover, wake, log, sig
   }
 
   while (!signal.aborted) {
+    busyUntil = 0
     let binding
     let delay
     let signedIn
@@ -462,7 +465,7 @@ async function follow(session, { store, signIn, client, discover, wake, log, sig
       if (supported?.delivery === "push") delay *= 1 - Math.random() / 2
       if (error?.code !== undefined) supported = undefined
     }
-    await wait(delay, signal)
+    await wait(Math.max(delay, busyUntil - now()), signal)
   }
 }
 
