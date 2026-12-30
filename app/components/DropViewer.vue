@@ -11,7 +11,7 @@ import type { PdfPage } from "~/components/viewer/ViewerPdf.client.vue"
 import type ViewerReviewDock from "~/components/viewer/ViewerReviewDock.vue"
 import type ViewerReviewLayout from "~/components/viewer/ViewerReviewLayout.vue"
 import type { VideoFrame } from "~/components/viewer/ViewerVideo.vue"
-import { breakpointsTailwind, promiseTimeout } from "@vueuse/core"
+import { breakpointsTailwind, defaultWindow, promiseTimeout } from "@vueuse/core"
 import type { EditPreviewTarget, ReadEditPoint, ViewerVariants } from "~/composables/useViewerFrame"
 import type { ViewerTool } from "~/composables/useViewerAnnotations"
 import { absoluteFileLinks } from "#shared/embedded-images"
@@ -2229,7 +2229,7 @@ const canCommentOnPage = computed(
     !lightbox.value,
 )
 useHead(() => ({ htmlAttrs: { "data-drop-comment": canCommentOnPage.value ? "viewer" : undefined } }))
-useEventListener("drop-review:comment", (event) => {
+useEventListener(defaultWindow, "drop-review:comment", (event) => {
   if (!canCommentOnPage.value) return
   event.preventDefault()
   if (!commentMode.value && !popover.value) void commentOnPage()
