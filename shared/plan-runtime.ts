@@ -1543,6 +1543,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (!m || !m.__drop || e.source !== parent) return;
     if (m.type === "editable") document.documentElement.toggleAttribute("data-drop-editable", m.on === true);
     if (article && m.type === "inline") showEditor(m.on, m.scroll);
+    if (article && m.type === "edit-layout") editLayout();
     if (m.type === "edit-preview") updateEditPreview(m);
     if (m.type === "edit-point") post({ type: "edit-point", id: m.id, point: readEditPoint(m.id) });
     if (m.type === "draft-mode") setDraftMode(m.on === true);

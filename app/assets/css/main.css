@@ -468,6 +468,58 @@ body {
   outline: 2px solid var(--ui-text-inverted);
   outline-offset: 1px;
 }
+/* The editor's bar is the same surface, with a row of icon buttons that scrolls on a phone. */
+.selection-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: calc(100vw - 26px);
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  font-family: var(--font-sans);
+  overflow: auto hidden;
+  scrollbar-width: none;
+}
+.selection-tools > [role="group"] {
+  display: flex;
+  flex: none;
+  gap: 2px;
+}
+.selection-tools > [role="separator"] {
+  flex: none;
+  width: 1px;
+  height: 16px;
+  background: color-mix(in oklab, var(--ui-text-inverted) 18%, transparent);
+}
+.selection-tools [data-slot="comment-selection-bar"] {
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.selection-tools button {
+  color: var(--vh-selection-bar-text);
+}
+.selection-tools button:hover {
+  color: var(--ui-text-inverted);
+}
+.selection-tools button:disabled {
+  opacity: 0.4;
+}
+.selection-tools button[aria-label] {
+  flex: none;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  font-size: 15px;
+}
+.selection-tools button[aria-pressed="true"] {
+  background: color-mix(in oklab, var(--ui-text-inverted) 18%, transparent);
+  color: var(--ui-text-inverted);
+}
 
 /* The sidebar's panes (layouts/dashboard.vue), as a native drill-down. Forward: Docs slides in from the right over the
    main pane, which drifts a third of the way left and fades beneath it. Back: the reverse, Docs leaving to the right.

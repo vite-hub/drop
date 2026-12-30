@@ -11,16 +11,21 @@ const root = fileURLToPath(new URL("../../", import.meta.url))
 const fixture = root + "node_modules/.cache/live-editor/"
 async function editorBundle() {
   mkdirSync(fixture, { recursive: true })
+  const vue =
+    'import {onMounted,onScopeDispose,computed,ref,watch,nextTick,shallowRef,toRef,useTemplateRef} from "vue";\n'
+  writeFileSync(
+    fixture + "comments.ts",
+    vue +
+      'import {useDebounceFn,useEventListener} from "@vueuse/core";\n' +
+      readFileSync(root + "app/composables/useEditorComments.ts", "utf8"),
+  )
   for (const [component, id] of [
     ["ViewerEditor.client", "Editor"],
     ["ViewerEditorContent", "Content"],
   ]) {
     const source = readFileSync(root + "app/components/viewer/" + component + ".vue", "utf8")
     const script = compileScript(parse(source).descriptor, { id, inlineTemplate: true }).content
-    writeFileSync(
-      fixture + id + ".ts",
-      'import {onMounted,computed,ref,watch,nextTick,shallowRef,toRef} from "vue";\n' + script,
-    )
+    writeFileSync(fixture + id + ".ts", vue + 'import {useEditorComments} from "./comments";\n' + script)
   }
   writeFileSync(
     fixture + "main.ts",
@@ -49,7 +54,7 @@ async function editorBundle() {
         if (await buffer.wait()) window.location.hash = "next"
       }
       const app = createApp({render: () => h(Viewer, {
-        editor, firstKeys, commands: buffer.commands, synced: synced.value, refused: refused.value, dropId: "example",
+        editor, firstKeys, commands: buffer.commands, synced: synced.value, refused: refused.value, dropId: "example", comments: [], popover: null,
         onFocused: inserted => { window.handoff = inserted; window.focusedAtHandoff = editor.view.hasFocus(); window.buffered = buffer.finish(inserted) },
         onEscape: () => { window.leftEditor = true },
         source: "The **coast**.\\n\\nThe **coast**.\\n",
@@ -57,7 +62,7 @@ async function editorBundle() {
       })})
       app.component("ViewerEditorContent", Content)
       app.component("ViewerEditorDocument", {render() { return this.$slots.default?.() }})
-      for (const name of ["ViewerMentionMenu", "ViewerCodeLanguages", "UiSkeleton", "Icon"]) app.component(name, {render: () => null})
+      for (const name of ["ViewerMentionMenu", "ViewerCodeLanguages", "UiSkeleton", "Icon", "ViewerToolButton"]) app.component(name, {render: () => null})
       app.mount("#app")
       window.changeDraft = () => editor.commands.setContent("<p>Changed draft</p>")
       window.sync = value => { synced.value = value }

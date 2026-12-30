@@ -64,7 +64,8 @@ const dropComments = computed(() => {
 })
 const githubComments = computed(() => new Map((github?.comments.value ?? []).map((comment) => [comment.id, comment])))
 const own = computed(() => state.threads.value.toSorted((left, right) => rank(group(left)) - rank(group(right))))
-const alone = { ...state, threads: own }
+const positions = computed(() => new Map([...props.outdated].map((id) => [id, { detached: true } as const])))
+const alone = { ...state, threads: own, positions }
 const merged = github && mergeComments(alone, own, github, activeSources)
 const panelState = computed(() => (linked.value && merged ? merged : alone))
 const can: CommentCan = (action, target) => {

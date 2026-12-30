@@ -55,9 +55,10 @@ import type {
   RelatedDrop,
   SiteReviewItem,
 } from "#shared/types"
-import { CommentSelectionBar } from "vite-hub/ui"
 import { createCommentVisibility } from "vite-hub/ui/headless"
 import "vite-hub/ui/styles/review.css"
+import type { CommentedText } from "~/composables/useViewerAnnotations"
+import type { EditorTool } from "~/utils/editor-tools"
 
 const {
   drop: currentDrop,
@@ -255,7 +256,7 @@ function showComments() {
   if (hasComments.value) showPanel("comments")
 }
 async function showChat(focus = true) {
-  if (!(await leaveText())) return
+  if (!(await finishTyping())) return
   popover.value = lightbox.value = null
   commentMode.value = false
   await nextTick()
@@ -266,7 +267,7 @@ async function showChat(focus = true) {
 }
 async function toggleSidebar() {
   if (reviewTab.value) return closeReview()
-  if (!(await leaveText())) return
+  if (!(await finishTyping())) return
   if (popover.value) await dismissPopover()
   commentMode.value = false
   await nextTick()
@@ -308,7 +309,7 @@ const usage = useUiUsage({
 })
 async function toggleCommentMode() {
   if (!hasComments.value || trashed.value) return
-  if (!(await leaveText())) return
+  if (!(await finishTyping())) return
   if (!canUseCommentMode.value) return toggleComments()
   commentMode.value = !commentMode.value
 }
@@ -332,7 +333,7 @@ async function focusCommentsPanel(selected?: string) {
   else panel?.focusComposer()
 }
 async function commentOnPage() {
-  if (!(await leaveText())) return
+  if (!(await finishTyping())) return
   popover.value = null
   if (canUseCommentMode.value) {
     if (commentsOpen.value) hideComments()
@@ -431,6 +432,7 @@ const {
   toggleOverlay,
   pressSelectionBar,
   commentOnSelection,
+  commentOn,
   pickImage,
   pen,
 } = annotations
@@ -594,6 +596,7 @@ const canEditDocument = computed(
 onNuxtReady(() => {
   if (canEditDocument.value) preloadEditor()
 })
+const chatBeside = computed(() => chatShown.value && !phone.value)
 const clickToEdit = computed(
   () =>
     canEditDocument.value &&
@@ -603,7 +606,7 @@ const clickToEdit = computed(
     !draftMode.value &&
     !commentMode.value &&
     !popover.value &&
-    !commentsOpen.value &&
+    (!commentsOpen.value || chatBeside.value) &&
     tool.value === "browse",
 )
 const editPoint = shallowRef<ReadEditPoint>()
@@ -700,6 +703,7 @@ async function showEditor() {
 }
 function onEditorFocused(inserted: boolean) {
   editorReady.value = true
+  format.value = undefined
   finishEditAt(inserted)
 }
 function cancelEditAt() {
@@ -708,6 +712,7 @@ function cancelEditAt() {
 }
 watch([editing, live.opening, live.writable], ([active, opening, writable]) => {
   if (!active) editorReady.value = false
+  if (!active && !opening) format.value = undefined
   if (editPoint.value && (!writable || (!active && !opening))) finishEditAt()
 })
 watch([() => drop.value.id, () => drop.value.version], () => {
@@ -743,6 +748,30 @@ async function finishTyping() {
   if (placed === undefined) offerCancelTyping()
   return placed === true
 }
+const format = shallowRef<{ text: CommentedText; tool: EditorTool }>()
+const canFormat = computed(() => canEditDocument.value && (selection.value?.quote.length ?? 0) < 490)
+function formatSelection(item: EditorTool) {
+  if (!selection.value) return
+  format.value = { text: selection.value, tool: item }
+  send({ type: "edit-layout" })
+  void startEdit()
+}
+const editorUnplaced = shallowRef(new Set<string>())
+const editorRef = useTemplateRef<{ reveal: (id: string) => void }>("editorRef")
+function escapeEditor() {
+  if (popover.value) popover.value = null
+  else if (commentsOpen.value) hideComments()
+  else void live.leave()
+}
+function openEditorThread(comment?: DropComment) {
+  if (comment) void focusComment(comment, { keepFocus: true })
+  else if (pinThread.value) popover.value = null
+}
+function placeInEditor({ left, top, right, bottom }: DOMRect, id?: string) {
+  const place = { rail: false, rect: { left, top, right, bottom } }
+  if (id) threadPlace.value = { id, ...place }
+  else draftPlace.value = place
+}
 async function leaveText() {
   return (await finishTyping()) && (!editing.value || live.leave())
 }
@@ -766,8 +795,10 @@ let editSourceStarting = false
 async function startEdit(point?: ReadEditPoint) {
   if (!canEditDocument.value || live.opening.value || editSourceStarting || writing.value) return
   commentMode.value = false
-  if (point) hideComments()
-  else closeComments()
+  if (!chatBeside.value) {
+    if (point) hideComments()
+    else closeComments()
+  }
   popover.value = null
   closeChanges()
   detailsPop.value = false
@@ -823,7 +854,7 @@ const pinned = computed(() =>
 
 let listBefore = false
 async function toggleAllComments() {
-  if (!(await leaveText())) return
+  if (!(await finishTyping())) return
   if (!popover.value) return toggleComments()
   listBefore = true
   popover.value = null
@@ -862,7 +893,7 @@ watch(
 const dockedThread = ref<string | null>(null)
 const threadSpot = computed(() => {
   const open = popover.value
-  if (open?.type !== "thread" || editing.value || trashed.value) return undefined
+  if (open?.type !== "thread" || trashed.value) return undefined
   if (lightbox.value)
     return open.x || open.y
       ? { rail: false, rect: { left: open.x - 12, top: open.y - 12, right: open.x + 12, bottom: open.y + 12 } }
@@ -912,12 +943,7 @@ const pinBubbleStyle = computed(() => {
 const floating = computed(
   () =>
     pinThread.value ||
-    (wide.value &&
-      commentsOpen.value &&
-      !editing.value &&
-      !trashed.value &&
-      !siteRef.value?.pending &&
-      popover.value?.type === "new"),
+    (wide.value && commentsOpen.value && !trashed.value && !siteRef.value?.pending && popover.value?.type === "new"),
 )
 const floatShown = computed(
   () =>
@@ -1197,12 +1223,13 @@ watch(ready, (loaded) => {
   if (id) send({ type: "heading", id })
 })
 
+const detached = computed(() => (editing.value ? editorUnplaced.value : unplaced.value))
 const outdated = computed(
   () =>
     new Set(
       comments.value
         .filter(
-          (comment) => comment.version < drop.value.version && (replaced(comment) || unplaced.value.has(comment.id)),
+          (comment) => comment.version < drop.value.version && (replaced(comment) || detached.value.has(comment.id)),
         )
         .map((comment) => comment.id),
     ),
@@ -2225,7 +2252,7 @@ const canMarkArea = computed(
     !lightbox.value &&
     (canDrawArea.value || (drop.value.canComment && siteRef.value?.canDraw && !siteRef.value.pending)),
 )
-const canUseCommentMode = computed(() => editing.value || (framed.value && canDrawArea.value && !shownVersion.value))
+const canUseCommentMode = computed(() => framed.value && canDrawArea.value && !shownVersion.value)
 const canCommentOnPage = computed(
   () =>
     hasComments.value &&
@@ -2463,7 +2490,10 @@ const { submit } = usePinSubmit({
   shotFor: (id) => annotations.shotFor(id),
   ready: () => Boolean(outbox.ready()),
   prepare: () => outbox.writable(),
-  addComment: state.addComment,
+  async addComment(...comment) {
+    if (editing.value && live.status.value === "connected") await live.save()
+    return state.addComment(...comment)
+  },
   closed: () => send({ type: "clear-selection" }),
   sent: showSent,
   fail: async (reason) => {
@@ -2594,6 +2624,10 @@ async function focusComment(comment: DropComment, { keepFocus: preserveFocus = f
     if (awaitingSpot.value) spotWait.start()
   }
   if (comment.kind === "page") return
+  if (editing.value) {
+    if (!preserveFocus) editorRef.value?.reveal(comment.id)
+    return
+  }
   if (comment.at !== null && video.value) {
     await until(videoRef)
       .toBeTruthy({ timeout: 5000 })
@@ -4018,7 +4052,7 @@ watch(
       :comment="threadComment"
       :linked-reply="textValue(route.query.reply)"
       :activity="threadComment && presence.threads.value.get(threadComment.n)"
-      :unplaced="drop.kind === 'markdown' && Boolean(threadComment && unplaced.has(threadComment.id))"
+      :unplaced="drop.kind === 'markdown' && Boolean(threadComment && detached.has(threadComment.id))"
       :screenshot="threadComment ? screenshots.get(threadComment.id) : undefined"
       :pending="popover.type === 'new' ? popover.pending : undefined"
       :draft="popover.type === 'new' ? popover.body : undefined"
@@ -4206,6 +4240,7 @@ watch(
             <LazyViewerEditor
               v-if="editing"
               v-show="editorReady"
+              ref="editorRef"
               class="order-last"
               :drop-id="drop.id"
               :editor="live.editor.value"
@@ -4215,7 +4250,17 @@ watch(
               :commands="handoff.commands"
               @reveal="showEditor"
               @focused="onEditorFocused"
-              @escape="live.leave"
+              @escape="escapeEditor"
+              :can-comment="drop.canComment"
+              :comments="pinned"
+              :popover="popover"
+              :marked="overlays.pins"
+              :format="format"
+              @scroll="(by) => card?.scrollBy(0, by)"
+              @unplaced="(ids) => (editorUnplaced = ids)"
+              @comment="commentOn"
+              @thread="openEditorThread"
+              @place="placeInEditor"
               :refused="live.refused.value !== undefined"
               :synced="live.synced.value && !composingKeys"
               :column="editorColumn"
@@ -4552,7 +4597,12 @@ watch(
                 :class="docked && 'mb-1'"
                 @pointerdown.prevent="pressSelectionBar"
               >
-                <CommentSelectionBar suggest @comment="commentOnSelection()" @suggest="commentOnSelection(true)" />
+                <ViewerSelectionBar
+                  :can-edit="canFormat"
+                  @comment="commentOnSelection()"
+                  @suggest="commentOnSelection(true)"
+                  @format="formatSelection"
+                />
               </div>
             </template>
             <template v-if="canDock" #bar>
@@ -4974,7 +5024,12 @@ watch(
       class="fixed z-30 w-max -translate-x-1/2 -translate-y-full"
       :style="selectionBarStyle"
     >
-      <CommentSelectionBar suggest @comment="commentOnSelection()" @suggest="commentOnSelection(true)" />
+      <ViewerSelectionBar
+        :can-edit="canFormat"
+        @comment="commentOnSelection()"
+        @suggest="commentOnSelection(true)"
+        @format="formatSelection"
+      />
     </div>
     <p aria-live="polite" class="sr-only">
       {{ selection ? "Text selected. Press C to comment on it, or E to suggest new words." : "" }}

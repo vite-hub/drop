@@ -1,0 +1,158 @@
+import type { Transaction } from "@tiptap/pm/state"
+import type { Editor } from "@tiptap/vue-3"
+import { createCommentTargets, createCommentText } from "vite-hub/comments/anchor"
+import type { DropComment } from "#shared/types"
+import type { CommentedText, ViewerPopover } from "./useViewerAnnotations"
+
+const QUOTE = {
+  trim: true,
+  rendered: true,
+  skip: "style, script, annotation, mphantom, .ProseMirror-widget, .collaboration-carets__caret",
+}
+const HIGHLIGHTS = ["vh-comment", "vh-comment-resolved", "vh-comment-active", "vh-comment-draft"] as const
+
+const show = (name: (typeof HIGHLIGHTS)[number], ranges: Range[]) => CSS.highlights.set(name, new Highlight(...ranges))
+function clear() {
+  for (const name of HIGHLIGHTS) CSS.highlights?.delete(name)
+}
+function rangeOf({ view }: Editor, from: number, to: number) {
+  const range = document.createRange()
+  const start = view.domAtPos(from, 1)
+  const end = view.domAtPos(to, -1)
+  range.setStart(start.node, start.offset)
+  range.setEnd(end.node, end.offset)
+  return range
+}
+
+export function useEditorComments(
+  editor: () => Editor | undefined,
+  options: {
+    comments: () => readonly DropComment[]
+    open: () => ViewerPopover | null
+    marked: () => boolean
+    place: (rect: DOMRect, id?: string) => void
+    unplaced: (ids: Set<string>) => void
+  },
+) {
+  const text = createCommentText()
+  const targets = createCommentTargets()
+  let draft: { from: number; to: number } | undefined
+  let found: { comment: DropComment; range: Range }[] = []
+
+  function locate({ view }: Editor, exact: string, { prefix = "", suffix = "" } = {}) {
+    const match = text.locate(view.dom, { exact, prefix, suffix }, QUOTE)
+    return match && !match.ambiguous ? match.range : undefined
+  }
+  const openThread = () => {
+    const open = options.open()
+    return open?.type === "thread" ? open.id : undefined
+  }
+  function draftRange() {
+    const current = editor()
+    return current && draft && options.open()?.type === "new" ? rangeOf(current, draft.from, draft.to) : undefined
+  }
+
+  function place() {
+    const id = openThread()
+    const range = draftRange() ?? found.find(({ comment }) => comment.id === id)?.range
+    if (range) options.place(range.getBoundingClientRect(), id)
+  }
+  function mark() {
+    const current = editor()
+    if (!current || current.isDestroyed) return
+    const quoted = options.comments().filter((comment) => comment.kind === "text" && comment.quote)
+    found = quoted.flatMap((comment) => {
+      const range = locate(current, comment.quote!, comment.quoteContext)
+      return range ? [{ comment, range }] : []
+    })
+    options.unplaced(new Set(quoted.filter((one) => !found.some(({ comment }) => comment === one)).map(({ id }) => id)))
+    place()
+    if (!CSS.highlights) return
+    const id = openThread()
+    const writing = draftRange()
+    const ranges = (pick: (comment: DropComment) => boolean) =>
+      found.filter(({ comment }) => pick(comment)).map(({ range }) => range)
+    show("vh-comment-active", id ? ranges((comment) => comment.id === id) : [])
+    show("vh-comment-draft", writing ? [writing] : [])
+    show("vh-comment", options.marked() ? ranges((comment) => comment.id !== id && !comment.resolved) : [])
+    show("vh-comment-resolved", options.marked() ? ranges((comment) => comment.id !== id && comment.resolved) : [])
+  }
+  const markSoon = useDebounceFn(mark, 150)
+
+  function moved({ transaction }: { transaction: Transaction }) {
+    if (!transaction.docChanged) return
+    if (draft) draft = { from: transaction.mapping.map(draft.from), to: transaction.mapping.map(draft.to) }
+    void markSoon()
+  }
+  watch(
+    editor,
+    (current, _, onCleanup) => {
+      if (!current) return
+      current.on("transaction", moved)
+      onCleanup(() => current.off("transaction", moved))
+    },
+    { immediate: true },
+  )
+  watch([options.comments, options.marked], mark, { flush: "post" })
+  watch(
+    options.open,
+    (open, before) => {
+      mark()
+      if (open || !before) return
+      const at = draft?.to
+      draft = undefined
+      if (document.activeElement === document.body) editor()?.commands.focus(at)
+    },
+    { flush: "post" },
+  )
+  onMounted(mark)
+  useEventListener(["scroll", "resize"], place, { capture: true, passive: true })
+  onScopeDispose(clear)
+
+  function selected(): CommentedText | undefined {
+    const current = editor()
+    if (!current || current.state.selection.empty) return
+    const { from, to } = current.state.selection
+    const range = rangeOf(current, from, to)
+    const { exact, prefix, suffix } = text.capture(current.view.dom, range, {
+      ...QUOTE,
+      selectedText: current.state.doc.textBetween(from, to, " ", " ").trim().replace(/\s+/g, " "),
+      maxLength: 500,
+    })
+    if (!exact) return
+    draft = { from, to }
+    const { node } = current.view.domAtPos(from, 1)
+    const block = node instanceof Element ? node : node.parentElement!
+    return {
+      quote: exact,
+      quoteContext: { prefix, suffix },
+      selector: "article",
+      label: targets.labelOf(block),
+      rect: range.getBoundingClientRect(),
+    }
+  }
+  function select({ quote, quoteContext }: CommentedText) {
+    const current = editor()
+    const range = current && locate(current, quote, quoteContext)
+    if (!current || !range) return
+    current.commands.setTextSelection({
+      from: current.view.posAtDOM(range.startContainer, range.startOffset),
+      to: current.view.posAtDOM(range.endContainer, range.endOffset),
+    })
+    return range.getBoundingClientRect()
+  }
+  function commentAt({ clientX: x, clientY: y }: MouseEvent) {
+    if (!options.marked()) return
+    return found.find(({ range }) =>
+      Array.from(range.getClientRects()).some(
+        (rect) => x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom,
+      ),
+    )?.comment
+  }
+  function reveal(id: string) {
+    found
+      .find(({ comment }) => comment.id === id)
+      ?.range.startContainer.parentElement?.scrollIntoView({ block: "center" })
+  }
+  return { selected, select, commentAt, reveal }
+}

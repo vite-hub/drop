@@ -17,7 +17,10 @@ const show = transpileModule(
 ).outputText
 const toggleArea = source.match(/function toggleCommentArea\(\) \{[\s\S]*?\n\}/)[0]
 const annotationSource = readFileSync(new URL("../../app/composables/useViewerAnnotations.ts", import.meta.url), "utf8")
-const select = annotationSource.match(/function commentOnSelection\(suggest = false\) \{[\s\S]*?\n  \}/)[0]
+const select = transpileModule(
+  annotationSource.match(/function commentOnSelection\([\s\S]*?\n  \}\n\n  function commentOn\([\s\S]*?\n  \}/)[0],
+  {},
+).outputText
 const shown = transpileModule(
   source.match(/const visibility = createCommentVisibility\([\s\S]*?\nconst showSent = .*\n/)[0],
   {},

@@ -123,6 +123,7 @@ test("live edit fetches raw Markdown on demand when content is omitted", async (
     "preloadEditor",
     `
     let editPreview
+    const chatBeside = ref(false)
     ${handlers}
     ${editAtSource}
     ${startEditSource}
