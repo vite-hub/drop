@@ -144,7 +144,7 @@ const openOptions = () => browser.runtime.openOptionsPage()
 
 <template>
   <main class="flex w-80 flex-col text-sm text-pretty">
-    <header class="flex items-center gap-3 border-b border-default py-2 pr-2 pl-4">
+    <header class="flex items-center gap-3 border-default py-2 pr-2 pl-4 not-last:border-b">
       <DropMark class="h-4 w-7 shrink-0" />
       <h1 class="min-w-0 flex-1 truncate font-medium text-highlighted" :title="siteHost" data-testid="site">
         {{ title }}
