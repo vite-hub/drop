@@ -799,6 +799,34 @@ for (const screenshot of [undefined, PNG]) {
     assert.equal(objects.size, screenshot ? 2 : 1)
   })
 
+  test(`a lost commit response preserves a review and its images${screenshot ? " with a screenshot" : ""}`, async () => {
+    site()
+    const { body } = await token(SITE, { name: "Ole" })
+    const data = { requestId: crypto.randomUUID() }
+    const options = { screenshot, images: [PNG] }
+    const batch = state.db.batch.bind(state.db)
+    let saved
+    vi.spyOn(state.db, "batch").mockImplementation(async (queries) => {
+      const result = await batch(queries)
+      if (!saved && queries.some((query) => query.toSQL().sql.startsWith('insert into "vitehub_comment_messages"'))) {
+        saved = threads()[0]
+        throw new Error("The database reply was lost after commit")
+      }
+      return result
+    })
+    assert.equal((await comment(body.token, data, options)).status, 200)
+    assert.ok(saved)
+    assert.equal((await comment(body.token, data, options)).status, 200)
+    assert.deepEqual(
+      threads().map((thread) => thread.id),
+      [saved.id],
+    )
+    const listed = (await json(await count(body.token, "/pricing?plan=pro"))).threads
+    assert.equal(listed.length, 1)
+    assert.equal(listed[0].images.length, 1)
+    assert.equal(objects.size, screenshot ? 2 : 1)
+  })
+
   test(`an in-flight review POST and its resend persist once${screenshot ? " with a screenshot" : ""}`, async () => {
     site()
     const { body } = await token(SITE, { name: "Ole" })
@@ -893,6 +921,30 @@ for (const screenshot of [undefined, PNG]) {
       assert.equal(objects.size, screenshot ? 2 : 1)
     })
   }
+
+  test(`a lost finalization response keeps the published review${screenshot ? " with a screenshot" : ""}`, async () => {
+    site()
+    const { body } = await token(SITE, { name: "Ole" })
+    const data = { requestId: crypto.randomUUID() }
+    const options = { screenshot, images: [PNG] }
+    const client = state.db.session.client
+    const run = client.run.bind(client)
+    let published
+    vi.spyOn(client, "run").mockImplementation(async (...args) => {
+      const result = await run(...args)
+      if (!published && args[0].startsWith('update "vitehub_comment_threads"') && args[0].includes("json_remove")) {
+        published = threads()[0]
+        throw new Error("The database reply was lost after finalization")
+      }
+      return result
+    })
+    assert.equal((await comment(body.token, data, options)).status, 200)
+    assert.ok(published)
+    assert.equal((await comment(body.token, data, options)).status, 200)
+    assert.equal(threads().length, 1)
+    assert.equal(threads()[0].id, published.id)
+    assert.equal(objects.size, screenshot ? 2 : 1)
+  })
 
   test(`failed review finalization removes stored images and releases its claim${screenshot ? " with a screenshot" : ""}`, async () => {
     site()
