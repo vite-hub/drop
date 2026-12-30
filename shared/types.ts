@@ -659,6 +659,7 @@ export interface Viewer {
   publicLinks: boolean
   skills: number
   consoleUsers?: string
+  homeLink?: { label: string; href: string }
   teams?: ViewerTeam[]
   billing?: { freeMembers: number; annual: boolean }
   paid?: boolean
