@@ -223,7 +223,7 @@ export async function storeImages(
           .values(rows.map((row, index) => ({ dropId: row.id, commentId: "", replyId: null, createdAt: now + index }))),
       ])
     } catch (error) {
-      if (stored.length) {
+      if (stored.length && quota.canDiscard()) {
         const [cleanupError] = await blob.delete(stored)
         if (cleanupError)
           background.error({ action: "comment-image-cleanup", error: cleanupError.message, keys: stored.length })

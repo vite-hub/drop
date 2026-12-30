@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { beforeEach, test } from "vite-plus/test"
+import { beforeEach, test, vi } from "vite-plus/test"
 import { H3Event, toResponse } from "vite-hub/server"
 import { createMcpHandler } from "nitro-mcp-toolkit"
 import { event, insertDrop, objects, sql, state, migrate, reset, who } from "../cost/harness.mjs"
@@ -61,6 +61,54 @@ async function twoVersions() {
   await call(publish, { previous: doc.id, markdown: "# Plan\n\nTwo", note: "Someone else's" })
   return doc
 }
+
+test("a version and its previous source stay readable when the database reply is lost after commit", async () => {
+  const doc = (await call(publish, { markdown: "# Plan\n\nOriginal source", note: "First", lifetime: "review" }))
+    .structuredContent
+  const batch = state.db.batch.bind(state.db)
+  let interrupted = false
+  vi.spyOn(state.db, "batch").mockImplementation(async (queries) => {
+    const result = await batch(queries)
+    if (!interrupted && queries.some((query) => query.toSQL().sql.startsWith('insert into "drop_versions"'))) {
+      interrupted = true
+      throw new Error("The database reply was lost after commit")
+    }
+    return result
+  })
+
+  await call(publish, { previous: doc.id, base: 1, markdown: "# Plan\n\nRevised source", note: "Second" })
+  assert.ok(interrupted, "the database batch committed and its reply was lost")
+  assert.deepEqual(versions(doc.id), [2, 1])
+
+  const latest = await call(readDrop, { id: doc.id })
+  assert.match(latest.content?.[0]?.text ?? latest.message, /Revised source/)
+  const pinned = await call(readDrop, { id: `${doc.url}?v=1` })
+  assert.match(pinned.content?.[0]?.text ?? pinned.message, /Original source/)
+})
+
+test("a version can be retried after its database batch times out and arrives late", async () => {
+  state.quotasEnabled = true
+  const doc = (await call(publish, { markdown: "# Plan\n\nOriginal source", note: "First", lifetime: "review" }))
+    .structuredContent
+  const update = { previous: doc.id, base: 1, markdown: "# Plan\n\nRevised source", note: "Second" }
+  const batch = state.db.batch.bind(state.db)
+  let lateBatch
+  vi.spyOn(state.db, "batch").mockImplementation(async (queries) => {
+    if (!lateBatch && queries.some((query) => query.toSQL().sql.startsWith('insert into "drop_versions"'))) {
+      lateBatch = () => batch(queries)
+      throw new Error("The database batch was interrupted before commit")
+    }
+    return batch(queries)
+  })
+
+  assert.equal((await call(publish, update)).isError, true)
+  assert.ok(lateBatch)
+  await assert.rejects(lateBatch, /CHECK constraint failed/)
+  assert.deepEqual(versions(doc.id), [1, 0])
+  assert.equal(objects.size, 1, "an interrupted publish releases its staged source")
+  const retried = await call(publish, update)
+  assert.equal(retried.structuredContent?.version, 2, retried.message)
+})
 
 test("a stale base is refused with a conflict that names the latest, and publishes nothing", async () => {
   const doc = await twoVersions()

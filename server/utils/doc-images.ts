@@ -265,7 +265,7 @@ export async function storeDocImage(
       try {
         await quota.commit([db.insert(drops).values(row)])
       } catch (error) {
-        await deleteBlobKeys([ticket.b], ticket.e)
+        if (quota.canDiscard()) await deleteBlobKeys([ticket.b], ticket.e)
         throw error
       }
       return row

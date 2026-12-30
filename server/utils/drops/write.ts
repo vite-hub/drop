@@ -626,7 +626,7 @@ export async function createDocDrop(
           ),
         )
       } catch (error) {
-        await deleteBlobKeys([key])
+        if (quota.canDiscard()) await deleteBlobKeys([key])
         if (previous && /unique|constraint/i.test(String(error)))
           throw new HTTPError({
             status: 409,
@@ -818,7 +818,6 @@ export async function publishApp(
     event,
     async (quota) => {
       const stagedKeys: string[] = []
-      let committedPublish = false
       try {
         let failed = false
         const put = async () => {
@@ -917,7 +916,6 @@ export async function publishApp(
             ...quota.fileInserts(fileRows),
             ...(folder ? [touchFolder(folder.id, now)] : []),
           ])
-          committedPublish = true
         } else {
           const update = db
             .update(drops)
@@ -981,7 +979,6 @@ export async function publishApp(
             [...consume, update, ...session, ...deletes, ...inserts],
             exists(db.select({ id: drops.id }).from(drops).where(won)),
           )
-          committedPublish = true
           const live = new Set(fileRows.map((file) => file.blobKey))
           await deleteBlobKeys([
             ...old.filter((file) => !live.has(file.blobKey)).map((file) => file.blobKey),
@@ -993,9 +990,7 @@ export async function publishApp(
         logDrop(event, next, { change: "publish" })
         return Object.assign(next, { warnings: appLinkIssues(linkedText(encoded), paths), paths })
       } catch (error) {
-        if (!committedPublish) {
-          await deleteBlobKeys(stagedKeys)
-        }
+        if (quota.canDiscard()) await deleteBlobKeys(stagedKeys)
         if (row && !v.is(Unavailable, error) && /unique|constraint/i.test(String(error)))
           throw new HTTPError({
             status: 409,
