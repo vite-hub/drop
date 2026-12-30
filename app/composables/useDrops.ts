@@ -112,6 +112,10 @@ const refreshAfterCreate = (parent?: Pick<DropSummary, "id">) => {
   void refreshNuxtData([...LISTS, keys.usage, ...(parent ? [keys.folder(parent.id), keys.drop(parent.id)] : [])])
 }
 
+function expiry({ lifetime, expiresAt, keepReason }: DropSummary) {
+  return { lifetime, expiresAt, keepReason }
+}
+
 export function useDropActions() {
   const { data: cached } = useNuxtData<DropSummary[]>(keys.drops)
   const { data: tree } = useNuxtData<DropTree>(keys.tree)
@@ -129,7 +133,11 @@ export function useDropActions() {
   const revisions = (id: string) =>
     Object.keys(nuxtApp.payload.data).filter((key) => key.startsWith(`${keys.drop(id)}@`))
   const details = (id: string) => [keys.drop(id), ...revisions(id)]
-  const refreshKeys = (id: string) => (deferDropRefresh(nuxtApp, id) ? revisions(id) : details(id))
+  function refreshKeys(id: string, metadata: Partial<DropDetail>) {
+    if (!deferDropRefresh(nuxtApp, id)) return details(id)
+    editDetail(keys.drop(id), (detail) => ({ ...detail, ...metadata }))
+    return revisions(id)
+  }
 
   const patch = (id: string, change: Partial<DropSummary>) =>
     edit((list) => list.map((drop) => (drop.id === id ? { ...drop, ...change } : drop)))
@@ -232,12 +240,18 @@ export function useDropActions() {
     }
   }
 
-  async function setLifetime(drop: Pick<DropSummary, "id">, change: { lifetime?: Lifetime; renew?: true }) {
+  async function setLifetime(
+    drop: Pick<DropSummary, "id">,
+    change: { lifetime?: Lifetime; renew?: true },
+    cardId = drop.id,
+  ) {
     try {
       const result = await $fetch<DropSummary>(`/api/drops/${drop.id}`, { method: "PATCH", body: change })
       invalidatePrefetchedDrop(result)
       patch(drop.id, result)
-      await refreshNuxtData([...refreshKeys(drop.id), keys.pinned])
+      const targets = refreshKeys(drop.id, expiry(result))
+      if (cardId !== drop.id) targets.push(...refreshKeys(cardId, expiry(result)))
+      await refreshNuxtData([...targets, keys.pinned])
       return true
     } catch (error) {
       notify.fail("Couldn't change this drop's lifetime", error)
@@ -251,7 +265,7 @@ export function useDropActions() {
       invalidatePrefetchedDrop(result)
       patch(drop.id, result)
       await refreshNuxtData([
-        ...refreshKeys(drop.id),
+        ...refreshKeys(drop.id, { title: result.title, slug: result.slug }),
         keys.sharedWithMe,
         keys.pinned,
         ...(drop.parentId ? [keys.folder(drop.parentId)] : []),
@@ -461,14 +475,28 @@ export function useDropActions() {
     folder: Pick<DropSummary, "id" | "title"> | null,
   ) {
     try {
-      const moved = await $fetch<DropSummary & EmbedCheck>(`/api/drops/${drop.id}`, {
-        method: "PATCH",
-        body: { folder: folder?.id ?? null },
-      })
+      const moved = await $fetch<DropSummary & EmbedCheck & Pick<DropDetail, "ancestors" | "lifetimeFixed">>(
+        `/api/drops/${drop.id}`,
+        {
+          method: "PATCH",
+          body: { folder: folder?.id ?? null },
+        },
+      )
       invalidatePrefetchedDrop(moved)
       useEventBus("drop:moved").emit()
       const around = [drop.parentId, folder?.id].flatMap((id) => (id == null ? [] : [keys.drop(id)]))
-      await refreshNuxtData([...LISTS, keys.pinned, ...refreshKeys(drop.id), ...around, ...folders()])
+      const { parentId, ancestors, lifetimeFixed, share, sharedFrom, ownShare, team } = moved
+      const targets = refreshKeys(drop.id, {
+        parentId,
+        ancestors,
+        lifetimeFixed,
+        share,
+        sharedFrom,
+        ownShare,
+        team,
+        ...expiry(moved),
+      })
+      await refreshNuxtData([...LISTS, keys.pinned, ...targets, ...around, ...folders()])
       notify.done(folder ? `Moved to ${folder.title}` : "Moved to the top")
       notify.privateEmbeds(moved)
       return true
@@ -480,10 +508,6 @@ export function useDropActions() {
 
   return {
     upload,
-    refreshDetails: async (id: string) => {
-      const targets = refreshKeys(id)
-      if (targets.length) await refreshNuxtData(targets)
-    },
     setShare,
     setLifetime,
     rename,

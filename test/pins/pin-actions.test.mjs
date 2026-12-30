@@ -50,6 +50,31 @@ function setup(data, fetch) {
   return refresh
 }
 
+test("a held design keeps its document while metadata and folder lifetime change", async () => {
+  const key = keys.drop("doc")
+  const data = { [key]: { id: "doc", version: 1, title: "Before", content: "original" } }
+  const folder = { id: "folder", title: "New folder" }
+  const result = { id: "doc", title: "After", version: 2, content: "published", lifetime: "keep", expiresAt: null }
+  const refresh = setup(data, async () => result)
+  vi.stubGlobal("deferDropRefresh", (_, id) => id === "doc")
+  const actions = useDropActions()
+  await actions.rename(data[key], "After")
+  assert.equal(data[key].title, "After")
+  await actions.setLifetime(data[key], { lifetime: "keep" })
+  assert.equal(data[key].expiresAt, null)
+  Object.assign(result, { parentId: folder.id, ancestors: [folder], expiresAt: 123 })
+  await actions.move(data[key], folder)
+  assert.equal(data[key].parentId, folder.id)
+  assert.deepEqual(data[key].ancestors, [folder])
+  assert.equal(data[key].expiresAt, 123)
+  Object.assign(result, { id: folder.id, expiresAt: 456 })
+  await actions.setLifetime(folder, { renew: true }, "doc")
+  assert.equal(data[key].expiresAt, 456)
+  assert.equal(data[key].version, 1)
+  assert.equal(data[key].content, "original")
+  assert.ok(!refresh.mock.calls.flat(2).includes(key))
+})
+
 test("moving a card out of a folder signals the open Inbox to reload membership", async () => {
   const doc = { id: "doc", title: "Task", parentId: "folder" }
   setup({}, async () => ({ ...doc, parentId: null }))
