@@ -2158,6 +2158,7 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
   const copy = panel.getByRole("button", { name: "Copy link", exact: true })
   const access = panel.getByRole("radiogroup", { name: "Who can open it" })
   const option = (name) => access.getByRole("radio", { name, exact: true })
+  assert.ok(await panel.getByText(/anyone with the link open this drop/).isVisible())
   assert.ok(await option("Restricted").isChecked())
   assert.ok(await copy.isEnabled())
   for (const [label, hint] of [

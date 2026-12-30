@@ -2,11 +2,11 @@
 import { isPublic, LINK_LABELS, type Share, SHARE_LABELS } from "#shared/share"
 import type { DropDetail } from "#shared/types"
 
-const { drop } = defineProps<{ drop: DropDetail }>()
-const { setShare } = useDropActions()
+const { drop } = defineProps<{ drop: DropDetail; saving: boolean; failure?: string }>()
+const emit = defineEmits<{ pick: [next?: Share] }>()
 const { data: me } = useMe()
-const notify = useNotify()
 const hintId = useId()
+const permsId = useId()
 
 const own = computed<Share>(() => drop.ownShare ?? drop.share)
 const forTeam = computed(() => me.value?.mode === "team" || Boolean(drop.team))
@@ -20,37 +20,24 @@ const items = computed(() =>
     : choices.value.map((item) => ({ ...item, label: LINK_LABELS[item.value] ?? item.label })),
 )
 
-const saving = ref(false)
-const failure = ref<string>()
-let active = true
-onBeforeUnmount(() => {
-  active = false
-})
-
-async function pick(next?: Share) {
-  if (!next || saving.value || next === own.value) return
-  failure.value = undefined
-  saving.value = true
-  await setShare(drop, next, (error) => {
-    if (active) failure.value = notify.problem(error, "Couldn't change sharing")
-    else notify.fail("Couldn't change sharing", error)
-  })
-  saving.value = false
-}
+const explainLink = computed(() => !withTeam.value && choices.value.some((item) => isPublic(item.value)))
 </script>
 
 <template>
   <div>
+    <p v-if="drop.isOwner && explainLink" :id="permsId" class="mb-2 text-sm text-muted">
+      Any option except Restricted lets anyone with the link open this drop. Editing requires sign-in.
+    </p>
     <UiSegmented
       v-if="drop.isOwner"
       aria-label="Who can open it"
       :aria-busy="saving"
-      :aria-describedby="hintId"
+      :aria-describedby="explainLink ? `${permsId} ${hintId}` : hintId"
       :columns="withTeam ? 3 : undefined"
       :items="items"
       manual
       :model-value="own"
-      @update:model-value="pick"
+      @update:model-value="emit('pick', $event)"
     />
     <p v-else class="text-sm font-medium text-highlighted">
       {{ drop.shareReview ? (forTeam ? "Team access" : "Restricted") : SHARE_LABELS[drop.share] }}
