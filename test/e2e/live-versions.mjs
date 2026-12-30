@@ -2162,7 +2162,7 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
   for (const [label, hint] of [
     ["Public link", "Sign in to comment"],
     ["Public comments", "without signing in"],
-    ["Public editing", "Signed-in people and their agents"],
+    ["Public editing", "Signed-in users and their agents"],
     ["Restricted", "Copying the link"],
   ]) {
     await access.click()
