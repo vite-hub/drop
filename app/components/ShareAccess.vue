@@ -26,7 +26,8 @@ const explainLink = computed(() => !withTeam.value && choices.value.some((item) 
 <template>
   <div>
     <p v-if="drop.isOwner && explainLink" :id="permsId" class="mb-2 text-sm text-muted">
-      Any option except Restricted lets anyone with the link open this drop. Editing requires sign-in.
+      Options other than Restricted are public to anyone with the link. Editing requires sign-in.
+      <span v-if="drop.shareReview">Public access requires admin approval.</span>
     </p>
     <UiSegmented
       v-if="drop.isOwner"
