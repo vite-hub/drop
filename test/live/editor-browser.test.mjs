@@ -56,7 +56,7 @@ async function editorBundle() {
         if (await buffer.wait()) window.location.hash = "next"
       }
       const app = createApp({render: () => h(Viewer, {
-        editor, firstKeys, commands: buffer.commands, synced: synced.value, refused: refused.value, dropId: "example", comments: [], popover: null,
+        editor, firstKeys, commands: buffer.commands, synced: synced.value, refused: refused.value, dropId: "example", comments: [], popover: null, marked: false, shownWhileHidden: [],
         onFocused: inserted => { window.handoff = inserted; window.focusedAtHandoff = editor.view.hasFocus(); window.buffered = buffer.finish(inserted) },
         onEscape: () => { window.leftEditor = true },
         source: "The **coast**.\\n\\nThe **coast**.\\n",

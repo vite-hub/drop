@@ -772,6 +772,10 @@ function openEditorThread(comment?: DropComment) {
   if (comment) void focusComment(comment, { keepFocus: true })
   else if (pinThread.value) popover.value = null
 }
+function updateEditorAnchors(ids: Set<string>) {
+  editorUnplaced.value = ids
+  if (threadPlace.value && ids.has(threadPlace.value.id)) threadPlace.value = null
+}
 function placeInEditor({ left, top, right, bottom }: DOMRect, id?: string) {
   const place = { rail: false, rect: { left, top, right, bottom } }
   if (id) threadPlace.value = { id, ...place }
@@ -4038,6 +4042,7 @@ watch(
       :can-comment="canCommentOnPage"
       :comments="panelComments"
       :outdated="outdated"
+      :detached="detached"
       :screenshots="screenshots"
       :unsent="delivery.reasonByThread"
       :recovery-count="recoveryCount"
@@ -4274,9 +4279,10 @@ watch(
               :comments="pinned"
               :popover="popover"
               :marked="overlays.pins"
+              :shown-while-hidden="shownWhileHidden"
               :format="format"
               @scroll="(by) => card?.scrollBy(0, by)"
-              @unplaced="(ids) => (editorUnplaced = ids)"
+              @unplaced="updateEditorAnchors"
               @comment="commentOn"
               @thread="openEditorThread"
               @place="placeInEditor"

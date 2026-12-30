@@ -33,6 +33,7 @@ const props = defineProps<{
   comments: readonly DropComment[]
   popover: ViewerPopover | null
   marked: boolean
+  shownWhileHidden: readonly string[]
   format?: { text: CommentedText; tool: EditorTool }
 }>()
 const notify = useNotify()
@@ -58,6 +59,7 @@ const comments = useEditorComments(() => props.editor, {
   comments: () => props.comments,
   open: () => props.popover,
   marked: () => props.marked,
+  shownWhileHidden: () => props.shownWhileHidden,
   place: (rect, id) => emit("place", rect, id),
   unplaced: (ids) => emit("unplaced", ids),
 })

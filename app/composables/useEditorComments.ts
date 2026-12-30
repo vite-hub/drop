@@ -30,6 +30,7 @@ export function useEditorComments(
     comments: () => readonly DropComment[]
     open: () => ViewerPopover | null
     marked: () => boolean
+    shownWhileHidden: () => readonly string[]
     place: (rect: DOMRect, id?: string) => void
     unplaced: (ids: Set<string>) => void
   },
@@ -71,6 +72,9 @@ export function useEditorComments(
     const range = draftRange() ?? found.find(({ comment }) => comment.id === id)?.range
     if (range) options.place(range.getBoundingClientRect(), id)
   }
+  function visible(comment: DropComment) {
+    return options.marked() || options.shownWhileHidden().includes(comment.id)
+  }
   function mark() {
     const current = editor()
     if (!current || current.isDestroyed) return
@@ -88,8 +92,8 @@ export function useEditorComments(
       found.filter(({ comment }) => pick(comment)).map(({ range }) => range)
     show("vh-comment-active", id ? ranges((comment) => comment.id === id) : [])
     show("vh-comment-draft", writing ? [writing] : [])
-    show("vh-comment", options.marked() ? ranges((comment) => comment.id !== id && !comment.resolved) : [])
-    show("vh-comment-resolved", options.marked() ? ranges((comment) => comment.id !== id && comment.resolved) : [])
+    show("vh-comment", ranges((comment) => comment.id !== id && visible(comment) && !comment.resolved))
+    show("vh-comment-resolved", ranges((comment) => comment.id !== id && visible(comment) && comment.resolved))
   }
   const markSoon = useDebounceFn(mark, 150)
 
@@ -107,7 +111,7 @@ export function useEditorComments(
     },
     { immediate: true },
   )
-  watch([options.comments, options.marked], mark, { flush: "post" })
+  watch([options.comments, options.marked, options.shownWhileHidden], mark, { flush: "post" })
   watch(
     options.open,
     (open, before) => {
@@ -171,11 +175,12 @@ export function useEditorComments(
     return range.getBoundingClientRect()
   }
   function commentAt({ clientX: x, clientY: y }: MouseEvent) {
-    if (!options.marked()) return
-    return found.find(({ range }) =>
-      Array.from(range.getClientRects()).some(
-        (rect) => x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom,
-      ),
+    return found.find(
+      ({ comment, range }) =>
+        visible(comment) &&
+        Array.from(range.getClientRects()).some(
+          (rect) => x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom,
+        ),
     )?.comment
   }
   function reveal(id: string) {

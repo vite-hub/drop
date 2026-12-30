@@ -936,6 +936,11 @@ await step("5j. Markdown: selected text is commented on and formatted without le
   await page.getByText("Which one?").first().waitFor({ timeout: WAIT })
   check(!(await page.getByText("Detached", { exact: true }).count()), "the comment is still on its text")
   check(await editor.isVisible(), "the editor stays open")
+  await editor.getByText("Second stop.", { exact: true }).click({ position: { x: 110, y: 8 } })
+  await page.keyboard.press("Home")
+  await page.keyboard.press("Shift+End")
+  await page.keyboard.press("Backspace")
+  await page.getByText("Detached", { exact: true }).first().waitFor({ timeout: WAIT })
   await page.close()
 })
 
