@@ -425,22 +425,23 @@ async function openChat(page) {
   await page.locator(".launcher").getByRole("button", { name: "Chat", exact: true }).click({ timeout: WAIT })
 }
 
-await step("4. Markdown: a draft answer holds a publish until the question folds", async (check) => {
+await step("4. Markdown: a draft answer holds a publish until its reply is cancelled", async (check) => {
   const poll = "\n\n::poll{#layout}\nWhich layout?\n\n- [ ] Tabs\n- [ ] Sidebar\n::"
   const { reader, writer, next } = await openReaders(V1, { poll })
   await openChat(writer)
-  const field = writer.getByRole("textbox", { name: "Your own answer" })
+  await writer.getByRole("button", { name: "Reply to: Which layout?" }).click({ timeout: WAIT })
+  const field = writer.getByRole("textbox", { name: "Message" })
   const draft = "A different layout for the first version"
   await field.fill(draft)
 
   await next(V2)
   await checkHeld(check, reader, writer, V1, V2)
   check((await field.inputValue()) === draft, "the draft answer is untouched")
-  await writer.getByRole("button", { name: "Fold", exact: true }).click()
-  check(await shows(writer, V2), "the new version shows after folding the question")
+  await writer.getByRole("button", { name: "Cancel the reply" }).click()
+  check(await shows(writer, V2), "the new version shows after cancelling the reply")
 })
 
-await step("4b. Markdown: a second multi-select poll opens its own row in new and open Chat", async (check) => {
+await step("4b. Markdown: a second multi-select poll opens on its own message in new and open Chat", async (check) => {
   const poll = ["layout", "colors"]
     .map((id) => `\n\n::poll{#${id} multiple}\nChoose ${id}\n\n- [ ] One\n- [ ] Two\n::`)
     .join("")
@@ -448,12 +449,12 @@ await step("4b. Markdown: a second multi-select poll opens its own row in new an
   const { writer } = await openReaders(V1 + poll + "\n\nAfter the questions.")
   const frame = writer.frameLocator('iframe[title="Live plan"]:not([inert])')
   const target = frame.locator('[data-question="colors"]')
-  const row = writer.getByRole("button", { name: /Choose colors/, expanded: true })
+  const linked = writer.locator("[data-message][data-flash]", { hasText: "Choose colors" })
   await target.click({ timeout: WAIT })
-  check(await until(() => row.isVisible()), "the second row opens on first mount")
-  await writer.getByRole("button", { name: /Choose layout/, expanded: false }).click({ timeout: WAIT })
+  check(await until(() => linked.isVisible()), "Chat opens on the second question")
+  await linked.waitFor({ state: "detached", timeout: WAIT })
   await target.click({ timeout: WAIT })
-  check(await until(() => row.isVisible()), "the second row opens again with Chat already mounted")
+  check(await until(() => linked.isVisible()), "the second question lights up again with Chat already mounted")
 })
 
 await step("5. Markdown: a dismissed editor stays closed after a publish", async (check) => {
@@ -1624,8 +1625,8 @@ await step("17. Markdown: remove a pasted image-only decision message", async (c
   const poll = "\n\n::poll{#layout decide}\nWhich layout?\n\n- [ ] Tabs\n- [ ] Sidebar\n::"
   const { writer } = await openReaders(V1, { poll })
   await openChat(writer)
-  const field = writer.getByRole("textbox", { name: "Your own answer" })
-  await field.fill("")
+  await writer.getByRole("button", { name: "Reply to: Which layout?" }).click({ timeout: WAIT })
+  const field = writer.getByRole("textbox", { name: "Message" })
   await field.evaluate(
     (element, bytes) => {
       const clipboardData = new DataTransfer()
@@ -1636,17 +1637,16 @@ await step("17. Markdown: remove a pasted image-only decision message", async (c
   )
   // A pasted image waits in the box until the reader sends it.
   await field.press("Enter")
-  const remove = writer.getByRole("button", { name: "Remove your image message" })
-  await remove.waitFor({ timeout: WAIT })
-  const image = writer.getByRole("img", { name: "reply.png" })
-  // The decision thread and the Chat timeline both show the attachment.
-  await image.first().waitFor({ timeout: WAIT })
+  const chat = writer.getByRole("log", { name: "Chat" })
+  const image = chat.getByRole("img", { name: "reply.png" })
+  await image.waitFor({ timeout: WAIT })
+  await chat.getByRole("button", { name: "Edit your message" }).click({ timeout: WAIT })
   const patched = writer.waitForResponse(
     (response) => response.request().method() === "PATCH" && new URL(response.url()).pathname.includes("/decision/"),
   )
-  await remove.click()
+  await chat.getByRole("button", { name: "Delete message" }).click({ timeout: WAIT })
   check((await patched).ok(), "the viewer removes the saved message")
-  await image.first().waitFor({ state: "detached", timeout: WAIT })
+  await image.waitFor({ state: "detached", timeout: WAIT })
   await writer.reload()
   await waitForHydration(writer)
   await openChat(writer)
@@ -1904,7 +1904,7 @@ await step("20. Markdown: a phone answers a question in the chat its bottom edge
   await page.setViewportSize({ width: 375, height: 667 })
   await lip.click({ timeout: WAIT })
   const chat = page.getByRole("log", { name: "Chat" })
-  await chat.getByRole("button", { name: /Tabs/ }).press("Escape", { timeout: WAIT })
+  await chat.getByRole("radio", { name: /Tabs/ }).press("Escape", { timeout: WAIT })
   await chat.waitFor({ state: "hidden", timeout: WAIT })
   check(await until(() => lip.evaluate((element) => element === document.activeElement)), "focus returns to the edge")
   await page.close()
@@ -1916,17 +1916,17 @@ await step("21. Answered questions keep number shortcuts and show in a phone's c
   const page = await tab(owner)
   await open(page, `/drops/${doc.id}`)
   await openChat(page)
-  const sidebar = page.getByRole("log", { name: "Chat" }).getByRole("button", { name: /Sidebar/, pressed: true })
+  const sidebar = page.getByRole("log", { name: "Chat" }).getByRole("radio", { name: /Sidebar/, checked: true })
   await sidebar.waitFor({ timeout: WAIT })
   await sidebar.press("1")
-  const tabs = page.getByRole("button", { name: /Tabs/, pressed: true })
+  const tabs = page.getByRole("radio", { name: /Tabs/, checked: true })
   check(await until(() => tabs.isVisible()), "1 selects the first option even when the question already has an answer")
 
   await page.setViewportSize({ width: 360, height: 780 })
   await open(page, `/inbox?drop=${doc.id}`)
   check(await page.locator(BAR).isHidden(), "the bottom edge takes the toolbar's place")
   const chat = page.getByRole("log", { name: "Chat" })
-  await chat.getByRole("button", { name: /Tabs/, pressed: true }).press("Escape", { timeout: WAIT })
+  await chat.getByRole("radio", { name: /Tabs/, checked: true }).press("Escape", { timeout: WAIT })
   await chat.waitFor({ state: "hidden", timeout: WAIT })
   await page.locator("[data-phone-lip]:focus").waitFor({ timeout: WAIT })
   await page.close()

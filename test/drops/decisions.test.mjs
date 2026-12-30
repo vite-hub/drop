@@ -418,12 +418,16 @@ test("each person answers for themselves and sees the others' answers once they 
     (await dropDetail(await findDrop(made.id), person, "https://drop.example")).decisions[0]
   const before = await seen(mate)
   assert.deepEqual([before.pick, before.votes, before.thread], [null, undefined, []])
+  // Who answered shows from the start, without what they answered. Someone signed out sees neither.
+  assert.deepEqual(before.voters, [{ name: "Owner" }])
+  assert.equal((await seen(null)).voters, undefined)
   // Words alone are an answer, and answering shows the others' answers and the thread.
   const words = await put(made.id, mate, { question: "layout", options: [], text: "A rail" })
   assert.deepEqual([words.mine, words.by, words.votes.length], [true, "Mate", 2])
   assert.ok(words.thread.some((message) => message.body === "Tabs, with a footer"))
   assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_picks").get().n, 2)
   const after = await seen(mate)
+  assert.equal(after.voters, undefined)
   assert.deepEqual(
     [after.pick.text, after.votes.map((vote) => [vote.by, Boolean(vote.mine)]).sort()],
     [
@@ -1570,6 +1574,26 @@ test("authorless modern messages and unmatched or ambiguous legacy notes still s
   assert.match((await call(readDrop, { id: made.id })).content[0].text, /\n- Someone, v1, [^\n]+"Sidebar"/)
 })
 
+test("a message under a question remembers the message it answers", async () => {
+  const made = (await call(publish, doc({ decisions: decision }))).structuredContent
+  const first = await put(made.id, who, { question: "layout", options: [], text: "Tabs", message: true })
+  await put(made.id, who, {
+    question: "layout",
+    options: [],
+    text: "And a footer",
+    message: true,
+    replyTo: first.message.id,
+  })
+  const { thread } = (await dropDetail(await findDrop(made.id), who, "https://drop.example")).decisions[0]
+  assert.deepEqual(
+    thread.map((message) => [message.body, message.replyTo]),
+    [
+      ["Tabs", undefined],
+      ["And a footer", first.message.id],
+    ],
+  )
+})
+
 test("removing the only written answer reconciles the viewer's poll visibility", async () => {
   const made = (await call(publish, doc({ decisions: decision }))).structuredContent
   sql.prepare("UPDATE drops SET share = 'public' WHERE id = ?").run(made.id)
@@ -1577,7 +1601,12 @@ test("removing the only written answer reconciles the viewer's poll visibility",
   const other = await put(made.id, mate, { question: "layout", options: [], text: "Mate's words", message: true })
   assert.equal(other.votes.length, 2)
   const current = (await dropDetail(await findDrop(made.id), mate, "https://drop.example")).decisions[0]
-  assert.deepEqual(optimisticAnswer(current, null, false), { pick: null, votes: undefined, thread: [other.message] })
+  assert.deepEqual(optimisticAnswer(current, null, false), {
+    pick: null,
+    votes: undefined,
+    voters: [{ name: "Owner" }],
+    thread: [other.message],
+  })
   assert.deepEqual(
     optimisticAnswer(
       current,
@@ -1588,6 +1617,7 @@ test("removing the only written answer reconciles the viewer's poll visibility",
     {
       pick: null,
       votes: undefined,
+      voters: [{ name: "Owner" }],
       thread: [],
     },
   )

@@ -29,7 +29,7 @@ export type ChatEntry =
       comment?: number
       on?: string
       resolved?: true
-      replyTo?: { comment: number } | { question: string }
+      replyTo?: { comment: number; message?: string } | { question: string; message?: string }
     })
   | { kind: "question"; version: number; at: number; question: string; body: string; options: string[]; open: boolean }
   | (Said & { kind: "answer"; version: number; body: string; question: string; choices: string[]; text?: string })
@@ -62,7 +62,7 @@ export async function chatOf(drop: DropRow, who: Identity, since = 0) {
         authorRole: message.agent ? "agent" : message.mine && who.userId === current.ownerId ? "owner" : "other",
         ...(message.agent ? { agent: message.agent } : {}),
         body: message.body,
-        replyTo: { question: decision.id },
+        replyTo: { question: decision.id, ...(message.replyTo ? { message: message.replyTo } : {}) },
       })),
     ]),
     ...(asked?.previousDecisionAnswers ?? []).flatMap((pick) => answersOf(pick.id, [pick], who, current)),
@@ -98,7 +98,7 @@ function fromComment(comment: DropComment, ownerId: string): ChatEntry[] {
       at: reply.createdAt,
       ...said(reply),
       body: reply.body,
-      replyTo: { comment: comment.n },
+      replyTo: { comment: comment.n, ...(reply.replyTo ? { message: reply.replyTo } : {}) },
     })),
   ]
 }
@@ -186,9 +186,10 @@ export function chatLine(entry: ChatEntry) {
   if (entry.kind === "answer")
     return `${when} ${who} answered #${entry.question} v${entry.version} (${quoted(entry.body)}): ${entry.choices.join(", ") || "(no choice)"}${entry.text ? `\n  ${quoted(entry.text)}` : ""}`
   const where = entry.replyTo
-    ? "comment" in entry.replyTo
-      ? ` in reply to comment ${entry.replyTo.comment}`
-      : ` in reply to question #${entry.replyTo.question}`
+    ? ("comment" in entry.replyTo
+        ? ` in reply to comment ${entry.replyTo.comment}`
+        : ` in reply to question #${entry.replyTo.question}`) +
+      (entry.replyTo.message ? `, message ${entry.replyTo.message}` : "")
     : ` comment ${entry.comment}${entry.resolved ? " (resolved)" : ""}${entry.on ? ` on ${entry.on.replaceAll("\n", " ")}` : ""}`
   return `${when} ${who}${where}:\n  ${quoted(entry.body || "(no words)")}`
 }

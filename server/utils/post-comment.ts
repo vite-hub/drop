@@ -54,6 +54,7 @@ export async function postComment(event: H3Event, drop: DropRow, who: Identity |
     mentions,
     ink,
     changes,
+    quickReplies,
     requestId,
     as: _sender,
     ...anchor
@@ -86,6 +87,7 @@ export async function postComment(event: H3Event, drop: DropRow, who: Identity |
           page: page ?? null,
           elementX: null,
           elementY: null,
+          ...(quickReplies ? { quickReplies: quickReplies.join(" ") } : {}),
         },
         values,
         body,

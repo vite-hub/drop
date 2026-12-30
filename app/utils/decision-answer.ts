@@ -1,5 +1,5 @@
 import { choiceAt, choicesFor } from "#shared/poll-results"
-import type { CommentAttachment, DropDecision, DropPick, DropPickMessage } from "#shared/types"
+import type { CommentAttachment, DropDecision, DropPick, DropPickMessage, PollVoter } from "#shared/types"
 
 export type DecisionAnswer = {
   options: number[]
@@ -8,6 +8,7 @@ export type DecisionAnswer = {
   files?: File[]
   message?: boolean
   mentions?: string[]
+  replyTo?: string
 }
 
 type Extras = { text?: string; images: string[]; files: File[] }
@@ -27,10 +28,13 @@ const optionsOf = (pick: DropPick | null) =>
 
 const imagesOf = (pick: DropPick | null) => (pick?.images ?? []).map((image) => image.id)
 
+export const chooseOptions = (pick: DropPick | null, options: number[]) =>
+  answer(options, { text: pick?.text, images: imagesOf(pick), files: [] })
+
 export function toggleOption(decision: DropDecision, pick: DropPick | null, option: number) {
   const chosen = pick?.choices.some((choice) => choice.option === option) ?? false
   const others = decision.multiple ? optionsOf(pick).filter((other) => other !== option) : []
-  return answer(chosen ? others : [...others, option], { text: pick?.text, images: imagesOf(pick), files: [] })
+  return chooseOptions(pick, chosen ? others : [...others, option])
 }
 
 export function writeAnswer(pick: DropPick | null, text: string, images: string[], files: File[]) {
@@ -73,6 +77,11 @@ export function pickFrom(
   }
 }
 
+export const votersOf = (votes: DropPick[] = []) =>
+  votes
+    .filter((vote) => !vote.mine)
+    .map((vote): PollVoter => ({ name: vote.by ?? "Someone", ...(vote.image ? { image: vote.image } : {}) }))
+
 export function optimisticAnswer(
   decision: DropDecision & { votes?: DropPick[]; thread?: DropPickMessage[] },
   pick: DropPick | null,
@@ -80,7 +89,13 @@ export function optimisticAnswer(
   thread = decision.thread ?? [],
 ) {
   if (decision.decide) return { pick, thread, votes: undefined }
-  if (!pick && !owner) return { pick, votes: undefined, thread: thread.filter((message) => message.mine) }
+  if (!pick && !owner)
+    return {
+      pick,
+      votes: undefined,
+      voters: votersOf(decision.votes),
+      thread: thread.filter((message) => message.mine),
+    }
   const votes = decision.votes && [...decision.votes.filter((vote) => !vote.mine), ...(pick ? [pick] : [])]
   return { pick, thread, votes }
 }

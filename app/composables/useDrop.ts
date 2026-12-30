@@ -312,6 +312,7 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
     body: string,
     files: File[] = [],
     mentions: string[] = [],
+    replyTo?: string,
   ): Promise<Sent<CommentReply>> {
     const requestId = commentRequestId()
     try {
@@ -323,7 +324,15 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
           [replyKey(commentId, requestId), await replyMessageId(commentId, requestId)],
         ])
       markLocalWrite()
-      await client.reply({ threadId: commentId, body, mentions, files, requestId, subject: inputSubject })
+      await client.reply({
+        threadId: commentId,
+        body,
+        mentions,
+        files,
+        requestId,
+        subject: inputSubject,
+        ...(replyTo ? { replyTo } : {}),
+      })
       const reply = list.value.flatMap((comment) => comment.replies).find((item) => item.requestId === requestId)
       if (!reply) throw new Error("The reply didn't stay in this browser. Try again.")
       return { value: reply }

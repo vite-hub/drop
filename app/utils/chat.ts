@@ -3,31 +3,38 @@ import type { CommentAttachment, DropComment, DropDecision, DropPick, DropPickMe
 type Decision = DropDecision & { pick: DropPick | null; thread: DropPickMessage[] }
 type Variant = { id: string; label: string }
 
+export type ChatSpeaker = { name: string; image?: string | null; agent?: boolean }
+export type ChatReplyTarget = { comment: string; message?: string } | { question: number; message?: string }
+
 type ChatMessage = {
   kind: "message"
   id: string
   at: number
   mine: boolean
-  from: string
+  from: ChatSpeaker
   body: string
   attachments: CommentAttachment[]
   pending?: boolean
   ref?: { label: string; comment: DropComment }
+  reply?: ChatReplyTarget
+  quotes?: string
+  quickReplies?: string[]
+  edit?: DropPickMessage
 }
 
 type ChatQuestion = {
   kind: "question"
   id: string
   at: number
+  mine: false
+  from: ChatSpeaker
   question: string
   options: string[]
-  picked: number[]
   index?: number
-  multiple?: boolean
-  replaced?: boolean
+  reply?: ChatReplyTarget
 }
 
-type ChatItem = ChatMessage | ChatQuestion
+export type ChatItem = ChatMessage | ChatQuestion
 
 export function variantOf(selector: string, variants: readonly Variant[]) {
   return variants.find(({ id }) => selector.startsWith(`#${id}`) && !/[\w-]/.test(selector.charAt(id.length + 1)))
@@ -39,95 +46,109 @@ function commentRef(comment: DropComment, variants: readonly Variant[]) {
   return { label: variant ? `Comment #${comment.n} · ${variant.label}` : `Comment #${comment.n}`, comment }
 }
 
-const answerText = (pick: DropPick) =>
-  [pick.choices.map(({ title }) => title).join(", "), pick.text].filter(Boolean).join("\n")
+const speakerOf = (message: Pick<DropComment, "agent" | "authorName" | "authorImage">): ChatSpeaker =>
+  message.agent ? { name: message.agent.name, agent: true } : { name: message.authorName, image: message.authorImage }
 
-const answer = (pick: DropPick, mine: boolean): ChatMessage => ({
+const answer = (pick: DropPick, mine: boolean, body: string): ChatMessage => ({
   kind: "message",
   id: `answer:${pick.id}:${pick.at}`,
   at: pick.at,
   mine,
-  from: pick.by ?? "Someone",
-  body: answerText(pick),
+  from: { name: pick.by ?? "Someone", image: pick.image },
+  body,
   attachments: pick.images ?? [],
 })
+
+export const chatText = (item: ChatItem) =>
+  item.kind === "question" ? item.question : item.body || item.ref?.label || item.attachments[0]?.filename || ""
 
 export function chatItems(input: {
   comments: readonly DropComment[]
   decisions: readonly Decision[]
-  previous?: readonly DropPick[]
   askedAt: number
+  asker: ChatSpeaker
   owner: boolean
   variants?: readonly Variant[]
 }): ChatItem[] {
   const variants = input.variants ?? []
   const items: ChatItem[] = []
   for (const comment of input.comments) {
-    const ref = commentRef(comment, variants)
     items.push({
       kind: "message",
       id: comment.id,
       at: comment.createdAt,
-      mine: comment.mine,
-      from: comment.agent?.name ?? comment.authorName,
+      mine: comment.mine && !comment.agent,
+      from: speakerOf(comment),
       body: comment.body,
       attachments: comment.attachments,
       pending: Boolean(comment.delivery),
-      ref,
+      ref: commentRef(comment, variants),
+      reply: { comment: comment.id },
+      quickReplies: comment.agent ? comment.quickReplies : undefined,
     })
     for (const reply of comment.replies)
       items.push({
         kind: "message",
         id: reply.id,
         at: reply.createdAt,
-        mine: reply.mine,
-        from: reply.agent?.name ?? reply.authorName,
+        mine: reply.mine && !reply.agent,
+        from: speakerOf(reply),
         body: reply.body,
         attachments: reply.attachments,
         pending: Boolean(reply.delivery),
-        ref,
+        reply: { comment: comment.id, message: reply.id },
+        quotes: reply.replyTo ?? comment.id,
       })
   }
-  const replaced = (pick: DropPick, mine: boolean) => {
-    items.push(
-      {
-        kind: "question",
-        id: `replaced:${pick.id}:${pick.at}`,
-        at: pick.at - 1,
-        question: pick.question,
-        options: pick.choices.map(({ title }) => title),
-        picked: pick.choices.map((_, index) => index),
-        replaced: true,
-      },
-      answer(pick, mine),
-    )
-  }
-  for (const pick of input.previous ?? []) replaced(pick, Boolean(pick.mine))
   input.decisions.forEach((decision, index) => {
-    const pick = decision.pick
+    const { pick } = decision
     const mine = Boolean(pick?.mine) || Boolean(decision.decide && input.owner)
-    if (pick?.beforeEdit) replaced(pick, mine)
-    const current = pick && !pick.beforeEdit ? pick : null
+    if (pick?.beforeEdit)
+      items.push(
+        {
+          kind: "question",
+          id: `replaced:${pick.id}:${pick.at}`,
+          at: pick.at - 1,
+          mine: false,
+          from: input.asker,
+          question: pick.question,
+          options: pick.choices.map(({ title }) => title),
+        },
+        answer(pick, mine, [pick.choices.map(({ title }) => title).join(", "), pick.text].filter(Boolean).join("\n")),
+      )
+    const id = `question:${decision.id}`
     items.push({
       kind: "question",
-      id: `question:${decision.id}`,
+      id,
       at: input.askedAt,
+      mine: false,
+      from: input.asker,
       question: decision.question,
       options: decision.options.map(({ title }) => title),
-      picked: current?.choices.map(({ option }) => option).filter((option) => option >= 0) ?? [],
       index,
-      ...(decision.multiple ? { multiple: true } : {}),
+      reply: { question: index },
     })
-    if (current) items.push(answer(current, mine))
+    if (pick && !pick.beforeEdit) {
+      const told = decision.thread.some((message) => !message.agent && message.body === pick.text)
+      const text = told ? "" : (pick.text ?? "")
+      if (text || pick.images?.length)
+        items.push({ ...answer(pick, mine, text), reply: { question: index }, quotes: id })
+    }
     for (const message of decision.thread)
       items.push({
         kind: "message",
         id: message.id,
         at: message.at,
         mine: message.mine,
-        from: message.agent?.name ?? message.by ?? "Someone",
+        from: message.agent
+          ? { name: message.agent.name, agent: true }
+          : { name: message.by ?? "Someone", image: message.image },
         body: message.body,
         attachments: message.images ?? [],
+        pending: message.id.startsWith("pending-"),
+        reply: { question: index, message: message.id },
+        quotes: message.replyTo ?? id,
+        edit: message.mine && !message.id.startsWith("pending-") ? message : undefined,
       })
   })
   return items.sort((a, b) => a.at - b.at)
