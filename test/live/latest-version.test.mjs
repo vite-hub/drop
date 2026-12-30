@@ -74,12 +74,14 @@ test.each([
   { waiting: true, mine: false, actorName: "Ana" },
   { waiting: false, mine: true, actorName: "Executor" },
   { waiting: true, mine: true, actorName: "Executor" },
+  { waiting: true, mine: true, actorName: "Executor", lasting: true },
+  { waiting: false, mine: true, actorName: "Executor", lasting: true },
   { waiting: true, mine: false, actorName: "Ana", lagging: true },
   { waiting: true, mine: true, actorName: "Executor", lagging: true },
   { waiting: true, mine: false, actorName: "Ana", lagging: true, disposed: true },
 ])(
-  "publish notice ($waiting busy, $mine own, $lagging lagging, $disposed disposed)",
-  async ({ waiting, mine, actorName, lagging, disposed }) => {
+  "publish notice ($waiting busy, $mine own, $lagging lagging, $disposed disposed, $lasting lasting)",
+  async ({ waiting, mine, actorName, lagging, disposed, lasting }) => {
     const say = vi.fn()
     const onSeeChanges = vi.fn()
     const drop = ref({ id: "doc", link: "doc", version: 1, versions: [] })
@@ -91,7 +93,9 @@ test.each([
     const mounted = setup(say, refresh, fetchLink)
     const scope = effectScope()
     try {
-      scope.run(() => useLatestVersion(drop, { enabled: true, busy: () => waiting, onSeeChanges }))
+      scope.run(() =>
+        useLatestVersion(drop, { enabled: true, busy: () => waiting, lasting: () => lasting, onSeeChanges }),
+      )
       mounted.value = true
       await nextTick()
       await vi.dynamicImportSettled()
@@ -112,8 +116,9 @@ test.each([
       }
 
       assert.equal(refresh.mock.calls.length, waiting ? 0 : 1)
-      assert.equal(say.mock.calls.length, mine ? 0 : 1)
-      if (!mine) {
+      const told = !mine || (waiting && lasting)
+      assert.equal(say.mock.calls.length, told ? 1 : 0)
+      if (told) {
         const [[message, options]] = say.mock.calls
         assert.equal(message, "v2 published")
         assert.equal(options.action.label, "See changes")
