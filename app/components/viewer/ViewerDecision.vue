@@ -151,7 +151,7 @@ const keeps = (index: number) =>
   Boolean(draftOf(index).trim() || props.picks[index]?.text) ||
   savedImages(index).length + added[index]!.picks.value.length > 0
 const placeholder = (decision: DropDecision, index: number) =>
-  threadOf(index).length ? "Reply" : (decision.note ?? (hasOption(index) ? "Add a comment" : "Write your own answer"))
+  threadOf(index).length ? "Reply" : (decision.note ?? (hasOption(index) ? "Add comment" : "Write an answer"))
 
 function choose(index: number, option: number) {
   if (props.busy || props.readonly) return
@@ -813,7 +813,7 @@ function nextOpen(from: number) {
                         <p v-if="several && results[index]" class="tally">
                           {{ answeredBy(results[index]!.total)
                           }}<template v-if="results[index]!.ownWords">
-                            · {{ results[index]!.ownWords }} in their own words</template
+                            · {{ results[index]!.ownWords }} written</template
                           >
                         </p>
                         <div v-if="threadOf(index).length" class="messages">
@@ -953,7 +953,7 @@ function nextOpen(from: number) {
                             </span>
                           </div>
                           <span v-if="drafts[index]?.error.value" role="alert" class="text-xs text-error"
-                            >Couldn't save this draft. Copy it before leaving.</span
+                            >Couldn't save draft. Copy your text before leaving.</span
                           >
                           <CommentComposer
                             :model-value="draftOf(index)"
@@ -961,7 +961,7 @@ function nextOpen(from: number) {
                             v-model:mentions="mentions[index]!"
                             :accept="COMMENT_IMAGE_TYPES.join(',')"
                             allow-empty
-                            attach-label="Add an image, or paste one"
+                            attach-label="Attach image"
                             :autofocus="false"
                             :busy="busy || readonly || (!!draftScope && !drafts[index]?.ready.value)"
                             :error="added[index]!.problem.value"

@@ -11,7 +11,7 @@ defineEmits<{ edit: [] }>()
   >
     <Icon aria-hidden="true" class="size-3.5 shrink-0" name="i-mingcute-edit-2-line" />
     <span class="min-w-0 truncate">
-      <span class="font-medium text-toned">Unpublished edits</span> · Your next change will publish them
+      <span class="font-medium text-toned">Unpublished edits</span> · Next edit publishes them
     </span>
     <UiButton
       class="shrink-0"

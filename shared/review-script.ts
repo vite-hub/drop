@@ -369,7 +369,7 @@ ${FOLDER}
 <div class="seg bar" slot="review"><div class="people" role="group" aria-label="People here" hidden><button type="button" data-act="people" aria-pressed="true"></button></div><span class="more"></span></div>
 <div class="draw" hidden><div class="aim" hidden></div></div>
 <div class="box" hidden></div>
-<div class="paint" hidden><div class="hint">Draw on what should change. Shift draws straight, Enter when done, Esc cancels.</div></div>
+<div class="paint" hidden><div class="hint">Draw on the page. Shift for straight lines, Enter to finish, Esc to cancel.</div></div>
 ${TOOLS}
 <form class="card pop" hidden>
   <button type="button" class="draft-shot" aria-label="View and draw on screenshot" title="View and draw on screenshot" hidden disabled>
@@ -394,7 +394,7 @@ ${TOUR_HTML}
   <div class="editor-panel">
     <div class="editor-stage"></div>
     <aside class="editor-aside">
-      <label>Comment<textarea rows="6" maxlength="4000" placeholder="Say what should change"></textarea></label>
+      <label>Comment<textarea rows="6" maxlength="4000" placeholder="What should change?"></textarea></label>
       <button class="btn primary" type="button" data-act="editor-send">Send</button>
     </aside>
     <button class="icon editor-x" type="button" aria-label="Close" title="Close (Esc)">${ICONS.close}</button>
@@ -455,7 +455,7 @@ const PAGE_TRANSPORT = String.raw`// Every request to Drop: the token, never coo
     return new Promise((resolve, reject) => {
       const url = drop + "/review/connect?origin=" + encodeURIComponent(location.origin);
       const popup = window.open(url, "drop-review", "popup,width=480,height=640");
-      if (!popup) return reject(new Error("Allow pop-ups from this page to sign in to Drop."));
+      if (!popup) return reject(new Error("Allow pop-ups to sign in to Drop."));
       let settled = false;
       const done = (error, value) => {
         if (settled) return;
@@ -497,9 +497,9 @@ const PAGE_TRANSPORT = String.raw`// Every request to Drop: the token, never coo
   function dropWindow(action, blocked, comment, reply) {
     if (!window.open(reviewUrl(action, comment, reply), "_blank", "popup,width=420,height=360")) say(blocked);
   }
-  const copyReviewLink = () => dropWindow("copy", "Allow pop-ups from this page to copy the review's link.");
-  const copyCommentLink = (n, reply) => dropWindow("copy", "Allow pop-ups from this page to copy the link.", n, reply);
-  const copyPrompt = () => dropWindow("prompt", "Allow pop-ups from this page to copy the prompt.");`
+  const copyReviewLink = () => dropWindow("copy", "Allow pop-ups to copy the link.");
+  const copyCommentLink = (n, reply) => dropWindow("copy", "Allow pop-ups to copy the link.", n, reply);
+  const copyPrompt = () => dropWindow("prompt", "Allow pop-ups to copy the prompt.");`
 
 const PAGE_CAPTURE = String.raw`${CAPTURE}
   // Loaded when someone presses Comment, so the box's screenshot can start the moment it's drawn.
@@ -546,7 +546,7 @@ const EXTENSION_TRANSPORT = String.raw`// One message to the extension's backgro
   async function hostUpload(path, data, files) {
     const owner = session, destination = targetId;
     const sent = await Promise.all(files.map(async (file) => ({ field: file.field, name: file.name, type: file.blob.type, base64: await base64Of(file.blob) })));
-    if (signal.aborted || session !== owner || targetId !== destination) throw new Error("The review session changed. Check the destination before sending again.");
+    if (signal.aborted || session !== owner || targetId !== destination) throw new Error("Session changed. Check destination and send again.");
     return answered(hostSend("upload", { path, data, files: sent }));
   }
   const hostPresence = () => answered(hostSend("presence", {}));
@@ -582,7 +582,7 @@ const EXTENSION_TRANSPORT = String.raw`// One message to the extension's backgro
       resumes++; reads++;
       if (!found.session) {
         save(null);
-        throw new Error("Your Drop connection changed. Press Send again to send to " + next.drop + " · " + targetName() + ".");
+        throw new Error("Connection changed. Send again to post to " + next.drop + " · " + targetName() + ".");
       }
       save(found.session);
       actions.update();
@@ -597,7 +597,7 @@ const EXTENSION_TRANSPORT = String.raw`// One message to the extension's backgro
   };
   // Drop's windows open from the background, which holds the review's link.
   const openInDrop = (what, location = reviewLocation()) => hostSend("open", { what, ...location }).then((answer) => {
-    if (!answer.opened) { save(null); say("Your review session ended. Connect again to comment."); }
+    if (!answer.opened) { save(null); say("Session ended. Connect again to comment."); }
   }).catch((error) => { if (error.message) say(error.message); });
   const linkReview = (a) => {
     a.href = drop + "/";
@@ -632,8 +632,8 @@ const EXTENSION_TRANSPORT = String.raw`// One message to the extension's backgro
     return copyFromDrop("/api/review/link?" + query, "link", "Link copied.", "Couldn't copy the link.", () => openInDrop("copy-link", { path, comment, reply }));
   }
   const copyReviewLink = () => copyCommentLink(reviewLocation().comment);
-  const copyComments = () => busy || sending ? say("Wait for your comment to finish sending, then copy again.") : copyFromDrop("/api/review/prompt/refresh?format=markdown", "comments", "Comments copied. Paste them into your agent.", "No comment is waiting for an answer.", () => say("Couldn't copy comments. Check your connection and clipboard access, then try again."), "POST");
-  const copyPrompt = () => copyFromDrop("/api/review/prompt", "prompt", "Prompt copied.", "No comment is waiting for an answer.", () => openInDrop("copy-prompt", { path: reviewLocation().path }));`
+  const copyComments = () => busy || sending ? say("Wait for your comment to send, then copy again.") : copyFromDrop("/api/review/prompt/refresh?format=markdown", "comments", "Comments copied. Paste into your agent.", "No unanswered comments.", () => say("Couldn't copy comments. Check your connection and clipboard permissions."), "POST");
+  const copyPrompt = () => copyFromDrop("/api/review/prompt", "prompt", "Prompt copied.", "No unanswered comments.", () => openInDrop("copy-prompt", { path: reviewLocation().path }));`
 
 const EXTENSION_CAPTURE = String.raw`${DESCRIBE_PINNED}
   const MAX_BYTES = 4 * 1024 * 1024;
@@ -724,9 +724,9 @@ const EXTENSION_UNFOLD = String.raw`// The content script keeps drafts only for 
 
 const OPEN_COMMENT = String.raw`function openComment() {
     unfold();
-    if (!paint.hidden) return say("Finish or cancel your drawing before adding a comment.");
+    if (!paint.hidden) return say("Finish or cancel your drawing first.");
     if (!pop.hidden || !draw.hidden) return;
-    if (openN !== null && (busy || replyBox.note.value || replyBox.files().length)) return say("Finish your reply before adding a comment.");
+    if (openN !== null && (busy || replyBox.note.value || replyBox.files().length)) return say("Finish your reply first.");
     void pressComment(false);
   }
   // The toolbar button on a folded hand opens it, as a press on the hand does.
@@ -887,16 +887,16 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       ...folderActions(),
       ...(hasTour && step < 0 ? [{ id: "tour", label: pausedStep < 0 ? "Start Tour" : "Resume Tour", icon: "M6 4l14 8-14 8z", group: "Comments", bar: true, named: true, press: () => void startTour(pausedStep) }] : []),
       ...(waitingAll || threads.some((item) => item.waiting) ? [
-        ${page ? "" : `{ id: "collect", label: "Copy comments", icon: ICON.prompt, group: "Comments", bar: true, named: true, title: "Copy unanswered comments across this site as text", press: () => copyComments() },`}
+        ${page ? "" : `{ id: "collect", label: "Copy comments", icon: ICON.prompt, group: "Comments", bar: true, named: true, title: "Copy unanswered comments as text", press: () => copyComments() },`}
         // Copy prompt shows while a thread anywhere on the site waits for an answer, as Drop's prompt counts them, not
         // only this page's: an agent's reply ends the wait.
-        { id: "prompt", label: "Copy prompt", icon: ICON.prompt, group: "Comments", bar: ${page} && !dropAgent, title: "Copy a prompt for all comments waiting for an answer", press: () => copyPrompt() },
+        { id: "prompt", label: "Copy prompt", icon: ICON.prompt, group: "Comments", bar: ${page} && !dropAgent, title: "Copy prompt for unanswered comments", press: () => copyPrompt() },
       ] : []),
       { id: "comments", label: step >= 0 ? "Select area" : "Comments", icon: step >= 0 ? "M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6" : !draw.hidden || !pop.hidden ? ICON.commenting : ICON.comment, group: "Comments", bar: true, named: true, pressed: !draw.hidden || !pop.hidden, title: commentsTitle, press: () => pressComment(false) },
       ...(${allowsWholePage} && step >= 0 ? [
         { id: "page", label: "General comment", icon: ICON.comment, group: "Comments", bar: true, named: true, press: () => pressComment(true) },
       ] : []),
-      ...(session ? [{ id: "share", label: "Share", icon: ICON.share, bar: ${page}, named: true, title: "Share this review in Drop", press: shareReview }] : []),
+      ...(session ? [{ id: "share", label: "Share", icon: ICON.share, bar: ${page}, named: true, title: "Share review in Drop", press: shareReview }] : []),
       { id: "mark", label: "Marker", icon: "m9 11-6 6v3h9l3-3M22 12l-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4", press: () => void markFromMenu() },
       { id: "measure", label: "Measure", icon: "M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0ZM14.5 12.5l2-2M11.5 9.5l2-2M8.5 6.5l2-2M17.5 15.5l2-2", pressed: !gauge.hidden, press: () => measure(gauge.hidden) },
       ...(threads.length ? [
@@ -953,7 +953,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const response = await pending;
     if (response.status === 401) {
       if (session === current && targetId === target) save(null);
-      throw new Error("Your review session ended. Connect again to comment.");
+      throw new Error("Session ended. Connect again to comment.");
     }
     if (!response.ok) throw new Error((await response.json().catch(() => ({}))).message || "Drop didn't take that.");
     return response;
@@ -1166,8 +1166,8 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const key = open + "/" + outdated + "/" + news;
     if (key === counted) return;
     counted = key;
-    commentsTitle = "Comment on the page" + (open ? ". " + open + " open comment" + (open === 1 ? "" : "s") + " on this page" : "") +
-      (outdated ? ", " + outdated + " outdated" : "") + (news ? ", " + news + " new on this review since you last looked, latest from " + unseen.by : "");
+    commentsTitle = "Comment on the page" + (open ? ". " + open + " open" : "") +
+      (outdated ? ", " + outdated + " outdated" : "") + (news ? ", " + news + " new, latest from " + unseen.by : "");
     actions.update();
     if (!list.hidden) renderList();
   }
@@ -1503,7 +1503,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       }
       say("Full screenshot copied.");
     } catch {
-      say("Couldn’t copy the screenshot. Choose Open in Drop and try there.");
+      say("Couldn't copy screenshot. Try from Open in Drop.");
     }
   }
 
@@ -2127,8 +2127,8 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
         const canRetry = draft.sameView();
         retryCapture.hidden = !canRetry;
         captureStatus.textContent = canRetry
-          ? "No screenshot. Press Drop in the browser toolbar, then retry here."
-          : "The page moved. Send without a screenshot, or start a new selection to capture this view.";
+          ? "No screenshot. Click Drop in the toolbar, then retry."
+          : "Page moved. Send without a screenshot, or select again.";
         retryCapture.disabled = false;
         if (!busy) nameButton(send, taken ? "Send" : "Send without screenshot");
         if (!pop.hidden) positionComposer(draft.anchor);
@@ -2450,8 +2450,8 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     $("[data-act=undo]", tools).disabled = $("[data-act=done]", tools).disabled = !strokes.length;
     paint.style.cursor = penCursor(penNow());
     $(".hint", paint).textContent = tip.name === "text"
-      ? "Click to add a label; Enter puts it down. Click a label to edit, resize or recolour it; drag it to move it."
-      : "Draw on what should change. Shift draws straight, Enter when done, Esc cancels.";
+      ? "Click to add a label, Enter to place. Click to edit or drag to move."
+      : "Draw on the page. Shift for straight lines, Enter to finish, Esc to cancel.";
   }
 
   function startMarking() {
@@ -2529,7 +2529,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       const draft = area;
       previewShot(draft, original.then(async (taken) => {
         const marked = await withInk(taken, edits, bounds).catch(() => taken);
-        if (marked === taken && draft === area) newBox.show("Couldn't save the drawing. The previous screenshot is still attached.");
+        if (marked === taken && draft === area) newBox.show("Couldn't save drawing. The previous screenshot is still attached.");
         return marked;
       }));
       newBox.note.focus({ preventScroll: true });
@@ -2657,7 +2657,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   }
   const redrawGauge = () => { if (!gaugeFrame) gaugeFrame = requestAnimationFrame(drawGauge); };
   const siteInTopLayer = () => document.fullscreenElement || document.querySelector(":is(:popover-open, :modal)");
-  const topLayerNotice = () => say("Close the site's popover, dialog, or fullscreen view to use Measure.");
+  const topLayerNotice = () => say("Close popovers, dialogs, or fullscreen to use Measure.");
   const sitePointers = new Set();
   function measure(on) {
     if (on) {
@@ -2719,7 +2719,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
         const hit = document.elementFromPoint(event.clientX, event.clientY);
         if (hit && hit !== host && event.composedPath().includes(hit)) {
           measure(false);
-          say("A site element is covering Measure. Close it and try again.");
+          say("A page overlay is blocking Measure. Close it and try again.");
         }
       }
     }, { capture: true, passive: false });
@@ -2815,7 +2815,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     if (!item || !body || busy) return;
     busy = true; replySend.disabled = true; replyBox.note.readOnly = true; replyBox.show("");
     try {
-      ${page ? "" : `if (!session) throw new Error("Your review session ended. Reopen the thread before replying.");`}
+      ${page ? "" : `if (!session) throw new Error("Session ended. Reopen this thread to reply.");`}
       await ensureToken();
       const path = api + "/" + item.n + "/replies", files = replyBox.files();
       const text = body.slice(0, 4000);
@@ -2844,11 +2844,11 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
         newBox.show("Can't reach Drop. Trying again…");
       },
     });
-    if (!response?.ok && !current()) throw new Error("The review session changed. Check the destination before sending again.");
-    if (!response) throw new Error("Couldn't reach Drop. Your comment is still here: press Send to try again.");
+    if (!response?.ok && !current()) throw new Error("Session changed. Check destination and send again.");
+    if (!response) throw new Error("Couldn't reach Drop. Press Send to try again.");
     const answer = await response.json().catch(() => ({}));
-    if (response.status === 401) { save(null); throw new Error("Your review session ended. Press Send to connect again."); }
-    if (!response.ok) throw new Error(answer.message || "Drop didn't take the comment.");
+    if (response.status === 401) { save(null); throw new Error("Session ended. Press Send to reconnect."); }
+    if (!response.ok) throw new Error(answer.message || "Couldn't save comment.");
     return answer;
   }
 
@@ -2979,7 +2979,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       const bounds = pin && !pinLayer.hidden && !pin.hidden && pin.getBoundingClientRect();
       const visiblePin = bounds && bounds.right > 0 && bounds.left < innerWidth && bounds.bottom > 0 && bounds.top < innerHeight;
       const missingShot = !${page} && !shot && data.kind !== "page";
-      if (!visiblePin || missingShot) say("Sent as #" + answer.n + (!missingShot ? ". " : " without a screenshot. To include one next time, open Drop from the toolbar button. "), true);
+      if (!visiblePin || missingShot) say("Sent as #" + answer.n + (!missingShot ? ". " : " without a screenshot. Click Drop in the toolbar next time to include one. "), true);
       if (!saved) void refresh();
     } catch (error) {
       unsend();

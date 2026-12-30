@@ -29,12 +29,11 @@ async function save() {
   const body = words.value.trim()
   if (!body) return
   if (await app.edit(props.delivery.requestId, body, props.message.mentions)) editing.value = false
-  else problem.value = "It's on its way to the server. Try again in a moment."
+  else problem.value = "Still sending. Try again in a moment."
 }
 const retry = () => app.retry(props.delivery.requestId)
 async function discard() {
-  if (!(await app.discard(props.delivery.requestId)))
-    problem.value = "It's on its way to the server. Try again in a moment."
+  if (!(await app.discard(props.delivery.requestId))) problem.value = "Still sending. Try again in a moment."
 }
 const signIn = computed(() => ({ path: "/signin", query: { redirect: route.fullPath } }))
 </script>
@@ -44,7 +43,7 @@ const signIn = computed(() => ({ path: "/signin", query: { redirect: route.fullP
     <form v-if="editing" class="space-y-1.5" @submit.prevent="save">
       <UiTextarea
         v-model="words"
-        aria-label="Edit the comment"
+        aria-label="Edit comment"
         autofocus
         autoresize
         class="w-full"

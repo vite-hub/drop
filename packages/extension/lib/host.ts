@@ -37,7 +37,7 @@ export type PillStart =
   | (ReviewDestination & { collapsed?: true; commentError?: string; pages?: { only: boolean; paths: string[] } })
   | { blocked: true }
 export type Binding = Pick<ReviewDestination, "drop" | "connection">
-const HTTP_COMMENT_ERROR = "Comments need HTTPS, or HTTP on localhost. You can still measure and highlight here."
+const HTTP_COMMENT_ERROR = "Comments need HTTPS or localhost. You can still measure and draw here."
 
 const METHODS = new Set(["GET", "POST", "PATCH"])
 
@@ -135,7 +135,7 @@ export async function host(request: ReviewHostRequest, from: HostSender, binding
     typeof binding.drop !== "string" ||
     (binding.connection !== null && typeof binding.connection !== "string")
   )
-    throw new Error("Drop's toolbar and the extension don't match. Reload the page.")
+    throw new Error("Drop's toolbar is out of date. Reload the page.")
   const { origin } = from
   const { target } = request
   if (request.type === "capture") return capture(from)
@@ -145,12 +145,11 @@ export async function host(request: ReviewHostRequest, from: HostSender, binding
   if (request.type === "connect") {
     if (!link) {
       await browser.tabs.create({ url: `${browser.runtime.getURL("/welcome.html")}?back=${from.tabId}` })
-      throw new Error("Connect to Drop in the tab that opened, then press Send again.")
+      throw new Error("Connect to Drop in the new tab, then click Send again.")
     }
     const firstLink = binding.connection === null && binding.drop === link.drop && target === NOTES_TARGET.id
     if (!matches && !firstLink) {
-      if (!request.changeDestination)
-        throw new Error("Your Drop connection changed. Start a new comment to connect again.")
+      if (!request.changeDestination) throw new Error("Drop connection changed. Start a new comment to reconnect.")
       return { destination: await destination(origin, link.drop) }
     }
     const held = await reviewSession(origin, target, { create: target === NOTES_TARGET.id, expected: link.id })
@@ -232,7 +231,7 @@ async function boundHost(
       )
     }
     case "presence":
-      if (target === NOTES_TARGET.id) return answer(404, { message: "Notes are private: nobody else is here." })
+      if (target === NOTES_TARGET.id) return answer(404, { message: "Notes are private." })
       return reviewFetch(origin, target, "/api/review/presence", { method: "POST" }, expected)
     case "open":
       return openInDrop(origin, request, expected)

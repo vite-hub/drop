@@ -48,7 +48,7 @@ const counts = computed(() => ({
 <template>
   <section :aria-label="`What changed in v${version.version}`" class="absolute inset-0 z-10 flex flex-col bg-default">
     <div class="flex h-10 shrink-0 items-center gap-2 border-b border-default pr-2 pl-2 text-sm">
-      <UiTooltip :kbds="['Esc']" text="Back to the document">
+      <UiTooltip :kbds="['Esc']" text="Back to document">
         <UiButton
           class="shrink-0"
           icon="i-mingcute-arrow-left-line"
@@ -74,9 +74,9 @@ const counts = computed(() => ({
         :to="versionTo(version)"
         variant="ghost"
       />
-      <UiTooltip text="Copy link to these changes">
+      <UiTooltip text="Copy link to changes">
         <DropCopyButton
-          aria-label="Copy link to these changes"
+          aria-label="Copy link to changes"
           class="shrink-0"
           icon="i-mingcute-link-line"
           size="xs"
@@ -87,14 +87,12 @@ const counts = computed(() => ({
 
     <div class="min-h-0 flex-1 overflow-auto px-4 py-6 sm:px-8">
       <p v-if="error" class="py-10 text-center text-sm text-muted">
-        {{ errorText(error, "Couldn't open that version.") }}
+        {{ errorText(error, "Couldn't load version.") }}
       </p>
       <p v-else-if="!ready" class="py-10 text-center text-sm text-muted">Loading v{{ version.version }}…</p>
 
       <template v-else-if="text">
-        <p v-if="!counts.add && !counts.remove" class="py-10 text-center text-sm text-muted">
-          The source didn't change.
-        </p>
+        <p v-if="!counts.add && !counts.remove" class="py-10 text-center text-sm text-muted">No source changes.</p>
         <div
           v-else
           class="mx-auto max-w-3xl overflow-x-auto rounded-md border border-default font-mono text-xs leading-5"

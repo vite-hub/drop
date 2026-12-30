@@ -138,8 +138,8 @@ function tryIt(url: string) {
           Comment on any website
         </h1>
         <p class="text-muted" data-testid="pitch">
-          Collect comments across pages, even on localhost. Copy them together and paste them into any agent. On shared
-          reviews, your team can reply.
+          Leave comments across pages, including localhost. Copy them for any agent, or reply together on shared
+          reviews.
         </p>
       </div>
       <PillSketch />
@@ -180,7 +180,7 @@ function tryIt(url: string) {
         </li>
       </ol>
       <p v-if="back !== undefined && !fromPopup" class="text-muted">
-        Drop takes you back to your draft. Press Send again to post it.
+        You'll return to your draft. Click Send again to post.
       </p>
       <ConnectProblem :problem="problem" :detail="detail" :host="host" />
     </section>
@@ -200,19 +200,15 @@ function tryIt(url: string) {
         </div>
       </div>
       <p v-else class="text-muted">You can measure and draw now. Connect to send comments.</p>
-      <p v-if="pageGone" role="status">Your original tab is no longer available.</p>
+      <p v-if="pageGone" role="status">Your original tab was closed.</p>
       <p data-testid="how">
-        On any page, click <b class="font-medium">Drop</b
-        >{{ pinned ? " next to the address bar" : " in the Extensions menu next to the address bar"
-        }}<template v-if="keys.length"
-          >, or press
+        Click <b class="font-medium">Drop</b>{{ pinned ? " in your toolbar" : " in the Extensions menu"
+        }}<template v-if="keys.length">
+          or press
           <span class="inline-flex gap-1 align-middle" data-testid="shortcut"
             ><UiKbd v-for="key in keys" :key="key" :value="key" /></span></template
-        >. Choose <b class="font-medium">Add comment</b> in the popup or <b class="font-medium">Comments</b> on the
-        page.
-        <template v-if="connected"
-          >When you're done, choose <b class="font-medium">Copy comments</b> to paste them together.</template
-        >
+        >, then choose <b class="font-medium">Add comment</b> or <b class="font-medium">Comments</b> on the page.
+        <template v-if="connected">Use <b class="font-medium">Copy comments</b> to copy them for your agent.</template>
       </p>
       <div class="divide-y divide-default">
         <SetupDetails v-if="!isFirefox && !pinned" label="Pin Drop to the toolbar">

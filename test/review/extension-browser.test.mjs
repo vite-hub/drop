@@ -337,7 +337,7 @@ test("the extension's Comments names the page's open comments, not what's new on
   await ui.getByRole("button", { name: "Send" }).click()
   await expect
     .poll(() => ui.locator("[data-action=comments]").getAttribute("title"))
-    .toBe("Comment on the page. 1 open comment on this page (C)")
+    .toBe("Comment on the page. 1 open (C)")
 }, 30_000)
 
 test("a pinned screenshot opens and copies at full size, and the extension passes the comment and reply to Drop", async () => {
@@ -466,7 +466,7 @@ test("a screenshot retry cannot attach a viewport that scrolled since selection"
     window.scrollTo(0, 700)
   })
   await retry.click()
-  await ui.getByText(/The page moved/).waitFor()
+  await ui.getByText(/Page moved/).waitFor()
   assert.equal((await sent(page, "capture")).length, 1)
   assert.equal(await ui.getByRole("textbox", { name: "Comment" }).inputValue(), "Keep this draft")
   await ui.getByRole("button", { name: "Send without screenshot" }).click()
@@ -503,7 +503,7 @@ test("Add comment from the popup preserves an unfinished Marker drawing", async 
   await page.mouse.up()
   assert.equal(await done.isEnabled(), true)
   await page.evaluate(() => globalThis.__dropReviewHost.comment())
-  await ui.getByText("Finish or cancel your drawing before adding a comment.").waitFor()
+  await ui.getByText("Finish or cancel your drawing first.").waitFor()
   assert.equal(await done.isVisible(), true)
   assert.equal(await done.isEnabled(), true)
 }, 30_000)
@@ -995,7 +995,7 @@ test("starting a tour without a review never creates private notes", async () =>
   })
   await inject(page)
   await ui.locator("[data-action=tour]").click()
-  await ui.getByText(/existing Drop review/).waitFor()
+  await ui.getByText(/Connect to a review/).waitFor()
   assert.deepEqual(
     (await sent(page)).map((message) => message.type),
     ["session"],

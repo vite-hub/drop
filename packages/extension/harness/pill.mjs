@@ -149,7 +149,7 @@ try {
       await ui.getByRole("button", { name: "Send" }).click()
       const tab = await opened
       await tab.locator("[data-step=connect]").waitFor()
-      await ui.getByText(/Connect to Drop in the tab that opened/).waitFor()
+      await ui.getByText(/Connect to Drop in the new tab/).waitFor()
       const kept = await ui.getByRole("textbox", { name: "Comment" }).inputValue()
       if (kept !== "Later") throw new Error(`the note says ${JSON.stringify(kept)}`)
       if (fake.requests.length || tunnels.length)

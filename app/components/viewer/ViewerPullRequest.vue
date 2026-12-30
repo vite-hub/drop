@@ -14,7 +14,7 @@ const view = computed(() => (read.data.value ? pullRequestProps(read.data.value)
 const problem = computed(
   () =>
     read.data.value?.errors.details?.message ??
-    (read.error.value && errorText(read.error.value, "Couldn't load the pull request.")),
+    (read.error.value && errorText(read.error.value, "Couldn't load pull request.")),
 )
 function sent() {
   emit("sent")

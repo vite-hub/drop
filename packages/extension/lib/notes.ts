@@ -265,7 +265,7 @@ export interface HostReply {
 export const ENDED: HostReply = {
   status: 401,
   type: "application/json",
-  text: JSON.stringify({ message: "Your review session ended. Connect again to comment." }),
+  text: JSON.stringify({ message: "Session ended. Connect again to comment." }),
 }
 
 export const sessionEnded = (error: unknown) =>

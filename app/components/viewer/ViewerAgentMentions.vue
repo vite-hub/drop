@@ -38,7 +38,7 @@ async function reassign({ id, agentId }: Delivery, to: string) {
   try {
     await $fetch(endpoint(), { method: "PUT", body: { id, agentId, to } })
   } catch (error) {
-    notify.fail("Couldn’t reassign the mention", error)
+    notify.fail("Couldn't reassign mention", error)
   } finally {
     await refresh()
     saving.value = undefined
@@ -84,7 +84,7 @@ const rows = computed(() => {
   <UiButton
     v-else-if="loadError"
     class="mx-3 mb-2"
-    label="Retry loading agent mentions"
+    label="Retry agent mentions"
     size="xs"
     variant="link"
     @click="refresh()"

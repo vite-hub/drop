@@ -34,11 +34,11 @@ async function discover(drop: string): Promise<Discovery> {
   const response = await fetch(`${drop}/.well-known/oauth-authorization-server`, { credentials: "omit" }).catch(
     () => undefined,
   )
-  if (!response?.ok) throw new LinkError("This Drop doesn't offer sign-in for apps.")
+  if (!response?.ok) throw new LinkError("This Drop doesn't support app sign-in.")
   // SAFETY: RFC 8414 metadata; the fields used are checked below.
   const metadata = (await response.json()) as Partial<Discovery>
   if (!metadata.authorization_endpoint || !metadata.token_endpoint || !metadata.registration_endpoint)
-    throw new LinkError("This Drop doesn't let apps register for sign-in.")
+    throw new LinkError("This Drop doesn't support app sign-in.")
   // SAFETY: the three required endpoints are present.
   return metadata as Discovery
 }
@@ -59,10 +59,10 @@ async function client(drop: string, discovery: Discovery, redirectUri: string) {
       response_types: ["code"],
     }),
   }).catch(() => undefined)
-  if (!response?.ok) throw new LinkError("This Drop didn't register the extension.")
+  if (!response?.ok) throw new LinkError("Couldn't register extension with this Drop.")
   // SAFETY: an RFC 7591 registration response.
   const { client_id: clientId } = (await response.json()) as { client_id?: string }
-  if (!clientId) throw new LinkError("This Drop didn't register the extension.")
+  if (!clientId) throw new LinkError("Couldn't register extension with this Drop.")
   await local.set("clients", { ...clients, [drop]: { clientId, redirectUri } })
   return clientId
 }
@@ -147,8 +147,7 @@ async function replace(drop: string, saved?: Link) {
 async function save(drop: string, clientId: string, tokens: TokenResponse, started: number | Link) {
   const previous = typeof started === "number" ? undefined : started
   const refreshToken = tokens.refresh_token ?? previous?.refreshToken
-  if (!tokens.access_token || !refreshToken)
-    throw new LinkError("This Drop didn't return a token the extension can keep.")
+  if (!tokens.access_token || !refreshToken) throw new LinkError("Drop didn't return a reusable token.")
   const saved: Link = {
     id: previous?.id ?? crypto.randomUUID(),
     drop,
@@ -252,16 +251,15 @@ async function renew(current: Link) {
     refresh_token: current.refreshToken,
     resource: notesResource(current.drop),
   }).catch(() => undefined)
-  if (!response || response.status >= 500)
-    throw new LinkError("Couldn't reach the Drop. The link is kept; try again later.")
+  if (!response || response.status >= 500) throw new LinkError("Couldn't reach Drop. Try again later.")
   if (!response.ok) {
     const body: unknown = await response.json().catch(() => undefined)
     const error = body && typeof body === "object" && "error" in body ? body.error : undefined
     if (response.status < 429 && (error === "invalid_grant" || error === "invalid_client")) {
       await unlink({ drop: current.drop, revoke: false, expected: current.id })
-      throw new Unlinked("The Drop ended this link. Connect again.")
+      throw new Unlinked("Drop disconnected this account. Connect again.")
     }
-    throw new LinkError(`The Drop answered ${response.status}. The link is kept; try again later.`)
+    throw new LinkError(`Drop returned ${response.status}. Try again later.`)
   }
   // SAFETY: an OAuth token response.
   return save(current.drop, current.clientId, (await response.json()) as TokenResponse, current)
