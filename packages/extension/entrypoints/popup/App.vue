@@ -8,6 +8,7 @@ import { computed, onMounted, onScopeDispose, ref, watch } from "vue"
 import { browser } from "wxt/browser"
 import DropSelect from "../../components/DropSelect.vue"
 import { siteAddress } from "../../../../shared/review"
+import { pageComment } from "../../lib/native-comment"
 import { MAX_PAGES } from "../../lib/crawl"
 import { send, type InjectResult } from "../../lib/messages"
 import { dropTitle, hostOf, useBackground, useSiteAccess } from "../../lib/page"
@@ -17,6 +18,7 @@ import { allowOrigin, isFirefox } from "../../lib/permissions"
 const { state, error, busy, act } = useBackground()
 const siteAccess = useSiteAccess(state)
 const tabId = ref<number>()
+const native = ref(false)
 const injected = ref<InjectResult>()
 
 onMounted(async () => {
@@ -24,6 +26,8 @@ onMounted(async () => {
   tabId.value = tab?.id
   if (tab?.id !== undefined) injected.value = await send("tab.inject", { tabId: tab.id }).catch(() => undefined)
   await act("state.get", tabId.value === undefined ? {} : { tabId: tabId.value })
+  if (tabId.value !== undefined && (site.value?.blocked === "own" || site.value?.blocked === "drop"))
+    native.value = await pageComment(tabId.value, false)
 })
 
 const changed = ref(false)
@@ -45,8 +49,6 @@ const title = computed(() =>
   site.value?.blocked === "drop" && state.value ? dropTitle(state.value.drop) : (siteHost.value ?? "Drop"),
 )
 const siteNote = computed(() => {
-  if (site.value?.blocked === "drop") return "This is your Drop. Comment here with Drop's own tools."
-  if (site.value?.blocked === "own") return "This page has its own comments. Comment here with those."
   if (site.value?.blocked === "unsupported" || (!site.value && injected.value)) return "Drop can't run on this page."
   if (injected.value && !injected.value.ok && injected.value.reason === "failed") return injected.value.error
   return undefined
@@ -76,9 +78,9 @@ const opening = ref(false)
 async function addComment() {
   if (tabId.value === undefined) return
   opening.value = true
-  const opened = await browser.tabs
-    .sendMessage(tabId.value, { type: "pill.comment" }, { frameId: 0 })
-    .catch(() => false)
+  const opened = native.value
+    ? await pageComment(tabId.value, true)
+    : await browser.tabs.sendMessage(tabId.value, { type: "pill.comment" }, { frameId: 0 }).catch(() => false)
   opening.value = false
   if (opened) window.close()
   else error.value = "Couldn't open comments. Reload the page and try again."
@@ -91,7 +93,7 @@ const canCapture = computed(
     state.value?.account?.email &&
     siteAccess.value &&
     site.value &&
-    (!site.value.blocked || site.value.blocked === "own") &&
+    site.value.blocked !== "unsupported" &&
     (!capture.value || (site.value.origin === capture.value.origin && state.value.drop === capture.value.drop)),
 )
 
@@ -164,10 +166,13 @@ const openOptions = () => browser.runtime.openOptionsPage()
         <UiButton block label="Connect to Drop" @click="connect" />
       </div>
 
-      <div v-else-if="site && !site.blocked && injected?.ok" class="grid gap-2 border-b border-default p-4">
-        <template v-if="siteAddress(site.origin)">
+      <div
+        v-if="site && (native || (state.account && siteAccess && !site.blocked && injected?.ok))"
+        class="grid gap-2 border-b border-default p-4"
+      >
+        <template v-if="native || siteAddress(site.origin)">
           <UiButton block label="Add comment" :loading="opening" @click="addComment" />
-          <p class="text-xs text-muted">
+          <p v-if="!native" class="text-xs text-muted">
             Click or drag on the page. When you're done, choose Copy comments on the toolbar to paste this site's
             feedback into your agent.
           </p>
@@ -232,7 +237,7 @@ const openOptions = () => browser.runtime.openOptionsPage()
             />
           </template>
           <p class="text-xs text-muted">
-            Save a private HTML copy to {{ hostOf(capture.drop) }}. Visible personal data is included.
+            Save a new private design to {{ hostOf(capture.drop) }}. Visible personal data is included.
           </p>
           <UiButton
             v-if="capture.running"
@@ -264,7 +269,7 @@ const openOptions = () => browser.runtime.openOptionsPage()
           </div>
         </template>
         <details v-else>
-          <summary class="cursor-pointer font-medium text-highlighted">Save an HTML copy</summary>
+          <summary class="cursor-pointer font-medium text-highlighted">Capture as design</summary>
           <div class="mt-3 grid gap-2">
             <label class="flex items-center justify-between gap-2">
               Follow links

@@ -15,6 +15,7 @@ import {
 } from "./injection"
 import type { Hand, LinkProblem, LinkResult, SiteState, State } from "./messages"
 import { host, start } from "./host"
+import { pageComment } from "./native-comment"
 import { siteIndex } from "./notes"
 import { syncMarker } from "./marker"
 import { link, linked, links, setDeployment, unlink } from "./oauth"
@@ -55,7 +56,7 @@ async function siteState(tabId: number, kept: string[]): Promise<SiteState | und
   const reason = blocked(url, await policy()) ?? ((await hasOwnComments(tabId)) ? "own" : undefined)
   return {
     origin,
-    granted: !reason || reason === "own" ? await hasOrigin(origin) : false,
+    granted: reason !== "unsupported" ? await hasOrigin(origin) : false,
     page: origin + pathname,
     kept: kept.includes(origin),
     ...(reason ? { blocked: reason } : {}),
@@ -72,7 +73,7 @@ async function state(tabId?: number, selected?: string): Promise<State> {
     return { drop, dropName: name, account: account && { name: account.name, email: account.email } }
   })
   const home = drops[0]!
-  if (site && (!site.blocked || site.blocked === "own")) {
+  if (site && site.blocked !== "unsupported") {
     const resolved = destination(new URL(site.page), rules, home.drop)
     selected = resolved.drop
     if (resolved.match !== site.origin) site.pattern = resolved.match
@@ -309,7 +310,13 @@ async function refreshIndex(drop?: string) {
 async function press(tabId: number) {
   const url = await probe(tabId)
   const rules = await policy()
-  if (!url || blocked(url, rules) || (await hasOwnComments(tabId))) return
+  if (!url) return
+  const reason = blocked(url, rules)
+  if (reason === "unsupported") return
+  if (reason || (await hasOwnComments(tabId))) {
+    await pageComment(tabId, true)
+    return
+  }
   void refreshIndex(await dropFor(new URL(url)))
   const shown = await browser.tabs.sendMessage(tabId, { type: "pill.toggle" }, { frameId: 0 }).catch(() => undefined)
   if (shown !== undefined) {

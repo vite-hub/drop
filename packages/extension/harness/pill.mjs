@@ -266,7 +266,7 @@ try {
 
   out.checks.reload = await step("the comment is still there after a reload", async () => {
     await page.reload()
-    const list = ui.getByRole("button", { name: "Comments, 1", exact: true })
+    const list = ui.getByRole("button", { name: /^Comment #1 by / })
     await list.waitFor()
     return { title: await list.getAttribute("title"), hosts: await ui.count() }
   })
@@ -285,24 +285,50 @@ try {
   })
 
   const own = await context.newPage()
-  await own.goto(`${ACME}/pricing?own`)
+  fake.reviewTokens.set("page-session", { origin: ACME, drop: REVIEW.id })
+  await own.addInitScript((drop) => {
+    sessionStorage.setItem(
+      "drop-review:" + drop,
+      JSON.stringify({ token: "page-session", expiresAt: Date.now() + 60000 }),
+    )
+    const { value: attach } = Object.getOwnPropertyDescriptor(Element.prototype, "attachShadow")
+    Element.prototype.attachShadow = function (options) {
+      return attach.call(this, { ...options, mode: "open" })
+    }
+  }, DROP)
+  await own.route(DROP + "/api/review/**", async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, headers: { ...response.headers(), "access-control-allow-origin": ACME } })
+  })
+  await own.goto(`${ACME}/native?own`)
   const ownUi = own.locator("drop-review")
 
-  out.checks.takeOver = await step(
-    "a page running Drop's review.js hands over to the extension: one pill, and the comment lands in the review",
+  out.checks.nativeComment = await step(
+    "Add comment opens the original review pill and preserves its draft",
     async () => {
       await until(
         () => own.evaluate(() => window.__dropReview === true && document.querySelectorAll("drop-review").length === 1),
         "the page's own pill",
       )
-      await press(own)
-      await until(() => own.evaluate(() => window.__dropReview === false), "the page's pill to yield")
-      await ownUi.getByRole("button", { name: /^Comments\b/ }).waitFor()
+      async function comment() {
+        const popup = await context.newPage()
+        await popup.addInitScript((url) => {
+          const query = chrome.tabs.query.bind(chrome.tabs)
+          chrome.tabs.query = (filter) => (filter.active ? query({ url }) : query(filter))
+        }, own.url())
+        await popup.goto(`chrome-extension://${id}/popup.html`)
+        await popup.getByRole("button", { name: "Add comment" }).click()
+        await own.bringToFront()
+      }
+      await comment()
+      const box = ownUi.getByRole("textbox", { name: "Comment" })
+      await box.fill("Native draft")
+      await comment()
+      if ((await box.inputValue()) !== "Native draft") throw new Error("lost the draft")
       const hosts = await ownUi.count()
-      if (hosts !== 1) throw new Error(`${hosts} pills`)
-      await compose(own, "Taken over")
+      if (hosts !== 1 || !(await own.evaluate(() => window.__dropReview))) throw new Error("replaced the page pill")
       await ownUi.getByRole("button", { name: "Send" }).click()
-      await until(() => sent(REVIEW.id).some((t) => t.body === "Taken over"), "the comment in the review")
+      await until(() => sent(REVIEW.id).some((t) => t.body === "Native draft"), "the comment in the review")
       if ((await ownUi.count()) !== 1) throw new Error("a second pill appeared")
       return { hosts, review: sent(REVIEW.id).length }
     },
@@ -312,8 +338,8 @@ try {
   out.checks.allComments = await step("All comments opens a single thread without asking where to send", async () => {
     await ownUi.getByRole("button", { name: "More", exact: true }).click()
     await ownUi.locator("[data-item=list]").click()
-    const thread = ownUi.getByRole("dialog")
-    await thread.getByText("Taken over").waitFor()
+    const thread = ownUi.locator(".thread")
+    await thread.getByText("Native draft").waitFor()
     await thread.getByRole("textbox", { name: "Reply" }).waitFor()
     if (await thread.getByRole("combobox").count()) throw new Error("the thread still offers a destination")
     return { review: sent(REVIEW.id).length }

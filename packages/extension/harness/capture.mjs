@@ -30,6 +30,12 @@ try {
   let rejectUpload = true
   server.on("request", async (req, res) => {
     const path = req.url
+    if (path === "/d/original") {
+      res.writeHead(200, { "content-type": "text/html" })
+      return res.end(
+        '<html data-drop-comment="viewer"><h1>Original design</h1><script>window.addEventListener("drop-review:comment", event => { event.preventDefault(); document.title = "Commenting" })</script></html>',
+      )
+    }
     if (path === "/" || path === "/d/copy") {
       res.writeHead(200, { "content-type": "text/html" })
       return res.end("<title>Copy</title>")
@@ -98,19 +104,19 @@ try {
     <a href="https://elsewhere.example.org/">External</a>`)
   })
   await site.goto(origin + "/")
-  async function popup() {
+  async function popup(pattern = "http://localhost/*") {
     const page = await context.newPage()
-    await page.addInitScript(() => {
+    await page.addInitScript((url) => {
       const query = chrome.tabs.query.bind(chrome.tabs)
-      chrome.tabs.query = (filter) => (filter.active ? query({ url: "http://localhost/*" }) : query(filter))
-    })
+      chrome.tabs.query = (filter) => (filter.active ? query({ url }) : query(filter))
+    }, pattern)
     await page.goto(popupUrl)
     return page
   }
   const panel = site.locator("drop-capture")
   const close = panel.getByRole("button", { name: "Close progress" })
   const first = await popup()
-  await first.getByText("Save an HTML copy", { exact: true }).click()
+  await first.getByText("Capture as design", { exact: true }).click()
   const follow = first.getByLabel("Follow links")
   assert.equal(await follow.locator("option:checked").textContent(), "Current screen")
   await follow.selectOption("2")
@@ -177,7 +183,7 @@ try {
   await view.getByRole("heading", { name: "Home" }).waitFor()
   await site.reload()
   const fourth = await popup()
-  await fourth.getByText("Save an HTML copy", { exact: true }).click()
+  await fourth.getByText("Capture as design", { exact: true }).click()
   await fourth.getByLabel("Follow links").selectOption({ label: "All pages" })
   await fourth.getByRole("button", { name: "Capture linked pages" }).click()
   await panel.getByText("8 screens captured", { exact: true }).waitFor()
@@ -195,7 +201,7 @@ try {
   const controls = await popup()
   await controls.getByRole("button", { name: "Discard" }).click()
   await panel.waitFor({ state: "detached" })
-  await controls.getByText("Save an HTML copy", { exact: true }).click()
+  await controls.getByText("Capture as design", { exact: true }).click()
   await controls.getByLabel("Follow links").selectOption({ label: "All pages" })
   await controls.getByRole("button", { name: "Capture linked pages" }).click()
   await panel.getByText(/Exploring/).waitFor()
@@ -204,7 +210,7 @@ try {
   await stop.getByRole("button", { name: "Save private drop" }).waitFor()
   await stop.getByRole("button", { name: "Discard" }).click()
   const before = visits.length
-  await stop.getByText("Save an HTML copy", { exact: true }).click()
+  await stop.getByText("Capture as design", { exact: true }).click()
   await stop.getByRole("button", { name: "Capture current screen" }).click()
   await panel.getByText("1 screen captured", { exact: true }).waitFor()
   assert.equal(visits.length, before)
@@ -213,6 +219,24 @@ try {
   await site.close()
   await last.getByRole("button", { name: "Save private drop" }).waitFor({ state: "hidden" })
   assert.equal(uploads.length, 1)
+  const original = await context.newPage()
+  const address = drop + "/d/original"
+  await original.goto(address)
+  const commenting = await popup(address)
+  await commenting.getByRole("button", { name: "Add comment" }).click()
+  await original.waitForFunction(() => document.title === "Commenting")
+  assert.equal(await original.locator("drop-review").count(), 0)
+  const design = await popup(address)
+  await design.getByText("Capture as design", { exact: true }).click()
+  await design.getByRole("button", { name: "Capture current screen" }).click()
+  await original.locator("drop-capture").getByText("1 screen captured", { exact: true }).waitFor()
+  const again = await popup(address)
+  const created = context.waitForEvent("page")
+  await again.getByRole("button", { name: "Save private drop" }).click()
+  await created.then((page) => page.waitForURL(drop + "/d/copy"))
+  assert.equal(original.url(), address)
+  assert.equal(uploads.length, 2)
+  assert.match(uploads[1], /Original design/)
   console.log(
     "Verified two levels and all pages, closed menus, router pages, redirects, path deduplication, manual states, private upload and offline navigation.",
   )

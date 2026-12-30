@@ -26,9 +26,9 @@ To leave your first comment, open a page and click **Drop** next to the address 
 
 To comment on a chart's tooltip or a menu that opens on hover, keep the pointer over it, press :kbd[C] and click. It stays open while you write, and the screenshot shows it.
 
-## Save a private HTML copy {#capture}
+## Capture a design {#capture}
 
-Open the first screen in your app. Press **Drop** next to the address bar and open **Save an HTML copy**. **Capture current screen** saves only what you see. You can leave comments without making a copy. Stay signed in to the same Drop account in your browser and the extension.
+You can capture any web page the browser lets Drop read, including an existing Drop. Saving creates a new private Drop and leaves the original unchanged. Press **Drop** next to the address bar and open **Capture as design**. **Capture current screen** saves only what you see. You can leave comments without making a copy. Stay signed in to the same Drop account in your browser and the extension.
 
 For more pages, change **Follow links** from **Current screen** and press **Capture linked pages**. Allow site access if asked. **All pages** follows links until Drop finds nothing new or reaches 100 pages. Choose one to four levels to stay close to the page you start on. With two levels, if Home links to People and People links to a profile, Drop captures all three. **Current screen** keeps just the page you see.
 
@@ -100,7 +100,7 @@ The **hand** is Drop's mark on a page. It opens the **toolbar**, the bar of tool
 
 In Chrome, pin the button so it stays next to the address bar: click the puzzle piece, then the pin next to Drop. To change the shortcut, open your browser's extension shortcuts page.
 
-In Chrome, the toolbar comes back as you move between pages of the same site, and it also works on web PDFs. Firefox forgets the press when the page changes, so press Drop again, or turn on **On this site**. Drop stays off your Drop's own pages, pages that already have their own comments, and the browser's built-in pages. On a site that already loads Drop's [review script](/docs/sites#install), the extension takes over, so you see one toolbar.
+In Chrome, the toolbar comes back as you move between pages of the same site, and it also works on web PDFs. Firefox forgets the press when the page changes, so press Drop again, or turn on **On this site**. On a Drop or a site with Drop's [review script](/docs/sites#install) or ViteHub comments, **Add comment** opens the page's own comment tools when available. The extension stays off the browser's built-in pages.
 
 ### Where the hand shows {#hand}
 
@@ -154,7 +154,7 @@ Every permission that reaches websites is optional. The extension asks for no si
 | **One site** (optional) | Show the hand when you turn on **On this site**, or read background tabs during automatic capture. Also asked for each site that **Get missing files** needs, and given back afterwards. |
 | **Every site** (optional) | Show the hand on every page. Asked for when you turn on **On every page**. |
 
-When you turn on **On every page**, your browser warns that Drop can "read and change all your data on all websites". Browsers say that about every extension that shows something on pages. Capturing pages still requires a separate action under **Save an HTML copy**.
+When you turn on **On every page**, your browser warns that Drop can "read and change all your data on all websites". Browsers say that about every extension that shows something on pages. Capturing pages still requires a separate action under **Capture as design**.
 
 ## What's sent, and when {#data}
 

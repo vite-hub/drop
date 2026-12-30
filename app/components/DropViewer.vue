@@ -2228,6 +2228,12 @@ const canCommentOnPage = computed(
     annotationsEnabled.value &&
     !lightbox.value,
 )
+useHead(() => ({ htmlAttrs: { "data-drop-comment": canCommentOnPage.value ? "viewer" : undefined } }))
+useEventListener("drop-review:comment", (event) => {
+  if (!canCommentOnPage.value) return
+  event.preventDefault()
+  if (!commentMode.value && !popover.value) void commentOnPage()
+})
 watch(canUseCommentMode, (available) => !available && (commentMode.value = false))
 const canDock = computed(() =>
   phoneBar({

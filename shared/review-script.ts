@@ -719,19 +719,22 @@ const EXTENSION_UNFOLD = String.raw`// The content script keeps drafts only for 
     }
     bridge.drafts.delete(key);
   }
-  bridge.comment = () => {
-    bridge.unfold();
+  bridge.comment = openComment;
+  bridge.unfold = unfold;`
+
+const OPEN_COMMENT = String.raw`function openComment() {
+    unfold();
     if (!paint.hidden) return say("Finish or cancel your drawing before adding a comment.");
     if (!pop.hidden || !draw.hidden) return;
     if (openN !== null && (busy || replyBox.note.value || replyBox.files().length)) return say("Finish your reply before adding a comment.");
     void pressComment(false);
-  };
+  }
   // The toolbar button on a folded hand opens it, as a press on the hand does.
-  bridge.unfold = () => {
+  function unfold() {
     if (!pill.hasAttribute("collapsed")) return false;
     pill.shadowRoot.querySelector("button.mark").click();
     return true;
-  };`
+  }`
 
 const SIGN_IN_FIRST = String.raw`try { await ensureToken(); }
     catch (error) { if (error.message) say(error.message); return; }`
@@ -821,7 +824,17 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   folderSlot.name = folderSeg.slot;
   actionsBar.append(folderSeg);
   pill.append(actionsBar, bar, tools);
-  ${page ? "" : EXTENSION_UNFOLD}
+  ${OPEN_COMMENT}
+  ${
+    page
+      ? `host.setAttribute("data-drop-comment", "review");
+  host.addEventListener("drop-review:comment", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    openComment();
+  }, { signal });`
+      : EXTENSION_UNFOLD
+  }
   let area = null, start = null, busy = false, toastTimer = 0;
   // The page's hover while a comment is written: what the pointer was over at the press, and where it went since.
   let hold = null;
