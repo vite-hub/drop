@@ -1321,10 +1321,7 @@ const viewerShortcuts: Record<string, () => unknown> = {
     if (selection.value) return commentOnSelection()
     usage.key("c", () => hasComments.value && !trashed.value && runShortcut(toggleCommentMode))
   },
-  e: () => {
-    if (selection.value) return commentOnSelection(true)
-    usage.key("e", () => canEditDocument.value && runShortcut(() => startEdit()))
-  },
+  e: () => selection.value && commentOnSelection(true),
   d: () => usage.key("d", () => canEditDocument.value && runShortcut(toggleDraftMode)),
   h: () => {
     if (canvasShown.value) return canvasTool("hand")
@@ -1892,6 +1889,15 @@ const pillActions = computed(() => {
             label: "Why can't I edit?",
             icon: "i-mingcute-pencil-line",
             ...pick("edit", () => (editNoteOpen.value = true)),
+          },
+        ]
+      : []),
+    ...(canEditDocument.value && !live.opening.value && !writing.value
+      ? [
+          {
+            label: "Edit document",
+            icon: "i-mingcute-pencil-line",
+            ...pick("edit", () => startEdit()),
           },
         ]
       : []),
@@ -4217,7 +4223,7 @@ watch(
               :markdown="drop.content"
               :header-height="headerHeight"
             >
-              <template #actions><LazyViewerEditActions done :live="live" /></template>
+              <template #actions><LazyViewerEditActions :live="live" /></template>
             </LazyViewerEditor>
             <LazyViewerFolder
               v-if="drop.kind === 'folder'"
