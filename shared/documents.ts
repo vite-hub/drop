@@ -555,6 +555,5 @@ export function planDocument(
     dark,
     inset,
   )
-  // The runtime's theme must override the standalone document's fallback fonts and colors.
   return prependToHead(document, `<style>${TYPESET_CSS}</style>`)
 }
