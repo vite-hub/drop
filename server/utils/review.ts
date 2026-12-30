@@ -598,7 +598,6 @@ export async function addReviewComment(
           Boolean(input.requestId && images.length),
         ).catch(async (error) => {
           if (!shot && input.requestId && ids.length) {
-            // A concurrent resend can own the receipt. Only finalize our own uploads.
             const saved = await reviewByReceipt(site, input.requestId)
             if (saved && lists(saved.messages[0], ids)) return saved
           }
@@ -775,7 +774,6 @@ async function insertReviewComment(
       siteCommentList(site, true),
     )
   } catch (error) {
-    // The screenshot belongs to this attempt alone, even for submissions without a request id.
     const threads = commentsSchema.vitehubCommentThreads
     const [saved] = await db
       .select({ id: threads.id })
