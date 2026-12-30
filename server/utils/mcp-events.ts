@@ -11,7 +11,7 @@ import * as v from "valibot"
 import type { H3Event } from "vite-hub/server"
 import { AgentKey } from "../mcp/mentions"
 import { mentionPage, wakingEvents } from "./agent-deliveries"
-import { MAX_EVENTS, MENTIONED, occurrence, openMentionStream, type Subscriber } from "./mention-stream"
+import { MAX_EVENTS, MENTIONED, occurrence, openMentionStream, type Refusal, type Subscriber } from "./mention-stream"
 
 const POLL_MS = 10_000
 const HEARTBEAT = { min: 5000, usual: 30_000, max: 45_000 }
@@ -31,7 +31,7 @@ const Subscription = v.object({
   heartbeatMs: count(0),
 })
 
-type Subscribe = (event: H3Event, key: string) => Promise<Subscriber>
+type Subscribe = (event: H3Event, key: string) => Promise<Subscriber | Refusal>
 
 async function subscriptionOf(input: unknown, event: H3Event, subscribe: Subscribe) {
   const params = parseParams(input)
@@ -41,8 +41,10 @@ async function subscriptionOf(input: unknown, event: H3Event, subscribe: Subscri
   const parsed = v.safeParse(Subscription, params)
   if (!parsed.success) throw invalidParamsError(v.summarize(parsed.issues))
   const { arguments: args, cursor, maxAgeMs, maxEvents, heartbeatMs } = parsed.output
+  const subscriber = await subscribe(event, args.key)
+  if ("refused" in subscriber) throw new McpJsonRpcError(-32024, subscriber.refused, { status: 403 })
   return {
-    subscriber: await subscribe(event, args.key),
+    subscriber,
     cursor: cursor ?? undefined,
     since: maxAgeMs == null ? 0 : Date.now() - maxAgeMs,
     limit: Math.min(maxEvents ?? MAX_EVENTS, MAX_EVENTS),

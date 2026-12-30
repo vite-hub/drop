@@ -1,5 +1,4 @@
 import { and, eq, ne } from "drizzle-orm"
-import { McpJsonRpcError } from "h3-mcp"
 import { checkCaller } from "vite-hub/auth/server"
 import { db } from "vite-hub/database"
 import { HTTPError, type H3Event } from "vite-hub/server"
@@ -8,9 +7,7 @@ import { agentListeners as listeners } from "../databases/default/agent-mentions
 import { oauthConsent } from "../databases/default/index"
 import { deliveryHash } from "./delivery"
 import { bearerFrom, identify, identityOf, type Identity, requireIdentity } from "./identity"
-import type { Subscriber } from "./mention-stream"
-
-const refusal = (message: string) => new McpJsonRpcError(-32024, message, { status: 403 })
+import type { Refusal, Subscriber } from "./mention-stream"
 
 async function keyOf(secret: string) {
   const digest = hex(await sha256(new TextEncoder().encode(secret)))
@@ -40,9 +37,9 @@ export async function openSession({ actorKind, userId, clientId }: Identity, key
   return sessionHash(userId, key)
 }
 
-export async function agentSubscriber(event: H3Event, key: string): Promise<Subscriber> {
+export async function agentSubscriber(event: H3Event, key: string): Promise<Subscriber | Refusal> {
   const who = await requireIdentity(event)
-  if (who.actorKind !== "agent") throw refusal("Use a connected agent to receive mentions.")
+  if (who.actorKind !== "agent") return { refused: "Use a connected agent to receive mentions." }
   return {
     who,
     keyHash: await sessionHash(who.userId, key),
@@ -71,8 +68,8 @@ async function listenerOwner(event: H3Event, key: string): Promise<Identity | nu
   return who ? { ...who, actorKind: "agent", actorName: "drop-mentions" } : null
 }
 
-export async function listenerSubscriber(event: H3Event, key: string): Promise<Subscriber> {
+export async function listenerSubscriber(event: H3Event, key: string): Promise<Subscriber | Refusal> {
   const who = await listenerOwner(event, key)
-  if (!who) throw refusal("No connected agent has used this session's key.")
+  if (!who) return { refused: "No connected agent has used this session's key." }
   return { who, keyHash: await sessionHash(who.userId, key), recheck: (fresh) => listenerOwner(fresh, key) }
 }

@@ -34,6 +34,7 @@ const pause = (ms: number, signal: AbortSignal) =>
     if (signal.aborted) done()
   })
 
+export type Refusal = { refused: string }
 export interface Subscriber {
   who: Identity
   keyHash: string
