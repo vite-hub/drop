@@ -10,9 +10,11 @@ defineProps<{ problem?: ConnectProblem; detail?: string; host: string }>()
     <span v-if="problem === 'permission'">
       Browser blocked access to <span class="font-mono">{{ host }}</span>. Try again and choose Allow.
     </span>
-    <span v-else-if="problem === 'closed'"> Sign-in window closed. Click Connect and choose Allow. </span>
-    <span v-else-if="problem === 'denied'"> Connection canceled. Click Connect and choose Allow. </span>
-    <span v-else-if="problem === 'open'"> Close the open sign-in window, then click Connect again. </span>
+    <span v-else-if="problem === 'closed'">
+      Drop window closed before connecting. Click Connect and choose Allow in Drop.
+    </span>
+    <span v-else-if="problem === 'denied'"> Still disconnected. Click Connect and choose Allow in Drop. </span>
+    <span v-else-if="problem === 'open'"> Close the open Drop sign-in window, then click Connect again. </span>
     <span v-else>Couldn't connect: {{ detail }}</span>
   </p>
 </template>

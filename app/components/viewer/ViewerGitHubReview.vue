@@ -121,7 +121,8 @@ async function send() {
         :rows="5"
       />
       <p class="px-1 text-xs text-muted">
-        Includes your unsent Drop comments{{ review.preview ? " on this preview" : "" }} since your last GitHub review.
+        Includes your unsent Drop comments{{ review.preview ? " on this preview" : "" }} since your last review outside
+        Drop.
       </p>
       <p v-if="problem" aria-live="polite" class="px-1 text-xs text-error">{{ problem }}</p>
       <UiButton block label="Send review" :loading="sending" size="sm" type="submit" />

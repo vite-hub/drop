@@ -63,7 +63,7 @@ test("a 404 under a drop its reader may open says the address is missing, not th
   insertDrop("app1", { kind: "app", title: "Docs preview", slug: "docs-preview", share: "private" })
   const owner = await errorPage("/d/app1/docs-preview/integrations/components", who)
   assert.equal(owner.status, 404)
-  assert.match(owner.html, /Page not found in this drop/)
+  assert.match(owner.html, /Nothing is at this address in the drop/)
   assert.match(owner.html, /href="\/d\/app1\/docs-preview">Open the drop/)
   assert.doesNotMatch(owner.html, /open this drop|Use another account|shared with this account/)
   // Someone who can't open it learns nothing about the drop.
@@ -73,7 +73,7 @@ test("a 404 under a drop its reader may open says the address is missing, not th
     email: "stranger@example.com",
   })
   assert.match(stranger.html, /shared with this account, or it was deleted/)
-  assert.doesNotMatch(stranger.html, /Page not found in this drop|docs-preview">Open the drop/)
+  assert.doesNotMatch(stranger.html, /Nothing is at this address|docs-preview">Open the drop/)
   const visitor = await errorPage("/d/app1/docs-preview/integrations/components", null)
   assert.match(visitor.html, /Sign in with GitHub/)
 })

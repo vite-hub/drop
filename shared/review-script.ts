@@ -546,7 +546,7 @@ const EXTENSION_TRANSPORT = String.raw`// One message to the extension's backgro
   async function hostUpload(path, data, files) {
     const owner = session, destination = targetId;
     const sent = await Promise.all(files.map(async (file) => ({ field: file.field, name: file.name, type: file.blob.type, base64: await base64Of(file.blob) })));
-    if (signal.aborted || session !== owner || targetId !== destination) throw new Error("Session changed. Check destination and send again.");
+    if (signal.aborted || session !== owner || targetId !== destination) throw new Error("Session changed. Check the destination before sending again.");
     return answered(hostSend("upload", { path, data, files: sent }));
   }
   const hostPresence = () => answered(hostSend("presence", {}));
@@ -887,7 +887,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       ...folderActions(),
       ...(hasTour && step < 0 ? [{ id: "tour", label: pausedStep < 0 ? "Start Tour" : "Resume Tour", icon: "M6 4l14 8-14 8z", group: "Comments", bar: true, named: true, press: () => void startTour(pausedStep) }] : []),
       ...(waitingAll || threads.some((item) => item.waiting) ? [
-        ${page ? "" : `{ id: "collect", label: "Copy comments", icon: ICON.prompt, group: "Comments", bar: true, named: true, title: "Copy unanswered comments as text", press: () => copyComments() },`}
+        ${page ? "" : `{ id: "collect", label: "Copy comments", icon: ICON.prompt, group: "Comments", bar: true, named: true, title: "Copy unanswered comments across this site as text", press: () => copyComments() },`}
         // Copy prompt shows while a thread anywhere on the site waits for an answer, as Drop's prompt counts them, not
         // only this page's: an agent's reply ends the wait.
         { id: "prompt", label: "Copy prompt", icon: ICON.prompt, group: "Comments", bar: ${page} && !dropAgent, title: "Copy prompt for unanswered comments", press: () => copyPrompt() },
@@ -1167,7 +1167,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     if (key === counted) return;
     counted = key;
     commentsTitle = "Comment on the page" + (open ? ". " + open + " open" : "") +
-      (outdated ? ", " + outdated + " outdated" : "") + (news ? ", " + news + " new, latest from " + unseen.by : "");
+      (outdated ? ", " + outdated + " outdated" : "") + (news ? ", " + news + " new on this review, latest from " + unseen.by : "");
     actions.update();
     if (!list.hidden) renderList();
   }
@@ -2844,8 +2844,8 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
         newBox.show("Can't reach Drop. Trying again…");
       },
     });
-    if (!response?.ok && !current()) throw new Error("Session changed. Check destination and send again.");
-    if (!response) throw new Error("Couldn't reach Drop. Press Send to try again.");
+    if (!response?.ok && !current()) throw new Error("Session changed. Check the destination before sending again.");
+    if (!response) throw new Error("Couldn't reach Drop. Your comment is still here; press Send to try again.");
     const answer = await response.json().catch(() => ({}));
     if (response.status === 401) { save(null); throw new Error("Session ended. Press Send to reconnect."); }
     if (!response.ok) throw new Error(answer.message || "Couldn't save comment.");

@@ -124,7 +124,7 @@ describe("welcome", () => {
   test("step 2 explains the browser's prompt before it shows", async () => {
     const { wrapper } = await atStep2()
     await choose(wrapper, "team")
-    expect(status(wrapper)).toContain("Choose Allow if your browser asks.")
+    expect(status(wrapper)).toContain("Choose Allow if your browser asks to check this address.")
     expect(continueButton(wrapper).attributes("disabled")).toBeDefined()
   })
 
@@ -194,7 +194,7 @@ describe("welcome", () => {
     browser.answers.consent = "deny"
     await press(wrapper, "Connect")
     expect(granted(wrapper)).toEqual({ site: true, account: false })
-    expect(wrapper.find("[role=alert]").text()).toContain("choose Allow")
+    expect(wrapper.find("[role=alert]").text()).toContain("choose Allow in Drop")
     browser.answers.consent = "approve"
     await press(wrapper, "Connect")
     expect(heading(wrapper)).toBe("You're connected")
@@ -207,7 +207,7 @@ describe("welcome", () => {
     await press(wrapper, "Connect")
     expect(heading(wrapper)).toBe("Connect to your Drop")
     expect(granted(wrapper)).toEqual({ site: true, account: false })
-    expect(wrapper.find("[role=alert]").text()).toContain("Click Connect and choose Allow.")
+    expect(wrapper.find("[role=alert]").text()).toContain("Click Connect and choose Allow in Drop.")
     browser.answers.consent = "approve"
     await press(wrapper, "Connect")
     expect(heading(wrapper)).toBe("You're connected")
@@ -234,7 +234,7 @@ describe("welcome", () => {
     await press(wrapper, "Connect")
     expect(browser.closed).not.toHaveBeenCalled()
     const alert = wrapper.find("[role=alert]").text()
-    expect(alert).toBe("Close the open sign-in window, then click Connect again.")
+    expect(alert).toBe("Close the open Drop sign-in window, then click Connect again.")
   })
 
   test("changing the address clears its grant indicator and any previous consent error", async () => {

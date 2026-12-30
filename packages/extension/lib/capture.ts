@@ -89,7 +89,7 @@ async function store(tabId: number, draft: Capture, screens: SavedScreen[], load
 
 async function append(tabId: number, draft: Capture, { files, ...screen }: LoadedScreen, viewer?: string) {
   if (!(await canRead(draft, new URL(viewer ?? screen.url))))
-    throw new Error("Return to the original site and account to continue.")
+    throw new Error("Return to the original site and Drop account to continue.")
   const sheets = new Map(draft.screens.flatMap((item) => item.css).map((css, index) => [css, index]))
   const css: string[] = []
   const styles = screen.css.map((sheet) => {
@@ -144,7 +144,7 @@ export function captureScreen(
       const source = await browser.tabs.get(tabId)
       const { url } = source
       if (!url || draft.drop !== drop || !(await canRead(draft, new URL(url))))
-        throw new Error("Return to the original site and account to continue.")
+        throw new Error("Return to the original site and Drop account to continue.")
       const files = assetSource(ownCookies(source), controller.signal)
       const read: ReadTab = async (id, page, loading = false) => {
         const frameTarget = design ? await designTarget(id, design) : undefined

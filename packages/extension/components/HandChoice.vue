@@ -47,7 +47,7 @@ const choice = defineModel<Hand>("choice", { default: "press" })
       class="rounded-lg bg-elevated p-3 text-sm text-muted"
       data-testid="hand-warning"
     >
-      Saving asks your browser to let Drop “read and change all your data on all websites”.
+      When you save, your browser asks to let Drop “read and change all your data on all websites”.
     </div>
   </div>
 </template>

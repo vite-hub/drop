@@ -30,8 +30,8 @@ export function errorPage(
       reason: "signed-out",
       title: signedIn ? `You can't open this ${thing}` : `Sign in to open this ${thing}`,
       description: signedIn
-        ? "This account doesn't have access. Ask the sender to share it."
-        : "Sign in with an account that has access.",
+        ? "This account doesn't have access. Ask whoever sent the link to share it with you."
+        : "Private content opens right after you sign in with an account that has access.",
       status,
       action: signedIn
         ? { label: "Use another account", kind: "link", to: `/signin?redirect=${encodeURIComponent(path)}` }
@@ -48,8 +48,8 @@ export function errorPage(
       title: status === 410 ? `This ${thing} expired` : `This ${thing} isn't here`,
       description:
         status === 410
-          ? "It wasn't opened for a while. The owner can renew it."
-          : "Check the link, or ask the owner for a new one.",
+          ? "Nobody opened it for a while, so it stopped being served. Its owner can renew it."
+          : "The link may be mistyped, or the owner deleted it. Check the address, or ask for a new link.",
       status,
       action: { label: home.label, kind: "link", to: home.to },
       secondary: null,
@@ -57,8 +57,8 @@ export function errorPage(
   if (status === 413 || status === 507)
     return {
       reason: "too-large",
-      title: `This ${thing} is too large`,
-      description: "Too large to load here. Try again, or ask the owner for a smaller version.",
+      title: `This ${thing} is too big to open here`,
+      description: "It's larger than this page can load. Try again, or ask its owner for a smaller version.",
       status,
       action: retry,
       secondary: home,
@@ -67,7 +67,9 @@ export function errorPage(
     return {
       reason: "offline",
       title: online ? "Can't reach Drop" : "You're offline",
-      description: online ? "Check your connection and try again." : "Reconnect and try again. Nothing was lost.",
+      description: online
+        ? "The request didn't get through. Check your connection and try again."
+        : "Reconnect to the internet, then try again. Nothing was lost.",
       status,
       action: retry,
       secondary: home,
@@ -75,8 +77,8 @@ export function errorPage(
   if (status === 429 || (status && status >= 500))
     return {
       reason: "unavailable",
-      title: status === 429 ? "Too many requests" : "Couldn't open this",
-      description: "Try again in a moment.",
+      title: status === 429 ? "Too many requests" : "Drop had a problem opening this",
+      description: status === 429 ? "Wait a moment, then try again." : "This is on our side. Try again in a moment.",
       status,
       action: retry,
       secondary: home,
@@ -84,7 +86,7 @@ export function errorPage(
   return {
     reason: "broken",
     title: `This ${thing} failed to load`,
-    description: "Try again. If it keeps happening, report it.",
+    description: "Something went wrong while showing it. Try again. If it keeps happening, report it.",
     status,
     action: retry,
     secondary: home,
