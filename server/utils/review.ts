@@ -761,8 +761,10 @@ async function insertReviewComment(
         await quota.commit([db.insert(drops).values([row, ...marked])])
         return row
       } catch (error) {
-        const [cleanupError] = await blob.delete(keys)
-        if (cleanupError) background.error({ action: "review-screenshot-cleanup", error: cleanupError.message, keys })
+        if (quota.canDiscard()) {
+          const [cleanupError] = await blob.delete(keys)
+          if (cleanupError) background.error({ action: "review-screenshot-cleanup", error: cleanupError.message, keys })
+        }
         throw error
       }
     },
