@@ -2,7 +2,7 @@
 import type { Editor } from "@tiptap/vue-3"
 import { EditorView, useMarkdownEditor, type MarkdownEditorUpload } from "@vite-hub/ui/editor"
 import { createEditorHandlers, runItem } from "@vite-hub/ui/editor/core"
-import { EDITOR_TOOLS, SELECTION_BAR, type EditorTool } from "~/utils/editor-tools"
+import type { EditorTool } from "~/utils/editor-tools"
 import { CommentSelectionBar } from "vite-hub/ui"
 import * as v from "valibot"
 

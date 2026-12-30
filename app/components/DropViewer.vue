@@ -949,7 +949,7 @@ const floatShown = computed(
   () =>
     !pinThread.value &&
     floating.value &&
-    (popover.value?.type !== "new" || popover.value.pending.kind !== "text" || !!draftPlace.value),
+    (popover.value?.type !== "new" || popover.value.pending.kind !== "text" || editing.value || !!draftPlace.value),
 )
 const compactFloat = computed(() => popover.value?.type === "new" && popover.value.pending.suggestion === undefined)
 const FLOAT_WIDTH = 288
@@ -2488,12 +2488,13 @@ const { submit } = usePinSubmit({
   page: () => (isApp.value ? page.value : undefined),
   shown: () => autoShot,
   shotFor: (id) => annotations.shotFor(id),
-  ready: () => Boolean(outbox.ready()),
-  prepare: () => outbox.writable(),
-  async addComment(...comment) {
-    if (editing.value && live.status.value === "connected") await live.save()
-    return state.addComment(...comment)
+  ready: () => !editing.value && Boolean(outbox.ready()),
+  async prepare() {
+    await outbox.writable()
+    if (editing.value && (live.status.value !== "connected" || !(await live.save())))
+      throw new Error("Save your edits before posting this comment.")
   },
+  addComment: state.addComment,
   closed: () => send({ type: "clear-selection" }),
   sent: showSent,
   fail: async (reason) => {

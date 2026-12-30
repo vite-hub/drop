@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { CommentSelectionBar } from "vite-hub/ui"
-import { EDITOR_TOOLS, type EditorTool } from "~/utils/editor-tools"
+import type { EditorTool } from "~/utils/editor-tools"
 
 defineProps<{ canEdit: boolean }>()
 const emit = defineEmits<{ comment: []; suggest: []; format: [tool: EditorTool] }>()

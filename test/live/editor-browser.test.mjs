@@ -25,7 +25,9 @@ async function editorBundle() {
   ]) {
     const source = readFileSync(root + "app/components/viewer/" + component + ".vue", "utf8")
     const script = compileScript(parse(source).descriptor, { id, inlineTemplate: true }).content
-    writeFileSync(fixture + id + ".ts", vue + 'import {useEditorComments} from "./comments";\n' + script)
+    const imports =
+      'import {useEditorComments} from "./comments"; import {EDITOR_TOOLS, SELECTION_BAR} from "~/utils/editor-tools";\n'
+    writeFileSync(fixture + id + ".ts", vue + imports + script)
   }
   writeFileSync(
     fixture + "main.ts",
