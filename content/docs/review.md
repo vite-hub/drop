@@ -234,7 +234,7 @@ The owner, admins and teammates with access can see each other. Signed-in reader
 
 ## Edit together {#edit}
 
-If you can edit a Markdown doc, click the text and type, or press :kbd[E] to focus the editor. You can see other editors' cursors and keystrokes as they happen. Type `/` for blocks, `@` to mention someone on this Drop, and `:` for an emoji. The review bar stays in place. Choose **Comments** to comment on the latest text.
+If you can edit a Markdown doc, click the text and type. To start from the keyboard, open **More** and choose **Edit document**. You can see other editors' cursors and keystrokes as they happen. Type `/` for blocks, `@` to mention someone on this Drop, and `:` for an emoji. The review bar stays in place. Choose **Comments** to comment on the latest text.
 
 Drop publishes automatically when you pause. The first change starts a version. Further changes by the same person update it for five minutes. Drop starts a new version when someone else edits, when several people save together, when an agent publishes or when you edit an approved version. Only the latest version can be edited. Components, footnotes and suggested edits stay as they are; a doc the editor couldn't save without changing how it reads stays read-only.
 
