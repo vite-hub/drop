@@ -4,6 +4,7 @@ import { requireRateLimit } from "vite-hub/rate-limit"
 import { joinFrontmatter, splitFrontmatter } from "#shared/frontmatter"
 import { PublishBaseSchema } from "#shared/schemas"
 import { createDocDrop, findDrop, permissions, readText, toSummary } from "../../../utils/drops"
+import { matchesRevision } from "../../../utils/drops/revision"
 import { embedResponse, openedEmbeds } from "../../../utils/embed-access"
 import { identify } from "../../../utils/identity"
 import { deleteDrafts, readDraft } from "../../../utils/live-drafts"
@@ -35,10 +36,10 @@ export default defineValidatedHandler({
     if (version === undefined && !permissions(drop, who).manage)
       throw new HTTPError({ status: 400, statusText: "Pass the version of the draft you edited." })
     const draftVersion = version ?? drop.version
-    if (draftVersion !== drop.version && (!force || base !== drop.version))
+    if ((draftVersion !== drop.version && (!force || base !== drop.version)) || !matchesRevision(drop, revision))
       throw new HTTPError({
         status: 409,
-        statusText: `v${drop.version} was published while you were editing.`,
+        statusText: `The document changed while you were editing. Open v${drop.version} before publishing.`,
         data: { head: { id: drop.id, version: drop.version } },
       })
     const edited = { id: drop.id, version: draftVersion }

@@ -1,8 +1,9 @@
 import assert from "node:assert/strict"
 import { beforeEach, test } from "vite-plus/test"
 import { H3Event } from "vite-hub/server"
-import { migrate, reset, state, who } from "../cost/harness.mjs"
+import { calls, migrate, reset, state, who } from "../cost/harness.mjs"
 
+const { default: versionsPost } = await import("../../server/api/drops/[id]/versions.post.ts")
 const { default: draftsPost } = await import("../../server/api/drops/[id]/drafts.post.ts")
 const { createDocDrop, findDrop, readText } = await import("../../server/utils/drops.ts")
 const { blockKey } = await import("../../shared/draft-blocks.ts")
@@ -13,9 +14,9 @@ beforeEach(() => {
   state.who = { ...who, actorKind: "browser" }
 })
 
-function write(id, body) {
+function write(id, body, route = "drafts") {
   const event = new H3Event(
-    new Request(`https://drop.example/api/drops/${id}/drafts`, {
+    new Request(`https://drop.example/api/drops/${id}/${route}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
@@ -23,7 +24,7 @@ function write(id, body) {
   )
   event.context.log = { set() {}, error() {}, warn() {} }
   event.context.params = { id }
-  return draftsPost(event)
+  return route === "drafts" ? draftsPost(event) : versionsPost(event)
 }
 
 const doc = (body) => createDocDrop(state.who, { filename: "trip.md", bytes: new TextEncoder().encode(body) })
@@ -102,4 +103,42 @@ test("the reply is edited, used or deleted from the viewer, each as the next ver
 
   await assert.rejects(write(first.id, { op: "delete", base: 4, id: "d2" }), { status: 409 })
   await assert.rejects(write(first.id, { op: "use", base: 3, id: "d1", from: "notes" }), { status: 409 })
+})
+
+test("a grouped edit invalidates draft restores and unchanged saves before content is read", async () => {
+  const first = await doc("# Trip")
+  const save = (drop, text) =>
+    createDocDrop(state.who, {
+      filename: "trip.md",
+      supersedes: first.id,
+      bytes: new TextEncoder().encode(text),
+      base: drop.version,
+      live: { documentId: `drafts/${first.id}/v1.md`, digest: drop.blobKey, editorCount: 1 },
+    })
+  const seen = await save(first, "# Earlier")
+  const text = "::draft{#d1}\nNew\n::\n"
+  const latest = await save(seen, text)
+  assert.equal(latest.version, 2)
+  const stale = { base: 2, revision: seen.blobKey }
+  const reads = calls.get
+  const status = (request) =>
+    request.then(
+      () => 200,
+      (error) => error.status,
+    )
+  state.draft = "# Trip"
+  const restore = await status(write(first.id, { ...stale, force: true, version: 1 }, "versions"))
+  assert.equal(state.draft, "# Trip")
+  state.draft = text
+  const unchanged = await status(write(first.id, { ...stale, version: 2 }, "versions"))
+  state.draft = null
+  const edit = { ...stale, op: "edit", id: "d1", notes: "New" }
+  const notes = await status(write(first.id, edit))
+  assert.deepEqual(
+    { restore, unchanged, notes, reads: calls.get - reads },
+    { restore: 409, unchanged: 409, notes: 409, reads: 0 },
+  )
+  assert.equal((await findDrop(first.id)).blobKey, latest.blobKey)
+  assert.equal(await readText(latest.blobKey), text)
+  assert.equal((await write(first.id, { ...edit, revision: latest.blobKey })).unchanged, true)
 })
