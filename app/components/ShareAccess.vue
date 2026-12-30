@@ -16,17 +16,18 @@ const forTeam = computed(() => me.value?.mode === "team" || Boolean(drop.team))
       Options other than Restricted are public to anyone with the link. Editing requires sign-in.
       <span v-if="drop.shareReview">Public access requires admin approval.</span>
     </p>
-    <UiSegmented
-      v-if="drop.isOwner"
-      aria-label="Who can open it"
-      :aria-busy="saving"
-      :aria-describedby="explainLink ? `${permsId} ${hintId}` : hintId"
-      :columns="withTeam ? 3 : undefined"
-      :items="items"
-      manual
-      :model-value="own"
-      @update:model-value="pick"
-    />
+    <slot v-if="drop.isOwner" name="options" :description="explainLink ? `${permsId} ${hintId}` : hintId">
+      <UiSegmented
+        aria-label="Who can open it"
+        :aria-busy="saving"
+        :aria-describedby="explainLink ? `${permsId} ${hintId}` : hintId"
+        :columns="withTeam ? 3 : undefined"
+        :items="items"
+        manual
+        :model-value="own"
+        @update:model-value="pick"
+      />
+    </slot>
     <p v-else class="text-sm font-medium text-highlighted">
       {{ drop.shareReview ? (forTeam ? "Team access" : "Restricted") : SHARE_LABELS[drop.share] }}
     </p>

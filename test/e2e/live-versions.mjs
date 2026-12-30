@@ -2244,6 +2244,12 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
   await panel.getByRole("radiogroup", { name: "Width" }).getByRole("radio", { name: "Readable" }).click()
   await panel.getByRole("radiogroup", { name: "Lifetime" }).getByRole("radio", { name: "Forever" }).waitFor()
   check(!(await panel.getByRole("button", { name: /Marker|Rulers|Zen/ }).count()), "page tools stay in the menu")
+  const pageTools = panel.getByText("Page tools", { exact: true })
+  await pageTools.click()
+  for (const name of ["Marker", "Rulers and guides", "Zen mode"]) {
+    await panel.getByRole("button", { name, exact: true }).waitFor()
+  }
+  await pageTools.click()
   await preview("Pick a hotel").click({ button: "right" })
   check(!(await docMenu.getByRole("menuitem", { name: "Open Details" }).count()), "the menu skips the tab that is open")
   await docMenu.getByRole("menuitemradio", { name: "View" }).click()

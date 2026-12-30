@@ -13,6 +13,7 @@ const { drop, lifetime } = defineProps<{
   widths?: { value: DocWidth; label: string }[]
   lifetime?: ReturnType<typeof useLifetime>
   items: DropdownMenuItem[][]
+  tools: DropdownMenuItem[]
   done?: { label: string; icon: string; restore: boolean; run: (until?: number) => unknown }
   trash?: () => unknown
 }>()
@@ -70,12 +71,26 @@ const setLifetime = (value?: Lifetime) =>
           @update:model-value="setLifetime"
         />
         <p class="mt-2 text-[13px]/4.5 text-pretty text-muted" role="status">{{ stays }}</p>
+        <UiButton
+          v-if="lifetime.choosable.value && lifetime.reset.value"
+          class="mt-2"
+          :disabled="lifetime.reset.value.disabled"
+          icon="i-mingcute-refresh-2-line"
+          :label="lifetime.reset.value.label"
+          size="sm"
+          variant="outline"
+          @click="lifetime.reset.value?.select()"
+        />
       </section>
       <section>
         <h3 class="mb-2.5 text-xs font-medium text-muted">About</h3>
         <ViewerMetadata :drop="drop" :facts="facts" :related="related" />
       </section>
     </div>
+    <details v-if="tools.length" class="shrink-0">
+      <summary class="cursor-pointer px-4 py-2 text-sm font-medium">Page tools</summary>
+      <ViewerPhoneActions :items="[tools]" @pick="emit('pick', $event)" />
+    </details>
     <ViewerPhoneActions v-if="items.length" class="contents" :items="items" @pick="emit('pick', $event)" />
     <div v-if="trash" class="mt-auto p-4">
       <UiButton

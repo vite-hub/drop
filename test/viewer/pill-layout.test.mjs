@@ -112,6 +112,12 @@ test("the previous Inbox default puts Done before the sidebar without changing c
 
 test("Details keeps available page tools when the document menu is unavailable", () => {
   const actions = ["share", "mark", "rulers", "zen", "download", "trash"]
-  assert.deepEqual(actions.filter((id) => showDetailRow(id, false)), ["mark", "rulers", "zen", "download"])
-  assert.deepEqual(actions.filter((id) => showDetailRow(id, true)), ["download"])
+  assert.deepEqual(
+    actions.filter((id) => showDetailRow(id, false)),
+    ["mark", "rulers", "zen", "download"],
+  )
+  assert.deepEqual(
+    actions.filter((id) => showDetailRow(id, true)),
+    ["download"],
+  )
 })

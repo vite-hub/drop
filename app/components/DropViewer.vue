@@ -2366,10 +2366,13 @@ const menuBefore = computed<DropdownMenuItem[]>(() => [
     ? []
     : [{ label: "Open Details", icon: "i-mingcute-information-line", onSelect: () => showPanel("details") }]),
 ])
+const menuTools = computed(() =>
+  pillActions.value.actions.filter(({ id }) => MENU_TOOLS.has(id)).map(({ item }) => item),
+)
 const menuAfter = computed<DropdownMenuItem[][]>(() =>
   [
     [{ label: "Copy link", icon: "i-mingcute-link-line", onSelect: () => copyLink("Link copied", true) }],
-    pillActions.value.actions.filter(({ id }) => MENU_TOOLS.has(id)).map(({ item }) => item),
+    menuTools.value,
   ].filter((group) => group.length),
 )
 let selectedAtPress = false
@@ -5021,6 +5024,7 @@ watch(
         :facts="docFacts"
         :icons="detailIcons"
         :items="detailItems"
+        :tools="menuOffered ? menuTools : []"
         :lifetime="drop.isOwner && (lifetime.fixed.value || lifetime.days.value > 0) ? lifetime : undefined"
         :related="related"
         :trash="drop.canTrash ? deleteDrop : undefined"

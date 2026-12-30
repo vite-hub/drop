@@ -20,7 +20,8 @@ export function useShareAccess(drop: () => DropDetail, shown: () => boolean = ()
     isPublic(own.value) ? undefined : all.value.find((item) => item.value === "public" && item.disabled)?.description,
   )
 
-  const saving = ref(false)
+  const pending = useState<string[]>("share-pending", () => [])
+  const saving = computed(() => pending.value.includes(drop().id))
   const failure = ref<string>()
   let active = true
   onBeforeUnmount(() => {
@@ -30,12 +31,16 @@ export function useShareAccess(drop: () => DropDetail, shown: () => boolean = ()
   async function pick(next?: Share) {
     if (!next || saving.value || next === own.value) return
     failure.value = undefined
-    saving.value = true
-    await setShare(drop(), next, (error) => {
-      if (active && shown()) failure.value = notify.problem(error, "Couldn't change sharing")
-      else notify.fail("Couldn't change sharing", error)
-    })
-    saving.value = false
+    const { id } = drop()
+    pending.value.push(id)
+    try {
+      await setShare(drop(), next, (error) => {
+        if (active && shown() && drop().id === id) failure.value = notify.problem(error, "Couldn't change sharing")
+        else notify.fail("Couldn't change sharing", error)
+      })
+    } finally {
+      pending.value = pending.value.filter((key) => key !== id)
+    }
   }
 
   return { own, items, withTeam, explainLink, noPublic, saving, failure, pick }

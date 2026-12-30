@@ -32,18 +32,7 @@ export const PILL_ACTIONS = [
 ]
 export const MENU_ONLY = ["width", "lifetime"]
 export const MENU_TOOLS = new Set(["mark", "rulers", "zen"])
-const IN_DETAILS = new Set([
-  "share",
-  "details",
-  "pin",
-  "move",
-  "width",
-  "lifetime",
-  "link",
-  "open",
-  "list",
-  "trash",
-])
+const IN_DETAILS = new Set(["share", "details", "pin", "move", "width", "lifetime", "link", "open", "list", "trash"])
 export function showDetailRow(action: string, menuOffered: boolean) {
   return !IN_DETAILS.has(action) && !(menuOffered && MENU_TOOLS.has(action))
 }

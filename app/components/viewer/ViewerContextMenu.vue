@@ -12,10 +12,11 @@ import type { DropdownMenuItem } from "~/utils/controls"
 
 const { drop } = defineProps<{ drop: DropDetail; before: DropdownMenuItem[]; after: DropdownMenuItem[][] }>()
 const open = ref(false)
-const { own, items, withTeam, saving, failure, pick } = useShareAccess(
+const access = useShareAccess(
   () => drop,
   () => open.value,
 )
+const { own, items, withTeam, saving, failure, pick } = access
 watch(open, (now) => now && (failure.value = undefined))
 
 const trigger = useTemplateRef<HTMLElement>("trigger")
@@ -34,7 +35,7 @@ const ownLetters = (event: KeyboardEvent) =>
     <ContextMenuPortal>
       <ContextMenuContent
         aria-label="Document"
-        class="w-80 p-1"
+        class="max-h-[var(--reka-context-menu-content-available-height)] w-80 overflow-y-auto p-1"
         :class="floatingPanel"
         :collision-padding="8"
         @keydown="ownLetters"
@@ -45,27 +46,29 @@ const ownLetters = (event: KeyboardEvent) =>
         </template>
         <div v-if="drop.isOwner" class="p-2">
           <p class="mb-2 text-xs font-medium text-muted">Share</p>
-          <ContextMenuRadioGroup
-            aria-label="Who can open it"
-            :aria-busy="saving"
-            class="grid gap-y-0.5 rounded-[10px] bg-muted p-[3px] ring ring-default ring-inset"
-            :class="withTeam && 'grid-cols-3'"
-            :model-value="own"
-            :style="withTeam ? undefined : { gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }"
-          >
-            <ContextMenuRadioItem
-              v-for="item in items"
-              :key="item.value"
-              class="flex h-7.5 cursor-pointer items-center justify-center rounded-[7px] px-1 text-xs font-medium whitespace-nowrap text-muted outline-none data-highlighted:text-highlighted data-highlighted:ring data-highlighted:ring-accented data-[state=checked]:bg-default data-[state=checked]:text-highlighted data-[state=checked]:shadow-xs dark:data-[state=checked]:bg-elevated"
-              :value="item.value"
-              @select.prevent="pick(item.value)"
-            >
-              {{ item.label }}
-            </ContextMenuRadioItem>
-          </ContextMenuRadioGroup>
-          <p class="mt-2 text-xs text-pretty" :class="failure ? 'text-error' : 'text-muted'" role="status">
-            {{ failure ? `Couldn’t save access. ${failure}` : shareHint(drop.share, drop.kind) }}
-          </p>
+          <ShareAccess :access="access" :drop="drop">
+            <template #options="{ description }">
+              <ContextMenuRadioGroup
+                aria-label="Who can open it"
+                :aria-busy="saving"
+                :aria-describedby="description"
+                class="grid gap-y-0.5 rounded-[10px] bg-muted p-[3px] ring ring-default ring-inset"
+                :class="withTeam && 'grid-cols-3'"
+                :model-value="own"
+                :style="withTeam ? undefined : { gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }"
+              >
+                <ContextMenuRadioItem
+                  v-for="item in items"
+                  :key="item.value"
+                  class="flex h-7.5 cursor-pointer items-center justify-center rounded-[7px] px-1 text-xs font-medium whitespace-nowrap text-muted outline-none data-highlighted:text-highlighted data-highlighted:ring data-highlighted:ring-accented data-[state=checked]:bg-default data-[state=checked]:text-highlighted data-[state=checked]:shadow-xs dark:data-[state=checked]:bg-elevated"
+                  :value="item.value"
+                  @select.prevent="pick(item.value)"
+                >
+                  {{ item.label }}
+                </ContextMenuRadioItem>
+              </ContextMenuRadioGroup>
+            </template>
+          </ShareAccess>
         </div>
         <UiMenuRows context :items="after" />
       </ContextMenuContent>
