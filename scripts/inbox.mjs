@@ -139,12 +139,16 @@ const tokenRequest = (fetch, base, form) =>
     body: new URLSearchParams(form),
   }).then(async (response) => ({ ok: response.ok, data: await response.json().catch(() => ({})) }))
 
-const saved = (clientId, { data }, now) => ({
-  clientId,
-  accessToken: data.access_token,
-  refreshToken: data.refresh_token,
-  expiresAt: now() + (data.expires_in ?? 3600) * 1000,
-})
+function saved(clientId, { data }, now, previous) {
+  const refreshToken = data?.refresh_token ?? previous
+  if (!data?.access_token || !refreshToken) throw new Error("Drop returned an incomplete sign-in. Try again.")
+  return {
+    clientId,
+    accessToken: data.access_token,
+    refreshToken,
+    expiresAt: now() + (data.expires_in ?? 3600) * 1000,
+  }
+}
 
 async function login({ base, fetch, store, out, wait, now }) {
   const origin = base.origin
@@ -208,13 +212,16 @@ async function currentToken({ base, fetch, store, now }) {
   const current = store.get(base.origin)
   if (!current) return undefined
   if (current.expiresAt - 60_000 > now()) return current.accessToken
-  const refreshed = await tokenRequest(fetch, base, {
-    grant_type: "refresh_token",
-    refresh_token: current.refreshToken,
-    client_id: current.clientId,
-  })
+  const refresh = () =>
+    tokenRequest(fetch, base, {
+      grant_type: "refresh_token",
+      refresh_token: current.refreshToken,
+      client_id: current.clientId,
+    })
+  let refreshed = await refresh()
+  if (refreshed.ok && !refreshed.data?.access_token) refreshed = await refresh()
   if (!refreshed.ok) throw new UsageError("The saved sign-in no longer works. Run: drop-inbox login")
-  store.set(base.origin, saved(current.clientId, refreshed, now))
+  store.set(base.origin, saved(current.clientId, refreshed, now, current.refreshToken))
   return refreshed.data.access_token
 }
 

@@ -9,12 +9,16 @@ import { join } from "node:path"
 import { text } from "node:stream/consumers"
 import { fileURLToPath } from "node:url"
 import { test } from "vite-plus/test"
-import { fileStore } from "../../scripts/inbox.mjs"
+import { fileStore, savedToken } from "../../scripts/inbox.mjs"
 import { sessionStore } from "../../scripts/mentions.mjs"
 
 const SESSION = "01a29a47-a599-7580-a514-c4949ed8ca42"
 
-test("the CLI and the listener refresh a shared sign-in once, and both use the new token", async () => {
+test("the CLI and listener refresh a shared sign-in once", () => sharedRefresh("normal"), 20_000)
+test("both processes recover after a truncated response", () => sharedRefresh("truncated"), 20_000)
+test("a refresh without rotation keeps the previous refresh token", () => sharedRefresh("unchanged"), 20_000)
+
+async function sharedRefresh(mode) {
   const root = mkdtempSync(join(tmpdir(), "drop-sign-in-"))
   const children = []
   let env
@@ -36,9 +40,11 @@ test("the CLI and the listener refresh a shared sign-in once, and both use the n
       // Hold the first refresh while the other process starts and finds the same expired token.
       if (refreshed.length === 1) {
         cli = start("inbox.mjs", "list")
-        await new Promise((done) => setTimeout(done, 1500))
+        if (mode === "normal") await new Promise((done) => setTimeout(done, 1500))
+        if (mode === "truncated") return response.end("{")
+        if (mode === "unchanged") return answer({ access_token: "new", expires_in: 3600 })
       }
-      return answer({ access_token: "new", refresh_token: `refresh-${refreshed.length + 1}`, expires_in: 3600 })
+      return answer({ access_token: "new", refresh_token: "refresh-2", expires_in: 3600 })
     }
     used.push([request.url, request.headers.authorization])
     if (request.url === "/mcp") listened.resolve()
@@ -59,14 +65,28 @@ test("the CLI and the listener refresh a shared sign-in once, and both use the n
     ])
     const [code] = await cli.exit
     assert.equal(code, 0, (await cli.output).join("\n"))
-    assert.deepEqual(refreshed, ["refresh-1"])
+    assert.deepEqual(refreshed, mode === "truncated" ? ["refresh-1", "refresh-1"] : ["refresh-1"])
     assert.deepEqual(new Set(used.map(([url]) => url)), new Set(["/mcp", "/api/inbox"]))
     assert.ok(used.every(([, authorization]) => authorization === "Bearer new"))
-    assert.equal(signIn.get(origin).refreshToken, "refresh-2")
+    assert.equal(signIn.get(origin).refreshToken, mode === "unchanged" ? "refresh-1" : "refresh-2")
   } finally {
     for (const child of children) child.kill()
     server.closeAllConnections()
     server.close()
     rmSync(root, { recursive: true, force: true })
   }
-}, 20_000)
+}
+
+test("two incomplete responses leave the saved sign-in untouched", async () => {
+  let requests = 0
+  const store = {
+    get: () => ({ clientId: "script", accessToken: "old", refreshToken: "refresh-1", expiresAt: 0 }),
+    set: () => assert.fail("an incomplete response must not replace the saved sign-in"),
+  }
+  const fetch = async () => {
+    requests++
+    return new Response("{")
+  }
+  await assert.rejects(savedToken({ base: new URL("https://drop.example"), store, fetch, now: Date.now }), /incomplete/)
+  assert.equal(requests, 2)
+})
