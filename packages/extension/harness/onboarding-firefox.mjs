@@ -76,7 +76,7 @@ try {
       await driver.findElement(By.xpath(`//label[contains(., "A team or self-hosted Drop")]`)).click()
       await driver.findElement(By.css("#drop-address")).sendKeys(`http://localhost:${HTTP_PORT}`)
       await checkAddress(false)
-      await driver.wait(async () => (await statusText()).includes("Press Check and choose Allow"), 5000)
+      await driver.wait(async () => (await statusText()).includes("Click Check and choose Allow"), 5000)
       await checkAddress(true)
       await driver.wait(async () => (await statusText()).startsWith("Found"), 10_000)
       const text = await statusText()
