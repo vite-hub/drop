@@ -135,15 +135,15 @@ export function useInbox(view: "pending" | "done" = "pending", folder?: () => st
       if (view === "pending" || page.status.value !== "idle") await refresh()
     }
     onMounted(() => {
-      // The room already watches the first page of the main Inbox.
       const first = computed(() => (key() === keys.inbox ? Infinity : wakeAt(page.data.value)))
       const deadline = computed(() => Math.min(first.value, older.value?.wake ?? Infinity))
+      const expiry = useTimeoutFn(refreshLoaded, () => Math.max(0, deadline.value - Date.now()), { immediate: false })
       watch(
         [deadline, copy.at],
         ([at, offline], _, cleanup) => {
           if (!Number.isFinite(at) || offline !== undefined) return
-          const timer = setTimeout(refreshLoaded, Math.max(0, at - Date.now()))
-          cleanup(() => clearTimeout(timer))
+          expiry.start()
+          cleanup(expiry.stop)
         },
         { immediate: true },
       )
