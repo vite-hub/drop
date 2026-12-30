@@ -31,6 +31,22 @@ export const PILL_ACTIONS = [
   ...ORIGINAL_ACTIONS.filter((id) => id !== "agent" && id !== "comments"),
 ]
 export const MENU_ONLY = ["width", "lifetime"]
+export const MENU_TOOLS = new Set(["mark", "rulers", "zen"])
+export const IN_DETAILS = new Set([
+  ...MENU_TOOLS,
+  "share",
+  "details",
+  "pin",
+  "move",
+  "width",
+  "lifetime",
+  "link",
+  "open",
+  "list",
+  "trash",
+])
+export const OWN_MENU =
+  "a[href], input, textarea, select, [contenteditable]:not([contenteditable='false']), video, audio"
 export const PILL_DEFAULT: PillLayout = {
   order: PILL_ACTIONS,
   bar: ["copy-prompt", "comments", "agent", "share", "done"],

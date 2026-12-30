@@ -539,6 +539,9 @@ body {
 #drop-review [data-slot="workbench-tab-button"] {
   padding-inline: 0.5rem;
 }
+#drop-review [data-closable][data-active] [data-slot="workbench-tab-button"] {
+  padding-inline-end: 1.5rem;
+}
 
 #drop-review:has(> [data-slot="workbench-main"] iframe) > [data-slot="workbench-panel"] {
   transition: none;

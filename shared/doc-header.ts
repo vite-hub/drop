@@ -103,7 +103,7 @@ export const DOC_HEADER_CSS = `
 article > dl.cfm, .drop-head { position: relative; grid-template-columns: max-content minmax(0, 1fr); column-gap: 1rem; }
 article > dl.cfm > div, .drop-head > div, drop-doc-label, drop-doc-facts, drop-doc-facts > div, drop-doc-facts > div > div { grid-column: 1 / -1; grid-template-columns: subgrid; column-gap: 1rem; }
 .drop-head.drop-acts > div:first-of-type > dd { padding-right: 7.5rem; }
-article > dl.drop-head.drop-inbox:not(.drop-revealed):not(:has(> div:not([data-key="links"], [data-key="updated"]))) { float: right; display: block; margin: 0 0 .5rem .75rem; padding: 0; border: 0; width: max-content; }
+article > dl.drop-head.drop-inbox:not(.drop-revealed):not(:has(> div:not([data-key="links"], [data-key="updated"]))) { float: right; display: block; container-type: normal; margin: 0 0 .5rem .75rem; padding: 0; border: 0; width: max-content; }
 .drop-head.drop-inbox > :is(drop-doc-label, drop-doc-more, drop-doc-facts, [data-key="updated"], [data-key="links"]):not(.drop-target) { display: none; }
 .drop-head.drop-inbox > drop-doc-actions { position: static; }
 article > dl.drop-inbox + h1 { margin-top: 0; }

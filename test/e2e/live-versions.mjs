@@ -25,17 +25,17 @@ const WAIT = 30_000
 const HOLD_MS = Number(process.env.HOLD_MS ?? 5000)
 const BAR = '[role="group"][aria-label="Document tools"]'
 
-async function openInboxTools(page) {
+async function openInboxDetails(page) {
   const panel = page.locator("#drop-review [data-slot=workbench-panel]")
   if (!(await panel.getByRole("tab").first().isVisible()))
     await page.locator(BAR).getByRole("button", { name: "Sidebar" }).click()
-  const tools = panel.getByRole("tab", { name: "Tools" })
-  if (await tools.isVisible()) await tools.click()
+  const details = panel.getByRole("tab", { name: "Details" })
+  if (await details.isVisible()) await details.click()
   else {
     await panel.getByRole("button", { name: "Open tab" }).click()
-    await page.getByRole("menuitem", { name: "Tools" }).click()
+    await page.getByRole("menuitem", { name: "Details" }).click()
   }
-  return panel.locator("[data-phone-actions]")
+  return panel.locator("[data-drop-details]")
 }
 
 const phoneLip = (page) => page.locator("[data-phone-lip]")
@@ -2216,8 +2216,11 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
   await navigate("j")
   await selected("Pick a hotel")
   await page.locator(BAR).waitFor()
-  await (await openInboxTools(page)).getByRole("button", { name: "Share", exact: true }).click()
-  const panel = page.getByRole("dialog", { name: "Share drop" })
+  check(!(await bar.getByRole("button", { name: "More", exact: true }).count()), "the Inbox has no More menu")
+  await preview("Pick a hotel").click({ button: "right" })
+  const docMenu = page.getByRole("menu", { name: "Document" })
+  await docMenu.getByRole("menuitem", { name: "Open Details" }).click()
+  const panel = page.locator("[data-drop-details]")
   const copy = panel.getByRole("button", { name: "Copy link", exact: true })
   const access = panel.getByRole("radiogroup", { name: "Who can open it" })
   const option = (name) => access.getByRole("radio", { name, exact: true })
@@ -2231,15 +2234,28 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
     ["Restricted", "Copying the link"],
   ]) {
     await option(label).click()
-    await panel.getByRole("status").filter({ hasText: hint }).waitFor()
+    await panel.getByRole("status").filter({ hasText: hint }).first().waitFor()
     await panel.locator('[aria-busy="true"]').waitFor({ state: "hidden" })
     assert.ok(await option(label).isChecked())
     assert.equal(await copy.count(), 1)
     assert.ok(await copy.isEnabled())
   }
-  assert.ok(await panel.getByRole("button", { name: "Copy prompt" }).isVisible(), "Share invites an agent")
+  await panel.getByRole("radiogroup", { name: "Width" }).getByRole("radio", { name: "Wide", exact: true }).click()
+  await panel.getByRole("radiogroup", { name: "Width" }).getByRole("radio", { name: "Readable" }).click()
+  await panel.getByRole("radiogroup", { name: "Lifetime" }).getByRole("radio", { name: "Forever" }).waitFor()
+  check(!(await panel.getByRole("button", { name: /Marker|Rulers|Zen/ }).count()), "page tools stay in the menu")
+  await preview("Pick a hotel").click({ button: "right" })
+  check(!(await docMenu.getByRole("menuitem", { name: "Open Details" }).count()), "the menu skips the tab that is open")
+  await docMenu.getByRole("menuitemradio", { name: "View" }).click()
+  await docMenu.getByRole("status").filter({ hasText: "Sign in to comment" }).waitFor()
+  check(await docMenu.isVisible(), "choosing access keeps the menu open")
+  await docMenu.getByRole("menuitemradio", { name: "Restricted" }).click()
+  await docMenu.getByRole("status").filter({ hasText: "Copying the link" }).waitFor()
+  await docMenu.getByRole("menuitem", { name: "Rulers and guides" }).waitFor()
+  await docMenu.getByRole("menuitem", { name: "Zen mode" }).waitFor()
+  await docMenu.getByRole("menuitem", { name: "Marker" }).waitFor()
   await page.keyboard.press("Escape")
-  await panel.waitFor({ state: "hidden" })
+  await docMenu.waitFor({ state: "hidden" })
   try {
     await navigate("j")
     await selected("Book tickets")
@@ -2257,7 +2273,7 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
   await navigate("k")
   await selected("Pick a hotel")
   await preview("Pick a hotel").waitFor()
-  await (await openInboxTools(page)).getByRole("button", { name: /Customize pill/ }).click()
+  await (await openInboxDetails(page)).getByRole("button", { name: /Customize pill/ }).click()
   const shortcut = page.getByLabel("Shortcut for Done")
   assert.equal(await shortcut.inputValue(), "")
   await shortcut.press("j")

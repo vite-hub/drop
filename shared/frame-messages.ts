@@ -214,6 +214,7 @@ export const FrameMessage = v.variant("type", [
     x: v.pipe(v.number(), v.finite()),
     y: v.pipe(v.number(), v.finite()),
   }),
+  v.object({ type: v.literal("menu"), x: v.number(), y: v.number() }),
   v.object({
     type: v.literal("pull"),
     phase: v.picklist(["start", "move", "end", "cancel"]),

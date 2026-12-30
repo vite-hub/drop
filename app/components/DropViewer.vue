@@ -154,7 +154,8 @@ const phone = breakpoints.smaller("sm")
 const moreOpen = ref(false)
 const detailsPop = ref(false)
 function showDetails() {
-  detailsPop.value = true
+  if (panelTools.value) showPanel("activity")
+  else detailsPop.value = true
 }
 watch(
   detailsPop,
@@ -175,7 +176,8 @@ onMounted(() => {
 })
 const commentsOpen = ref(false)
 const chatAvailable = computed(() => hasComments.value && drop.value.canComment)
-const panelTab = ref<"comments" | "chat" | "actions" | "meta" | "launcher">("comments")
+type PanelTab = "comments" | "chat" | "actions" | "activity" | "details" | "launcher"
+const panelTab = ref<PanelTab>("comments")
 const inboxPanel = computed(() => inInbox.value && chatAvailable.value && !trashed.value)
 const chatOpened = ref(false)
 onMounted(() => {
@@ -241,7 +243,7 @@ async function closeReview() {
   await nextTick()
   restoreToolFocus(reviewDock.value?.toolbar?.querySelector<HTMLElement>('[data-usage="github-review"]') ?? undefined)
 }
-function showPanel(tab: "comments" | "chat" | "actions" | "meta" | "launcher") {
+function showPanel(tab: PanelTab) {
   reviewOpen.value = false
   pageTab.value?.close("never")
   shareOpen.value = false
@@ -1094,6 +1096,8 @@ const {
   arrow: (key) => galleryShown.value && gallery.step(key === "ArrowLeft" ? -1 : 1),
   swipe: computed(() => swipeable.value),
   touch: (message, box) => cardSwipe.touch(message, box),
+  menu: computed(() => menuOffered.value),
+  menuAt: (x, y) => contextMenu.value?.openAt(x, y),
   pull: computed(() => pullZone.value),
   pulled: (message, box) => pullSheet(message, box),
   shortcut: frameShortcut,
@@ -1337,7 +1341,7 @@ const viewerShortcuts: Record<string, () => unknown> = {
   },
   i: () =>
     usage.key("i", () =>
-      runShortcut(() => (panelTools.value ? showPanel("actions") : (moreOpen.value = !moreOpen.value))),
+      runShortcut(() => (panelTools.value ? showPanel("details") : (moreOpen.value = !moreOpen.value))),
     ),
   r: () => usage.key("r", toggleCommentArea),
   v: () => {
@@ -1601,14 +1605,15 @@ const linkedIn = computed(() => {
   const review = drop.value.folderReview
   return review && review.folder.id !== drop.value.parentId ? review.folder.title : null
 })
-const docHeader = computed<DocHeader | null>(() => {
+const docFacts = computed<DocHeaderFact[]>(() => {
   const d = drop.value
-  if (d.kind !== "markdown") return null
   const views = d.views
   const folder = d.ancestors.map((crumb) => crumb.title).join(" / ")
-  const facts: DocHeaderFact[] = [
+  return [
     ...(views ? [viewsFact(views)] : []),
-    { icon: "file", label: "File", value: d.filename, detail: `Markdown · ${formatBytes(d.size)}` },
+    d.kind === "site"
+      ? { icon: "file", label: "Site", value: d.siteUrl ?? d.title }
+      : { icon: "file", label: "File", value: d.filename, detail: `${KIND_LABELS[d.kind]} · ${formatBytes(d.size)}` },
     { icon: "person", label: "Dropped by", value: droppedBy.value.name, who: droppedBy.value },
     ...(folder
       ? [
@@ -1621,6 +1626,10 @@ const docHeader = computed<DocHeader | null>(() => {
         ]
       : []),
   ]
+})
+const docHeader = computed<DocHeader | null>(() => {
+  const d = drop.value
+  if (d.kind !== "markdown") return null
   const origin = import.meta.client ? location.origin : ""
   return {
     inbox: inboxPanel.value,
@@ -1639,7 +1648,7 @@ const docHeader = computed<DocHeader | null>(() => {
           description: d.label.description,
         }
       : null,
-    facts,
+    facts: docFacts.value,
     related: related.value.map((item) => ({
       id: item.id,
       title: item.title,
@@ -2053,7 +2062,8 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
       review.push({ label: "Present", icon: "i-mingcute-presentation-2-line", ...usage.menu("present", present) })
     groups.push(review)
   }
-  if (inboxDropPath) groups.push([{ label: "Open drop", icon: "i-mingcute-arrow-right-up-line", to: inboxDropPath }])
+  if (inboxDropPath)
+    groups.push([{ label: "Open drop", icon: "i-mingcute-arrow-right-up-line", action: "open", to: inboxDropPath }])
   let group = ""
   for (const action of actions) {
     if (inBar(action)) continue
@@ -2216,8 +2226,8 @@ function openShare(event?: MouseEvent) {
   shareInvoker.value = control instanceof HTMLElement ? control : undefined
   shareOpen.value = true
 }
-function copyLink(announce?: string) {
-  if (owner.value && drop.value.share === "private") return openShare()
+function copyLink(announce?: string, sharesHere = false) {
+  if (!sharesHere && owner.value && drop.value.share === "private") return openShare()
   const url = new URL(currentLink.value)
   if (isApp.value && appAt.value !== "/") url.searchParams.set("path", appAt.value)
   const shown = variants.value && !editing.value && !lightbox.value && !shownVersion.value ? variants.value : null
@@ -2315,10 +2325,64 @@ const sheetItems = computed<DropdownMenuItem[][]>(() => {
   const linkRow: DropdownMenuItem = {
     label: "Copy link",
     icon: "i-mingcute-link-line",
+    action: "link",
     onSelect: () => copyLink("Link copied"),
   }
   return [[...(inInbox.value ? [] : [inbox]), linkRow], ...groups].filter((group) => group.length)
 })
+const detailItems = computed(() =>
+  sheetItems.value
+    .map((group) => group.filter((item) => !IN_DETAILS.has(String(item.action ?? item.usageControl))))
+    .filter((group) => group.length),
+)
+const detailIcons = computed(() => {
+  const icons: { label: string; icon: string; pressed?: boolean; to?: string; run?: () => unknown }[] = []
+  if (owner.value)
+    icons.push({
+      label: "Move to folder",
+      icon: "i-mingcute-folder-line",
+      run: () => void moveTo({ drop: drop.value }),
+    })
+  if (canPin.value)
+    icons.push({
+      label: "Pin",
+      icon: drop.value.pinned ? "i-mingcute-pin-fill" : "i-mingcute-pin-line",
+      pressed: Boolean(drop.value.pinned),
+      run: () => togglePin(true),
+    })
+  icons.push({ label: "Copy link", icon: "i-mingcute-link-line", run: () => copyLink("Link copied", true) })
+  if (inboxDropPath) icons.push({ label: "Open drop", icon: "i-mingcute-arrow-right-up-line", to: inboxDropPath })
+  return icons
+})
+const pickDetail = (run: () => unknown) => (phone.value ? pickAction(run) : void run())
+
+const contextMenu = useTemplateRef<{ openAt: (x: number, y: number) => void }>("contextMenu")
+const menuOffered = computed(() => inboxPanel.value && !phone.value && !coarse.value && !lightbox.value)
+const menuBefore = computed<DropdownMenuItem[]>(() => [
+  ...(chatShown.value
+    ? []
+    : [{ label: "Open Chat", icon: "i-mingcute-chat-1-line", onSelect: () => void showChat(false) }]),
+  ...(reviewTab.value === "details"
+    ? []
+    : [{ label: "Open Details", icon: "i-mingcute-information-line", onSelect: () => showPanel("details") }]),
+])
+const menuAfter = computed<DropdownMenuItem[][]>(() =>
+  [
+    [{ label: "Copy link", icon: "i-mingcute-link-line", onSelect: () => copyLink("Link copied", true) }],
+    pillActions.value.actions.filter(({ id }) => MENU_TOOLS.has(id)).map(({ item }) => item),
+  ].filter((group) => group.length),
+)
+let selectedAtPress = false
+function pressedDocument() {
+  selectedAtPress = !getSelection()?.isCollapsed
+}
+function openContextMenu(event: MouseEvent) {
+  if (!menuOffered.value || selectedAtPress || event.defaultPrevented) return
+  if (!(event.target instanceof Element) || event.target.closest(OWN_MENU)) return
+  event.preventDefault()
+  getSelection()?.removeAllRanges()
+  contextMenu.value?.openAt(event.clientX, event.clientY)
+}
 const sheetDone = computed(() => {
   const target = completion.value
   return (
@@ -4110,9 +4174,9 @@ watch(
   <ViewerReviewLayout
     ref="reviewLayout"
     :phone-sheet="phone"
-    :actions="docked || inboxPanel"
+    :actions="docked && !inboxPanel"
     :inbox="inboxSidebar"
-    :meta="inboxPanel && !!docHeader"
+    :details="inboxPanel"
     :tab="reviewTab"
     :review="!!githubReview && !trashed"
     :ticket="!!ticket && !trashed"
@@ -4129,7 +4193,8 @@ watch(
     @chat="showChat(false)"
     @launcher="showPanel('launcher')"
     @actions="showPanel('actions')"
-    @meta="showPanel('meta')"
+    @activity="showPanel('activity')"
+    @details="showPanel('details')"
     @peek="chatOpened = true"
     @close="closeReview"
   >
@@ -4137,6 +4202,8 @@ watch(
       id="drop-main"
       :inert="phone && !!reviewTab"
       :ui="{ body: 'p-0 sm:p-0 gap-0 sm:gap-0 overflow-hidden' }"
+      @contextmenu="openContextMenu"
+      @pointerdown.capture="pressedDocument"
     >
       <template #body>
         <LazyViewerFolderNav
@@ -4940,8 +5007,26 @@ watch(
       />
     </template>
     <template #comments="{ shown }"><ReuseList v-if="sidePanel" :shown="shown" /></template>
-    <template #meta>
-      <LazyViewerMetadata v-if="docHeader" :header="docHeader" :drop="drop" />
+    <template #activity>
+      <div v-if="reviewTab === 'activity'" class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        <ReuseActivity />
+      </div>
+    </template>
+    <template #details>
+      <LazyViewerDetails
+        v-if="reviewTab === 'details'"
+        v-model:width="docWidth"
+        :done="docked ? sheetDone : undefined"
+        :drop="drop"
+        :facts="docFacts"
+        :icons="detailIcons"
+        :items="detailItems"
+        :lifetime="drop.isOwner && (lifetime.fixed.value || lifetime.days.value > 0) ? lifetime : undefined"
+        :related="related"
+        :trash="drop.canTrash ? deleteDrop : undefined"
+        :widths="widens ? widths : undefined"
+        @pick="pickDetail"
+      />
     </template>
     <template #actions>
       <LazyViewerPhoneActions
@@ -5000,6 +5085,14 @@ watch(
     </template>
   </ViewerReviewLayout>
 
+  <LazyViewerContextMenu
+    v-if="menuOffered"
+    ref="contextMenu"
+    :key="drop.id"
+    :after="menuAfter"
+    :before="menuBefore"
+    :drop="drop"
+  />
   <Teleport to="body">
     <section
       v-if="floatShown"
