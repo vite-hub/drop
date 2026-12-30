@@ -567,7 +567,7 @@ test("any app can connect a session with a webhook alone", async () => {
   const { posts, wake } = app(drop)
   await listening(drop, [nothing], { wake })
   assert.deepEqual(posts, [{ name: "agent.mentioned", session }])
-  for (const url of ["http://app.example/hook", "ftp://app.example", "app"])
+  for (const url of ["http://app.example/hook", "ftp://app.example", "app", "https://user:secret@app.example/hook"])
     await assert.rejects(mentions(["connect", "--webhook", url], { fetch: drop.fetch }), /--webhook takes/)
   await assert.rejects(mentions(["connect", "app", CODEX], { fetch: drop.fetch }), /Usage/)
   await mentions(["connect", "--webhook", "http://127.0.0.1:4000/hook"], { fetch: drop.fetch })

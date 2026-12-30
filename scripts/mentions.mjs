@@ -730,6 +730,8 @@ function webhookUrl(text) {
   const local = url?.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
   if (url?.protocol !== "https:" && !local)
     throw new UsageError("--webhook takes an https:// address, or http:// on this computer.")
+  if (url.username || url.password)
+    throw new UsageError("--webhook takes an address without a user name or password in it.")
   return url.href
 }
 
