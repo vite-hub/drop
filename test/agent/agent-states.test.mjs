@@ -125,6 +125,10 @@ test("an Inbox row carries its agent's state, and the page says when to ask agai
   const page = await inbox()
   assert.equal(page.items[0].author.state, "listening")
   assert.ok(page.nextWakeIn > 0 && page.nextWakeIn <= 120_000)
+  const cursor = `${Date.now() + 1000}.q:next`
+  const older = (await ask(ada, inboxGet, `/api/inbox?view=pending&includeSent=1&cursor=${cursor}`)).body
+  assert.equal(older.items[0].author.state, "listening")
+  assert.ok(older.nextWakeIn > 0 && older.nextWakeIn <= 120_000)
   await write()
   const [{ id: delivery }] = (await run(sessions, { key })).pending
   await run(sessions, { key, action: "claim", delivery })

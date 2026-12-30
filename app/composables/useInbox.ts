@@ -1,5 +1,9 @@
 import { INBOX_MAX_IDS, type InboxItem, type InboxPage } from "#shared/inbox"
 
+function wakeAt(page: InboxPage, previous = Infinity) {
+  return page.nextWakeIn === undefined ? previous : Math.min(previous, Date.now() + page.nextWakeIn)
+}
+
 export function useInbox(view: "pending" | "done" = "pending", folder?: () => string | undefined) {
   const delivery = useInboxDelivery()
   const notify = useNotify()
@@ -17,7 +21,7 @@ export function useInbox(view: "pending" | "done" = "pending", folder?: () => st
     immediate: view === "pending" && Boolean(me.value),
     default: () => ({ items: [], following: [], followedFolders: [] }),
   })
-  type Older = { items: InboxItem[]; pages: number; next?: string } | null
+  type Older = { items: InboxItem[]; pages: number; wake: number; next?: string } | null
   const olderPages = useState<Record<string, Older>>(`inbox-older:${me.value?.id}`, () => ({}))
   const older = computed({
     get: () => olderPages.value[key()] ?? null,
@@ -80,6 +84,7 @@ export function useInbox(view: "pending" | "done" = "pending", folder?: () => st
     const fetched: InboxItem[] = []
     let cursor = page.data.value.next
     let pages = 0
+    let wake = Infinity
     const needsMore = () => pages < previousPages || seen.size < count
     const chain = Boolean(cursor) && needsMore()
     if (chain) loadingMore.value = true
@@ -92,6 +97,7 @@ export function useInbox(view: "pending" | "done" = "pending", folder?: () => st
           seen.add(item.id)
           fetched.push(item)
         }
+        wake = wakeAt(result, wake)
         cursor = result.next
         pages++
       }
@@ -101,7 +107,8 @@ export function useInbox(view: "pending" | "done" = "pending", folder?: () => st
       if (chain) loadingMore.value = false
     }
     if (delivery.account() !== owner) return
-    olderPages.value = { ...olderPages.value, [requested]: chain ? { items: fetched, pages, next: cursor } : null }
+    const loadedPages = chain ? { items: fetched, pages, wake, next: cursor } : null
+    olderPages.value = { ...olderPages.value, [requested]: loadedPages }
     if (readMeanwhile.size) setRead(readMeanwhile, true)
   }
 
@@ -128,6 +135,18 @@ export function useInbox(view: "pending" | "done" = "pending", folder?: () => st
       if (view === "pending" || page.status.value !== "idle") await refresh()
     }
     onMounted(() => {
+      // The room already watches the first page of the main Inbox.
+      const first = computed(() => (key() === keys.inbox ? Infinity : wakeAt(page.data.value)))
+      const deadline = computed(() => Math.min(first.value, older.value?.wake ?? Infinity))
+      watch(
+        [deadline, copy.at],
+        ([at, offline], _, cleanup) => {
+          if (!Number.isFinite(at) || offline !== undefined) return
+          const timer = setTimeout(refreshLoaded, Math.max(0, at - Date.now()))
+          cleanup(() => clearTimeout(timer))
+        },
+        { immediate: true },
+      )
       useLiveInbox(() => me.value?.id, key, refreshLoaded)
       useEventListener(window, "online", refreshLoaded)
     })
@@ -163,6 +182,7 @@ export function useInbox(view: "pending" | "done" = "pending", folder?: () => st
       olderPages.value[requested] = {
         items: [...(olderPages.value[requested]?.items ?? []), ...result.items],
         pages: (olderPages.value[requested]?.pages ?? 0) + 1,
+        wake: wakeAt(result, olderPages.value[requested]?.wake),
         next: result.next,
       }
       return true

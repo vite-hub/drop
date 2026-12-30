@@ -531,7 +531,7 @@ export async function listInbox(
   }
   const page = items.slice(0, INBOX_PAGE)
   const ends = await markAgents(page, who.userId, sessions)
-  const wakes = [...(wake === null ? [] : [wake - Date.now()]), ...(includeSent && !cursor ? ends : [])]
+  const wakes = [...(wake === null ? [] : [wake - Date.now()]), ...(includeSent ? ends : [])]
   const next = items.length > INBOX_PAGE || !drained ? from : null
   return {
     items: page,
