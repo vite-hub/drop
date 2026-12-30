@@ -3711,6 +3711,10 @@ function decisionKey(key: string) {
   const number = /^[1-9]$/.test(key) ? Number(key) : 0
   if (!shown || !number || number > shown.options.length || !canDecide.value) return false
   const index = decisions.value!.indexOf(shown)
+  if (chatShown.value && chatRef.value) {
+    chatRef.value.choose(index, number - 1)
+    return true
+  }
   void decide(index, toggleOption(shown, currentPicks.value[index] ?? null, number - 1))
   return true
 }

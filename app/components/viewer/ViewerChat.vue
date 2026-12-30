@@ -16,6 +16,10 @@ import { isEmoji } from "#shared/emoji"
 import type { DropComment, DropDetail, DropPick } from "#shared/types"
 import type { Sent } from "~/composables/useDrop"
 
+const QuestionMarkdown = defineAsyncComponent(() =>
+  import("~/components/viewer/question-markdown").then((module) => module.QuestionMarkdown),
+)
+
 const props = defineProps<{
   comments: DropComment[]
   decisions: NonNullable<DropDetail["decisions"]>
@@ -218,6 +222,7 @@ function letGo() {
 }
 
 defineExpose({
+  choose: (index: number, option: number) => polls.get(index)?.choose(option),
   focus: () => composer.value?.focus(),
   composing: computed(() => Boolean(editing.value)),
   open,
@@ -287,6 +292,8 @@ defineExpose({
                     :pick="picks[question.index] ?? null"
                     :readonly="readonly"
                     :version="version"
+                    @focusin="shown = question.index"
+                    @pointerdown="shown = question.index"
                     @choose="emit('answer', question.index, chooseOptions(picks[question.index] ?? null, $event))"
                   >
                     <template v-if="decision.thread.length">
@@ -344,12 +351,16 @@ defineExpose({
                           file.filename
                         }}</a>
                       </span>
-                      <p class="body">
-                        {{ message.body
-                        }}<time :datetime="new Date(item.at).toISOString()" :title="messageTimeTitle(item.at)">{{
+                      <div class="body">
+                        <QuestionMarkdown
+                          v-if="message.body && answerIndex(message) !== undefined && message.reply?.message"
+                          :body="message.body"
+                        />
+                        <template v-else>{{ message.body }}</template>
+                        <time :datetime="new Date(item.at).toISOString()" :title="messageTimeTitle(item.at)">{{
                           clock.format(item.at)
                         }}</time>
-                      </p>
+                      </div>
                     </template>
                   </template>
                   <span v-if="reply && editing !== item.id" class="tools">
@@ -511,6 +522,20 @@ defineExpose({
 }
 .quoted:first-child {
   margin-top: -2px;
+}
+.body :deep(.reply-markdown) {
+  white-space: normal;
+}
+.body :deep(a) {
+  text-decoration: underline;
+}
+.body :deep(pre) {
+  white-space: pre-wrap;
+}
+.body :deep(ul),
+.body :deep(ol) {
+  list-style: revert;
+  padding-inline-start: 1.5em;
 }
 .body {
   white-space: pre-wrap;

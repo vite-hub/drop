@@ -74,6 +74,7 @@ const sendLabel = computed(() => {
 })
 
 function choose(at: number) {
+  if (busy || readonly || viewing.value) return
   const has = chosen.value.includes(at)
   if (!decision.multiple) return emit("choose", has ? [] : [at])
   const next = has ? chosen.value.filter((option) => option !== at) : [...chosen.value, at]
@@ -86,7 +87,7 @@ function step(event: KeyboardEvent, by: number) {
   event.stopPropagation()
   buttons.at((buttons.findIndex((button) => button === event.target) + by) % buttons.length)?.focus()
 }
-defineExpose({ draft, draftError, focus })
+defineExpose({ draft, draftError, focus, choose })
 </script>
 
 <template>

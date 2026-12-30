@@ -78,7 +78,8 @@ const entry = `
   const picks = Vue.ref([null, null])
   const decisions = Vue.computed(() => [
     {
-      id: "layout", question: "Which layout?", thread: [],
+      id: "layout", question: "Which layout?",
+      thread: params.has("thread") ? [{ id: "link", at: start + 480000, by: "Sam", body: "[Docs](https://example.org/)" }] : [],
       options: [{ title: "Tabs", recommended: "Recommended" }, { title: "Sidebar" }],
       ...(picks.value[0] ? { votes: [picks.value[0], vote(1), vote(2, { by: "Ana" })] } : { voters: [sam, { name: "Ana" }] }),
     },
@@ -88,8 +89,14 @@ const entry = `
       ...(picks.value[1] ? { votes: [picks.value[1]] } : {}),
     },
   ])
+  const chatRef = Vue.ref()
+  const shown = Vue.ref(0)
+  window.addEventListener("keydown", (event) => {
+    if (/^[1-9]$/.test(event.key)) chatRef.value.choose(shown.value, Number(event.key) - 1)
+  })
   const app = Vue.createApp({
     setup: () => () => Vue.h("div", { class: "frame" }, Vue.h(ViewerChat, {
+      ref: chatRef, shown: shown.value, "onUpdate:shown": index => shown.value = index,
       comments: params.has("quiet") ? [] : comments, decisions: decisions.value, picks: picks.value,
       askedAt: start + 7 * 60_000, asker: { name: "Me", agent: { label: "Claude" } }, owner: false, version: 1,
       onAnswer: (index, value, onSaved) => {
@@ -185,11 +192,17 @@ test("a question with one answer shows who voted first, and what they picked onl
   await poll.getByRole("radio", { name: /Tabs/ }).waitFor()
 }, 30_000)
 
+test("a question reply keeps its Markdown link in chat", async () => {
+  const page = await open("thread")
+  assert.equal(await page.getByRole("link", { name: "Docs" }).getAttribute("href"), "https://example.org/")
+}, 30_000)
+
 test("a question with several answers waits for Send, and hides the count when nobody else voted", async () => {
   const page = await open("quiet")
   const poll = page.getByRole("group", { name: "Which parts?" })
   await poll.getByRole("checkbox", { name: "Search" }).click()
-  await poll.getByRole("checkbox", { name: "Header" }).click()
+  await page.keyboard.press("1")
+  assert.equal(await poll.getByRole("checkbox", { name: "Header" }).getAttribute("aria-checked"), "true")
   assert.deepEqual(await sent(page), [])
   await page.getByRole("button", { name: "Send 2 answers" }).click()
   const [answer] = await sent(page)
