@@ -1,7 +1,6 @@
 import { and, count, eq, exists, inArray, isNull, lt, lte, sql, type SQL } from "drizzle-orm"
 import type { BatchItem } from "drizzle-orm/batch"
 import { type H3Event, HTTPError } from "vite-hub/server"
-import * as v from "valibot"
 import { db } from "vite-hub/database"
 import { blob } from "vite-hub/blob"
 import { PUBLISH_BURST, publishBurst } from "./publish-burst"
@@ -26,8 +25,6 @@ import { isPaying } from "./teams"
 import { appFileChunks, bindQuotaSQL, QUOTA_RESERVATION_TTL_MS, reserveSQL, usageSQL } from "./quota-sql"
 
 type Statement = BatchItem<"sqlite">
-
-const Finished = v.array(v.object({ id: v.string() }))
 
 export function quotaConfig() {
   const { enabled, plan, proDrops, proBytes, proWrites, freeKept, appBytes, appFiles, multipart } =
@@ -293,13 +290,11 @@ export async function withDropQuota<T>(
               writes: sql`CASE WHEN (${success}) THEN ${quotaReservations.writes} ELSE -1 END`,
             },
           })
-          .returning({ id: quotaReservations.id })
         const batch: [Statement, ...Statement[]] = [finish]
         batch.unshift(...statements)
-        let results
         submitted = true
         try {
-          results = await db.batch(batch)
+          await db.batch(batch)
         } catch (error) {
           const [released] = await db
             .delete(quotaReservations)
@@ -308,15 +303,16 @@ export async function withDropQuota<T>(
             .catch(() => [])
           cancelled = Boolean(released)
           if (!cancelled) {
-            const [reservation] = await db
+            const reservations = await db
               .select({ committed: quotaReservations.committed })
               .from(quotaReservations)
               .where(eq(quotaReservations.id, id))
-              .catch(() => [])
-            if (reservation?.committed) {
+              .catch(() => undefined)
+            if (reservations?.[0]?.committed) {
               committed = true
               return
             }
+            cancelled = reservations?.length === 0
           }
           if (/CHECK constraint failed.*writes/i.test(String(error)))
             throw new HTTPError({
@@ -326,10 +322,7 @@ export async function withDropQuota<T>(
             })
           throw error
         }
-        const finished = v.safeParse(Finished, results.at(-1))
-        committed = finished.success && finished.output.some((row) => row.id === id)
-        if (!committed)
-          throw new HTTPError({ status: 409, message: "This drop changed while publishing. Read the latest version." })
+        committed = true
       },
     })
     if (!committed) throw new Error("Publishing must commit its quota reservation with its metadata.")

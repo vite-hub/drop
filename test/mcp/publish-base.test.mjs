@@ -8,6 +8,7 @@ const { default: readDrop } = await import("../../server/mcp/tools/read_drop.ts"
 const { default: addressFeedback } = await import("../../server/mcp/prompts/address_feedback.ts")
 const { default: detailGet } = await import("../../server/api/drops/[id].get.ts")
 const { createDocDrop } = await import("../../server/utils/drops.ts")
+const { cleanupQuotaReservations } = await import("../../server/utils/quotas.ts")
 
 migrate()
 beforeEach(() => {
@@ -108,6 +109,61 @@ test("a version can be retried after its database batch times out and arrives la
   assert.equal(objects.size, 1, "an interrupted publish releases its staged source")
   const retried = await call(publish, update)
   assert.equal(retried.structuredContent?.version, 2, retried.message)
+})
+
+test("a publish whose reservation the cleanup removed leaves no file behind", async () => {
+  const doc = (await call(publish, { markdown: "# Plan\n\nOriginal source", note: "First", lifetime: "review" }))
+    .structuredContent
+  const update = { previous: doc.id, base: 1, markdown: "# Plan\n\nSlow upload", note: "Second" }
+  const batch = state.db.batch.bind(state.db)
+  let released = 0
+  vi.spyOn(state.db, "batch").mockImplementation(async (queries) => {
+    if (!released && queries.some((query) => query.toSQL().sql.startsWith('insert into "drop_versions"')))
+      released = (await cleanupQuotaReservations(new Date(Date.now() + 16 * 60_000))).released
+    return batch(queries)
+  })
+
+  assert.equal((await call(publish, update)).isError, true)
+  assert.equal(released, 1)
+  assert.deepEqual(versions(doc.id), [1, 0])
+  assert.equal(objects.size, 1, "one file for the one version")
+  assert.equal((await call(publish, update)).structuredContent?.version, 2)
+  assert.equal(objects.size, 2, "one file for each version")
+})
+
+test("a publish cancelled without an answer leaves no file, and its late batch publishes nothing", async () => {
+  const doc = (await call(publish, { markdown: "# Plan\n\nOriginal source", note: "First", lifetime: "review" }))
+    .structuredContent
+  const update = { previous: doc.id, base: 1, markdown: "# Plan\n\nRevised source", note: "Second" }
+  const batch = state.db.batch.bind(state.db)
+  let lateBatch
+  vi.spyOn(state.db, "batch").mockImplementation(async (queries) => {
+    if (!lateBatch && queries.some((query) => query.toSQL().sql.startsWith('insert into "drop_versions"'))) {
+      lateBatch = () => batch(queries)
+      throw new Error("The database batch was interrupted before commit")
+    }
+    return batch(queries)
+  })
+  const prepare = sql.prepare.bind(sql)
+  let cancelled = false
+  vi.spyOn(sql, "prepare").mockImplementation((query) => {
+    const statement = prepare(query)
+    if (cancelled || !query.startsWith('delete from "quota_reservations"')) return statement
+    const all = statement.all.bind(statement)
+    statement.all = (...params) => {
+      cancelled = all(...params).length === 1
+      throw new Error("The database reply was lost after the cancel")
+    }
+    return statement
+  })
+
+  assert.equal((await call(publish, update)).isError, true)
+  assert.ok(cancelled, "the cancel applied and its reply was lost")
+  assert.equal(objects.size, 1, "one file for the one version")
+  await assert.rejects(lateBatch, /CHECK constraint failed/)
+  assert.deepEqual(versions(doc.id), [1, 0])
+  assert.equal((await call(publish, update)).structuredContent?.version, 2)
+  assert.equal(objects.size, 2, "one file for each version")
 })
 
 test("a stale base is refused with a conflict that names the latest, and publishes nothing", async () => {
