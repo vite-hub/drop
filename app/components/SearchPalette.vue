@@ -116,7 +116,13 @@ const pages = computed<CommandPaletteItem[]>(() =>
     { label: "Inbox", icon: "i-mingcute-inbox-line", to: "/inbox" },
     { label: "Done in Inbox", icon: "i-mingcute-check-circle-line", to: "/inbox?view=done" },
     ...(inbox.unread.value || release.unread.value
-      ? [{ label: "Mark Inbox as read", icon: "i-mingcute-check-line", onSelect: readInbox }]
+      ? [
+          {
+            label: inbox.next.value ? "Mark Inbox as read (loaded items only)" : "Mark Inbox as read",
+            icon: "i-mingcute-check-line",
+            onSelect: readInbox,
+          },
+        ]
       : []),
     me.value?.mode === "team"
       ? { label: "Team", icon: "i-mingcute-group-2-line", to: "/drops?tab=with-me" }
