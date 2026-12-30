@@ -52,18 +52,23 @@ function setup(data, fetch) {
 
 test("a held design keeps its document while metadata and folder lifetime change", async () => {
   const key = keys.drop("doc")
-  const data = { [key]: { id: "doc", version: 1, title: "Before", content: "original" } }
+  const data = { [key]: { id: "doc", version: 1, title: "Before", content: "original", folderReview: { at: 1 } } }
   const folder = { id: "folder", title: "New folder" }
   const result = { id: "doc", title: "After", version: 2, content: "published", lifetime: "keep", expiresAt: null }
   const refresh = setup(data, async () => result)
   vi.stubGlobal("deferDropRefresh", (_, id) => id === "doc")
   const actions = useDropActions()
+  Object.assign(result, { share: "public", shareReview: "pending" })
+  await actions.setShare(data[key], "public")
+  assert.equal(data[key].shareReview, "pending")
   await actions.rename(data[key], "After")
   assert.equal(data[key].title, "After")
   await actions.setLifetime(data[key], { lifetime: "keep" })
   assert.equal(data[key].expiresAt, null)
-  Object.assign(result, { parentId: folder.id, ancestors: [folder], expiresAt: 123 })
+  Object.assign(result, { parentId: folder.id, ancestors: [folder], expiresAt: 123, shareReview: null })
   await actions.move(data[key], folder)
+  assert.equal(data[key].folderReview, undefined)
+  assert.equal(data[key].shareReview, null)
   assert.equal(data[key].parentId, folder.id)
   assert.deepEqual(data[key].ancestors, [folder])
   assert.equal(data[key].expiresAt, 123)

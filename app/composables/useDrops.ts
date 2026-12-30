@@ -221,7 +221,14 @@ export function useDropActions() {
         ...detail,
         sharedFrom: undefined,
         ownShare: undefined,
-        ...(held ? { share: result.share, ownShare: result.ownShare, sharedFrom: result.sharedFrom } : result),
+        ...(held
+          ? {
+              share: result.share,
+              shareReview: result.shareReview,
+              ownShare: result.ownShare,
+              sharedFrom: result.sharedFrom,
+            }
+          : result),
       }))
       await refreshNuxtData([
         keys.sharedWithMe,
@@ -489,6 +496,8 @@ export function useDropActions() {
       const targets = refreshKeys(drop.id, {
         parentId,
         ancestors,
+        folderReview: undefined,
+        shareReview: moved.shareReview,
         lifetimeFixed,
         share,
         sharedFrom,

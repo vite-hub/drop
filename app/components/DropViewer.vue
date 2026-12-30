@@ -3482,7 +3482,34 @@ function releaseImages(id: string) {
   for (const url of pendingImages.get(id) ?? []) URL.revokeObjectURL(url)
   pendingImages.delete(id)
 }
-inboxDelivery.onSent(releaseImages)
+inboxDelivery.onHeldDecision(async ({ dropId, v, revision, question }) => {
+  const current = drop.value
+  const previous = current.decisions?.find((item) => item.id === question)
+  if (!previous || current.id !== dropId || current.version !== v || decisionsRevision.value !== revision) return
+  try {
+    const saved = await $fetch<DropDetail>(`/api/drops/${dropId}`, {
+      query: { v, prefetch: 1, omit: "content,html" },
+    })
+    const answer = saved.decisions?.find((item) => item.id === question)
+    if (!answer || saved.version !== v || !state.drop.data.value?.decisions?.includes(previous)) return
+    const { pick, votes, thread, resolved } = answer
+    setAnswer(current, revision, question, { pick, votes, thread, resolved: resolved ?? null }, { optimistic: current })
+  } catch {
+    detailRefreshPending.value = true
+  }
+})
+watch(
+  () => drop.value.decisions,
+  (items) => {
+    const used = new Set(
+      items?.flatMap(({ pick, thread, votes }) =>
+        [pick, ...thread, ...(votes ?? [])].flatMap((entry) => entry?.images?.map((image) => image.url) ?? []),
+      ),
+    )
+    for (const [id, urls] of pendingImages) if (!urls.some((url) => used.has(url))) releaseImages(id)
+  },
+  { flush: "post" },
+)
 onScopeDispose(() => {
   for (const id of pendingImages.keys()) releaseImages(id)
 })

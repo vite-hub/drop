@@ -65,6 +65,7 @@ function createInboxDelivery() {
   const app = useNuxtApp()
   const { data: me } = useNuxtData<{ id: string } | null>(keys.me)
   const account = () => me.value?.id
+  const heldDecision = createEventHook<Extract<Operation, { kind: "decision" }>>()
   const sent = createEventHook<string>()
   const queue = useDelivery<Operation>({
     name: "drop-inbox-v1",
@@ -119,7 +120,8 @@ function createInboxDelivery() {
     const loads = new Map<string, () => Promise<void>>()
     if (input?.kind === "decision") {
       invalidatePrefetchedDrop({ id: input.dropId })
-      if (!deferDropRefresh(app, input.dropId)) update.push(keys.drop(input.dropId))
+      if (deferDropRefresh(app, input.dropId)) void heldDecision.trigger(input)
+      else update.push(keys.drop(input.dropId))
       update.push(keys.drop(input.dropId, input.v))
     } else if (input?.kind === "message" && input.body.conversationId) {
       const key = keys.conversation(input.body.conversationId)
@@ -144,7 +146,7 @@ function createInboxDelivery() {
     release(held.get(id))
     held.delete(id)
   }
-  return { ...queue, dismiss, account, settling, lists, deferLatest, onSent: sent.on }
+  return { ...queue, dismiss, account, settling, lists, deferLatest, onHeldDecision: heldDecision.on, onSent: sent.on }
 }
 
 const senders = new WeakMap<object, ReturnType<typeof createInboxDelivery>>()
