@@ -2394,7 +2394,8 @@ async function runDraftAct(op: "promote" | "discard", id: string) {
   if (!canEditDocument.value || draftActing.value) return
   draftActing.value = true
   try {
-    await draftNotesEditor.value?.commit()
+    const hasText = await draftNotesEditor.value?.commit()
+    if (op === "promote" && hasText === false) return
     await until(() => draftNotes.value?.saving).not.toBe(true)
     if (!draftNotes.value) await state.writeDraft({ op, id })
   } finally {
@@ -2435,7 +2436,7 @@ async function commitDraftNotes(markdown: string) {
   forgetDraftNotes(open.key)
   closeDraftNotes()
 }
-const draftNotesEditor = useTemplateRef<{ commit: () => Promise<void> }>("draftNotesEditor")
+const draftNotesEditor = useTemplateRef<{ commit: () => Promise<boolean> }>("draftNotesEditor")
 watch(draftMode, (on) => !on && void draftNotesEditor.value?.commit())
 watch(
   () => drop.value.version,

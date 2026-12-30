@@ -98,6 +98,19 @@ test("the text is promoted and a suggestion discarded from the viewer, each as t
   await assert.rejects(write(first.id, { op: "promote", base: 3, id: "d1" }), { status: 409 })
 })
 
+test("an agent may update a cleared block's suggestion but must keep its identity", async () => {
+  const body = '::draft{#d1 author="Fran"}\n\n#reply\nSuggestion.\n::\n'
+  const first = await doc(body)
+  const publish = (text) =>
+    createDocDrop(
+      { ...who, actorKind: "agent" },
+      { filename: "trip.md", bytes: new TextEncoder().encode(text), supersedes: first.id, base: 1 },
+    )
+  for (const changed of ["Gone.", body.replace("Fran", "Sam"), body.replace("#d1", "#d2")])
+    await assert.rejects(publish(changed), { status: 409 })
+  assert.equal((await publish(body.replace("Suggestion.", "New suggestion."))).version, 2)
+})
+
 test("an agent's version keeps every person's text, and may only write suggestions around it", async () => {
   const body =
     'Intro.\n\n::draft{#d1 author="Fran"}\nSomewhere **quiet**.\n\n- Parking\n::\n\n::draft\nNo id.\n::\n\nEnd.\n'

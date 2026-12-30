@@ -20,7 +20,8 @@ const codec = createEditorCodec({ kit: { starterKit: { ...LIVE_EDITOR_KIT.starte
 const root = useTemplateRef<HTMLElement>("root")
 const editor = shallowRef<Editor>()
 const height = ref(0)
-let committing: Promise<void> | undefined
+let committing: Promise<boolean> | undefined
+let hasText = Boolean(props.source.trim())
 let baseline = ""
 let storing: ReturnType<typeof setTimeout> | undefined
 
@@ -43,9 +44,12 @@ async function store(current: Editor) {
 
 async function save() {
   const current = editor.value
-  if (!current || props.saving) return
+  if (!current || props.saving) return hasText
   const markdown = await markdownOf(current)
-  emit("commit", markdown === baseline ? props.source.trim() : markdown)
+  const notes = markdown === baseline ? props.source.trim() : markdown
+  hasText = Boolean(notes)
+  emit("commit", notes)
+  return hasText
 }
 const commit = () => (committing ??= save().finally(() => (committing = undefined)))
 

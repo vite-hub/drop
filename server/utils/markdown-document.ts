@@ -378,7 +378,7 @@ export async function humanTexts(markdown: string) {
       if (!Array.isArray(node)) return
       const [, attrs, ...children] = node
       const written = children.filter((child) => !isReplySlot(child))
-      if (written.length) texts.push(JSON.stringify([attrs?.id, attrs?.author, written]))
+      texts.push(JSON.stringify([attrs?.id, attrs?.author, written]))
     },
   )
   return texts
