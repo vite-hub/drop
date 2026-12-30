@@ -362,6 +362,7 @@ async function follow(session, { store, signIn, client, discover, wake, log, sig
       return checked
     })
     full = Boolean(result.obsolete || result.waiting)
+    busyUntil = result.waiting ? now() + BUSY_RETRY : 0
     if (result.obsolete) return { obsolete: true }
     if (result.waiting) {
       say(result.waiting)
@@ -414,7 +415,6 @@ async function follow(session, { store, signIn, client, discover, wake, log, sig
         }
         const { obsolete, retry } = await attempt(binding, drop, seen)
         if (obsolete) return 0
-        busyUntil = retry ? now() + retry : 0
         checkAt = busyUntil || nextCheck
         if (retry) continue
         saved = seen.cursor

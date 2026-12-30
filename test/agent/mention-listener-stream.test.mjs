@@ -369,6 +369,18 @@ test("streams that end right after their messages still wake the session, once, 
   assert.equal(next.wakes.length, 1)
 })
 
+test("a busy wake at stream completion survives a preceding error notification", async () => {
+  const listener = start({ wake: async () => ({ waiting: "The session is open" }) })
+  await until(() => cursor() === "0")
+  const [live] = drop.streams
+  drop.mention("d1")
+  live.send("error", { error: { code: -32603, message: "Could not check" } })
+  live.finish()
+  await until(() => listener.reconnects.length > 0)
+  assert.equal(listener.reconnects[0], 30_000)
+  assert.equal(cursor(), "0")
+})
+
 test("an error notification keeps the stream, and an ending after it backs off", async () => {
   const listener = start()
   await opened()
