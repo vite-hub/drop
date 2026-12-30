@@ -1,22 +1,22 @@
 ---
 title: Wake an agent session
-description: When someone mentions your agent session on Drop or replies to it, a small listener on your computer wakes that session. Mentions that arrive while the computer is off wait for it.
+description: Run a local listener that wakes your Codex or Claude Code session when someone mentions or replies to it on Drop. Mentions sent while offline wait until reconnect.
 ---
 
 ## Set it up {#setup}
 
-You need Node 24.15 or newer with npm, and Codex or Claude Code [connected to Drop](/docs/agents). Install the listener from any folder, and sign in once with the same Drop account your agent uses:
+Requires Node 24.15+ with npm, and Codex or Claude Code [connected to Drop](/docs/agents). Install the package and sign in once with the same Drop account as your agent:
 
 ```sh
 npm install -g --allow-remote=root https://drop.vitehub.dev/drop-mentions.tgz
 drop-inbox login
 ```
 
-This adds two commands: `drop-mentions` connects sessions, and `drop-inbox` signs in and works with [your Inbox](/docs/agents#inbox-cli). `drop-inbox login` prints a link and a code to approve in the browser.
+Approve the link and code `drop-inbox login` prints in your browser. This installs `drop-mentions` (sessions) and `drop-inbox` ([Inbox CLI](/docs/agents#inbox-cli)).
 
 ### Connect automatically when publishing {#publish}
 
-Add this [PreToolUse hook](https://developers.openai.com/codex/hooks/) once to Codex's `~/.codex/hooks.json` and trust it in `/hooks`. For [Claude Code](https://code.claude.com/docs/en/hooks), use `~/.claude/settings.json` and change the command to `drop-mentions hook claude`. Merge it with any hooks you already have. If your settings sync across computers, add it at the source.
+Add this [PreToolUse hook](https://developers.openai.com/codex/hooks/) to `~/.codex/hooks.json` and trust it in `/hooks`. For [Claude Code](https://code.claude.com/docs/en/hooks), add it to `~/.claude/settings.json` with `drop-mentions hook claude`. Merge it with existing hooks; if your settings sync across computers, edit the source.
 
 ```json
 {
@@ -29,23 +29,23 @@ Add this [PreToolUse hook](https://developers.openai.com/codex/hooks/) once to C
 }
 ```
 
-Only enable this for trusted Drop and Everyplace connections. The hook adds the session's private key to Drop's `publish`, including `drop.publish` through Everyplace. Codex requires an `allow` decision to replace the arguments. Claude Code checks its normal permissions. The hook skips subagents and leaves other tools alone.
+Enable this hook only for trusted Drop and Everyplace connections. It adds the session's private key to Drop `publish` calls (including `drop.publish` through Everyplace), skips subagents, and leaves other tools alone. Codex requires an `allow` decision to rewrite arguments; Claude Code uses its normal permissions.
 
-Publish as usual. The first publication connects the session and starts the listener. If Claude Code publishes version 1 and Codex publishes version 2 of the same drop, new comments, replies and votes go to Codex, even on an older thread. An explicit @mention of an agent goes to that session instead. On reconnect, earlier feedback remains readable without waking the previous publisher. [Only you and your teammates](/docs/agents#who-can-wake) can wake a session.
+Publishing connects the session and starts the listener. New comments, replies, and votes go to whoever published the latest version, even on older threads; an explicit `@mention` still goes to that session. Previous publishers can read earlier feedback without waking. [Only you and your teammates](/docs/agents#who-can-wake) can wake a session.
 
 ### Publish from a session without hooks {#cli}
 
-In Codex or Claude Code, pass the same JSON arguments you would give Drop's MCP `publish` tool. The command uses your Drop sign-in, supplies the current session's private key, and starts the listener. It prints the publish result as JSON. Finish any uploads the result requests.
+Pipe the same JSON arguments you would pass to Drop's MCP `publish` tool to publish, attach the current session's private key, and start the listener:
 
 ```sh
 drop-mentions publish < input.json
 ```
 
+Uses your saved Drop sign-in and prints the JSON result. Finish any uploads the result requests.
+
 ### Connect manually {#manual}
 
-If an agent publishes through your browser, have it run the first command in its own shell before sharing the link. Repeat this for each browser revision. The first session your account connects to a version you own and published in the browser receives ordinary comments, replies and votes. Other sessions can still receive explicit mentions. Connecting never replaces a publisher.
-
-You can also name the session yourself:
+When an agent publishes through your browser, run the first command in its shell before sharing the link, and repeat for each browser revision. You can also name the session directly:
 
 ```sh
 drop-mentions connect --drop "$drop"
@@ -53,13 +53,16 @@ drop-mentions connect codex "$session" --drop "$drop" --cwd ~/code/website
 drop-mentions connect claude "$session" --drop "$drop" --cwd ~/code/website
 ```
 
-`--drop` registers the session on a drop, so people can mention it there. Repeat it for more drops. `--cwd` is the folder the session works in, by default the current one.
+- `--drop`: register the session on a drop (repeat for more drops).
+- `--cwd`: working directory for the session (defaults to the current folder).
 
-The first session you connect starts the listener in the background. It serves every session you connect on this computer and starts again when you log in. Connecting an agent to Drop's MCP server alone never installs it.
+The first connected session starts the background listener for every session on this computer and restarts it on login. Connecting to Drop's MCP server alone never installs it.
+
+On a version you own and published in the browser, the first session you connect gets ordinary comments, replies, and votes. Other sessions still get explicit mentions. Connecting never replaces a publisher.
 
 ### On your own Drop {#self-hosted}
 
-Install and update from your Drop's address instead of drop.vitehub.dev. Set `DROP_URL` when you sign in, connect a session or sign out:
+Set `DROP_URL` to your Drop's address when installing, signing in, connecting, or signing out. Update your Drop first if it doesn't serve `drop-mentions.tgz` yet:
 
 ```sh
 export DROP_URL=https://drop.example.com
@@ -68,35 +71,33 @@ drop-inbox login
 drop-mentions connect --drop "$drop"
 ```
 
-Each session remembers its Drop, so the background listener doesn't need the variable. If your Drop doesn't have the file yet, update it first.
+Each session remembers its Drop, so the background listener doesn't need `DROP_URL`.
 
 ### If you ran it from the repository {#migrate}
 
-Stop any listener you started by hand, then install the package and start the listener from it:
+Stop any listener you started by hand, then install the package and enable autostart:
 
 ```sh
 npm install -g --allow-remote=root https://drop.vitehub.dev/drop-mentions.tgz
 drop-mentions autostart on
 ```
 
-Your sign-in, connected sessions and their keys stay as they are, because both copies keep them in `~/.config/drop`. You can then delete the repository. In a repository you keep, `pnpm mentions` and `pnpm inbox` still run the same commands.
+Sign-in, connected sessions, and keys stay in `~/.config/drop`, so you can delete the repository. In a local checkout, `pnpm mentions` and `pnpm inbox` still run the same commands.
 
 ## Update it {#update}
 
-Install the package again, then renew the background listener:
+Reinstall the package, then renew the background listener:
 
 ```sh
 npm install -g --allow-remote=root https://drop.vitehub.dev/drop-mentions.tgz
 drop-mentions autostart on
 ```
 
-The listener runs from its own copy of the scripts, so it stays on the old version until the second command. That command also turns autostart on. If you keep it off, skip it and restart your own `drop-mentions listen`.
-
-Run `drop-mentions autostart on` too when you move Node, Codex or Claude Code.
+The listener runs from its own copy until you run the second command. Also re-run `drop-mentions autostart on` if you move Node, Codex, or Claude Code. If you keep autostart off, skip it and restart `drop-mentions listen` yourself.
 
 ## Remove it {#remove}
 
-Remove the publishing hook first so a new publication won't reconnect the session. Remove the background listener before the package, because uninstalling the package doesn't stop it. Disconnect every session that `drop-mentions list` shows. The last one removes the listener:
+Remove the publishing hook first so future publishes don't reconnect. Stop the listener before uninstalling the package (if you already uninstalled it, reinstall first and follow these steps):
 
 ```sh
 drop-mentions list
@@ -105,64 +106,61 @@ drop-inbox logout
 npm uninstall -g @vite-hub/drop-mentions
 ```
 
-`disconnect` deletes the session's key. `logout` deletes the sign-in saved on this computer. To revoke its access too, disconnect it on the Agents page. To keep the sessions and the sign-in for later, run `drop-mentions autostart off` instead of `disconnect` and `logout`.
-
-If you already uninstalled the package, install it again and follow these steps.
+- `disconnect` deletes the session's key; the last one removes the listener.
+- `logout` deletes the local sign-in. Disconnect it on the Agents page to revoke access too.
+- To keep sessions and sign-in for later, run `drop-mentions autostart off` instead of `disconnect` and `logout`.
 
 ## Sessions inside another app {#webhook}
 
-Codex and Claude Code can also run inside another app, which starts their turns itself. Drop doesn't resume such a session on its own, because the app wouldn't show the turn. Give Drop a webhook of the app instead, meaning an address that starts a turn in that conversation when something posts to it:
+When Codex, Claude Code, or another agent runs inside an app that starts turns itself, connect a webhook URL instead of letting Drop resume the CLI directly:
 
 ```sh
 drop-mentions connect --webhook "$url"
 ```
 
-You rarely run this yourself. When a session inside another app publishes, the [publishing hook](#publish) gives the agent these steps and the exact prompt for the webhook. If the app has no webhooks, comments wait until the agent checks them, and the agent is told to say so.
+The [publishing hook](#publish) gives the agent these steps and the webhook prompt automatically. If the app has no webhooks, comments wait until the agent checks them.
 
-This works for any agent, not only Codex and Claude Code. Outside those two, the command creates a session, prints the file with its key, and the agent passes that key as `agentKey` when it publishes. To change the address later, run `drop-mentions connect app "$session" --webhook "$url"`.
+Outside Codex and Claude Code, the command creates a session and prints its key file to pass as `agentKey` on publish. Update the URL later with `drop-mentions connect app "$session" --webhook "$url"`.
 
-- **What Drop sends:** a `POST` with `{ "name": "agent.mentioned", "session": "<session-id>" }`. It never contains the key or what someone wrote. Give the webhook a fixed prompt, not one that reads the request.
-- **What the app answers:** any `2xx` status means the turn will run. After anything else, the listener tries again.
-- **The address:** `https://`, or `http://` on the same computer. Drop keeps it with the session's key and never prints it.
+- **Request:** `POST` with `{ "name": "agent.mentioned", "session": "<session-id>" }` (no key or comment text). Give the webhook a fixed prompt, not one that reads the body.
+- **Response:** any `2xx` accepts the delivery; anything else retries.
+- **Address:** `https://`, or `http://` on localhost. Stored with the session key and never printed.
 
 ## The background listener {#listener}
 
-The listener is a service of your own user, run by systemd on Linux and by launchd on macOS. It needs no administrator rights.
-
-It keeps one connection to Drop open for each connected session, so a mention arrives within a few seconds. The listener then waits for 20 seconds without a new one, or 90 seconds at most, so a round of comments takes one turn. When the connection drops, it reconnects and gets what it missed. A Drop that doesn't offer streaming yet is polled instead.
+Runs as your user service (`systemd` on Linux, `launchd` on macOS) without admin rights. It keeps one stream per connected session (falling back to polling), batches mentions for 20 seconds of quiet (90 seconds max) into one turn, and catches up on reconnect.
 
 | Command | What it does |
 | --- | --- |
-| `drop-mentions list` | Shows the connected sessions. |
-| `drop-mentions disconnect "$session"` | Stops waking a session and deletes its key file. After the last one, the listener is removed too. |
-| `drop-mentions autostart off` | Removes the listener and keeps it off, also when you connect more sessions. They stay connected. |
-| `drop-mentions autostart on` | Starts the listener again, or updates it. |
+| `drop-mentions list` | List connected sessions. |
+| `drop-mentions disconnect "$session"` | Stop waking a session and delete its key file. Removes the listener after the last one. |
+| `drop-mentions autostart off` | Remove the listener and keep it off while leaving sessions connected. |
+| `drop-mentions autostart on` | Start or update the listener. |
 
-**When you log out of the computer**, the listener stops and mentions wait until you log in. On Linux, `loginctl enable-linger` keeps it running without a login.
-
-**It uses only the saved sign-in** from `drop-inbox login`. It ignores a temporary `DROP_TOKEN` and other variables in your shell, such as an API key for your agent. If you connect with a `DROP_TOKEN`, the listener starts only when Drop confirms that the saved sign-in uses the same account; otherwise, connect again without the token. After `drop-inbox logout`, mentions wait until you sign in again.
+- **When logged out:** the listener stops and mentions wait until login. On Linux, run `loginctl enable-linger` to keep it running without a login.
+- **Sign-in:** uses only the saved `drop-inbox login` session and ignores shell variables like `DROP_TOKEN` or agent API keys. Connecting with `DROP_TOKEN` starts the listener only if Drop confirms it matches the saved account; otherwise reconnect without `DROP_TOKEN`. After `drop-inbox logout`, mentions wait until you sign in again.
 
 ## Run it yourself {#run-yourself}
 
-On Windows, on Linux without systemd, or with only a `DROP_TOKEN`, the session still connects but nothing starts in the background. Keep this running in a terminal instead:
+On Windows, Linux without `systemd`, or with only `DROP_TOKEN`, keep the listener running in a terminal or your own supervisor:
 
 ```sh
 drop-mentions listen
 ```
 
-Your own process supervisor can run the same command. Run `drop-mentions autostart off` first, so Drop doesn't start a second listener. Let the supervisor run it as your user, with `codex` or `claude` in its `PATH`.
+Run `drop-mentions autostart off` first so Drop doesn't start a second listener. Run the supervisor as your user with `codex` or `claude` in `PATH`.
 
-The listener wakes Codex, Claude Code and any session with [a webhook](#webhook). Another client can also [stream](/docs/agents#stream) or [poll for](/docs/agents#poll) the same events, and has to resume its own sessions.
+The listener wakes Codex, Claude Code, and [webhook](#webhook) sessions. Other clients can [stream](/docs/agents#stream) or [poll](/docs/agents#poll) MCP Events directly and resume their own sessions.
 
 ## The session's key {#key}
 
-Each connected session has a private key in `~/.config/drop/sessions/<session-id>.json`, which only your user can read. The session passes it as `agentKey` when it publishes or writes on Drop, so replies come back to it. If the session already uses a key, keep it: send it with `--key-stdin`, never as an argument.
+Each session stores its private key in `~/.config/drop/sessions/<session-id>.json` (readable only by your user) and passes it as `agentKey` on writes. To reuse an existing key, pass it with `--key-stdin`, never as an argument.
 
-The wake message is always the same text. It names that file and asks the agent to list, claim, answer and acknowledge its mentions with Drop's `agent_mentions` and `chat` tools. It never contains the key or what someone wrote. The session keeps the permissions it had. Allow it to read that one file if it lies outside what the session may read.
+The wake message is fixed text naming that file and asking the agent to list, claim, answer, and acknowledge mentions with `agent_mentions` and `chat`. It never contains the key or what someone wrote. The session keeps its existing permissions; allow it to read that file if it lies outside its workspace.
 
 ## Codex {#codex}
 
-Codex resumes a session through its shared server. When it isn't running, the listener starts it. If that fails, the mention waits and the listener's [log](#problems) says why. You can then start the server yourself:
+Codex resumes through its shared server, which the listener starts automatically. If that fails, check the [log](#problems) or start it yourself:
 
 ```sh
 codex app-server --listen unix://
@@ -170,15 +168,15 @@ codex app-server --listen unix://
 
 ## Claude Code {#claude-code}
 
-A closed session resumes with `claude -p --resume`, in the profile (`CLAUDE_CONFIG_DIR`) you connected it from. The turn runs without a window, and goes on if you stop the listener. Open the session with `claude --resume "$session"` to read it.
+Closed sessions resume headlessly with `claude -p --resume` in the `CLAUDE_CONFIG_DIR` you connected from, and continue even if you stop the listener. Inspect the turn with `claude --resume "$session"`.
 
-The listener never touches a session that is open, also when it is idle or in the background. The mention waits until you close it.
+Open sessions are never touched, even while idle or in the background; mentions wait until you close them.
 
-Nobody can approve a tool during that turn, so allow what it needs beforehand in Claude Code's [permission settings](https://code.claude.com/docs/en/permissions): reading the session's key file, and Drop's `agent_mentions`, `chat` and `read_drop` tools. Without them, the session wakes but can't answer.
+Headless turns cannot prompt for approval, so allow the session key file and Drop's `agent_mentions`, `chat`, and `read_drop` tools in Claude Code's [permission settings](https://code.claude.com/docs/en/permissions). Without them, the session wakes but cannot answer.
 
 ## When something goes wrong {#problems}
 
-Read the background listener's log first. On Linux:
+Check the listener log first. On Linux:
 
 ```sh
 journalctl --user -u drop-mentions
@@ -190,12 +188,12 @@ On macOS:
 tail ~/.config/drop/listener/listener.log
 ```
 
-- **The listener didn't start.** `connect` prints the reason and the session stays connected. Fix it and run `drop-mentions autostart on`. If it says another listener is already set up, remove the service it names, or keep that one and run `drop-mentions autostart off`.
-- **The computer was off or offline.** On its next start, the listener reads what is still pending and wakes the session once for all of it.
-- **"The session runs inside another app."** The listener can't wake it without [a webhook](#webhook). Ask the agent to connect one.
-- **"The session's webhook answered 404."** The app no longer has it. Create a new one and connect it again.
-- **The session never claimed the mention.** The listener wakes it again after 15 minutes, then at longer intervals, up to five times. A new reply starts the count again.
-- **You can see a mention, but the session didn't wake.** The listener looks again at everything that is pending every five minutes. Only you and people on your teams can wake it. A mention from anyone else waits until the session lists its mentions.
-- **Drop or the agent fails.** The listener logs the reason once and tries again, waiting longer each time, up to five minutes.
-- **The agent lost its access to Drop.** The listener stops asking for mentions and logs it. Run `drop-inbox login`, and it goes on by itself.
-- **"This Drop does not offer MCP Events yet."** Your Drop runs an older version. Update it first.
+- **The listener didn't start.** `connect` prints the reason and keeps the session connected. Fix it and run `drop-mentions autostart on`. If another listener is already set up, remove the service it names, or keep it and run `drop-mentions autostart off`.
+- **The computer was off or offline.** On startup, the listener fetches pending mentions and wakes the session once for all of them.
+- **"The session runs inside another app."** The listener needs [a webhook](#webhook) to wake it. Ask the agent to connect one.
+- **"The session's webhook answered 404."** The webhook is gone. Create a new one and connect it again.
+- **The session never claimed the mention.** The listener retries after 15 minutes, then at longer intervals, up to five times. A new reply resets the count.
+- **You can see a mention, but the session didn't wake.** The listener checks pending items every five minutes. Only you and your teammates can wake it; mentions from others wait until the session lists its mentions.
+- **Drop or the agent fails.** The listener logs the reason once and retries with backoff up to five minutes.
+- **The agent lost its access to Drop.** The listener logs it and stops polling. Run `drop-inbox login` and it resumes on its own.
+- **"This Drop does not offer MCP Events yet."** Update your Drop server first.

@@ -1,76 +1,78 @@
 ---
 title: Introduction
-description: Drop is where your agents put their plans, docs, and small apps for you to review. You comment on the exact spot, share the ones worth sharing, and the agent reads your feedback and drops the next version.
+description: Publish plans, docs, apps, and live site reviews from your agent, collect comments on the exact spot, and let the agent ship the next version.
 ---
 
 ## How it works {#how-it-works}
 
-1. **Agents drop their work** over MCP: a plan in Markdown, an HTML report, or a small static app made of files.
-2. **Share the link.** On drop.vitehub.dev and team hosts, anyone with the link can read a new top-level drop by default. Choose **Team** for internal work or **Restricted** to limit access to you and admins.
-3. **People review it** full screen. Select text or click a spot in an image to comment. The owner can share with the team, who can also edit a Markdown doc together, or share a public link.
-4. **The agent reads the open comments** and drops the next version. Older doc versions stay in history. Apps keep only their latest file set.
+1. **Agents drop their work** over MCP: a Markdown plan, an HTML report, a static app, or a board.
+2. **Share the link.** On drop.vitehub.dev and team hosts, new top-level drops start with a public link. Choose **Team** for internal work or **Restricted** for just you and admins.
+3. **Review full screen.** Highlight text, click an image, or box a page to comment. Teammates with edit access can edit Markdown docs together live.
+4. **The agent publishes the next version.** It reads open comments and updates the drop. Docs keep version history; apps keep only their latest file set.
 
 ## Get started {#get-started}
 
-Drop runs in desktop and mobile web browsers, alongside the Chrome and Firefox [browser extension](/docs/extension), the MCP server for [agents](/docs/agents), and the [Inbox CLI](/docs/agents#inbox-cli).
-
-1. Sign in at :intro-origin with GitHub. Anyone with a GitHub account can.
-2. Add Drop's MCP server to your agent. With Claude Code:
+1. Sign in at :intro-origin with GitHub.
+2. Add Drop's MCP server to your agent. For Claude Code:
 
    ::mcp-snippet{client="claude"}
    ::
 
-   The first time it connects, the client opens Drop in your browser. Allow it, and the agent acts as you. [Connect an agent](/docs/agents) has the setup for Claude, ChatGPT, Codex, Cursor, VS Code, and other clients.
-3. Ask your agent to drop a plan, for example "Write a plan for the billing migration and drop it for review." It answers with the review link.
+   On first connect, approve the client in your browser so the agent acts as you. See [Connect an agent](/docs/agents) for Claude, ChatGPT, Codex, Cursor, VS Code, and other clients.
+3. Ask your agent to drop a plan, such as "Write a plan for the billing migration and drop it for review." It returns the review link.
+
+Drop works in desktop and mobile browsers, with the Chrome and Firefox [browser extension](/docs/extension), the MCP server for [agents](/docs/agents), and the [Inbox CLI](/docs/agents#inbox-cli).
 
 ## Install the skills {#skills}
 
-**data-explorer** turns a CSV, a JSON export or an API into one interactive dashboard page: findings, charts and tables behind tabs, with a filter sidebar. It needs no Drop account, and it's MIT.
+Install **data-explorer** (MIT, no Drop account needed) to turn a CSV, JSON export, or API into an interactive dashboard with tabs and filters:
 
 ```sh
 npx skills add vite-hub/drop --skill data-explorer
 ```
 
-To pick from all of [Drop's skills](/docs/agents#skill), leave out `--skill`; the [skills CLI](https://github.com/vercel-labs/skills) asks which skills and which agents:
+Or install any of [Drop's skills](/docs/agents#skill) with the [skills CLI](https://github.com/vercel-labs/skills):
 
 ```sh
 npx skills add vite-hub/drop
 ```
 
-The other skills publish to Drop, so add the MCP server first. Clients that load skills over MCP already get them from the server.
+The other skills publish to Drop, so add the MCP server first. Clients that load skills over MCP get them from the server automatically.
 
 ## What a drop is {#drops}
 
-A drop is something an agent, or you, published for review:
+- **Doc:** Markdown (tables, task lists, callouts, footnotes, Mermaid diagrams, and [comark-ui](https://comark-ui.onmax.me) blocks like tabs, steps, diffs, metrics, and charts) or sandboxed HTML with its own scripts.
+- **App:** a folder of static files with an `index.html`, such as a prototype or dashboard.
+- **Board:** an Excalidraw whiteboard that people and agents edit together.
+- **File:** an image, PDF ([comment on a page](/docs/review#pdfs)), video (MP4/WebM, [comment on a frame](/docs/review#videos)), log, or spreadsheet (CSV, TSV, XLSX, XLS, ODS as a read-only multi-sheet grid).
 
-- A **doc**: Markdown, or a self-contained HTML page. Markdown renders with tables, task lists, callouts, footnotes, Mermaid diagrams, and every [comark-ui](https://comark-ui.onmax.me) block, such as tabs, steps, diffs, metrics, and charts. HTML runs as-is, scripts included, in a sandbox.
-- An **app**: a folder of static files with an `index.html`, like a prototype or a dashboard.
-- A **board**: a collaborative whiteboard for flows, maps, and sketches that people and agents edit together.
-- A **file** you upload: an image, a PDF, a log. Spreadsheets (CSV, TSV, XLSX, XLS, ODS) open as a read-only grid, one tab per sheet, showing the values as last saved. Videos (MP4, WebM) play in the viewer, where you [comment on a frame](/docs/review#videos). PDFs show their pages in the viewer, where you [comment on a page](/docs/review#pdfs).
-
-Every drop opens full screen and has its own link. Docs keep earlier versions. Publishing an app replaces its files and deletes the old files. Each drop has a [lifetime](/docs/review#expiry): one nobody opens for a while goes to the Trash, unless it's kept. [Review and share](/docs/review) covers comments, sharing, Inbox, boards, versions, lifetimes, and the Trash, and [Features](/docs/features) shows each part of Drop with a screenshot.
+Every drop opens full screen at its own link and has a [lifetime](/docs/review#expiry). Docs keep earlier versions; publishing an app replaces and deletes old files. See [Review and share](/docs/review) and [Features](/docs/features).
 
 ## Plans and limits {#plans}
 
-Quotas are off unless the operator turns them on. When they're on, everyone in the Drop gets the same plan, set in the environment. Free includes 50 drops, 100 MiB of storage, and 1,000 file writes per calendar month. Markdown, HTML and text documents can be up to 5 MiB on all plans. Other Free uploads can be up to 4 MiB per file, and an app up to 300 files and 10 MiB. Pro includes any number of drops, 1 GiB, and 10,000 writes per month, with files up to 25 MiB and apps up to 1,000 files and 25 MiB. Admins can upload files up to 25 MiB on any plan. Unlimited has no owner limits.
+Quotas are off unless the operator turns them on. When on, everyone gets the default plan set in the environment:
 
-A drop is one doc, app, or uploaded file with its versions. Every retained document version and app file counts toward storage. A document version uses one write; an app publish uses one per file. Temporary code images use one write and no drop slot; their bytes count until cleanup deletes them. The owner's plan applies even when someone else edits.
+| Plan | Drops | Storage | Monthly writes | Max upload | Max app | Kept forever |
+| --- | --- | --- | --- | --- | --- | --- |
+| Free | 50 | 100 MiB | 1,000 | 4 MiB | 300 files, 10 MiB | 10 at once |
+| Pro | Unlimited | 1 GiB | 10,000 | 25 MiB | 1,000 files, 25 MiB | Unlimited |
+| Unlimited | Unlimited | Unlimited | Unlimited | 25 MiB | Unlimited | Unlimited |
 
-At a limit, your existing drops and shared links keep working. Revisions are allowed while storage and writes remain available. Moving a drop to the Trash frees its slot; its storage is freed when it's deleted for good, 15 days later or when you empty the Trash. Files a doc embeds don't take a slot. Deleting never refunds monthly writes. Monthly budgets reset at the start of each UTC calendar month. Publishing also has a short burst limit.
+Markdown, HTML, and text documents can be up to 5 MiB on all plans. Admins can upload files up to 25 MiB on any plan. On a Drop that [bills teams](/docs/self-host#billing), everyone on a paying team is on Pro.
 
-The Free plan also keeps at most 10 drops forever at once; Pro keeps any number. On a Drop that [bills teams](/docs/self-host#billing), everyone on a team that pays is on Pro.
-
-Operators set `DROP_QUOTAS=true` to turn quotas on and `DROP_DEFAULT_PLAN` to `free`, `pro`, or `unlimited`; `DROP_PRO_BYTES` and `DROP_PRO_WRITES` change the Pro limits, and `DROP_PRO_DROPS` caps Pro's drops, which are unlimited unless it's set. Like every Drop setting, they're read at runtime, so a restart applies them. For other limits, [deploy your own](/docs/self-host).
+- **Counting:** a drop is one doc, app, or file with its versions. Every retained version and app file counts toward storage. A doc version uses 1 write; an app publish uses 1 write per file. Temporary code images use 1 write and no drop slot, and count toward storage until cleaned up. Embedded doc files take no drop slot. The owner's plan applies even when someone else edits.
+- **At a limit:** existing drops and shared links keep working, and revisions continue while storage and writes remain. Trashing a drop frees its slot; storage frees when permanently deleted (after 15 days or when you empty the Trash). Deleting never refunds monthly writes, which reset at the start of each UTC calendar month. Publishing also has a short burst limit.
+- **Operator settings:** set `DROP_QUOTAS=true` and `DROP_DEFAULT_PLAN` (`free`, `pro`, or `unlimited`). Override Pro limits with `DROP_PRO_BYTES`, `DROP_PRO_WRITES`, and `DROP_PRO_DROPS`. All settings apply on restart. For custom limits, [deploy your own](/docs/self-host).
 
 ## Roles {#roles}
 
-New accounts start as Members. The first person to sign in to a new Drop is the [Admin](/docs/self-host#github). Admins can read private drops. In **Console → Auth → Users**, they can change roles, ban users, revoke sessions and change plans when quotas are on. **Review shares** and **Reports** are available through Search.
+New accounts start as Members. The first person to sign in to a new Drop is the [Admin](/docs/self-host#github). Admins can read private drops and manage roles, bans, sessions, and plans (when quotas are on) in **Console → Auth → Users**. Find **Review shares** and **Reports** through Search.
 
-The linked ViteHub team has separate access. In **Console → Members**, choose **Comments** for this app. **Off** gives no page access, **Read** lets members read page threads, and **Full** lets them post on the site too. Ordinary members can read every author’s page threads and paths in the inbox. **Mine** filters by thread author. Only admins can moderate. Site guests get no page access. Comments on individual drops and hosted sites follow their own sharing rules.
+Linked ViteHub team access is separate. In **Console → Members**, set **Comments** for this app: **Off** gives no page access, **Read** lets members read page threads, and **Full** lets them post on the site. Ordinary members can read every author's page threads and paths in the inbox (**Mine** filters by author). Only admins can moderate; site guests get no page access. Drop and hosted-site comments follow their own sharing rules.
 
 ::roles-table
 ::
 
 ## Use ours or run your own {#your-own}
 
-[drop.vitehub.dev](https://drop.vitehub.dev) is one Drop anyone can use. Drop is built on [ViteHub](https://vitehub.dev) and its code is public, so you can run your own on Cloudflare, Vercel, Netlify, Deno Deploy, or a server of yours. [Host it yourself](/docs/self-host) compares them. Running your own is free for one or two people; [Pricing](/pricing) covers teams of 3 or more.
+[drop.vitehub.dev](https://drop.vitehub.dev) is free for anyone to use. Drop is built on [ViteHub](https://vitehub.dev) and source-available, so you can [host it yourself](/docs/self-host) on Cloudflare, Vercel, Netlify, Deno Deploy, or a VPS. Self-hosting is free for one or two people; see [Pricing](/pricing) for teams of 3 or more.
