@@ -261,11 +261,16 @@ export function useViewerAnnotations(options: {
   const moveCommentRequests = ref(0)
   const moves = reactive({ undo: false, redo: false, rev: 0, sent: -1 })
   const designUnsent = computed(() => moves.undo && moves.rev !== moves.sent)
-  const forgetMoves = () => Object.assign(moves, { undo: false, redo: false, rev: 0, sent: -1 })
+  let moveGeneration = 0
+  function forgetMoves() {
+    moveGeneration++
+    Object.assign(moves, { undo: false, redo: false, rev: 0, sent: -1 })
+  }
   async function sendMoves<T extends object>(sending: Promise<T>) {
+    const generation = moveGeneration
     const { rev } = moves
     const result = await sending
-    if ("value" in result && moves.rev >= rev) moves.sent = rev
+    if ("value" in result && generation === moveGeneration) moves.sent = Math.max(moves.sent, rev)
     return result
   }
   watch(tool, () => (finishing.value = false))

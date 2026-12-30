@@ -633,12 +633,22 @@ test("design edits count as sent only once their comment is kept", async () => {
   assert.deepEqual(await sent, { value: { id: "c1" } })
   assert.equal(state.designUnsent.value, false)
 
-  // The page loads again while a comment is saving, so its edits are other ones.
+  // An older save finishing last cannot undo a newer successful save.
   edit(2)
+  const older = Promise.withResolvers()
+  const pending = state.sendMoves(older.promise)
+  edit(3)
+  await state.sendMoves(Promise.resolve({ value: { id: "newer" } }))
+  older.resolve({ value: { id: "older" } })
+  await pending
+  assert.equal(state.designUnsent.value, false)
+
+  // The page loads again while a comment is saving, so its edits are other ones.
+  edit(4)
   const late = state.sendMoves(Promise.resolve({ value: { id: "c2" } }))
   state.forgetMoves()
+  edit(4)
   await late
-  edit(2)
   assert.equal(state.designUnsent.value, true)
 })
 
