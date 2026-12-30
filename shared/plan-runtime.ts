@@ -2189,7 +2189,8 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   function placed(selector) {
     let near = null, path = "";
     for (const [el, at] of publishedPaths) if (at.length > path.length && (selector === at || selector.startsWith(at + " > "))) { near = el; path = at; }
-    if (!near?.isConnected) return query(selector);
+    if (!near) return query(selector);
+    if (!near.isConnected) return null;
     return selector === path ? near : near.querySelector(":scope" + selector.slice(path.length));
   }
   // One change's marks on a picture of the page, in page pixels: a solid box on the element with the change's number,

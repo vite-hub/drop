@@ -548,11 +548,12 @@ useEventListener("focus", () => {
   if (Date.now() - lastCommentsSync < (livePresence ? FOCUS_REFRESH_REALTIME_MS : FOCUS_REFRESH_MS)) return
   syncComments()
 })
-let approvalRefreshPending = false
+// A decision refresh also loads the latest document. Keep it queued while edits are unsent.
+const approvalRefreshPending = ref(false)
 watch(presence.approvalNotices, () => {
-  approvalRefreshPending = deciding.value && Boolean(drop.value.decisions?.length)
-  if (drop.value.decisions?.length && !deciding.value) void state.drop.refresh()
+  if (drop.value.decisions?.length) approvalRefreshPending.value = true
 })
+watch([() => drop.value.id, () => drop.value.version], () => (approvalRefreshPending.value = false))
 
 function stopTyping() {
   presence.type(null)
@@ -3408,9 +3409,9 @@ watch(
   { immediate: true },
 )
 const deciding = ref(false)
-watch(deciding, (saving) => {
-  if (saving || !approvalRefreshPending) return
-  approvalRefreshPending = false
+watch([approvalRefreshPending, deciding, annotations.designUnsent], ([pending, saving, unsent]) => {
+  if (!pending || saving || unsent) return
+  approvalRefreshPending.value = false
   if (drop.value.decisions?.length) void state.drop.refresh()
 })
 const inlineQuestion = ref<string | null>(null)
@@ -3659,7 +3660,7 @@ async function decide(
       }
     }
     notify.fail(value === null ? "Couldn't clear your answer" : "Couldn't save your answer", error)
-    if (httpStatus(error) === 409) void state.drop.refresh()
+    if (httpStatus(error) === 409) approvalRefreshPending.value = true
     return onSaved?.(false)
   } finally {
     deciding.value = false
