@@ -214,7 +214,7 @@ export function useViewerAnnotations(options: {
     if ((next === "comment" || next === "mark") && !canDrawArea.value) return
     if (next === "measure" && !inspectsPage.value) return
     if (next === "move" && !canMove.value) return
-    if (tool.value === "move" && next === "comment" && moves.undo) {
+    if (tool.value === "move" && next === "comment" && designUnsent.value) {
       moveCommentRequests.value++
       return true
     }
@@ -259,11 +259,10 @@ export function useViewerAnnotations(options: {
   const marks = ref(0)
   const finishing = ref(false)
   const moveCommentRequests = ref(0)
-  const moves = reactive({ undo: false, redo: false })
-  watch(tool, () => {
-    finishing.value = false
-    moves.undo = moves.redo = false
-  })
+  const moves = reactive({ undo: false, redo: false, rev: 0, sent: -1 })
+  const designUnsent = computed(() => moves.undo && moves.rev !== moves.sent)
+  const forgetMoves = () => Object.assign(moves, { undo: false, redo: false, rev: 0, sent: -1 })
+  watch(tool, () => (finishing.value = false))
   function mark(tip: MarkTip = pen.tip) {
     pen.tip = tip
     return tool.value === "mark" || setTool("mark")
@@ -337,7 +336,7 @@ export function useViewerAnnotations(options: {
     }
     if (message.type === "marks") marks.value = message.count
     if (message.type === "mark-retry") finishing.value = false
-    if (message.type === "moves") Object.assign(moves, { undo: message.undo, redo: message.redo })
+    if (message.type === "moves") Object.assign(moves, { undo: message.undo, redo: message.redo, rev: message.rev })
     if (message.type === "move-over") {
       finishing.value = false
       options.onMoveOver?.()
@@ -525,6 +524,8 @@ export function useViewerAnnotations(options: {
     moveCommentRequests,
     canMove,
     moves,
+    designUnsent,
+    forgetMoves,
     move,
     mark,
     resize,

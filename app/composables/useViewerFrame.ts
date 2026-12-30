@@ -955,10 +955,7 @@ export function useViewerFrame(options: {
     send({ type: "swap-image", data: blob })
   })
   watch(annotations.draftingArea, (now, before) => before && !now && send({ type: "clear-area" }))
-  watch(
-    () => annotations.popover.value?.type === "new" && Boolean(annotations.popover.value.pending.changes),
-    (now, before) => before && !now && send({ type: "move", do: "reset" }),
-  )
+  watch(ready, (loaded) => !loaded && annotations.forgetMoves(), { flush: "sync" })
   annotations.onCancelShot((shot) => ready.value && send({ type: "cancel-shot", shot }))
   watch(
     () => ready.value && (options.swipe?.value ?? false),

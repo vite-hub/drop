@@ -183,9 +183,13 @@ The Marker draws on a snapshot of the page and sends it as one comment. Press :k
 
 Design mode shows an agent a design change instead of describing it. On an HTML doc or an app, choose **Design mode** under **More** (⋯) or press :kbd[M], then drag a heading, a text or a button to where it should sit. To move a whole card or section, click it first, then drag it. Drop it on a line between its neighbours to reorder it or to put it in another container, or in open space to place it there. Double-click a text to reword it, and press :kbd[Backspace] on a picked element to remove it. :kbd[⌘Z] and :kbd[⌘⇧Z] undo and redo.
 
-**Done** (:kbd[⌘Enter]) opens a comment with a before and after picture and the list of what you changed, up to 20 elements at a time. Each change has a number, in the list and on its element in both halves of the picture (a removed element only in the before half). In the after half, a dashed box and a line show where the element came from. The note is optional, and :kbd[Enter] sends it. The page stays as you left it while you write, then goes back: nothing is saved to the drop. :kbd[Esc] or **Cancel** also puts everything back.
+The page keeps your edits when you put the tool down with **Close**, :kbd[Esc] or :kbd[M], and you can click, type, scroll and open menus with them in place. Open Design mode again to change more or undo. **Reset design** on the pill asks first, then puts the page back as published.
 
-Agents read each change with `read_drop`: the element, where it was and where it went, with its old and new place in the page. They treat it as what you want to see, and write the markup and styles that get there. A page whose framework redraws itself can put an element back while you move it.
+**Send design** (:kbd[⌘Enter]) opens a comment with a before and after picture and the list of everything that differs from the published page, up to 20 elements at a time. Each change has a number, in the list and on its element in both halves of the picture (a removed element only in the before half). In the after half, a dashed box and a line show where the element came from. The note is optional, and :kbd[Enter] sends it. Your edits stay on the page after you send or cancel the comment.
+
+Only you see the edits, and nothing is saved to the drop: reloading the page puts it back as published. A new version waits until you send your edits, reset them or choose **See changes** on its notice, then loads without them.
+
+Agents read each change with `read_drop`: the element, where it was and where it went, with its old and new place in the page. They treat it as what you want to see, and write the markup and styles that get there. A page whose framework redraws itself can put an element back, and that change is then left out of the comment.
 
 ### Questions and pull requests {#decisions}
 

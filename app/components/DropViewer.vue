@@ -373,10 +373,16 @@ const readerBusy = () =>
     hasSelection.value ||
     lightbox.value ||
     shareOpen.value ||
-    tool.value === "mark",
+    tool.value === "mark" ||
+    annotations.designUnsent.value,
   )
 const followsLatest = () => !route.query.v && !older.value && !trashed.value && !editing.value
-const latestRoom = useLatestVersion(drop, { enabled: followsLatest, busy: readerBusy, onSeeChanges: openActivity })
+const latestRoom = useLatestVersion(drop, {
+  enabled: followsLatest,
+  busy: readerBusy,
+  lasting: () => annotations.designUnsent.value,
+  onSeeChanges: openActivity,
+})
 const agentDraft = useAgentDraft(drop, {
   latest: () => latestRoom.value,
   enabled: () => followsLatest() && !shownVersion.value && !route.query.changes,
@@ -410,7 +416,7 @@ const annotations = useViewerAnnotations({
     if (autoShot) images.add([autoShot])
   },
   onMoveOver: () =>
-    notify.say(`Move sends up to ${MAX_MOVE_CHANGES} elements at a time. Undo some, or send these first.`),
+    notify.say(`Design mode sends up to ${MAX_MOVE_CHANGES} elements at a time. Undo some, or send these first.`),
   onPageClick: () => {
     if (pinThread.value) popover.value = null
   },
@@ -2347,6 +2353,16 @@ function finishMove() {
 }
 watch(annotations.moveCommentRequests, finishMove)
 const stepMove = (step: "undo" | "redo") => moving.value && send({ type: "move", do: step })
+const confirm = useConfirm()
+async function resetDesign() {
+  const ok = await confirm({
+    title: "Reset the design?",
+    description: "Every change you made in Design mode goes away, and the page goes back to how it was published.",
+    confirmLabel: "Reset design",
+    destructive: true,
+  })
+  if (ok) send({ type: "move", do: "reset" })
+}
 function colorMark(color: MarkColor) {
   pen.color = color
   send({ type: "pen", tool: pen.tip, color: MARK_COLORS[color] })
@@ -2457,7 +2473,10 @@ const { submit } = usePinSubmit({
   shotFor: (id) => annotations.shotFor(id),
   ready: () => Boolean(outbox.ready()),
   prepare: () => outbox.writable(),
-  addComment: state.addComment,
+  addComment: (place, ...rest) => {
+    if (place.changes) annotations.moves.sent = annotations.moves.rev
+    return state.addComment(place, ...rest)
+  },
   closed: () => send({ type: "clear-selection" }),
   sent: showSent,
   fail: async (reason) => {
@@ -2901,12 +2920,23 @@ function dropPalette() {
                   onSelect: () => stepMove("redo"),
                 },
                 {
-                  label: "Done",
+                  label: "Send design",
                   description: "Send the before and after as a comment",
-                  icon: "i-mingcute-check-line",
+                  icon: "i-mingcute-comment-line",
                   kbds: ["meta", "enter"],
                   disabled: !annotations.moves.undo || annotations.finishing.value,
                   onSelect: finishMove,
+                },
+              ]
+            : []),
+          ...(annotations.moves.undo
+            ? [
+                {
+                  label: "Reset design",
+                  description: "Put the page back as published",
+                  icon: "i-mingcute-refresh-anticlockwise-1-line",
+                  disabled: annotations.finishing.value,
+                  onSelect: () => void resetDesign(),
                 },
               ]
             : []),
@@ -4620,12 +4650,20 @@ watch(
                   @undo="undoMark"
                 />
               </template>
+              <UiButton
+                v-if="hasComments && !trashed && annotations.moves.undo"
+                :disabled="annotations.finishing.value"
+                label="Reset design"
+                size="xs"
+                variant="ghost"
+                @click="resetDesign"
+              />
               <LazyViewerMoveTools
                 v-if="hasComments && !trashed && moving"
                 :finishing="annotations.finishing.value"
                 :redo="annotations.moves.redo"
                 :undo="annotations.moves.undo"
-                @cancel="setTool('browse')"
+                @close="setTool('browse')"
                 @done="finishMove"
                 @redo="stepMove('redo')"
                 @undo="stepMove('undo')"

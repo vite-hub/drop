@@ -1242,6 +1242,71 @@ await step(
   },
 )
 
+await step("12b. HTML: the edits of Design mode stay on a working page until a confirmed reset", async (check) => {
+  const design = (marker) => `<!doctype html><html><body style="margin:0;font:16px sans-serif">
+    <div id="row" style="display:flex;gap:10px;padding:10px">${["One", "Two", "Three"]
+      .map((word) => `<div style="width:200px;height:80px;background:#ddd">${word}</div>`)
+      .join("")}</div>
+    <button onclick="menu.hidden = !menu.hidden">Open menu</button><p id="menu" hidden>The menu</p><input>
+    <p>${marker}</p></body></html>`
+  const D1 = "The design as published."
+  const D2 = "The design, published again."
+  const file = { filename: "design.html", title: "Live design" }
+  const drop = await api(owner, "/api/drops", { ...file, content: design(D1) })
+  const page = await tab(owner)
+  await open(page, `/drops/${drop.id}`)
+  check(await shows(page, D1), "v1 shows")
+  const frame = await frameWith(page, D1)
+  assert.ok(frame, "v1's frame is on the page")
+  const order = () =>
+    frame.evaluate(() => Array.from(document.querySelectorAll("#row > div"), (box) => box.textContent).join(" "))
+  const reset = page.getByRole("button", { name: "Reset design" })
+  const tools = page.getByRole("group", { name: "Design mode" })
+
+  await page.keyboard.press("m")
+  await tools.waitFor({ timeout: WAIT })
+  check((await reset.count()) === 0, "there is nothing to reset before an edit")
+  const from = await frame.getByText("One", { exact: true }).boundingBox()
+  const to = await frame.getByText("Three", { exact: true }).boundingBox()
+  await page.mouse.move(from.x + 100, from.y + 40)
+  await page.mouse.down()
+  await page.mouse.move(to.x + 180, to.y + 40, { steps: 8 })
+  await page.mouse.up()
+  await reset.waitFor({ timeout: WAIT })
+  await shot(page, "12b-design")
+
+  await tools.getByRole("button", { name: "Close" }).click()
+  await tools.waitFor({ state: "detached", timeout: WAIT })
+  await frame.getByRole("button", { name: "Open menu" }).click()
+  await frame.getByRole("textbox").fill("typed")
+  check((await order()) === "Two Three One", "the edit stays after Design mode closes")
+  check(await frame.getByText("The menu").isVisible(), "the page's own button works")
+
+  await api(owner, "/api/drops", { ...file, content: design(D2), supersedes: drop.id })
+  const notice = page.getByText("v2 published").first()
+  check(await until(() => notice.isVisible()), "the reviewer hears of v2")
+  // The notice covers the pill until it goes, and stays while the focus is in a frame on its own origin.
+  await page.mouse.click(120, 400)
+  await notice.waitFor({ state: "detached", timeout: WAIT })
+  check((await order()) === "Two Three One", "v2 waits while the edits aren't sent")
+
+  await reset.click()
+  const dialog = page.getByRole("dialog", { name: "Reset the design?" })
+  await dialog.waitFor({ timeout: WAIT })
+  await shot(page, "12b-confirm")
+  await dialog.getByRole("button", { name: "Cancel" }).click()
+  await dialog.waitFor({ state: "detached", timeout: WAIT })
+  check((await order()) === "Two Three One", "cancelling keeps the edits")
+
+  await reset.click()
+  await dialog.getByRole("button", { name: "Reset design" }).click()
+  await reset.waitFor({ state: "detached", timeout: WAIT })
+  check(await shows(page, D2), "v2 shows once the design is reset")
+  const next = await frameWith(page, D2)
+  check((await next?.locator("#row > div").first().textContent()) === "One", "the page is as published")
+  await shot(page, "12b-reset")
+})
+
 await step("13. App: v2 swaps in on the page the reader navigated to, keeping ?path= and the scroll", async (check) => {
   const A1 = "The app's guide, first version."
   const A2 = "The app's guide, second version."
