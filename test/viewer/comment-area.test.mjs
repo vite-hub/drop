@@ -194,19 +194,43 @@ test("frame shortcut overrides leave app browse and active Marker controls intac
   })
 })
 
-test("Comment while moving asks to finish the move instead of dropping it", () => {
+test("Comment while moving asks to comment on the edits not sent yet", () => {
   const state = viewer("html")
   state.move()
-  state.receive({ type: "moves", undo: true, redo: false }, frame)
+  state.receive({ type: "moves", undo: true, redo: false, rev: 1 }, frame)
   const asked = state.moveCommentRequests.value
   state.setTool("comment")
   assert.equal(state.frameTool.value, "move")
   assert.equal(state.moveCommentRequests.value, asked + 1)
 
-  // With nothing moved there is nothing to keep, so Comment switches tools as before.
-  state.receive({ type: "moves", undo: false, redo: false }, frame)
+  // With nothing left to send, Comment switches tools.
+  state.moves.sent = 1
   state.setTool("comment")
   assert.equal(state.frameTool.value, "comment")
+})
+
+test("the edits outlive Design mode and their comment, and a page that loads again has none", async () => {
+  const annotations = viewer("html")
+  const loaded = ref(true)
+  const run = async (receive) => {
+    annotations.move()
+    receive({ type: "moves", undo: true, redo: false, rev: 1 }, frame)
+    annotations.setTool("browse")
+    assert.equal(annotations.moves.undo, true)
+    assert.equal(annotations.designUnsent.value, true)
+
+    // Picking an element says so again, with nothing new to send.
+    annotations.moves.sent = 1
+    receive({ type: "moves", undo: true, redo: false, rev: 1 }, frame)
+    assert.equal(annotations.designUnsent.value, false)
+    receive({ type: "moves", undo: true, redo: false, rev: 2 }, frame)
+    assert.equal(annotations.designUnsent.value, true)
+
+    loaded.value = false
+    assert.equal(annotations.moves.undo, false)
+    assert.equal(annotations.designUnsent.value, false)
+  }
+  await withFrame(annotations, {}, run, loaded)
 })
 
 test("Move covers the page before its tool has loaded", async () => {
@@ -593,6 +617,42 @@ test("pressing the selection bar holds a text selection past an iframe clear, th
     vi.stubGlobal("window", previousWindow)
     vi.useRealTimers()
   }
+})
+
+test("design edits count as sent only once their comment is kept", async () => {
+  const state = viewer("html")
+  const edit = (rev) => state.receive({ type: "moves", undo: true, redo: false, rev }, { top: 0, left: 0, scale: 1 })
+  edit(1)
+  await state.sendMoves(Promise.resolve({ error: "The browser didn't save it." }))
+  assert.equal(state.designUnsent.value, true)
+
+  await state.sendMoves(Promise.resolve({ value: { delivery: { status: "failed" } } }))
+  assert.equal(state.designUnsent.value, true)
+
+  const saving = Promise.withResolvers()
+  const sent = state.sendMoves(saving.promise)
+  assert.equal(state.designUnsent.value, true)
+  saving.resolve({ value: { id: "c1" } })
+  assert.deepEqual(await sent, { value: { id: "c1" } })
+  assert.equal(state.designUnsent.value, false)
+
+  // An older save finishing last cannot undo a newer successful save.
+  edit(2)
+  const older = Promise.withResolvers()
+  const pending = state.sendMoves(older.promise)
+  edit(3)
+  await state.sendMoves(Promise.resolve({ value: { id: "newer" } }))
+  older.resolve({ value: { id: "older" } })
+  await pending
+  assert.equal(state.designUnsent.value, false)
+
+  // The page loads again while a comment is saving, so its edits are other ones.
+  edit(4)
+  const late = state.sendMoves(Promise.resolve({ value: { id: "c2" } }))
+  state.forgetMoves()
+  edit(4)
+  await late
+  assert.equal(state.designUnsent.value, true)
 })
 
 test("closing or sending an oversized image edit keeps the draft and blocks the editor submit", async () => {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 const { undo, redo, finishing } = defineProps<{ undo: boolean; redo: boolean; finishing: boolean }>()
-const emit = defineEmits<{ undo: []; redo: []; cancel: []; done: [] }>()
+const emit = defineEmits<{ undo: []; redo: []; close: []; done: [] }>()
 </script>
 
 <template>
@@ -31,12 +31,12 @@ const emit = defineEmits<{ undo: []; redo: []; cancel: []; done: [] }>()
         <Icon aria-hidden="true" name="i-mingcute-forward-2-line" />
       </button>
     </UiTooltip>
-    <UiButton label="Cancel" size="xs" variant="ghost" @click="emit('cancel')" />
+    <UiButton label="Close" size="xs" variant="ghost" @click="emit('close')" />
     <UiButton
       aria-keyshortcuts="Meta+Enter Control+Enter"
       data-review-primary
       :disabled="!undo"
-      label="Done"
+      label="Send design"
       :loading="finishing"
       size="xs"
       @click="emit('done')"

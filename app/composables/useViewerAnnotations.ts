@@ -4,6 +4,7 @@ import { MAX_COMMENT_LABEL, type CommentInput } from "#shared/schemas"
 import type { DropComment, DropDetail } from "#shared/types"
 import type { UiControl } from "#shared/ui-usage"
 import type { FrameBox } from "~/composables/useDropFrame"
+import type { Sent } from "./useDrop"
 
 type PendingComment = Omit<CommentInput, "body" | "mentions">
 type Area = { ox: number; oy: number; ow: number; oh: number }
@@ -214,7 +215,7 @@ export function useViewerAnnotations(options: {
     if ((next === "comment" || next === "mark") && !canDrawArea.value) return
     if (next === "measure" && !inspectsPage.value) return
     if (next === "move" && !canMove.value) return
-    if (tool.value === "move" && next === "comment" && moves.undo) {
+    if (tool.value === "move" && next === "comment" && designUnsent.value) {
       moveCommentRequests.value++
       return true
     }
@@ -259,11 +260,23 @@ export function useViewerAnnotations(options: {
   const marks = ref(0)
   const finishing = ref(false)
   const moveCommentRequests = ref(0)
-  const moves = reactive({ undo: false, redo: false })
-  watch(tool, () => {
-    finishing.value = false
-    moves.undo = moves.redo = false
-  })
+  const moves = reactive({ undo: false, redo: false, rev: 0, sent: -1 })
+  const designUnsent = computed(() => moves.undo && moves.rev !== moves.sent)
+  let moveGeneration = 0
+  function forgetMoves() {
+    moveGeneration++
+    Object.assign(moves, { undo: false, redo: false, rev: 0, sent: -1 })
+  }
+  async function sendMoves(sending: Promise<Sent<DropComment>>) {
+    const generation = moveGeneration
+    const { rev } = moves
+    const result = await sending
+    if ("value" in result && result.value.delivery?.status !== "failed" && generation === moveGeneration) {
+      moves.sent = Math.max(moves.sent, rev)
+    }
+    return result
+  }
+  watch(tool, () => (finishing.value = false))
   function mark(tip: MarkTip = pen.tip) {
     pen.tip = tip
     return tool.value === "mark" || setTool("mark")
@@ -337,7 +350,7 @@ export function useViewerAnnotations(options: {
     }
     if (message.type === "marks") marks.value = message.count
     if (message.type === "mark-retry") finishing.value = false
-    if (message.type === "moves") Object.assign(moves, { undo: message.undo, redo: message.redo })
+    if (message.type === "moves") Object.assign(moves, { undo: message.undo, redo: message.redo, rev: message.rev })
     if (message.type === "move-over") {
       finishing.value = false
       options.onMoveOver?.()
@@ -527,6 +540,9 @@ export function useViewerAnnotations(options: {
     moveCommentRequests,
     canMove,
     moves,
+    designUnsent,
+    forgetMoves,
+    sendMoves,
     move,
     mark,
     resize,
