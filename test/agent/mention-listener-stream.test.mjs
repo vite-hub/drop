@@ -5,13 +5,11 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
 import { afterEach, beforeEach, test, vi } from "vite-plus/test"
-import { fileStore } from "../../scripts/inbox.mjs"
-import { listen, sessionStore } from "../../scripts/mentions.mjs"
+import { listen, newKey, sessionStore } from "../../scripts/mentions.mjs"
 
 const EVENTS = "io.modelcontextprotocol/events"
 const SUBSCRIPTION = "io.modelcontextprotocol/subscriptionId"
 const ORIGIN = "https://drop.example"
-const TOKEN = "secret-token-value"
 const SESSION = "01a29a47-a599-7580-a514-c4949ed8ca42"
 const MINUTE = 60_000
 
@@ -23,10 +21,9 @@ let drop
 let running
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "drop-stream-"))
-  env = { XDG_CONFIG_HOME: root, DROP_URL: ORIGIN, DROP_TOKEN: TOKEN }
+  env = { XDG_CONFIG_HOME: root, DROP_URL: ORIGIN }
   store = sessionStore(env)
-  key = crypto.randomUUID()
-  bind(key)
+  key = bind()
   drop = simulatedDrop()
   running = []
 })
@@ -35,7 +32,11 @@ afterEach(async () => {
   rmSync(root, { recursive: true, force: true })
 })
 
-const bind = (key) => store.set({ agent: "codex", session: SESSION, cwd: root, origin: ORIGIN, key })
+const bind = (pair = newKey(), session = SESSION) => {
+  store.saveSecret(session, pair)
+  store.set({ agent: "codex", session, cwd: root, origin: ORIGIN, key: pair.key })
+  return pair.key
+}
 const until = (check) => vi.waitUntil(check, { timeout: 5000, interval: 5 })
 /** Long enough for the listener to act on what it was sent. */
 const quiet = () => sleep(120)
@@ -46,8 +47,6 @@ function simulatedDrop() {
     now: Date.UTC(2026, 11, 21),
     delivery: ["push", "poll"],
     heartbeatMs: 30_000,
-    /** Whether agent_mentions names each delivery's event, as Drop does since the listener streams. */
-    named: true,
     requests: [],
     streams: [],
     pending: new Map(),
@@ -100,10 +99,15 @@ function simulatedDrop() {
     })
     return new Response(body, { headers: { "content-type": "text/event-stream" } })
   }
-  drop.fetch = async (_url, { headers, body }) => {
+  drop.fetch = async (url, { headers, body }) => {
     const message = JSON.parse(body)
     const { method, params } = message
-    assert.equal(headers.authorization, `Bearer ${TOKEN}`)
+    assert.equal(String(url), `${ORIGIN}/mcp/events`)
+    if (params.arguments)
+      assert.equal(
+        headers.authorization,
+        `Bearer ${store.secret(store.list().find(({ key }) => key === params.arguments.key))}`,
+      )
     assert.equal(headers["mcp-method"], method)
     assert.equal(headers["mcp-name"], params.name)
     drop.requests.push(message)
@@ -113,12 +117,14 @@ function simulatedDrop() {
     const answers = {
       "server/discover": () => ({ capabilities: { extensions: { [EVENTS]: {} } } }),
       "events/list": () => ({ events: [{ name: "agent.mentioned", delivery: drop.delivery }] }),
-      "events/poll": () => ({ events: [], cursor: "0", hasMore: false, nextPollMs: 10_000 }),
-      "tools/call": () => {
-        const mine = [...drop.pending.values()].filter((one) => one.key === params.arguments.key)
-        const pending = mine.map(({ eventId, ...item }) => (drop.named ? { ...item, eventId } : item))
-        return { content: [], structuredContent: { agents: [], pending } }
-      },
+      "events/poll": () => ({
+        events: [...drop.pending.values()]
+          .filter((one) => one.key === params.arguments.key && one.wake !== false)
+          .map(({ id, eventId, claimed }) => ({ eventId, data: { delivery: id, ...(claimed ? { claimed } : {}) } })),
+        cursor: "0",
+        hasMore: false,
+        nextPollMs: 10_000,
+      }),
     }
     return Response.json({ jsonrpc: "2.0", id: message.id, result: answers[method]() })
   }
@@ -166,8 +172,7 @@ const woke = (listener, count) => until(() => listener.wakes.length === count)
 const cursor = () => store.state(store.get(SESSION)).cursor
 
 test("sessions starting together discover delivery once and keep separate streams", async () => {
-  const other = crypto.randomUUID()
-  store.set({ ...store.get(SESSION), session: crypto.randomUUID(), key: other })
+  const other = bind(newKey(), crypto.randomUUID())
   drop.mention("only theirs", { to: other })
   const listener = start()
   await opened(2)
@@ -184,7 +189,7 @@ test("a failed discovery is retried and a later session discovers delivery again
   }
   start()
   await opened()
-  store.set({ ...store.get(SESSION), session: crypto.randomUUID(), key: crypto.randomUUID() })
+  bind(newKey(), crypto.randomUUID())
   await opened(2)
   assert.equal(drop.count("server/discover"), 3)
   assert.equal(drop.count("events/list"), 2)
@@ -202,7 +207,7 @@ for (const delivery of [["push", "poll"], ["push"]])
     await until(() => cursor() === "1")
     await quiet()
     assert.equal(listener.wakes.length, 1)
-    assert.equal(drop.count("events/poll"), 0)
+    assert.equal(drop.count("events/poll"), 2)
     assert.deepEqual(listener.lines, ["Woke it for 1 mention."])
   })
 
@@ -229,7 +234,7 @@ test("a quiet stream saves the heartbeat's cursor without listing, and the pendi
   await until(() => cursor() === "0")
   drop.streams[0].send("heartbeat", { cursor: "42" })
   await until(() => cursor() === "42")
-  assert.equal(drop.count("tools/call"), 1)
+  assert.equal(drop.count("events/poll"), 1)
   drop.mention("restored", { silent: true })
   await quiet()
   assert.equal(listener.wakes.length, 0)
@@ -365,7 +370,7 @@ for (const cut of ["close", "error"]) {
     drop.mention("d1")
     await until(() => cursor() === "2")
     assert.equal(attempts, 2)
-    assert.equal(drop.count("tools/call"), 3)
+    assert.equal(drop.count("events/poll"), 3)
     assert.equal(drop.streams[1].cursor, "0")
     assert.deepEqual(listener.reconnects, [30_000])
     assert.equal(listener.lines.at(-1), "Woke it for 2 mentions.")
@@ -478,17 +483,38 @@ test("a wake that fails keeps the mention and never prints the key or token", as
   ])
 })
 
-test("a revoked agent stays away until the sign-in changes", async () => {
+test("a session Drop doesn't know yet, or no longer, is tried again within a minute and says so once", async () => {
+  let known = false
+  drop.fail = ({ id, method }) =>
+    method === "events/stream" &&
+    !known &&
+    Response.json({ jsonrpc: "2.0", id, error: { code: -32024, message: "Unknown" } }, { status: 403 })
   const listener = start()
+  await until(() => drop.count("events/stream") === 8)
+  known = true
   await opened()
+  assert.ok(listener.reconnects.every((ms) => ms <= 60_000))
+  assert.deepEqual(
+    listener.lines.map((line) => line.slice(0, 36)),
+    ["Drop has no connected agent for this"],
+  )
+  assert.equal(drop.count("server/discover"), 1)
   drop.streams[0].send("terminated", { error: { code: -32024, message: "Forbidden" } })
-  await until(() => listener.lines.length === 2)
-  assert.match(listener.lines.join(), /Drop refused events\/stream: Forbidden.+Sign in again/)
+  drop.streams[0].end()
+  await opened(2)
   drop.mention("d1")
-  await quiet()
-  assert.equal(drop.streams.length, 1)
-  assert.equal(listener.wakes.length, 0)
-  fileStore(env).set(ORIGIN, { accessToken: "new" })
+  await woke(listener, 1)
+})
+
+test("a session an older version connected waits for its new key", async () => {
+  store.set({ ...store.get(SESSION), key: crypto.randomUUID() })
+  const listener = start()
+  await until(() => listener.lines.length === 1)
+  assert.match(listener.lines[0], /older version.+drop-mentions connect/)
+  assert.equal(drop.requests.length, 0)
+  key = bind()
+  await opened()
+  drop.mention("d1")
   await woke(listener, 1)
 })
 
@@ -507,8 +533,8 @@ test("another key, a disconnect and a shutdown each close the stream at once", a
   const listener = start()
   await opened()
   const old = key
-  key = crypto.randomUUID()
-  bind(key)
+  const next = newKey()
+  key = bind(next)
   await until(() => drop.live.length === 1 && drop.live[0].key === key)
   drop.mention("old", { to: old })
   drop.mention("new")
@@ -517,7 +543,7 @@ test("another key, a disconnect and a shutdown each close the stream at once", a
 
   await store.remove(SESSION)
   await until(() => drop.live.length === 0)
-  bind(key)
+  bind(next)
   await until(() => drop.live.length === 1)
   const stopped = Date.now()
   await listener.stop()
@@ -533,7 +559,7 @@ test("a session disconnected while its list is read is not woken", async () => {
   /** @type {Promise<void> | undefined} */
   let removed
   drop.fail = ({ method }) => {
-    if (method === "tools/call") removed ??= store.remove(SESSION)
+    if (method === "events/poll") removed ??= store.remove(SESSION)
   }
   drop.mention("d1")
   await until(() => Boolean(removed))
@@ -549,7 +575,7 @@ test("a listener stopped while the list is read wakes nothing, and the next one 
   /** @type {Promise<void> | undefined} */
   let stopped
   drop.fail = ({ method }) => {
-    if (method === "tools/call") stopped ??= first.stop()
+    if (method === "events/poll") stopped ??= first.stop()
   }
   drop.mention("d1")
   await until(() => Boolean(stopped))

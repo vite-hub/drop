@@ -5,7 +5,8 @@ import { HTTPError } from "vite-hub/server"
 import { agentMetadata, WriterAgentInput } from "#shared/agent"
 import { AgentKey } from "../mentions"
 import { acknowledgeDelivery, pendingMentions, publicDelivery, takeDelivery } from "../../utils/agent-deliveries"
-import { connectSession, registerWriter, sessionHash } from "../../utils/agent-mentions"
+import { openSession } from "../../utils/agent-listeners"
+import { connectSession, registerWriter } from "../../utils/agent-mentions"
 import { requireIdentity } from "../../utils/identity"
 import { findDropByRef, permissions, privateNote } from "../../utils/drops"
 
@@ -27,7 +28,7 @@ export default defineMcpTool({
   ),
   handler: async ({ key, id, agent, action, delivery, receipt }, event) => {
     const who = await requireIdentity(event)
-    const hash = await sessionHash(who, key)
+    const hash = await openSession(who, key)
     let dropId
     if (action === "connect" && !id) throw new HTTPError({ status: 400, message: "Choose a drop to connect." })
     if (id) {

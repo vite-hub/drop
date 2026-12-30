@@ -2,9 +2,9 @@ import { and, eq, inArray } from "drizzle-orm"
 import type { CommentUser } from "vite-hub/comments"
 import { foldName, rankMentionName } from "vite-hub/comments/client"
 import { db } from "vite-hub/database"
-import { HTTPError } from "vite-hub/server"
 import { declaredAgent } from "#shared/agents"
 import { agentPublications, agentTargets as targets } from "../databases/default/agent-mentions"
+import { openSession } from "./agent-listeners"
 import { deliveryHash } from "./delivery"
 import type { DropRow } from "./drops"
 import type { Identity } from "./identity"
@@ -40,12 +40,6 @@ export async function canMentionAgent(dropId: string, userId: string, id: string
   return Boolean(target)
 }
 
-export function sessionHash(who: Identity, key: string) {
-  if (who.actorKind !== "agent")
-    throw new HTTPError({ status: 403, message: "Use a connected agent to receive mentions." })
-  return deliveryHash([who.userId, key])
-}
-
 async function registration(who: Identity, dropId: string, keyHash: string, harness?: string) {
   const id = `agent:${await deliveryHash([dropId, keyHash])}`
   const name = declaredAgent(who.actorName, harness).label
@@ -55,7 +49,7 @@ async function registration(who: Identity, dropId: string, keyHash: string, harn
 
 export async function registerWriter(who: Identity, dropId: string, key?: string, harness?: string): Promise<Identity> {
   if (!key) return who
-  const { id, insert } = await registration(who, dropId, await sessionHash(who, key), harness)
+  const { id, insert } = await registration(who, dropId, await openSession(who, key), harness)
   await insert
   return { ...who, agentTarget: id }
 }

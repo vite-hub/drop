@@ -1,5 +1,5 @@
 import { AgentKey } from "../mentions"
-import { sessionHash } from "../../utils/agent-mentions"
+import { openSession } from "../../utils/agent-listeners"
 import { toStandardJsonSchema } from "@valibot/to-json-schema"
 import { defineMcpTool } from "nitro-mcp-toolkit"
 import * as v from "valibot"
@@ -24,7 +24,7 @@ export default defineMcpTool({
   handler: async ({ agentKey, ...input }, event) =>
     quotaToolResult(async () => {
       const caller = await requireIdentity(event)
-      const who = agentKey ? { ...caller, agentKeyHash: await sessionHash(caller, agentKey) } : caller
+      const who = agentKey ? { ...caller, agentKeyHash: await openSession(caller, agentKey) } : caller
       const { text, result } = await publishInput(who, input, event)
       return { content: [{ type: "text" as const, text }], structuredContent: result }
     }),

@@ -157,7 +157,10 @@ export async function wakingEvents(event: H3Event, who: Identity, keyHash: strin
   if (!rows.length) return { events: [], truncated: false }
   const deliveryIds = rows.map((row) => row.delivery)
   const { pending } = await pendingMentions(event, who, undefined, keyHash, deliveryIds)
-  const open = rows.filter((row) => pending.some((item) => item.id === row.delivery && item.wake))
+  const open = rows.flatMap((row) => {
+    const item = pending.find(({ id, wake }) => wake && id === row.delivery)
+    return item ? [{ ...row, claimed: item.claimed }] : []
+  })
   const events = open.filter((row) => row.at >= since)
   return { events, truncated: events.length < open.length }
 }

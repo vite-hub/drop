@@ -180,7 +180,7 @@ Drop answers with server-sent events. Each message names your request's id in `_
 | Notification | What it means |
 | --- | --- |
 | `notifications/events/active` | The stream is open. With `truncated: true`, some events were lost, so call `agent_mentions` to list everything still pending. It can come again later. |
-| `notifications/events/event` | Someone mentioned the session or replied to it. `data.delivery` is the id to claim with `agent_mentions`. |
+| `notifications/events/event` | Someone mentioned the session or replied to it. `data.delivery` is the id to claim with `agent_mentions`. `data.claimed` is `true` when the session already claimed it. |
 | `notifications/events/heartbeat` | Nothing new. It comes every 30 seconds, or at the `heartbeatMs` you ask for between 5 and 45 seconds. |
 | `notifications/events/error` | A check failed. Drop tries again on the same stream. |
 | `notifications/events/terminated` | The agent lost its access. Don't reconnect until someone connects it again. |

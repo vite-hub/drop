@@ -1,7 +1,6 @@
-import { checkCaller } from "vite-hub/auth/server"
 import { H3Event } from "vite-hub/server"
 import { eventId, mentionPage, wakingEvents } from "./agent-deliveries"
-import { identify, type Identity } from "./identity"
+import type { Identity } from "./identity"
 import { logError } from "./logs"
 
 export const MENTIONED = "agent.mentioned"
@@ -16,11 +15,11 @@ const MAX_PAGES = 40
 type Page = Awaited<ReturnType<typeof mentionPage>>
 type Waking = Awaited<ReturnType<typeof wakingEvents>>
 
-export const occurrence = ({ seq, delivery, at }: Waking["events"][number]) => ({
+export const occurrence = ({ seq, delivery, at, claimed }: Waking["events"][number]) => ({
   eventId: eventId(delivery, seq),
   name: MENTIONED,
   timestamp: new Date(at).toISOString(),
-  data: { delivery },
+  data: { delivery, ...(claimed ? { claimed } : {}) },
 })
 
 const pause = (ms: number, signal: AbortSignal) =>
@@ -35,13 +34,15 @@ const pause = (ms: number, signal: AbortSignal) =>
     if (signal.aborted) done()
   })
 
-async function verifyAgain({ req }: H3Event) {
+export interface Subscriber {
+  who: Identity
+  keyHash: string
+  recheck: (event: H3Event) => Promise<Identity | "expired" | null>
+}
+
+function again({ req }: H3Event) {
   const request = new Request(req.url, { method: req.method, headers: req.headers })
-  const event = new H3Event(Object.assign(request, { runtime: req.runtime }))
-  const [refused] = await checkCaller(event)
-  if (refused?.code === "AUTH_MCP_TOKEN_INVALID" && refused.data.reason === "expired") return "expired"
-  const who = refused ? null : await identify(event)
-  return who?.actorKind === "agent" ? { event, who } : "revoked"
+  return new H3Event(Object.assign(request, { runtime: req.runtime }))
 }
 
 function batchOf(page: Page, { events, truncated }: Waking) {
@@ -52,8 +53,7 @@ function batchOf(page: Page, { events, truncated }: Waking) {
 
 export async function openMentionStream(
   event: H3Event,
-  who: Identity,
-  keyHash: string,
+  { who, keyHash, recheck }: Subscriber,
   { cursor, since, heartbeatMs }: { cursor?: number; since: number; heartbeatMs: number },
 ) {
   const read = (from?: number) => mentionPage(who.userId, keyHash, { cursor: from, limit: MAX_EVENTS })
@@ -99,9 +99,10 @@ export async function openMentionStream(
         if (signal.aborted) return
         let waking: Waking = { events: [], truncated: false }
         if (next.rows.length || Date.now() - verified >= VERIFY_MS) {
-          const access = await verifyAgain(event)
+          const fresh = again(event)
+          const access = await recheck(fresh)
           if (signal.aborted || access === "expired") return
-          if (access === "revoked") {
+          if (!access) {
             yield {
               method: "terminated",
               params: { error: { code: -32024, message: "Forbidden", data: { reason: "Access revoked" } } },
@@ -109,7 +110,7 @@ export async function openMentionStream(
             return
           }
           verified = Date.now()
-          waking = await wakingEvents(access.event, access.who, keyHash, next.rows, floor)
+          waking = await wakingEvents(fresh, access, keyHash, next.rows, floor)
           if (next.rows.length) pages++
         }
         batch = batchOf(next, waking)

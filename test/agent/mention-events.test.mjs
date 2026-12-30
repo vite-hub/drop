@@ -250,7 +250,8 @@ test("a claim replays to its session after a crash until it is acknowledged, and
   const [delivery] = deliveries(page)
   const claim = () => call(agent, sessions, { key, action: "claim", delivery })
   assert.ok(!(await claim()).isError)
-  assert.deepEqual(await poll(cursor), page)
+  const [event] = page.events
+  assert.deepEqual(await poll(cursor), { ...page, events: [{ ...event, data: { delivery, claimed: true } }] })
   assert.deepEqual((await poll(page.cursor)).events, [])
   assert.equal((await claim()).isError, true)
   sql.exec("UPDATE agent_deliveries SET claimed_at = 0")

@@ -12,6 +12,7 @@ import { migrate, settle, sql, state } from "../cost/harness.mjs"
 import { ada, agent, ask, mate, mcp, seed } from "./people.mjs"
 
 const { mcpFor } = await import("../../server/mcp/index.ts")
+const { listenerMcp } = await import("../../server/mcp/listener.ts")
 const { default: sessions } = await import("../../server/mcp/tools/agent_mentions.ts")
 const { default: publish } = await import("../../server/mcp/tools/publish.ts")
 const { default: chat } = await import("../../server/mcp/tools/chat.ts")
@@ -39,7 +40,8 @@ async function serve(url, init) {
   state.who = besides(agent)
   const event = new H3Event(new Request(url, init))
   event.context.log = { set() {}, error() {}, warn() {}, getContext: () => ({}) }
-  return toResponse(await mcpFor("https://drop.example").mcp(event), event)
+  const mcp = event.url.pathname === "/mcp/events" ? listenerMcp : mcpFor("https://drop.example").mcp
+  return toResponse(await mcp(event), event)
 }
 
 async function use(tool, input) {
@@ -138,7 +140,10 @@ test("the first browser comment wakes the connected session, which finishes it w
     assert.deepEqual(await watch(quiet), [])
     assert.deepEqual(woken, [1, 2])
     assert.equal(streams, 3)
-    assert.ok(!methods.includes("events/poll"))
+    assert.deepEqual(
+      methods.filter((method) => method === "tools/call"),
+      [],
+    )
     assert.deepEqual((await use(sessions, { key })).pending, [])
   } finally {
     rmSync(root, { recursive: true, force: true })
