@@ -4,7 +4,7 @@ const emit = defineEmits<{ undo: []; redo: []; cancel: []; done: [] }>()
 </script>
 
 <template>
-  <div aria-label="Move elements" class="flex items-center gap-0.5" data-move-tools role="group">
+  <div aria-label="Design mode" class="flex items-center gap-0.5" data-move-tools role="group">
     <UiTooltip :content="{ side: 'top', sideOffset: 8 }" :kbds="['meta', 'z']" text="Undo">
       <button
         aria-keyshortcuts="Meta+Z Control+Z"
