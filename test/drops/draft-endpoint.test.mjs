@@ -103,6 +103,9 @@ test("an agent's version keeps every person's text, and may only write suggestio
     'Intro.\n\n::draft{#d1 author="Fran"}\nSomewhere **quiet**.\n\n- Parking\n::\n\n::draft\nNo id.\n::\n\nEnd.\n'
   const first = await doc(body)
   const agent = { ...who, actorKind: "agent" }
+  await assert.rejects(createDocDrop(agent, { filename: "new.md", bytes: new TextEncoder().encode(body) }), {
+    status: 409,
+  })
   const publish = (base, text, as = agent, filename = "trip.md") =>
     createDocDrop(as, { filename, bytes: new TextEncoder().encode(text), supersedes: first.id, base })
   for (const changed of [

@@ -233,9 +233,9 @@ export function editDraftNotes(body: string, id: string, notes: string): { body:
   const block = draftBlock(body, id)
   if (!range || !block) return locateError(id)
   const text = notesMarkdown(notes)
-  if (text === range.source) return { body }
-  const answered = block.reply >= 0
+  const answered = block.reply >= 0 && block.lines.slice(block.reply + 1).some((line) => line.trim())
   if (!text && !answered) return deleteDraft(body, id)
+  if (text === range.source) return { body }
   const openerEnd = block.start + block.opener.length
   const opener = answered ? withoutAttrs(block.opener, ["stale"], ["stale"]) : block.opener
   const after = body.slice(range.end)

@@ -231,17 +231,18 @@ export function requirePublishBase(
     })
 }
 
-async function requireHumanTexts(previous: DropRow, blobKey: string, text: string | undefined, event?: H3Event) {
+async function requireHumanTexts(blobKey: string | null, text: string | undefined, event?: H3Event) {
   const { humanTexts, renderMarkdownCached } = await import("../markdown-document")
-  const { source } = await renderMarkdownCached(blobKey, () => readText(blobKey), event)
-  const written = await humanTexts(source)
+  const written = blobKey
+    ? await humanTexts((await renderMarkdownCached(blobKey, () => readText(blobKey), event)).source)
+    : []
   const published = await humanTexts(text ?? "")
   written.sort()
   published.sort()
   if (written.length !== published.length || written.some((item, index) => item !== published[index]))
     throw new HTTPError({
       status: 409,
-      message: `Nothing was published: only people change the text of a Human only block (::draft). Call read_drop, keep each ::draft block's id, author and text in ${previous.id} exactly as they are, and write your suggestion in its #reply slot.`,
+      message: `Nothing was published: only people change the text of a Human only block (::draft). Keep each existing ::draft block's id, author and text unchanged. Write suggestions only in #reply slots.`,
     })
 }
 
@@ -371,8 +372,12 @@ export async function createDocDrop(
       status: 400,
       message: "This doc asks its questions with ::poll blocks in its body. Leave out decisions.",
     })
-  if (who.actorKind === "agent" && previous?.kind === "markdown" && previous.blobKey)
-    await requireHumanTexts(previous, previous.blobKey, kind === "markdown" ? text : undefined, event)
+  if (who.actorKind === "agent" && (previous?.kind === "markdown" || kind === "markdown"))
+    await requireHumanTexts(
+      previous?.kind === "markdown" ? previous.blobKey : null,
+      kind === "markdown" ? text : undefined,
+      event,
+    )
   const decisions = asked ?? input.decisions
   const squash =
     input.live?.editorCount === 1 &&

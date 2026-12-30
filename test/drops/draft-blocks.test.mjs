@@ -129,6 +129,7 @@ test("Discard removes the suggestion and what it says about its writer", () => {
 
 test("clearing the text removes a block, or keeps it while it has a suggestion to copy", () => {
   const alone = "Intro.\n\n::draft{#d1}\nx\n::\n\nAfter.\n"
+  assert.equal(editDraftNotes(alone.replace("x", "x\n\n#reply\n  "), "d1", "").body, "Intro.\n\nAfter.\n")
   assert.equal(editDraftNotes(alone, "d1", "").body, "Intro.\n\nAfter.\n")
   assert.equal(editDraftNotes("Intro.\n\n::draft{#d1}\nx\n::\n", "d1", "").body, "Intro.\n")
   assert.ok("error" in editDraftNotes("::draft{#d1}\nx\n::\n\n::draft{#d1}\ny\n::\n", "d1", ""))
