@@ -130,14 +130,18 @@ async function showProgress() {
 
 async function addScreen() {
   if (!site.value || tabId.value === undefined || !state.value) return
-  const { origin, granted } = site.value
-  const levels = capture.value ? 0 : depth.value
-  const temporary = levels > 0 && !granted
-  if (temporary && !(await allowOrigin(origin))) {
-    error.value = "Allow site access to follow links, or choose Current screen."
+  const { origin, granted, design } = site.value
+  const levels = capture.value || design ? 0 : depth.value
+  const temporary = (levels > 0 || (design !== undefined && design !== origin)) && !granted
+  if (temporary && !(await allowOrigin(design ?? origin))) {
+    error.value = design
+      ? "Allow access to the design to capture it."
+      : "Allow site access to follow links, or choose Current screen."
     return
   }
-  if (await act("capture.add", { tabId: tabId.value, origin, drop: state.value.drop, depth: levels, temporary }))
+  if (
+    await act("capture.add", { tabId: tabId.value, origin, drop: state.value.drop, depth: levels, temporary, design })
+  )
     await showProgress()
 }
 
@@ -271,7 +275,7 @@ const openOptions = () => browser.runtime.openOptionsPage()
         <details v-else>
           <summary class="cursor-pointer font-medium text-highlighted">Capture as design</summary>
           <div class="mt-3 grid gap-2">
-            <label class="flex items-center justify-between gap-2">
+            <label v-if="!site?.design" class="flex items-center justify-between gap-2">
               Follow links
               <select
                 v-model="depth"

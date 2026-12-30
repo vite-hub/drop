@@ -4308,6 +4308,7 @@ watch(
                 <iframe
                   :key="`${drop.version}-${serverRuns}`"
                   ref="serverFrameRef"
+                  data-drop-design
                   class="block min-h-0 w-full flex-1 bg-default"
                   :src="serverFrame"
                   allow="cross-origin-isolated; fullscreen; clipboard-write"
@@ -4356,6 +4357,7 @@ watch(
                     zIndex: doc.key === docFrames.top.value ? 1 : undefined,
                   }"
                   data-allow-mismatch="attribute"
+                  :data-drop-design="drop.kind === 'html' || drop.kind === 'app' ? '' : undefined"
                   :inert="doc.key !== docFrames.shown.value || doc.key !== docFrames.top.value"
                   :allow="frameAllow(drop.kind)"
                   :sandbox="doc.src ? CONTENT_SANDBOX : previewSandbox(drop.kind)"

@@ -30,7 +30,9 @@ To comment on a chart's tooltip or a menu that opens on hover, keep the pointer 
 
 You can capture any web page the browser lets Drop read, including an existing Drop. Saving creates a new private Drop and leaves the original unchanged. Press **Drop** next to the address bar and open **Capture as design**. **Capture current screen** saves only what you see. You can leave comments without making a copy. Stay signed in to the same Drop account in your browser and the extension.
 
-For more pages, change **Follow links** from **Current screen** and press **Capture linked pages**. Allow site access if asked. **All pages** follows links until Drop finds nothing new or reaches 100 pages. Choose one to four levels to stay close to the page you start on. With two levels, if Home links to People and People links to a profile, Drop captures all three. **Current screen** keeps just the page you see.
+On an HTML or app Drop, **Capture current screen** copies the displayed design without the viewer toolbar or comments. Allow access to the design’s site if asked. To capture another state, change the design and add another screen before saving.
+
+On other sites, change **Follow links** from **Current screen** and press **Capture linked pages**. Allow site access if asked. **All pages** follows links until Drop finds nothing new or reaches 100 pages. Choose one to four levels to stay close to the page you start on. With two levels, if Home links to People and People links to a profile, Drop captures all three. **Current screen** keeps just the page you see.
 
 Links inside closed menus count too. In a Vue or Nuxt app, **All pages** also visits the pages in its router that no link on screen leads to. Drop takes turns between sections, so a long list of people or posts doesn't crowd out the rest of the app.
 
@@ -42,7 +44,7 @@ Choose **Stop exploring** in the Drop menu to stop following links and keep the 
 
 Open the copy and follow links between captured pages, or pick a screen in the bottom corner. The HTML has one template per screen, so you can edit the source later. Saving another capture creates a separate drop.
 
-The copy looks like the page did when you captured it. It keeps the text, styles, fonts, icons and original images, and the state of the page: open dialogs and menus, scroll positions and the values you see in fields. It leaves out password, one-time-code and card fields, scripts and the content of embedded frames. It includes personal data and content below the fold. The copy has no live connection to the app.
+The copy looks like the page did when you captured it. It keeps the text, styles, fonts, icons and original images, and the state of the page: open dialogs and menus, scroll positions and the values you see in fields. It leaves out password, one-time-code and card fields, scripts and the content of frames nested inside the page or design. It includes personal data and content below the fold. The copy has no live connection to the app.
 
 Drop scrolls the page once while it reads it, so sections that appear or change as you scroll do the same in the copy. A 3D scene flashes for a moment and is kept as one still picture.
 

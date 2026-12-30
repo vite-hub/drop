@@ -1,6 +1,7 @@
 import { browser } from "wxt/browser"
 import { captureInfo, captureScreen, discardCapture, recoverFiles, saveCapture, stopCapture } from "./capture"
 import { checkDrop, currentDrop, DEFAULT_DROP, deployments, remember, type DropCheck } from "./deployment"
+import { designFrame } from "./design-frame"
 import { destination, dropFor, ruleAddress, toolbarDestination } from "./destinations"
 import {
   blocked,
@@ -54,9 +55,12 @@ async function siteState(tabId: number, kept: string[]): Promise<SiteState | und
   if (!parsed) return undefined
   const { origin, pathname } = parsed
   const reason = blocked(url, await policy()) ?? ((await hasOwnComments(tabId)) ? "own" : undefined)
+  const design =
+    reason === "drop" || reason === "own" ? (await designFrame(tabId).catch(() => null))?.origin : undefined
   return {
     origin,
-    granted: reason !== "unsupported" ? await hasOrigin(origin) : false,
+    design,
+    granted: reason !== "unsupported" ? await hasOrigin(design ?? origin) : false,
     page: origin + pathname,
     kept: kept.includes(origin),
     ...(reason ? { blocked: reason } : {}),
@@ -257,8 +261,8 @@ const pageHandlers: PageHandlers = {
     await releaseSiteAccess(origin)
     return state(tabId)
   },
-  async "capture.add"({ tabId, origin, drop, depth, temporary }) {
-    await captureScreen(tabId, origin, drop, depth, temporary)
+  async "capture.add"({ tabId, origin, drop, depth, temporary, design }) {
+    await captureScreen(tabId, origin, drop, depth, temporary, design)
     return state(tabId)
   },
   async "capture.stop"({ tabId }) {
