@@ -92,6 +92,7 @@ function createInboxDelivery() {
   const release = (input?: Operation) => {
     if (input) settling.value = settling.value.filter((applied) => applied !== input)
   }
+  const deferLatest = new Set<(id: string) => boolean>()
   const lists = new Map<() => string, () => Promise<void>>()
   watch(
     queue.entries,
@@ -118,7 +119,8 @@ function createInboxDelivery() {
     const loads = new Map<string, () => Promise<void>>()
     if (input?.kind === "decision") {
       invalidatePrefetchedDrop({ id: input.dropId })
-      update.push(keys.drop(input.dropId), keys.drop(input.dropId, input.v))
+      if (![...deferLatest].some((defer) => defer(input.dropId))) update.push(keys.drop(input.dropId))
+      update.push(keys.drop(input.dropId, input.v))
     } else if (input?.kind === "message" && input.body.conversationId) {
       const key = keys.conversation(input.body.conversationId)
       forgetPrefetched(key)
@@ -142,7 +144,7 @@ function createInboxDelivery() {
     release(held.get(id))
     held.delete(id)
   }
-  return { ...queue, dismiss, account, settling, lists, onSent: sent.on }
+  return { ...queue, dismiss, account, settling, lists, deferLatest, onSent: sent.on }
 }
 
 const senders = new WeakMap<object, ReturnType<typeof createInboxDelivery>>()

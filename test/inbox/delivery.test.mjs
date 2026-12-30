@@ -88,3 +88,17 @@ test("a cleared answer is delivered as a delete for the account that cleared it"
   assert.deepEqual(options.query, { v: 2, revision: 5, question: "q1" })
   assert.deepEqual(options.headers, { "idempotency-key": "key", "x-drop-account": "ada" })
 })
+
+test("a delivered decision refreshes only the pinned version while the viewer holds the latest", () => {
+  const { delivery, entries, queue, refreshNuxtData } = setup()
+  const defer = (id) => id === "doc"
+  delivery.deferLatest.add(defer)
+  const input = { kind: "decision", dropId: "doc", v: 2, question: "q1", answer: null }
+  entries.value = [{ id: "1", input }]
+  queue.onSent("1")
+  assert.deepEqual(refreshNuxtData.mock.calls, [[["drop:doc:2"]]])
+  delivery.deferLatest.delete(defer)
+  entries.value = [{ id: "2", input }]
+  queue.onSent("2")
+  assert.deepEqual(refreshNuxtData.mock.calls[1], [["drop:doc:", "drop:doc:2"]])
+})

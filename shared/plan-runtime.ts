@@ -2164,14 +2164,14 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   // next to an edit, for a comment written while the edits show, and to find what an earlier comment is on.
   const publishedPaths = new Map();
   function keepPaths(entries) {
-    publishedPaths.clear();
+    // Page scripts can remove a sibling between sessions. Keep its slot and the surviving nodes’ original paths until reset.
     const around = new Set();
     const add = () => { for (const { element, change } of entries) if (change.move || change.cloned || change.text || change.format) { if (element.parentElement) around.add(element.parentElement); around.add(element); } };
     add();
     if (!around.size) return;
     mover.published(() => {
       add();
-      for (const parent of around) for (const child of parent.children) publishedPaths.set(child, pathOf(child, article));
+      for (const parent of around) for (const child of parent.children) if (!publishedPaths.has(child)) publishedPaths.set(child, pathOf(child, article));
     });
     // A copy isn't on the published page, so a comment on it goes on the element it copies.
     for (const { element, change } of entries) if (change.cloned) publishedPaths.set(element, change.target.selector);

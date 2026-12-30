@@ -285,6 +285,8 @@ test("comments point at the published page while the edits show", { timeout: 60_
       await drag(A, { x: C.x + 30, y: C.y })
       await tool("browse")
       await frame.getByRole("button", { name: "Remove A" }).click()
+      await tool("move")
+      await tool("browse")
       const onA = { ...marker, id: "a", n: 2, selector: "#row > div:nth-of-type(1)", label: 'div "A"' }
       await send({ type: "markers", markers: [onA, onB] })
       await expect.poll(() => page.evaluate(() => posts.findLast((m) => m.type === "unplaced")?.ids)).toEqual(["a"])

@@ -3468,6 +3468,13 @@ function setAnswer(
 }
 
 const inboxDelivery = useInboxDelivery()
+function deferLatest(id: string) {
+  if (drop.value.id !== id || !annotations.designUnsent.value || route.query.v) return false
+  approvalRefreshPending.value = true
+  return true
+}
+inboxDelivery.deferLatest.add(deferLatest)
+onScopeDispose(() => inboxDelivery.deferLatest.delete(deferLatest))
 const draftScope = computed(() =>
   me.value && inboxStep ? `decision:${drop.value.id}:${drop.value.version}:${decisionsRevision.value ?? 0}` : undefined,
 )
