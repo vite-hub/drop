@@ -264,6 +264,16 @@ try {
     30_000,
   )
 
+  out.checks.allComments = await step("All comments opens a single thread without asking where to send", async () => {
+    await ui.getByRole("button", { name: "More", exact: true }).click()
+    await ui.locator("[data-item=list]").click()
+    const thread = ui.locator(".thread")
+    await thread.getByText("Bigger block").waitFor()
+    await thread.getByRole("textbox", { name: "Reply" }).waitFor()
+    if (await thread.getByRole("combobox").count()) throw new Error("the thread still offers a destination")
+    return { review: sent(REVIEW.id).length }
+  })
+
   out.checks.reload = await step("the comment is still there after a reload", async () => {
     await page.reload()
     const list = ui.getByRole("button", { name: /^Comment #1 by / })
@@ -334,16 +344,6 @@ try {
     },
     30_000,
   )
-
-  out.checks.allComments = await step("All comments opens a single thread without asking where to send", async () => {
-    await ownUi.getByRole("button", { name: "More", exact: true }).click()
-    await ownUi.locator("[data-item=list]").click()
-    const thread = ownUi.locator(".thread")
-    await thread.getByText("Native draft").waitFor()
-    await thread.getByRole("textbox", { name: "Reply" }).waitFor()
-    if (await thread.getByRole("combobox").count()) throw new Error("the thread still offers a destination")
-    return { review: sent(REVIEW.id).length }
-  })
 } finally {
   await context.close()
   server.close()
