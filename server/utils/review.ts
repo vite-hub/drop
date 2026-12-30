@@ -618,6 +618,10 @@ export async function addReviewComment(
     return { row, attachments }
   } catch (error) {
     if (created) {
+      if (created.meta.requestPending) {
+        const saved = await findThread(created.id)
+        if (saved && !saved.meta.requestPending) return { row: saved, attachments: null }
+      }
       const shotDrop = created.meta.dropId === site.id ? null : await findDrop(created.meta.dropId)
       await removeThread(created)
       if (shotDrop) await deleteDrop(shotDrop)

@@ -922,6 +922,30 @@ for (const screenshot of [undefined, PNG]) {
     })
   }
 
+  test(`a lost finalization response keeps the published review${screenshot ? " with a screenshot" : ""}`, async () => {
+    site()
+    const { body } = await token(SITE, { name: "Ole" })
+    const data = { requestId: crypto.randomUUID() }
+    const options = { screenshot, images: [PNG] }
+    const client = state.db.session.client
+    const run = client.run.bind(client)
+    let published
+    vi.spyOn(client, "run").mockImplementation(async (...args) => {
+      const result = await run(...args)
+      if (!published && args[0].startsWith('update "vitehub_comment_threads"') && args[0].includes("json_remove")) {
+        published = threads()[0]
+        throw new Error("The database reply was lost after finalization")
+      }
+      return result
+    })
+    assert.equal((await comment(body.token, data, options)).status, 200)
+    assert.ok(published)
+    assert.equal((await comment(body.token, data, options)).status, 200)
+    assert.equal(threads().length, 1)
+    assert.equal(threads()[0].id, published.id)
+    assert.equal(objects.size, screenshot ? 2 : 1)
+  })
+
   test(`failed review finalization removes stored images and releases its claim${screenshot ? " with a screenshot" : ""}`, async () => {
     site()
     const { body } = await token(SITE, { name: "Ole" })
