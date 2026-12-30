@@ -2542,6 +2542,7 @@ async function accept(id: string) {
   if (accepting.value) return
   accepting.value = id
   try {
+    if (!(await leaveText())) return
     if (await state.acceptSuggestion(id)) popover.value = null
   } finally {
     accepting.value = null
@@ -2644,7 +2645,8 @@ async function focusComment(comment: DropComment, { keepFocus: preserveFocus = f
   }
   if (comment.kind === "page") return
   if (editing.value) {
-    if (!preserveFocus) editorRef.value?.reveal(comment.id)
+    await nextTick()
+    if (!preserveFocus && popover.value === opened) editorRef.value?.reveal(comment.id)
     return
   }
   if (comment.at !== null && video.value) {
@@ -3998,8 +4000,8 @@ watch(
   () => drop.value.version,
   () => {
     inlineQuestion.value = null
-    const composing = editing.value && live.refused.value === undefined && popover.value?.type === "new"
-    if (!composing && !hasUnsentDraft()) annotations.dismiss()
+    const reviewing = editing.value && live.refused.value === undefined && popover.value
+    if (!reviewing && !hasUnsentDraft()) annotations.dismiss()
     annotations.marks.value = 0
     annotations.finishing.value = false
     lightbox.value = null
