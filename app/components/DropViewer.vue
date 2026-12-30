@@ -373,10 +373,16 @@ const readerBusy = () =>
     hasSelection.value ||
     lightbox.value ||
     shareOpen.value ||
-    tool.value === "mark",
+    tool.value === "mark" ||
+    annotations.designUnsent.value,
   )
 const followsLatest = () => !route.query.v && !older.value && !trashed.value && !editing.value
-const latestRoom = useLatestVersion(drop, { enabled: followsLatest, busy: readerBusy, onSeeChanges: openActivity })
+const latestRoom = useLatestVersion(drop, {
+  enabled: followsLatest,
+  busy: readerBusy,
+  lasting: () => annotations.designUnsent.value,
+  onSeeChanges: openActivity,
+})
 const agentDraft = useAgentDraft(drop, {
   latest: () => latestRoom.value,
   enabled: () => followsLatest() && !shownVersion.value && !route.query.changes,
@@ -410,7 +416,9 @@ const annotations = useViewerAnnotations({
     if (autoShot) images.add([autoShot])
   },
   onMoveOver: () =>
-    notify.say(`Move sends up to ${MAX_MOVE_CHANGES} elements at a time. Undo some, or send these first.`),
+    notify.say(
+      `Undo changes until at most ${MAX_MOVE_CHANGES} elements differ. After sending, reset the design to start another batch.`,
+    ),
   onPageClick: () => {
     if (pinThread.value) popover.value = null
   },
@@ -540,11 +548,11 @@ useEventListener("focus", () => {
   if (Date.now() - lastCommentsSync < (livePresence ? FOCUS_REFRESH_REALTIME_MS : FOCUS_REFRESH_MS)) return
   syncComments()
 })
-let approvalRefreshPending = false
+const detailRefreshPending = ref(false)
 watch(presence.approvalNotices, () => {
-  approvalRefreshPending = deciding.value && Boolean(drop.value.decisions?.length)
-  if (drop.value.decisions?.length && !deciding.value) void state.drop.refresh()
+  if (drop.value.decisions?.length) detailRefreshPending.value = true
 })
+watch([() => drop.value.id, () => drop.value.version], () => (detailRefreshPending.value = false))
 
 function stopTyping() {
   presence.type(null)
@@ -2353,6 +2361,16 @@ function finishMove() {
 }
 watch(annotations.moveCommentRequests, finishMove)
 const stepMove = (step: "undo" | "redo") => moving.value && send({ type: "move", do: step })
+const confirm = useConfirm()
+async function resetDesign() {
+  const ok = await confirm({
+    title: "Reset the design?",
+    description: "Every change you made in Design mode goes away, and the page goes back to how it was published.",
+    confirmLabel: "Reset design",
+    destructive: true,
+  })
+  if (ok) send({ type: "move", do: "reset" })
+}
 function colorMark(color: MarkColor) {
   pen.color = color
   send({ type: "pen", tool: pen.tip, color: MARK_COLORS[color] })
@@ -2463,7 +2481,10 @@ const { submit } = usePinSubmit({
   shotFor: (id) => annotations.shotFor(id),
   ready: () => Boolean(outbox.ready()),
   prepare: () => outbox.writable(),
-  addComment: state.addComment,
+  addComment: (place, ...rest) => {
+    const sending = state.addComment(place, ...rest)
+    return place.changes ? annotations.sendMoves(sending) : sending
+  },
   closed: () => send({ type: "clear-selection" }),
   sent: showSent,
   fail: async (reason) => {
@@ -2907,12 +2928,23 @@ function dropPalette() {
                   onSelect: () => stepMove("redo"),
                 },
                 {
-                  label: "Done",
+                  label: "Send design",
                   description: "Send the before and after as a comment",
-                  icon: "i-mingcute-check-line",
+                  icon: "i-mingcute-comment-line",
                   kbds: ["meta", "enter"],
                   disabled: !annotations.moves.undo || annotations.finishing.value,
                   onSelect: finishMove,
+                },
+              ]
+            : []),
+          ...(annotations.moves.undo
+            ? [
+                {
+                  label: "Reset design",
+                  description: "Put the page back as published",
+                  icon: "i-mingcute-refresh-anticlockwise-1-line",
+                  disabled: annotations.finishing.value,
+                  onSelect: () => void resetDesign(),
                 },
               ]
             : []),
@@ -3376,10 +3408,10 @@ watch(
   { immediate: true },
 )
 const deciding = ref(false)
-watch(deciding, (saving) => {
-  if (saving || !approvalRefreshPending) return
-  approvalRefreshPending = false
-  if (drop.value.decisions?.length) void state.drop.refresh()
+watch([detailRefreshPending, deciding, annotations.designUnsent], ([pending, saving, unsent]) => {
+  if (!pending || saving || unsent) return
+  detailRefreshPending.value = false
+  void state.drop.refresh()
 })
 const inlineQuestion = ref<string | null>(null)
 watch(
@@ -3435,6 +3467,13 @@ function setAnswer(
 }
 
 const inboxDelivery = useInboxDelivery()
+function deferLatest(id: string) {
+  if (drop.value.id !== id || !annotations.designUnsent.value || route.query.v) return false
+  detailRefreshPending.value = true
+  return true
+}
+inboxDelivery.deferLatest.add(deferLatest)
+onScopeDispose(() => inboxDelivery.deferLatest.delete(deferLatest))
 const draftScope = computed(() =>
   me.value && inboxStep ? `decision:${drop.value.id}:${drop.value.version}:${decisionsRevision.value ?? 0}` : undefined,
 )
@@ -3443,7 +3482,34 @@ function releaseImages(id: string) {
   for (const url of pendingImages.get(id) ?? []) URL.revokeObjectURL(url)
   pendingImages.delete(id)
 }
-inboxDelivery.onSent(releaseImages)
+inboxDelivery.onHeldDecision(async ({ dropId, v, revision, question }) => {
+  const current = drop.value
+  const previous = current.decisions?.find((item) => item.id === question)
+  if (!previous || current.id !== dropId || current.version !== v || decisionsRevision.value !== revision) return
+  try {
+    const saved = await $fetch<DropDetail>(`/api/drops/${dropId}`, {
+      query: { v, prefetch: 1, omit: "content,html" },
+    })
+    const answer = saved.decisions?.find((item) => item.id === question)
+    if (!answer || saved.version !== v || !state.drop.data.value?.decisions?.includes(previous)) return
+    const { pick, votes, thread, resolved } = answer
+    setAnswer(current, revision, question, { pick, votes, thread, resolved: resolved ?? null }, { optimistic: current })
+  } catch {
+    detailRefreshPending.value = true
+  }
+})
+watch(
+  () => drop.value.decisions,
+  (items) => {
+    const used = new Set(
+      items?.flatMap(({ pick, thread, votes }) =>
+        [pick, ...thread, ...(votes ?? [])].flatMap((entry) => entry?.images?.map((image) => image.url) ?? []),
+      ),
+    )
+    for (const [id, urls] of pendingImages) if (!urls.some((url) => used.has(url))) releaseImages(id)
+  },
+  { flush: "post" },
+)
 onScopeDispose(() => {
   for (const id of pendingImages.keys()) releaseImages(id)
 })
@@ -3627,7 +3693,7 @@ async function decide(
       }
     }
     notify.fail(value === null ? "Couldn't clear your answer" : "Couldn't save your answer", error)
-    if (httpStatus(error) === 409) void state.drop.refresh()
+    if (httpStatus(error) === 409) detailRefreshPending.value = true
     return onSaved?.(false)
   } finally {
     deciding.value = false
@@ -4626,12 +4692,20 @@ watch(
                   @undo="undoMark"
                 />
               </template>
+              <UiButton
+                v-if="hasComments && !trashed && annotations.moves.undo"
+                :disabled="annotations.finishing.value"
+                label="Reset design"
+                size="xs"
+                variant="ghost"
+                @click="resetDesign"
+              />
               <LazyViewerMoveTools
                 v-if="hasComments && !trashed && moving"
                 :finishing="annotations.finishing.value"
                 :redo="annotations.moves.redo"
                 :undo="annotations.moves.undo"
-                @cancel="setTool('browse')"
+                @close="setTool('browse')"
                 @done="finishMove"
                 @redo="stepMove('redo')"
                 @undo="stepMove('undo')"
