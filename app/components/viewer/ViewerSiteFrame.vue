@@ -363,7 +363,8 @@ defineExpose({ capturing, pending: computed(() => Boolean(pending.value)) })
       v-else-if="capture.active.value && !capture.exact.value"
       class="border-b border-default px-3 py-1.5 text-xs text-muted"
     >
-      You shared a window or screen instead of this tab. Check screenshots before sending.
+      You shared a window or screen, not this tab. Screenshots may be off or show more than this page. Check before
+      sending.
     </p>
 
     <div ref="devicePane" class="relative flex min-h-0 flex-1 flex-col bg-muted">

@@ -211,7 +211,8 @@ function openHere(event: SubmitEvent) {
             <div class="min-w-0 flex-1 space-y-1">
               <h3 class="text-sm font-medium text-highlighted">Browser extension</h3>
               <p class="text-sm text-pretty text-muted">
-                Comment directly on {{ host }} from your browser toolbar. Works even if the preview above can't load.
+                Comment directly on {{ host }} from your browser toolbar. Changes nothing on the site, and works even if
+                the preview above can't load.
               </p>
             </div>
             <UiButton
@@ -227,8 +228,8 @@ function openHere(event: SubmitEvent) {
             <div class="space-y-1">
               <h3 class="text-sm font-medium text-highlighted">Script tag</h3>
               <p class="text-sm text-pretty text-muted">
-                Add to preview builds only, never production. Shows a comment button for people with access. Strict CSPs
-                must allow {{ origin }}.
+                Add to preview builds only, never production. Every visitor sees a Comment button, but only people with
+                access can use it. Strict CSPs must allow {{ origin }}.
               </p>
             </div>
             <AgentsCodeBlock :code="snippet" />

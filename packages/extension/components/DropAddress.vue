@@ -154,7 +154,7 @@ async function run(drop: string) {
       </div>
 
       <div id="address-status" aria-live="polite" class="text-sm wrap-anywhere" data-testid="drop-status">
-        <p v-if="status.kind === 'idle'" class="text-muted">Choose Allow if your browser asks.</p>
+        <p v-if="status.kind === 'idle'" class="text-muted">Choose Allow if your browser asks to check this address.</p>
         <p v-else-if="status.kind === 'asking'" class="text-muted">Choose Allow in the browser prompt.</p>
         <p v-else-if="status.kind === 'checking'" class="text-muted">
           Checking <span class="font-mono">{{ host }}</span>…

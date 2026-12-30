@@ -251,7 +251,8 @@ async function renew(current: Link) {
     refresh_token: current.refreshToken,
     resource: notesResource(current.drop),
   }).catch(() => undefined)
-  if (!response || response.status >= 500) throw new LinkError("Couldn't reach Drop. Try again later.")
+  if (!response || response.status >= 500)
+    throw new LinkError("Couldn't reach Drop. Your account is still connected; try again later.")
   if (!response.ok) {
     const body: unknown = await response.json().catch(() => undefined)
     const error = body && typeof body === "object" && "error" in body ? body.error : undefined
@@ -259,7 +260,7 @@ async function renew(current: Link) {
       await unlink({ drop: current.drop, revoke: false, expected: current.id })
       throw new Unlinked("Drop disconnected this account. Connect again.")
     }
-    throw new LinkError(`Drop returned ${response.status}. Try again later.`)
+    throw new LinkError(`Drop returned ${response.status}. Your account is still connected; try again later.`)
   }
   // SAFETY: an OAuth token response.
   return save(current.drop, current.clientId, (await response.json()) as TokenResponse, current)

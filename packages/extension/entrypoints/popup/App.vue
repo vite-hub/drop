@@ -255,7 +255,9 @@ const openOptions = () => browser.runtime.openOptionsPage()
             :loading="busy === 'capture.save'"
             @click="act('capture.save', { tabId, count: capture.titles.length })"
           />
-          <p v-else class="text-muted">Return to {{ hostOf(capture.origin) }} with the original account to save.</p>
+          <p v-else class="text-muted">
+            Return to {{ hostOf(capture.origin) }} with the original Drop account to save.
+          </p>
           <div class="flex gap-2">
             <UiButton
               v-if="canCapture && !capture.running"
@@ -297,7 +299,7 @@ const openOptions = () => browser.runtime.openOptionsPage()
               <template v-if="depth"
                 >Visits up to {{ MAX_PAGES }} pages on {{ siteHost }} in background tabs.
               </template>
-              May include visible personal data. Review before saving.
+              Captures can include personal data. Review before saving privately.
             </p>
           </div>
         </details>
