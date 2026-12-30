@@ -32,6 +32,7 @@ export async function readScreen(expected: string, loading = false): Promise<Scr
     location.origin === source.origin &&
     location.pathname === source.pathname &&
     document.body !== null &&
+    !(window === top && document.querySelector("iframe[data-drop-design]")) &&
     !(
       loading && document.querySelector('body[aria-busy="true"], main[aria-busy="true"], [role=main][aria-busy="true"]')
     )
@@ -260,7 +261,7 @@ export async function readScreen(expected: string, loading = false): Promise<Scr
   }
 
   function shadowOf(el: Element): ShadowRoot | null {
-    if (!hosts.test(el.localName) || /^drop-(review|capture)$/.test(el.localName)) return null
+    if (!hosts.test(el.localName) || /^drop-(review|capture|comments|bubble)$/.test(el.localName)) return null
     // SAFETY: Chrome's API and Firefox's property are both optional here.
     const { chrome } = globalThis as { chrome?: { dom?: { openOrClosedShadowRoot(node: Element): ShadowRoot | null } } }
     return (
@@ -461,7 +462,8 @@ export async function readScreen(expected: string, loading = false): Promise<Scr
   function destination(node: Element) {
     if (!node.matches("a[href], button, [role=button], [role=link]")) return
     const href = node.getAttribute("href") ?? node.getAttribute("data-href") ?? node.getAttribute("data-url")
-    const target = href && URL.parse(href, document.baseURI)
+    const base = location.href === "about:srcdoc" && href?.startsWith("#") ? location.href : document.baseURI
+    const target = href && URL.parse(href, base)
     if (!target || target.origin !== location.origin || target.protocol !== location.protocol) return
     if (target.username || target.password) return
     if (
@@ -615,7 +617,7 @@ export async function readScreen(expected: string, loading = false): Promise<Scr
       if (!hidden) parent.appendChild(inert.createTextNode(node.nodeValue ?? ""))
       return
     }
-    if (!(node instanceof Element) || /^drop-(review|capture)$/.test(node.localName)) return
+    if (!(node instanceof Element) || /^drop-(review|capture|comments|bubble)$/.test(node.localName)) return
     const html = node.namespaceURI === XHTML
     const tag = node.localName.toLowerCase()
     if (placedCss.has(node)) {

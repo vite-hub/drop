@@ -11,7 +11,7 @@ import type { PdfPage } from "~/components/viewer/ViewerPdf.client.vue"
 import type ViewerReviewDock from "~/components/viewer/ViewerReviewDock.vue"
 import type ViewerReviewLayout from "~/components/viewer/ViewerReviewLayout.vue"
 import type { VideoFrame } from "~/components/viewer/ViewerVideo.vue"
-import { breakpointsTailwind, promiseTimeout } from "@vueuse/core"
+import { breakpointsTailwind, defaultWindow, promiseTimeout } from "@vueuse/core"
 import type { EditPreviewTarget, ReadEditPoint, ViewerVariants } from "~/composables/useViewerFrame"
 import type { ViewerTool } from "~/composables/useViewerAnnotations"
 import { absoluteFileLinks } from "#shared/embedded-images"
@@ -2228,6 +2228,12 @@ const canCommentOnPage = computed(
     annotationsEnabled.value &&
     !lightbox.value,
 )
+useHead(() => ({ htmlAttrs: { "data-drop-comment": canCommentOnPage.value ? "viewer" : undefined } }))
+useEventListener(defaultWindow, "drop-review:comment", (event) => {
+  if (!canCommentOnPage.value) return
+  event.preventDefault()
+  if (!commentMode.value && !popover.value) void commentOnPage()
+})
 watch(canUseCommentMode, (available) => !available && (commentMode.value = false))
 const canDock = computed(() =>
   phoneBar({
@@ -4302,6 +4308,7 @@ watch(
                 <iframe
                   :key="`${drop.version}-${serverRuns}`"
                   ref="serverFrameRef"
+                  data-drop-design="runner"
                   class="block min-h-0 w-full flex-1 bg-default"
                   :src="serverFrame"
                   allow="cross-origin-isolated; fullscreen; clipboard-write"
@@ -4350,6 +4357,7 @@ watch(
                     zIndex: doc.key === docFrames.top.value ? 1 : undefined,
                   }"
                   data-allow-mismatch="attribute"
+                  :data-drop-design="drop.kind === 'html' || drop.kind === 'app' ? '' : undefined"
                   :inert="doc.key !== docFrames.shown.value || doc.key !== docFrames.top.value"
                   :allow="frameAllow(drop.kind)"
                   :sandbox="doc.src ? CONTENT_SANDBOX : previewSandbox(drop.kind)"

@@ -25,9 +25,15 @@ export function snapshotHtml(screens: SavedScreen[], files: Files, redirects: Re
   })
   const templates = screens.map(({ url: page, title, html, links, root, body, styles }, current) => {
     const targets = links.map((link) => {
-      const [address, id] = link.split("#")
+      const [address, ...parts] = link.split("#")
+      let id = parts.join("#")
+      try {
+        id = decodeURIComponent(id)
+      } catch {
+        id = parts.join("#")
+      }
       const known = id && html.includes(`id="${escapeHtml(id)}"`)
-      if (known && address === page.split("#")[0]) return `${current}#${id}`
+      if (known && address === page.split("#")[0]) return `${current}#${encodeURIComponent(id)}`
       const exact = screens.findIndex((screen) => screen.url === link)
       const target = pageOf(link)
       return exact >= 0 ? exact : (paths.get(target) ?? paths.get(redirects[target] ?? "") ?? "")
@@ -132,7 +138,8 @@ select{max-width:min(18rem,90vw);padding:6px 10px;border:1px solid GrayText;bord
     if (!target) return
     const open = () => {
       const [index, id] = target.split("#")
-      if (id && Number(index) === picker.selectedIndex) document.getElementById(id)?.scrollIntoView()
+      if (id && Number(index) === picker.selectedIndex)
+        document.getElementById(decodeURIComponent(id))?.scrollIntoView()
       else show(Number(index))
     }
     el.removeAttribute("inert")
