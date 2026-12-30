@@ -157,7 +157,7 @@ const signInTo = computed(() => ({ path: "/signin", query: { redirect: route.ful
           <h1 class="text-lg font-semibold tracking-tight text-highlighted">Sign in to comment</h1>
           <p class="mt-2 text-sm leading-relaxed text-muted">
             Sign in to comment on <span class="font-mono text-highlighted">{{ host }}</span>, or ask the owner for a
-            public link.
+            link that lets anyone comment.
           </p>
           <UiButton block class="mt-6" icon="i-simple-icons-github" label="Sign in with GitHub" :to="signInTo" />
         </template>
@@ -165,8 +165,8 @@ const signInTo = computed(() => ({ path: "/signin", query: { redirect: route.ful
         <template v-else-if="state === 'none'">
           <h1 class="text-lg font-semibold tracking-tight text-highlighted">Start reviewing {{ host }}</h1>
           <p class="mt-2 text-sm leading-relaxed text-muted">
-            No review for <span class="font-mono text-highlighted">{{ host }}</span> yet. Start one in your Site reviews
-            folder.
+            No review of <span class="font-mono text-highlighted">{{ host }}</span> is shared with you yet. Start one in
+            your Site reviews folder.
           </p>
           <UiButton block class="mt-6" label="Start review" :loading="pending === 'start'" @click="start" />
         </template>

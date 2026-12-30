@@ -105,7 +105,7 @@ function menu(person: (typeof members.value)[number]): DropdownMenuItem[][] {
             if (
               await confirm({
                 title: `Remove ${person.user.name}?`,
-                description: "They lose access to team folders. Their drops stay in those folders.",
+                description: "They lose access to team folders. Their drops stay theirs and remain in those folders.",
                 confirmLabel: "Remove",
                 destructive: true,
               })
@@ -121,7 +121,7 @@ async function leave() {
   if (
     !(await confirm({
       title: `Leave ${team.value?.name}?`,
-      description: "You lose access to team folders. Your drops stay in those folders.",
+      description: "You lose access to team folders. Your drops stay yours and remain in those folders.",
       confirmLabel: "Leave",
       destructive: true,
     }))
@@ -168,7 +168,7 @@ if (import.meta.client && route.query.billing === "done") {
     :id="`team-${id}`"
     :title="team?.name ?? 'Team'"
     :count="members.length || undefined"
-    description="Folders here are shared with team members and their agents."
+    description="Folders here are shared only with team members and their agents."
   >
     <template v-if="team" #actions>
       <UiButton
@@ -292,9 +292,11 @@ if (import.meta.client && route.query.billing === "done") {
             <p v-else class="font-medium text-highlighted">{{ team.paid ? "Team" : "Free" }}</p>
             <p class="text-xs text-muted">
               <template v-if="team.pastDue"
-                >Stripe couldn't charge the team's card. Until it's updated, the team is limited to
-                {{ billing.freeMembers }} members and members lose the Pro plan.
-                {{ runs ? "Update the card to restore the Team plan." : "Ask a team admin to update the card." }}
+                >Stripe couldn't charge the team's card. Until it's updated, the team is on the Free plan: no new
+                members past {{ billing.freeMembers }}, and members lose the Pro plan.
+                {{
+                  runs ? "Update the card to restore the Team plan." : "Ask a team owner or admin to update the card."
+                }}
               </template>
               <template v-else-if="team.paid"
                 >Billed per member. Includes the Pro plan for everyone: unlimited drops, more storage, and unlimited

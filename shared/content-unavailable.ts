@@ -66,7 +66,7 @@ export function contentUnavailable(
   return {
     reason: "signed-out",
     title: `Sign in to open this ${thing}`,
-    description: `${thing === "file" ? "Files" : "Drops"} shared with you open after you sign in.`,
+    description: `${thing === "file" ? "Files" : "Drops"} shared with you or your team open after you sign in.`,
     email: null,
     action: signIn,
   }

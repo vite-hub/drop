@@ -6,12 +6,12 @@ const confirm = useConfirm()
 const CONFIRMS = {
   quarantine: {
     title: "Quarantine this drop?",
-    description: "Hides this drop and its older versions.",
+    description: "Stops serving this drop and its older versions.",
     confirmLabel: "Quarantine",
   },
   ban: {
-    title: "Ban this publisher?",
-    description: "Hides all drops owned by this publisher.",
+    title: "Ban this version's publisher?",
+    description: "Stops serving all drops owned by this publisher.",
     confirmLabel: "Ban publisher",
   },
 }
@@ -25,7 +25,7 @@ async function act(id: string, action: "dismiss" | "quarantine" | "ban") {
     id="reports"
     title="Reports"
     :count="data?.length"
-    description="Quarantine hides a drop and its older versions. Ban hides all drops owned by the publisher."
+    description="Quarantine stops serving a drop and its older versions. Ban stops serving all drops owned by the publisher."
   >
     <template #actions><UiButton to="/admin/review" label="Review shares" size="sm" variant="ghost" /></template>
     <p v-if="error" role="alert" class="text-sm">Only admins can read reports.</p>

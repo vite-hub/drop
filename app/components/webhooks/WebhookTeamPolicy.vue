@@ -76,7 +76,7 @@ async function save() {
   <form class="space-y-4 rounded-lg border border-default p-4" @submit.prevent="save">
     <div>
       <h4 class="text-sm font-medium text-highlighted">Who can manage team webhooks</h4>
-      <p class="text-xs text-muted">Visible to owners and admins. They can delete any team webhook.</p>
+      <p class="text-xs text-muted">Only owners and admins see this, and they can delete any team webhook.</p>
     </div>
     <UiRadioGroup
       v-model="state.policy"

@@ -341,7 +341,7 @@ async function newTeamFolder() {
                 team
                   ? me?.role === 'admin'
                     ? 'Create a folder for each topic, like meeting notes. Agents file drops using its description.'
-                    : 'Team folders and shared drops appear here.'
+                    : 'Team folders and drops shared with the team appear here.'
                   : 'Public drops you open while signed in appear here.'
               "
               :icon="team ? 'i-mingcute-group-2-line' : 'i-mingcute-folder-open-line'"
