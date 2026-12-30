@@ -897,21 +897,24 @@ await step("5i. Markdown: erasing all pending typing keeps focus in Comments", a
 })
 
 await step("5j. Markdown: selected text is commented on and formatted without leaving it", async (check) => {
-  const doc = await publish(owner, "Trip", "First stop is Rome.\n\nSecond stop.")
+  const doc = await publish(owner, "Trip", "First stop is Rome.\n\nFirst stop is Rome.\n\nSecond stop.")
   const page = await tab(owner)
   await open(page, `/drops/${doc.id}`)
   const frame = await until(() => docFrame(page))
   await frame.locator("html[data-drop-editable]").waitFor({ state: "attached" })
-  const line = frame.getByText("First stop is Rome.", { exact: true })
+  const line = frame.getByText("First stop is Rome.", { exact: true }).nth(1)
   const before = await line.boundingBox()
   await line.dblclick({ position: { x: 5, y: 8 } })
   const bar = page.locator("[data-slot=comment-selection-bar]:visible").first()
   await bar.getByRole("button", { name: "Bold", exact: true }).click({ timeout: WAIT })
   const editor = page.locator(".drop-doc .ProseMirror")
   await editor.locator("strong", { hasText: /^First$/ }).waitFor({ timeout: WAIT })
-  const after = await editor.locator("p").first().boundingBox()
+  const after = await editor.locator("p").nth(1).boundingBox()
   check(Math.abs(after.y - before.y) < 2, `the paragraph stayed at ${before.y} (now ${after.y})`)
-  check(await saves(doc, "# Trip\n\n**First** stop is Rome.\n\nSecond stop."), "Bold in the reader saves")
+  check(
+    await saves(doc, "# Trip\n\nFirst stop is Rome.\n\n**First** stop is Rome.\n\nSecond stop."),
+    "Bold applies to the selected occurrence",
+  )
 
   await editor.getByText("Second stop.", { exact: true }).dblclick({ position: { x: 5, y: 8 } })
   await bar.getByRole("button", { name: "Comment", exact: true }).first().click({ timeout: WAIT })

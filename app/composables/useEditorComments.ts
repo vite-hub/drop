@@ -39,8 +39,22 @@ export function useEditorComments(
   let draft: { from: number; to: number } | undefined
   let found: { comment: DropComment; range: Range }[] = []
 
-  function locate({ view }: Editor, exact: string, { prefix = "", suffix = "" } = {}) {
-    const match = text.locate(view.dom, { exact, prefix, suffix }, QUOTE)
+  function locate({ view }: Editor, exact: string, { prefix = "", suffix = "" } = {}, selector = "") {
+    // The editor root replaces the reader's article. Only translate structural block paths.
+    const path = selector.split(/\s*>\s*/)
+    const article = path.indexOf("article")
+    const blocks = path.slice(article + 1)
+    const scoped =
+      article >= 0 &&
+      blocks.length > 0 &&
+      blocks.every((part) =>
+        /^(?:p|h[1-6]|ul|ol|li|blockquote|pre|table|tbody|tr|th|td)(?::nth-of-type\([1-9]\d*\))?$/.test(part),
+      )
+    const block = scoped ? view.dom.querySelector<HTMLElement>(`:scope > ${blocks.join(" > ")}`) : null
+    const anchor = { exact, prefix, suffix }
+    const match = block
+      ? text.locate(block, anchor, { ...QUOTE, fallback: view.dom })
+      : text.locate(view.dom, anchor, QUOTE)
     return match && !match.ambiguous ? match.range : undefined
   }
   const openThread = () => {
@@ -62,7 +76,7 @@ export function useEditorComments(
     if (!current || current.isDestroyed) return
     const quoted = options.comments().filter((comment) => comment.kind === "text" && comment.quote)
     found = quoted.flatMap((comment) => {
-      const range = locate(current, comment.quote!, comment.quoteContext)
+      const range = locate(current, comment.quote!, comment.quoteContext, comment.selector)
       return range ? [{ comment, range }] : []
     })
     options.unplaced(new Set(quoted.filter((one) => !found.some(({ comment }) => comment === one)).map(({ id }) => id)))
@@ -139,16 +153,16 @@ export function useEditorComments(
     if (current && draft) return capture(current, draft)
     const open = options.open()
     if (!current || open?.type !== "new" || !open.pending.quote) return
-    const range = locate(current, open.pending.quote, open.pending.quoteContext)
+    const range = locate(current, open.pending.quote, open.pending.quoteContext, open.pending.selector)
     if (range)
       return capture(current, {
         from: current.view.posAtDOM(range.startContainer, range.startOffset),
         to: current.view.posAtDOM(range.endContainer, range.endOffset),
       })
   }
-  function select({ quote, quoteContext }: CommentedText) {
+  function select({ quote, quoteContext, selector }: CommentedText) {
     const current = editor()
-    const range = current && locate(current, quote, quoteContext)
+    const range = current && locate(current, quote, quoteContext, selector)
     if (!current || !range) return
     current.commands.setTextSelection({
       from: current.view.posAtDOM(range.startContainer, range.startOffset),

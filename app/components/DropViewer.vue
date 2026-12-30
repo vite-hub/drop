@@ -749,7 +749,9 @@ async function finishTyping() {
   return placed === true
 }
 const format = shallowRef<{ text: CommentedText; tool: EditorTool }>()
-const canFormat = computed(() => canEditDocument.value && (selection.value?.quote.length ?? 0) < 490)
+const canFormat = computed(
+  () => canEditDocument.value && !route.query.v && (selection.value?.quote.length ?? 0) < 490,
+)
 function formatSelection(item: EditorTool) {
   if (!selection.value) return
   format.value = { text: selection.value, tool: item }
@@ -3994,7 +3996,8 @@ watch(
   () => drop.value.version,
   () => {
     inlineQuestion.value = null
-    if (!hasUnsentDraft()) annotations.dismiss()
+    const composing = editing.value && live.refused.value === undefined && popover.value?.type === "new"
+    if (!composing && !hasUnsentDraft()) annotations.dismiss()
     annotations.marks.value = 0
     annotations.finishing.value = false
     lightbox.value = null
