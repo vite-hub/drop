@@ -29,6 +29,7 @@ import {
   inboxPickMentions,
   user as users,
 } from "../databases/default/index"
+import { agentStates } from "./agent-states"
 import { actorOf, dropThread } from "./comments"
 import { type DropRow, findDrop, findDrops, permissions, privateNote, toSummary } from "./drops"
 import { type Identity, identityOf } from "./identity"
@@ -170,6 +171,7 @@ type Row = {
   author_name: string | null
   author_image: string | null
   agent: string | null
+  session?: string | null
   via?: string | null
   model?: string | null
   harness?: string | null
@@ -205,7 +207,8 @@ const before = (alias: string, after: { at: number; id: string } | null) =>
 
 const commentColumns = sql`m.body AS body, m.author_id AS author_id, m.author_name AS author_name,
   m.author_image AS author_image, coalesce(json_extract(m.actor, '$.name'), json_extract(m.actor, '$.id')) AS agent,
-  json_extract(m.actor, '$.via') AS via, json_extract(m.actor, '$.model') AS model, NULL AS subject, t.id AS thread_id, t.n AS n,
+  json_extract(m.actor, '$.id') AS session, json_extract(m.actor, '$.via') AS via,
+  json_extract(m.actor, '$.model') AS model, NULL AS subject, t.id AS thread_id, t.n AS n,
   json_extract(t.metadata, '$.page') AS page, NULL AS link, NULL AS conversation_id`
 
 const messageAgent = sql`coalesce(json_extract(i.actor, '$.name'), i.agent) AS agent,
@@ -316,7 +319,8 @@ function newest(
         coalesce(d.done, r.at >= m.at, 0) AS done,
         coalesce(m.user_id, '') AS author_id, u.name AS author_name, u.image AS author_image,
         coalesce(json_extract(m.agent, '$.name'), json_extract(m.agent, '$.id')) AS agent,
-        json_extract(m.agent, '$.via') AS via, json_extract(m.agent, '$.model') AS model
+        json_extract(m.agent, '$.id') AS session, json_extract(m.agent, '$.via') AS via,
+        json_extract(m.agent, '$.model') AS model
       FROM inbox_pick_mentions d
       JOIN drop_pick_messages m ON m.id = d.message_id
       JOIN drops parent ON parent.id = m.drop_id
@@ -443,6 +447,26 @@ function toItem(
   }
 }
 
+const agentKey = (name: string) => knownAgent(name)?.key ?? name
+
+async function markAgents(items: InboxItem[], userId: string, sessions: Map<InboxItem, string>) {
+  const byAgent = items.filter(({ author, drop }) => author.agent && author.id === userId && drop)
+  const states = await agentStates(userId, [...new Set(byAgent.map((item) => item.drop!.id))])
+  const ends: number[] = []
+  for (const item of byAgent) {
+    const found =
+      states.find(({ id }) => id === sessions.get(item)) ??
+      states.find(
+        ({ publisher, dropId, name }) =>
+          publisher && dropId === item.drop!.id && agentKey(name) === agentKey(item.author.agent!),
+      )
+    if (!found || found.state === "closed") continue
+    item.author.state = found.state
+    ends.push(found.endsIn)
+  }
+  return ends
+}
+
 export async function listInbox(
   event: H3Event,
   who: Identity,
@@ -462,6 +486,7 @@ export async function listInbox(
   ])
 
   const items: InboxItem[] = []
+  const sessions = new Map<InboxItem, string>()
   const known = await findDrops(
     followed.map(({ id }) => id),
     event,
@@ -499,17 +524,20 @@ export async function listInbox(
     for (const row of rows) {
       const item = !folderId || inFolder(row) ? toItem(row, known, who, now, sites) : null
       if (item) items.push(item)
+      if (item && row.session) sessions.set(item, row.session)
       if (items.length > INBOX_PAGE) break
       from = { at: row.at, id: row.id }
     }
   }
   const page = items.slice(0, INBOX_PAGE)
+  const ends = await markAgents(page, who.userId, sessions)
+  const wakes = [...(wake === null ? [] : [wake - Date.now()]), ...(includeSent && !cursor ? ends : [])]
   const next = items.length > INBOX_PAGE || !drained ? from : null
   return {
     items: page,
     following,
     followedFolders,
-    ...(wake !== null ? { nextWakeIn: Math.max(0, wake - Date.now()) } : {}),
+    ...(wakes.length ? { nextWakeIn: Math.max(0, Math.min(...wakes)) } : {}),
     ...(next ? { next: `${next.at}.${next.id}` } : {}),
   }
 }

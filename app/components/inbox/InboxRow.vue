@@ -77,13 +77,15 @@ const mention = computed(() => {
   const name = me.value?.name
   return item.kind === "mention" && name && item.body.startsWith(`@${name}`) ? name : undefined
 })
+const working = computed(() => item.author.state === "working" && item.author.agent)
 const label = computed(() =>
   [
     isUnread.value ? "Unread" : "",
     item.recipientName ? senderOrRecipient.value : writerDetail(item.author),
     item.recipientName ? "" : inboxVerb(item),
     title.value,
-    excerpt.value,
+    item.author.state ? `${item.author.agent} is ${item.author.state}` : "",
+    working.value ? "" : excerpt.value,
     count > 1 ? `${count} updates` : "",
     title.value === where.value ? "" : where.value,
     item.doneBy ? `Done by ${item.doneBy}` : "",
@@ -134,7 +136,13 @@ const label = computed(() =>
         type="button"
         @click="emit('open')"
       >
-        <InboxSource v-if="!compact" :item="item" :user-id="me?.id" />
+        <AgentState
+          v-if="!compact"
+          class="group-hover:[--agent-state-behind:var(--ui-bg-elevated)]"
+          :state="item.author.state"
+        >
+          <InboxSource :item="item" :user-id="me?.id" />
+        </AgentState>
         <span :class="compact ? 'contents' : 'flex min-w-0 flex-1 flex-col gap-0.5'">
           <span v-if="compact" class="col-span-full flex min-w-0 items-center gap-2 text-xs text-muted">
             <AuthorAvatar v-if="!item.recipientName" :author="item.author" />
@@ -175,8 +183,9 @@ const label = computed(() =>
               data-unread
             />
           </span>
+          <AgentWorking v-if="working" class="col-span-full truncate text-sm text-muted" :name="working" />
           <span
-            v-if="excerpt"
+            v-else-if="excerpt"
             class="text-sm break-words"
             :class="[
               compact ? 'line-clamp-2' : 'truncate',
@@ -213,7 +222,7 @@ const label = computed(() =>
       <div
         v-if="rowAction"
         class="inbox-actions relative rounded-md transition-opacity duration-150 ease-out col-start-2 row-start-1 mr-1 flex items-center pointer-fine:absolute pointer-fine:right-0"
-        :class="compact || excerpt ? 'self-start pointer-fine:top-1.5' : 'self-center'"
+        :class="compact || excerpt || working ? 'self-start pointer-fine:top-1.5' : 'self-center'"
       >
         <InboxSnooze
           v-if="!restore"

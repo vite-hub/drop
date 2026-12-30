@@ -14,6 +14,7 @@ export type InboxItem = {
     agent?: string | null
     via?: string | null
     model?: string | null
+    state?: "listening" | "working"
   }
   recipientName?: string
   subject: string

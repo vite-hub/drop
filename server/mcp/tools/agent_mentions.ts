@@ -6,6 +6,7 @@ import { agentMetadata, WriterAgentInput } from "#shared/agent"
 import { AgentKey } from "../mentions"
 import { acknowledgeDelivery, pendingMentions, publicDelivery, takeDelivery } from "../../utils/agent-deliveries"
 import { connectSession, registerWriter, sessionHash } from "../../utils/agent-mentions"
+import { notifyInbox } from "../../utils/inbox-notices"
 import { requireIdentity } from "../../utils/identity"
 import { findDropByRef, permissions, privateNote } from "../../utils/drops"
 
@@ -46,6 +47,7 @@ export default defineMcpTool({
         : action === "claim"
           ? await takeDelivery(item)
           : await acknowledgeDelivery(agents, delivery, receipt)
+    if (action === "claim" || action === "ack") await notifyInbox([who.userId], event)
     return { content: [{ type: "text" as const, text: JSON.stringify(result) }], structuredContent: result }
   },
 })

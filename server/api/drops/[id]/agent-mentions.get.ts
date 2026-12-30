@@ -1,9 +1,17 @@
 import { defineHandler } from "vite-hub/server"
 import { pendingMentions, publicDelivery } from "../../../utils/agent-deliveries"
+import { agentStates } from "../../../utils/agent-states"
 import { requireIdentity } from "../../../utils/identity"
 import { routeId } from "../../../utils/params"
 
 export default defineHandler(async (event) => {
-  const { agents, pending } = await pendingMentions(event, await requireIdentity(event), await routeId(event))
-  return { agents, pending: pending.map(publicDelivery) }
+  const [who, id] = await Promise.all([requireIdentity(event), routeId(event)])
+  const { agents, pending } = await pendingMentions(event, who, id)
+  const sessions = await agentStates(who.userId, [id])
+  const current = sessions.find(({ state }) => state === "working") ?? sessions.find(({ publisher }) => publisher)
+  return {
+    agents,
+    pending: pending.map(publicDelivery),
+    ...(current ? { current: { name: current.name, state: current.state, endsIn: current.endsIn } } : {}),
+  }
 })

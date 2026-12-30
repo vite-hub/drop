@@ -46,9 +46,11 @@ export function useInbox(view: "pending" | "done" = "pending", folder?: () => st
         } else read.add(id)
       }
     }
+    const offline = copy.at.value !== undefined
     return loaded
       .filter(({ id }) => !hidden.has(id))
       .map((item) => (read.has(item.id) ? { ...item, read: true } : item))
+      .map((item) => (offline && item.author.state ? { ...item, author: { ...item.author, state: undefined } } : item))
   })
   const following = computed(() => new Set(page.data.value.following))
   const followedFolders = computed(() => page.data.value.followedFolders)

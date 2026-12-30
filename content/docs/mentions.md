@@ -131,6 +131,8 @@ The listener is a service of your own user, run by systemd on Linux and by launc
 
 It keeps one connection to Drop open for each connected session, so a mention arrives within a few seconds. The listener then waits for 20 seconds without a new one, or 90 seconds at most, so a round of comments takes one turn. When the connection drops, it reconnects and gets what it missed. A Drop that doesn't offer streaming yet is polled instead.
 
+While a session is connected, the drop's chat and its row in your Inbox say that the agent is listening, and that it is working once it claims a mention. Only you see this about your own sessions.
+
 | Command | What it does |
 | --- | --- |
 | `drop-mentions list` | Shows the connected sessions. |
