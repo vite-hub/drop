@@ -86,7 +86,7 @@ const SELF_HOSTED = [
 const FAQ = [
   {
     q: "What is a drop?",
-    a: "A Markdown doc, HTML page, static app, board, or file your agent publishes for review. Each gets its own link and keeps version history.",
+    a: "A Markdown doc, HTML page, static app, board, or file your agent publishes for review. Each gets its own link, and docs keep version history.",
   },
   {
     q: "Which agents work with it?",

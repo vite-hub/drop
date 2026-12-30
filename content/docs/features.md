@@ -23,7 +23,7 @@ See [Comments](/docs/review#comments).
 
 ## Who can open a link? {#sharing}
 
-Open **Share** to control who can view, comment, or publish versions. New top-level drops start with a **Public link** unless the host disables public links. Choose **Restricted** for just you and admins, or **Team** where available. Folder access applies to everything inside; **Copy link** leaves access unchanged.
+Open **Share** to control who can view, comment, or publish versions. New top-level drops start with a **Public link** unless the host disables public links, so anyone with the link can read them. Choose **Restricted** for just you and admins, or **Team** where available. Folder access applies to everything inside; **Copy link** leaves access unchanged.
 
 ::docs-figure{name="share" .mx-auto .max-w-sm}
 ::
@@ -32,7 +32,7 @@ See [Sharing](/docs/review#sharing).
 
 ## Edit together {#edit}
 
-Click anywhere in a Markdown doc you can edit and type. Live cursors show who else is editing, and Drop auto-publishes your changes into one version every five minutes.
+Click anywhere in a Markdown doc you can edit and type. Live cursors show who else is editing. Drop publishes automatically when you pause and groups your changes into one version for five minutes.
 
 :::docs-figure
 ::landing-doc-story

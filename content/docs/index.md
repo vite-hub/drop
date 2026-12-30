@@ -6,7 +6,7 @@ description: Publish plans, docs, apps, and live site reviews from your agent, c
 ## How it works {#how-it-works}
 
 1. **Agents drop their work** over MCP: a Markdown plan, an HTML report, a static app, or a board.
-2. **Share the link.** On drop.vitehub.dev and team hosts, new top-level drops start with a public link. Choose **Team** for internal work or **Restricted** for just you and admins.
+2. **Share the link.** On drop.vitehub.dev and team hosts, new top-level drops start with a public link, so anyone with the link can read them. Choose **Team** for internal work or **Restricted** for just you and admins.
 3. **Review full screen.** Highlight text, click an image, or box a page to comment. Teammates with edit access can edit Markdown docs together live.
 4. **The agent publishes the next version.** It reads open comments and updates the drop. Docs keep version history; apps keep only their latest file set.
 
@@ -56,7 +56,7 @@ Quotas are off unless the operator turns them on. When on, everyone gets the def
 | --- | --- | --- | --- | --- | --- | --- |
 | Free | 50 | 100 MiB | 1,000 | 4 MiB | 300 files, 10 MiB | 10 at once |
 | Pro | Unlimited | 1 GiB | 10,000 | 25 MiB | 1,000 files, 25 MiB | Unlimited |
-| Unlimited | Unlimited | Unlimited | Unlimited | 25 MiB | Unlimited | Unlimited |
+| Unlimited | Unlimited | Unlimited | Unlimited | 25 MiB | 1,000 files, 25 MiB | Unlimited |
 
 Markdown, HTML, and text documents can be up to 5 MiB on all plans. Admins can upload files up to 25 MiB on any plan. On a Drop that [bills teams](/docs/self-host#billing), everyone on a paying team is on Pro.
 
@@ -75,4 +75,4 @@ Linked ViteHub team access is separate. In **Console → Members**, set **Commen
 
 ## Use ours or run your own {#your-own}
 
-[drop.vitehub.dev](https://drop.vitehub.dev) is free for anyone to use. Drop is built on [ViteHub](https://vitehub.dev) and source-available, so you can [host it yourself](/docs/self-host) on Cloudflare, Vercel, Netlify, Deno Deploy, or a VPS. Self-hosting is free for one or two people; see [Pricing](/pricing) for teams of 3 or more.
+[drop.vitehub.dev](https://drop.vitehub.dev) is a Drop anyone can use. Drop is built on [ViteHub](https://vitehub.dev) and source-available, so you can [host it yourself](/docs/self-host) on Cloudflare, Vercel, Netlify, Deno Deploy, or a VPS. Self-hosting is free for one or two people; see [Pricing](/pricing) for teams of 3 or more.

@@ -1,6 +1,6 @@
 ---
 title: Deploy to Cloudflare
-description: Drop's default host: one Worker with D1, R2, KV, rate limiting, Browser Run, and an hourly Cron Trigger.
+description: Drop's default host. One Worker with D1, R2, KV, rate limiting, Browser Run, and an hourly Cron Trigger.
 ---
 
 ::docs-deploy-buttons{host="cloudflare"}

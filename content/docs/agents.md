@@ -131,7 +131,7 @@ Pass `previous`, `base` (the version you read), and `revision` (when returned by
 
 For small edits to large Markdown or HTML docs, pass `edits` (`{ find, replace }[]`) instead of the full text. Drop applies them in order to the latest version; each `find` must match once (empty `replace` deletes). If any match fails, the error names it and nothing publishes.
 
-Omit `share` to keep existing access. New top-level drops default to `public` on personal and team hosts (anyone with the link can read; teammates also see them in the Team tab). Use `share: "team"` for internal team work and `share: "private"` outside shared folders for sensitive work. Check the returned `share` and `waitingForReview` before sharing a link.
+Omit `share` to keep existing access. New top-level drops default to `public` on personal and team hosts (anyone with the link can read; teammates also see them in the Team tab). Use `share: "team"` outside public folders for internal team work, and `share: "private"` outside shared folders for sensitive work. Check the returned `share` and `waitingForReview` before sharing a link.
 
 ## Ask someone in chat {#mentions}
 
@@ -146,7 +146,7 @@ Example: "If the release date is still undecided, mention me in the launch plan 
 
 ### Returning to the right session
 
-With the [publishing hook](/docs/mentions#publish), Codex and Claude Code attach a persistent random UUID as `agentKey` automatically (or register with `agent_mentions` using `key`, `id`, and `agent`). Keep `agentKey` and claim receipts out of chat and session links.
+With the [publishing hook](/docs/mentions#publish), Codex and Claude Code add the session's persistent random UUID as `agentKey` automatically on `publish`. Pass `agentKey` yourself on comment, reply, and chat writes (or register with `agent_mentions` using `key`, `id`, and `agent`). Keep `agentKey` and claim receipts out of chat and session links.
 
 Human comments, replies, and votes route to the session that published the current version, unless an explicit `@mention` targets another session. Without a connected publisher, replies go to the last agent in that thread. Earlier deliveries stay with their recipient, while automatic feedback stops waking prior publishers once another session takes over. Open the drop's chat and choose **Reassign** to move a pending mention to another of your sessions on that drop (active claims stay with the claiming session).
 
@@ -228,7 +228,7 @@ Reading a card leaves it pending. Agents list pending queue cards with `inbox_li
 
 ### One card per decision
 
-For a private personal queue, pass a stable `decisionKey` (such as `website:launch:date`, up to 160 lowercase letters, digits, dots, underscores, hyphens, and optional colons) to `publish` with `folder`, inline `markdown`, and `changelog`. Omit `notify` and staged image uploads.
+For a private queue you own in personal mode, pass a stable `decisionKey` (such as `website:launch:date`, up to 160 lowercase letters, digits, dots, underscores, hyphens, and optional colons) to `publish` with `folder`, inline `markdown`, and `changelog`. Omit `notify` and staged image uploads.
 
 Keys are unique across all your queues. Reusing a key returns the existing card with `reused: true` (preserving content, location, and Inbox state, even across concurrent publishes; trashed cards hold their key until permanently deleted). To edit a card, read it first and pass `previous` and `base` without `decisionKey`.
 
@@ -306,7 +306,7 @@ Agents apply edits without unnecessary replies, posting in chat to answer questi
 
 ### Buttons on a page {#page-actions}
 
-Admins can declare up to 12 `actions` when publishing an HTML drop they own (via MCP `publish` or `POST /api/drops`):
+An HTML drop can offer its owner buttons that send work to the agent. Admins can declare up to 12 `actions` when publishing an HTML drop they own (via MCP `publish` or `POST /api/drops`):
 
 ```json
 {
@@ -322,7 +322,7 @@ Admins can declare up to 12 `actions` when publishing an HTML drop they own (via
 
 Limits: unique lowercase-and-dash `id` (40 chars max), `label` (60 chars), `prompt` (2000 chars). Actions are per version; omitting `actions` clears them.
 
-Trigger a declared action from the page by posting its `id` (the page never supplies the prompt; Drop posts the declared `prompt` as the owner in chat):
+Trigger a declared action from the page by posting its `id` (the page never supplies the prompt; Drop posts the declared `prompt` as the owner in chat, and the agent finds it the next time it reads the chat):
 
 ```js
 parent.postMessage({ __drop: true, type: "agent-action", id: "refresh" }, "*")

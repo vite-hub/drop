@@ -68,7 +68,7 @@ Tours open on the highest-priority change. Use the step chevrons to step across 
 
 ## Add the script to preview builds {#install}
 
-Add this tag to preview builds only, never production:
+Add this tag to preview builds only, never production: every visitor sees the **Comments** button.
 
 ::review-snippet
 ::

@@ -58,7 +58,7 @@ proxy_set_header X-Forwarded-For $remote_addr;
 client_max_body_size 41m;
 ```
 
-Auth rate limits read only `X-Forwarded-For`. The proxy must overwrite it (never forward a client IP header or use `$proxy_add_x_forwarded_for`), and port 3000 must stay bound to `127.0.0.1` behind the proxy. Keep the GitHub OAuth app homepage and callback on your HTTPS domain.
+Auth rate limits read only `X-Forwarded-For`. The proxy must overwrite it (never forward a client IP header or use `$proxy_add_x_forwarded_for`), and port 3000 must stay bound to `127.0.0.1` behind the proxy. These recipes assume the proxy accepts client connections directly. Keep the GitHub OAuth app homepage and callback on your HTTPS domain.
 
 To [give apps their own domain](/docs/self-host#content-origin), proxy a wildcard hostname with a wildcard TLS cert to port 3000 using the same headers, and set `DROP_CONTENT_ORIGIN` (such as `https://*.drop-usercontent.example.com`) plus `VITEHUB_SECRET` (`openssl rand -base64 32`).
 
@@ -141,7 +141,7 @@ nginx.ingress.kubernetes.io/auth-response-headers: X-Auth-Request-Access-Token
 
 Drop ignores `X-Auth-Request-Access-Token` on every path except `/signin/start`, where the proxy overwrites it. Keep Drop reachable only through the proxy, and exclude `DROP_CONTENT_ORIGIN` from oauth2-proxy. Drop rechecks org membership every 5 minutes and revokes access on failure.
 
-If sign-in fails, inspect `/signin/start`'s `data.code`: `401` (GitHub rejected token), `403` (missing `read:org`, org SSO, or active membership), or `503` (GitHub unavailable or rate-limited; retry later).
+If sign-in fails, check the HTTP status and error `data.code` from `/signin/start`: `401` means GitHub rejected the token; `403` means missing `read:org`, org SSO, or active membership (`data.code` holds names such as `GITHUB_ORG_ACCESS_REQUIRED` for the exact cause without credentials); `503` means GitHub was unavailable, returned an unreadable response, or rate-limited the request (retry later).
 
 For [ViteHub Console](/docs/self-host#github): forward the public `Host` for signed `POST /_vitehub/rpc/<operation>` calls (verified by `VITEHUB_CONSOLE_KEY_<NAME>`), pass `/_vitehub/site` through, use the same verified email for Console and an active Drop admin, and configure team page permissions in **Console → Members → Comments** (**Read** shows all page threads/paths; **Full** allows posting; drop/site threads keep Drop's sharing rules). Upgrade a self-hosted Console to include [ViteHub #7022](https://github.com/vite-hub/vitehub/pull/7022) before relying on **Off** or **Read** (existing site sessions last up to 12 hours; reopen from Console to refresh).
 
