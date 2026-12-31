@@ -342,7 +342,7 @@ test("the folder list copies the folder and its link", async () => {
   const page = await browser.newPage({ reducedMotion: "reduce" })
   page.setDefaultTimeout(5000)
   await open(page, "?counter&markup")
-  await page.getByRole("button", { name: "Show the folder's items" }).click()
+  await page.getByRole("button", { name: "Show folder items" }).click()
   const list = page.getByRole("navigation", { name: "In Reviews" })
   for (const name of ["Copy folder", "Copy folder link"]) await list.getByRole("button", { name, exact: true }).click()
   assert.deepEqual(await page.evaluate(() => window.copies), [

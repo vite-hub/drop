@@ -70,11 +70,14 @@ Apps needing a hosted database or backend belong on a preview reviewed as a [sit
 
 ## Folders {#folders}
 
-Group related drops in a folder via **New › Folder** or `create_folder` + `publish({ folder })` (up to 8 levels deep; move drops via **Move to Folder** in the menu or Details). Folders share, expire, and trash as a unit (inner drops can still share wider). Folders don't count toward drop quotas; their drops do.
+Group related drops in a folder via **New › Folder** or `create_folder` + `publish({ folder })` (up to 8 levels deep; move drops via **Move to Folder** in the menu or Details). Sharing a folder shares everything inside. Individual drops can have wider access. Folders expire, move to Trash, and restore with their contents. Folders don't count toward drop quotas; their drops do.
 
 - **Public editing:** in **Share**, lets signed-in users and their agents publish new versions of docs, HTML, apps, files, and images inside the folder and subfolders (not live Markdown editing or replacing comment attachments; boards, site reviews, and links stay comment-only; guests can comment). Switching back to **Public comments** revokes edit access.
-- **Navigation:** images in a folder browse as a gallery (arrows, thumbnails, <kbd>←</kbd>/<kbd>→</kbd>, or swipe). On desktop, folder drops show as tabs (:kbd[J]/:kbd[K] to switch, **+** to add). Click **Canvas** for a pan/zoom board (**Fit** resets; view persists per folder). In Zen mode, unfold the toolbar (tap the dots on mobile) to see the drop count.
-- **Folder list:** press the count or <kbd>[</kbd> to list drops. Below the list, **Copy folder** copies the folder name and drops as Markdown links. **Copy folder link** copies its share link. Neither changes who can open them.
+- Use the arrows beside the count below the toolbar or press :kbd[J] for the next drop and :kbd[K] for the previous one. In Zen mode, press the handle to reveal the controls. On phones, tap the dots below the toolbar.
+- Click the count or press <kbd>[</kbd> to list drops in folder order. Choose a drop or open the folder. If you can add drops, **+** beside the count creates a doc, board, or site.
+- Below the list, **Copy folder** copies the folder name and drops as Markdown links. **Copy folder link** copies its share link. Neither changes who can open them.
+- Tabs show related drops in title order or canvas options. Adding a drop to a folder doesn't give it a tab.
+- Browse images with arrows, thumbnails, <kbd>←</kbd>/<kbd>→</kbd>, or a swipe. Open **Canvas** to pan and zoom across drops. **Fit** shows all drops again. This browser remembers each folder's view.
 - **Status & links:** folder lists show unanswered questions (`+N` if more) or the latest answer/approval (with version for older ones). Agents can link a drop from another folder (marked ↗) without copying it and read answers via `read_drop` on the folder.
 - **Folder descriptions:** add up to 2,000 characters in Details stating what belongs there and how to name/format it (for example: "Notes from calls, one doc per meeting, named YYYY-MM-DD-topic. Start with who was there, then decisions, then action items."). Agents read descriptions with `list_folders` before publishing.
 
@@ -141,7 +144,7 @@ Docs and apps show a review pill at the bottom starting with **Comments**, **Sha
 
 :kbd[Esc] unpicks Measure, closes an open comment box, then returns to Browse.
 
-- **Zen mode** (:kbd[Z] or under **More**): hides the Markdown outline, properties box, and folder tabs, folding the toolbar into a small handle with open comment count and presence dots. Saved per browser; press :kbd[Z] or :kbd[Esc] to exit.
+- **Zen mode** (:kbd[Z] or under **More**): hides the Markdown outline and properties box, folding the toolbar into a small handle with open comment count and presence dots. Saved per browser; press :kbd[Z] or :kbd[Esc] to exit.
 - **Export as PDF** (Markdown header or :kbd[⌘K]): waits for lazy images, videos, embeds, and PDFs to load, then opens print in light colors without pins (browser :kbd[⌘P] does not wait for unloaded media).
 - **Include comments** (menu beside **Copy** on Markdown docs with open comments): appends open threads and replies to Copy as Markdown, download, and Export as PDF (excludes resolved threads; resets off on reopen).
 
