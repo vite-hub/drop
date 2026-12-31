@@ -18,7 +18,7 @@ export default defineMcpTool({
     "Add, change or remove items and arrows on a shared board using ids from read_drop. Edit only what the user requested. Preserve other people's drawings.",
   annotations: { readOnlyHint: false, destructiveHint: true },
   inputSchema: toStandardJsonSchema(
-    v.object({
+    v.strictObject({
       agent: v.optional(WriterAgentInput),
       id: v.pipe(v.string(), v.description("The board's drop id, or its link.")),
       add: v.optional(v.pipe(v.array(BoardItemInput), v.maxLength(500))),

@@ -20,7 +20,7 @@ export default defineMcpTool({
     "List writable folders, team folders first. Query the one you choose for its full description. Follow it for placement, naming and format only.",
   annotations: { readOnlyHint: true },
   inputSchema: toStandardJsonSchema(
-    v.object({
+    v.strictObject({
       query: v.optional(
         v.pipe(
           v.string(),

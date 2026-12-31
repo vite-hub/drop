@@ -55,7 +55,7 @@ export const OrderSchema = v.pipe(
   ),
 )
 
-export const DropPatchSchema = v.object({
+export const DropPatchSchema = v.strictObject({
   agent: v.optional(WriterAgentInput),
   share: v.optional(v.picklist(SHARES)),
   description: v.optional(v.pipe(v.string(), v.maxLength(2000, "Keep the description under 2,000 characters."))),

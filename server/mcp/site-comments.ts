@@ -41,7 +41,7 @@ export const siteCommentTools = [
     description: describe("comments_list_threads"),
     annotations: { readOnlyHint: true },
     inputSchema: toStandardJsonSchema(
-      v.object({
+      v.strictObject({
         page: v.optional(
           v.pipe(
             v.string(),
@@ -62,7 +62,7 @@ export const siteCommentTools = [
     title: tools.get("comments_get_thread")!.title,
     description: describe("comments_get_thread"),
     annotations: { readOnlyHint: true },
-    inputSchema: toStandardJsonSchema(v.object({ id: thread })),
+    inputSchema: toStandardJsonSchema(v.strictObject({ id: thread })),
     handler: (input, event) => run("comments_get_thread", input, event),
   }),
   defineMcpTool({
@@ -71,7 +71,7 @@ export const siteCommentTools = [
     description: describe("comments_reply"),
     annotations: { readOnlyHint: false, destructiveHint: false },
     inputSchema: toStandardJsonSchema(
-      v.object({
+      v.strictObject({
         id: thread,
         body: v.pipe(v.string(), v.minLength(1), v.maxLength(4000), v.description("The reply, in plain words.")),
       }),
@@ -84,7 +84,7 @@ export const siteCommentTools = [
     description: describe("comments_resolve_thread"),
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
     inputSchema: toStandardJsonSchema(
-      v.object({
+      v.strictObject({
         id: thread,
         resolved: v.optional(v.pipe(v.boolean(), v.description("Default true. False reopens the thread."))),
       }),

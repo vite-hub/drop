@@ -17,7 +17,7 @@ export default defineMcpTool({
     "Apply a Markdown suggestion by comment number. It replaces or deletes the selected words, publishes a version and resolves the comment. The words must occur exactly once. Read again before further edits.",
   annotations: { readOnlyHint: false, destructiveHint: true },
   inputSchema: toStandardJsonSchema(
-    v.object({
+    v.strictObject({
       agent: v.optional(WriterAgentInput),
       id: v.pipe(v.string(), v.description("Drop id, or its link.")),
       comment: v.pipe(

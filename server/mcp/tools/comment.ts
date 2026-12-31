@@ -17,7 +17,7 @@ export default defineMcpTool({
     "Start a Markdown review thread. Pass base from read_drop. Quote exact words to suggest a replacement (empty deletes).",
   annotations: { readOnlyHint: false, destructiveHint: false },
   inputSchema: toStandardJsonSchema(
-    v.object({
+    v.strictObject({
       id: v.string(),
       base: v.pipe(v.number(), v.integer(), v.minValue(1)),
       body: v.pipe(v.string(), v.minLength(1), v.maxLength(4000)),

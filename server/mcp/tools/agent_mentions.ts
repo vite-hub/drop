@@ -16,7 +16,7 @@ export default defineMcpTool({
     "Use connect with id after a browser publish to receive feedback. List with id registers for mentions only. Claim a delivery before work. Ack with the returned receipt after verification.",
   annotations: { readOnlyHint: false, destructiveHint: false },
   inputSchema: toStandardJsonSchema(
-    v.object({
+    v.strictObject({
       key: AgentKey,
       id: v.optional(v.string()),
       agent: v.optional(WriterAgentInput),

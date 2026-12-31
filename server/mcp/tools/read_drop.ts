@@ -139,7 +139,7 @@ export default defineMcpTool({
     "Use this first to resolve or answer comments. Read content, version history, threads, errors and guidance by ID, link or reviewed URL. Owners see page buttons. Use read_file for bytes.",
   annotations: { readOnlyHint: true },
   inputSchema: toStandardJsonSchema(
-    v.object({
+    v.strictObject({
       id: v.pipe(
         v.string(),
         v.description(

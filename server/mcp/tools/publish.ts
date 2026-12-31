@@ -15,7 +15,7 @@ export default defineMcpTool({
   annotations: { readOnlyHint: false, destructiveHint: true },
   inputSchema: toStandardJsonSchema(
     v.pipe(
-      v.object({ ...PublishInput.entries, agentKey: v.optional(AgentKey) }),
+      v.strictObject({ ...PublishInput.entries, agentKey: v.optional(AgentKey) }),
       v.metadata({
         anyOf: [{ required: ["note"] }, { required: ["changelog"] }],
       }),

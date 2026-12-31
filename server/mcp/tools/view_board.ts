@@ -14,7 +14,7 @@ export default defineMcpTool({
     "See sketches, handwriting and layout as an image of the whole board or one frame, captured when someone last had the board open.",
   annotations: { readOnlyHint: true },
   inputSchema: toStandardJsonSchema(
-    v.object({
+    v.strictObject({
       id: v.pipe(v.string(), v.description("The board's drop id, or its link.")),
       frame: v.optional(
         v.pipe(v.string(), v.description("A frame's id from read_drop. Leave it out for the whole board.")),

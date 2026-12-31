@@ -13,7 +13,7 @@ export default defineMcpTool({
   description: "Find who you can @mention on a drop. Omit query to include your own user (self).",
   annotations: { readOnlyHint: true },
   inputSchema: toStandardJsonSchema(
-    v.object({
+    v.strictObject({
       id: v.string(),
       query: v.optional(v.pipe(v.string(), v.maxLength(80), v.description("Name or username.")), ""),
     }),

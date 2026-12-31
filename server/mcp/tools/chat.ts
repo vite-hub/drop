@@ -23,7 +23,7 @@ export default defineMcpTool({
     "Read the conversation since a cursor, or post a message. Use list_mention_targets to notify someone about an open question.",
   annotations: { readOnlyHint: false, destructiveHint: false },
   inputSchema: toStandardJsonSchema(
-    v.object({
+    v.strictObject({
       id: v.pipe(
         v.string(),
         v.description("Drop id, its link, or the address of a page under site review: that finds the site drop."),
