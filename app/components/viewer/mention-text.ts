@@ -1,5 +1,5 @@
 import { splitMentions } from "@vite-hub/ui/comments/core"
-import { h, type VNodeChild } from "vue"
+import { createVNode, type VNodeChild } from "vue"
 import type { DropComment, DropPickMessage } from "#shared/types"
 
 export type MentionedName = { id: string; name: string }
@@ -16,7 +16,7 @@ export const mentionedIn = (
 
 export const mentionText = (text: string, names: readonly MentionedName[] = []): VNodeChild[] =>
   splitMentions(text, names).map((part) =>
-    typeof part === "string" ? part : h("span", { "data-slot": "comment-mention" }, `@${part.name}`),
+    typeof part === "string" ? part : createVNode("span", { "data-slot": "comment-mention" }, `@${part.name}`),
   )
 
 export const MentionText = (props: { body: string; names?: readonly MentionedName[] }) =>

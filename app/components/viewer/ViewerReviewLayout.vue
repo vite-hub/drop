@@ -45,25 +45,26 @@ const emit = defineEmits<{
   peek: []
 }>()
 const Icon = resolveComponent("Icon")
+const glyph = (name: string) => (attrs: Record<string, unknown>) => h(Icon, { ...attrs, name })
 const all = [
-  { id: "chat", label: "Chat", icon: () => h(Icon, { name: "i-mingcute-chat-1-line" }) },
-  { id: "preview", label: "Preview", icon: () => h(Icon, { name: "i-mingcute-eye-2-line" }) },
-  { id: "review", label: "Pull request", icon: () => h(Icon, { name: "i-mingcute-github-line" }) },
-  { id: "ticket", label: "Ticket", icon: () => h(Icon, { name: "i-mingcute-flag-1-line" }) },
-  { id: "diff", label: "Diff", icon: () => h(Icon, { name: "i-mingcute-code-line" }) },
-  { id: "comments", label: "All comments", icon: () => h(Icon, { name: "i-mingcute-chat-1-line" }) },
-  { id: "timeline", label: "Timeline", icon: () => h(Icon, { name: "i-mingcute-history-line" }) },
-  { id: "activity", label: "Activity", icon: () => h(Icon, { name: "i-mingcute-history-line" }) },
-  { id: "details", label: "Details", icon: () => h(Icon, { name: "i-mingcute-information-line" }) },
-  { id: "actions", label: "Tools", icon: () => h(Icon, { name: "i-mingcute-settings-6-line" }) },
-  { id: "shortcuts", label: "Shortcuts", icon: () => h(Icon, { name: "i-mingcute-keyboard-line" }) },
+  { id: "chat", label: "Chat", icon: glyph("i-mingcute-chat-1-line") },
+  { id: "preview", label: "Preview", icon: glyph("i-mingcute-eye-2-line") },
+  { id: "review", label: "Pull request", icon: glyph("i-mingcute-github-line") },
+  { id: "ticket", label: "Ticket", icon: glyph("i-mingcute-flag-1-line") },
+  { id: "diff", label: "Diff", icon: glyph("i-mingcute-code-line") },
+  { id: "comments", label: "All comments", icon: glyph("i-mingcute-chat-1-line") },
+  { id: "timeline", label: "Timeline", icon: glyph("i-mingcute-history-line") },
+  { id: "activity", label: "Activity", icon: glyph("i-mingcute-history-line") },
+  { id: "details", label: "Details", icon: glyph("i-mingcute-information-line") },
+  { id: "actions", label: "Tools", icon: glyph("i-mingcute-settings-6-line") },
+  { id: "shortcuts", label: "Shortcuts", icon: glyph("i-mingcute-keyboard-line") },
 ]
 const homeSurface = computed(() =>
   props.home
     ? {
         id: "home",
         label: props.home === "site" ? "Preview" : "Document",
-        icon: () => h(Icon, { name: props.home === "site" ? "i-mingcute-eye-2-line" : "i-mingcute-document-2-line" }),
+        icon: glyph(props.home === "site" ? "i-mingcute-eye-2-line" : "i-mingcute-document-2-line"),
         mainOnly: props.home === "site",
       }
     : undefined,
@@ -262,7 +263,7 @@ defineExpose({
 
 <style scoped>
 #drop-review :deep([data-slot="workbench-panel-header"]) {
-  --vh-radius: 0.5rem;
+  --vh-ui-radius: 0.5rem;
 }
 #drop-review :deep([data-slot="workbench-panel"]:has(.launcher) [data-slot="workbench-new-tab"]) {
   display: none;
