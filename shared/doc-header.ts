@@ -486,13 +486,14 @@ export const DOC_HEADER_SCRIPT = String.raw`(() => {
     if (focus) focus.focus({ preventScroll: true });
   });
 
-  // Who: an avatar and a name, then the agent's logo and name, with the rest on hover.
+  // Who: the agent that wrote it, then the person whose account it used, with the rest on hover.
   function whoNode(who) {
     const face = who.image
       ? el("img", { src: who.image, alt: "", referrerPolicy: "no-referrer" })
       : el("span", { className: "drop-initial" }, (who.name.trim()[0] || "?").toUpperCase());
-    const node = el("span", { className: "drop-who" }, face, el("span", {}, who.name));
-    if (who.agent) node.append(el("span", { className: "drop-dot" }, "\u00b7"), el("img", { className: "drop-logo", src: who.agent.logo, alt: "" }), el("span", {}, who.agent.label));
+    const node = el("span", { className: "drop-who" });
+    if (who.agent) node.append(el("img", { className: "drop-logo", src: who.agent.logo, alt: "" }), el("span", {}, who.agent.label), el("span", { className: "drop-dot" }, "\u00b7"));
+    node.append(face, el("span", {}, who.name));
     if (who.tip) node.title = who.tip;
     return node;
   }
