@@ -72,7 +72,7 @@ const entry = `
   window.injectDrop = () => ({
     addReply: async (comment, body, files, mentions, message) => {
       window.sent.push({ comment, body, message, ...(files.length ? { files: files.map(({ name }) => name) } : {}) })
-      if (threads) comments.value.find(({ id }) => id === comment).replies.push(say("sent" + window.sent.length, 20, { body, mine: true, replyTo: message }))
+      if (threads) comments.value.find(({ id }) => id === comment).replies.push(say("sent" + window.sent.length, 0, { body, mine: true, replyTo: message, createdAt: Date.now() }))
       return { value: {} }
     },
   })
@@ -568,6 +568,57 @@ test("a link to a thread's reply from the closed chat leaves the chat's new mess
   await page.locator('[data-message="t1"][data-flash]').waitFor()
   await page.getByRole("button", { name: "Back to the chat, 2 new" }).waitFor()
   assert.deepEqual(await page.evaluate(() => window.read), [["t2", "t3"]])
+}, 30_000)
+
+test("opening on something unread still follows what arrives next", async () => {
+  const page = await open("threads")
+  await page.locator('.new ~ [data-message="talk"]').waitFor()
+  await settle(page)
+  await page.evaluate(() => window.chat.receive("late"))
+  await page.waitForFunction(() => window.read.flat().includes("late"))
+  await settle(page)
+  assert.equal(await inSight(page, "late"), true)
+}, 30_000)
+
+test("what you send in a thread is in sight, even when you were further up", async () => {
+  const page = await open("threads")
+  await page.evaluate(() => {
+    for (const id of ["r1", "r2", "r3", "r4", "r5"]) window.chat.receive(id, "talk")
+  })
+  await page.evaluate(() => window.chat.show("t1"))
+  await settle(page)
+  assert.equal(await inSight(page, "r5"), false)
+  await threadField(page).fill("Mine")
+  await page.getByRole("button", { name: "Send comment" }).locator("visible=true").click()
+  await page.locator('[data-message^="sent"]:visible').waitFor()
+  await settle(page)
+  assert.equal(await inSight(page, "sent1"), true)
+}, 30_000)
+
+test("coming back to the tab keeps your place and leaves what is below unread", async () => {
+  const page = await open("threads")
+  await page.evaluate(() => window.chat.show("first"))
+  await settle(page)
+  const look = (state) =>
+    page.evaluate((state) => {
+      Object.defineProperty(document, "visibilityState", { value: state, configurable: true })
+      document.dispatchEvent(new Event("visibilitychange"))
+    }, state)
+  await look("hidden")
+  await page.evaluate(() => window.chat.receive("late"))
+  await look("visible")
+  await page.locator('.new ~ [data-message="late"]').waitFor({ state: "attached" })
+  await settle(page)
+  assert.equal(await inSight(page, "first"), true)
+  assert.equal(await page.evaluate(() => window.read.flat().includes("late")), false)
+}, 30_000)
+
+test("a link to the message a thread started from keeps that thread open", async () => {
+  const page = await open("threads")
+  await page.getByRole("button", { name: /3 replies/ }).click()
+  await page.evaluate(() => window.chat.show("talk"))
+  await page.locator('[data-message="talk"][data-flash]:visible').waitFor()
+  assert.deepEqual(await shownIds(page), ["talk", "t1", "t2", "t3"])
 }, 30_000)
 
 test.each([

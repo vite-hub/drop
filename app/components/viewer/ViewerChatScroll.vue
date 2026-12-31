@@ -7,7 +7,7 @@ async function reveal(id: string, block: ScrollLogicalPosition) {
   await nextTick()
   if (atEnd.value) scrollToEnd({ behavior: "instant" })
 }
-defineExpose({ atEnd, reveal })
+defineExpose({ atEnd, reveal, scrollToEnd: () => scrollToEnd({ behavior: "instant" }) })
 </script>
 
 <template>

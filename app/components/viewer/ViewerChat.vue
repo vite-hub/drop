@@ -274,6 +274,7 @@ async function deliver(body: string, files?: File[], mentions?: string[]) {
 const sendInThread = (id: string) => (body: string, files: File[], mentions: string[]) =>
   addReply(id, body, files, mentions, id)
 async function sendQuick(target: ChatReplyTarget, emoji: string) {
+  scroll()?.scrollToEnd()
   const sent = await send(target, emoji)
   if (!("value" in sent)) notify.alert("Couldn't send your reply", sent.error)
 }
@@ -297,7 +298,7 @@ async function show(id: string) {
   const item = byId.value.get(id)
   const inThread = item?.kind === "message" ? item.thread : undefined
   if (inThread) enterThread(inThread)
-  else thread.value = undefined
+  else if (id !== thread.value) thread.value = undefined
   await until(logVisible).toBe(true)
   if (item && isNew(item)) markRead([item])
   await nextTick()
@@ -340,9 +341,13 @@ async function showNew() {
   void scroll()?.reveal(first, "nearest")
 }
 watch(
-  [thread, reading],
-  () => {
+  [thread, reading, pageVisible],
+  (_now, [, , page]) => {
     if (!reading.value) return
+    if (page === "hidden" && !scroll()?.atEnd) {
+      firstNew.value = unreadHere.value[0]?.id ?? firstNew.value
+      return
+    }
     enteredAt = Date.now()
     void showNew()
   },
@@ -416,7 +421,7 @@ defineExpose({
       class="flex min-h-0 flex-1 flex-col"
       :data-view="view.id ?? ''"
     >
-      <MessageScroller class="min-h-0 flex-1">
+      <MessageScroller class="min-h-0 flex-1" :edge-threshold="32">
         <ViewerChatScroll ref="scrolls">
           <MessageScrollerContent
             :aria-label="view.id ? 'Thread' : 'Chat'"
@@ -695,6 +700,7 @@ defineExpose({
         :pin="pin"
         label="Message"
         :placeholder="placeholder"
+        @sent="scroll()?.scrollToEnd()"
         @draft-change="(id, pending) => emit('draftChange', id, pending)"
       />
       <ViewerPageComposer
@@ -705,6 +711,7 @@ defineExpose({
         :deliver="sendInThread(id)"
         label="Reply in the thread"
         placeholder="Reply in the thread…"
+        @sent="scroll()?.scrollToEnd()"
         @draft-change="(draftId, pending) => emit('draftChange', draftId, pending)"
       />
     </div>

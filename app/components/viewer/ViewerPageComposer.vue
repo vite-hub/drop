@@ -17,7 +17,7 @@ const {
   pin?: (body: string, files: File[], mentions: string[]) => void
 }>()
 const body = defineModel<string>({ default: "" })
-const emit = defineEmits<{ draftChange: [id: string, pending: boolean] }>()
+const emit = defineEmits<{ draftChange: [id: string, pending: boolean]; sent: [] }>()
 const draftId = useId()
 const { addPageComment, people, user, users } = injectDropComments()!
 const fields = injectSiteCommentFields()
@@ -58,6 +58,7 @@ async function send(sent: CommentComposerSubmit) {
     error.value = `Fill in ${missing.value.join(", ")}.`
     return
   }
+  emit("sent")
   if (pin) return pin(sent.body, sent.files, sent.mentions)
   sending.value++
   clear()
