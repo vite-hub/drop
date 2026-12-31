@@ -277,6 +277,28 @@ async function validatedMentions(
   return { mentions: ids, mentionNames }
 }
 
+async function savedMessage(
+  id: string,
+  dropId: string,
+  decision: DropDecision,
+  body: string,
+  mentions: string[] | null,
+  replyTo: string | null,
+) {
+  const [existing] = await db.select().from(dropPickMessages).where(eq(dropPickMessages.id, id))
+  if (!existing) return
+  if (
+    existing.dropId !== dropId ||
+    existing.questionId !== decision.id ||
+    existing.body !== body ||
+    existing.shared !== Boolean(decision.decide) ||
+    existing.replyTo !== replyTo ||
+    JSON.stringify(existing.mentions) !== JSON.stringify(mentions)
+  )
+    throw stale()
+  return existing
+}
+
 async function addMessage(
   drop: DropRow,
   who: Identity,
@@ -319,29 +341,24 @@ async function addMessage(
     replyTo: replyTo ?? null,
   }
   const insert = db.insert(dropPickMessages).values(row).onConflictDoNothing().returning({ id: dropPickMessages.id })
-  const [written, recipients] = row.mentions
-    ? await db.batch([insert, notifyMentions(row.id)])
-    : ([await insert, []] as const)
+  // SQLite changes() refers to the immediately preceding insert. A replay must not reopen a later resolution.
+  const reopen = db.delete(dropPickResolutions).where(and(resolution(drop.id, decision), sql`changes() = 1`))
+  const notify = row.mentions ? [notifyMentions(row.id)] : []
+  let written: { id: string }[]
+  let recipients: { id: string }[] | undefined
+  if (actor) [written, recipients] = await db.batch([insert, ...notify])
+  else [written, , recipients] = await db.batch([insert, reopen, ...notify])
   if (!written.length) {
     await afterSave(deleteImages(images), "image-delete", drop.id)
-    const [existing] = await db.select().from(dropPickMessages).where(eq(dropPickMessages.id, row.id))
-    if (
-      !existing ||
-      existing.dropId !== drop.id ||
-      existing.questionId !== decision.id ||
-      existing.body !== body ||
-      existing.shared !== row.shared ||
-      JSON.stringify(existing.mentions) !== JSON.stringify(row.mentions)
-    )
-      throw stale()
+    const existing = await savedMessage(row.id, drop.id, decision, body, row.mentions, row.replyTo)
+    if (!existing) throw stale()
     return toMessage(
       { ...existing, by: who.name, image: who.image },
       who,
       await answerImagesById(existing.images ?? []),
     )
   }
-  if (recipients.length) await notifyInbox(recipients.map(({ id }) => id))
-  if (!actor) await afterSave(reopenQuestion(drop.id, decision), "reopen-question", drop.id)
+  if (recipients?.length) await notifyInbox(recipients.map(({ id }) => id))
   return toMessage({ ...row, by: who.name, image: who.image }, who, await answerImagesById(images))
 }
 
@@ -474,6 +491,7 @@ export async function editAnswerMessage(
     eq(dropPicks.dropId, drop.id),
     eq(dropPicks.questionId, row.questionId),
     eq(dropPicks.voter, voterFor(row.shared, who)),
+    text ? sql`exists (select 1 from ${dropPickMessages} where ${mine})` : undefined,
   )
   const settle = [
     latest,
@@ -683,6 +701,18 @@ export async function changePick(
     undefined,
     true,
   )
+  // A receipt can expire while the message survives. Check it before replacing a newer pick or its images.
+  if (requestId && answer?.message) {
+    const existing = await savedMessage(
+      await deliveryHash([who.userId, requestId]),
+      drop.id,
+      decision,
+      answer.text?.trim() ?? "",
+      checked.mentions ?? null,
+      answer.replyTo ?? null,
+    )
+    if (existing) return { ok: true as const }
+  }
   const voter = voterFor(Boolean(decision.decide), who)
   const current = and(eq(drops.id, drop.id), eq(drops.version, version), eq(revisedAt, revision))!
   const post = async (body: string, images: string[], at?: number) => {

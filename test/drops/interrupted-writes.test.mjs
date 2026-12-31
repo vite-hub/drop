@@ -151,6 +151,7 @@ const changes = {
   "answer a question in words": async () => {
     insertDrop("doc", { decisions: JSON.stringify([layout]) })
     const answer = { question: "layout", options: [], text: "Mine", message: true }
+    sql.exec("INSERT INTO drop_pick_resolutions (drop_id, question_id, at) VALUES ('doc', 'layout', 1)")
     const key = crypto.randomUUID()
     let sent = false
     return () => {
@@ -223,6 +224,7 @@ async function seen() {
       .prepare(`SELECT body, ${images} images FROM vitehub_comment_messages m ORDER BY created_at, id`)
       .all(),
     answers: sql.prepare("SELECT choices, text FROM drop_picks").all(),
+    resolved: sql.prepare("SELECT question_id FROM drop_pick_resolutions").all(),
     said: sql.prepare("SELECT body FROM drop_pick_messages").all(),
     drafts: await Promise.all(drafts.map(async (key) => JSON.parse(await text(key)).markdown)),
   }

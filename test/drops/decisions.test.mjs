@@ -1665,7 +1665,11 @@ test("an answer retried after its receipt was lost and a new version came is sti
   await put(id, who, answer, query, headers)
   sql.exec("DELETE FROM vitehub_idempotency_keys")
   sql.prepare("UPDATE drops SET version = 2 WHERE id = ?").run(id)
+  await put(id, who, { question: "layout", options: [0], text: "Newer" }, "?v=2")
+  const pick = () => sql.prepare("SELECT * FROM drop_picks WHERE drop_id = ?").get(id)
+  const newer = pick()
   await put(id, who, answer, query, headers)
+  assert.deepEqual(pick(), newer)
   assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_pick_messages WHERE drop_id = ?").get(id).n, 1)
 })
 
@@ -1675,8 +1679,10 @@ test("an edit to an answer deleted in another tab says the answer is gone", asyn
   state.holdWrites = async () => {
     state.holdWrites = undefined
     sql.exec("DELETE FROM drop_pick_messages")
+    sql.exec("UPDATE drop_picks SET text = 'Replacement'")
   }
   await assert.rejects(patch(id, message.id, who, "Mine, longer"), { status: 404 })
+  assert.equal(sql.prepare("SELECT text FROM drop_picks").get()?.text, "Replacement")
 })
 
 test("a queued clear removes the answer only for the account that saved it, and can be retried", async () => {
