@@ -13,6 +13,7 @@ type Tab =
   | "actions"
   | "activity"
   | "details"
+  | "shortcuts"
 const props = defineProps<{
   tab: Tab | "launcher" | null
   review: boolean
@@ -25,6 +26,7 @@ const props = defineProps<{
   actions?: boolean
   inbox?: boolean
   details?: boolean
+  shortcuts?: boolean
 }>()
 const emit = defineEmits<{
   launcher: []
@@ -39,6 +41,7 @@ const emit = defineEmits<{
   actions: []
   activity: []
   details: []
+  shortcuts: []
   peek: []
 }>()
 const Icon = resolveComponent("Icon")
@@ -53,6 +56,7 @@ const all = [
   { id: "activity", label: "Activity", icon: () => h(Icon, { name: "i-mingcute-history-line" }) },
   { id: "details", label: "Details", icon: () => h(Icon, { name: "i-mingcute-information-line" }) },
   { id: "actions", label: "Tools", icon: () => h(Icon, { name: "i-mingcute-settings-6-line" }) },
+  { id: "shortcuts", label: "Shortcuts", icon: () => h(Icon, { name: "i-mingcute-keyboard-line" }) },
 ]
 const homeSurface = computed(() =>
   props.home
@@ -81,13 +85,16 @@ const surfaces = computed(() => [
                   ? props.actions
                   : id === "activity" || id === "details"
                     ? props.details
-                    : props.chat,
+                    : id === "shortcuts"
+                      ? props.shortcuts
+                      : props.chat,
       )
     : []),
 ])
 const workbench = useTemplateRef<{
   $el: HTMLElement
   openSurface: (id: string) => void
+  closeSurface: (id: string) => void
   locateSurface: (id: string) => { kind: string } | null
 }>("workbench")
 const placed = (id: Tab) => ["column", "window"].includes(workbench.value?.locateSurface(id)?.kind ?? "")
@@ -154,7 +161,11 @@ function grip(event: PointerEvent) {
   if (event.target.matches('[data-slot="workbench-panel"]') || (header && !event.target.closest("button")))
     sheet.handle.pointerdown(event)
 }
-defineExpose({ sheet, commentsPlaced: computed(() => placed("comments")) })
+defineExpose({
+  sheet,
+  commentsPlaced: computed(() => placed("comments")),
+  closeTab: (id: Tab) => workbench.value?.closeSurface(id),
+})
 </script>
 
 <template>
@@ -198,7 +209,9 @@ defineExpose({ sheet, commentsPlaced: computed(() => placed("comments")) })
                         ? emit('activity')
                         : $event === 'details'
                           ? emit('details')
-                          : emit('comments')
+                          : $event === 'shortcuts'
+                            ? emit('shortcuts')
+                            : emit('comments')
     "
     @update:panel-open="$event ? emit('launcher') : emit('close')"
   >
@@ -237,6 +250,7 @@ defineExpose({ sheet, commentsPlaced: computed(() => placed("comments")) })
     <template v-if="chat" #surface-chat><slot name="chat" /></template>
     <template v-if="details" #surface-activity><slot name="activity" :placed="placed('activity')" /></template>
     <template v-if="details" #surface-details><slot name="details" :placed="placed('details')" /></template>
+    <template v-if="shortcuts" #surface-shortcuts><slot name="shortcuts" :placed="placed('shortcuts')" /></template>
     <template v-if="actions" #surface-actions><slot name="actions" /></template>
     <template v-if="phoneSheet" #panel-controls>
       <button aria-label="Close" class="sheet-close" type="button" @click="close">

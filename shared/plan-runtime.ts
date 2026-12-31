@@ -2729,7 +2729,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (lastQuote && (key === "c" || key === "e")) { e.preventDefault(); return post({ type: "key", key }); }
     // Shift+D is Download and D is Draft, so the frame keeps them apart.
     if (key === "d" && e.shiftKey) post({ type: "key", key: "D", tool });
-    else if (/^[vrsuxbpatzjklmd[1-9]$/.test(key) || (tool === "mark" && key === "]")) post({ type: "key", key, tool });
+    else if (/^[vrsuxbpatzjklmd?[1-9]$/.test(key) || (tool === "mark" && key === "]")) post({ type: "key", key, tool });
     // An image's page (the one Drop takes point comments on) has no use for ← and →: Drop moves to the folder's next image.
     if (pointComments && (e.key === "ArrowLeft" || e.key === "ArrowRight")) post({ type: "key", key: e.key });
   });

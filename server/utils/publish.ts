@@ -31,7 +31,7 @@ import {
   toSummary,
 } from "./drops"
 import { liveRevision } from "./drops/revision"
-import { updateDrop } from "./drop-update"
+import { requireMetadataChange, updateDrop } from "./drop-update"
 import { embedSection, embedWarnings, privateEmbeds } from "./embed-access"
 import { planPlacement, requireFolder } from "./folders"
 import type { Identity } from "./identity"
@@ -76,7 +76,7 @@ export const PublishInput = v.object({
     v.pipe(
       v.boolean(),
       v.description(
-        'Set true only when the user requested a completion notice. Sends the finished Drop to their own Inbox for review. Leave off for drafts and progress updates. If the result includes image upload URLs, no notice is sent; after uploading every image, call notify_user with kind: "review", the dropId, and a message body, without to.',
+        'Set true only when the user asked for a notice in Drop or their Inbox. "Let me know" alone means a reply in the chat. Sends the finished Drop to their own Inbox for review. Leave off for drafts and progress updates. If the result includes image upload URLs, no notice is sent; after uploading every image, call notify_user with kind: "review", the dropId, and a message body, without to.',
       ),
     ),
   ),
@@ -286,7 +286,7 @@ export const PublishInput = v.object({
       v.minLength(1),
       v.metadata({ maxLength: MAX_CHANGELOG }),
       v.description(
-        'Preferred over note for versioned drops. This version\'s line in the history, like a commit message: for a new drop what it is, for a next version what changed and which comments it answers. People read it in Activity, beside a diff against the version before. It is the only place that says what changed: the content never does. Leave out of the content an opening or section on what changed, quotes of the parts you rewrote, words that only make sense next to the last version ("now", "no longer", "updated"), and a version number in the title, unless the person asks for it there or the drop is itself a changelog.',
+        'Required unless you pass note, and preferred over it for versioned drops. This version\'s line in the history, like a commit message: for a new drop what it is, for a next version what changed and which comments it answers. People read it in Activity, beside a diff against the version before. It is the only place that says what changed: the content never does. Leave out of the content an opening or section on what changed, quotes of the parts you rewrote, words that only make sense next to the last version ("now", "no longer", "updated"), and a version number in the title, unless the person asks for it there or the drop is itself a changelog.',
       ),
     ),
   ),
@@ -295,7 +295,9 @@ export const PublishInput = v.object({
       v.string(),
       v.minLength(1),
       v.metadata({ maxLength: MAX_NOTE }),
-      v.description("Preferred over changelog for a link or site: what the page is."),
+      v.description(
+        "Required for a link or site unless you pass changelog, and preferred over it there: what the page is.",
+      ),
     ),
   ),
   lifetime: v.optional(
@@ -562,15 +564,12 @@ async function publishDrop(
       status: 400,
       message: `previous is a ${previous.kind}, which has no versions. Change it with update_drop.`,
     })
+  if (previous && (input.folder || input.share || input.slug))
+    requireMetadataChange(previous, { share: input.share, folder: input.folder || undefined })
+  const movesTo = previous && input.folder ? await requireFolder(input.folder, who, event, previous) : null
   let place = placeNew
   if (previous && input.position) {
-    if (input.folder && !permissions(previous, who).manage)
-      throw new HTTPError({ status: 404, statusText: "No drop with that id." })
-    const target = input.folder
-      ? await requireFolder(input.folder, who, event, previous)
-      : previous.parentId
-        ? await requireFolder(previous.parentId, who, event)
-        : null
+    const target = movesTo ?? (previous.parentId ? await requireFolder(previous.parentId, who, event) : null)
     place = await planPlacement(target, previous.id, input.position)
   }
   let resources = links && addedResources(previous, links)

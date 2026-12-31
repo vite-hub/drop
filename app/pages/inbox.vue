@@ -64,10 +64,6 @@ const backLabel = "Back to Inbox"
 
 const groups = computed(() => inboxGroups(items.value))
 const selected = computed(() => items.value.find((item) => item.id === itemId.value))
-const conversationTarget = computed(() => {
-  const id = conversationId.value
-  return id ? items.value.find((item) => item.conversationId === id && !item.recipientName) : undefined
-})
 watch(
   () => selected.value?.id,
   () => {
@@ -421,7 +417,7 @@ defineShortcuts({ escape: () => (detail.value && (!wide.value || conversationId.
     >
       <template #body>
         <div class="flex min-h-0 flex-1 flex-col">
-          <div class="flex h-12 shrink-0 items-center gap-1 border-b border-default px-2">
+          <div class="flex h-12 shrink-0 items-center gap-1 px-2">
             <SidebarToggle class="lg:hidden" />
             <SidebarExpand />
             <h1 class="flex items-center gap-1.5 px-2 text-sm font-medium text-highlighted">
@@ -550,9 +546,7 @@ defineShortcuts({ escape: () => (detail.value && (!wide.value || conversationId.
                 @drop="openDrop"
                 @painted="swipe.painted"
                 @replied="act"
-              >
-                <InboxDone :item="conversationTarget" :restore="done" :finish="finish" />
-              </InboxConversation>
+              />
               <InboxEnd v-else :count="rows.length">
                 <UiButton
                   class="mt-2 pointer-coarse:min-h-11"

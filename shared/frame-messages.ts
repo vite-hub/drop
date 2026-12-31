@@ -247,6 +247,7 @@ export const FrameMessage = v.variant("type", [
       "m",
       "d",
       "D",
+      "?",
       "[",
       "]",
       "ArrowLeft",

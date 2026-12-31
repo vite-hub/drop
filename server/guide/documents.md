@@ -22,7 +22,7 @@ Lead with the outcome, recommendation, or instruction. Keep only context that ch
 
 ## A next version
 
-A next version is the whole document as it stands now, for a reader who never saw the last one. Drop keeps the history: the `changelog` you publish with, at most 200 characters, says what changed, and people read it in Activity beside a diff against the version before.
+A next version is the whole document as it stands now, for a reader who never saw the last one. Drop keeps the history: the `changelog` you publish with, at most 200 characters, says what changed, and people read it in Activity beside a diff against the version before. Every publish needs one, the first version too, where it says what the document is.
 
 Keep these out of the document:
 

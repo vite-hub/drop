@@ -454,7 +454,7 @@ test("a Human only block shows the person's text, then a suggestion with its wri
   const [first, second] = html.split('<section class="drop-draft"').slice(1)
   assert.match(
     first,
-    /^ aria-label="Human only" id="draft-d1" data-draft="d1"><span class="drop-draft-label" title="Written by Fran\. [^"]*Agents can’t change it\."><svg/,
+    /^ aria-label="Human only" id="draft-d1" data-draft="d1"><span class="drop-draft-label" role="img" aria-label="Human only" tabindex="0" title="Written by Fran\. [^"]*Agents can’t change it\."><svg/,
   )
   assert.match(
     first,

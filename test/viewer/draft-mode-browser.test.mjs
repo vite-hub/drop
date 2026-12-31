@@ -164,6 +164,27 @@ test("the open box reports where it moves as the page scrolls, and leaving draft
   await page.close()
 })
 
+test("a Human only block shows its icon on the border, and its name on hover or keyboard focus", async () => {
+  const { page, frame } = await open()
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  const block = frame.locator("section[data-draft='d1']")
+  const label = block.getByRole("img", { name: "Human only" })
+  const nameWidth = () => label.locator("span").evaluate((name) => name.offsetWidth)
+  const [icon, box] = await Promise.all([label.locator("svg").boundingBox(), block.boundingBox()])
+  assert.ok(Math.abs(icon.y + icon.height / 2 - box.y) <= 1, "the border runs through the icon")
+  assert.equal(await block.evaluate((el) => getComputedStyle(el).marginTop), "24px")
+  assert.equal(await nameWidth(), 0)
+  await label.hover()
+  assert.ok((await nameWidth()) > 50)
+  await page.mouse.move(0, 0)
+  assert.equal(await nameWidth(), 0)
+  await frame.locator("a[href='https://example.com/map']").first().focus()
+  await page.keyboard.press("Tab")
+  assert.equal(await label.evaluate((el) => el === document.activeElement), true)
+  assert.ok((await nameWidth()) > 50)
+  await page.close()
+})
+
 test("D in the page is Drop's Human only key, and Shift+D its Download key", async () => {
   const { page, frame } = await open()
   await frame.locator("p", { hasText: "Packing list" }).click()
