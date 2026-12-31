@@ -48,6 +48,10 @@ export function logError(event: H3Event | undefined, error: unknown, fields: Rec
   background.error({ ...fields, error: { name: failure.name, message: failure.message, stack: failure.stack } })
 }
 
+export async function afterSave(work: Promise<unknown>, action: string, drop?: string) {
+  await work.catch((error: unknown) => background.error({ action, drop, error: String(error) }))
+}
+
 export function afterResponse(event: H3Event | undefined, work: Promise<unknown>, action: string) {
   const safe = work.catch((error: unknown) => logError(event, error, { action }))
   const request = typeof event?.req.waitUntil === "function" ? event.req : event?.context.dropPage?.req

@@ -27,16 +27,6 @@ function onListKey(event: KeyboardEvent) {
   if (!digit) pick("canvas")
   else if (Number(event.key) <= count.value) pick(Number(event.key) - 1)
 }
-function key(event: KeyboardEvent) {
-  if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return
-  const n = Number(event.key)
-  if (/^[1-9]$/.test(event.key) && n <= count.value) emit("command", "show", n - 1)
-  else if (event.key === "ArrowLeft") emit("command", "prev")
-  else if (event.key === "ArrowRight") emit("command", "next")
-  else if (event.key === "Escape") emit("command", "canvas")
-  else return
-  event.preventDefault()
-}
 </script>
 
 <template>
@@ -46,7 +36,7 @@ function key(event: KeyboardEvent) {
     data-items-tab
     data-state="tab"
     role="group"
-    @keydown="key"
+    @keydown="pickerKey($event, count, emit)"
   >
     <UiPopover
       v-model:open="listOpen"
