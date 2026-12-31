@@ -12,7 +12,6 @@ const props = defineProps<{
   place: DraftPlace
   storageKey: string
   saving: boolean
-  part?: "notes" | "reply"
 }>()
 const emit = defineEmits<{ commit: [markdown: string]; discard: []; size: [height: number] }>()
 
@@ -21,7 +20,8 @@ const codec = createEditorCodec({ kit: { starterKit: { ...LIVE_EDITOR_KIT.starte
 const root = useTemplateRef<HTMLElement>("root")
 const editor = shallowRef<Editor>()
 const height = ref(0)
-let committing = false
+let committing: Promise<boolean> | undefined
+let hasText = Boolean(props.source.trim())
 let baseline = ""
 let storing: ReturnType<typeof setTimeout> | undefined
 
@@ -42,17 +42,16 @@ async function store(current: Editor) {
   } catch {}
 }
 
-async function commit() {
+async function save() {
   const current = editor.value
-  if (!current || committing || props.saving) return
-  committing = true
-  try {
-    const markdown = await markdownOf(current)
-    emit("commit", markdown === baseline ? props.source.trim() : markdown)
-  } finally {
-    committing = false
-  }
+  if (!current || props.saving) return hasText
+  const markdown = await markdownOf(current)
+  const notes = markdown === baseline ? props.source.trim() : markdown
+  hasText = Boolean(notes)
+  emit("commit", notes)
+  return hasText
 }
+const commit = () => (committing ??= save().finally(() => (committing = undefined)))
 
 const DraftKeys = Extension.create({
   name: "dropDraftKeys",
@@ -84,18 +83,10 @@ onMounted(async () => {
   const content = stored === null ? original : await codec.fromMarkdown(stored)
   if (!root.value) return
   const current = new Editor({
-    extensions: [
-      ...codec.extensions(),
-      Placeholder.configure({
-        placeholder:
-          props.part === "reply"
-            ? "Write reply. Ctrl+Enter for a new paragraph."
-            : "Add notes. Ctrl+Enter for a new paragraph.",
-      }),
-      DraftKeys,
-    ],
+    extensions: [...codec.extensions(), Placeholder.configure({ placeholder: "Write or paste here…" }), DraftKeys],
     content,
     autofocus: "end",
+    editorProps: { attributes: { "aria-label": "Your text" } },
   })
   current.on("update", () => {
     clearTimeout(storing)
@@ -153,54 +144,45 @@ defineExpose({ commit })
     :style="style"
     data-draft-notes-editor
   >
-    <section class="drop-draft drop-draft-overlay pointer-events-auto" :style="clipStyle">
-      <div
-        class="drop-draft-notes"
-        :data-part="part ?? 'notes'"
-        :data-saving="saving ? '' : undefined"
-        :aria-busy="saving"
-      >
-        <ViewerEditorContent
-          v-if="editor && root"
-          typeset
-          :editor="editor"
-          :accept="refuseFiles"
-          :toolbar-host="root"
-        />
-      </div>
-    </section>
+    <div
+      class="drop-draft-notes pointer-events-auto"
+      :style="clipStyle"
+      :data-saving="saving ? '' : undefined"
+      :aria-busy="saving"
+    >
+      <ViewerEditorContent v-if="editor && root" :editor="editor" :accept="refuseFiles" :toolbar-host="root" />
+    </div>
   </div>
 </template>
 
 <style scoped>
-.typeset .drop-draft.drop-draft-overlay {
-  display: block;
-  margin: 0;
+[data-draft-notes-editor] {
+  --comark-font: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --comark-grain: none;
+  --typeset-size: 15px;
 }
 
-.typeset .drop-draft-overlay .drop-draft-notes {
-  min-height: 2.25rem;
-  box-shadow: 0 0 0 2px var(--drop-draft-line);
-}
-
-/* A reply reads as it does in the doc, upright and in the text colour, over the reply box the doc still draws. */
-.typeset .drop-draft-overlay .drop-draft-notes[data-part="reply"] {
-  padding: 0;
-  border-radius: 0;
-  background: transparent;
-  color: var(--foreground);
-  font-style: normal;
-}
-
-.drop-draft-overlay .drop-draft-notes[data-saving] {
+.drop-draft-notes[data-saving] {
   opacity: 0.6;
 }
 
-.drop-draft-overlay :deep(.ProseMirror) {
+.drop-draft-notes :deep(.ProseMirror) {
   outline: none;
 }
 
-.drop-draft-overlay :deep(.ProseMirror p.is-editor-empty:first-child::before) {
+.drop-draft-notes :deep(.ProseMirror > *) {
+  margin-block: 0.5em;
+}
+
+.drop-draft-notes :deep(.ProseMirror > :first-child) {
+  margin-top: 0;
+}
+
+.drop-draft-notes :deep(.ProseMirror > :last-child) {
+  margin-bottom: 0;
+}
+
+.drop-draft-notes :deep(.ProseMirror p.is-editor-empty:first-child::before) {
   content: attr(data-placeholder);
   float: left;
   height: 0;
