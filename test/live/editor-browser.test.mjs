@@ -56,7 +56,7 @@ async function editorBundle() {
         if (await buffer.wait()) window.location.hash = "next"
       }
       const app = createApp({render: () => h(Viewer, {
-        editor, firstKeys, commands: buffer.commands, synced: synced.value, refused: refused.value, dropId: "example", comments: [], popover: null, marked: false, shownWhileHidden: [],
+        editor, firstKeys, commands: buffer.commands, synced: synced.value, refused: refused.value, dropId: "example", comments: window.comments ?? [], popover: null, marked: true, shownWhileHidden: [],
         onFocused: inserted => { window.handoff = inserted; window.focusedAtHandoff = editor.view.hasFocus(); window.buffered = buffer.finish(inserted) },
         onEscape: () => { window.leftEditor = true },
         source: "The **coast**.\\n\\nThe **coast**.\\n",
@@ -94,14 +94,37 @@ async function editorBundle() {
 test("the editor handles handoff, reconnect and refusal", { timeout: 60000 }, async () => {
   const script = await editorBundle()
   const browser = await chromium.launch()
-  async function openEditor() {
+  async function openEditor(comments = []) {
     const page = await browser.newPage()
     await page.setContent('<textarea></textarea><div id="app"></div>')
+    await page.evaluate((items) => {
+      window.comments = items
+    }, comments)
     await page.addScriptTag({ content: script })
     await page.waitForFunction(() => window.sync !== undefined)
     return page
   }
   try {
+    const repeated = await openEditor([
+      { id: "second", kind: "text", quote: "coast", selector: "article > p:nth-of-type(2)", resolved: false },
+    ])
+    await repeated.evaluate(() => window.sync(true))
+    await repeated.waitForSelector(".ProseMirror:focus")
+    await repeated.waitForFunction(() => CSS.highlights.get("vh-comment")?.size === 1)
+    await repeated.evaluate(() => {
+      window.beforeInsert = CSS.highlights.get("vh-comment")
+      const { editor } = document.querySelector(".ProseMirror")
+      editor.commands.insertContentAt(0, "<p>The <strong>coast</strong>.</p>")
+    })
+    await repeated.waitForFunction(() => {
+      if (CSS.highlights.get("vh-comment") === window.beforeInsert) return false
+      const [range] = CSS.highlights.get("vh-comment")
+      return (
+        range?.startContainer.parentElement.closest("p") === document.querySelector(".ProseMirror p:nth-of-type(3)")
+      )
+    })
+    await repeated.close()
+
     const page = await openEditor()
     await page.keyboard.type("old ")
     await page.evaluate(() => window.sync(true))

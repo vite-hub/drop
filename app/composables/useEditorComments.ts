@@ -39,7 +39,7 @@ export function useEditorComments(
   const text = createCommentText()
   const targets = createCommentTargets()
   let draft: { from: number; to: number } | undefined
-  let found: { comment: DropComment; range: Range }[] = []
+  let found: { comment: DropComment; range: Range; from: number; to: number; content: string }[] = []
 
   function locate({ view }: Editor, exact: string, { prefix = "", suffix = "" } = {}, selector = "") {
     const path = selector.split(/\s*>\s*/)
@@ -75,9 +75,21 @@ export function useEditorComments(
     const current = editor()
     if (!current || current.isDestroyed) return
     const quoted = options.comments().filter((comment) => comment.kind === "text" && comment.quote)
+    const previous = new Map(found.map((item) => [item.comment.id, item]))
+    const { view } = current
+    const content = (from: number, to: number) => view.state.doc.textBetween(from, to, " ", " ")
     found = quoted.flatMap((comment) => {
+      // A block selector can point to an identical neighbour after an insertion.
+      const saved = previous.get(comment.id)
+      if (saved && saved.comment.quote === comment.quote && saved.from < saved.to) {
+        const { from, to } = saved
+        if (content(from, to) === saved.content) return [{ ...saved, comment, range: rangeOf(current, from, to) }]
+      }
       const range = locate(current, comment.quote!, comment.quoteContext, comment.selector)
-      return range ? [{ comment, range }] : []
+      if (!range) return []
+      const from = view.posAtDOM(range.startContainer, range.startOffset)
+      const to = view.posAtDOM(range.endContainer, range.endOffset)
+      return [{ comment, range, from, to, content: content(from, to) }]
     })
     options.unplaced(new Set(quoted.filter((one) => !found.some(({ comment }) => comment === one)).map(({ id }) => id)))
     place()
@@ -98,11 +110,16 @@ export function useEditorComments(
   function moved({ transaction }: { transaction: Transaction }) {
     if (!transaction.docChanged) return
     if (draft) draft = { from: transaction.mapping.map(draft.from), to: transaction.mapping.map(draft.to) }
+    for (const item of found) {
+      item.from = transaction.mapping.map(item.from, 1)
+      item.to = transaction.mapping.map(item.to, -1)
+    }
     void markSoon()
   }
   watch(
     editor,
     (current, _, onCleanup) => {
+      found = []
       if (!current) return
       current.on("transaction", moved)
       onCleanup(() => current.off("transaction", moved))
