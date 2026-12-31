@@ -3540,7 +3540,7 @@ const shortcutGroups = computed(() =>
       markdown: pillKey("markdown", copiesMarkdown.value && !canMove.value),
       download: pillKey("download", Boolean(drop.value.url)),
       folder: folderShown.value && folderItems.value.length > 1,
-      folderList: folderShown.value && !folderTabs.value,
+      folderList: folderShown.value,
       zen: pillKey("zen"),
       editing: editing.value,
     },

@@ -84,7 +84,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       { keys: ["Shift+D"], label: "Download original", where: "A drop with a file", on: "download" },
       { keys: ["j"], label: "Next drop in the folder", where: "A drop in a folder", on: "folder" },
       { keys: ["k"], label: "Previous drop in the folder", where: "A drop in a folder", on: "folder" },
-      { keys: ["["], label: "Show the folder's drops", where: "When folder tabs are hidden", on: "folderList" },
+      { keys: ["["], label: "Show the folder's drops", where: "A drop in a folder", on: "folderList" },
       { keys: ["z"], label: "Zen mode", on: "zen" },
       { keys: ["meta", "s"], label: "Save now", where: "The live editor", on: "editing" },
     ],
