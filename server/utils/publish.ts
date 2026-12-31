@@ -76,7 +76,7 @@ export const PublishInput = v.object({
     v.pipe(
       v.boolean(),
       v.description(
-        'Set true only when the user requested a completion notice. Sends the finished Drop to their own Inbox for review. Leave off for drafts and progress updates. If the result includes image upload URLs, no notice is sent; after uploading every image, call notify_user with kind: "review", the dropId, and a message body, without to.',
+        'Set true only when the user asked for a notice in Drop or their Inbox. "Let me know" alone means a reply in the chat. Sends the finished Drop to their own Inbox for review. Leave off for drafts and progress updates. If the result includes image upload URLs, no notice is sent; after uploading every image, call notify_user with kind: "review", the dropId, and a message body, without to.',
       ),
     ),
   ),
