@@ -212,7 +212,7 @@ Visible to owners, admins, teammates with access, and signed-in commenters on pu
 
 ## Edit together {#edit}
 
-If you can edit a Markdown doc, click the text and type. To start from the keyboard, open **More** and choose **Edit document**. You can see other editors' cursors and keystrokes as they happen. Type `/` for blocks, `@` to mention someone on this Drop, and `:` for an emoji. The review bar stays in place. Choose **Comments** to comment on the latest text.
+If you can edit a Markdown doc, click the text and type. To start from the keyboard, open **More** and choose **Edit document**. You can see other editors' cursors and keystrokes as they happen. Type `/` for blocks, `@` to mention someone on this Drop, and `:` for an emoji. Select text, before or while you edit, to comment on it or format it. **Comments** and **Chat** open beside the text, and you can keep typing.
 
 Drop auto-publishes when you pause: your first edit starts a version and follow-up edits update it for five minutes. A new version starts when someone else edits, multiple people save together, an agent publishes, or you edit an approved version. Only the latest version is editable; components, footnotes, and suggested edits stay intact (docs that cannot round-trip cleanly stay read-only).
 

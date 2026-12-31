@@ -1,16 +1,25 @@
 <script setup lang="ts">
 import { CommentComposer, type CommentComposerSubmit } from "vite-hub/ui"
 import { COMMENT_IMAGE_TYPES } from "#shared/schemas"
+import type { Sent } from "~/composables/useDrop"
 
-const { label = "Comment on this item", placeholder } = defineProps<{ label?: string; placeholder?: string }>()
+const {
+  label = "Comment on this item",
+  placeholder,
+  deliver,
+} = defineProps<{
+  label?: string
+  placeholder?: string
+  deliver?: (body: string, files: File[], mentions: string[]) => Promise<Sent<unknown>>
+}>()
+const body = defineModel<string>({ default: "" })
 const emit = defineEmits<{ draftChange: [id: string, pending: boolean] }>()
 const draftId = useId()
 const { addPageComment, people, user, users } = injectDropComments()!
 const fields = injectSiteCommentFields()
-const missing = computed(() => fields?.missing.value ?? [])
+const missing = computed(() => (deliver ? [] : (fields?.missing.value ?? [])))
 const images = useImagePicks()
 const files = images.files
-const body = ref("")
 const mentions = ref<string[]>([])
 const error = ref<string>()
 const root = useTemplateRef<HTMLElement>("root")
@@ -35,7 +44,7 @@ async function send(sent: CommentComposerSubmit) {
   mentions.value = []
   images.clear()
   try {
-    const saved = await addPageComment(sent.body, sent.files, sent.mentions)
+    const saved = await (deliver ?? addPageComment)(sent.body, sent.files, sent.mentions)
     if ("value" in saved) return
     body.value = [sent.body, body.value].filter(Boolean).join("\n")
     mentions.value = [...new Set([...sent.mentions, ...mentions.value])]
@@ -50,7 +59,7 @@ defineExpose({ focus: () => root.value?.querySelector("textarea")?.focus({ preve
 
 <template>
   <section ref="root" :aria-label="label" class="flex flex-col" data-page-composer>
-    <LazyViewerCommentFields v-if="fields?.schema.value && !empty" class="px-3 pt-1.5" />
+    <LazyViewerCommentFields v-if="!deliver && fields?.schema.value && !empty" class="px-3 pt-1.5" />
     <CommentComposer
       v-model="body"
       v-model:files="files"

@@ -21,7 +21,6 @@ const props = defineProps<{
   version?: number
   busy?: boolean
   readonly?: boolean
-  inChat?: boolean
   fullScreenOnPhone?: boolean
   hidden?: boolean
 }>()
@@ -737,13 +736,6 @@ function nextOpen(from: number) {
                   @transitionend="fades"
                 >
                   <div ref="panelClips" class="panel-in">
-                    <p
-                      v-if="inChat && !decision.columns && optionRows[index]?.length"
-                      class="flex items-center gap-1 px-2 pb-1 text-xs text-muted"
-                    >
-                      <Icon name="i-mingcute-chart-bar-line" class="size-3.5" />
-                      {{ decision.multiple ? "Choose one or more" : "Choose one" }}
-                    </p>
                     <ol
                       class="opts"
                       :class="decision.columns ? 'cards' : undefined"
@@ -773,7 +765,7 @@ function nextOpen(from: number) {
                             <svg v-if="chosen(index, at)" aria-hidden="true" viewBox="0 0 24 24">
                               <path d="M20 6 9 17l-5-5" />
                             </svg>
-                            <template v-else-if="!inChat || decision.columns">{{ at + 1 }}</template>
+                            <template v-else>{{ at + 1 }}</template>
                           </span>
                           <span class="body">
                             <span class="t">

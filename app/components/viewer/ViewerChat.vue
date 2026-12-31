@@ -9,135 +9,394 @@ import {
   MessageScrollerViewport,
 } from "vite-hub/ui"
 import "vite-hub/ui/styles/chat.css"
-import type { DropComment } from "#shared/types"
+import type { ComponentPublicInstance } from "vue"
+import type ViewerPoll from "~/components/viewer/ViewerPoll.vue"
+import type { DocHeaderWho } from "#shared/doc-header"
+import { isEmoji } from "#shared/emoji"
+import type { DropComment, DropDetail, DropPick } from "#shared/types"
+import type { Sent } from "~/composables/useDrop"
+
+const QuestionMarkdown = defineAsyncComponent(() =>
+  import("~/components/viewer/question-markdown").then((module) => module.QuestionMarkdown),
+)
 
 const props = defineProps<{
   comments: DropComment[]
-  decisions: Parameters<typeof chatItems>[0]["decisions"]
+  decisions: NonNullable<DropDetail["decisions"]>
+  picks: (DropPick | null)[]
   askedAt: number
+  asker: DocHeaderWho
   owner: boolean
+  version: number
+  draftScope?: string
+  busy?: boolean
+  readonly?: boolean
   variants?: { id: string; label: string }[]
 }>()
 const emit = defineEmits<{
   openComment: [comment: DropComment]
   draftChange: [id: string, pending: boolean]
+  answer: [index: number, value: DecisionAnswer | null, onSaved?: (saved: boolean) => void]
+  edit: [index: number, id: string, body: string, mentions: string[]]
+  resolve: [index: number, resolved: boolean]
 }>()
+const shown = defineModel<number>("shown", { default: 0 })
 
 const items = computed(() =>
   chatItems({
     comments: props.comments,
     decisions: props.decisions,
     askedAt: props.askedAt,
+    asker: {
+      name: props.asker.agent?.label ?? props.asker.name,
+      image: props.asker.image,
+      agent: Boolean(props.asker.agent),
+    },
     owner: props.owner,
     variants: props.variants,
   }),
 )
 const day = new Intl.DateTimeFormat(undefined, { weekday: "long", month: "short", day: "numeric" })
+const clock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" })
 const relative = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" })
 function dayLabel(at: number) {
   const days = Math.round((new Date(at).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 86_400_000)
   return days > -2 ? relative.format(days, "day").replace(/^./, (c) => c.toUpperCase()) : day.format(at)
 }
-const firstQuestion = computed(() => items.value.find((item) => item.kind === "question" && !item.replaced)?.id)
-type Item = (typeof items.value)[number]
-const same = (before: Item | undefined, item: Item | undefined) =>
-  before?.kind === "message" &&
-  item?.kind === "message" &&
-  before.mine === item.mine &&
-  before.from === item.from &&
-  new Date(before.at).toDateString() === new Date(item.at).toDateString()
-const rows = computed(() => {
-  return items.value
-    .map((item, index) => {
-      const before = items.value[index - 1]
-      const newDay = !before || new Date(before.at).toDateString() !== new Date(item.at).toDateString()
-      const turn = before?.kind !== "message" || item.kind !== "message" || before.mine !== item.mine
-      return {
-        item,
-        day: newDay ? dayLabel(item.at) : undefined,
-        sender:
-          item.kind === "message" && !item.mine && (newDay || turn || before?.from !== item.from)
-            ? item.from
-            : undefined,
-        gap: Boolean(before) && turn,
-        joined: { before: same(before, item), after: same(item, items.value[index + 1]) },
-      }
-    })
-    .filter(({ item }) => item.kind === "message" || item.replaced || item.id === firstQuestion.value)
+const sameDay = (a: ChatItem, b: ChatItem) => new Date(a.at).toDateString() === new Date(b.at).toDateString()
+const sameRun = (a: ChatItem | undefined, b: ChatItem | undefined) =>
+  Boolean(a && b) &&
+  a!.mine === b!.mine &&
+  a!.from.name === b!.from.name &&
+  a!.from.agent === b!.from.agent &&
+  sameDay(a!, b!)
+const quickAsk = computed(() => {
+  const at = items.value.findLastIndex((item) => item.kind === "message" && item.quickReplies)
+  return items.value.slice(at + 1).some((item) => item.mine) ? undefined : items.value[at]?.id
 })
-const ids = computed(() => rows.value.map(({ item }) => item.id))
+const byId = computed(() => new Map(items.value.map((item) => [item.id, item])))
+const rows = computed(() =>
+  items.value.map((item, index) => {
+    const before = items.value[index - 1]
+    const message = item.kind === "message" ? item : undefined
+    const chips = item.id === quickAsk.value ? message?.quickReplies : undefined
+    const quote = message?.quotes ? byId.value.get(message.quotes) : undefined
+    return {
+      item,
+      message,
+      question: item.kind === "question" ? item : undefined,
+      decision: item.kind === "question" && item.index !== undefined ? props.decisions[item.index] : undefined,
+      quote,
+      chips,
+      big: Boolean(message && !message.attachments.length && isEmoji(message.body)),
+      day: !before || !sameDay(before, item) ? dayLabel(item.at) : undefined,
+      first: !sameRun(before, item),
+      last: !sameRun(item, items.value[index + 1]) || Boolean(chips),
+      reply: item.reply && !message?.pending && (!props.readonly || "comment" in item.reply) ? item.reply : undefined,
+    }
+  }),
+)
+const ids = computed(() => items.value.map((item) => item.id))
 const isImage = (type: string) => type.startsWith("image/")
 
+const polls = shallowReactive(new Map<number, InstanceType<typeof ViewerPoll>>())
+function holdPoll(index: number, poll: Element | ComponentPublicInstance | null) {
+  // SAFETY: only ViewerPoll's ref in this template calls this.
+  if (poll) polls.set(index, poll as InstanceType<typeof ViewerPoll>)
+  else polls.delete(index)
+}
+
 const composer = useTemplateRef<{ focus: () => void }>("composer")
-defineExpose({ focus: () => composer.value?.focus() })
+const replyId = ref<string>()
+const replying = computed(() => rows.value.find(({ item, reply }) => reply && item.id === replyId.value))
+const answering = computed(() => replying.value && answerIndex(replying.value))
+const written = ref("")
+const text = computed({
+  get: () => (answering.value === undefined ? written.value : draftOf(answering.value)),
+  set: (value) => {
+    if (answering.value === undefined) written.value = value
+    else setDraft(answering.value, value)
+  },
+})
+const placeholder = computed(() => {
+  if (!replying.value) return "Write a message…"
+  return (answering.value !== undefined && props.decisions[answering.value]?.note) || "Write your reply…"
+})
+const draftOf = (index: number) => polls.get(index)?.draft ?? ""
+function setDraft(index: number, value: string) {
+  const poll = polls.get(index)
+  if (poll) poll.draft = value
+}
+function replyTo(id: string) {
+  replyId.value = id
+  composer.value?.focus()
+}
+function cancelReply(event: Event) {
+  if (!replying.value) return
+  event.preventDefault()
+  event.stopPropagation()
+  replyId.value = undefined
+  composer.value?.focus()
+}
+
+const { addReply } = injectDrop()!
+const notify = useNotify()
+async function send(
+  target: ChatReplyTarget,
+  body: string,
+  files: File[] = [],
+  mentions: string[] = [],
+): Promise<Sent<unknown>> {
+  if ("comment" in target) return addReply(target.comment, body, files, mentions, target.message)
+  const pick = props.picks[target.question] ?? null
+  const kept = (pick?.images ?? []).map((image) => image.id)
+  const value = writeAnswer(pick, body, kept, files)
+  return new Promise((resolve) => {
+    emit("answer", target.question, value && { ...value, message: true, mentions, replyTo: target.message }, (saved) =>
+      resolve(saved ? { value: saved } : {}),
+    )
+  })
+}
+async function deliver(body: string, files?: File[], mentions?: string[]) {
+  const row = replying.value!
+  const sent = await send(row.reply!, body, files, mentions)
+  if ("value" in sent && replyId.value === row.item.id) replyId.value = undefined
+  return sent
+}
+async function sendQuick(target: ChatReplyTarget, emoji: string) {
+  const sent = await send(target, emoji)
+  if (!("value" in sent)) notify.alert("Couldn't send your reply", sent.error)
+}
+
+const editing = ref<string>()
+function saveEdit(index: number, id: string, body: string, mentions: string[]) {
+  editing.value = undefined
+  emit("edit", index, id, body, mentions)
+}
+const answerIndex = ({ reply }: { reply?: ChatReplyTarget }) =>
+  reply && "question" in reply ? reply.question : undefined
+const mayResolve = (index: number) =>
+  !props.readonly && (props.owner || props.decisions[index]!.thread.some((message) => message.mine))
+
+const log = useTemplateRef<HTMLElement>("log")
+const logVisible = useElementVisibility(log)
+const flashed = ref<string>()
+const endFlash = useTimeoutFn(() => (flashed.value = undefined), 2200, { immediate: false })
+async function jump(id: string) {
+  flashed.value = undefined
+  await nextTick()
+  log.value?.querySelector(`[data-message="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "center" })
+  flashed.value = id
+  endFlash.start()
+}
+async function open(index: number, option?: number, reply?: string) {
+  const decision = props.decisions[index]
+  if (!decision) return
+  shown.value = index
+  await until(logVisible).toBe(true)
+  await jump(reply && byId.value.has(reply) ? reply : `question:${decision.id}`)
+  if (option !== undefined) polls.get(index)?.focus(option)
+}
+
+const PULL = 48
+const pulled = shallowRef<{ id: string; by: number }>()
+let pull: { pointer: number; id: string; track: SwipeTrack } | undefined
+function press(event: PointerEvent, id: string) {
+  const track =
+    event.pointerType === "touch" && startSwipe(event.clientX, event.clientY, event.timeStamp, window.innerWidth)
+  pull = track ? { pointer: event.pointerId, id, track } : undefined
+}
+function drag(event: PointerEvent) {
+  if (pull?.pointer !== event.pointerId) return
+  const by = moveSwipe(pull.track, event.clientX, event.clientY, event.timeStamp)
+  if (by !== null) pulled.value = { id: pull.id, by: Math.min(76, Math.max(0, by < 56 ? by : 56 + (by - 56) / 4)) }
+}
+function drop() {
+  const moved = pulled.value
+  letGo()
+  if (moved && moved.by >= PULL) replyTo(moved.id)
+}
+function letGo() {
+  pull = undefined
+  pulled.value = undefined
+}
+
+defineExpose({
+  choose: (index: number, option: number) => polls.get(index)?.choose(option),
+  focus: () => composer.value?.focus(),
+  composing: computed(() => Boolean(editing.value)),
+  open,
+  draftOf,
+  setDraft,
+})
 </script>
 
 <template>
-  <div class="flex min-h-0 flex-1 flex-col">
+  <div ref="log" class="chat flex min-h-0 flex-1 flex-col">
     <MessageScroller class="min-h-0 flex-1">
       <MessageScrollerViewport>
-        <MessageScrollerContent aria-label="Chat" class="gap-0.5! px-3 py-3.5" :items="ids" role="log">
+        <MessageScrollerContent aria-label="Chat" class="gap-0! overflow-x-clip px-3 pt-3 pb-4" :items="ids" role="log">
           <p v-if="!items.length" class="m-auto max-w-xs p-6 text-center text-sm text-balance text-muted">
             No messages yet. Messages here comment on the whole drop.
           </p>
-          <MessageScrollerItem v-for="{ item, day, sender, gap, joined } in rows" :key="item.id" :message-id="item.id">
-            <p v-if="day" class="mt-2 mb-1 text-center text-xs text-muted">{{ day }}</p>
-            <p v-if="sender" class="mt-2 px-3 text-xs text-muted">{{ sender }}</p>
-            <Bubble
-              v-if="item.kind === 'message'"
-              :align="item.mine ? 'end' : 'start'"
-              :class="[item.pending && 'opacity-60', gap && !sender && 'mt-2']"
-              :variant="item.mine ? 'solid' : 'soft'"
+          <MessageScrollerItem
+            v-for="{ item, message, question, decision, quote, chips, big, day, first, last, reply } in rows"
+            :key="item.id"
+            class="first:mt-auto"
+            :message-id="item.id"
+          >
+            <p v-if="day" class="mt-3.5 text-center text-xs text-muted">{{ day }}</p>
+            <div
+              class="message"
+              :class="{ own: item.mine, same: !first }"
+              :data-flash="flashed === item.id || undefined"
+              :data-message="item.id"
+              :style="pulled?.id === item.id ? { translate: `${pulled.by}px`, transition: 'none' } : undefined"
+              @pointercancel="letGo"
+              @pointerdown="reply && press($event, item.id)"
+              @pointermove="drag"
+              @pointerup="drop"
             >
-              <BubbleContent
-                class="max-w-full! px-[11px]! py-[7px]! whitespace-pre-wrap"
-                :class="[
-                  item.mine
-                    ? [joined.before && 'rounded-tr-[4px]!', joined.after && 'rounded-br-[4px]!']
-                    : [joined.before && 'rounded-tl-[4px]!', joined.after && 'rounded-bl-[4px]!'],
-                ]"
-              >
-                <button
-                  v-if="item.ref"
-                  class="mb-0.5 block text-xs opacity-70 hover:underline focus-visible:underline focus-visible:outline-none"
-                  type="button"
-                  @click="emit('openComment', item.ref.comment)"
-                >
-                  {{ item.ref.label }}
-                </button>
-                <template v-if="item.body">{{ item.body }}</template>
-                <span v-for="file in item.attachments" :key="file.id" class="mt-1 block">
-                  <img
-                    v-if="isImage(file.contentType)"
-                    :alt="file.filename"
-                    class="max-h-40 rounded-lg"
-                    loading="lazy"
-                    :src="file.url"
-                  />
-                  <a v-else class="underline" :href="file.url" rel="noopener" target="_blank">{{ file.filename }}</a>
-                </span>
-              </BubbleContent>
-            </Bubble>
-            <section
-              v-else-if="item.replaced"
-              :aria-label="item.question"
-              class="my-1.5 grid w-[92%] gap-1.5 rounded-[14px] border border-default bg-default p-2.5 opacity-55"
-            >
-              <h4 class="text-[13px] font-semibold text-highlighted">{{ item.question }}</h4>
               <span
-                v-for="(option, n) in item.options"
-                :key="n"
-                class="flex items-start gap-2 rounded-[9px] border border-inverted bg-default px-2.5 py-1.5 text-sm"
+                v-if="pulled?.id === item.id"
+                aria-hidden="true"
+                class="pull"
+                :data-ready="pulled.by >= PULL || undefined"
+                :style="{ opacity: pulled.by / PULL }"
               >
-                <b class="mt-px grid size-5 shrink-0 place-items-center rounded-md bg-muted text-[11px] font-medium">{{
-                  n + 1
-                }}</b>
-                <span class="min-w-0 [overflow-wrap:anywhere]">{{ option }}</span>
+                <Icon name="i-mingcute-corner-up-left-line" />
               </span>
-              <span class="text-xs text-warning">Replaced by a newer question</span>
-            </section>
-            <div v-else-if="item.id === firstQuestion" class="chat-question my-1.5 w-full">
-              <slot name="decision" />
+              <span v-if="!item.mine" class="self-end">
+                <ViewerChatFace v-if="last" :speaker="item.from" />
+              </span>
+              <Bubble
+                :align="item.mine ? 'end' : 'start'"
+                :class="{
+                  wide: decision,
+                  big,
+                  bare: big && !quote,
+                  'opacity-60': message?.pending,
+                  'opacity-55': question && !decision,
+                }"
+                variant="soft"
+              >
+                <BubbleContent>
+                  <b v-if="!item.mine && first" class="name">{{ item.from.name }}</b>
+                  <ViewerPoll
+                    v-if="decision && question?.index !== undefined"
+                    :key="askedAt"
+                    :ref="(poll) => holdPoll(question!.index!, poll)"
+                    :busy="busy"
+                    :decision="decision"
+                    :draft-scope="draftScope"
+                    :pick="picks[question.index] ?? null"
+                    :readonly="readonly"
+                    :version="version"
+                    @focusin="shown = question.index"
+                    @pointerdown="shown = question.index"
+                    @choose="emit('answer', question.index, chooseOptions(picks[question.index] ?? null, $event))"
+                  >
+                    <template v-if="decision.thread.length">
+                      <span v-if="decision.resolved" class="text-xs text-muted">
+                        Resolved<template v-if="decision.resolved.by"> by {{ decision.resolved.by }}</template>
+                      </span>
+                      <button
+                        v-if="mayResolve(question.index)"
+                        class="resolve"
+                        :disabled="busy"
+                        type="button"
+                        @click="emit('resolve', question.index, !decision.resolved)"
+                      >
+                        {{ decision.resolved ? "Reopen" : "Resolve thread" }}
+                      </button>
+                    </template>
+                    <time :datetime="new Date(item.at).toISOString()" :title="messageTimeTitle(item.at)">{{
+                      clock.format(item.at)
+                    }}</time>
+                  </ViewerPoll>
+                  <template v-else-if="question">
+                    <h4 class="font-semibold">{{ question.question }}</h4>
+                    <ul class="my-1 list-disc ps-5">
+                      <li v-for="(option, at) in question.options" :key="at">{{ option }}</li>
+                    </ul>
+                    <p class="text-xs text-warning">Replaced by a newer question</p>
+                  </template>
+                  <template v-else-if="message">
+                    <button
+                      v-if="message.ref"
+                      class="ref"
+                      type="button"
+                      @click="emit('openComment', message.ref.comment)"
+                    >
+                      {{ message.ref.label }}
+                    </button>
+                    <ViewerChatQuote v-if="quote" class="quoted" :item="quote" jumps @click="jump(quote.id)" />
+                    <ViewerChatEdit
+                      v-if="message.edit && editing === item.id && answerIndex(message) !== undefined"
+                      :busy="busy"
+                      :message="message.edit"
+                      @cancel="editing = undefined"
+                      @save="(body, mentions) => saveEdit(answerIndex(message!)!, item.id, body, mentions)"
+                    />
+                    <template v-else>
+                      <span v-for="file in message.attachments" :key="file.id" class="mb-1 block">
+                        <img
+                          v-if="isImage(file.contentType)"
+                          :alt="file.filename"
+                          class="max-h-40 rounded-lg"
+                          loading="lazy"
+                          :src="file.url"
+                        />
+                        <a v-else class="underline" :href="file.url" rel="noopener" target="_blank">{{
+                          file.filename
+                        }}</a>
+                      </span>
+                      <div class="body">
+                        <QuestionMarkdown
+                          v-if="message.body && answerIndex(message) !== undefined && message.reply?.message"
+                          :body="message.body"
+                        />
+                        <template v-else>{{ message.body }}</template>
+                        <time :datetime="new Date(item.at).toISOString()" :title="messageTimeTitle(item.at)">{{
+                          clock.format(item.at)
+                        }}</time>
+                      </div>
+                    </template>
+                  </template>
+                  <span v-if="reply && editing !== item.id" class="tools">
+                    <button
+                      v-if="message?.edit && !readonly"
+                      aria-label="Edit your message"
+                      :disabled="busy"
+                      title="Edit"
+                      type="button"
+                      @click="editing = item.id"
+                    >
+                      <Icon name="i-mingcute-edit-2-line" />
+                    </button>
+                    <button
+                      :aria-label="`Reply to: ${chatText(item)}`"
+                      class="reply"
+                      title="Reply"
+                      type="button"
+                      @click="replyTo(item.id)"
+                    >
+                      <Icon name="i-mingcute-corner-up-left-line" />
+                    </button>
+                  </span>
+                </BubbleContent>
+              </Bubble>
+              <div v-if="chips && reply" aria-label="Quick replies" class="chips" role="group">
+                <button
+                  v-for="emoji in chips"
+                  :key="emoji"
+                  :aria-label="`Send ${emoji}`"
+                  type="button"
+                  @click="sendQuick(reply, emoji)"
+                >
+                  {{ emoji }}
+                </button>
+              </div>
             </div>
           </MessageScrollerItem>
         </MessageScrollerContent>
@@ -147,11 +406,29 @@ defineExpose({ focus: () => composer.value?.focus() })
       </MessageScrollerButton>
     </MessageScroller>
     <slot name="agent-mentions" :activity="ids" />
-    <div class="mx-2.5 mb-2.5 shrink-0 rounded-3xl border border-default focus-within:border-accented">
+    <div
+      class="mx-3 mb-3 shrink-0 rounded-[22px] border border-default focus-within:border-accented"
+      @keydown.esc="cancelReply"
+    >
+      <div v-if="replying" class="replying">
+        <ViewerChatQuote class="flex-1" :item="replying.item" />
+        <button aria-label="Cancel the reply" type="button" @click="cancelReply">
+          <Icon name="i-mingcute-close-line" />
+        </button>
+      </div>
+      <p
+        v-if="answering !== undefined && polls.get(answering)?.draftError"
+        class="px-3 pt-1.5 text-xs text-error"
+        role="alert"
+      >
+        Couldn't save this draft. Copy it before leaving.
+      </p>
       <ViewerPageComposer
         ref="composer"
+        v-model="text"
+        :deliver="replying ? deliver : undefined"
         label="Message"
-        placeholder="Write a message…"
+        :placeholder="placeholder"
         @draft-change="(id, pending) => emit('draftChange', id, pending)"
       />
     </div>
@@ -159,48 +436,257 @@ defineExpose({ focus: () => composer.value?.focus() })
 </template>
 
 <style scoped>
-.chat-question :deep(.decision:not([data-full]) .frame) {
-  border-radius: 5px 17px 17px;
-  box-shadow: none;
-  border-color: transparent;
-  background: var(--ui-bg-muted);
+.chat {
+  --in: light-dark(oklch(0.96 0 0), oklch(0.225 0 0));
+  --out: light-dark(oklch(0.93 0.035 255), oklch(0.33 0.06 255));
 }
-.chat-question :deep(.decision:not([data-full]) .head h2) {
-  font-size: 0.9375rem;
-  line-height: 1.4;
+.message {
+  position: relative;
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 0 8px;
+  margin-top: 14px;
+  touch-action: pan-y;
+}
+.message.same {
+  margin-top: 4px;
+}
+.message.own {
+  grid-template-columns: minmax(0, 1fr);
+}
+.message :deep([data-slot="bubble"]) {
+  max-width: min(100%, 300px);
+}
+.own :deep([data-slot="bubble"]) {
+  justify-self: end;
+}
+.message :deep(.wide[data-slot="bubble"]) {
+  width: 100%;
+  max-width: none;
+}
+.message :deep([data-slot="bubble-content"]) {
+  position: relative;
+  min-width: 76px;
+  padding: 10px 12px 9px;
+  border: 0;
+  border-radius: 16px;
+  border-end-start-radius: 5px;
+  background: var(--in);
+  font-size: 14.5px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+.own :deep([data-slot="bubble-content"]) {
+  border-end-start-radius: 16px;
+  border-end-end-radius: 5px;
+  background: var(--out);
+}
+.message :deep(.wide > [data-slot="bubble-content"]) {
+  width: 100%;
+  padding-inline: 0;
+}
+.message :deep(.big > [data-slot="bubble-content"]) {
+  min-width: 0;
+}
+.message :deep(.bare > [data-slot="bubble-content"]) {
+  padding-inline: 0;
+  background: none;
+}
+.big .body {
+  font-size: 30px;
+  line-height: 38px;
+}
+.name {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 16px;
+}
+.wide .name {
+  padding-inline: 12px;
+}
+.ref {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--ui-text-muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+.ref:is(:hover, :focus-visible) {
+  text-decoration: underline;
+}
+.quoted {
+  width: calc(100% + 8px);
+  margin: 6px -4px 8px;
+}
+.quoted:first-child {
+  margin-top: -2px;
+}
+.body :deep(.reply-markdown) {
+  white-space: normal;
+}
+.body :deep(a) {
+  text-decoration: underline;
+}
+.body :deep(pre) {
+  white-space: pre-wrap;
+}
+.body :deep(ul),
+.body :deep(ol) {
+  list-style: revert;
+  padding-inline-start: 1.5em;
+}
+.body {
+  white-space: pre-wrap;
   text-wrap: pretty;
 }
-.chat-question :deep(.opts:not(.cards) .opt) {
-  position: relative;
-  min-height: 44px;
-  padding-bottom: 14px;
+time {
+  float: right;
+  margin: 6px 0 0 10px;
+  color: var(--ui-text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 14px;
 }
-.chat-question :deep(.opts:not(.cards) .opt:not(:hover)) {
-  background: transparent;
+.big time {
+  margin-top: 22px;
 }
-.chat-question :deep(.opts:not(.cards) .mark) {
-  border: 1px solid var(--ui-text-dimmed);
+.wide time {
+  margin: 0 0 0 auto;
 }
-.chat-question :deep(.opts:not(.cards) .opt::after) {
+.resolve {
+  font-size: 12px;
+  font-weight: 500;
+}
+.tools {
+  position: absolute;
+  right: 6px;
+  bottom: 4px;
+  display: flex;
+  gap: 4px;
+}
+.tools button {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--ui-bg);
+  box-shadow:
+    0 0 0 1px var(--ui-border),
+    0 1px 3px rgb(0 0 0 / 0.12);
+  font-size: 14px;
+  opacity: 0;
+  transition: opacity 120ms;
+}
+.tools:focus-within button {
+  opacity: 1;
+}
+.chat button:focus-visible {
+  outline: 2px solid var(--ui-border-inverted);
+  outline-offset: 1px;
+}
+@media (hover: hover) {
+  .message :deep([data-slot="bubble"]:hover) .tools button {
+    opacity: 1;
+  }
+  .message :deep([data-slot="bubble"]:hover:has(.tools)) :is(.body, .foot) > time {
+    visibility: hidden;
+  }
+}
+@media (hover: none) {
+  .tools:not(:focus-within) .reply {
+    pointer-events: none;
+  }
+}
+.pull {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--ui-bg-elevated);
+  font-size: 15px;
+  translate: -36px -50%;
+}
+.pull[data-ready] {
+  background: var(--ui-text-highlighted);
+  color: var(--ui-bg);
+}
+.chips {
+  grid-column: 2;
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.chips button {
+  min-width: 52px;
+  height: 36px;
+  padding: 0 13px;
+  border-radius: 18px;
+  box-shadow: inset 0 0 0 1px var(--ui-border);
+  font-size: 19px;
+  line-height: 1;
+}
+.chips button:hover {
+  background: var(--ui-bg-elevated);
+}
+.chips button:active {
+  scale: 0.94;
+}
+.replying {
+  --quote-lines: 1;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 7px 6px 0 9px;
+}
+.replying button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+}
+.replying button:hover {
+  background: var(--ui-bg-elevated);
+}
+@media (pointer: coarse) {
+  .chips button,
+  .replying button {
+    min-width: 44px;
+    height: 44px;
+    border-radius: 22px;
+  }
+  .resolve {
+    min-height: 44px;
+  }
+}
+.message[data-flash] {
+  isolation: isolate;
+}
+.message[data-flash]::before {
   content: "";
   position: absolute;
-  inset: auto 8px 5px 31px;
-  height: 4px;
-  border-radius: 4px;
-  background: var(--ui-bg-accented);
+  inset: -3px -12px;
+  z-index: -1;
+  background: color-mix(in oklab, var(--ui-info) 26%, transparent);
+  opacity: 0;
+  animation: flash 2.2s ease-out;
 }
-.chat-question :deep(.opts:not(.cards) .opt[data-results]::before) {
-  inset: auto auto 5px 31px;
-  width: calc(100% - 39px);
-  height: 4px;
-  z-index: 1;
-  border-radius: 4px;
-  background: var(--ui-text-muted);
-  transform-origin: left;
-  scale: var(--share) 1;
-  transition: scale 240ms var(--ease);
+@keyframes flash {
+  0%,
+  55% {
+    opacity: 1;
+  }
 }
-.chat-question :deep(.opts:not(.cards) .opt[aria-pressed="true"]::before) {
-  background: var(--ui-text-highlighted);
+@media (prefers-reduced-motion: no-preference) {
+  .message {
+    transition: translate 160ms ease-out;
+  }
 }
 </style>

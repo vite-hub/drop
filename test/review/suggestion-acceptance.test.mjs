@@ -34,7 +34,7 @@ function post(path, id, body) {
 const accept = (id) => acceptSuggestion(post(`comments/${id}/accept`, id))
 const undo = (id) => undoSuggestion(post(`comments/${id}/accept`, id))
 
-async function suggestion(body = "Count twelve pigeons.", replacement = "fifteen") {
+async function suggestion(body = "Count twelve pigeons.", replacement = "fifteen", quote = "twelve") {
   const doc = await createDocDrop(state.who, {
     filename: "plan.md",
     bytes: new TextEncoder().encode(body),
@@ -45,7 +45,7 @@ async function suggestion(body = "Count twelve pigeons.", replacement = "fifteen
       selector: "p",
       ox: 0,
       oy: 0,
-      quote: "twelve",
+      quote,
       suggestion: replacement,
       label: 'p "Count twelve pigeons."',
     }),
@@ -216,4 +216,131 @@ test("concurrent undo requests cannot publish the reversal twice", async () => {
   assert.equal((await findDrop(doc.id)).version, 3)
   assert.equal(sql.prepare("SELECT undone_version FROM suggestion_acceptances").get().undone_version, 3)
   assert.equal(threads()[0].status, "open")
+})
+
+test("a detached suggestion cannot replace the remaining identical quote", async () => {
+  const { doc, comment } = await suggestion()
+  sql
+    .prepare(`UPDATE vitehub_comment_threads SET metadata = json_set(metadata, '$."anchor:1"', null) WHERE id = ?`)
+    .run(comment.id)
+  await assert.rejects(accept(comment.id), (error) => error.status === 409)
+  assert.equal((await findDrop(doc.id)).version, 1)
+})
+
+test("a mapped suggestion cannot change another paragraph when formatting splits the quote", async () => {
+  const { doc, comment } = await suggestion("Count **twe**lve pigeons.\n\nCount twelve pigeons.")
+  sql
+    .prepare(
+      `UPDATE vitehub_comment_threads SET metadata = json_set(metadata, '$."anchor:1"', 'article > p:nth-of-type(1)') WHERE id = ?`,
+    )
+    .run(comment.id)
+  await assert.rejects(accept(comment.id), (error) => error.status === 409)
+  assert.equal((await findDrop(doc.id)).version, 1)
+})
+
+test("a mapped suggestion can change the verified paragraph", async () => {
+  const { doc, comment } = await suggestion()
+  sql
+    .prepare(
+      `UPDATE vitehub_comment_threads SET metadata = json_set(metadata, '$."anchor:1"', 'article > p') WHERE id = ?`,
+    )
+    .run(comment.id)
+  await accept(comment.id)
+  assert.equal((await findDrop(doc.id)).version, 2)
+})
+
+test.each([
+  ["article > p:nth-of-type(1)", "Count twelve pigeons.\n\nThe roof holds twelve."],
+  ["article > ul > li", "- Count twelve pigeons."],
+  ["article > ul > li > p", "- Count twelve pigeons."],
+  ["article > blockquote > p", "> Count twelve pigeons."],
+])("a mapped suggestion uses the intended source span for %s", async (selector, body) => {
+  const { doc, comment } = await suggestion(body)
+  sql
+    .prepare(`UPDATE vitehub_comment_threads SET metadata = json_set(metadata, '$."anchor:1"', ?) WHERE id = ?`)
+    .run(selector, comment.id)
+  await accept(comment.id)
+  assert.equal(await readText((await findDrop(doc.id)).blobKey), body.replace("twelve", "fifteen"))
+})
+
+test("a later publication cannot reuse a mapped ordinal among identical paragraphs", async () => {
+  const line = "Count twelve pigeons."
+  const { doc, comment } = await suggestion([line, line, line].join("\n\n"))
+  sql
+    .prepare(
+      `UPDATE vitehub_comment_threads SET metadata = json_set(metadata, '$."anchor:1"', 'article > p:nth-of-type(2)') WHERE id = ?`,
+    )
+    .run(comment.id)
+  await createDocDrop(state.who, {
+    filename: doc.filename,
+    bytes: new TextEncoder().encode([line, line].join("\n\n")),
+    supersedes: doc.id,
+  })
+  await assert.rejects(accept(comment.id), (error) => error.status === 409)
+  assert.equal((await findDrop(doc.id)).version, 2)
+})
+
+test("an article-scoped suggestion can span two paragraphs", async () => {
+  const { doc, comment } = await suggestion("Count twelve.\n\nThen stop.", "fifteen and", "twelve. Then")
+  sql
+    .prepare(`UPDATE vitehub_comment_threads SET metadata = json_set(metadata, '$."anchor:1"', 'article') WHERE id = ?`)
+    .run(comment.id)
+  await accept(comment.id)
+  assert.equal(await readText((await findDrop(doc.id)).blobKey), "Count fifteen and stop.")
+})
+
+test.each([
+  ["The roof holds twelve.", false],
+  ["Count twelve pigeons.", true],
+])("an inherited suggestion checks its original context before changing %s", async (remaining, matches) => {
+  const { doc, comment } = await suggestion("Count twelve pigeons.\n\nThe roof holds twelve.")
+  const anchor = { selector: "article > p:nth-of-type(1)", quoteContext: { prefix: "Count ", suffix: " pigeons." } }
+  sql
+    .prepare(`UPDATE vitehub_comment_threads SET metadata = json_set(metadata, '$."anchor:1"', ?) WHERE id = ?`)
+    .run(JSON.stringify(anchor), comment.id)
+  await createDocDrop(state.who, {
+    filename: doc.filename,
+    bytes: new TextEncoder().encode(remaining),
+    supersedes: doc.id,
+  })
+  const { listComments, readerOf } = await import("../../server/utils/comments.ts")
+  const [inherited] = await listComments(await findDrop(doc.id), readerOf(state.who))
+  assert.equal(inherited.inheritedAnchor, true)
+  assert.equal(inherited.selector, "article")
+  if (matches) await accept(comment.id)
+  else await assert.rejects(accept(comment.id), (error) => error.status === 409)
+  assert.equal(await readText((await findDrop(doc.id)).blobKey), matches ? "Count fifteen pigeons." : remaining)
+})
+
+test.each([
+  ["Count twelve pigeons.", "article > p", "Count twelve pigeons."],
+  ["Count twelve pigeons.\n\nCount twelve pigeons.", "article > p:nth-of-type(2)", "twelve"],
+])("undo restores the mapped target for %s", async (body, selector, quote) => {
+  const { doc, comment } = await suggestion(body, "fifteen", quote)
+  sql
+    .prepare(`UPDATE vitehub_comment_threads SET metadata = json_set(metadata, '$."anchor:1"', ?) WHERE id = ?`)
+    .run(selector, comment.id)
+  await accept(comment.id)
+  const changed = await readText((await findDrop(doc.id)).blobKey)
+  await undo(comment.id)
+  await accept(comment.id)
+  assert.equal(await readText((await findDrop(doc.id)).blobKey), changed)
+})
+
+test.each([1, 2])("an inherited whole paragraph must have been unique (%i original copies)", async (copies) => {
+  const quote = "Count twelve pigeons."
+  const { doc, comment } = await suggestion(Array(copies).fill(quote).join("\n\n"), "Done.", quote)
+  const anchor = { selector: "article > p:nth-of-type(1)", quoteContext: { prefix: "", suffix: "" } }
+  sql
+    .prepare(`UPDATE vitehub_comment_threads SET metadata = json_set(metadata, '$."anchor:1"', ?) WHERE id = ?`)
+    .run(JSON.stringify(anchor), comment.id)
+  await createDocDrop(state.who, {
+    filename: doc.filename,
+    bytes: new TextEncoder().encode("Edited elsewhere.\n\n" + quote),
+    supersedes: doc.id,
+  })
+  if (copies === 1) {
+    await accept(comment.id)
+    assert.equal(await readText((await findDrop(doc.id)).blobKey), "Edited elsewhere.\n\nDone.")
+  } else await assert.rejects(accept(comment.id), (error) => error.status === 409)
 })

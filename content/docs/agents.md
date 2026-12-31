@@ -290,7 +290,11 @@ Private files stay private; trashed links stop working, while owners can still r
 
 ## Chat {#chat}
 
-Every drop has a chronological chat holding whole-drop messages, anchored comments and replies, agent questions, and answers. Read and post with `chat`:
+Every drop has a chronological chat holding whole-drop messages, anchored comments and replies, agent questions, and answers.
+
+To quote a message, press Reply or drag it right on a phone. Click the quote to jump to the original.
+
+Agents read and post with `chat`:
 
 | Input | What it does |
 | --- | --- |
@@ -299,10 +303,13 @@ Every drop has a chronological chat holding whole-drop messages, anchored commen
 | `message` | Markdown message to post (omit to read only). |
 | `comment` | Post `message` as a reply to that comment thread. |
 | `question` | Post `message` under that question on the current version. |
+| `quickReplies` | Show up to four emoji under a new `message`. Click one to send it as a reply. |
 
-Returns `entries` (oldest first: `message` with `comment` or `replyTo`, `question` with options/open state, or `answer`) and the next `cursor`.
+`chat` returns the next `cursor` and `entries`, oldest first. A `message` has `comment` for a new thread or `replyTo` for the exact message it answers. A `question` includes options and open status. An `answer` lists the choices picked.
 
-Agents apply edits without unnecessary replies, posting in chat to answer questions or summarize changes, and ask [decisions](/docs/review#decisions) on publish when a choice is needed (a newer question replaces the prior one). Replies or mentions [wake the agent](#events); other messages wait for the next `chat` or `read_drop`.
+Agents post to answer questions or summarize edits. When publishing, they can ask for a [decision](/docs/review#decisions). Vote in the poll or reply in your own words. Until you vote, you see who voted but not their choices. A new question replaces the previous one.
+
+Replies and mentions [wake the agent](#events). Other messages wait for the next `chat` or `read_drop`.
 
 ### Buttons on a page {#page-actions}
 
