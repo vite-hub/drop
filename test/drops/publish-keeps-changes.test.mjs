@@ -42,7 +42,9 @@ for (const [kind, { first, next }] of Object.entries(kinds))
         await updateDrop(await findDrop(id), who, change)
         return put(...args)
       }
-      await next(id)
+      const saved = await next(id)
+      for (const [key, value] of Object.entries(kept))
+        assert.equal(saved[key === "parent_id" ? "parentId" : key], value)
       const row = sql.prepare("SELECT * FROM drops WHERE id = ?").get(id)
       assert.equal(row.version, 2)
       assert.deepEqual(Object.fromEntries(Object.keys(kept).map((key) => [key, row[key]])), kept)
@@ -51,4 +53,17 @@ test("a publish takes the title from its new heading when nobody renamed the doc
   const { id } = await kinds.doc.first()
   await kinds.doc.next(id)
   assert.equal(sql.prepare("SELECT title FROM drops WHERE id = ?").get(id).title, "New plan")
+})
+
+test("publishing an app keeps an approval made during upload", async () => {
+  const { id } = await kinds.app.first()
+  sql.prepare("UPDATE drops SET share = 'public', share_review = 'pending' WHERE id = ?").run(id)
+  state.blob.put = async (...args) => {
+    state.blob.put = put
+    sql.prepare("UPDATE drops SET share_review = NULL WHERE id = ?").run(id)
+    return put(...args)
+  }
+  const saved = await kinds.app.next(id)
+  assert.equal(sql.prepare("SELECT share_review FROM drops WHERE id = ?").get(id).share_review, null)
+  assert.equal(saved.shareReview, null)
 })

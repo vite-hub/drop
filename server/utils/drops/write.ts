@@ -151,8 +151,22 @@ function settingsAsked(
     share: input.share && next.share,
     shareReview: input.share
       ? next.shareReview
-      : sql`CASE WHEN ${drops.share} = ${before.share} THEN ${next.shareReview} ELSE ${drops.shareReview} END`,
+      : sql`CASE WHEN ${drops.share} = ${before.share} AND ${drops.shareReview} IS ${before.shareReview} THEN ${next.shareReview} ELSE ${drops.shareReview} END`,
   }
+}
+
+async function readPublishedSettings(row: DropRow) {
+  const [saved] = await db
+    .select()
+    .from(drops)
+    .where(
+      and(
+        eq(drops.id, row.id),
+        eq(drops.version, row.version),
+        row.blobKey ? eq(drops.blobKey, row.blobKey) : undefined,
+      ),
+    )
+  if (saved) Object.assign(row, saved)
 }
 
 export async function queueBlobCleanup(keys: string[], cleanupNotBefore: number) {
@@ -701,6 +715,7 @@ export async function createDocDrop(
       }
       if (squash?.blobKey) await queueBlobCleanup([squash.blobKey], now + 60_000)
       if (previous) {
+        await readPublishedSettings(row)
         if (previous.kind === "markdown") await clearAgentDraft(row.id)
         await refreshLatest(row.id)
       }
@@ -1042,6 +1057,7 @@ export async function publishApp(
             ...old.filter((file) => !live.has(file.blobKey)).map((file) => file.blobKey),
             ...(row.blobKey && row.blobKey !== archiveKey ? [row.blobKey] : []),
           ])
+          await readPublishedSettings(next)
           await refreshLatest(next.id)
         }
         await notifyQueues(event, next.parentId)
