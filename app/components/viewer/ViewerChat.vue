@@ -15,6 +15,7 @@ import type { DocHeaderWho } from "#shared/doc-header"
 import { isEmoji } from "#shared/emoji"
 import type { DropComment, DropDetail, DropPick } from "#shared/types"
 import type { Sent } from "~/composables/useDrop"
+import { MentionText } from "~/components/viewer/mention-text"
 
 const QuestionMarkdown = defineAsyncComponent(() =>
   import("~/components/viewer/question-markdown").then((module) => module.QuestionMarkdown),
@@ -355,8 +356,9 @@ defineExpose({
                         <QuestionMarkdown
                           v-if="message.body && answerIndex(message) !== undefined && message.reply?.message"
                           :body="message.body"
+                          :names="message.mentioned"
                         />
-                        <template v-else>{{ message.body }}</template>
+                        <MentionText v-else :body="message.body" :names="message.mentioned" />
                         <time :datetime="new Date(item.at).toISOString()" :title="messageTimeTitle(item.at)">{{
                           clock.format(item.at)
                         }}</time>
@@ -620,16 +622,17 @@ time {
 .chips {
   grid-column: 2;
   display: flex;
-  gap: 8px;
-  margin-top: 8px;
+  gap: 6px;
+  margin-top: 6px;
 }
 .chips button {
-  min-width: 52px;
-  height: 36px;
-  padding: 0 13px;
-  border-radius: 18px;
+  position: relative;
+  min-width: 38px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 13px;
   box-shadow: inset 0 0 0 1px var(--ui-border);
-  font-size: 19px;
+  font-size: 14px;
   line-height: 1;
 }
 .chips button:hover {
@@ -656,7 +659,11 @@ time {
   background: var(--ui-bg-elevated);
 }
 @media (pointer: coarse) {
-  .chips button,
+  .chips button::after {
+    content: "";
+    position: absolute;
+    inset: -9px -3px;
+  }
   .replying button {
     min-width: 44px;
     height: 44px;

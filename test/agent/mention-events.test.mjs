@@ -155,7 +155,7 @@ test("on reconnect only the current publisher wakes for feedback, even on a prev
   const { cursor } = await poll(null)
   await answer("Before the handoff", ada)
   const target = await register(key)
-  await run(chat, { id: "doc", agentKey: other, message: `@${target.username} separately`, mentions: [target.id] })
+  await run(chat, { id: "doc", agentKey: other, message: `@${target.name} separately`, mentions: [target.id] })
   await run(publish, { previous: "doc", base: 2, html: "<h1>New</h1>", note: "Revised", agentKey: other })
   await answer("After the handoff", ada)
   const { pending: old } = await run(sessions, { key })
@@ -174,7 +174,7 @@ test("a direct mention wakes only the session it names", async () => {
   const { messageId } = await run(chat, {
     id: "doc",
     agentKey: key,
-    message: `@${target.username} review this`,
+    message: `@${target.name} review this`,
     mentions: [target.id],
   })
   assert.deepEqual((await poll(cursor)).events, [])
@@ -224,7 +224,7 @@ test("a mention that is removed and restored wakes the session again", async () 
   const { messageId } = await run(chat, {
     id: "doc",
     agentKey: key,
-    message: `@${target.username} look`,
+    message: `@${target.name} look`,
     mentions: [target.id],
   })
   const { cursor } = await poll(null, { key: other })

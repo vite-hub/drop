@@ -363,7 +363,7 @@ const draftRenderer =
       : `<aside class="callout drop-draft-warning" data-kind="warning"><p><code>::draft</code> needs ${id ? "a unique id" : "an id"} so a prompt can point at it, for example <code>::draft{#d1}</code>.</p></aside>`
     return (
       `<section class="drop-draft" aria-label="Human only"${target ? ` id="draft-${target}" data-draft="${target}"` : ""}>` +
-      `<span class="drop-draft-label" title="${author ? `Written by ${escapeHtml(author)}. ` : ""}Only people write here. Agents can’t change it.">${HUMAN_ONLY_LABEL}</span>` +
+      `<span class="drop-draft-label" role="img" aria-label="Human only" tabindex="0" title="${author ? `Written by ${escapeHtml(author)}. ` : ""}Only people write here. Agents can’t change it.">${HUMAN_ONLY_LABEL}</span>` +
       `<div class="drop-draft-notes"${editable}>${notes}</div>${promote}${suggestions}${warning}</section>`
     )
   }

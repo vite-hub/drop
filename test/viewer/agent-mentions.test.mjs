@@ -18,7 +18,10 @@ const { outputText } = transpileModule(
 async function render(pending, current) {
   const calls = []
   const menus = []
-  const agents = ["old", "new"].map((id) => ({ id, name: "Codex", username: `agent.${id}` }))
+  const agents = [
+    { id: "old", name: "Codex" },
+    { id: "new", name: "Codex 2" },
+  ]
   const bindings = {
     computed: vue.computed,
     ref: vue.ref,
@@ -57,17 +60,17 @@ async function render(pending, current) {
   return { html: await renderToString(app), calls, menus }
 }
 
-test("chat links to each pending message and only offers other sessions for an unclaimed mention", async () => {
+test("chat links to unclaimed messages and only offers other sessions for an unclaimed mention", async () => {
   const { html, calls, menus } = await render([
     { id: "d1", agentId: "old", comment: 2, messageId: "m1", version: 3, claimed: false },
     { id: "d2", agentId: "new", question: "layout", messageId: "m2", version: 4, claimed: true },
   ])
-  assert.match(html, /Waiting for Codex @agent.old/)
+  assert.match(html, /Waiting for Codex\s*</)
   assert.match(html, /doc\?v=3&amp;comment=2&amp;reply=m1/)
   assert.doesNotMatch(html, /question=layout/)
   assert.deepEqual(
     menus.map((menu) => menu.map(({ label }) => label)),
-    [["Codex @agent.new"]],
+    [["Codex 2"]],
   )
   await menus[0][0].onSelect()
   assert.deepEqual(calls, [

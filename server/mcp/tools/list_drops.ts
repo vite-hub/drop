@@ -1,3 +1,4 @@
+import { toolInput } from "../input"
 import { toStandardJsonSchema } from "@valibot/to-json-schema"
 import { HTTPError } from "vite-hub/server"
 import { defineMcpTool } from "nitro-mcp-toolkit"
@@ -21,7 +22,7 @@ export default defineMcpTool({
     "List top-level drops with access, expiry and plan usage. Choose at most one of folder, trash or sharedWithMe. Use query or kind to search subfolders.",
   annotations: { readOnlyHint: true },
   inputSchema: toStandardJsonSchema(
-    v.strictObject({
+    toolInput({
       query: v.optional(
         v.pipe(
           v.string(),

@@ -91,7 +91,7 @@ The search box on the Drops page (<kbd>/</kbd> puts the cursor in it) looks insi
 
 ### Keyboard shortcuts {#shortcuts}
 
-Press :kbd[?] on any page of Drop to see them all. **Keyboard shortcuts** in the account menu and in :kbd[⌘K] opens the same list.
+Press :kbd[?] on any page of Drop to see them all. **Keyboard shortcuts** in the account menu and in :kbd[⌘K] opens the same list. With a drop open it takes a tab in the side panel and lists only the keys that work there; :kbd[?] or :kbd[Esc] goes back to the tab you had.
 
 ::shortcut-table
 ::

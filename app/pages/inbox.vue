@@ -417,7 +417,7 @@ defineShortcuts({ escape: () => (detail.value && (!wide.value || conversationId.
     >
       <template #body>
         <div class="flex min-h-0 flex-1 flex-col">
-          <div class="flex h-12 shrink-0 items-center gap-1 border-b border-default px-2">
+          <div class="flex h-12 shrink-0 items-center gap-1 px-2">
             <SidebarToggle class="lg:hidden" />
             <SidebarExpand />
             <h1 class="flex items-center gap-1.5 px-2 text-sm font-medium text-highlighted">

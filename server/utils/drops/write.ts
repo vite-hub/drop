@@ -29,7 +29,7 @@ import { MAX_KEEP_REASON } from "#shared/expiry"
 import { shareReviewFor } from "../trust"
 import type { Identity } from "../identity"
 import { notifyQueues } from "../inbox-notices"
-import { background, logDrop } from "../logs"
+import { afterSave, background, logDrop } from "../logs"
 import { checkAppSize, ownerFileBytes, requireFileSize, requireKeepSlot, withDropQuota } from "../quotas"
 import { expiryPolicy } from "../expiry"
 import { nextPlacedAt, touchFolder, uniqueSlug, withAncestors } from "../nodes"
@@ -75,10 +75,10 @@ async function referencedFileKeys(html: string, origin?: string) {
   return [...keys]
 }
 
-async function adoptAttachments(doc: DropRow, source: string) {
+function adoptAttachments(doc: DropRow, source: string) {
   const keys = [...new Set([...source.matchAll(FILE_LINK)].map((match) => match[1]!))]
-  for (const chunk of chunkParameters(keys, { reserved: 10 }))
-    await db
+  return chunkParameters(keys, { reserved: 10 }).map((chunk) =>
+    db
       .update(drops)
       .set({ parentId: doc.id })
       .where(
@@ -90,7 +90,8 @@ async function adoptAttachments(doc: DropRow, source: string) {
           isNull(drops.trashedAt),
           ne(drops.id, doc.id),
         ),
-      )
+      ),
+  )
 }
 
 export function publicationFields(
@@ -184,7 +185,7 @@ export async function deleteBlobKeys(keys: string[], cleanupNotBefore = Date.now
     return
   }
   for (const chunk of chunkParameters(unique, { reserved: 10 }))
-    await db.delete(blobCleanup).where(inArray(blobCleanup.blobKey, chunk))
+    await afterSave(db.delete(blobCleanup).where(inArray(blobCleanup.blobKey, chunk)), "blob-cleanup-done")
 }
 
 export function requireBase(latest: Pick<DropRow, "id" | "version">, base: number | undefined) {
@@ -563,6 +564,9 @@ export async function createDocDrop(
                 .where(and(eq(drops.parentId, row.id), eq(drops.draftImage, true), inArray(drops.blobKey, chunk))),
             ),
             ...textStatements(row, text),
+            ...(text && TEXT_KINDS.has(kind) && (!previous || permissions(previous, who).manage)
+              ? adoptAttachments(row, text)
+              : []),
             ...(folder ? [touchFolder(folder.id, now)] : []),
             ...(input.acceptedSuggestion
               ? [
@@ -662,8 +666,6 @@ export async function createDocDrop(
         throw error
       }
       if (squash?.blobKey) await queueBlobCleanup([squash.blobKey], now + 60_000)
-      if (text && TEXT_KINDS.has(kind) && (!previous || permissions(previous, who).manage))
-        await adoptAttachments(row, text)
       if (previous) {
         if (previous.kind === "markdown") await clearAgentDraft(row.id)
         await refreshLatest(row.id)

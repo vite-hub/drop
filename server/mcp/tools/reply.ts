@@ -1,4 +1,5 @@
 import { registerWriter } from "../../utils/agent-mentions"
+import { toolInput } from "../input"
 import { toStandardJsonSchema } from "@valibot/to-json-schema"
 import { HTTPError } from "vite-hub/server"
 import { defineMcpTool } from "nitro-mcp-toolkit"
@@ -24,7 +25,7 @@ export default defineMcpTool({
     "Reply to a comment by link or number, or a question by ID. Omit resolve unless your answer settles it. For edits use resolves on publish or update_drop.",
   annotations: { readOnlyHint: false, destructiveHint: true },
   inputSchema: toStandardJsonSchema(
-    v.object({
+    toolInput({
       id: v.pipe(
         v.string(),
         v.description(

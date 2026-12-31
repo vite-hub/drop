@@ -6,7 +6,7 @@ import {
   agentEvents,
   agentTargets as targets,
 } from "../databases/default/agent-mentions"
-import { agentPerson } from "./agent-mentions"
+import { agentColumns, agentPerson } from "./agent-mentions"
 import { findDrops, permissions, privateNote } from "./drops"
 import type { Identity } from "./identity"
 import { isTeamDrop, onTeam, teamsOfPeople } from "./teams"
@@ -89,7 +89,7 @@ export async function pendingMentions(
   if (!keyHash && who.actorKind !== "browser")
     throw new HTTPError({ status: 403, message: "Open this drop in your browser." })
   const rows = await db
-    .select()
+    .select(agentColumns)
     .from(targets)
     .where(
       and(

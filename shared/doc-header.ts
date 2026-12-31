@@ -127,7 +127,7 @@ drop-doc-actions[hidden], drop-doc-more[hidden], drop-doc-facts[hidden] { displa
 .drop-note { position: absolute; top: 2.25rem; right: 0; padding: .25rem .5rem; border-radius: calc(var(--radius) - 2px); background: var(--popover); color: var(--destructive, #dc2626); box-shadow: 0 0 0 1px var(--border), 0 4px 16px -4px rgb(0 0 0/.12); font: 500 .75rem/1.25 var(--font-sans); white-space: nowrap; }
 .drop-note:empty { display: none; }
 .drop-note.drop-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); box-shadow: none; }
-.drop-pop { inset: auto; margin: 0; min-width: 13.5rem; padding: .25rem; border: 1px solid var(--border); border-radius: calc(var(--radius) + 2px); background: var(--popover); color: var(--popover-foreground); box-shadow: 0 4px 16px -4px rgb(0 0 0/.12), 0 1px 3px rgb(0 0 0/.06); opacity: 0; transform: translateY(-4px) scale(.98); transition: opacity .14s cubic-bezier(.23,1,.32,1), transform .14s cubic-bezier(.23,1,.32,1), overlay .14s allow-discrete, display .14s allow-discrete; }
+.drop-pop { inset: auto; margin: 0; min-width: 13.5rem; padding: .25rem; border: 1px solid color-mix(in oklab, var(--border) 60%, transparent); border-radius: calc(var(--radius) + 2px); background: var(--popover); color: var(--popover-foreground); box-shadow: 0 4px 16px -4px rgb(0 0 0/.12), 0 1px 3px rgb(0 0 0/.06); opacity: 0; transform: translateY(-4px) scale(.98); transition: opacity .14s cubic-bezier(.23,1,.32,1), transform .14s cubic-bezier(.23,1,.32,1), overlay .14s allow-discrete, display .14s allow-discrete; }
 .drop-pop:popover-open { opacity: 1; transform: none; }
 @starting-style { .drop-pop:popover-open { opacity: 0; transform: translateY(-4px) scale(.98); } }
 .drop-menu { position-anchor: --drop-doc-arrow; position-area: bottom span-left; margin-top: .25rem; position-try-fallbacks: flip-block; transform-origin: top right; }
@@ -139,7 +139,7 @@ drop-doc-actions[hidden], drop-doc-more[hidden], drop-doc-facts[hidden] { displa
 .drop-switch::before { content: ""; width: .75rem; height: .75rem; border-radius: 50%; background: var(--background); transition: transform .14s cubic-bezier(.23,1,.32,1); }
 [aria-checked="true"] > .drop-switch { background: var(--foreground); }
 [aria-checked="true"] > .drop-switch::before { transform: translateX(.75rem); }
-.drop-pop kbd { margin-left: auto; padding: 0 .3rem; border: 1px solid var(--border); border-radius: .25rem; color: var(--muted-foreground); font: 400 .6875rem/1.125rem var(--font-sans); }
+.drop-pop kbd { margin-left: auto; padding: 0 .3rem; border-radius: .25rem; background: color-mix(in oklab, var(--foreground) 7%, transparent); font: 400 .6875rem/1.25rem var(--font-sans); }
 drop-folder-menu { position-anchor: --drop-folder; position-area: bottom span-right; margin-top: .25rem; position-try-fallbacks: flip-block, flip-inline; transform-origin: top left; width: min(22rem, calc(100vw - 2rem)); }
 drop-folder-menu button > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 drop-folder-menu button > time { flex: none; color: var(--muted-foreground); font-size: .75rem; font-variant-numeric: tabular-nums; }

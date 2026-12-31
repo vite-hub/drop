@@ -347,6 +347,16 @@ test("rotation issues a new secret and switches once confirmed", async () => {
   await assert.rejects(hooks.rotateWebhook(request(), state.who, webhook.id, true), refused("WEBHOOK_NO_ROTATION"))
 })
 
+test("a new secret is never shown when the webhook changed before it was saved", async () => {
+  const webhook = await verified()
+  state.holdWrites = async () => {
+    state.holdWrites = undefined
+    sql.prepare("UPDATE webhooks SET revision = revision + 1 WHERE id = ?").run(webhook.id)
+  }
+  await assert.rejects(hooks.rotateWebhook(request(), state.who, webhook.id), refused("WEBHOOK_CHANGED"))
+  assert.equal(row(webhook.id).next_secret, null)
+})
+
 test("a delivery carries ids only, and personal webhooks never send a team's activity", async () => {
   team("acme", { owner: "owner" })
   insertDrop("doc")

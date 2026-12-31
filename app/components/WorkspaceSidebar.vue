@@ -32,9 +32,9 @@ watch(wide, (value) => {
 </script>
 <template>
   <DefineNav>
-    <div class="flex h-12 shrink-0 items-center gap-1.5 border-b border-default px-4"><slot name="header" /></div>
+    <div class="flex h-12 shrink-0 items-center gap-1.5 px-4"><slot name="header" /></div>
     <div class="flex min-h-0 flex-1 flex-col p-2"><slot /></div>
-    <div class="flex shrink-0 flex-col gap-0.5 border-t border-default p-2"><slot name="footer" /></div>
+    <div class="flex shrink-0 flex-col gap-0.5 p-2"><slot name="footer" /></div>
   </DefineNav>
   <aside
     v-if="(docs || !hidden) && !open && (!mounted || wide)"

@@ -1,35 +1,67 @@
-import { and, eq, inArray } from "drizzle-orm"
+import { and, desc, eq, getTableColumns, inArray, sql } from "drizzle-orm"
 import type { CommentUser } from "vite-hub/comments"
 import { foldName, rankMentionName } from "vite-hub/comments/client"
 import { db } from "vite-hub/database"
 import { HTTPError } from "vite-hub/server"
-import { declaredAgent } from "#shared/agents"
+import { declaredAgent, knownAgent } from "#shared/agents"
 import { agentPublications, agentTargets as targets } from "../databases/default/agent-mentions"
 import { deliveryHash } from "./delivery"
 import type { DropRow } from "./drops"
 import type { Identity } from "./identity"
 
-export const agentPerson = ({ id, name }: typeof targets.$inferSelect) => ({
-  id,
-  kind: "agent" as const,
-  name,
-  username: `agent.${id.slice(6, 16)}`,
-})
+export const agentColumns = {
+  ...getTableColumns(targets),
+  place: sql<number>`(SELECT count(*) FROM agent_targets s WHERE s.drop_id = agent_targets.drop_id
+    AND s.user_id = agent_targets.user_id AND s.name = agent_targets.name AND s.rowid <= agent_targets.rowid)`,
+}
+
+export function agentPerson({ id, name, place }: typeof targets.$inferSelect & { place: number }) {
+  const image = knownAgent(name)?.logo
+  return { id, kind: "agent" as const, name: place > 1 ? `${name} ${place}` : name, ...(image ? { image } : {}) }
+}
 
 const own = (dropId: string, userId: string) => and(eq(targets.dropId, dropId), eq(targets.userId, userId))
 
 export async function searchAgents(dropId: string, userId: string, query: string, limit: number) {
-  const people = (await db.select().from(targets).where(own(dropId, userId))).map(agentPerson)
+  const publisher = sql`(SELECT agent_id FROM agent_publications WHERE drop_id = ${dropId} ORDER BY version DESC LIMIT 1)`
+  const rows = await db
+    .select(agentColumns)
+    .from(targets)
+    .where(own(dropId, userId))
+    .orderBy(desc(sql`agent_targets.id IS ${publisher}`), desc(sql`agent_targets.rowid`))
   const needle = foldName(query).trim()
-  return people
-    .filter(({ name, username }) => !needle || rankMentionName(name, needle) >= 0 || username.includes(needle))
+  return rows
+    .map(agentPerson)
+    .filter(({ name }) => !needle || rankMentionName(name, needle) >= 0)
     .slice(0, limit)
 }
 
 export async function agentsByIds(ids: readonly string[]): Promise<CommentUser[]> {
   const requested = ids.filter((id) => id.startsWith("agent:"))
   if (!requested.length) return []
-  return (await db.select().from(targets).where(inArray(targets.id, requested))).map(agentPerson)
+  return (await db.select(agentColumns).from(targets).where(inArray(targets.id, requested))).map(agentPerson)
+}
+
+const formerName = (id: string) => `agent.${id.slice(6, 16)}`
+
+export async function nameAgents<
+  T extends { body: string; mentions?: string[] | null; mentionNames?: Record<string, string> | null },
+>(messages: T[]): Promise<T[]> {
+  const old = messages.flatMap(({ body, mentions }) =>
+    (mentions ?? []).filter((id) => body.includes(`@${formerName(id)}`)),
+  )
+  if (!old.length) return messages
+  const agents = await agentsByIds([...new Set(old)])
+  return messages.map((message) => {
+    let { body } = message
+    const mentionNames = { ...message.mentionNames }
+    for (const { id, name = id } of agents) {
+      if (!message.mentions?.includes(id) || !body.includes(`@${formerName(id)}`)) continue
+      body = body.replaceAll(`@${formerName(id)}`, `@${name}`)
+      mentionNames[id] = name
+    }
+    return body === message.body ? message : { ...message, body, mentionNames }
+  })
 }
 
 export async function canMentionAgent(dropId: string, userId: string, id: string) {

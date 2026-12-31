@@ -13,6 +13,7 @@ type Tab =
   | "actions"
   | "activity"
   | "details"
+  | "shortcuts"
 const props = defineProps<{
   tab: Tab | "launcher" | null
   review: boolean
@@ -25,6 +26,7 @@ const props = defineProps<{
   actions?: boolean
   inbox?: boolean
   details?: boolean
+  shortcuts?: boolean
 }>()
 const emit = defineEmits<{
   launcher: []
@@ -39,27 +41,30 @@ const emit = defineEmits<{
   actions: []
   activity: []
   details: []
+  shortcuts: []
   peek: []
 }>()
 const Icon = resolveComponent("Icon")
+const glyph = (name: string) => (attrs: Record<string, unknown>) => h(Icon, { ...attrs, name })
 const all = [
-  { id: "chat", label: "Chat", icon: () => h(Icon, { name: "i-mingcute-chat-1-line" }) },
-  { id: "preview", label: "Preview", icon: () => h(Icon, { name: "i-mingcute-eye-2-line" }) },
-  { id: "review", label: "Pull request", icon: () => h(Icon, { name: "i-mingcute-github-line" }) },
-  { id: "ticket", label: "Ticket", icon: () => h(Icon, { name: "i-mingcute-flag-1-line" }) },
-  { id: "diff", label: "Diff", icon: () => h(Icon, { name: "i-mingcute-code-line" }) },
-  { id: "comments", label: "All comments", icon: () => h(Icon, { name: "i-mingcute-chat-1-line" }) },
-  { id: "timeline", label: "Timeline", icon: () => h(Icon, { name: "i-mingcute-history-line" }) },
-  { id: "activity", label: "Activity", icon: () => h(Icon, { name: "i-mingcute-history-line" }) },
-  { id: "details", label: "Details", icon: () => h(Icon, { name: "i-mingcute-information-line" }) },
-  { id: "actions", label: "Tools", icon: () => h(Icon, { name: "i-mingcute-settings-6-line" }) },
+  { id: "chat", label: "Chat", icon: glyph("i-mingcute-chat-1-line") },
+  { id: "preview", label: "Preview", icon: glyph("i-mingcute-eye-2-line") },
+  { id: "review", label: "Pull request", icon: glyph("i-mingcute-github-line") },
+  { id: "ticket", label: "Ticket", icon: glyph("i-mingcute-flag-1-line") },
+  { id: "diff", label: "Diff", icon: glyph("i-mingcute-code-line") },
+  { id: "comments", label: "All comments", icon: glyph("i-mingcute-chat-1-line") },
+  { id: "timeline", label: "Timeline", icon: glyph("i-mingcute-history-line") },
+  { id: "activity", label: "Activity", icon: glyph("i-mingcute-history-line") },
+  { id: "details", label: "Details", icon: glyph("i-mingcute-information-line") },
+  { id: "actions", label: "Tools", icon: glyph("i-mingcute-settings-6-line") },
+  { id: "shortcuts", label: "Shortcuts", icon: glyph("i-mingcute-keyboard-line") },
 ]
 const homeSurface = computed(() =>
   props.home
     ? {
         id: "home",
         label: props.home === "site" ? "Preview" : "Document",
-        icon: () => h(Icon, { name: props.home === "site" ? "i-mingcute-eye-2-line" : "i-mingcute-document-2-line" }),
+        icon: glyph(props.home === "site" ? "i-mingcute-eye-2-line" : "i-mingcute-document-2-line"),
         mainOnly: props.home === "site",
       }
     : undefined,
@@ -81,13 +86,16 @@ const surfaces = computed(() => [
                   ? props.actions
                   : id === "activity" || id === "details"
                     ? props.details
-                    : props.chat,
+                    : id === "shortcuts"
+                      ? props.shortcuts
+                      : props.chat,
       )
     : []),
 ])
 const workbench = useTemplateRef<{
   $el: HTMLElement
   openSurface: (id: string) => void
+  closeSurface: (id: string) => void
   locateSurface: (id: string) => { kind: string } | null
 }>("workbench")
 const placed = (id: Tab) => ["column", "window"].includes(workbench.value?.locateSurface(id)?.kind ?? "")
@@ -154,7 +162,11 @@ function grip(event: PointerEvent) {
   if (event.target.matches('[data-slot="workbench-panel"]') || (header && !event.target.closest("button")))
     sheet.handle.pointerdown(event)
 }
-defineExpose({ sheet, commentsPlaced: computed(() => placed("comments")) })
+defineExpose({
+  sheet,
+  commentsPlaced: computed(() => placed("comments")),
+  closeTab: (id: Tab) => workbench.value?.closeSurface(id),
+})
 </script>
 
 <template>
@@ -198,7 +210,9 @@ defineExpose({ sheet, commentsPlaced: computed(() => placed("comments")) })
                         ? emit('activity')
                         : $event === 'details'
                           ? emit('details')
-                          : emit('comments')
+                          : $event === 'shortcuts'
+                            ? emit('shortcuts')
+                            : emit('comments')
     "
     @update:panel-open="$event ? emit('launcher') : emit('close')"
   >
@@ -237,6 +251,7 @@ defineExpose({ sheet, commentsPlaced: computed(() => placed("comments")) })
     <template v-if="chat" #surface-chat><slot name="chat" /></template>
     <template v-if="details" #surface-activity><slot name="activity" :placed="placed('activity')" /></template>
     <template v-if="details" #surface-details><slot name="details" :placed="placed('details')" /></template>
+    <template v-if="shortcuts" #surface-shortcuts><slot name="shortcuts" :placed="placed('shortcuts')" /></template>
     <template v-if="actions" #surface-actions><slot name="actions" /></template>
     <template v-if="phoneSheet" #panel-controls>
       <button aria-label="Close" class="sheet-close" type="button" @click="close">
@@ -247,21 +262,13 @@ defineExpose({ sheet, commentsPlaced: computed(() => placed("comments")) })
 </template>
 
 <style scoped>
+#drop-review :deep([data-slot="workbench-panel-header"]) {
+  --vh-ui-radius: 0.5rem;
+}
 #drop-review :deep([data-slot="workbench-panel"]:has(.launcher) [data-slot="workbench-new-tab"]) {
   display: none;
 }
-#drop-review[data-inbox-panel] :deep([data-slot="workbench-panel-header"]) {
-  border-bottom: 0;
-}
 #drop-review[data-inbox-panel] :deep([data-slot="workbench-panel-toggle"]:not([data-action])) {
   display: none;
-}
-#drop-review[data-inbox-panel]:not([data-phone-sheet]) :deep([data-slot="workbench-tab"]) {
-  border-radius: 6px;
-  height: 1.5rem;
-  font-size: 0.75rem;
-}
-#drop-review[data-inbox-panel] :deep([data-slot="workbench-tab"][data-active]) {
-  background: var(--ui-bg-elevated);
 }
 </style>

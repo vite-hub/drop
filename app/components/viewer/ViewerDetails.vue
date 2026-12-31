@@ -51,26 +51,28 @@ const setLifetime = (value?: Lifetime) =>
         />
       </UiTooltip>
     </div>
-    <div class="space-y-6 p-4">
+    <div class="space-y-4 p-4">
       <section aria-label="Share">
-        <h3 class="mb-2 text-xs font-medium text-muted">Share</h3>
-        <ShareAccess :access="access" :drop="drop" />
+        <ShareAccess :access="access" :drop="drop" label="Share" />
       </section>
-      <section v-if="widths">
-        <h3 class="mb-2 text-xs font-medium text-muted">Width</h3>
-        <UiSegmented v-model="width" aria-label="Width" :items="widths" />
+      <section v-if="widths" class="flex items-center justify-between gap-2">
+        <h3 class="text-xs font-medium text-muted">Width</h3>
+        <UiSegmented v-model="width" aria-label="Width" compact :items="widths" />
       </section>
       <section v-if="lifetime">
-        <h3 class="mb-2 text-xs font-medium text-muted">Lifetime</h3>
-        <UiSegmented
-          v-if="lifetime.choosable.value"
-          aria-label="Lifetime"
-          :items="lifetime.choices.value"
-          manual
-          :model-value="lifetime.current.value"
-          @update:model-value="setLifetime"
-        />
-        <p class="mt-2 text-[13px]/4.5 text-pretty text-muted" role="status">{{ stays }}</p>
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="text-xs font-medium text-muted">Lifetime</h3>
+          <UiSegmented
+            v-if="lifetime.choosable.value"
+            aria-label="Lifetime"
+            compact
+            :items="lifetime.choices.value"
+            manual
+            :model-value="lifetime.current.value"
+            @update:model-value="setLifetime"
+          />
+        </div>
+        <p class="mt-1.5 text-xs text-pretty text-muted" role="status">{{ stays }}</p>
         <UiButton
           v-if="lifetime.choosable.value && lifetime.reset.value"
           class="mt-2"
@@ -82,7 +84,7 @@ const setLifetime = (value?: Lifetime) =>
           @click="lifetime.reset.value?.select()"
         />
       </section>
-      <section>
+      <section class="pt-2">
         <h3 class="mb-2.5 text-xs font-medium text-muted">About</h3>
         <ViewerMetadata :drop="drop" :facts="facts" :related="related" />
       </section>

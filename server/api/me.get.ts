@@ -1,10 +1,12 @@
 // doctor-disable nuxt/middleware/no-route-middleware-api-security -- public on purpose: signed out, it answers null.
 import { eq, inArray } from "drizzle-orm"
 import { defineHandler } from "vite-hub/server"
+import { useServerEnv } from "vite-hub/env"
 import { hostedConsoleUrl, resolvePublicUrl } from "vite-hub/runtime"
 import { db } from "vite-hub/database"
 import { organization, skillSettings } from "../databases/default/index"
 import type { Viewer } from "#shared/types"
+import { homeLink } from "../utils/home-link"
 import { expiryPolicy } from "../utils/expiry"
 import { identify } from "../utils/identity"
 import { sharePolicy } from "../utils/share"
@@ -55,6 +57,7 @@ export default defineHandler(async (event): Promise<Viewer | null> => {
     }))
     .sort((a, b) => a.name.localeCompare(b.name))
   const consoleUsers = who.role === "admin" ? consoleUrl(event.req, "/auth") : undefined
+  const home = homeLink(useServerEnv(event).drop)
   return {
     id: who.userId,
     name: who.name,
@@ -67,6 +70,7 @@ export default defineHandler(async (event): Promise<Viewer | null> => {
     publicLinks,
     skills,
     ...(consoleUsers ? { consoleUsers } : {}),
+    ...(home ? { homeLink: home } : {}),
     ...(teamsEnabled(event) ? { teams } : {}),
     ...(billing.enabled
       ? { billing: { freeMembers: billing.freeMembers, annual: Boolean(billing.annualPriceId) }, paid: paid.size > 0 }

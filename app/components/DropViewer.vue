@@ -178,7 +178,7 @@ onMounted(() => {
 })
 const commentsOpen = ref(false)
 const chatAvailable = computed(() => hasComments.value && drop.value.canComment)
-type PanelTab = "comments" | "chat" | "actions" | "activity" | "details" | "launcher"
+type PanelTab = "comments" | "chat" | "actions" | "activity" | "details" | "shortcuts" | "launcher"
 const panelTab = ref<PanelTab>("comments")
 const inboxPanel = computed(() => inInbox.value && chatAvailable.value && !trashed.value)
 const chatOpened = ref(false)
@@ -1082,9 +1082,6 @@ const inFolder = useFolderReview(drop, {
     !inboxStep && !editing.value && !live.opening.value && !trashed.value && !older.value && !shownVersion.value,
 })
 const { items: folderItems, at: folderAt, listOpen: folderListOpen, shown: folderShown } = inFolder
-const folderTabs = computed(
-  () => !inInbox.value && !zenOn.value && !trashed.value && folderAt.value >= 0 && folderItems.value.length > 1,
-)
 async function addToFolder(create: (parent: { id: string }) => Promise<{ id: string } | undefined>, query = "") {
   const folder = drop.value.folderReview?.folder
   const added = folder && (await create(folder))
@@ -1197,7 +1194,7 @@ const {
   openDrop: (id) => void router.push(`/drops/${id}`),
   palette: usePaletteOpener(),
   toggleZen: zenShortcut,
-  escape: leaveZen,
+  escape: () => shortcutsPanel.close() || leaveZen(),
   errors: pageErrors,
 })
 const { bottom: frameBottom } = useElementBounding(() => (prototypeCanvas.value ? docFrames.element.value : null))
@@ -1567,18 +1564,44 @@ const relatesTo = computed(() =>
 )
 const related = ref<RelatedDrop[]>([])
 watch(
-  () => (drop.value.kind === "markdown" ? relatesTo.value : undefined),
-  async (id) => {
+  [relatesTo, () => JSON.stringify([drop.value.siteUrl, drop.value.resources?.map(({ url }) => url)])],
+  async ([id], _, onCleanup) => {
     related.value = []
     if (!id) return
+    let stale = false
+    onCleanup(() => {
+      stale = true
+    })
     const found = await $fetch<RelatedDrop[]>(`/api/drops/${id}/related`).catch((error: unknown) => {
       reportClientError("related", error, { drop: id })
       return []
     })
-    if (relatesTo.value === id) related.value = found
+    if (!stale && relatesTo.value === id) related.value = found
   },
   { immediate: true },
 )
+
+const showTabs = computed(
+  () =>
+    !phone.value &&
+    !inInbox.value &&
+    !zenOn.value &&
+    !trashed.value &&
+    !editing.value &&
+    !lightbox.value &&
+    !shownVersion.value,
+)
+const canvasTabs = computed(() => {
+  const prototype = variants.value
+  return showTabs.value && prototype && !prototype.immersive && prototype.variants.length > 1 ? prototype : null
+})
+const relatedTabs = computed(() => {
+  if (!showTabs.value || !related.value.length || canvasTabs.value) return []
+  const { id, title, kind } = drop.value
+  return [{ id, title, kind }, ...related.value].sort(
+    (a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id),
+  )
+})
 
 function viewsFact(views: { person: number; anonymous: number; agent: number }): DocHeaderFact {
   const total = views.person + views.anonymous + views.agent
@@ -2432,6 +2455,14 @@ const menuAfter = computed<DropdownMenuItem[][]>(() =>
   [
     [{ label: "Copy link", icon: "i-mingcute-link-line", onSelect: () => copyLink("Link copied", true) }],
     menuTools.value,
+    [
+      {
+        label: reviewTab.value === "shortcuts" ? "Close Shortcuts" : "Shortcuts",
+        icon: "i-mingcute-keyboard-line",
+        kbds: ["?"],
+        onSelect: () => (shortcutsOpen.value = !shortcutsOpen.value),
+      },
+    ],
   ].filter((group) => group.length),
 )
 const selectedAtPress = ref<boolean | null>(null)
@@ -3458,6 +3489,71 @@ const reviewTab = computed(() => {
   if (reviewOpen.value) return reviewView.value
   return dockOpen.value && !popover.value && !siteRef.value?.pending ? panelTab.value : null
 })
+const shortcutsOpen = useShortcutsOpen()
+const shortcutsPanel = useShortcutsPanel({
+  available: () => sidePanel.value && !phone.value && !marking.value && !moving.value,
+  shown: () => reviewTab.value === "shortcuts",
+  show: () => openSidebar("shortcuts"),
+  remember: () => {
+    const view = reviewOpen.value ? reviewView.value : null
+    const tab = dockOpen.value ? panelTab.value : null
+    return async () => {
+      if (marking.value || moving.value) {
+        if (panelTab.value === "shortcuts") commentsOpen.value = false
+        return
+      }
+      if (view) await showReview(view)
+      else if (tab) showPanel(tab)
+      else closeComments()
+      await nextTick()
+      reviewLayout.value?.closeTab("shortcuts")
+    }
+  },
+})
+const shortcutOwners = computed(() => {
+  const owners = new Map<string, string>()
+  for (const { id, item } of pillActions.value.actions) {
+    const key = pillLayout.value.shortcuts?.[id]
+    if (key && item.run && !owners.has(key)) owners.set(key, id)
+  }
+  return owners
+})
+function pillKey(id: string, fallback = false) {
+  return effectivePillKeys(pillActions.value.actions, id, fallback, shortcutOwners.value)
+}
+const shortcutGroups = computed(() =>
+  dropShortcuts(
+    {
+      always: true,
+      signedIn: Boolean(me.value),
+      inbox: Boolean(inboxStep),
+      comments: pillKey("comments"),
+      area: canMarkArea.value && !editing.value,
+      mark: pillKey("mark"),
+      chat: chatAvailable.value,
+      mention: chatAvailable.value && Boolean(me.value),
+      details: pillKey("details"),
+      panelDetails: panelTools.value,
+      more: !panelTools.value,
+      width: pillKey("width"),
+      rulers: pillKey("rulers"),
+      measure: pillKey("measure"),
+      xray: pillKey("xray"),
+      rearrange: pillKey("rearrange"),
+      draft: pillKey("draft"),
+      markdown: pillKey("markdown", copiesMarkdown.value && !canMove.value),
+      download: pillKey("download", Boolean(drop.value.url)),
+      folder: folderShown.value && folderItems.value.length > 1,
+      folderList: folderShown.value,
+      zen: pillKey("zen"),
+      editing: editing.value,
+    },
+    [...shortcutOwners.value.keys()],
+    customizeRows.value.flatMap(({ id, label, kbd }) =>
+      kbd && shortcutOwners.value.get(kbd) === id ? [{ label, keys: [kbd] }] : [],
+    ),
+  ),
+)
 watch(sideReview, (available) => {
   if (!available) reviewOpen.value = false
 })
@@ -4079,7 +4175,6 @@ function focusOption(key: string) {
   return true
 }
 function folderKey(key: string) {
-  if (key === "[" && folderTabs.value && !phone.value) return false
   return inFolder.press(key, marking.value)
 }
 function frameShortcut(key: string, under?: ViewerTool) {
@@ -4099,6 +4194,10 @@ function frameShortcut(key: string, under?: ViewerTool) {
   }
   if (inboxStep && (key === "j" || key === "k")) {
     inboxStep(key === "j" ? 1 : -1)
+    return true
+  }
+  if (key === "?") {
+    shortcutsOpen.value = !shortcutsOpen.value
     return true
   }
   if (key !== "l") return folderKey(key)
@@ -4265,6 +4364,7 @@ watch(
     :actions="docked && !inboxPanel"
     :inbox="inboxSidebar"
     :details="inboxPanel"
+    :shortcuts="!phone"
     :tab="reviewTab"
     :review="!!githubReview && !trashed"
     :ticket="!!ticket && !trashed"
@@ -4283,6 +4383,7 @@ watch(
     @actions="showPanel('actions')"
     @activity="showPanel('activity')"
     @details="showPanel('details')"
+    @shortcuts="shortcutsOpen = true"
     @peek="chatOpened = true"
     @close="closeReview"
   >
@@ -4295,28 +4396,8 @@ watch(
       @keydown.capture="selectedAtPress = null"
     >
       <template #body>
-        <LazyViewerFolderNav
-          v-if="folderTabs && drop.folderReview"
-          :at="folderAt"
-          :folder="drop.folderReview.folder.title"
-          :items="folderItems"
-          :list="{ to: inFolder.to(drop.folderReview.folder), items: folderItems, link: inFolder.to }"
-          :plain="!folderShown"
-          :to="inFolder.to"
-          :owner="owner"
-          variant="tabs"
-          @show="inFolder.show"
-        >
-          <template v-if="drop.folderReview.adds" #add>
-            <LazyNewMenu
-              compact
-              :folder="false"
-              @board="addToFolder(createBoard)"
-              @doc="addToFolder(createDoc, '?edit=1')"
-              @site="newSite(drop.folderReview.folder)"
-            />
-          </template>
-        </LazyViewerFolderNav>
+        <ViewerTabs v-if="canvasTabs" :canvas="canvasTabs" @command="picker" />
+        <ViewerTabs v-else-if="relatedTabs.length" :drops="relatedTabs" :current="drop.id" />
         <LazyUiAlert
           v-if="owner && trashed"
           :actions="[
@@ -4753,13 +4834,13 @@ watch(
                 :opening="live.opening.value"
                 @edit="startEdit()"
               />
-              <LazyViewerItemsTab
-                v-if="variants && !variants.canvas && !editing && !lightbox && !shownVersion"
+              <ViewerItemsTab
+                v-if="variants && !canvasTabs && !variants.canvas && !editing && !lightbox && !shownVersion"
                 :state="variants"
                 @command="picker"
               />
             </template>
-            <template v-if="folderShown && !folderTabs && drop.folderReview" #below>
+            <template v-if="folderShown && drop.folderReview" #below>
               <div class="max-sm:hidden">
                 <LazyViewerFolderNav
                   :open="!phone && folderListOpen"
@@ -4768,11 +4849,22 @@ watch(
                   :list="{ to: inFolder.to(drop.folderReview.folder), items: folderItems, link: inFolder.to }"
                   :items="folderItems"
                   :to="inFolder.to"
+                  :owner="owner"
                   variant="counter"
                   @update:open="folderListOpen = $event"
                   @show="inFolder.show"
                   @step="inFolder.step"
-                />
+                >
+                  <template v-if="drop.folderReview.adds" #add>
+                    <LazyNewMenu
+                      compact
+                      :folder="false"
+                      @board="addToFolder(createBoard)"
+                      @doc="addToFolder(createDoc, '?edit=1')"
+                      @site="newSite(drop.folderReview.folder)"
+                    />
+                  </template>
+                </LazyViewerFolderNav>
               </div>
             </template>
             <template #panel>
@@ -4908,7 +5000,7 @@ watch(
                   <ViewerPresence :people="presence.people.value" />
                 </UiButton>
               </UiTooltip>
-              <LazyViewerResources v-if="hasLinks" :related-to="relatesTo" :resources="drop.resources ?? []" />
+              <LazyViewerResources v-if="hasLinks" :related="related" :resources="drop.resources ?? []" />
               <UiButton
                 v-if="sideReview"
                 aria-controls="drop-review"
@@ -5133,6 +5225,13 @@ watch(
         :trash="drop.canTrash ? deleteDrop : undefined"
         :widths="widens ? widths : undefined"
         @pick="pickDetail"
+      />
+    </template>
+    <template #shortcuts="{ placed }">
+      <LazyShortcutList
+        v-if="placed || reviewTab === 'shortcuts'"
+        class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-2 pb-4"
+        :groups="shortcutGroups"
       />
     </template>
     <template #actions>
