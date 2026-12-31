@@ -1,3 +1,4 @@
+import type { Ref } from "vue"
 import { promiseTimeout } from "@vueuse/core"
 import type { CommentUser } from "vite-hub/comments/client"
 
@@ -39,7 +40,8 @@ export const [provideReviewDraft, injectReviewDraft] = createInjectionState((dro
     },
     { flush: "sync" },
   )
-  if (session) {
+  function persist(textRef: Ref<string>, reset: () => void, thread?: string) {
+    if (!session) return
     onMounted(() => {
       let key: string | undefined
       let ready = false
@@ -48,19 +50,17 @@ export const [provideReviewDraft, injectReviewDraft] = createInjectionState((dro
         ([owner, state]) => {
           ready ||= state === "success"
           if (!ready) return
-          const next = `drop-review-draft:v2:${owner}`
+          const next = `drop-review-draft:v2:${owner}${thread ? ":thread:" + thread : ""}`
           if (key === next) return
           key = undefined
-          images.clear()
-          mentions.value = []
-          people.value = []
-          body.value = readDraft(next)
+          reset()
+          textRef.value = readDraft(next)
           key = next
         },
         { immediate: true, flush: "sync" },
       )
       watch(
-        body,
+        textRef,
         (text) => {
           if (key) saveDraft(key, text)
         },
@@ -68,10 +68,15 @@ export const [provideReviewDraft, injectReviewDraft] = createInjectionState((dro
       )
     })
   }
+  persist(body, () => {
+    images.clear()
+    mentions.value = []
+    people.value = []
+  })
   function clear() {
     body.value = ""
     images.clear()
   }
 
-  return { body, images, mentions, people, rememberPeople, clear, scope }
+  return { body, images, mentions, people, rememberPeople, clear, scope, persist }
 })

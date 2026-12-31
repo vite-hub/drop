@@ -393,6 +393,7 @@ test("text, mentions and attached images survive plain/area composer replacement
   })
   const mode = ref("plain")
   let draft, composer
+  const reply = ref("")
   const author = ref({ id: "ada" })
   const stored = new Map()
   vi.stubGlobal("useMe", () => ({ data: author, status: ref("success") }))
@@ -410,6 +411,7 @@ test("text, mentions and attached images survive plain/area composer replacement
   const app = renderer.createApp({
     setup() {
       draft = provideReviewDraft(() => "shared-drop")
+      draft.persist(reply, () => {}, "thread")
       return () => h(Composer, { key: mode.value })
     },
   })
@@ -440,17 +442,22 @@ test("text, mentions and attached images survive plain/area composer replacement
   assert.deepEqual(composer.images.files.value, [])
   await assert.rejects(fetch(preview))
   draft.body.value = "Ada's own draft"
+  reply.value = "Thread draft"
   app.unmount()
+  reply.value = ""
 
   const reload = renderer.createApp({
     setup() {
       draft = provideReviewDraft(() => "shared-drop")
+      draft.persist(reply, () => {}, "thread")
       return () => h("div")
     },
   })
   reload.mount(node())
   assert.equal(draft.body.value, "Ada's own draft")
+  assert.equal(reply.value, "Thread draft")
   author.value = null
+  assert.equal(reply.value, "")
   assert.equal(draft.body.value, "")
   draft.body.value = "Guest draft"
   author.value = { id: "bea" }

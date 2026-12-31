@@ -63,7 +63,7 @@ const entry = `
     const files = Vue.ref([])
     return { files, problem: Vue.ref(), clear: () => (files.value = []), add: (more) => (files.value = [...files.value, ...more]) }
   }
-  const draft = { body: Vue.ref(""), mentions: Vue.ref([]), images: window.useImagePicks() }
+  const draft = { persist: () => {}, body: Vue.ref(""), mentions: Vue.ref([]), images: window.useImagePicks() }
   window.injectReviewDraft = () => draft
   window.injectDropComments = () => ({
     user: { id: "me", name: "Me" }, people: Vue.ref([]), users: async () => [],

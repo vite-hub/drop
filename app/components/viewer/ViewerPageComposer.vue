@@ -8,11 +8,13 @@ const {
   placeholder,
   deliver,
   draft,
+  threadId,
   pin,
 } = defineProps<{
   label?: string
   placeholder?: string
   deliver?: (body: string, files: File[], mentions: string[]) => Promise<Sent<unknown>>
+  threadId?: string
   draft?: Pick<NonNullable<ReturnType<typeof injectReviewDraft>>, "images" | "mentions">
   pin?: (body: string, files: File[], mentions: string[]) => void
 }>()
@@ -36,6 +38,8 @@ watch(
 )
 onBeforeUnmount(() => emit("draftChange", draftId, false))
 watch(missing, () => (error.value = undefined))
+
+if (threadId) injectReviewDraft()!.persist(body, clear, threadId)
 
 function take(): CommentComposerSubmit {
   const taken = { body: body.value, files: [...files.value], mentions: [...mentions.value] }

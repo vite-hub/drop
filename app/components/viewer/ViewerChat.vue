@@ -743,6 +743,7 @@ defineExpose({
         v-show="id === thread"
         :key="id"
         :ref="(held) => holdComposer(id, held)"
+        :thread-id="id"
         :deliver="sendInThread(id)"
         label="Reply in the thread"
         placeholder="Reply in the thread…"

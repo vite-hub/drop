@@ -287,12 +287,12 @@ export async function keepReplyTarget(messageId: string, target: string | undefi
 }
 
 export async function startThread(thread: DropThread, createdAt: number) {
-  if (thread.meta.threadedAt) return
+  if (thread.meta.threadedAt !== undefined && thread.meta.threadedAt <= createdAt) return
   const threads = commentsSchema.vitehubCommentThreads
   await db
     .update(threads)
     .set({
-      metadata: sql`json_set(${threads.metadata}, '$.threadedAt', coalesce(json_extract(${threads.metadata}, '$.threadedAt'), ${createdAt}))`,
+      metadata: sql`json_set(${threads.metadata}, '$.threadedAt', min(coalesce(json_extract(${threads.metadata}, '$.threadedAt'), ${createdAt}), ${createdAt}))`,
     })
     .where(eq(threads.id, thread.id))
 }
