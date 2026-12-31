@@ -341,6 +341,7 @@ async function pickWith(mode: PickMode) {
   if (!(await finishTyping())) return
   if (pickMode.value === mode) return attachPick()
   if (!phone.value && !chatBeside.value) showPanel("chat")
+  chatRef.value?.leaveThread()
   commentMode.value = mode === "box"
   if (mode === "draw") annotations.mark("pen")
   else if (mode === "design") annotations.move()
@@ -976,7 +977,8 @@ async function showMessage(id: string) {
 const answersInChat = (id: string) => {
   const comment = comments.value.find((item) => item.id === id)
   return (
-    inboxPanel.value &&
+    commentsOpen.value &&
+    panelTab.value === "chat" &&
     !phone.value &&
     !editing.value &&
     !lightbox.value &&
@@ -3538,9 +3540,7 @@ const seenList = computed(() => {
     ]
   })
 })
-watch(seenList, (messages, previous) => {
-  if (!messages || JSON.stringify(messages) === JSON.stringify(previous)) return
-  if (!messages.length) return
+function markSeen(messages: string[]) {
   const { id, version } = drop.value
   void $fetch(`/api/drops/${id}/seen`, { method: "PUT", body: { messages } })
     .then(() => {
@@ -3548,6 +3548,9 @@ watch(seenList, (messages, previous) => {
       return current?.id === id && current.version === version ? refreshUnseen() : undefined
     })
     .catch(() => {})
+}
+watch(seenList, (messages, previous) => {
+  if (messages?.length && JSON.stringify(messages) !== JSON.stringify(previous)) markSeen(messages)
 })
 const visibleUnseen = computed(() => {
   if (!site?.address.value || !unreadMessages.value.size) return unseen.value
@@ -5437,6 +5440,7 @@ watch(
         :owner="drop.isOwner"
         :picks="currentPicks"
         :readonly="!canDecide"
+        :unread="unreadMessages"
         :variants="variants?.variants"
         :version="drop.version"
         @answer="decide"
@@ -5445,15 +5449,18 @@ watch(
         :pick="pickNote"
         :pin="chatPick ? submit : undefined"
         @open-comment="showPlace"
+        @read="markSeen"
         @resolve="resolveQuestionThread"
         @unpick="popover = null"
       >
-        <template v-if="pickModes.length" #tray>
+        <template #tray="{ news }">
           <ViewerChatTray
+            v-if="pickModes.length || news.count"
             :finishing="annotations.finishing.value"
             :marks="annotations.marks.value"
             :mode="pickMode"
             :moves="annotations.moves"
+            :news="news"
             :pen="pen"
             :tools="pickModes"
             @color="colorMark"

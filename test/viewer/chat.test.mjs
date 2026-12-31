@@ -32,7 +32,7 @@ test("a pin inside a variant names that variant, and only a whole id matches", (
   assert.equal(variantOf("main p", variants), undefined)
 })
 
-test("comments and replies come oldest first, a pin names its number and variant, and a reply quotes what it answers", () => {
+test("comments and replies come oldest first, a pin names its number and variant, and its replies are its thread", () => {
   const items = chatItems({
     comments: [
       comment("pin", 30, {
@@ -57,9 +57,42 @@ test("comments and replies come oldest first, a pin names its number and variant
   assert.equal(items[0].ref, undefined)
   assert.equal(items[1].ref.label, "Comment #2")
   assert.equal(items[2].ref.label, "Comment #1 · Prism")
-  assert.deepEqual([items[2].quotes, items[3].quotes, items[4].quotes], [undefined, "pin", "reply"])
+  assert.deepEqual([items[2].quotes, items[3].quotes, items[4].quotes], [undefined, undefined, "reply"])
+  assert.deepEqual(
+    items.map((item) => item.thread),
+    [undefined, undefined, undefined, "pin", "pin"],
+  )
   assert.deepEqual(items[4].reply, { comment: "pin", message: "again" })
   assert.equal(items[3].mine, true)
+})
+
+test("replies to a message stay in the chat until someone starts its thread, and later ones go there", () => {
+  const talk = (extra, replies) =>
+    chatItems({
+      comments: [comment("talk", 10, { ...extra, replies })],
+      decisions: [],
+      askedAt: 0,
+      asker,
+      owner: false,
+    }).map((item) => [item.id, item.thread, item.quotes])
+  const before = comment("before", 20)
+  const after = comment("after", 40)
+  assert.deepEqual(talk({}, [before, after]), [
+    ["talk", undefined, undefined],
+    ["before", undefined, "talk"],
+    ["after", undefined, "talk"],
+  ])
+  assert.deepEqual(talk({ threadedAt: 30 }, [before, after]), [
+    ["talk", undefined, undefined],
+    ["before", undefined, "talk"],
+    ["after", "talk", undefined],
+  ])
+  // Before the server's mark is back, the reply that starts the thread carries it.
+  assert.deepEqual(talk({}, [before, comment("first", 30, { replyTo: "talk" }), after]).slice(1), [
+    ["before", undefined, "talk"],
+    ["first", "talk", undefined],
+    ["after", "talk", undefined],
+  ])
 })
 
 const options = [{ title: "Dark" }, { title: "Light" }]

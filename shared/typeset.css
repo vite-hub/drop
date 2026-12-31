@@ -60,11 +60,13 @@
   top: -12px;
   left: 9px;
   z-index: 1;
-  display: flex;
+  display: grid;
+  grid-template-columns: auto 0fr;
   align-items: center;
   height: 22px;
-  padding: 0 4px;
-  border-radius: 7px;
+  padding: 0 3px;
+  border: 1px dashed color-mix(in oklab, var(--human) 80%, transparent);
+  border-radius: 11px;
   background: var(--background);
 }
 
@@ -75,19 +77,27 @@
 }
 
 .typeset .drop-draft-label > span {
-  max-width: 0;
+  min-width: 0;
   overflow: hidden;
   opacity: 0;
+  translate: -4px 0;
+  text-indent: 5px;
+}
+
+.typeset .drop-draft-label > span::after {
+  content: "";
+  display: inline-block;
+  width: 3px;
 }
 
 .typeset .drop-draft-label:is(:hover, :focus-visible) {
+  grid-template-columns: auto 1fr;
   color: var(--foreground);
 }
 
 .typeset .drop-draft-label:is(:hover, :focus-visible) > span {
-  max-width: 90px;
-  margin-inline: 5px 3px;
   opacity: 1;
+  translate: 0;
 }
 
 .typeset .drop-draft-hint {
@@ -140,9 +150,9 @@
   height: 26px;
   padding: 0 9px 0 6px;
   border: 0;
-  border-radius: 7px;
-  background: var(--foreground);
-  color: var(--background);
+  border-radius: 13px;
+  background: color-mix(in oklab, var(--human) 24%, var(--background));
+  color: var(--foreground);
   font: 500 12.5px/18px var(--font-sans);
   cursor: pointer;
 }
@@ -264,7 +274,7 @@
 
 @media (hover: hover) {
   .typeset .drop-draft-promote:hover {
-    background: color-mix(in oklab, var(--foreground) 86%, var(--background));
+    background: color-mix(in oklab, var(--human) 38%, var(--background));
   }
 
   .typeset .drop-draft-icon:hover {
@@ -307,11 +317,27 @@
     transition: opacity 0.12s;
   }
 
+  .typeset .drop-draft-label {
+    transition:
+      color 0.2s,
+      grid-template-columns 0.18s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
   .typeset .drop-draft-label > span {
     transition:
-      max-width 0.18s cubic-bezier(0.2, 0.8, 0.2, 1),
-      margin 0.18s cubic-bezier(0.2, 0.8, 0.2, 1),
-      opacity 0.12s;
+      opacity 0.1s,
+      translate 0.18s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .typeset .drop-draft-label:is(:hover, :focus-visible) {
+    transition-duration: 0.2s, 0.32s;
+    transition-timing-function: ease, cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .typeset .drop-draft-label:is(:hover, :focus-visible) > span {
+    transition:
+      opacity 0.2s 0.07s,
+      translate 0.32s cubic-bezier(0.22, 1, 0.36, 1);
   }
 }
 

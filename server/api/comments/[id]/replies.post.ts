@@ -21,6 +21,7 @@ import {
   readerOf,
   replyTo,
   replyWithSession,
+  startThread,
   TOO_MANY_COMMENTS,
 } from "../../../utils/comments"
 import { findDrop, permissions } from "../../../utils/drops"
@@ -52,11 +53,13 @@ export default defineHandler(async (event) => {
   const guest = who ? null : await guestOf(event, { mint: true })
   const author = authorOf(who, who?.name ?? "Guest", guest)
   const reader = readerOf(who, guest)
+  const inThread = input.replyTo === thread.id
+  const target = inThread ? undefined : input.replyTo
   const earlier = input.requestId
     ? await earlierReply(thread, input.requestId, author, guest ?? (await guestOf(event)))
     : null
   if (earlier) {
-    await keepReplyTarget(earlier.id, input.replyTo)
+    await keepReplyTarget(earlier.id, target)
     return replyWithSession(earlier, reader, await attachmentsById(earlier.attachments), input.replyTo)
   }
   const declared = agentMetadata(input.agent)
@@ -64,16 +67,18 @@ export default defineHandler(async (event) => {
     images.length ? await imageParent(drop) : null,
     images,
     author.name ?? "Guest",
-    (ids) =>
-      replyTo(thread, author, input.body, {
+    async (ids) => {
+      if (inThread) await startThread(thread)
+      return replyTo(thread, author, input.body, {
         ...commentAttribution(who, declared),
         mentions: input.mentions,
         attachments: ids,
         ...(input.requestId ? { requestId: input.requestId } : {}),
-      }),
+      })
+    },
     (added, ids) => (lists(added, ids) ? { commentId: thread.messages[0]!.id, replyId: added.id } : null),
   )
-  await keepReplyTarget(row.id, input.replyTo)
+  await keepReplyTarget(row.id, target)
   logDrop(event, drop, { change: "reply" })
   const files = attachments
     ? new Map(attachments.map((file) => [file.id, file]))

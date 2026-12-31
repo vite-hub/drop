@@ -122,6 +122,29 @@ test("a reply keeps the message it answers, and the agent reads which one", asyn
   assert.ok(answered.content[0].text.includes(`in reply to comment 1, message ${asked.id}`))
 })
 
+test("the first reply in a thread marks its message, and that outlives the reply", async () => {
+  const { body: first } = await comment(ada, "Make the title bigger")
+  const reply = (body, extra) =>
+    ask(ada, repliesPost, `/api/comments/${first.id}/replies`, {
+      method: "POST",
+      body: { body, ...extra },
+      id: first.id,
+    })
+  const thread = async () => (await ask(ada, commentsGet, "/api/drops/doc/comments", { id: "doc" })).body[0]
+  await reply("In the chat")
+  assert.equal((await thread()).threadedAt, undefined)
+  const { body: started } = await reply("In the thread", { replyTo: first.id })
+  const { threadedAt, replies } = await thread()
+  assert.ok(threadedAt <= replies[1].createdAt)
+  assert.equal(replies[1].replyTo, undefined)
+  await reply("Another", { replyTo: first.id })
+  sql.prepare("DELETE FROM vitehub_comment_messages WHERE id = ?").run(started.id)
+  assert.equal((await thread()).threadedAt, threadedAt)
+  await call(agent, chat, { id: "doc", message: "On it.", comment: 1 })
+  assert.ok((await thread()).replies.at(-1).createdAt >= threadedAt)
+  assert.deepEqual((await read()).entries.at(-1).replyTo, { comment: 1 })
+})
+
 test("an agent offers emoji to answer a new message with, and only there", async () => {
   await call(agent, chat, { id: "doc", message: "Ship it?", quickReplies: ["👍", "👎🏽"] })
   const [asked] = (await ask(ada, commentsGet, "/api/drops/doc/comments", { id: "doc" })).body

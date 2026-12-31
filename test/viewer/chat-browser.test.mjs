@@ -54,7 +54,7 @@ const entry = `
   import { MARK_COLORS } from "${root}shared/utils/marker.ts"
   import { messageTime, messageTimeTitle } from "${root}app/utils/format.ts"
   const params = new URL(location.href).searchParams
-  Object.assign(window, Vue, VueUse, chat, answers, swipe, { useDraft, messageTime, messageTimeTitle, MARK_COLORS, sent: [], tray: [] })
+  Object.assign(window, Vue, VueUse, chat, answers, swipe, { useDraft, messageTime, messageTimeTitle, MARK_COLORS, sent: [], read: [], tray: [] })
   window.useInboxDelivery = () => ({ account: () => undefined })
   window.useNotify = () => ({ alert: () => {} })
   window.injectSiteCommentFields = () => undefined
@@ -66,7 +66,11 @@ const entry = `
     addPageComment: async (body) => (window.sent.push({ body }), { value: {} }),
   })
   window.injectDrop = () => ({
-    addReply: async (comment, body, files, mentions, message) => (window.sent.push({ comment, body, message }), { value: {} }),
+    addReply: async (comment, body, files, mentions, message) => {
+      window.sent.push({ comment, body, message })
+      if (threads) comments.value.find(({ id }) => id === comment).replies.push(say("sent" + window.sent.length, 20, { body, mine: true, replyTo: message }))
+      return { value: {} }
+    },
   })
   const start = new Date().setHours(9, 0, 0, 0)
   const claude = { authorName: "Me", mine: true, agent: { name: "Claude" } }
@@ -75,18 +79,27 @@ const entry = `
     mine: false, body, attachments: [], replies: [], ...extra,
   })
   const long = "A long message that fills the chat, so the first ones scroll out of sight. ".repeat(6)
-  const comments = [
+  const threads = params.has("threads")
+  const say = (id, minute, extra) => message(id, minute, "Reply " + id, extra)
+  const comments = Vue.ref([
     message("first", 0, "The price wraps on a phone.", {
       replies: [message("fixed", 1, "Fixed, it keeps one line.", claude), message("nice", 2, "👍", { replyTo: "fixed" })],
     }),
     ...[3, 4, 5, 6].map((minute) => message("long" + minute, minute, long)),
-    message("words", 8, "Too long", { kind: "text", n: 7, quote: "The price wraps", changes: null }),
+    message("words", 8, "Too long", {
+      kind: "text", n: 7, quote: "The price wraps", changes: null, replies: threads ? [say("w1", 11)] : [],
+    }),
     message("spot", 8, "This one", {
       kind: "area", n: 8, quote: null, changes: null,
       attachments: [{ id: "shot", filename: "screenshot.png", contentType: "image/png", url: "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='90' height='60'/>" }],
     }),
     message("ship", 9, "Shall I ship it?", { ...claude, quickReplies: ["👍", "👎"] }),
-  ]
+    ...(threads ? [message("talk", 10, "Which name?", {
+      messageId: "talk-message", threadedAt: start + 12 * 60_000,
+      replies: [say("flat", 11), say("t1", 12), say("t2", 13), say("t3", 14, { authorName: "Ana" })],
+    })] : []),
+  ])
+  const unread = Vue.ref(new Set(threads ? ["talk-message", "t2", "t3", "w1"] : []))
   const sam = { name: "Sam" }
   const vote = (at, extra) => ({
     id: "v" + at, at, by: "Sam", question: "q", version: 1, choices: [{ option: 0, title: "Tabs" }], ...extra,
@@ -112,10 +125,15 @@ const entry = `
   window.addEventListener("keydown", (event) => {
     if (/^[1-9]$/.test(event.key)) chatRef.value.choose(shown.value, Number(event.key) - 1)
   })
+  window.chat = { show: (id) => chatRef.value.show(id) }
   const app = Vue.createApp({
     setup: () => () => Vue.h("div", { class: "frame" }, Vue.h(ViewerChat, {
       ref: chatRef, shown: shown.value, "onUpdate:shown": index => shown.value = index,
-      comments: params.has("quiet") ? [] : comments, decisions: decisions.value, picks: picks.value,
+      comments: params.has("quiet") ? [] : comments.value, unread: unread.value,
+      onRead: (messages) => {
+        window.read.push(messages)
+        unread.value = new Set([...unread.value].filter((id) => !messages.includes(id)))
+      }, decisions: decisions.value, picks: picks.value,
       askedAt: start + 7 * 60_000, asker: { name: "Me", agent: { label: "Claude" } }, owner: false, version: 1,
       onAnswer: (index, value, onSaved) => {
         window.sent.push({ index, ...value })
@@ -127,7 +145,8 @@ const entry = `
       pin: pick.value && ((body) => (window.sent.push({ pin: pick.value.quote, body }), (pick.value = undefined))),
       onUnpick: () => (pick.value = undefined),
       onOpenComment: (comment) => window.sent.push({ place: comment.n }),
-    }, { tray: () => Vue.h(ViewerChatTray, {
+    }, { tray: ({ news }) => Vue.h(ViewerChatTray, {
+      news,
       tools: ["box", "draw", "design"], mode: mode.value, marks: 1, moves: { undo: false, redo: false }, finishing: false,
       pen: { tip: "pen", color: "pink" },
       onMode: (next) => (mode.value = mode.value === next ? undefined : next),
@@ -244,10 +263,11 @@ test("Reply quotes the message, Escape cancels it, and the reply names that mess
   const page = await open("pick")
   const reply = page.getByRole("button", { name: "Reply to: Fixed, it keeps one line." })
   await reply.focus()
-  await reply.evaluate(async (button) => {
-    await Promise.all(button.getAnimations().map((animation) => animation.finished))
+  const tools = page.locator(".tools", { has: reply })
+  await tools.evaluate(async (bar) => {
+    await Promise.all(bar.getAnimations().map((animation) => animation.finished))
   })
-  assert.equal(await reply.evaluate((button) => getComputedStyle(button).opacity), "1")
+  assert.equal(await tools.evaluate((bar) => getComputedStyle(bar).opacity), "1")
   await page.keyboard.press("Enter")
   const cancel = page.getByRole("button", { name: "Cancel the reply" })
   await cancel.waitFor()
@@ -348,6 +368,7 @@ test("on a phone, a drag to the right starts a reply and a short one doesn't", a
   assert.equal(await cancel.count(), 0)
   await drag(90)
   await cancel.waitFor()
+  await page.locator("[data-at-end]").waitFor()
   const small = await page
     .locator("button:visible")
     .evaluateAll((buttons) =>
@@ -398,4 +419,92 @@ test("the tray sits behind the message box, and Draw brings its colors, Undo and
   assert.deepEqual(await page.evaluate(() => window.tray), ["blue", "undo", "done"])
   await tray.getByRole("button", { name: "Design" }).click()
   assert.equal(await tray.getByRole("button", { name: "Blue ink" }).count(), 0)
+}, 30_000)
+
+const threadField = (page) => page.getByRole("textbox", { name: "Reply in the thread" })
+const shownIds = (page) =>
+  page.locator("[data-message]:visible").evaluateAll((messages) => messages.map((message) => message.dataset.message))
+
+test("a thread shows as one line under its message, and opening it reads only its replies", async () => {
+  const page = await open("threads")
+  const main = await shownIds(page)
+  assert.deepEqual(
+    ["talk", "flat", "t1", "t2", "w1"].map((id) => main.includes(id)),
+    [true, true, false, false, false],
+  )
+  assert.deepEqual(await page.evaluate(() => window.read), [["talk-message"]], "a reply nobody saw stays unread")
+  const line = page.getByRole("button", { name: /3 replies/ })
+  assert.match(await line.innerText(), /2 new/)
+
+  await line.click()
+  await threadField(page).waitFor()
+  assert.deepEqual(await shownIds(page), ["talk", "t1", "t2", "t3"])
+  assert.deepEqual(await page.evaluate(() => window.read), [["talk-message"], ["t2", "t3"]])
+  assert.equal(await page.locator(".new:visible").count(), 1)
+  assert.equal(await page.locator(".new:visible ~ [data-message]").getAttribute("data-message"), "t2")
+  assert.equal(await threadField(page).evaluate((element) => element === document.activeElement), true)
+
+  await threadField(page).fill("The short one")
+  await page.keyboard.press("Enter")
+  await page.locator('[data-message^="sent"]').waitFor()
+  assert.deepEqual(await sent(page), [{ comment: "talk", body: "The short one", message: "talk" }])
+
+  await page.keyboard.press("Escape")
+  await field(page).waitFor()
+  assert.match(await line.or(page.getByRole("button", { name: /4 replies/ })).innerText(), /4 replies/)
+}, 30_000)
+
+test("above the message, new replies in threads have one button that opens the thread", async () => {
+  const page = await open("threads")
+  await page.getByRole("button", { name: "3 new replies in 2 threads" }).click()
+  await page
+    .getByRole("button", { name: "Back to the chat, 2 new" })
+    .or(page.getByRole("button", { name: "Back to the chat, 1 new" }))
+    .click()
+  await field(page).waitFor()
+  await page.getByRole("button", { name: /new repl(y|ies) in a thread/ }).click()
+  await page.getByRole("button", { name: "Back to the chat", exact: true }).click()
+  await field(page).waitFor()
+  assert.equal(await page.locator(".tray .news").count(), 0)
+  assert.equal(await page.locator(".badge").count(), 0)
+}, 30_000)
+
+test("Thread on a message starts one, and what you were writing in each place waits there", async () => {
+  const page = await open("threads")
+  await field(page).fill("For everyone")
+  await page.getByRole("button", { name: "Start a thread from: The price wraps on a phone." }).focus()
+  await page.keyboard.press("Enter")
+  assert.deepEqual(await shownIds(page), ["first"])
+  await threadField(page).fill("Half a reply")
+  await page.keyboard.press("Escape")
+  assert.equal(await field(page).inputValue(), "For everyone")
+  await page.getByRole("button", { name: /3 replies/ }).click()
+  assert.equal(await threadField(page).inputValue(), "", "another thread has its own box")
+  await page.keyboard.press("Escape")
+  await page.getByRole("button", { name: "Start a thread from: The price wraps on a phone." }).focus()
+  await page.keyboard.press("Enter")
+  assert.equal(await threadField(page).inputValue(), "Half a reply")
+  await page.keyboard.press("Enter")
+  await page.locator('[data-message^="sent"]').waitFor()
+  assert.deepEqual(await sent(page), [{ comment: "first", body: "Half a reply", message: "first" }])
+}, 30_000)
+
+test("going back leaves the chat where it was, and a link to a reply opens its thread", async () => {
+  const page = await open("threads")
+  const viewport = page.locator('[data-view=""] [data-slot="message-scroller-viewport"]')
+  const words = page.getByRole("button", { name: /1 reply/ })
+  await words.scrollIntoViewIfNeeded()
+  await viewport.hover()
+  await page.mouse.wheel(0, -60)
+  await page.waitForTimeout(100)
+  const before = await viewport.evaluate((element) => element.scrollTop)
+  await words.click()
+  await page.keyboard.press("Escape")
+  await field(page).waitFor()
+  await page.waitForTimeout(100)
+  assert.equal(await viewport.evaluate((element) => element.scrollTop), before)
+
+  await page.evaluate(() => window.chat.show("t1"))
+  await page.locator('[data-message="t1"][data-flash]').waitFor()
+  assert.deepEqual(await shownIds(page), ["talk", "t1", "t2", "t3"])
 }, 30_000)

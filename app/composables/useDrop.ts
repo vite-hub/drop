@@ -375,7 +375,7 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
           return {
             ...comment,
             replies: comment.replies.map((reply) =>
-              reply.id === messageId ? { ...edited, attachments: reply.attachments } : reply,
+              reply.id === messageId ? { ...edited, attachments: reply.attachments, replyTo: reply.replyTo } : reply,
             ),
           }
         }),

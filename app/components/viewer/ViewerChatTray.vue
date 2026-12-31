@@ -1,11 +1,12 @@
 <script setup lang="ts">
-const { mode, tools, pen, marks, moves, finishing } = defineProps<{
+const { mode, tools, pen, marks, moves, finishing, news } = defineProps<{
   mode?: PickMode
   tools: readonly PickMode[]
   pen: MarkPen
   marks: number
   moves: { undo: boolean; redo: boolean }
   finishing: boolean
+  news?: { count: number; threads: number; open: () => void }
 }>()
 const emit = defineEmits<{
   mode: [mode: PickMode]
@@ -22,6 +23,11 @@ const all = {
   design: { label: "Design", icon: "i-mingcute-pencil-ruler-line", key: "M" },
 } satisfies Record<PickMode, { label: string; icon: string; key: string }>
 const inks = ["pink", "amber", "blue"] as const satisfies readonly MarkColor[]
+const newsLabel = computed(() => {
+  if (!news?.count) return undefined
+  const replies = news.count === 1 ? "1 new reply" : `${news.count} new replies`
+  return `${replies} in ${news.threads === 1 ? "a thread" : `${news.threads} threads`}`
+})
 const changed = computed(() => (mode === "draw" ? marks > 0 : mode === "design" && moves.undo))
 </script>
 
@@ -71,6 +77,16 @@ const changed = computed(() => (mode === "draw" ? marks > 0 : mode === "design" 
       <button class="mode" :disabled="!changed || finishing" type="button" @click="emit('done')">Attach</button>
     </span>
     <button v-else-if="moves.undo" class="mode reset" type="button" @click="emit('reset')">Reset design</button>
+    <button
+      v-if="!mode && news && newsLabel"
+      :aria-label="newsLabel"
+      class="mode news"
+      :title="newsLabel"
+      type="button"
+      @click="news.open()"
+    >
+      <Icon aria-hidden="true" name="i-mingcute-message-4-line" />{{ news.count }} new
+    </button>
   </div>
 </template>
 
@@ -155,8 +171,20 @@ button:focus-visible {
   align-items: center;
 }
 .end,
-.reset {
+.reset,
+.news {
   margin-inline-start: auto;
+}
+.reset + .news {
+  margin-inline-start: 0;
+}
+button.news,
+button.news:hover {
+  color: var(--ui-info);
+  font-variant-numeric: tabular-nums;
+}
+button.news:hover {
+  background: color-mix(in oklab, var(--ui-info) 10%, transparent);
 }
 .ink::before {
   content: "";

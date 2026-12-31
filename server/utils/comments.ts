@@ -136,6 +136,7 @@ const CommentMeta = v.object({
   requestId: v.optional(v.string()),
   requestPending: v.optional(v.boolean()),
   quickReplies: v.optional(v.string()),
+  threadedAt: v.optional(v.number()),
 })
 type CommentMeta = v.InferOutput<typeof CommentMeta>
 export type DropThread = CommentThread & { meta: CommentMeta; fields: FieldValues; version: number }
@@ -280,6 +281,17 @@ export async function keepReplyTarget(messageId: string, target: string | undefi
   if (target) await db.insert(commentReplyTargets).values({ messageId, replyTo: target }).onConflictDoNothing()
 }
 
+export async function startThread(thread: DropThread) {
+  if (thread.meta.threadedAt) return
+  const threads = commentsSchema.vitehubCommentThreads
+  await db
+    .update(threads)
+    .set({
+      metadata: sql`json_set(${threads.metadata}, '$.threadedAt', coalesce(json_extract(${threads.metadata}, '$.threadedAt'), ${Date.now()}))`,
+    })
+    .where(eq(threads.id, thread.id))
+}
+
 async function replyTargetsFor(threads: CommentThread[]) {
   const answered = threads.flatMap((thread) => thread.messages.slice(2).map((message) => message.id))
   const rows = await Promise.all(
@@ -410,6 +422,7 @@ export function toComment(
     mine,
     ...(requestId ? { requestId } : {}),
     ...(meta.quickReplies ? { quickReplies: meta.quickReplies.split(" ") } : {}),
+    ...(meta.threadedAt ? { threadedAt: meta.threadedAt } : {}),
     replies: replies.map((reply) =>
       toReply(reply, reader, attachments, sessions?.messages.get(reply.id), targets?.get(reply.id)),
     ),

@@ -10,6 +10,7 @@ export type ChatReplyTarget = { comment: string; message?: string } | { question
 type ChatMessage = {
   kind: "message"
   id: string
+  messageId?: string
   at: number
   mine: boolean
   from: ChatSpeaker
@@ -19,6 +20,8 @@ type ChatMessage = {
   ref?: { label: string; comment: DropComment }
   reply?: ChatReplyTarget
   quotes?: string
+  thread?: string
+  threaded?: boolean
   quickReplies?: string[]
   edit?: DropPickMessage
 }
@@ -74,9 +77,13 @@ export function chatItems(input: {
   const variants = input.variants ?? []
   const items: ChatItem[] = []
   for (const comment of input.comments) {
+    const placed = comment.kind !== "page"
+    const started = comment.threadedAt ?? comment.replies.find((reply) => reply.replyTo === comment.id)?.createdAt
+    const threaded = placed || started !== undefined
     items.push({
       kind: "message",
       id: comment.id,
+      messageId: comment.messageId,
       at: comment.createdAt,
       mine: comment.mine && !comment.agent,
       from: speakerOf(comment),
@@ -85,9 +92,11 @@ export function chatItems(input: {
       pending: Boolean(comment.delivery),
       ref: commentRef(comment, variants),
       reply: { comment: comment.id },
+      threaded,
       quickReplies: comment.agent ? comment.quickReplies : undefined,
     })
-    for (const reply of comment.replies)
+    for (const reply of comment.replies) {
+      const inThread = placed || reply.replyTo === comment.id || (started !== undefined && reply.createdAt >= started)
       items.push({
         kind: "message",
         id: reply.id,
@@ -98,8 +107,12 @@ export function chatItems(input: {
         attachments: reply.attachments,
         pending: Boolean(reply.delivery),
         reply: { comment: comment.id, message: reply.id },
-        quotes: reply.replyTo ?? comment.id,
+        quotes:
+          inThread && reply.replyTo === comment.id ? undefined : (reply.replyTo ?? (inThread ? undefined : comment.id)),
+        thread: inThread ? comment.id : undefined,
+        threaded,
       })
+    }
   }
   input.decisions.forEach((decision, index) => {
     const { pick } = decision

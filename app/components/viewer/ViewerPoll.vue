@@ -215,13 +215,14 @@ defineExpose({ draft, draftError, focus, choose })
 }
 h4 {
   padding: 0 12px 4px;
+  font-size: 14px;
   font-weight: 600;
-  text-wrap: balance;
+  text-wrap: pretty;
 }
 .option {
   display: grid;
   grid-template-columns: 14px minmax(0, 1fr) auto;
-  column-gap: 8px;
+  column-gap: 5px;
   align-items: start;
   width: 100%;
   min-height: 44px;
@@ -306,7 +307,7 @@ h4 {
 }
 .detail {
   grid-column: 1 / -1;
-  margin-top: 1px;
+  margin-top: -1px;
   color: var(--ui-text-muted);
   font-size: 13px;
   line-height: 18px;
