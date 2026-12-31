@@ -2253,6 +2253,7 @@ await step("24. Docs stays expanded without changing the saved sidebar preferenc
   await page.getByRole("button", { name: "Show sidebar" }).click()
   await main.waitFor()
   await page.reload()
+  await waitForHydration(page, "#inbox-list")
   await main.waitFor()
   await page.keyboard.press("ControlOrMeta+b")
   await main.waitFor({ state: "hidden" })
