@@ -2895,7 +2895,7 @@ function navigateSite(url?: URL, initial?: boolean) {
 
 async function focusComment(
   comment: DropComment,
-  { keepFocus: preserveFocus = false, inline = false, linkedReply = "" } = {},
+  { keepFocus: preserveFocus = false, inline = false, linkedReply = "", toChat = false } = {},
 ) {
   if (editing.value && (comment.kind === "image" || comment.kind === "area") && !(await leaveText())) return
   if (site) {
@@ -2905,7 +2905,7 @@ async function focusComment(
       site.select(target, comment)
     }
   }
-  if (!inline && answersInChat(comment.id)) {
+  if (!inline && (toChat || answersInChat(comment.id))) {
     const reply = comment.replies.find(({ id }) => id === linkedReply)
     void showMessage(reply?.id ?? comment.id)
   } else if (!inline) {
@@ -2990,7 +2990,11 @@ async function openLinkedComment() {
     return notify.say(`Comment #${n} isn't on this version`, { icon: COMMENT_ICON })
   if (!site) activityScope.value = [comment.id]
   commentsStatus.value = comment.resolved ? "resolved" : "open"
-  void focusComment(comment, { keepFocus: inInbox.value, linkedReply: textValue(route.query.reply) ?? "" })
+  void focusComment(comment, {
+    keepFocus: inInbox.value,
+    linkedReply: textValue(route.query.reply) ?? "",
+    toChat: questionsInChat.value && !phone.value && comment.kind === "page",
+  })
 }
 onMounted(openLinkedComment)
 watch(
@@ -4179,10 +4183,7 @@ function decisionKey(key: string) {
   const number = /^[1-9]$/.test(key) ? Number(key) : 0
   if (!shown || !number || number > shown.options.length || !canDecide.value) return false
   const index = decisions.value!.indexOf(shown)
-  if (chatShown.value && chatRef.value) {
-    chatRef.value.choose(index, number - 1)
-    return true
-  }
+  if (chatShown.value && chatRef.value) return chatRef.value.choose(index, number - 1)
   void decide(index, toggleOption(shown, currentPicks.value[index] ?? null, number - 1))
   return true
 }
@@ -5440,6 +5441,7 @@ watch(
         :owner="drop.isOwner"
         :picks="currentPicks"
         :readonly="!canDecide"
+        :peeking="phone && !chatShown"
         :unread="unreadMessages"
         :variants="variants?.variants"
         :version="drop.version"

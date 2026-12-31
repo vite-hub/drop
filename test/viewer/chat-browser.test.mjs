@@ -20,6 +20,7 @@ const names = [
   "ViewerChatEdit",
   "ViewerPageComposer",
   "ViewerChatTray",
+  "ViewerChatScroll",
 ]
 const components = new Map()
 const candidates = ["fixed", "size-6", "size-4!"]
@@ -58,7 +59,10 @@ const entry = `
   window.useInboxDelivery = () => ({ account: () => undefined })
   window.useNotify = () => ({ alert: () => {} })
   window.injectSiteCommentFields = () => undefined
-  window.useImagePicks = () => ({ files: Vue.ref([]), problem: Vue.ref(), clear: () => {}, add: () => {} })
+  window.useImagePicks = () => {
+    const files = Vue.ref([])
+    return { files, problem: Vue.ref(), clear: () => (files.value = []), add: (more) => (files.value = [...files.value, ...more]) }
+  }
   const draft = { body: Vue.ref(""), mentions: Vue.ref([]), images: window.useImagePicks() }
   window.injectReviewDraft = () => draft
   window.injectDropComments = () => ({
@@ -67,7 +71,7 @@ const entry = `
   })
   window.injectDrop = () => ({
     addReply: async (comment, body, files, mentions, message) => {
-      window.sent.push({ comment, body, message })
+      window.sent.push({ comment, body, message, ...(files.length ? { files: files.map(({ name }) => name) } : {}) })
       if (threads) comments.value.find(({ id }) => id === comment).replies.push(say("sent" + window.sent.length, 20, { body, mine: true, replyTo: message }))
       return { value: {} }
     },
@@ -81,7 +85,7 @@ const entry = `
   const long = "A long message that fills the chat, so the first ones scroll out of sight. ".repeat(6)
   const threads = params.has("threads")
   const say = (id, minute, extra) => message(id, minute, "Reply " + id, extra)
-  const comments = Vue.ref([
+  const written = [
     message("first", 0, "The price wraps on a phone.", {
       replies: [message("fixed", 1, "Fixed, it keeps one line.", claude), message("nice", 2, "👍", { replyTo: "fixed" })],
     }),
@@ -98,7 +102,8 @@ const entry = `
       messageId: "talk-message", threadedAt: start + 12 * 60_000,
       replies: [say("flat", 11), say("t1", 12), say("t2", 13), say("t3", 14, { authorName: "Ana" })],
     })] : []),
-  ])
+  ]
+  const comments = Vue.ref(params.has("slow") ? [] : written)
   const unread = Vue.ref(new Set(threads ? ["talk-message", "t2", "t3", "w1"] : []))
   const sam = { name: "Sam" }
   const vote = (at, extra) => ({
@@ -123,16 +128,26 @@ const entry = `
   const pick = Vue.ref(params.has("pick") ? { quote: "The price wraps" } : undefined)
   const mode = Vue.ref()
   window.addEventListener("keydown", (event) => {
-    if (/^[1-9]$/.test(event.key)) chatRef.value.choose(shown.value, Number(event.key) - 1)
+    if (/^[1-9]$/.test(event.key)) window.claimed = chatRef.value.choose(shown.value, Number(event.key) - 1)
   })
-  window.chat = { show: (id) => chatRef.value.show(id) }
+  window.chat = {
+    show: (id) => chatRef.value.show(id),
+    load: () => (comments.value = written),
+    leaveThread: () => chatRef.value.leaveThread(),
+    receive: (id, to) => {
+      const late = say(id, 30, { body: long })
+      if (to) comments.value.find((comment) => comment.id === to).replies.push(late)
+      else comments.value.push(late)
+      unread.value = new Set([...unread.value, id])
+    },
+  }
   const app = Vue.createApp({
     setup: () => () => Vue.h("div", { class: "frame" }, Vue.h(ViewerChat, {
       ref: chatRef, shown: shown.value, "onUpdate:shown": index => shown.value = index,
       comments: params.has("quiet") ? [] : comments.value, unread: unread.value,
       onRead: (messages) => {
         window.read.push(messages)
-        unread.value = new Set([...unread.value].filter((id) => !messages.includes(id)))
+        if (!params.has("slow")) unread.value = new Set([...unread.value].filter((id) => !messages.includes(id)))
       }, decisions: decisions.value, picks: picks.value,
       askedAt: start + 7 * 60_000, asker: { name: "Me", agent: { label: "Claude" } }, owner: false, version: 1,
       onAnswer: (index, value, onSaved) => {
@@ -492,6 +507,102 @@ test("Thread on a message starts one, and what you were writing in each place wa
   await page.keyboard.press("Enter")
   await page.locator('[data-message^="sent"]').waitFor()
   assert.deepEqual(await sent(page), [{ comment: "first", body: "Half a reply", message: "first" }])
+}, 30_000)
+
+const inSight = (page, id) =>
+  page.locator(`[data-message="${id}"]:visible`).evaluate((element) => {
+    const box = element.getBoundingClientRect()
+    const log = element.closest('[data-slot="message-scroller-viewport"]').getBoundingClientRect()
+    return box.top < log.bottom && box.bottom > log.top
+  })
+const settle = (page) => page.waitForTimeout(150)
+
+test("what arrives while you read further up stays unread until you reach the end", async () => {
+  const page = await open("threads")
+  const read = () => page.evaluate(() => window.read.flat())
+  await page.locator('[data-view=""] [data-slot="message-scroller-viewport"]').hover()
+  await page.mouse.wheel(0, -300)
+  await page.getByRole("button", { name: "Scroll to the newest message" }).waitFor()
+  await page.evaluate(() => window.chat.receive("late"))
+  await page.locator('.new ~ [data-message="late"]').waitFor({ state: "attached" })
+  await settle(page)
+  assert.deepEqual(await read(), ["talk-message"])
+  await page.getByRole("button", { name: "Scroll to the newest message" }).click()
+  await page.waitForFunction(() => window.read.flat().includes("late"))
+  await page.evaluate(() => window.chat.receive("next"))
+  await page.waitForFunction(() => window.read.flat().includes("next"))
+  await settle(page)
+  assert.equal(await inSight(page, "next"), true, "at the end, the chat follows")
+}, 30_000)
+
+test("a link to an old message stays on it when more arrives, in the chat and in a long thread", async () => {
+  const page = await open("threads")
+  await page.evaluate(() => window.chat.show("first"))
+  await settle(page)
+  await page.evaluate(() => window.chat.receive("late"))
+  await settle(page)
+  assert.equal(await inSight(page, "first"), true)
+  await page.evaluate(() => {
+    for (const id of ["r1", "r2", "r3", "r4", "r5"]) window.chat.receive(id, "talk")
+  })
+  await page.evaluate(() => window.chat.show("t1"))
+  await settle(page)
+  assert.equal(await inSight(page, "t1"), true)
+  assert.equal(await inSight(page, "r5"), false)
+}, 30_000)
+
+test("messages that load after the chat opens still get the New line, and a read thread loses its count at once", async () => {
+  const page = await open("threads&slow")
+  await page.evaluate(() => window.chat.load())
+  await page.locator('.new ~ [data-message="talk"]').waitFor()
+  await page.getByRole("button", { name: /3 replies/ }).click()
+  await page.getByRole("button", { name: "Back to the chat, 1 new" }).click()
+  await field(page).waitFor()
+  assert.equal(
+    await page
+      .getByRole("button", { name: /3 replies/ })
+      .locator(".badge")
+      .count(),
+    0,
+  )
+  assert.deepEqual(await page.evaluate(() => window.read), [["talk-message"], ["t2", "t3"]])
+}, 30_000)
+
+test("number keys leave the questions alone while a thread is open", async () => {
+  const page = await open("threads")
+  await page.getByRole("button", { name: /3 replies/ }).click()
+  await threadField(page).evaluate((element) => element.blur())
+  await page.keyboard.press("1")
+  assert.equal(await page.evaluate(() => window.claimed), false)
+  assert.deepEqual(await sent(page), [])
+  await page.evaluate(() => window.chat.leaveThread())
+  await field(page).waitFor()
+  assert.equal(await field(page).evaluate((element) => element === document.activeElement), false)
+}, 30_000)
+
+test("a reply moved to a thread takes its text and pictures along", async () => {
+  const page = await open("threads", { hasTouch: true, isMobile: true })
+  await page.getByRole("button", { name: "Reply to: The price wraps on a phone." }).focus()
+  await page.keyboard.press("Enter")
+  await field(page).fill("Like this")
+  await page
+    .locator('input[type="file"]')
+    .first()
+    .setInputFiles({
+      name: "wrap.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+        "base64",
+      ),
+    })
+  await page.getByRole("button", { name: "Reply in a thread instead" }).click()
+  assert.equal(await threadField(page).inputValue(), "Like this")
+  await page.getByRole("button", { name: "Send comment" }).locator("visible=true").click()
+  await page.locator('[data-message^="sent"]:visible').waitFor()
+  assert.deepEqual(await sent(page), [{ comment: "first", body: "Like this", message: "first", files: ["wrap.png"] }])
+  await page.getByRole("button", { name: /^Back to the chat/ }).click()
+  assert.equal(await field(page).inputValue(), "")
 }, 30_000)
 
 test("going back leaves the chat where it was, and a link to a reply opens its thread", async () => {

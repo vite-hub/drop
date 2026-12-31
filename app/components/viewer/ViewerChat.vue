@@ -6,10 +6,10 @@ import {
   MessageScrollerButton,
   MessageScrollerContent,
   MessageScrollerItem,
-  MessageScrollerViewport,
 } from "vite-hub/ui"
 import "vite-hub/ui/styles/chat.css"
 import type { ComponentPublicInstance } from "vue"
+import type ViewerChatScroll from "~/components/viewer/ViewerChatScroll.vue"
 import type ViewerPageComposer from "~/components/viewer/ViewerPageComposer.vue"
 import type ViewerPoll from "~/components/viewer/ViewerPoll.vue"
 import type { DocHeaderWho } from "#shared/doc-header"
@@ -36,6 +36,7 @@ const props = defineProps<{
   pick?: { quote?: string; label?: string }
   pin?: (body: string, files: File[], mentions: string[]) => void
   unread?: ReadonlySet<string>
+  peeking?: boolean
 }>()
 const emit = defineEmits<{
   openComment: [comment: DropComment]
@@ -83,7 +84,8 @@ const quickAsk = computed(() => {
 const isImage = (type: string) => type.startsWith("image/")
 const byId = computed(() => new Map(items.value.map((item) => [item.id, item])))
 const messageIdOf = (item: ChatItem) => (item.kind === "message" ? item.messageId : undefined) ?? item.id
-const isNew = (item: ChatItem) => Boolean(props.unread?.has(messageIdOf(item)))
+const told = shallowReactive(new Set<string>())
+const isNew = (item: ChatItem) => Boolean(props.unread?.has(messageIdOf(item))) && !told.has(messageIdOf(item))
 const threadReplies = computed(() =>
   Map.groupBy(items.value, (item) => (item.kind === "message" ? item.thread : undefined)),
 )
@@ -142,7 +144,6 @@ const views = computed(() => [
 ])
 const opened = ref<string[]>([])
 const threads = computed(() => opened.value.filter((id) => byId.value.has(id)))
-const threadText = reactive<Record<string, string>>({})
 watch(
   () => thread.value !== undefined && !byId.value.has(thread.value),
   (gone) => gone && (thread.value = undefined),
@@ -158,24 +159,24 @@ async function openThread(id: string) {
   await nextTick()
   if (start || window.matchMedia("(pointer: fine)").matches) focus()
 }
-function moveToThread(id: string) {
-  if (text.value) {
-    threadText[id] = [threadText[id], text.value].filter(Boolean).join("\n")
-    text.value = ""
-  }
+async function moveToThread(id: string) {
+  const written = composer.value!.take()
   replyId.value = undefined
-  void openThread(id)
+  await openThread(id)
+  threadComposer()?.restore(written)
 }
-async function leaveThread() {
-  if (!thread.value) return
+function leaveThread() {
   thread.value = undefined
+}
+async function backToChat() {
+  leaveThread()
   await nextTick()
   if (window.matchMedia("(pointer: fine)").matches) focus()
 }
 function escape(event: KeyboardEvent) {
-  if (event.defaultPrevented || !thread.value) return
+  if (event.defaultPrevented || event.isComposing || !thread.value) return
   event.preventDefault()
-  void leaveThread()
+  void backToChat()
 }
 
 const polls = shallowReactive(new Map<number, InstanceType<typeof ViewerPoll>>())
@@ -187,9 +188,9 @@ function holdPoll(index: number, poll: Element | ComponentPublicInstance | null)
 
 const composer = useTemplateRef<InstanceType<typeof ViewerPageComposer>>("composer")
 const threadComposers = useTemplateRef<InstanceType<typeof ViewerPageComposer>[]>("threadComposers")
+const threadComposer = () => (thread.value ? threadComposers.value?.[threads.value.indexOf(thread.value)] : undefined)
 function focus() {
-  const at = thread.value ? threads.value.indexOf(thread.value) : -1
-  ;(at < 0 ? composer.value : threadComposers.value?.[at])?.focus()
+  ;(threadComposer() ?? composer.value)?.focus()
 }
 const replyId = ref<string>()
 watch(
@@ -289,10 +290,9 @@ async function jump(id: string) {
   const inThread = item?.kind === "message" ? item.thread : undefined
   if (inThread) enterThread(inThread)
   else thread.value = undefined
+  if (item && isNew(item)) markRead([item])
   await nextTick()
-  viewElement()
-    ?.querySelector(`[data-message="${CSS.escape(id)}"]`)
-    ?.scrollIntoView({ block: "center" })
+  void scroll()?.reveal(id, "center")
   flashed.value = id
   endFlash.start()
 }
@@ -308,9 +308,10 @@ async function open(index: number, option?: number, reply?: string) {
   if (option !== undefined) polls.get(index)?.focus(option)
 }
 
-const viewElement = () => log.value?.querySelector(`[data-view="${CSS.escape(thread.value ?? "")}"]`)
+const scrolls = useTemplateRef<InstanceType<typeof ViewerChatScroll>[]>("scrolls")
+const scroll = () => scrolls.value?.at(thread.value ? -1 : 0)
 const pageVisible = useDocumentVisibility()
-const reading = computed(() => logVisible.value && pageVisible.value === "visible")
+const reading = computed(() => logVisible.value && pageVisible.value === "visible" && !props.peeking)
 const unreadItems = computed(() => items.value.filter(isNew))
 const unreadHere = computed(() => unreadItems.value.filter((item) => inView(item, thread.value)))
 const elsewhere = computed(() => unreadItems.value.filter((item) => !inView(item, thread.value)))
@@ -319,21 +320,28 @@ const newest = computed(() => {
   return { count: inThreads.length, threads: new Set(inThreads).size, open: () => openThread(inThreads[0]!) }
 })
 const firstNew = ref<string>()
+function markRead(list: ChatItem[]) {
+  const messages = list.map(messageIdOf)
+  for (const message of messages) told.add(message)
+  emit("read", messages)
+}
 watch(
-  [thread, reading],
+  [thread, reading, () => props.comments.length > 0],
   async () => {
     if (!reading.value) return
     firstNew.value = unreadHere.value[0]?.id
     if (!firstNew.value) return
+    markRead(unreadHere.value)
     await nextTick()
-    viewElement()?.querySelector(".new")?.scrollIntoView({ block: "nearest" })
+    void scroll()?.reveal(firstNew.value, "nearest")
   },
   { flush: "sync" },
 )
-watch(
-  () => (reading.value ? unreadHere.value.map(messageIdOf).join(" ") : ""),
-  (messages) => messages && emit("read", messages.split(" ")),
-)
+watch([unreadHere, () => scroll()?.atEnd], ([, atEnd]) => {
+  if (!reading.value || !unreadHere.value.length) return
+  if (atEnd) markRead(unreadHere.value)
+  else firstNew.value = unreadHere.value[0]!.id
+})
 
 const PULL = 48
 const pulled = shallowRef<{ id: string; by: number }>()
@@ -359,7 +367,11 @@ function letGo() {
 }
 
 defineExpose({
-  choose: (index: number, option: number) => polls.get(index)?.choose(option),
+  choose(index: number, option: number) {
+    if (thread.value) return false
+    polls.get(index)?.choose(option)
+    return true
+  },
   focus,
   leaveThread,
   fail: (reason?: string) => composer.value?.fail(reason),
@@ -378,7 +390,7 @@ defineExpose({
         :aria-label="elsewhere.length ? `Back to the chat, ${elsewhere.length} new` : 'Back to the chat'"
         title="Back to the chat"
         type="button"
-        @click="leaveThread"
+        @click="backToChat"
       >
         <Icon name="i-mingcute-arrow-left-line" />
         <i v-if="elsewhere.length" class="dot" />
@@ -393,7 +405,7 @@ defineExpose({
       :data-view="view.id ?? ''"
     >
       <MessageScroller class="min-h-0 flex-1">
-        <MessageScrollerViewport>
+        <ViewerChatScroll ref="scrolls">
           <MessageScrollerContent
             :aria-label="view.id ? 'Thread' : 'Chat'"
             class="gap-0! overflow-x-clip px-3 pb-4"
@@ -609,7 +621,7 @@ defineExpose({
                   type="button"
                   @click="openThread(item.id)"
                 >
-                  <span class="faces">
+                  <span aria-hidden="true" class="faces">
                     <ViewerChatFace v-for="face in replies.faces" :key="face.name" :speaker="face" />
                   </span>
                   {{ replies.count }} {{ replies.count === 1 ? "reply" : "replies" }}
@@ -621,7 +633,7 @@ defineExpose({
               </div>
             </MessageScrollerItem>
           </MessageScrollerContent>
-        </MessageScrollerViewport>
+        </ViewerChatScroll>
         <MessageScrollerButton aria-label="Scroll to the newest message">
           <Icon name="i-mingcute-down-line" />
         </MessageScrollerButton>
@@ -678,7 +690,6 @@ defineExpose({
         v-show="id === thread"
         :key="id"
         ref="threadComposers"
-        v-model="threadText[id]"
         :deliver="sendInThread(id)"
         label="Reply in the thread"
         placeholder="Reply in the thread…"
