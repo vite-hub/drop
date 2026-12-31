@@ -5,8 +5,8 @@ blockExoticSubdeps: false
 
 overrides:
   # Only the interface needs vite-hub/vitehub#8588. Keep its runtime dependencies on Drop's release.
-  "@vite-hub/ui": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/ui@4e3935d57f674deb304e5dad9ae916e6fb30498c
-  "@vite-hub/ui>@vite-hub/comments": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/comments@4e3935d57f674deb304e5dad9ae916e6fb30498c
+  "@vite-hub/ui": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/ui@346ffd4fb1ec5316ca73265bf3af20eaa30ee38a
+  "@vite-hub/ui>@vite-hub/comments": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/comments@346ffd4fb1ec5316ca73265bf3af20eaa30ee38a
   "@vite-hub/comments>@vite-hub/auth": 0.17.1
   "@vite-hub/comments>@vite-hub/database": 0.17.1
   "@vite-hub/comments>@vite-hub/forge": 0.17.1
