@@ -852,7 +852,6 @@ onMounted(async () => {
   openShare()
 })
 
-// Keep the published positions when switching between the editor and its reading frame.
 const publishedSelectors = shallowRef(new Map<string, string | null>())
 const editingSelectors = new Map<string, string | null>()
 function rememberSelectors(selectors: Map<string, string | null>) {

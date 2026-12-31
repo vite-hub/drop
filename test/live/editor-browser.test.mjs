@@ -61,7 +61,7 @@ async function editorBundle() {
         onAnchors: selectors => { window.selectors = selectors },
         onEscape: () => { window.leftEditor = true },
         source: "The **coast**.\\n\\nThe **coast**.\\n",
-        point: async () => ({blocks: [["p", "The coast."], ["p", "The coast."]], index: 1, offset: 4}),
+        point: window.savedContent ? undefined : async () => ({blocks: [["p", "The coast."], ["p", "The coast."]], index: 1, offset: 4}),
       })})
       app.component("ViewerEditorContent", Content)
       app.component("ViewerEditorDocument", {render() { return this.$slots.default?.() }})

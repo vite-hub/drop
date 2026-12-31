@@ -81,7 +81,6 @@ export function useEditorComments(
     const { view } = current
     const content = (from: number, to: number) => view.state.doc.textBetween(from, to, " ", " ")
     found = quoted.flatMap((comment) => {
-      // A block selector can point to an identical neighbour after an insertion.
       const saved = tracked.get(comment.id)
       if (saved) {
         const { from, to } = saved

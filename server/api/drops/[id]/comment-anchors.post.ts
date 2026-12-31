@@ -32,7 +32,6 @@ export default defineValidatedHandler({
     if (!drop || !liveEditable(drop, who)) throw new HTTPError({ status: 404 })
     const { revision, anchors } = await event.req.json()
     if (!drop.publishToken || revision !== drop.blobKey) throw new HTTPError({ status: 409 })
-    // Keep the author's original quote and selector for earlier versions.
     const threads = commentsSchema.vitehubCommentThreads
     const input = JSON.stringify(anchors)
     await db
