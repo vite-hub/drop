@@ -305,7 +305,7 @@ h4 {
   font-size: 7px;
 }
 .detail {
-  grid-column: 2 / -1;
+  grid-column: 1 / -1;
   margin-top: 1px;
   color: var(--ui-text-muted);
   font-size: 13px;
