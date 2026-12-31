@@ -155,11 +155,43 @@ test("comments and answers keep distinct aliases when an agent shares a member's
   const legacy = text.replace("@Claude Code", `@agent.${agentTarget.slice(6, 16)}`)
   sql.prepare("UPDATE drop_pick_messages SET body = ? WHERE id = ?").run(legacy, answer.body.message.id)
   sql.prepare("UPDATE drop_picks SET text = ? WHERE question_id = 'layout'").run(legacy)
-  const { decisionsOf } = await import("../../server/utils/decisions.ts")
+  const { changePick, decisionsOf } = await import("../../server/utils/decisions.ts")
   const { findDrop } = await import("../../server/utils/drops.ts")
   const { decisions } = await decisionsOf(await findDrop("doc"), ada, false)
   assert.equal(decisions[0].thread[0].body, text)
   assert.equal(decisions[0].pick.text, text)
+  const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13])
+  const reply = await changePick(
+    event("/api/drops/doc/decision", "PUT"),
+    await findDrop("doc"),
+    ada,
+    "layout",
+    { options: [], message: true },
+    [{ filename: "reply.png", contentType: "image/png", bytes }],
+  )
+  assert.equal(reply.text, text)
+})
+
+test("a username matching another recipient's name leaves both display names intact", async () => {
+  await askLayout(true)
+  sql.exec("UPDATE user SET name = 'Alex', username = 'mate' WHERE id = 'ada'")
+  const mentions = ["ada", "mate"]
+  const text = "@Alex @mate review"
+  const expected = { ada: "Alex", mate: "mate" }
+  const saved = await ask(ada, commentsPost, "/api/drops/doc/comments", {
+    id: "doc",
+    method: "POST",
+    body: { kind: "page", selector: "", ox: 0, oy: 0, body: text, mentions },
+  })
+  assert.equal(saved.status, 200, saved.text)
+  assert.deepEqual(saved.body.mentionNames, expected)
+  const answer = await ask(ada, pick, "/api/drops/doc/decision", {
+    method: "PUT",
+    id: "doc",
+    body: { question: "layout", options: [], text, message: true, mentions },
+  })
+  assert.equal(answer.status, 200, answer.text)
+  assert.deepEqual(answer.body.message.mentionNames, expected)
 })
 
 test("a member can add, retain and remove mentions in a question even after a username changes hands", async () => {

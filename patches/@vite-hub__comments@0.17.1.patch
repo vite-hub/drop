@@ -2,12 +2,14 @@ diff --git a/dist/service-49e86759.js b/dist/service-49e86759.js
 index b6a2b12e62a61bceb6a42f96684ea5639dea2efd..ca7d084a8f6f422ef3edb0cfa43428523e983198 100644
 --- a/dist/service-49e86759.js
 +++ b/dist/service-49e86759.js
-@@ -332,7 +332,7 @@ async function checkMentions(runtime, input) {
+@@ -332,7 +332,9 @@ async function checkMentions(runtime, input) {
  		if (!await mayMention(runtime, input.user, person, input)) throw fail(commentsErrorDiagnostics.COMMENTS_R0007({ message: `${person.name ?? person.id} may not be mentioned here.` }), 400);
  		const display = person.name ?? person.id;
  		const previous = input.previous?.mentions.includes(person.id) ? input.previous.mentionNames?.[person.id] ?? display : void 0;
 -		const name = previous && hasMention(input.body, previous) ? previous : person.username ?? display;
-+		const name = [person.username, previous, display].find((written) => written && hasMention(input.body, written)) ?? person.username ?? display;
++		const shared = [...found.values()].some((other) => other.id !== person.id && other.name?.toLowerCase() === display.toLowerCase());
++		const aliases = shared ? [person.username, previous, display] : [previous, display, person.username];
++		const name = aliases.find((written) => written && hasMention(input.body, written)) ?? person.username ?? display;
  		if (!hasMention(input.body, name)) throw fail(commentsErrorDiagnostics.COMMENTS_R0007({ message: `The text does not name @${name}. Select the recipient again.` }), 400);
  		names.set(person.id, name);
  		people.push(personOf(person));

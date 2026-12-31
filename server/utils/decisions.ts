@@ -937,12 +937,14 @@ export async function changePick(
   }
   await deleteImages(previousImages.filter((image) => !kept.includes(image)))
   await noticeApproval(event, drop)
+  const shownText =
+    decision.decide && !said && text?.includes("@agent.") ? (await answerState(drop, who, decision)).pick?.text : text
   const attached = await answerImagesById(images)
   const shown = images.flatMap((image) => attached.get(image) ?? [])
   return {
     id,
     choices,
-    ...(text ? { text } : {}),
+    ...(shownText ? { text: shownText } : {}),
     ...(shown.length ? { images: shown } : {}),
     question: decision.question,
     version,
