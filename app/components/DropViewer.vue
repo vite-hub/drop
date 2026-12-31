@@ -5263,3 +5263,114 @@ watch(
     />
   </Teleport>
 </template>
+
+<style>
+/*
+ * The live editor (ViewerEditor.client.vue) renders Markdown with the reader's typeset, outside the reader's iframe. It reads
+ * the same shadcn tokens as the app (shared/theme.css), and its size matches the iframe's 15px root (THEME_CSS). Like
+ * the reader (shared/document-shell.css), it keeps the system font and paints the grain on the whole surface, not again
+ * behind the text, so entering edit mode doesn't change the page's color or face.
+ */
+.drop-doc {
+  --font-heading: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --comark-font: var(--font-heading);
+  --comark-grain: none;
+  background: var(--background) var(--surface-grain);
+  background-size: var(--surface-grain-size);
+  color: var(--foreground);
+  font-size: 15px;
+  line-height: 1.6;
+
+  & .ProseMirror {
+    outline: none;
+    min-height: 60vh;
+  }
+  & .ProseMirror > :first-child {
+    margin-block-start: 0;
+  }
+  /* An upload's card sits in the empty line it goes to, over the hint. */
+  & .ProseMirror .is-empty:not(:has(.cue-upload))::before {
+    content: attr(data-placeholder);
+    float: left;
+    height: 0;
+    pointer-events: none;
+    color: var(--ui-text-dimmed);
+  }
+  & .ProseMirror-selectednode {
+    outline: 2px solid var(--ui-border-accented);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+}
+
+/* Room above the code for its language select (ViewerCodeLanguages.vue). */
+.drop-doc .ProseMirror pre {
+  padding-top: 2.5em;
+}
+
+/* Code blocks carry Shiki's light colors inline and its dark ones as --shiki-dark (app/utils/code-highlight.ts). */
+.dark .drop-doc .shiki-token {
+  color: var(--shiki-dark) !important;
+  font-style: var(--shiki-dark-font-style) !important;
+  font-weight: var(--shiki-dark-font-weight) !important;
+}
+
+/* The bar over selected text comes from vite-hub/ui (CommentSelectionBar), which leaves the focus ring to the app. On
+   the bar's ink surface, the ring is the page color. */
+[data-slot="comment-selection-bar-action"]:focus-visible {
+  outline: 2px solid var(--ui-text-inverted);
+  outline-offset: 1px;
+}
+/* The editor's bar is the same surface, with a row of icon buttons that scrolls on a phone. */
+.selection-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: calc(100vw - 26px);
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  font-family: var(--font-sans);
+  overflow: auto hidden;
+  scrollbar-width: none;
+}
+.selection-tools > [role="group"] {
+  display: flex;
+  flex: none;
+  gap: 2px;
+}
+.selection-tools > [role="separator"] {
+  flex: none;
+  width: 1px;
+  height: 16px;
+  background: color-mix(in oklab, var(--ui-text-inverted) 18%, transparent);
+}
+.selection-tools [data-slot="comment-selection-bar"] {
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.selection-tools button {
+  color: var(--vh-selection-bar-text);
+}
+.selection-tools button:hover {
+  color: var(--ui-text-inverted);
+}
+.selection-tools button:disabled {
+  opacity: 0.4;
+}
+.selection-tools button[aria-label] {
+  flex: none;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  font-size: 15px;
+}
+.selection-tools button[aria-pressed="true"] {
+  background: color-mix(in oklab, var(--ui-text-inverted) 18%, transparent);
+  color: var(--ui-text-inverted);
+}
+</style>

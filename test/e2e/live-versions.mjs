@@ -966,9 +966,8 @@ await step("5k. Markdown: a published comment follows its paragraph across reloa
   const page = await tab(owner)
   const edit = async () => {
     await open(page, `/drops/${doc.id}`)
-    const frame = await until(() => docFrame(page))
-    await frame.locator("html[data-drop-editable]").waitFor({ state: "attached" })
-    await frame.getByText("Same stop.", { exact: true }).first().click()
+    await page.locator(BAR).getByRole("button", { name: "More", exact: true }).press("Enter")
+    await page.getByRole("menuitem", { name: "Edit document", exact: true }).press("Enter")
     const editor = page.locator(".drop-doc .ProseMirror:focus")
     await editor.waitFor({ timeout: WAIT })
     return editor
