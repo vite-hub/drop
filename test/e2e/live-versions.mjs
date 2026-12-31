@@ -1423,8 +1423,10 @@ await step("12b. HTML: the edits of Design mode stay on a working page until a c
   await api(owner, "/api/drops", { ...file, content: design(D2), supersedes: drop.id })
   const notice = page.getByText("v2 published").first()
   check(await until(() => notice.isVisible()), "the reviewer hears of v2")
-  // The notice covers the pill until it goes, and stays while the focus is in a frame on its own origin.
-  await page.mouse.click(120, 400)
+  // The pointer of the top page is still where it closed Design mode, on the pill: a notice there would stay as hovered.
+  const [pill, note] = await Promise.all([page.locator(BAR).boundingBox(), notice.locator("xpath=..").boundingBox()])
+  check(note.y + note.height <= pill.y, "the notice sits above the pill")
+  await shot(page, "12b-notice")
   await notice.waitFor({ state: "detached", timeout: WAIT })
   check((await order()) === "Two Three One", "v2 waits while the edits aren't sent")
 
