@@ -97,6 +97,7 @@ styles += ".review-toolbar .avatar { width:20px; height:20px }"
 styles += utilities.build([...candidates, "absolute", "z-30", "fixed", "z-[60]"])
 
 const entry = `
+  import { pickerKey } from "${root}app/utils/picker-key.ts"
   import * as Vue from "vue"
   import * as VueUse from "@vueuse/core"
   import { PopoverRoot, PopoverTrigger, PopoverPortal, PopoverContent } from "reka-ui"
@@ -427,7 +428,7 @@ const entry = `
     },
   })
   // Nuxt auto-imports these into the template too; here they reach it as globals.
-  Object.assign(app.config.globalProperties, { messageTime, messageTimeTitle })
+  Object.assign(app.config.globalProperties, { pickerKey, messageTime, messageTimeTitle })
   const passthrough = { setup: (_, { slots }) => () => slots.default?.() }
   app.component("UiTooltip", passthrough)
   app.component("UiPopover", {
