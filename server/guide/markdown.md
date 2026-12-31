@@ -154,7 +154,7 @@ Capture the same section at the same size both times. Include a landmark such as
 
 ## Human only blocks
 
-A `::draft` block holds text that only people write. It shows as a dashed box labelled **Human only**, with the person's text on top and your suggestion under a line, to copy from. **Copy prompt** copies `Write a suggestion in Human only block #d1 of <the doc's link>`, which the person pastes into a chat with any agent. Older prompts say `Address draft #d1 in <link>` and ask for the same.
+A `::draft` block holds text that only people write. It shows as a dashed box with a small person on its border, named **Human only** when you point at it, with the person's text on top and your suggestion under a line, to copy from. **Copy prompt** copies `Write a suggestion in Human only block #d1 of <the doc's link>`, which the person pastes into a chat with any agent. Older prompts say `Address draft #d1 in <link>` and ask for the same.
 
 People who can edit the doc add a block in place: they turn on **Human only** in the bottom bar's menu (or press D), click a paragraph, and write in Drop's Markdown editor. A click on the text of a block edits it at any time. Enter saves, Ctrl+Enter starts a new paragraph, and Esc discards. Clearing the text removes the block. **Promote** puts the person's text in the doc as normal text, in place of the block. Each of these publishes a new version.
 

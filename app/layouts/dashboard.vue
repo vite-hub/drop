@@ -73,6 +73,18 @@ const workspace = computed(() => [
         },
       ]
     : []),
+  ...(me.value?.homeLink
+    ? [
+        {
+          label: me.value.homeLink.label,
+          icon: "i-mingcute-home-4-line",
+          activeIcon: "i-mingcute-home-4-fill",
+          to: me.value.homeLink.href,
+          external: true,
+          active: false,
+        },
+      ]
+    : []),
 ])
 
 function toggleTeam() {
@@ -128,7 +140,7 @@ function leaveDocs() {
 
       <UiButton
         class="mb-2 w-full text-muted"
-        variant="outline"
+        variant="soft"
         icon="i-mingcute-search-line"
         label="Search"
         size="sm"
@@ -227,7 +239,7 @@ function leaveDocs() {
               </template>
             </nav>
 
-            <div class="flex flex-col gap-0.5 border-t border-default pt-2">
+            <div class="flex flex-col gap-0.5 pt-2">
               <SidebarItem v-for="link in workspace" :key="link.to" v-bind="link" @navigate="close" />
               <SidebarItem
                 active-icon="i-mingcute-book-6-fill"

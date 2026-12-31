@@ -173,10 +173,12 @@ const field = (page) => page.getByRole("textbox", { name: "Message" })
 test("a question with one answer shows who voted first, and what they picked only after you answer", async () => {
   const page = await open("quiet")
   const poll = page.locator('[data-message="question:layout"]')
-  await poll.getByRole("img", { name: "Sam and Ana already answered" }).waitFor()
+  await poll.getByRole("img", { name: "Sam and Ana", exact: true }).waitFor()
+  assert.equal(await poll.getByText("2 answered").count(), 1)
   assert.equal(await poll.getByText("%").count(), 0)
   assert.equal(await poll.getByRole("button", { name: /View answers/ }).count(), 0)
-  assert.equal(await poll.getByText("Recommended").count(), 1)
+  await poll.getByRole("radio", { name: "Tabs Recommended" }).waitFor()
+  assert.equal(await poll.getByText("Recommended").count(), 0, "the star stands in for the word")
 
   await poll.getByRole("radio", { name: /Tabs/ }).focus()
   await page.keyboard.press("ArrowDown")
@@ -215,7 +217,10 @@ test("Reply quotes the message, Escape cancels it, and the reply names that mess
   const page = await open()
   const reply = page.getByRole("button", { name: "Reply to: Fixed, it keeps one line." })
   await reply.focus()
-  assert.equal(await reply.evaluate((button) => getComputedStyle(button).opacity !== "0"), true)
+  await reply.evaluate(async (button) => {
+    await Promise.all(button.getAnimations().map((animation) => animation.finished))
+  })
+  assert.equal(await reply.evaluate((button) => getComputedStyle(button).opacity), "1")
   await page.keyboard.press("Enter")
   const cancel = page.getByRole("button", { name: "Cancel the reply" })
   await cancel.waitFor()
@@ -282,6 +287,21 @@ test("one click on an emoji answers the agent's last message", async () => {
   const page = await open()
   await page.getByRole("group", { name: "Quick replies" }).getByRole("button", { name: "Send 👍" }).click()
   assert.deepEqual(await sent(page), [{ comment: "ship", body: "👍", message: undefined }])
+}, 30_000)
+
+test("quick replies are small, and a finger still gets 44px", async () => {
+  const size = (page, pseudo) =>
+    page
+      .locator(".chips button")
+      .first()
+      .evaluate((button, pseudo) => {
+        const { width, height } = getComputedStyle(button, pseudo)
+        return [parseFloat(width), parseFloat(height)]
+      }, pseudo)
+  assert.deepEqual(await size(await open()), [38, 26])
+  const phone = await open("", { hasTouch: true, isMobile: true })
+  assert.deepEqual(await size(phone), [38, 26])
+  assert.deepEqual(await size(phone, "::after"), [44, 44])
 }, 30_000)
 
 test("on a phone, a drag to the right starts a reply and a short one doesn't", async () => {

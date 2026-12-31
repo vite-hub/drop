@@ -35,6 +35,17 @@ Settings are read at runtime (restart to apply; only host and database are set a
 ::roles-table
 ::
 
+## Link to your own site {#home-link}
+
+To give members a way back to your team's start page, add a link to the sidebar:
+
+| Variable | What it does |
+| --- | --- |
+| [DROP_HOME_LINK_LABEL]{.font-mono .text-xs} | The text of the link. |
+| [DROP_HOME_LINK_URL]{.font-mono .text-xs} | Where the link goes. It must use `https:`. |
+
+Drop shows the link to signed-in members when both are set.
+
 ## Team mode {#team-mode}
 
 Default mode is **personal** (like drop.vitehub.dev). Set `DROP_MODE=team` for a single-team Drop, typically with `VITEHUB_MEMBERS` or [oauth2-proxy](/docs/self-host/vps#auth-proxy):

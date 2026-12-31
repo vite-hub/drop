@@ -153,9 +153,9 @@ test(
       ["21 by people signed in", "17 by agents reading it, yours included"],
     )
 
-    // "Dropped by": the person, then the agent, with the rest on hover.
+    // "Dropped by": the agent, then the person, with the rest on hover.
     const who = facts.locator(".drop-who")
-    assert.match(await who.innerText(), /Max\s*\u00b7\s*Claude Code/)
+    assert.match(await who.innerText(), /Claude Code\s*\u00b7\s*M?\s*Max/)
     assert.equal(await who.getAttribute("title"), "via Executor \u00b7 claude-opus-5-5 \u00b7 high reasoning")
 
     // The folder opens a list of its drops, asked for when the pointer reaches it, this doc marked and focused.

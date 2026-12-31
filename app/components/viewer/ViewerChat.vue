@@ -620,16 +620,17 @@ time {
 .chips {
   grid-column: 2;
   display: flex;
-  gap: 8px;
-  margin-top: 8px;
+  gap: 6px;
+  margin-top: 6px;
 }
 .chips button {
-  min-width: 52px;
-  height: 36px;
-  padding: 0 13px;
-  border-radius: 18px;
+  position: relative;
+  min-width: 38px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 13px;
   box-shadow: inset 0 0 0 1px var(--ui-border);
-  font-size: 19px;
+  font-size: 14px;
   line-height: 1;
 }
 .chips button:hover {
@@ -656,7 +657,11 @@ time {
   background: var(--ui-bg-elevated);
 }
 @media (pointer: coarse) {
-  .chips button,
+  .chips button::after {
+    content: "";
+    position: absolute;
+    inset: -9px -3px;
+  }
   .replying button {
     min-width: 44px;
     height: 44px;

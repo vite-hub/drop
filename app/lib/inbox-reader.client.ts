@@ -22,10 +22,11 @@ async function read() {
     `Offline copy from ${new Date(saved.at).toLocaleString()}. Reconnect to send pending changes.`
   const main = document.querySelector("main")!
   for (const item of page.items) {
+    const writer = item.author.agent ?? item.author.name
     const row = document.createElement("details")
     row.open = Boolean(conversation) || query.get("item") === item.id
     const title = document.createElement("summary")
-    title.textContent = conversation ? item.author.name : item.subject || item.drop?.title || item.author.name
+    title.textContent = conversation ? writer : item.subject || item.drop?.title || writer
     const text = document.createElement("p")
     text.textContent = item.body
     row.append(title, text)

@@ -464,6 +464,24 @@ await step("4b. Markdown: a second multi-select poll opens on its own message in
   check(await until(() => linked.isVisible()), "the second question lights up again with Chat already mounted")
 })
 
+await step("4c. Markdown: a drop with an unread reply hydrates as the server rendered it", async (check) => {
+  const doc = await publish(owner, "Commented plan", V1)
+  const comment = { kind: "page", selector: "", ox: 0, oy: 0, body: "A comment of the owner's" }
+  const thread = await api(owner, `/api/drops/${doc.id}/comments`, comment)
+  await api(guest, `/api/comments/${thread.id}/replies`, { body: "A reply its owner hasn't read" })
+  const page = await tab(owner)
+  const mismatches = []
+  page.on("console", (message) => {
+    if (message.text().includes("Hydration")) mismatches.push(message.text())
+  })
+  // The Inbox loads in the browser only, and its button in the pill hydrates after the list is there.
+  await open(page, `/drops/${doc.id}`)
+  const unread = page.locator(BAR).getByRole("button", { name: "Inbox, unread notification" })
+  check(await until(() => unread.isVisible()), "the Inbox button shows the unread reply")
+  check(!mismatches.length, `the page hydrates without mismatches (${mismatches[0]})`)
+  await page.close()
+})
+
 await step("5. Markdown: a dismissed editor stays closed after a publish", async (check) => {
   const { reader, writer, next } = await openReaders(V1, { ownerQuery: "?edit=1" })
   const editor = writer.locator(".drop-doc .ProseMirror")
@@ -1405,8 +1423,10 @@ await step("12b. HTML: the edits of Design mode stay on a working page until a c
   await api(owner, "/api/drops", { ...file, content: design(D2), supersedes: drop.id })
   const notice = page.getByText("v2 published").first()
   check(await until(() => notice.isVisible()), "the reviewer hears of v2")
-  // The notice covers the pill until it goes, and stays while the focus is in a frame on its own origin.
-  await page.mouse.click(120, 400)
+  // The pointer of the top page is still where it closed Design mode, on the pill: a notice there would stay as hovered.
+  const [pill, note] = await Promise.all([page.locator(BAR).boundingBox(), notice.locator("xpath=..").boundingBox()])
+  check(note.y + note.height <= pill.y, "the notice sits above the pill")
+  await shot(page, "12b-notice")
   await notice.waitFor({ state: "detached", timeout: WAIT })
   check((await order()) === "Two Three One", "v2 waits while the edits aren't sent")
 

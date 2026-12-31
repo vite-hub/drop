@@ -5,7 +5,11 @@ const props = defineProps<{ reference?: HTMLElement; dropId?: string; threadId?:
 const route = useRoute()
 const { data: me } = useMe()
 const { unread: releaseUnread } = useReleaseNotice()
-const { items, unread, refresh, setDone } = useInbox()
+const inbox = useInbox()
+const { refresh, setDone } = inbox
+const mounted = useMounted()
+const items = computed(() => (mounted.value ? inbox.items.value : []))
+const unread = computed(() => (mounted.value ? inbox.unread.value : 0))
 
 const showRelease = useReleaseDialog()
 const toggle = useTemplateRef<{ $el: HTMLElement }>("toggle")

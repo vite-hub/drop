@@ -91,7 +91,7 @@ The Drops page opens on **Pinned**, ordered by most recently pinned, across any 
 
 ### Keyboard shortcuts {#shortcuts}
 
-Press :kbd[?] anywhere in Drop, or open **Keyboard shortcuts** from the account menu or :kbd[⌘K].
+Press :kbd[?] anywhere in Drop, or open **Keyboard shortcuts** from the account menu or :kbd[⌘K]. In a drop, the side panel lists only shortcuts that work there. Press :kbd[?] or :kbd[Esc] to return to the previous tab.
 
 ::shortcut-table
 ::
