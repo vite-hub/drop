@@ -73,3 +73,14 @@ test("publishing a version cannot move a browser note", async () => {
   assert.match(result.message, /Browser notes cannot be moved/)
   assert.deepEqual(saved(), before)
 })
+
+test("a refused attachment slug leaves the published version alone", async () => {
+  insertDrop("parent")
+  const first = await createDocDrop(who, { filename: "plan.md", bytes: new TextEncoder().encode("# Plan\n\nOne") })
+  sql.prepare("UPDATE drops SET parent_id = 'parent' WHERE id = ?").run(first.id)
+  const before = saved()
+  const next = { previous: first.id, base: 1, markdown: "# Plan\n\nTwo", changelog: "Second" }
+  const result = toolResult(await callTool(publish, { ...next, slug: "new-plan" }))
+  assert.match(result.message, /No drop with that id/)
+  assert.deepEqual(saved(), before)
+})

@@ -34,9 +34,11 @@ import { shareReviewFor } from "./trust"
 
 export type DropChange = v.InferOutput<typeof DropPatchSchema>
 
-export function requireMovable(found: DropRow, folder: string | null) {
+export function requireMetadataChange(found: DropRow, body: Pick<DropChange, "folder" | "share" | "slug">) {
   if (isAttachment(found)) throw new HTTPError({ status: 404, statusText: "No drop with that id." })
-  if (found.role && (folder || null) !== found.parentId)
+  if (found.role && body.share !== undefined && body.share !== "private")
+    throw new HTTPError({ status: 400, statusText: "Browser notes must stay private." })
+  if (found.role && body.folder !== undefined && (body.folder || null) !== found.parentId)
     throw new HTTPError({ status: 400, statusText: "Browser notes cannot be moved to another folder." })
 }
 
@@ -61,9 +63,8 @@ export async function updateDrop(found: DropRow, who: Identity, { agent, ...body
     })
   if (body.url !== undefined && found.kind !== "link")
     throw new HTTPError({ status: 400, statusText: "Only links have an address to change." })
-  if (found.role && body.share !== undefined && body.share !== "private")
-    throw new HTTPError({ status: 400, statusText: "Browser notes must stay private." })
-  if (body.folder !== undefined) requireMovable(found, body.folder)
+  if (body.folder !== undefined || body.share !== undefined || body.slug !== undefined)
+    requireMetadataChange(found, body)
   const { days } = expiryPolicy(event)
   const now = Date.now()
   const target = body.folder ? await requireFolder(body.folder, who, event, found) : null
