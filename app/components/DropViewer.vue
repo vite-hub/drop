@@ -810,6 +810,7 @@ let editSourceStarting = false
 async function startEdit(point?: ReadEditPoint) {
   if (!canEditDocument.value || live.opening.value || editSourceStarting || writing.value) return
   commentMode.value = false
+  annotations.clearSelection()
   if (!chatBeside.value) {
     if (point) hideComments()
     else closeComments()
@@ -4342,7 +4343,7 @@ watch(
               @focused="onEditorFocused"
               @escape="escapeEditor"
               :can-comment="drop.canComment"
-              :comments="pinned"
+              :comments="pageComments"
               :popover="popover"
               :marked="overlays.pins"
               :shown-while-hidden="shownWhileHidden"

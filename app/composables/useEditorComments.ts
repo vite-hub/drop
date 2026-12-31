@@ -80,6 +80,7 @@ export function useEditorComments(
       return range ? [{ comment, range }] : []
     })
     options.unplaced(new Set(quoted.filter((one) => !found.some(({ comment }) => comment === one)).map(({ id }) => id)))
+    found = found.filter(({ comment }) => !comment.resolved || comment.id === openThread())
     place()
     if (!CSS.highlights) return
     const id = openThread()
