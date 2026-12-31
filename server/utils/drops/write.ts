@@ -135,6 +135,26 @@ export function lifetimeFields(
   return { lifetime, keepReason: who.actorKind === "agent" ? reason! : null }
 }
 
+function settingsAsked(
+  before: DropRow,
+  next: DropRow,
+  title: string | undefined,
+  input: LifetimeInput & { share?: Share },
+) {
+  return {
+    title: title?.trim()
+      ? next.title
+      : sql`CASE WHEN ${drops.title} = ${before.title} THEN ${next.title} ELSE ${drops.title} END`,
+    slug: next.slug === before.slug ? undefined : next.slug,
+    lifetime: input.lifetime && next.lifetime,
+    keepReason: input.lifetime && next.keepReason,
+    share: input.share && next.share,
+    shareReview: input.share
+      ? next.shareReview
+      : sql`CASE WHEN ${drops.share} = ${before.share} THEN ${next.shareReview} ELSE ${drops.shareReview} END`,
+  }
+}
+
 export async function queueBlobCleanup(keys: string[], cleanupNotBefore: number) {
   const unique = [...new Set(keys)]
   if (!unique.length) return
@@ -519,7 +539,21 @@ export async function createDocDrop(
           ? [
               db
                 .update(drops)
-                .set({ ...row, ownerFirstOpenedAt: undefined, ownerLastOpenedAt: undefined })
+                .set({
+                  ...row,
+                  ...settingsAsked(own, row, input.title, input),
+                  ownerFirstOpenedAt: undefined,
+                  ownerLastOpenedAt: undefined,
+                  parentId: undefined,
+                  placedAt: undefined,
+                  trashedAt: undefined,
+                  trashReason: undefined,
+                  quarantinedAt: undefined,
+                  resources: undefined,
+                  role: undefined,
+                  labelKey: undefined,
+                  labelNumber: undefined,
+                })
                 .where(
                   and(
                     eq(drops.id, own.id),
@@ -948,8 +982,6 @@ export async function publishApp(
           const update = db
             .update(drops)
             .set({
-              title: next.title,
-              slug,
               blobKey: next.blobKey,
               contentType: next.contentType,
               server: next.server,
@@ -965,12 +997,10 @@ export async function publishApp(
               updatedAt: now,
               lastAccessedAt: now,
               publishToken: token,
-              ...life,
               note,
               decisions: next.decisions,
               decisionsRevisedAt: null,
-              share,
-              shareReview,
+              ...settingsAsked(own ?? row, next, input.name, input),
             })
             .where(and(eq(drops.id, id), eq(drops.version, row.version)))
           const won = and(eq(drops.id, id), eq(drops.publishToken, token))

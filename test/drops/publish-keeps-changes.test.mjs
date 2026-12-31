@@ -1,0 +1,54 @@
+import assert from "node:assert/strict"
+import { beforeEach, test } from "vite-plus/test"
+import { insertDrop, migrate, reset, sql, state, who } from "../cost/harness.mjs"
+const { updateDrop } = await import("../../server/utils/drop-update.ts")
+const { createDocDrop, findDrop, publishApp } = await import("../../server/utils/drops.ts")
+
+const { put } = state.blob
+migrate()
+beforeEach(() => {
+  reset()
+  state.blob.put = put
+  state.who = who
+  insertDrop("box", { kind: "folder", blob_key: null, share: "private" })
+})
+
+const doc = (text, extra) =>
+  createDocDrop(who, { filename: "plan.md", bytes: new TextEncoder().encode(text), ...extra })
+const kinds = {
+  doc: {
+    first: () => doc("# Plan\n\nOne"),
+    next: (id) => doc("# New plan\n\nTwo", { supersedes: id }),
+  },
+  app: {
+    first: () => publishApp(who, { files: { "index.html": "<p>One</p>" }, name: "Plan" }),
+    next: (id) => publishApp(who, { id, files: { "index.html": "<p>Two</p>" } }),
+  },
+}
+const changes = {
+  title: [{ title: "Mine" }, { title: "Mine" }],
+  address: [{ slug: "mine" }, { slug: "mine" }],
+  folder: [{ folder: "box" }, { parent_id: "box" }],
+  lifetime: [{ lifetime: "temporary" }, { lifetime: "temporary" }],
+  sharing: [{ share: "public_comment" }, { share: "public_comment" }],
+}
+
+for (const [kind, { first, next }] of Object.entries(kinds))
+  for (const [name, [change, kept]] of Object.entries(changes))
+    test(`a publish keeps what changed while it was saving: the ${name} of ${kind === "app" ? "an app" : "a doc"}`, async () => {
+      const { id } = await first()
+      state.blob.put = async (...args) => {
+        state.blob.put = put
+        await updateDrop(await findDrop(id), who, change)
+        return put(...args)
+      }
+      await next(id)
+      const row = sql.prepare("SELECT * FROM drops WHERE id = ?").get(id)
+      assert.equal(row.version, 2)
+      assert.deepEqual(Object.fromEntries(Object.keys(kept).map((key) => [key, row[key]])), kept)
+    })
+test("a publish takes the title from its new heading when nobody renamed the doc", async () => {
+  const { id } = await kinds.doc.first()
+  await kinds.doc.next(id)
+  assert.equal(sql.prepare("SELECT title FROM drops WHERE id = ?").get(id).title, "New plan")
+})
