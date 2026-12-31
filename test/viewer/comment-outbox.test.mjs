@@ -241,6 +241,17 @@ test.each([
   )
 })
 
+test("sending design edits after a live app publication targets the held version", async () => {
+  const { state } = open()
+  state.drop.data.value = { kind: "app", version: 1 }
+  const published = 2
+  answer = (_url, body) => comment("saved", body.body, body.requestId)
+  const design = { ...place, changes: [{ selector: "button", text: "Save" }] }
+  assert.ok("value" in (await state.addComment(design, "Rename this button")))
+  await vi.waitFor(() => assert.equal(fetches.length, 1))
+  assert.equal(fetches[0].query.v ?? published, 1)
+})
+
 test("Send all retries refused comments and sends the waiting reply once", async () => {
   const { state } = open()
   answer = (_url, body) =>

@@ -1256,6 +1256,71 @@ await step(
   },
 )
 
+await step("12b. HTML: the edits of Design mode stay on a working page until a confirmed reset", async (check) => {
+  const design = (marker) => `<!doctype html><html><body style="margin:0;font:16px sans-serif">
+    <div id="row" style="display:flex;gap:10px;padding:10px">${["One", "Two", "Three"]
+      .map((word) => `<div style="width:200px;height:80px;background:#ddd">${word}</div>`)
+      .join("")}</div>
+    <button onclick="menu.hidden = !menu.hidden">Open menu</button><p id="menu" hidden>The menu</p><input>
+    <p>${marker}</p></body></html>`
+  const D1 = "The design as published."
+  const D2 = "The design, published again."
+  const file = { filename: "design.html", title: "Live design" }
+  const drop = await api(owner, "/api/drops", { ...file, content: design(D1) })
+  const page = await tab(owner)
+  await open(page, `/drops/${drop.id}`)
+  check(await shows(page, D1), "v1 shows")
+  const frame = await frameWith(page, D1)
+  assert.ok(frame, "v1's frame is on the page")
+  const order = () =>
+    frame.evaluate(() => Array.from(document.querySelectorAll("#row > div"), (box) => box.textContent).join(" "))
+  const reset = page.getByRole("button", { name: "Reset design" })
+  const tools = page.getByRole("group", { name: "Design mode" })
+
+  await page.keyboard.press("m")
+  await tools.waitFor({ timeout: WAIT })
+  check((await reset.count()) === 0, "there is nothing to reset before an edit")
+  const from = await frame.getByText("One", { exact: true }).boundingBox()
+  const to = await frame.getByText("Three", { exact: true }).boundingBox()
+  await page.mouse.move(from.x + 100, from.y + 40)
+  await page.mouse.down()
+  await page.mouse.move(to.x + 180, to.y + 40, { steps: 8 })
+  await page.mouse.up()
+  await reset.waitFor({ timeout: WAIT })
+  await shot(page, "12b-design")
+
+  await tools.getByRole("button", { name: "Close" }).click()
+  await tools.waitFor({ state: "detached", timeout: WAIT })
+  await frame.getByRole("button", { name: "Open menu" }).click()
+  await frame.getByRole("textbox").fill("typed")
+  check((await order()) === "Two Three One", "the edit stays after Design mode closes")
+  check(await frame.getByText("The menu").isVisible(), "the page's own button works")
+
+  await api(owner, "/api/drops", { ...file, content: design(D2), supersedes: drop.id })
+  const notice = page.getByText("v2 published").first()
+  check(await until(() => notice.isVisible()), "the reviewer hears of v2")
+  // The notice covers the pill until it goes, and stays while the focus is in a frame on its own origin.
+  await page.mouse.click(120, 400)
+  await notice.waitFor({ state: "detached", timeout: WAIT })
+  check((await order()) === "Two Three One", "v2 waits while the edits aren't sent")
+
+  await reset.click()
+  const dialog = page.getByRole("dialog", { name: "Reset the design?" })
+  await dialog.waitFor({ timeout: WAIT })
+  await shot(page, "12b-confirm")
+  await dialog.getByRole("button", { name: "Cancel" }).click()
+  await dialog.waitFor({ state: "detached", timeout: WAIT })
+  check((await order()) === "Two Three One", "cancelling keeps the edits")
+
+  await reset.click()
+  await dialog.getByRole("button", { name: "Reset design" }).click()
+  await reset.waitFor({ state: "detached", timeout: WAIT })
+  check(await shows(page, D2), "v2 shows once the design is reset")
+  const next = await frameWith(page, D2)
+  check((await next?.locator("#row > div").first().textContent()) === "One", "the page is as published")
+  await shot(page, "12b-reset")
+})
+
 await step("13. App: v2 swaps in on the page the reader navigated to, keeping ?path= and the scroll", async (check) => {
   const A1 = "The app's guide, first version."
   const A2 = "The app's guide, second version."
@@ -1834,8 +1899,7 @@ await step("19. A shared folder delivers site comments only to followers who can
   const withShot = listed.filter({ hasText: "Unwatched" })
   await withShot.locator("img[alt^='Screenshot']").waitFor({ state: "attached" })
   const copyImage = withShot.getByRole("button", { name: "Copy full screenshot for comment" })
-  await copyImage.waitFor({ state: "visible" })
-  assert.equal(await copyImage.count(), 1)
+  // A refresh can replace the row between waitFor and count. A strict click waits for one actionable button.
   await copyImage.click()
   await review.getByText("Image copied").waitFor()
   const imageTypes = await review.evaluate(async () => (await navigator.clipboard.read()).map((item) => item.types))
@@ -1852,7 +1916,6 @@ await step("19. A shared folder delivers site comments only to followers who can
   assert.equal(copied.searchParams.get("preview"), "south")
   assert.equal(copied.searchParams.get("path"), "/orders")
   const prompt = row.getByRole("button", { name: "Copy prompt for comment #3" })
-  assert.equal(await prompt.count(), 1)
   await prompt.click()
   await review.getByText("Prompt copied").waitFor()
   assert.equal(await review.evaluate(() => navigator.clipboard.readText()), `${link}`)
@@ -2156,31 +2219,26 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
   await (await openInboxTools(page)).getByRole("button", { name: "Share", exact: true }).click()
   const panel = page.getByRole("dialog", { name: "Share drop" })
   const copy = panel.getByRole("button", { name: "Copy link", exact: true })
-  const access = panel.getByRole("combobox", { name: "Who can open it" })
-  assert.equal(await access.innerText(), "Restricted")
+  const access = panel.getByRole("radiogroup", { name: "Who can open it" })
+  const option = (name) => access.getByRole("radio", { name, exact: true })
+  await panel.getByText(/public to anyone with the link/).waitFor()
+  assert.ok(await option("Restricted").isChecked())
   assert.ok(await copy.isEnabled())
   for (const [label, hint] of [
-    ["Public link", "Sign in to comment"],
-    ["Public comments", "without signing in"],
-    ["Public editing", "Signed-in people and their agents"],
+    ["View", "Sign in to comment"],
+    ["Comment", "without signing in"],
+    ["Edit", "Sign in to edit"],
     ["Restricted", "Copying the link"],
   ]) {
-    await access.click()
-    const option = page.getByRole("option", { name: label, exact: true })
-    assert.ok(
-      await option.evaluate(
-        (el, text) => document.getElementById(el.getAttribute("aria-describedby"))?.textContent.includes(text),
-        hint,
-      ),
-    )
-    await option.click()
+    await option(label).click()
     await panel.getByRole("status").filter({ hasText: hint }).waitFor()
-    await access.filter({ hasText: label }).waitFor()
     await panel.locator('[aria-busy="true"]').waitFor({ state: "hidden" })
+    assert.ok(await option(label).isChecked())
     assert.equal(await copy.count(), 1)
     assert.ok(await copy.isEnabled())
   }
-  await panel.getByRole("button", { name: "Close sharing" }).click()
+  assert.ok(await panel.getByRole("button", { name: "Copy prompt" }).isVisible(), "Share invites an agent")
+  await page.keyboard.press("Escape")
   await panel.waitFor({ state: "hidden" })
   try {
     await navigate("j")
@@ -2484,15 +2542,12 @@ await step(
     await open(writer, path)
     await writer.locator(BAR).getByRole("button", { name: "Share drop" }).click()
     const panel = writer.getByRole("dialog", { name: "Share drop" })
-    const access = panel.getByRole("combobox", { name: "Who can open it" })
-    check((await access.innerText()) === "Restricted", "the owner sees the current setting")
+    const access = panel.getByRole("radiogroup", { name: "Who can open it" })
+    check(await access.getByRole("radio", { name: "Restricted" }).isChecked(), "the owner sees the current setting")
+    check((await access.getByRole("radio").count()) === 4, "every setting shows at once")
     check(await panel.getByRole("button", { name: "Copy link" }).isEnabled(), "the owner can copy the restricted link")
-    check(!(await writer.getByRole("option").count()), "opening Share leaves the link setting unobstructed")
-    await access.click()
-    await writer.getByRole("option", { name: /Public link/ }).waitFor()
     await writer.keyboard.press("Escape")
-    await writer.getByRole("listbox").waitFor({ state: "hidden" })
-    check(await until(() => access.evaluate((button) => button === document.activeElement)), "Escape refocuses access")
+    await panel.waitFor({ state: "hidden" })
     await writer.close()
     await member.close()
   },
