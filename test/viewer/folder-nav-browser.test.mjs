@@ -344,8 +344,7 @@ test("the folder list copies the folder and its link", async () => {
   await open(page, "?counter&markup")
   await page.getByRole("button", { name: "Show the folder's items" }).click()
   const list = page.getByRole("navigation", { name: "In Reviews" })
-  for (const name of ["Copy folder", "Copy folder link"])
-    await list.getByRole("button", { name, exact: true }).click()
+  for (const name of ["Copy folder", "Copy folder link"]) await list.getByRole("button", { name, exact: true }).click()
   assert.deepEqual(await page.evaluate(() => window.copies), [
     [
       "Folder copied",
