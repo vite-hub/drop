@@ -18,6 +18,7 @@ const candidates = []
 let styles = dockStyles
 for (const name of [
   "ViewerReviewDock",
+  "ViewerTabs",
   "ViewerFolderNav",
   "ViewerFolderCanvas",
   "ViewerFolderCells",
@@ -67,11 +68,13 @@ styles +=
   ":root { --ui-success: rgb(22 163 74); --ui-bg-inverted: rgb(255 255 255); --ui-text-inverted: rgb(10 10 10); }"
 
 const entry = `
+  import { pickerKey } from "${root}app/utils/picker-key.ts"
   import * as Vue from "vue"
   import * as VueUse from "@vueuse/core"
   import { PopoverRoot, PopoverTrigger, PopoverPortal, PopoverContent } from "reka-ui"
   import { createMemoryHistory, createRouter } from "vue-router"
   import Dock from "ViewerReviewDock"
+  import ViewerTabs from "ViewerTabs"
   import FolderNav from "ViewerFolderNav"
   import Canvas from "ViewerFolderCanvas"
   import FolderCells from "ViewerFolderCells"
@@ -157,7 +160,7 @@ const entry = `
           items: folder.items.value,
           at: folder.at.value,
           to: folder.to,
-          variant: params.has("tabs") ? "tabs" : counter ? "counter" : "dots",
+          variant: counter ? "counter" : "dots",
           open: folder.listOpen.value,
           "onUpdate:open": (value) => (folder.listOpen.value = value),
           onShow: folder.show,
@@ -179,7 +182,22 @@ const entry = `
           onStep: (by) => (window.inbox.push(by), (inboxAt.value += by)),
         })
       if (params.has("inbox")) return () => [inboxNav(), Vue.h("output", { id: "at" }, String(inboxAt.value))]
-      if (params.has("tabs")) return () => [nav(), Vue.h("output", { id: "at" }, drop.value.id)]
+      if (params.has("tabs")) return () => [
+        Vue.h(ViewerTabs,{drops:folder.items.value,current:drop.value.id}),
+        Vue.h("output",{id:"at"},drop.value.id),
+      ]
+      if (params.has("canvas")) {
+        const canvas=Vue.ref({canvas:true,current:0,variants:[{id:"a",label:"One"},{id:"b",label:"Two"}]})
+        function onCommand(command, index) {
+          const state = canvas.value
+          if (state.canvas && (command === "next" || command === "prev")) return
+          state.canvas = command === "canvas"
+          if (command === "show") state.current = index
+          if (command === "next") state.current++
+          if (command === "prev") state.current--
+        }
+        return () => Vue.h(ViewerTabs, { canvas: canvas.value, onCommand })
+      }
       const docked = params.has("docked")
       return () => [
         Vue.h(Dock, { open: false, heading: "none", overlay: true, folded: params.has("zen"), docked, bare: docked }, {
@@ -211,6 +229,7 @@ const entry = `
   app.component("UiButton", { setup: (_, { slots, attrs }) => () => Vue.h("button", null, slots.default?.() ?? attrs["aria-label"]) })
   app.component("DropPreview", { render: () => null })
   app.component("ViewerFolderCells", FolderCells)
+  app.config.globalProperties.pickerKey = pickerKey
   app.config.globalProperties.KIND_ICONS = KIND_ICONS
   app.component("UiPopover", {
     props: { open: Boolean, content: Object, reference: Object, ui: Object },
@@ -252,6 +271,7 @@ const entry = `
 `
 const bundle = await build({
   configFile: false,
+  resolve: { alias: { "~": root + "app" } },
   logLevel: "silent",
   define: { "process.env.NODE_ENV": JSON.stringify("production") },
   plugins: [
@@ -370,7 +390,7 @@ test("the folder canvas fits all drops and remembers pan and zoom after opening 
   await using browser = await chromium.launch()
   const page = await browser.newPage()
   page.setDefaultTimeout(5000)
-  await open(page, "?tabs&linked")
+  await open(page, "?counter&linked")
   const canvas = page.getByRole("button", { name: "Canvas" })
   await canvas.click()
   const dialog = page.getByRole("dialog")
@@ -398,14 +418,14 @@ test("the folder canvas fits all drops and remembers pan and zoom after opening 
   await expect.poll(() => first.boundingBox()).toEqual(initial)
   await dialog.getByRole("button", { name: "Close canvas" }).click()
   assert.equal(await dialog.count(), 0)
-  assert.equal(await page.locator('[data-usage="folder-list"]').count(), 0)
+  assert.equal(await page.locator('[data-usage="folder-list"]').count(), 1)
 }, 30_000)
 
 test("moving between tabs updates only the two highlights and keeps changed siblings current", async () => {
   await using browser = await chromium.launch()
   const page = await browser.newPage()
   await open(page, "?long&tabs")
-  const tabs = page.locator('[data-usage="folder-tab"]')
+  const tabs = page.locator('[data-usage="related-tab"]')
   await tabs.first().waitFor()
   await page.evaluate(() => (window.linkRenders = 0))
   await page.keyboard.press("j")
@@ -420,9 +440,39 @@ test("moving between tabs updates only the two highlights and keeps changed sibl
   })
   const changed = tabs.nth(3)
   assert.equal(await changed.getAttribute("title"), "Updated")
-  assert.equal(await changed.getAttribute("href"), "/drops/d3?in=f")
-  assert.ok(await changed.locator('[aria-label="3 new"]').isVisible())
+  assert.equal(await changed.getAttribute("href"), "/drops/d3")
+  assert.equal(await changed.textContent(), "Updated")
 }, 30_000)
+
+test("canvas tabs focus an option and return to the overview", async () => {
+  await using browser = await chromium.launch()
+  const page = await browser.newPage()
+  await open(page, "?canvas")
+  const current = page.locator("nav [aria-current=page]")
+  assert.equal(await current.innerText(), "Canvas")
+  await page.getByRole("button", { name: "Canvas" }).click()
+  await page.keyboard.press("ArrowRight")
+  assert.equal(await current.innerText(), "One")
+  await page.keyboard.press("Escape")
+  await page.keyboard.press("ArrowLeft")
+  assert.equal(await current.innerText(), "Two")
+  await page.getByRole("button", { name: "Two" }).click()
+  assert.equal(await current.innerText(), "Two")
+  await page.keyboard.press("ArrowLeft")
+  assert.equal(await current.innerText(), "One")
+  await page.keyboard.press("ArrowRight")
+  assert.equal(await current.innerText(), "Two")
+  await page.keyboard.press("1")
+  assert.equal(await current.innerText(), "One")
+  await page.keyboard.press("Shift+ArrowRight")
+  assert.equal(await current.innerText(), "One")
+  await page.keyboard.press("Escape")
+  assert.equal(await current.innerText(), "Canvas")
+  await page.keyboard.press("2")
+  assert.equal(await current.innerText(), "Two")
+  await page.getByRole("button", { name: "Canvas" }).click()
+  assert.equal(await current.innerText(), "Canvas")
+}, 30000)
 
 test("a press that lands while the previous item loads moves the dot, and only the item the presses stop on opens", async () => {
   await using browser = await chromium.launch()
@@ -510,10 +560,13 @@ test("on a computer the count and the up and down chevrons sit under the pill, a
       ["Show the folder's items", false],
       ["Previous", true],
       ["Next", false],
+      ["Canvas", false],
     ],
   )
   assert.equal((await nav.getByRole("button", { name: "Show the folder's items" }).textContent()).trim(), "1/4")
-  const width = (await nav.boundingBox()).width
+  const count = await nav.getByRole("button", { name: /folder's items/ }).boundingBox()
+  const next = await nav.getByRole("button", { name: "Next" }).boundingBox()
+  const width = next.x + next.width - count.x
   assert.ok(width <= 90, `the count and chevrons stay compact; got ${width}px`)
   await nav.getByRole("button", { name: "Next" }).click()
   await page.locator("#at", { hasText: "d1" }).waitFor()

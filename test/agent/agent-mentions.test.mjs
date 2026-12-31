@@ -3,7 +3,7 @@ import { afterEach, beforeEach, test } from "vite-plus/test"
 import { migrate, settle, sql } from "../cost/harness.mjs"
 import { ada, agent, ask, mate, mcp, seed } from "./people.mjs"
 
-const { agentsByIds, canMentionAgent, registerWriter, searchAgents } =
+const { agentsByIds, canMentionAgent, nameAgents, registerWriter, searchAgents } =
   await import("../../server/utils/agent-mentions.ts")
 
 migrate()
@@ -17,15 +17,34 @@ test("only an authenticated agent can register its private key and same-name ses
   const second = await registerWriter(agent, "doc", crypto.randomUUID())
   assert.notEqual(first.agentTarget, second.agentTarget)
   assert.equal((await registerWriter(agent, "doc", key)).agentTarget, first.agentTarget)
-  assert.equal((await searchAgents("doc", "ada", "claude", 20)).length, 2)
+  const found = await searchAgents("doc", "ada", "claude", 20)
+  assert.deepEqual(
+    found.map(({ id, name }) => [id, name]),
+    [
+      [second.agentTarget, "Claude Code 2"],
+      [first.agentTarget, "Claude Code"],
+    ],
+  )
   assert.deepEqual(await searchAgents("doc", "mate", "", 20), [])
-  const [person] = await agentsByIds([first.agentTarget])
-  assert.match(person.username, /^agent\.[\da-f]{10}$/)
-  assert.deepEqual(await searchAgents("doc", "ada", person.username, 20), [person])
+  assert.deepEqual(await agentsByIds([second.agentTarget]), [
+    { id: second.agentTarget, kind: "agent", name: "Claude Code 2", image: "/agents/claude.svg" },
+  ])
+  sql.prepare("INSERT INTO agent_publications (drop_id, version, agent_id) VALUES ('doc', 1, ?)").run(first.agentTarget)
+  assert.equal((await searchAgents("doc", "ada", "", 20))[0].id, first.agentTarget)
   assert.equal(await canMentionAgent("doc", "ada", first.agentTarget), true)
   assert.equal(await canMentionAgent("doc", "mate", first.agentTarget), false)
   assert.equal(await canMentionAgent("other", "ada", first.agentTarget), false)
   assert.ok(!JSON.stringify(sql.prepare("SELECT * FROM agent_targets").all()).includes(key))
+})
+
+test("a message that names an agent by its old id shows the agent's name", async () => {
+  const { agentTarget: id } = await registerWriter(agent, "doc", crypto.randomUUID())
+  const old = `agent.${id.slice(6, 16)}`
+  const plain = { body: "Ask @mate first", mentions: ["mate"] }
+  assert.deepEqual(await nameAgents([{ body: `@${old} look`, mentions: [id], mentionNames: { [id]: old } }, plain]), [
+    { body: "@Claude Code look", mentions: [id], mentionNames: { [id]: "Claude Code" } },
+    plain,
+  ])
 })
 
 const { default: sessions } = await import("../../server/mcp/tools/agent_mentions.ts")
@@ -133,7 +152,7 @@ async function answer(body, author = mate) {
 test("agent mentions reach only the selected session once per chat, comment and question", async () => {
   await poll()
   const [target] = (await pull({ id: "doc", key: other })).agents
-  const input = { id: "doc", agentKey: key, message: `@${target.username} review this`, mentions: [target.id] }
+  const input = { id: "doc", agentKey: key, message: `@${target.name} review this`, mentions: [target.id] }
   const thread = await run(chat, input)
   const reply = await run(chat, { ...input, comment: 1 })
   const question = await run(chat, { ...input, question: "layout" })
@@ -232,7 +251,7 @@ test("explicit mentions override the publisher, and editing one away never falls
   await run(chat, { id: "doc", message: "Review?", agentKey: key })
   const [target] = (await pull({ id: "doc", key: other })).agents
   const { id } = sql.prepare("SELECT id FROM vitehub_comment_threads").get()
-  const body = { body: `@${target.username} check this`, mentions: [target.id], agent: "Codex" }
+  const body = { body: `@${target.name} check this`, mentions: [target.id], agent: "Codex" }
   const respond = (who) => ask(who, reply, `/api/comments/${id}/replies`, { method: "POST", id, body })
   assert.notEqual((await respond(mate)).status, 200)
   const response = await respond(ada)
@@ -262,7 +281,7 @@ test("a session label or thread id cannot impersonate an agent, and bare text ne
   const response = await ask(ada, reply, `/api/comments/${id}/replies`, {
     method: "POST",
     id,
-    body: { body: `@${target.username} hello` },
+    body: { body: `@${target.name} hello` },
   })
   assert.equal(response.status, 200, response.text)
   assert.deepEqual((await pull()).pending, [])

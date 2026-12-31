@@ -129,6 +129,71 @@ async function askLayout(shared = false) {
   assert.ok(!result.isError, result.content[0].text)
 }
 
+test("comments and answers keep distinct aliases when an agent shares a member's name", async () => {
+  await askLayout(true)
+  const { registerWriter } = await import("../../server/utils/agent-mentions.ts")
+  const { agentTarget } = await registerWriter(agent, "doc", crypto.randomUUID())
+  sql.exec("UPDATE user SET name = 'Claude Code', username = 'mate-l' WHERE id = 'mate'")
+  const mentions = ["mate", agentTarget]
+  const text = "@mate-l @Claude Code review"
+  const expected = { mate: "mate-l", [agentTarget]: "Claude Code" }
+  const saved = await ask(ada, commentsPost, "/api/drops/doc/comments", {
+    id: "doc",
+    method: "POST",
+    body: { kind: "page", selector: "", ox: 0, oy: 0, body: text, mentions },
+  })
+  assert.equal(saved.status, 200, saved.text)
+  assert.deepEqual(saved.body.mentionNames, expected)
+  const answer = await ask(ada, pick, "/api/drops/doc/decision", {
+    method: "PUT",
+    id: "doc",
+    body: { question: "layout", options: [], text, message: true, mentions },
+  })
+  assert.equal(answer.status, 200, answer.text)
+  assert.deepEqual(answer.body.message.mentionNames, expected)
+
+  const legacy = text.replace("@Claude Code", `@agent.${agentTarget.slice(6, 16)}`)
+  sql.prepare("UPDATE drop_pick_messages SET body = ? WHERE id = ?").run(legacy, answer.body.message.id)
+  sql.prepare("UPDATE drop_picks SET text = ? WHERE question_id = 'layout'").run(legacy)
+  const { changePick, decisionsOf } = await import("../../server/utils/decisions.ts")
+  const { findDrop } = await import("../../server/utils/drops.ts")
+  const { decisions } = await decisionsOf(await findDrop("doc"), ada, false)
+  assert.equal(decisions[0].thread[0].body, text)
+  assert.equal(decisions[0].pick.text, text)
+  const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13])
+  const reply = await changePick(
+    event("/api/drops/doc/decision", "PUT"),
+    await findDrop("doc"),
+    ada,
+    "layout",
+    { options: [], message: true },
+    [{ filename: "reply.png", contentType: "image/png", bytes }],
+  )
+  assert.equal(reply.text, text)
+})
+
+test("a username matching another recipient's name leaves both display names intact", async () => {
+  await askLayout(true)
+  sql.exec("UPDATE user SET name = 'Alex', username = 'mate' WHERE id = 'ada'")
+  const mentions = ["ada", "mate"]
+  const text = "@Alex @mate review"
+  const expected = { ada: "Alex", mate: "mate" }
+  const saved = await ask(ada, commentsPost, "/api/drops/doc/comments", {
+    id: "doc",
+    method: "POST",
+    body: { kind: "page", selector: "", ox: 0, oy: 0, body: text, mentions },
+  })
+  assert.equal(saved.status, 200, saved.text)
+  assert.deepEqual(saved.body.mentionNames, expected)
+  const answer = await ask(ada, pick, "/api/drops/doc/decision", {
+    method: "PUT",
+    id: "doc",
+    body: { question: "layout", options: [], text, message: true, mentions },
+  })
+  assert.equal(answer.status, 200, answer.text)
+  assert.deepEqual(answer.body.message.mentionNames, expected)
+})
+
 test("a member can add, retain and remove mentions in a question even after a username changes hands", async () => {
   await askLayout(true)
   sql.exec("UPDATE user SET username = 'original' WHERE id = 'ada'")
@@ -249,17 +314,29 @@ test("the viewer offers registered agents on this drop only to their account", a
   const lookup = (who) => call(who, targets, { id: "doc", query: "claude" })
   const [person] = (await lookup(ada)).structuredContent.people
   assert.equal(person.id, agentTarget)
-  assert.match(person.username, /^agent\.[\da-f]{10}$/)
+  assert.deepEqual([person.name, person.username], ["Claude Code", undefined])
   assert.deepEqual((await lookup(mate)).structuredContent.people, [])
   const post = (who) =>
     ask(who, commentsPost, "/api/drops/doc/comments", {
       id: "doc",
       method: "POST",
-      body: { kind: "page", selector: "", ox: 0, oy: 0, body: `@${person.username} review`, mentions: [agentTarget] },
+      body: { kind: "page", selector: "", ox: 0, oy: 0, body: `@${person.name} review`, mentions: [agentTarget] },
     })
   assert.equal((await post(mate)).status, 400)
   const saved = await post(ada)
   assert.equal(saved.status, 200, saved.text)
-  assert.equal(saved.body.people[0].username, person.username)
-  assert.deepEqual(saved.body.mentionNames, { [agentTarget]: person.username })
+  assert.equal(saved.body.people[0].name, "Claude Code")
+  assert.equal(saved.body.body, "@Claude Code review")
+})
+
+test("someone with a username can be mentioned by the name the menu writes", async () => {
+  sql.exec("UPDATE user SET username = 'ada-l' WHERE id = 'ada'")
+  const { name } = sql.prepare("SELECT name FROM user WHERE id = 'ada'").get()
+  const saved = await ask(mate, commentsPost, "/api/drops/doc/comments", {
+    id: "doc",
+    method: "POST",
+    body: { kind: "page", selector: "", ox: 0, oy: 0, body: `@${name} take a look`, mentions: ["ada"] },
+  })
+  assert.equal(saved.status, 200, saved.text)
+  assert.deepEqual(saved.body.mentionNames, { ada: name })
 })

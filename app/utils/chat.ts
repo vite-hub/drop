@@ -1,4 +1,5 @@
 import type { CommentAttachment, DropComment, DropDecision, DropPick, DropPickMessage } from "#shared/types"
+import { mentionedIn, type MentionedName } from "../components/viewer/mention-text"
 
 type Decision = DropDecision & { pick: DropPick | null; thread: DropPickMessage[] }
 type Variant = { id: string; label: string }
@@ -13,6 +14,7 @@ type ChatMessage = {
   mine: boolean
   from: ChatSpeaker
   body: string
+  mentioned?: MentionedName[]
   attachments: CommentAttachment[]
   pending?: boolean
   ref?: { label: string; comment: DropComment }
@@ -80,6 +82,7 @@ export function chatItems(input: {
       mine: comment.mine && !comment.agent,
       from: speakerOf(comment),
       body: comment.body,
+      mentioned: mentionedIn(comment, comment.people),
       attachments: comment.attachments,
       pending: Boolean(comment.delivery),
       ref: commentRef(comment, variants),
@@ -94,6 +97,7 @@ export function chatItems(input: {
         mine: reply.mine && !reply.agent,
         from: speakerOf(reply),
         body: reply.body,
+        mentioned: mentionedIn(reply, comment.people),
         attachments: reply.attachments,
         pending: Boolean(reply.delivery),
         reply: { comment: comment.id, message: reply.id },
@@ -144,6 +148,7 @@ export function chatItems(input: {
           ? { name: message.agent.name, agent: true }
           : { name: message.by ?? "Someone", image: message.image },
         body: message.body,
+        mentioned: mentionedIn(message),
         attachments: message.images ?? [],
         pending: message.id.startsWith("pending-"),
         reply: { question: index, message: message.id },

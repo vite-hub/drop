@@ -80,7 +80,7 @@
     "@vite-hub/realtime": "0.17.1",
     "@vite-hub/schedule": "0.17.1",
     "@vite-hub/sync": "0.17.1",
-    "@vite-hub/ui": "https://pkg.pr.new/vite-hub/vitehub/@vite-hub/ui@cd0b3cceee17719df34fce368046e6a867688cc1",
+    "@vite-hub/ui": "https://pkg.pr.new/vite-hub/vitehub/@vite-hub/ui@346ffd4fb1ec5316ca73265bf3af20eaa30ee38a",
     "@vite-hub/web-container": "0.17.1",
     "@vite-hub/web-push": "0.17.1",
     "@vite-hub/webhooks": "0.17.1",

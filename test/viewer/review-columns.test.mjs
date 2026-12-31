@@ -66,7 +66,9 @@ test("a Drop linked to a pull request opens in columns, with the preview as the 
 })
 
 test("a doc with a tour link gets the preview next to it, and only then", async () => {
-  assert.match(await render({ home: "markdown", preview: true, tab: "preview" }), /data-tab="preview"/)
+  const html = await render({ home: "markdown", preview: true, tab: "preview" })
+  assert.match(html, /data-tab="preview"/)
+  assert.match(html, /data-slot="workbench-tab-icon"/, "the close button takes the place of this icon")
   assert.doesNotMatch(await render({ home: "markdown" }), /data-tab="preview"/)
 })
 

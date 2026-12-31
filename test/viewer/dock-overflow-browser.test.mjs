@@ -97,6 +97,7 @@ styles += ".review-toolbar .avatar { width:20px; height:20px }"
 styles += utilities.build([...candidates, "absolute", "z-30", "fixed", "z-[60]"])
 
 const entry = `
+  import { pickerKey } from "${root}app/utils/picker-key.ts"
   import * as Vue from "vue"
   import * as VueUse from "@vueuse/core"
   import { PopoverRoot, PopoverTrigger, PopoverPortal, PopoverContent } from "reka-ui"
@@ -427,7 +428,7 @@ const entry = `
     },
   })
   // Nuxt auto-imports these into the template too; here they reach it as globals.
-  Object.assign(app.config.globalProperties, { messageTime, messageTimeTitle })
+  Object.assign(app.config.globalProperties, { pickerKey, messageTime, messageTimeTitle })
   const passthrough = { setup: (_, { slots }) => () => slots.default?.() }
   app.component("UiTooltip", passthrough)
   app.component("UiPopover", {
@@ -1469,18 +1470,18 @@ test("a failed answer save retains staged additions and removals for retry", asy
     form.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer }))
   })
   await input.fill("Updated @ada")
-  await panel.getByRole("option", { name: /ada-l/ }).waitFor()
+  await panel.getByRole("option", { name: "Ada" }).waitFor()
   await input.press("Enter")
   await save.click()
   await page.evaluate(() => window.finishDecisionSave(false))
   await panel.getByRole("group", { name: "Attached 1 picture" }).hover()
   await stagedImage.click({ trial: true })
   assert.equal(await oldImage.count(), 0)
-  assert.equal((await input.inputValue()).trim(), "Updated @ada-l")
+  assert.equal((await input.inputValue()).trim(), "Updated @Ada")
 
   await page.evaluate(() => (window.answer = undefined))
   await save.click()
-  assert.equal(await page.evaluate(() => window.answer.text), "Updated @ada-l")
+  assert.equal(await page.evaluate(() => window.answer.text), "Updated @Ada")
   assert.deepEqual(await page.evaluate(() => window.answer.mentions), ["ada"])
   assert.deepEqual(await page.evaluate(() => window.answer.files.map((file) => file.name)), ["staged.png"])
   assert.equal(await page.evaluate(() => window.answer.images), undefined)

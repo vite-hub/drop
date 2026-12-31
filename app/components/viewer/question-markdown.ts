@@ -1,5 +1,6 @@
 import { createMarkdownExit } from "markdown-exit"
 import { h, type VNodeChild } from "vue"
+import { type MentionedName, mentionText } from "./mention-text"
 
 const markdown = createMarkdownExit({ html: false, breaks: true, linkify: true }).disable("image")
 markdown.validateLink = (href) => {
@@ -37,7 +38,7 @@ const tags = new Set([
 
 type Tokens = ReturnType<typeof markdown.parse>
 
-function renderTokens(tokens: Tokens): VNodeChild[] {
+function renderTokens(tokens: Tokens, names?: readonly MentionedName[]): VNodeChild[] {
   const children: VNodeChild[] = []
   const stack = [children]
   for (const token of tokens) {
@@ -53,7 +54,7 @@ function renderTokens(tokens: Tokens): VNodeChild[] {
     } else if (token.nesting === -1 && tags.has(token.tag)) {
       stack.pop()
     } else if (token.type === "inline" && token.children) {
-      current.push(...renderTokens(token.children))
+      current.push(...renderTokens(token.children, names))
     } else if (token.type === "softbreak" || token.type === "hardbreak") {
       current.push(h("br"))
     } else if (token.type === "code_inline") {
@@ -63,12 +64,12 @@ function renderTokens(tokens: Tokens): VNodeChild[] {
     } else if (token.type === "hr") {
       current.push(h("hr"))
     } else if (token.content) {
-      current.push(token.content)
+      current.push(...mentionText(token.content, names))
     }
   }
   return children
 }
 
-export const QuestionMarkdown = (props: { body: string }) =>
-  h("div", { class: "reply-markdown" }, renderTokens(markdown.parse(props.body)))
-QuestionMarkdown.props = ["body"]
+export const QuestionMarkdown = (props: { body: string; names?: readonly MentionedName[] }) =>
+  h("div", { class: "reply-markdown" }, renderTokens(markdown.parse(props.body), props.names))
+QuestionMarkdown.props = ["body", "names"]

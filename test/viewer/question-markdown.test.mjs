@@ -4,7 +4,7 @@ import { h } from "vue"
 import { renderToString } from "vue/server-renderer"
 import { QuestionMarkdown } from "../../app/components/viewer/question-markdown.ts"
 
-const renderQuestionMarkdown = (body) => renderToString(h(QuestionMarkdown, { body }))
+const renderQuestionMarkdown = (body, names) => renderToString(h(QuestionMarkdown, { body, names }))
 
 test("question replies render Markdown and keep authored line breaks", async () => {
   const html = await renderQuestionMarkdown(
@@ -30,4 +30,9 @@ test("question replies link only to web destinations and email addresses", async
   assert.doesNotMatch(await renderQuestionMarkdown("[download](data:text/plain,hello)"), /<a\b/)
   assert.doesNotMatch(await renderQuestionMarkdown("ftp://example.com/file"), /<a\b/)
   assert.match(await renderQuestionMarkdown("<sam@example.com>"), /href="mailto:sam@example\.com"/)
+})
+
+test("a mentioned name is marked in the text and left alone in code", async () => {
+  const html = await renderQuestionMarkdown("Ask @Marta Ruiz, not `@Marta Ruiz`", [{ id: "marta", name: "Marta Ruiz" }])
+  assert.match(html, /Ask <span data-slot="comment-mention">@Marta Ruiz<\/span>, not <code>@Marta Ruiz<\/code>/)
 })
