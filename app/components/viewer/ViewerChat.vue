@@ -88,7 +88,10 @@ const rows = computed(() =>
     return {
       item,
       message,
-      picture: message?.ref && message.attachments.find((file) => isImage(file.contentType)),
+      picture:
+        message?.ref &&
+        message.ref.comment.kind !== "text" &&
+        message.attachments.findLast((file) => isImage(file.contentType) && file.filename.startsWith("screenshot.")),
       question: item.kind === "question" ? item : undefined,
       decision: item.kind === "question" && item.index !== undefined ? props.decisions[item.index] : undefined,
       quote,

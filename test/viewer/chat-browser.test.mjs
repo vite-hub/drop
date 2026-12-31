@@ -83,7 +83,7 @@ const entry = `
     message("words", 8, "Too long", { kind: "text", n: 7, quote: "The price wraps", changes: null }),
     message("spot", 8, "This one", {
       kind: "area", n: 8, quote: null, changes: null,
-      attachments: [{ id: "shot", filename: "shot.png", contentType: "image/png", url: "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='90' height='60'/>" }],
+      attachments: [{ id: "shot", filename: "screenshot.png", contentType: "image/png", url: "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='90' height='60'/>" }],
     }),
     message("ship", 9, "Shall I ship it?", { ...claude, quickReplies: ["👍", "👎"] }),
   ]

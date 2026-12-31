@@ -249,7 +249,7 @@ function showPanel(tab: PanelTab) {
   reviewOpen.value = false
   pageTab.value?.close("never")
   shareOpen.value = false
-  tool.value = "browse"
+  if (tab !== "chat" || !marking.value) tool.value = "browse"
   panelTab.value = tab
   if (tab === "chat") chatOpened.value = true
   commentsOpen.value = true
@@ -285,8 +285,9 @@ function toggleChat() {
 }
 function hideComments() {
   if (popover.value?.type === "thread") popover.value = null
+  const keepDrawing = chatBeside.value && marking.value
   commentsOpen.value = false
-  tool.value = "browse"
+  if (!keepDrawing) tool.value = "browse"
   annotations.beginFocus()
   selection.value = null
 }
@@ -914,8 +915,12 @@ const originalComments = computed(() =>
 const pageComments = computed(() => originalComments.value.filter((comment) => !comment.detached))
 
 const replaced = (comment: DropComment) => drop.value.kind === "image" && comment.version < drop.value.version
+const located = ref<string>()
+const endLocation = useTimeoutFn(() => (located.value = undefined), 3000, { immediate: false })
 const onPage = (comment: DropComment) =>
-  needsLook(comment) || (popover.value?.type === "thread" && popover.value.id === comment.id)
+  located.value === comment.id ||
+  needsLook(comment) ||
+  (popover.value?.type === "thread" && popover.value.id === comment.id)
 const pinned = computed(() =>
   writing.value
     ? []
@@ -2863,7 +2868,10 @@ function navigateSite(url?: URL, initial?: boolean) {
   site?.select(url)
 }
 
-async function focusComment(comment: DropComment, { keepFocus: preserveFocus = false, inline = false } = {}) {
+async function focusComment(
+  comment: DropComment,
+  { keepFocus: preserveFocus = false, inline = false, linkedReply = "" } = {},
+) {
   if (editing.value && (comment.kind === "image" || comment.kind === "area") && !(await leaveText())) return
   if (site) {
     const target = sitePageUrl(drop.value.siteUrl, comment.page)
@@ -2872,8 +2880,10 @@ async function focusComment(comment: DropComment, { keepFocus: preserveFocus = f
       site.select(target, comment)
     }
   }
-  if (!inline && answersInChat(comment.id)) void showMessage(comment.id)
-  else if (!inline) {
+  if (!inline && answersInChat(comment.id)) {
+    const reply = comment.replies.find(({ id }) => id === linkedReply)
+    void showMessage(reply?.id ?? comment.id)
+  } else if (!inline) {
     popover.value = {
       type: "thread",
       id: comment.id,
@@ -2927,6 +2937,12 @@ async function focusComment(comment: DropComment, { keepFocus: preserveFocus = f
     return
   }
   await nextTick()
+  if (answersInChat(comment.id)) {
+    located.value = comment.id
+    endLocation.start()
+    visibility.flash(comment.id)
+    await nextTick()
+  }
   send({ type: "focus", id: comment.id, open: false })
 }
 
@@ -2949,10 +2965,13 @@ async function openLinkedComment() {
     return notify.say(`Comment #${n} isn't on this version`, { icon: COMMENT_ICON })
   if (!site) activityScope.value = [comment.id]
   commentsStatus.value = comment.resolved ? "resolved" : "open"
-  void focusComment(comment, { keepFocus: inInbox.value })
+  void focusComment(comment, { keepFocus: inInbox.value, linkedReply: textValue(route.query.reply) ?? "" })
 }
 onMounted(openLinkedComment)
-watch(() => (site || inInbox.value) && route.query.comment, openLinkedComment)
+watch(
+  [() => (site || inInbox.value) && route.query.comment, () => inInbox.value && route.query.reply],
+  openLinkedComment,
+)
 if (site)
   watch(comments, (current, previous) => {
     const n = Number(route.query.comment)

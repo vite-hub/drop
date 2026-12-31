@@ -258,10 +258,6 @@ async function frameBox(page) {
 }
 /** The open composer's screenshot, folded away under "Show 1 picture" or not. */
 const composerShot = (page) => page.locator('[data-page-composer] [aria-label^="Remove screenshot"]')
-async function removeShot(page) {
-  await page.locator('[data-page-composer] [data-slot="comment-image-stack-toggle"]').click()
-  await composerShot(page).click()
-}
 async function pin(page, x, y, body) {
   await startCommenting(page)
   const box = await frameBox(page)
@@ -283,7 +279,7 @@ async function area(page, from, to, body) {
   await page.mouse.move(box.x + to[0], box.y + to[1], { steps: 4 })
   await page.mouse.up()
   await newComment(page).waitFor()
-  await removeShot(page)
+  await composerShot(page).waitFor({ state: "attached", timeout: 15_000 })
   await pasteImage(page)
   await newComment(page).fill(body)
   await newComment(page).press("Enter")
@@ -419,13 +415,15 @@ function saved(page) {
         const all = await done(db.transaction(name).objectStore(name).getAll())
         for (const record of all) {
           const blobs = []
+          let place
           const walk = (value, depth = 0) => {
+            if (typeof value?.place === "string") place = JSON.parse(value.place)
             if (value instanceof Blob) blobs.push(value.size)
             else if (value && typeof value === "object" && depth < 6)
               for (const inner of Object.values(value)) walk(inner, depth + 1)
           }
           walk(record)
-          records.push({ store: name, text: JSON.stringify(record).slice(0, 2000), blobs })
+          records.push({ store: name, text: JSON.stringify(record).slice(0, 2000), blobs, place })
         }
       }
       db.close()
@@ -531,8 +529,11 @@ await step("2. Reload: all five come back, the image too", async (check) => {
   await showList(page)
   const areaEntry = await entriesWith(page, AREA)
   check(
-    areaEntry.some((record) => record.blobs.some((size) => size > 0)),
-    "the area's pasted image is still saved",
+    areaEntry.some(
+      (record) =>
+        record.blobs.length === 2 && record.place?.kind === "area" && record.place.ow > 0 && record.place.oh > 0,
+    ),
+    "the area anchor, screenshot and pasted image are still saved",
   )
   const thumb = await rowImage(page, PIN)
     .getAttribute("src", { timeout: 5000 })
@@ -563,7 +564,9 @@ await step(
     await page.waitForTimeout(2000)
     check(server.comments.length === 4, `four threads (${server.comments.length}: ${server.bodies.join(" | ")})`)
     check(server.replies.length === 1, `one reply (${server.replies.length})`)
-    check(server.images === 2, `two images, the pin's screenshot and the pasted one (${server.images})`)
+    const savedArea = server.comments.find((comment) => comment.body === AREA)
+    check(savedArea?.kind === "area" && savedArea.ow > 0 && savedArea.oh > 0, "the area keeps its bounds")
+    check(server.images === 3, `both screenshots and the pasted image (${server.images})`)
     const thumb = await rowImage(page, PIN)
       .getAttribute("src", { timeout: 5000 })
       .catch(() => null)
@@ -988,7 +991,7 @@ await step("9. Private queued text and image are hidden after session expiry and
     const trigger = tab.getByRole("button", { name: "Unsent comments (1)" })
     await trigger.click()
     await recovery.getByText(words).waitFor()
-    check((await entriesWith(tab, words))[0].blobs.length === 1, "the image stays with the draft")
+    check((await entriesWith(tab, words))[0].blobs.length === 2, "both images stay with the draft")
     check((await recovery.locator("a[download]").count()) === 0, "the panel omits filenames and download links")
     await recovery.getByRole("button", { name: "Collapse unsent comments" }).click()
     await recovery.waitFor({ state: "hidden" })
