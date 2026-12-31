@@ -65,12 +65,7 @@ const comments = useEditorComments(() => props.editor, {
   anchors: (selectors) => emit("anchors", selectors),
   unplaced: (ids) => emit("unplaced", ids),
 })
-async function matchesSource(markdown: string) {
-  const source = await createEditorCodec({ kit: LIVE_EDITOR_KIT }).fromMarkdown(splitFrontmatter(markdown).body)
-  const editor = props.editor
-  return !!editor && editor.state.doc.eq(editor.schema.nodeFromJSON(source))
-}
-defineExpose({ matchesSource, mark: comments.mark, reveal: comments.reveal, draftText: comments.draftText })
+defineExpose({ reveal: comments.reveal, draftText: comments.draftText })
 const content = useTemplateRef<{ run: (tool: EditorTool, event: Event) => void }>("content")
 function comment() {
   const text = props.canComment && comments.selected()

@@ -362,7 +362,12 @@ const serverFrame = computed(
 )
 const serverFrameRef = useTemplateRef<HTMLIFrameElement>("serverFrameRef")
 
-const live = useLiveEditor(drop, { publicView, publishAnchors, refreshDetail: () => state.drop.refresh() })
+const live = useLiveEditor(drop, {
+  publicView,
+  async refreshDetail() {
+    await Promise.all([state.drop.refresh(), state.comments.refresh()])
+  },
+})
 const editing = live.editing
 const readerBusy = () =>
   Boolean(
@@ -767,8 +772,6 @@ function formatSelection(item: EditorTool) {
 const editorUnplaced = shallowRef(new Set<string>())
 const editorRef = useTemplateRef<{
   reveal: (id: string) => void
-  matchesSource: (markdown: string) => Promise<boolean>
-  mark: () => void
   draftText: () => CommentedText | undefined
 }>("editorRef")
 function escapeEditor() {
@@ -853,48 +856,6 @@ onMounted(async () => {
   openShare()
 })
 
-const publishedSelectors = shallowRef(new Map<string, string | null>())
-const editingSelectors = new Map<string, string | null>()
-function rememberSelectors(selectors: Map<string, string | null>) {
-  for (const [id, selector] of selectors) editingSelectors.set(id, selector)
-}
-async function publishAnchors(revision: string) {
-  const id = drop.value.id
-  const current = editorRef.value
-  if (!current || !comments.value.some((comment) => comment.kind === "text")) return
-  const doc = live.editor.value?.state.doc
-  if (drop.value.revision !== revision || !(await current.matchesSource(await rawMarkdown()))) return
-  if (current !== editorRef.value || doc !== live.editor.value?.state.doc || drop.value.revision !== revision) return
-  current.mark()
-  const anchors = comments.value.flatMap((comment) => {
-    const selector = editingSelectors.get(comment.id)
-    const previous = publishedSelectors.value.has(comment.id)
-      ? publishedSelectors.value.get(comment.id)
-      : comment.detached
-        ? null
-        : comment.selector
-    if (selector === undefined || selector === previous) return []
-    return [{ id: comment.id, selector }]
-  })
-  for (let index = 0; index < anchors.length; index += 500) {
-    const batch = anchors.slice(index, index + 500)
-    await $fetch(`/api/drops/${id}/comment-anchors`, { method: "POST", body: { revision, anchors: batch } })
-    if (drop.value.id !== id) return
-    const next = new Map(publishedSelectors.value)
-    for (const anchor of batch) next.set(anchor.id, anchor.selector)
-    publishedSelectors.value = next
-  }
-}
-watch(editing, (active) => {
-  if (!active) editingSelectors.clear()
-})
-watch(
-  () => drop.value.id,
-  () => {
-    publishedSelectors.value = new Map()
-    editingSelectors.clear()
-  },
-)
 const originalComments = computed(() =>
   isApp.value
     ? comments.value.filter(
@@ -903,21 +864,7 @@ const originalComments = computed(() =>
     : comments.value,
 )
 
-const editorComments = computed(() =>
-  originalComments.value.map((comment) => {
-    const selector = publishedSelectors.value.get(comment.id)
-    if (selector === undefined) return comment
-    return { ...comment, selector: selector ?? comment.selector, detached: selector === null }
-  }),
-)
-const pageComments = computed(() => {
-  if (drop.value.kind !== "markdown") return originalComments.value
-  return originalComments.value.flatMap((comment) => {
-    const selector = older.value ? undefined : publishedSelectors.value.get(comment.id)
-    if (selector === null || (selector === undefined && comment.detached)) return []
-    return [selector ? { ...comment, selector } : comment]
-  })
-})
+const pageComments = computed(() => originalComments.value.filter((comment) => !comment.detached))
 
 const replaced = (comment: DropComment) => drop.value.kind === "image" && comment.version < drop.value.version
 const onPage = (comment: DropComment) =>
@@ -1302,11 +1249,10 @@ watch(ready, (loaded) => {
 
 const detached = computed(() => {
   const ids = new Set(editing.value ? editorUnplaced.value : unplaced.value)
-  if (!editing.value) for (const comment of originalComments.value) if (comment.detached) ids.add(comment.id)
-  if (!editing.value && !older.value) {
-    for (const [id, selector] of publishedSelectors.value) if (selector === null) ids.add(id)
+  if (!editing.value) {
+    for (const comment of originalComments.value) if (comment.detached) ids.add(comment.id)
+    return ids
   }
-  if (!editing.value) return ids
   for (const comment of pageComments.value) {
     if (comment.kind !== "text" && unplaced.value.has(comment.id)) ids.add(comment.id)
   }
@@ -4409,13 +4355,13 @@ watch(
               @focused="onEditorFocused"
               @escape="escapeEditor"
               :can-comment="drop.canComment"
-              :comments="editorComments"
+              :comments="originalComments"
               :popover="popover"
               :marked="overlays.pins"
               :shown-while-hidden="shownWhileHidden"
               :format="format"
               @scroll="(by) => card?.scrollBy(0, by)"
-              @anchors="rememberSelectors"
+              @anchors="live.rememberSelectors"
               @unplaced="updateEditorAnchors"
               @comment="commentOn"
               @thread="openEditorThread"

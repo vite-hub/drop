@@ -33,6 +33,8 @@ async function editorBundle() {
     fixture + "main.ts",
     `
     import {createApp,ref,h} from "vue"
+    import {closeHistory} from "@tiptap/pm/history"
+    window.closeHistory = closeHistory
     import {Editor} from "@tiptap/vue-3"
     import {createEditorCodec} from "comark-ui/editor"
     import Viewer from "./Editor.ts"
@@ -45,7 +47,7 @@ async function editorBundle() {
     window.usePrompt = () => () => null
     const synced = ref(false)
     const refused = ref(false)
-    const codec = createEditorCodec()
+    const codec = createEditorCodec({kit: {starterKit: {undoRedo: {}}}})
     async function main() {
       const editor = new Editor({extensions: codec.extensions(), content: window.savedContent ?? await codec.fromMarkdown("The **coast**.\\n\\nThe **coast**.\\n")})
       const firstKeys = document.querySelector("textarea")
@@ -148,14 +150,18 @@ test("the editor handles handoff, reconnect and refusal", { timeout: 60000 }, as
       const { editor } = document.querySelector(".ProseMirror")
       const end = editor.state.doc.content.size
       editor.commands.insertContentAt(end, "<p>The <strong>coast</strong>.</p>")
-      window.beforeDelete = editor.getJSON()
+      editor.view.dispatch(window.closeHistory(editor.state.tr))
       editor.commands.deleteRange({ from: editor.state.doc.child(0).nodeSize * 2, to: end })
     })
     await reopened.waitForFunction(() => window.selectors.get("second") === null)
     assert.equal(await reopened.evaluate(() => CSS.highlights.get("vh-comment").size), 0)
     await reopened.evaluate(() => {
       const { editor } = document.querySelector(".ProseMirror")
-      editor.commands.setContent(window.beforeDelete)
+      editor.view.dispatch(window.closeHistory(editor.state.tr))
+      editor.commands.insertContentAt(editor.state.doc.content.size, "<p>The <strong>coast</strong>.</p>")
+      if (window.selectors.get("second") !== null) throw new Error("An identical replacement stole the comment")
+      editor.commands.undo()
+      editor.commands.undo()
     })
     await reopened.waitForFunction(() => window.selectors.get("second")?.endsWith("p:nth-of-type(3)"))
     await reopened.close()

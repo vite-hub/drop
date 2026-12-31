@@ -1,3 +1,5 @@
+import { isHistoryTransaction } from "@tiptap/pm/history"
+import { ySyncPluginKey } from "@tiptap/y-tiptap"
 import type { Transaction } from "@tiptap/pm/state"
 import type { Editor } from "@tiptap/vue-3"
 import { createCommentTargets, createCommentText } from "vite-hub/comments/anchor"
@@ -74,7 +76,7 @@ export function useEditorComments(
     if (comment.resolved && comment.id !== openThread()) return false
     return options.marked() || options.shownWhileHidden().includes(comment.id)
   }
-  function mark() {
+  function mark(publish = false) {
     const current = editor()
     if (!current || current.isDestroyed) return
     const quoted = options.comments().filter((comment) => comment.kind === "text" && comment.quote)
@@ -101,7 +103,7 @@ export function useEditorComments(
       tracked.set(comment.id, { from, to, content: content(from, to) })
       return [{ comment, range }]
     })
-    if (selectors.size) options.anchors(selectors)
+    if (publish && selectors.size) options.anchors(selectors)
     options.unplaced(new Set(quoted.filter((one) => !found.some(({ comment }) => comment === one)).map(({ id }) => id)))
     place()
     if (!CSS.highlights) return
@@ -121,8 +123,10 @@ export function useEditorComments(
   function moved({ transaction }: { transaction: Transaction }) {
     if (!transaction.docChanged) return
     if (draft) draft = { from: transaction.mapping.map(draft.from), to: transaction.mapping.map(draft.to) }
+    const sync = transaction.getMeta(ySyncPluginKey)
+    const undo = sync?.isUndoRedoOperation || isHistoryTransaction(transaction)
     for (const item of tracked.values()) {
-      if (item.restore && transaction.doc.eq(item.restore.doc)) {
+      if (undo && item.restore && transaction.doc.eq(item.restore.doc)) {
         item.from = item.restore.from
         item.to = item.restore.to
         item.restore = undefined
@@ -136,7 +140,8 @@ export function useEditorComments(
       item.from = from
       item.to = to
     }
-    void markSoon()
+    if (tracked.size && (!sync?.isChangeOrigin || undo)) mark(true)
+    else void markSoon()
   }
   watch(
     editor,
@@ -151,7 +156,7 @@ export function useEditorComments(
     },
     { immediate: true },
   )
-  watch([options.comments, options.marked, options.shownWhileHidden], mark, { flush: "post" })
+  watch([options.comments, options.marked, options.shownWhileHidden], () => mark(), { flush: "post" })
   watch(
     options.open,
     (open, before) => {

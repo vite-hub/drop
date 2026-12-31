@@ -10,7 +10,6 @@ export function useLiveEditor(
   options: {
     publicView: boolean
     refreshDetail: () => Promise<void>
-    publishAnchors?: (digest: string) => Promise<void>
   },
 ) {
   const notify = useNotify()
@@ -116,8 +115,6 @@ export function useLiveEditor(
     async (digest, before) => {
       if (!editing.value || saving.value || !digest || !before) return
       await options.refreshDetail()
-      if (options.publishAnchors && realtime.value?.synced.value && !room.value?.unsaved.value)
-        void options.publishAnchors(digest).catch((error) => notify.fail("Couldn't save comment positions", error))
     },
   )
 
@@ -202,9 +199,6 @@ export function useLiveEditor(
       if (error) throw error
       if (!scope.active || documentId.value !== id || before !== editor.value?.state.doc) return false
       await options.refreshDetail()
-      const revision = drop.value.revision
-      if (revision && documentId.value === id && before === editor.value?.state.doc && writable.value)
-        await options.publishAnchors?.(revision)
       return (
         scope.active &&
         documentId.value === id &&
@@ -256,7 +250,19 @@ export function useLiveEditor(
   )
   onScopeDispose(close)
 
+  function rememberSelectors(selectors: Map<string, string | null>) {
+    const fields = realtime.value?.fields.value
+    if (!fields || !writable.value) return
+    fields.doc?.transact(() => {
+      for (const [id, selector] of selectors) {
+        const key = `anchor:${id}`
+        if (fields.get(key) !== selector) fields.set(key, selector)
+      }
+    })
+  }
+
   return {
+    rememberSelectors,
     editor,
     editing,
     opening,
