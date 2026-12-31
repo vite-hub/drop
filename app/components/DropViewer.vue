@@ -154,7 +154,7 @@ const phone = breakpoints.smaller("sm")
 const moreOpen = ref(false)
 const detailsPop = ref(false)
 function showDetails() {
-  if (panelTools.value) showPanel("activity")
+  if (panelTools.value) void openSidebar("activity")
   else detailsPop.value = true
 }
 watch(
@@ -1343,7 +1343,7 @@ const viewerShortcuts: Record<string, () => unknown> = {
   },
   i: () =>
     usage.key("i", () =>
-      runShortcut(() => (panelTools.value ? showPanel("details") : (moreOpen.value = !moreOpen.value))),
+      runShortcut(() => (panelTools.value ? openSidebar("details") : (moreOpen.value = !moreOpen.value))),
     ),
   r: () => usage.key("r", toggleCommentArea),
   v: () => {
