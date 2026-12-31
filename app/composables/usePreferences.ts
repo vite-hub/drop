@@ -50,14 +50,14 @@ export function useReleaseNotice() {
 export interface SidebarNav {
   size: number
   collapsed: boolean
-  inboxOpen?: boolean
 }
 
 const savedSidebar = () => useCookie<SidebarNav | null>("drop-sidebar-nav").value
 
 export const useSidebarCollapsed = () => useState<boolean>("drop-sidebar-collapsed", () => !!savedSidebar()?.collapsed)
 
-export const useInboxSidebarOpen = () => useState<boolean>("drop-inbox-sidebar-open", () => !!savedSidebar()?.inboxOpen)
+export const useInboxSidebarOpen = () =>
+  useState<boolean>("drop-inbox-sidebar-open", () => useCookie<boolean>("drop-inbox-sidebar-open").value === true)
 
 export const useOpenedOnLink = () =>
   useState<boolean>("drop-opened-on-link", () => import.meta.server && useRoute().name === "d-id-slug")

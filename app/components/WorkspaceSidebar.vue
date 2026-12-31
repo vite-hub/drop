@@ -10,14 +10,18 @@ const settings = useCookie<SidebarNav>("drop-sidebar-nav", {
   default: () => ({ size: 15, collapsed: false }),
   maxAge: 31536000,
 })
+const savedInboxOpen = useCookie<boolean>("drop-inbox-sidebar-open", { maxAge: 31536000 })
+watch(inboxOpen, (value) => {
+  savedInboxOpen.value = value
+})
 const width = computed({
   get: () => settings.value.size || 15,
   set: (size) => save(size),
 })
 function save(size: number) {
-  settings.value = { size, collapsed: collapsed.value, inboxOpen: inboxOpen.value }
+  settings.value = { size, collapsed: collapsed.value }
 }
-watch([collapsed, inboxOpen], () => save(width.value))
+watch(collapsed, () => save(width.value))
 const [DefineNav, Nav] = createReusableTemplate()
 const mounted = useMounted()
 const wide = useMediaQuery("(min-width: 64rem)")

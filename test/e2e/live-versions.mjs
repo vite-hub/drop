@@ -2232,6 +2232,7 @@ await step("23. Read, finish and restore private cards in the Inbox", async (che
 
 await step("24. Docs stays expanded without changing the saved sidebar preference", async (check) => {
   const page = await tab(owner)
+  await owner.clearCookies({ name: "drop-inbox-sidebar-open" })
   await owner.addCookies([
     { name: "drop-sidebar-nav", value: encodeURIComponent(JSON.stringify({ collapsed: true })), url: origin.href },
   ])
