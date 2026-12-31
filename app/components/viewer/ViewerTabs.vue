@@ -21,7 +21,7 @@ watchEffect(
 <template>
   <nav
     ref="tabs"
-    @keydown="canvas && pickerKey($event, canvas.variants.length, emit)"
+    @keydown="canvas && pickerKey($event, canvas.variants.length, emit, canvas.canvas)"
     :aria-label="canvas ? 'Canvas options' : 'Related drops'"
     class="flex h-10 shrink-0 items-center gap-1 overflow-x-auto border-b border-default px-2 text-xs [scrollbar-width:none]"
   >

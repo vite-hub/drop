@@ -190,6 +190,7 @@ const entry = `
         const canvas=Vue.ref({canvas:true,current:0,variants:[{id:"a",label:"One"},{id:"b",label:"Two"}]})
         function onCommand(command, index) {
           const state = canvas.value
+          if (state.canvas && (command === "next" || command === "prev")) return
           state.canvas = command === "canvas"
           if (command === "show") state.current = index
           if (command === "next") state.current++
@@ -449,6 +450,12 @@ test("canvas tabs focus an option and return to the overview", async () => {
   await open(page, "?canvas")
   const current = page.locator("nav [aria-current=page]")
   assert.equal(await current.innerText(), "Canvas")
+  await page.getByRole("button", { name: "Canvas" }).click()
+  await page.keyboard.press("ArrowRight")
+  assert.equal(await current.innerText(), "One")
+  await page.keyboard.press("Escape")
+  await page.keyboard.press("ArrowLeft")
+  assert.equal(await current.innerText(), "Two")
   await page.getByRole("button", { name: "Two" }).click()
   assert.equal(await current.innerText(), "Two")
   await page.keyboard.press("ArrowLeft")
@@ -557,7 +564,9 @@ test("on a computer the count and the up and down chevrons sit under the pill, a
     ],
   )
   assert.equal((await nav.getByRole("button", { name: "Show the folder's items" }).textContent()).trim(), "1/4")
-  const width = (await nav.boundingBox()).width
+  const count = await nav.getByRole("button", { name: /folder's items/ }).boundingBox()
+  const next = await nav.getByRole("button", { name: "Next" }).boundingBox()
+  const width = next.x + next.width - count.x
   assert.ok(width <= 90, `the count and chevrons stay compact; got ${width}px`)
   await nav.getByRole("button", { name: "Next" }).click()
   await page.locator("#at", { hasText: "d1" }).waitFor()
