@@ -27,13 +27,13 @@ beforeAll(async () => {
 })
 afterAll(() => browser?.close())
 
-async function open(markdown = source, name = "draft-mode.md") {
+async function open(markdown = source, name = "draft-mode.md", options = {}) {
   const { html } = await renderMarkdownCached(name, async () => markdown)
   const escaped = planDocument("markdown", markdown, false, html)
     .replace("</head>", `<style>${styles}</style></head>`)
     .replaceAll("&", "&amp;")
     .replaceAll('"', "&quot;")
-  const page = await browser.newPage({ viewport: { width: 1000, height: 800 } })
+  const page = await browser.newPage({ viewport: { width: 1000, height: 800 }, ...options })
   await page.route("**/*", (route) => {
     const url = new URL(route.request().url())
     if (url.hostname !== "drop.test" || url.pathname !== "/") return route.abort()
@@ -116,7 +116,7 @@ test("in draft mode a click holds a place under the paragraph and tells Drop whe
   await page.close()
 })
 
-test("a click on a draft's notes opens them with their Markdown, and Copy prompt still copies", async () => {
+test("in draft mode a click on a block's text opens its Markdown, and Copy prompt still copies", async () => {
   const { page, frame, nextPost } = await open()
   await page.evaluate(() => window.toFrame({ type: "draft-mode", on: true }))
   await frame.waitForFunction(() => "dropDraftMode" in document.documentElement.dataset)
@@ -131,7 +131,7 @@ test("a click on a draft's notes opens them with their Markdown, and Copy prompt
   await frame.waitForFunction(() => !document.querySelector("[data-draft-editing]"))
   assert.equal(await notes.locator("strong").innerText(), "quiet")
 
-  await frame.locator("section[data-draft='d1'] .drop-draft-tag").click()
+  await frame.locator("section[data-draft='d1'] .drop-draft-label").click()
   const after = await nextPost("draft-open", 1)
   assert.deepEqual(after.write, { op: "add", anchor: { kind: "draft", id: "d1" } })
   await page.evaluate(() => window.toFrame({ type: "draft-close" }))
@@ -164,7 +164,7 @@ test("the open box reports where it moves as the page scrolls, and leaving draft
   await page.close()
 })
 
-test("D in the page is Drop's Draft key, and Shift+D its Download key", async () => {
+test("D in the page is Drop's Human only key, and Shift+D its Download key", async () => {
   const { page, frame } = await open()
   await frame.locator("p", { hasText: "Packing list" }).click()
   await page.keyboard.press("d")
@@ -189,71 +189,95 @@ Ask the **host** about the second car.
 The end.
 `
 
-test("an answered draft offers Use, Edit, Use notes and the trash to people Drop lets change it", async () => {
+test("people who can edit promote their text or discard a suggestion, and any reader copies it", async () => {
   const { page, frame, posted, nextPost } = await open(answered, "draft-answered.md")
   const draft = frame.locator("section[data-draft='d2']")
-  const use = draft.locator("[data-draft-act='use-reply']")
-  const trash = draft.locator("[data-draft-act='delete']")
-  assert.equal(await use.isVisible(), false, "readers don't see the tools")
-  assert.equal(await trash.isVisible(), false)
+  const promote = draft.getByRole("button", { name: "Promote" })
+  const discard = draft.getByRole("button", { name: "Discard Claude’s text" })
+  const copy = draft.getByRole("button", { name: "Copy Claude’s text" })
+  const opacity = (button) => button.evaluate((el) => Number(getComputedStyle(el).opacity))
+  assert.equal(await promote.isVisible(), false, "readers can't promote")
+  assert.equal(await discard.isVisible(), false)
+  await copy.click()
+  assert.equal((await nextPost("copy", 0)).text, "Ask the **host** about the second car.")
+  await draft.getByRole("button", { name: "Copied" }).waitFor()
+  await copy.waitFor()
 
+  await page.emulateMedia({ reducedMotion: "reduce" })
   await page.evaluate(() => window.toFrame({ type: "draft-tools", on: true }))
-  await use.waitFor()
-  const [tag, bin, reply, useBox, copyBox, actions] = await Promise.all(
-    [
-      draft.locator(".drop-draft-tag"),
-      trash,
-      draft.locator(".drop-draft-reply"),
-      use,
-      draft.locator(".drop-draft-copy"),
-      draft.locator(".drop-draft-reply-actions"),
-    ].map((el) => el.boundingBox()),
-  )
-  if (process.env.DRAFT_SHOT) await page.screenshot({ path: process.env.DRAFT_SHOT })
-  assert.ok(bin.x + bin.width <= tag.x, "the trash sits next to the Draft label")
-  assert.ok(Math.abs(bin.y + bin.height / 2 - (tag.y + tag.height / 2)) <= 1)
-  assert.ok(useBox.x >= reply.x + reply.width, "Use sits right of the reply")
-  const notesRow = await draft.locator(".drop-draft-body").boundingBox()
-  assert.ok(reply.y - (notesRow.y + notesRow.height) <= 8, "the reply follows the notes without a gap")
-  assert.ok(Math.abs(useBox.x - copyBox.x) <= 1, "in the column of Copy prompt")
-  assert.ok(Math.abs(actions.y - reply.y) <= 1, "Edit and Use start level with the reply's header")
-
-  await trash.click()
-  assert.deepEqual(await nextPost("draft-act", 0), { __drop: true, type: "draft-act", act: "delete", id: "d2" })
-  await use.click()
-  assert.equal((await nextPost("draft-act", 1)).act, "use-reply")
-  await draft.locator("[data-draft-act='use-notes']").click()
-  assert.equal((await nextPost("draft-act", 2)).act, "use-notes")
-
-  // Edit opens the reply in Drop's editor, even outside Draft mode: Drop turns Draft on.
-  await draft.locator("[data-draft-act='edit-reply']").click()
-  const opened = await nextPost("draft-open", 0)
-  assert.deepEqual(opened.write, { op: "reply", id: "d2" })
-  assert.equal(opened.source, "Ask the **host** about the second car.")
-  const text = draft.locator(".drop-draft-reply-text")
-  const box = await text.evaluate((el) => el.getBoundingClientRect().toJSON())
-  assert.deepEqual([opened.rect.left, opened.rect.top].map(Math.round), [box.left, box.top].map(Math.round))
-  assert.equal(await draft.getAttribute("data-draft-editing"), "reply")
-  assert.equal(await text.evaluate((el) => getComputedStyle(el).visibility), "hidden")
-  assert.equal(await draft.locator(".drop-draft-notes").evaluate((el) => getComputedStyle(el).visibility), "visible")
-  await page.evaluate(() => window.toFrame({ type: "draft-close" }))
-  await frame.waitForFunction(() => !document.querySelector("[data-draft-editing]"))
-
-  // In Draft mode a click on the reply edits it, and the tools still act instead of opening a new draft.
-  await page.evaluate(() => window.toFrame({ type: "draft-mode", on: true }))
-  await frame.waitForFunction(() => "dropDraftMode" in document.documentElement.dataset)
-  await text.click()
-  assert.deepEqual((await nextPost("draft-open", 1)).write, { op: "reply", id: "d2" })
-  await page.evaluate(() => window.toFrame({ type: "draft-close" }))
-  await frame.waitForFunction(() => !document.querySelector("[data-draft-editing]"))
-  await use.click()
-  assert.equal((await nextPost("draft-act", 3)).act, "use-reply")
-  assert.equal(await frame.locator("[data-draft-composer]").count(), 0)
-  assert.equal((await posted("draft-open")).length, 2)
+  await promote.waitFor()
+  await page.mouse.move(0, 0)
+  await frame.evaluate(() => document.activeElement.blur())
+  assert.deepEqual([await opacity(promote), await opacity(discard)], [0, 0], "hidden until hover or focus")
+  await draft.locator(".drop-draft-notes").hover()
+  assert.deepEqual([await opacity(promote), await opacity(discard)], [1, 0])
+  await draft.locator(".drop-draft-reply-text").hover()
+  assert.equal(await opacity(discard), 1)
+  await page.mouse.move(0, 0)
+  await promote.focus()
+  assert.equal(await opacity(promote), 1, "the keyboard reaches it too")
+  await page.keyboard.press("Enter")
+  assert.deepEqual(await nextPost("draft-act", 0), { __drop: true, type: "draft-act", act: "promote", id: "d2" })
+  await page.keyboard.press("Tab")
+  assert.equal(await opacity(discard), 1)
+  await page.keyboard.press("Enter")
+  assert.equal((await nextPost("draft-act", 1)).act, "discard")
+  if (process.env.DRAFT_SHOT) {
+    for (const [name, width, dark] of [
+      ["light", 1000],
+      ["dark", 1000, true],
+      ["phone", 390],
+    ]) {
+      await page.setViewportSize({ width, height: 520 })
+      await frame.evaluate((on) => document.documentElement.classList.toggle("dark", Boolean(on)), dark)
+      await draft.locator(".drop-draft-reply-text").hover()
+      await page.screenshot({ path: `${process.env.DRAFT_SHOT}-${name}.png` })
+    }
+  }
 
   await page.evaluate(() => window.toFrame({ type: "draft-tools", on: false }))
   await frame.waitForFunction(() => !("dropDraftTools" in document.documentElement.dataset))
-  assert.equal(await use.isVisible(), false)
+  assert.equal(await promote.isVisible(), false)
+  assert.equal((await posted("draft-open")).length, 0)
+  await page.close()
+})
+
+test("on a touch screen Promote and Discard always show, with 44px to touch", async () => {
+  const { page, frame } = await open(answered, "draft-answered.md", { hasTouch: true, isMobile: true })
+  await page.evaluate(() => window.toFrame({ type: "draft-tools", on: true }))
+  const draft = frame.locator("section[data-draft='d2']")
+  for (const name of ["Promote", "Discard Claude’s text", "Copy Claude’s text"]) {
+    const button = draft.getByRole("button", { name })
+    await button.waitFor()
+    assert.equal(await button.evaluate((el) => Number(getComputedStyle(el).opacity)), 1)
+    const [width, height] = await button.evaluate((el) => {
+      const area = getComputedStyle(el, "::before")
+      const box = el.getBoundingClientRect()
+      return [box.width, Math.max(box.height, parseFloat(area.height) || 0)]
+    })
+    assert.ok(width >= 44 && height >= 44, `${name}: ${width}x${height}`)
+  }
+  await page.close()
+})
+
+test("a click on a block's text edits it outside draft mode, and Promote still acts while it's open", async () => {
+  const { page, frame, posted, nextPost } = await open()
+  const notes = frame.locator("section[data-draft='d1'] .drop-draft-notes")
+  await notes.click({ position: { x: 5, y: 8 } })
+  await page.waitForTimeout(100)
+  assert.equal((await posted("draft-open")).length, 0, "readers can't edit it")
+
+  await page.evaluate(() => {
+    window.toFrame({ type: "editable", on: true })
+    window.toFrame({ type: "draft-tools", on: true })
+  })
+  await frame.waitForFunction(() => document.documentElement.hasAttribute("data-drop-editable"))
+  await notes.click({ position: { x: 5, y: 8 } })
+  assert.deepEqual((await nextPost("draft-open", 0)).write, { op: "edit", id: "d1" })
+  await frame.getByText("Packing list comes later.").click()
+  assert.equal((await posted("edit-at")).length, 0, "a click away only leaves the text")
+  await frame.locator("section[data-draft='d1']").getByRole("button", { name: "Promote" }).click()
+  assert.equal((await nextPost("draft-act", 0)).act, "promote")
   await page.close()
 })
 
@@ -283,7 +307,10 @@ test("only an editable document sends a caret, leaving links, drafts and word se
     assert.equal(await frame.evaluate(() => getSelection().toString().trim()), "Packing")
     assert.equal(await page.evaluate(() => document.activeElement.tagName), "IFRAME")
     const clicks = (await posted("edit-at")).length
-    await frame.locator(".drop-draft-notes").click()
+    await frame.locator(".drop-draft-notes").click({ position: { x: 5, y: 8 } })
+    await page.waitForFunction(() => window.posts.some((m) => m.type === "draft-open"))
+    await page.evaluate(() => window.toFrame({ type: "draft-close" }))
+    await frame.waitForFunction(() => !document.querySelector("[data-draft-editing]"))
     await frame.locator("a[href='https://example.com/map']").first().click()
     await page.waitForTimeout(300)
     assert.equal((await posted("edit-at")).length, clicks)
