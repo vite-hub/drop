@@ -94,14 +94,14 @@ test("a delayed search update cannot overwrite a newer board", async () => {
   }
 })
 
-test("a failed search batch still queues the replaced board for cleanup", async () => {
+test("a failed search batch still answers with the saved board and queues the replaced one for cleanup", async () => {
   const drop = await createBoard()
   const spy = vi.spyOn(state.db, "batch").mockRejectedValueOnce(new Error("index failed"))
   try {
-    await assert.rejects(
-      writeBoard(drop, { who: owner, edit: { add: [{ type: "note", id: "ana", text: "ana" }] } }),
-      /index failed/,
-    )
+    const saved = await writeBoard(drop, { who: owner, edit: { add: [{ type: "note", id: "ana", text: "ana" }] } })
+    assert.ok(saved.changed)
+    const board = await readBoard(await findDrop(drop.id))
+    assert.ok(board.elements.some(({ id }) => id === "ana"))
     assert.ok(sql.prepare("SELECT 1 FROM blob_cleanup WHERE blob_key = ?").get(drop.blobKey))
   } finally {
     spy.mockRestore()

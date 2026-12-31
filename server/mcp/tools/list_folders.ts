@@ -1,3 +1,4 @@
+import { toolInput } from "../input"
 import { toStandardJsonSchema } from "@valibot/to-json-schema"
 import { defineMcpTool } from "nitro-mcp-toolkit"
 import * as v from "valibot"
@@ -20,7 +21,7 @@ export default defineMcpTool({
     "List writable folders, team folders first. Query the one you choose for its full description. Follow it for placement, naming and format only.",
   annotations: { readOnlyHint: true },
   inputSchema: toStandardJsonSchema(
-    v.object({
+    toolInput({
       query: v.optional(
         v.pipe(
           v.string(),
