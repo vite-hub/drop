@@ -30,7 +30,7 @@ function viewer(start = "chat") {
   scope.run(() =>
     useShortcutsPanel({
       available: () => available.value,
-      shown: () => tab.value === "shortcuts",
+      shown: () => available.value && tab.value === "shortcuts",
       show: async () => (tab.value = "shortcuts"),
       remember: () => {
         const before = tab.value
@@ -121,4 +121,12 @@ test("file shortcuts use defaults only when the pill has no matching action", ()
     assert.equal(effectivePillKeys([{ id, item: {} }], id, true), undefined)
     assert.deepEqual(effectivePillKeys([{ id, item: { kbds: ["Shift+Y"] } }], id, true), ["Shift+Y"])
   }
+})
+
+test("a reassigned Shift+D hides the default download with or without a pill action", () => {
+  const actions = [{ id: "download", item: { kbds: ["Shift+D"] } }]
+  const owners = new Map([["Shift+D", "comments"]])
+  assert.equal(effectivePillKeys(actions, "download", true, owners), false)
+  assert.deepEqual(dropShortcuts({ download: true }, [...owners.keys()]), [])
+  assert.deepEqual(effectivePillKeys(actions, "download", true, new Map([["Shift+D", "download"]])), ["Shift+D"])
 })

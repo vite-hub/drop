@@ -3483,8 +3483,16 @@ const shortcutsPanel = useShortcutsPanel({
     }
   },
 })
+const shortcutOwners = computed(() => {
+  const owners = new Map<string, string>()
+  for (const { id, item } of pillActions.value.actions) {
+    const key = pillLayout.value.shortcuts?.[id]
+    if (key && item.run && !owners.has(key)) owners.set(key, id)
+  }
+  return owners
+})
 function pillKey(id: string, fallback = false) {
-  return effectivePillKeys(pillActions.value.actions, id, fallback)
+  return effectivePillKeys(pillActions.value.actions, id, fallback, shortcutOwners.value)
 }
 const shortcutGroups = computed(() =>
   dropShortcuts(
@@ -3513,7 +3521,7 @@ const shortcutGroups = computed(() =>
       zen: pillKey("zen"),
       editing: editing.value,
     },
-    Object.values(pillLayout.value.shortcuts ?? {}),
+    [...shortcutOwners.value.keys()],
   ),
 )
 watch(sideReview, (available) => {

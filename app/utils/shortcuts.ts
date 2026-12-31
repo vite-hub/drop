@@ -113,18 +113,26 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
   },
 ]
 
-export function effectivePillKeys(actions: { id: string; item: { kbds?: string[] } }[], id: string, fallback: boolean) {
+export function effectivePillKeys(
+  actions: { id: string; item: { kbds?: string[] } }[],
+  id: string,
+  fallback: boolean,
+  owners = new Map<string, string>(),
+) {
   const action = actions.find((entry) => entry.id === id)
+  const key = action?.item.kbds?.[0]
+  if (key && owners.has(key) && owners.get(key) !== id) return false
   return action ? action.item.kbds : fallback
 }
 
 export function dropShortcuts(works: Record<DropShortcut, string[] | boolean | undefined>, taken: string[] = []) {
+  const reserved = new Set(taken.map((key) => key.toUpperCase()))
   return SHORTCUT_GROUPS.map((group) => ({
     ...group,
     shortcuts: group.shortcuts.flatMap((shortcut) => {
       const keys = shortcut.on && works[shortcut.on]
       if (Array.isArray(keys)) return [{ ...shortcut, keys }]
-      return keys && !(shortcut.keys.length === 1 && taken.includes(shortcut.keys[0]!.toUpperCase())) ? [shortcut] : []
+      return keys && !(shortcut.keys.length === 1 && reserved.has(shortcut.keys[0]!.toUpperCase())) ? [shortcut] : []
     }),
   })).filter((group) => group.shortcuts.length)
 }

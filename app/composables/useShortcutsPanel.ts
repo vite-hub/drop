@@ -20,8 +20,9 @@ export function useShortcutsPanel(panel: {
     (now) => {
       if (now) host.value = id
       else if (host.value === id) {
+        const wasOpen = open.value
         leave()
-        if (panel.shown()) restore?.()
+        if (wasOpen) restore?.()
       }
     },
     { immediate: true, flush: "sync" },
