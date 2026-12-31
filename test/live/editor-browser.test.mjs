@@ -47,7 +47,7 @@ async function editorBundle() {
     const refused = ref(false)
     const codec = createEditorCodec()
     async function main() {
-      const editor = new Editor({extensions: codec.extensions(), content: await codec.fromMarkdown("The **coast**.\\n\\nThe **coast**.\\n")})
+      const editor = new Editor({extensions: codec.extensions(), content: window.savedContent ?? await codec.fromMarkdown("The **coast**.\\n\\nThe **coast**.\\n")})
       const firstKeys = document.querySelector("textarea")
       const buffer = createEditorHandoff(() => firstKeys, () => {})
       firstKeys.addEventListener("keydown", buffer.keydown)
@@ -58,6 +58,7 @@ async function editorBundle() {
       const app = createApp({render: () => h(Viewer, {
         editor, firstKeys, commands: buffer.commands, synced: synced.value, refused: refused.value, dropId: "example", comments: window.comments ?? [], popover: null, marked: true, shownWhileHidden: [],
         onFocused: inserted => { window.handoff = inserted; window.focusedAtHandoff = editor.view.hasFocus(); window.buffered = buffer.finish(inserted) },
+        onAnchors: selectors => { window.selectors = selectors },
         onEscape: () => { window.leftEditor = true },
         source: "The **coast**.\\n\\nThe **coast**.\\n",
         point: async () => ({blocks: [["p", "The coast."], ["p", "The coast."]], index: 1, offset: 4}),
@@ -94,12 +95,16 @@ async function editorBundle() {
 test("the editor handles handoff, reconnect and refusal", { timeout: 60000 }, async () => {
   const script = await editorBundle()
   const browser = await chromium.launch()
-  async function openEditor(comments = []) {
+  async function openEditor(comments = [], content = null) {
     const page = await browser.newPage()
     await page.setContent('<textarea></textarea><div id="app"></div>')
-    await page.evaluate((items) => {
-      window.comments = items
-    }, comments)
+    await page.evaluate(
+      ([items, saved]) => {
+        window.comments = items
+        window.savedContent = saved
+      },
+      [comments, content],
+    )
     await page.addScriptTag({ content: script })
     await page.waitForFunction(() => window.sync !== undefined)
     return page
@@ -123,7 +128,31 @@ test("the editor handles handoff, reconnect and refusal", { timeout: 60000 }, as
         range?.startContainer.parentElement.closest("p") === document.querySelector(".ProseMirror p:nth-of-type(3)")
       )
     })
+    const selector = await repeated.evaluate(() => window.selectors.get("second"))
+    assert.match(selector, /p:nth-of-type\(3\)$/)
+    const saved = await repeated.evaluate(() => document.querySelector(".ProseMirror").editor.getJSON())
     await repeated.close()
+    const reopened = await openEditor(
+      [{ id: "second", kind: "text", quote: "coast", selector, resolved: false }],
+      saved,
+    )
+    await reopened.evaluate(() => window.sync(true))
+    await reopened.waitForSelector(".ProseMirror:focus")
+    await reopened.waitForFunction(() => {
+      const [range] = CSS.highlights.get("vh-comment")
+      return (
+        range?.startContainer.parentElement.closest("p") === document.querySelector(".ProseMirror p:nth-of-type(3)")
+      )
+    })
+    await reopened.evaluate(() => {
+      const { editor } = document.querySelector(".ProseMirror")
+      const end = editor.state.doc.content.size
+      editor.commands.insertContentAt(end, "<p>The <strong>coast</strong>.</p>")
+      editor.commands.deleteRange({ from: editor.state.doc.child(0).nodeSize * 2, to: end })
+    })
+    await reopened.waitForFunction(() => window.selectors.get("second") === null)
+    assert.equal(await reopened.evaluate(() => CSS.highlights.get("vh-comment").size), 0)
+    await reopened.close()
 
     const page = await openEditor()
     await page.keyboard.type("old ")

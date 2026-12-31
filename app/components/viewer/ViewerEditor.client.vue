@@ -52,6 +52,7 @@ const emit = defineEmits<{
   comment: [text: CommentedText]
   thread: [comment: DropComment | undefined]
   place: [rect: DOMRect, id?: string]
+  anchors: [selectors: Map<string, string | null>]
   unplaced: [ids: Set<string>]
   scroll: [by: number]
 }>()
@@ -61,6 +62,7 @@ const comments = useEditorComments(() => props.editor, {
   marked: () => props.marked,
   shownWhileHidden: () => props.shownWhileHidden,
   place: (rect, id) => emit("place", rect, id),
+  anchors: (selectors) => emit("anchors", selectors),
   unplaced: (ids) => emit("unplaced", ids),
 })
 defineExpose({ reveal: comments.reveal, draftText: comments.draftText })

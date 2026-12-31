@@ -851,13 +851,40 @@ onMounted(async () => {
   openShare()
 })
 
-const pageComments = computed(() =>
+// Keep the published positions when switching between the editor and its reading frame.
+const publishedSelectors = shallowRef(new Map<string, string | null>())
+const editingSelectors = new Map<string, string | null>()
+function rememberSelectors(selectors: Map<string, string | null>) {
+  for (const [id, selector] of selectors) editingSelectors.set(id, selector)
+}
+watch(editing, (active) => {
+  if (active) return
+  publishedSelectors.value = new Map([...publishedSelectors.value, ...editingSelectors])
+  editingSelectors.clear()
+})
+watch(
+  () => drop.value.id,
+  () => {
+    publishedSelectors.value = new Map()
+    editingSelectors.clear()
+  },
+)
+const originalComments = computed(() =>
   isApp.value
     ? comments.value.filter(
         (comment) => comment.page === page.value || (!comment.page && page.value === pages.value[0]),
       )
     : comments.value,
 )
+
+const pageComments = computed(() => {
+  if (older.value || !publishedSelectors.value.size) return originalComments.value
+  return originalComments.value.flatMap((comment) => {
+    const selector = publishedSelectors.value.get(comment.id)
+    if (selector === null) return []
+    return [selector ? { ...comment, selector } : comment]
+  })
+})
 
 const replaced = (comment: DropComment) => drop.value.kind === "image" && comment.version < drop.value.version
 const onPage = (comment: DropComment) =>
@@ -1241,8 +1268,11 @@ watch(ready, (loaded) => {
 })
 
 const detached = computed(() => {
-  if (!editing.value) return unplaced.value
-  const ids = new Set(editorUnplaced.value)
+  const ids = new Set(editing.value ? editorUnplaced.value : unplaced.value)
+  if (!older.value) {
+    for (const [id, selector] of publishedSelectors.value) if (selector === null) ids.add(id)
+  }
+  if (!editing.value) return ids
   for (const comment of pageComments.value) {
     if (comment.kind !== "text" && unplaced.value.has(comment.id)) ids.add(comment.id)
   }
@@ -4351,6 +4381,7 @@ watch(
               :shown-while-hidden="shownWhileHidden"
               :format="format"
               @scroll="(by) => card?.scrollBy(0, by)"
+              @anchors="rememberSelectors"
               @unplaced="updateEditorAnchors"
               @comment="commentOn"
               @thread="openEditorThread"

@@ -33,13 +33,15 @@ export function useEditorComments(
     marked: () => boolean
     shownWhileHidden: () => readonly string[]
     place: (rect: DOMRect, id?: string) => void
+    anchors: (selectors: Map<string, string | null>) => void
     unplaced: (ids: Set<string>) => void
   },
 ) {
   const text = createCommentText()
   const targets = createCommentTargets()
   let draft: { from: number; to: number } | undefined
-  let found: { comment: DropComment; range: Range; from: number; to: number; content: string }[] = []
+  let found: { comment: DropComment; range: Range }[] = []
+  const tracked = new Map<string, { from: number; to: number; content: string }>()
 
   function locate({ view }: Editor, exact: string, { prefix = "", suffix = "" } = {}, selector = "") {
     const path = selector.split(/\s*>\s*/)
@@ -75,22 +77,30 @@ export function useEditorComments(
     const current = editor()
     if (!current || current.isDestroyed) return
     const quoted = options.comments().filter((comment) => comment.kind === "text" && comment.quote)
-    const previous = new Map(found.map((item) => [item.comment.id, item]))
+    const selectors = new Map<string, string | null>()
     const { view } = current
     const content = (from: number, to: number) => view.state.doc.textBetween(from, to, " ", " ")
     found = quoted.flatMap((comment) => {
       // A block selector can point to an identical neighbour after an insertion.
-      const saved = previous.get(comment.id)
-      if (saved && saved.comment.quote === comment.quote && saved.from < saved.to) {
+      const saved = tracked.get(comment.id)
+      if (saved) {
         const { from, to } = saved
-        if (content(from, to) === saved.content) return [{ ...saved, comment, range: rangeOf(current, from, to) }]
+        if (from >= to || content(from, to) !== saved.content) {
+          selectors.set(comment.id, null)
+          return []
+        }
+        const range = rangeOf(current, from, to)
+        selectors.set(comment.id, scopeOf(view.dom, range).selector)
+        return [{ comment, range }]
       }
       const range = locate(current, comment.quote!, comment.quoteContext, comment.selector)
       if (!range) return []
       const from = view.posAtDOM(range.startContainer, range.startOffset)
       const to = view.posAtDOM(range.endContainer, range.endOffset)
-      return [{ comment, range, from, to, content: content(from, to) }]
+      tracked.set(comment.id, { from, to, content: content(from, to) })
+      return [{ comment, range }]
     })
+    if (selectors.size) options.anchors(selectors)
     options.unplaced(new Set(quoted.filter((one) => !found.some(({ comment }) => comment === one)).map(({ id }) => id)))
     place()
     if (!CSS.highlights) return
@@ -110,7 +120,7 @@ export function useEditorComments(
   function moved({ transaction }: { transaction: Transaction }) {
     if (!transaction.docChanged) return
     if (draft) draft = { from: transaction.mapping.map(draft.from), to: transaction.mapping.map(draft.to) }
-    for (const item of found) {
+    for (const item of tracked.values()) {
       item.from = transaction.mapping.map(item.from, 1)
       item.to = transaction.mapping.map(item.to, -1)
     }
@@ -119,10 +129,15 @@ export function useEditorComments(
   watch(
     editor,
     (current, _, onCleanup) => {
+      tracked.clear()
       found = []
       if (!current) return
       current.on("transaction", moved)
-      onCleanup(() => current.off("transaction", moved))
+      current.on("destroy", mark)
+      onCleanup(() => {
+        current.off("transaction", moved)
+        current.off("destroy", mark)
+      })
     },
     { immediate: true },
   )
@@ -147,10 +162,7 @@ export function useEditorComments(
     if (!current || current.state.selection.empty) return
     return capture(current, current.state.selection)
   }
-  function capture(current: Editor, { from, to }: { from: number; to: number }) {
-    if (from >= to) return
-    const range = rangeOf(current, from, to)
-    const root = current.view.dom
+  function scopeOf(root: HTMLElement, range: Range) {
     const common = range.commonAncestorContainer
     let scope = common instanceof Element ? common : common.parentElement
     while (scope && scope !== root && !BLOCK.test(scope.localName)) scope = scope.parentElement
@@ -163,7 +175,13 @@ export function useEditorComments(
       }
       parts.unshift(targets.segment(node))
     }
-    const { exact, prefix, suffix } = text.capture(scope ?? root, range, {
+    return { scope: scope ?? root, selector: ["article", ...parts].join(" > ") }
+  }
+  function capture(current: Editor, { from, to }: { from: number; to: number }) {
+    if (from >= to) return
+    const range = rangeOf(current, from, to)
+    const { scope, selector } = scopeOf(current.view.dom, range)
+    const { exact, prefix, suffix } = text.capture(scope, range, {
       ...QUOTE,
       selectedText: current.state.doc.textBetween(from, to, " ", " ").trim().replace(/\s+/g, " "),
       maxLength: 500,
@@ -175,7 +193,7 @@ export function useEditorComments(
     return {
       quote: exact,
       quoteContext: { prefix, suffix },
-      selector: ["article", ...parts].join(" > "),
+      selector,
       label: targets.labelOf(block),
       rect: range.getBoundingClientRect(),
     }
