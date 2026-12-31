@@ -56,7 +56,8 @@ jobs:
         timeout-minutes: 5
         run: pnpm exec playwright install chromium firefox webkit
       # Split the suite across the two runners that already have Playwright and the workspace.
-      - run: pnpm test --shard=1/2
+      # Leave CPU for the Chromium and Firefox processes launched by each worker.
+      - run: pnpm test --shard=1/2 --maxWorkers=2
       - run: pnpm --filter @vite-hub/drop-extension typecheck
       - run: pnpm --filter @vite-hub/drop-extension test
       - name: Build
@@ -87,7 +88,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - *browsers
-      - run: pnpm test --shard=2/2
+      # Leave CPU for the Chromium and Firefox processes launched by each worker.
+      - run: pnpm test --shard=2/2 --maxWorkers=2
       # Keep the VPS settings out of both test shards.
       - run: pnpm exec nuxt build
         env: &vps
