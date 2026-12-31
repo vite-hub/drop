@@ -1,9 +1,5 @@
 import { isHistoryTransaction } from "@tiptap/pm/history"
-import {
-  absolutePositionToRelativePosition,
-  relativePositionToAbsolutePosition,
-  ySyncPluginKey,
-} from "@tiptap/y-tiptap"
+import { absolutePositionToRelativePosition, relativePositionToAbsolutePosition } from "@tiptap/y-tiptap"
 import type { Transaction } from "@tiptap/pm/state"
 import type { Editor } from "@tiptap/vue-3"
 import { createCommentTargets, createCommentText } from "vite-hub/comments/anchor"
@@ -49,7 +45,7 @@ export function useEditorComments(
   const targets = createCommentTargets()
   function relative(from: number, to: number) {
     const current = editor()
-    const sync = current && ySyncPluginKey.getState(current.state)
+    const sync = current && syncKey(current.state)?.getState(current.state)
     if (!sync) return
     const position = (at: number) => absolutePositionToRelativePosition(at, sync.type, sync.binding.mapping)
     return { start: position(from), end: position(to) }
@@ -146,9 +142,11 @@ export function useEditorComments(
   function moved({ transaction }: { transaction: Transaction }) {
     if (!transaction.docChanged) return
     const current = editor()
-    const sync = current && ySyncPluginKey.getState(current.state)
+    const key = current && syncKey(current.state)
+    const sync = key?.getState(current!.state)
+    const change = key && transaction.getMeta(key)
     function mapped(item: Position) {
-      if (sync?.isChangeOrigin && item.anchors) {
+      if (change?.isChangeOrigin && item.anchors) {
         const resolve = (pos: typeof item.anchors.start) =>
           relativePositionToAbsolutePosition(sync.doc, sync.type, pos, sync.binding.mapping)
         const from = resolve(item.anchors.start)
@@ -159,9 +157,9 @@ export function useEditorComments(
     }
     if (draft) {
       const { from, to } = mapped(draft)
-      draft = { from, to, anchors: sync?.isChangeOrigin || from >= to ? draft.anchors : relative(from, to) }
+      draft = { from, to, anchors: change?.isChangeOrigin || from >= to ? draft.anchors : relative(from, to) }
     }
-    const undo = sync?.isUndoRedoOperation || isHistoryTransaction(transaction)
+    const undo = change?.isUndoRedoOperation || isHistoryTransaction(transaction)
     for (const item of tracked.values()) {
       if (undo && item.restore && transaction.doc.eq(item.restore.doc)) {
         item.from = item.restore.from
@@ -175,12 +173,12 @@ export function useEditorComments(
         item.restore ??= { doc: transaction.before, from: item.from, to: item.to }
       } else {
         item.restore = undefined
-        if (!sync?.isChangeOrigin) item.anchors = relative(from, to)
+        if (!change?.isChangeOrigin) item.anchors = relative(from, to)
       }
       item.from = from
       item.to = to
     }
-    if (tracked.size && (!sync?.isChangeOrigin || undo)) mark(true)
+    if (tracked.size && (!change?.isChangeOrigin || undo)) mark(true)
     else void markSoon()
   }
   watch(

@@ -16,7 +16,7 @@ async function editorBundle() {
   writeFileSync(
     fixture + "comments.ts",
     vue +
-      'import {useDebounceFn,useEventListener} from "@vueuse/core";\n' +
+      'import {useDebounceFn,useEventListener} from "@vueuse/core";\nimport {syncKey} from "~/utils/editor-sync";\n' +
       readFileSync(root + "app/composables/useEditorComments.ts", "utf8"),
   )
   for (const [component, id] of [
@@ -34,7 +34,8 @@ async function editorBundle() {
     `
     import {createApp,ref,h} from "vue"
     import * as Y from "yjs"
-    import {prosemirrorJSONToYDoc, ySyncPlugin} from "@tiptap/y-tiptap"
+    // A copy of its own, as Realtime bundles one: its sync plugin has another key than the app's y-tiptap.
+    import {prosemirrorJSONToYDoc, ySyncPlugin} from "@tiptap/y-tiptap?realtime"
     import {closeHistory} from "@tiptap/pm/history"
     window.closeHistory = closeHistory
     import {Editor} from "@tiptap/vue-3"
@@ -99,6 +100,17 @@ async function editorBundle() {
     configFile: false,
     define: { "process.env.NODE_ENV": JSON.stringify("production") },
     logLevel: "error",
+    plugins: [
+      {
+        name: "realtime-y-tiptap",
+        enforce: "pre",
+        async resolveId(id, importer) {
+          if (id !== "@tiptap/y-tiptap?realtime") return
+          const { id: file } = await this.resolve("@tiptap/y-tiptap", importer)
+          return `${file}?realtime`
+        },
+      },
+    ],
     resolve: {
       alias: { "~": root + "app", "#shared": root + "shared" },
       dedupe: ["@tiptap/core", "@tiptap/pm", "@tiptap/vue-3", "vue", "comark-ui"],
