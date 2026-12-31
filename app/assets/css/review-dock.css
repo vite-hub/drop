@@ -1,3 +1,7 @@
+/* A page imports this file, so in dev it can load before main.css. Without main.css's order here, the first `@layer`
+   block below would put its layer first and every utility would lose to the components. */
+@layer theme, base, comark, components, utilities;
+
 /* Anchor the server-rendered pill before the lazy viewer styles arrive. */
 .review-dock {
   --review-dock-gap: max(1rem, env(safe-area-inset-bottom));
