@@ -223,12 +223,14 @@ export interface DropPickMessage {
   body: string
   images?: CommentAttachment[]
   by: string | null
+  image?: string
   onBehalfOf?: string
   agent: CommentAgent | null
   version: number
   at: number
   editedAt: number | null
   mine: boolean
+  replyTo?: string
 }
 
 export interface DropThreadResolution {
@@ -463,6 +465,7 @@ export interface DropDetail extends DropSummary {
     pick: DropPick | null
     thread: DropPickMessage[]
     votes?: DropPick[]
+    voters?: PollVoter[]
     resolved?: DropThreadResolution
   })[]
   previousDecisionAnswers?: DropPick[]
@@ -525,6 +528,8 @@ export interface DropComment extends CommentMessageFields {
   ow: number
   oh: number
   quote: string | null
+  detached?: boolean
+  inheritedAnchor?: boolean
   quoteContext?: { prefix: string; suffix: string }
   suggestion: string | null
   at: number | null
@@ -539,6 +544,7 @@ export interface DropComment extends CommentMessageFields {
   resolvedAt: number | null
   resolvedBy: { id: string; name: string; agent: CommentAgent | null } | null
   version: number
+  quickReplies?: string[]
   replies: CommentReply[]
   people: { id: string; name: string; username?: string; kind?: "agent" | "user"; image: string | null }[]
 }
@@ -561,7 +567,9 @@ interface CommentMessageFields {
   delivery?: CommentDelivery
 }
 
-export interface CommentReply extends CommentMessageFields {}
+export interface CommentReply extends CommentMessageFields {
+  replyTo?: string
+}
 
 export interface CommentAgent {
   name: string

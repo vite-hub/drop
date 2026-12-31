@@ -5,12 +5,17 @@ import type { Editor } from "@tiptap/vue-3"
 import { createEditorCodec, uploadKey, uploadPlugin, type UploadOptions } from "comark-ui/editor"
 import { splitFrontmatter } from "#shared/frontmatter"
 import { LIVE_EDITOR_KIT } from "#shared/live-editor"
+import type { EditorAnchors } from "~/composables/useEditorComments"
 import * as v from "valibot"
 import type { BufferedCommand } from "~/utils/editor-handoff"
 import type { ReadEditPoint } from "~/composables/useViewerFrame"
+import type { CommentedText, ViewerPopover } from "~/composables/useViewerAnnotations"
+import type { DropComment } from "#shared/types"
+import type { EditorTool } from "~/utils/editor-tools"
 import { EDITOR_IMAGE_PICK, editorImageExtension } from "#shared/editor-images"
 import "comark-ui/typeset.css"
 import "#shared/typeset.css"
+import "@vite-hub/ui/comment-marks.css"
 
 const props = defineProps<{
   editor?: Editor
@@ -25,17 +30,53 @@ const props = defineProps<{
   filename: string
   markdown?: string
   headerHeight?: number
+  canComment?: boolean
+  comments: readonly DropComment[]
+  popover: ViewerPopover | null
+  marked: boolean
+  shownWhileHidden: readonly string[]
+  format?: { text: CommentedText; tool: EditorTool }
 }>()
 const notify = useNotify()
 const clicked = props.point?.()
 const published =
-  props.point && props.source !== undefined
+  (props.point || props.format) && props.source !== undefined
     ? createEditorCodec({ kit: LIVE_EDITOR_KIT })
         .fromMarkdown(splitFrontmatter(props.source).body)
         .catch(() => undefined)
     : undefined
 
-const emit = defineEmits<{ reveal: []; focused: [inserted: boolean]; escape: [] }>()
+const emit = defineEmits<{
+  reveal: []
+  focused: [inserted: boolean]
+  escape: []
+  comment: [text: CommentedText]
+  thread: [comment: DropComment | undefined]
+  place: [rect: DOMRect, id?: string]
+  anchors: [selectors: EditorAnchors]
+  unplaced: [ids: Set<string>]
+  scroll: [by: number]
+}>()
+const comments = useEditorComments(() => props.editor, {
+  comments: () => props.comments,
+  open: () => props.popover,
+  marked: () => props.marked,
+  shownWhileHidden: () => props.shownWhileHidden,
+  place: (rect, id) => emit("place", rect, id),
+  anchors: (selectors) => emit("anchors", selectors),
+  unplaced: (ids) => emit("unplaced", ids),
+})
+defineExpose({ reveal: comments.reveal, draftText: comments.draftText })
+const content = useTemplateRef<{ run: (tool: EditorTool, event: Event) => void }>("content")
+function comment() {
+  const text = props.canComment && comments.selected()
+  if (!text || !props.editor) return
+  props.editor.view.dispatch(props.editor.state.tr.setMeta(SELECTION_BAR, "hide"))
+  emit("comment", text)
+}
+function openThread(event: MouseEvent) {
+  if (props.editor?.state.selection.empty) emit("thread", comments.commentAt(event))
+}
 function insertText(editor: Editor, text: string, from: number, to = from) {
   if (!text) return
   const at = editor.state.selection.from
@@ -87,7 +128,20 @@ watch(
       if (document.activeElement === document.body) editor.commands.focus()
       return
     }
+    comments.mark()
     focused = true
+    if (props.format) {
+      const { text, tool } = props.format
+      emit("reveal")
+      await nextTick()
+      const rect = source && editor.state.doc.eq(editor.schema.nodeFromJSON(source)) && comments.select(text)
+      if (rect) {
+        emit("scroll", rect.top - text.rect.top)
+        content.value?.run(tool, new Event("click"))
+      } else notify.say("Couldn't find that text while editing. Select it again.")
+      emit("focused", false)
+      return
+    }
     const position = clicked
       ? point && editorPosition(editor.state.doc, point, source && editor.schema.nodeFromJSON(source))
       : "end"
@@ -174,6 +228,10 @@ watch(
         key: escape,
         props: {
           handleKeyDown(_view, event) {
+            if (event.code === "KeyM" && event.shiftKey && (event.metaKey || event.ctrlKey)) {
+              comment()
+              return true
+            }
             if (event.key !== "Escape" || event.isComposing) return false
             emit("escape")
             return true
@@ -203,8 +261,12 @@ const options = computed(() => props.editor && imageUpload(props.editor))
           :upload="canUpload(editor) ? options.upload : undefined"
           :accept="options.accept!"
           :key="editor.instanceId"
+          ref="content"
           class="typeset comark-typeset"
           :editor="editor"
+          :can-comment="canComment"
+          @comment="comment"
+          @click="openThread"
         />
       </ViewerEditorDocument>
       <ViewerCodeLanguages v-if="editor && synced" :editor="editor" />

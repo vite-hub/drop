@@ -128,6 +128,13 @@ export const commentReplySessions = sqliteTable("comment_reply_sessions", {
   url: text("url").notNull(),
 })
 
+export const commentReplyTargets = sqliteTable("comment_reply_targets", {
+  messageId: text("message_id")
+    .primaryKey()
+    .references(() => commentsSchema.vitehubCommentMessages.id, { onDelete: "cascade" }),
+  replyTo: text("reply_to").notNull(),
+})
+
 export const commentResolutionSessions = sqliteTable("comment_resolution_sessions", {
   threadId: text("thread_id")
     .primaryKey()
@@ -327,6 +334,7 @@ export const dropPickMessages = sqliteTable(
     version: integer("version").notNull(),
     at: integer("at").notNull(),
     editedAt: integer("edited_at"),
+    replyTo: text("reply_to"),
   },
   (table) => [index("drop_pick_messages_question_idx").on(table.dropId, table.questionId, table.at)],
 )
@@ -569,6 +577,7 @@ export default defineDatabase({
     commentFieldSchemas,
     dropActions,
     commentReplySessions,
+    commentReplyTargets,
     commentResolutionSessions,
     watchEvents,
     activityCursor,

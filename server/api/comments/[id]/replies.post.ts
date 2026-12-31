@@ -17,6 +17,7 @@ import {
   authorOf,
   earlierReply,
   findThread,
+  keepReplyTarget,
   readerOf,
   replyTo,
   replyWithSession,
@@ -54,7 +55,10 @@ export default defineHandler(async (event) => {
   const earlier = input.requestId
     ? await earlierReply(thread, input.requestId, author, guest ?? (await guestOf(event)))
     : null
-  if (earlier) return replyWithSession(earlier, reader, await attachmentsById(earlier.attachments))
+  if (earlier) {
+    await keepReplyTarget(earlier.id, input.replyTo)
+    return replyWithSession(earlier, reader, await attachmentsById(earlier.attachments), input.replyTo)
+  }
   const declared = agentMetadata(input.agent)
   const { row, attachments } = await withImages(
     images.length ? await imageParent(drop) : null,
@@ -69,9 +73,10 @@ export default defineHandler(async (event) => {
       }),
     (added, ids) => (lists(added, ids) ? { commentId: thread.messages[0]!.id, replyId: added.id } : null),
   )
+  await keepReplyTarget(row.id, input.replyTo)
   logDrop(event, drop, { change: "reply" })
   const files = attachments
     ? new Map(attachments.map((file) => [file.id, file]))
     : await attachmentsById(row.attachments)
-  return replyWithSession(row, reader, files)
+  return replyWithSession(row, reader, files, input.replyTo)
 })

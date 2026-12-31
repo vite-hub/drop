@@ -48,7 +48,8 @@ export function useLatestVersion(
   const state = computed(() => room.value?.value ?? NO_LATEST)
   const latest = computed(() => state.value.version)
 
-  const follow = () => refreshNuxtData([keys.dropLink(drop.value.link), keys.drop(drop.value.id)])
+  const follow = () =>
+    refreshNuxtData([keys.dropLink(drop.value.link), keys.drop(drop.value.id), keys.comments(drop.value.id)])
 
   const busy = computed(options.busy)
   const retryDelay = shallowRef(250)

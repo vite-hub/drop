@@ -312,6 +312,7 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
     body: string,
     files: File[] = [],
     mentions: string[] = [],
+    replyTo?: string,
   ): Promise<Sent<CommentReply>> {
     const requestId = commentRequestId()
     try {
@@ -323,7 +324,15 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
           [replyKey(commentId, requestId), await replyMessageId(commentId, requestId)],
         ])
       markLocalWrite()
-      await client.reply({ threadId: commentId, body, mentions, files, requestId, subject: inputSubject })
+      await client.reply({
+        threadId: commentId,
+        body,
+        mentions,
+        files,
+        requestId,
+        subject: inputSubject,
+        ...(replyTo ? { replyTo } : {}),
+      })
       const reply = list.value.flatMap((comment) => comment.replies).find((item) => item.requestId === requestId)
       if (!reply) throw new Error("The reply didn't stay in this browser. Try again.")
       return { value: reply }
@@ -425,12 +434,17 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
       )
       if (next.unchanged) return "unchanged" as const
       await reloadVersion()
-      notify.say(
-        next.note ? `Published v${next.version}: ${next.note}` : `Published v${next.version} with draft #${next.draft}`,
-      )
+      notify.say(next.note ? `Published v${next.version}: ${next.note}` : `Published v${next.version}`)
       return true
     } catch (error) {
-      notify.fail("Couldn't save the draft", error)
+      notify.fail(
+        input.op === "promote"
+          ? "Couldn't promote the text"
+          : input.op === "discard"
+            ? "Couldn't discard the suggestion"
+            : "Couldn't save your text",
+        error,
+      )
       return false
     }
   }
