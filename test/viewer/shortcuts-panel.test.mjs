@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { afterEach, beforeEach, test, vi } from "vite-plus/test"
 import { effectScope, nextTick, ref, watch } from "vue"
 import { useShortcutsHost, useShortcutsPanel } from "../../app/composables/useShortcutsPanel.ts"
-import { dropShortcuts, SHORTCUT_GROUPS } from "../../app/utils/shortcuts.ts"
+import { dropShortcuts, effectivePillKeys, SHORTCUT_GROUPS } from "../../app/utils/shortcuts.ts"
 
 let state, listeners, unmount, scope
 beforeEach(() => {
@@ -85,7 +85,7 @@ test("picking another tab leaves it open, and the next ? opens the shortcuts aga
 })
 
 test("the modal gets the shortcuts back once the drop has no panel", async () => {
-  const { available, open } = viewer()
+  const { available, open, tab } = viewer()
   const host = useShortcutsHost()
   assert.equal(host.value, "viewer")
   open.value = true
@@ -93,6 +93,8 @@ test("the modal gets the shortcuts back once the drop has no panel", async () =>
   available.value = false
   assert.equal(host.value, null)
   assert.equal(open.value, false, "the modal doesn't open in its place")
+  await settle()
+  assert.equal(tab.value, "chat")
   available.value = true
   unmount.forEach((run) => run())
   assert.equal(host.value, null)
@@ -111,4 +113,12 @@ test("a drop lists only the keys that work on it, with the reader's own", () => 
   ])
   const titles = SHORTCUT_GROUPS.filter((group) => group.shortcuts.some((item) => item.on)).map((group) => group.title)
   assert.deepEqual(titles, ["General", "Inbox", "Chat", "Page"])
+})
+
+test("file shortcuts use defaults only when the pill has no matching action", () => {
+  for (const id of ["download", "markdown"]) {
+    assert.equal(effectivePillKeys([], id, true), true)
+    assert.equal(effectivePillKeys([{ id, item: {} }], id, true), undefined)
+    assert.deepEqual(effectivePillKeys([{ id, item: { kbds: ["Shift+Y"] } }], id, true), ["Shift+Y"])
+  }
 })

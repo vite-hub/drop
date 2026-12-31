@@ -113,6 +113,11 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
   },
 ]
 
+export function effectivePillKeys(actions: { id: string; item: { kbds?: string[] } }[], id: string, fallback: boolean) {
+  const action = actions.find((entry) => entry.id === id)
+  return action ? action.item.kbds : fallback
+}
+
 export function dropShortcuts(works: Record<DropShortcut, string[] | boolean | undefined>, taken: string[] = []) {
   return SHORTCUT_GROUPS.map((group) => ({
     ...group,

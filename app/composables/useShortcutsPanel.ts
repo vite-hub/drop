@@ -15,7 +15,17 @@ export function useShortcutsPanel(panel: {
     host.value = null
     open.value = false
   }
-  watch(panel.available, (now) => (now ? (host.value = id) : leave()), { immediate: true, flush: "sync" })
+  watch(
+    panel.available,
+    (now) => {
+      if (now) host.value = id
+      else if (host.value === id) {
+        leave()
+        if (panel.shown()) restore?.()
+      }
+    },
+    { immediate: true, flush: "sync" },
+  )
   onBeforeUnmount(leave)
   watch(open, async (now) => {
     if (host.value !== id || now === panel.shown()) return

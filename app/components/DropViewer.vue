@@ -3483,7 +3483,9 @@ const shortcutsPanel = useShortcutsPanel({
     }
   },
 })
-const pillKey = (id: string) => pillActions.value.actions.find((action) => action.id === id)?.item.kbds
+function pillKey(id: string, fallback = false) {
+  return effectivePillKeys(pillActions.value.actions, id, fallback)
+}
 const shortcutGroups = computed(() =>
   dropShortcuts(
     {
@@ -3504,8 +3506,8 @@ const shortcutGroups = computed(() =>
       xray: pillKey("xray"),
       rearrange: pillKey("rearrange"),
       draft: pillKey("draft"),
-      markdown: copiesMarkdown.value && !canMove.value,
-      download: Boolean(drop.value.url),
+      markdown: pillKey("markdown", copiesMarkdown.value && !canMove.value),
+      download: pillKey("download", Boolean(drop.value.url)),
       folder: folderShown.value && folderItems.value.length > 1,
       folderList: folderShown.value && !folderTabs.value,
       zen: pillKey("zen"),
