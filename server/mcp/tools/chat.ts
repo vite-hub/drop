@@ -1,4 +1,5 @@
 import { registerWriter } from "../../utils/agent-mentions"
+import { toolInput } from "../input"
 import { toStandardJsonSchema } from "@valibot/to-json-schema"
 import { defineMcpTool } from "nitro-mcp-toolkit"
 import * as v from "valibot"
@@ -23,7 +24,7 @@ export default defineMcpTool({
     "Read the conversation since a cursor, or post a message. Use list_mention_targets to notify someone about an open question.",
   annotations: { readOnlyHint: false, destructiveHint: false },
   inputSchema: toStandardJsonSchema(
-    v.object({
+    toolInput({
       id: v.pipe(
         v.string(),
         v.description("Drop id, its link, or the address of a page under site review: that finds the site drop."),
