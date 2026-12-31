@@ -944,6 +944,50 @@ await step("5j. Markdown: selected text is commented on and formatted without le
   await page.close()
 })
 
+await step("5k. Markdown: a published comment follows its paragraph across reloads", async (check) => {
+  const doc = await publish(owner, "Trip", "Same stop.\n\nSame stop.\n\nSame stop.")
+  const path = `/api/drops/${doc.id}/comments`
+  await api(owner, path, {
+    kind: "text",
+    selector: "article > p:nth-of-type(2)",
+    quote: "Same",
+    ox: 0,
+    oy: 0,
+    body: "Which stop?",
+    requestId: crypto.randomUUID(),
+  })
+  const page = await tab(owner)
+  const edit = async () => {
+    await open(page, `/drops/${doc.id}`)
+    const frame = await until(() => docFrame(page))
+    await frame.locator("html[data-drop-editable]").waitFor({ state: "attached" })
+    await frame.getByText("Same stop.", { exact: true }).first().click()
+    const editor = page.locator(".drop-doc .ProseMirror:focus")
+    await editor.waitFor({ timeout: WAIT })
+    return editor
+  }
+  const editor = await edit()
+  await editor.evaluate(({ editor }) => {
+    const { doc } = editor.state
+    editor.view.dispatch(editor.state.tr.insert(doc.content.size - 2 * doc.lastChild.nodeSize, doc.lastChild))
+  })
+  check(
+    await until(async () => (await api(owner, path))[0]?.selector.endsWith("p:nth-of-type(3)")),
+    "published selector moved",
+  )
+  const reopened = await edit()
+  await reopened.evaluate(({ editor }) => {
+    const { doc } = editor.state
+    const end = doc.content.size - doc.lastChild.nodeSize
+    editor.view.dispatch(editor.state.tr.delete(end - doc.lastChild.nodeSize, end))
+  })
+  check(
+    await until(async () => (await api(owner, path))[0]?.detached),
+    "deleted occurrence stays detached after publication",
+  )
+  await page.close()
+})
+
 /** The frame the doc renders in, or null. */
 async function docFrame(page) {
   for (const frame of page.frames().slice(1))

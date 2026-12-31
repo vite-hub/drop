@@ -133,10 +133,8 @@ export function useEditorComments(
       found = []
       if (!current) return
       current.on("transaction", moved)
-      current.on("destroy", mark)
       onCleanup(() => {
         current.off("transaction", moved)
-        current.off("destroy", mark)
       })
     },
     { immediate: true },
@@ -234,5 +232,5 @@ export function useEditorComments(
       .find(({ comment }) => comment.id === id)
       ?.range.startContainer.parentElement?.scrollIntoView({ block: "center" })
   }
-  return { selected, draftText, select, commentAt, reveal }
+  return { mark, selected, draftText, select, commentAt, reveal }
 }

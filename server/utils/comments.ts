@@ -115,6 +115,8 @@ const CommentMeta = v.object({
   kind: v.picklist(["text", "image", "area", "page"]),
   areaLayout: v.optional(v.literal("plain")),
   selector: v.string(),
+  mappedSelector: v.optional(v.nullable(v.string())),
+  mappedVersion: v.optional(v.number()),
   ox: v.number(),
   oy: v.number(),
   ow: v.number(),
@@ -489,7 +491,17 @@ const answeredByAgent = (thread: { messages: { actor?: CommentActor }[] }) =>
 export async function listComments(row: Commented, reader: Reader, selection: ThreadSelection = "recent") {
   const { threads, attachments } = await threadsFor(row, selection)
   const [named, sessions] = await Promise.all([mentionedIn(threads), commentSessionsFor(threads, reader)])
-  return threads.sort((a, b) => a.n - b.n).map((thread) => toComment(thread, reader, attachments, named, sessions))
+  return threads
+    .sort((a, b) => a.n - b.n)
+    .map((thread) => {
+      const comment = toComment(thread, reader, attachments, named, sessions)
+      const { mappedSelector, mappedVersion } = thread.meta
+      if (mappedVersion !== undefined && mappedVersion <= row.version) {
+        if (mappedSelector === null) comment.detached = true
+        else if (mappedSelector) comment.selector = mappedSelector
+      }
+      return comment
+    })
 }
 
 export async function withAuthorEmails(list: DropComment[], row: DropRow, who: Identity | null) {

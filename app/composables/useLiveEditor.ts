@@ -7,7 +7,11 @@ const GoneSchema = v.object({ statusCode: v.literal(404) })
 
 export function useLiveEditor(
   drop: Ref<DropDetail>,
-  options: { publicView: boolean; refreshDetail: () => Promise<void> },
+  options: {
+    publicView: boolean
+    refreshDetail: () => Promise<void>
+    publishAnchors?: (digest: string) => Promise<void>
+  },
 ) {
   const notify = useNotify()
   const confirm = useConfirm()
@@ -112,6 +116,8 @@ export function useLiveEditor(
     (digest, before) => {
       if (!editing.value || saving.value || !digest || !before) return
       void options.refreshDetail()
+      if (options.publishAnchors && realtime.value?.synced.value && !room.value?.unsaved.value)
+        void options.publishAnchors(digest).catch((error) => notify.fail("Couldn't save comment positions", error))
     },
   )
 
@@ -196,6 +202,9 @@ export function useLiveEditor(
       if (error) throw error
       if (!scope.active || documentId.value !== id || before !== editor.value?.state.doc) return false
       await options.refreshDetail()
+      const revision = drop.value.revision
+      if (revision && documentId.value === id && before === editor.value?.state.doc && writable.value)
+        await options.publishAnchors?.(revision)
       return (
         scope.active &&
         documentId.value === id &&

@@ -362,7 +362,7 @@ const serverFrame = computed(
 )
 const serverFrameRef = useTemplateRef<HTMLIFrameElement>("serverFrameRef")
 
-const live = useLiveEditor(drop, { publicView, refreshDetail: () => state.drop.refresh() })
+const live = useLiveEditor(drop, { publicView, publishAnchors, refreshDetail: () => state.drop.refresh() })
 const editing = live.editing
 const readerBusy = () =>
   Boolean(
@@ -767,6 +767,7 @@ function formatSelection(item: EditorTool) {
 const editorUnplaced = shallowRef(new Set<string>())
 const editorRef = useTemplateRef<{
   reveal: (id: string) => void
+  mark: () => void
   draftText: () => CommentedText | undefined
 }>("editorRef")
 function escapeEditor() {
@@ -857,10 +858,30 @@ const editingSelectors = new Map<string, string | null>()
 function rememberSelectors(selectors: Map<string, string | null>) {
   for (const [id, selector] of selectors) editingSelectors.set(id, selector)
 }
+async function publishAnchors(revision: string) {
+  const id = drop.value.id
+  editorRef.value?.mark()
+  const anchors = comments.value.flatMap((comment) => {
+    const selector = editingSelectors.get(comment.id)
+    const previous = publishedSelectors.value.has(comment.id)
+      ? publishedSelectors.value.get(comment.id)
+      : comment.detached
+        ? null
+        : comment.selector
+    if (selector === undefined || selector === previous) return []
+    return [{ id: comment.id, selector }]
+  })
+  for (let index = 0; index < anchors.length; index += 500) {
+    const batch = anchors.slice(index, index + 500)
+    await $fetch(`/api/drops/${id}/comment-anchors`, { method: "POST", body: { revision, anchors: batch } })
+    if (drop.value.id !== id) return
+    const next = new Map(publishedSelectors.value)
+    for (const anchor of batch) next.set(anchor.id, anchor.selector)
+    publishedSelectors.value = next
+  }
+}
 watch(editing, (active) => {
-  if (active) return
-  publishedSelectors.value = new Map([...publishedSelectors.value, ...editingSelectors])
-  editingSelectors.clear()
+  if (!active) editingSelectors.clear()
 })
 watch(
   () => drop.value.id,
@@ -878,10 +899,10 @@ const originalComments = computed(() =>
 )
 
 const pageComments = computed(() => {
-  if (older.value || !publishedSelectors.value.size) return originalComments.value
+  if (drop.value.kind !== "markdown") return originalComments.value
   return originalComments.value.flatMap((comment) => {
-    const selector = publishedSelectors.value.get(comment.id)
-    if (selector === null) return []
+    const selector = older.value ? undefined : publishedSelectors.value.get(comment.id)
+    if (selector === null || (selector === undefined && comment.detached)) return []
     return [selector ? { ...comment, selector } : comment]
   })
 })
@@ -1269,6 +1290,7 @@ watch(ready, (loaded) => {
 
 const detached = computed(() => {
   const ids = new Set(editing.value ? editorUnplaced.value : unplaced.value)
+  for (const comment of originalComments.value) if (comment.detached) ids.add(comment.id)
   if (!older.value) {
     for (const [id, selector] of publishedSelectors.value) if (selector === null) ids.add(id)
   }

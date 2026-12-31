@@ -65,7 +65,7 @@ const comments = useEditorComments(() => props.editor, {
   anchors: (selectors) => emit("anchors", selectors),
   unplaced: (ids) => emit("unplaced", ids),
 })
-defineExpose({ reveal: comments.reveal, draftText: comments.draftText })
+defineExpose({ mark: comments.mark, reveal: comments.reveal, draftText: comments.draftText })
 const content = useTemplateRef<{ run: (tool: EditorTool, event: Event) => void }>("content")
 function comment() {
   const text = props.canComment && comments.selected()
@@ -127,6 +127,7 @@ watch(
       if (document.activeElement === document.body) editor.commands.focus()
       return
     }
+    comments.mark()
     focused = true
     if (props.format) {
       const { text, tool } = props.format
