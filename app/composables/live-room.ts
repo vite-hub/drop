@@ -1,7 +1,6 @@
 import { Placeholder } from "@tiptap/extension-placeholder"
 import { createEditorCodec, uploadKey } from "comark-ui/editor"
 import { Editor } from "@tiptap/vue-3"
-import { ySyncPluginKey } from "@tiptap/y-tiptap"
 import { LIVE_EDITOR_KIT } from "#shared/live-editor"
 import type { Viewer } from "#shared/types"
 
@@ -42,8 +41,9 @@ export function useLiveRoom(documentId: Ref<string | undefined>, me: () => Viewe
         uploading.value = Boolean(uploadKey.getState(current.state)?.find().length)
       },
     })
-    editor.value.on("update", ({ transaction }) => {
-      if (transaction.getMeta(ySyncPluginKey)?.isChangeOrigin) return
+    editor.value.on("update", ({ editor: current, transaction }) => {
+      const key = syncKey(current.state)
+      if (key && transaction.getMeta(key)?.isChangeOrigin) return
       edited.value = true
       if (!realtime.synced.value) unsaved.value = true
     })
