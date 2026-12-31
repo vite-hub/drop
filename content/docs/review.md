@@ -79,6 +79,8 @@ An image in a folder opens with the folder's other images around it. Move betwee
 
 On a computer, use the arrows beside the count under the toolbar or press :kbd[J] for the next drop and :kbd[K] for the previous one. Click the count or press <kbd>[</kbd> to list the drops in folder order. From the list, choose a drop or open the folder. If you can add to the folder, click **+** beside the count to create a doc, board or site.
 
+Under the list, **Copy folder** copies the folder's name and drops as Markdown links, and **Copy folder link** copies its share link. Copying doesn't change who can open them.
+
 Click **Canvas** to see all the drops side by side. Drag to pan, scroll to zoom, or click **Fit** to see everything again. Click a card to open that drop. This browser remembers where you were and how far you zoomed in for each folder.
 
 In Zen mode, press the handle to see the folder controls. On a phone, tap the dots below the toolbar to reveal them.

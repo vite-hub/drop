@@ -1082,6 +1082,10 @@ const inFolder = useFolderReview(drop, {
     !inboxStep && !editing.value && !live.opening.value && !trashed.value && !older.value && !shownVersion.value,
 })
 const { items: folderItems, at: folderAt, listOpen: folderListOpen, shown: folderShown } = inFolder
+const folderList = computed(() => {
+  const folder = drop.value.folderReview?.folder
+  return folder && { to: inFolder.to(folder), folder, items: folderItems.value, link: inFolder.to }
+})
 async function addToFolder(create: (parent: { id: string }) => Promise<{ id: string } | undefined>, query = "") {
   const folder = drop.value.folderReview?.folder
   const added = folder && (await create(folder))
@@ -4475,7 +4479,7 @@ watch(
           :at="folderAt"
           :back="`Back to ${drop.folderReview.folder.title}`"
           :items="folderItems"
-          :list="{ to: inFolder.to(drop.folderReview.folder), items: folderItems, link: inFolder.to }"
+          :list="folderList"
           :name="drop.folderReview.folder.title"
           :to="inFolder.to"
           @update:open="folderListOpen = $event"
@@ -4846,7 +4850,7 @@ watch(
                   :open="!phone && folderListOpen"
                   :at="folderAt"
                   :folder="drop.folderReview.folder.title"
-                  :list="{ to: inFolder.to(drop.folderReview.folder), items: folderItems, link: inFolder.to }"
+                  :list="folderList"
                   :items="folderItems"
                   :to="inFolder.to"
                   :owner="owner"
