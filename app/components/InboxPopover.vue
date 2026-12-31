@@ -5,7 +5,12 @@ const props = defineProps<{ reference?: HTMLElement; dropId?: string; threadId?:
 const route = useRoute()
 const { data: me } = useMe()
 const { unread: releaseUnread } = useReleaseNotice()
-const { items, unread, refresh, setDone } = useInbox()
+const inbox = useInbox()
+const { refresh, setDone } = inbox
+// The server renders no Inbox, and this component hydrates after the list has loaded: until then it shows none either.
+const mounted = useMounted()
+const items = computed(() => (mounted.value ? inbox.items.value : []))
+const unread = computed(() => (mounted.value ? inbox.unread.value : 0))
 
 const showRelease = useReleaseDialog()
 const toggle = useTemplateRef<{ $el: HTMLElement }>("toggle")
