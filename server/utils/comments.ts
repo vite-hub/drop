@@ -503,7 +503,7 @@ export function mappedAnchor(thread: DropThread, version: number) {
     } else position = value === null ? null : { selector: value }
     latest = at
   }
-  return position
+  return position ? { ...position, inherited: latest < version } : position
 }
 
 export async function listComments(row: Commented, reader: Reader, selection: ThreadSelection = "recent") {
@@ -515,7 +515,10 @@ export async function listComments(row: Commented, reader: Reader, selection: Th
       const comment = toComment(thread, reader, attachments, named, sessions)
       const position = mappedAnchor(thread, row.version)
       if (position === null) comment.detached = true
-      else if (position) Object.assign(comment, position)
+      else if (position) {
+        comment.selector = position.selector
+        if (position.quoteContext) comment.quoteContext = position.quoteContext
+      }
       return comment
     })
 }

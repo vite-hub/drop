@@ -34,7 +34,7 @@ function post(path, id, body) {
 const accept = (id) => acceptSuggestion(post(`comments/${id}/accept`, id))
 const undo = (id) => undoSuggestion(post(`comments/${id}/accept`, id))
 
-async function suggestion(body = "Count twelve pigeons.", replacement = "fifteen") {
+async function suggestion(body = "Count twelve pigeons.", replacement = "fifteen", quote = "twelve") {
   const doc = await createDocDrop(state.who, {
     filename: "plan.md",
     bytes: new TextEncoder().encode(body),
@@ -45,7 +45,7 @@ async function suggestion(body = "Count twelve pigeons.", replacement = "fifteen
       selector: "p",
       ox: 0,
       oy: 0,
-      quote: "twelve",
+      quote,
       suggestion: replacement,
       label: 'p "Count twelve pigeons."',
     }),
@@ -261,4 +261,30 @@ test.each([
     .run(selector, comment.id)
   await accept(comment.id)
   assert.equal(await readText((await findDrop(doc.id)).blobKey), body.replace("twelve", "fifteen"))
+})
+
+test("a later publication cannot reuse a mapped ordinal among identical paragraphs", async () => {
+  const line = "Count twelve pigeons."
+  const { doc, comment } = await suggestion([line, line, line].join("\n\n"))
+  sql
+    .prepare(
+      `UPDATE vitehub_comment_threads SET metadata = json_set(metadata, '$."anchor:1"', 'article > p:nth-of-type(2)') WHERE id = ?`,
+    )
+    .run(comment.id)
+  await createDocDrop(state.who, {
+    filename: doc.filename,
+    bytes: new TextEncoder().encode([line, line].join("\n\n")),
+    supersedes: doc.id,
+  })
+  await assert.rejects(accept(comment.id), (error) => error.status === 409)
+  assert.equal((await findDrop(doc.id)).version, 2)
+})
+
+test("an article-scoped suggestion can span two paragraphs", async () => {
+  const { doc, comment } = await suggestion("Count twelve.\n\nThen stop.", "fifteen and", "twelve. Then")
+  sql
+    .prepare(`UPDATE vitehub_comment_threads SET metadata = json_set(metadata, '$."anchor:1"', 'article') WHERE id = ?`)
+    .run(comment.id)
+  await accept(comment.id)
+  assert.equal(await readText((await findDrop(doc.id)).blobKey), "Count fifteen and stop.")
 })

@@ -54,11 +54,13 @@ async function applyMappedSuggestion(
   anchor: NonNullable<ReturnType<typeof mappedAnchor>>,
 ) {
   const conflict = { error: "Couldn't identify the suggested text in Markdown. Edit the doc instead." }
-  const [root, ...path] = anchor.selector.split(" > ")
-  if (root !== "article" || !path.length) return conflict
+  const [root, ...path] = (anchor.inherited ? "article" : anchor.selector).split(" > ")
+  if (root !== "article") return conflict
+  if (!path.length) quote = quote.trim().replace(/\s+/g, " ")
   const { parseMarkdown, textContent } = await import("./markdown-document")
   async function block(source: string) {
     const { nodes } = await parseMarkdown(source)
+    if (!path.length) return nodes.map(textContent).join(" ").replace(/\s+/g, " ").trim()
     let children = [...nodes]
     let parent = ""
     for (const [depth, segment] of path.entries()) {
@@ -83,7 +85,7 @@ async function applyMappedSuggestion(
   }
   const text = await block(body)
   if (!text) return conflict
-  const { prefix = "", suffix = "" } = anchor.quoteContext ?? {}
+  const { prefix = "", suffix = "" } = path.length ? (anchor.quoteContext ?? {}) : {}
   const context = prefix + quote + suffix
   const at = text.indexOf(context)
   if (at < 0 || at !== text.lastIndexOf(context)) return conflict
