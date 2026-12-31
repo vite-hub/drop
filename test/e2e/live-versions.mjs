@@ -438,11 +438,17 @@ async function openChat(page) {
   await chatButton(page).click({ timeout: WAIT })
 }
 
+async function clickMessageAction(chat, name) {
+  const button = chat.getByRole("button", { name })
+  await chat.locator('[data-slot="bubble"]').filter({ has: button }).hover({ timeout: WAIT })
+  await button.click({ timeout: WAIT })
+}
+
 await step("4. Markdown: a draft answer holds a publish until its reply is cancelled", async (check) => {
   const poll = "\n\n::poll{#layout}\nWhich layout?\n\n- [ ] Tabs\n- [ ] Sidebar\n::"
   const { reader, writer, next } = await openReaders(V1, { poll })
   await openChat(writer)
-  await writer.getByRole("button", { name: "Reply to: Which layout?" }).click({ timeout: WAIT })
+  await clickMessageAction(writer, "Reply to: Which layout?")
   const field = writer.getByRole("textbox", { name: "Message" })
   const draft = "A different layout for the first version"
   await field.fill(draft)
@@ -1816,7 +1822,7 @@ await step("17. Markdown: remove a pasted image-only decision message", async (c
   const poll = "\n\n::poll{#layout decide}\nWhich layout?\n\n- [ ] Tabs\n- [ ] Sidebar\n::"
   const { writer } = await openReaders(V1, { poll })
   await openChat(writer)
-  await writer.getByRole("button", { name: "Reply to: Which layout?" }).click({ timeout: WAIT })
+  await clickMessageAction(writer, "Reply to: Which layout?")
   const field = writer.getByRole("textbox", { name: "Message" })
   await field.evaluate(
     (element, bytes) => {
@@ -1831,7 +1837,7 @@ await step("17. Markdown: remove a pasted image-only decision message", async (c
   const chat = writer.getByRole("log", { name: "Chat" })
   const image = chat.getByRole("img", { name: "reply.png" })
   await image.waitFor({ timeout: WAIT })
-  await chat.getByRole("button", { name: "Edit your message" }).click({ timeout: WAIT })
+  await clickMessageAction(writer, "Edit your message")
   const patched = writer.waitForResponse(
     (response) => response.request().method() === "PATCH" && new URL(response.url()).pathname.includes("/decision/"),
   )

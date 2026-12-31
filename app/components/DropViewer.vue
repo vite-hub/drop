@@ -977,8 +977,7 @@ async function showMessage(id: string) {
 const answersInChat = (id: string) => {
   const comment = comments.value.find((item) => item.id === id)
   return (
-    commentsOpen.value &&
-    panelTab.value === "chat" &&
+    (inboxPanel.value || (commentsOpen.value && panelTab.value === "chat")) &&
     !phone.value &&
     !editing.value &&
     !lightbox.value &&
