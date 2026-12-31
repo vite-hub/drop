@@ -374,7 +374,7 @@ watch(
       firstNew.value = unreadHere.value[0]?.id ?? firstNew.value
       return
     }
-    enteredAt = Date.now()
+    if (!view) enteredAt = Date.now()
     void showNew()
   },
   { flush: "sync" },
@@ -620,7 +620,11 @@ defineExpose({
                       </template>
                     </template>
                   </BubbleContent>
-                  <span v-if="reply && editing !== item.id" class="tools">
+                  <span
+                    v-if="reply && editing !== item.id"
+                    class="tools"
+                    :class="{ editable: message?.edit && !readonly }"
+                  >
                     <button
                       v-if="message?.edit && !readonly"
                       aria-label="Edit your message"
@@ -1158,6 +1162,17 @@ time {
   background: var(--ui-bg-elevated);
 }
 @media (pointer: coarse) {
+  .tools.editable {
+    position: static;
+    align-self: center;
+    height: auto;
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .tools.editable button {
+    width: 36px;
+    height: 36px;
+  }
   .chips button::after {
     content: "";
     position: absolute;

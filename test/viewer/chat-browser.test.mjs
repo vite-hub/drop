@@ -113,7 +113,7 @@ const entry = `
   const decisions = Vue.computed(() => [
     {
       id: "layout", question: "Which layout?",
-      thread: params.has("thread") ? [{ id: "link", at: start + 480000, by: "Sam", body: "[Docs](https://example.org/)" }] : [],
+      thread: params.has("thread") ? [{ id: "link", mine: params.has("mine"), at: start + 480000, by: "Sam", body: "[Docs](https://example.org/)" }] : [],
       options: [{ title: "Tabs", recommended: "Recommended" }, { title: "Sidebar" }],
       ...(picks.value[0] ? { votes: [picks.value[0], vote(1), vote(2, { by: "Ana" })] } : { voters: [sam, { name: "Ana" }] }),
     },
@@ -775,6 +775,12 @@ test("a reply moved to a thread takes its text and pictures along", async () => 
   assert.equal(await field(page).inputValue(), "")
 }, 30_000)
 
+test("a touch user can edit their own decision message", async () => {
+  const page = await open("thread&mine", { hasTouch: true, isMobile: true })
+  await page.getByRole("button", { name: "Edit your message" }).tap()
+  await page.getByRole("textbox", { name: "Edit your message" }).waitFor()
+}, 30_000)
+
 test("going back leaves the chat where it was, and a link to a reply opens its thread", async () => {
   const page = await open("threads")
   const viewport = page.locator('[data-view=""] [data-slot="message-scroller-viewport"]')
@@ -790,6 +796,9 @@ test("going back leaves the chat where it was, and a link to a reply opens its t
   const before = start - 60
   await page.evaluate(() => window.chat.receive("late"))
   await page.locator('.new ~ [data-message="late"]').waitFor({ state: "attached" })
+  await page.evaluate(() => {
+    for (const id of ["more1", "more2", "more3", "more4"]) window.chat.receive(id)
+  })
   await words.click()
   await threadField(page).waitFor()
   await settle(page)
@@ -798,6 +807,12 @@ test("going back leaves the chat where it was, and a link to a reply opens its t
   await settle(page)
   assert.equal(await viewport.evaluate((element) => element.scrollTop), before)
   assert.equal(await page.evaluate(() => window.read.flat().includes("late")), false)
+
+  await viewport.hover()
+  await page.mouse.wheel(0, 10000)
+  await page.waitForFunction(() => window.read.flat().includes("more4"))
+  await settle(page)
+  assert.equal(await inSight(page, "more4"), true)
 
   await page.evaluate(() => window.chat.show("t1"))
   await page.locator('[data-message="t1"][data-flash]').waitFor()
