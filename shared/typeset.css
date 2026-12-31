@@ -39,7 +39,7 @@
 .typeset .drop-draft {
   --human: oklch(0.76 0.15 85);
   position: relative;
-  margin-block: 42px 24px;
+  margin-block: 24px;
   margin-inline: -13px;
   padding: 12px 12px 11px;
   border: 1px dashed color-mix(in oklab, var(--human) 80%, transparent);
@@ -50,7 +50,6 @@
 .typeset .drop-draft-label,
 .typeset .drop-draft-hint {
   position: absolute;
-  bottom: calc(100% + 4px);
   color: var(--muted-foreground);
   font: 500 12px/17px var(--font-sans);
   white-space: nowrap;
@@ -58,14 +57,42 @@
 }
 
 .typeset .drop-draft-label {
-  left: 12px;
+  top: -12px;
+  left: 9px;
+  z-index: 1;
   display: flex;
   align-items: center;
-  gap: 6px;
+  height: 22px;
+  padding: 0 4px;
+  border-radius: 7px;
+  background: var(--background);
+}
+
+.typeset .drop-draft-label::after {
+  content: "";
+  position: absolute;
+  inset: -5px -5px 0;
+}
+
+.typeset .drop-draft-label > span {
+  max-width: 0;
+  overflow: hidden;
+  opacity: 0;
+}
+
+.typeset .drop-draft-label:is(:hover, :focus-visible) {
+  color: var(--foreground);
+}
+
+.typeset .drop-draft-label:is(:hover, :focus-visible) > span {
+  max-width: 90px;
+  margin-inline: 5px 3px;
+  opacity: 1;
 }
 
 .typeset .drop-draft-hint {
   right: 12px;
+  bottom: calc(100% + 4px);
 }
 
 .typeset .drop-draft :is(.drop-draft-label, .drop-draft-promote, .drop-draft-icon) svg {
@@ -218,7 +245,7 @@
   text-decoration: underline;
 }
 
-.typeset .drop-draft button:focus-visible {
+.typeset .drop-draft :is(button, .drop-draft-label):focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
@@ -278,6 +305,13 @@
 @media (prefers-reduced-motion: no-preference) {
   .typeset .drop-draft :is(.drop-draft-promote, .drop-draft-discard) {
     transition: opacity 0.12s;
+  }
+
+  .typeset .drop-draft-label > span {
+    transition:
+      max-width 0.18s cubic-bezier(0.2, 0.8, 0.2, 1),
+      margin 0.18s cubic-bezier(0.2, 0.8, 0.2, 1),
+      opacity 0.12s;
   }
 }
 
