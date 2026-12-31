@@ -41,7 +41,7 @@ const build = new Function(
   const annotations = { beginFocus() {} }, reviewDock = ref(null), pageTab = ref(null)
   const hasComments = ref(true), editing = ref(false), shareOpen = ref(false), detailsPop = ref(null)
   const canMarkArea = ref(true), canUseCommentMode = ref(false), trashed = ref(false), commentMode = ref(false)
-  const docked = ref(false)
+  const docked = ref(false), chatBeside = ref(false), marking = ref(false), dropShot = () => {}
   ${hide}
   ${close}
   ${show}
@@ -132,6 +132,7 @@ test("a sent pin comment leaves focus alone, so Comments' tooltip doesn't open o
       `
       const commentsOpen = ref(true), popover = ref({ type: 'new' }), floating = ref(true), tool = ref('comment')
       const selection = ref(null), annotations = { beginFocus() {} }, hasComments = ref(true)
+      const chatBeside = ref(false), marking = ref(false)
       const reviewDock = ref({ focusTrigger: () => focused.push('Comments') })
       let listBefore = false
       ${hide}
