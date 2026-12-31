@@ -10,6 +10,7 @@ const props = defineProps<{
   comments: DropComment[]
   canComment: boolean
   outdated: Set<string>
+  detached?: Set<string>
   screenshots?: Map<string, SiteReviewItem["screenshot"]>
   unsent: ReadonlyMap<string, string>
   recoveryCount: number
@@ -64,7 +65,11 @@ const dropComments = computed(() => {
 })
 const githubComments = computed(() => new Map((github?.comments.value ?? []).map((comment) => [comment.id, comment])))
 const own = computed(() => state.threads.value.toSorted((left, right) => rank(group(left)) - rank(group(right))))
-const alone = { ...state, threads: own }
+const positions = computed(() => {
+  const ids = new Set([...props.outdated, ...(props.detached ?? [])])
+  return new Map([...ids].map((id) => [id, { detached: true } as const]))
+})
+const alone = { ...state, threads: own, positions }
 const merged = github && mergeComments(alone, own, github, activeSources)
 const panelState = computed(() => (linked.value && merged ? merged : alone))
 const can: CommentCan = (action, target) => {

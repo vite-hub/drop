@@ -5,9 +5,9 @@ import { db } from "vite-hub/database"
 import { requireRateLimit } from "vite-hub/rate-limit"
 import type { AgentMetadata } from "#shared/agent"
 import { joinFrontmatter, splitFrontmatter } from "#shared/frontmatter"
-import { applySuggestion } from "#shared/suggestion"
+import { applySuggestion, replaceSuggestion, suggestionMatches } from "#shared/suggestion"
 import { suggestionAcceptances } from "../databases/default/index"
-import { type DropThread, setResolved } from "./comments"
+import { type DropThread, mappedAnchor, setResolved } from "./comments"
 import { liveRevision } from "./drops/revision"
 import { createDocDrop, type DropRow, findDropAt, permissions, readText } from "./drops"
 import type { Identity } from "./identity"
@@ -47,6 +47,80 @@ export async function appliedSuggestionIds(dropId: string) {
   return new Set(receipts.map(({ id }) => id))
 }
 
+async function applyMappedSuggestion(
+  body: string,
+  quote: string,
+  suggestion: string,
+  anchor: NonNullable<ReturnType<typeof mappedAnchor>>,
+  dropId: string,
+) {
+  const conflict = { error: "Couldn't identify the suggested text in Markdown. Edit the doc instead." }
+  const [root, ...path] = (anchor.inheritedFrom ? "article" : anchor.selector).split(" > ")
+  if (root !== "article") return conflict
+  if (!path.length) quote = quote.trim().replace(/\s+/g, " ")
+  const { parseMarkdown, textContent } = await import("./markdown-document")
+  async function block(source: string) {
+    const { nodes } = await parseMarkdown(source)
+    if (!path.length) return nodes.map(textContent).join(" ").replace(/\s+/g, " ").trim()
+    let children = [...nodes]
+    let parent = ""
+    for (const [depth, segment] of path.entries()) {
+      const part = /^(\w+)(?::nth-of-type\((\d+)\))?$/.exec(segment)
+      if (!part) return
+      const [, tag, occurrence] = part
+      if (!tag) return
+      const blocks = children.filter((node) => Array.isArray(node) && node[0] === tag)
+      if (
+        !blocks.length &&
+        (parent === "li" || parent === "blockquote") &&
+        segment === "p" &&
+        depth === path.length - 1
+      )
+        break
+      const target = blocks[Number(occurrence ?? 1) - 1]
+      if (!Array.isArray(target)) return
+      const [, , ...nested] = target
+      children = nested
+      parent = tag
+    }
+    return children.map(textContent).join("")
+  }
+  const text = await block(body)
+  if (!text) return conflict
+  const { prefix = "", suffix = "" } = path.length || anchor.inheritedFrom ? (anchor.quoteContext ?? {}) : {}
+  const context = prefix + quote + suffix
+  if (anchor.inheritedFrom) {
+    const previous = await findDropAt(dropId, anchor.inheritedFrom)
+    if (!previous?.blobKey) return conflict
+    const original = await block(splitFrontmatter(await readText(previous.blobKey)).body)
+    if (!original?.includes(context) || original.indexOf(context) !== original.lastIndexOf(context)) return conflict
+  }
+  const at = text.indexOf(context)
+  if (at < 0 || at !== text.lastIndexOf(context)) return conflict
+  let start = at + prefix.length
+  const matches = suggestionMatches(body, quote)
+  if (!matches.length) return conflict
+  const marker = "\uE000"
+  if (body.includes(marker) || matches.length > 10000) return conflict
+  let cursor = 0
+  const chunks = matches.map((match, index) => {
+    const before = body.slice(cursor, match.index)
+    cursor = match.index + match[0].length
+    return before + marker + index + marker
+  })
+  const marked = await block(chunks.join("") + body.slice(cursor))
+  if (!marked) return conflict
+  let index = -1
+  const restored = marked.replace(new RegExp(marker + "(\\d+)" + marker, "g"), (_, id: string, offset: number) => {
+    if (offset === start) index = Number(id)
+    start += 2 * marker.length + id.length - quote.length
+    return quote
+  })
+  const match = matches[index]
+  if (!match || restored !== text) return conflict
+  return replaceSuggestion(body, match, suggestion)
+}
+
 export async function acceptSuggestion(
   row: DropRow | null,
   found: DropThread | null,
@@ -67,7 +141,12 @@ export async function acceptSuggestion(
     })
   }
   const { frontmatter, body } = splitFrontmatter(await readText(blobKey))
-  const applied = applySuggestion(body, quote, suggestion, thread.meta.label)
+  const anchor = mappedAnchor(thread, drop.version)
+  if (anchor === null)
+    throw new HTTPError({ status: 409, statusText: "The suggested text is detached from this version." })
+  const applied = anchor
+    ? await applyMappedSuggestion(body, quote, suggestion, anchor, drop.id)
+    : applySuggestion(body, quote, suggestion, thread.meta.label)
   if ("error" in applied) throw new HTTPError({ status: 409, statusText: applied.error })
   const next = await createDocDrop(
     who,

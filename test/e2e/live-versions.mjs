@@ -599,10 +599,9 @@ await step("5b. Markdown: click, type, publish in place and comment from the sam
   )
   await page.keyboard.type(" Done.")
   await commentMode(page).click()
-  const field = page.getByRole("textbox", { name: "Comment on this item" })
+  const field = listField(page)
   await field.waitFor({ timeout: WAIT })
-  check(await shows(page, "Last stop. Done."), "Comments flushes the last keystrokes before showing the document")
-  checkKept(check, await kept(page), "commenting")
+  check(await editor.isVisible(), "Comments opens beside the text being edited")
   await field.fill("Ready to go")
   await field.press("Enter")
   check(
@@ -665,16 +664,10 @@ await step("5c. Markdown: the bottom edge and the chat it opens stay above the p
       if (typeFirst) {
         await field.fill("A comment in progress")
         await page.getByRole("button", { name: "Close" }).tap({ timeout: WAIT })
-        // Opening Chat saves and closes the editor. Resume from the updated reading frame.
-        const updated = await until(async () => {
-          const current = await docFrame(page)
-          return (await current?.getByText("Our First stop.", { exact: true }).isVisible()) && current
-        })
-        await updated.locator("html[data-drop-editable]").waitFor({ state: "attached", timeout: WAIT })
-        await updated.getByText("Our First stop.", { exact: true }).tap({ position: { x: 1, y: 8 }, timeout: WAIT })
-        await updated.locator("drop-comments .ec").waitFor({ state: "visible", timeout: WAIT })
+        const editor = page.locator(".drop-doc .ProseMirror")
+        await editor.getByText("Our First stop.", { exact: true }).tap({ position: { x: 1, y: 8 }, timeout: WAIT })
         await page.keyboard.type("Then ")
-        await page.locator(".drop-doc .ProseMirror").getByText("Then ").waitFor({ timeout: WAIT })
+        await editor.getByText("Then ").waitFor({ timeout: WAIT })
         await lip.tap({ timeout: WAIT })
         await field.waitFor({ timeout: WAIT })
         check(
@@ -742,11 +735,17 @@ await step("5d. Markdown: typing stays in place and changing pages saves the las
   await next.locator("drop-comments .ec").waitFor({ state: "visible" })
   await page.keyboard.type("Begin here")
   await commentMode(page).click()
-  await page.getByRole("textbox", { name: "Comment on this item" }).waitFor({ timeout: WAIT })
-  check(await shows(page, "Begin here"), "an empty page saves typing even when immediately commenting")
-  check((await api(owner, `/api/drops/${other.id}`)).content.trim() === "Begin here", "only the typed text saved")
+  await listField(page).waitFor({ timeout: WAIT })
+  check(await saves(other, "Begin here"), "an empty page saves typing even when immediately commenting")
   await page.close()
 })
+
+function listField(page) {
+  return page.locator("[data-slot=comment-panel]").getByRole("textbox")
+}
+function saves(doc, text) {
+  return until(async () => (await api(owner, `/api/drops/${doc.id}`)).content.trim() === text)
+}
 
 async function delayTyping(page, doc) {
   const ready = Promise.withResolvers()
@@ -784,9 +783,8 @@ await step(
       } finally {
         connect()
       }
-      await page.getByRole("textbox", { name: "Comment on this item" }).waitFor({ timeout: WAIT })
-      const saved = await api(owner, `/api/drops/${doc.id}`)
-      check(saved.content.trim() === `# Trip\n\n${expected}`, `${keys.join(" ")} saved ${saved.content.trim()}`)
+      await listField(page).waitFor({ timeout: WAIT })
+      check(await saves(doc, `# Trip\n\n${expected}`), `${keys.join(" ")} saved ${expected}`)
       await page.close()
     }
   },
@@ -804,9 +802,8 @@ await step("5e2. Markdown: a line jump defers deletion until sync", async (check
   } finally {
     connect()
   }
-  await page.getByRole("textbox", { name: "Comment on this item" }).waitFor({ timeout: WAIT })
-  const saved = await api(owner, `/api/drops/${doc.id}`)
-  check(saved.content.trim() === "# Trip\n\nbc", "the editor deletes at the moved caret")
+  await listField(page).waitFor({ timeout: WAIT })
+  check(await saves(doc, "# Trip\n\nbc"), "the editor deletes at the moved caret")
   await page.close()
 })
 
@@ -850,9 +847,8 @@ await step("5g. Markdown: composition completes before typing moves to the edito
   await session.send("Input.insertText", { text: "東" })
   await page.locator(".drop-doc .ProseMirror:focus").waitFor({ timeout: WAIT })
   await commentMode(page).click()
-  await page.getByRole("textbox", { name: "Comment on this item" }).waitFor({ timeout: WAIT })
-  const saved = await api(owner, `/api/drops/${doc.id}`)
-  check(saved.content.trim() === "# Trip\n\nabc 東", "only the committed word was saved")
+  await listField(page).waitFor({ timeout: WAIT })
+  check(await saves(doc, "# Trip\n\nabc 東"), "only the committed word was saved")
   await page.close()
 })
 
@@ -904,6 +900,108 @@ await step("5i. Markdown: erasing all pending typing keeps focus in Comments", a
     "the late response left the composer focused",
   )
   check(!(await page.locator(".drop-doc .ProseMirror").count()), "the empty edit stayed closed")
+  await page.close()
+})
+
+await step("5j. Markdown: selected text is commented on and formatted without leaving it", async (check) => {
+  const doc = await publish(owner, "Trip", "First stop is Rome.\n\nFirst stop is Rome.\n\nSecond stop.")
+  const page = await tab(owner)
+  await open(page, `/drops/${doc.id}`)
+  const frame = await until(() => docFrame(page))
+  await frame.locator("html[data-drop-editable]").waitFor({ state: "attached" })
+  const line = frame.getByText("First stop is Rome.", { exact: true }).nth(1)
+  const before = await line.boundingBox()
+  await line.dblclick({ position: { x: 5, y: 8 } })
+  const bar = page.locator("[data-slot=comment-selection-bar]:visible").first()
+  await bar.getByRole("button", { name: "Bold", exact: true }).click({ timeout: WAIT })
+  const editor = page.locator(".drop-doc .ProseMirror")
+  await editor.locator("strong", { hasText: /^First$/ }).waitFor({ timeout: WAIT })
+  const after = await editor.locator("p").nth(1).boundingBox()
+  check(Math.abs(after.y - before.y) < 2, `the paragraph stayed at ${before.y} (now ${after.y})`)
+  check(
+    await saves(doc, "# Trip\n\nFirst stop is Rome.\n\n**First** stop is Rome.\n\nSecond stop."),
+    "Bold applies to the selected occurrence",
+  )
+
+  await editor.getByText("Second stop.", { exact: true }).dblclick({ position: { x: 5, y: 8 } })
+  await bar.getByRole("button", { name: "Comment", exact: true }).first().click({ timeout: WAIT })
+  await page.locator("textarea:focus").waitFor({ timeout: WAIT })
+  check(!(await bar.isVisible()), "the bar gives way to the comment")
+  await page.keyboard.type("Which one?")
+  await page.keyboard.press("Enter")
+  check(
+    await until(async () =>
+      (await api(owner, `/api/drops/${doc.id}/comments`)).some(
+        ({ body, quote, version }) => body === "Which one?" && quote === "Second" && version === 2,
+      ),
+    ),
+    "the comment keeps the selected words",
+  )
+  await page.locator(".drop-doc .ProseMirror:focus").waitFor({ timeout: WAIT })
+  await page.getByRole("button", { name: "Sidebar", exact: true }).click()
+  await page.getByText("All comments", { exact: true }).last().click({ timeout: WAIT })
+  await page.getByText("Which one?").first().waitFor({ timeout: WAIT })
+  check(!(await page.getByText("Detached", { exact: true }).count()), "the comment is still on its text")
+  check(await editor.isVisible(), "the editor stays open")
+  await editor.getByText("Second stop.", { exact: true }).click({ position: { x: 110, y: 8 } })
+  await page.keyboard.press("Home")
+  await page.keyboard.press("Shift+End")
+  await page.keyboard.press("Backspace")
+  await page.getByText("Detached", { exact: true }).first().waitFor({ timeout: WAIT })
+  await page.close()
+})
+
+await step("5k. Markdown: a published comment follows its paragraph across reloads", async (check) => {
+  const doc = await publish(owner, "Trip", "Same stop.\n\nSame stop.\n\nSame stop.")
+  const path = `/api/drops/${doc.id}/comments`
+  await api(owner, path, {
+    kind: "text",
+    selector: "article > p:nth-of-type(2)",
+    quote: "Same",
+    ox: 0,
+    oy: 0,
+    body: "Which stop?",
+    requestId: crypto.randomUUID(),
+  })
+  const page = await tab(owner)
+  const edit = async (occurrence) => {
+    await open(page, `/drops/${doc.id}`)
+    await page.locator(BAR).getByRole("button", { name: "More", exact: true }).press("Enter")
+    await page.getByRole("menuitem", { name: "Edit document", exact: true }).press("Enter")
+    const editor = page.locator(".drop-doc .ProseMirror:focus")
+    await editor.waitFor({ timeout: WAIT })
+    // Focus and comment loading are independent. Check the actual occurrence before changing the document.
+    await page.waitForFunction(
+      (n) => {
+        const [range] = CSS.highlights.get("vh-comment") ?? []
+        const paragraph = document.querySelector(`.drop-doc .ProseMirror > p:nth-of-type(${n})`)
+        return paragraph && range?.toString() === "Same" && paragraph.contains(range.startContainer)
+      },
+      occurrence,
+      { timeout: WAIT },
+    )
+    return editor.locator(":scope > p").nth(occurrence - 1)
+  }
+  const second = await edit(2)
+  await second.evaluate((paragraph) => {
+    const { editor } = paragraph.parentElement
+    const start = editor.view.posAtDOM(paragraph, 0) - 1
+    editor.view.dispatch(editor.state.tr.insert(start, editor.state.doc.nodeAt(start)))
+  })
+  check(
+    await until(async () => (await api(owner, path))[0]?.selector.endsWith("p:nth-of-type(3)")),
+    "published selector moved",
+  )
+  const third = await edit(3)
+  await third.evaluate((paragraph) => {
+    const { editor } = paragraph.parentElement
+    const start = editor.view.posAtDOM(paragraph, 0) - 1
+    editor.view.dispatch(editor.state.tr.delete(start, start + editor.state.doc.nodeAt(start).nodeSize))
+  })
+  check(
+    await until(async () => (await api(owner, path))[0]?.detached),
+    "deleted occurrence stays detached after publication",
+  )
   await page.close()
 })
 

@@ -525,6 +525,8 @@ export interface DropComment extends CommentMessageFields {
   ow: number
   oh: number
   quote: string | null
+  detached?: boolean
+  inheritedAnchor?: boolean
   quoteContext?: { prefix: string; suffix: string }
   suggestion: string | null
   at: number | null

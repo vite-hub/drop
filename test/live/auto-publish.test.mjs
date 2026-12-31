@@ -178,3 +178,49 @@ test("a grouped save invalidates stale agent publications and approvals even wit
   assert.equal((await approveVersion(2, current.revision)).approval.version, 2)
   assert.equal((await publish(current.revision)).version, 3)
 })
+
+test("live publication stores comment positions with each version, including the last save on leave", async () => {
+  const { addThread, listComments, readerOf } = await import("../../server/utils/comments.ts")
+  const thread = await addThread(await findDrop(id), {
+    fields: {
+      kind: "text",
+      selector: "article > p:nth-of-type(2)",
+      quote: "Same",
+      ox: 0,
+      oy: 0,
+      ow: 0,
+      oh: 0,
+      label: null,
+      page: null,
+      elementX: null,
+      elementY: null,
+    },
+    body: "Which stop?",
+    author: { id: who.userId, name: "Owner" },
+  })
+  const publish = (ifDigest, body, selector, actor) =>
+    drafts.document.save(
+      room,
+      { body, fields: { [`anchor:${thread.id}`]: selector } },
+      { reason: "leave", ifDigest, user: { id: actor.userId }, editors: [{ id: actor.userId }] },
+    )
+  const moved = "article > p:nth-of-type(3)"
+  const first = await publish(
+    (await drafts.document.load(room)).digest,
+    "Same\n\nSame\n\nSame",
+    { selector: moved, quoteContext: { prefix: "", suffix: " stop." } },
+    who,
+  )
+  assert.equal((await listComments(await findDrop(id), readerOf(who)))[0].selector, moved)
+  const unchanged = await publish(first.digest, "Same\n\nSame\n\nSame", null, who)
+  assert.equal(unchanged.digest, first.digest)
+  assert.equal((await listComments(await findDrop(id), readerOf(who)))[0].detached, true)
+  const quoteContext = { prefix: "Earlier ", suffix: "." }
+  await publish(first.digest, "Same\n\nSame\n\nSame", { selector: moved, quoteContext }, who)
+  await publish(first.digest, "Same\n\nSame", null, teammate)
+  const read = async (version) => (await listComments(await findDropAt(id, version), readerOf(who)))[0]
+  assert.equal((await read(1)).selector, "article > p:nth-of-type(2)")
+  assert.equal((await read(2)).selector, moved)
+  assert.deepEqual((await read(2)).quoteContext, quoteContext)
+  assert.equal((await read(3)).detached, true)
+})

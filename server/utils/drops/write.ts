@@ -1,3 +1,4 @@
+import { commentAnchorWrites, restoreCommentAnchors } from "./comment-anchors"
 import { publicationSession } from "../agent-mentions"
 import type { AgentMetadata } from "#shared/agent"
 import { and, eq, exists, gt, inArray, isNotNull, isNull, lte, ne, notExists, sql } from "drizzle-orm"
@@ -258,7 +259,7 @@ export async function createDocDrop(
     slug?: string
     nameFromSlug?: boolean
     supersedes?: string
-    live?: { documentId: string; digest: string; editorCount: number }
+    live?: { documentId: string; digest: string; editorCount: number; fields?: Record<string, unknown> }
     acceptedSuggestion?: { id: string; updatedAt: number }
     undoneSuggestionId?: string
     share?: Share
@@ -547,6 +548,10 @@ export async function createDocDrop(
           [
             ...(archive ? [archive] : []),
             ...write,
+            ...(input.undoneSuggestionId && row.blobKey
+              ? [restoreCommentAnchors(row.id, row.version, row.blobKey)]
+              : []),
+            ...commentAnchorWrites(row.id, row.version, row.blobKey, input.live?.fields),
             ...(await publicationSession(who, row, who.agentKeyHash, agent?.harness)),
             ...(input.decisionKey
               ? [db.insert(dropDecisionKeys).values({ ownerId, key: input.decisionKey, dropId: row.id })]
