@@ -4241,6 +4241,8 @@ watch(
 )
 function answerQuestion(event?: MouseEvent) {
   commentMode.value = false
+  if (questionsInChat.value && chatRef.value?.inThread && shownDecision.value)
+    return showQuestion(decisions.value!.indexOf(shownDecision.value))
   if (questionsInChat.value) return void showChat(false)
   if (!event) restoreToolFocus()
   if (event && decisionPanel.value) decisionPanel.value.answerFrom(event)
