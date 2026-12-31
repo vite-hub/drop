@@ -1239,7 +1239,14 @@ watch(ready, (loaded) => {
   if (id) send({ type: "heading", id })
 })
 
-const detached = computed(() => (editing.value ? editorUnplaced.value : unplaced.value))
+const detached = computed(() => {
+  if (!editing.value) return unplaced.value
+  const ids = new Set(editorUnplaced.value)
+  for (const comment of pageComments.value) {
+    if (comment.kind !== "text" && unplaced.value.has(comment.id)) ids.add(comment.id)
+  }
+  return ids
+})
 const outdated = computed(
   () =>
     new Set(
@@ -2637,6 +2644,7 @@ function navigateSite(url?: URL, initial?: boolean) {
 }
 
 async function focusComment(comment: DropComment, { keepFocus: preserveFocus = false, inline = false } = {}) {
+  if (editing.value && (comment.kind === "image" || comment.kind === "area") && !(await leaveText())) return
   if (site) {
     const target = sitePageUrl(drop.value.siteUrl, comment.page)
     if (target) {

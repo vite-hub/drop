@@ -68,6 +68,7 @@ export function useEditorComments(
     if (range) options.place(range.getBoundingClientRect(), id)
   }
   function visible(comment: DropComment) {
+    if (comment.resolved && comment.id !== openThread()) return false
     return options.marked() || options.shownWhileHidden().includes(comment.id)
   }
   function mark() {
@@ -79,7 +80,6 @@ export function useEditorComments(
       return range ? [{ comment, range }] : []
     })
     options.unplaced(new Set(quoted.filter((one) => !found.some(({ comment }) => comment === one)).map(({ id }) => id)))
-    found = found.filter(({ comment }) => !comment.resolved || comment.id === openThread())
     place()
     if (!CSS.highlights) return
     const id = openThread()
