@@ -2219,31 +2219,26 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
   await (await openInboxTools(page)).getByRole("button", { name: "Share", exact: true }).click()
   const panel = page.getByRole("dialog", { name: "Share drop" })
   const copy = panel.getByRole("button", { name: "Copy link", exact: true })
-  const access = panel.getByRole("combobox", { name: "Who can open it" })
-  assert.equal(await access.innerText(), "Restricted")
+  const access = panel.getByRole("radiogroup", { name: "Who can open it" })
+  const option = (name) => access.getByRole("radio", { name, exact: true })
+  await panel.getByText(/public to anyone with the link/).waitFor()
+  assert.ok(await option("Restricted").isChecked())
   assert.ok(await copy.isEnabled())
   for (const [label, hint] of [
-    ["Public link", "Sign in to comment"],
-    ["Public comments", "without signing in"],
-    ["Public editing", "Signed-in people and their agents"],
+    ["View", "Sign in to comment"],
+    ["Comment", "without signing in"],
+    ["Edit", "Sign in to edit"],
     ["Restricted", "Copying the link"],
   ]) {
-    await access.click()
-    const option = page.getByRole("option", { name: label, exact: true })
-    assert.ok(
-      await option.evaluate(
-        (el, text) => document.getElementById(el.getAttribute("aria-describedby"))?.textContent.includes(text),
-        hint,
-      ),
-    )
-    await option.click()
+    await option(label).click()
     await panel.getByRole("status").filter({ hasText: hint }).waitFor()
-    await access.filter({ hasText: label }).waitFor()
     await panel.locator('[aria-busy="true"]').waitFor({ state: "hidden" })
+    assert.ok(await option(label).isChecked())
     assert.equal(await copy.count(), 1)
     assert.ok(await copy.isEnabled())
   }
-  await panel.getByRole("button", { name: "Close sharing" }).click()
+  assert.ok(await panel.getByRole("button", { name: "Copy prompt" }).isVisible(), "Share invites an agent")
+  await page.keyboard.press("Escape")
   await panel.waitFor({ state: "hidden" })
   try {
     await navigate("j")
@@ -2547,15 +2542,12 @@ await step(
     await open(writer, path)
     await writer.locator(BAR).getByRole("button", { name: "Share drop" }).click()
     const panel = writer.getByRole("dialog", { name: "Share drop" })
-    const access = panel.getByRole("combobox", { name: "Who can open it" })
-    check((await access.innerText()) === "Restricted", "the owner sees the current setting")
+    const access = panel.getByRole("radiogroup", { name: "Who can open it" })
+    check(await access.getByRole("radio", { name: "Restricted" }).isChecked(), "the owner sees the current setting")
+    check((await access.getByRole("radio").count()) === 4, "every setting shows at once")
     check(await panel.getByRole("button", { name: "Copy link" }).isEnabled(), "the owner can copy the restricted link")
-    check(!(await writer.getByRole("option").count()), "opening Share leaves the link setting unobstructed")
-    await access.click()
-    await writer.getByRole("option", { name: /Public link/ }).waitFor()
     await writer.keyboard.press("Escape")
-    await writer.getByRole("listbox").waitFor({ state: "hidden" })
-    check(await until(() => access.evaluate((button) => button === document.activeElement)), "Escape refocuses access")
+    await panel.waitFor({ state: "hidden" })
     await writer.close()
     await member.close()
   },
