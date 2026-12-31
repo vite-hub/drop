@@ -11,7 +11,18 @@ async function reveal(id: string, block: ScrollLogicalPosition) {
   await nextTick()
   if (nearEnd()) scrollToEnd({ behavior: "instant" })
 }
-defineExpose({ atEnd, nearEnd, reveal, scrollToEnd: () => scrollToEnd({ behavior: "instant" }) })
+function visibleMessages() {
+  const node = viewport.value
+  const ids = new Set<string>()
+  if (!node) return ids
+  const bounds = node.getBoundingClientRect()
+  for (const message of node.querySelectorAll<HTMLElement>("[data-message]")) {
+    const rect = message.getBoundingClientRect()
+    if (rect.bottom > bounds.top && rect.top < bounds.bottom) ids.add(message.dataset.message!)
+  }
+  return ids
+}
+defineExpose({ visibleMessages, atEnd, nearEnd, reveal, scrollToEnd: () => scrollToEnd({ behavior: "instant" }) })
 </script>
 
 <template>

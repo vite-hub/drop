@@ -315,7 +315,8 @@ async function show(id: string) {
   if (targeting !== navigation) return
   targeting = undefined
   if (view !== scroll()) return
-  if (reading.value && view?.nearEnd() && unreadHere.value.length) markRead(unreadHere.value)
+  if (thread.value) readVisibleReplies()
+  else if (reading.value && view?.nearEnd() && unreadHere.value.length) markRead(unreadHere.value)
   else if (item && isNew(item)) markRead([item])
   flashed.value = id
   endFlash.start()
@@ -345,14 +346,23 @@ function markRead(list: ChatItem[]) {
   for (const message of messages) told.add(message)
   emit("read", messages)
 }
+function readVisibleReplies() {
+  if (!thread.value || targeting || !reading.value || !unreadHere.value.length) return
+  const visible = scroll()?.visibleMessages()
+  const seen = unreadHere.value.filter((item) => visible?.has(item.id))
+  if (seen.length) markRead(seen)
+}
 let enteredAt = 0
 async function showNew() {
   const first = unreadHere.value[0]?.id
   firstNew.value = first
   if (!first) return
-  markRead(unreadHere.value)
+  const view = thread.value
+  if (!view) markRead(unreadHere.value)
   await nextTick()
-  void scroll()?.reveal(first, "nearest")
+  if (view !== thread.value || targeting) return
+  await scroll()?.reveal(first, "nearest")
+  readVisibleReplies()
 }
 watch(
   [thread, reading, pageVisible],
@@ -369,6 +379,10 @@ watch(
 )
 watch([unreadHere, () => scroll()?.atEnd], ([, atEnd]) => {
   if (targeting || !reading.value || !unreadHere.value.length) return
+  if (thread.value) {
+    void nextTick(readVisibleReplies)
+    return
+  }
   if (!atEnd || !scroll()?.nearEnd()) firstNew.value = unreadHere.value[0]!.id
   else if (unreadHere.value[0]!.at < enteredAt) void showNew()
   else markRead(unreadHere.value)
@@ -398,6 +412,7 @@ function letGo() {
 }
 
 defineExpose({
+  inThread: computed(() => Boolean(thread.value)),
   choose(index: number, option: number) {
     if (thread.value) return false
     polls.get(index)?.choose(option)
@@ -415,7 +430,7 @@ defineExpose({
 </script>
 
 <template>
-  <div ref="log" class="chat flex min-h-0 flex-1 flex-col" @keydown.esc="escape">
+  <div ref="log" class="chat flex min-h-0 flex-1 flex-col" @keydown.esc="escape" @scroll.capture="readVisibleReplies">
     <header v-if="thread" class="thread-head">
       <button
         :aria-label="elsewhere.length ? `Back to the chat, ${elsewhere.length} new` : 'Back to the chat'"

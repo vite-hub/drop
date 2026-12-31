@@ -588,6 +588,20 @@ test("dragging up a little at a time with a finger holds your place", async () =
   assert.equal(await page.evaluate(() => window.read.flat().includes("late")), false)
 }, 30_000)
 
+test("opening a long thread reads only the visible replies", async () => {
+  const page = await open("threads")
+  await page.evaluate(() => {
+    for (const id of ["r1", "r2", "r3", "r4", "r5"]) window.chat.receive(id, "talk")
+  })
+  await page.getByRole("button", { name: /8 replies/ }).click()
+  await settle(page)
+  assert.equal(await inSight(page, "t2"), true)
+  assert.equal(await page.evaluate(() => window.read.flat().includes("r5")), false)
+  await page.evaluate(() => window.chat.show("r5"))
+  await settle(page)
+  assert.equal(await page.evaluate(() => window.read.flat().includes("r5")), true)
+}, 30_000)
+
 test("a link to an old message stays on it when more arrives, in the chat and in a long thread", async () => {
   const page = await open("threads")
   await page.evaluate(() => window.chat.show("first"))

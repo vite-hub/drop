@@ -4337,6 +4337,7 @@ watchEffect(() => {
   send({ type: "question-state", version: drop.value.version, items, writable: canDecide.value && !deciding.value })
 })
 function focusOption(key: string) {
+  if (chatShown.value && chatRef.value?.inThread) return false
   const shown = shownDecision.value
   const number = Number(key)
   if (!shown || number > shown.options.length || !canDecide.value) return false
