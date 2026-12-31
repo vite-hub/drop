@@ -2984,15 +2984,22 @@ async function openLinkedComment() {
     await until(ready)
       .toBe(true, { timeout: 10000 })
       .catch(() => {})
-  if (Number(route.query.comment) !== n) return
-  const comment = comments.value.find((item) => item.n === n)
+  const reply = textValue(route.query.reply) ?? ""
+  const linked = () => comments.value.find((item) => item.n === n)
+  await nextTick()
+  if (!linked() || (reply && !linked()?.replies.some(({ id }) => id === reply)))
+    await until(state.comments.status)
+      .not.toBe("pending", { timeout: 10000 })
+      .catch(() => {})
+  if (Number(route.query.comment) !== n || (textValue(route.query.reply) ?? "") !== reply) return
+  const comment = linked()
   if (!comment || (site && route.query.preview !== undefined && !site.address.value))
     return notify.say(`Comment #${n} isn't on this version`, { icon: COMMENT_ICON })
   if (!site) activityScope.value = [comment.id]
   commentsStatus.value = comment.resolved ? "resolved" : "open"
   void focusComment(comment, {
     keepFocus: inInbox.value,
-    linkedReply: textValue(route.query.reply) ?? "",
+    linkedReply: reply,
     toChat: questionsInChat.value && !phone.value && comment.kind === "page",
   })
 }
@@ -3001,13 +3008,11 @@ watch(
   [() => (site || inInbox.value) && route.query.comment, () => inInbox.value && route.query.reply],
   openLinkedComment,
 )
-watch(comments, (current, previous) => {
-  const n = Number(route.query.comment)
-  const replied = (comment: DropComment) => comment.replies.some(({ id }) => id === route.query.reply)
-  const before = previous.find((item) => item.n === n)
-  const linked = n ? current.find((item) => item.n === n) : undefined
-  if (linked && (replied(linked) ? !before || !replied(before) : site && !before)) void openLinkedComment()
-})
+if (site)
+  watch(comments, (current, previous) => {
+    const n = Number(route.query.comment)
+    if (n && current.some((item) => item.n === n) && !previous.some((item) => item.n === n)) void openLinkedComment()
+  })
 
 async function deleteDrop() {
   if (await remove(drop.value)) await navigateTo("/drops")
