@@ -23,7 +23,7 @@ function setup(say, refresh, fetchLink) {
     toValue,
     watch,
     useTimeoutFn,
-    keys: { drop: (id) => id, dropLink: (id) => id },
+    keys: { comments: (id) => "comments:" + id, drop: (id) => id, dropLink: (id) => id },
     useMe: () => ({ data: ref({ name: "Ana" }) }),
     useMounted: () => mounted,
     useNotify: () => ({ say }),
@@ -55,6 +55,7 @@ test("more typing in a version refreshes silently after the reader finishes comm
     busy.value = false
     await nextTick()
     assert.equal(refresh.mock.calls.length, 1)
+    assert.ok(refresh.mock.calls[0][0].includes("comments:doc"))
     drop.value.updatedAt = 200
     room.latest.value = { ...room.latest.value, updatedAt: 199 }
     await nextTick()
@@ -116,6 +117,7 @@ test.each([
       }
 
       assert.equal(refresh.mock.calls.length, waiting ? 0 : 1)
+      if (!waiting) assert.ok(refresh.mock.calls[0][0].includes("comments:doc"))
       const told = !mine || (waiting && lasting)
       assert.equal(say.mock.calls.length, told ? 1 : 0)
       if (told) {

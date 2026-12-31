@@ -47,6 +47,42 @@ export async function appliedSuggestionIds(dropId: string) {
   return new Set(receipts.map(({ id }) => id))
 }
 
+// Verify the source span against the rendered block. A second occurrence may be
+// the only literal match in Markdown when formatting splits the intended quote.
+async function applyMappedSuggestion(
+  body: string,
+  quote: string,
+  suggestion: string,
+  anchor: NonNullable<ReturnType<typeof mappedAnchor>>,
+) {
+  const conflict = { error: "Couldn't identify the suggested text in Markdown. Edit the doc instead." }
+  const path = /^article > (p|h[1-6])(?::nth-of-type\((\d+)\))?$/.exec(anchor.selector)
+  if (!path) return conflict
+  const [, tag, occurrence] = path
+  const { parseMarkdown, textContent } = await import("./markdown-document")
+  async function block(source: string) {
+    const { nodes } = await parseMarkdown(source)
+    const blocks = nodes.filter((node) => Array.isArray(node) && node[0] === tag)
+    const target = blocks[Number(occurrence ?? 1) - 1]
+    return target && textContent(target)
+  }
+  const text = await block(body)
+  if (!text) return conflict
+  const { prefix = "", suffix = "" } = anchor.quoteContext ?? {}
+  const context = prefix + quote + suffix
+  const at = text.indexOf(context)
+  if (at < 0 || at !== text.lastIndexOf(context)) return conflict
+  const start = at + prefix.length
+  const marker = crypto.randomUUID()
+  const probe = applySuggestion(body, quote, marker, null)
+  if (
+    "error" in probe ||
+    (await block(probe.body)) !== text.slice(0, start) + marker + text.slice(start + quote.length)
+  )
+    return conflict
+  return applySuggestion(body, quote, suggestion, null)
+}
+
 export async function acceptSuggestion(
   row: DropRow | null,
   found: DropThread | null,
@@ -67,9 +103,12 @@ export async function acceptSuggestion(
     })
   }
   const { frontmatter, body } = splitFrontmatter(await readText(blobKey))
-  if (mappedAnchor(thread, drop.version) === null)
+  const anchor = mappedAnchor(thread, drop.version)
+  if (anchor === null)
     throw new HTTPError({ status: 409, statusText: "The suggested text is detached from this version." })
-  const applied = applySuggestion(body, quote, suggestion, thread.meta.label)
+  const applied = anchor
+    ? await applyMappedSuggestion(body, quote, suggestion, anchor)
+    : applySuggestion(body, quote, suggestion, thread.meta.label)
   if ("error" in applied) throw new HTTPError({ status: 409, statusText: applied.error })
   const next = await createDocDrop(
     who,

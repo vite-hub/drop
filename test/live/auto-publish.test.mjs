@@ -209,10 +209,12 @@ test("live publication stores comment positions with each version, including the
   const unchanged = await publish(first.digest, "Same\n\nSame\n\nSame", null, who)
   assert.equal(unchanged.digest, first.digest)
   assert.equal((await listComments(await findDrop(id), readerOf(who)))[0].detached, true)
-  await publish(first.digest, "Same\n\nSame\n\nSame", moved, who)
+  const quoteContext = { prefix: "Earlier ", suffix: "." }
+  await publish(first.digest, "Same\n\nSame\n\nSame", { selector: moved, quoteContext }, who)
   await publish(first.digest, "Same\n\nSame", null, teammate)
   const read = async (version) => (await listComments(await findDropAt(id, version), readerOf(who)))[0]
   assert.equal((await read(1)).selector, "article > p:nth-of-type(2)")
   assert.equal((await read(2)).selector, moved)
+  assert.deepEqual((await read(2)).quoteContext, quoteContext)
   assert.equal((await read(3)).detached, true)
 })

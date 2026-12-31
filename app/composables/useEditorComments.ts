@@ -31,6 +31,8 @@ function rangeOf({ view }: Editor, from: number, to: number) {
   return range
 }
 
+export type EditorAnchors = Map<string, Pick<DropComment, "selector" | "quoteContext"> | null>
+
 export function useEditorComments(
   editor: () => Editor | undefined,
   options: {
@@ -39,7 +41,7 @@ export function useEditorComments(
     marked: () => boolean
     shownWhileHidden: () => readonly string[]
     place: (rect: DOMRect, id?: string) => void
-    anchors: (selectors: Map<string, string | null>) => void
+    anchors: (selectors: EditorAnchors) => void
     unplaced: (ids: Set<string>) => void
   },
 ) {
@@ -91,7 +93,7 @@ export function useEditorComments(
     const current = editor()
     if (!current || current.isDestroyed) return
     const quoted = options.comments().filter((comment) => comment.kind === "text" && comment.quote)
-    const selectors = new Map<string, string | null>()
+    const selectors: EditorAnchors = new Map()
     const { view } = current
     const content = (from: number, to: number) => view.state.doc.textBetween(from, to, " ", " ")
     found = quoted.flatMap((comment) => {
@@ -103,7 +105,11 @@ export function useEditorComments(
           return []
         }
         const range = rangeOf(current, from, to)
-        selectors.set(comment.id, scopeOf(view.dom, range).selector)
+        if (publish) {
+          const { scope, selector } = scopeOf(view.dom, range)
+          const { prefix, suffix } = text.capture(scope, range, { ...QUOTE, selectedText: comment.quote! })
+          selectors.set(comment.id, { selector, quoteContext: { prefix, suffix } })
+        }
         return [{ comment, range }]
       }
       if (comment.detached) return []

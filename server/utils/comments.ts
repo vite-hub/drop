@@ -1,3 +1,4 @@
+import { commentPosition } from "./drops/comment-anchors"
 import { commentAnchor } from "#shared/comment-anchor"
 import { and, count, desc, eq, gt, inArray, like, or, type SQL, sql } from "drizzle-orm"
 import { HTTPError } from "vite-hub/server"
@@ -486,17 +487,24 @@ export async function openByPage(row: Commented, within?: string) {
 const answeredByAgent = (thread: { messages: { actor?: CommentActor }[] }) =>
   thread.messages.length > 1 && Boolean(thread.messages.at(-1)?.actor)
 
+// Comment metadata holds scalar values. Older publications stored only the selector.
+const storedPosition = v.pipe(v.string(), v.parseJson(), commentPosition)
+
 export function mappedAnchor(thread: DropThread, version: number) {
   let latest = 0
-  let selector: string | null | undefined
+  let position: v.InferOutput<typeof commentPosition> | null | undefined
   for (const [key, value] of Object.entries(thread.metadata ?? {})) {
     if (!key.startsWith("anchor:") || (value !== null && typeof value !== "string")) continue
     const at = Number(key.slice(7))
     if (!Number.isInteger(at) || at <= latest || at > version) continue
+    if (value?.startsWith("{")) {
+      const parsed = v.safeParse(storedPosition, value)
+      if (!parsed.success) continue
+      position = parsed.output
+    } else position = value === null ? null : { selector: value }
     latest = at
-    selector = value
   }
-  return selector
+  return position
 }
 
 export async function listComments(row: Commented, reader: Reader, selection: ThreadSelection = "recent") {
@@ -506,9 +514,9 @@ export async function listComments(row: Commented, reader: Reader, selection: Th
     .sort((a, b) => a.n - b.n)
     .map((thread) => {
       const comment = toComment(thread, reader, attachments, named, sessions)
-      const selector = mappedAnchor(thread, row.version)
-      if (selector === null) comment.detached = true
-      else if (selector) comment.selector = selector
+      const position = mappedAnchor(thread, row.version)
+      if (position === null) comment.detached = true
+      else if (position) Object.assign(comment, position)
       return comment
     })
 }

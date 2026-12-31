@@ -226,3 +226,25 @@ test("a detached suggestion cannot replace the remaining identical quote", async
   await assert.rejects(accept(comment.id), (error) => error.status === 409)
   assert.equal((await findDrop(doc.id)).version, 1)
 })
+
+test("a mapped suggestion cannot change another paragraph when formatting splits the quote", async () => {
+  const { doc, comment } = await suggestion("Count **twe**lve pigeons.\n\nCount twelve pigeons.")
+  sql
+    .prepare(
+      `UPDATE vitehub_comment_threads SET metadata = json_set(metadata, '$."anchor:1"', 'article > p:nth-of-type(1)') WHERE id = ?`,
+    )
+    .run(comment.id)
+  await assert.rejects(accept(comment.id), (error) => error.status === 409)
+  assert.equal((await findDrop(doc.id)).version, 1)
+})
+
+test("a mapped suggestion can change the verified paragraph", async () => {
+  const { doc, comment } = await suggestion()
+  sql
+    .prepare(
+      `UPDATE vitehub_comment_threads SET metadata = json_set(metadata, '$."anchor:1"', 'article > p') WHERE id = ?`,
+    )
+    .run(comment.id)
+  await accept(comment.id)
+  assert.equal((await findDrop(doc.id)).version, 2)
+})

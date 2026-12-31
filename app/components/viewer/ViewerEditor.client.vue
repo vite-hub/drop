@@ -5,6 +5,7 @@ import type { Editor } from "@tiptap/vue-3"
 import { createEditorCodec, uploadKey, uploadPlugin, type UploadOptions } from "comark-ui/editor"
 import { splitFrontmatter } from "#shared/frontmatter"
 import { LIVE_EDITOR_KIT } from "#shared/live-editor"
+import type { EditorAnchors } from "~/composables/useEditorComments"
 import * as v from "valibot"
 import type { BufferedCommand } from "~/utils/editor-handoff"
 import type { ReadEditPoint } from "~/composables/useViewerFrame"
@@ -52,7 +53,7 @@ const emit = defineEmits<{
   comment: [text: CommentedText]
   thread: [comment: DropComment | undefined]
   place: [rect: DOMRect, id?: string]
-  anchors: [selectors: Map<string, string | null>]
+  anchors: [selectors: EditorAnchors]
   unplaced: [ids: Set<string>]
   scroll: [by: number]
 }>()

@@ -1,3 +1,4 @@
+import type { EditorAnchors } from "~/composables/useEditorComments"
 import * as v from "valibot"
 import { draftOf, draftPath } from "#shared/draft-paths"
 import type { DropDetail, Viewer } from "#shared/types"
@@ -250,13 +251,13 @@ export function useLiveEditor(
   )
   onScopeDispose(close)
 
-  function rememberSelectors(selectors: Map<string, string | null>) {
+  function rememberSelectors(selectors: EditorAnchors) {
     const fields = realtime.value?.fields.value
     if (!fields || !writable.value) return
     fields.doc?.transact(() => {
       for (const [id, selector] of selectors) {
         const key = `anchor:${id}`
-        if (fields.get(key) !== selector) fields.set(key, selector)
+        if (JSON.stringify(fields.get(key)) !== JSON.stringify(selector)) fields.set(key, selector)
       }
     })
   }

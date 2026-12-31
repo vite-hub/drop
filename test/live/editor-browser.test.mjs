@@ -145,7 +145,7 @@ test("the editor handles handoff, reconnect and refusal", { timeout: 60000 }, as
     await shared.waitForFunction(() => CSS.highlights.get("vh-comment") !== window.initial)
     assert.equal(await shared.evaluate(() => [...CSS.highlights.get("vh-comment")][0]?.toString()), "coast")
     await shared.evaluate(() => window.undoLocal())
-    await shared.waitForFunction(() => window.selectors?.get("second")?.endsWith("p:nth-of-type(2)"))
+    await shared.waitForFunction(() => window.selectors?.get("second")?.selector.endsWith("p:nth-of-type(2)"))
     await shared.close()
     const repeated = await openEditor([
       { id: "second", kind: "text", quote: "coast", selector: "article > p:nth-of-type(2)", resolved: false },
@@ -165,7 +165,7 @@ test("the editor handles handoff, reconnect and refusal", { timeout: 60000 }, as
         range?.startContainer.parentElement.closest("p") === document.querySelector(".ProseMirror p:nth-of-type(3)")
       )
     })
-    const selector = await repeated.evaluate(() => window.selectors.get("second"))
+    const selector = await repeated.evaluate(() => window.selectors.get("second").selector)
     assert.match(selector, /p:nth-of-type\(3\)$/)
     const saved = await repeated.evaluate(() => document.querySelector(".ProseMirror").editor.getJSON())
     await repeated.close()
@@ -198,7 +198,14 @@ test("the editor handles handoff, reconnect and refusal", { timeout: 60000 }, as
       editor.commands.undo()
       editor.commands.undo()
     })
-    await reopened.waitForFunction(() => window.selectors.get("second")?.endsWith("p:nth-of-type(3)"))
+    await reopened.waitForFunction(() => window.selectors.get("second")?.selector.endsWith("p:nth-of-type(3)"))
+    const context = await reopened.evaluate(() => {
+      const { editor } = document.querySelector(".ProseMirror")
+      const start = editor.state.doc.child(0).nodeSize + editor.state.doc.child(1).nodeSize + 1
+      editor.view.dispatch(editor.state.tr.insertText("Another coast. ", start))
+      return window.selectors.get("second").quoteContext
+    })
+    assert.deepEqual(context, { prefix: "Another coast. The ", suffix: "." })
     await reopened.close()
 
     const page = await openEditor()

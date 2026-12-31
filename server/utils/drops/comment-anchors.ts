@@ -1,6 +1,7 @@
 import { and, eq, sql } from "drizzle-orm"
 import { commentsSchema } from "vite-hub/comments/database"
 import { db } from "vite-hub/database"
+import { QuoteContextSchema } from "#shared/schemas"
 import * as v from "valibot"
 import { drops } from "../../databases/default/index"
 
@@ -14,6 +15,9 @@ const selector = v.pipe(
   }),
 )
 
+export const commentPosition = v.object({ selector, quoteContext: QuoteContextSchema })
+const anchor = v.nullable(v.union([selector, commentPosition]))
+
 export function commentAnchorWrites(
   id: string,
   version: number,
@@ -22,8 +26,13 @@ export function commentAnchorWrites(
 ) {
   if (!revision || !fields) return []
   const anchors = Object.entries(fields).flatMap(([key, value]) => {
-    if (!key.startsWith("anchor:") || (value !== null && !v.is(selector, value))) return []
-    return [{ id: key.slice(7), selector: value }]
+    if (!key.startsWith("anchor:")) return []
+    const parsed = v.safeParse(anchor, value)
+    if (!parsed.success) return []
+    const position = parsed.output
+    return [
+      { id: key.slice(7), position: position && typeof position === "object" ? JSON.stringify(position) : position },
+    ]
   })
   const writes = []
   for (let index = 0; index < anchors.length; index += 500) {
@@ -34,7 +43,7 @@ export function commentAnchorWrites(
         .update(threads)
         .set({
           metadata: sql`json_set(${threads.metadata}, ${`$."anchor:${version}"`},
-        (select json_extract(value, '$.selector') from (select value from json_each(${input})) where json_extract(value, '$.id') = ${threads.id}))`,
+        (select json_extract(value, '$.position') from (select value from json_each(${input})) where json_extract(value, '$.id') = ${threads.id}))`,
         })
         .where(
           and(
