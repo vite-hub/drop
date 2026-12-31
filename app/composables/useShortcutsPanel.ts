@@ -18,8 +18,10 @@ export function useShortcutsPanel(panel: {
   watch(
     panel.available,
     (now) => {
-      if (now) host.value = id
-      else if (host.value === id) {
+      if (now) {
+        open.value = panel.shown()
+        host.value = id
+      } else if (host.value === id) {
         const wasOpen = open.value
         leave()
         if (wasOpen) restore?.()

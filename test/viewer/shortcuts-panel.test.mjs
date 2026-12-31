@@ -95,7 +95,10 @@ test("the modal gets the shortcuts back once the drop has no panel", async () =>
   assert.equal(open.value, false, "the modal doesn't open in its place")
   await settle()
   assert.equal(tab.value, "chat")
+  open.value = true
+  await settle()
   available.value = true
+  assert.equal(open.value, false, "acquiring a panel closes the fallback modal")
   unmount.forEach((run) => run())
   assert.equal(host.value, null)
 })
@@ -129,4 +132,17 @@ test("a reassigned Shift+D hides the default download with or without a pill act
   assert.equal(effectivePillKeys(actions, "download", true, owners), false)
   assert.deepEqual(dropShortcuts({ download: true }, [...owners.keys()]), [])
   assert.deepEqual(effectivePillKeys(actions, "download", true, new Map([["Shift+D", "download"]])), ["Shift+D"])
+})
+
+test("custom actions appear once even when they replace a built-in shortcut", () => {
+  const share = { label: "Share", keys: ["Shift+D"] }
+  const groups = dropShortcuts(
+    { download: true, comments: ["C"] },
+    ["Shift+D", "C"],
+    [share, { label: "Comments", keys: ["C"] }],
+  )
+  assert.deepEqual(
+    groups.flatMap((group) => group.shortcuts.map((item) => item.label)),
+    ["Comment, or quote the selected text", "Share"],
+  )
 })

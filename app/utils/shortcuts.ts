@@ -125,9 +125,13 @@ export function effectivePillKeys(
   return action ? action.item.kbds : fallback
 }
 
-export function dropShortcuts(works: Record<DropShortcut, string[] | boolean | undefined>, taken: string[] = []) {
+export function dropShortcuts(
+  works: Record<DropShortcut, string[] | boolean | undefined>,
+  taken: string[] = [],
+  custom: Shortcut[] = [],
+) {
   const reserved = new Set(taken.map((key) => key.toUpperCase()))
-  return SHORTCUT_GROUPS.map((group) => ({
+  const groups = SHORTCUT_GROUPS.map((group) => ({
     ...group,
     shortcuts: group.shortcuts.flatMap((shortcut) => {
       const keys = shortcut.on && works[shortcut.on]
@@ -135,6 +139,12 @@ export function dropShortcuts(works: Record<DropShortcut, string[] | boolean | u
       return keys && !(shortcut.keys.length === 1 && reserved.has(shortcut.keys[0]!.toUpperCase())) ? [shortcut] : []
     }),
   })).filter((group) => group.shortcuts.length)
+  const extra = custom.filter(
+    ({ keys }) =>
+      !groups.some((group) => group.shortcuts.some((item) => item.keys.length === 1 && item.keys[0] === keys[0])),
+  )
+  if (extra.length) groups.push({ title: "Custom shortcuts", where: "This drop", shortcuts: extra })
+  return groups
 }
 
 export const KEY_LABELS = new Map([

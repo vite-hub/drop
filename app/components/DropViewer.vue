@@ -3468,13 +3468,17 @@ const reviewTab = computed(() => {
 })
 const shortcutsOpen = useShortcutsOpen()
 const shortcutsPanel = useShortcutsPanel({
-  available: () => sidePanel.value && !phone.value,
+  available: () => sidePanel.value && !phone.value && !marking.value && !moving.value,
   shown: () => reviewTab.value === "shortcuts",
   show: () => openSidebar("shortcuts"),
   remember: () => {
     const view = reviewOpen.value ? reviewView.value : null
     const tab = dockOpen.value ? panelTab.value : null
     return async () => {
+      if (marking.value || moving.value) {
+        if (panelTab.value === "shortcuts") commentsOpen.value = false
+        return
+      }
       if (view) await showReview(view)
       else if (tab) showPanel(tab)
       else closeComments()
@@ -3522,6 +3526,9 @@ const shortcutGroups = computed(() =>
       editing: editing.value,
     },
     [...shortcutOwners.value.keys()],
+    customizeRows.value.flatMap(({ id, label, kbd }) =>
+      kbd && shortcutOwners.value.get(kbd) === id ? [{ label, keys: [kbd] }] : [],
+    ),
   ),
 )
 watch(sideReview, (available) => {
