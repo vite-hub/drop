@@ -103,7 +103,7 @@ export const DOC_HEADER_CSS = `
 article > dl.cfm, .drop-head { position: relative; grid-template-columns: max-content minmax(0, 1fr); column-gap: 1rem; }
 article > dl.cfm > div, .drop-head > div, drop-doc-label, drop-doc-facts, drop-doc-facts > div, drop-doc-facts > div > div { grid-column: 1 / -1; grid-template-columns: subgrid; column-gap: 1rem; }
 .drop-head.drop-acts > div:first-of-type > dd { padding-right: 7.5rem; }
-article > dl.drop-head.drop-inbox:not(.drop-revealed):not(:has(> div:not([data-key="links"], [data-key="updated"]))) { float: right; display: block; margin: 0 0 .5rem .75rem; padding: 0; border: 0; width: max-content; }
+article > dl.drop-head.drop-inbox:not(.drop-revealed):not(:has(> div:not([data-key="links"], [data-key="updated"]))) { float: right; display: block; container-type: normal; margin: 0 0 .5rem .75rem; padding: 0; border: 0; width: max-content; }
 .drop-head.drop-inbox > :is(drop-doc-label, drop-doc-more, drop-doc-facts, [data-key="updated"], [data-key="links"]):not(.drop-target) { display: none; }
 .drop-head.drop-inbox > drop-doc-actions { position: static; }
 article > dl.drop-inbox + h1 { margin-top: 0; }
@@ -486,13 +486,14 @@ export const DOC_HEADER_SCRIPT = String.raw`(() => {
     if (focus) focus.focus({ preventScroll: true });
   });
 
-  // Who: an avatar and a name, then the agent's logo and name, with the rest on hover.
+  // Who: the agent that wrote it, then the person whose account it used, with the rest on hover.
   function whoNode(who) {
     const face = who.image
       ? el("img", { src: who.image, alt: "", referrerPolicy: "no-referrer" })
       : el("span", { className: "drop-initial" }, (who.name.trim()[0] || "?").toUpperCase());
-    const node = el("span", { className: "drop-who" }, face, el("span", {}, who.name));
-    if (who.agent) node.append(el("span", { className: "drop-dot" }, "\u00b7"), el("img", { className: "drop-logo", src: who.agent.logo, alt: "" }), el("span", {}, who.agent.label));
+    const node = el("span", { className: "drop-who" });
+    if (who.agent) node.append(el("img", { className: "drop-logo", src: who.agent.logo, alt: "" }), el("span", {}, who.agent.label), el("span", { className: "drop-dot" }, "\u00b7"));
+    node.append(face, el("span", {}, who.name));
     if (who.tip) node.title = who.tip;
     return node;
   }

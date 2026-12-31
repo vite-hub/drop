@@ -1552,6 +1552,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (!m || !m.__drop || e.source !== parent) return;
     if (m.type === "editable") document.documentElement.toggleAttribute("data-drop-editable", m.on === true);
     if (article && m.type === "inline") showEditor(m.on, m.scroll);
+    if (article && m.type === "edit-layout") editLayout();
     if (m.type === "edit-preview") updateEditPreview(m);
     if (m.type === "edit-point") post({ type: "edit-point", id: m.id, point: readEditPoint(m.id) });
     if (m.type === "draft-mode") setDraftMode(m.on === true);
@@ -2608,6 +2609,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (m.type === "viewer-shortcuts") { viewerKeys = Array.isArray(m.keys) ? m.keys : []; viewerUndo = m.undo === true; }
     if (m.type === "pen") setPen(m);
     if (m.type === "swipe") { swipeOn = m.on === true; if (!swipeOn) stopSwipe(); }
+    if (m.type === "menu") menuOn = m.on === true;
     // The only listener here that can stop a scroll, so it is on the page just while Drop takes the pull.
     if (m.type === "pull") {
       const zone = Number(m.zone) > 0 ? Number(m.zone) : 0;
@@ -2764,6 +2766,23 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   }, { passive: true });
   window.addEventListener("touchend", (e) => { if (swiping) touchAt(e, "end"); swiping = false; }, { passive: true, capture: true });
   window.addEventListener("touchcancel", stopSwipe, { passive: true, capture: true });
+  // A right click opens Drop's menu, except on a link, a field or selected text, where the browser's own is of use. A
+  // Mac selects the word under the pointer before it sends the event, so the selection counts as it was at the press.
+  let menuOn = false, selectedAtPress = null;
+  const OWN_MENU = "a[href], input, textarea, select, [contenteditable]:not([contenteditable='false']), video, audio";
+  window.addEventListener("pointerdown", (e) => {
+    selectedAtPress = e.button === 2 || e.ctrlKey ? !getSelection().isCollapsed : null;
+  }, { capture: true, passive: true });
+  window.addEventListener("keydown", () => { selectedAtPress = null; }, true);
+  window.addEventListener("contextmenu", (e) => {
+    const selected = selectedAtPress ?? !getSelection().isCollapsed;
+    selectedAtPress = null;
+    if (!menuOn || selected || e.defaultPrevented || tool !== "browse") return;
+    if (e.composedPath().some((el) => el instanceof Element && el.matches(OWN_MENU))) return;
+    e.preventDefault();
+    getSelection().removeAllRanges();
+    post({ type: "menu", x: e.clientX, y: e.clientY });
+  });
   // On a phone, a finger that starts in the bottom of the page and goes up pulls Drop's chat over it, as the home
   // gesture does: the page reports the finger and gives up that scroll. A tap, a press, a sideways or downward drag
   // stay the page's, and so does a drag from a field, a canvas or a block that scrolls on its own.

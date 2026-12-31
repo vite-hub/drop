@@ -1,7 +1,7 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "e26670b3-99c9-49ac-8f6e-cf40bf19a73b",
+  "id": "068a86ff-b407-4e7d-be0a-ec6b20bb0786",
   "prevIds": [
     "e27c9b77-4f1c-4dcf-ae15-b1d6849477d4"
   ],
@@ -24,10 +24,6 @@
     },
     {
       "name": "agent_events",
-      "entityType": "tables"
-    },
-    {
-      "name": "agent_listening",
       "entityType": "tables"
     },
     {
@@ -64,6 +60,10 @@
     },
     {
       "name": "comment_reply_sessions",
+      "entityType": "tables"
+    },
+    {
+      "name": "comment_reply_targets",
       "entityType": "tables"
     },
     {
@@ -741,36 +741,6 @@
       "entityType": "columns"
     },
     {
-      "table": "agent_listening",
-      "name": "key_hash",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "agent_listening",
-      "name": "user_id",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "agent_listening",
-      "name": "until",
-      "type": "integer",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
       "table": "agent_publications",
       "name": "drop_id",
       "type": "text",
@@ -1143,6 +1113,26 @@
     {
       "table": "comment_reply_sessions",
       "name": "url",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "comment_reply_targets",
+      "name": "message_id",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "comment_reply_targets",
+      "name": "reply_to",
       "type": "text",
       "notNull": true,
       "autoincrement": false,
@@ -1774,6 +1764,16 @@
       "table": "drop_pick_messages",
       "name": "edited_at",
       "type": "integer",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "drop_pick_messages",
+      "name": "reply_to",
+      "type": "text",
       "notNull": false,
       "autoincrement": false,
       "default": null,
@@ -8285,21 +8285,6 @@
       "entityType": "fks"
     },
     {
-      "table": "agent_listening",
-      "name": "fk_agent_listening_user_id_user_id_fk",
-      "columns": [
-        "user_id"
-      ],
-      "tableTo": "user",
-      "columnsTo": [
-        "id"
-      ],
-      "onUpdate": "NO ACTION",
-      "onDelete": "CASCADE",
-      "nameExplicit": false,
-      "entityType": "fks"
-    },
-    {
       "table": "agent_publications",
       "name": "fk_agent_publications_drop_id_drops_id_fk",
       "columns": [
@@ -8411,6 +8396,21 @@
         "user_id"
       ],
       "tableTo": "user",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "CASCADE",
+      "nameExplicit": false,
+      "entityType": "fks"
+    },
+    {
+      "table": "comment_reply_targets",
+      "name": "fk_comment_reply_targets_message_id_vitehub_comment_messages_id_fk",
+      "columns": [
+        "message_id"
+      ],
+      "tableTo": "vitehub_comment_messages",
       "columnsTo": [
         "id"
       ],
@@ -9473,15 +9473,6 @@
       "entityType": "pks"
     },
     {
-      "table": "agent_listening",
-      "name": "agent_listening_pk",
-      "columns": [
-        "key_hash"
-      ],
-      "nameExplicit": false,
-      "entityType": "pks"
-    },
-    {
       "table": "agent_targets",
       "name": "agent_targets_pk",
       "columns": [
@@ -9547,6 +9538,15 @@
     {
       "table": "comment_reply_sessions",
       "name": "comment_reply_sessions_pk",
+      "columns": [
+        "message_id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "table": "comment_reply_targets",
+      "name": "comment_reply_targets_pk",
       "columns": [
         "message_id"
       ],

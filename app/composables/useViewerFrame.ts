@@ -86,6 +86,8 @@ export function useViewerFrame(options: {
   arrow?: (key: "ArrowLeft" | "ArrowRight") => void
   swipe?: Ref<boolean>
   touch?: (message: Extract<FrameMessage, { type: "touch" }>, box: FrameBox) => void
+  menu?: Ref<boolean>
+  menuAt?: (x: number, y: number) => void
   pull?: Ref<number>
   pulled?: (message: Extract<FrameMessage, { type: "pull" }>, box: FrameBox) => void
   shortcut?: (key: string, tool?: ViewerTool) => boolean
@@ -719,6 +721,8 @@ export function useViewerFrame(options: {
         return
       case "touch":
         return options.touch?.(message, box)
+      case "menu":
+        return options.menuAt?.(box.left + message.x * box.scale, box.top + message.y * box.scale)
       case "pull":
         return options.pulled?.(message, box)
       case "viewer-shortcut":
@@ -960,6 +964,10 @@ export function useViewerFrame(options: {
   watch(
     () => ready.value && (options.swipe?.value ?? false),
     (on) => ready.value && send({ type: "swipe", on }),
+  )
+  watch(
+    () => ready.value && (options.menu?.value ?? false),
+    (on) => ready.value && send({ type: "menu", on }),
   )
   watch(
     () => (ready.value ? (options.pull?.value ?? 0) : 0),

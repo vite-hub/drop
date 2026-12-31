@@ -22,7 +22,7 @@ Revise with previous and base. Omit share to preserve access. Report refusals wi
 
 Find "Shared from phone" via list_folders. For cleanup use clean_up_drops or cleanup_report. Check references and get approval per drop before trashing. Agent reads don't extend lifetimes.
 
-Use Inbox tools only when asked. On authorized queue passes use inbox_list, then finish verified cards with inbox_mark_read and done: true. Only use notify_user on explicit request.
+Inbox only on request. For queues, use inbox_list then inbox_mark_read (done: true) for verified cards. Use notify_user only for explicitly requested Drop/Inbox messages. Answer "let me know" in chat.
 
 When a comment arrives, act on the owner's open feedback within the task. If asked for notifications only, report without editing, replying or resolving. Dispatch authorized edits asynchronously by area when allowed. Only this session publishes, replies or resolves.
 

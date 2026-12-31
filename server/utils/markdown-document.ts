@@ -165,7 +165,7 @@ type ReaderDocument = Awaited<ReturnType<typeof parseForReaders>>
 
 type MarkdownNode = Awaited<ReturnType<typeof parseMarkdown>>["nodes"][number]
 
-function textContent(node: MarkdownNode): string {
+export function textContent(node: MarkdownNode): string {
   if (!Array.isArray(node)) return node
   const [tag, , ...children] = node
   return tag === null ? "" : children.map((child) => textContent(child)).join("")
