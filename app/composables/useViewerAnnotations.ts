@@ -465,6 +465,7 @@ export function useViewerAnnotations(options: {
   }
 
   function commentOn({ selector, quote, quoteContext, label, rect }: CommentedText, suggest = false) {
+    dropShot()
     popover.value = {
       type: "new",
       pending: {
@@ -488,6 +489,7 @@ export function useViewerAnnotations(options: {
   function pickImage(area: Area, x: number, y: number) {
     if (!lightbox.value || !commenting.value) return
     const { selector, imageKey, alt, label, at, pdfPage, file } = lightbox.value
+    dropShot()
     const shot = file ? capture(file) : undefined
     popover.value = {
       type: "new",
@@ -502,7 +504,6 @@ export function useViewerAnnotations(options: {
       ...(shot === undefined ? {} : { shot }),
     }
     if (!file) return
-    dropShot()
     options.shot?.(file)
     shotTaken = true
   }

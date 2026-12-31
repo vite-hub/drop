@@ -409,7 +409,8 @@ const editing = live.editing
 const readerBusy = () =>
   Boolean(
     live.opening.value ||
-    (commentsOpen.value && (!chatShown.value || pageDrafts.size > 0 || chatPick.value)) ||
+    chatPick.value ||
+    (commentsOpen.value && (!chatShown.value || pageDrafts.size > 0)) ||
     pageTab.value?.composing ||
     deciding.value ||
     decisionRef.value?.composing ||
@@ -943,6 +944,9 @@ const chatPick = computed(
     !editing.value &&
     !lightbox.value,
 )
+watch(page, () => {
+  if (isApp.value && chatPick.value) popover.value = null
+})
 const pickNote = computed(() => {
   if (!chatPick.value || popover.value?.type !== "new") return undefined
   const { kind, quote, changes, label } = popover.value.pending
