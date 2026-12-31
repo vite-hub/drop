@@ -16,6 +16,12 @@ export const SHARE_LABELS: Record<Share, string> = {
   public_comment: "Public comments",
   public_edit: "Public editing",
 }
+export const LINK_LABELS: Partial<Record<Share, string>> = {
+  private: "Restricted",
+  public: "View",
+  public_comment: "Comment",
+  public_edit: "Edit",
+}
 export const SHARE_HINTS: Record<Share, string> = {
   private: "Copying the link doesn’t give anyone access.",
   team: "Team members can view and comment.",
