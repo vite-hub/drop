@@ -28,6 +28,7 @@ import comments, { editing, peopleByIds } from "../comments"
 import {
   commentCleanup,
   commentReplySessions,
+  commentReplyTargets,
   commentResolutionSessions,
   drops,
   inboxDeliveries,
@@ -134,6 +135,7 @@ const CommentMeta = v.object({
   elementY: v.nullable(v.number()),
   requestId: v.optional(v.string()),
   requestPending: v.optional(v.boolean()),
+  quickReplies: v.optional(v.string()),
 })
 type CommentMeta = v.InferOutput<typeof CommentMeta>
 export type DropThread = CommentThread & { meta: CommentMeta; fields: FieldValues; version: number }
@@ -274,7 +276,27 @@ async function messageSessionsFor(messages: CommentMessage[], reader: Reader) {
   return sessions
 }
 
-const toReply = (message: CommentMessage, reader: Reader, attachments: Attachments, thread?: string): CommentReply => ({
+export async function keepReplyTarget(messageId: string, target: string | undefined) {
+  if (target) await db.insert(commentReplyTargets).values({ messageId, replyTo: target }).onConflictDoNothing()
+}
+
+async function replyTargetsFor(threads: CommentThread[]) {
+  const answered = threads.flatMap((thread) => thread.messages.slice(2).map((message) => message.id))
+  const rows = await Promise.all(
+    chunkParameters(answered).map((ids) =>
+      db.select().from(commentReplyTargets).where(inArray(commentReplyTargets.messageId, ids)),
+    ),
+  )
+  return new Map(rows.flat().map((row) => [row.messageId, row.replyTo]))
+}
+
+const toReply = (
+  message: CommentMessage,
+  reader: Reader,
+  attachments: Attachments,
+  thread?: string,
+  target?: string,
+): CommentReply => ({
   id: message.id,
   body: message.body,
   authorId: message.author.id,
@@ -287,11 +309,17 @@ const toReply = (message: CommentMessage, reader: Reader, attachments: Attachmen
   ...(message.mentionNames ? { mentionNames: message.mentionNames } : {}),
   mine: isMine(message.author, reader),
   attachments: filesOf(message, attachments),
+  ...(target ? { replyTo: target } : {}),
 })
 
-export async function replyWithSession(message: CommentMessage, reader: Reader, attachments: Attachments) {
+export async function replyWithSession(
+  message: CommentMessage,
+  reader: Reader,
+  attachments: Attachments,
+  target?: string,
+) {
   const sessions = await messageSessionsFor([message], reader)
-  return toReply(message, reader, attachments, sessions.get(message.id))
+  return toReply(message, reader, attachments, sessions.get(message.id), target)
 }
 
 type Named = Map<string, CommentUser>
@@ -337,6 +365,7 @@ export function toComment(
   attachments: Attachments,
   named: Named = new Map(),
   sessions?: Awaited<ReturnType<typeof commentSessionsFor>>,
+  targets?: Map<string, string>,
 ): DropComment {
   const [first, ...replies] = thread.messages
   const { meta, anchor } = thread
@@ -380,7 +409,10 @@ export function toComment(
     version: thread.version,
     mine,
     ...(requestId ? { requestId } : {}),
-    replies: replies.map((reply) => toReply(reply, reader, attachments, sessions?.messages.get(reply.id))),
+    ...(meta.quickReplies ? { quickReplies: meta.quickReplies.split(" ") } : {}),
+    replies: replies.map((reply) =>
+      toReply(reply, reader, attachments, sessions?.messages.get(reply.id), targets?.get(reply.id)),
+    ),
     attachments: filesOf(first, attachments),
     people: [...new Set(thread.messages.flatMap((message) => message.mentions))].flatMap((id) => {
       const person = named.get(id)
@@ -508,11 +540,15 @@ export function mappedAnchor(thread: DropThread, version: number) {
 
 export async function listComments(row: Commented, reader: Reader, selection: ThreadSelection = "recent") {
   const { threads, attachments } = await threadsFor(row, selection)
-  const [named, sessions] = await Promise.all([mentionedIn(threads), commentSessionsFor(threads, reader)])
+  const [named, sessions, targets] = await Promise.all([
+    mentionedIn(threads),
+    commentSessionsFor(threads, reader),
+    replyTargetsFor(threads),
+  ])
   return threads
     .sort((a, b) => a.n - b.n)
     .map((thread) => {
-      const comment = toComment(thread, reader, attachments, named, sessions)
+      const comment = toComment(thread, reader, attachments, named, sessions, targets)
       const position = mappedAnchor(thread, row.version)
       if (position === null) comment.detached = true
       else if (position) {

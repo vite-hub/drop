@@ -4,6 +4,7 @@ import type { InboxAction, InboxNav, InboxStep, InboxUndo } from "~/utils/inbox"
 import type { FrameMessage } from "#shared/frame-messages"
 import type { FrameBox } from "~/composables/useDropFrame"
 import type { DocWidth } from "#shared/doc-width"
+import type ViewerChat from "~/components/viewer/ViewerChat.vue"
 import type ViewerDecision from "~/components/viewer/ViewerDecision.vue"
 import type ViewerMoreMenu from "~/components/viewer/ViewerMoreMenu.vue"
 import type ViewerPageTab from "~/components/viewer/ViewerPageTab.vue"
@@ -215,7 +216,7 @@ const commentsRef = useTemplateRef<{
   focusComposer: () => void
   focusComment: (id: string) => void
 }>("commentsRef")
-const chatRef = useTemplateRef<{ focus: () => void }>("chatRef")
+const chatRef = useTemplateRef<InstanceType<typeof ViewerChat>>("chatRef")
 const reviewDock = useTemplateRef<InstanceType<typeof ViewerReviewDock>>("reviewDock")
 const moreMenu = useTemplateRef<InstanceType<typeof ViewerMoreMenu>>("moreMenu")
 function restoreToolFocus(invoker?: HTMLElement) {
@@ -3698,6 +3699,7 @@ async function decide(
           at: Date.now(),
           editedAt: null,
           mine: true,
+          replyTo: value.replyTo,
         }
       : null
   const inline = inlineQuestion.value === made.id
@@ -3918,10 +3920,15 @@ function decisionKey(key: string) {
   const number = /^[1-9]$/.test(key) ? Number(key) : 0
   if (!shown || !number || number > shown.options.length || !canDecide.value) return false
   const index = decisions.value!.indexOf(shown)
+  if (chatShown.value && chatRef.value) {
+    chatRef.value.choose(index, number - 1)
+    return true
+  }
   void decide(index, toggleOption(shown, currentPicks.value[index] ?? null, number - 1))
   return true
 }
-const decisionRef = useTemplateRef<InstanceType<typeof ViewerDecision>>("decisionRef")
+const decisionPanel = useTemplateRef<InstanceType<typeof ViewerDecision>>("decisionPanel")
+const decisionRef = computed(() => (questionsInChat.value ? chatRef.value : decisionPanel.value))
 let pendingQuestion: { questions: typeof decisions.value; index: number; option?: number; reply?: string } | undefined
 const questionsInChat = computed(() => chatAvailable.value && !trashed.value)
 onMounted(() => {
@@ -3970,7 +3977,7 @@ function answerQuestion(event?: MouseEvent) {
   commentMode.value = false
   if (questionsInChat.value) return void showChat(false)
   if (!event) restoreToolFocus()
-  if (event && decisionRef.value) decisionRef.value.answerFrom(event)
+  if (event && decisionPanel.value) decisionPanel.value.answerFrom(event)
   else decisionCollapsed.value = false
 }
 const docQuestions = shallowRef<{ placed: string[]; shown: string[] }>({ placed: [], shown: [] })
@@ -4689,7 +4696,7 @@ watch(
               <LazyViewerDecision
                 v-if="!editing && decisions && !questionsInChat"
                 :key="`${drop.id}:${drop.version}:${decisionsRevision ?? 0}`"
-                ref="decisionRef"
+                ref="decisionPanel"
                 v-model:collapsed="decisionCollapsed"
                 v-model:shown="shownQuestion"
                 :draft-scope="draftScope"
@@ -5142,13 +5149,23 @@ watch(
         v-show="!phone || chatShown || !reviewTab"
         :key="drop.id"
         ref="chatRef"
+        v-model:shown="shownQuestion"
         :asked-at="decisionsAskedAt"
+        :asker="droppedBy"
+        :busy="deciding"
         :comments="comments"
         :decisions="decisions ?? []"
+        :draft-scope="draftScope"
         :owner="drop.isOwner"
+        :picks="currentPicks"
+        :readonly="!canDecide"
         :variants="variants?.variants"
+        :version="drop.version"
+        @answer="decide"
         @draft-change="trackPageDraft"
+        @edit="editAnswerMessage"
         @open-comment="focusComment"
+        @resolve="resolveQuestionThread"
       >
         <template #agent-mentions="{ activity }">
           <LazyViewerAgentMentions
@@ -5157,28 +5174,6 @@ watch(
             :user-id="me.id"
             :drop-id="drop.id"
             :activity="activity"
-          />
-        </template>
-        <template #decision>
-          <LazyViewerDecision
-            v-if="decisions && questionsInChat"
-            in-chat
-            v-model:shown="shownQuestion"
-            :key="`${drop.id}:${drop.version}:${decisionsRevision ?? 0}`"
-            ref="decisionRef"
-            :draft-scope="draftScope"
-            :busy="deciding"
-            :decisions="decisions"
-            :picks="currentPicks"
-            :readonly="!canDecide"
-            :manage="drop.isOwner"
-            :resolutions="currentResolutions"
-            :threads="currentThreads"
-            :version="drop.version"
-            :votes="currentVotes"
-            @answer="decide"
-            @edit="editAnswerMessage"
-            @resolve="resolveQuestionThread"
           />
         </template>
       </LazyViewerChat>

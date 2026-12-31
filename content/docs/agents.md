@@ -290,6 +290,8 @@ File reads use the same access checks as opening the drop. They require no brows
 
 Every drop has a chat: the conversation on it in the order it happened. A message in the chat is a comment on the whole drop. Comments on a part of the page show there too, with where they point, and so do their replies, the questions an agent asked and the answers people gave.
 
+To answer one message, press the reply button on it, or drag it to the right on a phone. Your message quotes it, and a click on the quote goes back to the original.
+
 An agent reads and writes the chat with one tool, `chat`:
 
 | Input | What it does |
@@ -299,10 +301,11 @@ An agent reads and writes the chat with one tool, `chat`:
 | `message` | Posts this, in Markdown. Without it the call only reads. |
 | `comment` | Posts `message` as a reply to that comment's thread. |
 | `question` | Posts `message` under that question of the current version. |
+| `quickReplies` | Up to 4 emoji shown under a new `message`. One click sends that emoji as the reply. |
 
-It returns `entries`, oldest first, and the next `cursor`. Each entry is a `message` (with `comment` for a new thread or `replyTo` for a reply), a `question` with its options and whether it's still open, or an `answer` with the choices someone picked.
+It returns `entries`, oldest first, and the next `cursor`. Each entry is a `message` (with `comment` for a new thread or `replyTo` for a reply, which names the exact message when it answers one inside a thread), a `question` with its options and whether it's still open, or an `answer` with the choices someone picked.
 
-A comment doesn't oblige the agent to answer. It applies the change, and writes in the chat only when someone asked it something or to say what it changed. When the agent needs you to choose, it asks a [decision](/docs/review#decisions) when it publishes. The question shows in the chat, your answer follows it, and a newer question replaces the one before it.
+A comment doesn't oblige the agent to answer. It applies the change, and writes in the chat only when someone asked it something or to say what it changed. When the agent needs you to choose, it asks a [decision](/docs/review#decisions) when it publishes. The question shows in the chat as a poll, or you can reply to it in your own words. Until you answer, the poll shows who already did but not what they picked. A newer question replaces the one before it.
 
 A reply to the agent or a mention of it [wakes its session](#events). It reads other messages the next time it calls `chat` or `read_drop`.
 

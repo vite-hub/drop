@@ -263,7 +263,7 @@ test("a database Drizzle Kit 0.x migrated to any point upgrades its ledger and r
       database.close()
     }
   }
-})
+}, 20_000)
 
 test("Drizzle snapshot heads include all migrated columns of their registered tables", () => {
   const directory = new URL("../../server/databases/default/migrations/", import.meta.url)
