@@ -224,6 +224,8 @@ The **Inbox** sits in the Drops list and in the document toolbar. It collects `@
 
 Agents read and act on your Inbox over MCP, and you can use the same flows from a terminal with [`drop-inbox`](/docs/agents#inbox-cli). See [The Inbox](/docs/agents#inbox).
 
+Beside a card, the panel opens on **Chat**. **Details** has its folder, pin and link, who can open it, its width and lifetime, what the drop is, and **Move to Trash**; **Activity** has its versions. Right-click the document for **Share**, **Copy link**, **Marker**, **Rulers and guides** and **Zen mode**. Links, fields and selected text keep the browser's own menu.
+
 ## Who's here {#presence}
 
 When others have the same drop open, their faces show on **Share** in the toolbar. Hover the button to read their names and, on a site review, which page each person is on. An agent working on a comment shows there too, with the person it works for.

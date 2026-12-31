@@ -151,19 +151,34 @@ test("a restored timeline tab waits until opened to render its events", async ()
 })
 
 test("a column or window restored from the saved layout shows its content before any tab is opened", async () => {
-  const Workbench = (_, { slots }) => ["review", "diff", "timeline"].map((id) => slots[`surface-${id}`]?.())
+  const Workbench = (_, { slots }) =>
+    ["review", "diff", "timeline", "activity", "details"].map((id) => slots[`surface-${id}`]?.())
   modules["vite-hub/ui"] = { Workbench }
-  const located = { review: { kind: "column", column: 1 }, diff: { kind: "window" }, timeline: { kind: "panel" } }
+  const located = {
+    activity: { kind: "column" },
+    details: { kind: "window" },
+    review: { kind: "column", column: 1 },
+    diff: { kind: "window" },
+    timeline: { kind: "panel" },
+  }
   const restored = layout(() => vue.ref({ locateSurface: (id) => located[id] ?? null }))
   const surface = (name) => (slot) => vue.h("p", `${name} ${slot.placed ? "on screen" : "waits"}`)
   const html = await renderToString(
     vue.h(
       restored,
-      { tab: null, review: true, hasComments: false, ticket: false, chat: false },
-      { review: surface("review"), diff: surface("diff"), timeline: surface("timeline") },
+      { tab: null, review: true, hasComments: false, ticket: false, chat: false, details: true },
+      {
+        activity: surface("activity"),
+        details: surface("details"),
+        review: surface("review"),
+        diff: surface("diff"),
+        timeline: surface("timeline"),
+      },
     ),
   )
   assert.match(html, /review on screen/)
   assert.match(html, /diff on screen/)
+  assert.match(html, /activity on screen/)
+  assert.match(html, /details on screen/)
   assert.doesNotMatch(html, /timeline/, "a tab in the closed panel still waits")
 })

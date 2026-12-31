@@ -25,17 +25,24 @@ const WAIT = 30_000
 const HOLD_MS = Number(process.env.HOLD_MS ?? 5000)
 const BAR = '[role="group"][aria-label="Document tools"]'
 
-async function openInboxTools(page) {
+async function openInboxDetails(page) {
   const panel = page.locator("#drop-review [data-slot=workbench-panel]")
   if (!(await panel.getByRole("tab").first().isVisible()))
     await page.locator(BAR).getByRole("button", { name: "Sidebar" }).click()
-  const tools = panel.getByRole("tab", { name: "Tools" })
-  if (await tools.isVisible()) await tools.click()
+  const details = panel.getByRole("tab", { name: "Details" })
+  if (await details.isVisible()) await details.click()
   else {
     await panel.getByRole("button", { name: "Open tab" }).click()
-    await page.getByRole("menuitem", { name: "Tools" }).click()
+    await page.getByRole("menuitem", { name: "Details" }).click()
   }
-  return panel.locator("[data-phone-actions]")
+  return panel.locator("[data-drop-details]")
+}
+
+async function openDone(page) {
+  await page.keyboard.press("ControlOrMeta+k")
+  await page.getByRole("dialog", { name: "Search" }).getByRole("textbox").fill("Done in Inbox")
+  await page.getByRole("option", { name: "Done in Inbox", exact: true }).click()
+  await page.waitForURL((url) => url.searchParams.get("view") === "done")
 }
 
 const phoneLip = (page) => page.locator("[data-phone-lip]")
@@ -2156,7 +2163,7 @@ await step("22. Open one Inbox thread without reading its neighbour, then switch
   await page.locator("[data-top-nav]").getByRole("button", { name: "Back to Inbox" }).click()
   await button(/Table for two/).waitFor()
   check(!(await button(/both tickets/).count()), "Done only removes the selected thread")
-  await page.getByRole("button", { name: "View done" }).click()
+  await openDone(page)
   await button(/both tickets/).waitFor()
   assert.ok(!(await visibleAction(button("Restore"))))
   await button(/both tickets/).hover()
@@ -2189,7 +2196,7 @@ await step("22. Open one Inbox thread without reading its neighbour, then switch
   await member.close()
 })
 
-await step("23. Read, finish and restore private cards in a filtered Inbox", async (check) => {
+await step("23. Read, finish and restore private cards in the Inbox", async (check) => {
   await owner.grantPermissions(["clipboard-read", "clipboard-write"], { origin: origin.origin })
   const folder = await api(owner, "/api/folders", { title: "Decisions" })
   await api(owner, `/api/drops/${folder.id}`, { share: "private" }, "PATCH")
@@ -2231,13 +2238,7 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
     await releaseTickets.promise
     await route.continue()
   })
-  await page.goto(new URL(`/inbox?folder=${folder.id}`, origin).href)
-  const filter = page.getByRole("button", { name: "Folder: Decisions" })
-  await filter.click()
-  await page.getByRole("option", { name: "All folders" }).click()
-  await page.getByRole("button", { name: "Filter by folder" }).click()
-  await page.getByRole("option", { name: /Decisions/ }).click()
-  await filter.waitFor()
+  await page.goto(new URL("/inbox", origin).href)
   const hotel = page.getByRole("button", { name: /Pick a hotel/ })
   await hotel.waitFor()
   const queue = async () => (await api(owner, "/api/inbox?view=queue")).items
@@ -2284,7 +2285,7 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
       page.waitForResponse(async (response) => {
         const { pathname, searchParams } = new URL(response.url())
         if (pathname !== "/api/inbox" || !response.ok()) return false
-        if (searchParams.get("folder") !== folder.id || searchParams.get("view") !== "pending") return false
+        if (searchParams.get("view") !== "pending") return false
         const { items } = await response.json()
         return items.some((item) => item.id === card.id) === present
       }),
@@ -2304,8 +2305,11 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
   await navigate("j")
   await selected("Pick a hotel")
   await page.locator(BAR).waitFor()
-  await (await openInboxTools(page)).getByRole("button", { name: "Share", exact: true }).click()
-  const panel = page.getByRole("dialog", { name: "Share drop" })
+  check(!(await bar.getByRole("button", { name: "More", exact: true }).count()), "the Inbox has no More menu")
+  await preview("Pick a hotel").click({ button: "right" })
+  const docMenu = page.getByRole("menu", { name: "Document" })
+  await docMenu.getByRole("menuitem", { name: "Open Details" }).click()
+  const panel = page.locator("[data-drop-details]")
   const copy = panel.getByRole("button", { name: "Copy link", exact: true })
   const access = panel.getByRole("radiogroup", { name: "Who can open it" })
   const option = (name) => access.getByRole("radio", { name, exact: true })
@@ -2319,15 +2323,36 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
     ["Restricted", "Copying the link"],
   ]) {
     await option(label).click()
-    await panel.getByRole("status").filter({ hasText: hint }).waitFor()
+    await panel.getByRole("status").filter({ hasText: hint }).first().waitFor()
     await panel.locator('[aria-busy="true"]').waitFor({ state: "hidden" })
     assert.ok(await option(label).isChecked())
     assert.equal(await copy.count(), 1)
     assert.ok(await copy.isEnabled())
   }
-  assert.ok(await panel.getByRole("button", { name: "Copy prompt" }).isVisible(), "Share invites an agent")
+  await panel.getByRole("radiogroup", { name: "Width" }).getByRole("radio", { name: "Wide", exact: true }).click()
+  await panel.getByRole("radiogroup", { name: "Width" }).getByRole("radio", { name: "Readable" }).click()
+  await panel.getByRole("radiogroup", { name: "Lifetime" }).getByRole("radio", { name: "Forever" }).waitFor()
+  check(!(await panel.getByRole("button", { name: /Marker|Rulers|Zen/ }).count()), "page tools stay in the menu")
+  const pageTools = panel.getByText("Page tools", { exact: true })
+  await pageTools.click()
+  for (const name of ["Marker", "Rulers and guides", "Zen mode"]) {
+    await panel.getByRole("button", { name, exact: true }).waitFor()
+  }
+  await pageTools.click()
+  await preview("Pick a hotel").click({ button: "right" })
+  check(!(await docMenu.getByRole("menuitem", { name: "Open Details" }).count()), "the menu skips the tab that is open")
+  await docMenu.getByRole("menuitemradio", { name: "View" }).click()
+  await docMenu.getByRole("status").filter({ hasText: "Sign in to comment" }).waitFor()
+  await docMenu.locator('[aria-busy="true"]').waitFor({ state: "hidden" })
+  check(await docMenu.isVisible(), "choosing access keeps the menu open")
+  await docMenu.getByRole("menuitemradio", { name: "Restricted" }).click()
+  await docMenu.getByRole("status").filter({ hasText: "Copying the link" }).waitFor()
+  await docMenu.locator('[aria-busy="true"]').waitFor({ state: "hidden" })
+  await docMenu.getByRole("menuitem", { name: "Rulers and guides" }).waitFor()
+  await docMenu.getByRole("menuitem", { name: "Zen mode" }).waitFor()
+  await docMenu.getByRole("menuitem", { name: "Marker" }).waitFor()
   await page.keyboard.press("Escape")
-  await panel.waitFor({ state: "hidden" })
+  await docMenu.waitFor({ state: "hidden" })
   try {
     await navigate("j")
     await selected("Book tickets")
@@ -2345,7 +2370,7 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
   await navigate("k")
   await selected("Pick a hotel")
   await preview("Pick a hotel").waitFor()
-  await (await openInboxTools(page)).getByRole("button", { name: /Customize pill/ }).click()
+  await (await openInboxDetails(page)).getByRole("button", { name: /Customize pill/ }).click()
   const shortcut = page.getByLabel("Shortcut for Done")
   assert.equal(await shortcut.inputValue(), "")
   await shortcut.press("j")
@@ -2362,10 +2387,11 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
   await bar.getByRole("button", { name: "Done", exact: true }).click()
   await selected("Book tickets")
   check(await until(async () => (await queue()).length === 1), "reading the next card keeps it pending")
-  await page.getByRole("button", { name: "View done" }).click()
+  await openDone(page)
   await page.getByRole("button", { name: /Pick a hotel/ }).click()
   await bar.getByRole("button", { name: "Restore", exact: true }).click()
   check(await until(async () => (await queue()).length === 2), "Restore returns the card to the queue")
+  await page.getByRole("button", { name: "Show sidebar" }).click()
   await page.getByRole("button", { name: "New drop" }).click()
   await page.getByRole("menuitem", { name: "New message" }).click()
   const subject = page.getByPlaceholder("What it's about")
@@ -2376,6 +2402,7 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
 
 await step("24. Docs stays expanded without changing the saved sidebar preference", async (check) => {
   const page = await tab(owner)
+  await owner.clearCookies({ name: "drop-inbox-sidebar-open" })
   await owner.addCookies([
     { name: "drop-sidebar-nav", value: encodeURIComponent(JSON.stringify({ collapsed: true })), url: origin.href },
   ])
@@ -2390,7 +2417,19 @@ await step("24. Docs stays expanded without changing the saved sidebar preferenc
   await open(page, "/drops", '[role="radiogroup"]')
   await page.getByRole("button", { name: "Show sidebar" }).waitFor()
   await page.keyboard.press("ControlOrMeta+b")
-  await page.getByRole("navigation", { name: "Main" }).waitFor()
+  const main = page.getByRole("navigation", { name: "Main" })
+  await main.waitFor()
+  await open(page, "/inbox", "#inbox-list")
+  check(!(await main.isVisible()), "the Inbox starts with the sidebar folded")
+  await page.getByRole("button", { name: "Show sidebar" }).click()
+  await main.waitFor()
+  await page.reload()
+  await waitForHydration(page, "#inbox-list")
+  await main.waitFor()
+  await page.keyboard.press("ControlOrMeta+b")
+  await main.waitFor({ state: "hidden" })
+  await open(page, "/drops", '[role="radiogroup"]')
+  check(await main.isVisible(), "folding it in the Inbox leaves the other pages alone")
   await page.close()
 })
 

@@ -1,18 +1,28 @@
 <script setup lang="ts">
+import type { SidebarNav } from "~/composables/usePreferences"
 import { DialogRoot, DialogPortal, DialogOverlay, DialogContent, DialogTitle } from "reka-ui"
 defineProps<{ docs?: boolean }>()
 const open = useMobileSidebar()
 const collapsed = useSidebarCollapsed()
+const inboxOpen = useInboxSidebarOpen()
 const { hidden } = useSidebarHidden()
-const settings = useCookie<{ size: number; collapsed: boolean }>("drop-sidebar-nav", {
+const settings = useCookie<SidebarNav>("drop-sidebar-nav", {
   default: () => ({ size: 15, collapsed: false }),
   maxAge: 31536000,
 })
+const savedInboxOpen = useCookie<boolean>("drop-inbox-sidebar-open", { maxAge: 31536000 })
+watch(inboxOpen, (value) => {
+  savedInboxOpen.value = value
+})
 const width = computed({
   get: () => settings.value.size || 15,
-  set: (size) => (settings.value = { size, collapsed: collapsed.value }),
+  set: (size) => {
+    settings.value = { ...settings.value, size }
+  },
 })
-watch(collapsed, (value) => (settings.value = { size: width.value, collapsed: value }))
+watch(collapsed, (value) => {
+  settings.value = { ...settings.value, collapsed: value }
+})
 const [DefineNav, Nav] = createReusableTemplate()
 const mounted = useMounted()
 const wide = useMediaQuery("(min-width: 64rem)")

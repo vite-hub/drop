@@ -20,6 +20,7 @@ async function render({ wide = false, mounted = true, open = false, hidden = fal
     createReusableTemplate,
     useMobileSidebar: () => vue.ref(open),
     useSidebarCollapsed: () => vue.ref(hidden),
+    useInboxSidebarOpen: () => vue.ref(false),
     useSidebarHidden: () => ({ hidden: vue.ref(hidden) }),
     useCookie: () => vue.ref({ size: 15 }),
     useMediaQuery: () => vue.ref(wide),
