@@ -2988,9 +2988,7 @@ async function openLinkedComment() {
   const linked = () => comments.value.find((item) => item.n === n)
   await nextTick()
   if (!linked() || (reply && !linked()?.replies.some(({ id }) => id === reply)))
-    await until(state.comments.status)
-      .not.toBe("pending", { timeout: 10000 })
-      .catch(() => {})
+    await state.comments.refresh({ dedupe: "defer" })
   if (Number(route.query.comment) !== n || (textValue(route.query.reply) ?? "") !== reply) return
   const comment = linked()
   if (!comment || (site && route.query.preview !== undefined && !site.address.value))
