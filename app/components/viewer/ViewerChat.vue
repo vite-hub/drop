@@ -146,7 +146,6 @@ const views = computed(() => [
   ...(thread.value ? [{ id: thread.value, rows: rowsOf(thread.value) }] : []),
 ])
 const opened = ref<string[]>([])
-const threads = computed(() => opened.value.filter((id) => byId.value.has(id)))
 watch(
   () => thread.value !== undefined && !byId.value.has(thread.value),
   (gone) => gone && (thread.value = undefined),
@@ -421,7 +420,7 @@ defineExpose({
       class="flex min-h-0 flex-1 flex-col"
       :data-view="view.id ?? ''"
     >
-      <MessageScroller class="min-h-0 flex-1" :edge-threshold="32">
+      <MessageScroller class="min-h-0 flex-1">
         <ViewerChatScroll ref="scrolls">
           <MessageScrollerContent
             :aria-label="view.id ? 'Thread' : 'Chat'"
@@ -704,7 +703,7 @@ defineExpose({
         @draft-change="(id, pending) => emit('draftChange', id, pending)"
       />
       <ViewerPageComposer
-        v-for="id in threads"
+        v-for="id in opened"
         v-show="id === thread"
         :key="id"
         :ref="(held) => holdComposer(id, held)"

@@ -58,6 +58,7 @@ async function send(sent: CommentComposerSubmit) {
     error.value = `Fill in ${missing.value.join(", ")}.`
     return
   }
+  error.value = undefined
   emit("sent")
   if (pin) return pin(sent.body, sent.files, sent.mentions)
   sending.value++

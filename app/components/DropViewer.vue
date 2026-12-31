@@ -3001,11 +3001,13 @@ watch(
   [() => (site || inInbox.value) && route.query.comment, () => inInbox.value && route.query.reply],
   openLinkedComment,
 )
-if (site)
-  watch(comments, (current, previous) => {
-    const n = Number(route.query.comment)
-    if (n && current.some((item) => item.n === n) && !previous.some((item) => item.n === n)) void openLinkedComment()
-  })
+watch(comments, (current, previous) => {
+  const n = Number(route.query.comment)
+  const replied = (comment: DropComment) => comment.replies.some(({ id }) => id === route.query.reply)
+  const before = previous.find((item) => item.n === n)
+  const linked = n ? current.find((item) => item.n === n) : undefined
+  if (linked && (replied(linked) ? !before || !replied(before) : site && !before)) void openLinkedComment()
+})
 
 async function deleteDrop() {
   if (await remove(drop.value)) await navigateTo("/drops")

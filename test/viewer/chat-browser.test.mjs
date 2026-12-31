@@ -135,6 +135,7 @@ const entry = `
     load: () => (comments.value = written),
     without: (id) => (comments.value = written.filter((comment) => comment.id !== id)),
     leaveThread: () => chatRef.value.leaveThread(),
+    fail: () => chatRef.value.fail(),
     receive: (id, to) => {
       const late = say(id, 0, { body: long, createdAt: Date.now() })
       if (to) comments.value.find((comment) => comment.id === to).replies.push(late)
@@ -277,6 +278,10 @@ test("a question with several answers waits for Send, and hides the count when n
 
 test("Reply quotes the message, Escape cancels it, and the reply names that message", async () => {
   const page = await open("pick")
+  await page.waitForFunction(() => {
+    const viewport = document.querySelector('[data-view=""] [data-slot="message-scroller-viewport"]')
+    return viewport.scrollTop > 0 && viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < 2
+  })
   const reply = page.getByRole("button", { name: "Reply to: Fixed, it keeps one line." })
   await reply.focus()
   const tools = page.locator(".tools", { has: reply })
@@ -409,6 +414,14 @@ test("what you picked waits over the message and goes with it, or leaves with it
   await remove.waitFor({ state: "detached" })
   assert.deepEqual(await sent(page), [{ pin: "The price wraps", body: "Shorter" }])
 
+  const retry = await open("pick")
+  await field(retry).fill("Shorter")
+  await retry.evaluate(() => window.chat.fail())
+  await retry.getByText("Couldn't send. Try again.").waitFor()
+  await field(retry).press("Enter")
+  await retry.getByText("Couldn't send. Try again.").waitFor({ state: "detached" })
+  await retry.close()
+
   const other = await open("pick")
   await other.getByRole("button", { name: "Remove what you picked" }).click()
   await field(other).fill("On the whole drop")
@@ -536,6 +549,31 @@ test("what arrives while you read further up stays unread until you reach the en
   assert.equal(await inSight(page, "next"), true, "at the end, the chat follows")
 }, 30_000)
 
+test("dragging up a little at a time with a finger holds your place", async () => {
+  const page = await open("threads", { hasTouch: true })
+  const viewport = page.locator('[data-view=""] [data-slot="message-scroller-viewport"]')
+  await viewport.evaluate((element) => (element.scrollTop = element.scrollHeight))
+  await settle(page)
+  const client = await page.context().newCDPSession(page)
+  const touch = (type, y) =>
+    client.send("Input.dispatchTouchEvent", { type, touchPoints: y === undefined ? [] : [{ x: 180, y }] })
+  await touch("touchStart", 120)
+  for (let y = 148; y <= 400; y += 28) {
+    await touch("touchMove", y)
+    await page.waitForTimeout(20)
+  }
+  await settle(page)
+  await touch("touchEnd")
+  await page.waitForTimeout(400)
+  const place = async () => Math.round((await page.locator('[data-view=""] [data-message="ship"]').boundingBox()).y)
+  const before = await place()
+  await page.evaluate(() => window.chat.receive("late"))
+  await settle(page)
+  assert.equal(await place(), before)
+  assert.equal(await inSight(page, "late"), false)
+  assert.equal(await page.evaluate(() => window.read.flat().includes("late")), false)
+}, 30_000)
+
 test("a link to an old message stays on it when more arrives, in the chat and in a long thread", async () => {
   const page = await open("threads")
   await page.evaluate(() => window.chat.show("first"))
@@ -645,9 +683,10 @@ test.each([
   30_000,
 )
 
-test("a thread that goes away and comes back keeps its own box", async () => {
+test("a thread that goes away and comes back keeps its own box and what you wrote there", async () => {
   const page = await open("threads")
   await page.getByRole("button", { name: /3 replies/ }).click()
+  await threadField(page).fill("Half a reply")
   await page.keyboard.press("Escape")
   await page.getByRole("button", { name: "Start a thread from: The price wraps on a phone." }).focus()
   await page.keyboard.press("Enter")
@@ -659,6 +698,7 @@ test("a thread that goes away and comes back keeps its own box", async () => {
   await page.waitForFunction(
     () => document.activeElement.checkVisibility() && document.activeElement.matches("textarea"),
   )
+  assert.equal(await page.evaluate(() => document.activeElement.value), "Half a reply")
 }, 30_000)
 
 test("a reply from before the thread offers the thread, as that is where an answer to it goes", async () => {
