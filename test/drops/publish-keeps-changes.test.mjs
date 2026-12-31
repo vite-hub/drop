@@ -37,6 +37,7 @@ for (const [kind, { first, next }] of Object.entries(kinds))
   for (const [name, [change, kept]] of Object.entries(changes))
     test(`a publish keeps what changed while it was saving: the ${name} of ${kind === "app" ? "an app" : "a doc"}`, async () => {
       const { id } = await first()
+      if (name === "address") sql.prepare("UPDATE drops SET slug = NULL WHERE id = ?").run(id)
       state.blob.put = async (...args) => {
         state.blob.put = put
         await updateDrop(await findDrop(id), who, change)

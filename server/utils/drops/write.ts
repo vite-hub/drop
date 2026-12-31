@@ -24,7 +24,7 @@ import type { ServerArchive } from "../app-archive"
 import { clearAgentDraft } from "../agent-drafts"
 import { deleteMarkdownCache } from "../markdown-cache"
 import { appLinkIssues, contentTypeOf } from "#shared/project-bundle"
-import { isPublic, type Share } from "#shared/share"
+import { isPublic, PUBLIC_SHARES, type Share } from "#shared/share"
 import { MAX_KEEP_REASON } from "#shared/expiry"
 import { shareReviewFor } from "../trust"
 import type { Identity } from "../identity"
@@ -139,18 +139,25 @@ function settingsAsked(
   before: DropRow,
   next: DropRow,
   title: string | undefined,
-  input: LifetimeInput & { share?: Share },
+  input: LifetimeInput & { share?: Share; slug?: string },
 ) {
   return {
     title: title?.trim()
       ? next.title
       : sql`CASE WHEN ${drops.title} = ${before.title} THEN ${next.title} ELSE ${drops.title} END`,
-    slug: next.slug === before.slug ? undefined : next.slug,
+    slug:
+      input.slug && slugify(input.slug)
+        ? next.slug
+        : before.slug
+          ? undefined
+          : sql`coalesce(${drops.slug}, ${next.slug})`,
     lifetime: input.lifetime && next.lifetime,
     keepReason: input.lifetime && next.keepReason,
     share: input.share && next.share,
     shareReview: input.share
-      ? next.shareReview
+      ? isPublic(before.share) && isPublic(next.share)
+        ? sql`CASE WHEN ${drops.shareReview} IS ${before.shareReview} OR NOT (${inArray(drops.share, [...PUBLIC_SHARES])}) THEN ${next.shareReview} ELSE ${drops.shareReview} END`
+        : next.shareReview
       : sql`CASE WHEN ${drops.share} = ${before.share} AND ${drops.shareReview} IS ${before.shareReview} THEN ${next.shareReview} ELSE ${drops.shareReview} END`,
   }
 }

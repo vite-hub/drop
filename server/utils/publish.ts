@@ -47,7 +47,14 @@ import { alertPhones } from "./push"
 import { requireMultipart, stagedArchive, type StagedApp } from "./app-upload"
 import { readAppArchive, readServerArchive } from "./app-archive"
 import { perDropOrigins } from "./content-origin"
-import { addedResources, frontmatterResources, resourceList, ResourcesInput, saveResources } from "./resources"
+import {
+  appendResources,
+  addedResources,
+  frontmatterResources,
+  resourceList,
+  ResourcesInput,
+  saveResources,
+} from "./resources"
 import { MAX_DOCUMENT_BYTES, MIB } from "#shared/quotas"
 import { MAX_RESOURCE_URL } from "#shared/resources"
 import { signUpload } from "./uploads"
@@ -572,7 +579,8 @@ async function publishDrop(
     const target = movesTo ?? (previous.parentId ? await requireFolder(previous.parentId, who, event) : null)
     place = await planPlacement(target, previous.id, input.position)
   }
-  let resources = links && addedResources(previous, links)
+  let resources = links
+  if (resources) addedResources(previous, resources)
   const share = input.share ? { share: input.share } : {}
   const life = {
     publicationIntent: input.publicationIntent,
@@ -708,7 +716,10 @@ async function publishDrop(
       if (linked.markdown !== markdown) bytes = new TextEncoder().encode(linked.markdown)
     }
     const listed = MARKDOWN_FILE.test(filename) ? frontmatterResources(new TextDecoder().decode(bytes)) : []
-    if (listed.length) resources = addedResources(previous, [...(links ?? []), ...listed])
+    if (listed.length) {
+      resources = [...(links ?? []), ...listed]
+      addedResources(previous, resources)
+    }
     const created = await createDocDrop(
       who,
       {
@@ -766,7 +777,7 @@ async function publishDrop(
   const fresh = (await findDrop(row.id, event)) ?? row
   if (place) await notifyQueues(event, fresh.parentId)
   if (previous && input.label && permissions(fresh, who).manage) await syncExistingLabel(fresh, input.label)
-  if (resources) await saveResources(fresh, resources)
+  if (resources) fresh.resources = await appendResources(fresh.id, resources)
   const drop = mcpDrop((await withLabels([toSummary(fresh)], [fresh]))[0]!, event.url.origin, fresh)
   const pages = appPaths ? appPageLinks(drop.url, appPaths) : []
   const images = await Promise.all(planned.map((image) => signImageUpload(event, who, row, image)))
