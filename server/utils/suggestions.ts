@@ -5,7 +5,7 @@ import { db } from "vite-hub/database"
 import { requireRateLimit } from "vite-hub/rate-limit"
 import type { AgentMetadata } from "#shared/agent"
 import { joinFrontmatter, splitFrontmatter } from "#shared/frontmatter"
-import { applySuggestion } from "#shared/suggestion"
+import { applySuggestion, replaceSuggestion, suggestionMatches } from "#shared/suggestion"
 import { suggestionAcceptances } from "../databases/default/index"
 import { type DropThread, mappedAnchor, setResolved } from "./comments"
 import { liveRevision } from "./drops/revision"
@@ -47,8 +47,6 @@ export async function appliedSuggestionIds(dropId: string) {
   return new Set(receipts.map(({ id }) => id))
 }
 
-// Verify the source span against the rendered block. A second occurrence may be
-// the only literal match in Markdown when formatting splits the intended quote.
 async function applyMappedSuggestion(
   body: string,
   quote: string,
@@ -56,15 +54,32 @@ async function applyMappedSuggestion(
   anchor: NonNullable<ReturnType<typeof mappedAnchor>>,
 ) {
   const conflict = { error: "Couldn't identify the suggested text in Markdown. Edit the doc instead." }
-  const path = /^article > (p|h[1-6])(?::nth-of-type\((\d+)\))?$/.exec(anchor.selector)
-  if (!path) return conflict
-  const [, tag, occurrence] = path
+  const [root, ...path] = anchor.selector.split(" > ")
+  if (root !== "article" || !path.length) return conflict
   const { parseMarkdown, textContent } = await import("./markdown-document")
   async function block(source: string) {
     const { nodes } = await parseMarkdown(source)
-    const blocks = nodes.filter((node) => Array.isArray(node) && node[0] === tag)
-    const target = blocks[Number(occurrence ?? 1) - 1]
-    return target && textContent(target)
+    let children = [...nodes]
+    let parent = ""
+    for (const [depth, segment] of path.entries()) {
+      const part = /^(\w+)(?::nth-of-type\((\d+)\))?$/.exec(segment)
+      if (!part) return
+      const [, tag, occurrence] = part
+      const blocks = children.filter((node) => Array.isArray(node) && node[0] === tag)
+      if (
+        !blocks.length &&
+        (parent === "li" || parent === "blockquote") &&
+        segment === "p" &&
+        depth === path.length - 1
+      )
+        break
+      const target = blocks[Number(occurrence ?? 1) - 1]
+      if (!Array.isArray(target)) return
+      const [, , ...nested] = target
+      children = nested
+      parent = tag
+    }
+    return children.map(textContent).join("")
   }
   const text = await block(body)
   if (!text) return conflict
@@ -72,15 +87,28 @@ async function applyMappedSuggestion(
   const context = prefix + quote + suffix
   const at = text.indexOf(context)
   if (at < 0 || at !== text.lastIndexOf(context)) return conflict
-  const start = at + prefix.length
-  const marker = crypto.randomUUID()
-  const probe = applySuggestion(body, quote, marker, null)
-  if (
-    "error" in probe ||
-    (await block(probe.body)) !== text.slice(0, start) + marker + text.slice(start + quote.length)
-  )
-    return conflict
-  return applySuggestion(body, quote, suggestion, null)
+  let start = at + prefix.length
+  const matches = suggestionMatches(body, quote)
+  if (!matches.length) return conflict
+  const marker = "\uE000"
+  if (body.includes(marker) || matches.length > 10000) return conflict
+  let cursor = 0
+  const chunks = matches.map((match, index) => {
+    const before = body.slice(cursor, match.index)
+    cursor = match.index + match[0].length
+    return before + marker + index + marker
+  })
+  const marked = await block(chunks.join("") + body.slice(cursor))
+  if (!marked) return conflict
+  let index = -1
+  const restored = marked.replace(new RegExp(marker + "(\\d+)" + marker, "g"), (_, id: string, offset: number) => {
+    if (offset === start) index = Number(id)
+    start += 2 * marker.length + id.length - quote.length
+    return quote
+  })
+  const match = matches[index]
+  if (!match || restored !== text) return conflict
+  return replaceSuggestion(body, match, suggestion)
 }
 
 export async function acceptSuggestion(

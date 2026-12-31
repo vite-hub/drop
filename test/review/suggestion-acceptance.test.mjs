@@ -248,3 +248,17 @@ test("a mapped suggestion can change the verified paragraph", async () => {
   await accept(comment.id)
   assert.equal((await findDrop(doc.id)).version, 2)
 })
+
+test.each([
+  ["article > p:nth-of-type(1)", "Count twelve pigeons.\n\nThe roof holds twelve."],
+  ["article > ul > li", "- Count twelve pigeons."],
+  ["article > ul > li > p", "- Count twelve pigeons."],
+  ["article > blockquote > p", "> Count twelve pigeons."],
+])("a mapped suggestion uses the intended source span for %s", async (selector, body) => {
+  const { doc, comment } = await suggestion(body)
+  sql
+    .prepare(`UPDATE vitehub_comment_threads SET metadata = json_set(metadata, '$."anchor:1"', ?) WHERE id = ?`)
+    .run(selector, comment.id)
+  await accept(comment.id)
+  assert.equal(await readText((await findDrop(doc.id)).blobKey), body.replace("twelve", "fifteen"))
+})

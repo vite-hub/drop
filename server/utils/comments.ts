@@ -487,7 +487,6 @@ export async function openByPage(row: Commented, within?: string) {
 const answeredByAgent = (thread: { messages: { actor?: CommentActor }[] }) =>
   thread.messages.length > 1 && Boolean(thread.messages.at(-1)?.actor)
 
-// Comment metadata holds scalar values. Older publications stored only the selector.
 const storedPosition = v.pipe(v.string(), v.parseJson(), commentPosition)
 
 export function mappedAnchor(thread: DropThread, version: number) {
