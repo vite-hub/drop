@@ -2728,6 +2728,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (e.metaKey || e.ctrlKey || e.altKey || typing || e.defaultPrevented) return;
     // With text selected, C comments on it and E suggests an edit to it: the bar over it is outside the page's focus.
     if (lastQuote && (key === "c" || key === "e")) { e.preventDefault(); return post({ type: "key", key }); }
+    if (key === "c" && !e.shiftKey && !e.repeat && !e.isComposing && !openLayer()) return post({ type: "key", key, tool });
     // Shift+D is Download and D is Draft, so the frame keeps them apart.
     if (key === "d" && e.shiftKey) post({ type: "key", key: "D", tool });
     else if (/^[vrsuxbpatzjklmd?[1-9]$/.test(key) || (tool === "mark" && key === "]")) post({ type: "key", key, tool });

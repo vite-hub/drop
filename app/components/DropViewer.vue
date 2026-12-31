@@ -957,7 +957,11 @@ const pickNote = computed(() => {
 watch(
   () => reviewDraft.images.picks.value.map((pick) => pick.file),
   (files, before) => {
-    if (chatPick.value && autoShot && files.length < before.length && !files.includes(autoShot)) popover.value = null
+    if (!autoShot || files.includes(autoShot)) return
+    const index = before.indexOf(autoShot)
+    if (index < 0) return
+    if (files.length === before.length) autoShot = files[index]!
+    else if (chatPick.value && files.length < before.length) popover.value = null
   },
 )
 async function showMessage(id: string) {
@@ -4294,6 +4298,10 @@ function folderKey(key: string) {
 }
 function frameShortcut(key: string, under?: ViewerTool) {
   if (isApp.value && (under ?? "browse") === "browse") return false
+  if (key === "c" && under !== undefined) {
+    viewerShortcuts.c?.()
+    return true
+  }
   if (key === "Escape" && draftMode.value) {
     draftMode.value = false
     return true

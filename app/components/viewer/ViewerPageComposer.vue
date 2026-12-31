@@ -32,7 +32,7 @@ const sending = ref(0)
 watch(
   () => !empty.value || sending.value > 0,
   (pending) => emit("draftChange", draftId, pending),
-  { flush: "sync" },
+  { flush: "sync", immediate: true },
 )
 onBeforeUnmount(() => emit("draftChange", draftId, false))
 watch(missing, () => (error.value = undefined))
