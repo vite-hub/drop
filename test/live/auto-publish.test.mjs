@@ -205,7 +205,13 @@ test("live publication stores comment positions with each version, including the
       { reason: "leave", ifDigest, user: { id: actor.userId }, editors: [{ id: actor.userId }] },
     )
   const moved = "article > p:nth-of-type(3)"
-  const first = await publish((await drafts.document.load(room)).digest, "Same\n\nSame\n\nSame", moved, who)
+  const first = await publish(
+    (await drafts.document.load(room)).digest,
+    "Same\n\nSame\n\nSame",
+    { selector: moved, quoteContext: { prefix: "", suffix: " stop." } },
+    who,
+  )
+  assert.equal((await listComments(await findDrop(id), readerOf(who)))[0].selector, moved)
   const unchanged = await publish(first.digest, "Same\n\nSame\n\nSame", null, who)
   assert.equal(unchanged.digest, first.digest)
   assert.equal((await listComments(await findDrop(id), readerOf(who)))[0].detached, true)

@@ -67,6 +67,7 @@ async function applyMappedSuggestion(
       const part = /^(\w+)(?::nth-of-type\((\d+)\))?$/.exec(segment)
       if (!part) return
       const [, tag, occurrence] = part
+      if (!tag) return
       const blocks = children.filter((node) => Array.isArray(node) && node[0] === tag)
       if (
         !blocks.length &&

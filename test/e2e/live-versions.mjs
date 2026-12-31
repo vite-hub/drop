@@ -964,28 +964,39 @@ await step("5k. Markdown: a published comment follows its paragraph across reloa
     requestId: crypto.randomUUID(),
   })
   const page = await tab(owner)
-  const edit = async () => {
+  const edit = async (occurrence) => {
     await open(page, `/drops/${doc.id}`)
     await page.locator(BAR).getByRole("button", { name: "More", exact: true }).press("Enter")
     await page.getByRole("menuitem", { name: "Edit document", exact: true }).press("Enter")
     const editor = page.locator(".drop-doc .ProseMirror:focus")
     await editor.waitFor({ timeout: WAIT })
-    return editor
+    // Focus and comment loading are independent. Check the actual occurrence before changing the document.
+    await page.waitForFunction(
+      (n) => {
+        const [range] = CSS.highlights.get("vh-comment") ?? []
+        const paragraph = document.querySelector(`.drop-doc .ProseMirror > p:nth-of-type(${n})`)
+        return paragraph && range?.toString() === "Same" && paragraph.contains(range.startContainer)
+      },
+      occurrence,
+      { timeout: WAIT },
+    )
+    return editor.locator(":scope > p").nth(occurrence - 1)
   }
-  const editor = await edit()
-  await editor.evaluate(({ editor }) => {
-    const { doc } = editor.state
-    editor.view.dispatch(editor.state.tr.insert(doc.content.size - 2 * doc.lastChild.nodeSize, doc.lastChild))
+  const second = await edit(2)
+  await second.evaluate((paragraph) => {
+    const { editor } = paragraph.parentElement
+    const start = editor.view.posAtDOM(paragraph, 0) - 1
+    editor.view.dispatch(editor.state.tr.insert(start, editor.state.doc.nodeAt(start)))
   })
   check(
     await until(async () => (await api(owner, path))[0]?.selector.endsWith("p:nth-of-type(3)")),
     "published selector moved",
   )
-  const reopened = await edit()
-  await reopened.evaluate(({ editor }) => {
-    const { doc } = editor.state
-    const end = doc.content.size - doc.lastChild.nodeSize
-    editor.view.dispatch(editor.state.tr.delete(end - doc.lastChild.nodeSize, end))
+  const third = await edit(3)
+  await third.evaluate((paragraph) => {
+    const { editor } = paragraph.parentElement
+    const start = editor.view.posAtDOM(paragraph, 0) - 1
+    editor.view.dispatch(editor.state.tr.delete(start, start + editor.state.doc.nodeAt(start).nodeSize))
   })
   check(
     await until(async () => (await api(owner, path))[0]?.detached),
