@@ -419,6 +419,14 @@ test("a saved follow-up reopens the viewer thread unless it was resolved again",
   )
 })
 
+test("a thread started here stays one before the comments load again", async () => {
+  const { state } = open()
+  state.comments.data.value = [comment("c1", "Check the chart")]
+  answer = (_url, body) => ({ ...reply("r1", body.body), createdAt: 3, replyTo: body.replyTo })
+  await state.addReply("c1", "In a thread", [], [], "c1")
+  await vi.waitFor(() => assert.equal(state.comments.data.value[0].threadedAt, 3))
+})
+
 test("a reply to a waiting comment waits for it, then lands under it", { timeout: 10_000 }, async () => {
   let tries = 0
   answer = (url, body) => {

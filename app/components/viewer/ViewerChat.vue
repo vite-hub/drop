@@ -284,21 +284,18 @@ const log = useTemplateRef<HTMLElement>("log")
 const logVisible = useElementVisibility(log)
 const flashed = ref<string>()
 const endFlash = useTimeoutFn(() => (flashed.value = undefined), 2200, { immediate: false })
-async function jump(id: string) {
+async function show(id: string) {
   flashed.value = undefined
   const item = byId.value.get(id)
   const inThread = item?.kind === "message" ? item.thread : undefined
   if (inThread) enterThread(inThread)
   else thread.value = undefined
+  await until(logVisible).toBe(true)
   if (item && isNew(item)) markRead([item])
   await nextTick()
   void scroll()?.reveal(id, "center")
   flashed.value = id
   endFlash.start()
-}
-async function show(id: string) {
-  await until(logVisible).toBe(true)
-  await jump(id)
 }
 async function open(index: number, option?: number, reply?: string) {
   const decision = props.decisions[index]
@@ -534,7 +531,7 @@ defineExpose({
                           :changes="message.ref.comment.changes"
                         />
                       </button>
-                      <ViewerChatQuote v-if="quote" class="quoted" :item="quote" jumps @click="jump(quote.id)" />
+                      <ViewerChatQuote v-if="quote" class="quoted" :item="quote" jumps @click="show(quote.id)" />
                       <ViewerChatEdit
                         v-if="message.edit && editing === item.id && answerIndex(message) !== undefined"
                         :busy="busy"

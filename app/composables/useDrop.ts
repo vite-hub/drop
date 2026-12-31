@@ -136,6 +136,7 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
         return {
           ...comment,
           ...(reopens ? { resolved: false, resolvedAt: null, resolvedBy: null } : {}),
+          threadedAt: comment.threadedAt ?? (reply.replyTo === threadId ? reply.createdAt : undefined),
           replies: replies.sort((a, b) => a.createdAt - b.createdAt),
         }
       })

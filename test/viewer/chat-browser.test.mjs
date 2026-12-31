@@ -551,6 +551,24 @@ test("a link to an old message stays on it when more arrives, in the chat and in
   assert.equal(await inSight(page, "r5"), false)
 }, 30_000)
 
+test("a link to a thread's reply from the closed chat leaves the chat's new messages unread", async () => {
+  const page = await open("threads")
+  const frame = page.locator(".frame")
+  await settle(page)
+  await frame.evaluate((element) => (element.style.display = "none"))
+  await settle(page)
+  await page.evaluate(() => {
+    window.read.length = 0
+    window.chat.receive("late")
+    void window.chat.show("t1")
+  })
+  await settle(page)
+  await frame.evaluate((element) => (element.style.display = ""))
+  await page.locator('[data-message="t1"][data-flash]').waitFor()
+  await page.getByRole("button", { name: "Back to the chat, 2 new" }).waitFor()
+  assert.deepEqual(await page.evaluate(() => window.read), [["t2", "t3"]])
+}, 30_000)
+
 test("messages that load after the chat opens still get the New line, and a read thread loses its count at once", async () => {
   const page = await open("threads&slow")
   await page.evaluate(() => window.chat.load())
