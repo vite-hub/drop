@@ -268,6 +268,11 @@ test("Reply quotes the message, Escape cancels it, and the reply names that mess
     await Promise.all(bar.getAnimations().map((animation) => animation.finished))
   })
   assert.equal(await tools.evaluate((bar) => getComputedStyle(bar).opacity), "1")
+  const topOfButton = await reply.evaluate((button) => {
+    const { left, top, width } = button.getBoundingClientRect()
+    return document.elementFromPoint(left + width / 2, top + 2)?.closest("button") === button
+  })
+  assert.equal(topOfButton, true)
   await page.keyboard.press("Enter")
   const cancel = page.getByRole("button", { name: "Cancel the reply" })
   await cancel.waitFor()
@@ -495,9 +500,13 @@ test("going back leaves the chat where it was, and a link to a reply opens its t
   const words = page.getByRole("button", { name: /1 reply/ })
   await words.scrollIntoViewIfNeeded()
   await viewport.hover()
+  const start = await viewport.evaluate((element) => element.scrollTop)
   await page.mouse.wheel(0, -60)
-  await page.waitForTimeout(100)
-  const before = await viewport.evaluate((element) => element.scrollTop)
+  await page.waitForFunction(
+    ([element, top]) => element.scrollTop === top - 60,
+    [await viewport.elementHandle(), start],
+  )
+  const before = start - 60
   await words.click()
   await page.keyboard.press("Escape")
   await field(page).waitFor()

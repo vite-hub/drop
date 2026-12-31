@@ -559,37 +559,37 @@ defineExpose({
                         </div>
                       </template>
                     </template>
-                    <span v-if="reply && editing !== item.id" class="tools">
-                      <button
-                        v-if="message?.edit && !readonly"
-                        aria-label="Edit your message"
-                        :disabled="busy"
-                        title="Edit"
-                        type="button"
-                        @click="editing = item.id"
-                      >
-                        <Icon name="i-mingcute-edit-2-line" />
-                      </button>
-                      <button
-                        v-if="starts"
-                        :aria-label="`${message?.threaded ? 'Reply in the thread of' : 'Start a thread from'}: ${chatText(item)}`"
-                        :title="message?.threaded ? 'Reply in thread' : 'Start a thread'"
-                        type="button"
-                        @click="openThread(starts)"
-                      >
-                        <Icon name="i-mingcute-message-4-line" />
-                      </button>
-                      <button
-                        v-if="!starts || !message?.threaded"
-                        :aria-label="`Reply to: ${chatText(item)}`"
-                        title="Reply"
-                        type="button"
-                        @click="replyTo(item.id)"
-                      >
-                        <Icon name="i-mingcute-corner-up-left-line" />
-                      </button>
-                    </span>
                   </BubbleContent>
+                  <span v-if="reply && editing !== item.id" class="tools">
+                    <button
+                      v-if="message?.edit && !readonly"
+                      aria-label="Edit your message"
+                      :disabled="busy"
+                      title="Edit"
+                      type="button"
+                      @click="editing = item.id"
+                    >
+                      <Icon name="i-mingcute-edit-2-line" />
+                    </button>
+                    <button
+                      v-if="starts"
+                      :aria-label="`${message?.threaded ? 'Reply in the thread of' : 'Start a thread from'}: ${chatText(item)}`"
+                      :title="message?.threaded ? 'Reply in thread' : 'Start a thread'"
+                      type="button"
+                      @click="openThread(starts)"
+                    >
+                      <Icon name="i-mingcute-message-4-line" />
+                    </button>
+                    <button
+                      v-if="!starts || !message?.threaded"
+                      :aria-label="`Reply to: ${chatText(item)}`"
+                      title="Reply"
+                      type="button"
+                      @click="replyTo(item.id)"
+                    >
+                      <Icon name="i-mingcute-corner-up-left-line" />
+                    </button>
+                  </span>
                 </Bubble>
                 <div v-if="chips && reply" aria-label="Quick replies" class="chips" role="group">
                   <button

@@ -80,7 +80,7 @@
   min-width: 0;
   overflow: hidden;
   opacity: 0;
-  translate: -4px 0;
+  translate: -4px 1px;
   text-indent: 5px;
 }
 
@@ -97,7 +97,7 @@
 
 .typeset .drop-draft-label:is(:hover, :focus-visible) > span {
   opacity: 1;
-  translate: 0;
+  translate: 0 1px;
 }
 
 .typeset .drop-draft-hint {
