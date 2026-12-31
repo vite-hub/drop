@@ -3094,7 +3094,7 @@ function dropPalette() {
       label: "Details",
       suffix: `dropped ${timeAgo(drop.value.createdAt, now.value)}`,
       icon: "i-mingcute-information-line",
-      onSelect: usage.palette("details", showDetails),
+      onSelect: usage.palette("details", () => (panelTools.value ? openSidebar("details") : showDetails())),
     },
   ]
 
