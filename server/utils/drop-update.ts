@@ -34,6 +34,12 @@ import { shareReviewFor } from "./trust"
 
 export type DropChange = v.InferOutput<typeof DropPatchSchema>
 
+export function requireMovable(found: DropRow, folder: string | null) {
+  if (isAttachment(found)) throw new HTTPError({ status: 404, statusText: "No drop with that id." })
+  if (found.role && (folder || null) !== found.parentId)
+    throw new HTTPError({ status: 400, statusText: "Browser notes cannot be moved to another folder." })
+}
+
 export async function updateDrop(found: DropRow, who: Identity, { agent, ...body }: DropChange, event?: H3Event) {
   const can = permissions(found, who)
   const onlyTrash = body.trashed === true && Object.keys(body).length === 1
@@ -57,8 +63,7 @@ export async function updateDrop(found: DropRow, who: Identity, { agent, ...body
     throw new HTTPError({ status: 400, statusText: "Only links have an address to change." })
   if (found.role && body.share !== undefined && body.share !== "private")
     throw new HTTPError({ status: 400, statusText: "Browser notes must stay private." })
-  if (found.role && body.folder !== undefined && (body.folder || null) !== found.parentId)
-    throw new HTTPError({ status: 400, statusText: "Browser notes cannot be moved to another folder." })
+  if (body.folder !== undefined) requireMovable(found, body.folder)
   const { days } = expiryPolicy(event)
   const now = Date.now()
   const target = body.folder ? await requireFolder(body.folder, who, event, found) : null

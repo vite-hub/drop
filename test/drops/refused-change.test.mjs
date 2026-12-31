@@ -63,3 +63,13 @@ test("publishing a version into a folder that is gone publishes nothing", async 
   assert.equal(moved.version, 2, moved.message)
   assert.equal(sql.prepare("SELECT parent_id FROM drops WHERE id = ?").get(first.id).parent_id, "box")
 })
+
+test("publishing a version cannot move a browser note", async () => {
+  const first = await createDocDrop(who, { filename: "plan.md", bytes: new TextEncoder().encode("# Plan\n\nOne") })
+  sql.prepare("UPDATE drops SET role = 'notes' WHERE id = ?").run(first.id)
+  const before = saved()
+  const next = { previous: first.id, base: 1, markdown: "# Plan\n\nTwo", changelog: "Second" }
+  const result = toolResult(await callTool(publish, { ...next, folder: "box" }))
+  assert.match(result.message, /Browser notes cannot be moved/)
+  assert.deepEqual(saved(), before)
+})

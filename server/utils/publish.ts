@@ -31,7 +31,7 @@ import {
   toSummary,
 } from "./drops"
 import { liveRevision } from "./drops/revision"
-import { updateDrop } from "./drop-update"
+import { requireMovable, updateDrop } from "./drop-update"
 import { embedSection, embedWarnings, privateEmbeds } from "./embed-access"
 import { planPlacement, requireFolder } from "./folders"
 import type { Identity } from "./identity"
@@ -562,6 +562,7 @@ async function publishDrop(
       status: 400,
       message: `previous is a ${previous.kind}, which has no versions. Change it with update_drop.`,
     })
+  if (previous && input.folder) requireMovable(previous, input.folder)
   const movesTo = previous && input.folder ? await requireFolder(input.folder, who, event, previous) : null
   let place = placeNew
   if (previous && input.position) {
