@@ -73,6 +73,18 @@ const workspace = computed(() => [
         },
       ]
     : []),
+  ...(me.value?.homeLink
+    ? [
+        {
+          label: me.value.homeLink.label,
+          icon: "i-mingcute-home-4-line",
+          activeIcon: "i-mingcute-home-4-fill",
+          to: me.value.homeLink.href,
+          external: true,
+          active: false,
+        },
+      ]
+    : []),
 ])
 
 function toggleTeam() {
