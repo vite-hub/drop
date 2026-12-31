@@ -464,6 +464,24 @@ await step("4b. Markdown: a second multi-select poll opens on its own message in
   check(await until(() => linked.isVisible()), "the second question lights up again with Chat already mounted")
 })
 
+await step("4c. Markdown: a drop with an unread reply hydrates as the server rendered it", async (check) => {
+  const doc = await publish(owner, "Commented plan", V1)
+  const comment = { kind: "page", selector: "", ox: 0, oy: 0, body: "A comment of the owner's" }
+  const thread = await api(owner, `/api/drops/${doc.id}/comments`, comment)
+  await api(guest, `/api/comments/${thread.id}/replies`, { body: "A reply its owner hasn't read" })
+  const page = await tab(owner)
+  const mismatches = []
+  page.on("console", (message) => {
+    if (message.text().includes("Hydration")) mismatches.push(message.text())
+  })
+  // The Inbox loads in the browser only, and its button in the pill hydrates after the list is there.
+  await open(page, `/drops/${doc.id}`)
+  const unread = page.locator(BAR).getByRole("button", { name: "Inbox, unread notification" })
+  check(await until(() => unread.isVisible()), "the Inbox button shows the unread reply")
+  check(!mismatches.length, `the page hydrates without mismatches (${mismatches[0]})`)
+  await page.close()
+})
+
 await step("5. Markdown: a dismissed editor stays closed after a publish", async (check) => {
   const { reader, writer, next } = await openReaders(V1, { ownerQuery: "?edit=1" })
   const editor = writer.locator(".drop-doc .ProseMirror")
