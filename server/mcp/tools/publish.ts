@@ -1,5 +1,6 @@
 import { AgentKey } from "../mentions"
 import { sessionHash } from "../../utils/agent-mentions"
+import { toolInput } from "../input"
 import { toStandardJsonSchema } from "@valibot/to-json-schema"
 import { defineMcpTool } from "nitro-mcp-toolkit"
 import * as v from "valibot"
@@ -15,7 +16,7 @@ export default defineMcpTool({
   annotations: { readOnlyHint: false, destructiveHint: true },
   inputSchema: toStandardJsonSchema(
     v.pipe(
-      v.strictObject({ ...PublishInput.entries, agentKey: v.optional(AgentKey) }),
+      toolInput({ ...PublishInput.entries, agentKey: v.optional(AgentKey) }),
       v.metadata({
         anyOf: [{ required: ["note"] }, { required: ["changelog"] }],
       }),

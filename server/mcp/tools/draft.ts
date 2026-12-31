@@ -1,6 +1,6 @@
+import { toolInput } from "../input"
 import { toStandardJsonSchema } from "@valibot/to-json-schema"
 import { defineMcpTool } from "nitro-mcp-toolkit"
-import * as v from "valibot"
 import { AGENT_DRAFT_IDLE_MS, AgentDraftInput, writeAgentDraft } from "../../utils/agent-drafts"
 import { requireIdentity } from "../../utils/identity"
 
@@ -9,7 +9,7 @@ export default defineMcpTool({
   title: "Show a draft of a doc's next version",
   description: `Show readers a live draft of a Markdown revision. After each section send previous, base, the whole Markdown so far and agent. The link keeps the published version. Publishing with previous and base removes the draft. Idle drafts expire after ${AGENT_DRAFT_IDLE_MS / 60_000} minutes. For first versions or without Realtime, use publish.`,
   annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
-  inputSchema: toStandardJsonSchema(v.strictObject(AgentDraftInput.entries)),
+  inputSchema: toStandardJsonSchema(toolInput(AgentDraftInput.entries)),
   handler: async (input, event) => {
     const who = await requireIdentity(event)
     const draft = await writeAgentDraft(who, input, event)

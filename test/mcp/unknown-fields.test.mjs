@@ -5,7 +5,6 @@ import { H3Event, toResponse } from "vite-hub/server"
 import { insertDrop, migrate, reset, sql, state, who } from "../cost/harness.mjs"
 import { mcpClient, toolResult } from "./client.mjs"
 
-const { default: nameUnknownFields } = await import("../../server/plugins/unknown-fields.ts")
 const { MCP_INSTRUCTIONS } = await import("../../shared/mcp.ts")
 const { siteCommentTools } = await import("../../server/mcp/site-comments.ts")
 const { default: dropPatch } = await import("../../server/api/drops/[id].patch.ts")
@@ -19,7 +18,6 @@ const callTool = mcpClient(tools)
 // A field a tool ignores looks to its caller like one it applied: update_drop with `visibility: "private"` used to answer
 // "Updated" about a drop it had left public.
 migrate()
-await nameUnknownFields()
 beforeEach(() => {
   reset()
   insertDrop("doc")

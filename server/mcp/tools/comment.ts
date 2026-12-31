@@ -1,4 +1,5 @@
 import { registerWriter } from "../../utils/agent-mentions"
+import { toolInput } from "../input"
 import { toStandardJsonSchema } from "@valibot/to-json-schema"
 import { defineMcpTool } from "nitro-mcp-toolkit"
 import * as v from "valibot"
@@ -17,7 +18,7 @@ export default defineMcpTool({
     "Start a Markdown review thread. Pass base from read_drop. Quote exact words to suggest a replacement (empty deletes).",
   annotations: { readOnlyHint: false, destructiveHint: false },
   inputSchema: toStandardJsonSchema(
-    v.strictObject({
+    toolInput({
       id: v.string(),
       base: v.pipe(v.number(), v.integer(), v.minValue(1)),
       body: v.pipe(v.string(), v.minLength(1), v.maxLength(4000)),

@@ -1,3 +1,4 @@
+import { toolInput } from "../input"
 import { toStandardJsonSchema } from "@valibot/to-json-schema"
 import { defineMcpTool } from "nitro-mcp-toolkit"
 import * as v from "valibot"
@@ -16,7 +17,7 @@ export default defineMcpTool({
     "Use connect with id after a browser publish to receive feedback. List with id registers for mentions only. Claim a delivery before work. Ack with the returned receipt after verification.",
   annotations: { readOnlyHint: false, destructiveHint: false },
   inputSchema: toStandardJsonSchema(
-    v.strictObject({
+    toolInput({
       key: AgentKey,
       id: v.optional(v.string()),
       agent: v.optional(WriterAgentInput),
