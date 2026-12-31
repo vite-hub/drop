@@ -755,7 +755,7 @@ async function connect({ args, values, env, fetch, stdin, store, service, out })
   out(
     [
       `Connected ${HARNESS[agent] ?? "app"} session ${session}.`,
-      `Its key is in ${store.file(session)}. The session passes it as agentKey when it publishes or writes on Drop.`,
+      `Its key is in ${store.file(session)}. The session passes it as agentKey to publish, reply, chat and comment, and to no other tool.`,
       unreachable(binding, store) ?? listener,
     ].join("\n"),
   )

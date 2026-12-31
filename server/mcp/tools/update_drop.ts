@@ -1,3 +1,4 @@
+import { toolInput } from "../input"
 import { toStandardJsonSchema } from "@valibot/to-json-schema"
 import { HTTPError } from "vite-hub/server"
 import { defineMcpTool } from "nitro-mcp-toolkit"
@@ -33,7 +34,7 @@ export default defineMcpTool({
     "Change sharing, title, slug, lifetime, folder, position, order or resource links. Edit a link's address or note. Move to Trash for 15 days or restore. Folder sharing, lifetime and Trash apply to all its contents. Only people delete permanently or describe team folders. Use resolves to close completed comments on sites, boards and links.",
   annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
   inputSchema: toStandardJsonSchema(
-    v.object({
+    toolInput({
       id: v.pipe(
         v.string(),
         v.description(
