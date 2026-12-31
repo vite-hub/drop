@@ -81,7 +81,7 @@ On a computer, the drops in a folder appear as tabs in folder order. Click a tab
 
 Click **Canvas** to see all the drops side by side. Drag to pan, scroll to zoom, or click **Fit** to see everything again. Click a card to open that drop. This browser remembers where you were and how far you zoomed in for each folder.
 
-Zen mode hides the tabs. Unfold the toolbar from its handle to see the count and chevrons. On a phone, tap the dots below the toolbar to reveal them. When the tabs are hidden, press the count or <kbd>[</kbd> to list the drops.
+Zen mode hides the tabs. Unfold the toolbar from its handle to see the count and chevrons. On a phone, tap the dots below the toolbar to reveal them. Press the count or <kbd>[</kbd> to list the drops. Under the list, **Copy folder** copies the folder's name and drops as Markdown links, and **Copy folder link** copies its share link. Copying doesn't change who can open them.
 
 In the folder's list, each task says where it stands under its name: the first unanswered question, with `+N` if more are waiting, or else the latest answer and whether it's approved. Older answers and approvals show which version they apply to.
 
