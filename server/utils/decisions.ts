@@ -149,7 +149,6 @@ export async function decisionsOf(
     count ? threadsOf(row.id, who, owner ? messagesSince : 0) : new Map<string, DropPickMessage[]>(),
     count ? resolutionsOf(row.id, who) : new Map<string, DropThreadResolution>(),
   ])
-  // A reply can also be the pick text. Keep both copies identical so chat shows it once.
   const messages = [...threads.values()].flat()
   const named = await nameAgents(messages)
   if (named !== messages) {
