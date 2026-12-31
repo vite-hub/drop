@@ -49,7 +49,7 @@ test("Draft stays in the menu by default, and a saved copy of the old default mo
     bar: ["comments", "share", "draft", "done"],
     named: ["comments", "share", "draft", "done"],
   }
-  assert.deepEqual(currentPill(saved).bar, ["copy-prompt", "comments", "agent", "share", "done"])
+  assert.deepEqual(currentPill(saved).bar, ["copy-prompt", "comments", "share", "done"])
   assert.deepEqual(currentPill(saved).named, ["comments", "share", "done"])
   for (const custom of [
     { ...saved, named: saved.named.filter((id) => id !== "share") },
@@ -61,15 +61,19 @@ test("Draft stays in the menu by default, and a saved copy of the old default mo
   assert.deepEqual(currentPill(chosen).bar, ["copy-prompt", "share", "draft"])
 })
 
-test("Sidebar joins the pill for a saved copy of the old default and for nobody who customized it", () => {
-  assert.deepEqual(PILL_DEFAULT.bar, ["copy-prompt", "comments", "agent", "share", "done"])
+test("Sidebar leaves the pill for a saved copy of the old default and stays for whoever customized it", () => {
+  assert.deepEqual(PILL_DEFAULT.bar, ["copy-prompt", "comments", "share", "done"])
   const saved = {
     order: PILL_ACTIONS.filter((id) => id !== "copy-prompt"),
-    bar: ["comments", "share", "done"],
+    bar: ["comments", "agent", "share", "done"],
     named: ["comments", "share", "done"],
   }
-  assert.deepEqual(currentPill(saved).bar, ["copy-prompt", "comments", "agent", "share", "done"])
-  assert.deepEqual(currentPill({ ...saved, bar: ["comments", "done"] }).bar, ["copy-prompt", "comments", "done"])
+  assert.deepEqual(currentPill(saved).bar, PILL_DEFAULT.bar)
+  assert.deepEqual(
+    currentPill({ ...saved, order: PILL_ACTIONS, bar: ["copy-prompt", ...saved.bar] }).bar,
+    PILL_DEFAULT.bar,
+  )
+  assert.deepEqual(currentPill({ ...saved, named: ["comments"] }).bar, ["copy-prompt", ...saved.bar])
 })
 
 test("Done is unbound until the user picks a letter or Shift and a letter", () => {

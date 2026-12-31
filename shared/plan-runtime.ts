@@ -2610,6 +2610,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (m.type === "pen") setPen(m);
     if (m.type === "swipe") { swipeOn = m.on === true; if (!swipeOn) stopSwipe(); }
     if (m.type === "menu") menuOn = m.on === true;
+    if (m.type === "pick-at") { const r = elementAt(m.x, m.y).getBoundingClientRect(); finishArea(r.left, r.top, r.right, r.bottom); }
     // The only listener here that can stop a scroll, so it is on the page just while Drop takes the pull.
     if (m.type === "pull") {
       const zone = Number(m.zone) > 0 ? Number(m.zone) : 0;

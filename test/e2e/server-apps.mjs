@@ -473,12 +473,10 @@ for (const engine of (process.env.ENGINES ?? "chromium,firefox,webkit").split(",
         await until(() => new URL(page.url()).searchParams.get("path") === "/about"),
         `the viewer follows the app to /about (${page.url()})`,
       )
-      await page
-        .getByRole("button", { name: /^Comments/ })
-        .first()
-        .click()
+      await page.locator('[data-usage="comments"]').first().click()
+      await page.getByRole("group", { name: "Point at the page" }).getByRole("button", { name: "Box" }).click()
       await page.mouse.click(...(await at(240, 230)))
-      const field = page.getByRole("region", { name: "New comment" }).getByRole("textbox", { name: "Comment" })
+      const field = page.getByRole("textbox", { name: "Message" })
       const opened = await field.waitFor({ timeout: WAIT }).then(
         () => true,
         () => false,

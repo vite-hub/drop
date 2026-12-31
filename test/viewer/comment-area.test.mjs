@@ -46,11 +46,13 @@ function viewer(kind = "markdown", optionsOverride = {}) {
   const scope = effectScope()
   scopes.push(scope)
   const shots = []
+  const reviewOpen = ref(false)
   const options = {
     drop: ref({ kind, canComment: true }),
     editing: ref(false),
     enabled: ref(true),
-    reviewOpen: ref(false),
+    reviewOpen,
+    draftOpen: reviewOpen,
     shot: (file) => shots.push(file),
     shots,
     ...optionsOverride,

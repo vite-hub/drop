@@ -3,6 +3,7 @@ import type { CommentAttachment, DropComment, DropDecision, DropPick, DropPickMe
 type Decision = DropDecision & { pick: DropPick | null; thread: DropPickMessage[] }
 type Variant = { id: string; label: string }
 
+export type PickMode = "box" | "draw" | "design"
 export type ChatSpeaker = { name: string; image?: string | null; agent?: boolean }
 export type ChatReplyTarget = { comment: string; message?: string } | { question: number; message?: string }
 

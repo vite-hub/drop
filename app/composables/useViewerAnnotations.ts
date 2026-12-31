@@ -71,6 +71,7 @@ export function useViewerAnnotations(options: {
   enabled?: Ref<boolean>
   canvas?: Readonly<Ref<boolean>>
   reviewOpen?: Ref<boolean>
+  draftOpen?: Ref<boolean>
   shot?: (file: File | null) => void
   onPageClick?: () => void
   onMoveOver?: () => void
@@ -288,7 +289,7 @@ export function useViewerAnnotations(options: {
   }
   const draftingArea = computed(
     () =>
-      (options.reviewOpen?.value ?? true) &&
+      (options.draftOpen?.value ?? true) &&
       popover.value?.type === "new" &&
       ["area", "image"].includes(popover.value.pending.kind),
   )
@@ -506,7 +507,7 @@ export function useViewerAnnotations(options: {
     shotTaken = true
   }
   const imageDraft = computed(() =>
-    (options.reviewOpen?.value ?? true) &&
+    (options.draftOpen?.value ?? true) &&
     popover.value?.type === "new" &&
     popover.value.pending.kind === "image" &&
     popover.value.pending.ow

@@ -61,7 +61,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
     shortcuts: [
       { keys: ["c"], label: "Comment, or quote the selected text", on: "comments" },
       { keys: ["r"], label: "Comment on an area", on: "area" },
-      { keys: ["b"], label: "Marker", on: "mark" },
+      { keys: ["b"], label: "Draw on the page", on: "mark" },
       { keys: ["@"], label: "Mention someone", where: "The message box, signed in", on: "mention" },
       { keys: ["enter"], label: "Send", where: "The message box", on: "chat" },
     ],

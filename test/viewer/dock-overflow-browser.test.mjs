@@ -314,7 +314,7 @@ const entry = `
               ref: (it) => (window.pill = it), decisions: questions, picks: picks.value, votes: votes(), version: 1, threads, busy: busy.value, onAnswer: answerQuestion,
               ...(mobileModal ? { fullScreenOnPhone: true, collapsed: collapsed.value, "onUpdate:collapsed": value => (collapsed.value = value) } : {}),
             }),
-            params.has("general") ? Vue.h(PageTab, { comments: [], canComment: !withPrompt || commenting.value, mode: withPrompt && commenting.value, visible: true }) : null,
+            params.has("general") ? Vue.h(PageTab, { comments: [], canComment: !withPrompt || commenting.value, visible: true }) : null,
             params.has("variants") && !canvas.value ? Vue.h(ItemsTab, { state: { canvas: false, zoom: 100, current: shownVariant.value, variants: items }, onCommand: step }) : null,
           ],
           toolbar: () => withPrompt ? Vue.h("button", { onClick: () => { commenting.value = !commenting.value } }, "Comments") : params.has("variants") ? [
@@ -383,7 +383,6 @@ const entry = `
             ref: pageTabRef,
             comments: wholePage,
             canComment: !withPrompt || commenting.value,
-            mode: withPrompt && commenting.value,
             visible: pageTabVisible.value,
             draftKey: appPage.value,
             onDraftChange: (id, pending) => { if (pending) drafts.add(id); else drafts.delete(id) },
@@ -624,7 +623,6 @@ test("opening another question's row preserves each written draft", async () => 
   assert.equal(await input.inputValue(), "")
   await input.fill("Second draft")
   await row("Comments").click()
-  await page.getByRole("textbox", { name: "Comment on this item" }).waitFor()
   assert.equal(await page.getByRole("region", { name: "Questions" }).isVisible(), false)
   await row("Comments").click()
   assert.equal(await input.inputValue(), "Second draft")
@@ -2217,13 +2215,12 @@ test("in comment mode the tab behind the pill opens a box: Enter sends a page co
   }
 }, 30_000)
 
-test("Comments focuses the page field without the Page tab and keeps unsent text across toggles", async () => {
+test("Comments keeps the pill's colors and icon, and marks itself while it's on", async () => {
   await using browser = await chromium.launch()
   const page = await browser.newPage({ reducedMotion: "reduce" })
   page.setDefaultTimeout(5000)
   await openDock(page, "?prompt&composer=1")
   const comments = page.getByRole("button", { name: /^Comments/ })
-  const field = page.getByRole("textbox", { name: "Comment on this item" })
   const pill = await comments.evaluate((button) => {
     const bar = getComputedStyle(button.closest('[data-slot="page-pill"]'))
     const action = getComputedStyle(button)
@@ -2240,41 +2237,13 @@ test("Comments focuses the page field without the Page tab and keeps unsent text
   await comments.click()
   assert.equal(await comments.locator("svg").count(), 0)
   await page.getByRole("button", { name: "Hide comments", exact: true }).waitFor()
-  await field.waitFor()
   const active = await comments.evaluate((button) => {
     const { backgroundColor, outlineStyle } = getComputedStyle(button)
     return { backgroundColor, outlineStyle }
   })
   assert.deepEqual(active, { backgroundColor: "rgba(255, 255, 255, 0.14)", outlineStyle: "none" })
-  const card = page.getByRole("region", { name: "Comments on the whole page" })
-  assert.equal(await card.evaluate((node) => getComputedStyle(node).borderRadius), "18px")
-  for (const [scheme, edge] of [
-    ["dark", "rgba(255, 255, 255, 0.16)"],
-    ["light", "rgba(0, 0, 0, 0.12)"],
-  ]) {
-    const shadow = await card.evaluate((node, value) => {
-      document.documentElement.style.colorScheme = value
-      return getComputedStyle(node).boxShadow
-    }, scheme)
-    assert.ok(shadow.includes(edge), shadow)
-  }
-  assert.equal(await page.evaluate(() => document.activeElement.getAttribute("aria-label")), "Comment on this item")
-  assert.equal(await page.locator("[data-page-tab-trigger]").isVisible(), false)
-  assert.equal(await page.getByRole("list", { name: "Comments on the whole page" }).isVisible(), false)
-  await field.fill("Keep this")
-  await page.mouse.click(10, 10)
-  assert.equal(await field.isVisible(), true)
   await comments.click()
-  await field.waitFor({ state: "hidden" })
-  await comments.click()
-  await field.waitFor()
-  assert.equal(await page.evaluate(() => document.activeElement.getAttribute("aria-label")), "Comment on this item")
-  assert.equal(await field.inputValue(), "Keep this")
-  await field.press("Enter")
-  assert.deepEqual(await page.evaluate(() => window.sent), [{ kind: "page", body: "Keep this", files: 0 }])
-  assert.equal(await field.isVisible(), true)
-  await field.press("Escape")
-  await page.getByRole("button", { name: /^1 comment on the whole page/ }).waitFor()
+  await page.keyboard.press("Escape")
   await comments.focus()
   assert.equal(await comments.evaluate((button) => getComputedStyle(button).outlineWidth), "1px")
 }, 30_000)

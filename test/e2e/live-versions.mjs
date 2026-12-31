@@ -27,8 +27,7 @@ const BAR = '[role="group"][aria-label="Document tools"]'
 
 async function openInboxDetails(page) {
   const panel = page.locator("#drop-review [data-slot=workbench-panel]")
-  if (!(await panel.getByRole("tab").first().isVisible()))
-    await page.locator(BAR).getByRole("button", { name: "Sidebar" }).click()
+  if (!(await panel.getByRole("tab").first().isVisible())) await page.locator("[data-panel-toggle]").click()
   const details = panel.getByRole("tab", { name: "Details" })
   if (await details.isVisible()) await details.click()
   else {
@@ -178,8 +177,15 @@ function checkKept(check, state, who) {
 
 const visibleAction = (action) => action.evaluate((el) => el.checkVisibility({ opacityProperty: true }))
 const shot = (page, name) => page.screenshot({ path: `${shots}${name}.png` })
-const commentMode = (page) => page.getByRole("button", { name: /^Comments/ }).first()
-const newComment = (page) => page.getByRole("region", { name: "New comment" }).getByRole("textbox", { name: "Comment" })
+const chatButton = (page) => page.locator(`${BAR} [data-usage="comments"]`)
+const message = (page) => page.getByRole("textbox", { name: "Message" })
+const box = (page) =>
+  page.getByRole("group", { name: "Point at the page" }).getByRole("button", { name: "Box", exact: true })
+async function startBox(page) {
+  if (!(await box(page).isVisible())) await chatButton(page).click()
+  if ((await box(page).getAttribute("aria-pressed")) !== "true") await box(page).click()
+}
+const picked = (page) => page.locator("[data-page-composer] img").first().waitFor({ state: "attached", timeout: WAIT })
 
 // The owner publishes; a guest, in a context of their own, reads the public link.
 const owner = await browser.newContext({ viewport: { width: 1400, height: 900 } })
@@ -385,18 +391,18 @@ await step("1. Markdown: both viewers show v2 in place", async (check) => {
 await step("2. Markdown: an open annotation composer holds a publish until it closes", async (check) => {
   const { reader, writer: page, next } = await openReaders(V1)
   await mark(page)
-  if ((await commentMode(page).getAttribute("aria-pressed")) !== "true") await commentMode(page).click()
-  const box = await page.locator("iframe").first().boundingBox()
-  assert.ok(box, "the doc's frame is on the page")
-  await page.mouse.click(box.x + box.width / 2, box.y + 120)
-  await newComment(page).waitFor({ timeout: WAIT })
+  await startBox(page)
+  const area = await page.locator("iframe").first().boundingBox()
+  assert.ok(area, "the doc's frame is on the page")
+  await page.mouse.click(area.x + area.width / 2, area.y + 120)
+  await picked(page)
   const draft = "Half a thought about the first version"
-  await newComment(page).fill(draft)
+  await message(page).fill(draft)
 
   await next(V3)
   await checkHeld(check, reader, page, V1, V3)
   check(
-    (await newComment(page)
+    (await message(page)
       .inputValue()
       .catch(() => "")) === draft,
     "the draft is untouched",
@@ -404,17 +410,18 @@ await step("2. Markdown: an open annotation composer holds a publish until it cl
   await shot(page, "2-held")
 
   await page.keyboard.press("Escape")
-  if ((await commentMode(page).getAttribute("aria-pressed")) === "true") await commentMode(page).click()
-  check(await shows(page, V3), "the new version shows once the composer and comments close")
+  check(await message(page).isVisible(), "Esc takes the picked place out and leaves the chat open")
+  await message(page).fill("")
+  check(await shows(page, V3), "the new version shows once nothing waits in the message box")
   checkKept(check, await kept(page), "/drops")
   await shot(page, "2-applied")
 })
 
 await step("3. Markdown: a whole-page draft holds a publish until the card closes", async (check) => {
   const { reader, writer, next } = await openReaders(V1)
-  const trigger = commentMode(writer)
+  const trigger = chatButton(writer)
   await trigger.click()
-  const field = writer.getByRole("textbox", { name: "Comment on this item" })
+  const field = message(writer)
   const draft = "A whole-page draft about the first version"
   await field.fill(draft)
 
@@ -422,14 +429,13 @@ await step("3. Markdown: a whole-page draft holds a publish until the card close
   await checkHeld(check, reader, writer, V1, V2)
   check((await field.inputValue()) === draft, "the whole-page draft is untouched")
   await trigger.click()
-  check(await shows(writer, V2), "the new version shows after closing the whole-page card")
+  check(await shows(writer, V2), "the new version shows after closing the chat")
   await trigger.click()
-  check((await field.inputValue()) === "", "the old draft cannot be sent on the new version")
+  check((await field.inputValue()) === draft, "the message being written is still in the chat")
 })
 
 async function openChat(page) {
-  await page.locator(BAR).getByRole("button", { name: "Sidebar", exact: true }).click({ timeout: WAIT })
-  await page.locator(".launcher").getByRole("button", { name: "Chat", exact: true }).click({ timeout: WAIT })
+  await chatButton(page).click({ timeout: WAIT })
 }
 
 await step("4. Markdown: a draft answer holds a publish until its reply is cancelled", async (check) => {
@@ -594,7 +600,7 @@ await step("5b. Markdown: click, type, publish in place and comment from the sam
   checkKept(check, await kept(page), "editing")
   const bar = page.locator(BAR)
   check(await visibleAction(bar), "the document tools stay visible")
-  check(await commentMode(page).isVisible(), "Comments stays on the toolbar")
+  check(await chatButton(page).isVisible(), "Chat stays on the toolbar")
   check(await bar.getByRole("button", { name: "More", exact: true }).isVisible(), "More stays on the toolbar")
   check(!(await page.locator("[data-edit-actions]").count()), "there is no separate editor toolbar")
   check(
@@ -617,10 +623,10 @@ await step("5b. Markdown: click, type, publish in place and comment from the sam
     "the caret stayed in place",
   )
   await page.keyboard.type(" Done.")
-  await commentMode(page).click()
-  const field = listField(page)
+  await chatButton(page).click()
+  const field = message(page)
   await field.waitFor({ timeout: WAIT })
-  check(await editor.isVisible(), "Comments opens beside the text being edited")
+  check(await editor.isVisible(), "Chat opens beside the text being edited")
   await field.fill("Ready to go")
   await field.press("Enter")
   check(
@@ -753,15 +759,12 @@ await step("5d. Markdown: typing stays in place and changing pages saves the las
   await next.locator(".empty-document").click()
   await next.locator("drop-comments .ec").waitFor({ state: "visible" })
   await page.keyboard.type("Begin here")
-  await commentMode(page).click()
-  await listField(page).waitFor({ timeout: WAIT })
+  await chatButton(page).click()
+  await message(page).waitFor({ timeout: WAIT })
   check(await saves(other, "Begin here"), "an empty page saves typing even when immediately commenting")
   await page.close()
 })
 
-function listField(page) {
-  return page.locator("[data-slot=comment-panel]").getByRole("textbox")
-}
 function saves(doc, text) {
   return until(async () => (await api(owner, `/api/drops/${doc.id}`)).content.trim() === text)
 }
@@ -798,11 +801,11 @@ await step(
           await until(async () => (await line.innerText()) === expected, 3000),
           `${keys.join(" ")} previewed ${await line.innerText()}, expected ${expected}`,
         )
-        await commentMode(page).click()
+        await chatButton(page).click()
       } finally {
         connect()
       }
-      await listField(page).waitFor({ timeout: WAIT })
+      await message(page).waitFor({ timeout: WAIT })
       check(await saves(doc, `# Trip\n\n${expected}`), `${keys.join(" ")} saved ${expected}`)
       await page.close()
     }
@@ -816,12 +819,12 @@ await step("5e2. Markdown: a line jump defers deletion until sync", async (check
   try {
     await page.keyboard.press("Home")
     await page.keyboard.press("Delete")
-    await commentMode(page).click()
+    await chatButton(page).click()
     check((await line.innerText()) === "abc", "the preview does not cut at the original caret")
   } finally {
     connect()
   }
-  await listField(page).waitFor({ timeout: WAIT })
+  await message(page).waitFor({ timeout: WAIT })
   check(await saves(doc, "# Trip\n\nbc"), "the editor deletes at the moved caret")
   await page.close()
 })
@@ -865,8 +868,8 @@ await step("5g. Markdown: composition completes before typing moves to the edito
   check(await input.evaluate((el) => el === document.activeElement), "composition keeps focus")
   await session.send("Input.insertText", { text: "東" })
   await page.locator(".drop-doc .ProseMirror:focus").waitFor({ timeout: WAIT })
-  await commentMode(page).click()
-  await listField(page).waitFor({ timeout: WAIT })
+  await chatButton(page).click()
+  await message(page).waitFor({ timeout: WAIT })
   check(await saves(doc, "# Trip\n\nabc 東"), "only the committed word was saved")
   await page.close()
 })
@@ -885,8 +888,8 @@ await step("5h. Markdown: a stalled connection can be cancelled from All comment
   } finally {
     connect()
   }
-  await commentMode(page).click({ timeout: 3000 })
-  await page.getByRole("textbox", { name: "Comment on this item" }).waitFor({ timeout: WAIT })
+  await chatButton(page).click({ timeout: 3000 })
+  await message(page).waitFor({ timeout: WAIT })
   await owner.grantPermissions(["clipboard-read", "clipboard-write"], { origin: origin.origin })
   await copyText.click()
   check(
@@ -897,16 +900,16 @@ await step("5h. Markdown: a stalled connection can be cancelled from All comment
   await page.close()
 })
 
-await step("5i. Markdown: erasing all pending typing keeps focus in Comments", async (check) => {
+await step("5i. Markdown: erasing all pending typing keeps focus in the message box", async (check) => {
   const doc = await publish(owner, "Trip", "abc")
   const page = await tab(owner)
   const { connect } = await delayTyping(page, doc)
-  const field = page.getByRole("textbox", { name: "Comment on this item" })
+  const field = message(page)
   const response = page.waitForResponse(`**/drops/${doc.id}/edit`)
   try {
     await page.keyboard.type("X")
     await page.keyboard.press("Backspace")
-    await commentMode(page).click()
+    await chatButton(page).click()
     await field.waitFor({ timeout: WAIT })
     await field.fill("Hello")
   } finally {
@@ -957,8 +960,8 @@ await step("5j. Markdown: selected text is commented on and formatted without le
     "the comment keeps the selected words",
   )
   await page.locator(".drop-doc .ProseMirror:focus").waitFor({ timeout: WAIT })
-  await page.getByRole("button", { name: "Sidebar", exact: true }).click()
-  await page.getByText("All comments", { exact: true }).last().click({ timeout: WAIT })
+  await page.locator(BAR).getByRole("button", { name: "More", exact: true }).click()
+  await page.getByRole("menuitemcheckbox", { name: /^All comments/ }).click()
   await page.getByText("Which one?").first().waitFor({ timeout: WAIT })
   check(!(await page.getByText("Detached", { exact: true }).count()), "the comment is still on its text")
   check(await editor.isVisible(), "the editor stays open")
@@ -1093,28 +1096,20 @@ await step("7. Markdown: a comment written and put away survives a new version",
   await freshReaders()
   const page = writer
   await mark(page)
-  if ((await commentMode(page).getAttribute("aria-pressed")) !== "true") await commentMode(page).click()
-  const box = await page.locator("iframe").first().boundingBox()
-  assert.ok(box, "the doc's frame is on the page")
-  await page.mouse.click(box.x + box.width / 2, box.y + 200)
-  await newComment(page).waitFor({ timeout: WAIT })
+  await startBox(page)
+  const area = await page.locator("iframe").first().boundingBox()
+  assert.ok(area, "the doc's frame is on the page")
+  await page.mouse.click(area.x + area.width / 2, area.y + 200)
+  await picked(page)
   const draft = "Unsent, put away before the fourth version"
-  await newComment(page).fill(draft)
+  await message(page).fill(draft)
   await page.keyboard.press("Escape")
-  if ((await commentMode(page).getAttribute("aria-pressed")) === "true") await commentMode(page).click()
+  await chatButton(page).click()
   await publish(owner, "Live plan", "The fourth version came while a draft was put away.", doc.id)
   check(await shows(page, "The fourth version came"), "v4 shows")
   checkKept(check, await kept(page), "/drops")
-  await commentMode(page).click()
-  const line = await page
-    .frameLocator('iframe[title="Live plan"]:not([inert])')
-    .getByText("The fourth version came")
-    .boundingBox()
-  assert.ok(line, "v4's paragraph is on the page")
-  await page.mouse.click(line.x + 40, line.y + line.height / 2)
-  const back = await newComment(page)
-    .inputValue({ timeout: 5000 })
-    .catch(() => "")
+  await chatButton(page).click()
+  const back = await message(page).inputValue()
   check(back === draft, `the draft is still in the composer (found "${back}")`)
   await shot(page, "7-draft")
   await page.keyboard.press("Escape")
@@ -1399,7 +1394,8 @@ await step("12b. HTML: the edits of Design mode stay on a working page until a c
   const order = () =>
     frame.evaluate(() => Array.from(document.querySelectorAll("#row > div"), (box) => box.textContent).join(" "))
   const reset = page.getByRole("button", { name: "Reset design" })
-  const tools = page.getByRole("group", { name: "Design mode" })
+  const tools = page.getByRole("group", { name: "Point at the page" })
+  const mode = tools.getByRole("button", { name: "Design", exact: true })
 
   await page.keyboard.press("m")
   await tools.waitFor({ timeout: WAIT })
@@ -1410,11 +1406,17 @@ await step("12b. HTML: the edits of Design mode stay on a working page until a c
   await page.mouse.down()
   await page.mouse.move(to.x + 180, to.y + 40, { steps: 8 })
   await page.mouse.up()
-  await reset.waitFor({ timeout: WAIT })
+  await tools.getByRole("button", { name: "Attach" }).waitFor({ timeout: WAIT })
   await shot(page, "12b-design")
 
-  await tools.getByRole("button", { name: "Close" }).click()
-  await tools.waitFor({ state: "detached", timeout: WAIT })
+  // The first Escape lets go of the moved box.
+  await page.keyboard.press("Escape")
+  await page.keyboard.press("Escape")
+  check(
+    await until(async () => (await mode.getAttribute("aria-pressed")) === "false"),
+    "Esc closes Design mode and leaves the chat open",
+  )
+  await reset.waitFor({ timeout: WAIT })
   await frame.getByRole("button", { name: "Open menu" }).click()
   await frame.getByRole("textbox").fill("typed")
   check((await order()) === "Two Three One", "the edit stays after Design mode closes")
@@ -1745,10 +1747,10 @@ await step(
         /Owner\s+is writing v2/.test(said) && /Back to v1/.test(said),
         `${who}: the notice names who writes which version (${said})`,
       )
-      check(
-        (await commentMode(page).getAttribute("aria-pressed")) === null,
-        `${who}: commenting on the page is off while the draft shows`,
-      )
+      await chatButton(page).click()
+      await message(page).waitFor({ timeout: WAIT })
+      check(!(await box(page).count()), `${who}: commenting on the page is off while the draft shows`)
+      await chatButton(page).click()
       const frame = await docFrame(page)
       check((await frame?.evaluate(() => window.__mark)) === 1, `${who}: the doc's frame kept its document`)
       check(
@@ -1785,10 +1787,9 @@ await step(
       "public link: Back shows the published version",
     )
     check(await until(async () => !(await notice(reader).count())), "public link: the notice leaves with the draft")
-    check(
-      (await commentMode(reader).getAttribute("aria-pressed")) !== null,
-      "public link: commenting is back on the published version",
-    )
+    await chatButton(reader).click()
+    check(await until(() => box(reader).isVisible()), "public link: commenting is back on the published version")
+    await chatButton(reader).click()
     await draft(D3)
     check(await shows(writer, D3), "/drops: the owner, still watching, sees the next write")
     await reader.waitForTimeout(HOLD_MS)
@@ -2149,37 +2150,30 @@ await step("22. Open one Inbox thread without reading its neighbour, then switch
   await bar.getByRole("button", { name: /^Inbox/ }).click()
   await button(/Table for two/).click()
   const thread = page.locator("[data-comment-editor]")
-  await thread.filter({ hasText: "Table for two?" }).waitFor()
+  const linked = page.locator("[data-message][data-flash]")
+  await linked.filter({ hasText: "Table for two?" }).waitFor()
   check(await until(async () => (await inbox())[0]), "opening the mention reads it")
   assert.deepEqual(await inbox(), [true, false])
 
   await mark(page)
   await page.keyboard.press("j")
   await page.locator('button[aria-current="true"]').filter({ hasText: "both tickets" }).waitFor()
-  const ticketsThread = thread.filter({ hasText: "Have you bought the tickets?" })
-  await ticketsThread.waitFor()
+  const tickets = linked.filter({ hasText: "Have you bought the tickets?" })
+  await tickets.waitFor()
   checkKept(check, await kept(page), "switching threads")
   check(await until(async () => (await inbox()).every(Boolean)), "both are now read")
-  await ticketsThread
-    .locator('[data-slot="comment-thread-header"]')
-    .getByRole("button", { name: /^(Back to comments|Close)$/ })
-    .click()
-  await ticketsThread.waitFor({ state: "hidden" })
-  await page.locator(`[data-slot="comment-panel-item"][data-thread-id="${first.id}"]`).click()
-  await ticketsThread.locator("textarea:focus").waitFor()
   await page.waitForURL((url) => url.searchParams.has("comment"))
   const inboxSelection = page.url()
   const selectedComment = new URL(inboxSelection).searchParams.get("comment")
   assert.ok(selectedComment)
-  assert.equal(await bar.getByLabel("Open drop").count(), 0)
-  await bar.getByRole("button", { name: "More", exact: true }).click()
-  await page.getByRole("menuitem", { name: "Open drop" }).click()
+  await (await openInboxDetails(page)).getByRole("link", { name: "Open drop" }).click()
   await page.waitForURL((url) => url.pathname.startsWith("/d/"))
   assert.equal(new URL(page.url()).searchParams.get("comment"), selectedComment)
   await thread.filter({ hasText: "Have you bought the tickets?" }).waitFor()
   await bar.getByRole("button", { name: "Back to Inbox" }).click()
   await page.waitForURL(inboxSelection)
-  await ticketsThread.waitFor()
+  await tickets.waitFor()
+  await page.locator("[data-panel-toggle]").click()
   await page.setViewportSize({ width: 390, height: 844 })
   const dots = page.locator("[data-top-nav] .folder-dot")
   await dots.first().waitFor()
@@ -2334,8 +2328,7 @@ await step("23. Read, finish and restore private cards in the Inbox", async (che
   assert.ok(await until(async () => !(await visibleAction(clock))))
   await navigate("j")
   await selected("Pick a hotel")
-  await page.locator(BAR).waitFor()
-  check(!(await bar.getByRole("button", { name: "More", exact: true }).count()), "the Inbox has no More menu")
+  check(!(await bar.count()), "the Inbox has no tools pill")
   await preview("Pick a hotel").click({ button: "right" })
   const docMenu = page.getByRole("menu", { name: "Document" })
   await docMenu.getByRole("menuitem", { name: "Open Details" }).click()
@@ -2389,14 +2382,12 @@ await step("23. Read, finish and restore private cards in the Inbox", async (che
     assert.ok(await until(() => loadingTickets), "the incoming card is still loading")
     await preview("Pick a hotel").waitFor()
     await page.locator(".loading-drop").waitFor()
-    assert.equal(await bar.getByRole("button", { name: "Done", exact: true }).count(), 0)
   } finally {
     releaseTickets.resolve()
     await page.unrouteAll({ behavior: "wait" })
   }
   await preview("Book tickets").waitFor()
   await page.locator(".loading-drop").waitFor({ state: "hidden" })
-  await bar.getByRole("button", { name: "Done", exact: true }).waitFor()
   await navigate("k")
   await selected("Pick a hotel")
   await preview("Pick a hotel").waitFor()
@@ -2414,12 +2405,13 @@ await step("23. Read, finish and restore private cards in the Inbox", async (che
   await preview("Book tickets").click()
   await page.keyboard.press("ControlOrMeta+z")
   await selected("Pick a hotel")
-  await bar.getByRole("button", { name: "Done", exact: true }).click()
+  await hotel.hover()
+  await done.click()
   await selected("Book tickets")
   check(await until(async () => (await queue()).length === 1), "reading the next card keeps it pending")
   await openDone(page)
   await page.getByRole("button", { name: /Pick a hotel/ }).click()
-  await bar.getByRole("button", { name: "Restore", exact: true }).click()
+  await row.getByRole("button", { name: "Restore", exact: true }).click()
   check(await until(async () => (await queue()).length === 2), "Restore returns the card to the queue")
   await page.getByRole("button", { name: "Show sidebar" }).click()
   await page.getByRole("button", { name: "New drop" }).click()

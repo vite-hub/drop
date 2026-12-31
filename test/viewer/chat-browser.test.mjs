@@ -12,7 +12,15 @@ import { dockStyles } from "./dock-styles.mjs"
 // The Chat tab with its own styles: a conversation with an agent, one poll with a single answer and one with several.
 // `window.sent` holds what the chat asked Drop to save.
 const root = fileURLToPath(new URL("../../", import.meta.url))
-const names = ["ViewerChat", "ViewerPoll", "ViewerChatFace", "ViewerChatQuote", "ViewerChatEdit", "ViewerPageComposer"]
+const names = [
+  "ViewerChat",
+  "ViewerPoll",
+  "ViewerChatFace",
+  "ViewerChatQuote",
+  "ViewerChatEdit",
+  "ViewerPageComposer",
+  "ViewerChatTray",
+]
 const components = new Map()
 const candidates = ["fixed", "size-6", "size-4!"]
 let styles = dockStyles
@@ -43,13 +51,16 @@ const entry = `
   import * as answers from "${root}app/utils/decision-answer.ts"
   import * as swipe from "${root}app/utils/swipe.ts"
   import { useDraft } from "vite-hub/sync/vue"
+  import { MARK_COLORS } from "${root}shared/utils/marker.ts"
   import { messageTime, messageTimeTitle } from "${root}app/utils/format.ts"
   const params = new URL(location.href).searchParams
-  Object.assign(window, Vue, VueUse, chat, answers, swipe, { useDraft, messageTime, messageTimeTitle, sent: [] })
+  Object.assign(window, Vue, VueUse, chat, answers, swipe, { useDraft, messageTime, messageTimeTitle, MARK_COLORS, sent: [], tray: [] })
   window.useInboxDelivery = () => ({ account: () => undefined })
   window.useNotify = () => ({ alert: () => {} })
   window.injectSiteCommentFields = () => undefined
   window.useImagePicks = () => ({ files: Vue.ref([]), problem: Vue.ref(), clear: () => {}, add: () => {} })
+  const draft = { body: Vue.ref(""), mentions: Vue.ref([]), images: window.useImagePicks() }
+  window.injectReviewDraft = () => draft
   window.injectDropComments = () => ({
     user: { id: "me", name: "Me" }, people: Vue.ref([]), users: async () => [],
     addPageComment: async (body) => (window.sent.push({ body }), { value: {} }),
@@ -69,6 +80,11 @@ const entry = `
       replies: [message("fixed", 1, "Fixed, it keeps one line.", claude), message("nice", 2, "👍", { replyTo: "fixed" })],
     }),
     ...[3, 4, 5, 6].map((minute) => message("long" + minute, minute, long)),
+    message("words", 8, "Too long", { kind: "text", n: 7, quote: "The price wraps", changes: null }),
+    message("spot", 8, "This one", {
+      kind: "area", n: 8, quote: null, changes: null,
+      attachments: [{ id: "shot", filename: "shot.png", contentType: "image/png", url: "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='90' height='60'/>" }],
+    }),
     message("ship", 9, "Shall I ship it?", { ...claude, quickReplies: ["👍", "👎"] }),
   ]
   const sam = { name: "Sam" }
@@ -91,6 +107,8 @@ const entry = `
   ])
   const chatRef = Vue.ref()
   const shown = Vue.ref(0)
+  const pick = Vue.ref(params.has("pick") ? { quote: "The price wraps" } : undefined)
+  const mode = Vue.ref()
   window.addEventListener("keydown", (event) => {
     if (/^[1-9]$/.test(event.key)) chatRef.value.choose(shown.value, Number(event.key) - 1)
   })
@@ -105,9 +123,18 @@ const entry = `
           at === index ? value && { ...answers.pickFrom(decisions.value[index], value, 1, "Me", pick), mine: true } : pick)
         onSaved?.(true)
       },
-    })),
+      pick: pick.value,
+      pin: pick.value && ((body) => (window.sent.push({ pin: pick.value.quote, body }), (pick.value = undefined))),
+      onUnpick: () => (pick.value = undefined),
+      onOpenComment: (comment) => window.sent.push({ place: comment.n }),
+    }, { tray: () => Vue.h(ViewerChatTray, {
+      tools: ["box", "draw", "design"], mode: mode.value, marks: 1, moves: { undo: false, redo: false }, finishing: false,
+      pen: { tip: "pen", color: "pink" },
+      onMode: (next) => (mode.value = mode.value === next ? undefined : next),
+      onColor: (ink) => window.tray.push(ink), onUndo: () => window.tray.push("undo"), onDone: () => window.tray.push("done"),
+    }) })),
   })
-  Object.assign(app.config.globalProperties, chat, answers, { messageTime, messageTimeTitle })
+  Object.assign(app.config.globalProperties, chat, answers, { messageTime, messageTimeTitle, MARK_COLORS })
   for (const [name, component] of Object.entries({ ${names.join(", ")} })) app.component(name, component)
   app.component("UiAvatar", { props: ["alt", "src"], render() { return Vue.h("i", this.alt[0]) } })
   app.component("AgentIcon", { props: ["name", "kind"], render: () => Vue.h("i", "*") })
@@ -324,8 +351,50 @@ test("on a phone, a drag to the right starts a reply and a short one doesn't", a
     .locator("button:visible")
     .evaluateAll((buttons) =>
       buttons
-        .filter((button) => !button.closest(".tools, [data-page-composer]") && button.offsetHeight < 44)
+        .filter((button) => !button.closest(".tools, .tray, [data-page-composer]") && button.offsetHeight < 44)
         .map((button) => button.outerHTML),
     )
   assert.deepEqual(small, [])
+}, 30_000)
+
+test("what you picked waits over the message and goes with it, or leaves with its X", async () => {
+  const page = await open("pick")
+  const remove = page.getByRole("button", { name: "Remove what you picked" })
+  await remove.waitFor()
+  await field(page).fill("Shorter")
+  await field(page).press("Enter")
+  await remove.waitFor({ state: "detached" })
+  assert.deepEqual(await sent(page), [{ pin: "The price wraps", body: "Shorter" }])
+
+  const other = await open("pick")
+  await other.getByRole("button", { name: "Remove what you picked" }).click()
+  await field(other).fill("On the whole drop")
+  await field(other).press("Enter")
+  assert.deepEqual(await sent(other), [{ body: "On the whole drop" }])
+}, 30_000)
+
+test("a message shows the words or the picture it is about, and a click goes there", async () => {
+  const page = await open()
+  await page.getByRole("button", { name: "Show where: Comment #7" }).click()
+  const picture = page.getByRole("button", { name: "Show where: Comment #8" })
+  assert.equal(await picture.locator("img").count(), 1)
+  assert.equal(await page.locator('[data-message="spot"] img').count(), 1, "the picture shows once")
+  await picture.click()
+  assert.deepEqual(await sent(page), [{ place: 7 }, { place: 8 }])
+}, 30_000)
+
+test("the tray sits behind the message box, and Draw brings its colors, Undo and Attach", async () => {
+  const page = await open()
+  const tray = page.getByRole("group", { name: "Point at the page" })
+  const [behind, box] = await Promise.all([tray.boundingBox(), page.locator("[data-page-composer]").boundingBox()])
+  assert.ok(behind.y + behind.height > box.y, "the box covers its lower edge")
+  const draw = tray.getByRole("button", { name: "Draw" })
+  await draw.click()
+  assert.equal(await draw.getAttribute("aria-pressed"), "true")
+  await tray.getByRole("button", { name: "Blue ink" }).click()
+  await tray.getByRole("button", { name: "Undo" }).click()
+  await tray.getByRole("button", { name: "Attach" }).click()
+  assert.deepEqual(await page.evaluate(() => window.tray), ["blue", "undo", "done"])
+  await tray.getByRole("button", { name: "Design" }).click()
+  assert.equal(await tray.getByRole("button", { name: "Blue ink" }).count(), 0)
 }, 30_000)

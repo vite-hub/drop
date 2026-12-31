@@ -7,10 +7,14 @@ const {
   label = "Comment on this item",
   placeholder,
   deliver,
+  draft,
+  pin,
 } = defineProps<{
   label?: string
   placeholder?: string
   deliver?: (body: string, files: File[], mentions: string[]) => Promise<Sent<unknown>>
+  draft?: Pick<NonNullable<ReturnType<typeof injectReviewDraft>>, "images" | "mentions">
+  pin?: (body: string, files: File[], mentions: string[]) => void
 }>()
 const body = defineModel<string>({ default: "" })
 const emit = defineEmits<{ draftChange: [id: string, pending: boolean] }>()
@@ -18,9 +22,9 @@ const draftId = useId()
 const { addPageComment, people, user, users } = injectDropComments()!
 const fields = injectSiteCommentFields()
 const missing = computed(() => (deliver ? [] : (fields?.missing.value ?? [])))
-const images = useImagePicks()
+const images = draft?.images ?? useImagePicks()
 const files = images.files
-const mentions = ref<string[]>([])
+const mentions = draft?.mentions ?? ref<string[]>([])
 const error = ref<string>()
 const root = useTemplateRef<HTMLElement>("root")
 const empty = computed(() => !body.value.trim() && !files.value.length)
@@ -39,6 +43,7 @@ async function send(sent: CommentComposerSubmit) {
     return
   }
   error.value = undefined
+  if (pin) return pin(sent.body, sent.files, sent.mentions)
   sending.value++
   body.value = ""
   mentions.value = []
@@ -54,7 +59,10 @@ async function send(sent: CommentComposerSubmit) {
     sending.value--
   }
 }
-defineExpose({ focus: () => root.value?.querySelector("textarea")?.focus({ preventScroll: true }) })
+defineExpose({
+  focus: () => root.value?.querySelector("textarea")?.focus({ preventScroll: true }),
+  fail: (reason = "Couldn't send. Try again.") => (error.value = reason),
+})
 </script>
 
 <template>
