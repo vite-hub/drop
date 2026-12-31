@@ -202,6 +202,8 @@ Shares stay as set until changed by you, an admin, or an agent (public links do 
 
 Open **Inbox** from the Drops list or document toolbar for `@` mentions, comment replies, followed folder/site comments, direct messages, agent review notices, and release notices. Also available over MCP and [`drop-inbox`](/docs/agents#inbox-cli); see [The Inbox](/docs/agents#inbox).
 
+Beside a card, the panel opens on **Chat**. **Details** has its folder, pin and link, who can open it, its width and lifetime, what the drop is, and **Move to Trash**; **Activity** has its versions. Right-click the document for **Share**, **Copy link**, **Marker**, **Rulers and guides** and **Zen mode**. Links, fields and selected text keep the browser's own menu.
+
 ## Who's here {#presence}
 
 Avatars on **Share** show who has the drop open (hover for names, and page path on site reviews; active agents appear alongside their user). On docs and apps, live cursors show everyone on the same version and page (toggle **Show cursors** in :kbd[⌘K] / **Ctrl+K**).
