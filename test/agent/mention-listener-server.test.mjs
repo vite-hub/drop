@@ -178,6 +178,31 @@ test("publishing without a gateway hook binds the current session before the fir
   }
 })
 
+test("any MCP client publishes and answers with the key from connect, with no saved sign-in", async () => {
+  const root = mkdtempSync(join(tmpdir(), "drop-any-client-"))
+  try {
+    const env = { XDG_CONFIG_HOME: root, DROP_URL: "https://drop.example", CODEX_THREAD_ID: SESSION }
+    const options = { env, fetch: assert.fail, system: { platform: "test" }, out: () => {}, err: () => {} }
+    await run(["autostart", "off"], options)
+    await run(["connect"], options)
+    const { key } = JSON.parse(readFileSync(sessionStore(env).file(SESSION), "utf8"))
+    await use(publish, { previous: "doc", base: 1, html: "<h1>Tabs</h1>", note: "Try tabs", agentKey: key })
+    const response = await ask(ada, comment, "/api/drops/doc/comments", {
+      method: "POST",
+      id: "doc",
+      body: { kind: "page", selector: "", ox: 0, oy: 0, body: "Move this tab." },
+    })
+    assert.equal(response.status, 200, response.text)
+    const [{ id: delivery, comment: number }] = (await use(sessions, { key })).pending
+    const { receipt } = await use(sessions, { key, action: "claim", delivery })
+    await use(chat, { id: "doc", comment: number, message: "Moved.", agentKey: key })
+    await use(sessions, { key, action: "ack", delivery, receipt })
+    assert.deepEqual((await use(sessions, { key })).pending, [])
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
 test("two publishing hooks open two streams but only the latest session wakes", async () => {
   const root = mkdtempSync(join(tmpdir(), "drop-publish-"))
   const stop = new AbortController()

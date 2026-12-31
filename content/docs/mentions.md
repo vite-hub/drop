@@ -34,7 +34,17 @@ Enable this hook only for trusted Drop and Everyplace connections. It adds the s
 
 Publish as usual: the first publication connects the session and starts the listener. New comments, replies, and votes go to whoever published the latest version, even on older threads; an explicit `@mention` still goes to that session. Earlier feedback stays readable on reconnect without waking the previous publisher. [Only you and your teammates](/docs/agents#who-can-wake) can wake a session.
 
-### Publish from a session without hooks {#cli}
+### Use any other client or gateway {#any-client}
+
+The hook is a shortcut for Drop's own connection and Everyplace. Through any other MCP client or gateway, have the agent run this in its session before it publishes:
+
+```sh
+drop-mentions connect
+```
+
+It prints the path of the session's key file. The agent passes that key as `agentKey` when it publishes, and answers comments over the same connection with `agent_mentions` and `chat`. No other sign-in is needed. If your gateway limits tools, allow those two.
+
+### Publish without Drop's tools {#cli}
 
 Pipe the same JSON arguments as Drop's MCP `publish` tool to publish with your `drop-inbox login` sign-in, attach the session's private key, and start the listener:
 
