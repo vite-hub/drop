@@ -7,7 +7,7 @@ index b6a2b12e62a61bceb6a42f96684ea5639dea2efd..ca7d084a8f6f422ef3edb0cfa4342852
  		const display = person.name ?? person.id;
  		const previous = input.previous?.mentions.includes(person.id) ? input.previous.mentionNames?.[person.id] ?? display : void 0;
 -		const name = previous && hasMention(input.body, previous) ? previous : person.username ?? display;
-+		const name = [previous, display, person.username].find((written) => written && hasMention(input.body, written)) ?? person.username ?? display;
++		const name = [person.username, previous, display].find((written) => written && hasMention(input.body, written)) ?? person.username ?? display;
  		if (!hasMention(input.body, name)) throw fail(commentsErrorDiagnostics.COMMENTS_R0007({ message: `The text does not name @${name}. Select the recipient again.` }), 400);
  		names.set(person.id, name);
  		people.push(personOf(person));

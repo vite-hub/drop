@@ -99,7 +99,7 @@ export async function checkQuestionMentions(
   const people = await peopleByIds(ids)
   const names = new Map<string, string>()
   for (const person of people) {
-    const name = [previous?.[person.id], person.name, person.username].find((one) => one && hasMention(body, one))
+    const name = [person.username, previous?.[person.id], person.name].find((one) => one && hasMention(body, one))
     if (!name || !(await comments.options.canMention!({ user: viewer, person: { ...person }, subject }))) break
     names.set(person.id, name)
   }

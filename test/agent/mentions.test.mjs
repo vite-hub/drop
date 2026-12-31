@@ -129,6 +129,39 @@ async function askLayout(shared = false) {
   assert.ok(!result.isError, result.content[0].text)
 }
 
+test("comments and answers keep distinct aliases when an agent shares a member's name", async () => {
+  await askLayout(true)
+  const { registerWriter } = await import("../../server/utils/agent-mentions.ts")
+  const { agentTarget } = await registerWriter(agent, "doc", crypto.randomUUID())
+  sql.exec("UPDATE user SET name = 'Claude Code', username = 'mate-l' WHERE id = 'mate'")
+  const mentions = ["mate", agentTarget]
+  const text = "@mate-l @Claude Code review"
+  const expected = { mate: "mate-l", [agentTarget]: "Claude Code" }
+  const saved = await ask(ada, commentsPost, "/api/drops/doc/comments", {
+    id: "doc",
+    method: "POST",
+    body: { kind: "page", selector: "", ox: 0, oy: 0, body: text, mentions },
+  })
+  assert.equal(saved.status, 200, saved.text)
+  assert.deepEqual(saved.body.mentionNames, expected)
+  const answer = await ask(ada, pick, "/api/drops/doc/decision", {
+    method: "PUT",
+    id: "doc",
+    body: { question: "layout", options: [], text, message: true, mentions },
+  })
+  assert.equal(answer.status, 200, answer.text)
+  assert.deepEqual(answer.body.message.mentionNames, expected)
+
+  const legacy = text.replace("@Claude Code", `@agent.${agentTarget.slice(6, 16)}`)
+  sql.prepare("UPDATE drop_pick_messages SET body = ? WHERE id = ?").run(legacy, answer.body.message.id)
+  sql.prepare("UPDATE drop_picks SET text = ? WHERE question_id = 'layout'").run(legacy)
+  const { decisionsOf } = await import("../../server/utils/decisions.ts")
+  const { findDrop } = await import("../../server/utils/drops.ts")
+  const { decisions } = await decisionsOf(await findDrop("doc"), ada, false)
+  assert.equal(decisions[0].thread[0].body, text)
+  assert.equal(decisions[0].pick.text, text)
+})
+
 test("a member can add, retain and remove mentions in a question even after a username changes hands", async () => {
   await askLayout(true)
   sql.exec("UPDATE user SET username = 'original' WHERE id = 'ada'")

@@ -149,6 +149,21 @@ export async function decisionsOf(
     count ? threadsOf(row.id, who, owner ? messagesSince : 0) : new Map<string, DropPickMessage[]>(),
     count ? resolutionsOf(row.id, who) : new Map<string, DropThreadResolution>(),
   ])
+  // A reply can also be the pick text. Keep both copies identical so chat shows it once.
+  const messages = [...threads.values()].flat()
+  const named = await nameAgents(messages)
+  if (named !== messages) {
+    for (const decision of row.decisions ?? []) {
+      const thread = threads.get(threadKey(decision.id, Boolean(decision.decide)))
+      if (!thread) continue
+      for (const pick of picks) {
+        if (pick.id !== decision.id || !pick.text) continue
+        const source = thread.find((message) => !message.agent && message.body === pick.text)
+        if (source) pick.text = named[messages.indexOf(source)]!.body
+      }
+    }
+    named.forEach((message, index) => Object.assign(messages[index]!, message))
+  }
   return {
     decisions: count
       ? row.decisions?.map((decision) =>
@@ -200,8 +215,7 @@ async function threadsOf(dropId: string, who: Identity | null, since: number) {
     .orderBy(dropPickMessages.at)
   const files = await answerImagesById(rows.flatMap((row) => row.images ?? []))
   const found = new Map<string, DropPickMessage[]>()
-  for (const row of await nameAgents(rows))
-    appendToGroup(found, threadKey(row.questionId, row.shared), toMessage(row, who, files))
+  for (const row of rows) appendToGroup(found, threadKey(row.questionId, row.shared), toMessage(row, who, files))
   return found
 }
 
