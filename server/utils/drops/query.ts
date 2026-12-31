@@ -1470,7 +1470,7 @@ function linkedSourceFolder(row: DropRow, who: Identity | null, days: number) {
   if (parent && parent.id === row.parentId) return { id: parent.id, title: parent.title }
 }
 
-function openableAncestors(row: DropRow, who: Identity | null, days: number): DropCrumb[] {
+export function openableAncestors(row: DropRow, who: Identity | null, days: number): DropCrumb[] {
   const above = row.ancestors ?? []
   return above
     .filter(

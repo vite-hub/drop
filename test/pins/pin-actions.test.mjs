@@ -3,6 +3,7 @@ import { useEventBus } from "@vueuse/core"
 import { afterEach, test, vi } from "vite-plus/test"
 import { computed, effectScope, reactive, ref, toRaw, toRef } from "vue"
 import { warmDrop } from "../../app/composables/useFolderReview"
+import { deferDropRefresh } from "../../app/utils/drop-refresh"
 import { keys } from "../../app/utils/keys"
 import {
   clearPrefetched,
@@ -24,6 +25,7 @@ afterEach(() => {
 })
 
 function setup(data, fetch) {
+  vi.stubGlobal("deferDropRefresh", deferDropRefresh)
   const state = new Map()
   const refresh = vi.fn()
   vi.stubGlobal("useNuxtApp", () => ({ payload: { data } }))
@@ -47,6 +49,36 @@ function setup(data, fetch) {
   vi.stubGlobal("$fetch", fetch)
   return refresh
 }
+
+test("a held design keeps its document while metadata and folder lifetime change", async () => {
+  const key = keys.drop("doc")
+  const data = { [key]: { id: "doc", version: 1, title: "Before", content: "original", folderReview: { at: 1 } } }
+  const folder = { id: "folder", title: "New folder" }
+  const result = { id: "doc", title: "After", version: 2, content: "published", lifetime: "keep", expiresAt: null }
+  const refresh = setup(data, async () => result)
+  vi.stubGlobal("deferDropRefresh", (_, id) => id === "doc")
+  const actions = useDropActions()
+  Object.assign(result, { share: "public", shareReview: "pending" })
+  await actions.setShare(data[key], "public")
+  assert.equal(data[key].shareReview, "pending")
+  await actions.rename(data[key], "After")
+  assert.equal(data[key].title, "After")
+  await actions.setLifetime(data[key], { lifetime: "keep" })
+  assert.equal(data[key].expiresAt, null)
+  Object.assign(result, { parentId: folder.id, ancestors: [folder], expiresAt: 123, shareReview: null })
+  await actions.move(data[key], folder)
+  assert.equal(data[key].folderReview, undefined)
+  assert.equal(data[key].shareReview, null)
+  assert.equal(data[key].parentId, folder.id)
+  assert.deepEqual(data[key].ancestors, [folder])
+  assert.equal(data[key].expiresAt, 123)
+  Object.assign(result, { id: folder.id, expiresAt: 456 })
+  await actions.setLifetime(folder, { renew: true }, "doc")
+  assert.equal(data[key].expiresAt, 456)
+  assert.equal(data[key].version, 1)
+  assert.equal(data[key].content, "original")
+  assert.ok(!refresh.mock.calls.flat(2).includes(key))
+})
 
 test("moving a card out of a folder signals the open Inbox to reload membership", async () => {
   const doc = { id: "doc", title: "Task", parentId: "folder" }
