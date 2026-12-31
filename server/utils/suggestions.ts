@@ -52,9 +52,10 @@ async function applyMappedSuggestion(
   quote: string,
   suggestion: string,
   anchor: NonNullable<ReturnType<typeof mappedAnchor>>,
+  dropId: string,
 ) {
   const conflict = { error: "Couldn't identify the suggested text in Markdown. Edit the doc instead." }
-  const [root, ...path] = (anchor.inherited ? "article" : anchor.selector).split(" > ")
+  const [root, ...path] = (anchor.inheritedFrom ? "article" : anchor.selector).split(" > ")
   if (root !== "article") return conflict
   if (!path.length) quote = quote.trim().replace(/\s+/g, " ")
   const { parseMarkdown, textContent } = await import("./markdown-document")
@@ -86,8 +87,16 @@ async function applyMappedSuggestion(
   }
   const text = await block(body)
   if (!text) return conflict
-  const { prefix = "", suffix = "" } = path.length ? (anchor.quoteContext ?? {}) : {}
+  const { prefix = "", suffix = "" } = path.length || anchor.inheritedFrom ? (anchor.quoteContext ?? {}) : {}
   const context = prefix + quote + suffix
+  if (anchor.inheritedFrom) {
+    // An ordinal from an older publication cannot identify the surviving occurrence.
+    if (!prefix && !suffix) return conflict
+    const previous = await findDropAt(dropId, anchor.inheritedFrom)
+    if (!previous?.blobKey) return conflict
+    const original = await block(splitFrontmatter(await readText(previous.blobKey)).body)
+    if (!original?.includes(context) || original.indexOf(context) !== original.lastIndexOf(context)) return conflict
+  }
   const at = text.indexOf(context)
   if (at < 0 || at !== text.lastIndexOf(context)) return conflict
   let start = at + prefix.length
@@ -138,7 +147,7 @@ export async function acceptSuggestion(
   if (anchor === null)
     throw new HTTPError({ status: 409, statusText: "The suggested text is detached from this version." })
   const applied = anchor
-    ? await applyMappedSuggestion(body, quote, suggestion, anchor)
+    ? await applyMappedSuggestion(body, quote, suggestion, anchor, drop.id)
     : applySuggestion(body, quote, suggestion, thread.meta.label)
   if ("error" in applied) throw new HTTPError({ status: 409, statusText: applied.error })
   const next = await createDocDrop(

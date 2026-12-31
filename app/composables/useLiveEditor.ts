@@ -10,6 +10,7 @@ export function useLiveEditor(
   drop: Ref<DropDetail>,
   options: {
     publicView: boolean
+    waitForComments?: () => Promise<void>
     refreshDetail: () => Promise<void>
   },
 ) {
@@ -141,6 +142,7 @@ export function useLiveEditor(
           ? Promise.reject(new Error("The editor opens in the browser."))
           : import("~/composables/live-room"),
         $fetch<{ documentId: string; version: number }>(`/api/drops/${dropId}/edit`, { method: "POST" }),
+        options.waitForComments?.(),
       ])
       if (generation !== openGeneration) return
       if (!scope.active || !drop.value.canEdit || drop.value.id !== dropId || drop.value.version !== version) return

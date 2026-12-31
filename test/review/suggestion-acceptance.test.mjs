@@ -288,3 +288,22 @@ test("an article-scoped suggestion can span two paragraphs", async () => {
   await accept(comment.id)
   assert.equal(await readText((await findDrop(doc.id)).blobKey), "Count fifteen and stop.")
 })
+
+test.each([
+  ["The roof holds twelve.", false],
+  ["Count twelve pigeons.", true],
+])("an inherited suggestion checks its original context before changing %s", async (remaining, matches) => {
+  const { doc, comment } = await suggestion("Count twelve pigeons.\n\nThe roof holds twelve.")
+  const anchor = { selector: "article > p:nth-of-type(1)", quoteContext: { prefix: "Count ", suffix: " pigeons." } }
+  sql
+    .prepare(`UPDATE vitehub_comment_threads SET metadata = json_set(metadata, '$."anchor:1"', ?) WHERE id = ?`)
+    .run(JSON.stringify(anchor), comment.id)
+  await createDocDrop(state.who, {
+    filename: doc.filename,
+    bytes: new TextEncoder().encode(remaining),
+    supersedes: doc.id,
+  })
+  if (matches) await accept(comment.id)
+  else await assert.rejects(accept(comment.id), (error) => error.status === 409)
+  assert.equal(await readText((await findDrop(doc.id)).blobKey), matches ? "Count fifteen pigeons." : remaining)
+})

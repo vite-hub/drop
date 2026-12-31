@@ -503,7 +503,7 @@ export function mappedAnchor(thread: DropThread, version: number) {
     } else position = value === null ? null : { selector: value }
     latest = at
   }
-  return position ? { ...position, inherited: latest < version } : position
+  return position ? { ...position, inheritedFrom: latest < version ? latest : undefined } : position
 }
 
 export async function listComments(row: Commented, reader: Reader, selection: ThreadSelection = "recent") {
