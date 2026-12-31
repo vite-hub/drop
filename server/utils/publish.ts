@@ -562,15 +562,10 @@ async function publishDrop(
       status: 400,
       message: `previous is a ${previous.kind}, which has no versions. Change it with update_drop.`,
     })
+  const movesTo = previous && input.folder ? await requireFolder(input.folder, who, event, previous) : null
   let place = placeNew
   if (previous && input.position) {
-    if (input.folder && !permissions(previous, who).manage)
-      throw new HTTPError({ status: 404, statusText: "No drop with that id." })
-    const target = input.folder
-      ? await requireFolder(input.folder, who, event, previous)
-      : previous.parentId
-        ? await requireFolder(previous.parentId, who, event)
-        : null
+    const target = movesTo ?? (previous.parentId ? await requireFolder(previous.parentId, who, event) : null)
     place = await planPlacement(target, previous.id, input.position)
   }
   let resources = links && addedResources(previous, links)
