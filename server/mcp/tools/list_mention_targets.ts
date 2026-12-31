@@ -1,3 +1,4 @@
+import { toolInput } from "../input"
 import { toStandardJsonSchema } from "@valibot/to-json-schema"
 import { defineMcpTool } from "nitro-mcp-toolkit"
 import * as v from "valibot"
@@ -13,7 +14,7 @@ export default defineMcpTool({
   description: "Find who you can @mention on a drop. Omit query to include your own user (self).",
   annotations: { readOnlyHint: true },
   inputSchema: toStandardJsonSchema(
-    v.object({
+    toolInput({
       id: v.string(),
       query: v.optional(v.pipe(v.string(), v.maxLength(80), v.description("Name or username.")), ""),
     }),

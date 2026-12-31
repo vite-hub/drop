@@ -101,7 +101,7 @@ test("each new version tells the readers of its link, docs and apps alike, and a
   state.refreshedLinks.length = 0
   const app = await call(publish, {
     files: { "index.html": "<h1>One</h1>" },
-    name: "Demo",
+    title: "Demo",
     note: "First",
     lifetime: "review",
   })
