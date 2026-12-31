@@ -106,7 +106,7 @@ const rows = computed(() => {
   />
   <p
     v-if="session"
-    class="mx-3 mb-2.5 flex min-h-6 items-center gap-5 text-xs text-muted"
+    class="ms-6 me-3 mb-2.5 flex min-h-6 items-center gap-2 text-xs text-muted"
     data-agent-status
     role="status"
   >
