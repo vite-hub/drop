@@ -217,3 +217,12 @@ test("concurrent undo requests cannot publish the reversal twice", async () => {
   assert.equal(sql.prepare("SELECT undone_version FROM suggestion_acceptances").get().undone_version, 3)
   assert.equal(threads()[0].status, "open")
 })
+
+test("a detached suggestion cannot replace the remaining identical quote", async () => {
+  const { doc, comment } = await suggestion()
+  sql
+    .prepare(`UPDATE vitehub_comment_threads SET metadata = json_set(metadata, '$."anchor:1"', null) WHERE id = ?`)
+    .run(comment.id)
+  await assert.rejects(accept(comment.id), (error) => error.status === 409)
+  assert.equal((await findDrop(doc.id)).version, 1)
+})

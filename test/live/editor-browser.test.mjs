@@ -33,6 +33,8 @@ async function editorBundle() {
     fixture + "main.ts",
     `
     import {createApp,ref,h} from "vue"
+    import * as Y from "yjs"
+    import {prosemirrorJSONToYDoc, ySyncPlugin} from "@tiptap/y-tiptap"
     import {closeHistory} from "@tiptap/pm/history"
     window.closeHistory = closeHistory
     import {Editor} from "@tiptap/vue-3"
@@ -50,6 +52,22 @@ async function editorBundle() {
     const codec = createEditorCodec({kit: {starterKit: {undoRedo: {}}}})
     async function main() {
       const editor = new Editor({extensions: codec.extensions(), content: window.savedContent ?? await codec.fromMarkdown("The **coast**.\\n\\nThe **coast**.\\n")})
+      if (window.collaborative) {
+        const doc = prosemirrorJSONToYDoc(editor.schema, editor.getJSON(), "body")
+        const body = doc.getXmlFragment("body")
+        editor.registerPlugin(ySyncPlugin(body))
+        const peer = new Y.Doc()
+        Y.applyUpdate(peer, Y.encodeStateAsUpdate(doc))
+        window.remoteEdit = () => {
+          peer.getXmlFragment("body").get(0).get(0).insert(0, "Remote ")
+          Y.applyUpdate(doc, Y.encodeStateAsUpdate(peer))
+        }
+        const history = new Y.UndoManager(body)
+        window.undoLocal = () => {
+          body.get(0).get(0).insert(0, "Local ")
+          history.undo()
+        }
+      }
       const firstKeys = document.querySelector("textarea")
       const buffer = createEditorHandoff(() => firstKeys, () => {})
       firstKeys.addEventListener("keydown", buffer.keydown)
@@ -97,21 +115,38 @@ async function editorBundle() {
 test("the editor handles handoff, reconnect and refusal", { timeout: 60000 }, async () => {
   const script = await editorBundle()
   const browser = await chromium.launch()
-  async function openEditor(comments = [], content = null) {
+  async function openEditor(comments = [], content = null, collaborative = false) {
     const page = await browser.newPage()
     await page.setContent('<textarea></textarea><div id="app"></div>')
     await page.evaluate(
-      ([items, saved]) => {
+      ([items, saved, shared]) => {
+        window.collaborative = shared
         window.comments = items
         window.savedContent = saved
       },
-      [comments, content],
+      [comments, content, collaborative],
     )
     await page.addScriptTag({ content: script })
     await page.waitForFunction(() => window.sync !== undefined)
     return page
   }
   try {
+    const shared = await openEditor(
+      [{ id: "second", kind: "text", quote: "coast", selector: "article > p:nth-of-type(2)", resolved: false }],
+      null,
+      true,
+    )
+    await shared.evaluate(() => window.sync(true))
+    await shared.waitForFunction(() => CSS.highlights.get("vh-comment")?.size === 1)
+    await shared.evaluate(() => {
+      window.initial = CSS.highlights.get("vh-comment")
+      window.remoteEdit()
+    })
+    await shared.waitForFunction(() => CSS.highlights.get("vh-comment") !== window.initial)
+    assert.equal(await shared.evaluate(() => [...CSS.highlights.get("vh-comment")][0]?.toString()), "coast")
+    await shared.evaluate(() => window.undoLocal())
+    await shared.waitForFunction(() => window.selectors?.get("second")?.endsWith("p:nth-of-type(2)"))
+    await shared.close()
     const repeated = await openEditor([
       { id: "second", kind: "text", quote: "coast", selector: "article > p:nth-of-type(2)", resolved: false },
     ])

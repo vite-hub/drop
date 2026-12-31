@@ -486,6 +486,19 @@ export async function openByPage(row: Commented, within?: string) {
 const answeredByAgent = (thread: { messages: { actor?: CommentActor }[] }) =>
   thread.messages.length > 1 && Boolean(thread.messages.at(-1)?.actor)
 
+export function mappedAnchor(thread: DropThread, version: number) {
+  let latest = 0
+  let selector: string | null | undefined
+  for (const [key, value] of Object.entries(thread.metadata ?? {})) {
+    if (!key.startsWith("anchor:") || (value !== null && typeof value !== "string")) continue
+    const at = Number(key.slice(7))
+    if (!Number.isInteger(at) || at <= latest || at > version) continue
+    latest = at
+    selector = value
+  }
+  return selector
+}
+
 export async function listComments(row: Commented, reader: Reader, selection: ThreadSelection = "recent") {
   const { threads, attachments } = await threadsFor(row, selection)
   const [named, sessions] = await Promise.all([mentionedIn(threads), commentSessionsFor(threads, reader)])
@@ -493,15 +506,9 @@ export async function listComments(row: Commented, reader: Reader, selection: Th
     .sort((a, b) => a.n - b.n)
     .map((thread) => {
       const comment = toComment(thread, reader, attachments, named, sessions)
-      let latest = 0
-      for (const [key, selector] of Object.entries(thread.metadata ?? {})) {
-        if (!key.startsWith("anchor:")) continue
-        const version = Number(key.slice(7))
-        if (!Number.isInteger(version) || version <= latest || version > row.version) continue
-        latest = version
-        comment.detached = selector === null
-        if (typeof selector === "string") comment.selector = selector
-      }
+      const selector = mappedAnchor(thread, row.version)
+      if (selector === null) comment.detached = true
+      else if (selector) comment.selector = selector
       return comment
     })
 }

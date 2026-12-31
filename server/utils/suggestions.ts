@@ -7,7 +7,7 @@ import type { AgentMetadata } from "#shared/agent"
 import { joinFrontmatter, splitFrontmatter } from "#shared/frontmatter"
 import { applySuggestion } from "#shared/suggestion"
 import { suggestionAcceptances } from "../databases/default/index"
-import { type DropThread, setResolved } from "./comments"
+import { type DropThread, mappedAnchor, setResolved } from "./comments"
 import { liveRevision } from "./drops/revision"
 import { createDocDrop, type DropRow, findDropAt, permissions, readText } from "./drops"
 import type { Identity } from "./identity"
@@ -67,6 +67,8 @@ export async function acceptSuggestion(
     })
   }
   const { frontmatter, body } = splitFrontmatter(await readText(blobKey))
+  if (mappedAnchor(thread, drop.version) === null)
+    throw new HTTPError({ status: 409, statusText: "The suggested text is detached from this version." })
   const applied = applySuggestion(body, quote, suggestion, thread.meta.label)
   if ("error" in applied) throw new HTTPError({ status: 409, statusText: applied.error })
   const next = await createDocDrop(

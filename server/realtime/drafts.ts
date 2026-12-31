@@ -45,7 +45,15 @@ export default defineRealtime({
       if (!who || !liveEditable(drop, who)) throw new Error("You can't edit this drop anymore.")
       const source = await readText(drop.blobKey)
       const content = joinFrontmatter(splitFrontmatter(source).frontmatter, body)
-      if (content === source) return { digest: ifDigest }
+      if (content === source) {
+        if (fields && Object.keys(fields).length) {
+          const { commentAnchorWrites } = await import("../utils/drops/comment-anchors")
+          const { db } = await import("vite-hub/database")
+          const [first, ...rest] = commentAnchorWrites(drop.id, drop.version, ifDigest, fields)
+          if (first) await db.batch([first, ...rest])
+        }
+        return { digest: ifDigest }
+      }
       const next = await createDocDrop(who, {
         supersedes: drop.id,
         base: drop.version,

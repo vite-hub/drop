@@ -2574,7 +2574,7 @@ async function resolve(id: string, resolved: boolean) {
 const canAccept = computed(() => drop.value.kind === "markdown" && drop.value.canEdit && !shownVersion.value)
 const accepting = ref<string | null>(null)
 async function accept(id: string) {
-  if (accepting.value) return
+  if (accepting.value || detached.value.has(id)) return
   accepting.value = id
   try {
     if (!(await leaveText())) return
@@ -4162,7 +4162,7 @@ watch(
       :draft-error="popover.type === 'new' ? popover.error : undefined"
       :floating="pinThread"
       :keep-focus="keepThreadFocus"
-      :can-accept="canAccept"
+      :can-accept="canAccept && !!threadComment && !detached.has(threadComment.id)"
       :accepting="Boolean(accepting) && accepting === threadComment?.id"
       :version="drop.version"
       @accept="accept"

@@ -1,5 +1,9 @@
 import { isHistoryTransaction } from "@tiptap/pm/history"
-import { ySyncPluginKey } from "@tiptap/y-tiptap"
+import {
+  absolutePositionToRelativePosition,
+  relativePositionToAbsolutePosition,
+  ySyncPluginKey,
+} from "@tiptap/y-tiptap"
 import type { Transaction } from "@tiptap/pm/state"
 import type { Editor } from "@tiptap/vue-3"
 import { createCommentTargets, createCommentText } from "vite-hub/comments/anchor"
@@ -41,9 +45,16 @@ export function useEditorComments(
 ) {
   const text = createCommentText()
   const targets = createCommentTargets()
-  let draft: { from: number; to: number } | undefined
+  function relative(from: number, to: number) {
+    const current = editor()
+    const sync = current && ySyncPluginKey.getState(current.state)
+    if (!sync) return
+    const position = (at: number) => absolutePositionToRelativePosition(at, sync.type, sync.binding.mapping)
+    return { start: position(from), end: position(to) }
+  }
+  type Position = { from: number; to: number; anchors?: ReturnType<typeof relative> }
+  let draft: Position | undefined
   let found: { comment: DropComment; range: Range }[] = []
-  type Position = { from: number; to: number }
   const tracked = new Map<string, Position & { content: string; restore?: Position & { doc: Transaction["before"] } }>()
 
   function locate({ view }: Editor, exact: string, { prefix = "", suffix = "" } = {}, selector = "") {
@@ -100,7 +111,7 @@ export function useEditorComments(
       if (!range) return []
       const from = view.posAtDOM(range.startContainer, range.startOffset)
       const to = view.posAtDOM(range.endContainer, range.endOffset)
-      tracked.set(comment.id, { from, to, content: content(from, to) })
+      tracked.set(comment.id, { from, to, anchors: relative(from, to), content: content(from, to) })
       return [{ comment, range }]
     })
     if (publish && selectors.size) options.anchors(selectors)
@@ -122,21 +133,38 @@ export function useEditorComments(
 
   function moved({ transaction }: { transaction: Transaction }) {
     if (!transaction.docChanged) return
-    if (draft) draft = { from: transaction.mapping.map(draft.from), to: transaction.mapping.map(draft.to) }
-    const sync = transaction.getMeta(ySyncPluginKey)
+    const current = editor()
+    const sync = current && ySyncPluginKey.getState(current.state)
+    function mapped(item: Position) {
+      if (sync?.isChangeOrigin && item.anchors) {
+        const resolve = (pos: typeof item.anchors.start) =>
+          relativePositionToAbsolutePosition(sync.doc, sync.type, pos, sync.binding.mapping)
+        const from = resolve(item.anchors.start)
+        const to = resolve(item.anchors.end)
+        return from === null || to === null ? { from: 0, to: 0 } : { from, to }
+      }
+      return { from: transaction.mapping.map(item.from, 1), to: transaction.mapping.map(item.to, -1) }
+    }
+    if (draft) {
+      const { from, to } = mapped(draft)
+      draft = { from, to, anchors: sync?.isChangeOrigin || from >= to ? draft.anchors : relative(from, to) }
+    }
     const undo = sync?.isUndoRedoOperation || isHistoryTransaction(transaction)
     for (const item of tracked.values()) {
       if (undo && item.restore && transaction.doc.eq(item.restore.doc)) {
         item.from = item.restore.from
         item.to = item.restore.to
+        item.anchors = relative(item.from, item.to)
         item.restore = undefined
         continue
       }
-      const from = transaction.mapping.map(item.from, 1)
-      const to = transaction.mapping.map(item.to, -1)
+      const { from, to } = mapped(item)
       if (from >= to || transaction.doc.textBetween(from, to, " ", " ") !== item.content) {
         item.restore ??= { doc: transaction.before, from: item.from, to: item.to }
-      } else item.restore = undefined
+      } else {
+        item.restore = undefined
+        if (!sync?.isChangeOrigin) item.anchors = relative(from, to)
+      }
       item.from = from
       item.to = to
     }
@@ -202,7 +230,7 @@ export function useEditorComments(
       maxLength: 500,
     })
     if (!exact) return
-    draft = { from, to }
+    draft = { from, to, anchors: relative(from, to) }
     const { node } = current.view.domAtPos(from, 1)
     const block = node instanceof Element ? node : node.parentElement!
     return {
