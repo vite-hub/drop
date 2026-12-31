@@ -1673,17 +1673,19 @@ test("an answer retried after its receipt was lost and a new version came is sti
   assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_pick_messages WHERE drop_id = ?").get(id).n, 1)
 })
 
-test("an edit to an answer deleted in another tab says the answer is gone", async () => {
-  const { id } = (await call(publish, doc({ decisions: decision }))).structuredContent
-  const { message } = await put(id, who, { question: "layout", options: [], text: "Mine", message: true })
-  state.holdWrites = async () => {
-    state.holdWrites = undefined
-    sql.exec("DELETE FROM drop_pick_messages")
-    sql.exec("UPDATE drop_picks SET text = 'Replacement'")
-  }
-  await assert.rejects(patch(id, message.id, who, "Mine, longer"), { status: 404 })
-  assert.equal(sql.prepare("SELECT text FROM drop_picks").get()?.text, "Replacement")
-})
+for (const body of ["Mine, longer", ""]) {
+  test(`a concurrent deletion preserves the replacement answer on ${body ? "edit" : "delete"}`, async () => {
+    const { id } = (await call(publish, doc({ decisions: decision }))).structuredContent
+    const { message } = await put(id, who, { question: "layout", options: [], text: "Mine", message: true })
+    state.holdWrites = async () => {
+      state.holdWrites = undefined
+      sql.exec("DELETE FROM drop_pick_messages")
+      sql.exec("UPDATE drop_picks SET text = 'Replacement'")
+    }
+    await assert.rejects(patch(id, message.id, who, body), { status: 404 })
+    assert.equal(sql.prepare("SELECT text FROM drop_picks").get()?.text, "Replacement")
+  })
+}
 
 test("a queued clear removes the answer only for the account that saved it, and can be retried", async () => {
   const { id } = (await call(publish, doc({ decisions: decision }))).structuredContent

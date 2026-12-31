@@ -1,5 +1,9 @@
+import type { BatchItem } from "drizzle-orm/batch"
+import { retainedDropDeletion } from "./quota-deletion"
+import { findDrops } from "./drops/query"
+import { drainBlobCleanup } from "./drops/write"
 import { deliveryHash } from "./delivery"
-import { and, desc, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm"
+import { and, desc, eq, gt, inArray, isNull, ne, sql, type SQL } from "drizzle-orm"
 import { type H3Event, HTTPError } from "vite-hub/server"
 import * as v from "valibot"
 import { chunkParameters, db } from "vite-hub/database"
@@ -23,7 +27,15 @@ import {
   inboxPickMentions,
   user,
 } from "../databases/default/index"
-import { actorOf, agentOf, appendToGroup, checkQuestionMentions, sessionThreadOf } from "./comments"
+import {
+  actorOf,
+  agentOf,
+  appendToGroup,
+  checkQuestionMentions,
+  commentCleanupFor,
+  drainCommentCleanup,
+  sessionThreadOf,
+} from "./comments"
 import { permissions } from "./drops/access"
 import type { DropRow } from "./drops/types"
 import type { Identity } from "./identity"
@@ -306,6 +318,8 @@ async function addMessage(
   body: string,
   {
     at = Date.now(),
+    pick,
+    current,
     declared,
     images = [],
     requestId,
@@ -313,6 +327,8 @@ async function addMessage(
     mentionNames,
     replyTo,
   }: {
+    pick?: BatchItem<"sqlite">
+    current?: SQL
     replyTo?: string
     requestId?: string
     mentions?: string[]
@@ -340,13 +356,33 @@ async function addMessage(
     editedAt: null,
     replyTo: replyTo ?? null,
   }
-  const insert = db.insert(dropPickMessages).values(row).onConflictDoNothing().returning({ id: dropPickMessages.id })
-  // SQLite changes() refers to the immediately preceding insert. A replay must not reopen a later resolution.
+  const write = current
+    ? db.insert(
+        dropPickMessages,
+        "id",
+        "dropId",
+        "questionId",
+        "shared",
+        "userId",
+        "body",
+        "mentions",
+        "mentionNames",
+        "images",
+        "version",
+        "at",
+        "replyTo",
+      )
+        .select(sql`SELECT ${row.id}, ${row.dropId}, ${row.questionId}, ${Number(row.shared)}, ${row.userId}, ${row.body},
+          ${row.mentions && JSON.stringify(row.mentions)}, ${row.mentionNames && JSON.stringify(row.mentionNames)},
+          ${row.images && JSON.stringify(row.images)}, ${row.version}, ${row.at}, ${row.replyTo} FROM ${drops} WHERE ${current}`)
+    : db.insert(dropPickMessages).values(row)
+  const insert = (pick ? write : write.onConflictDoNothing()).returning({ id: dropPickMessages.id })
   const reopen = db.delete(dropPickResolutions).where(and(resolution(drop.id, decision), sql`changes() = 1`))
   const notify = row.mentions ? [notifyMentions(row.id)] : []
   let written: { id: string }[]
   let recipients: { id: string }[] | undefined
   if (actor) [written, recipients] = await db.batch([insert, ...notify])
+  else if (pick) [written, , , recipients] = await db.batch([insert, reopen, pick, ...notify])
   else [written, , recipients] = await db.batch([insert, reopen, ...notify])
   if (!written.length) {
     await afterSave(deleteImages(images), "image-delete", drop.id)
@@ -482,16 +518,18 @@ export async function editAnswerMessage(
         eq(dropPickMessages.shared, row.shared),
         isNull(dropPickMessages.agent),
         ne(dropPickMessages.body, ""),
+        text ? undefined : ne(dropPickMessages.id, id),
         row.shared ? undefined : eq(dropPickMessages.userId, who.userId),
       ),
     )
     .orderBy(desc(dropPickMessages.at))
     .limit(1)
+  const exists = sql`exists (select 1 from ${dropPickMessages} where ${mine})`
   const answer = and(
     eq(dropPicks.dropId, drop.id),
     eq(dropPicks.questionId, row.questionId),
     eq(dropPicks.voter, voterFor(row.shared, who)),
-    text ? sql`exists (select 1 from ${dropPickMessages} where ${mine})` : undefined,
+    exists,
   )
   const settle = [
     latest,
@@ -505,7 +543,7 @@ export async function editAnswerMessage(
         and(answer, isNull(dropPicks.text), isNull(dropPicks.images), sql`json_array_length(${dropPicks.choices}) = 0`),
       ),
   ] as const
-  let said: { body: string }[]
+  let said: { body: string }[] = []
   if (text) {
     if (mentions !== undefined) {
       if (!decision && mentions.length) throw stale()
@@ -538,15 +576,26 @@ export async function editAnswerMessage(
     if (!updated.length) throw gone()
     if (recipients.length) await notifyInbox(recipients.map((recipient) => recipient.id))
   } else {
-    await deleteImages(row.images ?? [])
-    const remove = db.delete(dropPickMessages).where(mine)
+    const images = await findDrops(row.images ?? [])
+    const cleanup = []
+    for (const image of images.values())
+      cleanup.push(
+        ...retainedDropDeletion(image, await commentCleanupFor(image), {
+          eligible: sql`not exists (select 1 from ${dropPickMessages} where ${mine})`,
+          drafts: false,
+        }),
+      )
+    const remove = db.delete(dropPickMessages).where(mine).returning({ id: dropPickMessages.id })
+    let removed: { id: string }[]
+    if (row.body) [said, , , removed] = await db.batch([...settle, remove, ...cleanup])
+    else [removed] = await db.batch([remove, ...cleanup])
+    if (!removed.length) throw gone()
+    if (images.size) await afterSave(Promise.all([drainBlobCleanup(), drainCommentCleanup()]), "image-cleanup", drop.id)
     if (!row.body) {
-      await remove
       await noticeApproval(event, drop)
       const state = decision ? await answerState(drop, who, decision) : undefined
       return { message: null, text: state?.pick?.text ?? null, ...state }
     }
-    ;[, said] = await db.batch([remove, ...settle])
   }
   await noticeApproval(event, drop)
   return {
@@ -701,7 +750,6 @@ export async function changePick(
     undefined,
     true,
   )
-  // A receipt can expire while the message survives. Check it before replacing a newer pick or its images.
   if (requestId && answer?.message) {
     const existing = await savedMessage(
       await deliveryHash([who.userId, requestId]),
@@ -715,9 +763,11 @@ export async function changePick(
   }
   const voter = voterFor(Boolean(decision.decide), who)
   const current = and(eq(drops.id, drop.id), eq(drops.version, version), eq(revisedAt, revision))!
-  const post = async (body: string, images: string[], at?: number) => {
+  const post = async (body: string, images: string[], at?: number, pick?: BatchItem<"sqlite">) => {
     const message = await addMessage(drop, who, decision, body, {
       at,
+      current,
+      pick,
       images,
       requestId,
       replyTo: answer?.replyTo,
@@ -740,12 +790,20 @@ export async function changePick(
       const added = files.length
         ? (await storeImages(await imageParent(drop), files, who.name)).map((row) => row.id)
         : []
-      if (said)
-        await db
-          .update(dropPicks)
-          .set({ text: said })
-          .where(and(eq(dropPicks.dropId, drop.id), eq(dropPicks.questionId, id), eq(dropPicks.voter, voter)))
-      return post(said ?? "", added)
+      const pick = said
+        ? db
+            .update(dropPicks)
+            .set({ text: said })
+            .where(
+              and(
+                eq(dropPicks.dropId, drop.id),
+                eq(dropPicks.questionId, id),
+                eq(dropPicks.voter, voter),
+                sql`exists (select 1 from ${drops} where ${current})`,
+              ),
+            )
+        : undefined
+      return post(said ?? "", added, undefined, pick)
     }
   }
   if (answer === null) {
@@ -810,7 +868,7 @@ export async function changePick(
     return post("", added, at)
   }
   const answerId = unchanged ? before.answerId : answer.message && (said || added.length) ? null : crypto.randomUUID()
-  const saved = await db
+  const save = db
     .insert(dropPicks)
     .select(
       db
@@ -844,21 +902,23 @@ export async function changePick(
       },
     })
     .returning({ dropId: dropPicks.dropId })
-  if (!saved.length) {
-    await deleteImages(added)
-    throw stale()
-  }
-  await deleteImages(previousImages.filter((image) => !kept.includes(image)))
   const message =
     answer.message && (said || added.length)
       ? await addMessage(drop, who, decision, said ?? "", {
           at,
+          current,
+          pick: save,
           images: added,
           requestId,
           replyTo: answer.replyTo,
           ...checked,
         })
       : undefined
+  if (!message && !(await save).length) {
+    await deleteImages(added)
+    throw stale()
+  }
+  await deleteImages(previousImages.filter((image) => !kept.includes(image)))
   await noticeApproval(event, drop)
   const attached = await answerImagesById(images)
   const shown = images.flatMap((image) => attached.get(image) ?? [])

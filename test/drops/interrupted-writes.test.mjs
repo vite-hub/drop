@@ -152,14 +152,7 @@ const changes = {
     insertDrop("doc", { decisions: JSON.stringify([layout]) })
     const answer = { question: "layout", options: [], text: "Mine", message: true }
     sql.exec("INSERT INTO drop_pick_resolutions (drop_id, question_id, at) VALUES ('doc', 'layout', 1)")
-    const key = crypto.randomUUID()
-    let sent = false
-    return () => {
-      // The interrupted attempt holds its key for a while, so the second one goes out once that has run out.
-      if (sent) sql.exec("DELETE FROM vitehub_idempotency_keys")
-      sent = true
-      return call(answerPut, { id: "doc" }, "PUT", answer, key)
-    }
+    return () => call(answerPut, { id: "doc" }, "PUT", answer)
   },
   "delete an answer": async () => {
     insertDrop("doc", { decisions: JSON.stringify([layout]) })
@@ -186,13 +179,7 @@ const changes = {
 
 // The page keeps what someone wrote when it hears of a failure and sends it again with the same key. A picture goes before
 // the words it came with, so a removal that fails halfway still has something to remove. Doing these again finishes them.
-const finishedByRetry = new Set([
-  "write a comment",
-  "answer a question in words",
-  "delete a comment",
-  "delete a reply",
-  "delete an answer with a picture",
-])
+const finishedByRetry = new Set(["write a comment", "delete a comment", "delete a reply"])
 
 /** What people see, without the ids and times that differ between two runs. */
 async function seen() {
