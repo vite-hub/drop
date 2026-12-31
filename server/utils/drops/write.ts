@@ -150,7 +150,7 @@ function settingsAsked(
         ? next.slug
         : before.slug
           ? undefined
-          : sql`coalesce(${drops.slug}, ${next.slug})`,
+          : sql`coalesce(nullif(${drops.slug}, ''), ${next.slug})`,
     lifetime: input.lifetime && next.lifetime,
     keepReason: input.lifetime && next.keepReason,
     share: input.share && next.share,
