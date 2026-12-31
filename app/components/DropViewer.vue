@@ -762,11 +762,12 @@ function formatSelection(item: EditorTool) {
   if (!selection.value) return
   format.value = { text: selection.value, tool: item }
   send({ type: "edit-layout" })
-  void startEdit()
+  void startEdit(undefined, true)
 }
 const editorUnplaced = shallowRef(new Set<string>())
 const editorRef = useTemplateRef<{
   reveal: (id: string) => void
+  matchesSource: (markdown: string) => Promise<boolean>
   mark: () => void
   draftText: () => CommentedText | undefined
 }>("editorRef")
@@ -808,7 +809,7 @@ useEventListener("beforeunload", (event) => {
   if (live.atRisk.value || handoff.pending()) event.preventDefault()
 })
 let editSourceStarting = false
-async function startEdit(point?: ReadEditPoint) {
+async function startEdit(point?: ReadEditPoint, formatting = false) {
   if (!canEditDocument.value || live.opening.value || editSourceStarting || writing.value) return
   commentMode.value = false
   annotations.clearSelection()
@@ -821,7 +822,7 @@ async function startEdit(point?: ReadEditPoint) {
   detailsPop.value = false
   editPoint.value = point
   preloadEditor()
-  if (point && clickedSource.value === undefined) {
+  if ((point || formatting) && clickedSource.value === undefined) {
     editSourceStarting = true
     try {
       const source = await rawMarkdown().catch(() => undefined)
@@ -859,7 +860,12 @@ function rememberSelectors(selectors: Map<string, string | null>) {
 }
 async function publishAnchors(revision: string) {
   const id = drop.value.id
-  editorRef.value?.mark()
+  const current = editorRef.value
+  if (!current || !comments.value.some((comment) => comment.kind === "text")) return
+  const doc = live.editor.value?.state.doc
+  if (drop.value.revision !== revision || !(await current.matchesSource(await rawMarkdown()))) return
+  if (current !== editorRef.value || doc !== live.editor.value?.state.doc || drop.value.revision !== revision) return
+  current.mark()
   const anchors = comments.value.flatMap((comment) => {
     const selector = editingSelectors.get(comment.id)
     const previous = publishedSelectors.value.has(comment.id)
@@ -897,6 +903,13 @@ const originalComments = computed(() =>
     : comments.value,
 )
 
+const editorComments = computed(() =>
+  originalComments.value.map((comment) => {
+    const selector = publishedSelectors.value.get(comment.id)
+    if (selector === undefined) return comment
+    return { ...comment, selector: selector ?? comment.selector, detached: selector === null }
+  }),
+)
 const pageComments = computed(() => {
   if (drop.value.kind !== "markdown") return originalComments.value
   return originalComments.value.flatMap((comment) => {
@@ -1289,8 +1302,8 @@ watch(ready, (loaded) => {
 
 const detached = computed(() => {
   const ids = new Set(editing.value ? editorUnplaced.value : unplaced.value)
-  for (const comment of originalComments.value) if (comment.detached) ids.add(comment.id)
-  if (!older.value) {
+  if (!editing.value) for (const comment of originalComments.value) if (comment.detached) ids.add(comment.id)
+  if (!editing.value && !older.value) {
     for (const [id, selector] of publishedSelectors.value) if (selector === null) ids.add(id)
   }
   if (!editing.value) return ids
@@ -2202,7 +2215,7 @@ function pillButton({ id, item }: PillAction) {
 const pressPill = ({ id, item }: PillAction, event: MouseEvent) => (id === "share" ? openShare(event) : item.run?.())
 let markdownLoad: { key: string; text: Promise<string> } | null = null
 const loadedMarkdown = ref<{ key: string; content: string } | null>(null)
-const markdownKey = (d: Pick<DropDetail, "id" | "version">) => `${d.id}@${d.version}`
+const markdownKey = (d: Pick<DropDetail, "id" | "version" | "revision">) => `${d.id}@${d.version}:${d.revision}`
 function rawMarkdown() {
   const d = drop.value
   if (d.kind !== "markdown") return Promise.reject(new Error("Not a markdown drop"))
@@ -4396,7 +4409,7 @@ watch(
               @focused="onEditorFocused"
               @escape="escapeEditor"
               :can-comment="drop.canComment"
-              :comments="pageComments"
+              :comments="editorComments"
               :popover="popover"
               :marked="overlays.pins"
               :shown-while-hidden="shownWhileHidden"

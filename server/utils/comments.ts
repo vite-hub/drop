@@ -115,8 +115,7 @@ const CommentMeta = v.object({
   kind: v.picklist(["text", "image", "area", "page"]),
   areaLayout: v.optional(v.literal("plain")),
   selector: v.string(),
-  mappedSelector: v.optional(v.nullable(v.string())),
-  mappedVersion: v.optional(v.number()),
+  anchorHistory: v.optional(v.record(v.string(), v.nullable(v.string()))),
   ox: v.number(),
   oy: v.number(),
   ow: v.number(),
@@ -495,8 +494,12 @@ export async function listComments(row: Commented, reader: Reader, selection: Th
     .sort((a, b) => a.n - b.n)
     .map((thread) => {
       const comment = toComment(thread, reader, attachments, named, sessions)
-      const { mappedSelector, mappedVersion } = thread.meta
-      if (mappedVersion !== undefined && mappedVersion <= row.version) {
+      const { anchorHistory } = thread.meta
+      if (anchorHistory) {
+        const version = Object.keys(anchorHistory)
+          .map(Number)
+          .findLast((key) => key <= row.version)
+        const mappedSelector = version === undefined ? undefined : anchorHistory[version]
         if (mappedSelector === null) comment.detached = true
         else if (mappedSelector) comment.selector = mappedSelector
       }

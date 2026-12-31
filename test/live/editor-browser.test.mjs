@@ -148,10 +148,16 @@ test("the editor handles handoff, reconnect and refusal", { timeout: 60000 }, as
       const { editor } = document.querySelector(".ProseMirror")
       const end = editor.state.doc.content.size
       editor.commands.insertContentAt(end, "<p>The <strong>coast</strong>.</p>")
+      window.beforeDelete = editor.getJSON()
       editor.commands.deleteRange({ from: editor.state.doc.child(0).nodeSize * 2, to: end })
     })
     await reopened.waitForFunction(() => window.selectors.get("second") === null)
     assert.equal(await reopened.evaluate(() => CSS.highlights.get("vh-comment").size), 0)
+    await reopened.evaluate(() => {
+      const { editor } = document.querySelector(".ProseMirror")
+      editor.commands.setContent(window.beforeDelete)
+    })
+    await reopened.waitForFunction(() => window.selectors.get("second")?.endsWith("p:nth-of-type(3)"))
     await reopened.close()
 
     const page = await openEditor()

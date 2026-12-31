@@ -113,9 +113,9 @@ export function useLiveEditor(
 
   watch(
     () => realtime.value?.saveStatus.value?.digest,
-    (digest, before) => {
+    async (digest, before) => {
       if (!editing.value || saving.value || !digest || !before) return
-      void options.refreshDetail()
+      await options.refreshDetail()
       if (options.publishAnchors && realtime.value?.synced.value && !room.value?.unsaved.value)
         void options.publishAnchors(digest).catch((error) => notify.fail("Couldn't save comment positions", error))
     },

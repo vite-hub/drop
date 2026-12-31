@@ -41,7 +41,8 @@ export function useEditorComments(
   const targets = createCommentTargets()
   let draft: { from: number; to: number } | undefined
   let found: { comment: DropComment; range: Range }[] = []
-  const tracked = new Map<string, { from: number; to: number; content: string }>()
+  type Position = { from: number; to: number }
+  const tracked = new Map<string, Position & { content: string; restore?: Position & { doc: Transaction["before"] } }>()
 
   function locate({ view }: Editor, exact: string, { prefix = "", suffix = "" } = {}, selector = "") {
     const path = selector.split(/\s*>\s*/)
@@ -92,6 +93,7 @@ export function useEditorComments(
         selectors.set(comment.id, scopeOf(view.dom, range).selector)
         return [{ comment, range }]
       }
+      if (comment.detached) return []
       const range = locate(current, comment.quote!, comment.quoteContext, comment.selector)
       if (!range) return []
       const from = view.posAtDOM(range.startContainer, range.startOffset)
@@ -120,8 +122,19 @@ export function useEditorComments(
     if (!transaction.docChanged) return
     if (draft) draft = { from: transaction.mapping.map(draft.from), to: transaction.mapping.map(draft.to) }
     for (const item of tracked.values()) {
-      item.from = transaction.mapping.map(item.from, 1)
-      item.to = transaction.mapping.map(item.to, -1)
+      if (item.restore && transaction.doc.eq(item.restore.doc)) {
+        item.from = item.restore.from
+        item.to = item.restore.to
+        item.restore = undefined
+        continue
+      }
+      const from = transaction.mapping.map(item.from, 1)
+      const to = transaction.mapping.map(item.to, -1)
+      if (from >= to || transaction.doc.textBetween(from, to, " ", " ") !== item.content) {
+        item.restore ??= { doc: transaction.before, from: item.from, to: item.to }
+      } else item.restore = undefined
+      item.from = from
+      item.to = to
     }
     void markSoon()
   }

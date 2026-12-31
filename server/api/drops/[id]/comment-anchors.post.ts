@@ -37,7 +37,7 @@ export default defineValidatedHandler({
     await db
       .update(threads)
       .set({
-        metadata: sql`json_set(${threads.metadata}, '$.mappedVersion', ${drop.version}, '$.mappedSelector',
+        metadata: sql`json_set(${threads.metadata}, ${`$.anchorHistory."${drop.version}"`},
         (select json_extract(value, '$.selector') from (select value from json_each(${input})) where json_extract(value, '$.id') = ${threads.id}))`,
       })
       .where(

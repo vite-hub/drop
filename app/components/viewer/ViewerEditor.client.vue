@@ -39,7 +39,7 @@ const props = defineProps<{
 const notify = useNotify()
 const clicked = props.point?.()
 const published =
-  props.point && props.source !== undefined
+  (props.point || props.format) && props.source !== undefined
     ? createEditorCodec({ kit: LIVE_EDITOR_KIT })
         .fromMarkdown(splitFrontmatter(props.source).body)
         .catch(() => undefined)
@@ -65,7 +65,12 @@ const comments = useEditorComments(() => props.editor, {
   anchors: (selectors) => emit("anchors", selectors),
   unplaced: (ids) => emit("unplaced", ids),
 })
-defineExpose({ mark: comments.mark, reveal: comments.reveal, draftText: comments.draftText })
+async function matchesSource(markdown: string) {
+  const source = await createEditorCodec({ kit: LIVE_EDITOR_KIT }).fromMarkdown(splitFrontmatter(markdown).body)
+  const editor = props.editor
+  return !!editor && editor.state.doc.eq(editor.schema.nodeFromJSON(source))
+}
+defineExpose({ matchesSource, mark: comments.mark, reveal: comments.reveal, draftText: comments.draftText })
 const content = useTemplateRef<{ run: (tool: EditorTool, event: Event) => void }>("content")
 function comment() {
   const text = props.canComment && comments.selected()
@@ -133,7 +138,7 @@ watch(
       const { text, tool } = props.format
       emit("reveal")
       await nextTick()
-      const rect = comments.select(text)
+      const rect = source && editor.state.doc.eq(editor.schema.nodeFromJSON(source)) && comments.select(text)
       if (rect) {
         emit("scroll", rect.top - text.rect.top)
         content.value?.run(tool, new Event("click"))
