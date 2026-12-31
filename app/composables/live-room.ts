@@ -43,7 +43,8 @@ export function useLiveRoom(documentId: Ref<string | undefined>, me: () => Viewe
     })
     editor.value.on("update", ({ editor: current, transaction }) => {
       const key = syncKey(current.state)
-      if (key && transaction.getMeta(key)?.isChangeOrigin) return
+      const change = key && transaction.getMeta(key)
+      if (change?.isChangeOrigin && !change.isUndoRedoOperation) return
       edited.value = true
       if (!realtime.synced.value) unsaved.value = true
     })
