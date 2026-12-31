@@ -88,7 +88,6 @@ export const FrameMessage = v.variant("type", [
     write: v.variant("op", [
       v.object({ op: v.literal("add"), anchor: DraftAnchor, uniquePrefix: v.optional(v.boolean()) }),
       v.object({ op: v.literal("edit"), id: v.pipe(v.string(), v.regex(DRAFT_ID)) }),
-      v.object({ op: v.literal("reply"), id: v.pipe(v.string(), v.regex(DRAFT_ID)) }),
     ]),
     source: v.pipe(v.string(), v.maxLength(20_000)),
     rect: Rect,
@@ -96,7 +95,7 @@ export const FrameMessage = v.variant("type", [
   v.object({ type: v.literal("draft-rect"), rect: Rect }),
   v.object({
     type: v.literal("draft-act"),
-    act: v.picklist(["delete", "use-notes", "use-reply"]),
+    act: v.picklist(["promote", "discard"]),
     id: v.pipe(v.string(), v.regex(DRAFT_ID)),
   }),
   v.object({ type: v.literal("doc-action"), action: v.picklist(["markdown", "download", "pdf", "comments"]) }),
@@ -192,7 +191,7 @@ export const FrameMessage = v.variant("type", [
   v.object({ type: v.literal("tool"), tool: v.picklist(["browse", "comment", "measure", "mark", "move"]) }),
   v.object({ type: v.literal("marks"), count: v.pipe(v.number(), v.integer(), v.minValue(0)) }),
   v.object({ type: v.literal("mark-retry") }),
-  v.object({ type: v.literal("moves"), undo: v.boolean(), redo: v.boolean() }),
+  v.object({ type: v.literal("moves"), undo: v.boolean(), redo: v.boolean(), rev: v.number() }),
   v.object({ type: v.literal("move-over") }),
   v.object({ type: v.literal("drawing"), on: v.boolean() }),
   v.object({
@@ -214,6 +213,7 @@ export const FrameMessage = v.variant("type", [
     x: v.pipe(v.number(), v.finite()),
     y: v.pipe(v.number(), v.finite()),
   }),
+  v.object({ type: v.literal("menu"), x: v.number(), y: v.number() }),
   v.object({
     type: v.literal("pull"),
     phase: v.picklist(["start", "move", "end", "cancel"]),

@@ -1,12 +1,11 @@
 import { INBOX_MAX_IDS, type InboxItem, type InboxPage } from "#shared/inbox"
 
-export function useInbox(view: "pending" | "done" = "pending", folder?: () => string | undefined) {
+export function useInbox(view: "pending" | "done" = "pending") {
   const delivery = useInboxDelivery()
   const notify = useNotify()
   const { data: me } = useMe()
-  const base = view === "done" ? keys.inboxDone : keys.inbox
-  const key = () => (folder?.() ? `${base}:${folder()}` : base)
-  const query = computed(() => ({ includeSent: "1", view, ...(folder?.() ? { folder: folder() } : {}) }))
+  const key = () => (view === "done" ? keys.inboxDone : keys.inbox)
+  const query = { includeSent: "1", view }
   const copy = useInboxCopy(key, (saved) => (page.data.value = saved))
   const page = useApi<InboxPage>("/api/inbox", {
     key,
@@ -51,7 +50,6 @@ export function useInbox(view: "pending" | "done" = "pending", folder?: () => st
       .map((item) => (read.has(item.id) ? { ...item, read: true } : item))
   })
   const following = computed(() => new Set(page.data.value.following))
-  const followedFolders = computed(() => page.data.value.followedFolders)
   const next = computed(() => (older.value ? older.value.next : page.data.value.next))
   const unread = computed(() => inboxGroups(items.value).filter((group) => group.unread).length)
 
@@ -136,7 +134,7 @@ export function useInbox(view: "pending" | "done" = "pending", folder?: () => st
   function loadPage(requested: string, cursor: string, owner: ReturnType<typeof delivery.account>) {
     const savedKey = JSON.stringify([requested, cursor])
     return $fetch<InboxPage>("/api/inbox", {
-      query: { ...query.value, cursor },
+      query: { ...query, cursor },
       timeout: 25_000,
       onResponse({ response }) {
         if (delivery.account() === owner) rememberInbox(owner, savedKey, response, response._data)
@@ -243,7 +241,6 @@ export function useInbox(view: "pending" | "done" = "pending", folder?: () => st
   return {
     items,
     following,
-    followedFolders,
     next,
     unread,
     offlineAt: copy.at,

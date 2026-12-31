@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test, vi } from "vite-plus/test"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import Options from "../../entrypoints/options/App.vue"
 import Popup from "../../entrypoints/popup/App.vue"
+import { nativeComment } from "../../lib/native-comment"
 import { DEFAULT_DROP, dropTitle } from "../../lib/page"
 import { linkTo } from "../fake-drop"
 import { choose, DROP, press, render, settle, startBrowser, type } from "./browser"
@@ -110,9 +111,55 @@ describe("popup", () => {
     await startBrowser()
     await onSite("https://drop.vitehub.dev/")
     const wrapper = await render(Popup)
-    expect(wrapper.text()).toContain("This is your Drop.")
+    expect(wrapper.text()).not.toContain("Add comment")
     expect(wrapper.find("[data-testid=site]").text()).toBe("ViteHub Drop")
     expect(wrapper.find("[role=switch]").exists()).toBe(false)
+  })
+
+  test("offers capture on Drop even without a comment tool", async () => {
+    const browser = await startBrowser({ hand: "everywhere" })
+    await fakeBrowser.storage.local.set({ drop: DROP })
+    await linkTo(browser.drop)
+    await onSite(DROP + "/d/original")
+    const wrapper = await render(Popup)
+    expect(wrapper.text()).toContain("Capture as design")
+    expect(wrapper.text()).not.toContain("Add comment")
+  })
+
+  test("the page handles Add comment without an extension account", async () => {
+    await startBrowser()
+    await onSite(DEFAULT_DROP + "/d/original")
+    const viewer = document.body.appendChild(document.createElement("main"))
+    viewer.dataset.dropComment = "viewer"
+    const open = vi.fn((event: Event) => event.preventDefault())
+    viewer.addEventListener("drop-review:comment", open)
+    vi.spyOn(window, "close").mockImplementation(() => {})
+    vi.mocked(fakeBrowser.scripting.executeScript).mockImplementation((async ({
+      func,
+      args,
+    }: {
+      func: unknown
+      args: [boolean]
+    }) => [{ result: func === nativeComment && nativeComment(args[0]) }]) as never)
+    const wrapper = await render(Popup)
+    expect(open).not.toHaveBeenCalled()
+    await press(wrapper, "Add comment")
+    expect(open).toHaveBeenCalledOnce()
+    expect(window.close).toHaveBeenCalledOnce()
+  })
+
+  test("uses the ViteHub comments action without toggling it back off", () => {
+    const pill = document.body.appendChild(document.createElement("vitehub-pill"))
+    const actions = pill.appendChild(document.createElement("vitehub-actions")).attachShadow({ mode: "open" })
+    const button = actions.appendChild(document.createElement("button"))
+    button.dataset.action = "comments.comments"
+    const click = vi.fn(() => button.setAttribute("data-chosen", ""))
+    button.addEventListener("click", click)
+    expect(nativeComment(false)).toBe(true)
+    expect(click).not.toHaveBeenCalled()
+    expect(nativeComment(true)).toBe(true)
+    expect(nativeComment(true)).toBe(true)
+    expect(click).toHaveBeenCalledOnce()
   })
 
   test("names a team Drop after its domain on its own pages, and other sites by their host", async () => {

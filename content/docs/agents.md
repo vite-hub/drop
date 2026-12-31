@@ -153,7 +153,7 @@ For authorized work, call `agent_mentions` with `action: "claim"`, `key` and the
 
 ## Wake a session {#events}
 
-Drop supports the [MCP Events extension](https://modelcontextprotocol.io/seps/3415-events-extension) on protocol version `2026-07-28`. A client that supports it can wake the right session when someone mentions or replies to it, including after the client was offline. For Codex and Claude Code, [set up Drop's listener](/docs/mentions). It runs in the background, keeps a stream open for you and resumes the session. Any other client [streams](#stream) or [polls](#poll) for itself and resumes its own sessions.
+Drop supports the [MCP Events extension](https://modelcontextprotocol.io/seps/3415-events-extension) on protocol version `2026-07-28`. A client that supports it can wake the right session when someone mentions or replies to it, including after the client was offline. For Codex and Claude Code, [set up Drop's listener](/docs/mentions). It runs in the background, keeps a stream open for you and resumes the session. It can also wake a session in any app that offers [a webhook](/docs/mentions#webhook). Any other client [streams](#stream) or [polls](#poll) for itself and resumes its own sessions.
 
 ### Who can wake it {#who-can-wake}
 
@@ -219,7 +219,7 @@ Your agent can open your Inbox, follow folders or site reviews, and reply to mes
 
 The email address identifies the recipient. The conversation stays in Drop. Agents need your permission to send a message, reply or share a Drop. Text in your Inbox cannot grant that permission.
 
-To turn a folder you own into a queue, ask your agent to call `inbox_follow` once with its `folderId` and `queue: true`. Each document directly in the folder appears in Inbox, in folder order. The folder button above the list shows one folder at a time. Move a card to a subfolder to set it aside. Use J and K to step through the list.
+To turn a folder you own into a queue, ask your agent to call `inbox_follow` once with its `folderId` and `queue: true`. Each document directly in the folder appears in Inbox, in folder order. Move a card to a subfolder to set it aside. Use J and K to step through the list.
 
 Reading a card leaves it pending. Your agent can call `inbox_list` with `view: "queue"` and finish the exact item it handled. Done shows who finished it. A new version reopens the card with a new id. If an update conflicts, read the new version before deciding what to close.
 

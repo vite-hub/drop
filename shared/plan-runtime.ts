@@ -4,6 +4,7 @@ import ACTIVITY_CSS from "./comment-activity.css?raw"
 import THEME from "./theme.css?raw"
 import { documentFontFaces } from "./document-fonts"
 import { prependToHead } from "./html-head"
+import { HUMAN_ONLY_LABEL } from "./human-only"
 import { CAPTURE } from "./viewport-capture"
 import { MEASURE, MEASURE_CSS, measureColors } from "./measure"
 import { COMMENT_ICON_SVG } from "./comment-icon"
@@ -413,7 +414,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   function findRange({ selector, quote, quoteContext }) {
     const anchor = { exact: quote, prefix: quoteContext?.prefix || "", suffix: quoteContext?.suffix || "" };
     const fallback = commentTargets.scoped(selector) ? undefined : document.body;
-    const match = commentText.locate(query(selector), anchor, { ...quoteOptions, fallback });
+    const match = commentText.locate(placed(selector), anchor, { ...quoteOptions, fallback });
     return match && !match.ambiguous ? match.range : null;
   }
 
@@ -530,7 +531,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     [top, bottom] = [top, bottom].map((y) => Math.min(r.bottom, Math.max(r.top, y)));
     const ox = thousandths(left, r.left, r.width), oy = thousandths(top, r.top, r.height);
     if (right > left || bottom > top) zoomDraft(left, top, right, bottom); else zoomDraft();
-    post({ type: "area", kind: "image", selector: pathOf(img, article), imageKey: commentTargets.imageKey(img), label: imageLabel(img), ox, oy, ow: thousandths(right, r.left, r.width) - ox, oh: thousandths(bottom, r.top, r.height) - oy, rect: { left, top, right, bottom } });
+    post({ type: "area", kind: "image", selector: savedPath(img), imageKey: commentTargets.imageKey(img), label: imageLabel(img), ox, oy, ow: thousandths(right, r.left, r.width) - ox, oh: thousandths(bottom, r.top, r.height) - oy, rect: { left, top, right, bottom } });
   }
   /**
    * Whether an element still is what a comment from an earlier version pointed at. The selector is a position in the
@@ -569,7 +570,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
 
   function elementForMarker(marker, shapeRisk = legacyAreaRisk(), byLabel = new Map()) {
     if (!marker) return null;
-    const exact = query(marker.selector);
+    const exact = placed(marker.selector);
     if (article && marker.kind === "area" && marker.areaLayout !== "plain" && (marker.earlier || (exact && shapeRisk(exact)))) return null;
     const wrapper = "div:is([data-wide], [data-fit]):has(> table)";
     const legacy = article && /^(.*\barticle) > table(?::nth-of-type\((\d+)\))?( > .+)?$/.exec(marker.selector || "");
@@ -1235,7 +1236,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     const { exact, prefix, suffix } = commentText.capture(block, range, { ...quoteOptions, selectedText: text, maxLength: 500 });
     lastQuote = exact;
     lastRange = range.cloneRange();
-    const message = { type: "selection", quote: lastQuote, quoteContext: { prefix, suffix }, selector: pathOf(block), label: labelOf(block) };
+    const message = { type: "selection", quote: lastQuote, quoteContext: { prefix, suffix }, selector: savedPath(block), label: labelOf(block) };
     if (block === article) {
       articleSelection = { text, message };
       selectionChanges.observe(article, { childList: true, characterData: true, attributes: true, subtree: true });
@@ -1265,8 +1266,9 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   addEventListener("resize", forgetSelection);
   document.addEventListener("scroll", () => { if (lastQuote) reportSelection(); placeDraft(); }, { passive: true });
 
-  // A draft's Copy prompt asks Drop to copy, as code blocks do: Drop knows the doc's link, and the sandbox has no clipboard.
-  // The button shows only where this runtime runs, not on the doc's plain /f/ page.
+  // Human only blocks (::draft in the Markdown). Copy prompt and a suggestion's Copy ask Drop to copy, as code blocks do:
+  // Drop knows the doc's link, and the sandbox has no clipboard. They show only where this runtime runs, not on the doc's
+  // plain /f/ page.
   document.documentElement.dataset.dropDrafts = "";
   document.addEventListener("click", (e) => {
     const button = e.target && e.target.closest ? e.target.closest("[data-draft-prompt]") : null;
@@ -1274,20 +1276,31 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     e.stopPropagation();
     post({ type: "draft-prompt", id: button.dataset.draftPrompt });
   });
-  // Use, Use notes, Edit and the trash, for people who can change the doc: Drop turns them on and publishes the change.
+  document.addEventListener("click", (e) => {
+    const button = e.target && e.target.closest ? e.target.closest("[data-draft-copy]") : null;
+    if (!button) return;
+    e.stopPropagation();
+    post({ type: "copy", text: button.dataset.draftCopy || button.closest(".drop-draft-reply").querySelector(".drop-draft-reply-text").innerText });
+    if (button.dataset.copied !== undefined) return;
+    const label = button.getAttribute("aria-label"), icon = button.innerHTML;
+    button.dataset.copied = "";
+    button.innerHTML = CHECK_ICON;
+    button.setAttribute("aria-label", "Copied");
+    setTimeout(() => { delete button.dataset.copied; button.innerHTML = icon; button.setAttribute("aria-label", label); }, 1400);
+  });
+  // Promote and Discard, for people who can change the doc: Drop turns them on and publishes the change.
   document.addEventListener("click", (e) => {
     const button = e.target && e.target.closest ? e.target.closest("[data-draft-act]") : null;
     const section = button && button.closest("section.drop-draft[data-draft]");
     if (!section) return;
     e.preventDefault();
     e.stopPropagation();
-    const act = button.dataset.draftAct;
-    if (act === "edit-reply") return void (!draftOpen && editReply(section));
-    if (!draftOpen) post({ type: "draft-act", act, id: section.dataset.draft });
+    // Promote takes the text being written in the block: Drop saves it first.
+    if (!draftOpen || draftOpen.section === section) post({ type: "draft-act", act: button.dataset.draftAct, id: section.dataset.draft });
   });
-  // Draft mode (D, or Draft in Drop's bar): a click on a paragraph opens a draft under it, and a click on a draft's notes
-  // edits them. Drop draws its Markdown editor over the box, so this page only holds the place: it reports where the box
-  // is as the page scrolls, and grows the box to the editor's height. Drop saves the notes as a new version.
+  // Draft mode (D, or Human only in Drop's menu): a click on a paragraph opens a block under it. A click on a block's text
+  // edits it, in or out of the mode. Drop draws its Markdown editor over the text, so this page only holds the place: it
+  // reports where the text is as the page scrolls, and grows it to the editor's height. Drop saves it as a new version.
   // A block is named by its text, so Drop can find it in the Markdown; its index helps when the text isn't enough.
   let draftMode = false, draftOpen = null, draftFrame = 0;
   const draftArticle = () => document.querySelector("article.typeset");
@@ -1486,7 +1499,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     const box = document.createElement("section");
     box.className = "drop-draft";
     box.dataset.draftComposer = "";
-    box.innerHTML = '<span class="drop-draft-lead"><span class="drop-draft-tag">Draft</span></span><div class="drop-draft-body"><div class="drop-draft-notes"></div></div><span class="drop-draft-hint" aria-hidden="true">↵ Save · Esc</span>';
+    box.innerHTML = '<span class="drop-draft-label">' + ${JSON.stringify(HUMAN_ONLY_LABEL)} + '</span><div class="drop-draft-notes"></div><span class="drop-draft-hint" aria-hidden="true">↵ Save · Esc</span>';
     after.after(box);
     const write = { op: "add", anchor };
     if (anchor.kind === "block" && anchor.key.length >= 120) {
@@ -1500,20 +1513,17 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     openDraft(write, box.querySelector(".drop-draft-notes"), "", { box });
   }
   function editDraft(section) {
-    const body = section.querySelector(":scope > .drop-draft-body[data-draft-source]");
-    const notes = body && body.querySelector(":scope > .drop-draft-notes");
+    const notes = section.querySelector(":scope > .drop-draft-notes[data-draft-source]");
     if (!notes) return false;
-    section.dataset.draftEditing = "notes";
-    openDraft({ op: "edit", id: section.dataset.draft }, notes, body.dataset.draftSource, { section });
+    section.dataset.draftEditing = "";
+    openDraft({ op: "edit", id: section.dataset.draft }, notes, notes.dataset.draftSource, { section });
     return true;
   }
-  function editReply(section) {
-    const reply = section.querySelector(":scope > .drop-draft-reply[data-draft-reply-source]");
-    const text = reply && reply.querySelector(":scope > .drop-draft-reply-text");
-    if (!text) return false;
-    section.dataset.draftEditing = "reply";
-    openDraft({ op: "reply", id: section.dataset.draft }, text, reply.dataset.draftReplySource, { section });
-    return true;
+  // Outside draft mode, a plain click on a block's text edits it, as one on the doc's own text does. Links still open.
+  function draftTextClick(e, target) {
+    return document.documentElement.hasAttribute("data-drop-editable") && tool === "browse" && !opened && !drafted && e.detail === 1 && !e.button
+      && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && getSelection()?.isCollapsed
+      && target.closest("section.drop-draft[data-draft] > .drop-draft-notes[data-draft-source]") && !target.closest("a, button");
   }
   function setDraftMode(on) {
     draftMode = on;
@@ -1522,20 +1532,19 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (!on) closeDraft();
   }
   document.addEventListener("click", (e) => {
-    if (!draftMode) return;
     const target = e.target instanceof Element ? e.target : null;
-    if (!target || target.closest("[data-draft-prompt], [data-draft-act]")) return;
+    if (!target || target.closest("[data-draft-prompt], [data-draft-act], [data-draft-copy]")) return;
+    if (!draftMode && !draftOpen && !draftTextClick(e, target)) return;
     e.preventDefault();
     e.stopPropagation();
-    // While a draft is open, a click elsewhere only leaves it: Drop saves it when its editor loses focus.
+    // While a block is open, a click elsewhere only leaves it: Drop saves it when its editor loses focus.
     if (draftOpen) return;
     const article = draftArticle();
     let top = target;
     while (top && top.parentElement !== article) top = top.parentElement;
     if (!top) return;
     if (top.matches("section.drop-draft[data-draft]") && target.closest(".drop-draft-notes") && editDraft(top)) return;
-    if (top.matches("section.drop-draft[data-draft]") && target.closest(".drop-draft-reply-text") && editReply(top)) return;
-    newDraft(top);
+    if (draftMode) newDraft(top);
   }, true);
   document.addEventListener("drop:morphed", () => { clearEditPreview(); draftOpen = null; draftResize?.disconnect(); setDraftMode(draftMode); });
   window.addEventListener("message", (e) => {
@@ -1543,6 +1552,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (!m || !m.__drop || e.source !== parent) return;
     if (m.type === "editable") document.documentElement.toggleAttribute("data-drop-editable", m.on === true);
     if (article && m.type === "inline") showEditor(m.on, m.scroll);
+    if (article && m.type === "edit-layout") editLayout();
     if (m.type === "edit-preview") updateEditPreview(m);
     if (m.type === "edit-point") post({ type: "edit-point", id: m.id, point: readEditPoint(m.id) });
     if (m.type === "draft-mode") setDraftMode(m.on === true);
@@ -1604,7 +1614,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     // The viewport rect lets Drop zoom the image out of the page instead of popping it open.
     const r = img.getBoundingClientRect();
     const [commentKind, embedLink] = (img.getAttribute("data-comment-id") || "").split(":");
-    post({ type: "image", src: img.currentSrc || img.src, alt: img.alt || "", embed: commentKind === "drop-embed" ? embedLink : undefined, selector: pathOf(img, article), imageKey: commentTargets.imageKey(img), label: labelOf(img), rect: { left: r.left, top: r.top, right: r.right, bottom: r.bottom } });
+    post({ type: "image", src: img.currentSrc || img.src, alt: img.alt || "", embed: commentKind === "drop-embed" ? embedLink : undefined, selector: savedPath(img), imageKey: commentTargets.imageKey(img), label: labelOf(img), rect: { left: r.left, top: r.top, right: r.right, bottom: r.bottom } });
   }, true);
 
   /**
@@ -1663,7 +1673,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     const ow = right > left ? thousandths(right, r.left, r.width) - ox : 0, oh = right > left ? thousandths(bottom, r.top, r.height) - oy : 0;
     // Every comment on the page keeps a picture of its box, so whoever reads it later (an agent too) sees what it's about.
     const n = zoom ? undefined : ++shots;
-    post({ type: "area", areaLayout: article ? "plain" : undefined, selector: pathOf(el, article), imageKey: commentTargets.imageKey(el), label: labelOf(under), ox, oy, ow, oh, rect: { left, top, right, bottom }, shot: n });
+    post({ type: "area", areaLayout: article ? "plain" : undefined, selector: savedPath(el), imageKey: commentTargets.imageKey(el), label: labelOf(under), ox, oy, ow, oh, rect: { left, top, right, bottom }, shot: n });
     placeDraft();
     if (n !== undefined) {
       const around = under.closest(TRANSIENT);
@@ -1937,7 +1947,8 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     // The layer goes with the mark, and the stroke in progress with it.
     forgetInk = takeStrokes(el, ink, ({ clientX: x, clientY: y }) => {
       const under = shotAt(x, y) || anchorFor(x, y, x, y, host);
-      return { ...pen, target: strokeTarget(under, zoom ? originalOf(under) : under, article, labelOf) };
+      const anchor = zoom ? originalOf(under) : under, target = strokeTarget(under, anchor, article, labelOf);
+      return { ...pen, target: target && { ...target, selector: savedPath(anchor) } };
     }, (s) => {
       strokes.push(s);
       post({ type: "marks", count: strokes.length });
@@ -2081,7 +2092,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     const held = heldTarget(list, left, top, right, bottom);
     const anchor = zoom ? originalOf(under) : under;
     if (!held && !anchor) { finishing = false; post({ type: "mark-retry" }); return; }
-    const { selector, imageKey, label } = held || { selector: pathOf(anchor, article), imageKey: commentTargets.imageKey(anchor), label: labelOf(anchor) };
+    const { selector, imageKey, label } = held || { selector: savedPath(anchor), imageKey: commentTargets.imageKey(anchor), label: labelOf(anchor) };
     const r = held ? held.rect : under.getBoundingClientRect();
     const ox = thousandths(left, r.left, r.width), oy = thousandths(top, r.top, r.height);
     const ow = Math.max(1, Math.min(1000 - ox, thousandths(right, r.left, r.width) - ox));
@@ -2108,11 +2119,11 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
 
   /**
    * Move (movemode): the reviewer drags the page's elements to where they want them, rewrites their text or deletes
-   * them, and sends it all as one comment. Nothing is saved: Done names each change against the published page (the
-   * "area" and its changes, on the first element changed), and its picture is the same part of the page before and
-   * after. The page stays as the reviewer left it while they write, and Drop puts it back when the comment goes or is
-   * dropped ("move" reset). Only a page someone authored has the tool, and Drop sends it with the first "tool" message
-   * that asks for Move, as its source and stylesheet, so a page nobody rearranges never carries it.
+   * them. The page keeps the edits once the tool is put down, and works as usual with them, until the reviewer resets
+   * them ("move" reset) or the page loads again: nothing is saved. Done sends them all as one comment, which names each
+   * change against the published page (the "area" and its changes, on the first element changed), with a picture of the
+   * same part of the page before and after. Only a page someone authored has the tool, and Drop sends it with the first
+   * "tool" message that asks for Move, as its source and stylesheet, so a page nobody rearranges never carries it.
    */
   let createMove = null;
   function loadMove(move) {
@@ -2130,8 +2141,8 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   // Covered from Drop's first ask for Move until the tool arrives, so a click in between misses the page.
   let moveWait;
   function waitMove(on) { moveWait?.remove(); moveWait = on ? moveCover() : null; }
-  // "sent" from Done until Drop asks for the page back, so leaving the tool for the comment keeps the changes.
-  let mover = null, moveState = "idle", moveSession = 0, moveBlock = null;
+  // The cover is there from Done until the tool is put down: nothing more changes while the two pictures are taken.
+  let mover = null, moveSession = 0, moveBlock = null;
   function enterMove() {
     if (!mover) {
       const moveLayer = document.createElement("div");
@@ -2141,25 +2152,57 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
         pathOf: (el) => pathOf(el),
         isPage: (el) => isDocumentHit(el, host),
         snap: 3,
-        onChange: (state) => post({ type: "moves", undo: state.undo, redo: state.redo }),
+        onChange: (state) => post({ type: "moves", undo: state.undo, redo: state.redo, rev: state.rev }),
         onLeave: () => post({ type: "key", key: "Escape" }),
       });
     }
-    if (moveState === "sent") mover.reset();
-    moveState = "on";
     mover.start();
   }
   function leaveMove() {
     moveSession++;
-    if (moveBlock) { moveBlock.remove(); moveBlock = null; }
-    if (moveState !== "on") return;
-    moveState = "idle";
-    mover.reset(); mover.stop();
+    mover.stop();
+    if (!moveBlock) return keepPaths(mover.changes());
+    moveBlock.remove(); moveBlock = null;
   }
   function resetMove() {
-    if (moveState !== "sent") return;
-    moveState = "idle";
-    mover.reset();
+    // The page may have loaded again while the reviewer confirmed.
+    mover?.reset();
+    // Reset restores design changes only. A page removal can still shift every sibling after it.
+    if ([...publishedPaths].every(([el, path]) => el.isConnected && query(path) === el)) publishedPaths.clear();
+  }
+  // A selector counts an element's siblings, so an edit that moves, copies or rewrites elements changes the selectors
+  // around it. Comments are saved for everyone, on the published page: these are the selectors there of every element
+  // next to an edit, for a comment written while the edits show, and to find what an earlier comment is on.
+  const publishedPaths = new Map();
+  function keepPaths(entries) {
+    // Page scripts can remove a sibling between sessions. Keep its slot and the surviving nodes’ original paths until reset.
+    const around = new Set();
+    const add = () => { for (const { element, change } of entries) if (change.move || change.cloned || change.text || change.format) { if (element.parentElement) around.add(element.parentElement); around.add(element); } };
+    add();
+    if (!around.size) return;
+    mover.published(() => {
+      add();
+      for (const parent of around) for (const child of parent.children) if (!publishedPaths.has(child)) publishedPaths.set(child, pathOf(child, article));
+    });
+    // A copy isn't on the published page, so a comment on it goes on the element it copies.
+    for (const { element, change } of entries) if (change.cloned) publishedPaths.set(element, change.target.selector);
+  }
+  function savedPath(el) {
+    const tail = [];
+    for (let node = el; publishedPaths.size && node; node = node.parentElement) {
+      const path = publishedPaths.get(node);
+      if (path) return [path, ...tail].join(" > ");
+      if (node.hasAttribute("data-comment-id") || commentTargets.stableSelector(node, document)) break;
+      tail.unshift(commentTargets.segment(node, article));
+    }
+    return pathOf(el, article);
+  }
+  function placed(selector) {
+    let near = null, path = "";
+    for (const [el, at] of publishedPaths) if (at.length > path.length && (selector === at || selector.startsWith(at + " > "))) { near = el; path = at; }
+    if (!near) return query(selector);
+    if (!near.isConnected) return null;
+    return selector === path ? near : near.querySelector(":scope" + selector.slice(path.length));
   }
   // One change's marks on a picture of the page, in page pixels: a solid box on the element with the change's number,
   // and when it came from somewhere else, a dashed box there and a line between the two.
@@ -2233,16 +2276,15 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     }
   }
   async function finishMove() {
-    if (tool !== "move" || moveState !== "on") return;
+    if (tool !== "move" || moveBlock) return;
     const entries = mover.changes();
     // Nothing differs from the published page: Done leaves the tool.
     if (!entries.length) return post({ type: "key", key: "Escape" });
     if (entries.length > ${MAX_MOVE_CHANGES}) return post({ type: "move-over" });
-    moveState = "sent";
     const session = ++moveSession, stale = () => session !== moveSession;
-    // Nothing more changes while the two pictures are taken.
     mover.stop();
     moveBlock = moveCover();
+    keepPaths(entries);
     const changes = entries.map((entry) => entry.change), target = changes[0].target;
     let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
     for (const { box } of changes) for (const b of [box.before, box.after]) if (b) {
@@ -2258,8 +2300,8 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
       const before = after && !stale() ? await mover.published(() => captureViewport(host, stale)) : null;
       if (before && !stale()) image = await beforeAfter(before, after, across, down, changes, at);
     } catch (e) {}
-    // Left before the pictures were done: nobody writes this comment, so the page goes back.
-    if (stale()) return resetMove();
+    // Left before the pictures were done: nobody writes this comment.
+    if (stale()) return;
     const n = ++shots;
     post({ type: "area", selector: target.selector, label: target.label.slice(0, ${MAX_COMMENT_LABEL}), ox: 0, oy: 0, ow: 1000, oh: 1000, rect: { left: r.left, top: r.top, right: r.right, bottom: r.bottom }, changes, shot: n });
     post({ type: "area-shot", shot: n, image });
@@ -2567,6 +2609,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (m.type === "viewer-shortcuts") { viewerKeys = Array.isArray(m.keys) ? m.keys : []; viewerUndo = m.undo === true; }
     if (m.type === "pen") setPen(m);
     if (m.type === "swipe") { swipeOn = m.on === true; if (!swipeOn) stopSwipe(); }
+    if (m.type === "menu") menuOn = m.on === true;
     // The only listener here that can stop a scroll, so it is on the page just while Drop takes the pull.
     if (m.type === "pull") {
       const zone = Number(m.zone) > 0 ? Number(m.zone) : 0;
@@ -2586,7 +2629,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     }
     if (m.type === "mark" && m.do === "undo") undoMark();
     if (m.type === "mark" && m.do === "done") finishMark();
-    if (m.type === "move" && tool === "move" && moveState === "on") {
+    if (m.type === "move" && tool === "move" && !moveBlock) {
       if (m.do === "undo") mover.undo();
       if (m.do === "redo") mover.redo();
       if (m.do === "done") finishMove();
@@ -2627,7 +2670,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (m.type === "focus") focusMarker(m);
     if (m.type === "focus-draft") {
       let el;
-      try { el = document.querySelector(m.selector); } catch { return; }
+      try { el = placed(m.selector); } catch { return; }
       if (el) el.scrollIntoView({ block: "center", behavior: "smooth" });
     }
   });
@@ -2723,6 +2766,23 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   }, { passive: true });
   window.addEventListener("touchend", (e) => { if (swiping) touchAt(e, "end"); swiping = false; }, { passive: true, capture: true });
   window.addEventListener("touchcancel", stopSwipe, { passive: true, capture: true });
+  // A right click opens Drop's menu, except on a link, a field or selected text, where the browser's own is of use. A
+  // Mac selects the word under the pointer before it sends the event, so the selection counts as it was at the press.
+  let menuOn = false, selectedAtPress = null;
+  const OWN_MENU = "a[href], input, textarea, select, [contenteditable]:not([contenteditable='false']), video, audio";
+  window.addEventListener("pointerdown", (e) => {
+    selectedAtPress = e.button === 2 || e.ctrlKey ? !getSelection().isCollapsed : null;
+  }, { capture: true, passive: true });
+  window.addEventListener("keydown", () => { selectedAtPress = null; }, true);
+  window.addEventListener("contextmenu", (e) => {
+    const selected = selectedAtPress ?? !getSelection().isCollapsed;
+    selectedAtPress = null;
+    if (!menuOn || selected || e.defaultPrevented || tool !== "browse") return;
+    if (e.composedPath().some((el) => el instanceof Element && el.matches(OWN_MENU))) return;
+    e.preventDefault();
+    getSelection().removeAllRanges();
+    post({ type: "menu", x: e.clientX, y: e.clientY });
+  });
   // On a phone, a finger that starts in the bottom of the page and goes up pulls Drop's chat over it, as the home
   // gesture does: the page reports the finger and gives up that scroll. A tap, a press, a sideways or downward drag
   // stay the page's, and so does a drag from a field, a canvas or a block that scrolls on its own.

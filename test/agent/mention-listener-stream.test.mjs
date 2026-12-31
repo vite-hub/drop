@@ -125,8 +125,14 @@ function simulatedDrop() {
   return drop
 }
 
+/** Ends once `drop.now` has moved on by `ms`, however long that takes. */
+async function onClock(ms, signal) {
+  const end = drop.now + ms
+  while (drop.now < end && !signal.aborted) await sleep(2)
+}
+
 /** Starts a listener whose pauses are cut to a few milliseconds. Its clock is `drop.now`. */
-function start({ wake = async () => ({}) } = {}) {
+function start({ wake = async () => ({}), pause } = {}) {
   const stop = new AbortController()
   const self = { lines: [], delays: [], reconnects: [], wakes: [] }
   const done = listen({
@@ -144,6 +150,7 @@ function start({ wake = async () => ({}) } = {}) {
     wait(ms, signal) {
       if (signal === stop.signal && ms !== 2000) self.reconnects.push(ms)
       if (ms !== 2000) self.delays.push(ms)
+      if (pause && ms !== 2000) return pause(ms, signal)
       return sleep(Math.min(ms, 10), undefined, { signal }).catch(() => {})
     },
   })
@@ -248,6 +255,38 @@ test("mentions left while the listener was off, and several at once, take one wa
   await quiet()
   assert.equal(drop.streams[2].cursor, "20")
   assert.equal(third.wakes.length, 0)
+})
+
+test("comments left one after another take one wake, once they pause", async () => {
+  const listener = start({ pause: onClock })
+  await opened()
+  drop.now += 1000
+  await until(() => cursor() === "0")
+  for (let index = 1; index <= 7; index++) {
+    drop.mention(`d${index}`)
+    await quiet()
+    drop.now += 12_000
+    await quiet()
+    assert.equal(listener.wakes.length, 0)
+  }
+  drop.now += 8000
+  await woke(listener, 1)
+  assert.deepEqual(listener.lines, ["Woke it for 7 mentions."])
+})
+
+test("comments that never pause still wake the session after 90 seconds", async () => {
+  const listener = start({ pause: onClock })
+  await opened()
+  drop.now += 1000
+  await until(() => cursor() === "0")
+  for (let index = 0; index < 6; index++) {
+    drop.mention(`d${index}`)
+    await quiet()
+    assert.equal(listener.wakes.length, 0)
+    drop.now += 15_000
+  }
+  await woke(listener, 1)
+  assert.deepEqual(listener.lines, ["Woke it for 6 mentions."])
 })
 
 for (const named of [true, false])

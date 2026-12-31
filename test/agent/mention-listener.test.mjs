@@ -12,6 +12,7 @@ const ORIGIN = "https://drop.example"
 const TOKEN = "secret-token-value"
 const CODEX = "01a29a47-a599-7580-a514-c4949ed8ca42"
 const CLAUDE = "11111111-1111-4111-8111-111111111111"
+const HOOK = "https://app.example/hooks/private-token"
 const MINUTE = 60_000
 
 let root
@@ -493,6 +494,84 @@ test("a Claude Code turn that cannot start is tried again, without printing why"
   assert.match(lines[0], /claude could not resume the session \(1\)/)
   assert.match(lines[1], /Woke it for 1 mention/)
   assert.ok(!lines.join().includes("private"))
+})
+
+/** Records each request to the app's webhook and gives the next answer in `statuses`, then 202. */
+function app(drop, statuses = []) {
+  const posts = []
+  const { fetch } = drop
+  const both = async (url, init) => {
+    if (String(url) !== HOOK) return fetch(url, init)
+    posts.push(JSON.parse(init.body))
+    return new Response(null, { status: statuses.shift() ?? 202 })
+  }
+  return { posts, wake: commandWaker({ env, store, fetch: both }) }
+}
+
+test("a session with a webhook wakes through it, never through its own command", async () => {
+  const drop = simulatedDrop()
+  const key = await connect(drop, "claude", CLAUDE, ["--webhook", HOOK])
+  const { posts, wake } = app(drop, [500])
+  const { lines } = await listening(drop, [() => drop.mention(key, "d1"), nothing, nothing], { wake })
+  const post = { name: "agent.mentioned", session: CLAUDE }
+  assert.deepEqual(posts, [post, post])
+  assert.deepEqual(calls(), [])
+  assert.match(lines[0], /webhook answered 500.+connect --webhook/)
+  assert.match(lines[1], /Woke it for 1 mention/)
+  assert.ok(!lines.join().includes("private-token"))
+  assert.equal(await connect(drop, "claude"), key)
+  assert.equal(store.get(CLAUDE).webhook, HOOK)
+})
+
+test("a session inside another app waits for a webhook instead of resuming outside it", async () => {
+  program("claude", [agents()])
+  const drop = simulatedDrop()
+  const inside = { ...env, CLAUDE_CODE_SESSION_ID: CLAUDE, CLAUDE_CODE_ENTRYPOINT: "some-app" }
+  const args = ["connect", "--cwd", join(root, "work")]
+  const said = await mentions(args, { fetch: drop.fetch, env: inside })
+  assert.ok(said.includes("inside another app") && said.includes(wakeMessage(store.file(CLAUDE))))
+  drop.mention(store.get(CLAUDE).key, "d1")
+  const { posts, wake } = app(drop)
+  const { lines } = await listening(drop, [nothing, nothing], { wake })
+  assert.deepEqual(calls(), [])
+  assert.equal(lines.length, 1)
+  assert.match(lines[0], /connect --webhook/)
+  const next = await mentions([...args, "--webhook", HOOK], { fetch: drop.fetch, env: inside })
+  assert.ok(!next.includes("inside another app"))
+  await listening(drop, [nothing], { wake })
+  assert.equal(posts.length, 1)
+})
+
+test("Codex and Claude Code's own apps still wake through their commands", async () => {
+  const drop = simulatedDrop()
+  for (const [variables, hosted] of [
+    [{ CLAUDE_CODE_SESSION_ID: CLAUDE, CLAUDE_CODE_ENTRYPOINT: "cli" }],
+    [{ CLAUDE_CODE_SESSION_ID: CLAUDE, CLAUDE_CODE_ENTRYPOINT: "claude-vscode" }],
+    [{ CLAUDE_CODE_SESSION_ID: CLAUDE, CLAUDE_CODE_ENTRYPOINT: "sdk-ts" }, true],
+    [{ CODEX_THREAD_ID: CODEX }],
+    [{ CODEX_THREAD_ID: CODEX, CODEX_INTERNAL_ORIGINATOR_OVERRIDE: "codex_vscode" }],
+    [{ CODEX_THREAD_ID: CODEX, CODEX_INTERNAL_ORIGINATOR_OVERRIDE: "Some App" }, true],
+  ]) {
+    await mentions(["connect"], { fetch: drop.fetch, env: { ...env, ...variables } })
+    assert.equal(store.get(variables.CODEX_THREAD_ID ?? CLAUDE).hosted, hosted, JSON.stringify(variables))
+  }
+})
+
+test("any app can connect a session with a webhook alone", async () => {
+  const drop = simulatedDrop()
+  await mentions(["connect", "--webhook", HOOK, "--drop", "doc"], { fetch: drop.fetch })
+  const [{ agent, session, key }] = store.list()
+  assert.equal(agent, "app")
+  assert.deepEqual(drop.registered, [{ action: "connect", key, id: "doc", agent: { harness: "Agent" } }])
+  drop.mention(key, "d1")
+  const { posts, wake } = app(drop)
+  await listening(drop, [nothing], { wake })
+  assert.deepEqual(posts, [{ name: "agent.mentioned", session }])
+  for (const url of ["http://app.example/hook", "ftp://app.example", "app", "https://user:secret@app.example/hook"])
+    await assert.rejects(mentions(["connect", "--webhook", url], { fetch: drop.fetch }), /--webhook takes/)
+  await assert.rejects(mentions(["connect", "app", CODEX], { fetch: drop.fetch }), /Usage/)
+  await mentions(["connect", "--webhook", "http://127.0.0.1:4000/hook"], { fetch: drop.fetch })
+  assert.equal(store.list().length, 2)
 })
 
 test("a session connected from the default profile wakes in it, whatever profile the listener runs with", async () => {

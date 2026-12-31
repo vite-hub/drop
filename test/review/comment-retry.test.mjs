@@ -164,6 +164,43 @@ test("a reply with an image sent twice is one reply and one stored image", async
   assert.equal(images(), 1)
 })
 
+for (const kind of ["comment", "reply"]) {
+  test(`retrying a ${kind} after its commit returns an error keeps its original image`, async () => {
+    insertDrop("doc")
+    state.who = who
+    const thread = kind === "reply" ? await dropCommentsPost(commentOn(page())) : null
+    const handler = thread ? replyPost : dropCommentsPost
+    const send = () =>
+      thread ? replyIn(thread.id, { body: "And this", requestId: KEY }) : commentOn(page({ requestId: KEY }))
+    const batch = state.db.batch.bind(state.db)
+    let attachment
+    vi.spyOn(state.db, "batch").mockImplementation(async (queries) => {
+      const result = await batch(queries)
+      if (
+        !attachment &&
+        queries.some((query) => query.toSQL().sql.startsWith('insert into "vitehub_comment_messages"'))
+      ) {
+        const [id] = threads()[0].messages.at(-1).attachments
+        attachment = sql.prepare("SELECT id, blob_key FROM drops WHERE id = ?").get(id)
+        throw new Error("The database reply was lost after commit")
+      }
+      return result
+    })
+    await answer(handler, send())
+    assert.ok(attachment, "the image was present when the message committed")
+
+    const retried = await handler(send())
+    assert.deepEqual(
+      retried.attachments.map(({ id }) => id),
+      [attachment.id],
+    )
+    assert.deepEqual(new Uint8Array(await objects.get(attachment.blob_key).body.arrayBuffer()), PNG)
+    assert.equal(threads().length, 1)
+    assert.equal(threads()[0].messages.length, thread ? 2 : 1)
+    assert.equal(images(), thread ? 2 : 1)
+  })
+}
+
 test("a guest's resend is theirs: the same thread, with mine, from their browser's cookie", async () => {
   insertDrop("doc", { visibility: "public", access: "comment" })
   state.who = null

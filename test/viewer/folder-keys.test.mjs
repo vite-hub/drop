@@ -119,10 +119,10 @@ test("each ⋯ action counts under its own usage id and shows its shortcut", asy
     Marker: "B",
     "Rulers and guides": "U",
     Measure: "S",
-    "Move elements": "M",
+    "Design mode": "M",
     "X-ray": "X",
     "Zen mode": "Z",
-    Draft: "D",
+    "Human only": "D",
   }))
     assert.match(menu, new RegExp(`label: "${label}",(?:\\n\\s+(?!label:).*){0,4}\\n\\s+kbds: \\["${key}"\\]`), label)
 })

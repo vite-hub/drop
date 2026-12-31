@@ -20,11 +20,11 @@ const MOVE = { type: "tool", tool: "move", move: { code: createMoveTool.toString
 const A = { x: 60, y: 40 }
 const C = { x: 280, y: 40 }
 
-async function withFrame(run, authored = true) {
+async function withFrame(run, authored = true, html = PAGE) {
   const browser = await chromium.launch()
   try {
     const context = await browser.newContext({ viewport: { width: 900, height: 600 }, reducedMotion: "reduce" })
-    const doc = injectRuntime(PAGE, false, 0, authored)
+    const doc = injectRuntime(html, false, 0, authored)
     await context.route("**/*", (route) => {
       const { hostname, pathname } = new URL(route.request().url())
       if (hostname === "drop.test" && pathname === "/vendor/modern-screenshot/index.mjs")
@@ -49,6 +49,7 @@ async function withFrame(run, authored = true) {
     const heard = (type) => page.waitForFunction((t) => posts.findLast((m) => m.type === t), type, { timeout: 10_000 })
     await run({
       page,
+      frame,
       heard,
       send: (message) => page.evaluate((m) => send(m), message),
       tool: async (tool) => {
@@ -136,7 +137,7 @@ test(
       assert.ok(picture.marked[0] > 400, `Before is marked: ${picture.marked}`)
       assert.ok(picture.marked[1] > picture.marked[0] + 100, `After shows where it came from: ${picture.marked}`)
 
-      // The page stays as arranged while the comment is written, and goes back when the viewer says so.
+      // The page stays as arranged for the comment and after it, and goes back when the viewer says so.
       await tool("browse")
       assert.deepEqual(await order(), ["b", "c", "a"])
       await send({ type: "move", do: "reset" })
@@ -145,20 +146,160 @@ test(
   },
 )
 
-test("leaving Move without Done puts the page back, and Escape asks to leave", { timeout: 60_000 }, async () => {
-  await withFrame(async ({ page, tool, order, drag }) => {
-    await tool("move")
-    await drag(A, { x: C.x + 30, y: C.y })
-    assert.deepEqual(await order(), ["b", "c", "a"])
-    await tool("browse")
-    assert.deepEqual(await order(), ["a", "b", "c"])
+// Boxes with no id, so a comment names each by its place, and a page that reacts to its own buttons.
+const LIVE = `<!doctype html><html><head><style>
+body{margin:0;font:14px/20px sans-serif}
+#row{display:flex;gap:10px;padding:10px}#row>div{width:100px;height:60px;background:#ddd}
+#menu{height:40px}input{display:block;margin:10px}
+</style></head><body>
+<div id="row"><div>A</div><div>B</div><div>C</div></div>
+<button id="open">Open</button><button id="drop">Remove A</button><div id="menu" style="display:none">Menu</div><input>
+<script>
+const menu = document.querySelector("#menu"), a = document.querySelector("#row > div")
+document.querySelector("#open").onclick = () => (menu.style.display = menu.style.display ? "" : "none")
+document.querySelector("#drop").onclick = () => a.remove()
+</script></body></html>`
+const words = (frame) =>
+  frame.evaluate(() => Array.from(document.querySelectorAll("#row > div"), (el) => el.textContent).join(""))
 
-    await tool("move")
-    await page.mouse.click(A.x, A.y)
-    await page.keyboard.press("Escape")
-    await page.keyboard.press("Escape")
-    await page.waitForFunction(() => posts.some((m) => m.type === "key" && m.key === "Escape"))
-  })
+test("the page keeps the edits after Move and works as usual, until Reset", { timeout: 60_000 }, async () => {
+  await withFrame(
+    async ({ page, frame, heard, send, tool, drag }) => {
+      await tool("move")
+      await drag(A, { x: C.x + 30, y: C.y })
+      // Escape with nothing picked asks to put the tool down, as Close does.
+      await page.keyboard.press("Escape")
+      await page.keyboard.press("Escape")
+      await page.waitForFunction(() => posts.some((m) => m.type === "key" && m.key === "Escape"))
+      await tool("browse")
+      assert.equal(await words(frame), "BCA")
+      const last = await page.evaluate(() => posts.findLast((m) => m.type === "moves"))
+      assert.ok(parseFrameMessage(last), "the viewer takes the message")
+      assert.equal(last.undo, true)
+
+      await frame.getByRole("button", { name: "Open" }).click()
+      await frame.getByRole("textbox").fill("hello")
+      assert.equal(await frame.locator("#menu").isVisible(), true)
+
+      // Back in the tool, the kept edit is one step to undo and part of the next comment.
+      await tool("move")
+      await send({ type: "move", do: "undo" })
+      await expect.poll(() => words(frame)).toBe("ABC")
+      await send({ type: "move", do: "redo" })
+      await expect.poll(() => words(frame)).toBe("BCA")
+      await page.mouse.click(A.x, A.y)
+      await page.keyboard.press("Backspace")
+      await send({ type: "move", do: "done" })
+      await heard("area-shot")
+      const { area, image } = await page.evaluate(() => ({
+        area: posts.findLast((m) => m.type === "area"),
+        image: Boolean(posts.findLast((m) => m.type === "area-shot").image),
+      }))
+      assert.ok(image)
+      assert.deepEqual(
+        area.changes.map((change) => [change.target.text, Boolean(change.move), Boolean(change.removed)]),
+        [
+          ["A", true, false],
+          ["B", false, true],
+        ],
+      )
+      await tool("browse")
+      assert.equal(await words(frame), "BCA")
+
+      await send({ type: "move", do: "reset" })
+      await expect.poll(() => words(frame)).toBe("ABC")
+      assert.equal(await frame.getByText("B", { exact: true }).isVisible(), true)
+      // Reset takes back the edits alone: what the reader did on the page stays.
+      assert.equal(await frame.getByRole("textbox").inputValue(), "hello")
+      assert.equal(await frame.locator("#menu").isVisible(), true)
+      await page.waitForFunction(() => posts.findLast((m) => m.type === "moves").undo === false)
+    },
+    true,
+    LIVE,
+  )
+})
+
+test("an edited element the page removes is left out of the comment", { timeout: 60_000 }, async () => {
+  await withFrame(
+    async ({ page, frame, heard, send, tool, drag }) => {
+      await tool("move")
+      await drag(A, { x: C.x + 30, y: C.y })
+      await page.mouse.click(A.x, A.y)
+      await page.keyboard.press("Backspace")
+      await tool("browse")
+      await frame.getByRole("button", { name: "Remove A" }).click()
+      await tool("move")
+      await send({ type: "move", do: "done" })
+      await heard("area-shot")
+      const changes = await page.evaluate(() => posts.findLast((m) => m.type === "area").changes)
+      assert.deepEqual(
+        changes.map((change) => change.target.text),
+        ["B"],
+      )
+      await tool("browse")
+      await send({ type: "move", do: "reset" })
+      await expect.poll(() => words(frame)).toBe("BC")
+    },
+    true,
+    LIVE,
+  )
+})
+
+test("comments point at the published page while the edits show", { timeout: 60_000 }, async () => {
+  await withFrame(
+    async ({ page, frame, heard, send, tool, drag }) => {
+      const marker = { kind: "area", ox: 0, oy: 0, ow: 1000, oh: 1000, quote: null, resolved: false, author: "Ada" }
+      const onB = { ...marker, id: "b", n: 1, selector: "#row > div:nth-of-type(2)", label: 'div "B"' }
+      await send({ type: "view", pins: true, only: [] })
+      await send({ type: "markers", markers: [onB] })
+      const pin = () =>
+        frame.evaluate(() => {
+          const pin = document
+            .querySelector("drop-comments")
+            .shadowRoot.querySelector('[data-slot="comment-mark-pin"][data-id="b"]')
+          return pin && Math.round(pin.getBoundingClientRect().left)
+        })
+      await expect.poll(pin).toBeGreaterThan(0)
+      const before = await pin()
+      await tool("move")
+      await drag(A, { x: C.x + 30, y: C.y })
+      await tool("browse")
+      assert.equal(await words(frame), "BCA")
+      // B moved one place to the left, and its pin went along.
+      await expect.poll(pin).toBe(before - 110)
+
+      // The box in the middle is C now, and the third on the published page.
+      await tool("comment")
+      await drag({ x: 140, y: 30 }, { x: 200, y: 50 })
+      await heard("area")
+      const area = await page.evaluate(() => posts.findLast((m) => m.type === "area"))
+      assert.equal(area.label, 'div "C"')
+      assert.equal(area.selector, "#row > div:nth-of-type(3)")
+
+      await tool("browse")
+      await send({ type: "move", do: "reset" })
+      await expect.poll(pin).toBe(before)
+
+      // A's published position now holds B. Removing A must leave its pin unplaced.
+      await tool("move")
+      await drag(A, { x: C.x + 30, y: C.y })
+      await tool("browse")
+      await frame.getByRole("button", { name: "Remove A" }).click()
+      await tool("move")
+      await tool("browse")
+      const onA = { ...marker, id: "a", n: 2, selector: "#row > div:nth-of-type(1)", label: 'div "A"' }
+      await send({ type: "markers", markers: [onA, onB] })
+      await expect.poll(() => page.evaluate(() => posts.findLast((m) => m.type === "unplaced")?.ids)).toEqual(["a"])
+      await send({ type: "move", do: "reset" })
+      await send({ type: "markers", markers: [onB] })
+      await expect.poll(() => page.evaluate(() => posts.findLast((m) => m.type === "unplaced")?.ids)).toEqual([])
+      await send({ type: "markers", markers: [onA, onB] })
+      await expect.poll(() => page.evaluate(() => posts.findLast((m) => m.type === "unplaced")?.ids)).toEqual(["a"])
+      await expect.poll(pin).toBe(before - 110)
+    },
+    true,
+    LIVE,
+  )
 })
 
 test("a click before the Move tool arrives doesn't reach the page", { timeout: 60_000 }, async () => {

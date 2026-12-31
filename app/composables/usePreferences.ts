@@ -47,20 +47,36 @@ export function useReleaseNotice() {
   return { version, releaseTitle, to: `/docs/changelog#v${version}`, unread, markRead }
 }
 
-export const useSidebarCollapsed = () =>
+export interface SidebarNav {
+  size: number
+  collapsed: boolean
+}
+
+const savedSidebar = () => useCookie<SidebarNav | null>("drop-sidebar-nav").value
+
+export const useSidebarCollapsed = () => useState<boolean>("drop-sidebar-collapsed", () => !!savedSidebar()?.collapsed)
+
+export const useInboxSidebarOpen = () =>
   useState<boolean>(
-    "drop-sidebar-collapsed",
-    () => !!useCookie<{ collapsed?: boolean } | null>("drop-sidebar-nav").value?.collapsed,
+    "drop-inbox-sidebar-open",
+    () => useCookie<boolean | undefined>("drop-inbox-sidebar-open").value ?? false,
   )
 
 export const useOpenedOnLink = () =>
   useState<boolean>("drop-opened-on-link", () => import.meta.server && useRoute().name === "d-id-slug")
 
 export function useSidebarHidden() {
+  const route = useRoute()
   const collapsed = useSidebarCollapsed()
+  const inboxOpen = useInboxSidebarOpen()
   const onLink = useOpenedOnLink()
-  const hidden = computed(() => collapsed.value || onLink.value)
+  const inInbox = computed(() => route.path === "/inbox")
+  const hidden = computed(() => (inInbox.value ? !inboxOpen.value : collapsed.value || onLink.value))
   function toggle() {
+    if (inInbox.value) {
+      inboxOpen.value = !inboxOpen.value
+      return
+    }
     const fold = !hidden.value
     onLink.value = false
     collapsed.value = fold

@@ -57,7 +57,6 @@ export const KEY_CONTROLS: Partial<Record<string, UiControl>> = {
   p: "mark",
   a: "mark",
   t: "mark",
-  e: "edit",
   d: "draft",
   i: "more",
   h: "details",

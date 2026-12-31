@@ -1,6 +1,8 @@
 import type { BetterAuthPlugin } from "better-auth"
 import type { DBAdapter } from "better-auth/adapters"
 
+export const deviceTokenLimit = { "/oauth2/token": { window: 60, max: 150 } }
+
 interface DeviceGrant {
   userId: string
   oauthClientId: string

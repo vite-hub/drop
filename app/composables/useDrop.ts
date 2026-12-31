@@ -188,7 +188,7 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
       const displayed = drop.data.value
       const at = toValue(version)
       const revision = at ?? displayed?.version ?? 0
-      const pinned = at ?? (displayed?.kind === "app" ? undefined : displayed?.version)
+      const pinned = at ?? (displayed?.kind === "app" && !input.changes ? undefined : displayed?.version)
       const target = toValue(id)
       const inputSubject = subject()
       const client = app.ready() ?? (await app.writable())
@@ -425,12 +425,17 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
       )
       if (next.unchanged) return "unchanged" as const
       await reloadVersion()
-      notify.say(
-        next.note ? `Published v${next.version}: ${next.note}` : `Published v${next.version} with draft #${next.draft}`,
-      )
+      notify.say(next.note ? `Published v${next.version}: ${next.note}` : `Published v${next.version}`)
       return true
     } catch (error) {
-      notify.fail("Couldn't save the draft", error)
+      notify.fail(
+        input.op === "promote"
+          ? "Couldn't promote the text"
+          : input.op === "discard"
+            ? "Couldn't discard the suggestion"
+            : "Couldn't save your text",
+        error,
+      )
       return false
     }
   }

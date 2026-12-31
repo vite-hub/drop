@@ -21,6 +21,7 @@ async function settled<T>(sent: Promise<Sent<T>>) {
 function useDropComments(options: {
   source: () => DropComment[]
   page: () => string | undefined
+  prepareComment?: () => Promise<void> | undefined
   currentBuild?: () => DropComment["build"]
   scope?: () => readonly string[] | null
   fields?: { missing: Ref<string[]>; take: () => Pick<CommentPlace, "fields"> }
@@ -57,8 +58,20 @@ function useDropComments(options: {
     return toThread(comment, subject.value)
   }
 
-  const addPageComment = (body: string, attached: File[] = [], mentions: string[] = []) =>
-    state.addComment(
+  async function addPageComment(
+    body: string,
+    attached: File[] | (() => File[]) = [],
+    mentions: string[] = [],
+  ): Promise<Sent<DropComment>> {
+    const id = drop()?.id
+    try {
+      const ready = options.prepareComment?.()
+      if (ready) await ready
+    } catch (error) {
+      return { error: error instanceof Error ? error.message : undefined }
+    }
+    if (drop()?.id !== id) return { error: "The document changed." }
+    return state.addComment(
       {
         kind: "page",
         selector: "",
@@ -71,9 +84,10 @@ function useDropComments(options: {
         ...options.fields?.take(),
       },
       body,
-      attached,
+      typeof attached === "function" ? attached() : attached,
       mentions,
     )
+  }
 
   const threads = computed(() => {
     const scope = options.scope?.()
@@ -96,7 +110,7 @@ function useDropComments(options: {
     async create(input) {
       const missing = options.fields?.missing.value
       if (missing?.length) throw new Error(`Fill in ${missing.join(", ")}.`)
-      const comment = await settled(addPageComment(input.body, take(input.attachments), input.mentions))
+      const comment = await settled(addPageComment(input.body, () => take(input.attachments), input.mentions))
       return toThread(comment, subject.value)
     },
     async reply(input) {
