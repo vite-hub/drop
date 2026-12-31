@@ -42,7 +42,10 @@ const mediaPaths = (drop: Sources, host: string) =>
   )
 
 export function deferAttachments(drop: Sources, { host, origin }: { host: string; origin: string }) {
-  return deferPdfs(deferMedia(deferImages(drop.html ?? "", imagePaths(drop, host)), mediaPaths(drop, host)), origin)
+  let html = drop.html ?? ""
+  if (/<img/i.test(html)) html = deferImages(html, imagePaths(drop, host))
+  if (/<(?:video|audio)/i.test(html)) html = deferMedia(html, mediaPaths(drop, host))
+  return deferPdfs(html, origin)
 }
 
 export function useAttachmentData(drop: Ref<DropDetail>) {
@@ -51,10 +54,13 @@ export function useAttachmentData(drop: Ref<DropDetail>) {
   const images = computed(() => imagePaths(drop.value, host))
   const media = computed(() => mediaPaths(drop.value, host))
   const pdfs = computed(() => embeddedPdfPaths(drop.value.html ?? "", origin))
-  const fetchImage = cached((path) => readKept(keys.image(path), () => readBlob(path)).then(blobDataUrl))
+  const readImage = (path: string) => readKept(keys.image(path), () => readBlob(path))
+  const fetchImage = cached(readImage)
+  const inlineImage = cached((path) => readImage(path).then(blobDataUrl))
   const fetchMedia = cached(readBlob)
   const clearCaches = () => {
     fetchImage.clear()
+    inlineImage.clear()
     fetchMedia.clear()
   }
   watch(() => drop.value.id, clearCaches, { flush: "sync" })
@@ -73,7 +79,7 @@ export function useAttachmentData(drop: Ref<DropDetail>) {
       onCleanup(() => (stale = true))
       const entries = await Promise.all(
         paths.map(async (path) => {
-          const url = await fetchImage(path)
+          const url = await inlineImage(path)
           return url ? ([path, url] as const) : null
         }),
       )
@@ -85,7 +91,7 @@ export function useAttachmentData(drop: Ref<DropDetail>) {
     data.value ? source.replace(FILE_LINK, (match, path: string) => data.value![path] ?? match) : source
   const load = (path: string): Promise<string | Blob | null> =>
     images.value.includes(path)
-      ? fetchImage(path)
+      ? (deferred.value ? fetchImage : inlineImage)(path)
       : media.value.includes(path) || pdfs.value.includes(path)
         ? fetchMedia(path)
         : Promise.resolve(null)

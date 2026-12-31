@@ -178,11 +178,11 @@ export async function moveNode(drop: DropRow, target: DropRow | null) {
   const own = drop.raw ?? drop
   const slug = await uniqueSlug(target?.id ?? null, own.slug ?? slugify(own.title), own.id)
   const life = target ? {} : { lifetime: drop.lifetime, keepReason: drop.keepReason, lastAccessedAt: now }
-  await db
+  const move = db
     .update(drops)
     .set({ parentId: target?.id ?? null, slug, placedAt: await nextPlacedAt(target?.id, now), ...life })
     .where(eq(drops.id, drop.id))
-  if (target) await touchFolder(target.id, now)
+  await db.batch([move, ...(target ? [touchFolder(target.id, now)] : [])])
 }
 
 const siblingsOf = (folderId: string) =>

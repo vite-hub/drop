@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { createHash } from "node:crypto"
 import { chmodSync, mkdirSync, openAsBlob, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { basename, dirname, join } from "node:path"
@@ -6,6 +7,7 @@ import { DatabaseSync } from "node:sqlite"
 import { setTimeout as sleep } from "node:timers/promises"
 import { parseArgs, stripVTControlCharacters } from "node:util"
 
+const INBOX_MAX_IDS = 100
 const DEFAULT_URL = "https://drop.vitehub.dev"
 
 const HELP = `Usage: drop-inbox <command> [options]
@@ -110,7 +112,7 @@ export async function withLock(path, task) {
         await sleep(100)
       }
     }
-    return await task()
+    return await task(lock)
   } finally {
     lock.close()
   }
@@ -138,12 +140,16 @@ const tokenRequest = (fetch, base, form) =>
     body: new URLSearchParams(form),
   }).then(async (response) => ({ ok: response.ok, data: await response.json().catch(() => ({})) }))
 
-const saved = (clientId, { data }, now) => ({
-  clientId,
-  accessToken: data.access_token,
-  refreshToken: data.refresh_token,
-  expiresAt: now() + (data.expires_in ?? 3600) * 1000,
-})
+function saved(clientId, { data }, now, previous) {
+  const refreshToken = data?.refresh_token ?? previous
+  if (!data?.access_token || !refreshToken) return undefined
+  return {
+    clientId,
+    accessToken: data.access_token,
+    refreshToken,
+    expiresAt: now() + (data.expires_in ?? 3600) * 1000,
+  }
+}
 
 async function login({ base, fetch, store, out, wait, now }) {
   const origin = base.origin
@@ -188,33 +194,47 @@ async function login({ base, fetch, store, out, wait, now }) {
       client_id: clientId,
     })
     if (answer.ok) {
-      await withSignIn(store, () => store.set(origin, saved(clientId, answer, now)))
+      const entry = saved(clientId, answer, now)
+      if (!entry) throw new Error("Drop returned an incomplete sign-in. Try again.")
+      await withSignIn(store, () => store.set(origin, entry))
       return out(`Signed in. The sign-in is saved in ${store.file}.`)
     }
     const { error } = answer.data
     if (error === "slow_down") interval += 5
-    else if (error !== "authorization_pending")
+    else if (error && error !== "authorization_pending")
       throw new Error(
-        error === "access_denied" ? "The sign-in was denied." : `The sign-in failed: ${field(String(error ?? ""))}`,
+        error === "access_denied" ? "The sign-in was denied." : `The sign-in failed: ${field(String(error))}`,
       )
   }
   throw new Error("Nobody approved this script in time. Run drop-inbox login again.")
 }
 
-export const savedToken = (options) => withSignIn(options.store, () => currentToken(options))
+export const savedToken = (options) => withSignIn(options.store, (lock) => currentToken(options, lock))
 
-async function currentToken({ base, fetch, store, now }) {
+async function currentToken({ base, fetch, store, now }, lock) {
   const current = store.get(base.origin)
   if (!current) return undefined
   if (current.expiresAt - 60_000 > now()) return current.accessToken
+  const hash = createHash("sha256").update(String(current.refreshToken)).digest("hex")
+  const incomplete = new UsageError("Drop returned an incomplete refresh. Run: drop-inbox login")
+  const recorded = lock?.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'incomplete_refresh'").get()
+  if (recorded && lock.prepare("SELECT hash FROM incomplete_refresh WHERE origin = ?").get(base.origin)?.hash === hash)
+    throw incomplete
   const refreshed = await tokenRequest(fetch, base, {
     grant_type: "refresh_token",
     refresh_token: current.refreshToken,
     client_id: current.clientId,
   })
   if (!refreshed.ok) throw new UsageError("The saved sign-in no longer works. Run: drop-inbox login")
-  store.set(base.origin, saved(current.clientId, refreshed, now))
-  return refreshed.data.access_token
+  const entry = saved(current.clientId, refreshed, now, current.refreshToken)
+  if (!entry) {
+    lock?.exec("CREATE TABLE IF NOT EXISTS incomplete_refresh (origin TEXT PRIMARY KEY, hash TEXT)")
+    lock?.prepare("INSERT OR REPLACE INTO incomplete_refresh VALUES (?, ?)").run(base.origin, hash)
+    lock?.exec("COMMIT")
+    throw incomplete
+  }
+  store.set(base.origin, entry)
+  return entry.accessToken
 }
 
 const stripControls = (value) => value.replace(/\p{Cc}/gu, "")
@@ -397,11 +417,21 @@ export async function run(
     case "read": {
       if (!args.length) throw new UsageError(`Usage: drop-inbox ${command} <item-id...>`)
       const ids = [...new Set(args)]
-      const data = await api("/api/inbox/read", {
-        method: "PUT",
-        body: JSON.stringify({ ids, done: command === "read" ? undefined : command === "done" }),
-      })
-      show(data, `Marked ${ids.length} ${command === "restore" ? "pending" : command}.`)
+      const state = command === "restore" ? "pending" : command
+      const done = command === "read" ? undefined : command === "done"
+      let data
+      for (let start = 0; start < ids.length; start += INBOX_MAX_IDS) {
+        try {
+          data = await api("/api/inbox/read", {
+            method: "PUT",
+            body: JSON.stringify({ ids: ids.slice(start, start + INBOX_MAX_IDS), done }),
+          })
+        } catch (error) {
+          if (!start) throw error
+          throw new Error(`Marked ${start} of ${ids.length} ${state}. ${error.message}`, { cause: error })
+        }
+      }
+      show(data, `Marked ${ids.length} ${state}.`)
       return
     }
     case "follow":

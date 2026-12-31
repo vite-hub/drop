@@ -44,6 +44,7 @@ test("a members-only Drop lets every review.js route through to its token check"
     ["OPTIONS", "/api/review/seen"],
     ["POST", "/api/review/seen"],
     ["GET", "/api/review/prompt"],
+    ["POST", "/api/review/prompt/refresh"],
     ["GET", "/api/review/link"],
     ["OPTIONS", "/api/review/folder/refresh"],
     ["POST", "/api/review/folder/refresh"],
@@ -63,6 +64,11 @@ test("the rest of /api/review still needs a member", async () => {
     const response = await request(path, method)
     assert.equal(response.status, 401, `${method} ${path}`)
   }
+})
+
+test("a public link can refresh comments through the same share check as the initial read", async () => {
+  assert.equal((await request("/api/drops/abc/comments/refresh", "POST")).status, 200)
+  assert.equal((await request("/api/drops/abc/comments/other", "POST")).status, 401)
 })
 
 // Like a public link's page, a folder's skills check the folder's share themselves (server/utils/hub-skills.ts).
@@ -160,4 +166,11 @@ test("a members-only Drop logs a signed-out reader's browser error", async () =>
   assert.deepEqual(logged, [
     { message: "Could not open this page", browserError: { kind: "nuxt", path: "/d/abc/plan", level: "error" } },
   ])
+})
+
+test("only raw board downloads reach the board's own view check without membership", async () => {
+  const path = "/api/drops/abc/board"
+  assert.equal((await request(path + "?raw&v=1")).status, 200)
+  assert.equal((await request(path + "?v=1")).status, 401)
+  assert.equal((await request(path + "?raw", "POST")).status, 401)
 })

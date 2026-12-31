@@ -129,9 +129,19 @@ export async function cleanupIdleAgentDrafts(at: Date) {
       if (file.pathname.startsWith(PREFIX) && !fresh(file.uploadedAt.getTime(), at.getTime())) idle.push(file.pathname)
     cursor = page.cursor
   } while (cursor)
-  if (!idle.length) return { deleted: 0 }
-  const [error] = await blob.delete(idle)
-  if (error) throw error
-  await Promise.all(idle.map((path) => refreshLatest(path.slice(PREFIX.length, -".json".length))))
-  return { deleted: idle.length }
+  const deleted: string[] = []
+  const failures: unknown[] = []
+  await Promise.all(
+    idle.map(async (path) => {
+      const [unread, file] = await blob.head(path)
+      if (unread && unread.code !== "BLOB_NOT_FOUND") failures.push(unread)
+      if (!file || fresh(file.uploadedAt.getTime(), at.getTime())) return
+      const [error] = await blob.delete([path])
+      if (error) failures.push(error)
+      else deleted.push(path)
+    }),
+  )
+  await Promise.all(deleted.map((path) => refreshLatest(path.slice(PREFIX.length, -".json".length))))
+  if (failures.length) throw failures[0]
+  return { deleted: deleted.length }
 }

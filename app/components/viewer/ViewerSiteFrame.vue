@@ -153,7 +153,12 @@ function point(event: PointerEvent) {
     y: Math.min(Math.max((event.clientY - rect.top) / scale, 0), el.offsetHeight),
   }
 }
+function scrollFrame(delta: number) {
+  siteFrame.value?.contentWindow?.postMessage({ __drop: true, type: "scroll-by", delta }, new URL(props.address).origin)
+}
+let scrolling = false
 function down(event: PointerEvent) {
+  scrolling = false
   if (event.button !== 0) return
   if (event.target instanceof Element) event.target.setPointerCapture(event.pointerId)
   from = point(event)
@@ -162,6 +167,17 @@ function down(event: PointerEvent) {
 function move(event: PointerEvent) {
   if (!from) return
   const to = point(event)
+  if (
+    event.pointerType === "touch" &&
+    followsPage.value &&
+    (scrolling || (Math.abs(to.x - from.x) < 8 && Math.abs(to.y - from.y) >= 8))
+  ) {
+    scrolling = true
+    scrollFrame(from.y - to.y)
+    from = to
+    box.value = null
+    return
+  }
   box.value = {
     left: Math.min(from.x, to.x),
     top: Math.min(from.y, to.y),
@@ -369,7 +385,8 @@ defineExpose({ capturing, pending: computed(() => Boolean(pending.value)) })
           />
           <div
             v-if="drawing"
-            class="absolute inset-0 cursor-crosshair touch-none bg-inverted/5"
+            class="absolute inset-0 cursor-crosshair touch-none"
+            @wheel="followsPage && !from && scrollFrame($event.deltaY)"
             @pointerdown="down"
             @pointermove="move"
             @pointerup="up"
@@ -385,15 +402,6 @@ defineExpose({ capturing, pending: computed(() => Boolean(pending.value)) })
                 height: `${box.height}px`,
               }"
             />
-            <p
-              v-else
-              class="pointer-events-none absolute top-3 left-1/2 w-max max-w-[90%] -translate-x-1/2 rounded-md border border-default bg-default px-3 py-1.5 text-center text-sm text-pretty shadow-sm"
-            >
-              Write a comment below or drag to include a screenshot.
-              <span v-if="!followsPage" class="block text-xs text-muted"
-                >If you changed pages, paste the current address above first.</span
-              >
-            </p>
           </div>
         </div>
       </ViewerDevice>

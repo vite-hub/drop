@@ -7,10 +7,14 @@ import { dropActions, user } from "../databases/default/index"
 import { actorOf, agentOf } from "./comments"
 import type { DropRow } from "./drops/types"
 import type { Identity } from "./identity"
+import { afterSave } from "./logs"
 
 const actions = defineActions(actionLabels)
 
-export function recordAction(
+export const recordAction = (...action: Parameters<typeof actionRow>) =>
+  afterSave(actionRow(...action), "record-action", action[0].id)
+
+export function actionRow(
   drop: Pick<DropRow, "id" | "version">,
   who: Identity,
   kind: DropAction["kind"],

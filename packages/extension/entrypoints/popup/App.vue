@@ -7,6 +7,8 @@ import UiSwitch from "../../../../app/components/ui/Switch.vue"
 import { computed, onMounted, onScopeDispose, ref, watch } from "vue"
 import { browser } from "wxt/browser"
 import DropSelect from "../../components/DropSelect.vue"
+import { siteAddress } from "../../../../shared/review"
+import { pageComment } from "../../lib/native-comment"
 import { MAX_PAGES } from "../../lib/crawl"
 import { send, type InjectResult } from "../../lib/messages"
 import { dropTitle, hostOf, useBackground, useSiteAccess } from "../../lib/page"
@@ -16,6 +18,7 @@ import { allowOrigin, isFirefox } from "../../lib/permissions"
 const { state, error, busy, act } = useBackground()
 const siteAccess = useSiteAccess(state)
 const tabId = ref<number>()
+const native = ref(false)
 const injected = ref<InjectResult>()
 
 onMounted(async () => {
@@ -23,6 +26,8 @@ onMounted(async () => {
   tabId.value = tab?.id
   if (tab?.id !== undefined) injected.value = await send("tab.inject", { tabId: tab.id }).catch(() => undefined)
   await act("state.get", tabId.value === undefined ? {} : { tabId: tabId.value })
+  if (tabId.value !== undefined && (site.value?.blocked === "own" || site.value?.blocked === "drop"))
+    native.value = await pageComment(tabId.value, false)
 })
 
 const changed = ref(false)
@@ -44,8 +49,6 @@ const title = computed(() =>
   site.value?.blocked === "drop" && state.value ? dropTitle(state.value.drop) : (siteHost.value ?? "Drop"),
 )
 const siteNote = computed(() => {
-  if (site.value?.blocked === "drop") return "This is your Drop. Comment here with Drop's own tools."
-  if (site.value?.blocked === "own") return "This page has its own comments. Comment here with those."
   if (site.value?.blocked === "unsupported" || (!site.value && injected.value)) return "Drop can't run on this page."
   if (injected.value && !injected.value.ok && injected.value.reason === "failed") return injected.value.error
   return undefined
@@ -71,14 +74,26 @@ function setRule(address: string, drop: string) {
   return act("rule.set", { address, drop, tabId: tabId.value })
 }
 
-const depth = ref(MAX_PAGES)
+const opening = ref(false)
+async function addComment() {
+  if (tabId.value === undefined) return
+  opening.value = true
+  const opened = native.value
+    ? await pageComment(tabId.value, true)
+    : await browser.tabs.sendMessage(tabId.value, { type: "pill.comment" }, { frameId: 0 }).catch(() => false)
+  opening.value = false
+  if (opened) window.close()
+  else error.value = "Couldn't open comments. Reload the page and try again."
+}
+
+const depth = ref(0)
 const capture = computed(() => state.value?.capture)
 const canCapture = computed(
   () =>
     state.value?.account?.email &&
     siteAccess.value &&
     site.value &&
-    (!site.value.blocked || site.value.blocked === "own") &&
+    site.value.blocked !== "unsupported" &&
     (!capture.value || (site.value.origin === capture.value.origin && state.value.drop === capture.value.drop)),
 )
 
@@ -115,14 +130,18 @@ async function showProgress() {
 
 async function addScreen() {
   if (!site.value || tabId.value === undefined || !state.value) return
-  const { origin, granted } = site.value
-  const levels = capture.value ? 0 : depth.value
-  const temporary = levels > 0 && !granted
-  if (temporary && !(await allowOrigin(origin))) {
-    error.value = "Allow site access to follow links, or choose Current screen."
+  const { origin, granted, design } = site.value
+  const levels = capture.value || design ? 0 : depth.value
+  const temporary = (levels > 0 || (design !== undefined && design !== origin)) && !granted
+  if (temporary && !(await allowOrigin(design ?? origin))) {
+    error.value = design
+      ? "Allow access to the design to capture it."
+      : "Allow site access to follow links, or choose Current screen."
     return
   }
-  if (await act("capture.add", { tabId: tabId.value, origin, drop: state.value.drop, depth: levels, temporary }))
+  if (
+    await act("capture.add", { tabId: tabId.value, origin, drop: state.value.drop, depth: levels, temporary, design })
+  )
     await showProgress()
 }
 
@@ -131,7 +150,7 @@ const openOptions = () => browser.runtime.openOptionsPage()
 
 <template>
   <main class="flex w-80 flex-col text-sm text-pretty">
-    <header class="flex items-center gap-3 border-b border-default py-2 pr-2 pl-4">
+    <header class="flex items-center gap-3 border-default py-2 pr-2 pl-4 not-last:border-b">
       <DropMark class="h-4 w-7 shrink-0" />
       <h1 class="min-w-0 flex-1 truncate font-medium text-highlighted" :title="siteHost" data-testid="site">
         {{ title }}
@@ -145,7 +164,24 @@ const openOptions = () => browser.runtime.openOptionsPage()
         <UiButton block label="Restore site access" @click="connect" />
       </div>
       <div v-else-if="!state.account" class="border-b border-default p-4">
+        <p v-if="!siteNote" class="mb-2 text-muted">
+          Connect once to save comments across pages and copy them together.
+        </p>
         <UiButton block label="Connect to Drop" @click="connect" />
+      </div>
+
+      <div
+        v-if="site && (native || (state.account && siteAccess && !site.blocked && injected?.ok))"
+        class="grid gap-2 border-b border-default p-4"
+      >
+        <template v-if="native || siteAddress(site.origin)">
+          <UiButton block label="Add comment" :loading="opening" @click="addComment" />
+          <p v-if="!native" class="text-xs text-muted">
+            Click or drag on the page. When you're done, choose Copy comments on the toolbar to paste this site's
+            feedback into your agent.
+          </p>
+        </template>
+        <p v-else class="text-muted">Comments need HTTPS or localhost.</p>
       </div>
 
       <fieldset
@@ -205,7 +241,7 @@ const openOptions = () => browser.runtime.openOptionsPage()
             />
           </template>
           <p class="text-xs text-muted">
-            Save a private HTML copy to {{ hostOf(capture.drop) }}. Visible personal data is included.
+            Save a new private design to {{ hostOf(capture.drop) }}. Visible personal data is included.
           </p>
           <UiButton
             v-if="capture.running"
@@ -236,35 +272,38 @@ const openOptions = () => browser.runtime.openOptionsPage()
             <UiButton variant="ghost" label="Discard" :disabled="!!busy" @click="act('capture.discard', { tabId })" />
           </div>
         </template>
-        <template v-else>
-          <label class="flex items-center justify-between gap-2">
-            Follow links
-            <select
-              v-model="depth"
-              class="h-9 rounded-md bg-default px-2 text-highlighted ring ring-default ring-inset"
-            >
-              <option :value="MAX_PAGES">All pages</option>
-              <option :value="0">Current screen</option>
-              <option v-for="level in 4" :key="level" :value="level">
-                {{ level }} {{ level === 1 ? "level" : "levels" }}
-              </option>
-            </select>
-          </label>
-          <UiButton
-            block
-            label="Start capture"
-            variant="outline"
-            :disabled="!!busy"
-            :loading="busy === 'capture.add'"
-            @click="addScreen"
-          />
-          <p class="text-xs text-muted">
-            <template v-if="depth"
-              >Visit up to {{ MAX_PAGES }} pages on {{ siteHost }} in background tabs. One copy per path.</template
-            >
-            Captures can include personal data. Review before saving privately.
-          </p>
-        </template>
+        <details v-else>
+          <summary class="cursor-pointer font-medium text-highlighted">Capture as design</summary>
+          <div class="mt-3 grid gap-2">
+            <label v-if="!site?.design" class="flex items-center justify-between gap-2">
+              Follow links
+              <select
+                v-model="depth"
+                class="h-9 rounded-md bg-default px-2 text-highlighted ring ring-accented ring-inset"
+              >
+                <option :value="MAX_PAGES">All pages</option>
+                <option :value="0">Current screen</option>
+                <option v-for="level in 4" :key="level" :value="level">
+                  {{ level }} {{ level === 1 ? "level" : "levels" }}
+                </option>
+              </select>
+            </label>
+            <UiButton
+              block
+              :label="depth ? 'Capture linked pages' : 'Capture current screen'"
+              variant="outline"
+              :disabled="!!busy"
+              :loading="busy === 'capture.add'"
+              @click="addScreen"
+            />
+            <p class="text-xs text-muted">
+              <template v-if="depth"
+                >Visit up to {{ MAX_PAGES }} pages on {{ siteHost }} in background tabs. One copy per path.</template
+              >
+              Captures can include personal data. Review before saving privately.
+            </p>
+          </div>
+        </details>
       </section>
 
       <UiSwitch

@@ -1,9 +1,11 @@
 import assert from "node:assert/strict"
-import { beforeEach, test } from "vite-plus/test"
+import { beforeEach, test, vi } from "vite-plus/test"
 import { H3Event } from "vite-hub/server"
 import { mcpClient } from "../mcp/client.mjs"
 import { sql, state, migrate, reset, insertDrop, who, objects, queries } from "../cost/harness.mjs"
 const { findDrop, listDrops, recordSharedVisit, searchEverything } = await import("../../server/utils/drops.ts")
+const boards = await import("../../shared/board.ts")
+const { writeBoard } = await import("../../server/utils/boards.ts")
 const { updateDrop } = await import("../../server/utils/drop-update.ts")
 const { indexMissingTexts, likePattern, MAX_SEARCH_TEXT, searchableText } = await import("../../server/utils/search.ts")
 const { default: publish } = await import("../../server/mcp/tools/publish.ts")
@@ -67,6 +69,50 @@ test("search reads a doc as text: no front matter, markup, tags, scripts or enti
     "the title's <h1> goes",
   )
   assert.equal(searchableText("markdown", "word ".repeat(20_000)).length, MAX_SEARCH_TEXT)
+})
+
+test("search stops folding whitespace once the index is full", () => {
+  const source = "word ".repeat(MAX_SEARCH_TEXT)
+  const replace = vi.spyOn(String.prototype, "replace")
+  try {
+    assert.equal(searchableText("html", source), source.slice(0, MAX_SEARCH_TEXT))
+    assert.ok(
+      !replace.mock.calls.some(
+        ([pattern], index) => String(pattern) === "/\\s+/g" && replace.mock.contexts[index] === source,
+      ),
+    )
+  } finally {
+    replace.mockRestore()
+  }
+})
+
+test("search counts visible text after markup and whitespace and keeps complete characters", () => {
+  const gap = " \n".repeat(2 * MAX_SEARCH_TEXT)
+  const prefix = "a".repeat(MAX_SEARCH_TEXT - 1)
+  for (const kind of ["html", "markdown"]) {
+    assert.equal(searchableText(kind, `start${gap}end`), "start end")
+    assert.equal(searchableText(kind, `${prefix}🚀${gap}end`), prefix)
+    assert.equal(searchableText(kind, `${prefix}${gap}end`), prefix + " ")
+  }
+  assert.equal(searchableText("html", `<script>${prefix}${prefix}secret</script>Found`), "Found")
+})
+
+test("a board save indexes the merged scene without parsing it again", async () => {
+  const made = await call(publish, {
+    board: { items: [{ id: "old", type: "note", text: "First" }] },
+    title: "Board",
+    note: "Draft",
+    lifetime: "review",
+  })
+  const drop = await findDrop(made.id)
+  const parse = vi.spyOn(boards, "parseBoard")
+  try {
+    await writeBoard(drop, { who: owner, edit: { add: [{ type: "note", id: "new", text: "Second  note" }] } })
+    assert.equal(textOf(made.id), "First Second note")
+    assert.equal(parse.mock.calls.length, 1)
+  } finally {
+    parse.mockRestore()
+  }
 })
 
 test.each([
@@ -177,6 +223,35 @@ test("the Trash, review, quarantine and banned owners keep drops out of search",
   sql.prepare("UPDATE drops SET quarantined_at = NULL WHERE id = ?").run(team.id)
   sql.prepare("UPDATE user SET banned = 1 WHERE id = 'owner'").run()
   assert.deepEqual(await searchEverything(mate, "kiwi"), [])
+})
+
+test("a label finds its drop before newer mentions, even with a one-result limit", async () => {
+  const box = await folder("Research", { share: "private" })
+  const plan = await doc("# Launch plan\n\nShip the prototype", { folder: box.id, share: "private" })
+  const label = plan.label.id
+  const mention = await doc(`# ${label}`, { share: "private" })
+  const [first] = await searchEverything(owner, label.toLowerCase(), undefined, { limit: 1 })
+  assert.equal(first?.id, plan.id)
+  assert.deepEqual(titles(await searchEverything(mate, label)), [])
+  assert.equal((await call(listTool, { query: `${label} prototype`, folder: box.id })).drops[0]?.id, plan.id)
+  await call(updateTool, { id: plan.id, trash: true })
+  await call(updateTool, { id: mention.id, trash: true })
+  sql.prepare("UPDATE drops SET trashed_at = trashed_at + 1 WHERE id = ?").run(mention.id)
+  assert.equal((await call(listTool, { query: label, trash: true, limit: 1 })).drops[0]?.id, plan.id)
+})
+
+test("exact titles preserve numeric references", async () => {
+  insertDrop("literal", { title: "PR #12", updated_at: 1 })
+  insertDrop("normalized", { title: "PR 12", updated_at: 2 })
+  assert.deepEqual(titles(await listDrops(owner, undefined, { query: "pr #12", limit: 1 })), ["PR #12"])
+})
+
+test("exact titles outrank newer partial matches before the result limit", async () => {
+  insertDrop("exact", { title: "Budget Review", updated_at: 1 })
+  insertDrop("partial", { title: "Budget review notes", updated_at: 2 })
+  insertDrop("note", { title: "Minutes", note: "Budget review", updated_at: 3 })
+  const hits = await listDrops(owner, undefined, { query: "budget review", limit: 1 })
+  assert.deepEqual(titles(hits), ["Budget Review"])
 })
 
 test("search reads a drop's text only when names leave room on the page", async () => {

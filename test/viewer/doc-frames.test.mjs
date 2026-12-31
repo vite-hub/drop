@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { useTimeoutFn } from "@vueuse/core"
 import { test, vi } from "vite-plus/test"
 import {
   computed,
@@ -37,6 +38,7 @@ test("a host shell and early runtime ready cannot displace the outgoing app", as
     HTMLIFrameElement: Frame,
     useEventListener: (_type, callback) => (receive = callback),
     usePreferredReducedMotion: () => ref("reduce"),
+    useTimeoutFn,
     useRafFn: (callback) => ({ resume: callback }),
   }))
     vi.stubGlobal(name, value)
@@ -91,6 +93,24 @@ test("a host shell and early runtime ready cannot displace the outgoing app", as
     await vi.advanceTimersByTimeAsync(3_000)
     assert.equal(frames.top.value, third, "an app that never settles swaps in after the cap")
     assert.equal(frames.frames.value.length, 1)
+
+    app.value = { ...app.value, rev: 4 }
+    await nextTick()
+    const fourth = frames.shown.value
+    bind(fourth)
+    frames.documentVisible()
+    assert.equal(frames.top.value, third, "give the runtime time to restore scroll")
+    await vi.advanceTimersByTimeAsync(3_000)
+    assert.equal(frames.top.value, fourth, "a readable page replaces the old frame even without document-loaded")
+    assert.equal(frames.frames.value.length, 1)
+
+    app.value = { ...doc("app"), inlineAuthored: true }
+    await nextTick()
+    const inline = frames.shown.value
+    bind(inline)
+    assert.equal(frames.top.value, fourth)
+    await vi.advanceTimersByTimeAsync(3_000)
+    assert.equal(frames.top.value, inline, "inline HTML has no host to announce visibility")
   } finally {
     scope.stop()
     vi.useRealTimers()
@@ -353,6 +373,7 @@ function mountViewer(drop) {
   const dark = ref("light")
   const neighbour = ref({ id: "b", kind: "markdown", version: 1, content: "# B", html: "<h1>B</h1>" })
   const deferAttachments = vi.fn((item) => item.html ?? "")
+  const sent = []
   let readSpares
   let receive
   for (const [name, value] of Object.entries({
@@ -376,7 +397,7 @@ function mountViewer(drop) {
     useViewerQuiz: () => ({ receive: () => {} }),
     useDropFrame: (_frame, _origin, _spares, handler) => {
       receive = handler
-      return { ready: ref(false), send: () => {} }
+      return { ready: ref(false), send: (message) => sent.push(message) }
     },
     useDocFrames: (_current, spares) => {
       readSpares = spares
@@ -405,8 +426,32 @@ function mountViewer(drop) {
       },
     }),
   )
-  return { scope, dark, viewer, neighbour, deferAttachments, readSpares, receive }
+  return { scope, dark, viewer, neighbour, deferAttachments, readSpares, receive, sent }
 }
+
+test("a cold HTML host receives the complete prototype once without loading the Markdown renderer", async () => {
+  const renderer = vi.fn(() => documents)
+  vi.doMock("../../shared/documents.ts", renderer)
+  const drop = ref({
+    id: "prototype",
+    kind: "html",
+    contentOrigin: "https://prototype.example",
+    content: '<section data-variant="One">Screen</section>',
+  })
+  const { scope, receive, sent } = mountViewer(drop)
+  try {
+    receive({ type: "host", path: "/" })
+    await vi.dynamicImportSettled()
+    const pages = sent.filter((message) => message.type === "document")
+    assert.equal(pages.length, 1)
+    assert.match(pages[0].html, /<script data-drop-picker>/)
+    assert.equal(renderer.mock.calls.length, 0)
+  } finally {
+    vi.doUnmock("../../shared/documents.ts")
+    scope.stop()
+    vi.unstubAllGlobals()
+  }
+})
 
 test("an HTML update waits for the new image before replacing the visible frame", async () => {
   const image = Promise.withResolvers()

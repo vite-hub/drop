@@ -97,6 +97,7 @@ styles += ".review-toolbar .avatar { width:20px; height:20px }"
 styles += utilities.build([...candidates, "absolute", "z-30", "fixed", "z-[60]"])
 
 const entry = `
+  import { pickerKey } from "${root}app/utils/picker-key.ts"
   import * as Vue from "vue"
   import * as VueUse from "@vueuse/core"
   import { PopoverRoot, PopoverTrigger, PopoverPortal, PopoverContent } from "reka-ui"
@@ -405,7 +406,7 @@ const entry = `
         toolbar: () => withPrompt ? [
           ...["Drop", "View", "Mark"].map(label => Vue.h("button", { style: { width: "44px" } }, label)),
           Vue.h("button", { "aria-label": "Copy prompt", "data-pill-icon": "", "data-usage": "copy-prompt" }),
-          Vue.h(Comments, { on: commenting.value, count: 1, unseen: Number(params.get("unseen")), listOpen: false, canUseMode: true, pins: true, pinsShown: true, onToggle: () => { commenting.value = !commenting.value } }),
+          Vue.h(Comments, { on: commenting.value, count: 1, unseen: Number(params.get("unseen")), listOpen: false, canUseMode: true, pins: commenting.value, pinsShown: true, onToggle: () => { commenting.value = !commenting.value } }),
           ...["Share", "Tools", "More"].map(label => Vue.h("button", { style: { width: "44px" } }, label)),
         ] : [
           ...(hasCanvas ? [] : [Vue.h(Comments, { on: false, count: 0, canUseMode: false, listOpen: showList.value, onToggle: showComments })]),
@@ -429,7 +430,7 @@ const entry = `
     },
   })
   // Nuxt auto-imports these into the template too; here they reach it as globals.
-  Object.assign(app.config.globalProperties, { messageTime, messageTimeTitle })
+  Object.assign(app.config.globalProperties, { pickerKey, messageTime, messageTimeTitle })
   const passthrough = { setup: (_, { slots }) => () => slots.default?.() }
   app.component("UiTooltip", passthrough)
   app.component("UiPopover", {
@@ -551,7 +552,7 @@ test("GitHub review on folders only offers the review form", async () => {
   const review = page.getByRole("tab", { name: "Pull request" })
   await review.waitFor()
   assert.equal(await review.evaluate((el) => el === document.activeElement), true)
-  assert.deepEqual(await page.getByRole("tab").allTextContents(), ["Pull request", "Diff", "Timeline"])
+  assert.deepEqual(await page.getByRole("tab").allTextContents(), ["Pull request"])
   assert.equal(await page.getByLabel("Comment draft").count(), 0)
 }, 15000)
 
@@ -571,7 +572,11 @@ test("GitHub review pushes the document aside and keeps both drafts across tabs"
   await page.getByRole("separator").press("ArrowLeft")
   assert.equal(await width(), pushed - 16)
   await page.getByLabel("Message").fill("Ready")
-  await page.getByRole("tab", { name: "All comments" }).click()
+  for (const name of ["Diff", "All comments"]) {
+    await page.getByRole("button", { name: "Open tab", exact: true }).click()
+    await page.getByRole("menuitem", { name }).click()
+    await page.getByRole("tab", { name, selected: true }).waitFor()
+  }
   await page.getByLabel("Comment draft").fill("Check this")
   await review.click()
   assert.equal(await page.getByLabel("Message").inputValue(), "Ready")
@@ -1467,18 +1472,18 @@ test("a failed answer save retains staged additions and removals for retry", asy
     form.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer }))
   })
   await input.fill("Updated @ada")
-  await panel.getByRole("option", { name: /ada-l/ }).waitFor()
+  await panel.getByRole("option", { name: "Ada" }).waitFor()
   await input.press("Enter")
   await save.click()
   await page.evaluate(() => window.finishDecisionSave(false))
   await panel.getByRole("group", { name: "Attached 1 picture" }).hover()
   await stagedImage.click({ trial: true })
   assert.equal(await oldImage.count(), 0)
-  assert.equal((await input.inputValue()).trim(), "Updated @ada-l")
+  assert.equal((await input.inputValue()).trim(), "Updated @Ada")
 
   await page.evaluate(() => (window.answer = undefined))
   await save.click()
-  assert.equal(await page.evaluate(() => window.answer.text), "Updated @ada-l")
+  assert.equal(await page.evaluate(() => window.answer.text), "Updated @Ada")
   assert.deepEqual(await page.evaluate(() => window.answer.mentions), ["ada"])
   assert.deepEqual(await page.evaluate(() => window.answer.files.map((file) => file.name)), ["staged.png"])
   assert.equal(await page.evaluate(() => window.answer.images), undefined)
@@ -1554,7 +1559,7 @@ test("collapsed prototype tools stay on one row with full phone touch targets", 
       await dock.getByRole("button", { name: "More", exact: true }).waitFor()
       const commentsName = "Comments, 1 open, 2 new since you last looked"
       const comments = dock.getByRole("button", { name: commentsName, exact: true })
-      assert.ok(await comments.getByText("2 new", { exact: true }).isVisible())
+      assert.equal(await comments.getByText("2 new", { exact: true }).isVisible(), false)
       assert.equal(await comments.getByText("1", { exact: true }).isVisible(), false)
       assert.equal(await comments.getByText("Comments", { exact: true }).isVisible(), false)
       const fit = dock.getByRole("button", { name: "Zoom to fit", exact: true })
@@ -2236,7 +2241,8 @@ test("Comments focuses the page field without the Page tab and keeps unsent text
   await assertCommentIcon(comments)
   await assertCommentIcon(page.locator("[data-page-tab-trigger]"))
   await comments.click()
-  await assertCommentIcon(comments, "fill")
+  assert.equal(await comments.locator("svg").count(), 0)
+  await page.getByRole("button", { name: "Hide comments", exact: true }).waitFor()
   await field.waitFor()
   const active = await comments.evaluate((button) => {
     const { backgroundColor, outlineStyle } = getComputedStyle(button)
@@ -2287,20 +2293,22 @@ test("the comment mode toggle replaces separate Whole page and Stop commenting b
     exact: true,
     pressed: false,
   })
-  await inactive.getByText("2 new", { exact: true }).waitFor()
+  await inactive.waitFor()
+  assert.equal(await dock.getByRole("button", { name: "Hide comments" }).count(), 0)
   await inactive.click()
   const active = dock.getByRole("button", { name: "Comments, 1 open", exact: true, pressed: true })
   await active.waitFor()
   assert.equal(
     (await active.innerText()).replace(/\s+/g, " ").trim(),
-    "Comments 1",
-    "pressed, it keeps its name and count",
+    "Comments",
+    "the label stays visible without a count",
   )
   assert.equal(await dock.getByRole("button", { name: "Whole page" }).count(), 0)
   assert.equal(await dock.getByRole("button", { name: "Stop commenting" }).count(), 0)
   assert.equal(await dock.getByRole("button", { name: "Hide comments" }).count(), 1)
   await active.click()
-  await inactive.getByText("2 new", { exact: true }).waitFor()
+  await inactive.waitFor()
+  assert.equal(await dock.getByRole("button", { name: "Hide comments" }).count(), 0)
 }, 30_000)
 
 test("switching between All comments and Whole page leaves one card open and keeps focus and the draft", async () => {

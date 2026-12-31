@@ -18,7 +18,7 @@ function viewer(inbox = false) {
     `
     const ref = (value) => ({ value })
     const isApp = ref(false), editing = ref(false), marking = ref(false)
-    const draftMode = ref(false)
+    const draftMode = ref(false), shortcutsOpen = ref(false)
     const trashed = ref(false), older = ref(false), shownVersion = ref(false), me = ref({}), drop = ref({ id: "first", canComment: true })
     const publicView = false
     const inboxStep = inbox ? (by) => pressed.push(by) : undefined
@@ -28,7 +28,7 @@ function viewer(inbox = false) {
     const copyLink = () => pressed.push("copy")
     const focusOption = (key) => (pressed.push("focus " + key), true)
     ${handlers}
-    return { folderKey, frameShortcut, draftMode, options: ${options} }
+    return { folderKey, frameShortcut, draftMode, shortcutsOpen, options: ${options} }
   `,
   )(pressed, inbox)
   return { ...state, pressed }
@@ -38,6 +38,15 @@ test("J, K, [ and L work from the framed page", () => {
   const { frameShortcut, pressed } = viewer()
   for (const key of ["j", "k", "[", "l"]) assert.equal(frameShortcut(key, "browse"), true)
   assert.deepEqual(pressed, ["j", "k", "[", "copy"])
+})
+
+test("? from the framed page shows and hides the shortcuts", () => {
+  const { frameShortcut, shortcutsOpen, pressed } = viewer(true)
+  assert.equal(frameShortcut("?", "browse"), true)
+  assert.equal(shortcutsOpen.value, true)
+  assert.equal(frameShortcut("?", "browse"), true)
+  assert.equal(shortcutsOpen.value, false)
+  assert.deepEqual(pressed, [])
 })
 
 test("a digit from the framed page only focuses its option, never picks", () => {
@@ -61,7 +70,7 @@ test("Escape leaves Draft mode when the framed page has focus", () => {
 
 test("Share starts on the pill, named, while Draft waits in ⋯", async () => {
   const { PILL_DEFAULT } = await import("../../app/utils/pill-layout.ts")
-  assert.deepEqual(PILL_DEFAULT.bar, ["copy-prompt", "comments", "share", "agent", "done"])
+  assert.deepEqual(PILL_DEFAULT.bar, ["copy-prompt", "comments", "agent", "share", "done"])
   assert.deepEqual(PILL_DEFAULT.named, ["comments", "share", "done"])
   assert.match(source, /label: "Share", icon: SHARE_ICONS\[d\.share\], \.\.\.pick\("share"/)
   assert.match(source, /id === "share" \? openShare\(event\)/)
@@ -108,10 +117,10 @@ test("each ⋯ action counts under its own usage id and shows its shortcut", asy
     Marker: "B",
     "Rulers and guides": "U",
     Measure: "S",
-    "Move elements": "M",
+    "Design mode": "M",
     "X-ray": "X",
     "Zen mode": "Z",
-    Draft: "D",
+    "Human only": "D",
   }))
     assert.match(menu, new RegExp(`label: "${label}",(?:\\n\\s+(?!label:).*){0,4}\\n\\s+kbds: \\["${key}"\\]`), label)
 })

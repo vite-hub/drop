@@ -1,5 +1,5 @@
 import { defineSchedule } from "vite-hub/schedule"
-import { installationHosts } from "../utils/webhook-endpoints"
+import { installationHosts } from "../utils/webhook-hosts"
 import { background } from "../utils/logs"
 
 export default defineSchedule({

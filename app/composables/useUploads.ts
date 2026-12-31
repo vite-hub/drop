@@ -25,6 +25,7 @@ export function useUploads(
   const uploading = computed(() => pending.value.length)
   async function uploadFiles(files: File[]) {
     if (options.enabled?.() === false || !files.length) return
+    const folder = options.folder?.()
     const added = files.map((file) => ({
       file,
       row: {
@@ -37,12 +38,13 @@ export function useUploads(
     }))
     pending.value.push(...added.map(({ row }) => row))
     let last: { id: string } | undefined
-    for (const { file, row } of added) {
+    for (const [index, { file, row }] of added.entries()) {
       const at = () => pending.value.find((item) => item.key === row.key)
       const started = at()
       if (started) started.progress = 0
       last =
-        (await upload(file, options.folder?.(), {
+        (await upload(file, folder, {
+          more: index < added.length - 1,
           onProgress: (fraction) => {
             const item = at()
             if (item) item.progress = fraction
@@ -51,7 +53,7 @@ export function useUploads(
       pending.value = pending.value.filter((item) => item.key !== row.key)
       if (row.preview) URL.revokeObjectURL(row.preview)
     }
-    if (!last || !scope?.active || options.enabled?.() === false) return
+    if (!last || !scope?.active || folder?.id !== options.folder?.()?.id || options.enabled?.() === false) return
     if (options.wide.value) options.selected.value = last.id
     else if (files.length === 1) await navigateTo(`/drops/${last.id}`)
   }

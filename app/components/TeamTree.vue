@@ -1,12 +1,13 @@
 <script setup lang="ts">
-const { team } = defineProps<{ team?: string }>()
+import type { DropSummary } from "#shared/types"
+
+const { team, shared, pending } = defineProps<{ team?: string; shared: DropSummary[]; pending: boolean }>()
 const emit = defineEmits<{ navigate: [] }>()
-const { data: shared, status } = useSharedWithMe()
-const folders = computed(() => shared.value.filter((drop) => drop.teamFolder && (!team || drop.team === team)))
+const folders = computed(() => shared.filter((drop) => drop.teamFolder && (!team || drop.team === team)))
 </script>
 
 <template>
-  <div v-if="status === 'pending' && !folders.length" class="space-y-1.5 px-2.5 py-1">
+  <div v-if="pending && !folders.length" class="space-y-1.5 px-2.5 py-1">
     <UiSkeleton v-for="index in 2" :key="index" class="h-5 w-full" />
   </div>
   <ul v-else class="flex flex-col gap-px">

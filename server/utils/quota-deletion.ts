@@ -10,6 +10,15 @@ export async function deleteRetainedDrop(
   comments: Pick<typeof commentCleanup.$inferInsert, "scope" | "shot">,
   deferred: { eligible: SQL; drafts: boolean },
 ) {
+  const [, , removed] = await db.batch([...retainedDropDeletion(row, comments, deferred)])
+  return removed.length
+}
+
+export function retainedDropDeletion(
+  row: DropRow,
+  comments: Pick<typeof commentCleanup.$inferInsert, "scope" | "shot">,
+  deferred: { eligible: SQL; drafts: boolean },
+) {
   const token = crypto.randomUUID()
   const match = and(eq(drops.id, row.id), deferred.eligible)
   const retained = sql`(${db.select({ id: drops.id }).from(drops).where(match)})`
@@ -53,8 +62,7 @@ export async function deleteRetainedDrop(
         .where(match),
     )
     .onConflictDoNothing()
-  const [, , removed] = await db.batch([queue, queueComments, remove])
-  return removed.length
+  return [queue, queueComments, remove] as const
 }
 
 const PARALLEL_KEY_CHUNKS = 8

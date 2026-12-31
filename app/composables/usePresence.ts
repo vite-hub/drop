@@ -68,6 +68,7 @@ export function usePresence(
 
   const room = shallowRef<RealtimeRoom>()
   const tick = ref(0)
+  const agentTick = ref(0)
   const notices = ref(0)
   const approvalNotices = ref(0)
   const boardNotice = shallowRef<{ at: number }>()
@@ -83,7 +84,7 @@ export function usePresence(
         if (agent.until <= now) agents.delete(id)
         else if (agent.work && agent.work.until <= now) agent.work = undefined
         else continue
-        tick.value++
+        agentTick.value++
       }
       if (!agents.size) expiry.pause()
     },
@@ -100,7 +101,7 @@ export function usePresence(
       work,
     })
     if (!expiry.isActive.value) expiry.resume()
-    tick.value++
+    agentTick.value++
   }
   const commentsChange = ref(0)
   const tokens = new Set<string>()
@@ -126,6 +127,7 @@ export function usePresence(
   function leave() {
     generation++
     agents.clear()
+    agentTick.value++
     expiry.pause()
     typingTimer.stop()
     typed = null
@@ -200,7 +202,22 @@ export function usePresence(
     return { current, people: current.people(), states }
   })
 
-  const people = computed<PresencePerson[]>(() => {
+  function openThread(thread: number) {
+    for (const item of options.comments()) if (item.n === thread && !item.resolved) return item
+  }
+
+  const agentPeople = computed(() => {
+    void agentTick.value
+    const list: PresencePerson[] = []
+    for (const { person, work } of agents.values()) {
+      const comment = work && openThread(work.thread)
+      const working = work && comment && (comment.replies.at(-1)?.id ?? comment.messageId) === work.last
+      list.push({ ...person, typing: working ? { thread: comment.n } : null })
+    }
+    return list
+  })
+
+  const people = computed<PresencePerson[]>((previous) => {
     const snapshot = peerStates.value
     if (!snapshot) return []
     const { current, people: peers, states } = snapshot
@@ -220,12 +237,9 @@ export function usePresence(
         typing,
       })
     }
-    for (const { person, work } of agents.values()) {
-      const comment = work && options.comments().find((item) => item.n === work.thread && !item.resolved)
-      const working = work && comment && (comment.replies.at(-1)?.id ?? comment.messageId) === work.last
-      byId.set(person.id, { ...person, typing: working ? { thread: comment.n } : null })
-    }
-    return [...byId.values()]
+    for (const person of agentPeople.value) byId.set(person.id, person)
+    const list = [...byId.values()]
+    return previous && JSON.stringify(previous) === JSON.stringify(list) ? previous : list
   })
 
   const cursors = computed<PresenceCursor[]>(() => {
@@ -254,7 +268,18 @@ export function usePresence(
     return list
   })
 
-  const sharing = computed(() => people.value.some((person) => !person.agent))
+  const sharing = computed(() => {
+    const snapshot = peerStates.value
+    if (!snapshot) return false
+    const here = options.at()
+    return snapshot.people.some(({ id, clientId }) => {
+      const state = snapshot.states.get(clientId)
+      return id !== me.value?.id && state?.active !== false && (state?.at ?? null) === here
+    })
+  })
+  watch(sharing, (share) => {
+    if (!share) point(null)
+  })
   const threads = computed((previous?: Map<number, { name: string; image?: string; label: string }>) => {
     const entries = new Map<number, { name: string; image?: string; label: string }>()
     for (const { name, image, typing, agent } of people.value) {

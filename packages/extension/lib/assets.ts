@@ -69,7 +69,7 @@ export function assetSource(cookies: boolean, signal?: AbortSignal) {
     return next
   }
   return {
-    from(tabId?: number): Load {
+    from(tabId?: number, frameIds?: number[]): Load {
       return (url) => {
         const read = () =>
           queue(async () => {
@@ -77,7 +77,7 @@ export function assetSource(cookies: boolean, signal?: AbortSignal) {
             const [frame] =
               tabId === undefined
                 ? []
-                : await browser.scripting.executeScript({ target: { tabId }, func: fetchAsset, args: [url] })
+                : await browser.scripting.executeScript({ target: { tabId, frameIds }, func: fetchAsset, args: [url] })
             if (typeof frame?.result === "string") return frame.result
             return url.startsWith("blob:") || !(await hasOrigin(new URL(url).origin)) ? null : fetchAsset(url, cookies)
           })

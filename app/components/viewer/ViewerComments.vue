@@ -10,6 +10,7 @@ const props = defineProps<{
   comments: DropComment[]
   canComment: boolean
   outdated: Set<string>
+  detached?: Set<string>
   screenshots?: Map<string, SiteReviewItem["screenshot"]>
   unsent: ReadonlyMap<string, string>
   recoveryCount: number
@@ -23,16 +24,12 @@ const github = injectGitHubComments()
 const linked = computed(() => Boolean(github?.linked.value))
 const root = useTemplateRef<HTMLElement>("root")
 const siteFields = injectSiteCommentFields()
-defineExpose({
-  focusComposer: () => root.value?.querySelector<HTMLElement>("[data-slot='comment-panel-composer'] textarea")?.focus(),
-  focusComment: (id: string) =>
-    root.value?.querySelector<HTMLButtonElement>(`[data-thread-id="${CSS.escape(id)}"]`)?.focus(),
-})
-
 const suggestions = computed(() => {
   const rows = new Map<string, { quote: string; suggestion: string }>()
-  for (const { id, quote, suggestion } of props.comments)
-    if (quote && suggestion !== null) rows.set(id, { quote, suggestion })
+  for (const comment of props.comments) {
+    const { quote, suggestion } = comment
+    if (quote && suggestion !== null) rows.set(comment.id, { quote, suggestion })
+  }
   return rows
 })
 
@@ -51,9 +48,28 @@ const SOURCES = [
   { id: "drop", label: "Drop", icon: "i-mingcute-document-2-line" },
 ]
 const activeSources = ref(SOURCES.map(({ id }) => id))
+defineExpose({
+  showsDrop: computed(() => !linked.value || activeSources.value.includes("drop")),
+  focusComposer: () => root.value?.querySelector<HTMLElement>("[data-slot='comment-panel-composer'] textarea")?.focus(),
+  focusComment: (id: string) =>
+    root.value?.querySelector<HTMLButtonElement>(`[data-thread-id="${CSS.escape(id)}"]`)?.focus(),
+})
+
+const dropComments = computed(() => {
+  const rows = new Map<string, DropComment>()
+  for (const comment of props.comments) {
+    const { id } = comment
+    if (!rows.has(id)) rows.set(id, comment)
+  }
+  return rows
+})
 const githubComments = computed(() => new Map((github?.comments.value ?? []).map((comment) => [comment.id, comment])))
 const own = computed(() => state.threads.value.toSorted((left, right) => rank(group(left)) - rank(group(right))))
-const alone = { ...state, threads: own }
+const positions = computed(() => {
+  const ids = new Set([...props.outdated, ...(props.detached ?? [])])
+  return new Map([...ids].map((id) => [id, { detached: true } as const]))
+})
+const alone = { ...state, threads: own, positions }
 const merged = github && mergeComments(alone, own, github, activeSources)
 const panelState = computed(() => (linked.value && merged ? merged : alone))
 const can: CommentCan = (action, target) => {
@@ -71,14 +87,22 @@ const deliveryMessages = computed(() => {
   return messages
 })
 
+const customPreview = computed(
+  () =>
+    githubComments.value.size > 0 ||
+    props.unsent.size > 0 ||
+    !!props.screenshots?.size ||
+    suggestions.value.size > 0 ||
+    props.comments.some((comment) => comment.attachments.length > 0),
+)
 const screenshotOf = (id: string) => props.screenshots?.get(id) ?? null
 const shotOf = (id: string) =>
-  props.comments
-    .find((item) => item.id === id)
+  dropComments.value
+    .get(id)
     ?.attachments.find((file) => file.contentType.startsWith("image/") && file.filename.startsWith("screenshot."))
 
 function select(thread: { id: string }) {
-  const comment = props.comments.find((item) => item.id === thread.id)
+  const comment = dropComments.value.get(thread.id)
   if (!comment) return
   if (linked.value) emit("locate", comment)
   else emit("focus", comment)
@@ -89,7 +113,7 @@ function select(thread: { id: string }) {
   <div ref="root" class="flex min-h-0 flex-1 flex-col">
     <button
       v-if="recoveryCount"
-      class="mx-2 mt-2 flex shrink-0 items-center gap-1.5 rounded-md bg-(--warning-surface) px-2.5 py-1.5 text-left text-xs text-(--warning) transition-colors hover:bg-(--warning-surface)/70 focus-visible:outline-2 focus-visible:outline-inverted"
+      class="mx-2 mt-2 flex shrink-0 items-center gap-1.5 rounded-md bg-(--warning-surface) px-2.5 py-1.5 text-left text-xs text-(--warning) transition-colors hover:bg-(--warning-surface)/70"
       data-unsent-elsewhere
       type="button"
       @click="recovery = true"
@@ -107,7 +131,7 @@ function select(thread: { id: string }) {
     >
       <span class="min-w-0 flex-1 tabular-nums">{{ scopeCount }} threads from Activity</span>
       <button
-        class="cursor-pointer font-medium text-default outline-none hover:underline focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted)"
+        class="cursor-pointer font-medium text-default outline-none hover:underline focus-visible:ring-2 focus-visible:ring-inverted"
         type="button"
         @click="emit('clearScope')"
       >
@@ -141,7 +165,7 @@ function select(thread: { id: string }) {
         </span>
         <template v-else>{{ label }}</template>
       </template>
-      <template #preview="{ thread, text }">
+      <template v-if="customPreview" #preview="{ thread, text }">
         <template v-if="githubComments.get(thread.id)">
           <span class="mb-0.5 flex items-center gap-1 text-xs text-muted">
             <Icon name="i-mingcute-github-line" class="size-3" />GitHub ·
@@ -155,7 +179,7 @@ function select(thread: { id: string }) {
           <ViewerScreenshotImage
             data-review-thumb
             class="mt-1.5 max-h-24 w-fit"
-            :comment="comments.find((item) => item.id === thread.id)!"
+            :comment="dropComments.get(thread.id)!"
             :url="screenshotOf(thread.id)!.url"
           />
         </template>

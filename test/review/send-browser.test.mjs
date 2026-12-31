@@ -262,7 +262,7 @@ test("a tooltip stays open while writing, and its saved comment stays reachable 
 
   await page.mouse.click(10, 10)
   assert.equal(await tip.isHidden(), true)
-  assert.equal(await ui.locator("[data-action=comments]").getAttribute("aria-label"), "Comments, 1")
+  assert.equal(await ui.locator("[data-action=comments]").textContent(), "Comments")
   await pickFromMenu(ui, "list")
   await ui.locator(".thread").getByText("Explain the tax rate", { exact: true }).waitFor()
 }, 20_000)
@@ -372,7 +372,7 @@ test("a read that started before the send was saved doesn't take the sent commen
   await answered
   await page.waitForTimeout(100)
   assert.equal(await pin.count(), 1)
-  assert.equal(await ui.locator("[data-action=comments] .count").textContent(), "1")
+  assert.equal(await ui.locator("[data-action=comments] .count").count(), 0)
 }, 20_000)
 
 test("a comment on its way shows its pin only on the page it was sent from", async () => {
@@ -673,3 +673,46 @@ test("review-script skips 1Hz layout when idle or hidden, ignores noisy attribut
     reads: 0,
   })
 }, 25_000)
+
+test("the first touch pick over a frame selects it without pressing its contents", async () => {
+  await using browser = await chromium.launch()
+  const { page, ui } = await open(browser, html, { hasTouch: true })
+  await page.evaluate(() => {
+    const frame = document.createElement("iframe")
+    frame.style.cssText = "position:fixed;left:500px;top:50px"
+    document.body.append(frame)
+    frame.contentDocument.body.innerHTML = "<button>Open</button>"
+    frame.contentDocument.addEventListener("pointerdown", () => (window.pressed = true))
+  })
+  await ui.locator("[data-action=comments]").click()
+  await ui.locator(".draw").waitFor({ state: "visible", timeout: 5000 })
+  await page.touchscreen.tap(520, 70)
+  assert.equal(await page.evaluate(() => Boolean(window.pressed)), false)
+  assert.ok(await ui.locator(".draw").isHidden())
+  assert.ok(await ui.getByRole("textbox", { name: "Comment" }).isVisible())
+}, 20_000)
+
+test("touch picking scrolls vertically and draws a tall box", async () => {
+  await using browser = await chromium.launch()
+  const { page, ui } = await open(browser, html, { hasTouch: true })
+  await page.evaluate(() => (document.querySelector("h1").style.height = "3000px"))
+  await ui.locator("[data-action=comments]").click()
+  await ui.locator(".draw").waitFor({ state: "visible", timeout: 5000 })
+  const cdp = await page.context().newCDPSession(page)
+  const drag = async (dx) => {
+    for (let i = 0; i <= 10; i++) {
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: i ? "touchMove" : "touchStart",
+        touchPoints: [{ x: 80 + dx * i, y: 380 - 25 * i }],
+      })
+    }
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+  }
+  await drag(0)
+  assert.ok(await page.evaluate(() => scrollY > 100))
+  assert.ok(await ui.locator(".draw").isVisible())
+  await drag(10)
+  assert.ok(await ui.locator(".draw").isHidden())
+  const box = await ui.locator(".box").boundingBox()
+  assert.ok(box && box.height > 200 && box.width > 80)
+}, 20_000)

@@ -400,6 +400,21 @@ function patchLines(patch: string) {
   return lines
 }
 
+function patchMatcher(files: v.InferOutput<typeof Comparison>["files"]) {
+  const patches = new Map(files.map((file) => [file.filename, file.patch]))
+  const indexed = new Map<string, Map<string, string>>()
+  return ({ path, change, line, text }: DiffAnchor) => {
+    const patch = patches.get(path)
+    if (!patch) return false
+    let lines = indexed.get(path)
+    if (!lines) {
+      lines = patchLines(patch)
+      indexed.set(path, lines)
+    }
+    return lines.get(`${change}${line}`) === text
+  }
+}
+
 export async function pullDiff(event: H3Event, row: DropRow, who: Identity, preview?: string): Promise<PullDiff> {
   const pull = await pullRequestFor(row, who, event, preview)
   if (!pull) throw new HTTPError({ status: 404, statusText: "This drop has no pull request." })
@@ -416,7 +431,7 @@ export async function pullDiff(event: H3Event, row: DropRow, who: Identity, prev
           .sort((a, b) => a.n - b.n)
       : []
   const lineOf = onRows.length ? await renderedLines(row.blobKey!, pull, event).catch(() => undefined) : undefined
-  const patches = new Map(files.flatMap(({ filename, patch }) => (patch ? [[filename, patchLines(patch)]] : [])))
+  const matches = patchMatcher(files)
   return {
     files: files.map((file) => ({
       path: file.filename,
@@ -426,7 +441,7 @@ export async function pullDiff(event: H3Event, row: DropRow, who: Identity, prev
     })),
     comments: onRows.flatMap((thread) => {
       const anchor = lineOf?.(thread.meta.selector)
-      if (!anchor || patches.get(anchor.path)?.get(`${anchor.change}${anchor.line}`) !== anchor.text) return []
+      if (!anchor || !matches(anchor)) return []
       const side = anchor.side === "LEFT" ? "deletions" : "additions"
       return [{ n: thread.n, path: anchor.path, side, lineNumber: anchor.line }]
     }),
@@ -644,17 +659,14 @@ export async function sendReview(
     : undefined
   let inline: string | undefined
   if (comparison) {
-    const patches = new Map(
-      comparison.files.flatMap(({ filename, patch }) => (patch ? [[filename, patchLines(patch)]] : [])),
-    )
+    const matches = patchMatcher(comparison.files)
     const comments: LineComment[] = []
     const unpinned = items
       .map((item) => ({
         ...item,
         comments: item.comments.filter((comment) => {
-          if (!comment.line) return true
-          const { path, side, line, change, text } = comment.line
-          if (patches.get(path)?.get(`${change}${line}`) !== text) return true
+          if (!comment.line || !matches(comment.line)) return true
+          const { path, side, line } = comment.line
           comments.push({ path, side, line, body: withLink(comment, comment.text.join("\n\n"), false) })
           return false
         }),

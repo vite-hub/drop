@@ -62,6 +62,40 @@ test("leaving the list cancels the 80 ms hover warm-up", () => {
   assert.deepEqual(warm.mock.calls, [["a"]])
 })
 
+test("holding an arrow warms the first step and the row at release", () => {
+  vi.useFakeTimers()
+  vi.stubGlobal("Element", Row)
+  vi.stubGlobal("useTimeoutFn", useTimeoutFn)
+  const warm = vi.fn()
+  const rows = useWarmRows(warm)
+  function step(id, repeat) {
+    const target = new Row()
+    target.dataset.id = id
+    target.focus = () => rows.focusin({ target })
+    rows.focus({ repeat }, target)
+    return target
+  }
+
+  step("a", false)
+  step("b", true)
+  vi.advanceTimersByTime(35)
+  const target = step("c", true)
+  rows.pointerleave()
+  assert.deepEqual(warm.mock.calls, [["a"]])
+  rows.keyup({ target, key: "ArrowDown" })
+  assert.deepEqual(warm.mock.calls, [["a"], ["c"]])
+  vi.advanceTimersByTime(80)
+  assert.equal(warm.mock.calls.length, 2)
+
+  step("d", true)
+  vi.advanceTimersByTime(80)
+  assert.deepEqual(warm.mock.calls.at(-1), ["d"])
+  step("e", true)
+  rows.pointerdown({ target })
+  vi.advanceTimersByTime(80)
+  assert.deepEqual(warm.mock.calls, [["a"], ["c"], ["d"], ["c"]])
+})
+
 test.each([false, true])("a quick row press joins the warm reads (failed warm-up: %s)", async (fail) => {
   const detail = { id: "a", title: "A" }
   const comments = [{ id: "note" }]
@@ -82,22 +116,24 @@ test.each([false, true])("a quick row press joins the warm reads (failed warm-up
     vi.stubGlobal(name, value)
   useWarmRows((id) => warmDrop({ id, link: id })).pointerdown({ target: new Row() })
 
-  const onHit = vi.fn()
-  const open = (key, url, cacheKey) => {
+  const detailHit = vi.fn()
+  const commentsHit = vi.fn()
+  const open = (key, url, onHit, cacheKey) => {
     const viewer = prefetchedOptions(() => key, onHit, cacheKey)
     assert.equal(viewer.getCachedData(key, { isHydrating: false }, { cause: "initial" }), undefined)
     return viewer.middleware[0](() => fetch(url), { signal: new AbortController().signal })
   }
   const opening = Promise.all([
-    open(keys.drop("a"), "/api/drops/a", prefetchedDropKey),
-    open(keys.comments("a"), "/api/drops/a/comments"),
+    open(keys.drop("a"), "/api/drops/a", detailHit, prefetchedDropKey),
+    open(keys.comments("a"), "/api/drops/a/comments", commentsHit),
   ])
   if (fail) response.reject(lost())
   else response.resolve()
 
   assert.deepEqual(await opening, [detail, comments])
   assert.equal(fetch.mock.calls.length, fail ? 4 : 2)
-  assert.deepEqual(onHit.mock.calls, fail ? [] : [[detail], [comments]])
+  assert.deepEqual(detailHit.mock.calls, fail ? [] : [[detail]])
+  assert.deepEqual(commentsHit.mock.calls, fail ? [] : [[comments]])
 })
 
 test("a request no server answers gets the last copy, past FRESH too, and never as fresh data", async () => {

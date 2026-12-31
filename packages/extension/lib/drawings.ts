@@ -59,10 +59,29 @@ function keepDrawing(index: number, drawing: string | null) {
 
 type Shown = NonNullable<Awaited<ReturnType<typeof showDrawing>>>
 
-async function crop(screenshot: string, { width, height, across, down }: Shown) {
+interface DrawingFrame {
+  frameIds: number[]
+  viewport: { left: number; top: number; width: number; height: number }
+}
+
+async function crop(
+  screenshot: string,
+  { width, height, across, down }: Shown,
+  viewport = { left: 0, top: 0, width: 1, height: 1 },
+) {
   const image = await createImageBitmap(await (await fetch(screenshot)).blob())
   const context = new OffscreenCanvas(width, height).getContext("2d")!
-  context.drawImage(image, 0, 0, image.width * across, image.height * down, 0, 0, width, height)
+  context.drawImage(
+    image,
+    image.width * viewport.left,
+    image.height * viewport.top,
+    image.width * viewport.width * across,
+    image.height * viewport.height * down,
+    0,
+    0,
+    width,
+    height,
+  )
   image.close()
   return context
 }
@@ -75,18 +94,19 @@ export function removeBackground(black: Uint8ClampedArray, white: Uint8ClampedAr
   }
 }
 
-async function photograph(tabId: number, windowId: number, index: number) {
+async function photograph(tabId: number, windowId: number, index: number, design?: DrawingFrame) {
+  const target = { tabId, frameIds: design?.frameIds }
   const shoot = async (background: Background) => {
     const [frame] = await browser.scripting.executeScript({
-      target: { tabId },
+      target,
       func: showDrawing,
       args: [index, background, CAPTURE_INTERVAL],
     })
     if (!frame?.result || !(await browser.tabs.get(tabId)).active) throw new Error("The drawing isn't on screen.")
-    return crop(await browser.tabs.captureVisibleTab(windowId, { format: "png" }), frame.result)
+    return crop(await browser.tabs.captureVisibleTab(windowId, { format: "png" }), frame.result, design?.viewport)
   }
   const keep = (drawing: string | null) =>
-    browser.scripting.executeScript({ target: { tabId }, func: keepDrawing, args: [index, drawing] })
+    browser.scripting.executeScript({ target, func: keepDrawing, args: [index, drawing] })
   try {
     const black = await shoot("black")
     await keep(null)
@@ -103,9 +123,23 @@ async function photograph(tabId: number, windowId: number, index: number) {
   }
 }
 
-export async function readDrawings(tabId: number, windowId: number, count: number) {
+export async function readDrawings(tabId: number, windowId: number, count: number, design?: DrawingFrame) {
   let read = 0
-  for (let index = 0; index < Math.min(count, MAX_DRAWINGS); index++)
-    if (await photograph(tabId, windowId, index)) read++
-  return count - read
+  const progress = (hidden: boolean) =>
+    browser.scripting.executeScript({
+      target: { tabId },
+      func: (hide: boolean) => {
+        const panel = globalThis.__dropProgressPanel
+        if (panel) panel.style.visibility = hide ? "hidden" : ""
+      },
+      args: [hidden],
+    })
+  try {
+    if (design) await progress(true)
+    for (let index = 0; index < Math.min(count, MAX_DRAWINGS); index++)
+      if (await photograph(tabId, windowId, index, design)) read++
+    return count - read
+  } finally {
+    if (design) await progress(false)
+  }
 }

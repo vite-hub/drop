@@ -1,3 +1,4 @@
+import { toolInput } from "../input"
 import { toStandardJsonSchema } from "@valibot/to-json-schema"
 import { HTTPError } from "vite-hub/server"
 import { defineMcpTool } from "nitro-mcp-toolkit"
@@ -7,7 +8,7 @@ import { DROP_KINDS } from "#shared/types"
 import { findDropByRef, listDrops, listFolder, listSharedWithMe, permissions } from "../../utils/drops"
 import { requireIdentity } from "../../utils/identity"
 import { getUsage } from "../../utils/quotas"
-import { searchWords } from "../../utils/search"
+import { searchTerms } from "../../utils/search"
 import { dropLine, mcpDrop } from "../format"
 
 const quota = (name: string, used: number, max: number | null, unit = (n: number) => String(n)) =>
@@ -21,12 +22,12 @@ export default defineMcpTool({
     "List top-level drops with access, expiry and plan usage. Choose at most one of folder, trash or sharedWithMe. Use query or kind to search subfolders.",
   annotations: { readOnlyHint: true },
   inputSchema: toStandardJsonSchema(
-    v.strictObject({
+    toolInput({
       query: v.optional(
         v.pipe(
           v.string(),
           v.description(
-            "Search titles, filenames, slugs, notes and saved URLs. For example, #12 finds a link to PR 12. Outside Trash and Shared with me, also search document text, resources and earlier version notes.",
+            "Search by label ID (VHUB-58), title, filename, slug, note or saved URL. #12 finds a link to PR 12. Outside Trash and Shared with me, also search document text, resources and earlier version notes.",
           ),
         ),
       ),
@@ -54,7 +55,7 @@ export default defineMcpTool({
     const who = await requireIdentity(event)
     if ([folder, trash, sharedWithMe].filter(Boolean).length > 1)
       throw new HTTPError({ status: 400, message: "Choose only one of folder, trash or sharedWithMe." })
-    const words = searchWords(query)
+    const { query: exact, words } = searchTerms(query)
     const kinds = kind ? [kind] : undefined
     const inside = folder ? await findDropByRef(folder, event) : null
     if (folder && (!inside || inside.kind !== "folder" || !permissions(inside, who).view))
@@ -70,12 +71,19 @@ export default defineMcpTool({
         (!kind || drop.kind === kind) &&
         (shared === undefined || (drop.share !== "private") === shared) &&
         (!(trash || sharedWithMe) ||
-          words.every((word) =>
-            `${drop.title} ${drop.filename} ${drop.slug} ${drop.note ?? ""} ${drop.href ?? ""}`
-              .toLowerCase()
-              .includes(word),
+          words.every(
+            (word) =>
+              drop.label?.id.toLowerCase() === word ||
+              `${drop.title} ${drop.filename} ${drop.slug} ${drop.note ?? ""} ${drop.href ?? ""}`
+                .toLowerCase()
+                .includes(word),
           )),
     )
+    if ((trash || sharedWithMe) && exact) {
+      const priority = (drop: (typeof matched)[number]) =>
+        drop.label?.id.toLowerCase() === exact ? 2 : drop.title.toLowerCase() === exact ? 1 : 0
+      matched.sort((a, b) => priority(b) - priority(a))
+    }
     const drops = matched.slice(0, limit).map((drop) => mcpDrop(drop, event.url.origin))
     const usageLine = usage.enabled
       ? `Plan ${usage.plan}: ${quota("drops", usage.drops.used, usage.drops.limit)}, ${quota("storage", usage.bytes.used, usage.bytes.limit, mib)}, ${quota("writes this month", usage.writes.used, usage.writes.limit)}.`

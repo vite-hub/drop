@@ -4,6 +4,7 @@ import {
   sql,
   queries,
   databaseCalls,
+  planOf,
   state,
   migrate,
   reset,
@@ -546,7 +547,13 @@ test("the sidebar counts every live root and includes an open drop beyond the fi
     tree.drops.map((drop) => drop.id),
     [...Array.from({ length: TREE_ROWS }, (_, i) => `live-${i}`), "live-509"],
   )
-  assert.equal((await listTree(who, undefined, "other")).drops.length, TREE_ROWS)
+  for (const id of ["live-0", "team", "nested", "other", "trashed", "expired"]) {
+    queries.length = 0
+    const sidebar = await listTree(who, undefined, id)
+    assert.deepEqual(sidebar.drops, tree.drops.slice(0, TREE_ROWS))
+    const plans = queries.map(planOf).join("\n")
+    assert.match(plans, /SEARCH drops .*\(id=\?\)/, plans)
+  }
 })
 
 test("drops in the Trash don't take the 500 slots of the drop list", async () => {

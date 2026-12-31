@@ -2,15 +2,18 @@ import { not, sql } from "drizzle-orm"
 import { H3Event } from "vite-hub/server"
 import { expiryPolicy, inTrash } from "../expiry"
 
-export function activePublications(now: number, event: unknown) {
+export function activePublications(now: number, event: unknown, filter = sql`1`) {
   const active = not(inTrash(expiryPolicy(event instanceof H3Event ? event : undefined).days, now))
-  return sql`WITH RECURSIVE tree(id, kind) AS (
-    SELECT id, kind FROM drops WHERE parent_id IS NULL AND ${active} AND quarantined_at IS NULL
+  return sql`WITH RECURSIVE candidates AS NOT MATERIALIZED (
+    SELECT rowid AS drop_rowid, parent_id, CASE WHEN kind = 'folder' THEN id END AS folder_id
+    FROM drops WHERE quarantined_at IS NULL AND ${active}
+      AND (kind = 'folder' OR (role IS NULL AND NOT draft_image AND ${filter}))
+  ), tree AS (
+    SELECT drop_rowid, folder_id FROM candidates WHERE parent_id IS NULL
     UNION ALL
-    SELECT d.id, d.kind FROM drops d JOIN tree t ON t.id = d.parent_id
-    WHERE t.kind = 'folder' AND d.trashed_at IS NULL AND d.quarantined_at IS NULL
+    SELECT c.drop_rowid, c.folder_id FROM candidates c JOIN tree t ON t.folder_id = c.parent_id
+    WHERE t.folder_id IS NOT NULL
   ), publications AS (
-    SELECT d.* FROM tree t JOIN drops d ON d.id = t.id
-    WHERE t.kind != 'folder' AND d.role IS NULL AND NOT d.draft_image
+    SELECT d.* FROM tree t CROSS JOIN drops d ON d.rowid = t.drop_rowid WHERE t.folder_id IS NULL
   )`
 }

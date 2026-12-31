@@ -4,8 +4,17 @@ packages:
 blockExoticSubdeps: false
 
 overrides:
-  # Keep Content on the same preset as the app.
-  "@vite-hub/content>comark-ui": 0.19.0
+  # Only the interface needs vite-hub/vitehub#8588. Keep its runtime dependencies on Drop's release.
+  "@vite-hub/ui": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/ui@346ffd4fb1ec5316ca73265bf3af20eaa30ee38a
+  "@vite-hub/ui>@vite-hub/comments": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/comments@346ffd4fb1ec5316ca73265bf3af20eaa30ee38a
+  "@vite-hub/comments>@vite-hub/auth": 0.17.1
+  "@vite-hub/comments>@vite-hub/database": 0.17.1
+  "@vite-hub/comments>@vite-hub/forge": 0.17.1
+  "@vite-hub/comments>@vite-hub/realtime": 0.17.1
+  "@vite-hub/comments>@vite-hub/runtime": 0.17.1
+  "@vite-hub/ui>@vite-hub/web-container": 0.17.1
+  # Keep Content on the same preset as the app until onmax/comark-ui#720 ships.
+  "@vite-hub/content>comark-ui": https://pkg.pr.new/onmax/comark-ui/comark-ui@2ecd807a4de60e2db95e2bf1d24b563973e1dae1
   # Keep ViteHub auth and the app on one Better Auth type surface.
   better-auth: 1.7.30
   "@better-auth/oauth-provider": 1.7.30
@@ -19,6 +28,9 @@ patchedDependencies:
   # Imports the optional MCP SDK on use. The published chunk imports it by name, and Drop's build fails without the SDK.
   # Workaround: vite-hub/vitehub#8028. Delete with the next ViteHub release.
   "@vite-hub/source@0.17.1": patches/@vite-hub__source@0.17.1.patch
+  # Takes a mention written as the person's name when they also have a username, as the composer writes it.
+  # Workaround: vite-hub/vitehub#8588. Delete with the next ViteHub release.
+  "@vite-hub/comments@0.17.1": patches/@vite-hub__comments@0.17.1.patch
   # Logs the error behind a JSON-RPC "Internal error"; upstream returns it without a trace.
   # Preserves the full server identity in both protocol eras.
   # Names a refused token `invalid_token` on the 401 challenge (RFC 6750 §3.1), as h3js/mcp@998d52a does; unreleased.
@@ -51,66 +63,6 @@ minimumReleaseAgeExclude:
   - markshape@0.3.1
   - whoacted@0.1.2
   - whocalls@0.1.1
-  - movemode@0.0.4
-  - comark-annotate@0.19.0
-  - comark-badge@0.19.0
-  - comark-blocks@0.19.0
-  - comark-bundle@0.19.0
-  - comark-calendar@0.19.0
-  - comark-cards@0.19.0
-  - comark-carousel@0.19.0
-  - comark-cast@0.19.0
-  - comark-charts@0.19.0
-  - comark-chat@0.19.0
-  - comark-chips@0.19.0
-  - comark-cjk@0.19.0
-  - comark-code@0.19.0
-  - comark-code-notes@0.19.0
-  - comark-colors@0.19.0
-  - comark-comments@0.19.0
-  - comark-critic@0.19.0
-  - comark-deflist@0.19.0
-  - comark-details@0.19.0
-  - comark-diagrams@0.19.0
-  - comark-diff@0.19.0
-  - comark-embed@0.19.0
-  - comark-fields@0.19.0
-  - comark-figure@0.19.0
-  - comark-file-tree@0.19.0
-  - comark-files@0.19.0
-  - comark-footnotes@0.19.0
-  - comark-git-graph@0.19.0
-  - comark-github@0.19.0
-  - comark-icon@0.19.0
-  - comark-include@0.19.0
-  - comark-keys@0.19.0
-  - comark-links@0.19.0
-  - comark-linter@0.19.0
-  - comark-magic-move@0.19.0
-  - comark-mark@0.19.0
-  - comark-mathml@0.19.0
-  - comark-media@0.19.0
-  - comark-metrics@0.19.0
-  - comark-motion@0.19.0
-  - comark-outline@0.19.0
-  - comark-properties@0.19.0
-  - comark-qr@0.19.0
-  - comark-quiz@0.19.0
-  - comark-reading-time@0.19.0
-  - comark-social@0.19.0
-  - comark-sources@0.19.0
-  - comark-steps@0.19.0
-  - comark-table@0.19.0
-  - comark-tabs@0.19.0
-  - comark-tests@0.19.0
-  - comark-time@0.19.0
-  - comark-ui@0.19.0
-  - comark-xref@0.19.0
-  - comark-zoom@0.19.0
-  - markdown-it-to-comark@0.19.0
-  - marked-to-comark@0.19.0
-  - migrate-to-comark@0.19.0
-  - remark-to-comark@0.19.0
   - nitro-mcp-toolkit@0.4.0
   - miniflare@5.20261123.1-beta
   - wrangler@4.168.0

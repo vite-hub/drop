@@ -37,14 +37,14 @@ supports Firefox 128 ESR, so `strict_min_version` stays at 128.0; older versions
 ## Permissions
 
 - **activeTab, scripting:** the review host goes into a tab only after a press (toolbar button, `Alt+Shift+D`, or the
-  "Comment with Drop" menu item), in the top frame only. "Start capture" reads that tab and visits linked paths on the same origin in background tabs, up to 100 pages.
+  "Comment with Drop" menu item), in the top frame only. "Capture current screen" reads that tab. "Capture linked pages" also visits linked paths on the same origin in background tabs, up to 100 pages.
   It scrolls the page once to record what changes. A WebGL canvas that reads as blank is shown alone for about a second
   and photographed with `tabs.captureVisibleTab`; only the canvas is kept, in the draft.
   "Add this screen" records additional states. "Save private drop" checks the signed-in Drop account at `/api/me`
   and posts the HTML to `/api/files/private` with that Drop's browser session. The copy holds the page's fonts, images
   and visible field values, except password, one-time-code and card fields. It holds none of the page's scripts, only a
   bundled one that shows the screens. The extension never executes the captured HTML.
-- **`content-scripts/frames.js` in the page's world:** registered only while "Start capture" follows links, for that site
+- **`content-scripts/frames.js` in the page's world:** registered only while "Capture linked pages" follows links, for that site
   only. Background tabs paint no frames, so content that appears on scroll would stay hidden. The script does nothing in
   a visible tab. In a hidden one it reports each observed element to the page's `IntersectionObserver` and
   `ResizeObserver` once, and runs its animation frames. It reads nothing and sends nothing.

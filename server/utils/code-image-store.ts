@@ -40,7 +40,7 @@ export async function createCodeImage(event: H3Event, who: Identity, input: Code
           .values({ blobKey: key, ownerId: who.userId, size: image.size, expiresAt: expiresAt.getTime() }),
       ])
     } catch (error) {
-      await deleteBlobKeys([key])
+      if (quota.canDiscard()) await deleteBlobKeys([key])
       throw error
     }
     return { url: new URL(stored.url, event.req.url).href, expiresAt: expiresAt.toISOString() }

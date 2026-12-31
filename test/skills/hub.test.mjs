@@ -370,6 +370,40 @@ test("a skill's files are read six at a time", async () => {
   assert.equal(most, 6)
 })
 
+test("Install reuses unchanged SKILL docs while checking the current hub and version", async () => {
+  const { root, skill } = await hub()
+  const names = () => hubSkillNames(root.id)
+  assert.deepEqual(await names(), ["handoff", "release-notes"])
+  calls.get = 0
+  assert.deepEqual(await names(), ["handoff", "release-notes"])
+  assert.deepEqual(await hubSkillNames(root.id, undefined, "release-notes"), ["release-notes"])
+  assert.equal(calls.get, 0)
+  await call(publish, { markdown: skillMd("renamed"), previous: skill.id, note: "Change name" })
+  calls.get = 0
+  assert.deepEqual(await names(), ["handoff"])
+  assert.equal(calls.get, 1)
+  await call(updateTool, { id: root.id, share: "private" })
+  assert.deepEqual(await names(), [])
+})
+
+test("Install retries an interrupted SKILL.md upload read", async () => {
+  const { root } = await hub()
+  const at = await folder("Uploaded", "uploaded", { folder: root.id })
+  insertDrop("upload", { parent_id: at.id, kind: "file", filename: "SKILL.md", blob_key: "upload.md" })
+  objects.set("upload.md", { body: new Blob([skillMd("uploaded")]), uploadedAt: new Date() })
+  const names = () => hubSkillNames(root.id, undefined, "uploaded")
+  const original = state.blob.get
+  state.blob.get = async () => {
+    throw new TypeError("Connection interrupted")
+  }
+  try {
+    assert.deepEqual(await names(), [])
+  } finally {
+    state.blob.get = original
+  }
+  assert.deepEqual(await names(), ["uploaded"])
+})
+
 test("index and file requests after the first read no blob until a file changes", async () => {
   const { root, skill } = await hub()
   const base = `/d/${root.id}/skill-hub/.well-known`

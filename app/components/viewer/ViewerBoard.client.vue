@@ -245,7 +245,27 @@ function restoreSnapshot(ex: Excalidraw, stored: BoardElement[]) {
   })
 }
 
-function layerIndexRepairs(stored: BoardElement[], restored: ReturnType<typeof restoreSnapshot>) {
+function restorePull(
+  ex: Excalidraw,
+  stored: BoardElement[],
+  scene: ReturnType<Api["getSceneElementsIncludingDeleted"]>,
+) {
+  if (stored.length !== scene.length) return restoreSnapshot(ex, stored)
+  const changed: BoardElement[] = []
+  for (const [i, element] of stored.entries()) {
+    const current = scene[i]
+    if (!element.index || current?.id !== element.id || current.index !== element.index)
+      return restoreSnapshot(ex, stored)
+    if (element.version !== current.version || element.versionNonce !== current.versionNonce) changed.push(element)
+  }
+  if (!changed.length) return scene
+  const restored = restoreSnapshot(ex, changed)
+  if (restored.length !== changed.length) return restoreSnapshot(ex, stored)
+  const updates = new Map(restored.map((element) => [element.id, element]))
+  return scene.map((element) => updates.get(element.id) ?? element)
+}
+
+function layerIndexRepairs(stored: BoardElement[], restored: ReturnType<typeof restorePull>) {
   const originals = new Map(stored.map((element) => [element.id, element]))
   const repairs: BoardIndexRepair[] = []
   for (const { id, index } of restored) {
@@ -368,8 +388,9 @@ function sync(
     const data = await $fetch<BoardSnapshot>(`/api/drops/${id}/board`, { query: { v: version } })
     if (stopped) return
     quiet++
-    const local = new Map(api.getSceneElementsIncludingDeleted().map((element) => [element.id, element]))
-    const remote = restoreSnapshot(ex, data.snapshot.elements)
+    const currentScene = api.getSceneElementsIncludingDeleted()
+    const local = new Map(currentScene.map((element) => [element.id, element]))
+    const remote = restorePull(ex, data.snapshot.elements, currentScene)
     if (canEdit) indexRepairs = layerIndexRepairs(data.snapshot.elements, remote)
     const newer: Readonly<typeof remote> = remote.filter((element) => {
       const current = local.get(element.id)

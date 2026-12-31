@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { H3Event } from "vite-hub/server"
 import { beforeEach, test, vi } from "vite-plus/test"
-import { insertDrop, insertVersion, migrate, reset, sql, state, who } from "../cost/harness.mjs"
+import { insertDrop, insertVersion, migrate, planOf, queries, reset, sql, state, who } from "../cost/harness.mjs"
 const { answersOf, pollNotes, quizBlocks, quizResults, recordAnswer } = await import("../../server/utils/answers.ts")
 const { cachedMarkdown } = await import("../../server/utils/markdown-cache.ts")
 const { MAX_QUIZ_BLOCKS } = await import("../../shared/quiz.ts")
@@ -234,6 +234,29 @@ test("a poll's results name a few of the people who picked each option, the read
     { counts: { paris: 1 }, total: 1 },
     "no names on a question",
   )
+})
+
+test("opening a doc looks up voters by the reader's active polls on that doc", async () => {
+  await quizDoc("quiz", { visibility: "public", access: "view" }, QUIZ_HTML + NOTE_HTML)
+  const lunch = { id: "lunch", kind: "poll", choice: ["pizza"], correct: null }
+  const next = { ...lunch, id: "next", choice: ["streams"] }
+  sql.exec(
+    "INSERT INTO user (id, name, email) VALUES ('bob', 'Bob', 'bob@example.com'), ('cy', 'Cy', 'cy@example.com')",
+  )
+  await recordAnswer("quiz", "cy", lunch, 1)
+  await recordAnswer("quiz", "bob", lunch, 1)
+  await recordAnswer("quiz", "bob", next)
+  await recordAnswer("other", "ada", next)
+  await recordAnswer("quiz", "ada", { ...next, choice: [] })
+  await recordAnswer("quiz", "ada", lunch)
+
+  state.who = ada
+  const { results } = (await detail("quiz")).quiz
+  assert.deepEqual(results.next, { counts: { streams: 1 }, total: 1 })
+  assert.deepEqual(results.lunch.voters, { pizza: [{ name: "You" }, { name: "Bob" }, { name: "Cy" }] })
+  const plan = planOf(queries.findLast(({ query }) => query.includes("AS mine") && query.includes("drop_answers")))
+  assert.match(plan, /drop_answers_user_idx \(link=\? AND user_id=\?\)/, plan)
+  assert.match(plan, /SEARCH a USING INDEX .* \(link=\? AND question=\?\)/, plan)
 })
 
 test("poll faces require a current saved selection, even when a note remains", async () => {
@@ -513,10 +536,19 @@ test("the drop's page carries the reader's answers and the results of only the b
   })
   state.who = { ...who, userId: "cy", name: "Cy", email: "cy@example.com" }
   assert.deepEqual((await detail("quiz")).quiz, { answers: {}, results: {} }, "signed in, nothing answered yet")
+  const plan = planOf(queries.findLast(({ query }) => query.includes("AS people") && query.includes("drop_answers")))
+  assert.equal(plan.match(/drop_answers_user_idx \(link=\? AND user_id=\?\)/g)?.length, 2, plan)
   state.who = null
   assert.equal((await detail("quiz")).quiz, undefined, "a guest's answers don't count")
   state.who = { ...ada, actorKind: "agent", actorName: "Claude Code" }
   assert.equal((await detail("quiz")).quiz, undefined, "agents read answers through read_drop")
+})
+
+test("reader results restore a missing answers index on first use", async () => {
+  await recordAnswer("doc", "ada", { id: "capital", kind: "question", choice: ["lyon"], correct: false })
+  sql.exec("DROP INDEX drop_answers_user_idx")
+  const results = await quizResults("doc", { answeredBy: "ada" })
+  assert.deepEqual(results.get("capital"), { kind: "question", counts: { lyon: 1 }, total: 1 })
 })
 
 const NOTE_HTML =

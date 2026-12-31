@@ -38,6 +38,9 @@ export const DOC_MORPH_SCRIPT = String.raw`(() => {
         else if (table[(i + 1) * (m + 1) + j] >= table[i * (m + 1) + j + 1]) i++;
         else j++;
       }
+    } else if (n === m) {
+      for (let i = start; i < a.length - end; i++)
+        if (a[i] === b[i]) pairs.push([i, i]);
     }
     for (let k = end; k > 0; k--) pairs.push([a.length - k, b.length - k]);
     return pairs;

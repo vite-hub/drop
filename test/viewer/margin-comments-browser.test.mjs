@@ -712,3 +712,57 @@ test("rendering many margin cards batches height reads instead of forcing a layo
   for (let i = 1; i < cards.length; i++) assert.ok(cards[i].top >= cards[i - 1].bottom + 7)
   assert.ok(twelve <= two + 2, `12 margin cards caused ${twelve} layouts vs ${two} for 2 cards`)
 }, 30_000)
+
+test("scrolling tracks sticky and transformed quotes without replacing cards", async ({ onTestFinished }) => {
+  const browser = await chromium.launch()
+  onTestFinished(() => browser.close())
+  const { page, frame } = await open(browser, 1440)
+  await frame.evaluate(() => {
+    document.querySelector("article").innerHTML = `
+      <div id="wide" style="overflow:auto;width:520px">
+        <div style="width:1600px"><span style="position:sticky;left:0">Sticky</span>
+        <span style="display:inline-block;margin-left:240px;transform:scale(.9)">Moving</span></div>
+      </div>
+      <pre style="overflow:auto;width:520px"><code>${"abc".repeat(120)}</code></pre>
+      <p>Outside</p>`
+  })
+  await page.evaluate(
+    (markers) =>
+      document.querySelector("iframe").contentWindow.postMessage({ __drop: true, type: "markers", markers }, "*"),
+    [
+      text("s0", "Sticky"),
+      text("s1", "Moving", {
+        replies: 1,
+        repliers: [{ name: "Ben", image: "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==" }],
+      }),
+      text("s2", "Outside"),
+    ],
+  )
+  await frame.waitForFunction(() => document.querySelector('#wide drop-bubble[data-id="s1"] img'))
+  const result = await frame.evaluate(async () => {
+    const tick = () => new Promise((resolve) => requestAnimationFrame(resolve))
+    await tick()
+    await tick()
+    const rail = document.querySelector("drop-comments").shadowRoot.querySelector(".rail")
+    const hits = []
+    const offsets = []
+    for (const selector of ["pre", "#wide"]) {
+      document.querySelector(selector).scrollLeft = 160
+      await tick()
+      await tick()
+      offsets.push(document.querySelector(selector).scrollLeft)
+      for (const el of document.querySelectorAll("#wide > div > span, article > p")) {
+        const range = document.createRange()
+        range.selectNodeContents(el.firstChild)
+        const r = range.getBoundingClientRect()
+        document.dispatchEvent(new MouseEvent("mousemove", { clientX: r.left + 5, clientY: r.top + 5 }))
+        await tick()
+        hits.push(document.querySelector("drop-bubble[data-on]")?.dataset.id)
+      }
+    }
+    return { offsets, hits, kept: rail.isConnected }
+  })
+  assert.deepEqual(result.offsets, [160, 160])
+  assert.deepEqual(result.hits, ["s0", "s1", "s2", "s0", "s1", "s2"])
+  assert.ok(result.kept)
+})

@@ -2,22 +2,7 @@
 import { resourceLabel } from "#shared/resources"
 import type { DropResource, RelatedDrop } from "#shared/types"
 
-const props = defineProps<{ resources: DropResource[]; relatedTo?: string }>()
-const related = ref<RelatedDrop[]>([])
-watch(
-  () => props.relatedTo,
-  async (id) => {
-    related.value = []
-    if (!id) return
-    const found = await $fetch<RelatedDrop[]>(`/api/drops/${id}/related`).catch((error: unknown) => {
-      reportClientError("related", error, { drop: id })
-      return []
-    })
-    if (props.relatedTo === id) related.value = found
-  },
-  { immediate: true },
-)
-
+const props = defineProps<{ resources: DropResource[]; related: RelatedDrop[] }>()
 const label = (resource: DropResource) => {
   const host = new URL(resource.url).hostname.replace(/^www\./, "")
   return { ...resource, label: resourceLabel(resource), host: resource.title ? host : "" }
@@ -25,13 +10,13 @@ const label = (resource: DropResource) => {
 type Row = { key: string; drop?: RelatedDrop; link?: ReturnType<typeof label> }
 const rows = computed<Row[]>(() => [
   ...props.resources.map((resource) => ({ key: resource.url, link: label(resource) })),
-  ...related.value.flatMap((drop) => [
+  ...props.related.flatMap((drop) => [
     { key: drop.id, drop },
     ...drop.links.map((resource) => ({ key: resource.url, link: label(resource) })),
   ]),
 ])
 const count = computed(() => rows.value.length)
-const chipUrls = computed(() => [...props.resources, ...related.value.flatMap((drop) => drop.links)].map((r) => r.url))
+const chipUrls = computed(() => [...props.resources, ...props.related.flatMap((drop) => drop.links)].map((r) => r.url))
 const shown = computed(() => chipUrls.value.slice(0, 3))
 const more = computed(() => Math.max(0, chipUrls.value.length - shown.value.length))
 const rings =
@@ -48,7 +33,7 @@ const chip = `${rings} grid size-5 place-items-center rounded-full bg-white inse
     :reference="bar"
     :ui="{
       content:
-        'w-80 max-w-[calc(100vw-1rem)] max-h-[min(24rem,calc(100dvh-5rem))] overflow-y-auto overscroll-contain rounded-[12px] motion-reduce:animate-none',
+        'w-80 max-w-[calc(100vw-1rem)] max-h-[min(24rem,calc(100dvh-5rem))] overflow-y-auto overscroll-contain motion-reduce:animate-none',
     }"
   >
     <template #default="{ open }">
@@ -86,7 +71,7 @@ const chip = `${rings} grid size-5 place-items-center rounded-full bg-white inse
           <li v-for="row in rows" :key="row.key">
             <NuxtLink
               v-if="row.drop"
-              class="flex min-h-8 items-start gap-2 rounded-md px-2 py-1.5 text-sm/5 text-highlighted transition-colors hover:bg-elevated focus-visible:bg-elevated focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--ui-border-inverted) pointer-coarse:min-h-11"
+              class="flex min-h-8 items-start gap-2 rounded-md px-2 py-1.5 text-sm/5 text-highlighted transition-colors hover:bg-elevated focus-visible:bg-elevated focus-visible:-outline-offset-2 pointer-coarse:min-h-11"
               :to="`/drops/${row.drop.id}`"
               @click="close"
             >
@@ -95,7 +80,7 @@ const chip = `${rings} grid size-5 place-items-center rounded-full bg-white inse
             </NuxtLink>
             <a
               v-else-if="row.link"
-              class="flex min-h-8 items-start gap-2 rounded-md px-2 py-1.5 text-sm/5 text-highlighted transition-colors hover:bg-elevated focus-visible:bg-elevated focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--ui-border-inverted) pointer-coarse:min-h-11"
+              class="flex min-h-8 items-start gap-2 rounded-md px-2 py-1.5 text-sm/5 text-highlighted transition-colors hover:bg-elevated focus-visible:bg-elevated focus-visible:-outline-offset-2 pointer-coarse:min-h-11"
               :href="row.link.url"
               rel="noopener noreferrer"
               target="_blank"

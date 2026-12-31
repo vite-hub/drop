@@ -59,6 +59,9 @@ void test("offline reload shows only saved text and never replaces an authentica
     })
     if (JSON.stringify(page).includes("signed")) throw new Error("Stored sensitive fields")
     await window.storage.inboxCache(account).put("inbox", page)
+    await window.storage.inboxCache(account).put("inbox-conversation:long", {
+      items: Array.from({ length: 200 }, (_, i) => ({ ...page.items[0], id: String(i), body: `Message ${i}` })),
+    })
     await navigator.serviceWorker.register("/inbox-sw.js?reader=/_drop-ui/reader.js", { scope: "/inbox" })
     await navigator.serviceWorker.ready
   })
@@ -68,6 +71,16 @@ void test("offline reload shows only saved text and never replaces an authentica
   await page.getByText("Open me").click({ timeout: 5000 })
   assert.equal(await page.getByText("Offline text").isVisible(), true)
   assert.equal(await page.getByText("Private SSR").count(), 0)
+
+  const conversation = await context.newPage()
+  await conversation.goto("http://127.0.0.1:42961/inbox?conversation=long")
+  await conversation.getByText("Message 0", { exact: true }).waitFor({ timeout: 5000 })
+  const last = conversation.getByText("Message 199")
+  assert.equal(await last.evaluate((el) => el.checkVisibility({ contentVisibilityAuto: true })), false)
+  await last.evaluate((el) => el.scrollIntoView())
+  await last.waitFor({ timeout: 5000 })
+  assert.equal(await last.evaluate((el) => el.checkVisibility({ contentVisibilityAuto: true })), true)
+  await conversation.close()
 
   const other = await context.newPage()
   hanging = []

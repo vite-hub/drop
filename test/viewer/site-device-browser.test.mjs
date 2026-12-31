@@ -140,7 +140,11 @@ const bundle = await build({
       load: (id) => (id === "\0fixture" ? entry : components.get(id.slice(1))),
     },
   ],
-  build: { write: false, lib: { entry: "\0fixture", formats: ["es"] } },
+  build: {
+    write: false,
+    rolldownOptions: { output: { codeSplitting: false } },
+    lib: { entry: "\0fixture", formats: ["es"] },
+  },
 })
 const script = (Array.isArray(bundle) ? bundle[0] : bundle).output.find(
   (item) => item.type === "chunk" && item.isEntry,

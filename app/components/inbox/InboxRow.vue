@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { RelativeTime } from "vite-hub/ui"
 import type { InboxItem } from "#shared/inbox"
+import type { Viewer } from "#shared/types"
 
 const {
   item,
@@ -71,7 +72,7 @@ function holdMenu(open: boolean) {
 
 const senderOrRecipient = computed(() => (item.recipientName ? `To ${item.recipientName}` : item.author.name))
 const isUnread = computed(() => unread || !item.read)
-const { data: me } = useMe()
+const { data: me } = useNuxtData<Viewer | null>(keys.me)
 const mention = computed(() => {
   const name = me.value?.name
   return item.kind === "mention" && name && item.body.startsWith(`@${name}`) ? name : undefined
@@ -120,7 +121,7 @@ const label = computed(() =>
         @touchcancel="cancel"
         :aria-current="selected ? 'true' : undefined"
         :aria-label="label"
-        class="relative col-span-full row-start-1 w-full min-w-0 touch-pan-y touch-pinch-zoom cursor-pointer gap-y-1 rounded-lg pr-3 pl-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--ui-border-inverted)"
+        class="relative transition-colors duration-150 ease-out col-span-full row-start-1 w-full min-w-0 touch-pan-y touch-pinch-zoom cursor-pointer gap-y-1 rounded-lg pr-3 pl-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-inverted"
         :class="[
           selected ? 'bg-accented/70' : 'group-hover:bg-elevated group-data-menu-open:bg-elevated',
           leaving && 'opacity-60',
@@ -135,7 +136,7 @@ const label = computed(() =>
       >
         <InboxSource v-if="!compact" :item="item" :user-id="me?.id" />
         <span :class="compact ? 'contents' : 'flex min-w-0 flex-1 flex-col gap-0.5'">
-          <span v-if="compact" class="col-span-full flex min-w-0 items-baseline gap-2 text-xs text-muted">
+          <span v-if="compact" class="col-span-full flex min-w-0 items-center gap-2 text-xs text-muted">
             <AuthorAvatar v-if="!item.recipientName" :author="item.author" />
             <span v-if="!item.recipientName && item.author.agent" class="min-w-0 truncate">
               <strong class="text-sm font-semibold text-highlighted">{{ item.author.agent }}</strong>
@@ -145,7 +146,7 @@ const label = computed(() =>
             <span v-if="!item.recipientName && !item.author.agent && inboxVerb(item)" class="truncate max-sm:hidden">{{
               inboxVerb(item)
             }}</span>
-            <span class="ml-auto flex max-w-3/5 shrink-0 items-center gap-2">
+            <span class="inbox-meta ml-auto flex max-w-3/5 shrink-0 items-center gap-2">
               <span v-if="!item.folder && item.drop" class="flex min-w-0 items-center gap-1">
                 <span
                   v-if="item.drop.label"
@@ -160,7 +161,7 @@ const label = computed(() =>
           <span
             v-if="title"
             class="col-span-full flex min-w-0 items-center gap-2 text-sm text-highlighted"
-            :class="[compact ? 'font-medium' : isUnread && 'font-semibold', rowAction && 'inbox-heading']"
+            :class="[compact ? 'font-medium' : isUnread && 'font-semibold', rowAction && !compact && 'inbox-heading']"
             data-row-title
           >
             <span class="truncate">{{ title }}</span>
@@ -211,8 +212,8 @@ const label = computed(() =>
       </button>
       <div
         v-if="rowAction"
-        class="inbox-actions relative col-start-2 row-start-1 mr-1 flex items-center pointer-fine:absolute pointer-fine:right-0"
-        :class="excerpt ? 'self-start pointer-fine:top-1' : 'self-center'"
+        class="inbox-actions relative rounded-md transition-opacity duration-150 ease-out col-start-2 row-start-1 mr-1 flex items-center pointer-fine:absolute pointer-fine:right-0"
+        :class="compact || excerpt ? 'self-start pointer-fine:top-1.5' : 'self-center'"
       >
         <InboxSnooze
           v-if="!restore"

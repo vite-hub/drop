@@ -1,7 +1,9 @@
 import assert from "node:assert/strict"
 import { test } from "vite-plus/test"
-import { chatItems, variantOf } from "../../app/utils/chat.ts"
+import { isEmoji } from "../../shared/emoji.ts"
+import { chatItems, chatText, variantOf } from "../../app/utils/chat.ts"
 
+const asker = { name: "Claude", agent: true }
 const comment = (id, createdAt, extra = {}) => ({
   id,
   kind: "page",
@@ -10,6 +12,8 @@ const comment = (id, createdAt, extra = {}) => ({
   createdAt,
   mine: false,
   authorName: "Ana",
+  authorImage: null,
+  agent: null,
   body: id,
   attachments: [],
   replies: [],
@@ -28,31 +32,33 @@ test("a pin inside a variant names that variant, and only a whole id matches", (
   assert.equal(variantOf("main p", variants), undefined)
 })
 
-test("comments and replies come oldest first, and pins keep a label with their number and variant", () => {
+test("comments and replies come oldest first, a pin names its number and variant, and a reply quotes what it answers", () => {
   const items = chatItems({
     comments: [
       comment("pin", 30, {
         kind: "text",
         selector: "#v-prism p",
         n: 1,
-        replies: [comment("reply", 40, { mine: true })],
+        replies: [comment("reply", 40, { mine: true }), comment("again", 50, { replyTo: "reply" })],
       }),
       comment("general", 10),
       comment("plain-pin", 20, { kind: "text", selector: "main p", n: 2 }),
     ],
     decisions: [],
     askedAt: 0,
+    asker,
     owner: false,
     variants,
   })
   assert.deepEqual(
     items.map((item) => item.id),
-    ["general", "plain-pin", "pin", "reply"],
+    ["general", "plain-pin", "pin", "reply", "again"],
   )
   assert.equal(items[0].ref, undefined)
   assert.equal(items[1].ref.label, "Comment #2")
   assert.equal(items[2].ref.label, "Comment #1 · Prism")
-  assert.equal(items[3].ref.label, "Comment #1 · Prism")
+  assert.deepEqual([items[2].quotes, items[3].quotes, items[4].quotes], [undefined, "pin", "reply"])
+  assert.deepEqual(items[4].reply, { comment: "pin", message: "again" })
   assert.equal(items[3].mine, true)
 })
 
@@ -66,23 +72,43 @@ const pick = (extra = {}) => ({
   ...extra,
 })
 
-test("the answer is its own message right below the question, and the question shows the picked option", () => {
-  const items = chatItems({
-    comments: [comment("later", 60)],
-    decisions: [
-      { id: "d1", question: "Which theme?", options, decide: true, pick: pick({ text: "brighter" }), thread: [] },
+const question = (extra) => ({ id: "d1", question: "Which theme?", options, pick: null, thread: [], ...extra })
+const chat = (decision) =>
+  chatItems({ comments: [comment("later", 60)], decisions: [question(decision)], askedAt: 20, asker, owner: true })
+
+test("the poll shows the picked option, so only words the thread lacks become a message", () => {
+  assert.deepEqual(
+    chat({ decide: true, pick: pick() }).map((item) => item.id),
+    ["question:d1", "later"],
+  )
+  const [asked, words] = chat({ decide: true, pick: pick({ text: "brighter" }) })
+  assert.deepEqual([asked.from, asked.index], [asker, 0])
+  assert.deepEqual([words.body, words.mine, words.quotes], ["brighter", true, "question:d1"])
+  const message = { id: "m1", at: 50, by: "Maxi", agent: null, body: "brighter", mine: true }
+  assert.deepEqual(
+    chat({ pick: pick({ text: "brighter" }), thread: [message] }).map((item) => [item.id, item.quotes]),
+    [
+      ["question:d1", undefined],
+      ["m1", "question:d1"],
+      ["later", undefined],
     ],
-    askedAt: 20,
+  )
+})
+
+test("what your agent wrote for you is the agent's message, with its quick replies", () => {
+  const [item] = chatItems({
+    comments: [comment("Ship it?", 10, { mine: true, agent: { name: "Claude" }, quickReplies: ["👍"] })],
+    decisions: [],
+    askedAt: 0,
+    asker,
     owner: true,
   })
-  assert.deepEqual(
-    items.map((item) => item.id),
-    ["question:d1", "answer:p1:50", "later"],
-  )
-  assert.deepEqual(items[0].picked, [1])
-  assert.equal(items[0].index, 0)
-  assert.equal(items[1].body, "Light\nbrighter")
-  assert.equal(items[1].mine, true)
+  assert.deepEqual([item.mine, item.from, item.quickReplies], [false, { name: "Claude", agent: true }, ["👍"]])
+  assert.equal(chatText(item), "Ship it?")
+})
+
+test("only a message made of emoji alone is shown big", () => {
+  assert.deepEqual(["👍", "👨‍👩‍👧🇪🇸❤️", "👍 ok", "5", ""].map(isEmoji), [true, true, false, false, false])
 })
 
 test("a question answered before it changed shows as replaced, above the new one that waits for an answer", () => {
@@ -98,17 +124,39 @@ test("a question answered before it changed shows as replaced, above the new one
       },
     ],
     askedAt: 20,
+    asker,
     owner: false,
   })
   assert.deepEqual(
-    items.map((item) => [item.kind, item.replaced ?? false]),
+    items.map((item) => [item.kind, item.index, Boolean(item.reply)]),
     [
-      ["question", true],
-      ["message", false],
-      ["question", false],
+      ["question", undefined, false],
+      ["message", undefined, false],
+      ["question", 0, true],
     ],
   )
   assert.equal(items[0].question, "Which theme?")
-  assert.equal(items[0].index, undefined)
-  assert.deepEqual(items[2].picked, [])
+  assert.equal(items[1].body, "Light")
+})
+
+test("a message carries the names it mentions, with the username someone typed in an older one", () => {
+  const people = [{ id: "marta", name: "Marta Ruiz", username: "marta", image: null }]
+  const [stored, older] = chatItems({
+    comments: [
+      comment("Hi @Marta", 10, { mentions: ["marta"], mentionNames: { marta: "Marta" }, people }),
+      comment("Hi @marta", 20, { mentions: ["marta"], people }),
+    ],
+    decisions: [],
+    askedAt: 0,
+    asker,
+    owner: true,
+  })
+  assert.deepEqual(
+    stored.mentioned.map(({ name }) => name),
+    ["Marta", "marta"],
+  )
+  assert.deepEqual(
+    older.mentioned.map(({ name }) => name),
+    ["Marta Ruiz", "marta"],
+  )
 })

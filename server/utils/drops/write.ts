@@ -1,3 +1,4 @@
+import { commentAnchorWrites, restoreCommentAnchors } from "./comment-anchors"
 import { publicationSession } from "../agent-mentions"
 import type { AgentMetadata } from "#shared/agent"
 import { and, eq, exists, gt, inArray, isNotNull, isNull, lte, ne, notExists, sql } from "drizzle-orm"
@@ -28,7 +29,7 @@ import { MAX_KEEP_REASON } from "#shared/expiry"
 import { shareReviewFor } from "../trust"
 import type { Identity } from "../identity"
 import { notifyQueues } from "../inbox-notices"
-import { background, logDrop } from "../logs"
+import { afterSave, background, logDrop } from "../logs"
 import { checkAppSize, ownerFileBytes, requireFileSize, requireKeepSlot, withDropQuota } from "../quotas"
 import { expiryPolicy } from "../expiry"
 import { nextPlacedAt, touchFolder, uniqueSlug, withAncestors } from "../nodes"
@@ -74,10 +75,10 @@ async function referencedFileKeys(html: string, origin?: string) {
   return [...keys]
 }
 
-async function adoptAttachments(doc: DropRow, source: string) {
+function adoptAttachments(doc: DropRow, source: string) {
   const keys = [...new Set([...source.matchAll(FILE_LINK)].map((match) => match[1]!))]
-  for (const chunk of chunkParameters(keys, { reserved: 10 }))
-    await db
+  return chunkParameters(keys, { reserved: 10 }).map((chunk) =>
+    db
       .update(drops)
       .set({ parentId: doc.id })
       .where(
@@ -89,7 +90,8 @@ async function adoptAttachments(doc: DropRow, source: string) {
           isNull(drops.trashedAt),
           ne(drops.id, doc.id),
         ),
-      )
+      ),
+  )
 }
 
 export function publicationFields(
@@ -133,7 +135,7 @@ export function lifetimeFields(
   return { lifetime, keepReason: who.actorKind === "agent" ? reason! : null }
 }
 
-async function queueBlobCleanup(keys: string[], cleanupNotBefore: number) {
+export async function queueBlobCleanup(keys: string[], cleanupNotBefore: number) {
   const unique = [...new Set(keys)]
   if (!unique.length) return
   try {
@@ -183,7 +185,7 @@ export async function deleteBlobKeys(keys: string[], cleanupNotBefore = Date.now
     return
   }
   for (const chunk of chunkParameters(unique, { reserved: 10 }))
-    await db.delete(blobCleanup).where(inArray(blobCleanup.blobKey, chunk))
+    await afterSave(db.delete(blobCleanup).where(inArray(blobCleanup.blobKey, chunk)), "blob-cleanup-done")
 }
 
 export function requireBase(latest: Pick<DropRow, "id" | "version">, base: number | undefined) {
@@ -231,6 +233,21 @@ export function requirePublishBase(
     })
 }
 
+async function requireHumanTexts(blobKey: string | null, text: string | undefined, event?: H3Event) {
+  const { humanTexts, renderMarkdownCached } = await import("../markdown-document")
+  const written = blobKey
+    ? await humanTexts((await renderMarkdownCached(blobKey, () => readText(blobKey), event)).source)
+    : []
+  const published = await humanTexts(text ?? "")
+  written.sort()
+  published.sort()
+  if (written.length !== published.length || written.some((item, index) => item !== published[index]))
+    throw new HTTPError({
+      status: 409,
+      message: `Nothing was published: only people change the text of a Human only block (::draft). Keep each existing ::draft block's id, author and text unchanged. Write suggestions only in #reply slots.`,
+    })
+}
+
 export async function createDocDrop(
   who: Identity,
   input: LifetimeInput & {
@@ -243,7 +260,7 @@ export async function createDocDrop(
     slug?: string
     nameFromSlug?: boolean
     supersedes?: string
-    live?: { documentId: string; digest: string; editorCount: number }
+    live?: { documentId: string; digest: string; editorCount: number; fields?: Record<string, unknown> }
     acceptedSuggestion?: { id: string; updatedAt: number }
     undoneSuggestionId?: string
     share?: Share
@@ -357,6 +374,12 @@ export async function createDocDrop(
       status: 400,
       message: "This doc asks its questions with ::poll blocks in its body. Leave out decisions.",
     })
+  if (who.actorKind === "agent" && (previous?.kind === "markdown" || kind === "markdown"))
+    await requireHumanTexts(
+      previous?.kind === "markdown" ? previous.blobKey : null,
+      kind === "markdown" ? text : undefined,
+      event,
+    )
   const decisions = asked ?? input.decisions
   const squash =
     input.live?.editorCount === 1 &&
@@ -526,6 +549,10 @@ export async function createDocDrop(
           [
             ...(archive ? [archive] : []),
             ...write,
+            ...(input.undoneSuggestionId && row.blobKey
+              ? [restoreCommentAnchors(row.id, row.version, row.blobKey)]
+              : []),
+            ...commentAnchorWrites(row.id, row.version, row.blobKey, input.live?.fields),
             ...(await publicationSession(who, row, who.agentKeyHash, agent?.harness)),
             ...(input.decisionKey
               ? [db.insert(dropDecisionKeys).values({ ownerId, key: input.decisionKey, dropId: row.id })]
@@ -537,6 +564,9 @@ export async function createDocDrop(
                 .where(and(eq(drops.parentId, row.id), eq(drops.draftImage, true), inArray(drops.blobKey, chunk))),
             ),
             ...textStatements(row, text),
+            ...(text && TEXT_KINDS.has(kind) && (!previous || permissions(previous, who).manage)
+              ? adoptAttachments(row, text)
+              : []),
             ...(folder ? [touchFolder(folder.id, now)] : []),
             ...(input.acceptedSuggestion
               ? [
@@ -626,7 +656,7 @@ export async function createDocDrop(
           ),
         )
       } catch (error) {
-        await deleteBlobKeys([key])
+        if (quota.canDiscard()) await deleteBlobKeys([key])
         if (previous && /unique|constraint/i.test(String(error)))
           throw new HTTPError({
             status: 409,
@@ -636,8 +666,6 @@ export async function createDocDrop(
         throw error
       }
       if (squash?.blobKey) await queueBlobCleanup([squash.blobKey], now + 60_000)
-      if (text && TEXT_KINDS.has(kind) && (!previous || permissions(previous, who).manage))
-        await adoptAttachments(row, text)
       if (previous) {
         if (previous.kind === "markdown") await clearAgentDraft(row.id)
         await refreshLatest(row.id)
@@ -818,7 +846,6 @@ export async function publishApp(
     event,
     async (quota) => {
       const stagedKeys: string[] = []
-      let committedPublish = false
       try {
         let failed = false
         const put = async () => {
@@ -917,7 +944,6 @@ export async function publishApp(
             ...quota.fileInserts(fileRows),
             ...(folder ? [touchFolder(folder.id, now)] : []),
           ])
-          committedPublish = true
         } else {
           const update = db
             .update(drops)
@@ -981,7 +1007,6 @@ export async function publishApp(
             [...consume, update, ...session, ...deletes, ...inserts],
             exists(db.select({ id: drops.id }).from(drops).where(won)),
           )
-          committedPublish = true
           const live = new Set(fileRows.map((file) => file.blobKey))
           await deleteBlobKeys([
             ...old.filter((file) => !live.has(file.blobKey)).map((file) => file.blobKey),
@@ -993,9 +1018,7 @@ export async function publishApp(
         logDrop(event, next, { change: "publish" })
         return Object.assign(next, { warnings: appLinkIssues(linkedText(encoded), paths), paths })
       } catch (error) {
-        if (!committedPublish) {
-          await deleteBlobKeys(stagedKeys)
-        }
+        if (quota.canDiscard()) await deleteBlobKeys(stagedKeys)
         if (row && !v.is(Unavailable, error) && /unique|constraint/i.test(String(error)))
           throw new HTTPError({
             status: 409,

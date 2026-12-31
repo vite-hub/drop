@@ -2,7 +2,7 @@
 import { InlineEdit } from "vite-hub/ui"
 import "vite-hub/ui/styles/core.css"
 import { appLocation, appPageFor, pageUrl } from "#shared/project-url"
-import type { DropSummary } from "#shared/types"
+import type { DropSummary, Viewer } from "#shared/types"
 
 const props = defineProps<{ drop: DropSummary }>()
 const emit = defineEmits<{ navigate: [] }>()
@@ -19,7 +19,7 @@ const expandable = computed(
 )
 const expanded = computed(() => open.value[props.drop.id] ?? here.value)
 
-const { data: me } = useMe()
+const { data: me } = useNuxtData<Viewer | null>(keys.me)
 const changeable = computed(() => !props.drop.owner && (!props.drop.teamFolder || me.value?.role === "admin"))
 const { rename, remove } = useDropActions()
 const rowEl = useTemplateRef<HTMLElement>("rowEl")

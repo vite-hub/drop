@@ -20,13 +20,13 @@ export function useDropItem(drop: () => DropSummary, options: { inTeam?: () => b
   const copyLink = (announce?: string) => copy(link.value, { announce })
 
   const shareAndCopy = (next: Share) => async () => {
-    if (await pick(next)) await copy(link.value, { announce: `${SHARED_TITLES[next]}. Link copied` })
+    if (await pick(next)) await copyLink("Link copied")
   }
   const offers = computed(() =>
     choices.value
       .filter((item) => !item.disabled && (item.value === "team" || item.value === "public"))
       .map((item) => ({
-        label: item.value === "team" ? "Share with team & copy" : "Public link & copy",
+        label: item.value === "team" ? "Share with team and copy link" : "Make public and copy link",
         icon: SHARE_ICONS[item.value],
         onSelect: shareAndCopy(item.value),
       })),

@@ -43,7 +43,7 @@ function tokenSpan(token: ThemedToken) {
 
 export async function renderCodeSvg(input: { code: string; language?: string; theme?: string }) {
   const { shiki, lang, theme } = await prepare(input.language, input.theme)
-  const code = input.code.replace(/\t/g, "  ").replace(/\s+$/, "")
+  const code = input.code.trimEnd().replace(/\t/g, "  ")
   const { tokens, bg = "#0d1117", fg = "#e6edf3" } = shiki.codeToTokens(code, { lang, theme })
   const columns = Math.max(24, ...code.split("\n").map((line) => line.length))
   const windowWidth = Math.ceil(columns * CHAR_WIDTH) + PADDING * 2

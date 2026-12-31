@@ -1,5 +1,5 @@
 <script setup lang="ts">
-const { count = 0, folder = false } = defineProps<{ count?: number; folder?: boolean }>()
+const { count = 0 } = defineProps<{ count?: number }>()
 
 const end = [
   "You found the bottom.",
@@ -48,9 +48,7 @@ onMounted(() => {
     <div role="status">
       <h2 class="text-lg font-medium text-highlighted">{{ count ? message : "Inbox zero" }}</h2>
       <p class="mt-1 text-sm text-muted tabular-nums">
-        <template v-if="count">
-          End of list · {{ count }} {{ count === 1 ? "item" : "items" }} in {{ folder ? "this folder" : "Inbox" }}
-        </template>
+        <template v-if="count"> End of list · {{ count }} {{ count === 1 ? "item" : "items" }} in Inbox </template>
         <template v-else>{{ message }}</template>
       </p>
     </div>

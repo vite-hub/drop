@@ -22,7 +22,7 @@ const id = useId()
       :disabled="disabled || loading"
       :aria-label="ariaLabel ?? label"
       :aria-describedby="description ? id + '-desc' : undefined"
-      class="relative mt-0.5 inline-flex shrink-0 items-center rounded-full p-0.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50"
+      class="relative mt-0.5 inline-flex shrink-0 items-center rounded-full p-0.5 transition-colors disabled:cursor-not-allowed disabled:opacity-50"
       :class="[size === 'sm' ? 'h-4 w-7' : 'h-5 w-9', checked ? 'bg-inverted' : 'bg-accented']"
     >
       <SwitchThumb

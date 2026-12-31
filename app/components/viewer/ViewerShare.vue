@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { type Share, SHARE_LABELS } from "#shared/share"
 import type { DropDetail } from "#shared/types"
 
 const props = defineProps<{
@@ -10,26 +9,18 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ restoreFocus: [invoker?: HTMLElement] }>()
 const open = defineModel<boolean>("open", { default: false })
-const { setShare } = useDropActions()
 const { copy, copied } = useCopy()
 const { data: me } = useMe()
-const shared = computed(() => props.drop.share !== "private")
-const own = computed<Share>(() => props.drop.ownShare ?? props.drop.share)
-const choices = computed(() => shareItems(me.value, props.drop))
-const forTeam = computed(() => me.value?.mode === "team" || Boolean(props.drop.team))
 
-const saving = ref(false)
-async function pick(next: Share) {
-  if (saving.value || next === own.value) return
-  if (!shared.value && next !== "private") void copy(props.url)
-  saving.value = true
-  await setShare(props.drop, next)
-  saving.value = false
-}
+const access = useShareAccess(
+  () => props.drop,
+  () => open.value,
+)
 
 const headingId = useId()
 let returnFocus: HTMLElement | undefined
 function focusPanel(event: Event) {
+  access.failure.value = undefined
   returnFocus =
     props.invoker ??
     props.reference?.querySelector<HTMLElement>('[data-usage="share"], [data-usage="more"]') ??
@@ -52,70 +43,25 @@ const focusReturn = useViewerPopoverReturn(() => emit("restoreFocus", returnFocu
     :reference="reference"
     :ui="{
       content:
-        'w-[min(23rem,calc(100vw-1rem))] max-h-[min(36rem,calc(100dvh-5rem))] overflow-y-auto overscroll-contain rounded-[12px]',
+        'w-[min(24rem,calc(100vw-1rem))] max-h-[min(36rem,calc(100dvh-5rem))] overflow-y-auto overscroll-contain',
     }"
   >
     <template #content>
-      <div class="flex flex-col gap-3 p-4">
-        <div class="flex items-center justify-between gap-2">
-          <h2 :id="headingId" class="text-sm text-muted">Share drop</h2>
-          <UiButton
-            aria-label="Close sharing"
-            class="-mr-1 hover:bg-inverted/8 active:bg-inverted/12"
-            icon="i-mingcute-close-line"
-            size="xs"
-            variant="ghost"
-            @click="open = false"
-          />
-        </div>
-        <div class="flex items-center gap-2">
-          <div class="flex min-w-0 flex-1">
-            <UiSelect
-              v-if="drop.isOwner"
-              aria-label="Who can open it"
-              class="-ml-2 h-auto max-w-full py-0.5 ps-2 pe-7 text-start font-medium before:absolute before:inset-x-0 before:-inset-y-1 *:whitespace-normal pointer-coarse:before:-inset-y-2.5"
-              :content="{ align: 'start' }"
-              :aria-busy="saving"
-              :items="choices"
-              :model-value="own"
-              size="sm"
-              :ui="{
-                content: 'w-[min(21rem,calc(100vw-2rem))]',
-                itemLeadingIcon: 'hidden',
-                itemLabel: 'text-sm font-medium',
-                itemDescription: 'text-xs whitespace-normal',
-                trailingIcon: 'text-muted',
-              }"
-              variant="ghost"
-              @update:model-value="pick"
-            />
-            <span v-else class="text-sm font-medium text-highlighted">{{ SHARE_LABELS[drop.share] }}</span>
-          </div>
+      <div class="p-4">
+        <h2 :id="headingId" class="mb-3 text-sm font-medium text-highlighted">Share drop</h2>
+        <ShareAccess :access="access" :drop="drop">
           <UiButton
             aria-live="polite"
-            class="min-w-25 shrink-0 justify-center pointer-coarse:h-11"
+            class="w-37 justify-center px-2 pointer-coarse:h-11"
+            :icon="copied() ? 'i-mingcute-check-line' : 'i-mingcute-link-line'"
             :label="copied() ? 'Copied' : 'Copy link'"
             size="sm"
             variant="outline"
             @click="copy(url)"
           />
-        </div>
-        <p v-if="drop.sharedFrom" class="text-xs text-muted">
-          Shared through {{ drop.sharedFrom.title }} ({{ SHARE_LABELS[drop.share] }}). This drop can only be shared more
-          widely.
-        </p>
-        <div v-if="drop.shareReview" class="flex items-start gap-2.5 rounded-lg bg-elevated p-2.5">
-          <Icon name="i-mingcute-time-line" class="mt-px size-4 shrink-0 text-muted" />
-          <div class="min-w-0 text-xs">
-            <p class="font-medium text-highlighted">
-              {{ drop.shareReview === "pending" ? "Waiting for review" : "Share rejected" }}
-            </p>
-            <p class="text-muted">
-              An admin reviews public links on this Drop. It still works for you{{ forTeam ? " and the team" : "" }}.
-            </p>
-          </div>
-        </div>
+        </ShareAccess>
       </div>
+      <ViewerInviteAgent v-if="me" :own="Boolean(drop.mine)" :url="url" />
     </template>
   </UiPopover>
 </template>

@@ -4,7 +4,8 @@ import { DOC_HEADER_CSS, DOC_HEADER_SCRIPT } from "./doc-header"
 import { DOC_MORPH_SCRIPT } from "./doc-morph"
 import { DOC_WIDTHS, type DocWidth } from "./doc-width"
 import { EMBED_PAGES } from "./frame-messages"
-import { injectRuntime, SWAP_IMAGE_SCRIPT, themeCss } from "./plan-runtime"
+import { prependToHead } from "./html-head"
+import { injectRuntime, SWAP_IMAGE_SCRIPT } from "./plan-runtime"
 import { QUESTION_CONTEXT_SCRIPT, QUESTION_CSS } from "./question-context"
 import { TALL_IMAGES_SCRIPT } from "./tall-images"
 import { TYPESET_CSS } from "./typeset"
@@ -147,6 +148,20 @@ const DEFERRED_FILES_SCRIPT = String.raw`(() => {
     if (!m || !m.__drop || e.source !== parent || m.type !== "file-data") return;
     const elements = pending.get(m.path);
     if (!elements) return;
+    if (m.data instanceof Blob && m.data.type.startsWith("image/")) {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        pending.delete(m.path);
+        if (reader.result) for (const image of [...elements, ...zoomed]) {
+          if (image.dataset.dropImage !== m.path) continue;
+          image.src = reader.result;
+          image.removeAttribute("data-drop-image");
+        }
+        onArrive();
+      };
+      reader.readAsDataURL(m.data);
+      return;
+    }
     pending.delete(m.path);
     if (m.data instanceof Blob) {
       let url;
@@ -162,16 +177,8 @@ const DEFERRED_FILES_SCRIPT = String.raw`(() => {
         media.removeAttribute("data-drop-media");
         firstFrame(media);
       }
-      onArrive();
-      return;
     }
     onArrive();
-    if (!String(m.data).startsWith("data:image/")) return;
-    for (const image of [...elements, ...zoomed]) {
-      if (image.dataset.dropImage !== m.path) continue;
-      image.src = m.data;
-      image.removeAttribute("data-drop-image");
-    }
   });
 })()`
 
@@ -181,6 +188,7 @@ const EMBEDS_SCRIPT = String.raw`(() => {
   const MAX_PAGES = ${EMBED_PAGES};
   const post = (message) => parent.postMessage({ __drop: true, ...message }, "*");
   const linkOf = new Map(boxes.map((box) => [box, box.dataset.dropEmbed || box.dataset.dropFile]));
+  const copiesByLink = Map.groupBy(boxes, (box) => linkOf.get(box));
   const asked = new Set();
   const arrived = new Set();
   let printing = false;
@@ -197,10 +205,10 @@ const EMBEDS_SCRIPT = String.raw`(() => {
   };
   // An embedded image's or video's bytes load from an object URL, let go once its box shows something else or the doc goes.
   const objectUrls = new Map();
-  const letGo = (box) => { if (objectUrls.has(box)) { URL.revokeObjectURL(objectUrls.get(box)); objectUrls.delete(box); } };
+  const letGo = (link) => { if (objectUrls.has(link)) { URL.revokeObjectURL(objectUrls.get(link)); objectUrls.delete(link); } };
   addEventListener("pagehide", (event) => {
     if (event.persisted) return;
-    for (const box of objectUrls.keys()) letGo(box);
+    for (const link of objectUrls.keys()) letGo(link);
   });
   const ask = (elements) => {
     const links = [];
@@ -365,21 +373,22 @@ const EMBEDS_SCRIPT = String.raw`(() => {
       return;
     }
     if (m.type !== "embed-data") return;
-    for (const box of boxes) {
-      if (linkOf.get(box) !== m.link || !box.isConnected) continue;
+    const copies = copiesByLink.get(m.link);
+    if (!copies) return;
+    letGo(m.link);
+    const url = m.data instanceof Blob ? URL.createObjectURL(m.data) : null;
+    if (url) objectUrls.set(m.link, url);
+    for (const [index, box] of copies.entries()) {
+      if (!box.isConnected) continue;
       box.removeAttribute("data-drop-embed");
-      letGo(box);
       const title = box.dataset.title || "Embedded drop";
       if (m.kind === "pdf") { showPdf(box, m.link, m); continue; }
-      if (m.kind === "image" && (m.data instanceof Blob || String(m.src).startsWith("data:image/"))) {
+      if (m.kind === "image" && (url || String(m.src).startsWith("data:image/"))) {
         const image = document.createElement("img");
         image.alt = title;
         pending(image, "load");
-        if (m.data instanceof Blob) {
-          const index = boxes.filter((other) => linkOf.get(other) === m.link).indexOf(box);
+        if (url) {
           image.setAttribute("data-comment-id", index > 0 ? "drop-embed:" + m.link + ":" + index : "drop-embed:" + m.link);
-          const url = URL.createObjectURL(m.data);
-          objectUrls.set(box, url);
           image.src = url;
         } else {
           image.src = m.src;
@@ -388,15 +397,13 @@ const EMBEDS_SCRIPT = String.raw`(() => {
         box.replaceChildren(image);
         continue;
       }
-      if (m.kind === "video" && m.data instanceof Blob) {
+      if (m.kind === "video" && url) {
         const video = document.createElement("video");
         video.controls = true;
         video.playsInline = true;
         // Its first frame, so a printed doc shows it.
         video.preload = "auto";
         pending(video, "loadeddata");
-        const url = URL.createObjectURL(m.data);
-        objectUrls.set(box, url);
         video.src = url;
         box.dataset.kind = "video";
         box.replaceChildren(video);
@@ -529,7 +536,7 @@ export function planDocument(
   }
   if (kind === "file" && html) {
     return injectRuntime(
-      `<!doctype html><html lang="en"><head><meta charset="utf-8"><style>${themeCss()}${SHEET_CSS}</style></head><body><main class="sheets">${html}</main><script>${SHEET_TABS_SCRIPT}</script></body></html>`,
+      `<!doctype html><html lang="en"><head><meta charset="utf-8"><style>${SHEET_CSS}</style></head><body><main class="sheets">${html}</main><script>${SHEET_TABS_SCRIPT}</script></body></html>`,
       dark,
       inset,
     )
@@ -543,9 +550,10 @@ export function planDocument(
   const files = /data-drop-(?:image|media)\b/i.test(html) ? DEFERRED_FILES_SCRIPT : ""
   const embeds = /data-drop-(?:embed|file)\b/i.test(html) ? EMBEDS_SCRIPT : ""
   const relay = globalThis.location ? ` data-quiz-relay="${escapeHtml(globalThis.location.origin)}"` : ""
-  return injectRuntime(
-    `<!doctype html><html lang="en"${relay}${zen ? ' class="drop-zen"' : ""} style="--drop-column: ${DOC_WIDTHS[width]}"><head><meta charset="utf-8"><style>${TYPESET_CSS}${themeCss()}${DOCUMENT_EXTRA_CSS}${DOC_HEADER_CSS}</style></head><body><main><article class="typeset">${html}</article></main><script>${OUTLINE_HEADING_SCRIPT};${QUESTION_CONTEXT_SCRIPT};${FILE_BROWSER_SCRIPT};${TALL_IMAGES_SCRIPT};${files};${embeds};${DOC_HEADER_SCRIPT};${DOC_MORPH_SCRIPT}</script></body></html>`,
+  const document = injectRuntime(
+    `<!doctype html><html lang="en"${relay}${zen ? ' class="drop-zen"' : ""} style="--drop-column: ${DOC_WIDTHS[width]}"><head><meta charset="utf-8"><style>${DOCUMENT_EXTRA_CSS}${DOC_HEADER_CSS}</style></head><body><main><article class="typeset">${html}</article></main><script>${OUTLINE_HEADING_SCRIPT};${QUESTION_CONTEXT_SCRIPT};${FILE_BROWSER_SCRIPT};${TALL_IMAGES_SCRIPT};${files};${embeds};${DOC_HEADER_SCRIPT};${DOC_MORPH_SCRIPT}</script></body></html>`,
     dark,
     inset,
   )
+  return prependToHead(document, `<style>${TYPESET_CSS}</style>`)
 }

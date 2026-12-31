@@ -4,6 +4,7 @@ import { tmpdir } from "node:os"
 import { promisify } from "node:util"
 import { test } from "vite-plus/test"
 import { run } from "../../scripts/inbox.mjs"
+import { INBOX_MAX_IDS } from "../../shared/inbox.ts"
 
 const TOKEN = "secret-token-value"
 const env = { DROP_TOKEN: TOKEN, DROP_URL: "https://drop.example" }
@@ -176,6 +177,36 @@ test("queue, done and restore keep reading separate from completion", async () =
     await run.done
     assert.deepEqual(JSON.parse(run.requests[0].init.body), { ids: ["q:card_1"], done: command === "done" })
   }
+})
+
+test("read, done and restore batch unique IDs in order and print one result", async () => {
+  for (const command of ["read", "done", "restore"]) {
+    const ids = Array.from({ length: command === "done" ? 501 : 101 }, (_, i) => `i${i}`)
+    const json = command === "done"
+    const { requests, lines, done } = cli([command, ...ids, ids[0], ...(json ? ["--json"] : [])])
+    await done
+    assert.equal(requests.length, Math.ceil(ids.length / INBOX_MAX_IDS))
+    for (const [index, { init }] of requests.entries()) {
+      assert.deepEqual(JSON.parse(init.body), {
+        ids: ids.slice(index * INBOX_MAX_IDS, (index + 1) * INBOX_MAX_IDS),
+        ...(command === "read" ? {} : { done: command === "done" }),
+      })
+    }
+    assert.equal(lines.length, 1)
+    if (json) assert.deepEqual(JSON.parse(lines[0]), { ok: true })
+    else assert.equal(lines[0], `Marked 101 ${command === "restore" ? "pending" : "read"}.`)
+  }
+})
+
+test("a failed batch stops the command and reports only confirmed progress", async () => {
+  const ids = Array.from({ length: 201 }, (_, i) => `i${i}`)
+  let calls = 0
+  const { requests, lines, done } = cli(["done", ...ids], {
+    reply: () => (++calls === 2 ? { status: 409, body: { message: "Conflict" } } : {}),
+  })
+  await assert.rejects(done, /Marked 100 of 201 done. 409 Conflict/)
+  assert.equal(requests.length, 2)
+  assert.deepEqual(lines, [])
 })
 
 test("invalid DROP_URL reports a usage error with exit 2", async () => {

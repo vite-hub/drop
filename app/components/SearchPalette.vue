@@ -3,6 +3,12 @@ import type { CommandPaletteGroup, CommandPaletteItem } from "~/utils/controls"
 import { DROP_KINDS, type DropSummary } from "#shared/types"
 
 const { data: me } = useMe()
+const inbox = useInbox()
+const release = useReleaseNotice()
+function readInbox() {
+  release.markRead()
+  void inbox.markRead(inbox.items.value)
+}
 const shortcutsOpen = useShortcutsOpen()
 const signOut = useSignOut()
 const { createDoc, createBoard, createFolder, newSite, upload } = useDropActions()
@@ -83,7 +89,7 @@ function where(drop: DropSummary) {
 const kinds = DROP_KINDS.map((kind) => ({ kind, label: KIND_LABELS[kind] }))
 const pending = computed(() => status.value === "pending" || !settled.value)
 const chip = (on: boolean) => [
-  "flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md px-2 text-xs font-medium ring-1 ring-inset transition-colors outline-none focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted)",
+  "flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md px-2 text-xs font-medium ring-1 ring-inset transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inverted",
   on ? "bg-inverted text-inverted ring-inverted" : "text-muted ring-default hover:bg-elevated hover:text-highlighted",
 ]
 
@@ -108,6 +114,16 @@ const pages = computed<CommandPaletteItem[]>(() =>
       },
     },
     { label: "Inbox", icon: "i-mingcute-inbox-line", to: "/inbox" },
+    { label: "Done in Inbox", icon: "i-mingcute-check-circle-line", to: "/inbox?view=done" },
+    ...(inbox.unread.value || release.unread.value
+      ? [
+          {
+            label: inbox.next.value ? "Mark Inbox as read (loaded items only)" : "Mark Inbox as read",
+            icon: "i-mingcute-check-line",
+            onSelect: readInbox,
+          },
+        ]
+      : []),
     me.value?.mode === "team"
       ? { label: "Team", icon: "i-mingcute-group-2-line", to: "/drops?tab=with-me" }
       : { label: "Shared with me", icon: "i-mingcute-folder-open-line", to: "/drops?tab=with-me" },
@@ -308,7 +324,7 @@ const groups = computed<CommandPaletteGroup<CommandPaletteItem>[]>(() => [
 </script>
 
 <template>
-  <UiModal v-model:open="open" title="Search" :ui="{ content: 'max-w-3xl rounded-xl' }"
+  <UiModal v-model:open="open" title="Search" :ui="{ content: 'max-w-3xl' }"
     ><template #content>
       <UiCommandPalette
         close

@@ -1,10 +1,11 @@
 import { defineValidatedHandler, HTTPError } from "vite-hub/server"
 import * as v from "valibot"
 import { requireRateLimit } from "vite-hub/rate-limit"
-import { addDraft, deleteDraft, DraftWrite, editDraftNotes, editDraftReply, useDraft } from "#shared/draft-blocks"
+import { addDraft, discardReply, DraftWrite, editDraftNotes, promoteDraft } from "#shared/draft-blocks"
 import { joinFrontmatter, splitFrontmatter } from "#shared/frontmatter"
 import { PublishBaseSchema } from "#shared/schemas"
 import { createDocDrop, findDrop, permissions, readText, toSummary } from "../../../utils/drops"
+import { matchesRevision } from "../../../utils/drops/revision"
 import { identify } from "../../../utils/identity"
 import { unpublishedEdits } from "../../../utils/live-drafts"
 import { routeId } from "../../../utils/params"
@@ -24,16 +25,16 @@ export default defineValidatedHandler({
       !drop.blobKey ||
       !permissions(drop, who).edit
     )
-      throw new HTTPError({ status: 404, statusText: "You can't change drafts in this drop." })
+      throw new HTTPError({ status: 404, statusText: "You can't change Human only blocks in this drop." })
     await requireRateLimit(event, "drop-version", { key: `${drop.id}:${who.userId}`, limit: 20, window: "1m" })
     const input = await event.req.json()
-    if (input.base !== drop.version)
+    if (input.base !== drop.version || !matchesRevision(drop, input.revision))
       throw new HTTPError({
         status: 409,
-        statusText: `v${drop.version} was published since you opened the doc. ${
-          input.op === "use" || input.op === "delete"
-            ? "Look at it, then try again."
-            : "Your draft is still in the box: save it again."
+        statusText: `The text changed since you opened the doc. ${
+          input.op === "add" || input.op === "edit"
+            ? "Your text is still in the box: save it again."
+            : "Look at it, then try again."
         }`,
         data: { head: { id: drop.id, version: drop.version } },
       })
@@ -43,7 +44,7 @@ export default defineValidatedHandler({
       throw new HTTPError({
         status: 409,
         statusText:
-          "This doc has unpublished edits. Choose Keep editing and make a change to publish them, then save the draft.",
+          "This doc has unpublished edits. Choose Keep editing and make a change to publish them, then try again.",
       })
     const written = (() => {
       switch (input.op) {
@@ -51,27 +52,21 @@ export default defineValidatedHandler({
           return addDraft(body, input.anchor, input.notes, who.name)
         case "edit":
           return { ...editDraftNotes(body, input.id, input.notes), id: input.id }
-        case "reply":
-          return { ...editDraftReply(body, input.id, input.text, who.name), id: input.id }
-        case "use":
-          return { ...useDraft(body, input.id, input.from), id: input.id }
-        case "delete":
-          return { ...deleteDraft(body, input.id), id: input.id }
+        case "promote":
+          return { ...promoteDraft(body, input.id), id: input.id }
+        case "discard":
+          return { ...discardReply(body, input.id), id: input.id }
         default:
-          throw new HTTPError({ status: 400, statusText: "Unknown draft change." })
+          throw new HTTPError({ status: 400, statusText: "Unknown change to a Human only block." })
       }
     })()
     if ("error" in written) throw new HTTPError({ status: 409, statusText: written.error })
     const { id } = written
     const note = {
-      add: `Added draft #${id}`,
-      edit: `Changed the notes of draft #${id}`,
-      reply: `Changed the reply to draft #${id}`,
-      use:
-        input.op === "use" && input.from === "notes"
-          ? `Put the notes of draft #${id} in the doc`
-          : `Put the reply to draft #${id} in the doc`,
-      delete: `Deleted draft #${id}`,
+      add: `Added Human only block #${id}`,
+      edit: `${"notes" in input && input.notes ? "Changed" : "Cleared"} the text of Human only block #${id}`,
+      promote: `Promoted Human only block #${id} to normal text`,
+      discard: `Discarded the suggestion in Human only block #${id}`,
     }[input.op]
     if (written.body === body) return { ...toSummary(drop), draft: id, note, unchanged: true }
     const next = await createDocDrop(

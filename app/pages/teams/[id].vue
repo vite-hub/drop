@@ -196,10 +196,7 @@ if (import.meta.client && route.query.billing === "done") {
         <h2 id="team-folders" class="mb-2 text-sm font-medium text-highlighted">Folders</h2>
         <ul v-if="folders.length" class="divide-y divide-default overflow-hidden rounded-lg border border-default">
           <li v-for="folder in folders" :key="folder.id">
-            <NuxtLink
-              :to="`/drops/${folder.id}`"
-              class="flex items-center gap-3 px-4 py-2.5 text-sm hover:bg-elevated/50"
-            >
+            <NuxtLink :to="`/drops/${folder.id}`" class="flex items-center gap-3 px-4 py-3 text-sm hover:bg-muted">
               <Icon name="i-mingcute-folder-line" class="size-4 text-muted" />
               <span class="min-w-0 flex-1 truncate">{{ folder.title }}</span>
             </NuxtLink>
@@ -225,15 +222,15 @@ if (import.meta.client && route.query.billing === "done") {
           <UiButton :disabled="full || !email.trim()" label="Invite" :loading="inviting" type="submit" />
         </form>
         <div class="overflow-hidden rounded-lg border border-default">
-          <ul class="divide-y divide-default text-sm">
-            <li v-if="status === 'pending' && !detail" class="flex items-center gap-3 px-4 py-2.5">
+          <ul v-memo="[detail, status, me?.id, team?.role, cancelling]" class="divide-y divide-default text-sm">
+            <li v-if="status === 'pending' && !detail" class="flex items-center gap-3 px-4 py-3">
               <UiSkeleton class="size-8 rounded-full" />
               <div class="flex-1 space-y-1.5">
                 <UiSkeleton class="h-4 w-32" />
                 <UiSkeleton class="h-3 w-44" />
               </div>
             </li>
-            <li v-for="person in members" :key="person.id" class="flex items-center gap-3 px-4 py-2.5">
+            <li v-for="person in members" :key="person.id" class="flex items-center gap-3 px-4 py-3">
               <UiAvatar :alt="person.user.name" :src="person.user.image ?? undefined" size="sm" />
               <div class="min-w-0 flex-1">
                 <p class="truncate font-medium text-highlighted">
@@ -256,7 +253,7 @@ if (import.meta.client && route.query.billing === "done") {
                 />
               </UiDropdownMenu>
             </li>
-            <li v-for="item in pending" :key="item.id" class="flex items-center gap-3 px-4 py-2.5 text-muted">
+            <li v-for="item in pending" :key="item.id" class="flex items-center gap-3 px-4 py-3 text-muted">
               <Icon name="i-mingcute-mail-send-line" class="size-4" />
               <span class="min-w-0 flex-1 truncate font-mono text-xs">{{ item.email }}</span>
               <span class="text-xs">Invited</span>

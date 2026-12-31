@@ -3,6 +3,7 @@ import { afterEach, test, vi } from "vite-plus/test"
 import { computed, ref, shallowRef, watch } from "vue"
 
 afterEach(() => {
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
 
@@ -36,7 +37,6 @@ function server(count, size = 3) {
 }
 
 async function setup(backend, { view = "pending" } = {}) {
-  const folder = ref()
   const key = ref("inbox")
   const account = ref("ada")
   const states = {}
@@ -48,9 +48,12 @@ async function setup(backend, { view = "pending" } = {}) {
     return release
   }
   const silent = new Set()
-  const fetchPage = vi.fn(async (_url, { query, timeout }) => {
+  const timeoutSignal = AbortSignal.timeout.bind(AbortSignal)
+  vi.spyOn(AbortSignal, "timeout").mockImplementation(() => timeoutSignal(1))
+  const fetchPage = vi.fn(async (_url, { query, timeout, signal }) => {
     if (silent.has(query.cursor ?? "first")) {
       await new Promise((_resolve, reject) => {
+        signal?.addEventListener("abort", () => reject(signal.reason), { once: true })
         if (typeof timeout === "number") setTimeout(() => reject(new Error("timeout")), 0)
       })
     }
@@ -68,7 +71,10 @@ async function setup(backend, { view = "pending" } = {}) {
   }))
   vi.stubGlobal("useNotify", () => ({ fail: (message) => notices.push(message) }))
   vi.stubGlobal("useMe", () => ({ data: ref({ id: "ada" }) }))
-  vi.stubGlobal("useInboxCopy", () => ({ options: {}, at: ref() }))
+  vi.stubGlobal("useTimeoutFn", () => ({ start: vi.fn(), stop: vi.fn() }))
+  vi.stubGlobal("prefetchedSession", () => () => true)
+  const { useInboxCopy } = await import("../../app/composables/useInboxCopy.ts")
+  vi.stubGlobal("useInboxCopy", useInboxCopy)
   vi.stubGlobal("useState", (name, init) => (states[name] ??= ref(init())))
   vi.stubGlobal("rememberInbox", vi.fn())
   vi.stubGlobal(
@@ -90,7 +96,13 @@ async function setup(backend, { view = "pending" } = {}) {
       async refresh() {
         error.value = undefined
         try {
-          data.value = await fetchPage("/api/inbox", { query: {}, timeout: options.timeout })
+          const signal = new AbortController().signal
+          const request = { signal }
+          options.onRequest({ options: request })
+          data.value = await options.middleware[0](
+            () => fetchPage("/api/inbox", { query: {}, signal: request.signal }),
+            { signal },
+          )
         } catch (thrown) {
           data.value = options.default()
           error.value = thrown
@@ -99,8 +111,8 @@ async function setup(backend, { view = "pending" } = {}) {
     }
   })
   const { useInbox } = await import("../../app/composables/useInbox.ts")
-  const list = useInbox(view, () => folder.value)
-  return { account, folder, hold, key, list, notices, fetchPage, silent }
+  const list = useInbox(view)
+  return { account, hold, key, list, notices, fetchPage, silent }
 }
 
 const ids = (list) => list.items.value.map((entry) => entry.id)
@@ -206,24 +218,6 @@ test("an account switch midway stops the refresh and keeps what was loaded", asy
   assert.equal(list.loadingMore.value, false)
 })
 
-test("a folder change midway stops the refresh and keeps the pages fetched so far for the folder it started in", async () => {
-  const backend = server(12)
-  const { folder, hold, list } = await setup(backend)
-  await load(backend, list, 4)
-  const release = hold("m:005")
-  const running = list.refresh()
-  await vi.waitFor(() => assert.deepEqual(backend.calls, ["first", "m:002"]))
-  folder.value = "docs"
-  release()
-  await running
-  assert.deepEqual(backend.calls, ["first", "m:002", "m:005"])
-  assert.equal(ids(list).length, 3)
-  folder.value = undefined
-  assert.equal(ids(list).length, 9)
-  assert.equal(list.next.value, "m:008")
-  assert.equal(list.loadingMore.value, false)
-})
-
 test("a refresh asked for midway waits for the running one and then loads again", async () => {
   const backend = server(12)
   const { hold, list } = await setup(backend)
@@ -325,4 +319,66 @@ test("an older page that never answers times out, keeps the pages before it and 
   silent.clear()
   await list.more()
   assert.equal(ids(list).length, 9)
+})
+
+test("a network timeout leaves the saved Inbox visible", async () => {
+  const backend = server(1)
+  const { list, silent } = await setup(backend)
+  const saved = backend.answer()
+  globalThis.savedInbox.mockResolvedValue({ at: 1, value: saved })
+  silent.add("first")
+  await list.refresh()
+  assert.deepEqual(list.items.value, saved.items)
+})
+
+test("older pages after an empty page show each message once and keep its first copy", async () => {
+  const backend = server(0)
+  backend.answer = (cursor) => {
+    backend.calls.push(cursor ?? "first")
+    if (!cursor) return { items: [], next: "a" }
+    if (cursor === "a") return { items: [item(1)], next: "b" }
+    return { items: [item(1, { body: "stale" }), item(2)] }
+  }
+  const { list } = await setup(backend)
+  await list.refresh()
+  await list.more()
+  await list.more()
+  assert.deepEqual(backend.calls, ["first", "a", "b"])
+  assert.deepEqual(list.items.value, [item(1), item(2)])
+  await list.refresh()
+  assert.deepEqual(list.items.value, [item(1), item(2)])
+  assert.equal(list.next.value, undefined)
+})
+
+test("refreshing through empty older pages does not offer the same pages again", async () => {
+  const backend = server(4)
+  const { list } = await setup(backend)
+  await load(backend, list, 2)
+  backend.answer = (cursor) => {
+    backend.calls.push(cursor ?? "first")
+    if (!cursor) return { items: [item(1)], next: "a" }
+    return { items: [], next: cursor === "a" ? "b" : undefined }
+  }
+  await list.refresh()
+  assert.deepEqual(backend.calls, ["first", "a", "b"])
+  assert.equal(list.next.value, undefined)
+  assert.deepEqual(ids(list), ["m:001"])
+  backend.calls.length = 0
+  await list.refresh()
+  assert.deepEqual(backend.calls, ["first", "a", "b"])
+  assert.equal(list.next.value, undefined)
+})
+
+test("refresh keeps older pages loaded while the first request is pending", async () => {
+  const backend = server(6)
+  const { hold, list } = await setup(backend)
+  await load(backend, list, 1)
+  const release = hold(undefined)
+  const refreshing = list.refresh()
+  await list.more()
+  assert.equal(ids(list).length, 6)
+  release()
+  await refreshing
+  assert.equal(ids(list).length, 6)
+  assert.equal(list.next.value, undefined)
 })

@@ -51,7 +51,8 @@ writeFileSync(
   const user = Vue.computed(() => me)
   const comments = useComments({ client, subject: Vue.computed(() => subject), user, can: () => true, hotkey: false })
   window.useMe = () => ({ data: Vue.ref(me) })
-  window.useApi = () => ({ data: Vue.ref({ comments: window.githubComments }), execute: async () => {} })
+  window.pull = Vue.shallowRef({ comments: window.githubComments })
+  window.useApi = () => ({ data: window.pull, execute: async () => {} })
   window.keys = { pullComments: (id) => "pull-comments:" + id }
   window.$fetch = async (url, options) => {
     const response = await fetch(url, { method: options.method, headers: { "content-type": "application/json" }, body: JSON.stringify(options.body) })
@@ -61,13 +62,15 @@ writeFileSync(
   window.injectSiteCommentFields = () => undefined
   window.useCommentsRecovery = () => ({ open: Vue.ref(false) })
   window.located = []
+  window.dropRows = Vue.shallowRef([{ id: "d1", attachments: [] }])
+  window.dropThreads = comments.threads
   const view = Vue.createApp({
     setup() {
-      provideGitHubComments({ dropId: () => "doc", linked: () => true, preview: () => undefined, subject: () => subject })
+      window.github = provideGitHubComments({ dropId: () => "doc", linked: () => true, preview: () => undefined, subject: () => subject })
       const status = Vue.ref("open")
       return () => Vue.h("div", { style: "width:360px;height:640px;display:flex" }, Vue.h(Panel, {
         status: status.value, "onUpdate:status": (value) => (status.value = value),
-        comments: [{ id: "d1", attachments: [] }], canComment: true, outdated: new Set(), unsent: new Map(), recoveryCount: 0, unlistedHere: false,
+        comments: window.dropRows.value, canComment: true, outdated: new Set(), unsent: new Map(), recoveryCount: 0, unlistedHere: false,
         onFocus: (comment) => window.located.push("focus:" + comment.id), onLocate: (comment) => window.located.push("locate:" + comment.id),
       }))
     },
@@ -104,7 +107,7 @@ async function open(browser) {
 const rows = (page) =>
   page.locator("button[data-thread-id]").evaluateAll((items) => items.map((item) => item.dataset.threadId))
 
-test("the chips filter the PR's threads and Drop's own", { timeout: 60_000 }, async () => {
+test("source chips filter Drop and GitHub threads across a refresh", { timeout: 60_000 }, async () => {
   await using browser = await chromium.launch()
   const { page } = await open(browser)
   assert.deepEqual(await rows(page), ["d1", "github:PRRT_1", "github:200"])
@@ -113,6 +116,13 @@ test("the chips filter the PR's threads and Drop's own", { timeout: 60_000 }, as
   await page.locator("[data-part=comment-panel-source]", { hasText: "GitHub" }).click()
   await page.locator("[data-part=comment-panel-source]", { hasText: "Drop" }).click()
   assert.deepEqual(await rows(page), ["github:PRRT_1", "github:200"])
+  assert.ok(
+    await page.evaluate(() => window.github.comments.value[0].replies[0] === window.githubComments[0].replies[0]),
+  )
+  await page.evaluate(() => {
+    window.pull.value = { comments: [window.githubComments[1]] }
+  })
+  assert.deepEqual(await rows(page), ["github:200"])
 })
 
 test("a GitHub thread opens in its row, and Reply and Resolve call the route", { timeout: 60_000 }, async () => {
@@ -138,4 +148,63 @@ test("a Drop thread still moves to its pin while it opens in the row", { timeout
   assert.deepEqual(await page.evaluate(() => window.located), ["locate:d1"])
   await page.getByText("Tighten the intro").first().waitFor()
   assert.deepEqual(posts, [])
+})
+
+test("refreshing screenshot previews keeps the first match and scales linearly", { timeout: 60_000 }, async () => {
+  await using browser = await chromium.launch()
+  const { page } = await open(browser)
+  const [small, large] = await page.evaluate(async () => {
+    const first = window.dropThreads.value[0]
+    const refresh = async (length, url) => {
+      const threads = Array.from({ length }, (_, n) => ({ ...first, id: "d" + n, n }))
+      window.dropThreads.value = threads
+      let count = 0
+      window.dropRows.value = threads.map(({ id }, index) => ({
+        get id() {
+          count++
+          return id
+        },
+        attachments: index === 0 ? [{ filename: "screenshot.png", contentType: "image/png", url }] : [],
+      }))
+      window.dropRows.value.push({ id: "d0", attachments: [] })
+      await window.nextTick()
+      return count
+    }
+    return [await refresh(16, "/old.png"), await refresh(64, "/new.png")]
+  })
+  const previews = page.locator('[data-thread-id="d0"] img[data-review-thumb]')
+  assert.deepEqual(await previews.evaluateAll((images) => images.map((image) => image.getAttribute("src"))), [
+    "/new.png",
+  ])
+  assert.ok(large <= small * 6, `quadrupling the rows grew id reads from ${small} to ${large}`)
+})
+
+test("plain rows skip the preview index until a screenshot arrives", { timeout: 60_000 }, async () => {
+  await using browser = await chromium.launch()
+  const { page } = await open(browser)
+  const row = page.locator('button[data-thread-id="d1"]')
+  const reads = await page.evaluate(async () => {
+    window.pull.value = { comments: [] }
+    await window.nextTick()
+    let count = 0
+    const comment = { attachments: [] }
+    Object.defineProperty(comment, "id", { get: () => (count++, "d1") })
+    window.dropRows.value = [comment]
+    await window.nextTick()
+    return count
+  })
+  assert.equal(reads, 0)
+  assert.match(await row.textContent(), /Tighten the intro/)
+  await page.evaluate(() => {
+    window.dropRows.value = [
+      { id: "d1", attachments: [{ filename: "screenshot.png", contentType: "image/png", url: "/shot.png" }] },
+    ]
+  })
+  assert.equal(await row.locator("img[data-review-thumb]").count(), 1)
+  await page.evaluate(() => {
+    window.dropRows.value = [{ id: "d1", attachments: [] }]
+  })
+  assert.equal(await row.locator("img[data-review-thumb]").count(), 0)
+  await row.click()
+  assert.deepEqual(await page.evaluate(() => window.located), ["locate:d1"])
 })

@@ -37,7 +37,7 @@ defineProps<{
         :value="item.value"
         :disabled="item.disabled"
         :data-state="model === item.value ? 'checked' : 'unchecked'"
-        class="mt-0.5 grid size-4 shrink-0 place-items-center rounded-full ring ring-accented ring-inset focus-visible:outline-2 focus-visible:outline-offset-2"
+        class="mt-0.5 grid size-4 shrink-0 place-items-center rounded-full ring ring-accented ring-inset disabled:cursor-not-allowed disabled:opacity-50"
         :class="model === item.value && 'bg-inverted'"
         ><RadioIndicator class="size-1.5 rounded-full bg-default"
       /></Radio>

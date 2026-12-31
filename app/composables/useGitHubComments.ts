@@ -11,15 +11,18 @@ function useGitHubComments(options: {
   subject: () => CommentSubject
 }) {
   const { data: me } = useMe()
-  const { data, execute } = useApi<GitHubPullRead | null>(() => `/api/drops/${options.dropId()}/github-pull`, {
-    key: () => keys.pullComments(options.dropId(), options.preview()),
-    query: computed(() => ({ preview: options.preview() })),
-    default: () => null,
-    immediate: options.linked(),
-    server: false,
-  })
+  const { data, execute } = useApi<Pick<GitHubPullRead, "comments"> | null>(
+    () => `/api/drops/${options.dropId()}/github-pull`,
+    {
+      key: () => keys.pullComments(options.dropId(), options.preview()),
+      query: computed(() => ({ view: "comments", preview: options.preview() })),
+      default: () => null,
+      immediate: options.linked(),
+      server: false,
+    },
+  )
   watch(options.linked, (linked) => linked && execute())
-  const comments = ref<GitHubComment[]>([])
+  const comments = shallowRef<GitHubComment[]>([])
   watch(data, (read) => (comments.value = read?.comments ?? []), { immediate: true })
   const subject = computed(options.subject)
 

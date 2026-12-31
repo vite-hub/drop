@@ -404,6 +404,42 @@ test("under the Comment tool a tooltip shown only by CSS :hover stays open while
   await frame.locator("#css-tip").waitFor({ state: "hidden" })
 }, 30_000)
 
+test("Measure reads shared hover rules once per hold and refreshes them on the next hold", async ({
+  onTestFinished,
+}) => {
+  const browser = await chromium.launch()
+  onTestFinished(() => browser.close())
+  const { page, frame } = await open(browser, {
+    page: `<!doctype html><div id="outer"></div>
+    <script>
+      const sheet = new CSSStyleSheet()
+      let reads = 0
+      const rules = Object.getOwnPropertyDescriptor(CSSStyleSheet.prototype, "cssRules").get
+      Object.defineProperty(sheet, "cssRules", { get() { reads++; return rules.call(this) } })
+      const outer = document.querySelector("#outer").attachShadow({ mode: "open" })
+      outer.innerHTML = "<div></div>"
+      const inner = outer.firstChild.attachShadow({ mode: "open" })
+      outer.adoptedStyleSheets = inner.adoptedStyleSheets = [sheet]
+      inner.innerHTML = "<button>Details</button>"
+    </script>`,
+  })
+  const button = frame.locator("button")
+  await button.focus()
+  for (const [index, color] of ["rgb(10, 20, 30)", "rgb(40, 50, 60)"].entries()) {
+    await frame.evaluate((color) => sheet.replaceSync("button:hover { color: " + color + " }"), color)
+    await button.hover()
+    await setTool(page, "measure")
+    await frame.waitForFunction(() => inner.querySelector("[data-drop-hover]"))
+    await page.mouse.move(800, 500)
+    assert.equal(await button.evaluate((el) => getComputedStyle(el).color), color)
+    assert.equal(await frame.evaluate(() => reads), index + 1)
+    await setTool(page, "browse")
+    await frame.waitForFunction(() => !inner.querySelector("[data-drop-hover]"))
+    assert.equal(await frame.evaluate(() => [outer, inner].some((root) => root.querySelector("style"))), false)
+    assert.equal(await button.evaluate((el) => el.matches(":focus")), true)
+  }
+}, 30_000)
+
 const slide = (color) =>
   "data:image/svg+xml," +
   encodeURIComponent(
@@ -455,3 +491,31 @@ for (const legacy of [false, true]) {
     assert.equal((await pins(frame)).length, 1)
   }, 20_000)
 }
+
+test("placing text pins batches layout even on a scrolled page", async ({ onTestFinished }) => {
+  const browser = await chromium.launch()
+  onTestFinished(() => browser.close())
+  const markers = Array.from({ length: 100 }, (_, i) =>
+    marker("c" + i, "#p" + i, { kind: "text", quote: "Paragraph " + i }),
+  )
+  const { page, frame } = await open(browser, {
+    page: "<!doctype html><body>" + markers.map((m, i) => `<p id="p${i}">${m.quote}</p>`).join("") + "</body>",
+  })
+  await frame.evaluate(() => scrollTo(0, 500))
+  const session = await page.context().newCDPSession(page)
+  await session.send("Performance.enable")
+  const layouts = async () =>
+    (await session.send("Performance.getMetrics")).metrics.find((m) => m.name === "LayoutCount").value
+  const before = await layouts()
+  await page.evaluate((markers) => send({ type: "markers", markers }), markers)
+  await frame.waitForFunction(
+    (count) =>
+      document.querySelector("drop-comments").shadowRoot.querySelectorAll('[data-slot="comment-mark-pin"]').length ===
+      count,
+    markers.length,
+  )
+  const count = (await layouts()) - before
+  assert.ok(count < markers.length, `Drawing ${markers.length} pins took ${count} layouts`)
+  const top = await frame.locator("#p50").evaluate((p) => p.getBoundingClientRect().top + scrollY)
+  assert.ok(Math.abs((await pins(frame)).find((p) => p.id === "c50").top - top) < 5)
+}, 30_000)

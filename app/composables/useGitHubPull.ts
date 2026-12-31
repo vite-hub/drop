@@ -5,7 +5,7 @@ type Source = { dropId: string; review: GitHubPull & { connected: boolean; previ
 export function useGitHubPull(source: () => Source) {
   const read = useApi<GitHubPullRead>(() => `/api/drops/${source().dropId}/github-pull`, {
     key: () => keys.pullRead(source().dropId, `${source().review.repo}#${source().review.number}`),
-    query: computed(() => ({ preview: source().review.preview })),
+    query: computed(() => ({ view: "review", preview: source().review.preview })),
     lazy: true,
     server: false,
     immediate: false,

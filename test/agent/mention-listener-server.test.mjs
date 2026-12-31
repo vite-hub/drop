@@ -3,17 +3,19 @@ import assert from "node:assert/strict"
 import { mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { setTimeout as sleep } from "node:timers/promises"
 import { H3Event, toResponse } from "vite-hub/server"
 import { afterEach, beforeEach, test, vi } from "vite-plus/test"
 import { fileStore } from "../../scripts/inbox.mjs"
 import { listen, run, sessionStore } from "../../scripts/mentions.mjs"
 import { migrate, settle, sql, state } from "../cost/harness.mjs"
-import { agent, ask, mate, mcp, seed } from "./people.mjs"
+import { ada, agent, ask, mate, mcp, seed } from "./people.mjs"
 
 const { mcpFor } = await import("../../server/mcp/index.ts")
 const { default: sessions } = await import("../../server/mcp/tools/agent_mentions.ts")
 const { default: publish } = await import("../../server/mcp/tools/publish.ts")
 const { default: chat } = await import("../../server/mcp/tools/chat.ts")
+const { default: comment } = await import("../../server/api/drops/[id]/comments.post.ts")
 const { default: reply } = await import("../../server/api/comments/[id]/replies.post.ts")
 
 migrate()
@@ -28,6 +30,7 @@ afterEach(async () => {
 
 const SESSION = "01a29a47-a599-7580-a514-c4949ed8ca42"
 const call = mcp([sessions, chat, publish])
+const brief = (ms, signal) => sleep(Math.min(ms, 300), undefined, { signal }).catch(() => {})
 
 /** The listener's requests carry its token. An open stream keeps checking that identity while others use Drop. */
 const besides = (who) => (event) => (event.req.headers.has("authorization") ? agent : who)
@@ -55,7 +58,7 @@ async function answer(body) {
   assert.equal(response.status, 200, response.text)
 }
 
-test("a reply wakes the connected session, which finishes it with the key from its file", async () => {
+test("the first browser comment wakes the connected session, which finishes it with the key from its file", async () => {
   const root = mkdtempSync(join(tmpdir(), "drop-mentions-"))
   try {
     const env = { XDG_CONFIG_HOME: root, DROP_URL: "https://drop.example", DROP_TOKEN: "jwt.ada.signed" }
@@ -63,7 +66,6 @@ test("a reply wakes the connected session, which finishes it with the key from i
     const connect = ["connect", "codex", SESSION, "--drop", "doc", "--cwd", root]
     await run(connect, { env, fetch: serve, out: () => {} })
     const { key } = store.get(SESSION)
-    await use(chat, { id: "doc", message: "Which one?", agentKey: key })
 
     const woken = []
     const wake = async (binding) => {
@@ -97,7 +99,15 @@ test("a reply wakes the connected session, which finishes it with the key from i
     const watch = async (step) => {
       const stop = new AbortController()
       const said = []
-      const listening = listen({ env, fetch, store, signal: stop.signal, log: (_, text) => said.push(text), wake })
+      const listening = listen({
+        env,
+        fetch,
+        store,
+        signal: stop.signal,
+        log: (_, text) => said.push(text),
+        wake,
+        wait: brief,
+      })
       try {
         await vi.waitUntil(() => open === 1, 10_000)
         await step(said)
@@ -113,7 +123,12 @@ test("a reply wakes the connected session, which finishes it with the key from i
 
     const live = await watch(async (said) => {
       await quiet()
-      await answer("The first")
+      const response = await ask(besides(ada), comment, "/api/drops/doc/comments", {
+        method: "POST",
+        id: "doc",
+        body: { kind: "page", selector: "", ox: 0, oy: 0, body: "The first" },
+      })
+      assert.equal(response.status, 200, response.text)
       await vi.waitUntil(() => said.length, 10_000)
     })
     assert.deepEqual(live, ["Woke it for 1 mention."])
@@ -125,6 +140,34 @@ test("a reply wakes the connected session, which finishes it with the key from i
     assert.equal(streams, 3)
     assert.ok(!methods.includes("events/poll"))
     assert.deepEqual((await use(sessions, { key })).pending, [])
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test("publishing without a gateway hook binds the current session before the first comment", async () => {
+  const root = mkdtempSync(join(tmpdir(), "drop-cli-"))
+  try {
+    const env = { XDG_CONFIG_HOME: root, DROP_URL: "https://drop.example", CODEX_THREAD_ID: SESSION }
+    fileStore(env).set(env.DROP_URL, { accessToken: "jwt.ada.signed", expiresAt: Date.now() + 3600000 })
+    const output = []
+    const options = { env, fetch: serve, system: { platform: "test" }, out: (line) => output.push(line), err: () => {} }
+    await run(["autostart", "off"], options)
+    output.length = 0
+    await run(["publish"], {
+      ...options,
+      stdin: async () => JSON.stringify({ previous: "doc", base: 1, html: "<h1>Tabs</h1>", note: "Try tabs" }),
+    })
+    const { key } = sessionStore(env).get(SESSION)
+    assert.equal(JSON.parse(output[0]).version, 2)
+    assert.ok(!output[0].includes(key))
+    const response = await ask(ada, comment, "/api/drops/doc/comments", {
+      method: "POST",
+      id: "doc",
+      body: { kind: "page", selector: "", ox: 0, oy: 0, body: "Move this tab." },
+    })
+    assert.equal(response.status, 200, response.text)
+    assert.ok((await use(sessions, { key })).pending[0].eventId)
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
@@ -169,6 +212,7 @@ test("two publishing hooks open two streams but only the latest session wakes", 
       store,
       signal: stop.signal,
       log: () => {},
+      wait: brief,
       fetch: async (url, init) => {
         const response = await serve(url, init)
         const { method, params } = JSON.parse(init.body)

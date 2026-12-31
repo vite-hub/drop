@@ -196,6 +196,87 @@ test("a draft nobody writes for ten minutes stops showing, and the cleanup delet
   assert.deepEqual(state.refreshedLinks, [ID])
 })
 
+async function idleDraft(path = PREVIEW) {
+  const stale = objects.get(path)
+  const idle = Date.now() - AGENT_DRAFT_IDLE_MS - 1
+  const body = { ...JSON.parse(await stale.body.text()), updatedAt: idle }
+  objects.set(path, { ...stale, body: new Blob([JSON.stringify(body)]), uploadedAt: new Date(idle) })
+}
+
+test("the cleanup keeps a draft an agent writes again while it runs", async () => {
+  await route(putDraft, "PUT", { base: 2, markdown: "# Plan\n" })
+  await idleDraft()
+  state.refreshedLinks.length = 0
+  const { list } = state.blob
+  state.blob.list = async (options) => {
+    const listed = await list(options)
+    await route(putDraft, "PUT", { base: 2, markdown: "# Plan\n\nMore\n" })
+    return listed
+  }
+  try {
+    assert.deepEqual(await cleanupIdleAgentDrafts(new Date()), { deleted: 0 })
+  } finally {
+    state.blob.list = list
+  }
+  assert.equal(objects.has(PREVIEW), true)
+  assert.equal(await digest(), "2+draft")
+})
+
+test("when one idle draft cannot be deleted, the links of the deleted ones still refresh", async () => {
+  const other = "previews/8k2m4n6p8q0r.json"
+  await route(putDraft, "PUT", { base: 2, markdown: "# Plan\n" })
+  insertDrop("8k2m4n6p8q0r", { version: 1 })
+  await call(draftTool, { previous: "8k2m4n6p8q0r", base: 1, markdown: "# Other\n" })
+  await idleDraft()
+  await idleDraft(other)
+  state.refreshedLinks.length = 0
+  const remove = state.blob.delete
+  state.blob.delete = async (keys) => (keys.includes(other) ? [new Error("storage is down")] : remove(keys))
+  try {
+    await assert.rejects(cleanupIdleAgentDrafts(new Date()), /storage is down/)
+  } finally {
+    state.blob.delete = remove
+  }
+  assert.equal(objects.has(PREVIEW), false)
+  assert.equal(objects.has(other), true)
+  assert.deepEqual(state.refreshedLinks, [ID])
+})
+
+test("when one idle draft cannot be looked at, the cleanup reports it after refreshing the deleted ones", async () => {
+  const other = "previews/8k2m4n6p8q0r.json"
+  await route(putDraft, "PUT", { base: 2, markdown: "# Plan\n" })
+  insertDrop("8k2m4n6p8q0r", { version: 1 })
+  await call(draftTool, { previous: "8k2m4n6p8q0r", base: 1, markdown: "# Other\n" })
+  await idleDraft()
+  await idleDraft(other)
+  state.refreshedLinks.length = 0
+  const { head } = state.blob
+  state.blob.head = async (key) => (key === other ? [new Error("storage is down"), null] : head(key))
+  try {
+    await assert.rejects(cleanupIdleAgentDrafts(new Date()), /storage is down/)
+  } finally {
+    state.blob.head = head
+  }
+  assert.equal(objects.has(PREVIEW), false)
+  assert.equal(objects.has(other), true)
+  assert.deepEqual(state.refreshedLinks, [ID])
+})
+
+test("a draft that is gone by the second look is skipped without an error", async () => {
+  await route(putDraft, "PUT", { base: 2, markdown: "# Plan\n" })
+  await idleDraft()
+  const { head } = state.blob
+  state.blob.head = async (key) => {
+    objects.delete(key)
+    return [Object.assign(new Error("No such blob"), { code: "BLOB_NOT_FOUND" }), null]
+  }
+  try {
+    assert.deepEqual(await cleanupIdleAgentDrafts(new Date()), { deleted: 0 })
+  } finally {
+    state.blob.head = head
+  }
+})
+
 test("people who can view the doc read the draft rendered like a published doc, half-written blocks closed", async () => {
   await route(putDraft, "PUT", { base: 2, markdown: "# Plan\n\n::callout\nSee below\n\n```ts\nconst a = 1" })
   const draft = await route(getDraft, "GET")

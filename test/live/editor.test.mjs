@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { getSchema } from "@tiptap/core"
 import { EditorState } from "@tiptap/pm/state"
 import { startUploads, uploadKey, uploadPlugin } from "comark-ui/editor"
-import { test } from "vite-plus/test"
+import { test, vi } from "vite-plus/test"
 
 const { liveEditor } = await import("../../server/utils/live-editor.ts")
 const { parseMarkdown } = await import("../../server/utils/markdown-document.ts")
@@ -175,4 +175,18 @@ test("a draft with the same number of matches can still have changed the clicked
   assert.equal(editorPosition(draft, point, published), undefined)
   const differentKind = schema.nodeFromJSON(await liveEditor.fromMarkdown("Pending\n\n> Pending\n\nUpdated\n"))
   assert.equal(editorPosition(differentKind, point, published), undefined)
+})
+
+test("restoring a repeated paragraph scans siblings only a linear number of times", async () => {
+  const { editorPosition } = await import("../../app/utils/editor-position.ts")
+  const schema = getSchema(liveEditor.extensions())
+  const blocks = Array.from({ length: 128 }, () => ["p", "Pending"])
+  const doc = schema.nodeFromJSON(await liveEditor.fromMarkdown("Pending\n\n".repeat(blocks.length)))
+  const read = vi.spyOn(doc.content, "child")
+  const point = { blocks, index: blocks.length - 1, offset: 3 }
+  const pos = editorPosition(doc, point, doc)
+  assert.equal(pos, doc.content.size - doc.lastChild.nodeSize + 4)
+  assert.ok(read.mock.calls.length < 4 * blocks.length, `read siblings ${read.mock.calls.length} times`)
+  blocks[0] = ["blockquote/p", "Pending"]
+  assert.equal(editorPosition(doc, point, doc), undefined)
 })

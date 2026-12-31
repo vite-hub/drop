@@ -38,7 +38,7 @@ if (me.value && !returning.value) returning.value = "1"
 const team = computed(() => me.value?.mode === "team")
 const teams = computed(() => me.value?.teams ?? null)
 const { total: dropCount } = useSidebarDrops()
-const { data: shared } = useSharedWithMe()
+const { data: shared, status: sharedStatus, refresh: refreshShared } = useSharedWithMe()
 const inbox = useInbox()
 const withMe = computed(() => (team.value ? shared.value : shared.value.filter((drop) => !drop.team)))
 const admin = computed(() => me.value?.role === "admin")
@@ -73,7 +73,24 @@ const workspace = computed(() => [
         },
       ]
     : []),
+  ...(me.value?.homeLink
+    ? [
+        {
+          label: me.value.homeLink.label,
+          icon: "i-mingcute-home-4-line",
+          activeIcon: "i-mingcute-home-4-fill",
+          to: me.value.homeLink.href,
+          external: true,
+          active: false,
+        },
+      ]
+    : []),
 ])
+
+function toggleTeam() {
+  teamOpen.value = !teamOpen.value
+  if (teamOpen.value && sharedStatus.value === "error") void refreshShared()
+}
 
 const pane = ref<"main" | "docs">(props.docs ? "docs" : "main")
 const slide = ref<"forward" | "back">("forward")
@@ -123,7 +140,7 @@ function leaveDocs() {
 
       <UiButton
         class="mb-2 w-full text-muted"
-        variant="outline"
+        variant="soft"
         icon="i-mingcute-search-line"
         label="Search"
         size="sm"
@@ -154,7 +171,7 @@ function leaveDocs() {
                     :aria-label="teamOpen ? 'Collapse team folders' : 'Expand team folders'"
                     class="relative grid size-6 cursor-pointer place-items-center rounded-sm text-dimmed before:absolute before:-inset-1 hover:bg-accented hover:text-highlighted"
                     type="button"
-                    @click="teamOpen = !teamOpen"
+                    @click="toggleTeam"
                   >
                     <Icon
                       name="i-mingcute-right-line"
@@ -164,7 +181,7 @@ function leaveDocs() {
                   </button>
                 </SidebarItem>
                 <div v-if="teamOpen" class="ml-3.5 border-l border-default pl-2">
-                  <TeamTree @navigate="close" />
+                  <TeamTree :shared="shared" :pending="sharedStatus === 'pending'" @navigate="close" />
                 </div>
               </template>
               <SidebarItem
@@ -217,12 +234,12 @@ function leaveDocs() {
                     @click="close"
                     >{{ item.name }}</NuxtLink
                   >
-                  <TeamTree :team="item.id" @navigate="close" />
+                  <TeamTree :team="item.id" :shared="shared" :pending="sharedStatus === 'pending'" @navigate="close" />
                 </div>
               </template>
             </nav>
 
-            <div class="flex flex-col gap-0.5 border-t border-default pt-2">
+            <div class="flex flex-col gap-0.5 pt-2">
               <SidebarItem v-for="link in workspace" :key="link.to" v-bind="link" @navigate="close" />
               <SidebarItem
                 active-icon="i-mingcute-book-6-fill"

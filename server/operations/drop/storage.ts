@@ -31,9 +31,8 @@ export default defineOperation({
     ORDER BY bytes DESC, category, kind
       `),
       db.get<{ count: number }>(sql`
-        ${activePublications(Date.now(), app.event)}
+        ${activePublications(Date.now(), app.event, sql`publication_intent IS NOT NULL AND owner_first_opened_at IS NULL`)}
         SELECT count(*) AS count FROM publications
-        WHERE publication_intent IS NOT NULL AND owner_first_opened_at IS NULL
       `),
     ])
     return { rows, unopened: unopened?.count ?? 0 }

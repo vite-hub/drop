@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { DropdownMenuItem } from "~/utils/controls"
 import { WEBHOOK_EVENT_INFO, type WebhookGroup, type WebhookView } from "#shared/webhooks"
+import type { Viewer } from "#shared/types"
 import type { WebhookStart, WebhookTest } from "~/composables/useWebhooks"
 
 const { webhook, group, people } = defineProps<{
@@ -14,7 +15,7 @@ const api = useWebhooks()
 const confirm = useConfirm()
 const failure = useWebhookFailure()
 const notify = useNotify()
-const { data: me } = useMe()
+const { data: me } = useNuxtData<Viewer | null>(keys.me)
 const editor = useDialog(defineAsyncComponent(() => import("./WebhookEditor.vue")))
 const showSecret = useDialog(defineAsyncComponent(() => import("./WebhookSecretModal.vue")))
 const history = useDialog(defineAsyncComponent(() => import("./WebhookDeliveries.vue")))
@@ -186,7 +187,7 @@ const menu = computed<DropdownMenuItem[][]>(() => [
 </script>
 
 <template>
-  <li class="space-y-3 px-4 py-3.5">
+  <li class="space-y-3 px-4 py-3">
     <div class="flex items-start gap-3">
       <div class="min-w-0 flex-1 space-y-1">
         <p class="flex flex-wrap items-center gap-x-2 gap-y-1">

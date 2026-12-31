@@ -5,9 +5,11 @@ import { computed, effectScope, nextTick, onScopeDispose, ref, shallowRef, watch
 import { useDocEmbeds } from "../../app/composables/useDocEmbeds.ts"
 import { useViewerFrame } from "../../app/composables/useViewerFrame.ts"
 import { answeredBy, frameAvatar } from "../../app/utils/frame-faces.ts"
+import { injectRuntime } from "../../shared/plan-runtime.ts"
 import { planDocument } from "../../shared/documents.ts"
 
 const LINK = "k7f2q9m4x8wd"
+const EMBED_URL = `/api/drops/${LINK}?embed=1`
 const OTHER_LINK = "a1b2c3d4e5f6"
 const ATTACHED = "/f/11111111-1111-4111-8111-111111111111.pdf"
 const UNLISTED = "/f/22222222-2222-4222-8222-222222222222.pdf"
@@ -222,6 +224,34 @@ test("markers credit the agent that started a thread and show the responsible ac
   assert.match(marker.image, /^data:image\/svg\+xml,/)
 })
 
+test("a frame stops formatting errors at its report limit and keeps logging to the console", () => {
+  const html = injectRuntime("<p>App</p>", false, 0, true)
+  const source = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].find(([, code]) =>
+    code.includes('"runtime-error"'),
+  )
+  const messages = []
+  const original = vi.fn()
+  const logger = { error: original }
+  const listeners = {}
+  new Script(source[1]).runInNewContext({
+    console: logger,
+    addEventListener: (name, listener) => (listeners[name] = listener),
+    parent: { postMessage: (message) => messages.push(message.message) },
+  })
+  logger.error("0")
+  for (let i = 0; i < 20; i++) logger.error(String(i))
+  const payload = { toJSON: vi.fn(() => "large") }
+  logger.error(payload)
+  listeners.unhandledrejection({ reason: payload })
+  assert.deepEqual(
+    messages,
+    Array.from({ length: 20 }, (_, i) => String(i)),
+  )
+  assert.equal(original.mock.calls.length, 22)
+  assert.equal(original.mock.lastCall[0], payload)
+  assert.equal(payload.toJSON.mock.calls.length, 0)
+})
+
 test("an error the open page reports is sent for the version that threw it, and the viewer shows what Drop stored", async () => {
   const errors = ref([])
   const flushes = []
@@ -279,7 +309,7 @@ test("Markdown frames may fetch only links in their server-rendered embed boxes"
   const { receive, request, sent } = viewer("markdown")
   receive({ type: "embeds", links: [OTHER_LINK, LINK] })
   await vi.waitFor(() => assert.equal(sent.length, 1))
-  assert.deepEqual(request.mock.calls, [[`/api/drops/${LINK}`]])
+  assert.deepEqual(request.mock.calls, [[EMBED_URL]])
   assert.equal(sent[0].type, "embed-data")
   assert.equal(sent[0].link, LINK)
   assert.equal(sent[0].kind, "html")
@@ -297,12 +327,13 @@ const DROPS = {
 }
 const reader = (found, pins = {}) =>
   async function (url, options) {
-    if (url === `/api/drops/${LINK}`) {
+    if (url === EMBED_URL) {
       if (!found) throw new Error("Forbidden")
       return found
     }
     if (url === `/api/drops/${LINK}/pdf-pins`) return pins
-    assert.deepEqual(options, { responseType: "blob" })
+    assert.equal(options.responseType, "blob")
+    assert.equal(options.signal.aborted, false)
     return new Blob(["bytes"], { type: url.endsWith(".png") ? "image/png" : "video/mp4" })
   }
 
@@ -373,7 +404,7 @@ test("linked PDF pages share one request for pins and draw only their own", asyn
       },
     )
   }
-  assert.deepEqual(request.mock.calls.map(([url]) => url).sort(), [`/api/drops/${LINK}`, `/api/drops/${LINK}/pdf-pins`])
+  assert.deepEqual(request.mock.calls.map(([url]) => url).sort(), [`/api/drops/${LINK}/pdf-pins`, EMBED_URL])
   assert.equal(pdfs.length, 1)
 })
 
@@ -409,7 +440,7 @@ test("a PDF attached to the doc answers by its path, with no pins; one past the 
 function versioned() {
   const state = { url: "https://drop.example.com/f/v1.pdf", held: Promise.resolve() }
   const fetch = async (url) => {
-    if (url === `/api/drops/${LINK}`) {
+    if (url === EMBED_URL) {
       const found = { ...DROPS.pdf, url: state.url }
       await state.held
       return found
@@ -420,12 +451,33 @@ function versioned() {
   return { state, fetch }
 }
 
+test("updating a doc stops its linked videos and the new frame checks access again", async () => {
+  const started = Promise.withResolvers()
+  let allowed = true
+  const { drop, receive, sent } = viewer("markdown", async (path, options) => {
+    if (path === EMBED_URL) return allowed ? DROPS.video : null
+    started.resolve(options.signal)
+    return new Promise((_, reject) => {
+      options.signal?.addEventListener("abort", () => reject(options.signal.reason))
+    })
+  })
+  receive({ type: "embeds", links: [LINK] })
+  const signal = await started.promise
+  allowed = false
+  drop.value = { ...drop.value, version: 2 }
+  await nextTick()
+  assert.equal(signal?.aborted, true)
+  receive({ type: "embeds", links: [LINK] })
+  await vi.waitFor(() => assert.equal(sent.length, 1))
+  assert.match(sent[0].error, /private/)
+})
+
 test("opening an embedded image uses the version shown even if an older download finishes last", async () => {
   const started = Promise.withResolvers()
   const first = Promise.withResolvers()
   let url = DROPS.image.url
   const { receive, sent, annotation } = viewer("markdown", async (path) => {
-    if (path === `/api/drops/${LINK}`) return { ...DROPS.image, url }
+    if (path === EMBED_URL) return { ...DROPS.image, url }
     if (path === DROPS.image.url) {
       started.resolve()
       return first.promise
@@ -633,4 +685,20 @@ test("returning from Save sends editability to the replacement reader of the sam
   assert.deepEqual(await clicks[1](), point)
   ask.mockResolvedValueOnce({ type: "edit-point", id: 2, point })
   assert.equal(await clicks[1](), undefined, "a different click cannot supply the insertion position")
+})
+
+test("a dropped detail request answers repeated embeds once per box and retries on reload", async () => {
+  const pending = Promise.withResolvers()
+  const { receive, sent, request } = viewer("markdown", () => pending.promise)
+  receive({ type: "embeds", links: [LINK] })
+  receive({ type: "embeds", links: [LINK] })
+  assert.equal(request.mock.calls.length, 1)
+  pending.reject(new TypeError("Failed to fetch"))
+  await vi.waitFor(() => assert.equal(sent.length, 2))
+  for (const answer of sent) assert.match(answer.error, /private, expired, or deleted/)
+  request.mockResolvedValueOnce(DROPS.pdf)
+  receive({ type: "ready" })
+  receive({ type: "embeds", links: [LINK] })
+  await vi.waitFor(() => assert.equal(sent.at(-1).kind, "pdf"))
+  assert.equal(request.mock.calls.length, 2)
 })

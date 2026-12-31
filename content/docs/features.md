@@ -23,7 +23,7 @@ More in [Comments](/docs/review#comments).
 
 ## Who can open a link? {#sharing}
 
-New top-level drops start with a **Public link** on both personal and team hosts by default. Anyone with the link can read them. Choose **Team** on a team host for internal work. Choose **Restricted** to limit access to the owner and admins. Open **Share** to let the team open or edit the drop, share a public link, or invite your agent.
+Open **Share** to see who can view, comment, or publish a new version. New drops outside folders start with a **Public link** unless the host disables public links. Anyone with a public link can read the drop once the link is active. Choose **Restricted** for just you and admins, or **Team** for teammates when available. Inside a folder, the folder’s access also applies. **Copy link** leaves access unchanged.
 
 ::docs-figure{name="share" .mx-auto .max-w-sm}
 ::
@@ -91,7 +91,7 @@ The search box on the Drops page (<kbd>/</kbd> puts the cursor in it) looks insi
 
 ### Keyboard shortcuts {#shortcuts}
 
-Press :kbd[?] on any page of Drop to see them all. **Keyboard shortcuts** in the account menu and in :kbd[⌘K] opens the same list.
+Press :kbd[?] on any page of Drop to see them all. **Keyboard shortcuts** in the account menu and in :kbd[⌘K] opens the same list. With a drop open it takes a tab in the side panel and lists only the keys that work there; :kbd[?] or :kbd[Esc] goes back to the tab you had.
 
 ::shortcut-table
 ::

@@ -1,5 +1,6 @@
+import type { GrammarState } from "shiki/core"
 import { Extension } from "@tiptap/core"
-import type { Node as ProseMirrorNode } from "@tiptap/pm/model"
+import type { Node as ProseMirrorNode, ResolvedPos } from "@tiptap/pm/model"
 import { Plugin, PluginKey } from "@tiptap/pm/state"
 import { ReplaceStep } from "@tiptap/pm/transform"
 import { Decoration, DecorationSet } from "@tiptap/pm/view"
@@ -28,29 +29,49 @@ async function prepare(lang: CodeLanguage) {
 
 type Span = { from: number; to: number; style: string }
 
-const spansOf = new WeakMap<ProseMirrorNode, { lang: CodeLanguage; spans: Span[] }>()
+type Prefix = { end: number; spans: Span[]; grammarState?: GrammarState }
 
-function tokenSpans(node: ProseMirrorNode, lang: CodeLanguage, { shiki, stringifyTokenStyle }: Highlighter) {
-  const cached = spansOf.get(node)
-  if (cached?.lang === lang) return cached.spans
-  const spans: Span[] = []
-  for (const line of shiki.codeToTokens(node.textContent, { lang, themes: THEMES }).tokens)
+const spansOf = new WeakMap<ProseMirrorNode, { lang: CodeLanguage; spans: Span[]; prefix?: Prefix }>()
+
+function highlightCode(code: string, lang: CodeLanguage, { shiki, stringifyTokenStyle }: Highlighter, prefix?: Prefix) {
+  const start = prefix?.end ?? 0
+  const spans = prefix ? prefix.spans.slice() : []
+  const { tokens, grammarState } = shiki.codeToTokens(code.slice(start), {
+    lang,
+    themes: THEMES,
+    grammarState: prefix?.grammarState,
+  })
+  for (const line of tokens)
     for (const token of line) {
       const style = stringifyTokenStyle(token.htmlStyle ?? {})
-      if (style) spans.push({ from: token.offset, to: token.offset + token.content.length, style })
+      const from = start + token.offset
+      if (style) spans.push({ from, to: from + token.content.length, style })
     }
-  spansOf.set(node, { lang, spans })
+  return { end: code.length, spans, grammarState }
+}
+
+function tokenSpans(node: ProseMirrorNode, lang: CodeLanguage, engine: Highlighter, edit?: ResolvedPos) {
+  const cached = spansOf.get(node)
+  if (cached?.lang === lang) return cached.spans
+  const code = node.textContent
+  let prefix = edit && spansOf.get(edit.parent)?.prefix
+  if (edit && (!prefix || prefix.end > edit.parentOffset)) {
+    const end = code.slice(0, edit.parentOffset).lastIndexOf("\n") + 1
+    prefix = end ? highlightCode(code.slice(0, end), lang, engine) : undefined
+  }
+  const { spans } = highlightCode(code, lang, engine, prefix)
+  spansOf.set(node, { lang, spans, prefix })
   return spans
 }
 
-export function decorate(doc: ProseMirrorNode): DecorationSet {
+export function decorate(doc: ProseMirrorNode, edit?: ResolvedPos): DecorationSet {
   if (!highlighter) return DecorationSet.empty
   const decorations: Decoration[] = []
   doc.descendants((node, pos) => {
     if (node.type.name !== "codeBlock") return
     const lang = codeLanguage(node.attrs.language)
     if (lang && loaded.has(lang))
-      for (const span of tokenSpans(node, lang, highlighter!))
+      for (const span of tokenSpans(node, lang, highlighter!, edit?.start() === pos + 1 ? edit : undefined))
         decorations.push(
           Decoration.inline(pos + 1 + span.from, pos + 1 + span.to, { class: "shiki-token", style: span.style }),
         )
@@ -83,11 +104,12 @@ export const CodeHighlight = Extension.create({
               const from = tr.before.resolve(step.from)
               const content = step.slice.content
               if (
-                from.parent.type.name === "paragraph" &&
                 from.sameParent(tr.before.resolve(step.to)) &&
                 (!content.size || (content.childCount === 1 && content.firstChild?.isText))
-              )
-                return previous.map(tr.mapping, tr.doc)
+              ) {
+                if (from.parent.type.name === "paragraph") return previous.map(tr.mapping, tr.doc)
+                if (from.parent.type.name === "codeBlock") return decorate(tr.doc, from)
+              }
             }
             return decorate(tr.doc)
           },

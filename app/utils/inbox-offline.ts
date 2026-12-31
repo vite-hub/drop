@@ -19,7 +19,7 @@ function offlineItem(item: InboxItem): InboxItem {
     threadId,
     folder,
     recipientName,
-    author: { id: item.author.id, name: item.author.name },
+    author: { id: item.author.id, name: item.author.name, agent: item.author.agent },
     drop: item.drop && { id: item.drop.id, title: item.drop.title, url: `/drops/${item.drop.id}${v ? `?v=${v}` : ""}` },
   }
 }

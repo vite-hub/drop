@@ -87,21 +87,21 @@ export const inboxRowUpdates = (items: InboxItem[]) => (items[0]?.conversationId
 export const phoneBar = (reader: { phone: boolean; canComment: boolean; signedIn: boolean; pillOnly: boolean }) =>
   reader.phone && reader.canComment && reader.signedIn && !reader.pillOnly
 
-export function inboxDay(at: number, now: Date) {
-  const day = new Date(at)
-  const days = Math.round(
-    (new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() -
-      new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime()) /
-      86_400_000,
-  )
-  if (days <= 0) return "Today"
-  if (days === 1) return "Yesterday"
-  return day.toLocaleDateString(undefined, {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    ...(day.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
-  })
+export function inboxDayLabel(now: Date) {
+  const year = now.getFullYear()
+  const today = new Date(year, now.getMonth(), now.getDate()).getTime()
+  const options: Intl.DateTimeFormatOptions = { weekday: "short", day: "numeric", month: "short" }
+  let sameYear: Intl.DateTimeFormat | undefined
+  let otherYear: Intl.DateTimeFormat | undefined
+  return (at: number) => {
+    const day = new Date(at)
+    const midnight = new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime()
+    const days = Math.round((today - midnight) / 86_400_000)
+    if (days <= 0) return "Today"
+    if (days === 1) return "Yesterday"
+    if (day.getFullYear() === year) return (sameYear ??= new Intl.DateTimeFormat(undefined, options)).format(day)
+    return (otherYear ??= new Intl.DateTimeFormat(undefined, { ...options, year: "numeric" })).format(day)
+  }
 }
 
 export function inboxThread(items: InboxItem[], item: InboxItem) {

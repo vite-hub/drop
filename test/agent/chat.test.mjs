@@ -1,10 +1,12 @@
 // The chat tool: one stream of what was said on a drop, read and written by the owner's agent.
 import assert from "node:assert/strict"
 import { afterEach, beforeEach, test } from "vite-plus/test"
-import { migrate, settle, sql } from "../cost/harness.mjs"
+import { insertVersion, migrate, queries, settle, sql } from "../cost/harness.mjs"
 import { ada, agent, ask, mate, mcp, seed } from "./people.mjs"
 
 const { default: commentsPost } = await import("../../server/api/drops/[id]/comments.post.ts")
+const { default: commentsGet } = await import("../../server/api/drops/[id]/comments.get.ts")
+const { default: repliesPost } = await import("../../server/api/comments/[id]/replies.post.ts")
 const { default: pick } = await import("../../server/api/drops/[id]/decision.put.ts")
 const { default: publish } = await import("../../server/mcp/tools/publish.ts")
 const { default: chat } = await import("../../server/mcp/tools/chat.ts")
@@ -63,11 +65,72 @@ test("a newer question supersedes the one it replaces", async () => {
   assert.deepEqual(brief((await read()).entries), ["question layout closed", "question color"])
 })
 
+test("chat only loads history from the revision before the first newer question", async () => {
+  const decisions = JSON.stringify([{ id: "layout", question: "Which layout?", options: [{ title: "Tabs" }] }])
+  for (let i = 1; i <= 100; i++) insertVersion("doc", i, { decisions })
+  insertVersion("doc", 102, { decisions })
+  insertVersion("doc", 103)
+  insertVersion("doc", 104, { decisions })
+  sql.exec("UPDATE drops SET version = 105, created_at = 105 WHERE id = 'doc'")
+
+  queries.length = 0
+  const { entries, cursor } = await read({ since: 100 })
+  assert.deepEqual(brief(entries), ["question layout closed"])
+  assert.equal(entries[0].version, 104)
+  assert.equal(cursor, 104)
+  const history = queries.find(({ query }) => query.includes('from "drop_versions"'))
+  assert.deepEqual(
+    sql
+      .prepare(history.query)
+      .all(...history.params)
+      .map((row) => row.version),
+    [100, 102, 103, 104],
+  )
+  assert.deepEqual((await read({ since: cursor })).entries, [])
+})
+
 test("anchored comments show in the stream with where they point", async () => {
   await comment(ada, "This heading", { kind: "area", selector: "h1", ow: 10, oh: 10 })
   const [entry] = (await read()).entries
   assert.equal(entry.comment, 1)
   assert.match(entry.on, /h1/)
+})
+
+test("a reply keeps the message it answers, and the agent reads which one", async () => {
+  const { body: first } = await comment(ada, "Make the title bigger")
+  const reply = (body, extra) =>
+    ask(ada, repliesPost, `/api/comments/${first.id}/replies`, {
+      method: "POST",
+      body: { body, ...extra },
+      id: first.id,
+    })
+  const asked = (await reply("How big?")).body
+  const requestId = crypto.randomUUID()
+  assert.equal((await reply("Twice", { replyTo: asked.id, requestId })).body.replyTo, asked.id)
+  // The outbox sends the same reply again when it doesn't hear back.
+  assert.equal((await reply("Twice", { replyTo: asked.id, requestId })).body.replyTo, asked.id)
+  const [thread] = (await ask(ada, commentsGet, "/api/drops/doc/comments", { id: "doc" })).body
+  assert.deepEqual(
+    thread.replies.map((message) => [message.body, message.replyTo]),
+    [
+      ["How big?", undefined],
+      ["Twice", asked.id],
+    ],
+  )
+  const answered = await call(agent, chat, { id: "doc" })
+  assert.deepEqual(answered.structuredContent.entries.at(-1).replyTo, { comment: 1, message: asked.id })
+  assert.ok(answered.content[0].text.includes(`in reply to comment 1, message ${asked.id}`))
+})
+
+test("an agent offers emoji to answer a new message with, and only there", async () => {
+  await call(agent, chat, { id: "doc", message: "Ship it?", quickReplies: ["👍", "👎🏽"] })
+  const [asked] = (await ask(ada, commentsGet, "/api/drops/doc/comments", { id: "doc" })).body
+  assert.deepEqual(asked.quickReplies, ["👍", "👎🏽"])
+  for (const input of [{ message: "And this?", quickReplies: ["👍"], comment: 1 }, { quickReplies: ["👍"] }])
+    assert.equal((await call(agent, chat, { id: "doc", ...input })).isError, true)
+  const words = await call(agent, chat, { id: "doc", message: "Words", quickReplies: ["yes"] })
+  assert.match(words.content[0].text, /Quick replies are emoji/)
+  assert.equal((await read()).entries.length, 1)
 })
 
 test("reading writes nothing, and a reply needs words and one target", async () => {
@@ -105,4 +168,44 @@ test("same-id poll changes preserve the original answer and advance the cursor o
   assert.equal(entries[0].version, original)
   assert.equal(entries[1].version, original)
   assert.equal(entries[1].body, "Which layout?")
+})
+
+test("incremental chat loads only newer question replies but keeps earlier votes for access", async () => {
+  await next(poll("layout", "Which layout?"))
+  const since = (await read()).cursor + 60_000
+  const post = sql.prepare(
+    "INSERT INTO drop_pick_messages (id, drop_id, question_id, user_id, body, version, at, edited_at) VALUES (?, 'doc', 'layout', 'ada', ?, 2, ?, ?)",
+  )
+  post.run("old", "Edited", since, since + 2)
+  post.run("a", "First", since + 1, null)
+  post.run("b", "Second", since + 1, null)
+  const reader = { ...mate, actorKind: "agent" }
+  const changes = async () => (await call(reader, chat, { id: "doc", since })).structuredContent
+  assert.deepEqual((await changes()).entries, [])
+  assert.equal((await answer(mate, "layout", [0])).status, 200)
+  const { entries, cursor } = await changes()
+  assert.deepEqual(
+    entries.map((entry) => entry.body),
+    ["First", "Second"],
+  )
+  assert.equal(cursor, since + 1)
+  queries.length = 0
+  assert.deepEqual(
+    (await read({ since })).entries.map((entry) => entry.messageId),
+    ["a", "b"],
+  )
+  const messages = queries.find(({ query }) => query.includes('from "drop_pick_messages"'))
+  assert.equal(sql.prepare(messages.query).all(...messages.params).length, 2)
+  assert.deepEqual((await read({ since: cursor })).entries, [])
+})
+
+test("an earlier reply still shows a non-voter that a revised question is closed", async () => {
+  await next(poll("layout", "Which layout?"))
+  const since = (await read()).cursor
+  sql.exec(`INSERT INTO drop_pick_messages (id, drop_id, question_id, user_id, body, version, at)
+    VALUES ('reply', 'doc', 'layout', 'mate', 'Done', 2, ${since});
+    INSERT INTO drop_pick_resolutions (drop_id, question_id, user_id, at) VALUES ('doc', 'layout', 'mate', ${since})`)
+  await next(poll("layout", "Which layout now?"))
+  const result = await call({ ...mate, actorKind: "agent" }, chat, { id: "doc", since })
+  assert.deepEqual(brief(result.structuredContent.entries), ["question layout closed"])
 })

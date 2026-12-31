@@ -2,9 +2,20 @@
 import { Workbench } from "vite-hub/ui"
 import "vite-hub/ui/styles/core.css"
 
-type Tab = "preview" | "review" | "ticket" | "diff" | "timeline" | "comments" | "chat" | "actions"
+type Tab =
+  | "preview"
+  | "review"
+  | "ticket"
+  | "diff"
+  | "timeline"
+  | "comments"
+  | "chat"
+  | "actions"
+  | "activity"
+  | "details"
+  | "shortcuts"
 const props = defineProps<{
-  tab: Tab | null
+  tab: Tab | "launcher" | null
   review: boolean
   ticket: boolean
   hasComments: boolean
@@ -13,8 +24,12 @@ const props = defineProps<{
   home?: string
   phoneSheet?: boolean
   actions?: boolean
+  inbox?: boolean
+  details?: boolean
+  shortcuts?: boolean
 }>()
 const emit = defineEmits<{
+  launcher: []
   close: []
   preview: []
   review: []
@@ -24,26 +39,32 @@ const emit = defineEmits<{
   comments: []
   chat: []
   actions: []
+  activity: []
+  details: []
+  shortcuts: []
   peek: []
-  open: []
 }>()
 const Icon = resolveComponent("Icon")
+const glyph = (name: string) => (attrs: Record<string, unknown>) => h(Icon, { ...attrs, name })
 const all = [
-  { id: "chat", label: "Chat", icon: () => h(Icon, { name: "i-mingcute-chat-1-line" }) },
-  { id: "preview", label: "Preview", icon: () => h(Icon, { name: "i-mingcute-eye-2-line" }) },
-  { id: "review", label: "Pull request", icon: () => h(Icon, { name: "i-mingcute-github-line" }) },
-  { id: "ticket", label: "Ticket", icon: () => h(Icon, { name: "i-mingcute-flag-1-line" }) },
-  { id: "diff", label: "Diff", icon: () => h(Icon, { name: "i-mingcute-code-line" }) },
-  { id: "comments", label: "All comments", icon: () => h(Icon, { name: "i-mingcute-chat-1-line" }) },
-  { id: "timeline", label: "Timeline", icon: () => h(Icon, { name: "i-mingcute-history-line" }) },
-  { id: "actions", label: "Actions", icon: () => h(Icon, { name: "i-mingcute-more-2-line" }) },
+  { id: "chat", label: "Chat", icon: glyph("i-mingcute-chat-1-line") },
+  { id: "preview", label: "Preview", icon: glyph("i-mingcute-eye-2-line") },
+  { id: "review", label: "Pull request", icon: glyph("i-mingcute-github-line") },
+  { id: "ticket", label: "Ticket", icon: glyph("i-mingcute-flag-1-line") },
+  { id: "diff", label: "Diff", icon: glyph("i-mingcute-code-line") },
+  { id: "comments", label: "All comments", icon: glyph("i-mingcute-chat-1-line") },
+  { id: "timeline", label: "Timeline", icon: glyph("i-mingcute-history-line") },
+  { id: "activity", label: "Activity", icon: glyph("i-mingcute-history-line") },
+  { id: "details", label: "Details", icon: glyph("i-mingcute-information-line") },
+  { id: "actions", label: "Tools", icon: glyph("i-mingcute-settings-6-line") },
+  { id: "shortcuts", label: "Shortcuts", icon: glyph("i-mingcute-keyboard-line") },
 ]
 const homeSurface = computed(() =>
   props.home
     ? {
         id: "home",
         label: props.home === "site" ? "Preview" : "Document",
-        icon: () => h(Icon, { name: props.home === "site" ? "i-mingcute-eye-2-line" : "i-mingcute-document-2-line" }),
+        icon: glyph(props.home === "site" ? "i-mingcute-eye-2-line" : "i-mingcute-document-2-line"),
         mainOnly: props.home === "site",
       }
     : undefined,
@@ -52,26 +73,34 @@ const mounted = useMounted()
 const surfaces = computed(() => [
   ...(homeSurface.value ? [homeSurface.value] : []),
   ...(props.review || props.ticket || props.preview || (props.chat && mounted.value)
-    ? all
-        .filter(({ id }) =>
-          id === "preview"
-            ? props.preview
-            : id === "review" || id === "diff" || id === "timeline"
-              ? props.review
-              : id === "ticket"
-                ? props.ticket
-                : id === "comments"
-                  ? props.hasComments
-                  : id === "actions"
-                    ? props.actions && props.phoneSheet
-                    : props.chat,
-        )
-        .map((surface) => ({ ...surface, pinned: !props.home }))
+    ? all.filter(({ id }) =>
+        id === "preview"
+          ? props.preview
+          : id === "review" || id === "diff" || id === "timeline"
+            ? props.review
+            : id === "ticket"
+              ? props.ticket
+              : id === "comments"
+                ? props.hasComments
+                : id === "actions"
+                  ? props.actions
+                  : id === "activity" || id === "details"
+                    ? props.details
+                    : id === "shortcuts"
+                      ? props.shortcuts
+                      : props.chat,
+      )
     : []),
 ])
-const workbench = useTemplateRef<{ $el: HTMLElement; locateSurface: (id: string) => { kind: string } | null }>(
-  "workbench",
-)
+const workbench = useTemplateRef<{
+  $el: HTMLElement
+  openSurface: (id: string) => void
+  closeSurface: (id: string) => void
+  locateSurface: (id: string) => { kind: string } | null
+}>("workbench")
+const placed = (id: Tab) => ["column", "window"].includes(workbench.value?.locateSurface(id)?.kind ?? "")
+const mountComments = computed((previous?: boolean) => previous || props.tab === "comments")
+const mountTimeline = computed((previous?: boolean) => previous || props.tab === "timeline" || placed("timeline"))
 const panelOpen = computed(() => !!props.tab && workbench.value?.locateSurface(props.tab)?.kind !== "column")
 watch(
   () => props.tab,
@@ -92,8 +121,12 @@ const sheet = usePhoneSheet({
   panel,
   open: () => Boolean(props.phoneSheet && panelOpen.value),
   peek: () => emit("peek"),
-  show: () => emit("open"),
+  show: () => emit("chat"),
   hide: () => emit("close"),
+})
+const activeSurface = computed(() => {
+  if (props.tab === "launcher") return null
+  return props.tab ?? (sheet.held.value ? "chat" : null)
 })
 const keyboard = useKeyboardOpen()
 watch([keyboard, () => props.phoneSheet], ([up, phone], _, cleanup) => {
@@ -129,7 +162,11 @@ function grip(event: PointerEvent) {
   if (event.target.matches('[data-slot="workbench-panel"]') || (header && !event.target.closest("button")))
     sheet.handle.pointerdown(event)
 }
-defineExpose({ sheet })
+defineExpose({
+  sheet,
+  commentsPlaced: computed(() => placed("comments")),
+  closeTab: (id: Tab) => workbench.value?.closeSurface(id),
+})
 </script>
 
 <template>
@@ -140,10 +177,11 @@ defineExpose({ sheet })
     :home="homeSurface?.id"
     panel-label="Review panel"
     :default-width="384"
-    :storage-key="home ? `drop-review-columns-${home}` : 'drop-review'"
-    :surface="tab ?? surfaces.find(({ id }) => id !== 'home')?.id ?? 'review'"
+    :storage-key="home ? `drop-review-columns-${home}` : 'drop-review-tabs'"
+    :surface="activeSurface"
     :panel-open="panelOpen"
     keep-mounted
+    :data-inbox-panel="inbox || undefined"
     :data-phone-sheet="phoneSheet || undefined"
     :data-sheet-held="sheet.held.value || undefined"
     @keydown.esc="escape"
@@ -152,36 +190,69 @@ defineExpose({ sheet })
     @pointerup="sheet.handle.pointerup"
     @pointercancel="sheet.handle.pointercancel"
     @update:surface="
-      $event === 'preview'
-        ? emit('preview')
-        : $event === 'review'
-          ? emit('review')
-          : $event === 'ticket'
-            ? emit('ticket')
-            : $event === 'diff'
-              ? emit('diff')
-              : $event === 'timeline'
-                ? emit('timeline')
-                : $event === 'chat'
-                  ? emit('chat')
-                  : $event === 'actions'
-                    ? emit('actions')
-                    : emit('comments')
+      !$event
+        ? emit('launcher')
+        : $event === 'preview'
+          ? emit('preview')
+          : $event === 'review'
+            ? emit('review')
+            : $event === 'ticket'
+              ? emit('ticket')
+              : $event === 'diff'
+                ? emit('diff')
+                : $event === 'timeline'
+                  ? emit('timeline')
+                  : $event === 'chat'
+                    ? emit('chat')
+                    : $event === 'actions'
+                      ? emit('actions')
+                      : $event === 'activity'
+                        ? emit('activity')
+                        : $event === 'details'
+                          ? emit('details')
+                          : $event === 'shortcuts'
+                            ? emit('shortcuts')
+                            : emit('comments')
     "
-    @update:panel-open="emit('close')"
+    @update:panel-open="$event ? emit('launcher') : emit('close')"
   >
+    <template v-if="!activeSurface" #launcher>
+      <div class="launcher grid grid-cols-2 gap-2 p-4">
+        <button
+          v-for="surface in surfaces.filter((item) => item.id !== 'home')"
+          :key="surface.id"
+          type="button"
+          class="flex flex-col items-center gap-2 rounded-xl border border-default p-4 text-sm text-toned transition-colors hover:bg-elevated hover:text-highlighted"
+          @click="workbench?.openSurface(surface.id)"
+        >
+          <component :is="surface.icon" class="size-5" />
+          {{ surface.label }}
+        </button>
+      </div>
+    </template>
     <slot v-if="!home" />
     <template v-if="home" #surface-home><slot /></template>
     <template v-if="preview" #surface-preview><slot name="preview" /></template>
     <template #surface-review>
-      <div class="min-h-0 flex-1 overflow-y-auto"><slot name="review" /></div>
+      <div class="min-h-0 flex-1 overflow-y-auto"><slot name="review" :placed="placed('review')" /></div>
     </template>
-    <template v-if="review" #surface-diff><slot name="diff" /></template>
+    <template v-if="review" #surface-diff><slot name="diff" :placed="placed('diff')" /></template>
     <template v-if="ticket" #surface-ticket><slot name="ticket" /></template>
-    <template v-if="review" #surface-timeline><slot name="timeline" /></template>
-    <template v-if="hasComments" #surface-comments><slot name="comments" /></template>
+    <template v-if="review && mountTimeline" #surface-timeline
+      ><slot name="timeline" :placed="placed('timeline')"
+    /></template>
+    <template v-if="hasComments" #surface-comments>
+      <slot
+        v-if="mountComments || placed('comments')"
+        name="comments"
+        :shown="tab === 'comments' || placed('comments')"
+      />
+    </template>
     <template v-if="chat" #surface-chat><slot name="chat" /></template>
-    <template v-if="actions && phoneSheet" #surface-actions><slot name="actions" /></template>
+    <template v-if="details" #surface-activity><slot name="activity" :placed="placed('activity')" /></template>
+    <template v-if="details" #surface-details><slot name="details" :placed="placed('details')" /></template>
+    <template v-if="shortcuts" #surface-shortcuts><slot name="shortcuts" :placed="placed('shortcuts')" /></template>
+    <template v-if="actions" #surface-actions><slot name="actions" /></template>
     <template v-if="phoneSheet" #panel-controls>
       <button aria-label="Close" class="sheet-close" type="button" @click="close">
         <Icon class="size-5" name="i-mingcute-down-line" />
@@ -189,3 +260,15 @@ defineExpose({ sheet })
     </template>
   </Workbench>
 </template>
+
+<style scoped>
+#drop-review :deep([data-slot="workbench-panel-header"]) {
+  --vh-ui-radius: 0.5rem;
+}
+#drop-review :deep([data-slot="workbench-panel"]:has(.launcher) [data-slot="workbench-new-tab"]) {
+  display: none;
+}
+#drop-review[data-inbox-panel] :deep([data-slot="workbench-panel-toggle"]:not([data-action])) {
+  display: none;
+}
+</style>

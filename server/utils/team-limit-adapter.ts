@@ -18,6 +18,11 @@ export function teamLimitAdapter(database: ReturnType<typeof drizzleAdapter>): R
 function withLimitErrors(adapter: DBTransactionAdapter): DBTransactionAdapter {
   return {
     ...adapter,
+    async findMany<T>(input: Parameters<DBTransactionAdapter["findMany"]>[0]) {
+      if (input.model !== "user" || input.where?.[0]?.operator !== "in") return adapter.findMany<T>(input)
+      const { findTeamUsers } = await import("./team-limit-queries")
+      return findTeamUsers<T>(adapter, input)
+    },
     async create(input) {
       try {
         return await adapter.create(input)

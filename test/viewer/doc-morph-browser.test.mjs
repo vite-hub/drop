@@ -179,3 +179,26 @@ test("a block added at the top while the reader is at the top shows, instead of 
   assert.equal(after.y, 0, "the page stays at the top")
   assert.ok(after.top >= 0, `the new block is in view (${after.top}px)`)
 })
+
+test("distant edits in a long doc keep the focused block and selection between them", { timeout: 60_000 }, async () => {
+  const repeated = "<p>Same paragraph.</p>".repeat(250)
+  const middle = `${repeated}<p><button>Keep</button>Reading here.</p>${repeated}`
+  const one = `<p>First</p>${middle}<p>Last</p>`
+  const two = `<p>New first</p>${middle}<p>New last</p>`
+  await using browser = await chromium.launch()
+  const { page, frame } = await open(browser, one)
+  await frame.evaluate(() => {
+    const button = document.querySelector("article button")
+    button.focus()
+    getSelection().setBaseAndExtent(button.nextSibling, 0, button.nextSibling, 7)
+  })
+  assert.equal((await morph(page, one, two)).changed, 2)
+  assert.deepEqual(
+    await frame.evaluate(() => ({
+      focus: document.activeElement === document.querySelector("article button"),
+      selection: getSelection().toString(),
+      changed: [...document.querySelectorAll(".drop-changed")].map((block) => block.textContent),
+    })),
+    { focus: true, selection: "Reading", changed: ["New first", "New last"] },
+  )
+})

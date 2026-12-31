@@ -115,8 +115,8 @@ async function stream(input, options) {
       }
     },
     next: () => self.within(60_000),
-    async expect(method) {
-      const message = await self.next()
+    async expect(method, next = self.next) {
+      const message = await next()
       assert.equal(message?.method, `notifications/events/${method}`, JSON.stringify(message))
       return message.params
     },
@@ -236,10 +236,12 @@ test("disconnecting mid-replay stops before the next page and leaves the remaini
     assert.equal(queries.length, 0)
     await live.close()
 
+    // Replay needs no timers. Wait for the push transport's async session hash and
+    // messages directly instead of racing them against a simulated minute.
     const resumed = await stream(params({ cursor: last }), { meta })
-    assert.equal((await resumed.expect("active")).cursor, last)
+    assert.equal((await resumed.expect("active", resumed.read)).cursor, last)
     for (let index = 11; index <= 110; index++)
-      assert.equal((await resumed.expect("event")).cursor, String(cursor + index))
+      assert.equal((await resumed.expect("event", resumed.read)).cursor, String(cursor + index))
     await resumed.close()
   }
 })

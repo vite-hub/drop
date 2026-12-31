@@ -322,6 +322,7 @@ const variables = {
         </media-controller>
         <div
           v-if="markers.length"
+          v-memo="[markers, track]"
           class="relative h-7 shrink-0"
           role="group"
           aria-label="Comments on frames"

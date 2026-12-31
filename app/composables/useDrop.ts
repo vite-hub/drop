@@ -97,6 +97,11 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
   }
   const notifyWrote = () => {
     markLocalWrite()
+    if (comments.status.value === "pending") {
+      forgetPrefetched(commentsKey(), comments.data.value)
+      preferPrimaryComments()
+      void comments.refresh({ dedupe: "cancel" })
+    }
     void wrote.trigger()
   }
   const wroteRecently = (windowMs = 3_000) => Date.now() - lastLocalWrite < windowMs
@@ -108,11 +113,20 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
 
   const subject = () => ({ kind: "drop", id: toValue(id) })
   const app = useCommentsOutbox()
+  const disposed = ref(false)
+  onScopeDispose(() => {
+    disposed.value = true
+  })
   app.attach({
+    reading: () => !disposed.value && comments.status.value === "pending",
     drop: () => toValue(id),
     async created(_requestId, comment) {
-      if (comment) updateSavedComments((before) => [...before.filter((item) => item.id !== comment.id), comment])
-      else await Promise.all([comments.refresh(), refreshNuxtData(keys.review(toValue(id)))])
+      if (comment) {
+        updateSavedComments((before) => {
+          const list = !before.length && comments.status.value === "pending" ? offlineComments(commentsKey()) : before
+          return [...list.filter((item) => item.id !== comment.id), comment]
+        })
+      } else await Promise.all([comments.refresh(), refreshNuxtData(keys.review(toValue(id)))])
       notifyWrote()
     },
     replied(_requestId, threadId, reply) {
@@ -174,7 +188,7 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
       const displayed = drop.data.value
       const at = toValue(version)
       const revision = at ?? displayed?.version ?? 0
-      const pinned = at ?? (displayed?.kind === "app" ? undefined : displayed?.version)
+      const pinned = at ?? (displayed?.kind === "app" && !input.changes ? undefined : displayed?.version)
       const target = toValue(id)
       const inputSubject = subject()
       const client = app.ready() ?? (await app.writable())
@@ -298,6 +312,7 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
     body: string,
     files: File[] = [],
     mentions: string[] = [],
+    replyTo?: string,
   ): Promise<Sent<CommentReply>> {
     const requestId = commentRequestId()
     try {
@@ -309,7 +324,15 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
           [replyKey(commentId, requestId), await replyMessageId(commentId, requestId)],
         ])
       markLocalWrite()
-      await client.reply({ threadId: commentId, body, mentions, files, requestId, subject: inputSubject })
+      await client.reply({
+        threadId: commentId,
+        body,
+        mentions,
+        files,
+        requestId,
+        subject: inputSubject,
+        ...(replyTo ? { replyTo } : {}),
+      })
       const reply = list.value.flatMap((comment) => comment.replies).find((item) => item.requestId === requestId)
       if (!reply) throw new Error("The reply didn't stay in this browser. Try again.")
       return { value: reply }
@@ -411,12 +434,17 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
       )
       if (next.unchanged) return "unchanged" as const
       await reloadVersion()
-      notify.say(
-        next.note ? `Published v${next.version}: ${next.note}` : `Published v${next.version} with draft #${next.draft}`,
-      )
+      notify.say(next.note ? `Published v${next.version}: ${next.note}` : `Published v${next.version}`)
       return true
     } catch (error) {
-      notify.fail("Couldn't save the draft", error)
+      notify.fail(
+        input.op === "promote"
+          ? "Couldn't promote the text"
+          : input.op === "discard"
+            ? "Couldn't discard the suggestion"
+            : "Couldn't save your text",
+        error,
+      )
       return false
     }
   }

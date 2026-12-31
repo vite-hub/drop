@@ -25,7 +25,7 @@ import {
 const { previewLabel, previewOrigin, reviewBookmarklet, reviewQuery, siteAddress, siteAddressesFor, siteMatches } =
   await import("../../shared/review.ts")
 const { REVIEW_SCRIPT } = await import("../../shared/review-script.ts")
-const { readReviewToken, reviewThreads, seal, sealChoice, signReviewToken, unseal } =
+const { readReviewToken, reviewThreads, seal, sealChoice, signReviewToken, sitePrompt, unseal } =
   await import("../../server/utils/review.ts")
 const { presenceRoom } = await import("../../server/utils/presence.ts")
 const { default: sitesPost } = await import("../../server/api/review/sites.post.ts")
@@ -799,6 +799,34 @@ for (const screenshot of [undefined, PNG]) {
     assert.equal(objects.size, screenshot ? 2 : 1)
   })
 
+  test(`a lost commit response preserves a review and its images${screenshot ? " with a screenshot" : ""}`, async () => {
+    site()
+    const { body } = await token(SITE, { name: "Ole" })
+    const data = { requestId: crypto.randomUUID() }
+    const options = { screenshot, images: [PNG] }
+    const batch = state.db.batch.bind(state.db)
+    let saved
+    vi.spyOn(state.db, "batch").mockImplementation(async (queries) => {
+      const result = await batch(queries)
+      if (!saved && queries.some((query) => query.toSQL().sql.startsWith('insert into "vitehub_comment_messages"'))) {
+        saved = threads()[0]
+        throw new Error("The database reply was lost after commit")
+      }
+      return result
+    })
+    assert.equal((await comment(body.token, data, options)).status, 200)
+    assert.ok(saved)
+    assert.equal((await comment(body.token, data, options)).status, 200)
+    assert.deepEqual(
+      threads().map((thread) => thread.id),
+      [saved.id],
+    )
+    const listed = (await json(await count(body.token, "/pricing?plan=pro"))).threads
+    assert.equal(listed.length, 1)
+    assert.equal(listed[0].images.length, 1)
+    assert.equal(objects.size, screenshot ? 2 : 1)
+  })
+
   test(`an in-flight review POST and its resend persist once${screenshot ? " with a screenshot" : ""}`, async () => {
     site()
     const { body } = await token(SITE, { name: "Ole" })
@@ -893,6 +921,30 @@ for (const screenshot of [undefined, PNG]) {
       assert.equal(objects.size, screenshot ? 2 : 1)
     })
   }
+
+  test(`a lost finalization response keeps the published review${screenshot ? " with a screenshot" : ""}`, async () => {
+    site()
+    const { body } = await token(SITE, { name: "Ole" })
+    const data = { requestId: crypto.randomUUID() }
+    const options = { screenshot, images: [PNG] }
+    const client = state.db.session.client
+    const run = client.run.bind(client)
+    let published
+    vi.spyOn(client, "run").mockImplementation(async (...args) => {
+      const result = await run(...args)
+      if (!published && args[0].startsWith('update "vitehub_comment_threads"') && args[0].includes("json_remove")) {
+        published = threads()[0]
+        throw new Error("The database reply was lost after finalization")
+      }
+      return result
+    })
+    assert.equal((await comment(body.token, data, options)).status, 200)
+    assert.ok(published)
+    assert.equal((await comment(body.token, data, options)).status, 200)
+    assert.equal(threads().length, 1)
+    assert.equal(threads()[0].id, published.id)
+    assert.equal(objects.size, screenshot ? 2 : 1)
+  })
 
   test(`failed review finalization removes stored images and releases its claim${screenshot ? " with a screenshot" : ""}`, async () => {
     site()
@@ -1532,7 +1584,23 @@ test("Copy prompt includes waiting feedback older than the page list", async () 
   const elsewhere = await json(await count(body.token, "/contact"))
   assert.deepEqual([elsewhere.threads.length, elsewhere.waiting], [0, 1])
   const { prompt } = await openPost(post("/api/review/open", { token: body.token, prompt: true }))
-  assert.match(prompt, /^Resolve my comments on https:/)
+  assert.match(prompt, /^https:/)
+})
+
+test("copying one or all waiting comments reads no screenshots or attachments", async () => {
+  site()
+  state.who = who
+  const { body } = await token()
+  await comment(body.token, { page: "/pricing" }, { screenshot: PNG, images: [PNG] })
+  const review = await findDrop("site")
+  const link = "https://drop.example/d/site/site"
+  queries.length = 0
+  assert.equal(await sitePrompt(review, who, link, SITE, 1), `${link}?path=%2Fpricing&comment=1`)
+  assert.equal(await sitePrompt(review, who, link, SITE), `${link}?threads=1`)
+  assert.equal(
+    queries.some(({ query }) => /\b(drops|comment_attachments)\b/i.test(query)),
+    false,
+  )
 })
 
 test("a comment prompt takes just its thread, screenshot selection and saved preview page to the agent", async () => {
@@ -1556,7 +1624,7 @@ test("a comment prompt takes just its thread, screenshot selection and saved pre
     openPost(post("/api/review/open", { token, prompt: true, comment, path: "/elsewhere" }))
   const { link, prompt } = await copy(2)
   const target = `${link}?preview=pr12-acme&path=%2Fpricing%3Fplan%3Dpro%23faq&pr=12&commit=abc1234&comment=2`
-  assert.equal(prompt, `Resolve only my comment #2 on ${target}`)
+  assert.equal(prompt, target)
   assert.equal((await copy(3)).prompt, null)
   assert.equal((await copy(2, (await token("https://pr13-acme.preview.example.com")).body.token)).prompt, null)
   assert.deepEqual(threads(), before)
@@ -1599,7 +1667,7 @@ test("the prompt includes waiting threads, a comment link includes only its thre
   const copied = await openPost(post("/api/review/open", { token: body.token, prompt: true }))
   assert.equal((await openPost(post("/api/review/open", { token: body.token, prompt: true, comment: 2 }))).prompt, null)
   const link = `${copied.link}?threads=1`
-  assert.equal(copied.prompt, `Resolve my comments on ${link}`)
+  assert.equal(copied.prompt, link)
   const { default: access } = await import("../../server/middleware/0.drop-access.ts")
   const readMarkdown = async (href) => {
     const url = new URL(href)
@@ -1693,7 +1761,7 @@ test("an agent on a pull request finds the review by its preview's address, says
   const copy = () => openPost(post("/api/review/open", { token: ole, prompt: true }))
   const copied = await copy()
   const link = `${copied.link}?preview=pr12-acme&threads=1%2C2`
-  assert.equal(copied.prompt, `Resolve my comments on ${link}`)
+  assert.equal(copied.prompt, link)
   const { default: access } = await import("../../server/middleware/0.drop-access.ts")
   const fetched = await access(request(link.slice(new URL(link).origin.length), { headers: { accept: "*/*" } }))
   const markdown = await fetched.text()

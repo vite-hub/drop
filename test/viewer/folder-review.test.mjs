@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { afterEach, beforeEach, test, vi } from "vite-plus/test"
 import { computed, effectScope, getCurrentScope, onScopeDispose, ref, shallowRef, toRaw, watch } from "vue"
 import { createMemoryHistory, createRouter } from "vue-router"
-import { currentFolderMove, useFolderReview, warmDrop } from "../../app/composables/useFolderReview.ts"
+import { currentFolderMove, readDropDetail, useFolderReview, warmDrop } from "../../app/composables/useFolderReview.ts"
 import { useViewerKey } from "../../app/composables/useViewerKey.ts"
 import { keys } from "../../app/utils/keys.ts"
 import {
@@ -52,6 +52,27 @@ function mockViewer(fetch) {
   vi.stubGlobal("useIntervalFn", () => {})
   vi.stubGlobal("useRouter", () => createRouter({ history: createMemoryHistory(), routes: [] }))
 }
+
+test("prefetching an HTML drop warms the runtime and only prototypes load the picker", async () => {
+  const runtime = vi.fn(() => vi.importActual("../../shared/plan-runtime.ts"))
+  vi.doMock("../../shared/plan-runtime.ts", runtime)
+  const prototype = '<section data-variant="One">Screen</section>'
+  const next = { kind: "html", content: "<p>Plain page</p>" }
+  vi.stubGlobal("$fetch", async () => next)
+  try {
+    assert.equal(await readDropDetail("a", undefined, undefined, "low"), next)
+    await vi.dynamicImportSettled()
+    assert.equal(runtime.mock.calls.length, 1)
+    const { awaitsPicker } = await import("../../shared/plan-runtime.ts")
+    assert.equal(awaitsPicker(prototype), true)
+    next.content = prototype
+    await readDropDetail("b", undefined, "folder", "auto")
+    await vi.dynamicImportSettled()
+    assert.equal(awaitsPicker(prototype), false)
+  } finally {
+    vi.doUnmock("../../shared/plan-runtime.ts")
+  }
+})
 
 test("only folder steps reuse the viewer, and same-version detail writes keep its key", async () => {
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: "/drops/:id", component: {} }] })
@@ -400,8 +421,10 @@ test.each([0, 150_000])("an image neighbour's file is warm after %d ms in a visi
     prefetchedDropKey,
     onMounted: (run) => (mounted = run),
     useIntervalFn: (run, interval) => {
-      const timer = setInterval(run, interval)
-      onScopeDispose(() => clearInterval(timer))
+      let timer
+      const pause = () => (timer = void clearInterval(timer))
+      onScopeDispose(pause)
+      return { resume: () => (timer ??= setInterval(run, interval)), pause }
     },
   }))
     vi.stubGlobal(name, value)
@@ -421,6 +444,34 @@ test.each([0, 150_000])("an image neighbour's file is warm after %d ms in a visi
     assert.equal(fetch.mock.calls.filter(([url]) => url === "/files/b.png").length, elapsed ? 2 : 1)
     assert.equal(await takePrefetched(keys.image("/files/b.png")), undefined)
   } finally {
+    scope.stop()
+  }
+})
+
+test("a folder rendered on the server starts no renewal timer", async () => {
+  vi.useFakeTimers()
+  mockViewer(vi.fn(async () => ({})))
+  vi.stubGlobal("navigator", undefined)
+  let timer
+  for (const [name, value] of Object.entries({
+    keys,
+    prefetch,
+    prefetchedDropKey,
+    useIntervalFn: (run, interval) => ({
+      resume: () => (timer ??= setInterval(run, interval)),
+      pause: () => (timer = void clearInterval(timer)),
+    }),
+  }))
+    vi.stubGlobal(name, value)
+  const item = (id) => ({ id, link: id, slug: id })
+  const drop = shallowRef({ id: "a", folderReview: { folder: { id: "f" }, at: 0, items: [item("a"), item("b")] } })
+  const scope = effectScope()
+  try {
+    scope.run(() => useFolderReview(drop, { publicView: false, available: () => true }))
+    await vi.advanceTimersByTimeAsync(90_000)
+    assert.equal(timer, undefined)
+  } finally {
+    clearInterval(timer)
     scope.stop()
   }
 })

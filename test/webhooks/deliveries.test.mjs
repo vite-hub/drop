@@ -2,12 +2,7 @@ import assert from "node:assert/strict"
 import { createHmac } from "node:crypto"
 import { beforeEach, test, vi } from "vite-plus/test"
 import { createDrizzleWebhookStore, webhooksTables } from "vite-hub/webhooks/database"
-import {
-  cancelWebhookDelivery,
-  installWebhooks,
-  listPendingWebhookDeliveries,
-  listWebhookDeliveries,
-} from "vite-hub/webhooks/runtime"
+import { cancelWebhookDelivery, installWebhooks, listPendingWebhookDeliveries } from "vite-hub/webhooks/runtime"
 import {
   deferred,
   event,
@@ -52,7 +47,7 @@ beforeEach(async () => {
   state.webhookHosts = "hooks.example, other.example"
   state.ledger = createLedger()
   sql.exec(`CREATE TEMP VIEW IF NOT EXISTS vitehub_webhook_deliveries AS
-    SELECT value ->> 'webhook' AS webhook, value ->> 'state' AS state, value ->> 'id' AS id,
+    SELECT value ->> 'key' AS key, value ->> 'webhook' AS webhook, value ->> 'state' AS state, value ->> 'id' AS id,
       value ->> 'createdAt' AS created_at, value ->> 'body' AS body FROM json_each(ledger_rows())`)
   await subscriptions({
     hooks: {
@@ -255,6 +250,16 @@ test("activity from before the webhook was on, or an event that isn't Drop's, qu
 const cursorRow = () => sql.prepare("SELECT seq FROM activity_cursor WHERE name = 'events'").get()?.seq ?? 0
 const lastSeq = () => sql.prepare("SELECT max(seq) AS seq FROM watch_events").get().seq
 
+test("each event in a backlog looks up only its owner's webhooks", async () => {
+  insertDrop("doc")
+  await active()
+  await comment("doc")
+  queries.length = 0
+  assert.equal(await publishActivity(), 1)
+  const lookup = queries.find(({ query }) => query.includes('"webhooks"."cursor" <'))
+  assert.match(planOf(lookup), /webhooks_owner_idx \(owner_kind=\? AND owner_id=\?\)/)
+})
+
 test("a restart finds recent activity behind more than 500 old rows that no webhook takes", async () => {
   insertDrop("doc")
   await active()
@@ -426,13 +431,8 @@ test("the schedule checks only endpoints with pending or failed deliveries", asy
     url.endsWith("/gone") ? new Response(null, { status: 410 }) : target.fetcher(url, init)
   await comment("doc")
   await wake()
-  const pending = vi.spyOn(state.ledger, "listWebhookDeliveries")
   const settled = vi.spyOn(state.ledger, "listMemberDeliveries")
   assert.equal(await repairWebhooks(), 1)
-  assert.deepEqual(
-    pending.mock.calls.map(([options]) => options.webhook),
-    [`@${endpointOf(gone.id)}`],
-  )
   assert.deepEqual(
     settled.mock.calls.map(([, options]) => options.endpointId),
     [endpointOf(gone.id)],
@@ -580,7 +580,7 @@ test("repair looks up each active endpoint and ignores unrelated failures and su
     await store.record({ id, webhook: target, key: id, event: "drop.comment.created", body: "{}", dueAt: now, now })
     sql.prepare("UPDATE vitehub_webhook_deliveries SET state = ? WHERE id = ?").run(state, id)
   }
-  const check = vi.spyOn(state.ledger, "listWebhookDeliveries")
+  const check = vi.spyOn(state.ledger, "listMemberDeliveries")
   queries.length = 0
   await repairWebhooks()
   assert.equal(check.mock.calls.length, 0)
@@ -594,19 +594,31 @@ test("repair looks up each active endpoint and ignores unrelated failures and su
   assert.equal(check.mock.calls.length, 1)
 })
 
-test("the 1,000th pending delivery pauses the webhook across real ViteHub pages with tied timestamps", async () => {
+test("the 1,000th pending delivery pauses the webhook in ViteHub with tied timestamps", async () => {
   const hook = await active()
   const webhook = `@${endpointOf(hook.id)}`
   sql.exec("DROP VIEW temp.vitehub_webhook_deliveries")
   for (const statement of webhooksTables) sql.exec(statement)
   const store = createDrizzleWebhookStore(state.db)
   installWebhooks({ webhooks: {}, store })
-  Object.assign(state.ledger, { listWebhookDeliveries, listPendingWebhookDeliveries, cancelWebhookDelivery })
+  Object.assign(state.ledger, { listPendingWebhookDeliveries, cancelWebhookDelivery })
   const now = Date.now()
   const seed = (id) =>
     store.record({ id, webhook, key: id, event: "drop.comment.created", body: "{}", dueAt: now, now })
+  await seed("old")
+  await seed("expired")
+  sql
+    .prepare("UPDATE vitehub_webhook_deliveries SET created_at = ? WHERE id = 'old'")
+    .run(webhookRow(hook.id).activated_at - 1)
+  sql.exec("UPDATE vitehub_webhook_deliveries SET body = '' WHERE id = 'expired'")
   for (let i = 0; i < 999; i++) await seed(`seed_${i}`)
+  queries.length = 0
   assert.equal(await repairWebhooks(), 0)
+  const backlog = queries.slice(1).filter(({ query }) => query.includes("vitehub_webhook_deliveries"))
+  assert.equal(backlog.length, 1)
+  assert.equal(sql.prepare(backlog[0].query).all(...backlog[0].params).length, 0)
+  // Ordering by key keeps this on the pending index even after a long history of successful deliveries.
+  assert.match(planOf(backlog[0]), /vitehub_webhook_deliveries_pending \(webhook=\?/)
   await seed("last")
   assert.equal(await repairWebhooks(), 1)
   assert.equal(webhookRow(hook.id).paused_reason, "backlog")

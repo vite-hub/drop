@@ -15,6 +15,7 @@ const viewer = new Function(
   transpileModule(
     `
     const drop = ref({ id: "a", kind: "markdown" }), decisions = ref([{ id: "first" }, { id: "second" }])
+    const editing = ref(false)
     const currentPicks = ref([null, null]), decisionCollapsed = ref(false), phone = ref(false)
     const inlineQuestion = ref(null), pillFolded = ref(false), peek = ref(false), questionsInChat = ref(false)
     ${opened}
@@ -22,7 +23,7 @@ const viewer = new Function(
     const decisionRef = ref({ open: (index) => { shownQuestion.value = index; decisionCollapsed.value = false } })
     ${show}
     ${context}
-    return { contextQuestion, decisionCollapsed, drop, showQuestion, shownQuestion }
+    return { contextQuestion, decisionCollapsed, drop, editing, showQuestion, shownQuestion }
     `,
     {},
   ).outputText,
@@ -34,6 +35,10 @@ test("the doc only dims for a question the reader opened, not for the card that 
 
   view.showQuestion(0)
   assert.equal(view.contextQuestion.value, "first", "opening the question already shown counts")
+  view.editing.value = true
+  assert.equal(view.contextQuestion.value, null, "editing hides the spotlight")
+  view.editing.value = false
+  assert.equal(view.contextQuestion.value, "first", "leaving the editor restores the open question")
 
   view.shownQuestion.value = 1
   assert.equal(view.contextQuestion.value, "second")
