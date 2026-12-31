@@ -15,6 +15,7 @@ import type { DocHeaderWho } from "#shared/doc-header"
 import { isEmoji } from "#shared/emoji"
 import type { DropComment, DropDetail, DropPick } from "#shared/types"
 import type { Sent } from "~/composables/useDrop"
+import { MentionText } from "~/components/viewer/mention-text"
 
 const QuestionMarkdown = defineAsyncComponent(() =>
   import("~/components/viewer/question-markdown").then((module) => module.QuestionMarkdown),
@@ -355,8 +356,9 @@ defineExpose({
                         <QuestionMarkdown
                           v-if="message.body && answerIndex(message) !== undefined && message.reply?.message"
                           :body="message.body"
+                          :names="message.mentioned"
                         />
-                        <template v-else>{{ message.body }}</template>
+                        <MentionText v-else :body="message.body" :names="message.mentioned" />
                         <time :datetime="new Date(item.at).toISOString()" :title="messageTimeTitle(item.at)">{{
                           clock.format(item.at)
                         }}</time>

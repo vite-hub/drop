@@ -156,6 +156,8 @@ const entry = `
       drop: event => { picks.value = [...event.dataTransfer.files].map(file => ({ file, url: "" })) },
     }
   }
+  window.useCopy = () => ({ copy: () => {} })
+  window.useRequestURL = () => new URL(location.href)
   window.useNotify = () => ({ done: title => window.toasts.push(title) })
   window.injectSiteCommentFields = () => undefined
   window.injectDropComments = () => ({
@@ -397,7 +399,7 @@ const entry = `
         decision: pageTab,
         ...(inFolder ? {
           below: () => Vue.h(FolderNav, {
-            folder: "Reviews", list: { to: "/drops/folder", items: folderItems, link: folderLink },
+            folder: "Reviews", list: { to: "/drops/folder", folder: { link: "folder", slug: "" }, items: folderItems, link: folderLink },
             items: folderItems, at: 1, to: folderLink,
           }),
         } : {}),
@@ -1470,18 +1472,18 @@ test("a failed answer save retains staged additions and removals for retry", asy
     form.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer }))
   })
   await input.fill("Updated @ada")
-  await panel.getByRole("option", { name: /ada-l/ }).waitFor()
+  await panel.getByRole("option", { name: "Ada" }).waitFor()
   await input.press("Enter")
   await save.click()
   await page.evaluate(() => window.finishDecisionSave(false))
   await panel.getByRole("group", { name: "Attached 1 picture" }).hover()
   await stagedImage.click({ trial: true })
   assert.equal(await oldImage.count(), 0)
-  assert.equal((await input.inputValue()).trim(), "Updated @ada-l")
+  assert.equal((await input.inputValue()).trim(), "Updated @Ada")
 
   await page.evaluate(() => (window.answer = undefined))
   await save.click()
-  assert.equal(await page.evaluate(() => window.answer.text), "Updated @ada-l")
+  assert.equal(await page.evaluate(() => window.answer.text), "Updated @Ada")
   assert.deepEqual(await page.evaluate(() => window.answer.mentions), ["ada"])
   assert.deepEqual(await page.evaluate(() => window.answer.files.map((file) => file.name)), ["staged.png"])
   assert.equal(await page.evaluate(() => window.answer.images), undefined)

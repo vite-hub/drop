@@ -27,6 +27,7 @@ import {
   inboxPickMentions,
   user,
 } from "../databases/default/index"
+import { nameAgents } from "./agent-mentions"
 import {
   actorOf,
   agentOf,
@@ -148,6 +149,20 @@ export async function decisionsOf(
     count ? threadsOf(row.id, who, owner ? messagesSince : 0) : new Map<string, DropPickMessage[]>(),
     count ? resolutionsOf(row.id, who) : new Map<string, DropThreadResolution>(),
   ])
+  const messages = [...threads.values()].flat()
+  const named = await nameAgents(messages)
+  if (named !== messages) {
+    for (const decision of row.decisions ?? []) {
+      const thread = threads.get(threadKey(decision.id, Boolean(decision.decide)))
+      if (!thread) continue
+      for (const pick of picks) {
+        if (pick.id !== decision.id || !pick.text) continue
+        const source = thread.find((message) => !message.agent && message.body === pick.text)
+        if (source) pick.text = named[messages.indexOf(source)]!.body
+      }
+    }
+    named.forEach((message, index) => Object.assign(messages[index]!, message))
+  }
   return {
     decisions: count
       ? row.decisions?.map((decision) =>
@@ -921,12 +936,14 @@ export async function changePick(
   }
   await deleteImages(previousImages.filter((image) => !kept.includes(image)))
   await noticeApproval(event, drop)
+  const shownText =
+    decision.decide && !said && text?.includes("@agent.") ? (await answerState(drop, who, decision)).pick?.text : text
   const attached = await answerImagesById(images)
   const shown = images.flatMap((image) => attached.get(image) ?? [])
   return {
     id,
     choices,
-    ...(text ? { text } : {}),
+    ...(shownText ? { text: shownText } : {}),
     ...(shown.length ? { images: shown } : {}),
     question: decision.question,
     version,

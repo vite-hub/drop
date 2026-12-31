@@ -1,5 +1,5 @@
 <script setup lang="ts">
-type Session = { id: string; name: string; username: string }
+type Session = { id: string; name: string }
 type Delivery = {
   id: string
   agentId: string
@@ -54,10 +54,10 @@ const rows = computed(() => {
       ...item,
       to: `${versionTo(item)}&${thread}&reply=${encodeURIComponent(item.messageId)}`,
       thread: item.question ? `Question #${item.question}` : `Comment #${item.comment}`,
-      name: current ? `${current.name} @${current.username}` : "your agent",
+      name: current?.name ?? "your agent",
       choices: agents
         .filter(({ id }) => id !== item.agentId)
-        .map(({ id, name, username }) => ({ label: `${name} @${username}`, onSelect: () => reassign(item, id) })),
+        .map(({ id, name }) => ({ label: name, onSelect: () => reassign(item, id) })),
     }
   })
 })

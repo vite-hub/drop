@@ -5,6 +5,7 @@ import { tally } from "#shared/poll-results"
 import { COMMENT_IMAGE_TYPES, MAX_ANSWER_TEXT } from "#shared/schemas"
 import type { DropDecision, DropPick, DropPickMessage, DropThreadResolution } from "#shared/types"
 import { CommentComposer } from "vite-hub/ui"
+import { mentionedIn } from "~/components/viewer/mention-text"
 
 const QuestionMarkdown = defineAsyncComponent(() =>
   import("~/components/viewer/question-markdown").then((module) => module.QuestionMarkdown),
@@ -107,7 +108,7 @@ function startEdit(index: number, message: DropPickMessage) {
 const editPeople = computed(() => {
   const edit = editing.value
   const message = edit && threadOf(edit.index).find((item) => item.id === edit.id)
-  const original = Object.entries(message?.mentionNames ?? {}).map(([id, name]) => ({ id, name, username: name }))
+  const original = Object.entries(message?.mentionNames ?? {}).map(([id, name]) => ({ id, name }))
   return [...original, ...people.value]
 })
 function saveEdit(mentions: string[]) {
@@ -871,7 +872,11 @@ function nextOpen(from: number) {
                                 />
                               </div>
                               <div v-else class="bubble">
-                                <QuestionMarkdown v-if="message.body" :body="message.body" />
+                                <QuestionMarkdown
+                                  v-if="message.body"
+                                  :body="message.body"
+                                  :names="mentionedIn(message)"
+                                />
                                 <span v-if="message.images?.length" class="msg-images">
                                   <a
                                     v-for="image in message.images"
@@ -1567,10 +1572,6 @@ function nextOpen(from: number) {
 }
 .composer :deep([data-slot="prompt-input-group"]) {
   column-gap: 2px;
-}
-.composer :deep([data-slot="comment-composer-mentions"]) {
-  top: auto;
-  bottom: 100%;
 }
 .composer:hover,
 .composer.on {
